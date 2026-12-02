@@ -481,22 +481,14 @@ async def prepare(s: State) -> None:
         # so its planner had no coverage at all and read April 2024's two stray trips as the
         # month's figure (02/12/2026).
         words = set(norm(question_text).split())
-        drafts = getattr(s.ctx, "uncertified", {}) or {}
-        named = sorted(
-            (
-                (
-                    -len(
-                        words
-                        & (
-                            set(norm(f.entry.name).split())
-                            | set(norm(code.replace("_", " ")).split())
-                        )
-                    ),
-                    code,
-                )
-                for code, f in drafts.items()
+        offered: dict[str, Any] = getattr(s.ctx, "uncertified", {}) or {}
+
+        def overlap(code: str, name: str) -> int:
+            return len(
+                words & (set(norm(name).split()) | set(norm(code.replace("_", " ")).split()))
             )
-        )
+
+        named = sorted((-overlap(code, f.entry.name), code) for code, f in offered.items())
         s.likely += [code for score, code in named if score < 0 and code not in s.likely]
         s.coverage = await for_planning(s.ctx, s.likely[:COVERAGE_METRICS])
     except Exception:
