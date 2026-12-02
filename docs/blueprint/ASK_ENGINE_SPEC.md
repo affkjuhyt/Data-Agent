@@ -152,6 +152,56 @@ Logging/metrics: counter `ask_route_total{path,reason}`; histogram `ask_turn_sec
   853 token và 2,6 s mỗi câu.
 - Chưa có: ghi `reason` vào `qa.plan.steps.router` và timeline; `audience` (AE-03). Trace theo bước: xong ở AE-18 (23/11/2026).
 
+#### Đã làm (25/11/2026, đợt 1: mọi câu do agent trả lời)
+
+Quyết định của chủ sản phẩm (25/11/2026): mọi câu hỏi do agent LLM trả lời (`agentic/engine.py`, planner và
+tools). Code không còn chọn đường, không đọc câu hỏi thay planner, không quyết trả lời / hỏi lại / từ chối. Code
+chỉ giữ các chốt chặn: quyền (`can_ask_data_space`, metric bị chặn, phạm vi dòng, che cột, purpose, `sees_less`),
+SQL chỉ đọc + danh sách bảng, compiler như một tool, truy vết số (figure tag, `verify.py`), xoá câu nói nguyên
+nhân, nhãn tin cậy, kiểm DAG kế hoạch, `present_gate`, quality gate, phán quyết đối chiếu, ngân sách lượt. Phần
+trên của mục này (AE-01, 19/11) là lịch sử.
+
+- Đường của một câu hỏi: `questions._run` → `router.decide` (chỉ còn nhãn đếm: `AGENT`, `DEEP`, `INVESTIGATION`,
+  `FORBIDDEN`, `GONE`) → `engine.run`. `prepare`: quyền trước mọi thứ (không được hỏi → từ chối `ACCESS_DENIED`,
+  planner không chạy), rồi layer, corpus, tên + mô tả Data Space (`org.data_space`), tối đa 20 truy vấn đã duyệt
+  (id + câu hỏi), chỉ số nháp và measure người hỏi đọc được (`semantic/uncertified.load_uncertified`, giữ luật S1),
+  hội thoại và slots. `plan` → `act` ⟲ `replan` → `review` → `compose` → `persist`.
+- Bỏ khỏi đường câu hỏi (thay bằng gì):
+  - `answer_verified_first` (so khớp chữ `sqlgen/verified.match`) → tool `run_verified_query(id, period)`; planner
+    thấy `<verified_queries>`; chạy như người hỏi qua executor, `origin_of`, `quality_gate=True`; dataset
+    `verified` (nhãn "Đã kiểm (truy vấn đã duyệt)", trust `VERIFIED`), bảng có cảnh báo chất lượng → exploratory.
+  - `describe.answer_overview` (danh sách từ `_is_overview`, `listed_dimension`) → tools `describe_space(tables)` và
+    `list_members(dimension)`; `list_members` từ chối (`unavailable`) khi `sees_less` để planner đọc bảng.
+    `<space>` (tên + mô tả) có trong system prompt của mọi câu.
+  - Router regex (`classify`, `reading`, `UNCERTIFIED`) → không còn; `ASK_ENGINE=governed` là đường lui của vận
+    hành và engine so sánh của `make agent-eval` cho tới đợt 2.
+  - `_standalone` (viết lại câu tiếp nối) → planner nhận câu như được hỏi + `<conversation>` + `<slots>` (quy tắc 8b).
+  - `_missing_period`, `_out_of_scope`, `_unknown_cut`, `_same_named`, `_ask_for_unnamed*` → planner quyết
+    (quy tắc 9 và 9b): `mode="ask"` khi có nhiều cách hiểu, `mode="answer"` + `decline` khi Data Space không trả lời
+    được; `decline` thành từ chối `INSUFFICIENT_EVIDENCE` (rephrase).
+  - `ExplainChange.asked` (chỉ chạy khi câu có "vì sao") → planner/reviewer chọn.
+  - `QueryMetric.run` không còn sửa tham số theo chữ của câu (`named_cut(s)`, `find_grain`, `unasked_dropped`,
+    `_calendar_cut`, `_relative_reading`, `two_years`/`two_periods`, đổi metric theo chữ trùng, từ chối khi câu
+    nêu một chiều): tham số sai với layer (chiều không có, chiều không được phép BR-80/81, grain không có chiều thời
+    gian, kỳ không ISO) → `ToolResult(failure="arguments")` nêu đúng các chiều được phép. Hai kỳ cạnh nhau là
+    tham số `compare_period`. Chỉ số nháp / measure: `query_metric` nhận mã, `uncertified.admit` cho lượt, dataset
+    `exploratory` kèm ghi chú "chưa chứng nhận" trong caveats.
+  - Hand-back sang đường governed → không còn: `present_gate` không qua sau một lần replan → từ chối của agent với
+    mã của gate (`NO_DATA_FOR_PERIOD`, `UNRESOLVED_ENTITY`, `STALE_SOURCE`, `CONTRACT_MISMATCH`,
+    `INSUFFICIENT_EVIDENCE`); kế hoạch không hợp lệ hai lần → `PLANNER_ERROR`.
+- Model không có / không trả lời (không gateway, `ModelUnavailable` ở planner, lỗi trước khi có kế hoạch) → câu trả
+  lời `refusal`, `status=failed`, `TOOL_UNAVAILABLE` + `retry`, câu "Mô hình ngôn ngữ đang không phản hồi…"; không
+  có câu trả lời theo luật.
+- Còn ở đường governed: kế hoạch đã sửa chip (UC-01-03) và lượt eval của một phiên bản agent có `data_scope`
+  (agent chưa áp `DataScope`); suite integration của worker-agent ghim `ASK_ENGINE=governed` cho test cũ.
+- Đợt 2 xoá: đường governed (`questions._understand_and_plan` và các bước của nó), `understand/resolver` cho câu
+  hỏi, `llm_reader`, `router`'s policy governed, `sqlgen.answer.answer_verified_first`/`verified.match`,
+  `ask/describe.answer_overview`/`_is_overview`/`listed_dimension`/`describe_space`(văn mẫu), các hàm của
+  `clarify_policy` không còn ai gọi (`out_of_scope`, `unknown_cut`, `same_named`, `missing_period`,
+  `unnamed_quantity`, `nothing_read`), `slots.as_reading`.
+- Test: `tests/unit/worker_agent/test_agent_every_question.py`, `test_router.py`,
+  `tests/integration/worker_agent/test_agent_every_question.py`.
+
 #### Đã làm (AE-02, 19/11/2026)
 
 - `agentic/budget.py`: token, giây, bước theo `audience` (AE-03) và `deep` — executive 15k/30 s/6, analyst

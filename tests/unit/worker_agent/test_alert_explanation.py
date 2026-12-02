@@ -143,7 +143,7 @@ def test_an_investigation_runs_its_prepared_plan_without_the_planner(
     monkeypatch.setattr(engine, "publish", quiet)
     state = _state(_prepared())
     asyncio.run(engine.plan(state))
-    assert state.plan is not None and not state.handed_back
+    assert state.plan is not None and state.refused is None
     assert [(s.tool, s.depends_on) for s in state.plan.steps] == [
         ("query_metric", []),
         ("explain_change", ["s1"]),
@@ -167,8 +167,6 @@ def test_a_prepared_plan_that_no_longer_fits_goes_to_the_planner(
     monkeypatch.setattr(engine, "_planner_system", lambda s: "")
     monkeypatch.setattr(engine, "_situation", lambda s: "")
     monkeypatch.setattr(engine, "publish", quiet)
-    for name in ("_out_of_scope", "_missing_period", "_same_named", "_unknown_cut"):
-        monkeypatch.setattr(engine, name, lambda s: None)
     broken = _prepared()
     broken.steps[0].tool = "drop_table"
     state = _state(broken)

@@ -11,6 +11,7 @@ import uuid
 import pytest
 
 from libs import clock
+from libs.contracts.v1.errors import ErrorCode
 from services.worker_agent.agentic import engine
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.workspace import Workspace
@@ -92,13 +93,15 @@ def test_an_empty_answer_goes_back_to_the_replanner_once_with_its_reason() -> No
     ws.add(title="t", columns=["Kỳ", "Số"], rows=[["2026-Q4", 0]], trust="certified")
     state = _state(ws)
     asyncio.run(engine.compose(state))
-    assert not state.handed_back and state.gate_retries == 1
+    assert state.refused is None and state.gate_retries == 1
     assert state.feedback is not None and "data_coverage" in state.feedback
     route = engine.GRAPH.edges["compose"]
     assert route(state) == "replan"
     state.feedback = None
     asyncio.run(engine.compose(state))
-    assert state.handed_back and route(state) == engine.END
+    # Then the turn refuses with the gate's reason and code; no other path answers (25/11/2026).
+    assert state.refused and state.refusal_code == ErrorCode.NO_DATA_FOR_PERIOD
+    assert route(state) == "persist"
 
 
 def test_the_catalogue_carries_unit_how_it_adds_up_cuts_and_description() -> None:

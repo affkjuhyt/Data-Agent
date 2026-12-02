@@ -60,13 +60,18 @@ class Placed:
 
     @property
     def note(self) -> str:
-        name = self.found.entry.name
-        if self.found.kind == "draft":
-            return f"Chỉ số “{name}” chưa được chứng nhận: số tính theo định nghĩa đang chờ duyệt."
-        return (
-            f"Chưa có chỉ số chuẩn cho “{name}”: số tính theo định nghĩa của lớp ngữ nghĩa "
-            "(measure), chưa qua chứng nhận."
-        )
+        return note_of(self.found)
+
+
+def note_of(found: Uncertified) -> str:
+    """What an answer read on an uncertified quantity says of it (its exploratory label's why)."""
+    name = found.entry.name
+    if found.kind == "draft":
+        return f"Chỉ số “{name}” chưa được chứng nhận: số tính theo định nghĩa đang chờ duyệt."
+    return (
+        f"Chưa có chỉ số chuẩn cho “{name}”: số tính theo định nghĩa của lớp ngữ nghĩa "
+        "(measure), chưa qua chứng nhận."
+    )
 
 
 async def load_uncertified(
@@ -203,9 +208,9 @@ def read(
     return Placed(u, chosen)
 
 
-def admit(layer: SpaceLayer, placed: Placed) -> None:
-    """Put the placed quantity in the layer for this turn, as the compile and receipt read it."""
-    f = placed.found
+def admit(layer: SpaceLayer, f: Uncertified) -> None:
+    """Put the quantity in the layer for this turn, as the compile and receipt read it: the one
+    the governed reading placed, or the one the agent chose (agentic/tools/query.py)."""
     layer.versions[f.entry.metric_id] = f.version
     layer.version_rows[f.entry.metric_id] = f.row
     if all(m.metric_id != f.entry.metric_id for m in layer.vocabulary.metrics):

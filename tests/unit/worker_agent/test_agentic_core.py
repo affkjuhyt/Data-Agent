@@ -4,7 +4,6 @@ runs, blocks take their data from datasets, every number in the text is traced, 
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -128,78 +127,6 @@ def test_a_chart_and_a_kpi_take_their_figures_from_the_dataset() -> None:
         b.materialize(b.BlockDraft(type="chart", dataset="d1", x="Năm"), ws, "b4")
 
 
-def test_the_cut_a_question_names_is_found_by_its_full_name() -> None:
-    import uuid
-
-    from services.worker_agent.agentic.tools.query import named_cut
-    from services.worker_agent.understand.resolver import DimensionEntry, Vocabulary
-
-    ids = [uuid.uuid4() for _ in range(4)]
-    vocab = Vocabulary(
-        metrics=[],
-        dimensions=[
-            DimensionEntry(ids[0], "san_pham", "Sản phẩm"),
-            DimensionEntry(ids[1], "nhom_san_pham", "Nhóm sản phẩm"),
-            DimensionEntry(ids[2], "vung", "Vùng bán hàng"),
-            DimensionEntry(ids[3], "ngay", "Ngày đặt hàng", is_time=True),
-        ],
-    )
-    allowed = set(ids)
-    q = "Cơ cấu doanh thu theo nhóm sản phẩm năm 2013."
-    assert named_cut(q, vocab, allowed) == "nhom_san_pham"
-    # A cut the metric does not allow, or one named only in part ("theo vùng"), is left alone.
-    assert named_cut(q, vocab, {ids[0]}) is None
-    assert named_cut("Doanh thu theo vùng năm 2013", vocab, allowed) is None
-
-
-def test_two_periods_of_one_kind_are_read_side_by_side() -> None:
-    import datetime
-
-    from services.worker_agent.agentic.tools.query import side_by_side, two_periods
-
-    months = two_periods("So sánh doanh thu tháng 8/2013 với tháng 3/2013")
-    assert months is not None
-    assert [label for _, label in months] == ["tháng 3/2013", "tháng 8/2013"]
-    assert months[0][0].start == datetime.date(2013, 3, 1)
-    assert months[0][0].end == datetime.date(2013, 4, 1)
-    quarters = two_periods("Doanh thu quý 4/2012 so với quý 3/2013 theo vùng")
-    assert quarters is not None and quarters[1][0].end == datetime.date(2013, 10, 1)
-    years = two_periods("So sánh doanh thu theo vùng năm 2011 và 2013")
-    assert years is not None and [label for _, label in years] == ["2011", "2013"]
-    # Adjacent years are one comparison (two_years); one period is no comparison.
-    assert two_periods("So sánh doanh thu năm 2012 và 2013") is None
-    assert two_periods("Doanh thu tháng 8/2013") is None
-    # The second period of a comparison is a date, never a quantity no metric measures.
-    from services.worker_agent.understand.resolver import Vocabulary, quantity_words
-
-    words = quantity_words(
-        "So sánh doanh thu tháng 8/2013 với tháng 3/2013",
-        Vocabulary(metrics=[], dimensions=[]),
-        today=datetime.date(2014, 1, 15),
-    )
-    assert "3/2013" not in words
-    columns, rows = side_by_side(
-        ["vung", "value"],
-        ["Vùng", "Doanh thu"],
-        [["Europe", 1.0], ["Canada", 2.0]],
-        [["Europe", 3.0], ["Pacific", 4.0]],
-        ("Doanh thu 2011", "Doanh thu 2013"),
-    )
-    assert columns == ["Vùng", "Doanh thu 2011", "Doanh thu 2013"]
-    # A member one period lacks is empty there, not dropped.
-    assert rows == [["Europe", 1.0, 3.0], ["Canada", 2.0, None], ["Pacific", None, 4.0]]
-
-
-def test_two_adjacent_years_are_read_as_a_comparison() -> None:
-    from services.worker_agent.agentic.tools.query import two_years
-
-    assert two_years("So sánh doanh thu theo vùng năm 2012 và 2013.") == (2012, 2013)
-    assert two_years("Doanh thu năm 2013 so với năm 2012") == (2012, 2013)
-    # Not two adjacent years, or not years at all: left to the planner.
-    assert two_years("Doanh thu năm 2010 và 2013") is None
-    assert two_years("Doanh thu tháng 8/2013 và 8/2012") is None
-
-
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(
@@ -268,259 +195,6 @@ def test_a_merge_of_two_readings_is_named_by_what_each_read() -> None:
     assert merged_names(["Vùng", "Doanh thu"], "result = d1", ws.datasets) == {}
     # Sides that cannot be told apart are the model's to name.
     assert merged_names(cols, "result = something(d1, d2)", ws.datasets) is None
-
-
-def test_a_quantity_no_metric_measures_is_asked_back_with_the_closest_metrics() -> None:
-    import uuid
-
-    from services.worker_agent import clarify_policy
-    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
-
-    buyers, revenue, orders = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    layer = SimpleNamespace(
-        vocabulary=Vocabulary(
-            metrics=[
-                MetricEntry(buyers, "SO_KHACH_HANG", "Số khách hàng mua qua Internet", True),
-                MetricEntry(revenue, "DOANH_THU", "Doanh thu", True),
-                # Shares one word of "khách hàng" (a synonym's "hàng"), the customers two: not
-                # offered beside them.
-                MetricEntry(orders, "SO_DON_HANG", "Số đơn hàng Internet", True),
-            ],
-            dimensions=[DimensionEntry(uuid.uuid4(), "nhom_san_pham", "Nhóm sản phẩm")],
-        ),
-        versions={buyers: object(), revenue: object(), orders: object()},
-        blocked_metric_ids=frozenset(),
-    )
-    ask = clarify_policy.unnamed_quantity(
-        "Khách hàng rời bỏ là bao nhiêu?", ["khach", "hang", "roi", "bo"], layer
-    )
-    assert ask is not None
-    assert ask.question == (
-        "Chưa có chỉ số chuẩn nào đo “Khách hàng rời bỏ”. Bạn muốn xem chỉ số nào dưới đây?"
-    )
-    # Each option is the question again with a metric in place of the quantity.
-    assert ask.options == ["Số khách hàng mua qua Internet là bao nhiêu?"]
-    # Read nothing, nothing stands out: the closest metrics, asked with the question's period.
-    fallback = clarify_policy.nothing_read("Khách hàng rời bỏ năm 2013?", layer, "năm 2013")
-    assert fallback is not None
-    assert fallback.options == ["Số khách hàng mua qua Internet năm 2013 là bao nhiêu?"]
-    # A question naming a member read nothing for the member: no metrics offered in its place.
-    assert clarify_policy.nothing_read("Doanh thu nhóm Bikes năm 2013?", layer, "năm 2013") is None
-    # A member written as a name is not a quantity.
-    assert (
-        clarify_policy.unnamed_quantity("Doanh thu nhóm Bikes năm 2013?", ["bikes"], layer) is None
-    )
-    # A cut's words are a missed cut, not a missing metric: no question back.
-    assert (
-        clarify_policy.unnamed_quantity("Cơ cấu theo nhóm sản phẩm", ["nhom", "san", "pham"], layer)
-        is None
-    )
-
-
-def test_a_quantity_several_metrics_are_named_after_is_asked_back() -> None:
-    """F2: "Lãi gộp năm 2013" was answered with Internet's alone; DS-AW's names and synonyms."""
-    import datetime
-    import uuid
-
-    from services.worker_agent import clarify_policy
-    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
-
-    named = {
-        "DOANH_THU": "Doanh thu",
-        "DOANH_THU_INTERNET": "Doanh thu Internet",
-        "LAI_GOP_INTERNET": "Lãi gộp Internet",
-        "LAI_GOP_DAI_LY": "Lãi gộp đại lý",
-        "BIEN_GOP_INTERNET": "Biên lợi nhuận gộp Internet",
-        "SO_LUONG_BAN_INTERNET": "Số lượng bán Internet",
-        "SO_LUONG_BAN_DAI_LY": "Số lượng bán đại lý",
-        "SO_KHACH_HANG_INTERNET": "Số khách hàng mua qua Internet",
-        "GIA_TRI_TON_KHO": "Giá trị tồn kho",
-    }
-    ids = {code: uuid.uuid4() for code in named}
-    synonyms = {
-        "doanh so": "DOANH_THU",
-        "loi nhuan gop internet": "LAI_GOP_INTERNET",
-        "so luong khach hang": "SO_KHACH_HANG_INTERNET",
-    }
-    layer = SimpleNamespace(
-        vocabulary=Vocabulary(
-            metrics=[MetricEntry(ids[c], c, n, True) for c, n in named.items()],
-            # Cuts are named with metric words: they must not hide "đại lý" from the check.
-            dimensions=[
-                DimensionEntry(uuid.uuid4(), "khu_vuc", "Khu vực"),
-                DimensionEntry(uuid.uuid4(), "ngay_dat_dai_ly", "Ngày đặt hàng (đại lý)"),
-            ],
-            synonyms={p: ("metric", str(ids[c])) for p, c in synonyms.items()},
-        ),
-        versions={i: object() for i in ids.values()},
-        blocked_metric_ids=frozenset(),
-    )
-    today = datetime.date(2026, 11, 17)
-
-    def ask(question: str) -> Any:
-        return clarify_policy.same_named(question, layer, today)
-
-    gross = ask("Lãi gộp năm 2013?")
-    assert gross is not None
-    assert gross.question == "“Lãi gộp” có ở nhiều chỉ số chuẩn. Bạn muốn xem chỉ số nào?"
-    assert gross.options == ["Lãi gộp Internet năm 2013?", "Lãi gộp đại lý năm 2013?"]
-    # "bán" folds to "bạn", a filler; the customers' synonym holds "lượng" but not "bán".
-    units = ask("Số lượng bán theo khu vực năm 2013")
-    assert units is not None
-    assert units.options == [
-        "Số lượng bán Internet theo khu vực năm 2013",
-        "Số lượng bán đại lý theo khu vực năm 2013",
-    ]
-    # Named exactly, by a name or a synonym; "biên"/"gộp" are metric words, not analysis.
-    for question in (
-        "Doanh thu năm 2013",
-        "Doanh số năm 2013",
-        "Lãi gộp đại lý năm 2013",
-        "Biên lợi nhuận gộp Internet năm 2013",
-        "So sánh doanh thu theo khu vực năm 2012 và 2013",
-        # A word no metric holds: not this check's question.
-        "Giá cổ phiếu hôm nay",
-        "Khách hàng rời bỏ là bao nhiêu?",
-    ):
-        assert ask(question) is None, question
-
-
-def test_a_period_with_no_data_of_the_metric_is_asked_back_before_any_plan() -> None:
-    """F1: "Doanh thu Internet tháng 3/2015" was answered with 12/2013's figure, q6 replanned
-    around 2026; both are asked back with the nearest whole period, before the planner runs."""
-    import datetime
-    import types
-    import uuid
-
-    from services.worker_agent.agentic import engine
-    from services.worker_agent.semantic import compiler as c
-    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
-    from services.worker_agent.understand.text import find_period
-
-    revenue, budget = uuid.uuid4(), uuid.uuid4()
-    layer = SimpleNamespace(
-        vocabulary=Vocabulary(
-            metrics=[
-                MetricEntry(revenue, "DOANH_THU_INTERNET", "Doanh thu Internet", True),
-                MetricEntry(budget, "TAI_CHINH_NGAN_SACH", "Số tài chính ngân sách", True),
-            ],
-            dimensions=[DimensionEntry(uuid.uuid4(), "phong_ban", "Phòng ban")],
-        ),
-        versions={revenue: object(), budget: object()},
-        blocked_metric_ids=frozenset(),
-    )
-    today = datetime.date(2026, 11, 17)
-
-    def state(question: str, code: str, nearest: c.Period | None, held: Any = None) -> Any:
-        found = find_period(question, today)
-        assert found is not None
-        asked = c.Period(found.start, found.end)
-        return engine.State(
-            event=types.SimpleNamespace(),  # type: ignore[arg-type]
-            question_id=uuid.uuid4(),
-            model=types.SimpleNamespace(),  # type: ignore[arg-type]
-            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
-                question=question,
-                today=today,
-                period=found,
-                period_moves={code: (asked, nearest)} if nearest else {},
-                period_gaps={code: (asked, held)} if held else {},
-                layer=layer,
-            ),
-            likely=[code],
-        )
-
-    month = state(
-        "Doanh thu Internet tháng 3/2015?",
-        "DOANH_THU_INTERNET",
-        c.Period(datetime.date(2013, 12, 1), datetime.date(2014, 1, 1)),
-    )
-    plan = engine._missing_period(month)
-    assert plan is not None and plan.mode == "ask" and not plan.steps
-    assert month.clarify is not None
-    assert month.clarify.question == (
-        "Chưa có dữ liệu Doanh thu Internet cho tháng 3/2015. Kỳ đầy đủ gần nhất có dữ liệu là"
-        " tháng 12/2013. Bạn muốn xem kỳ đó?"
-    )
-    # The option is the question again, at the nearest period.
-    assert month.clarify.options == ["Doanh thu Internet tháng 12/2013?"]
-
-    q6 = state(
-        "Tài chính ngân sách theo phòng ban năm 2026",
-        "TAI_CHINH_NGAN_SACH",
-        c.Period(datetime.date(2013, 1, 1), datetime.date(2014, 1, 1)),
-    )
-    assert engine._missing_period(q6) is not None
-    assert q6.clarify is not None
-    assert q6.clarify.options == ["Tài chính ngân sách theo phòng ban năm 2013"]
-    # DS-AW's budget runs 12/2010 to 11/2011: no whole year to move to, the span is said and the
-    # latest year holding data offered (q6, 17/11).
-    gap = state(
-        "Tài chính ngân sách theo phòng ban năm 2026",
-        "TAI_CHINH_NGAN_SACH",
-        None,
-        c.Period(datetime.date(2010, 12, 1), datetime.date(2011, 12, 1)),
-    )
-    assert engine._missing_period(gap) is not None and gap.clarify is not None
-    assert gap.clarify.question == (
-        "Chưa có dữ liệu Số tài chính ngân sách cho năm 2026; dữ liệu chỉ có từ tháng 12/2010"
-        " đến tháng 11/2011. Bạn muốn xem năm 2011?"
-    )
-    assert gap.clarify.options == ["Tài chính ngân sách theo phòng ban năm 2011"]
-
-    # A period with data (nothing moved), or a quantity beyond the metric, is the planner's.
-    covered = state("Doanh thu Internet năm 2013", "DOANH_THU_INTERNET", None)
-    assert engine._missing_period(covered) is None
-    beyond = state(
-        "Giá cổ phiếu Internet tháng 3/2015",
-        "DOANH_THU_INTERNET",
-        c.Period(datetime.date(2013, 12, 1), datetime.date(2014, 1, 1)),
-    )
-    assert engine._missing_period(beyond) is None
-    # Two periods compared: the planner reads them side by side.
-    both = state(
-        "So sánh doanh thu Internet năm 2009 và năm 2013",
-        "DOANH_THU_INTERNET",
-        c.Period(datetime.date(2013, 1, 1), datetime.date(2014, 1, 1)),
-    )
-    assert engine._missing_period(both) is None
-
-
-def test_a_turn_that_read_nothing_asks_back_before_writing() -> None:
-    import datetime
-    import types
-    import uuid
-
-    from services.worker_agent.agentic import engine
-    from services.worker_agent.understand.resolver import MetricEntry, Vocabulary
-
-    buyers = uuid.uuid4()
-    vocab = Vocabulary(
-        metrics=[MetricEntry(buyers, "SO_KHACH_HANG", "Số khách hàng mua qua Internet", True)],
-        dimensions=[],
-    )
-    state = engine.State(
-        event=types.SimpleNamespace(),  # type: ignore[arg-type]
-        question_id=uuid.uuid4(),
-        model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
-            ws=Workspace(),
-            question="Khách hàng rời bỏ là bao nhiêu?",
-            today=datetime.date(2014, 1, 15),
-            layer=types.SimpleNamespace(
-                vocabulary=vocab, versions={buyers: object()}, blocked_metric_ids=frozenset()
-            ),
-            period=None,
-            period_moves={},
-        ),
-        # q8: two steps ran (catalogue, values), then a replan left no step, in "answer" mode.
-        plan=_plan().model_copy(update={"mode": "answer"}),
-    )
-    assert not engine._ask_for_unnamed_question(state)  # nothing tried: a greeting
-    state.step_runs = 2
-    assert engine._ask_for_unnamed_question(state)
-    assert state.clarify is not None
-    assert state.clarify.options == ["Số khách hàng mua qua Internet là bao nhiêu?"]
 
 
 def test_next_questions_are_kept_once_and_only_when_they_name_a_metric() -> None:
@@ -807,7 +481,7 @@ def test_a_year_is_a_period_not_a_member_to_look_up() -> None:
     assert '"2013-01-01/2014-01-01"' in found.observation
 
 
-def test_an_analysis_that_fetched_nothing_hands_the_question_back() -> None:
+def test_an_analysis_that_fetched_nothing_is_refused_after_one_replan() -> None:
     import types
     import uuid
 
@@ -822,12 +496,14 @@ def test_an_analysis_that_fetched_nothing_hands_the_question_back() -> None:
         ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "failed"}),
     )
-    # AGC-11: the reason goes back to the replanner once, then the question is handed over.
+    # AGC-11: the reason goes back to the replanner once, then the agent refuses with it (no
+    # rule path answers instead, 25/11/2026).
     asyncio.run(engine.compose(state))
-    assert not state.handed_back and state.feedback and state.composition == []
+    assert state.refused is None and state.feedback and state.composition == []
     state.feedback = None
     asyncio.run(engine.compose(state))
-    assert state.handed_back and state.composition == []
+    assert state.refused == "Chưa lấy được số liệu" and state.composition == []
+    assert state.refusal_code == "INSUFFICIENT_EVIDENCE"
 
 
 def test_unnamed_words_on_a_certified_reading_are_not_a_gate() -> None:
@@ -934,48 +610,12 @@ def test_query_metric_refuses_a_quantity_no_metric_names_without_inventing_sql()
     assert "không compile được" in done.observation
 
 
-def test_query_metric_sends_a_missed_cut_back_as_an_argument_error() -> None:
-    """F0: "Doanh thu Internet khu vực Europe" filtered on the wrong cut left "khu vực", refused as
-    a quantity no metric measures; the step is now read again with the cut."""
-    import datetime
-    import types
-    import uuid
-
-    from libs import clock
-    from services.worker_agent.agentic.tools.query import QueryMetric, QueryMetricArgs
-    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry
-
-    revenue = MetricEntry(uuid.uuid4(), "DOANH_THU_INTERNET", "Doanh thu Internet", True)
-    layer = types.SimpleNamespace(
-        vocabulary=types.SimpleNamespace(
-            metrics=[revenue],
-            synonyms={},
-            dimensions=[
-                DimensionEntry(uuid.uuid4(), "khu_vuc", "Khu vực"),
-                DimensionEntry(uuid.uuid4(), "vung", "Vùng bán hàng"),
-            ],
-            values=[],
-            calendar=clock.DEFAULT,
-        ),
-        versions={revenue.metric_id: SimpleNamespace(allowed_dimension_ids=[])},
-        blocked_metric_ids=set(),
-    )
-    ctx = types.SimpleNamespace(
-        layer=layer,
-        question="Doanh thu Internet khu vực Europe năm 2013",
-        today=datetime.date(2026, 11, 17),
-    )
-    done = asyncio.run(
-        QueryMetric().run(
-            ctx,  # type: ignore[arg-type]
-            QueryMetricArgs(metric="DOANH_THU_INTERNET", filters={"vung": ["Europe"]}),
-        )
-    )
-    assert not done.ok and done.failure == "arguments"
-    assert "Khu vực" in done.observation and "unnamed" not in done.detail
-
-
-def test_query_metric_drops_a_made_up_calendar_cut_when_a_grain_is_set(monkeypatch) -> None:
+def test_query_metric_reads_the_planners_arguments_as_written_and_says_what_is_allowed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """25/11/2026: query_metric no longer rewrites the planner's cuts, grain, ranking or
+    comparison from the question's words. An argument the layer does not allow is a failure that
+    names what is allowed (BR-80/81), so the planner reads again."""
     import datetime
     import types
     import uuid
@@ -1016,112 +656,151 @@ def test_query_metric_drops_a_made_up_calendar_cut_when_a_grain_is_set(monkeypat
     )
     ctx = types.SimpleNamespace(
         layer=layer,
-        question="Doanh thu Internet theo tháng",
+        # Words that used to rewrite the arguments: a count, a "theo" cut, a grain, a comparison.
+        question="2 vùng có doanh thu Internet thấp nhất theo kênh theo quý so với năm trước",
         today=datetime.date(2026, 11, 3),
         period_moves={},
     )
     compiled: list[c.Request] = []
 
-    def refuse(request, *_a, **_k):
+    def stop(request, *_a, **_k):
         compiled.append(request)
         raise c.CompileError("NO_JOIN_PATH", "stop here")
 
-    monkeypatch.setattr(c, "compile_metric", refuse)
+    monkeypatch.setattr(c, "compile_metric", stop)
     monkeypatch.setattr(c, "time_dimension_of", lambda *_a: day)
-    by_month = QueryMetricArgs(
-        metric="DOANH_THU_INTERNET", grain="month", group_by=["thang_tai_chinh", "vung"]
-    )
-    asyncio.run(QueryMetric().run(ctx, by_month))  # type: ignore[arg-type]
-    # The made-up month cut never reaches the compiler; the month is cut along the metric's own
-    # time, which the catalogue the planner reads does not list.
-    assert compiled and compiled[0].group_by == ["vung", "ngay_dat"]
-    # A grain the model set unasked ("cơ cấu … theo vùng") adds no month cut to the groups.
-    ctx.question = "Cơ cấu doanh thu Internet theo vùng năm 2013"
-    asyncio.run(
-        QueryMetric().run(
-            ctx, QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month", group_by=["vung"])
-        )  # type: ignore[arg-type]
-    )
-    assert compiled[-1].group_by == ["vung"]
-    # F0: the grain the question names wins over the one the planner wrote.
-    ctx.question = "Doanh thu Internet theo quý năm 2013"
-    asyncio.run(
-        QueryMetric().run(ctx, QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="year"))  # type: ignore[arg-type]
-    )
-    assert compiled[-1].grain == "quarter" and compiled[-1].group_by == ["ngay_dat"]
-    # F0: the count and the end a ranking question names win too ("3 … thấp nhất").
-    ctx.question = "2 vùng có doanh thu Internet thấp nhất năm 2013"
-    asyncio.run(
-        QueryMetric().run(ctx, QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["vung"]))  # type: ignore[arg-type]
-    )
-    assert (compiled[-1].top_n, compiled[-1].top_desc) == (2, False)
-    # The members counted are the cut named after the count, whatever else the planner cut by;
-    # a cut the question names with "theo" stays beside it.
-    by_both = QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["kenh", "vung"])
-    asyncio.run(QueryMetric().run(ctx, by_both))  # type: ignore[arg-type]
-    assert compiled[-1].group_by == ["vung"]
-    ctx.question = "2 vùng có doanh thu Internet thấp nhất theo kênh năm 2013"
-    asyncio.run(QueryMetric().run(ctx, by_both))  # type: ignore[arg-type]
-    assert compiled[-1].group_by == ["kenh", "vung"]
-    # F4: which member fell most over two years is read from all of them, not the top value.
-    ctx.question = (
-        "Doanh thu Internet theo vùng năm 2013 so với năm 2012: Vùng nào giảm nhiều nhất?"
-    )
-    asyncio.run(
-        QueryMetric().run(
-            ctx, QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["vung"], top_n=1)
-        )  # type: ignore[arg-type]
-    )
-    assert compiled[-1].top_n is None
-    # A ranking and a comparison are the question's to ask: a count the planner set on a plain
-    # breakdown, and a base period beside a question that names none, are not read.
-    ctx.question = "Doanh thu Internet năm 2013 theo từng vùng"
-    asyncio.run(
-        QueryMetric().run(
-            ctx, QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["vung"], top_n=10)
-        )  # type: ignore[arg-type]
-    )
-    assert compiled[-1].top_n is None
-    from services.worker_agent.agentic.tools.query import unasked_dropped
 
-    compared = QueryMetricArgs(metric="DOANH_THU_INTERNET", compare_to="same_period_last_year")
-    assert unasked_dropped("Doanh thu Internet năm 2013", compared).compare_to is None
-    for asks in (
-        "Doanh thu Internet năm 2013 so với cùng kỳ năm trước",
-        "Doanh thu Internet năm 2013 giảm bao nhiêu",
-        "Doanh thu Internet năm 2012 và 2013",
-    ):
-        assert unasked_dropped(asks, compared).compare_to == "same_period_last_year"
-    ranked = QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["vung"], top_n=1)
-    assert unasked_dropped("Vùng nào có doanh thu Internet cao nhất", ranked).top_n == 1
-    assert unasked_dropped("Top 5 vùng theo doanh thu Internet", ranked).top_n == 1
-    # A calendar part the question does not name is no filter beside the period it reads.
-    ctx.question = "Top 10 vùng theo doanh thu Internet năm 2013"
-    asyncio.run(
-        QueryMetric().run(
-            ctx,
-            QueryMetricArgs(
-                metric="DOANH_THU_INTERNET",
-                group_by=["vung"],
-                period="2013",
-                filters={"nam_tai_chinh": ["2013"]},
-            ),
-        )  # type: ignore[arg-type]
-    )
-    assert compiled[-1].filters == {}
-    ctx.question = "Doanh thu Internet theo tháng"
+    def run(args: QueryMetricArgs) -> Any:
+        return asyncio.run(QueryMetric().run(ctx, args))  # type: ignore[arg-type]
 
+    run(QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["vung"], period="2013"))
+    asked = compiled[-1]
+    assert asked.group_by == ["vung"] and asked.top_n is None and asked.grain is None
+    assert asked.period == c.Period(datetime.date(2013, 1, 1), datetime.date(2014, 1, 1))
+    # A grain cuts along the metric's own time: the planner's grain, not the question's.
+    run(QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month", group_by=["vung"]))
+    assert compiled[-1].group_by == ["vung", "ngay_dat"] and compiled[-1].grain == "month"
+    run(QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["vung"], top_n=3, top_desc=True))
+    assert (compiled[-1].top_n, compiled[-1].top_desc) == (3, True)
+    calls = len(compiled)
+    # A cut the metric's owner did not allow: refused, named, with the allowed ones; not swapped.
+    refused = run(QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["mau_sac"]))
+    assert not refused.ok and refused.failure == "arguments"
+    assert "không cho chia/lọc theo Màu" in refused.observation
+    assert "kenh (Kênh)" in refused.observation and "vung (Vùng)" in refused.observation
+    # A cut the space does not have (a made-up calendar part): refused, the grain explained.
+    made_up = run(
+        QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month", group_by=["thang_tai_chinh"])
+    )
+    assert not made_up.ok and made_up.failure == "arguments"
+    assert "không có chiều thang_tai_chinh" in made_up.observation
+    assert "dùng grain" in made_up.observation
+    # A filter on a cut not allowed is refused the same way.
+    filtered = run(QueryMetricArgs(metric="DOANH_THU_INTERNET", filters={"mau_sac": ["Red"]}))
+    assert not filtered.ok and filtered.failure == "arguments"
+    # Two periods side by side need both as ISO periods.
+    half = run(QueryMetricArgs(metric="DOANH_THU_INTERNET", compare_period="2012"))
+    assert not half.ok and half.failure == "arguments"
+    assert len(compiled) == calls
+    # A grain on a metric with no time to cut along: refused, the planner told to drop it.
+    monkeypatch.setattr(c, "time_dimension_of", lambda *_a: None)
+    no_time = run(QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month"))
+    assert not no_time.ok and no_time.failure == "arguments" and "bỏ grain" in no_time.observation
+
+
+def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S1 on the agent's path: a draft the catalogue offered is admitted for the turn, compiled
+    on its definition and labelled exploratory, its note in the answer's caveats."""
+    import datetime
+    import types
+    import uuid
+
+    from libs import clock
+    from libs.dataagent_db.models import context
+    from services.worker_agent.agentic.tools import query as q
+    from services.worker_agent.semantic import compiler as c
+    from services.worker_agent.semantic.uncertified import Uncertified
+    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
+
+    region = DimensionEntry(uuid.uuid4(), "vung", "Vùng")
+    colour = DimensionEntry(uuid.uuid4(), "mau_sac", "Màu")
+    entry = MetricEntry(uuid.uuid4(), "SO_CHUYEN", "Số chuyến", False)
+    version = c.MetricVersion(
+        id=uuid.uuid4(),
+        metric_code="SO_CHUYEN",
+        display_name="Số chuyến",
+        expression="trips",
+        filters=(),
+        unit="chuyến",
+        decimals=0,
+        period_semantics="sum_over_period",
+        # What the loader kept: the draft's own cuts that the asker may read (S1).
+        allowed_dimension_ids=frozenset({region.dimension_id}),
+        certified=False,
+    )
+    draft = Uncertified(entry, version, context.MetricVersion(id=version.id), "draft")
+    layer = types.SimpleNamespace(
+        vocabulary=Vocabulary(
+            metrics=[], dimensions=[region, colour], values=[], synonyms={}, calendar=clock.DEFAULT
+        ),
+        versions={},
+        version_rows={},
+        blocked_metric_ids=set(),
+        layer=object(),
+        datasets={},
+    )
+    ctx = types.SimpleNamespace(
+        layer=layer,
+        question="Số chuyến theo vùng",
+        today=datetime.date(2026, 11, 3),
+        period_moves={},
+        uncertified={"SO_CHUYEN": draft},
+        ws=Workspace(),
+        org_id=uuid.uuid4(),
+        space_id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        question_id=uuid.uuid4(),
+        as_of=None,
+        step_id="s1",
+    )
+    # A cut outside what the asker may read is refused before anything compiles.
     refused = asyncio.run(
-        QueryMetric().run(
-            ctx, QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month", group_by=["mau_sac"])
-        )  # type: ignore[arg-type]
+        q.QueryMetric().run(ctx, q.QueryMetricArgs(metric="SO_CHUYEN", group_by=["mau_sac"]))  # type: ignore[arg-type]
     )
     assert not refused.ok and refused.failure == "arguments"
-    # The refusal says how to ask again, so the replan has something to change.
-    assert (
-        "dùng grain" in refused.observation
-        and "các chiều được phép: kenh, vung" in refused.observation
+    compiled = types.SimpleNamespace(
+        sql="select 1",
+        dataset_ids=[uuid.uuid4()],
+        columns=["vung", "value"],
+        certified=False,
+        metric_version_id=version.id,
+        unit="chuyến",
     )
+    monkeypatch.setattr(c, "compile_metric", lambda *_a, **_k: compiled)
+    source = types.SimpleNamespace(name="tlc", mode="federated", status="active", kind="postgresql")
+
+    async def source_for(*_a: Any) -> Any:
+        return source
+
+    async def run_query(**_k: Any) -> Any:
+        return types.SimpleNamespace(
+            ok=True, query_run_id=uuid.uuid4(), rows=[["Bronx", 10]], truncated=False
+        )
+
+    monkeypatch.setattr(q, "_source_for", source_for)
+    monkeypatch.setattr(q, "run_query", run_query)
+    monkeypatch.setattr(q, "_secrets", lambda: None)
+    monkeypatch.setattr(q.analysis, "additivity_of", lambda *_a: {})
+    done = asyncio.run(
+        q.QueryMetric().run(ctx, q.QueryMetricArgs(metric="SO_CHUYEN", group_by=["vung"]))  # type: ignore[arg-type]
+    )
+    assert done.ok and done.detail["uncertified"] == "draft"
+    ds = ctx.ws.datasets[done.datasets[0]]
+    assert ds.trust == "exploratory"
+    assert ds.coverage and "chưa được chứng nhận" in ds.coverage
+    assert "chưa được chứng nhận" in done.observation
 
 
 def test_explore_sql_refuses_a_quantity_no_metric_in_the_catalogue_names() -> None:
@@ -1147,7 +826,7 @@ def test_explore_sql_refuses_a_quantity_no_metric_in_the_catalogue_names() -> No
     assert hit is None
 
 
-def test_explore_sql_answer_for_an_uncatalogued_quantity_hands_the_question_back() -> None:
+def test_explore_sql_answer_for_an_uncatalogued_quantity_is_not_an_unnamed_gate() -> None:
     """explore_sql is the reading: the catalogue gap is not handed back, and nothing is asked."""
     import datetime
     import types
@@ -1183,7 +862,6 @@ def test_explore_sql_answer_for_an_uncatalogued_quantity_hands_the_question_back
         plan=_plan({"id": "s1", "tool": "explore_sql", "instruction": "x", "status": "done"}),
     )
     assert engine._unnamed_quantity(state) == []
-    assert engine._ask_for_unnamed_question(state) is False
 
 
 def test_no_figure_still_blocks_an_all_zero_period() -> None:
@@ -1383,7 +1061,7 @@ def _gate_state(question: str, ws: Workspace, values: list[Any]) -> Any:
     )
 
 
-def test_a_member_the_question_names_but_no_dataset_used_hands_the_question_back() -> None:
+def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
     from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import ValueEntry
     from services.worker_agent.understand.value_retrieval import profile_supplements
@@ -1402,7 +1080,7 @@ def test_a_member_the_question_names_but_no_dataset_used_hands_the_question_back
     assert engine._dropped_members(state) == ["Bikes"]
     state.gate_retries = engine.MAX_GATE_RETRIES
     asyncio.run(engine.compose(state))
-    assert state.handed_back
+    assert state.refused == "Chưa lọc theo Bikes" and state.refusal_code == "UNRESOLVED_ENTITY"
 
     filtered = Workspace()
     filtered.add(
@@ -1608,57 +1286,6 @@ def test_explain_change_tries_real_cuts_shows_two_and_checks_the_premise(
     )
     state.ctx.question = "Vì sao doanh thu tháng 8/2013 tăng?"  # type: ignore[union-attr]
     assert engine._false_premise(state) == ""
-
-
-def test_a_follow_up_is_read_as_the_whole_question_it_continues() -> None:
-    """F4: "Doanh thu theo vùng năm 2013" → "Còn năm 2012?" → "Vùng nào giảm nhiều nhất?"."""
-    import datetime
-    import uuid
-
-    from services.worker_agent.agentic import engine
-    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
-
-    buyers = uuid.uuid4()
-    vocab = Vocabulary(
-        metrics=[
-            MetricEntry(uuid.uuid4(), "DOANH_THU", "Doanh thu", True),
-            MetricEntry(buyers, "SO_KHACH_HANG", "Số khách hàng mua qua Internet", True),
-        ],
-        dimensions=[
-            DimensionEntry(uuid.uuid4(), "vung", "Vùng bán hàng"),
-            DimensionEntry(uuid.uuid4(), "nhom_hang", "Nhóm sản phẩm"),
-            DimensionEntry(uuid.uuid4(), "quoc_gia_khach", "Quốc gia khách hàng"),
-        ],
-        synonyms={"so khach hang": ("metric", str(buyers))},
-    )
-    today = datetime.date(2026, 11, 17)
-
-    def reading(period: str) -> dict[str, Any]:
-        return {
-            "metric": "DOANH_THU",
-            "metric_name": "Doanh thu",
-            "period": period,
-            "group_by": ["vung"],
-            "filters": {},
-        }
-
-    first = [reading("2013")]
-    assert (
-        engine._standalone("Còn năm 2012?", first, vocab, today)
-        == "Doanh thu theo Vùng bán hàng năm 2012"
-    )
-    both = [reading("2012"), reading("2013")]
-    assert engine._standalone("Vùng nào giảm nhiều nhất?", both, vocab, today) == (
-        "Doanh thu theo Vùng bán hàng năm 2013 so với năm 2012: Vùng nào giảm nhiều nhất?"
-    )
-    # A cut the follow-up names replaces the one before.
-    assert engine._standalone("Còn theo nhóm sản phẩm thì sao?", first, vocab, today).startswith(
-        "Doanh thu theo Nhóm sản phẩm năm 2013"
-    )
-    # A quantity of its own, or a metric named whole, is a new question; nothing to follow, too.
-    for new in ("Tồn kho năm 2013", "Số khách hàng năm 2013"):
-        assert engine._standalone(new, first, vocab, today) == "", new
-    assert engine._standalone("Còn năm 2012?", [], vocab, today) == ""
 
 
 def test_which_member_fell_most_is_said_from_the_comparison() -> None:
@@ -2272,25 +1899,6 @@ def test_a_forbidden_step_is_not_replanned_and_its_dependents_are_skipped(
     assert w.state.failed is w.state.plan.steps[0] and w.engine.after_act(w.state) == "replan"
 
 
-def test_a_step_the_question_does_not_ask_for_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
-    """New set of 18/11: the review added explain_change to "Doanh thu năm 2012 so với năm 2011",
-    and the answer showed the drivers of a change no one asked about. What moved a figure is
-    asked with a "why", in any language a pack reads."""
-    from services.worker_agent.agentic.tools.explain import ExplainChange
-
-    assert ExplainChange.asked("Vì sao doanh thu tháng 8/2013 giảm?")
-    assert ExplainChange.asked("Yếu tố nào làm doanh thu quý 3 giảm?")
-    assert ExplainChange.asked("Why did revenue fall in August 2013?")
-    assert not ExplainChange.asked("Doanh thu năm 2012 so với năm 2011")
-    assert not ExplainChange.asked("Doanh thu và lãi gộp Internet năm 2013")
-
-    w = _step_world(monkeypatch, ["ok"])
-    monkeypatch.setattr(type(w.engine.TOOLS["fake"]), "asked", classmethod(lambda _c, _q: False))
-    asyncio.run(w.engine.act(w.state))
-    assert w.runs == [] and w.state.plan.steps[0].status == "skipped"
-    assert p.ready(w.state.plan, 3) == [] and w.state.plan.steps[1].status == "skipped"
-
-
 def test_a_metric_the_asker_is_denied_is_a_forbidden_failure() -> None:
     import types
 
@@ -2358,337 +1966,6 @@ def test_a_null_written_as_text_leaves_an_optional_query_argument_out() -> None:
         QueryMetricArgs.model_validate({"metric": "X", "analysis": "average"})
     # The metric is not optional: "none" stays a (wrong) code, not a missing one.
     assert QueryMetricArgs.model_validate({"metric": "none"}).metric == "none"
-
-
-def test_a_fiscal_cut_a_span_from_the_year_start_and_a_relative_comparison_are_read() -> None:
-    """Holdout of 18/11: the question names them, the 4B planner left them out."""
-    import datetime
-    import types
-    import uuid
-
-    from services.worker_agent.agentic.tools.query import (
-        QueryMetricArgs,
-        _calendar_cut,
-        _relative_reading,
-    )
-    from services.worker_agent.understand.resolver import DimensionEntry
-    from services.worker_agent.understand.text import find_period
-
-    fiscal = DimensionEntry(uuid.uuid4(), "nam_tai_chinh", "Năm tài chính")
-    region = DimensionEntry(uuid.uuid4(), "khu_vuc", "Khu vực")
-    vocab = types.SimpleNamespace(dimensions=[fiscal, region])
-    allowed = {fiscal.dimension_id, region.dimension_id}
-    assert _calendar_cut("Doanh thu Internet năm tài chính 2013", vocab, allowed) == {  # type: ignore[arg-type]
-        "nam_tai_chinh": ["2013"]
-    }
-    # Not a calendar part, or not allowed for the metric: no cut.
-    assert _calendar_cut("Doanh thu khu vực 2013", vocab, allowed) == {}  # type: ignore[arg-type]
-    assert _calendar_cut("Doanh thu năm tài chính 2013", vocab, {region.dimension_id}) == {}  # type: ignore[arg-type]
-
-    today = datetime.date(2026, 11, 18)
-
-    def read(question: str, **args: Any) -> QueryMetricArgs:
-        ctx = types.SimpleNamespace(question=question, period=find_period(question, today))
-        return _relative_reading(ctx, QueryMetricArgs(metric="M", **args), set())  # type: ignore[arg-type]
-
-    ytd = read(
-        "Doanh thu Internet luỹ kế từ đầu năm đến hết tháng 9/2012",
-        period="2012-09-01/2012-10-01",
-        analysis="running_total",
-    )
-    assert (ytd.period, ytd.analysis) == ("2012-01-01/2012-10-01", None)
-    yoy = read("Doanh thu đại lý năm 2012 so với cùng kỳ năm trước", period="2012")
-    assert yoy.compare_to == "same_period_last_year" and yoy.period == "2012"
-    qoq = read("Doanh thu Internet quý 2/2013 so với quý trước")
-    assert qoq.compare_to == "previous_period" and qoq.period == "2013-04-01/2013-07-01"
-    plain = read("Doanh thu Internet năm 2013", period="2013")
-    assert plain.compare_to is None and plain.period == "2013"
-
-
-def test_what_the_space_does_not_measure_or_cut_by_is_said_before_any_plan() -> None:
-    """Eval and holdout of 18/11: refused or asked back, never read as the nearest metric/cut."""
-    import datetime
-    import uuid
-
-    from services.worker_agent import clarify_policy
-    from services.worker_agent.understand.resolver import (
-        DimensionEntry,
-        MetricEntry,
-        ValueEntry,
-        Vocabulary,
-    )
-
-    buyers, revenue, stock = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    group = uuid.uuid4()
-    layer = SimpleNamespace(
-        vocabulary=Vocabulary(
-            metrics=[
-                MetricEntry(revenue, "DOANH_THU", "Doanh thu", True),
-                MetricEntry(buyers, "SO_KHACH_HANG", "Số khách hàng mua qua Internet", True),
-                MetricEntry(stock, "GIA_TRI_TON_KHO", "Giá trị tồn kho", True),
-            ],
-            dimensions=[
-                DimensionEntry(group, "nhom_hang", "Nhóm sản phẩm"),
-                DimensionEntry(uuid.uuid4(), "ten_dai_ly", "Đại lý"),
-                DimensionEntry(uuid.uuid4(), "ngay_dat", "Ngày đặt hàng"),
-            ],
-            values=[ValueEntry("nhom_hang", "Bikes", "Bikes")],
-            synonyms={
-                "so khach hang": ("metric", str(buyers)),
-                "nhom hang": ("dimension", str(group)),
-            },
-        ),
-    )
-    today = datetime.date(2026, 11, 18)
-    refused = clarify_policy.out_of_scope("Giá cổ phiếu của công ty hôm nay", layer, today)
-    assert refused is not None and "“Giá cổ phiếu của công ty”" in refused
-    # Half a metric named: asked back with the closest metrics elsewhere; a greeting is no data
-    # question; a metric named is answered.
-    for question in ("Khách hàng rời bỏ là bao nhiêu?", "Xin chào", "Doanh thu năm 2013"):
-        assert clarify_policy.out_of_scope(question, layer, today) is None, question
-    # A table the question names is the tables' to try, not out of the space.
-    loans = "Số khoản vay theo mã chi nhánh ngày 30/09/2026"
-    assert clarify_policy.out_of_scope(loans, layer, today) is not None
-    layer.table_names = ("Khoản vay",)
-    assert clarify_policy.out_of_scope(loans, layer, today) is None
-    # A column of the tables is the tables' to cut by.
-    assert clarify_policy.unknown_cut(loans, layer, today) is not None
-    layer.column_names = ("Mã chi nhánh",)
-    assert clarify_policy.unknown_cut(loans, layer, today) is None
-
-    asked = clarify_policy.unknown_cut("Doanh thu theo lý do mua hàng năm 2013", layer, today)
-    assert asked is not None and "“lý do mua hàng”" in asked.question
-    # "lý" of "đại lý", "hàng" of "ngày đặt hàng": single words do not make a cut known.
-    assert clarify_policy.unknown_cut("Doanh thu theo ngày giao hàng tháng 12/2013", layer, today)
-    # The cut's words are read after any pack's "by": English too.
-    asked = clarify_policy.unknown_cut("Revenue by sales reason in 2013", layer, today)
-    assert asked is not None and "“sales reason”" in asked.question
-    for question in (
-        "Doanh thu năm 2013 theo từng nhóm hàng",
-        "Doanh thu năm 2013 theo các nhóm hàng",
-        "Revenue by Nhóm sản phẩm in 2013",
-        "Top 10 sản phẩm theo doanh thu năm 2013",
-        "Doanh thu theo tháng năm 2013",
-        "Doanh thu theo ngày",
-    ):
-        assert clarify_policy.unknown_cut(question, layer, today) is None, question
-
-
-def test_named_members_the_counted_cut_and_an_unasked_breakdown_are_read_from_the_question() -> (
-    None
-):
-    """Holdout of 18/11: "loại Specialty Bike Shop" unfiltered, "khu vực Pacific" filtered on the
-    wrong cut, "3 nhóm sản phẩm" cut by sub-category, a total cut by product."""
-    import uuid
-
-    from services.worker_agent.agentic.tools.query import (
-        _asks_breakdown,
-        cut_after_count,
-        named_cut,
-        named_cuts,
-        named_members,
-    )
-    from services.worker_agent.understand.resolver import (
-        DimensionEntry,
-        MetricEntry,
-        ValueEntry,
-        Vocabulary,
-    )
-
-    dims = [
-        DimensionEntry(uuid.uuid4(), "loai_dai_ly", "Loại đại lý"),
-        DimensionEntry(uuid.uuid4(), "ten_dai_ly", "Đại lý"),
-        DimensionEntry(uuid.uuid4(), "khu_vuc", "Khu vực"),
-        DimensionEntry(uuid.uuid4(), "vung", "Vùng bán hàng"),
-        DimensionEntry(uuid.uuid4(), "quoc_gia", "Quốc gia bán"),
-        DimensionEntry(uuid.uuid4(), "nhom_hang", "Nhóm sản phẩm"),
-        DimensionEntry(uuid.uuid4(), "tieu_nhom", "Tiểu nhóm sản phẩm"),
-    ]
-    vocab = Vocabulary(
-        metrics=[
-            MetricEntry(uuid.uuid4(), "DOANH_THU", "Doanh thu", True),
-            MetricEntry(uuid.uuid4(), "DOANH_THU_DAI_LY", "Doanh thu đại lý", True),
-        ],
-        dimensions=dims,
-        values=[
-            ValueEntry("loai_dai_ly", "Specialty Bike Shop", "Specialty Bike Shop"),
-            ValueEntry("khu_vuc", "Pacific", "Pacific"),
-            ValueEntry("vung", "France", "France"),
-            ValueEntry("quoc_gia", "France", "France"),
-            ValueEntry("nhom_hang", "Bikes", "Bikes"),
-            ValueEntry("tieu_nhom", "Road Bikes", "Road Bikes"),
-        ],
-    )
-    allowed = {d.dimension_id for d in dims}
-    assert named_members("Doanh thu đại lý loại Specialty Bike Shop năm 2013", vocab, allowed) == {
-        "loai_dai_ly": ["Specialty Bike Shop"]
-    }
-    assert named_members("Doanh thu khu vực Pacific năm 2012", vocab, allowed) == {
-        "khu_vuc": ["Pacific"]
-    }
-    # A name two cuts hold says no cut; the longer name wins over the one inside it.
-    assert named_members("Doanh thu bán ở France năm 2013", vocab, allowed) == {}
-    assert named_members("Doanh thu Road Bikes năm 2013", vocab, allowed) == {
-        "tieu_nhom": ["Road Bikes"]
-    }
-    assert cut_after_count("3 nhóm sản phẩm có doanh thu cao nhất", vocab, allowed) == "nhom_hang"
-    assert cut_after_count("Top 5 tiểu nhóm sản phẩm theo doanh thu", vocab, allowed) == "tieu_nhom"
-    # A cut is named by each side of "A / B" and by its synonyms too (main and new sets, 18/11).
-    state = DimensionEntry(uuid.uuid4(), "tinh_bang", "Bang / tỉnh")
-    vocab.dimensions.append(state)
-    vocab.synonyms["nhom hang"] = ("dimension", str(dims[5].dimension_id))
-    allowed.add(state.dimension_id)
-    assert cut_after_count("Top 3 bang có doanh thu cao nhất", vocab, allowed) == "tinh_bang"
-    assert named_cut("Doanh thu đại lý năm 2013 theo từng nhóm hàng", vocab, allowed) == "nhom_hang"
-    assert named_cut("Doanh thu theo tỉnh năm 2013", vocab, allowed) == "tinh_bang"
-    assert named_cut("Doanh thu theo tiểu nhóm sản phẩm", vocab, allowed) == "tieu_nhom"
-    # Every cut named anywhere, a longer name holding the words of a shorter one and a metric's
-    # name holding its own.
-    assert named_cuts("Doanh thu đại lý theo các nhóm sản phẩm năm 2011", vocab, allowed) == {
-        "nhom_hang"
-    }
-    assert named_cuts("Doanh thu đại lý theo loại đại lý và khu vực", vocab, allowed) == {
-        "loai_dai_ly",
-        "khu_vuc",
-    }
-    assert not _asks_breakdown("Doanh thu đại lý loại Specialty Bike Shop năm 2013", vocab, None)
-    assert _asks_breakdown("Doanh thu đại lý theo khu vực năm 2013", vocab, None)
-    assert _asks_breakdown("Cơ cấu doanh thu đại lý khu vực năm 2013", vocab, None)
-
-
-def test_an_account_named_with_its_gloss_is_read_on_a_metric_that_cuts_by_accounts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Holdout of 18/11: "Chi phí lương Salaries thực tế" refused "phí", "Trade Sales" read on a
-    metric with no accounts, "Inventory" taken for an account."""
-    import asyncio
-    import datetime
-    import types
-    import uuid
-
-    from libs import clock
-    from services.worker_agent.agentic.tools.query import (
-        QueryMetric,
-        QueryMetricArgs,
-        named_members,
-    )
-    from services.worker_agent.understand.resolver import (
-        DimensionEntry,
-        MetricEntry,
-        ValueEntry,
-        Vocabulary,
-    )
-
-    account = DimensionEntry(uuid.uuid4(), "tai_khoan", "Tài khoản")
-    actual = MetricEntry(uuid.uuid4(), "TAI_CHINH_THUC_TE", "Số tài chính thực tế", True)
-    budget = MetricEntry(uuid.uuid4(), "TAI_CHINH_NGAN_SACH", "Số tài chính ngân sách", True)
-    quota = MetricEntry(uuid.uuid4(), "CHI_TIEU_DOANH_SO", "Chỉ tiêu doanh số", True)
-    stock = MetricEntry(uuid.uuid4(), "TON_KHO", "Tồn kho", True)
-    vocab = Vocabulary(
-        metrics=[actual, budget, quota, stock],
-        dimensions=[account],
-        values=[
-            ValueEntry("tai_khoan", "Trade Sales", "Trade Sales"),
-            ValueEntry("tai_khoan", "Inventory", "Inventory"),
-        ],
-        synonyms={"inventory": ("metric", str(stock.metric_id))},
-    )
-    everywhere = {account.dimension_id}
-    assert named_members("Inventory cuối năm 2013", vocab, everywhere) == {}
-    # Principle A: a question that calls the metric by its name asks no other quantity; the
-    # words left are how it is said. More than half a name counts with a member of its cut.
-    from services.worker_agent.understand.resolver import names_metric
-
-    vocab.synonyms["so thuc te"] = ("metric", str(actual.metric_id))
-    assert names_metric("Cho mình xin số tài chính thực tế quý 3", actual, vocab)
-    # A filler ("số") may be left out when the words left call nothing else; more than half of
-    # the words that are no filler count with a member of a cut the metric is read by.
-    assert names_metric("Chi phí lương Salaries thực tế năm 2013", actual, vocab)
-    aov = MetricEntry(uuid.uuid4(), "GIA_TRI_DON", "Giá trị đơn bình quân Internet", True)
-    assert not names_metric("Giá trị đơn Internet nhóm Bikes", aov, vocab)
-    assert names_metric("Giá trị đơn Internet nhóm Bikes", aov, vocab, member_named=True)
-    assert not names_metric("Khách hàng rời bỏ năm 2013", actual, vocab, member_named=True)
-    # The main set of 18/11: "số khách hàng" is not named by "Tỷ lệ khách hàng rời bỏ"; the
-    # longest name held wins ("doanh thu bán sỉ", the reseller's, over "Doanh thu").
-    buyers = MetricEntry(uuid.uuid4(), "SO_KHACH_HANG", "Số khách hàng mua qua Internet", True)
-    revenue = MetricEntry(uuid.uuid4(), "DOANH_THU", "Doanh thu", True)
-    reseller = MetricEntry(uuid.uuid4(), "DOANH_THU_DAI_LY", "Doanh thu đại lý", True)
-    sales = Vocabulary(
-        metrics=[buyers, revenue, reseller],
-        dimensions=[DimensionEntry(uuid.uuid4(), "quoc_gia_khach", "Quốc gia khách hàng")],
-        values=[],
-        synonyms={
-            "so khach hang": ("metric", str(buyers.metric_id)),
-            "doanh thu ban si": ("metric", str(reseller.metric_id)),
-        },
-    )
-    assert not names_metric("Tỷ lệ khách hàng rời bỏ năm 2013", buyers, sales)
-    assert names_metric("Số khách hàng năm 2013", buyers, sales)
-    assert not names_metric("Tổng doanh thu bán sỉ năm 2012", revenue, sales)
-    assert names_metric("Tổng doanh thu bán sỉ năm 2012", reseller, sales)
-    assert names_metric("Tổng doanh thu năm 2012", revenue, sales)
-    layer = types.SimpleNamespace(
-        vocabulary=vocab,
-        versions={
-            actual.metric_id: SimpleNamespace(allowed_dimension_ids=[account.dimension_id]),
-            budget.metric_id: SimpleNamespace(allowed_dimension_ids=[account.dimension_id]),
-            quota.metric_id: SimpleNamespace(allowed_dimension_ids=[]),
-            stock.metric_id: SimpleNamespace(allowed_dimension_ids=[]),
-        },
-        blocked_metric_ids=set(),
-        layer=object(),
-    )
-    # Two metrics cut by accounts, neither named more: the step is sent back with both.
-    ctx = types.SimpleNamespace(
-        layer=layer,
-        question="Doanh số Trade Sales năm 2011",
-        today=datetime.date(2026, 11, 18),
-        period=None,
-        period_moves={},
-    )
-    vocab.calendar = clock.DEFAULT
-    done = asyncio.run(
-        QueryMetric().run(ctx, QueryMetricArgs(metric="CHI_TIEU_DOANH_SO"))  # type: ignore[arg-type]
-    )
-    assert not done.ok and done.failure == "arguments"
-    assert "Số tài chính thực tế" in done.observation and "Tài khoản" in done.observation
-    # "thực tế" names one of them: the step is read on it, filtered on the account.
-    from services.worker_agent.semantic import compiler as c
-
-    compiled: list[Any] = []
-
-    def stop(request: Any, *_a: Any, **_k: Any) -> Any:
-        compiled.append(request)
-        raise c.CompileError("NO_JOIN_PATH", "stop here")
-
-    monkeypatch.setattr(c, "compile_metric", stop)
-    ctx.question = "Doanh số Trade Sales thực tế năm 2011"
-    asyncio.run(QueryMetric().run(ctx, QueryMetricArgs(metric="CHI_TIEU_DOANH_SO")))  # type: ignore[arg-type]
-    assert compiled[-1].metric is layer.versions[actual.metric_id]
-    assert compiled[-1].filters == {"tai_khoan": ["Trade Sales"]}
-
-
-def test_a_member_withheld_from_the_index_is_named_by_its_synonym() -> None:
-    """ "Doanh thu Internet từ khách hàng nữ": Giới tính is personal data, its values are not
-    indexed; the steward's synonym "khách hàng nữ" → F names the member (18/11)."""
-    import datetime
-    import uuid
-
-    from services.worker_agent.agentic.tools.query import named_members
-    from services.worker_agent.understand.resolver import DimensionEntry, Vocabulary, quantity_words
-
-    gender = DimensionEntry(uuid.uuid4(), "gioi_tinh", "Giới tính")
-    vocab = Vocabulary(
-        metrics=[],
-        dimensions=[gender],
-        synonyms={"khach hang nu": ("value", "gioi_tinh", "F")},
-    )
-    asked = "Doanh thu Internet từ khách hàng nữ năm 2013"
-    assert named_members(asked, vocab, {gender.dimension_id}) == {"gioi_tinh": ["F"]}
-    words = quantity_words(
-        asked, vocab, today=datetime.date(2026, 11, 18), filters={"gioi_tinh": ["F"]}
-    )
-    assert "nu" not in words and "khach" not in words
 
 
 def test_an_answer_over_readings_that_all_came_back_empty_is_a_refusal() -> None:
@@ -2776,45 +2053,3 @@ def test_ae_10_the_ask_user_tool_asks_within_the_clarify_budget(
     w.state.audience, w.state.prior_clarify_rounds = audience, rounds
     asyncio.run(w.engine.act(w.state))
     assert (w.state.clarify.options if w.state.clarify else None) == options
-
-
-def test_a_cut_the_space_does_not_model_is_answered_as_the_total_and_said() -> None:
-    """ASK_ENGINE_SPEC §9: "theo lý do mua hàng" had no option to pick; the total is answered,
-    the planner is told, and the caveat names the cut, as BR-81 drops a cut a metric does not
-    allow (24/11)."""
-    import datetime
-    import types
-    import uuid
-
-    from services.worker_agent.agentic import engine
-    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
-
-    revenue = uuid.uuid4()
-    layer = SimpleNamespace(
-        vocabulary=Vocabulary(
-            metrics=[MetricEntry(revenue, "DOANH_THU", "Doanh thu", True)],
-            dimensions=[DimensionEntry(uuid.uuid4(), "nhom_hang", "Nhóm sản phẩm")],
-        ),
-        table_names=(),
-        column_names=(),
-    )
-
-    def state(question: str) -> engine.State:
-        return engine.State(
-            event=types.SimpleNamespace(),  # type: ignore[arg-type]
-            question_id=uuid.uuid4(),
-            model=types.SimpleNamespace(),  # type: ignore[arg-type]
-            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
-                question=question, today=datetime.date(2014, 1, 15), layer=layer
-            ),
-        )
-
-    s = state("Doanh thu theo lý do mua hàng năm 2013")
-    assert engine._unknown_cut(s) is None
-    assert s.notes == [
-        "Dữ liệu chưa có chiều “lý do mua hàng” để chia: số trả lời là số tổng hợp, không chia"
-        " theo chiều đó."
-    ]
-    assert "lý do mua hàng" in s.coverage
-    known = state("Doanh thu theo nhóm sản phẩm năm 2013")
-    assert engine._unknown_cut(known) is None and known.notes == []

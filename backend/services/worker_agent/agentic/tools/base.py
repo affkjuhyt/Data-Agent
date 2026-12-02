@@ -12,7 +12,7 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel
 
@@ -21,6 +21,9 @@ from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.llm import Gateway
 from services.worker_agent.semantic.loader import SpaceLayer
 from services.worker_agent.understand.text import FoundPeriod
+
+if TYPE_CHECKING:
+    from services.worker_agent.semantic.uncertified import Uncertified
 
 # What an observation may be at most when it goes back to the model.
 MAX_OBSERVATION = 3000
@@ -62,6 +65,9 @@ class ToolContext:
     # Fingerprints of explore_sql statements the semantic audit already refused this turn (RES-02).
     # Shared across dataclasses.replace copies so a replan cannot rewrite the same SQL.
     refused_sql: list[str] = field(default_factory=list)
+    # The draft metrics and bare measures this asker may read (semantic/uncertified.py), by code:
+    # the planner's catalogue lists them, query_metric reads one on its definition, exploratory.
+    uncertified: dict[str, Uncertified] = field(default_factory=dict)
     # The totals explain_change compared (metric, period, compare_to, now, then), shared the same
     # way: the answer checks the question's premise against them (F3).
     changes: list[dict[str, Any]] = field(default_factory=list)
@@ -109,12 +115,6 @@ class Tool:
 
     async def run(self, ctx: ToolContext, args: BaseModel) -> ToolResult:
         raise NotImplementedError
-
-    @classmethod
-    def asked(cls, question: str) -> bool:
-        """Whether the question asks what this tool answers: a tool that answers one kind of
-        question (why a figure moved) runs only when that kind is asked, whoever planned it."""
-        return True
 
     @classmethod
     def schema(cls) -> dict[str, Any]:

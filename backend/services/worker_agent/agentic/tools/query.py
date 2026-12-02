@@ -1,13 +1,18 @@
-"""Tools that read data: a certified metric through the compiler (governed), or SQL the model
-writes over the linked tables (exploratory, sqlgen's N-version vote). Both run through the
-executor, so row and column policies apply and every run is recorded (invariant 15)."""
+"""Tools that read data: a metric through the compiler (a certified one governed; a draft or a bare
+measure on the layer's own definition, exploratory), or SQL the model writes over the linked tables
+(exploratory, sqlgen's N-version vote). Both run through the executor, so row and column policies
+apply and every run is recorded (invariant 15).
+
+query_metric reads what the planner asked for, as asked (25/11/2026): it no longer rewrites the
+cuts, filters, grain, ranking or comparison from the question's words. An argument the layer does
+not allow (an unknown cut, a cut the metric's owner did not allow, BR-80/81, a grain with no time
+cut) is a failure that says precisely what is allowed, so the planner reads again.
+"""
 
 from __future__ import annotations
 
 import dataclasses
-import datetime
 import json
-import re
 import uuid
 from typing import Any, Literal
 
@@ -18,12 +23,11 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.agentic import prompts
-from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
-from services.worker_agent.semantic import analysis, compare, coverage
+from services.worker_agent.semantic import analysis, compare, coverage, uncertified
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.sqlgen import audit_rules
 from services.worker_agent.sqlgen.answer import _keep_one_source
@@ -33,211 +37,18 @@ from services.worker_agent.sqlgen.run import explore
 from services.worker_agent.sqlgen.schema import link
 from services.worker_agent.sqlgen.space import load_space
 from services.worker_agent.understand import analyst
-from services.worker_agent.understand.comparison import find_comparison
-from services.worker_agent.understand.grain import GRAIN_LABELS, find_grain
-from services.worker_agent.understand.packs import PACKS, search
-from services.worker_agent.understand.packs.base import Pack, iso_answer
-from services.worker_agent.understand.resolver import Vocabulary, metric_words, quantity_words
+from services.worker_agent.understand.grain import GRAIN_LABELS
+from services.worker_agent.understand.packs import search
+from services.worker_agent.understand.packs.base import iso_answer
 from services.worker_agent.understand.text import norm
 
 ROLE = "svc_qa"
 QUERYABLE = ("active", "testing")
-# Dimension codes that name a part of the calendar, as a model writes them when it makes one up.
-_CALENDAR_PART = re.compile(r"^(ngay|tuan|thang|quy|nam|day|week|month|quarter|year)(_|$)")
-# The grains query_metric takes (a fiscal one is read through the period, not the grain).
-_GRAINS = frozenset({"day", "week", "month", "quarter", "year"})
-# "Top 10 sản phẩm …", "3 đại lý có doanh thu cao nhất", "2 quốc gia … thấp nhất".
-
-
-def _calendar_cut(
-    question: str, vocab: Vocabulary, allowed: set[uuid.UUID]
-) -> dict[str, list[str]]:
-    """A part of the calendar the space models as a cut of its own, named with its number in the
-    question ("năm tài chính 2013", "quý tài chính 3"): that cut, filtered on that number."""
-    text = norm(question)
-    out: dict[str, list[str]] = {}
-    for d in vocab.dimensions:
-        if d.is_time or d.dimension_id not in allowed or not _CALENDAR_PART.match(d.code):
-            continue
-        if m := re.search(rf"\b{re.escape(norm(d.name))} (\d{{1,4}})\b", text):
-            out[d.code] = [m.group(1)]
-    return out
-
-
-def _relative_reading(ctx: ToolContext, args: QueryMetricArgs, times: set[str]) -> QueryMetricArgs:
-    """The period, the comparison and the accumulation as the question names them, which the 4B
-    planner rewrote or left out (F0, 17/11, and the holdout of 18/11):
-    - the question's own period (read by rule, find_period) wins over the one the planner wrote:
-      "luỹ kế từ đầu năm đến hết tháng 6/2013" was read as June, "… năm 2013" as 2013-01-01 to
-      2013-12-31 in other turns;
-    - a comparison the question names ("so với cùng kỳ năm trước", "so với quý trước") is read;
-    - a running total over the period, the question cutting nothing along time, is the period's
-      one figure."""
-    found = getattr(ctx, "period", None)
-    cut_along_time = find_grain(ctx.question) is not None or bool(times & set(args.group_by))
-    if found is not None:
-        asked = f"{found.start.isoformat()}/{found.end.isoformat()}"
-        written = iso_answer(args.period) if args.period else None
-        if written is None or (written.start, written.end) != (found.start, found.end):
-            args = args.model_copy(update={"period": asked})
-    if args.analysis == "running_total" and not cut_along_time:
-        args = args.model_copy(update={"analysis": None, "grain": None})
-    compared = find_comparison(ctx.question)
-    if compared is not None and args.compare_to is None and args.analysis is None:
-        args = args.model_copy(update={"compare_to": compared.compare_to})
-    return args
-
-
-def named_members(
-    question: str, vocab: Vocabulary, allowed: set[uuid.UUID]
-) -> dict[str, list[str]]:
-    """The members the question names whole, by the value index, on cuts the metric allows:
-    "loại Specialty Bike Shop", "khu vực Pacific", "Rent". The longest name wins where two
-    overlap ("Trade Sales" over "Sales"); one-letter or numeric codes are never read as names."""
-    text = f" {norm(question)} "
-    dims = {d.code: d for d in vocab.dimensions if d.dimension_id in allowed and not d.is_time}
-    # A member named like a metric ("Inventory", "Gross Margin", "Revenue" are accounts too)
-    # is read as the metric, not as a filter.
-    metric_phrases = {f" {norm(m.name)} " for m in vocab.metrics} | {
-        f" {p} " for p, t in vocab.synonyms.items() if t[0] == "metric"
-    }
-    found: list[tuple[str, str, str]] = []
-    for v in vocab.values:
-        label = norm(v.label)
-        if v.dimension_code not in dims or len(label) < 3 or label.replace(" ", "").isdigit():
-            continue
-        if any(f" {label} " in phrase for phrase in metric_phrases):
-            continue
-        if f" {label} " in text:
-            found.append((label, v.dimension_code, v.value_code))
-    # A member's approved synonyms name it too ("khách hàng nữ" → Giới tính F): a member whose
-    # values are withheld from the index (personal data) is still named by them.
-    for phrase, target in vocab.synonyms.items():
-        if target[0] == "value" and target[1] in dims and f" {phrase} " in text:
-            found.append((phrase, str(target[1]), str(target[2])))
-    found.sort(key=lambda f: -len(f[0]))
-    out: dict[str, list[str]] = {}
-    taken: list[str] = []
-    for label, dim, code in found:
-        if any(len(longer) > len(label) and f" {label} " in f" {longer} " for longer in taken):
-            continue
-        taken.append(label)
-        out.setdefault(dim, []).append(code)
-    # A name held by several cuts ("Pacific" as a region and a territory group) says no cut.
-    by_name: dict[str, list[str]] = {}
-    for dim, codes in out.items():
-        for code in codes:
-            by_name.setdefault(norm(code), []).append(dim)
-    return {
-        dim: [c for c in codes if len(by_name[norm(c)]) == 1]
-        for dim, codes in out.items()
-        if any(len(by_name[norm(c)]) == 1 for c in codes)
-    }
-
-
-def _asks_breakdown(question: str, vocab: Vocabulary, top: tuple[int, bool] | None) -> bool:
-    """Whether the question asks figures by a cut at all: "theo …", "từng/mỗi/các …", a count
-    ("5 sản phẩm …"), or a cut named whole ("Cơ cấu doanh thu nhóm sản phẩm")."""
-    text = f" {norm(question)} "
-    if top is not None or any(p.by.search(text) or p.several.search(text) for p in PACKS):
-        return True
-    # A metric's name is no cut's: "Doanh thu đại lý" holds the cut name "Đại lý".
-    # Longest first: "Doanh thu" taken out of "Doanh thu đại lý" left "đại lý", a cut's name.
-    for name in sorted((norm(m.name) for m in vocab.metrics), key=len, reverse=True):
-        text = text.replace(f" {name} ", " ")
-    names = [norm(d.name) for d in vocab.dimensions if not d.is_time]
-    names += [p for p, t in vocab.synonyms.items() if t[0] == "dimension"]
-    return any(f" {name} " in text for name in names if name)
-
-
-def _cut_names(vocab: Vocabulary, allowed: set[uuid.UUID]) -> list[tuple[str, str]]:
-    """(phrase, code) for every name a cut the metric allows is called by: its name, each side of
-    a name written "A / B" ("Bang / tỉnh" is "bang" or "tỉnh"), and its approved synonyms
-    ("nhóm hàng" of Nhóm sản phẩm). "Top 3 bang …" and "… theo từng nhóm hàng" named their cut
-    by one of these, and a planner that left the cut out read one total (18/11)."""
-    cuts = [d for d in vocab.dimensions if d.dimension_id in allowed and not d.is_time]
-    names = [
-        (phrase, d.code)
-        for d in cuts
-        for phrase in dict.fromkeys([norm(d.name), *(norm(part) for part in d.name.split("/"))])
-        if phrase
-    ]
-    by_id = {str(d.dimension_id): d.code for d in cuts}
-    names += [
-        (phrase, by_id[target[1]])
-        for phrase, target in vocab.synonyms.items()
-        if target[0] == "dimension" and target[1] in by_id
-    ]
-    return names
-
-
-def named_cuts(question: str, vocab: Vocabulary, allowed: set[uuid.UUID]) -> set[str]:
-    """Every cut the question names anywhere, by one of its names (_cut_names); a longer name
-    holds its words, so "nhóm sản phẩm" names Nhóm sản phẩm and not also Sản phẩm, and a metric's
-    name holds its own ("đại lý" of "doanh thu đại lý" names no cut Đại lý)."""
-    text = f" {norm(question)} "
-    metrics: list[tuple[str, str | None]] = [(norm(m.name), None) for m in vocab.metrics]
-    metrics += [(p, None) for p, target in vocab.synonyms.items() if target[0] == "metric"]
-    taken: list[tuple[int, int]] = []
-    found: set[str] = set()
-    for name, code in sorted([*_cut_names(vocab, allowed), *metrics], key=lambda n: -len(n[0])):
-        for m in re.finditer(rf"(?<= ){re.escape(name)}(?= )", text) if name else ():
-            if not any(m.start() < end and start < m.end() for start, end in taken):
-                taken.append(m.span())
-                if code is not None:
-                    found.add(code)
-    return found
-
-
-def cut_after_count(question: str, vocab: Vocabulary, allowed: set[uuid.UUID]) -> str | None:
-    """The cut a ranking question counts ("3 nhóm sản phẩm có …", "Top 5 tiểu nhóm sản phẩm …"):
-    the cut whose whole name or synonym follows the count, the longest that does."""
-    text = norm(question)
-    m = search(text, lambda pack: pack.counted)
-    if m is None:
-        return None
-    after = text[m.end(1) if m.group(1) else m.end(2) :].strip()
-    names = _cut_names(vocab, allowed)
-    hits = [(name, code) for name, code in names if f"{after} ".startswith(f"{name} ")]
-    return max(hits, key=lambda h: len(h[0]))[1] if hits else None
-
-
-def asks_change(text: str) -> bool:
-    """Whether normalised text names a rise or a fall ("giảm", "tăng", "fell")."""
-    return any(pack.rises.search(text) or pack.falls.search(text) for pack in PACKS)
-
-
-def _asks_ranking(text: str) -> bool:
-    """Whether normalised text ranks members, by a count or a superlative ("cao nhất", "top")."""
-    return any(
-        pack.counted.search(text) or pack.rank.search(text) or pack.superlative.search(text)
-        for pack in PACKS
-    )
-
-
-def unasked_dropped(question: str, args: QueryMetricArgs) -> QueryMetricArgs:
-    """The planner's ranking and comparison, kept only when the question asks for them.
-    - "Doanh thu đại lý năm 2013 theo từng nhóm hàng" was read top_n=10, its four groups ordered
-      by value where every member in name order was asked (18/11): a ranking is asked by a count
-      or a superlative;
-    - "Doanh thu Internet từ khách hàng nữ năm 2013" was read again beside the same period of
-      2012 and answered with both figures (18/11): a comparison is asked by a base the question
-      names, two years, or a rise or fall."""
-    text = norm(question)
-    if args.top_n and not _asks_ranking(text):
-        args = args.model_copy(update={"top_n": None})
-    if (
-        args.compare_to is not None
-        and find_comparison(question) is None
-        and two_years(question) is None
-        and not asks_change(text)
-    ):
-        args = args.model_copy(update={"compare_to": None})
-    return args
 
 
 def asked_top(question: str) -> tuple[int, bool] | None:
-    """How many members a ranking question asks for, and whether the highest first."""
+    """How many members a ranking question asks for, and whether the highest first: compose says
+    the ranking from the rows shown when the reporter named none of them (engine._top_unsaid)."""
     text = norm(question)
     m = search(text, lambda pack: pack.counted)
     if m is None:
@@ -246,71 +57,6 @@ def asked_top(question: str) -> tuple[int, bool] | None:
     if not 0 < count <= 100:
         return None
     return count, search(text, lambda pack: pack.ascending) is None
-
-
-def named_cut(question: str, vocab: Vocabulary, allowed: set[uuid.UUID]) -> str | None:
-    """The cut the question names after "theo"/"by" ("cơ cấu doanh thu theo nhóm sản phẩm", "…
-    theo từng nhóm hàng"), by one of its names (_cut_names); the longest when several fit
-    ("tiểu nhóm sản phẩm" over "sản phẩm")."""
-    text = f" {norm(question)} "
-    hits = [
-        (name, code)
-        for name, code in _cut_names(vocab, allowed)
-        if any(re.search(rf"{pack.by.pattern}{re.escape(name)} ", text) for pack in PACKS)
-    ]
-    return max(hits, key=lambda h: len(h[0]))[1] if hits else None
-
-
-def two_years(question: str) -> tuple[int, int] | None:
-    """The two adjacent years a question compares ("năm 2012 và 2013"), earlier first."""
-    m = search(norm(question), lambda pack: pack.two_years)
-    if m is None:
-        return None
-    a, b = sorted((int(m.group(1)), int(m.group(2))))
-    return (a, b) if b - a == 1 else None
-
-
-Side = tuple[c.Period, str]
-
-
-def _months_on(day: datetime.date, months: int) -> datetime.date:
-    index = day.year * 12 + day.month - 1 + months
-    return datetime.date(index // 12, index % 12 + 1, 1)
-
-
-def two_periods(question: str) -> tuple[Side, Side] | None:
-    """Two periods of one kind a question compares — months ("tháng 8/2013 với tháng 3/2013"),
-    quarters ("quý 3/2013 so với quý 4/2012") or years ("năm 2011 và 2013") — earlier first, each
-    with the words it is said by. Adjacent years are two_years' (read as one comparison)."""
-    text = norm(question)
-    for pack in PACKS:
-        if found := _two_sides(text, pack, question):
-            a, b = sorted(found, key=lambda s: s[0].start)
-            return a, b
-    return None
-
-
-def _two_sides(text: str, pack: Pack, question: str) -> list[Side]:
-    found: list[Side] = []
-    for m, y in dict.fromkeys(pack.month_named.findall(text)):
-        if 1 <= int(m) <= 12:
-            start = datetime.date(int(y), int(m), 1)
-            found.append((c.Period(start, _months_on(start, 1)), f"tháng {int(m)}/{y}"))
-    if len(found) == 2:
-        return found
-    found = []
-    for q, y in dict.fromkeys(pack.quarter_named.findall(text)):
-        start = datetime.date(int(y), 3 * int(q) - 2, 1)
-        found.append((c.Period(start, _months_on(start, 3)), f"quý {q}/{y}"))
-    if len(found) == 2:
-        return found
-    years = pack.two_years.search(text)
-    if years and years.group(1) != years.group(2) and two_years(question) is None:
-        return [
-            (c.Period(datetime.date(y, 1, 1), datetime.date(y + 1, 1, 1)), str(y))
-            for y in (int(years.group(1)), int(years.group(2)))
-        ]
-    return []
 
 
 def side_by_side(
@@ -360,6 +106,11 @@ class QueryMetricArgs(BaseModel):
     compare_to: Literal["previous_period", "same_period_last_year"] | None = Field(
         default=None, description="so với kỳ trước / cùng kỳ năm trước, hoặc null"
     )
+    compare_period: str | None = Field(
+        default=None,
+        description="kỳ ISO thứ hai để đặt cạnh period trong một bảng (ví dụ period '2013-08',"
+        " compare_period '2013-03'), hoặc null",
+    )
     analysis: Literal["share_of_total", "running_total"] | None = Field(
         default=None, description="tỷ trọng trên tổng / luỹ kế, hoặc null"
     )
@@ -380,7 +131,9 @@ class QueryMetricArgs(BaseModel):
 
 
 _NULLS = frozenset({"", "none", "null", "nil"})
-_OPTIONAL = frozenset({"period", "grain", "top_n", "compare_to", "analysis", "title"})
+_OPTIONAL = frozenset(
+    {"period", "grain", "top_n", "compare_to", "compare_period", "analysis", "title"}
+)
 
 
 async def _source_for(ctx: ToolContext, dataset_id: uuid.UUID) -> catalog.Source | None:
@@ -406,14 +159,22 @@ class QueryMetric(Tool):
     name = "query_metric"
     title = "Truy vấn chỉ số"
     description = (
-        "lấy số liệu của một chỉ số chuẩn (đã duyệt), có thể chia theo chiều, lọc, theo kỳ, "
-        "so sánh kỳ, tỷ trọng hoặc luỹ kế; kết quả là một dataset tin cậy 'certified'"
+        "lấy số liệu của một chỉ số trong danh mục, có thể chia theo chiều, lọc, theo kỳ, so sánh"
+        " kỳ, đặt hai kỳ cạnh nhau (compare_period), tỷ trọng hoặc luỹ kế. Chỉ số đã chứng nhận"
+        " cho dataset 'certified'; chỉ số chưa chứng nhận hay measure (đánh dấu trong danh mục)"
+        " tính theo định nghĩa của lớp ngữ nghĩa, dataset 'exploratory'. Tham số được dùng đúng"
+        " như viết: chiều không được phép thì công cụ báo lỗi kèm các chiều được phép"
     )
     Args = QueryMetricArgs
 
     async def run(self, ctx: ToolContext, args: QueryMetricArgs) -> ToolResult:  # type: ignore[override]
-        visible = analyst._visible(ctx.layer)
-        entry = visible.get(args.metric)
+        found = getattr(ctx, "uncertified", {}).get(args.metric)
+        if found is not None:
+            # A draft metric or a measure the catalogue offered (S1 security rules held when it
+            # was loaded: only readable measures, no masked column, cuts the asker may read), put
+            # in the layer for this turn as the governed path admitted it.
+            uncertified.admit(ctx.layer, found)
+        entry = analyst._visible(ctx.layer).get(args.metric)
         if entry is None:
             # A metric the asker is denied reads exactly like one that does not exist, since the
             # observation reaches the timeline: naming it would tell the asker which denied
@@ -429,233 +190,73 @@ class QueryMetric(Tool):
             )
         vocab = ctx.layer.vocabulary
         version = ctx.layer.versions[entry.metric_id]
-        times_all = {d.code for d in vocab.dimensions if d.is_time}
-        if not [g for g in args.group_by if g not in times_all]:
-            # "Cơ cấu doanh thu theo nhóm sản phẩm" read with no cut gave one total, then the
-            # grounding check refused "nhóm sản phẩm" as a quantity no metric measures (the 4B
-            # planner left group_by empty, 2 runs of 2 on 16/11). The question names the cut;
-            # the metric must allow it.
-            cut = named_cut(ctx.question, vocab, set(version.allowed_dimension_ids))
-            if cut is not None:
-                args = args.model_copy(update={"group_by": [*args.group_by, cut]})
-        named = named_cuts(ctx.question, vocab, set(version.allowed_dimension_ids))
-        if named & set(args.group_by):
-            # "Doanh thu đại lý theo các nhóm sản phẩm năm 2011" was cut by Tiểu nhóm, Nhóm and
-            # Sản phẩm, 132 rows for four groups asked (18/11): the cuts the question names are
-            # the ones it is cut by, beside time.
-            args = args.model_copy(
-                update={"group_by": [g for g in args.group_by if g in times_all or g in named]}
-            )
-        asked_grain = find_grain(ctx.question)
-        if (
-            asked_grain is not None
-            and asked_grain.grain in _GRAINS
-            and args.grain != asked_grain.grain
-            and not times_all & set(args.group_by)
-        ):
-            # "Doanh thu Internet theo quý năm 2013" was read with grain=year, one total, then
-            # rebuilt with Python and exploratory SQL (F0, 17/11). The question names the grain.
-            args = args.model_copy(update={"grain": asked_grain.grain})
-        allowed_ids = set(version.allowed_dimension_ids)
-        top = asked_top(ctx.question)
-        args = unasked_dropped(ctx.question, args)
-        counted = cut_after_count(ctx.question, vocab, allowed_ids) if top else None
-        if counted is not None:
-            # "3 nhóm sản phẩm có doanh thu đại lý cao nhất" was cut by Tiểu nhóm sản phẩm, and
-            # "2 nhóm sản phẩm …" by both (holdout and new set, 18/11): the members counted are
-            # the cut named after the count, beside a time cut and a cut named with "theo"/"by".
-            also = named_cut(ctx.question, vocab, allowed_ids)
-            args = args.model_copy(
-                update={
-                    "group_by": [
-                        g for g in args.group_by if g in times_all or (g == also != counted)
-                    ]
-                    + [counted]
-                }
-            )
-        members = named_members(ctx.question, vocab, allowed_ids)
-        if members:
-            # "Doanh thu đại lý loại Specialty Bike Shop" was cut by product with no filter,
-            # "khu vực Pacific" filtered on the territory where Pacific is no member (holdout,
-            # 18/11): a member the question names whole is filtered on the cut that holds it.
-            named = {norm(c) for codes in members.values() for c in codes}
-            filters: dict[str, list[str]] = {}
-            misplaced: set[str] = set()
-            for dim, values in args.filters.items():
-                kept = [v for v in values if dim in members or norm(str(v)) not in named]
-                if len(kept) < len(values):
-                    misplaced.add(dim)
-                if kept:
-                    filters[dim] = kept
-            for dim, codes in members.items():
-                filters[dim] = list(dict.fromkeys([*filters.get(dim, []), *codes]))
-            args = args.model_copy(
-                update={
-                    "filters": filters,
-                    "group_by": [g for g in args.group_by if g not in misplaced],
-                }
-            )
-        if args.compare_to is None and not _asks_breakdown(ctx.question, vocab, top):
-            # A breakdown the question does not ask ("Tồn kho cuối tháng 12/2013" read by
-            # sub-category, "… loại Specialty Bike Shop" by product): one figure, as asked.
-            args = args.model_copy(
-                update={"group_by": [g for g in args.group_by if g in times_all]}
-            )
-        if top is not None and [g for g in args.group_by if g not in times_all]:
-            # "3 đại lý có doanh thu cao nhất" read again without top_n gave 488 dealers in name
-            # order, and the answer called the first three alphabetically the highest (F0, 17/11).
-            # The question says how many, and which end.
-            args = args.model_copy(update={"top_n": top[0], "top_desc": top[1]})
-        # Which year each side of a two-year comparison is, to name its columns.
-        side_labels: dict[str, str] = {}
-        years = two_years(ctx.question)
-        if years and args.compare_to is None and not times_all & set(args.group_by):
-            # "So sánh doanh thu theo vùng năm 2012 và 2013" was read as one period summed over
-            # both years, or as 2012 alone, and answered "no data for 2012" (16/11). Two adjacent
-            # years are the later one against the same period a year before.
-            earlier, later = years
-            args = args.model_copy(
-                update={"period": str(later), "compare_to": "same_period_last_year", "grain": None}
-            )
-            side_labels = {
-                "value": f"{entry.name} {later}",
-                "base_value": f"{entry.name} {earlier}",
-            }
-        if args.compare_to is not None and args.top_n and asks_change(norm(ctx.question)):
-            # "Vùng nào giảm nhiều nhất?" over two years was read top_n=1: the compiler ranks by
-            # the value, so it kept the largest region, which rose (F4, 17/11). Which member rose
-            # or fell most is read from all of them.
-            args = args.model_copy(update={"top_n": None})
-        # Two periods of one kind compared, other than two adjacent years ("tháng 8/2013 với tháng
-        # 3/2013", "năm 2011 và 2013"): read once per period and set side by side here. The planner
-        # read them twice and merged them in Python, which the 4B model wrote broken (16/11).
-        pair: tuple[Side, Side] | None = None
-        if (
-            not side_labels
-            and args.compare_to is None
-            and args.analysis is None
-            and not times_all & set(args.group_by)
-        ):
-            pair = two_periods(ctx.question)
-            if pair is not None:
-                args = args.model_copy(update={"period": None, "grain": None})
-        calendar_cut = _calendar_cut(ctx.question, vocab, set(version.allowed_dimension_ids))
-        if calendar_cut and pair is None and not side_labels:
-            # "Doanh thu Internet năm tài chính 2013": the space models its fiscal year as a cut
-            # (AdventureWorks names it by the year it starts in), so it is read as that cut, not as
-            # calendar 2013 or a period the default calendar guesses (F0, 17/11: three items).
-            args = args.model_copy(
-                update={"filters": {**args.filters, **calendar_cut}, "period": None}
-            )
-        elif pair is None and not side_labels:
-            args = _relative_reading(ctx, args, times_all)
-        # A quantity the question asks that no certified metric of the catalogue names ("khách
-        # hàng" where only units sold exist): no reading of this one will answer it.
-        catalogue: set[str] = set()
-        for m in analyst._visible(ctx.layer).values():
-            catalogue |= metric_words(m, vocab)
-        missing = unnamed(
-            quantity_words(
-                ctx.question, vocab, today=ctx.today, group_by=args.group_by, filters=args.filters
+        by_code = {d.code: d for d in vocab.dimensions}
+        times = {d.code for d in vocab.dimensions if d.is_time}
+        cuts = sorted(
+            (
+                d
+                for d in vocab.dimensions
+                if d.dimension_id in version.allowed_dimension_ids and not d.is_time
             ),
-            catalogue,
+            key=lambda d: d.name,
         )
-        everywhere = {d.dimension_id for d in vocab.dimensions}
-        foreign = {
-            dim: codes
-            for dim, codes in named_members(ctx.question, vocab, everywhere).items()
-            if dim not in {d.code for d in vocab.dimensions if d.dimension_id in allowed_ids}
-        }
-        if foreign:
-            # "Doanh số Trade Sales thực tế" read as Chỉ tiêu doanh số, which has no accounts:
-            # "trade" was refused as a quantity and the turn said "no data" (18/11). The member
-            # names the cut; the metrics that cut by it are offered for the step read again.
-            dim = next(iter(foreign))
-            by_id = {d.code: d for d in vocab.dimensions}
-            able_entries = [
-                m
-                for m in analyst._visible(ctx.layer).values()
-                if by_id[dim].dimension_id in ctx.layer.versions[m.metric_id].allowed_dimension_ids
-            ]
-            able = [m.name for m in able_entries]
-            # The 4B executor read the error and kept the metric (18/11): when one metric that
-            # cuts by the member's dimension is named by the question more than any other ("thực
-            # tế" → Số tài chính thực tế), the step is read on it.
-            asked = set(norm(ctx.question).split())
-            scored = sorted(
-                ((len(metric_words(m, vocab) & asked), m.code) for m in able_entries), reverse=True
-            )
-            if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[1][0] < scored[0][0]):
-                return await self.run(ctx, args.model_copy(update={"metric": scored[0][1]}))
+        allowed = {d.code for d in cuts} | times
+        cuts_said = ", ".join(f"{d.code} ({d.name})" for d in cuts) or "không có chiều nào"
+        asked_cuts = list(dict.fromkeys([*args.group_by, *args.filters]))
+        unknown = [g for g in asked_cuts if g not in by_code]
+        if unknown:
             return ToolResult(
                 False,
-                f"“{', '.join(foreign[dim])}” thuộc chiều {by_id[dim].name}, chỉ số {entry.name}"
-                f" không chia theo chiều này; chỉ số chia được theo {by_id[dim].name}:"
-                f" {', '.join(able[:5]) or 'không có'}",
+                f"Data Space không có chiều {', '.join(unknown)}; chỉ số {entry.name} chia/lọc"
+                f" được theo: {cuts_said}; chia theo thời gian thì dùng grain (day, week, month,"
+                " quarter, year), không đưa vào group_by",
                 failure="arguments",
             )
-        asked_words = set(norm(ctx.question).split())
-        # A cut is named when its whole name is in the question: one word of it is not ("tính"
-        # of "tính theo số lượng" is the "tỉnh" of "Bang / tỉnh" once folded).
-        cut_named = [
-            d.name
-            for d in vocab.dimensions
-            if not d.is_time
-            and set(norm(d.name).split()) <= asked_words
-            and set(norm(d.name).split()) & set(missing)
-        ]
-        if (
-            missing
-            and cut_named
-            and all(any(w in norm(name).split() for name in cut_named) for w in missing)
-        ):
-            # Only a cut's words left ("khu vực", "quốc gia", "sản phẩm"): the reading missed
-            # the cut, it is no quantity the catalogue lacks. Refused as a missing metric, the
-            # turn said "no data" for "Doanh thu Internet khu vực Europe" (F0, 17/11); as an
-            # argument error the step is read again with the cut.
+        # BR-80/81: a cut the metric's owner did not allow is not made, and not swapped for the
+        # nearest one either; the planner is told which are allowed and chooses.
+        refused = [g for g in asked_cuts if g not in allowed]
+        if refused:
             return ToolResult(
                 False,
-                f"câu hỏi nêu {', '.join(cut_named[:3])} nhưng cách đọc chưa chia (group_by) hay"
-                " lọc (filters) theo chiều đó: đọc lại, chia hoặc lọc theo đúng chiều câu hỏi nêu",
+                f"chỉ số {entry.name} không cho chia/lọc theo"
+                f" {', '.join(by_code[g].name for g in refused)}; các chiều được phép: {cuts_said}",
                 failure="arguments",
             )
         period = None
         moved: tuple[c.Period, c.Period] | None = None
         if args.period:
-            found = iso_answer(args.period)
-            if found is None:
+            read = iso_answer(args.period)
+            if read is None:
                 return ToolResult(
                     False, f"kỳ {args.period} không đúng dạng ISO", failure="arguments"
                 )
-            period = c.Period(found.start, found.end)
+            period = c.Period(read.start, read.end)
             # The planner was told the asked period has no data and still asked for it: read the
             # latest whole period of the same length instead, and say so (AGC-10). The model
             # proposes the period; where the data is decides.
             move = ctx.period_moves.get(args.metric)
             if move is not None and period.start < move[0].end and move[0].start < period.end:
                 moved, period = (period, move[1]), move[1]
-        if pair is not None:
-            period = pair[0][0]
-        allowed = {
-            d.code
-            for d in ctx.layer.vocabulary.dimensions
-            if d.dimension_id in version.allowed_dimension_ids or d.is_time
-        }
-        # A grain already cuts the period by day, month, quarter or year. A code the catalogue does
-        # not have that names a calendar part ("thang_tai_chinh", made up beside nam_tai_chinh)
-        # only asks for that cut again, so it is dropped rather than failing the reading.
-        known = {d.code for d in ctx.layer.vocabulary.dimensions}
-        calendar = [
-            g for g in args.group_by if args.grain and g not in known and _CALENDAR_PART.match(g)
-        ]
-        group_by = [g for g in args.group_by if g not in calendar]
-        times = {d.code for d in vocab.dimensions if d.is_time}
-        if args.grain and not times & set(group_by) and find_grain(ctx.question):
-            # The catalogue the planner reads lists no time dimension, so "theo tháng" arrives as
-            # a grain alone, which the compiler would ignore and answer with one total. The cut is
-            # along the metric's own time, as the governed path makes it (BR-80). Only when the
-            # question asks a cut along time: the model also sets a grain unasked ("cơ cấu theo
-            # nhóm" with grain=month), and cutting that by month split each group into months.
+        second: tuple[c.Period, str] | None = None
+        if args.compare_period:
+            other = iso_answer(args.compare_period)
+            if other is None or period is None:
+                return ToolResult(
+                    False,
+                    "compare_period cần hai kỳ ISO: period và compare_period",
+                    failure="arguments",
+                )
+            if args.compare_to is not None or args.analysis is not None:
+                return ToolResult(
+                    False,
+                    "compare_period không đi cùng compare_to hay analysis: chọn một",
+                    failure="arguments",
+                )
+            second = (c.Period(other.start, other.end), other.label)
+        group_by = list(args.group_by)
+        if args.grain and not times & set(group_by):
+            # A grain cuts along the metric's own time, as the governed path makes it (BR-80):
+            # the catalogue the planner reads names grains, not the date columns behind them.
             try:
                 time_cut = c.time_dimension_of(version, ctx.layer.layer)
             except c.CompileError:
@@ -663,47 +264,11 @@ class QueryMetric(Tool):
             if time_cut is None:
                 return ToolResult(
                     False,
-                    f"chỉ số {args.metric} không có chiều thời gian để chia theo {args.grain}",
-                    failure="logic",
+                    f"chỉ số {entry.name} không có chiều thời gian để chia theo {args.grain};"
+                    " bỏ grain",
+                    failure="arguments",
                 )
             group_by.append(time_cut.code)
-        by_code = {d.code: d for d in vocab.dimensions}
-        asked_text = f" {norm(ctx.question)} "
-        stray = [
-            f
-            for f in args.filters
-            if period is not None
-            and _CALENDAR_PART.match(f)
-            and f" {norm(by_code[f].name if f in by_code else f)} " not in asked_text
-        ]
-        if stray:
-            # "Top 10 sản phẩm theo doanh thu năm 2013" was read for the calendar year AND
-            # filtered nam_tai_chinh=2013: the two overlap on January to June, and half the
-            # revenue was gone without a word (17/11). A period is read as the period; a calendar
-            # part is a filter only when the question names it ("năm tài chính 2013").
-            args = args.model_copy(
-                update={"filters": {k: v for k, v in args.filters.items() if k not in stray}}
-            )
-        # Nor a cut: "Doanh thu đại lý năm 2012 so với cùng kỳ năm trước" was cut by Năm tài
-        # chính, and two fiscal years of a calendar one were read against each other (18/11).
-        group_by = [
-            g
-            for g in group_by
-            if g not in by_code
-            or by_code[g].is_time
-            or not _CALENDAR_PART.match(g)
-            or f" {norm(by_code[g].name)} " in asked_text
-        ]
-        bad = [g for g in [*group_by, *args.filters] if g not in allowed]
-        if bad:
-            cuts = ", ".join(sorted(allowed - {d.code for d in vocab.dimensions if d.is_time}))
-            return ToolResult(
-                False,
-                f"chỉ số {args.metric} không cho chia/lọc theo {bad}; chia theo thời gian thì dùng"
-                f" grain (day, week, month, quarter, year), không đưa vào group_by; các chiều"
-                f" được phép: {cuts}",
-                failure="arguments",
-            )
         request = c.Request(
             version,
             group_by=group_by,
@@ -761,6 +326,8 @@ class QueryMetric(Tool):
             "row_count": len(outcome.rows or []),
             "truncated": bool(outcome.truncated),
         }
+        if found is not None:
+            detail["uncertified"] = found.kind
         if not outcome.ok:
             return ToolResult(
                 False,
@@ -770,7 +337,7 @@ class QueryMetric(Tool):
                 detail=detail,
                 failure="transient" if is_transient(outcome.status, outcome.error) else "logic",
             )
-        names = {d.code: d.name for d in ctx.layer.vocabulary.dimensions}
+        names = {d.code: d.name for d in vocab.dimensions}
         if args.grain in GRAIN_LABELS:
             # A time cut read at a grain is that grain ("Tháng"), not the date column it is read
             # from ("Ngày đặt hàng (Internet)"): it names the chart's axis and its title.
@@ -778,7 +345,6 @@ class QueryMetric(Tool):
                 names[code] = GRAIN_LABELS[args.grain].capitalize()
         columns = [
             names.get(col)
-            or side_labels.get(col)
             or (
                 entry.name
                 if col == "value"
@@ -792,13 +358,14 @@ class QueryMetric(Tool):
         title = args.title or (entry.name + (f" theo {cut_names}" if cut_names else ""))
         rows = [list(r) for r in outcome.rows]
         query_runs = [str(outcome.query_run_id)]
-        if pair is not None:
-            second = dataclasses.replace(request, period=pair[1][0])
+        if second is not None and period is not None:
+            # Two periods the planner asked side by side: read once per period, set as one table.
+            other_request = dataclasses.replace(request, period=second[0])
             try:
-                compiled_b = c.compile_metric(second, ctx.layer.layer, dialect=dialect)
+                compiled_b = c.compile_metric(other_request, ctx.layer.layer, dialect=dialect)
             except (c.CompileError, SqlRejected) as exc:
                 return ToolResult(
-                    False, f"không compile được kỳ {pair[1][1]}: {exc}", failure="logic"
+                    False, f"không compile được kỳ {second[1]}: {exc}", failure="logic"
                 )
             outcome_b = await run_query(
                 org_id=ctx.org_id,
@@ -815,45 +382,33 @@ class QueryMetric(Tool):
             if not outcome_b.ok:
                 return ToolResult(
                     False,
-                    f"truy vấn kỳ {pair[1][1]} lỗi ở nguồn",
+                    f"truy vấn kỳ {second[1]} lỗi ở nguồn",
                     detail=detail,
                     failure="transient"
                     if is_transient(outcome_b.status, outcome_b.error)
                     else "logic",
                 )
+            first_label = coverage.iso(period)
             columns, rows = side_by_side(
                 list(compiled.columns),
                 columns,
                 rows,
                 [list(r) for r in outcome_b.rows],
-                (f"{entry.name} {pair[0][1]}", f"{entry.name} {pair[1][1]}"),
+                (f"{entry.name} {first_label}", f"{entry.name} {second[1]}"),
             )
             query_runs.append(str(outcome_b.query_run_id))
             title = args.title or (
                 entry.name
                 + (f" theo {cut_names[:1].lower()}{cut_names[1:]}" if cut_names else "")
-                + f", {pair[0][1]} so với {pair[1][1]}"
+                + f", {first_label} so với {second[1]}"
             )
-        if side_labels and years:
-            # "Doanh thu theo vùng bán hàng, 2012 so với 2013": a cut's name lowercased inside the
-            # sentence, and the earlier year first, so the chart reads left to right in time.
-            title = args.title or (
-                f"{entry.name} theo {cut_names[:1].lower()}{cut_names[1:]}, "
-                f"{years[0]} so với {years[1]}"
-            )
-            cols = list(compiled.columns)
-            if "value" in cols and "base_value" in cols:
-                order = list(range(len(cols)))
-                v, base = cols.index("value"), cols.index("base_value")
-                order[v], order[base] = base, v
-                columns = [columns[i] for i in order]
-                rows = [[r[i] for i in order] for r in rows]
         if moved is not None:
             title = f"{title} ({coverage.iso(moved[1])})"
             detail["period_moved"] = {
                 "asked": coverage.iso(moved[0]),
                 "read": coverage.iso(moved[1]),
             }
+        note = uncertified.note_of(found) if found is not None else None
         ds = ctx.ws.add(
             title=title,
             columns=columns,
@@ -866,14 +421,16 @@ class QueryMetric(Tool):
             unit=compiled.unit,
             truncated=bool(outcome.truncated),
             sources=[str(i) for i in compiled.dataset_ids],
+            # The answer's caveats always say a draft or a measure is not certified (S1).
+            coverage=note,
             reading={
                 "metric": args.metric,
                 "metric_id": str(entry.metric_id),
                 # What sets this reading apart from another of the same metric: a merge of the two
                 # in run_python names its columns by them, not by pandas' "_x"/"_y".
                 "metric_name": entry.name,
-                "period": f"{pair[0][1]} và {pair[1][1]}"
-                if pair is not None
+                "period": f"{coverage.iso(period)} và {second[1]}"
+                if second is not None and period is not None
                 else coverage.iso(period)
                 if period is not None
                 else None,
@@ -893,14 +450,14 @@ class QueryMetric(Tool):
             },
         )
         detail["dataset"] = ds.id
-        if calendar:
-            detail["dropped_group_by"] = calendar
         said = (
             f"Kỳ {coverage.iso(moved[0])} không có dữ liệu; đã đọc kỳ đầy đủ gần nhất"
             f" {coverage.iso(moved[1])} thay thế.\n"
             if moved is not None
             else ""
         )
+        if note:
+            said += f"{note}\n"
         if not rows:
             return ToolResult(
                 True,

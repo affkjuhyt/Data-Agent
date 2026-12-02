@@ -10,12 +10,14 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-Trust = Literal["certified", "exploratory", "derived", "document"]
+Trust = Literal["verified", "certified", "exploratory", "derived", "document"]
 
 # The weakest first: a dataset derived from several inputs is as trusted as its weakest one.
-TRUST_ORDER: tuple[Trust, ...] = ("exploratory", "derived", "document", "certified")
+TRUST_ORDER: tuple[Trust, ...] = ("exploratory", "derived", "document", "certified", "verified")
 
 TRUST_LABEL = {
+    # A query a steward approved, run by run_verified_query (sqlgen/verified.TRUST_VERIFIED).
+    "verified": "Đã kiểm (truy vấn đã duyệt)",
     "certified": "Theo chỉ số chuẩn",
     "exploratory": "SQL thăm dò, chưa qua chỉ số chuẩn",
     "derived": "Tính thêm từ dữ liệu đã truy vấn",

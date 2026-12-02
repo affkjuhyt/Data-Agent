@@ -45,6 +45,10 @@ class Plan(BaseModel):
     mode: Literal["analyze", "answer", "ask"] = "analyze"
     clarification: str | None = None
     options: list[str] = Field(default_factory=list)
+    # mode "answer" when the space cannot answer the question (no measure, cut or period of it):
+    # the planner's reason, said to the person as the turn's refusal (25/11/2026, where a rule
+    # decided it before any plan).
+    decline: str | None = None
     steps: list[PlanStep] = Field(default_factory=list)
 
 

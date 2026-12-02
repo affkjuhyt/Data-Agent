@@ -13,8 +13,12 @@ the answer as blocks of its choosing, whose data the server fills from the datas
 numbers it checks (blocks.py, verify.py). Blocks are published as they are made and stored on the
 answer.
 
-`run` returns False, having shown and stored nothing, when the turn should go to the governed path
-instead: no model gateway, an edited plan, or a model that fails before the plan is made.
+Every question is the agent's (router.py, 25/11/2026): the turn always ends here. A model that is
+not there or does not answer (no gateway, ModelUnavailable, a crash before the plan) is a stored
+refusal with its code and "retry"; a plan that will not validate, a gate the replanner cannot pass,
+a question the space cannot answer are the agent's own refusal with its reason. Nothing is handed
+to the rule path any more, and no rule reads the question before the planner does: a follow-up
+reaches it as asked, with the conversation and its slots.
 """
 
 from __future__ import annotations
@@ -36,7 +40,9 @@ from sqlalchemy import func, select
 
 from libs import clock, language, metrics
 from libs.contracts.v1 import trust as answer_trust
+from libs.contracts.v1.errors import NEXT_ACTION, ErrorCode, NextAction, Refusal
 from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import qa
 from libs.language import causal
 from services.worker_agent import chart_proposals, clarify_policy, receipts, turn_trace
@@ -59,10 +65,10 @@ from services.worker_agent.agentic import (
 )
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
-from services.worker_agent.agentic.grounded import ANALYSIS_WORDS, unnamed
+from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools import TOOLS, Clarify, Tool, ToolContext, ToolResult
 from services.worker_agent.agentic.tools.coverage import for_planning
-from services.worker_agent.agentic.tools.query import asked_top, asks_change, two_periods
+from services.worker_agent.agentic.tools.query import asked_top
 from services.worker_agent.agentic.workspace import TRUST_LABEL, Dataset, Workspace, number
 from services.worker_agent.answer import chart_check
 from services.worker_agent.answer.verification import verify as verify_answer
@@ -70,7 +76,9 @@ from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway, ModelUnavailable
 from services.worker_agent.progress import is_cancel_requested, publish
 from services.worker_agent.query.scope import can_ask_data_space
+from services.worker_agent.semantic import uncertified
 from services.worker_agent.semantic.loader import load
+from services.worker_agent.sqlgen import verified as verified_queries
 from services.worker_agent.understand import analyst, slots
 from services.worker_agent.understand.packs import PACKS, search
 from services.worker_agent.understand.packs.base import iso_answer
@@ -88,17 +96,12 @@ MAX_STEP_RUNS = 14
 HISTORY_TURNS = 5
 # How many of the metrics a question most likely reads are probed for their data range.
 COVERAGE_METRICS = 2
-# How many times compose sends a gate's reason back to the replanner before handing over.
+# How many times compose sends a gate's reason back to the replanner before the turn refuses.
 MAX_GATE_RETRIES = 1
+# How many of the space's approved queries the planner is shown (R1-08), newest first.
+MAX_VERIFIED = 20
 # The timeline's action for a tool whose name the governed path already uses for another step.
 ACTION_OF = {"analyze": "run_python"}
-
-
-def engine_enabled() -> bool:
-    """False only when ASK_ENGINE=governed; which questions the agent gets is router.py's call."""
-    from services.worker_agent import router
-
-    return router.engine() != "governed"
 
 
 class ExecutorReply(BaseModel):
@@ -127,7 +130,13 @@ class State:
     failed: p.PlanStep | None = None
     clarify: Clarify | None = None
     refused: str | None = None
-    handed_back: bool = False
+    # The code of the refusal the turn ends with (persist): NO_DATA_FOR_PERIOD when nothing was
+    # found, the gate's own, TOOL_UNAVAILABLE for a model that is down, the planner's decline.
+    refusal_code: ErrorCode | None = None
+    # The turn could not be run (the model is down, the plan never validated): stored "failed".
+    failed_turn: bool = False
+    # Nothing to store: the question is gone or already handled, or a refusal was stored already.
+    ended: bool = False
     composition: list[dict[str, Any]] = field(default_factory=list)
     headline: str = ""
     dropped_sentences: int = 0
@@ -149,8 +158,11 @@ class State:
     notes: list[str] = field(default_factory=list)
     # Those metrics, best matched first (analyst.search_metrics).
     likely: list[str] = field(default_factory=list)
-    # A follow-up as the person wrote it, when the turn reads it as a standalone question (F4).
-    followed: str = ""
+    # What the space is about, in its owner's words (org.data_space), for every question.
+    space_name: str = ""
+    space_about: str = ""
+    # The space's approved queries (R1-08) as (id, question), for the planner to choose from.
+    verified: list[tuple[str, str]] = field(default_factory=list)
     # Why compose would hand the question over (AGC-11): sent back to the replanner once first.
     feedback: str | None = None
     gate_retries: int = 0
@@ -216,92 +228,6 @@ async def _history(session: Any, question: qa.Question) -> str:
     return "\n".join(lines)
 
 
-async def _readings(session: Any, question: qa.Question) -> list[dict[str, Any]]:
-    """How the turns before this one read the data, latest turn first (persist's "reading").
-    A turn the governed path answered has no dataset reading: its plan's chips stand for one
-    (AE-11, understand/slots.py), so the agent follows a governed turn like one of its own."""
-    rows = (
-        await session.execute(
-            select(qa.Plan.steps, qa.Plan.chips)
-            .join(qa.Question, qa.Question.id == qa.Plan.question_id)
-            .where(
-                qa.Question.conversation_id == question.conversation_id,
-                qa.Question.seq < question.seq,
-            )
-            .order_by(qa.Question.seq.desc(), qa.Plan.version.desc())
-            .limit(HISTORY_TURNS * 3)
-        )
-    ).all()
-    out = []
-    for steps, chips in rows:
-        datasets = steps.get("datasets") if isinstance(steps, dict) else None
-        found = False
-        for ds in (datasets or {}).values():
-            reading = ds.get("reading") if isinstance(ds, dict) else None
-            if isinstance(reading, dict) and reading.get("metric"):
-                out.append(reading)
-                found = True
-        if not found and chips:
-            governed = slots.as_reading(slots.from_chips([c for c in chips if isinstance(c, dict)]))
-            if governed is not None:
-                out.append(governed)
-    return out
-
-
-def _standalone(text: str, readings: list[dict[str, Any]], vocab: Any, today: datetime.date) -> str:
-    """F4: a follow-up that names no quantity of its own ("Còn năm 2012?", "Vùng nào giảm nhiều
-    nhất?", "Còn theo nhóm sản phẩm thì sao?") as a whole question, from how the turn before read
-    the data: its metric and cuts, a period the follow-up names in place of its own, and, when the
-    follow-up asks what rose or fell over two periods the conversation read, both of them. The 4B
-    planner read the conversation's text and lost the comparison (79 s, two failed merges, no
-    answer to "which fell most", 17/11); every rule of the turn reads the question it is given.
-    Empty when there is nothing to follow or the question names a quantity: a new question."""
-    if not readings:
-        return ""
-    dims = {d.code: d for d in vocab.dimensions}
-    cut_words: set[str] = set()
-    for d in vocab.dimensions:
-        cut_words |= set(norm(d.name).split())
-    words = quantity_words(text, vocab, today=today)
-    if any(w not in cut_words and w not in ANALYSIS_WORDS for w in words):
-        return ""
-    folded = f" {norm(text)} "
-    # A metric named whole, by its name or a synonym ("Số khách hàng năm 2013"), is a new
-    # question even when its words are a cut's too ("Quốc gia khách hàng").
-    if any(f" {norm(m.name)} " in folded for m in vocab.metrics) or any(
-        f" {phrase} " in folded
-        for phrase, target in vocab.synonyms.items()
-        if target[0] == "metric"
-    ):
-        return ""
-    last = readings[0]
-    own_cuts = [d.code for d in vocab.dimensions if not d.is_time and f" {norm(d.name)} " in folded]
-    cuts = own_cuts or [g for g in last.get("group_by") or [] if g in dims and not dims[g].is_time]
-    parts = [str(last.get("metric_name") or last["metric"])]
-    if cuts:
-        parts.append("theo " + ", ".join(dims[c].name for c in cuts))
-    for dim, members in (last.get("filters") or {}).items():
-        if dim in dims and members:
-            parts.append(f"{dims[dim].name} {', '.join(str(m) for m in members)}")
-    own = find_period(text, today, vocab.calendar)
-    seen: list[Any] = []
-    for r in readings:
-        found = iso_answer(str(r.get("period") or "")) if r["metric"] == last["metric"] else None
-        if found is not None and all(f.start != found.start for f in seen):
-            seen.append(found)
-    change_asked = asks_change(folded)
-    if own is not None:
-        parts.append(own.label)
-    elif change_asked and len(seen) >= 2:
-        later, earlier = sorted(seen[:2], key=lambda f: f.start, reverse=True)
-        parts.append(f"{later.label} so với {earlier.label}")
-    elif seen:
-        parts.append(seen[0].label)
-    whole = " ".join(parts)
-    # Words beyond the period and fillers ("vùng nào giảm nhiều nhất") are the follow-up's ask.
-    return f"{whole}: {text}" if words else whole
-
-
 def _registry() -> dict[str, type[BaseModel]]:
     """Each tool with its arguments' model: the capabilities and ports a plan is checked against."""
     return {name: tool.Args for name, tool in TOOLS.items()}
@@ -348,28 +274,50 @@ async def prepare(s: State) -> None:
     async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
         question = await session.get(qa.Question, s.question_id)
         if question is None or question.status != "received":
-            s.handed_back = True
+            s.ended = True
             return
         conversation = await session.get(qa.Conversation, question.conversation_id)
         assert conversation is not None
         space_id, user_id = conversation.data_space_id, conversation.user_id
-        if not await can_ask_data_space(session, data_space_id=space_id, principal_id=user_id):
-            # The governed path refuses with the right code and next action.
-            s.handed_back = True
-            return
+        forbidden = not await can_ask_data_space(
+            session, data_space_id=space_id, principal_id=user_id
+        )
+    if forbidden:
+        # Permissions before anything runs (invariant 13): refused with the reason, nothing read.
+        await _end_with(
+            event,
+            s.question_id,
+            Refusal.of(
+                ErrorCode.ACCESS_DENIED,
+                message="Bạn không thuộc Data Space hoặc chưa được cấp quyền hỏi dữ liệu.",
+                detail_id=str(s.question_id),
+            ),
+            status="refused",
+        )
+        s.ended = True
+        return
+    async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
+        question = await session.get(qa.Question, s.question_id)
+        assert question is not None
+        conversation = await session.get(qa.Conversation, question.conversation_id)
+        assert conversation is not None
         today = question.as_of or clock.today(await clock.space_zone(session, space_id))
         layer = await load(session, space_id)
         # Same session, space, principal and layer: load_corpus opens no second layer load.
         space_corpus = await corpus.load_corpus(
             session, space_id, user_id, layer, purpose=question.purpose
         )
+        space_row = await session.get(org_models.DataSpace, space_id)
+        if space_row is not None:
+            s.space_name = space_row.name
+            s.space_about = " ".join((space_row.description or "").split())
+        examples = await verified_queries.active_examples(session, space_id)
+        s.verified = [(str(i), q) for i, q, _ in examples[:MAX_VERIFIED]]
+        # S1: what the layer defines without a certified metric, readable by this asker, for the
+        # catalogue and query_metric (semantic/uncertified.py).
+        drafts = await uncertified.load_uncertified(session, space_id, layer)
         s.history = await _history(session, question)
         s.slots = slots.render(await slots.previous_slots(session, question, layer.vocabulary))
-        asked = _standalone(
-            question.text, await _readings(session, question), layer.vocabulary, today
-        )
-        if asked:
-            s.followed = question.text
         s.prior_clarify_rounds = await clarify_policy.prior_rounds(session, question)
         raw_audience = (event.payload or {}).get("audience")
         s.audience = "executive" if raw_audience == "executive" else clarify_policy.DEFAULT_AUDIENCE
@@ -379,7 +327,7 @@ async def prepare(s: State) -> None:
         )
         s.conversation_id = conversation.id
         s.prepared = await investigation.prepared(event.org_id, conversation, question)
-        question_text = asked or question.text
+        question_text = question.text
         s.ctx = ToolContext(
             org_id=event.org_id,
             space_id=space_id,
@@ -394,6 +342,12 @@ async def prepare(s: State) -> None:
             ws=Workspace(),
             period=find_period(question_text, today, layer.vocabulary.calendar),
             corpus=space_corpus,
+            uncertified={
+                f.entry.code: f
+                for f in drafts
+                if f.entry.metric_id not in layer.versions
+                and f.entry.metric_id not in layer.blocked_metric_ids
+            },
         )
     try:
         known = await memory.load(event.org_id, space_id, user_id)
@@ -419,7 +373,9 @@ def _catalog(s: State) -> str:
     not ("chỉ có nghĩa khi tách theo tài khoản")."""
     assert s.ctx is not None
     layer = s.ctx.layer
-    visible = analyst._visible(layer)
+    drafts = getattr(s.ctx, "uncertified", {})
+    # A draft query_metric admitted earlier in the turn is in the layer now: listed once, below.
+    visible = {k: v for k, v in analyst._visible(layer).items() if k not in drafts}
     names = {d.dimension_id: d.code for d in layer.vocabulary.dimensions if not d.is_time}
     lines = []
     for code, m in list(visible.items())[:60]:
@@ -435,6 +391,19 @@ def _catalog(s: State) -> str:
             parts.append("chia theo " + ", ".join(cuts))
         if about:
             parts.append(about)
+        lines.append(" | ".join(parts))
+    for code, f in list(drafts.items())[:40]:
+        # Drafts and bare measures (S1): read by query_metric on the layer's definition, and
+        # labelled exploratory, never as a certified figure.
+        draft = f.version
+        cuts = sorted(names[i] for i in draft.allowed_dimension_ids if i in names)
+        kind = "chỉ số nháp" if f.kind == "draft" else "measure"
+        parts = [f"{code}: {f.entry.name} (chưa chứng nhận, {kind})"]
+        if draft.unit:
+            parts.append(f"đơn vị {draft.unit}")
+        parts.append(_PERIOD_WORDS.get(draft.period_semantics, draft.period_semantics))
+        if cuts:
+            parts.append("chia theo " + ", ".join(cuts))
         lines.append(" | ".join(parts))
     dims = [
         f"{d.code}: {d.name}{' (thời gian)' if d.is_time else ''}"
@@ -479,9 +448,24 @@ def _planner_system(s: State) -> str:
         .replace("{specialists}", specialists.planner_cards())
         .replace("{catalog}", _catalog(s))
     )
-    block = f"\n<corpus>\n{corpus.render_corpus(_planner_corpus(s))}\n</corpus>"
+    block = f"\n<space>\n{_space(s)}\n</space>"
+    if s.verified:
+        listed = "\n".join(f"{i}: {q}" for i, q in s.verified)
+        block += f"\n<verified_queries>\n{listed}\n</verified_queries>"
+    block += f"\n<corpus>\n{corpus.render_corpus(_planner_corpus(s))}\n</corpus>"
     base = base.replace("</catalog>", "</catalog>" + block, 1)
     return deep_skill.inject(base, active=s.deep)
+
+
+# How much of the space's description the planner reads.
+SPACE_ABOUT = 600
+
+
+def _space(s: State) -> str:
+    """The Data Space as its owner describes it: every question is planned knowing what it is."""
+    name = s.space_name or "(không tên)"
+    about = s.space_about[:SPACE_ABOUT] or "(chưa có mô tả)"
+    return f"Tên: {name}\nMô tả: {about}"
 
 
 def _situation(s: State) -> str:
@@ -500,9 +484,9 @@ def _situation(s: State) -> str:
     if s.ctx.period is not None:
         p_ = s.ctx.period
         parts.append(
-            f"Kỳ câu hỏi nêu (đọc theo quy tắc, đúng): {p_.label} = period "
-            f'"{p_.start.isoformat()}/{p_.end.isoformat()}" của query_metric. '
-            "Đây là kỳ, không phải giá trị để search_values."
+            f"Gợi ý: câu hỏi có vẻ nêu kỳ {p_.label} = period "
+            f'"{p_.start.isoformat()}/{p_.end.isoformat()}" của query_metric (kiểm lại với câu'
+            " hỏi và hội thoại). Kỳ không phải giá trị để search_values."
         )
     return "\n\n".join(parts)
 
@@ -547,117 +531,6 @@ async def _ask_plan(s: State, system: str, user: str) -> p.Plan:
     raise last
 
 
-def _missing_period(s: State) -> p.Plan | None:
-    """F1: the question names one period, the metric it names has no data in it at all (the
-    coverage probe of prepare moved it, AGC-10): asked back before any plan, with the nearest whole
-    period as the option. The planner used to read the moved period and say so, or not (q6 replanned
-    around 2026; "Doanh thu Internet tháng 3/2015" was answered with 12/2013's figure). Not when the
-    question compares periods, or names a quantity beyond the metric: that is the planner's."""
-    ctx = s.ctx
-    gaps = getattr(ctx, "period_gaps", None) or {} if ctx is not None else {}
-    if ctx is None or ctx.period is None or not (ctx.period_moves or gaps) or not s.likely:
-        return None
-    if two_periods(ctx.question) is not None:
-        return None
-    top = s.likely[0]
-    move = ctx.period_moves.get(top)
-    gap = gaps.get(top) if move is None else None
-    entry = analyst._visible(ctx.layer).get(top)
-    if (move is None and gap is None) or entry is None:
-        return None
-    # The question must call that metric by its name: a quantity beyond it is the planner's.
-    if not names_metric(ctx.question, entry, ctx.layer.vocabulary):
-        return None
-    held = None
-    if move is not None:
-        nearest = (move[1].start, move[1].end)
-    else:
-        assert gap is not None
-        held = (gap[1].start, gap[1].end)
-        nearest = _last_like(ctx.period.start, ctx.period.end, gap[1].end) or held
-    ask = clarify_policy.missing_period(
-        ctx.question, ctx.period.span, ctx.period.label, entry.name, nearest, held
-    )
-    return _asking(
-        s,
-        ask,
-        f"Làm rõ kỳ của câu hỏi: {ctx.period.label} chưa có dữ liệu",
-        f"{entry.name} không có dữ liệu ở {ctx.period.label}; hỏi lại trước khi truy vấn.",
-    )
-
-
-def _last_like(
-    start: datetime.date, end: datetime.date, data_end: datetime.date
-) -> tuple[datetime.date, datetime.date] | None:
-    """The latest period as long as [start, end) and aligned like it (a calendar year, quarter or
-    month) that holds the last day with data before `data_end`; None for any other length."""
-    months = (end.year - start.year) * 12 + end.month - start.month
-    if start.day != 1 or end.day != 1 or months not in (1, 3, 12):
-        return None
-    last = data_end - datetime.timedelta(days=1)
-    first_month = last.month - (last.month - start.month) % months
-    at = _shift_months(datetime.date(last.year, 1, 1), first_month - 1)
-    return at, _shift_months(at, months)
-
-
-def _out_of_scope(s: State) -> p.Plan | None:
-    """A data question naming none of the space's metrics is refused before any plan
-    (clarify_policy.out_of_scope); the turn goes straight to persist."""
-    if s.ctx is None or s.prior_clarify_rounds:
-        return None
-    said = clarify_policy.out_of_scope(s.ctx.question, s.ctx.layer, s.ctx.today)
-    if said is None:
-        return None
-    s.refused = said
-    return p.Plan(goal="Câu hỏi ngoài dữ liệu của Data Space", thought=said, mode="answer")
-
-
-def _unknown_cut(s: State) -> p.Plan | None:
-    """A cut the space does not model ("theo lý do mua hàng", clarify_policy.unknown_cut) is not
-    asked back: the ask had no option to pick (ASK_ENGINE_SPEC §9: no ask without a choice), and
-    the governed path drops a cut a metric does not allow and names it (BR-81). The total is
-    answered, the planner told so, and the answer says the cut is not in the data."""
-    if s.ctx is None:
-        return None
-    ask = clarify_policy.unknown_cut(s.ctx.question, s.ctx.layer, s.ctx.today)
-    if ask is None:
-        return None
-    found = re.search(r"“(.+?)”", ask.question)
-    cut = found.group(1) if found else "được hỏi"
-    note = f"Dữ liệu chưa có chiều “{cut}” để chia: số trả lời là số tổng hợp, không chia theo chiều đó."
-    s.notes.append(note)
-    s.coverage = "\n".join(x for x in (s.coverage, note) if x)
-    return None
-
-
-def _same_named(s: State) -> p.Plan | None:
-    """F2: a quantity two or more certified metrics are named after, none exactly ("Lãi gộp năm
-    2013"), is asked back before any plan (clarify_policy.same_named)."""
-    if s.ctx is None:
-        return None
-    ask = clarify_policy.same_named(s.ctx.question, s.ctx.layer, s.ctx.today)
-    if ask is None:
-        return None
-    return _asking(
-        s,
-        ask,
-        "Làm rõ chỉ số được hỏi",
-        "Câu hỏi khớp nhiều chỉ số chuẩn; hỏi lại trước khi truy vấn.",
-    )
-
-
-def _asking(s: State, ask: Clarify, goal: str, thought: str) -> p.Plan | None:
-    """A plan that asks `ask` back, or None when the conversation's clarify budget is spent and
-    the planner plans as before."""
-    asked = _bind_clarify(
-        s,
-        p.Plan(
-            goal=goal, thought=thought, mode="ask", clarification=ask.question, options=ask.options
-        ),
-    )
-    return asked if asked.mode == "ask" else None
-
-
 def _prepared(s: State) -> p.Plan | None:
     """The investigation's plan (AL-11), checked as a planner's is; None, and the planner plans,
     when it no longer fits the registry or the turn's budget."""
@@ -673,26 +546,26 @@ def _prepared(s: State) -> p.Plan | None:
 async def plan(s: State) -> None:
     async with turn_trace.stepping("plan", title="Lập kế hoạch", target="") as step:
         prepared = _prepared(s)
-        # A prepared plan was made from the alert, not from the words of the question: nothing to
-        # ask back about them.
-        early = (
-            None
-            if prepared is not None
-            else _out_of_scope(s) or _missing_period(s) or _same_named(s) or _unknown_cut(s)
-        )
         try:
-            s.plan = early or prepared or await _ask_plan(s, _planner_system(s), _situation(s))
-        except (ModelUnavailable, p.PlanInvalid) as exc:
-            step.status, step.summary = "failed", "Không lập được kế hoạch."
-            logger.info(
-                "question %s: agentic plan failed (%s), governed path",
-                s.question_id,
-                type(exc).__name__,
-            )
-            s.handed_back = True
+            s.plan = prepared or await _ask_plan(s, _planner_system(s), _situation(s))
+        except ModelUnavailable as exc:
+            # No model, no answer: said as such, with retry (no rule answers in its place).
+            step.status, step.summary = "failed", "Mô hình không phản hồi."
+            logger.info("question %s: planner unavailable (%s)", s.question_id, exc)
+            _fail(s, ErrorCode.TOOL_UNAVAILABLE, MODEL_DOWN)
             return
-        if early is None:
+        except p.PlanInvalid as exc:
+            step.status, step.summary = "failed", "Không lập được kế hoạch."
+            logger.info("question %s: no valid plan (%s)", s.question_id, exc)
+            _fail(s, ErrorCode.PLANNER_ERROR, None)
+            return
+        if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+        if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
+            # The planner judged the space cannot answer this (no measure, no cut, no period of
+            # it): its reason is the answer, refused, where a rule used to decide it (25/11).
+            s.refused = s.plan.decline.strip()
+            s.refusal_code = ErrorCode.INSUFFICIENT_EVIDENCE
         step.detail = {
             "goal": s.plan.goal,
             # Shown while the turn runs: the plan's reasoning, its codes said as names.
@@ -715,6 +588,21 @@ async def plan(s: State) -> None:
             "message": stream_contract.progress_message(phase="plan", goal=s.plan.goal),
         },
     )
+
+
+# What a person is told when the model does not answer: the question stays theirs to ask again.
+MODEL_DOWN = (
+    "Mô hình ngôn ngữ đang không phản hồi nên câu hỏi chưa được trả lời. Bạn có thể thử lại sau"
+    " ít phút."
+)
+
+
+def _fail(s: State, code: ErrorCode, message: str | None) -> None:
+    """End the turn as a failed refusal with `code`, stored by persist (the context is there)."""
+    s.refused = message or Refusal.of(code).message
+    s.refusal_code = code
+    s.failed_turn = True
+    s.composition = []
 
 
 # ---------------------------------------------------------------- act
@@ -780,9 +668,6 @@ async def act(s: State) -> None:
     if not await _plan_holds(s):
         return
     steps = p.ready(s.plan, MAX_PARALLEL)
-    for step in [st for st in steps if not TOOLS[st.tool].asked(s.ctx.question)]:
-        step.status, step.observation = "skipped", "câu hỏi không hỏi điều bước này trả lời"
-        steps.remove(step)
     if not steps:
         return
     s.step_runs += len(steps)
@@ -806,7 +691,6 @@ async def act(s: State) -> None:
         # way to the same data (invariant 13). Steps that depend on it are skipped.
         if not result.ok and s.failed is None and result.failure != "forbidden":
             s.failed = step
-    _ask_for_unnamed(s, results)
 
 
 async def _plan_holds(s: State) -> bool:
@@ -836,30 +720,6 @@ async def _plan_holds(s: State) -> bool:
         if st.status == "pending":
             st.status, st.observation = "skipped", f"{error['code']}: {invalid}"
     return False
-
-
-def _ask_for_unnamed(s: State, results: list[ToolResult]) -> None:
-    """A step refused for a quantity no certified metric measures, nothing read yet: the turn asks
-    which metric was meant (E4) while its clarify budget lasts, rather than replanning toward
-    another quantity or refusing (q8 "Khách hàng rời bỏ là bao nhiêu?")."""
-    assert s.ctx is not None
-    if s.clarify is not None or s.ctx.ws.datasets:
-        return
-    # Once per conversation: asked again after an answer to it, it would ask the same again.
-    if s.prior_clarify_rounds > 0:
-        return
-    for result in results:
-        unnamed = (result.detail or {}).get("unnamed")
-        if result.ok or not unnamed:
-            continue
-        ask = clarify_policy.gate(
-            clarify_policy.unnamed_quantity(s.ctx.question, list(unnamed), s.ctx.layer),
-            audience=s.audience,
-            prior_rounds=s.prior_clarify_rounds,
-        )
-        if ask is not None:
-            s.clarify, s.failed = ask, None
-            return
 
 
 async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
@@ -1096,50 +956,6 @@ def after_review(s: State) -> str:
 # ---------------------------------------------------------------- compose
 
 
-def _catalogue_words(vocab: Any) -> set[str]:
-    """Every word a metric in the space's catalogue names (code, display name, synonyms)."""
-    named: set[str] = set()
-    for m in vocab.metrics:
-        named |= metric_words(m, vocab)
-    return named
-
-
-def _ask_for_unnamed_question(s: State) -> bool:
-    """Nothing read, and the question asks a quantity no certified metric names: ask which metric
-    was meant (E4) instead of writing an answer from no data. The planner of q8 ("Khách hàng rời
-    bỏ là bao nhiêu?") searched the catalogue and values and never ran a reading, so the check of
-    a refused reading (_ask_for_unnamed) never saw it."""
-    assert s.ctx is not None and s.plan is not None
-    if s.ctx.ws.datasets or s.clarify is not None or s.prior_clarify_rounds > 0:
-        return False
-    # A turn that tried the data (steps ran), whatever plan a replan left: q8's replan left no
-    # step at all, in "answer" mode. A greeting runs no step and is not asked back.
-    if s.step_runs == 0:
-        return False
-    vocab = getattr(s.ctx.layer, "vocabulary", None)
-    if vocab is None:
-        return False
-    words = unnamed(
-        quantity_words(s.ctx.question, vocab, today=s.ctx.today), _catalogue_words(vocab)
-    )
-    ask = clarify_policy.unnamed_quantity(s.ctx.question, words, s.ctx.layer) if words else None
-    # The catalogue names no metric for the quantity: the ask would be an empty option list.
-    # Answer from the tables instead of asking which metric.
-    if ask is not None and not ask.options:
-        return False
-    if ask is None and not s.ctx.period_moves:
-        # Nothing read and no period to blame (a period with no data is moved, AGC-10, not asked).
-        found = s.ctx.period
-        ask = clarify_policy.nothing_read(
-            s.ctx.question, s.ctx.layer, found.label if found else None
-        )
-    ask = clarify_policy.gate(ask, audience=s.audience, prior_rounds=s.prior_clarify_rounds)
-    if ask is None:
-        return False
-    s.clarify = ask
-    return True
-
-
 def _unnamed_quantity(s: State) -> list[str]:
     """The question's quantity words no certified reading covers.
 
@@ -1233,31 +1049,33 @@ def _facts_text(known: dict[str, verify.Fact]) -> str:
     return "\n".join(f"{{{{{k}}}}} = {f.shown} ({f.label})" for k, f in known.items())
 
 
-async def _gate(s: State, target: str, detail: dict[str, Any], feedback: str) -> None:
+async def _gate(s: State, hit: present_gate.GateHit) -> None:
     """A check compose cannot pass: the first time, its reason goes back to the replanner, which
-    may still fetch what is missing (another period, a filter, another tool); after that, the
-    question goes to the governed path as before (AGC-11). Empty feedback hands over immediately
-    (BR-178 out-of-time)."""
-    if not feedback:
-        await turn_trace.record_step("handover", target=target, detail=detail)
-        s.handed_back = True
-        return
-    if s.gate_retries < MAX_GATE_RETRIES:
+    may still fetch what is missing (another period, a filter, another tool); after that the turn
+    refuses with the check's reason and code (AGC-11). Before 25/11 it handed the question to the
+    governed path. Empty feedback refuses at once (BR-178 out-of-time)."""
+    if hit.feedback and s.gate_retries < MAX_GATE_RETRIES:
         s.gate_retries += 1
-        s.feedback = feedback
-        await turn_trace.record_step("recheck", target=target, detail=detail)
+        s.feedback = hit.feedback
+        await turn_trace.record_step("recheck", target=hit.target, detail=hit.detail)
         return
-    await turn_trace.record_step(
-        "handover", target=f"{target}; chuyển sang cách trả lời chuẩn.", detail=detail
-    )
-    s.handed_back = True
+    await turn_trace.record_step("refuse", target=hit.target, detail=hit.detail)
+    s.refused = hit.target
+    s.refusal_code = _code(hit.code)
+    # What was published of the draft is not the answer: the refusal replaces it.
+    s.composition = []
+
+
+def _code(code: str) -> ErrorCode:
+    try:
+        return ErrorCode(code)
+    except ValueError:
+        return ErrorCode.INSUFFICIENT_EVIDENCE
 
 
 async def compose(s: State) -> None:
     assert s.ctx is not None and s.plan is not None
     ws = s.ctx.ws
-    if _ask_for_unnamed_question(s):
-        return
     try:
         s.signals = await signals.read(s.ctx)
     except Exception:
@@ -1282,7 +1100,7 @@ async def compose(s: State) -> None:
             plan_steps=p.view(s.plan),
         )
     if hit is not None:
-        await _gate(s, hit.target, hit.detail, hit.feedback)
+        await _gate(s, hit)
         return
     known = verify.facts(ws)
     citations = "\n".join(
@@ -1380,7 +1198,7 @@ async def compose(s: State) -> None:
                 "dropped_causes": s.dropped_causes,
                 "contract": contract_hit.detail,
             }
-            await _gate(s, contract_hit.target, contract_hit.detail, contract_hit.feedback)
+            await _gate(s, contract_hit)
             return
         _drop_empty_shown(s)
         if made and not any(blk["type"] in _DATA_BLOCKS for blk in s.composition):
@@ -1940,7 +1758,14 @@ async def _chart_said(s: State, block: dict[str, Any]) -> dict[str, Any] | None:
 
 
 FETCHING = frozenset(
-    {"query_metric", "explore_sql", "search_documents", "forecast_metric", "count_documents"}
+    {
+        "query_metric",
+        "run_verified_query",
+        "explore_sql",
+        "search_documents",
+        "forecast_metric",
+        "count_documents",
+    }
 )
 
 
@@ -1979,7 +1804,7 @@ def _append_caveats(s: State) -> None:
                     f"{ds.title}: dự báo thăm dò (mean + khoảng 80%/95%), không phải chỉ số "
                     f"chuẩn; mô hình {algo}; cắt dữ liệu tại {cutoff}."
                 )
-        elif ds.id in used and ds.trust != "certified":
+        elif ds.id in used and ds.trust not in ("certified", "verified"):
             items.append(f"{ds.title}: {TRUST_LABEL[ds.trust]}.")
         if ds.id in used and ds.coverage:
             items.append(f"{ds.title}: {ds.coverage}")
@@ -2196,7 +2021,6 @@ async def persist(s: State) -> None:
             replans=s.replans,
             gate_retries=s.gate_retries,
             clarify=s.clarify is not None,
-            handed_back=s.handed_back,
             cancelled=s.cancelled,
             dataset_trusts={ds.id: ds.trust for ds in ctx.ws.datasets.values() if ds.trust},
             audience=s.audience,
@@ -2225,8 +2049,10 @@ async def persist(s: State) -> None:
             "ask_user", target=text[:160], detail={"question": text, "options": s.clarify.options}
         )
     elif s.refused is not None and not s.composition:
-        kind, status, text = "refusal", "refused", s.refused
-        refusal = {"code": "NO_DATA_FOR_PERIOD", "next_action": "rephrase"}
+        kind, text = "refusal", s.refused
+        status = "failed" if s.failed_turn else "refused"
+        refused_as = s.refusal_code or ErrorCode.NO_DATA_FOR_PERIOD
+        refusal = {"code": refused_as.value, "next_action": NEXT_ACTION[refused_as].value}
     elif _read_nothing(s):
         # Every reading came back empty and the answer holds no figure: it says there is no data
         # ("… năm 2013 không khả dụng"), which is a refusal with its reason, not a data answer
@@ -2413,13 +2239,11 @@ def _or_stop(router: Router[State]) -> Router[State]:
 
 def _graph() -> StateGraph[State]:
     g: StateGraph[State] = StateGraph()
-    g.node("prepare", prepare).route("prepare", lambda s: END if s.handed_back else "plan")
+    g.node("prepare", prepare).route("prepare", lambda s: END if s.ended else "plan")
     g.node("plan", _cancellable(plan)).route(
         "plan",
         lambda s: "persist"
         if s.cancelled
-        else END
-        if s.handed_back
         else "persist"
         if s.clarify is not None or s.refused is not None
         else "compose"
@@ -2436,9 +2260,7 @@ def _graph() -> StateGraph[State]:
     g.node("review", _cancellable(review)).route("review", _or_stop(after_review))
     g.node("compose", _cancellable(compose)).route(
         "compose",
-        _or_stop(
-            lambda s: END if s.handed_back else "replan" if s.feedback is not None else "persist"
-        ),
+        _or_stop(lambda s: "replan" if s.feedback is not None else "persist"),
     )
     g.node("persist", persist).edge("persist", END)
     return g
@@ -2447,11 +2269,19 @@ def _graph() -> StateGraph[State]:
 GRAPH = _graph()
 
 
-async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> bool:
-    """True when the agent answered (or asked back, or was cancelled); False to hand the question
-    to the governed path untouched."""
-    if model is None or not engine_enabled():
-        return False
+async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> None:
+    """The turn, to its end: an answer, a question back, or a refusal that says why."""
+    if model is None:
+        # No gateway configured: the same refusal as a model that does not answer.
+        await _end_with(
+            event,
+            question_id,
+            Refusal.of(
+                ErrorCode.TOOL_UNAVAILABLE, message=MODEL_DOWN, next_action=NextAction.RETRY
+            ),
+            status="failed",
+        )
+        return
     state = State(event=event, question_id=question_id, model=model)
     await publish(str(question_id), "planning", {"question_id": str(question_id)})
     await publish(
@@ -2467,13 +2297,81 @@ async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> bo
         await GRAPH.run(state, max_steps=64)
     except Exception:
         if state.plan is None:
-            # Nothing was shown but a planning step: the governed path still answers.
+            # Nothing was shown but a planning step: the person is told it failed, and may retry.
             logger.exception("question %s: agentic turn failed before planning", question_id)
-            return False
+            await _end_with(
+                event,
+                question_id,
+                Refusal.of(ErrorCode.TOOL_UNAVAILABLE, detail_id=str(question_id)),
+                status="failed",
+            )
+            return
         raise
     if state.answered:
         await _remember(state)
-    return not state.handed_back
+
+
+async def _end_with(event: Event, question_id: uuid.UUID, refusal: Refusal, *, status: str) -> None:
+    """A turn that ends before its context is made (the asker may not ask, no model, a crash
+    before the plan): its plan and refusal stored, the stream told. Nothing when the question is
+    gone or already past received (a redelivery)."""
+    async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
+        question = await session.get(qa.Question, question_id, with_for_update=True)
+        if question is None or question.status != "received":
+            return
+        version = (
+            await session.scalar(
+                select(func.max(qa.Plan.version)).where(qa.Plan.question_id == question_id)
+            )
+            or 0
+        ) + 1
+        plan_id = uuid7()
+        session.add(
+            qa.Plan(
+                id=plan_id,
+                org_id=event.org_id,
+                question_id=question_id,
+                version=version,
+                chips=[],
+                steps={"engine": "agentic", "path": "agentic", "goal": "", "steps": []},
+            )
+        )
+        await session.flush()
+        code, envelope = answer_trust.trust("agentic", "refusal")
+        answer_id = uuid7()
+        session.add(
+            qa.Answer(
+                id=answer_id,
+                org_id=event.org_id,
+                question_id=question_id,
+                plan_id=plan_id,
+                kind="refusal",
+                text=refusal.message,
+                trust_code=code.value,
+                envelope=envelope,
+                # As every refusal keeps it (questions._refuse): the code and what to do about it.
+                number_check={
+                    "refusal": {"code": str(refusal.code), "next_action": str(refusal.next_action)}
+                },
+                agent_name=AGENT_NAME,
+                product_scope="not_applicable",
+            )
+        )
+        question.status = status
+        question.answered_at = func.now()
+    logger.info("question %s %s with %s", question_id, status, refusal.code)
+    payload = stream_contract.final_payload(
+        question_id=str(question_id),
+        answer_id=str(answer_id),
+        kind="refusal",
+        status=status,
+        text=refusal.message,
+        blocks=[],
+    )
+    payload["trust_code"] = code.value
+    payload["code"] = str(refusal.code)
+    await publish(str(question_id), "answer", payload)
+    await publish(str(question_id), "done", {**payload, "status": status})
 
 
 async def _remember(s: State) -> None:
@@ -2487,7 +2385,7 @@ async def _remember(s: State) -> None:
     # sub-category, one answered in Chinese (17/11).
     if payload.get("eval_run_id") or payload.get("remember") is False:
         return
-    if not memory.worth_remembering(s.followed or ctx.question):
+    if not memory.worth_remembering(ctx.question):
         return
     fetched = {
         n
@@ -2500,7 +2398,7 @@ async def _remember(s: State) -> None:
     try:
         ops = await memory.extract(
             s.model,
-            question=s.followed or ctx.question,
+            question=ctx.question,
             answer=_text(s),
             history=s.history,
             known=s.memories,

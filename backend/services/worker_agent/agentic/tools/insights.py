@@ -170,7 +170,7 @@ class Insights(Tool):
                 ]
                 for f in derived
             ],
-            trust="derived" if ds.trust == "certified" else ds.trust,
+            trust="derived" if ds.trust in ("certified", "verified") else ds.trust,
             query_run_ids=list(ds.query_run_ids),
             metric_version_ids=list(ds.metric_version_ids),
             step_id=ctx.step_id,

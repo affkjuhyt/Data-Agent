@@ -139,6 +139,15 @@ class Seed:
         return row[0] if row and len(row) == 1 else row
 
 
+@pytest.fixture(autouse=True)
+def _governed_suites(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suites here that ask through the handler were written for the governed path, which
+    every question left on 25/11/2026 (router.py) and which wave 2 deletes with its tests. Until
+    then they pin it, as ASK_ENGINE=governed (the operator's rollback) does; a test of the agent's
+    path sets ASK_ENGINE=router itself (test_agent_every_question.py)."""
+    monkeypatch.setenv("ASK_ENGINE", "governed")
+
+
 @pytest.fixture
 def seed(worker_database: str) -> Iterator[Seed]:
     s = Seed(worker_database)

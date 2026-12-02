@@ -182,8 +182,9 @@ async def test_uncertified_in_force_metric_is_not_the_certified_path(
     rule = prompts.PLANNER.split("\n3. ", 1)[0].split("\n2. ", 1)[1]
     assert 'mục "Chỉ số đã chứng nhận"' in rule
     assert "thì query_metric" in rule
-    assert "Khớp tên một chỉ số chưa chứng nhận không phải đường chỉ số chuẩn" in rule
-    assert "không cấm explore_sql" in rule
+    # 25/11/2026: a draft or a measure in the catalogue is read by query_metric on the layer's
+    # definition (exploratory), before the model writes SQL.
+    assert '"chưa chứng nhận"' in rule and "'exploratory'), trước explore_sql" in rule
     assert "Tên gần với một mã trong danh mục" not in rule
     assert "không tự tính" not in prompts.PLANNER
 
@@ -219,13 +220,12 @@ async def test_load_corpus_sets_the_reader_settings_for_this_space(
     assert "set role" not in session.events[page_at][1].lower()
 
 
-def test_planner_answers_a_non_figure_question_from_the_corpus() -> None:
+def test_planner_answers_a_question_about_the_space_with_its_tools() -> None:
     from services.worker_agent.agentic import prompts
     from services.worker_agent.agentic.tools.query import ExploreSql
 
     assert "DOANH_THU_INTERNET" not in prompts.PLANNER
-    assert (
-        "Câu không hỏi một con số (dữ liệu có gì, bảng nào, tài liệu nào) "
-        'là mode="answer" từ <corpus>'
-    ) in prompts.PLANNER
+    assert "Câu hỏi về chính Data Space" in prompts.PLANNER
+    assert "describe_space (tables=true chỉ khi hỏi bảng)" in prompts.PLANNER
+    assert "list_members với mã" in prompts.PLANNER
     assert "Cấm tự tính" not in ExploreSql.description

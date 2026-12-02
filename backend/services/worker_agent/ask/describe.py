@@ -1,4 +1,10 @@
-"""Answer a question about the Data Space itself, from what the asker may see, before any model.
+"""What the Data Space itself holds, from what the asker may see: the data functions of the agent's
+describe_space and list_members tools (agentic/tools/space.py).
+
+Until 25/11/2026 this module also answered such questions by rule before any model (a word list
+chose an overview, another a listing); the agent answers every question now, and the template
+functions below (describe_space, describe_members, listed_dimension, answers_from_context) are
+wave 2's to delete with the rule path.
 
 Two kinds, neither a metric choice:
 * an overview ("dữ liệu ở đây nói về gì", "có những bảng nào", "thế dữ liệu chúng ta đang trao đổi
@@ -19,15 +25,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, governance, qa
-from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.models import catalog, governance
 from services.worker_agent.agentic.corpus import CorpusBrief
 from services.worker_agent.ask.contract import NumericIntent, Purpose, RequestContract
-from services.worker_agent.events import Event
 from services.worker_agent.understand.resolver import Vocabulary, dimension_names
 from services.worker_agent.understand.text import norm
 
@@ -263,7 +266,7 @@ def overview_of(
     )
 
 
-def _cuts(vocab: Vocabulary) -> tuple[str, ...]:
+def cut_names(vocab: Vocabulary) -> tuple[str, ...]:
     """The cuts by name, the time ones said once: six date columns (order date, stock date, …)
     are one way of asking, by time."""
     names = [d.name for d in vocab.dimensions if not d.is_time]
@@ -318,15 +321,6 @@ async def disabled_table_names(
     )
 
 
-def _citations(space: SpaceOverview) -> list[dict[str, str]]:
-    cited: list[dict[str, str]] = []
-    cited.extend({"title": name, "kind": "table"} for name in space.readable)
-    cited.extend({"title": name, "kind": "table"} for name in space.disabled)
-    cited.extend({"title": name, "kind": "metric"} for name in (*space.certified, *space.drafts))
-    cited.extend({"title": name, "kind": "document"} for name in space.documents)
-    return cited
-
-
 def listed_dimension(text: str, vocab: Vocabulary) -> str | None:
     """The one dimension a question asks the members of ("có những nhóm sản phẩm nào"), by its
     name or a synonym, with nothing else asked: no metric, no period, no other word than the
@@ -361,7 +355,7 @@ def describe_members(label: str, members: list[str]) -> str:
     return f"{label} có {len(members)} giá trị: {', '.join(shown)}{tail}."
 
 
-async def _sees_less(
+async def sees_less(
     session: AsyncSession, layer: Any, space_id: uuid.UUID, principal: uuid.UUID
 ) -> bool:
     """Whether the asker may see less than the whole space: a row scope, or an access policy on
@@ -383,115 +377,3 @@ async def _sees_less(
     except OutOfScope:
         return True
     return bool(policies)
-
-
-async def answer_overview(event: Event, question_id: uuid.UUID) -> bool:
-    """Store the overview and return True. False when the question is not an overview, so the
-    caller keeps its route. A question already past received is left alone."""
-    from libs.contracts.v1 import trust as answer_trust
-    from services.worker_agent.agentic.corpus import load_corpus
-    from services.worker_agent.agentic.stream_contract import final_payload
-    from services.worker_agent.progress import publish
-    from services.worker_agent.semantic.loader import load
-
-    user_id = _user_of(event)
-    async with scoped_session(_ROLE, event.org_id, user_id) as session:
-        question = await session.get(qa.Question, question_id)
-        if question is None:
-            return False
-        if question.status != "received":
-            return True
-        conversation = await session.get(qa.Conversation, question.conversation_id)
-        if conversation is None:
-            return False
-        space_id = conversation.data_space_id
-        principal = conversation.user_id
-        overview = _is_overview(question.text)
-        layer = await load(session, space_id)
-        listed = None if overview else listed_dimension(question.text, layer.vocabulary)
-        if listed is not None and await _sees_less(session, layer, space_id, principal):
-            # The value index is the whole space's: an asker held to some rows or under an access
-            # policy is answered by the path that applies them (the security review of 24/11).
-            listed = None
-        members = [v.label for v in layer.vocabulary.values if v.dimension_code == listed]
-        if not overview and not members:
-            return False
-        if overview:
-            brief = await load_corpus(session, space_id, principal, layer, purpose=question.purpose)
-            disabled = await disabled_table_names(session, space_id, principal)
-            data_space = await session.get(org_models.DataSpace, space_id)
-            space = overview_of(
-                brief,
-                disabled,
-                name=data_space.name if data_space else "",
-                description=(data_space.description or "") if data_space else "",
-                dimensions=_cuts(layer.vocabulary),
-                tables_asked=asks_for_tables(question.text),
-            )
-            text = describe_space(space)
-            citations = _citations(space)
-            tool = "describe_space"
-        else:
-            name = next(d.name for d in layer.vocabulary.dimensions if d.code == listed)
-            text = describe_members(name[:1].upper() + name[1:], sorted(set(members)))
-            citations = [{"title": name, "kind": "dimension"}]
-            tool = "list_members"
-        code, envelope = answer_trust.trust("document", "document", cited=bool(citations))
-        locked = await session.get(qa.Question, question_id, with_for_update=True)
-        if locked is None or locked.status != "received":
-            return True
-        version = (
-            await session.scalar(
-                select(func.max(qa.Plan.version)).where(qa.Plan.question_id == question_id)
-            )
-            or 0
-        ) + 1
-        plan_id = uuid7()
-        session.add(
-            qa.Plan(
-                id=plan_id,
-                org_id=event.org_id,
-                question_id=question_id,
-                version=version,
-                chips=[],
-                steps=[{"tool": tool}],
-            )
-        )
-        await session.flush()
-        answer_id = uuid7()
-        session.add(
-            qa.Answer(
-                id=answer_id,
-                org_id=event.org_id,
-                question_id=question_id,
-                plan_id=plan_id,
-                kind="document",
-                text=text,
-                citations=citations,
-                blocks=[{"type": "markdown", "content": text}],
-                trust_code=code.value,
-                envelope=envelope,
-                number_check={"untraceable_final": 0},
-                agent_name="worker-agent",
-                product_scope="not_applicable",
-            )
-        )
-        locked.status = "answered"
-        locked.answered_at = func.now()
-    payload = final_payload(
-        question_id=str(question_id),
-        answer_id=str(answer_id),
-        kind="document",
-        status="answered",
-        text=text,
-        blocks=[{"type": "markdown", "content": text}],
-    )
-    payload["trust_code"] = code.value
-    await publish(str(question_id), "answer", payload)
-    await publish(str(question_id), "done", {**payload, "status": "answered"})
-    return True
-
-
-def _user_of(event: Event) -> uuid.UUID | None:
-    user = event.payload.get("user_id")
-    return uuid.UUID(str(user)) if user else None

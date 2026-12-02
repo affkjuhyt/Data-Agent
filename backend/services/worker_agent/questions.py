@@ -820,28 +820,26 @@ async def answer_edited_plan(event: Event) -> None:
 
 
 async def _run(event: Event, question_id: uuid.UUID, *, edited_plan_id: uuid.UUID | None) -> None:
-    # A question an approved query answers is answered by it first (sqlgen/verified.py, R1-08).
-    if edited_plan_id is None and await answer_verified_first(
-        event, question_id, secrets=secrets(), workspace_source=_internal_workspace_source
-    ):
-        return
-    # The router (router.py, AE-01) sends a question to the dynamic agent (agentic/engine.py) when
-    # it is more than one certified metric can answer; the agent also runs when the rules place no
-    # certified metric. An overview is answered from the space before any model, so a missing
-    # model cannot hand it to the metric reader. Anything else the agent does not plan is handed
-    # back. An edited plan and an eval run's narrowed data scope never go to the agent.
+    # Every question is the agent's (router.py, AE-01 as decided on 25/11/2026): it plans, reads
+    # and answers, asks back or refuses; no rule answers before it (an approved query, an
+    # overview, a listing are its tools) and none answers when it cannot (a model that is down is
+    # said as such, agentic/engine.py). Two kinds stay on the governed path below: an edited plan,
+    # which re-answers the chips the person corrected, and an agent version's eval run, whose
+    # data_scope only this path applies (agent_evals.py). ASK_ENGINE=governed is the operator's
+    # rollback to it until wave 2 deletes it.
     if edited_plan_id is None and not event.payload.get("data_scope"):
         from services.worker_agent import router
         from services.worker_agent.agentic import engine
-        from services.worker_agent.ask.describe import answer_overview
 
         route = await router.decide(event, question_id)
         router.count(question_id, route)
-        if route.reason in {"UNCATALOGUED", "DOC_ONLY"} and await answer_overview(
-            event, question_id
-        ):
+        if route.path == "agentic":
+            await engine.run(event, question_id, gateway())
             return
-        if route.path == "agentic" and await engine.run(event, question_id, gateway()):
+        # The rollback policy: the rule path as it ran before AE-01, approved queries first.
+        if await answer_verified_first(
+            event, question_id, secrets=secrets(), workspace_source=_internal_workspace_source
+        ):
             return
     await publish(str(question_id), "planning", {"question_id": str(question_id)})
     # Ended inside _understand_and_plan once the reading is final, before any path it takes.
@@ -1482,7 +1480,7 @@ async def _understand_and_plan(
                 today=today,
             )
             if placed is not None:
-                uncertified.admit(layer, placed)
+                uncertified.admit(layer, placed.found)
                 u, uncertified_note = placed.understanding, placed.note
         model = gateway()
         if (

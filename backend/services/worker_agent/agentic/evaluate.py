@@ -1,8 +1,10 @@
 """What the dynamic agent earns on a Data Space's eval set, beside the governed path: each item is
 asked as a question would be (POST /v1/questions does the same two inserts) and answered by the
-production handler, once per engine (ASK_ENGINE: `router`, the production default since AE-01,
-`agentic` the agent first, `governed` never the agent), then scored by the eval runs' own scorer
-(eval_runs._score), so a pass here is a pass there.
+production handler, once per engine (ASK_ENGINE: `router`, the production default, which since
+25/11/2026 sends every question to the agent, as `agentic` does; `governed`, the rule path the
+operator can roll back to until wave 2 deletes it, for comparison), then scored by the eval runs'
+own scorer (eval_runs._score), so a pass here is a pass there. `router` and `agentic` now measure
+the same path; a "handover" row can only come from the governed engine's own fallbacks.
 
 Per engine the report gives how many items passed, how many had the right values in any order
 (the agent may sort a breakdown its own way), and how each was answered: by the agent itself, by

@@ -82,7 +82,7 @@ async def _turn(seed: Seed, lib: Library, data: dict[str, Any]) -> uuid.UUID:
         ),
     )
     await engine.compose(state)
-    assert not state.handed_back and state.feedback is None
+    assert state.refused is None and state.feedback is None
     await engine.persist(state)
     return asked
 

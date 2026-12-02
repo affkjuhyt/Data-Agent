@@ -1,7 +1,8 @@
 """Deterministic VERIFY before PRESENT (OP-5 / AGC-11).
 
 Compose must not invent figures when nothing was fetched, named members were dropped, every
-measure is empty, or tables are out of time. A quantity the catalogue does not name is
+measure is empty, or tables are out of time. A gate the replanner cannot pass ends the turn with
+the agent's own refusal and the hit's code; no other path answers instead (25/11/2026). A quantity the catalogue does not name is
 exploratory SQL, not a gate. Column mismatches on kpi/chart/table drafts are also a gate
 (output contract: right calc, wrong column → replan or hand over, not a silent full-table
 fallback).
@@ -23,12 +24,22 @@ class GateHit:
     target: str
     detail: dict[str, Any]
     feedback: str
+    # The refusal the turn ends with when the replanner could not pass the gate
+    # (libs/contracts/v1/errors.ErrorCode): the agent says why, no other path answers instead.
+    code: str = "INSUFFICIENT_EVIDENCE"
+
+
+# Tools whose datasets list names (a dimension's members, the space's tables): they hold no
+# measure by nature, so they say nothing of whether the figures read are empty.
+LISTING_TOOLS = frozenset({"list_members", "describe_space"})
 
 
 def no_figure(ws: Workspace) -> bool:
-    """True when datasets came back but none holds a measure other than zero or empty."""
+    """True when datasets came back but none holds a measure other than zero or empty. A turn
+    that only listed names (LISTING_TOOLS) has no measure to be empty."""
     measures: list[float | None] = []
-    for d in ws.datasets.values():
+    read = [d for d in ws.datasets.values() if d.tool not in LISTING_TOOLS]
+    for d in read:
         numeric = [
             i
             for i in range(len(d.columns))
@@ -36,7 +47,7 @@ def no_figure(ws: Workspace) -> bool:
         ]
         if numeric:
             measures += [number(r[numeric[-1]]) for r in d.rows]
-    return bool(ws.datasets) and all(m in (None, 0) for m in measures)
+    return bool(read) and all(m in (None, 0) for m in measures)
 
 
 def draft_column_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:
@@ -71,9 +82,10 @@ def before_write(
             # Out of date (BR-178) or held back by its quality rules (DF-08): the governed path
             # then says which and why.
             target=f"Dữ liệu {', '.join(out_of_time)} chưa dùng được (quá hạn cập nhật hoặc bị"
-            " chặn vì chất lượng); chuyển sang cách trả lời chuẩn.",
+            " chặn vì chất lượng).",
             detail={"out_of_time": out_of_time},
-            feedback="",  # BR-178: hand over immediately, no replan
+            feedback="",  # BR-178: refused immediately, no replan
+            code="STALE_SOURCE",
         )
     if mode == "analyze" and not ws.citations and not any(d.rows for d in ws.datasets.values()):
         return GateHit(
@@ -93,6 +105,7 @@ def before_write(
                 f"câu hỏi nêu {joined} mà chưa dataset nào lọc hay chia theo đó; tìm giá"
                 " trị bằng search_values rồi truy vấn lại có lọc"
             ),
+            code="UNRESOLVED_ENTITY",
         )
     if mode == "analyze" and no_figure(ws):
         return GateHit(
@@ -103,6 +116,7 @@ def before_write(
                 " data_coverage để biết kỳ có dữ liệu, rồi truy vấn kỳ đầy đủ gần nhất (cùng độ dài)"
                 " và kỳ để so sánh"
             ),
+            code="NO_DATA_FOR_PERIOD",
         )
     return None
 
@@ -127,4 +141,5 @@ def after_drafts(
             "các khối kpi/chart/table trỏ dataset hoặc cột không có trong kết quả đã lấy;"
             " chọn đúng id dataset và tên cột từ <datasets>, hoặc lấy lại đúng cột"
         ),
+        code="CONTRACT_MISMATCH",
     )

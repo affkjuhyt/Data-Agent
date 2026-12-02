@@ -15,7 +15,9 @@ from services.worker_agent.agentic.tools.extracted import CountDocuments
 from services.worker_agent.agentic.tools.forecast import ForecastMetric
 from services.worker_agent.agentic.tools.insights import Insights
 from services.worker_agent.agentic.tools.query import ExploreSql, QueryMetric
+from services.worker_agent.agentic.tools.space import DescribeSpace, ListMembers
 from services.worker_agent.agentic.tools.specialists import InvestigateDocuments, InvestigateNumbers
+from services.worker_agent.agentic.tools.verified import RunVerifiedQuery
 
 
 class AskUserArgs(BaseModel):
@@ -51,11 +53,16 @@ def python_enabled() -> bool:
 TOOLS: dict[str, Tool] = {
     t.name: t
     for t in (
+        # What the Data Space is and what one of its cuts holds (25/11: no longer by rule first).
+        DescribeSpace(),
+        ListMembers(),
         SearchCatalog(),
         DescribeMetric(),
         SearchValues(),
         DataCoverage(),
         QueryMetric(),
+        # R1-08: an approved query, chosen by the planner from <verified_queries>.
+        RunVerifiedQuery(),
         ExplainChange(),
         ExploreSql(),
         # AL-02: trend, streak, concentration, outliers by arithmetic, not by model-written pandas.

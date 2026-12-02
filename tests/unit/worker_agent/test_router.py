@@ -1,81 +1,19 @@
-"""The governed-first router (router.py, AE-01): which engine a question goes to, by rules."""
+"""The router (router.py, AE-01 as decided on 25/11/2026): every question goes to the agent; code
+no longer reads it to choose. Only the policy (ASK_ENGINE) and the explicit flags (DEEP,
+INVESTIGATION) label the route."""
 
 from __future__ import annotations
 
-import datetime
 import uuid
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from services.worker_agent import router
-from services.worker_agent.understand import slots
-from services.worker_agent.understand.resolver import (
-    DimensionEntry,
-    MetricEntry,
-    Vocabulary,
-    understand,
-)
+from services.worker_agent.events import Event
 
 pytestmark = [pytest.mark.unit]
-
-TODAY = datetime.date(2013, 12, 31)
-REVENUE = MetricEntry(uuid.uuid4(), "DOANH_THU", "Doanh thu", certified=True)
-PROFIT = MetricEntry(uuid.uuid4(), "LOI_NHUAN", "Lợi nhuận", certified=True)
-MARGIN_WEB = MetricEntry(uuid.uuid4(), "LAI_GOP_WEB", "Lãi gộp Internet", certified=True)
-MARGIN_SHOP = MetricEntry(uuid.uuid4(), "LAI_GOP_DL", "Lãi gộp đại lý", certified=True)
-REGION = DimensionEntry(uuid.uuid4(), "vung", "vùng")
-VOCAB = Vocabulary(
-    metrics=[REVENUE, PROFIT, MARGIN_WEB, MARGIN_SHOP],
-    dimensions=[REGION],
-    synonyms={
-        "revenue": ("metric", str(REVENUE.metric_id)),
-        "ngan sach": ("metric", str(PROFIT.metric_id)),
-    },
-)
-
-
-def route(text: str, *, deep: bool = False) -> router.Route:
-    return router.classify(text, understand(text, VOCAB, today=TODAY), deep=deep)
-
-
-@pytest.mark.parametrize(
-    ("text", "path", "reason"),
-    [
-        # One certified metric, however it is cut, compared or filtered: the governed path.
-        ("Doanh thu năm 2013", "governed", "RESOLVED"),
-        ("Doanh thu theo vùng năm 2013", "governed", "RESOLVED"),
-        ("Doanh thu tháng 9/2013 so với tháng trước", "governed", "RESOLVED"),
-        ("Revenue in 2013", "governed", "RESOLVED"),
-        # A name said in part: the governed path asks which, under the clarify policy.
-        ("Lãi gộp năm 2013", "governed", "AMBIGUOUS"),
-        # Nothing placed: the planner.
-        ("Giá cổ phiếu của công ty hôm nay", "agentic", "UNCATALOGUED"),
-        ("Các dữ liệu ở đây là về gì?", "agentic", "UNCATALOGUED"),
-        # What only the agent does.
-        ("Vì sao doanh thu năm 2013 giảm?", "agentic", "WHY"),
-        ("Why did revenue fall in 2013?", "agentic", "WHY"),
-        ("Doanh thu và lợi nhuận năm 2013", "agentic", "MULTI_METRIC"),
-        # Named unequally (a name, a synonym): one qualifies the other, the governed path reads it
-        # ("Doanh số Trade Sales theo ngân sách", DS-AW aw057/aw058).
-        ("Doanh thu theo ngân sách năm 2013", "governed", "RESOLVED"),
-        ("So sánh doanh thu với lợi nhuận năm 2013", "agentic", "MULTI_METRIC"),
-        ("Doanh thu năm 2013 theo quy định ghi nhận mới", "agentic", "HYBRID"),
-        ("Chính sách đổi trả hàng là gì?", "agentic", "DOC_ONLY"),
-        ("What does the return policy say?", "agentic", "DOC_ONLY"),
-    ],
-)
-def test_a_question_goes_where_it_can_be_answered(text: str, path: str, reason: str) -> None:
-    assert route(text) == router.Route(path, reason)  # type: ignore[arg-type]
-
-
-def test_a_turn_asked_to_go_deep_goes_to_the_agent_whatever_it_names() -> None:
-    assert route("Doanh thu năm 2013", deep=True) == router.Route("agentic", "DEEP")
-
-
-def test_two_metrics_named_apart_count_as_two() -> None:
-    u = understand("Doanh thu và lợi nhuận năm 2013", VOCAB, today=TODAY)
-    assert u.named_metrics == 2
-    assert understand("Doanh thu năm 2013", VOCAB, today=TODAY).named_metrics == 1
 
 
 @pytest.mark.parametrize(
@@ -98,39 +36,80 @@ def test_ask_engine_picks_the_policy(
     assert router.engine() == policy
 
 
-async def test_a_fixed_policy_routes_without_reading(monkeypatch: pytest.MonkeyPatch) -> None:
-    from services.worker_agent.events import Event
-
+async def test_the_rollback_policy_routes_without_reading(monkeypatch: pytest.MonkeyPatch) -> None:
     event = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
     monkeypatch.setenv("ASK_ENGINE", "governed")
     assert await router.decide(event, uuid.uuid4()) == router.Route("governed", "ENGINE_GOVERNED")
-    monkeypatch.setenv("ASK_ENGINE", "agentic")
-    assert await router.decide(event, uuid.uuid4()) == router.Route("agentic", "ENGINE_AGENTIC")
 
 
-def _turn_before(text: str) -> slots.ConversationSlots:
-    return slots.from_chips([c.__dict__ for c in understand(text, VOCAB, today=TODAY).chips])
+class _Session:
+    def __init__(self, question: Any, conversation: Any) -> None:
+        self.rows = {"Question": question, "Conversation": conversation}
+
+    async def get(self, model: Any, _id: Any) -> Any:
+        return self.rows.get(model.__name__)
+
+    async def __aenter__(self) -> _Session:
+        return self
+
+    async def __aexit__(self, *_: Any) -> None:
+        return None
+
+
+def _world(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    text: str,
+    allowed: bool = True,
+    prepared: Any = None,
+    purpose: str | None = None,
+) -> None:
+    question = SimpleNamespace(conversation_id=uuid.uuid4(), text=text, purpose=purpose)
+    conversation = SimpleNamespace(data_space_id=uuid.uuid4(), user_id=uuid.uuid4())
+    monkeypatch.setattr(router, "scoped_session", lambda *_a: _Session(question, conversation))
+
+    async def can_ask(*_a: Any, **_k: Any) -> bool:
+        return allowed
+
+    async def plan_of(*_a: Any) -> Any:
+        return prepared
+
+    monkeypatch.setattr(router, "can_ask_data_space", can_ask)
+    monkeypatch.setattr(router.investigation, "prepared", plan_of)
 
 
 @pytest.mark.parametrize(
-    ("before", "text", "path", "reason"),
+    "text",
     [
-        # Read against the turn before, a follow-up is the governed path's (AE-11).
-        ("Doanh thu năm 2013", "Còn năm 2012 thì sao?", "governed", "RESOLVED"),
-        ("Doanh thu năm 2013", "Còn theo vùng thì sao?", "governed", "RESOLVED"),
-        # A why stays the agent's, now on the inherited metric.
-        ("Doanh thu năm 2013", "Vì sao năm 2012 lại khác?", "agentic", "WHY"),
-        # Nothing the space knows is still the planner's, conversation or not.
-        ("Doanh thu năm 2013", "Giá cổ phiếu hôm nay", "agentic", "UNCATALOGUED"),
+        # What the rules used to keep governed (a certified metric, a follow-up, an ambiguous
+        # name) and what they sent to the agent (a why, an overview, a listing, out of scope):
+        # every one is the agent's now.
+        "Doanh thu năm 2013",
+        "Còn năm 2012 thì sao?",
+        "Lãi gộp năm 2013",
+        "Vì sao doanh thu năm 2013 giảm?",
+        "Các dữ liệu ở đây là về gì?",
+        "Có những nhóm sản phẩm nào?",
+        "Giá cổ phiếu của công ty hôm nay",
     ],
 )
-def test_a_follow_up_is_routed_on_what_the_conversation_settled(
-    before: str, text: str, path: str, reason: str
-) -> None:
-    u = router.reading(text, VOCAB, today=TODAY, slots=_turn_before(before))
-    assert router.classify(text, u, deep=False) == router.Route(path, reason)  # type: ignore[arg-type]
+async def test_every_question_goes_to_the_agent(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    monkeypatch.delenv("ASK_ENGINE", raising=False)
+    _world(monkeypatch, text=text)
+    event = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
+    assert await router.decide(event, uuid.uuid4()) == router.Route("agentic", "AGENT")
 
 
-def test_without_a_turn_before_a_follow_up_is_still_uncatalogued() -> None:
-    u = router.reading("Còn năm 2012 thì sao?", VOCAB, today=TODAY)
-    assert router.classify("Còn năm 2012 thì sao?", u, deep=False).reason == "UNCATALOGUED"
+async def test_the_explicit_flags_are_engine_modes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ASK_ENGINE", raising=False)
+    deep = Event(
+        uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {"depth": "deep"}
+    )
+    _world(monkeypatch, text="Doanh thu năm 2013")
+    assert (await router.decide(deep, uuid.uuid4())).reason == "DEEP"
+    _world(monkeypatch, text="Doanh thu năm 2013", prepared=object())
+    event = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
+    assert await router.decide(event, uuid.uuid4()) == router.Route("agentic", "INVESTIGATION")
+    # An asker who may not ask is labelled before any alert plan is read; the agent refuses.
+    _world(monkeypatch, text="Doanh thu năm 2013", allowed=False, prepared=object())
+    assert await router.decide(event, uuid.uuid4()) == router.Route("agentic", "FORBIDDEN")
