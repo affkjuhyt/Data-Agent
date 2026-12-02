@@ -45,12 +45,14 @@ class Limits:
     steps: int
 
 
-# Proposed in ASK_ENGINE_SPEC §2 (provisional, to be rebased on measured runs like the eval
-# thresholds): an executive waits seconds, an analyst a minute, a deep turn three.
+# The user's decision of 02/12/2026: latency and tokens are no reason against an answer's quality,
+# which is to be on par with Claude's or ChatGPT's. The limits only stop a turn that loops: every
+# audience gets what an analyst needs (wave-2 DS-AW turns averaged 35k tokens and 23 s, and the
+# old 40k / 60 s / 8 stopped the longest of them mid-analysis), a deep turn more.
 LIMITS: dict[str, Limits] = {
-    "executive": Limits(tokens=15_000, seconds=30, steps=6),
-    "analyst": Limits(tokens=40_000, seconds=60, steps=8),
-    "deep": Limits(tokens=120_000, seconds=180, steps=12),
+    "executive": Limits(tokens=200_000, seconds=600, steps=16),
+    "analyst": Limits(tokens=200_000, seconds=600, steps=16),
+    "deep": Limits(tokens=400_000, seconds=1200, steps=24),
 }
 
 

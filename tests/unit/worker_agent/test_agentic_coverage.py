@@ -93,16 +93,17 @@ def _state(ws: Workspace) -> engine.State:
     )
 
 
-def test_an_empty_answer_goes_back_to_the_replanner_once_with_its_reason() -> None:
+def test_an_empty_answer_goes_back_to_the_replanner_with_its_reason() -> None:
     ws = Workspace()
     ws.add(title="t", columns=["Kỳ", "Số"], rows=[["2026-Q4", 0]], trust="certified")
     state = _state(ws)
-    asyncio.run(engine.compose(state))
-    assert state.refused is None and state.gate_retries == 1
-    assert state.feedback is not None and "data_coverage" in state.feedback
     route = engine.GRAPH.edges["compose"]
-    assert route(state) == "replan"
-    state.feedback = None
+    for retry in range(1, engine.MAX_GATE_RETRIES + 1):
+        asyncio.run(engine.compose(state))
+        assert state.refused is None and state.gate_retries == retry
+        assert state.feedback is not None and "data_coverage" in state.feedback
+        assert route(state) == "replan"
+        state.feedback = None
     asyncio.run(engine.compose(state))
     # Then the turn refuses with the gate's reason and code; no other path answers (25/11/2026).
     assert state.refused and state.refusal_code == ErrorCode.NO_DATA_FOR_PERIOD

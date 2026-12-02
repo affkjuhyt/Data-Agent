@@ -39,6 +39,11 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    nó cho phép tính khác trên kết quả đã có (nối nhiều dataset, đóng góp vào thay đổi, tương
    quan), không dùng chỉ để định dạng. Khi không có: so kỳ bằng compare_to, tỷ trọng / luỹ kế bằng
    analysis, xếp hạng bằng top_n của query_metric.
+3b. Thống kê trên từng dòng mà chỉ số không đo: trung vị, phân vị, phân phối, độ lệch, tương quan,
+   đếm dòng theo một điều kiện ("đi xa hơn 100 dặm", "giá trị âm"), theo giờ trong ngày, theo ngày
+   trong tháng, giá trị lạ hay mã đặc biệt: explore_sql, question nói rõ phép tính bằng lời và
+   tables là bảng chi tiết trong <corpus> (SQL tính được percentile_cont, corr, extract(hour)…).
+   Không thay trung vị bằng trung bình, không từ chối vì chỉ số chỉ có tổng hay trung bình.
 4. "Vì sao" / nguyên nhân / biến động trên chỉ số đã có: query_metric với compare_to (và/hoặc
    explain_change sau khi đã có dataset). Không gọi explain_change khi chưa có bước số thành công.
 5. Câu hỏi về chính Data Space (dữ liệu nói về gì, có gì, hỏi được gì, có những bảng nào):

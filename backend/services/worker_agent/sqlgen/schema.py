@@ -224,6 +224,40 @@ def link(
     )
 
 
+# A space this small is shown whole when the question's words link no table: its schema fits the
+# writer's prompt, and "Trung vị quãng đường" names no table of DS-TLC's seven (yellow_trip,
+# trip_distance) while every one of them is a candidate.
+WHOLE_SCHEMA_TABLES = 8
+
+
+def link_named(question: str, schema: Schema, names: list[str]) -> Linked:
+    """The tables the planner named (schema.table, table or label, any case), linked as `link`
+    links a question's own: their joins among them and the values the question names. With none
+    named or none found, the question's words decide (`link`); when those link nothing either and
+    the space is small, every table is a candidate."""
+    wanted = {n.strip().lower() for n in names if n.strip()}
+    chosen = [
+        t for t in schema.tables if wanted & {t.qualified.lower(), t.name.lower(), t.label.lower()}
+    ]
+    if not chosen:
+        linked = link(question, schema)
+        if linked.tables or len(schema.tables) > WHOLE_SCHEMA_TABLES:
+            return linked
+        chosen = list(schema.tables)
+    ids = {t.dataset_id for t in chosen}
+    by_words = link(question, schema)
+    return Linked(
+        chosen,
+        [fk for fk in schema.fks if fk.from_table in ids and fk.to_table in ids],
+        [v for v in by_words.values if v[0] in {t.name for t in chosen}],
+        # The definitions the question names, as `link` reads them: only their text, without
+        # S3's check that the winner reads their tables, since the planner chose the tables.
+        by_words.definitions,
+        None,
+        [],
+    )
+
+
 def keep_one_source(
     linked: Linked, source_of: dict[uuid.UUID, uuid.UUID | None]
 ) -> tuple[Linked, uuid.UUID | None]:

@@ -90,14 +90,16 @@ logger = logging.getLogger(__name__)
 
 ROLE = "svc_qa"
 AGENT_NAME = "Agent Phân tích"
-MAX_REPLANS = 2
+MAX_REPLANS = 4
 MAX_REVIEWS = 1
-MAX_STEP_RUNS = 14
+MAX_STEP_RUNS = 24
 HISTORY_TURNS = 5
 # How many of the metrics a question most likely reads are probed for their data range.
 COVERAGE_METRICS = 2
-# How many times compose sends a gate's reason back to the replanner before the turn refuses.
-MAX_GATE_RETRIES = 1
+# How many times compose sends a gate's reason back to the replanner before the turn refuses. One
+# was spent on a first miss (no figure yet) and a later dropped filter refused at once (DS-AW
+# wave 1, "Trade Sales"); quality over latency (02/12/2026).
+MAX_GATE_RETRIES = 3
 # How many of the space's approved queries the planner is shown (R1-08), newest first.
 MAX_VERIFIED = 20
 # The timeline's action for a tool whose name the governed path already uses for another step.

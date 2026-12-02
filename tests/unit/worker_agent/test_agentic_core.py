@@ -513,7 +513,7 @@ def test_a_year_that_is_a_member_of_the_named_cut_is_that_member() -> None:
     assert '"value": "2013"' in found.observation and "period" not in found.observation
 
 
-def test_an_analysis_that_fetched_nothing_is_refused_after_one_replan() -> None:
+def test_an_analysis_that_fetched_nothing_is_refused_after_its_replans() -> None:
     import types
     import uuid
 
@@ -528,11 +528,12 @@ def test_an_analysis_that_fetched_nothing_is_refused_after_one_replan() -> None:
         ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "failed"}),
     )
-    # AGC-11: the reason goes back to the replanner once, then the agent refuses with it (no
-    # rule path answers instead, 25/11/2026).
-    asyncio.run(engine.compose(state))
-    assert state.refused is None and state.feedback and state.composition == []
-    state.feedback = None
+    # AGC-11: the reason goes back to the replanner MAX_GATE_RETRIES times, then the agent refuses
+    # with it (no rule path answers instead, 25/11/2026).
+    for _ in range(engine.MAX_GATE_RETRIES):
+        asyncio.run(engine.compose(state))
+        assert state.refused is None and state.feedback and state.composition == []
+        state.feedback = None
     asyncio.run(engine.compose(state))
     assert state.refused == "Chưa lấy được số liệu" and state.composition == []
     assert state.refusal_code == "INSUFFICIENT_EVIDENCE"
@@ -1477,7 +1478,7 @@ def test_explore_sql_bans_audited_sql_on_the_shared_context(
 
     monkeypatch.setattr("services.worker_agent.agentic.tools.query.load_space", fake_load_space)
     monkeypatch.setattr(
-        "services.worker_agent.agentic.tools.query.link",
+        "services.worker_agent.agentic.tools.query.link_named",
         lambda *_a, **_k: types.SimpleNamespace(
             tables=[types.SimpleNamespace(qualified="dw.t")],
         ),

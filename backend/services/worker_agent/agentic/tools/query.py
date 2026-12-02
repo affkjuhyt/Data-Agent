@@ -33,7 +33,7 @@ from services.worker_agent.sqlgen import audit_rules
 from services.worker_agent.sqlgen.check import fingerprint
 from services.worker_agent.sqlgen.generate import schema_text
 from services.worker_agent.sqlgen.run import explore
-from services.worker_agent.sqlgen.schema import keep_one_source, link
+from services.worker_agent.sqlgen.schema import keep_one_source, link_named
 from services.worker_agent.sqlgen.space import load_space
 from services.worker_agent.understand import analyst
 from services.worker_agent.understand.grain import GRAIN_LABELS
@@ -480,7 +480,13 @@ async def _audit(
 
 
 class ExploreSqlArgs(BaseModel):
-    question: str = Field(description="câu hỏi dữ liệu cụ thể mà SQL cần trả lời")
+    question: str = Field(
+        description="câu hỏi dữ liệu cụ thể mà SQL cần trả lời, bằng lời (không viết SQL ở đây)"
+    )
+    tables: list[str] = Field(
+        default_factory=list,
+        description="các bảng (schema.table trong <corpus>) cần đọc, nếu đã biết; rỗng thì tự tìm",
+    )
     title: str | None = Field(default=None, description="tên ngắn của bảng kết quả")
 
 
@@ -503,9 +509,15 @@ class ExploreSql(Tool):
                 # An agent version's eval run: only the tables its scope admits are linked, and
                 # sqlgen/check.py refuses a statement that reads any other.
                 space = await scope.narrow_space(session, space)
-            linked = link(args.question, space.schema)
+            linked = link_named(args.question, space.schema, args.tables)
             if not linked.tables:
-                return ToolResult(False, "không tìm thấy bảng nào liên quan tới câu hỏi")
+                listed = ", ".join(t.qualified for t in space.schema.tables[:40])
+                return ToolResult(
+                    False,
+                    "không tìm thấy bảng nào liên quan tới câu hỏi; nêu bảng cần đọc trong tables"
+                    f" (các bảng: {listed})",
+                    failure="arguments",
+                )
             linked, src = keep_one_source(linked, space.source_of)
             source = None if src is None else await session.get(catalog.Source, src)
             if source is not None:

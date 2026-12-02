@@ -32,31 +32,31 @@ def trace() -> turn_trace.Trace:
 
 
 def test_the_limits_follow_the_audience_and_depth() -> None:
-    assert budget.Budget.for_("executive", deep=False).limits == budget.Limits(15_000, 30, 6)
-    assert budget.Budget.for_("analyst", deep=False).limits == budget.Limits(40_000, 60, 8)
-    assert budget.Budget.for_("executive", deep=True).limits == budget.Limits(120_000, 180, 12)
+    assert budget.Budget.for_("executive", deep=False).limits == budget.Limits(200_000, 600, 16)
+    assert budget.Budget.for_("analyst", deep=False).limits == budget.Limits(200_000, 600, 16)
+    assert budget.Budget.for_("executive", deep=True).limits == budget.Limits(400_000, 1200, 24)
     assert budget.Budget.for_("someone", deep=False).limits == budget.LIMITS["analyst"]
 
 
 def test_tokens_are_the_turns_own_from_when_the_budget_was_set(trace: turn_trace.Trace) -> None:
     trace.tokens = 5_000  # spent before the agent started (another engine, a model reader)
     b = budget.Budget.for_("executive", deep=False, clock=Clock())
-    trace.tokens = 19_999
-    assert b.tokens() == 14_999 and b.spent(0) is None
-    trace.tokens = 20_000
+    trace.tokens = 204_999
+    assert b.tokens() == 199_999 and b.spent(0) is None
+    trace.tokens = 205_000
     assert b.spent(0) == "budget_tokens"
 
 
 def test_time_and_steps_stop_a_turn_too_and_the_first_reason_stays(trace: turn_trace.Trace) -> None:
     clock = Clock()
     b = budget.Budget.for_("analyst", deep=False, clock=clock)
-    assert b.spent(7) is None
-    assert b.spent(8) == "budget_steps"
-    clock.now += 61
-    trace.tokens = 50_000
-    assert b.spent(8) == "budget_steps"
+    assert b.spent(15) is None
+    assert b.spent(16) == "budget_steps"
+    clock.now += 601
+    trace.tokens = 250_000
+    assert b.spent(16) == "budget_steps"
     other = budget.Budget.for_("analyst", deep=False, clock=clock)
-    clock.now += 60
+    clock.now += 600
     assert other.spent(0) == "budget_duration"
 
 
@@ -70,7 +70,7 @@ def _state(spent: bool) -> engine.State:
     clock = Clock()
     s.budget = budget.Budget.for_("executive", deep=False, clock=clock)
     if spent:
-        clock.now += 31
+        clock.now += 601
     return s
 
 
