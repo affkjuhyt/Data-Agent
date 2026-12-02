@@ -9,19 +9,6 @@ metadata:
 automountServiceAccountToken: false
 
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: minio-env
-  namespace: dataagent-database
-  labels:
-    app: minio
-    app.kubernetes.io/part-of: dataagent
-data:
-  MINIO_API_PORT_NUMBER: "8360"
-  MINIO_CONSOLE_PORT_NUMBER: "8361"
-
----
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -55,12 +42,19 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
       - name: minio
-        # Production must replace this archived dev-compatible image with the
-        # organisation's approved MinIO/AIStor mirror before rollout.
-        image: bitnamilegacy/minio:2024.12.18-debian-12-r0
+        # Silo (pgsty/silo), the maintained fork of MinIO, whose open-source edition was archived
+        # on 13/02/2026; Bitnami's MinIO stopped at 2024.12 and cannot read data a newer MinIO
+        # wrote ("Unknown xl meta version 3", 25/11/2026). Same data format, MINIO_* variables
+        # and S3 API: the volume is read as it is.
+        image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
         imagePullPolicy: IfNotPresent
-        command:
-        - /opt/bitnami/scripts/minio/run.sh
+        args:
+        - server
+        - /data
+        - --address
+        - :8360
+        - --console-address
+        - :8361
         ports:
         - containerPort: 8360
           name: api
@@ -96,12 +90,10 @@ spec:
             - ALL
         volumeMounts:
         - name: data
-          mountPath: /bitnami/minio/data
+          mountPath: /data
         - name: tmp
           mountPath: /tmp
         envFrom:
-        - configMapRef:
-            name: minio-env
         - secretRef:
             name: minio-secrets
       volumes:

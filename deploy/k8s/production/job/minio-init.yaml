@@ -60,13 +60,13 @@ spec:
       enableServiceLinks: false
       containers:
       - name: minio-init
-        image: bitnamilegacy/minio:2024.12.18-debian-12-r0
+        # Silo's image carries mc (database/minio.yaml).
+        image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
         imagePullPolicy: IfNotPresent
         command:
         - sh
         - -c
         - |
-          export PATH="/opt/bitnami/minio-client/bin:$PATH"
           until mc alias set local http://minio.dataagent-database.svc.cluster.local:8360 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; do echo waiting for minio; sleep 2; done
           for b in $MINIO_BUCKETS; do mc mb --ignore-existing "local/$b"; done
           # BR-86: an answer export is downloadable for 24 hours; the file does not outlive it.

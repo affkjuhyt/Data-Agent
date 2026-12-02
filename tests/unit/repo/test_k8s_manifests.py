@@ -398,7 +398,9 @@ class TestBackupsAreVerifiedNotAssumed:
         script = self._script(K8S_DIR / env / "job" / "store-backup.yaml", "store-backup")
         code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
         assert "mc mirror" in code and "--remove" not in code
-        assert "/snapshots" in script and "tar -tf" in script
+        # A snapshot is checked against the checksum Qdrant gives (busybox tar cannot list its GNU
+        # sparse entries, 02/12/2026).
+        assert "/snapshots" in script and "sha256sum -c" in script
         # Its own read-only MinIO user, never root (security review of 17/11).
         assert "MINIO_ROOT" not in script and "STORE_BACKUP_MINIO_USER" in script
 
@@ -852,8 +854,8 @@ class TestCrossNamespaceHostnamesAreQualified:
         pattern = re.compile(
             r"(?<![\w.-])(" + "|".join(sorted(hosts, key=len, reverse=True)) + r"):\d{4}"
         )
-        # An image reference is `repo/name:tag`, not a hostname: `bitnamilegacy/minio:2024…`
-        # matches the pattern and is checked by TestImageReferencesAreIntact instead.
+        # An image reference is `repo/name:tag`, not a hostname: a tag such as `minio:2024…`
+        # matches the pattern, and images are checked by TestImageReferencesAreIntact instead.
         image_line = re.compile(r"^\s*(?:-\s+)?image:\s")
         bad = []
         for path in sorted(f for d in APPLIED_DIRS for f in d.glob("*.yaml")):
@@ -960,7 +962,9 @@ class TestImageReferencesAreIntact:
         "redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
         "qdrant/qdrant:v1.13.6",
         "apache/kafka:3.7.0",
-        "bitnamilegacy/minio:2024.12.18-debian-12-r0",
+        "docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z"
+        "@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329",
+        "busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478",
         # PL-07: the moving tags are pinned to the build the cluster ran on 16/11/2026.
         "docker.io/clickhouse/clickhouse-server:26.10.4.207"
         "@sha256:4f491abc44d9f4a1747c033c35ddd5bc385521305d85ca8251ba0824ff597035",

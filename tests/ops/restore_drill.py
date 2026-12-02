@@ -29,7 +29,8 @@ import time
 
 DRILL = "restore-drill"
 PG_IMAGE = "postgres:16-alpine"
-MINIO_IMAGE = "bitnamilegacy/minio:2024.12.18-debian-12-r0"
+# The store's own image (deploy/k8s/dev/database/minio.yaml): Silo, MinIO's maintained fork.
+MINIO_IMAGE = "docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329"
 QDRANT_IMAGE = "qdrant/qdrant:v1.13.6"
 LIVE_DB = ("dataagent-database", "postgres-0")
 LIVE_QDRANT = "http://qdrant.dataagent-database.svc.cluster.local:8330"
@@ -204,15 +205,13 @@ def drill_stores(ns: str, report: dict) -> None:
             ns,
             minio,
             MINIO_IMAGE,
-            ["/opt/bitnami/scripts/minio/run.sh"],
+            ["silo", "server", "/drill/minio", "--address", ":9000"],
             {
                 "MINIO_ROOT_USER": user,
                 "MINIO_ROOT_PASSWORD": password,
-                "MINIO_DATA_DIR": "/drill/minio",
                 "MC_CONFIG_DIR": "/drill/.mc",
             },
             "store-backups",
-            user=1001,
         ),
     )
     qdrant = f"{DRILL}-qdrant"
@@ -256,7 +255,7 @@ for b in $(ls /backups/minio); do echo "$b $(mc ls -r drill/$b | wc -l)"; done
         """
 export MC_CONFIG_DIR=/tmp/.mc-drill
 mc alias set live http://127.0.0.1:8360 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-for b in $(mc ls live | awk '{print $NF}' | tr -d /); do echo "$b $(mc ls -r live/$b | wc -l)"; done
+mc ls live | while read -r line; do b=${line##* }; b=${b%/}; echo "$b $(mc ls -r live/$b | wc -l)"; done
 rm -rf /tmp/.mc-drill""",
     )
     live = {b: int(n) for b, n in (line.split() for line in live_out.splitlines() if line.strip())}
