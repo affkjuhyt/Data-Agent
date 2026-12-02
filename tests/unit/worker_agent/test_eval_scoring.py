@@ -70,3 +70,12 @@ def test_an_item_that_should_ask_back_names_what_it_got() -> None:
     assert score({"behavior": "refuse"}, None, Asked("proceed", "DU_NO"))[4] == (
         "expected to refuse, answered instead"
     )
+
+
+def test_an_expected_member_is_said_in_the_answer_not_read_as_a_number() -> None:
+    # DS-TLC (02/12): "Midtown Center" as an expected value ended the whole run with ValueError.
+    expected = {"values": ["Midtown Center", 52000]}
+    said = answer(figure("52010"), text="Khu đón nhiều nhất là Midtown Center với 52.010 chuyến.")
+    assert _score(item(expected), said, QUESTION)[3] is True
+    other = answer(figure("52010"), text="Khu đón nhiều nhất là JFK Airport.")
+    assert _score(item(expected), other, QUESTION)[3] is False

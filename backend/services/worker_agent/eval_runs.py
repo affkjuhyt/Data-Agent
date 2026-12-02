@@ -85,10 +85,23 @@ def _score(
     else:
         actual_values = _values(answer.figures)
         tolerance = item.tolerance if item.tolerance is not None else expected.get("tolerance")
-        value_ok = len(actual_values) == len(expected_values) and all(
-            abs(a - float(e))
-            <= (float(tolerance) if tolerance is not None else abs(float(e)) * RELATIVE_TOLERANCE)
-            for a, e in zip(actual_values, expected_values, strict=True)
+        # An expected value may be a member, not a number (DS-TLC: "Midtown Center" for the busiest
+        # zone): it must be said in the answer, and only the numbers are compared as figures. Read
+        # as a float it raised ValueError and ended the whole run (02/12).
+        numbers = [e for e in expected_values if _number(e) is not None]
+        members = [str(e) for e in expected_values if _number(e) is None]
+        value_ok = (
+            len(actual_values) == len(numbers)
+            and all(
+                abs(a - float(e))
+                <= (
+                    float(tolerance)
+                    if tolerance is not None
+                    else abs(float(e)) * RELATIVE_TOLERANCE
+                )
+                for a, e in zip(actual_values, numbers, strict=True)
+            )
+            and all(m.casefold() in (answer.text or "").casefold() for m in members)
         )
     contains = expected.get("text_contains")
     behavior_ok = contains is None or all(str(part) in answer.text for part in contains)
@@ -386,3 +399,10 @@ async def run_eval(event: Event) -> None:
 
 
 HANDLERS = {HANDLER: run_eval}
+
+
+def _number(value: object) -> float | None:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
