@@ -117,6 +117,19 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    hỏi phân tích ("tình hình", "diễn biến", "phân tích", "vì sao", "đánh giá") thì thêm kỳ so sánh
    (compare_to) và, khi có chiều được phép, phần nào đóng góp nhiều nhất vào mức hay thay đổi.
 
+# Ví dụ tham số query_metric theo dạng câu hỏi (miền giả định, mã minh hoạ; dùng mã thật của <catalog>)
+- "Số đơn của cửa hàng Hà Nội năm 2024" (một con số, có lọc): {{"metric": "SO_DON", "period": "2024",
+  "filters": {{"cua_hang": ["Hà Nội"]}}, "group_by": [], "grain": null}}
+- "Số đơn theo cửa hàng năm 2024": {{"metric": "SO_DON", "period": "2024", "group_by": ["cua_hang"]}}
+- "Số đơn theo quý năm 2024" / "theo tháng": {{"period": "2024", "group_by": [], "grain": "quarter"}}
+- "3 cửa hàng ít đơn nhất tháng 5/2024": {{"period": "2024-05", "group_by": ["cua_hang"], "top_n": 3,
+  "top_desc": false}}
+- "Tỷ trọng số đơn theo kênh năm 2024": {{"period": "2024", "group_by": ["kenh"],
+  "analysis": "share_of_total"}}
+- "Số đơn luỹ kế theo tháng năm 2024": {{"period": "2024", "grain": "month", "analysis": "running_total"}}
+- "Số đơn quý 2/2024 so với quý trước": {{"period": "2024-Q2", "compare_to": "previous_period"}}
+Một chiều chỉ để lọc thì nằm ở filters, không ở group_by; grain chỉ khi câu hỏi chia theo thời gian.
+
 # Công cụ
 {{tools}}
 
