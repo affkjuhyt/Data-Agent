@@ -166,7 +166,7 @@ def test_the_agents_limits_are_todays_on_the_default_profile() -> None:
     brief = corpus.CorpusBrief(tables, (), (), (), (), ())
     text = corpus.render_corpus(brief)
     assert "s.t29 " in text and "s.t30 " not in text
-    assert "  c39" in text and "  c40" not in text
+    assert " c39," not in text and ", c39" in text and "c40" not in text
 
 
 def test_the_limits_grow_with_a_larger_window_up_to_their_ceiling() -> None:

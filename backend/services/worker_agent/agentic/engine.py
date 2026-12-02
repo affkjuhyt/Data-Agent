@@ -607,7 +607,9 @@ def _planner_system(s: State) -> str:
     if s.verified:
         listed = "\n".join(f"{i}: {q}" for i, q in s.verified)
         block += f"\n<verified_queries>\n{listed}\n</verified_queries>"
-    block += f"\n<corpus>\n{corpus.render_corpus(_planner_corpus(s))}\n</corpus>"
+    block += (
+        f"\n<corpus>\n{corpus.render_corpus(_planner_corpus(s), with_catalog=False)}\n</corpus>"
+    )
     base = base.replace("</catalog>", "</catalog>" + block, 1)
     return deep_skill.inject(base, active=s.deep)
 

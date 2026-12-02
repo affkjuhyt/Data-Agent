@@ -22,7 +22,7 @@ def test_render_names_tables_drafts_and_an_empty_document_shelf() -> None:
                     "tlc.yellow_trip",
                     "Chuyến taxi vàng",
                     "chuyến vàng 2024",
-                    ("fare_amount (number): tiền cước",),
+                    ("fare_amount number «tiền cước»",),
                 ),
             ),
             joins=("tlc.yellow_trip.pu_location_id = tlc.zone.location_id",),
@@ -90,7 +90,7 @@ def test_build_corpus_names_the_table_and_both_join_column_lists() -> None:
     assert [table.qualified for table in brief.tables] == ["tlc.yellow_trip"]
     assert brief.tables[0].label == "Chuyến taxi vàng"
     assert brief.tables[0].description == "chuyến vàng 2024"
-    assert brief.tables[0].columns == ("fare_amount (number): tiền cước",)
+    assert brief.tables[0].columns == ("fare_amount number «tiền cước»",)
     assert brief.joins == (
         "tlc.yellow_trip.pu_location_id, vendor_id = tlc.yellow_trip.location_id, vendor_id",
     )
@@ -180,7 +180,7 @@ async def test_uncertified_in_force_metric_is_not_the_certified_path(
     assert "DOANH_THU:" in certified_shelf
 
     rule = prompts.PLANNER.split("\n3. ", 1)[0].split("\n2. ", 1)[1]
-    assert 'mục "Chỉ số đã chứng nhận"' in rule
+    assert "chỉ số đã chứng nhận trong <catalog>" in rule
     assert "thì query_metric" in rule
     # 25/11/2026: a draft or a measure in the catalogue is read by query_metric on the layer's
     # definition (exploratory), before the model writes SQL.
@@ -229,3 +229,30 @@ def test_planner_answers_a_question_about_the_space_with_its_tools() -> None:
     assert "describe_space (tables=true chỉ khi hỏi bảng)" in prompts.PLANNER
     assert "list_members với mã" in prompts.PLANNER
     assert "Cấm tự tính" not in ExploreSql.description
+
+
+def test_the_planners_corpus_is_compact_and_leaves_the_catalogue_to_the_catalog() -> None:
+    # DS-TLC (02/12/2026): a column a line and the metrics listed twice made the planner's prompt
+    # 14.8k of Qwen3-14B's 16k tokens, and every replan overflowed.
+    from services.worker_agent.agentic.corpus import (
+        CorpusBrief,
+        CorpusMetric,
+        CorpusTable,
+        _column,
+        render_corpus,
+    )
+
+    assert _column("trip_id", "integer", "trip_id") == "trip_id int"
+    assert _column("pu_at", "timestamp", "Thời điểm đón") == "pu_at ts «Thời điểm đón»"
+    brief = CorpusBrief(
+        tables=(CorpusTable("tlc.yellow_trip", "Chuyến vàng", None, ("a int", "b num")),),
+        joins=(),
+        metrics=(CorpusMetric("SO_CHUYEN", "Số chuyến", True),),
+        dimensions=("quan_don: Quận đón",),
+        documents=(),
+        pages=(),
+    )
+    planner = render_corpus(brief, with_catalog=False)
+    assert "tlc.yellow_trip (Chuyến vàng): a int, b num" in planner
+    assert "SO_CHUYEN" not in planner and "quan_don" not in planner
+    assert "SO_CHUYEN" in render_corpus(brief)

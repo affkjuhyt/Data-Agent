@@ -61,21 +61,39 @@ class CorpusBrief:
     pages: tuple[CorpusPage, ...]
 
 
+_KINDS = {
+    "integer": "int",
+    "decimal": "num",
+    "string": "text",
+    "timestamp": "ts",
+    "boolean": "bool",
+}
+
+
+def _column(name: str, kind: str, label: str) -> str:
+    """ "pu_location_id int", "lpep_pickup_datetime ts «Thời điểm đón (taxi xanh)»": the label only
+    when it says more than the name."""
+    shown = f"{name} {_KINDS.get(kind, kind)}"
+    return shown if not label or label == name else f"{shown} «{label}»"
+
+
 def _section(heading: str, lines: list[str]) -> str:
     body = "\n".join(lines) if lines else "không có"
     return f"{heading}:\n{body}"
 
 
 def _table_lines(table: CorpusTable) -> list[str]:
-    lines = [f"{table.qualified} ({table.label})"]
+    # One line a table, its columns comma-separated: a column a line ("trip_id (integer):
+    # trip_id") made DS-TLC's planner prompt 14.8k tokens of Qwen3-14B's 16k window, and every
+    # replan overflowed it (02/12/2026).
+    columns = ", ".join(table.columns[: grown(_MAX_COLUMNS, up_to=200)])
+    lines = [f"{table.qualified} ({table.label}): {columns}"]
     if table.description:
         lines.append(f"  {table.description}")
-    for col in table.columns[: grown(_MAX_COLUMNS, up_to=200)]:
-        lines.append(f"  {col}")
     return lines
 
 
-def render_corpus(brief: CorpusBrief) -> str:
+def render_corpus(brief: CorpusBrief, *, with_catalog: bool = True) -> str:
     table_lines: list[str] = []
     for table in brief.tables[: grown(_MAX_TABLES, up_to=200)]:
         table_lines.extend(_table_lines(table))
@@ -95,9 +113,11 @@ def render_corpus(brief: CorpusBrief) -> str:
     sections = [
         _section("Bảng", table_lines),
         _section("Quan hệ", list(brief.joins)),
-        _section("Chỉ số đã chứng nhận", certified),
-        _section("Chỉ số nháp", drafts),
-        _section("Chiều", list(brief.dimensions)),
+        # The metrics and cuts are the <catalog>'s, with their units and rules: listed here too
+        # they only spent the planner's window.
+        *([_section("Chỉ số đã chứng nhận", certified)] if with_catalog else []),
+        *([_section("Chỉ số nháp", drafts)] if with_catalog else []),
+        *([_section("Chiều", list(brief.dimensions))] if with_catalog else []),
         _section("Tài liệu", doc_lines),
         _section("Trang tri thức", page_lines),
     ]
@@ -119,7 +139,7 @@ def build_corpus(
             table.qualified,
             table.label,
             table.description,
-            tuple(f"{col.name} ({col.kind}): {col.label}" for col in table.columns),
+            tuple(_column(col.name, col.kind, col.label) for col in table.columns),
         )
         for table in space.schema.tables
     )
