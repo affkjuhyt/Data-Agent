@@ -26,6 +26,71 @@ def _question_text(item: evaluation.EvalItem) -> str:
     return str(value.get("question") or value.get("text") or "")
 
 
+def history_turns(item: evaluation.EvalItem) -> list[str]:
+    """What the person said before the item's question (a follow-up's "Tháng 4 thì sao?" after
+    "Số chuyến taxi vàng tháng 3/2024"): the user turns of its input's history, in order."""
+    value = item.input if isinstance(item.input, dict) else {}
+    history = value.get("history")
+    turns: list[Any] = history if isinstance(history, list) else []
+    return [
+        str(t.get("text")).strip()
+        for t in turns
+        if isinstance(t, dict) and t.get("role") == "user" and str(t.get("text") or "").strip()
+    ]
+
+
+async def ask_with_history(
+    org_id: uuid.UUID,
+    space_id: uuid.UUID,
+    asker: uuid.UUID,
+    item: evaluation.EvalItem,
+    payload: dict[str, Any],
+) -> uuid.UUID:
+    """The item's question asked in a conversation of its own, its history's user turns asked and
+    answered there first, each through the production handler with `payload`; the question's id.
+    Asked without them, every follow-up of DS-TLC's multi-turn cases (16 of 60) was a question with
+    nothing to follow (02/12/2026); the assistant's turns are the ones the replay itself writes."""
+    conversation_id = uuid7()
+    async with scoped_session("svc_qa", org_id, asker) as qa_session:
+        qa_session.add(
+            qa.Conversation(
+                id=conversation_id,
+                org_id=org_id,
+                data_space_id=space_id,
+                user_id=asker,
+                channel="api",
+                created_by=asker,
+                updated_by=asker,
+            )
+        )
+    question_id = uuid7()
+    for seq, text in enumerate([*history_turns(item), _question_text(item)], start=1):
+        question_id = uuid7()
+        async with scoped_session("svc_qa", org_id, asker) as qa_session:
+            qa_session.add(
+                qa.Question(
+                    id=question_id,
+                    org_id=org_id,
+                    conversation_id=conversation_id,
+                    seq=seq,
+                    text=text,
+                    as_of=item.as_of,
+                    received_at=func.now(),
+                )
+            )
+        await answer_question(
+            Event(
+                uuid7(),
+                org_id,
+                "question.received",
+                "question",
+                question_id,
+                {"question_id": str(question_id), "user_id": str(asker), **payload},
+            )
+        )
+    return question_id
+
+
 def _values(figures: Any) -> list[float]:
     """The answer's own figures as numbers, in order. A figure's value is stored as text
     (Figure.as_json writes the Decimal with format "f"), so a filter on int/float would drop every
@@ -244,44 +309,15 @@ async def run_eval(event: Event) -> None:
                 understanding_ok = value_ok = behavior_ok = item_passed = False
                 actual, cause = {}, "the item has no active author to answer it as"
             else:
-                question_id, conversation_id = uuid7(), uuid7()
-                async with scoped_session("svc_qa", event.org_id, asker) as qa_session:
-                    qa_session.add(
-                        qa.Conversation(
-                            id=conversation_id,
-                            org_id=event.org_id,
-                            data_space_id=space_id,
-                            user_id=asker,
-                            channel="api",
-                            created_by=asker,
-                            updated_by=asker,
-                        )
-                    )
-                    qa_session.add(
-                        qa.Question(
-                            id=question_id,
-                            org_id=event.org_id,
-                            conversation_id=conversation_id,
-                            seq=1,
-                            text=_question_text(item),
-                            as_of=item.as_of,
-                            received_at=func.now(),
-                        )
-                    )
-                await answer_question(
-                    Event(
-                        uuid7(),
-                        event.org_id,
-                        "question.received",
-                        "question",
-                        question_id,
-                        {
-                            "question_id": str(question_id),
-                            "user_id": str(asker),
-                            "eval_run_id": str(run_id),
-                            **({"data_scope": data_scope} if data_scope else {}),
-                        },
-                    )
+                question_id = await ask_with_history(
+                    event.org_id,
+                    space_id,
+                    asker,
+                    item,
+                    {
+                        "eval_run_id": str(run_id),
+                        **({"data_scope": data_scope} if data_scope else {}),
+                    },
                 )
                 async with scoped_session("svc_qa", event.org_id, asker) as qa_session:
                     question = await qa_session.get(qa.Question, question_id)

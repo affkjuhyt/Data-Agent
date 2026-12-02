@@ -29,13 +29,12 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import agent, qa
 from libs.dataagent_db.models import eval as ev
 from services.worker_agent import eval_runs, model_profile
-from services.worker_agent.events import Event
 from services.worker_agent.sqlgen.ablation import _items, _who
 
 QA_ROLE = "svc_qa"
@@ -165,51 +164,21 @@ async def _ask(
     engine: str,
     audience: str | None = None,
 ) -> Outcome:
-    from services.worker_agent.questions import answer_question
-
     text = eval_runs._question_text(item)
-    question_id, conversation_id = uuid7(), uuid7()
-    async with scoped_session(QA_ROLE, org_id, user) as session:
-        session.add(
-            qa.Conversation(
-                id=conversation_id,
-                org_id=org_id,
-                data_space_id=space,
-                user_id=user,
-                channel="api",
-                created_by=user,
-                updated_by=user,
-            )
-        )
-        session.add(
-            qa.Question(
-                id=question_id,
-                org_id=org_id,
-                conversation_id=conversation_id,
-                seq=1,
-                text=text,
-                as_of=item.as_of,
-                received_at=func.now(),
-            )
-        )
     started = time.monotonic()
-    await answer_question(
-        Event(
-            uuid7(),
-            org_id,
-            "question.received",
-            "question",
-            question_id,
+    # A follow-up is asked after its history's turns, in one conversation (eval_runs).
+    question_id = await eval_runs.ask_with_history(
+        org_id,
+        space,
+        user,
+        item,
+        {
             # Asked as the person, not by them: nothing is kept in their memory.
-            {
-                "question_id": str(question_id),
-                "user_id": str(user),
-                "remember": False,
-                # As the api would set it for the person (AE-03); the agent's budget and clarify
-                # policy read it (AE-02). Without --audience, the worker's default.
-                **({"audience": audience} if audience else {}),
-            },
-        )
+            "remember": False,
+            # As the api would set it for the person (AE-03); the agent's budget and clarify
+            # policy read it (AE-02). Without --audience, the worker's default.
+            **({"audience": audience} if audience else {}),
+        },
     )
     seconds = time.monotonic() - started
     async with scoped_session(QA_ROLE, org_id, user) as session:

@@ -300,3 +300,44 @@ async def test_accepted_knowledge_page_version_is_served_and_old_version_is_pres
         == "superseded"
     )
     assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal_id) == "applied"
+
+
+async def test_a_follow_up_is_asked_after_its_history_in_one_conversation(
+    seed, monkeypatch
+) -> None:
+    # DS-TLC's multi-turn cases (02/12/2026): "Tháng 4 thì sao?" was asked in a new conversation
+    # of its own, with nothing to follow.
+    from types import SimpleNamespace
+
+    from services.worker_agent import eval_runs
+
+    first = ask(seed, "Câu hỏi mở đầu")
+    answered: list[str] = []
+
+    async def handler(event: Event) -> None:
+        answered.append(event.payload["question_id"])
+
+    monkeypatch.setattr(eval_runs, "answer_question", handler)
+    item = SimpleNamespace(
+        input={
+            "question": "Tháng 4 thì sao?",
+            "history": [
+                {"role": "user", "text": "Số chuyến taxi vàng tháng 3/2024"},
+                {"role": "assistant", "text": "…"},
+            ],
+        },
+        as_of=None,
+    )
+    question_id = await eval_runs.ask_with_history(
+        first.org, first.space, first.users[0], item, {"remember": False}
+    )
+    rows = seed.all(
+        "SELECT q.seq, q.text, q.id::text FROM qa.question q WHERE q.conversation_id ="
+        " (SELECT conversation_id FROM qa.question WHERE id = %s) ORDER BY q.seq",
+        question_id,
+    )
+    assert [(seq, text) for seq, text, _ in rows] == [
+        (1, "Số chuyến taxi vàng tháng 3/2024"),
+        (2, "Tháng 4 thì sao?"),
+    ]
+    assert answered == [rows[0][2], rows[1][2]] and rows[1][2] == str(question_id)
