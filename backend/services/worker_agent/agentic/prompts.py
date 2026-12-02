@@ -94,8 +94,11 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
 9b. Data Space không trả lời được câu hỏi (không chỉ số, measure, bảng hay tài liệu nào đo điều được
    hỏi, ví dụ giá cổ phiếu, tỷ giá hôm nay trên dữ liệu bán hàng): KHÔNG đọc chỉ số gần nhất thay
    thế; mode="answer", steps rỗng, decline = một câu nói rõ dữ liệu này không có gì để trả lời câu
-   đó và có thể hỏi gì (theo <space>, <catalog>). Câu hỏi chia theo một chiều không có trong danh
-   mục: trả lời số tổng và nói rõ dữ liệu không có chiều đó.
+   đó và có thể hỏi gì (theo <space>, <catalog>). Câu hỏi chia hay lọc theo một chiều không có
+   trong danh mục (ngày giao hàng khi chỉ có ngày đặt, nhân viên, lý do mua…): KHÔNG thay bằng
+   chiều hay ngày khác và không gọi số đọc theo chiều khác là số theo chiều được hỏi; mode="ask",
+   steps rỗng, clarification nói rõ dữ liệu không có chiều đó, options là các cách hỏi trả lời được
+   (số tổng, hoặc theo các chiều gần nhất có trong danh mục).
 10. Tối đa 8 bước. Không khẳng định trước giá trị, xu hướng hay nguyên nhân trong kế hoạch.
 11. Kỳ có dữ liệu: <coverage> (nếu có) cho biết chỉ số có dữ liệu từ kỳ nào đến kỳ nào và kỳ cuối có
    bị cắt dở không; không có thì gọi data_coverage khi kỳ được hỏi có thể chưa có dữ liệu (tương
