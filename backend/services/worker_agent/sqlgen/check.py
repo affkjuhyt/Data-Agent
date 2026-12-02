@@ -7,6 +7,9 @@ reads only the linked tables; it names its columns (no SELECT *); every column i
 
 from __future__ import annotations
 
+import datetime
+import re
+
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import OptimizeError, ParseError
@@ -90,5 +93,52 @@ def problems(
     # and with the dialect's case folding, to a TableColumn, which is what is refused here.
     if qualified.find(exp.TableColumn):
         return ["Không dùng SELECT * hay bảng.*; hãy nêu rõ các cột cần lấy."]
+    moments = {
+        (t.name.lower(), c.name.lower())
+        for t in linked.tables
+        for c in t.columns
+        if c.kind == "timestamp"
+    }
+    if cut := _last_day_cut(qualified, moments):
+        return [cut]
     # Last, on the qualified tree: does it measure what the question names (AE-07)?
     return audit_rules.check(qualified, audit) if audit is not None else []
+
+
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _last_day_cut(qualified: exp.Expr, moments: set[tuple[str, str]]) -> str | None:
+    """A timestamp column bounded above by a bare day, inclusive, keeps that day's midnight only:
+    "tpep_pickup_datetime BETWEEN '2024-01-01' AND '2024-03-31'" lost the 31st of March, and all
+    six ways of writing agreed on 250 trips over 100 miles where there are 252 (DS-TLC,
+    02/12/2026). Said with the end to write instead."""
+    tables = {t.alias_or_name.lower(): t.name.lower() for t in qualified.find_all(exp.Table)}
+
+    def moment(node: exp.Expr | None) -> exp.Column | None:
+        if isinstance(node, exp.Cast):
+            node = node.this
+        if not isinstance(node, exp.Column):
+            return None
+        table = tables.get(node.table.lower(), node.table.lower())
+        return node if (table, node.name.lower()) in moments else None
+
+    def day(node: exp.Expr | None) -> str | None:
+        if isinstance(node, exp.Cast):
+            node = node.this
+        if isinstance(node, exp.Literal) and node.is_string and _DAY.match(node.this):
+            return str(node.this)
+        return None
+
+    for node in qualified.find_all(exp.Between, exp.LTE):
+        column = moment(node.this)
+        end = day(node.args.get("high")) if isinstance(node, exp.Between) else day(node.expression)
+        if column is None or end is None:
+            continue
+        following = (datetime.date.fromisoformat(end) + datetime.timedelta(days=1)).isoformat()
+        return (
+            f"{column.name} là thời điểm: điều kiện tới '{end}' (BETWEEN hay <=) chỉ giữ 00:00 của"
+            f" ngày {end} và bỏ mất phần còn lại của ngày đó; viết {column.name} >= <ngày đầu>"
+            f" AND {column.name} < '{following}'."
+        )
+    return None

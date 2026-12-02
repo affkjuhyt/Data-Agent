@@ -30,6 +30,8 @@ below only. Qualify every table with its schema (schema.table). Name the columns
 SELECT *. Use the values exactly as listed when the question names them. When a BUSINESS
 DEFINITION below is the quantity the question asks for, compute it exactly as defined (its
 tables, columns, aggregation, filters and period rule): never a similar-sounding column instead.
+A period on a date-time column is col >= its first day AND col < the day after its last day, never
+BETWEEN or <= with a bare last day (that keeps only the last day's midnight).
 Give readable column aliases. Answer only JSON: {{"sql": "<the query>"}}."""
 
 HOW = {

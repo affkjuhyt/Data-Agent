@@ -269,3 +269,47 @@ def test_a_statement_the_source_refused_is_diagnosed_then_rewritten() -> None:
     assert fixed.sql == "SELECT 1 FROM a.b"
     assert fixed.tokens == 3 + 5 + 7
     assert "does not exist" in asked[0] and "the city is on the branch table" in asked[1]
+
+
+TRIPS = Tbl(
+    uuid.uuid4(),
+    "public",
+    "yellow_trip",
+    "Chuyến taxi vàng",
+    (
+        Col("tpep_pickup_datetime", "Giờ đón", "timestamp"),
+        Col("trip_distance", "Quãng đường", "decimal"),
+        Col("day_of_service", "Ngày", "date"),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "y.tpep_pickup_datetime BETWEEN '2024-01-01' AND '2024-03-31'",
+        "tpep_pickup_datetime <= '2024-03-31' AND tpep_pickup_datetime >= '2024-01-01'",
+        "y.tpep_pickup_datetime BETWEEN CAST('2024-01-01' AS DATE) AND CAST('2024-03-31' AS DATE)",
+    ],
+)
+def test_a_moment_bounded_by_a_bare_last_day_is_sent_back(where: str) -> None:
+    # DS-TLC (02/12/2026): six ways of writing agreed on 250 trips over 100 miles, the 31st of
+    # March after midnight left out; there are 252.
+    sql = f"SELECT COUNT(*) AS n FROM public.yellow_trip AS y WHERE {where}"
+    from services.worker_agent.sqlgen.schema import Linked
+
+    found = problems(sql, Linked([TRIPS], [], []), "postgres")
+    assert found and "< '2024-04-01'" in found[0]
+
+
+def test_a_moment_bounded_by_the_next_day_or_a_date_column_passes() -> None:
+    from services.worker_agent.sqlgen.schema import Linked
+
+    linked = Linked([TRIPS], [], [])
+    ok = (
+        "SELECT COUNT(*) AS n FROM public.yellow_trip WHERE tpep_pickup_datetime >= '2024-01-01'"
+        " AND tpep_pickup_datetime < '2024-04-01'"
+    )
+    assert problems(ok, linked, "postgres") == []
+    day = "SELECT COUNT(*) AS n FROM public.yellow_trip WHERE day_of_service <= '2024-03-31'"
+    assert problems(day, linked, "postgres") == []
