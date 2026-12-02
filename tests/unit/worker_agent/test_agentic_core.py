@@ -2181,3 +2181,59 @@ def test_an_empty_kpi_is_dropped_and_a_retry_says_its_sentences_again(
         assert state.refused is None and state.feedback is None
         kinds = [blk["type"] for blk in state.composition]
         assert "kpi" in kinds and "markdown" in kinds
+
+
+def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # DS-AW 02/12/2026: one-number questions planned with grain "month" and the filtered cut in
+    # group_by. The model looks at the arguments alone with a checklist; what validates is kept.
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+
+    recorded: list[dict[str, Any]] = []
+
+    async def record(name: str, **kw: Any) -> None:
+        recorded.append({"name": name, **kw})
+
+    monkeypatch.setattr(turn_trace, "record_step", record)
+    asked = {
+        "metric": "DOANH_THU",
+        "period": "2013",
+        "grain": "month",
+        "group_by": ["khu_vuc"],
+        "filters": {"khu_vuc": ["Europe"]},
+    }
+    replies = iter(
+        [
+            {"metric": "DOANH_THU", "period": "2013", "filters": {"khu_vuc": ["Europe"]}},
+            {"metric": "DOANH_THU", "top_n": "many"},
+        ]
+    )
+
+    class Model:
+        async def json_chat(self, role: str, system: str, user: str, schema: Any, **_k: Any) -> Any:
+            assert "Kiểm từng mục" in system and "Tham số:" in user
+            return types.SimpleNamespace(content=engine.ArgsCheck(args=next(replies)))
+
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question>x</question>")
+    monkeypatch.setattr(engine, "_cuts_of", lambda s, code: f"{code}: Doanh thu")
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=Model(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(),  # type: ignore[arg-type]
+        plan=_plan(
+            {"id": "s1", "tool": "query_metric", "instruction": "x", "args": dict(asked)},
+            {"id": "s2", "tool": "query_metric", "instruction": "y", "args": {"metric": "A"}},
+        ),
+    )
+    asyncio.run(engine._check_args(state))
+    first, second = state.plan.steps  # type: ignore[union-attr]
+    assert first.args["grain"] is None and first.args["group_by"] == []
+    assert first.args["filters"] == {"khu_vuc": ["Europe"]}
+    assert second.args == {"metric": "A"}  # an answer that does not validate changes nothing
+    assert [r["name"] for r in recorded] == ["check_args"]

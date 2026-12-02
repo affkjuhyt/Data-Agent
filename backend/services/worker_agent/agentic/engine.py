@@ -113,6 +113,12 @@ class ExecutorReply(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
 
 
+class ArgsCheck(BaseModel):
+    """A step's arguments as the model checked them (_check_args)."""
+
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
 class ReviewReply(BaseModel):
     enough: bool = True
     reason: str = ""
@@ -705,6 +711,66 @@ def _prepared(s: State) -> p.Plan | None:
         return None
 
 
+async def _check_args(s: State) -> None:
+    """Each pending query_metric step's arguments looked at again by the model, alone with the
+    question and a checklist, before the step runs. In the planner's 14k-token prompt a 14B model
+    cut one-number questions by month and by the filtered cut, and left a ranking's "thấp nhất"
+    descending (DS-AW, 02/12/2026); asked about the arguments only, it sees them. The model
+    decides the arguments, as it does in the plan; the code only keeps what validates (the user's
+    decision of 25/11: nothing in code binds or rewrites them). An edited plan is the person's."""
+    if s.plan is None or s.ctx is None or s.edited is not None or s.plan.mode != "analyze":
+        return
+    tool = TOOLS.get(edits.QUERY_TOOL)
+    if tool is None:
+        return
+    for st in s.plan.steps:
+        if st.status != "pending" or st.tool != edits.QUERY_TOOL or not st.args:
+            continue
+        user = (
+            f"{_situation(s)}\n\n<metric>\n{_cuts_of(s, str(st.args.get('metric') or ''))}\n"
+            f"</metric>\n\n<step id={st.id}>\n{st.instruction}\nTham số: "
+            f"{json.dumps(st.args, ensure_ascii=False)}\n</step>"
+        )
+        try:
+            reply = await s.model.json_chat(
+                "planner", prompts.CHECK_ARGS, user, ArgsCheck, max_tokens=800
+            )
+            checked = tool.Args.model_validate(reply.content.args)
+        except (ModelUnavailable, ValidationError, ValueError) as exc:
+            logger.info("question %s: arguments of %s not checked (%s)", s.question_id, st.id, exc)
+            continue
+        fixed = checked.model_dump(mode="json")
+        if fixed != tool.Args.model_validate(st.args).model_dump(mode="json"):
+            await turn_trace.record_step(
+                "check_args",
+                target=st.instruction[:160],
+                detail={"before": st.args, "after": fixed},
+            )
+            st.args = fixed
+
+
+def _cuts_of(s: State, code: str) -> str:
+    """The metric the step reads, with the cuts it may be split or filtered by."""
+    assert s.ctx is not None
+    layer = s.ctx.layer
+    entry = analyst._visible(layer).get(code)
+    found = getattr(s.ctx, "uncertified", {}).get(code)
+    if entry is not None:
+        name, version = entry.name, layer.versions.get(entry.metric_id)
+    elif found is not None:
+        name, version = found.entry.name, found.version
+    else:
+        return f"{code}: (không có trong danh mục)"
+    if version is None:
+        return f"{code}: (không có trong danh mục)"
+    cuts = [
+        f"{d.code} ({d.name})"
+        for d in layer.vocabulary.dimensions
+        if d.dimension_id in version.allowed_dimension_ids and not d.is_time
+    ]
+    return f"{code}: {name} | chia theo: {', '.join(cuts) or 'không có chiều nào'}"
+
+
 async def plan(s: State) -> None:
     async with turn_trace.stepping("plan", title="Lập kế hoạch", target="") as step:
         prepared = _prepared(s)
@@ -723,6 +789,7 @@ async def plan(s: State) -> None:
             return
         if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+            await _check_args(s)
         if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
             # The planner judged the space cannot answer this (no measure, no cut, no period of
             # it): its reason is the answer, refused, where a rule used to decide it (25/11).
@@ -1062,6 +1129,7 @@ async def replan(s: State) -> None:
             # The failed step stays on the record, after the ones that are done.
             rebuilt.steps.insert(len(done), failed.model_copy())
         s.plan = _bind_clarify(s, rebuilt)
+        await _check_args(s)
         handle.detail = {
             "steps": p.view(s.plan),
             "thought": narrate.reader(new.thought, _vocab(s)),

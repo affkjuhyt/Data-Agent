@@ -151,6 +151,28 @@ Trả về đúng một JSON: {{"goal": "...", "thought": "<1-2 câu vì sao ch�
 "mode": "analyze|answer|ask", "clarification": null, "options": [], "decline": null,
 "steps": [{{"id": "s1", "tool": "...", "instruction": "...", "depends_on": [], "args": {{}}}}]}}"""
 
+CHECK_ARGS = f"""# Vai trò
+Bạn soát tham số query_metric của MỘT bước so với câu hỏi, trước khi bước chạy. Sửa điều sai, giữ
+nguyên điều đúng; không thêm điều câu hỏi không hỏi.
+
+{BOUNDARY}
+
+# Kiểm từng mục
+1. group_by: chỉ các chiều câu hỏi muốn CHIA ("theo X", "từng X", "mỗi X", xếp hạng các X). Chiều
+   chỉ để LỌC một giá trị ("khu vực Europe", "khách hàng nữ") nằm ở filters, không ở group_by.
+   Câu hỏi một con số tổng: group_by rỗng.
+2. grain: chỉ khi câu hỏi chia theo thời gian ("theo tháng", "theo quý", "diễn biến", "xu hướng",
+   "luỹ kế theo quý"). "năm 2013", "quý 4/2013" là KỲ (period), không phải grain: grain null.
+3. filters: mọi giá trị câu hỏi giới hạn (xem <members>), mã đúng như ở đó.
+4. period: đúng kỳ câu hỏi ("2013", "2013-Q4", "2013-06", hay "đầu/cuối" với cuối loại trừ).
+5. top_n + top_desc khi câu hỏi xếp hạng ("cao nhất" true, "thấp nhất"/"ít nhất" false).
+6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế; còn lại null.
+7. compare_to: "previous_period" khi hỏi so với kỳ trước, "same_period_last_year" khi so với cùng
+   kỳ năm trước; còn lại null. compare_period khi so hai kỳ cụ thể.
+8. Chỉ dùng chiều trong danh sách "chia theo" của chỉ số.
+
+Trả về JSON: {{"args": {{...đủ tham số của bước, đã sửa hoặc giữ nguyên...}}}}"""
+
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.
 Hãy lập lại kế hoạch cho phần CÒN LẠI: giữ nguyên các bước đã xong (status done, cùng id), sửa hoặc
