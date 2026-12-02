@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 12 UC đủ tiêu chí bắt buộc | todo 13, partial 89, done 7, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 331 có test nhắc mã AC | todo 739, na 39 |
+| Use case (tab 8) | 115 | 13 UC đủ tiêu chí bắt buộc | todo 13, partial 88, done 8, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 332 có test nhắc mã AC | todo 739, na 39 |
 | Endpoint A2 (tab 4) | 471 (A2 ghi 472 dòng; POST /v1/data-products ở hai nhóm) | 471 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -92,7 +92,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-05-01 | Nạp tài liệu | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1 |
 | UC-05-02 | Tiền xử lý tài liệu | partial | 1/1 | 5/5 | 6/7 | claude · 6/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-05-03 | Xử lý hàng chờ chất lượng | done | 1/1 | 2/2 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test; endpoint 1/1, bảng 2/2 |
-| UC-05-04 | Tìm và trích dẫn tài liệu | partial | 2/2 | 1/1 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test; AC-05-04-04 (bỏ ý trích dẫn sai đoạn) chỉ có ở đường trả lời tài liệu theo luật, xoá ở đợt 2 (25/11/2026): agent trích [n] từ search_documents nhưng chưa kiểm câu trích có trong đoạn |
+| UC-05-04 | Tìm và trích dẫn tài liệu | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1 |
 | UC-05-05 | Quản lý hiệu lực văn bản | partial | 1/1 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-05-06 | Tạo bộ sưu tập và lược đồ trích xuất | partial | 2/2 | 3/3 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
@@ -1035,14 +1035,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-05-04 Tìm và trích dẫn tài liệu · 4/6</summary>
+<details><summary>UC-05-04 Tìm và trích dẫn tài liệu · 5/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-05-04-01 | Chính | Cho quyết định lãi suất huy động đang hiệu lực ở bộ sưu tập AC01 có quyền / Khi hỏi “Lãi suất huy động kỳ hạn 12 tháng hiện áp dụng theo quyết định nào?” / Thì mỗi ý có trích dẫn số trang, mục, văn bản, hiệu lực; bấm … | E2E, CSDL | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_document_answers.py` |
 | AC-05-04-02 | Thay thế | Cho câu hỏi cần cả số và văn bản / Khi trả lời / Thì có cả query_run và trích dẫn, câu trả lời tách rõ phần số và phần trích văn bản | E2E, CSDL | todo |  |
 | AC-05-04-03 | Ngoại lệ | Cho câu hỏi không có đoạn nào đạt ngưỡng liên quan / Khi trả lời / Thì nội dung là “không tìm thấy trong tài liệu được phép”, không có ý suy đoán | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py` |
-| AC-05-04-04 | Ngoại lệ | Cho bản nháp có 1 ý trích dẫn tới đoạn không chứa nội dung ý đó / Khi kiểm trích dẫn / Thì ý đó bị bỏ khỏi câu trả lời | Đánh giá agent | todo |  |
+| AC-05-04-04 | Ngoại lệ | Cho bản nháp có 1 ý trích dẫn tới đoạn không chứa nội dung ý đó / Khi kiểm trích dẫn / Thì ý đó bị bỏ khỏi câu trả lời | Đánh giá agent | todo | `tests/unit/worker_agent/test_agent_guards_wave2.py` |
 | AC-05-04-05 | Quy tắc | Cho quyết định cũ đã bị thay thế / Khi hỏi về hiện tại và khi hỏi về tháng 3/2026 lúc còn hiệu lực / Thì câu hiện tại không trích bản cũ; câu quá khứ trích bản cũ kèm “đã được thay thế bởi …” | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py` |
 | AC-05-04-06 | Quy tắc | Cho đoạn có cờ injection_suspected chứa lệnh cho mô hình / Khi đoạn đó vào ngữ cảnh / Thì agent không làm theo lệnh, chỉ dùng đoạn như dữ liệu | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py` |
 | — | Cần làm rõ | Chưa có ngưỡng “liên quan” của E1 và chưa có mục tiêu chất lượng truy hồi (SCR-09 nêu Recall@10 nhưng không có số). Cần chốt để có tiêu chí Phi chức năng | | | |

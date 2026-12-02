@@ -235,9 +235,10 @@ async def test_a_grain_on_a_metric_without_time_is_refused_not_totalled(
     )
     text = "Dư nợ theo tháng"
     found = await answered(bank, monkeypatch, {text: {"metric": "DU_NO", "grain": "month"}})
-    _, _, said, figures, _, _ = found[text]
-    # query_metric refuses the grain (no time cut to make it along): no total is stated instead.
-    assert not figures, said
+    status, kind, said, figures, _, _ = found[text]
+    # query_metric refuses the grain (no time cut to make it along): no total is stated instead,
+    # and a turn left with nothing it read is a refusal, not an answer of words.
+    assert (status, kind) == ("refused", "refusal") and not figures, said
     statuses = seed.all(
         "SELECT s.status FROM agent.agent_step s JOIN agent.agent_run r ON r.id = s.run_id"
         " WHERE r.org_id = %s AND s.name = 'query_metric'",

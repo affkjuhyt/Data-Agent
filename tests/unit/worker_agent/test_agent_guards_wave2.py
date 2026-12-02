@@ -263,3 +263,80 @@ def test_an_approved_query_over_a_table_of_another_purpose_is_forbidden(
     )
     assert not result.ok and result.failure == "forbidden"
     assert seen == ["marketing"]
+
+
+# ---------------------------------------------------------------- cited claims, grounded answers
+
+RATE = "Kỳ hạn 12 tháng: lãi suất huy động 5,8%/năm. Kỳ hạn 6 tháng: 5,2%/năm."
+
+
+def _cited_state() -> engine.State:
+    ws = Workspace()
+    ws.citations.append(
+        {"index": 1, "source": "Quyết định 123", "type": "document", "snippet": RATE}
+    )
+    return engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=_ctx(ws=ws),
+    )
+
+
+@pytest.mark.req("AC-05-04-04")
+def test_a_sentence_citing_a_passage_its_quote_is_not_in_is_dropped() -> None:
+    from services.worker_agent.agentic import blocks as b
+    from services.worker_agent.agentic import verify
+
+    shown = {1: RATE}
+    text = "Lãi suất kỳ hạn 12 tháng theo quyết định [1]. Phí rút trước hạn là miễn phí [1]."
+    # Each sentence citing [1] is held to its own quote, in order: the first quote is in the
+    # passage and backs the first claim; the second claim's quote is in no passage; one good quote
+    # does not back every sentence that cites the passage; a sentence citing nothing is not held.
+    good, bad = "lãi suất huy động 5,8%/năm", "phí rút trước hạn miễn phí"
+    first = "Lãi suất kỳ hạn 12 tháng theo quyết định [1]."
+    assert verify.backed(text, {1: [good, bad]}, shown) == (first, 1)
+    assert verify.backed(text, {1: [good]}, shown) == (first, 1)
+    assert verify.backed(text, {1: [good, good]}, shown) == (text, 0)
+    assert verify.backed(text, {}, shown) == ("", 2)
+    assert verify.backed("Câu không trích gì.", {}, shown) == ("Câu không trích gì.", 0)
+
+    # In the answer: the reporter's block keeps only what its quotes back, counted on the turn.
+    state = _cited_state()
+    block = engine._checked(
+        state,
+        b.BlockDraft(
+            type="markdown",
+            content="Áp dụng quyết định 123 [1]. Khách hàng doanh nghiệp được ưu đãi [1].",
+            quotes=[b.QuoteDraft(cite=1, quote="Kỳ hạn 12 tháng: lãi suất huy động")],
+        ),
+        {},
+        {"123", "12"},
+    )
+    assert block is not None and block["content"] == "Áp dụng quyết định 123 [1]."
+    assert state.unbacked == 1
+    # Every sentence unbacked: nothing of the block is shown.
+    state = _cited_state()
+    gone = b.BlockDraft(type="markdown", content="Ưu đãi cho doanh nghiệp [1].")
+    assert engine._checked(state, gone, {}, set()) is None and state.unbacked == 1
+
+
+def test_a_turn_that_read_nothing_to_stand_on_is_not_an_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(engine, "_figures", lambda _s: [])
+    state = _cited_state()
+    failed = p.PlanStep(id="s1", tool="query_metric", instruction="x", status="failed")
+    state.plan = p.Plan(goal="g", steps=[failed])
+    state.composition = [{"type": "markdown", "id": "b1", "content": "Đây là kết quả."}]
+    assert not engine._grounded(state)
+    # A cited passage, a read of the space, or a plan of no step (a greeting) stand on something.
+    state.composition = [{"type": "markdown", "id": "b1", "content": "Theo quyết định [1]."}]
+    assert engine._grounded(state)
+    state.composition = []
+    state.plan = p.Plan(
+        goal="g", steps=[p.PlanStep(id="s1", tool="describe_space", instruction="x", status="done")]
+    )
+    assert engine._grounded(state)
+    state.plan = p.Plan(goal="g", mode="answer")
+    assert engine._grounded(state)

@@ -143,6 +143,11 @@ class State:
     # AL-08: sentences that worded a cause outside a hypothesis, dropped before the answer was
     # stored (libs/language/causal.py).
     dropped_causes: int = 0
+    # AC-05-04-04: sentences citing a document passage no quote of the reporter's was found in.
+    unbacked: int = 0
+    # A model call of the turn found no model (an executor, a replan, the review, the reporter):
+    # an answer left with nothing to stand on is then TOOL_UNAVAILABLE, not the space's fault.
+    model_lost: bool = False
     numbers: int = 0
     started: datetime.datetime = field(default_factory=lambda: datetime.datetime.now(datetime.UTC))
     # What the person said in earlier conversations that bears on this question (memory.py).
@@ -851,6 +856,7 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
                 try:
                     args = await _arguments(s, step, error)
                 except ModelUnavailable as exc:
+                    s.model_lost = True
                     result = ToolResult(
                         False, f"không viết được tham số: {exc}", failure="unavailable"
                     )
@@ -989,7 +995,8 @@ async def replan(s: State) -> None:
     async with turn_trace.stepping("replan", title="Điều chỉnh kế hoạch", target=why) as handle:
         try:
             new = await _ask_plan(s, system, user)
-        except (ModelUnavailable, p.PlanInvalid):
+        except (ModelUnavailable, p.PlanInvalid) as exc:
+            s.model_lost = s.model_lost or isinstance(exc, ModelUnavailable)
             handle.status, handle.summary = "failed", "Giữ kế hoạch cũ."
             return
         kept = {st.id: st for st in done}
@@ -1043,6 +1050,7 @@ async def review(s: State) -> None:
             "planner", system, f"{_situation(s)}\n\n{_progress(s)}", ReviewReply, max_tokens=1200
         )
     except ModelUnavailable:
+        s.model_lost = True
         return
     if reply.content.enough or not reply.content.steps:
         return
@@ -1181,6 +1189,10 @@ async def _gate(s: State, hit: present_gate.GateHit) -> None:
     await turn_trace.record_step("refuse", target=hit.target, detail=hit.detail)
     s.refused = hit.target
     s.refusal_code = _code(hit.code)
+    if s.model_lost and s.refusal_code is ErrorCode.INSUFFICIENT_EVIDENCE:
+        # Nothing was read because the model went away (a replan, an executor), not because the
+        # space has no evidence: said as the model being down, with retry.
+        s.refused, s.refusal_code, s.failed_turn = MODEL_DOWN, ErrorCode.TOOL_UNAVAILABLE, True
     # What was published of the draft is not the answer: the refusal replaces it.
     s.composition = []
 
@@ -1268,6 +1280,7 @@ async def compose(s: State) -> None:
                     max_tokens=8192,
                 )
             except ModelUnavailable:
+                s.model_lost = True
                 break
             s.headline = reply.content.headline
             drafts, errors = reply.content.blocks, []
@@ -1338,6 +1351,12 @@ async def compose(s: State) -> None:
                 )
             if not ws.datasets:
                 s.refused = "Chưa tìm được dữ liệu để trả lời câu hỏi này."
+                # Nothing the turn read stands behind an answer (every cited sentence unbacked,
+                # or nothing read at all): the evidence is not enough, or the model went away.
+                s.refusal_code = (
+                    ErrorCode.TOOL_UNAVAILABLE if s.model_lost else ErrorCode.INSUFFICIENT_EVIDENCE
+                )
+                s.failed_turn = s.model_lost
                 if s.composition:
                     # Its next questions are kept, so the refusal is said in a block of its own.
                     block = {
@@ -1376,6 +1395,26 @@ async def compose(s: State) -> None:
 
 
 _DATA_BLOCKS = frozenset({"kpi", "table", "chart"})
+# Tools whose result is the space itself (what it holds, a cut's members): an answer of them
+# stands on that read, with no figure or passage.
+_SPACE_TOOLS = frozenset({"describe_space", "list_members"})
+
+
+def _grounded(s: State) -> bool:
+    """Whether what the turn would answer stands on something it read: a figure, a document
+    passage its text cites, or a read of the space itself. A turn that ran no step (a greeting, a
+    question about the agent) answers from nothing and is not held to this; one that ran steps is,
+    whatever its plan became (a replan that could not validate falls back to mode "answer")."""
+    assert s.ctx is not None
+    if s.plan is None or (s.step_runs == 0 and s.plan.mode == "answer"):
+        return True
+    if any(f.get("value") is not None for f in _figures(s)):
+        return True
+    if any(st.status == "done" and st.tool in _SPACE_TOOLS for st in s.plan.steps):
+        return True
+    said = s.headline + json.dumps(s.composition, ensure_ascii=False, default=str)
+    cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", said)}
+    return any(c.get("type") == "document" and int(c["index"]) in cited for c in s.ctx.ws.citations)
 
 
 def _changes_text(s: State) -> str:
@@ -1599,8 +1638,21 @@ def _checked(
 ) -> dict[str, Any] | None:
     assert s.ctx is not None
     cited = {int(c["index"]) for c in s.ctx.ws.citations}
+    shown = verify.passages(s.ctx.ws)
+    quotes: dict[int, list[str]] = {}
+    for q in d.quotes:
+        quotes.setdefault(q.cite, []).append(q.quote)
+    used: dict[int, int] = {}
+
+    def backed(text: str) -> str:
+        # AC-05-04-04: a sentence citing a passage is backed by a quote found in it, or dropped.
+        kept, unbacked = verify.backed(verify.repair_citations(text, cited), quotes, shown, used)
+        s.unbacked += unbacked
+        s.dropped_sentences += unbacked
+        return kept
+
     if d.type in ("markdown", "callout") and d.content:
-        checked = verify.fill(verify.repair_citations(d.content, cited), known, allowed)
+        checked = verify.fill(backed(d.content), known, allowed)
         s.numbers += checked.numbers
         s.dropped_sentences += checked.dropped
         text = _no_cause(s, checked.text)
@@ -1615,7 +1667,7 @@ def _checked(
     if d.type == "insights":
         kept = []
         for item in d.insights:
-            checked = verify.fill(verify.repair_citations(item.text, cited), known, allowed)
+            checked = verify.fill(backed(item.text), known, allowed)
             s.numbers += checked.numbers
             s.dropped_sentences += checked.dropped
             text = _no_cause(s, checked.text)
@@ -2015,6 +2067,18 @@ async def persist(s: State) -> None:
         # (the budget scenario ends in 2011; 18/11).
         kind, status, text = "refusal", "refused", _text(s) or "Không có dữ liệu cho câu hỏi này."
         refusal = {"code": "NO_DATA_FOR_PERIOD", "next_action": "rephrase"}
+    elif not _grounded(s):
+        # An answer with no figure, no cited passage and no read of the space itself stands on
+        # nothing (the model went away mid-turn and the replan with it): a refusal, never an
+        # "answered" turn of words alone.
+        ungrounded = ErrorCode.TOOL_UNAVAILABLE if s.model_lost else ErrorCode.INSUFFICIENT_EVIDENCE
+        kind, status = "refusal", "failed" if s.model_lost else "refused"
+        text = MODEL_DOWN if s.model_lost else Refusal.of(ungrounded).message
+        refusal = {"code": ungrounded.value, "next_action": NEXT_ACTION[ungrounded].value}
+        s.composition = []
+        await turn_trace.record_step(
+            "refuse", target=text[:160], detail={"ungrounded": True, "code": ungrounded.value}
+        )
     else:
         kind = "data" if ctx.ws.datasets else ("document" if ctx.ws.citations else "data")
         status, text = "answered", _text(s)
@@ -2050,6 +2114,7 @@ async def persist(s: State) -> None:
             "regenerated": 0,
             "sentences_dropped": s.dropped_sentences,
             "causes_dropped": s.dropped_causes,
+            "claims_dropped": s.unbacked,
             "untraceable_final": 0,
         }
         if refusal is not None:

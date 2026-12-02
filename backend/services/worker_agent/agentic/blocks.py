@@ -292,6 +292,13 @@ class RecommendationDraft(BaseModel):
     watch: str | None = None
 
 
+class QuoteDraft(BaseModel):
+    """A short verbatim quote of the passage [cite] a sentence of the block cites (AC-05-04-04)."""
+
+    cite: int
+    quote: str
+
+
 class BlockDraft(BaseModel):
     type: BlockType
     title: str | None = None
@@ -309,6 +316,9 @@ class BlockDraft(BaseModel):
     items: list[str] = Field(default_factory=list)
     hypotheses: list[HypothesisDraft] = Field(default_factory=list)
     recommendations: list[RecommendationDraft] = Field(default_factory=list)
+    # markdown, callout, insights: for each sentence citing a document passage [n], in order, a
+    # short quote of that passage as written there; a sentence its quote does not back is dropped.
+    quotes: list[QuoteDraft] = Field(default_factory=list)
 
 
 class Composition(BaseModel):

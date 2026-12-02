@@ -693,3 +693,44 @@ async def test_a_cut_the_metric_does_not_allow_is_refused_naming_the_cuts_it_doe
     )
     assert said and all("sản phẩm" in (s or "") and "vùng" in (s or "") for (s,) in said)
     assert _runs(seed, q) == 0
+
+
+class _GoneAfterPlanning(Agent):
+    """The model plans, then goes away for every later planner call (a replan, an executor, the
+    review); the reporter, when `reports`, still answers with words."""
+
+    def __init__(self, plans: dict[str, Any], *, reports: bool) -> None:
+        super().__init__(plans)
+        self.reports = reports
+
+    async def json_chat(
+        self, role: str, system: str, user: str, output: type[Any], **kw: Any
+    ) -> Any:
+        from services.worker_agent.llm import ModelUnavailable
+
+        if (role == "planner" and self.planned) or (role == "responder" and not self.reports):
+            raise ModelUnavailable("the gateway went away mid-turn")
+        return await super().json_chat(role, system, user, output, **kw)
+
+
+@pytest.mark.req("AE-01")
+@pytest.mark.parametrize("reports", [True, False])
+async def test_a_model_that_goes_away_mid_turn_ends_in_a_refusal_not_an_answer_of_words(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    reports: bool,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    # The first step reads a metric the space does not have; the replan finds no model.
+    text = "Dư nợ bình quân theo kênh"
+    _agent(
+        monkeypatch,
+        _GoneAfterPlanning({text: _step("query_metric", metric="KHONG_CO")}, reports=reports),
+    )
+    q = bank.ask(text)
+    await drain()
+    status, kind, check, code, _ = _refusal(seed, q)
+    assert (status, kind, code) == ("failed", "refusal", "INSUFFICIENT")
+    assert check["refusal"] == {"code": "TOOL_UNAVAILABLE", "next_action": "retry"}
+    assert seed.one("SELECT figures FROM qa.answer WHERE question_id = %s", q) in (None, [])

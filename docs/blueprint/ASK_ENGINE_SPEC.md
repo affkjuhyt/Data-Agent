@@ -246,6 +246,16 @@ mọi câu, kế hoạch đã sửa và lượt eval. `ASK_ENGINE` không còn (
   biến động thật của các tổng `explain_change` đã so, không có số) và quy tắc 8–9 của `prompts.REPORTER`: nói tiền đề sai
   bằng thẻ số; câu hỏi xếp hạng và câu dẫn vào bảng tự nêu hạng mục đứng đầu. Giữ: nhãn tin cậy/độ phủ/chất lượng trong
   caveats, phán quyết đối chiếu (`reconciled.blocks`), mã từ chối và câu của hợp đồng lỗi.
+- **Câu trích tài liệu phải có chỗ dựa (AC-05-04-04, bất biến 6)**: block markdown/callout/insights của reporter có
+  `quotes` — mỗi câu trích [n] một đoạn tài liệu (citation `type=document` của `search_documents`) có một trích
+  nguyên văn theo thứ tự câu; `verify.backed` kiểm bằng `documents/quotes.quote_match` ≥ `QUOTE_MATCH` (0,9, ngưỡng
+  của đường cũ) trên đúng đoạn đã cho reporter xem; câu không khớp bị bỏ (`number_check.claims_dropped`). Không còn
+  gì thì là từ chối `INSUFFICIENT_EVIDENCE` có sẵn.
+- **Câu trả lời không có chỗ đứng là từ chối**: lượt đã chạy bước mà câu trả lời không có số, không trích đoạn tài
+  liệu nào, không đọc `describe_space`/`list_members` (`engine._grounded`) → từ chối: `TOOL_UNAVAILABLE` + retry khi
+  model mất giữa lượt (`State.model_lost`: executor, replan, review hay reporter gặp `ModelUnavailable`; cả gate "chưa
+  lấy được số liệu" khi đó), không thì `INSUFFICIENT_EVIDENCE`. Trước đó, replan không hợp lệ rơi về mode `answer`
+  không bước và lượt thành "answered" chỉ có chữ. Lượt không chạy bước nào (chào hỏi, hỏi về agent) không bị giữ.
 - **`run_verified_query` theo purpose**: bảng của truy vấn đã duyệt mà `extracted_dataset.hidden(session, space,
   ctx.purpose)` ẩn (bảng trích của bộ sưu tập mục đích khác, đã xoá) → `forbidden`, như đường SQL.
 - Hình của số: mỗi figure của agent đọc từ một dataset đúng một phiên bản chỉ số mang `metric_version_id` (export ghi định

@@ -240,7 +240,9 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
    tin cậy), nêu mô hình/cutoff nếu có trong quan sát; không viết số dự báo ngoài thẻ {{{{F<n>}}}}.
 4. Không suy đoán nguyên nhân, không kết luận "dữ liệu đầy đủ / không bất thường" khi không có
    bước nào kiểm điều đó. Kết quả rỗng: nói rõ phạm vi đã truy vấn, không đoán lý do.
-5. Đoạn trích tài liệu được trích bằng [n].
+5. Đoạn trích tài liệu được trích bằng [n]. Mỗi câu trích [n] có một mục trong `quotes` của block,
+   theo đúng thứ tự các câu: {{"cite": n, "quote": "<trích NGUYÊN VĂN, ngắn, từ đoạn [n], là chỗ
+   đoạn đó nói điều câu khẳng định>"}}; câu không có trích nguyên văn khớp đoạn nó trích bị server bỏ.
 6. Viết bằng ngôn ngữ của câu hỏi, ngắn gọn, đúng trọng tâm.
 7. Kỳ: nếu số liệu là của một kỳ khác kỳ được hỏi (kỳ được hỏi chưa có dữ liệu, xem <coverage>),
    câu đầu nói thẳng điều đó và kỳ thực sự dùng; không gắn số của kỳ này cho kỳ kia. Kỳ mà

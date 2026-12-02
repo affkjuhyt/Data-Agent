@@ -2,15 +2,21 @@
 (answer/narrator.py): the reporter writes a figure only as a tag {{F12}} naming a fact the server
 listed; the server fills the tag with the value in the organisation's format, then checks every
 number left in the text. A sentence holding a number that is neither a filled fact nor a number
-the question, a dataset's labels or a citation already contains is dropped."""
+the question, a dataset's labels or a citation already contains is dropped.
+
+A sentence citing a document passage [n] is backed by it, or dropped (AC-05-04-04, invariant 6):
+the reporter gives a short verbatim quote of each passage it cites, and the quote must be found in
+that passage (documents/quotes.quote_match, from QUOTE_MATCH, the rule path's own threshold)."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from libs import language
 from services.worker_agent.agentic.workspace import Workspace, number, plain
+from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
 
 _TAG = re.compile(r"\{\{\s*(F\d+)\s*\}\}")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -97,6 +103,46 @@ def repair_citations(text: str, known_indexes: set[int]) -> str:
     """Off-format markers rewritten as [n]; a marker for a passage the turn never found removed."""
     text = _LOOSE_CITE.sub(lambda m: f"[{m.group(1) or m.group(2)}]", text)
     return _CITE.sub(lambda m: m.group(0) if int(m.group(0)[1:-1]) in known_indexes else "", text)
+
+
+def passages(ws: Workspace) -> dict[int, str]:
+    """The document passages the turn may cite, by their [n]: the text the reporter was shown.
+    A table's cell or an extracted record is a figure of a dataset, traced as one, not here."""
+    return {
+        int(c["index"]): str(c.get("snippet") or "")
+        for c in ws.citations
+        if c.get("type") == "document" and not c.get("kind")
+    }
+
+
+def backed(
+    text: str,
+    quotes: Mapping[int, Sequence[str]],
+    shown: Mapping[int, str],
+    used: dict[int, int] | None = None,
+) -> tuple[str, int]:
+    """`text` without the sentences citing a passage [n] their quote is not found in, and how many
+    were dropped. Each claim has its own quote: the k-th sentence citing [n] is held to the k-th
+    quote given for [n], so one good quote does not back every sentence that cites the passage. A
+    sentence citing no passage is left to the other checks."""
+    kept: list[str] = []
+    dropped = 0
+    # How many quotes of each passage the block's earlier texts took (its insights one by one).
+    used = {} if used is None else used
+    for sentence in [s for s in _SENTENCE.split(text) if s and s.strip()]:
+        cited = sorted({int(m[1:-1]) for m in _CITE.findall(sentence)} & shown.keys())
+        ok = True
+        for n in cited:
+            k = used.get(n, 0)
+            used[n] = k + 1
+            given = quotes.get(n, ())
+            quote = given[k] if k < len(given) else ""
+            ok = ok and bool(quote.strip()) and quote_match(quote, shown[n]) >= QUOTE_MATCH
+        if ok:
+            kept.append(sentence)
+        else:
+            dropped += 1
+    return _rejoin(text, kept), dropped
 
 
 def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
