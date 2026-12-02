@@ -186,3 +186,13 @@ def test_a_fiscal_year_covered_for_seven_months_is_answered_with_them() -> None:
     cov = coverage.from_rows([(m, 1_000_000.0) for m in months], "month")
     text = coverage.describe(cov, "Doanh thu Internet", c.Period(D(2013, 7, 1), D(2014, 7, 1)))
     assert "trả lời bằng số của phần có dữ liệu" in text
+
+
+def test_the_verdict_on_the_asked_period_comes_first() -> None:
+    cov = coverage.from_rows([(f"2014-{m:02d}", 8_000_000.0) for m in range(1, 7)], "month")
+    june = coverage.describe(cov, "Giá trị tồn kho", c.Period(D(2014, 6, 1), D(2014, 7, 1)))
+    assert june.startswith("[Giá trị tồn kho, kỳ được hỏi 2014-06: CÓ dữ liệu]")
+    july = coverage.describe(cov, "Giá trị tồn kho", c.Period(D(2014, 7, 1), D(2014, 8, 1)))
+    assert july.startswith("[Giá trị tồn kho, kỳ được hỏi 2014-07: KHÔNG có dữ liệu]")
+    year = coverage.describe(cov, "Giá trị tồn kho", c.Period(D(2014, 1, 1), D(2015, 1, 1)))
+    assert year.startswith("[Giá trị tồn kho, kỳ được hỏi 2014: chỉ có dữ liệu một phần]")

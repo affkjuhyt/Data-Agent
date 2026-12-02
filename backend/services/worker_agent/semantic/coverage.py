@@ -259,10 +259,22 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
     if not cov.periods:
         return f"{name}: không có dữ liệu ở kỳ nào."
     first, last = cov.periods[0][0], cov.periods[-1][0]
-    lines = [
+    lines = []
+    if asked is not None:
+        # The verdict on the asked period first: with several metrics' lines, a 14B planner read
+        # "Giá trị tồn kho có dữ liệu đến 2014-06" and still asked 06/2014 back (02/12/2026).
+        held_end = bucket(last, cov.grain).end
+        if not cov.covers(asked.start, asked.end):
+            verdict = "KHÔNG có dữ liệu"
+        elif asked.start < first or asked.end > held_end:
+            verdict = "chỉ có dữ liệu một phần"
+        else:
+            verdict = "CÓ dữ liệu"
+        lines.append(f"[{name}, kỳ được hỏi {iso(asked)}: {verdict}]")
+    lines.append(
         f"{name}: có dữ liệu từ {label(first, cov.grain)} đến {label(last, cov.grain)}"
         f" ({len(cov.periods)} kỳ {cov.grain})."
-    ]
+    )
     if cov.partial_last:
         complete = cov.last_complete
         lines.append(
