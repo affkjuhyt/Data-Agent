@@ -1204,6 +1204,24 @@ def test_an_answer_that_read_numbers_shows_them() -> None:
         "Giá trị đơn bình quân là 768,08 USD"
     )
     assert verify.fill("Doanh thu đạt 49.926.384,50 USD", known, set()).text == ""
+    # A fact typed without its tag, rounded as written, is that fact (02/12/2026: the reporter
+    # types figures and every such sentence was dropped, leaving answers with no text).
+    typed = {
+        "F1": verify.Fact("F1", 1874360.29, "1.874.360,29", "Doanh thu"),
+        "F2": verify.Fact("F2", 33.4182, "33,42", "Tỷ trọng"),
+    }
+    for sentence in (
+        "Doanh thu là 1.874.360,29 USD.",
+        "Doanh thu là 1,874,360.29 USD.",
+        "Doanh thu khoảng 1.874.360 USD.",
+        "Europe chiếm 33,4%.",
+    ):
+        assert verify.fill(sentence, typed, set()).text == sentence, sentence
+    assert verify.fill("Doanh thu là 1.874.361 USD.", typed, set()).text == ""
+    assert verify.fill("Europe chiếm 33,5%.", typed, set()).text == ""
+    # A small whole number is not matched to a count by chance.
+    small = {"F1": verify.Fact("F1", 37.0, "37", "Số đại lý")}
+    assert verify.fill("Doanh thu tăng 37%.", small, set()).text == ""
 
 
 def test_explain_change_tries_real_cuts_shows_two_and_tells_the_reporter_the_direction(

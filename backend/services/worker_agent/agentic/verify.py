@@ -157,12 +157,39 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
         numbers += len(tags)
         filled = _TAG.sub(lambda m: known[m.group(1)].shown, sentence)
         bare = _CITE.sub("", _TAG.sub("", sentence))
-        if any(n not in allowed for n in _NUMBER.findall(bare)):
+        if any(n not in allowed and not _rounds(n, known) for n in _NUMBER.findall(bare)):
             dropped += 1
             continue
         kept.append(filled)
     # Lines are kept as lines (markdown lists and headings), sentences of a paragraph joined.
     return Checked(_rejoin(text, kept), numbers, dropped)
+
+
+def _readings(token: str) -> list[tuple[float, int]]:
+    """The values a typed number may be and its decimals: "1.874.360,29" is 1874360.29 written the
+    Vietnamese way, "1,874,360.29" the English way; a bare "16351550" either."""
+    out = []
+    for thousands, decimal in ((".", ","), (",", ".")):
+        whole, _, frac = token.replace(thousands, "").partition(decimal)
+        if not whole.isdigit() or (frac and not frac.isdigit()) or decimal in frac:
+            continue
+        out.append((float(f"{whole}.{frac}" if frac else whole), len(frac)))
+    return out
+
+
+def _rounds(token: str, known: Mapping[str, Fact]) -> bool:
+    """Whether a number typed without its tag is a fact the turn fetched, rounded as written
+    ("1.874.360,29", "33,4" for 33.4182): it is traced, as the tag would be. The 14B reporter types
+    figures more often than it tags them, and every such sentence was dropped, leaving answers
+    with no text above their tables (02/12/2026). Any other number still drops its sentence."""
+    for value, decimals in _readings(token):
+        if decimals == 0 and value < 1000:
+            # A small whole number ("tăng 37%") would match an unrelated count by chance.
+            continue
+        bound = 0.5 * 10 ** (-decimals)
+        if any(abs(abs(f.value) - value) < bound for f in known.values()):
+            return True
+    return False
 
 
 def _rejoin(original: str, kept: list[str]) -> str:
