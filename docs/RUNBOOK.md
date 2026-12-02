@@ -430,7 +430,7 @@ Two CronJobs in `dataagent-service`, applied by the deploy (`k8s_setup`, `apply_
 | Job | When | What | Where |
 | --- | --- | --- | --- |
 | `postgres-backup` | every 6 h at :00 | `pg_dump` of each database in `BACKUP_DATABASES` (`dataagent` with the `keycloak` schema, `dataagent_audit`, `temporal`, `temporal_visibility`, `litellm`; production adds `langfuse`), each checked for the completion marker, plus the roles without their passwords (`pg_dumpall --globals-only`) | PVC `postgres-backups`: `dumps/dump_<db>_<ts>.sql.gz`, `dumps/roles_<ts>.sql.gz`, 7 days |
-| `store-backup` | every 6 h at :30 | MinIO: every bucket mirrored without `--remove`, so an object deleted in MinIO keeps its last copy; Qdrant: a snapshot of each collection, checked as a tar archive, then removed from Qdrant | PVC `store-backups`: `minio/<bucket>/…`, `qdrant/<ts>/<collection>.snapshot`, 7 days |
+| `store-backup` | every 6 h at :30 | MinIO: every bucket mirrored without `--remove`, so an object deleted in MinIO keeps its last copy; Qdrant: a snapshot of each collection, checked against the sha256 Qdrant gives (its size when it gives none), then removed from Qdrant | PVC `store-backups`: `minio/<bucket>/…`, `qdrant/<ts>/<collection>.snapshot`, 7 days |
 
 Each waits up to 10 minutes for its stores, so a run that starts during a restart or a deploy
 takes its backup late instead of failing. A database or collection that fails fails the run

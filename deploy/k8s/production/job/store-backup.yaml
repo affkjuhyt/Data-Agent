@@ -1,8 +1,8 @@
 ---
 # PL-04: the stores postgres-backup does not cover. MinIO (documents, ingested files, exports)
 # is mirrored; each Qdrant collection is snapshotted. OpenBao is not here yet: its `file`
-# storage has no snapshot API (RUNBOOK §9a). One image does both: the pinned MinIO image carries
-# mc, curl and jq.
+# storage has no snapshot API (RUNBOOK §9a). One image does both: Silo's (database/minio.yaml)
+# carries mc, curl, bash and sha256sum; the init container adds busybox's grep and find.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -67,24 +67,50 @@ spec:
             app.kubernetes.io/part-of: dataagent
         spec:
           restartPolicy: OnFailure
-          # The Bitnami image runs as 1001; the volume is made its group's.
+          # As the store runs (database/minio.yaml); the volume is made its group's.
           securityContext:
             runAsNonRoot: true
-            runAsUser: 1001
-            runAsGroup: 1001
-            fsGroup: 1001
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile:
               type: RuntimeDefault
           automountServiceAccountToken: false
+          initContainers:
+          # Silo's image has no grep nor find: a static busybox gives them, linked in /tools.
+          - name: tools
+            image: busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478
+            command:
+            - sh
+            - -c
+            - cp /bin/busybox /tools/ && for t in grep find; do ln -sf busybox /tools/$t; done
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                cpu: 100m
+                memory: 32Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              privileged: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: tools
+              mountPath: /tools
           containers:
           - name: store-backup
-            image: bitnamilegacy/minio:2024.12.18-debian-12-r0
+            image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
             command:
             - bash
             - -c
             - |
               set -euo pipefail
+              export PATH="/tools:${PATH}"
               # Wait for the stores the way postgres-backup waits for PostgreSQL: a run that starts
               # during a restart should take its backup late rather than not at all.
               waited=0
@@ -105,12 +131,22 @@ spec:
               ts=$(date +%Y%m%d_%H%M%S)
               dir=/backups/qdrant/${ts}
               mkdir -p "${dir}"
-              for c in $(curl -fsS "${QDRANT_URL}/collections" | jq -r '.result.collections[].name'); do
-                snap=$(curl -fsS -X POST "${QDRANT_URL}/collections/${c}/snapshots?wait=true" | jq -r '.result.name')
+              # No jq: Qdrant answers compact JSON, where "name" keys only the collections and the
+              # snapshot just made.
+              field() { grep -o "\"$1\":\"\{0,1\}[^\",}]*" | head -1 | cut -d: -f2 | tr -d '"'; }
+              for c in $(curl -fsS "${QDRANT_URL}/collections" | grep -o '"name":"[^"]*"' | cut -d'"' -f4); do
+                made=$(curl -fsS -X POST "${QDRANT_URL}/collections/${c}/snapshots?wait=true")
+                snap=$(echo "${made}" | field name)
                 curl -fsS -o "${dir}/${c}.snapshot" "${QDRANT_URL}/collections/${c}/snapshots/${snap}"
                 curl -fsS -X DELETE "${QDRANT_URL}/collections/${c}/snapshots/${snap}?wait=true" >/dev/null
-                # A snapshot is a tar archive; one that does not list is not a backup.
-                tar -tf "${dir}/${c}.snapshot" >/dev/null
+                # A snapshot is the file Qdrant made: its checksum, or its size where it gives none.
+                # (busybox tar cannot list it: Qdrant writes GNU sparse entries, 02/12/2026.)
+                sum=$(echo "${made}" | field checksum)
+                if [ -n "${sum}" ]; then
+                  echo "${sum}  ${dir}/${c}.snapshot" | sha256sum -c --quiet
+                else
+                  [ "$(stat -c %s "${dir}/${c}.snapshot")" = "$(echo "${made}" | field size)" ]
+                fi
                 echo "[backup] ok qdrant ${c} $(du -h "${dir}/${c}.snapshot" | cut -f1)"
               done
               find /backups/qdrant -mindepth 1 -maxdepth 1 -type d -mtime +"${BACKUP_RETENTION_DAYS}" -exec rm -rf {} +
@@ -120,7 +156,9 @@ spec:
                 memory: 128Mi
               limits:
                 cpu: 500m
-                memory: 512Mi
+                # mc mirror holds the listing of a bucket: 512Mi was OOMKilled on the 1.49 million
+                # objects of langfuse (02/12/2026). The request stays small; the limit is not reserved.
+                memory: 2Gi
             securityContext:
               allowPrivilegeEscalation: false
               privileged: false
@@ -133,6 +171,9 @@ spec:
               mountPath: /backups
             - name: tmp
               mountPath: /tmp
+            - name: tools
+              mountPath: /tools
+              readOnly: true
             envFrom:
             - configMapRef:
                 name: store-backup-env
@@ -143,6 +184,8 @@ spec:
             persistentVolumeClaim:
               claimName: store-backups
           - name: tmp
+            emptyDir: {}
+          - name: tools
             emptyDir: {}
           enableServiceLinks: false
           serviceAccountName: store-backup
