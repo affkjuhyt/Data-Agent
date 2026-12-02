@@ -145,3 +145,29 @@ def test_the_catalogue_carries_unit_how_it_adds_up_cuts_and_description() -> Non
     assert "đơn vị USD" in line and "cộng dồn trong kỳ" in line
     assert "chia theo loai_tai_khoan" in line and "ngay" not in line.split("chia theo")[1]
     assert "Chỉ có nghĩa khi tách theo tài khoản" in line
+
+
+def test_stray_rows_are_not_a_period_with_data() -> None:
+    # NYC TLC yellow trips of Q1 2024 (02/12/2026): a few rows dated 2002, 12/2023 and 04/2024.
+    rows = [
+        ("2002-12", 4.0),
+        ("2023-12", 10.0),
+        ("2024-01", 2_964_617.0),
+        ("2024-02", 3_007_533.0),
+        ("2024-03", 3_582_607.0),
+        ("2024-04", 2.0),
+    ]
+    cov = coverage.from_rows(rows, "month")
+    assert cov.first == D(2024, 1, 1) and cov.last == D(2024, 3, 1) and not cov.partial_last
+    assert [at for at, _ in cov.stray] == [D(2002, 12, 1), D(2023, 12, 1), D(2024, 4, 1)]
+    asked_2023 = c.Period(D(2023, 1, 1), D(2024, 1, 1))
+    assert not cov.covers(asked_2023.start, asked_2023.end)
+    text = coverage.describe(cov, "Số chuyến taxi vàng", asked_2023)
+    assert "dòng lẻ" in text and "không có dữ liệu" in text
+    # The whole of 2024 holds Q1 only: said as a part, never the year's figure.
+    year = coverage.describe(cov, "Số chuyến taxi vàng", c.Period(D(2024, 1, 1), D(2025, 1, 1)))
+    assert "chỉ có dữ liệu một phần" in year and "từ 2024-01 đến 2024-03" in year
+    # AdventureWorks' December 2013 (27 real adjusting entries, 7e-5 of a month) is still a
+    # period, cut off, not stray.
+    aw = coverage.from_rows(FINANCE, "month")
+    assert not aw.stray and aw.partial_last

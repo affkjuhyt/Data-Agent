@@ -33,6 +33,12 @@ PARTIAL_SHARE = 0.1
 # How many periods before the last the median is taken over, and the fewest that make it a median.
 PARTIAL_WINDOW = 6
 PARTIAL_MIN_HISTORY = 3
+# A period whose figure is under this share of the median of all of them holds stray rows, not
+# data: NYC TLC's yellow trips of Q1 2024 carry 4 rows dated 12/2002, 10 dated 12/2023 and 2 dated
+# 04/2024 against some 3 million a month (about 3e-6), and "Số chuyến taxi vàng năm 2023" was
+# answered "10" (02/12/2026). A cut-off last month stays a period: AdventureWorks' December 2013,
+# 27 real adjusting entries (-3 102 against some 45 million, 7e-5), and its January 2014 (2.5 %).
+STRAY_SHARE = 0.00001
 
 
 @dataclass(frozen=True)
@@ -43,6 +49,8 @@ class Coverage:
     partial_last: bool = False
     query_run_id: uuid.UUID | None = None
     notes: list[str] = field(default_factory=list)
+    # The periods that hold only stray rows (STRAY_SHARE), left out of `periods`.
+    stray: tuple[tuple[D, float], ...] = ()
 
     @property
     def first(self) -> D | None:
@@ -86,8 +94,21 @@ def from_rows(rows: Sequence[Sequence[Any]], grain: str) -> Coverage:
             found[start] = found.get(start, 0.0) + float(row[-1])
         except (TypeError, ValueError):
             continue
-    periods = tuple(sorted(found.items()))
-    return Coverage(grain, periods, partial_tail([v for _, v in periods]))
+    periods, stray = split_stray(tuple(sorted(found.items())))
+    return Coverage(grain, periods, partial_tail([v for _, v in periods]), stray=stray)
+
+
+def split_stray(
+    periods: tuple[tuple[D, float], ...],
+) -> tuple[tuple[tuple[D, float], ...], tuple[tuple[D, float], ...]]:
+    """The periods with data, and those that hold only stray rows (STRAY_SHARE of the median)."""
+    if len(periods) < PARTIAL_MIN_HISTORY + 1:
+        return periods, ()
+    typical = statistics.median(abs(v) for _, v in periods)
+    if typical <= 0:
+        return periods, ()
+    kept = tuple(p for p in periods if abs(p[1]) >= STRAY_SHARE * typical)
+    return kept, tuple(p for p in periods if abs(p[1]) < STRAY_SHARE * typical)
 
 
 def time_code(layer: SpaceLayer, version: c.MetricVersion) -> str | None:
@@ -149,7 +170,9 @@ async def probe(
     if not outcome.ok:
         return None
     found = from_rows(outcome.rows or [], grain)
-    return Coverage(found.grain, found.periods, found.partial_last, outcome.query_run_id)
+    return Coverage(
+        found.grain, found.periods, found.partial_last, outcome.query_run_id, stray=found.stray
+    )
 
 
 def label(start: D, grain: str) -> str:
@@ -236,6 +259,25 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
             " kỳ trước: dữ liệu dừng giữa kỳ. Hỏi đúng kỳ đó thì vẫn đọc nó và nói nó chưa đầy"
             " đủ; không dùng nó làm kỳ so sánh"
             + (f"; kỳ đầy đủ cuối là {label(complete, cov.grain)}." if complete else ".")
+        )
+    if cov.stray:
+        spots = ", ".join(label(at, cov.grain) for at, _ in cov.stray[:6])
+        rows = sum(v for _, v in cov.stray)
+        lines.append(
+            f"Ngoài khoảng đó chỉ có vài dòng lẻ ({spots}{'…' if len(cov.stray) > 6 else ''};"
+            f" tổng {rows:,.0f}), quá nhỏ so với một kỳ: là dòng ghi sai ngày, không phải kỳ có"
+            " dữ liệu; không trả lời một kỳ bằng chúng."
+        )
+    held_end = bucket(last, cov.grain).end
+    if (
+        asked is not None
+        and cov.covers(asked.start, asked.end)
+        and (asked.start < first or asked.end > held_end)
+    ):
+        lines.append(
+            f"Kỳ được hỏi ({iso(asked)}) chỉ có dữ liệu một phần (từ {label(max(first, asked.start), cov.grain)}"
+            f" đến {label(last, cov.grain)}): không đưa số của phần đó như số cả kỳ; nói rõ dữ liệu"
+            " chỉ phủ phần đó, đề xuất đúng phần có dữ liệu và hỏi lại."
         )
     if asked is not None and not cov.covers(asked.start, asked.end):
         complete = cov.last_complete or last
