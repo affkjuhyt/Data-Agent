@@ -300,7 +300,7 @@ async def resolve(
                 if grounding(question, u, layer.vocabulary, today=today) == "partial":
                     await _taken(steps, Step(turn.tool, args, turn.reason, "asked back: partial"))
                     return Resolved(
-                        Understanding(decision="clarify", options=[u.metric], to_confirm=True),
+                        Understanding(decision="clarify", options=[u.metric]),
                         steps,
                         model_name,
                         tokens,
@@ -350,11 +350,3 @@ async def _taken(steps: list[Step], step: Step, status: str = "done") -> None:
         detail={"tool": step.tool, "args": step.args, "result": _summary(step.result)},
         status=status,
     )
-
-
-def trace_of(resolved: Resolved) -> list[dict[str, Any]]:
-    """The steps as the turn's trace keeps them: tool, arguments, why, what came back (cut)."""
-    return [
-        {"tool": s.tool, "args": s.args, "reason": s.reason, "result": _summary(s.result)}
-        for s in resolved.steps
-    ]

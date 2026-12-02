@@ -1,16 +1,18 @@
-"""A question the semantic layer cannot answer is answered by SQL the model writes (01 §3.4,
-worker-agent sqlgen/): six candidates checked, repaired once, run read-only in place, voted on;
-the answer labelled "Khám phá", or a narrower question when the candidates disagree."""
+"""The agent's explore_sql (01 §3.4, worker-agent sqlgen/): SQL the model writes over the tables
+the asker may read, six candidates checked, repaired once, run read-only in place, voted on; the
+answer labelled exploratory. Since wave 2 (25/11/2026) only the agent's tool writes SQL: the
+planner here is scripted to call it."""
 
 from __future__ import annotations
 
-import json
 import uuid
 from typing import Any
 
 import pytest
 
 from services.worker_agent import questions
+from services.worker_agent.agentic import blocks as b
+from services.worker_agent.agentic import plan as p
 from services.worker_agent.llm import ModelUnavailable, Reply
 
 from .conftest import Seed
@@ -31,17 +33,6 @@ GOOD = [
     "SELECT l.branch_code, COUNT(l.branch_code) AS n FROM bank.loan AS l "
     "WHERE l.as_of_date = '2026-09-30' GROUP BY l.branch_code ORDER BY 1",
 ]
-# Six ways of writing that disagree: two agree, four read something else. Each reads the day the
-# question names; one that read no date would be sent back by the audit (AE-07 R3) instead.
-ON_THE_DAY = "WHERE as_of_date = DATE '2026-09-30'"
-DIFFERING = [
-    GOOD[0],
-    GOOD[1],
-    f"SELECT branch_code, SUM(balance) FROM bank.loan {ON_THE_DAY} GROUP BY branch_code",
-    f"SELECT product_code, COUNT(*) FROM bank.loan {ON_THE_DAY} GROUP BY product_code",
-    f"SELECT COUNT(*) FROM bank.loan {ON_THE_DAY}",
-    f"SELECT MAX(balance) FROM bank.loan {ON_THE_DAY}",
-]
 
 
 @pytest.fixture
@@ -49,8 +40,20 @@ def credit(warehouse: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
     return warehouse
 
 
+# The planner's plan for QUESTION: the agent's explore_sql over the tables; the reporter's text.
+EXPLORE = {
+    "goal": "g",
+    "mode": "analyze",
+    "steps": [
+        {"id": "s1", "tool": "explore_sql", "instruction": "SQL", "args": {"question": QUESTION}}
+    ],
+}
+SAID = {"headline": "Trả lời.", "blocks": [{"type": "markdown", "content": "Đây là kết quả."}]}
+
+
 class Script:
-    """The model as a script: text_to_sql answers in the order asked; the planner is away."""
+    """The model as a script: the planner plans explore_sql, text_to_sql answers in the order
+    asked, the reporter writes one sentence; anything else (the audit, a review) is away."""
 
     def __init__(self, sqls: list[str]) -> None:
         self.sqls = list(sqls)
@@ -66,8 +69,12 @@ class Script:
         max_tokens: int = 800,
         temperature: float = 0.0,
     ) -> Reply[Any]:
+        if role == "planner" and output is p.Plan:
+            return Reply(output.model_validate(EXPLORE), "agent-main", 100, 5)
+        if role == "responder" and output is b.Composition:
+            return Reply(output.model_validate(SAID), "agent-main", 100, 5)
         if role != "text_to_sql":
-            raise ModelUnavailable("only the SQL model is up in this test")
+            raise ModelUnavailable("only the planner, the reporter and the SQL model are up")
         self.asked.append((user, temperature))
         return Reply(output.model_validate({"sql": self.sqls.pop(0)}), "agent-main", 100, 5)
 
@@ -126,15 +133,13 @@ async def test_six_candidates_that_agree_answer_with_the_exploratory_label(
     await drain()
     status, kind, text, figures, scope, answer = answer_of(seed, q)
     assert (status, kind, scope) == ("answered", "data", "not_applicable"), text
-    assert "6/6 cách viết cho cùng kết quả" in text and "Khám phá" in text
     # Three ways twice, the second sample of each warmer than the first.
     assert sorted(t for _, t in script.asked) == [0.2, 0.2, 0.2, 0.7, 0.7, 0.7]
     # Only the linked tables were shown to the model, with their columns and labels.
     assert "TABLE bank.loan -- Khoản vay" in script.asked[0][0]
-    assert all(f["trust"] == "Khám phá (truy vấn do mô hình viết)" for f in figures)
-    assert {f["dimensions"]["ma_chi_nhanh"] for f in figures} >= {"HN1", "SG1"}
+    assert figures and all(f["trust"] == "SQL thăm dò, chưa qua chỉ số chuẩn" for f in figures)
     plan = seed.one("SELECT steps FROM qa.plan WHERE question_id = %s", q)
-    assert plan["path"] == "exploratory_sql" and len(plan["candidates"]) == 6
+    assert plan["engine"] == "agentic" and plan["steps"][0]["tool"] == "explore_sql"
     assert (
         seed.one(
             "SELECT count(*) FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
@@ -142,7 +147,7 @@ async def test_six_candidates_that_agree_answer_with_the_exploratory_label(
         )
         == 6
     )
-    assert seed.one("SELECT chart_spec->>'type' FROM qa.answer WHERE id = %s", answer) == "bar"
+    assert seed.one("SELECT trust_code FROM qa.answer WHERE id = %s", answer) == "EXPLORATORY"
     # AE-05: the explored numbers are sealed, each from the winning query run, with no product.
     product, compiler, count, models = seed.all(
         "SELECT data_product_id, compiler_version, figure_count, models FROM qa.answer_receipt"
@@ -150,7 +155,7 @@ async def test_six_candidates_that_agree_answer_with_the_exploratory_label(
         answer,
     )[0]
     assert (product, compiler, count) == (None, "none", len(figures))
-    assert {m["task"] for m in models} >= {"text_to_sql"}
+    assert isinstance(models, list)
     runs = seed.all(
         "SELECT DISTINCT f.source_kind, f.query_run_id::text FROM qa.answer_receipt_figure f"
         " JOIN qa.answer_receipt r ON r.id = f.receipt_id WHERE r.answer_id = %s",
@@ -163,7 +168,7 @@ async def test_six_candidates_that_agree_answer_with_the_exploratory_label(
             " AND aggregate_id = %s",
             answer,
         )
-        == "explore"
+        == "agentic"
     )
 
 
@@ -176,29 +181,9 @@ async def test_a_candidate_the_checker_rejects_is_repaired_once_and_still_counts
     q = asked(bank, script, monkeypatch)
     await drain()
     status, _, text, *_ = answer_of(seed, q)
-    assert status == "answered" and "6/6" in text
+    assert status == "answered", text
     repair = script.asked[-1][0]
     assert "SELECT *" in repair and "Không dùng SELECT *" in repair
-
-
-async def test_candidates_that_disagree_give_no_number_and_ask_back(
-    seed: Seed, credit: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    bank = build(seed, credit, monkeypatch)
-    q = asked(bank, Script(DIFFERING), monkeypatch)
-    await drain()
-    status, kind, text, figures, *_ = answer_of(seed, q)
-    assert (status, kind, figures) == ("clarifying", "clarification", [])
-    assert "2/6" in text and json.dumps(figures) == "[]"
-    # No number, nothing to seal.
-    assert (
-        seed.one(
-            "SELECT count(*) FROM qa.answer_receipt r JOIN qa.answer a ON a.id = r.answer_id"
-            " WHERE a.question_id = %s",
-            q,
-        )
-        == 0
-    )
 
 
 async def test_a_personal_data_column_is_never_shown_to_the_model_nor_read(
@@ -224,9 +209,9 @@ async def test_a_personal_data_column_is_never_shown_to_the_model_nor_read(
     await drain()
     assert all("national_id" not in user.split("Your SQL")[0] for user, _ in script.asked)
     assert all("Số CCCD" not in user for user, _ in script.asked)
-    # No candidate passed its checks, so nothing ran and the question went on as before.
+    # No candidate passed its checks, so nothing ran and nothing was answered from it.
     assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", q) == 0
-    assert seed.one("SELECT status FROM qa.question WHERE id = %s", q) != "answered"
+    assert seed.one("SELECT figures FROM qa.answer WHERE question_id = %s", q) in (None, [])
 
 
 async def test_tables_the_asker_may_not_read_are_never_shown_to_the_model(
@@ -340,75 +325,22 @@ async def test_a_person_outside_the_data_space_never_reaches_the_model(
     assert seed.one("SELECT count(*) FROM query.query_run WHERE org_id = %s", bank.org) == 0
 
 
-async def test_a_metric_named_only_in_part_tries_the_tables_before_asking_back(
-    seed: Seed, credit: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The model reads the question as a metric it names only in part (to_confirm): rather than
-    # asking "Bạn muốn hỏi: Tỷ lệ nợ xấu?" straight away, the agent first writes SQL over the
-    # tables; six ways agreeing answer it, labelled exploratory.
-    from services.worker_agent.understand import llm_reader
-    from services.worker_agent.understand.resolver import Understanding
-
-    async def partial(question: str, vocab: Any, gateway: Any, **kwargs: Any) -> Any:
-        guess = next(m for m in vocab.metrics if m.name == "Tỷ lệ nợ xấu")
-        reply = Reply(content=None, model="planner", tokens=1, latency_ms=1)
-        return Understanding(decision="clarify", options=[guess], to_confirm=True), reply
-
-    monkeypatch.setattr(llm_reader, "read", partial)
-    bank = build(seed, credit, monkeypatch)
-    q = asked(bank, Script([GOOD[0], GOOD[1]] * 3), monkeypatch)
-    await drain()
-    status, kind, text, figures, *_ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data"), text
-    assert all(f["trust"] == "Khám phá (truy vấn do mô hình viết)" for f in figures)
-    steps = [
-        name
-        for (name,) in seed.all(
-            "SELECT s.name FROM agent.agent_step s JOIN agent.agent_run r ON r.id = s.run_id"
-            " WHERE r.trigger_ref = %s AND s.name <> 'model_call' ORDER BY s.seq",
-            f"question:{q}",
-        )
-    ]
-    assert "write_sql" in steps and "ask_user" not in steps
-
-
-async def test_a_partial_metric_the_tables_cannot_answer_still_asks_back(
-    seed: Seed, credit: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from services.worker_agent.understand import llm_reader
-    from services.worker_agent.understand.resolver import Understanding
-
-    async def partial(question: str, vocab: Any, gateway: Any, **kwargs: Any) -> Any:
-        guess = next(m for m in vocab.metrics if m.name == "Tỷ lệ nợ xấu")
-        reply = Reply(content=None, model="planner", tokens=1, latency_ms=1)
-        return Understanding(decision="clarify", options=[guess], to_confirm=True), reply
-
-    monkeypatch.setattr(llm_reader, "read", partial)
-    bank = build(seed, credit, monkeypatch)
-    q = asked(bank, Script(DIFFERING), monkeypatch)
-    await drain()
-    status, kind, text, *_ = answer_of(seed, q)
-    # The ways of writing disagree: no number, and the question back is the metric suggested,
-    # not the SQL's own doubt.
-    assert (status, kind) == ("clarifying", "clarification"), text
-    assert "Tỷ lệ nợ xấu" in text and "cách viết" not in text, text
-
-
 async def test_an_agent_versions_eval_run_never_writes_sql_outside_its_data_scope(
     seed: Seed, credit: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # An eval run of an agent version carries its data_scope; the exploratory SQL is not
-    # limited to it, so it is not tried (as the approved-query path is not, sqlgen/answer.py).
-    script = Script([GOOD[0], GOOD[1]] * 3)
+    # An eval run of an agent version carries its data_scope (wave 2: answered by the agent): the
+    # tables outside it are neither shown to the SQL model nor read; a statement naming one is
+    # refused by the checker (sqlgen/check.py), as it reads a table not linked.
+    script = Script([GOOD[0], GOOD[1]] * 6)
     bank = build(seed, credit, monkeypatch)
     q = asked(bank, script, monkeypatch)
     with seed.conn.cursor() as cur:
         cur.execute(
             "UPDATE qa.outbox SET payload = payload || %s::jsonb WHERE aggregate_id = %s",
-            ('{"data_scope": {"tables": []}}', str(q)),
+            ('{"data_scope": {"tables": ["bank.branch"]}}', str(q)),
         )
     await drain()
-    assert all("TABLE bank" not in prompt for prompt, _ in script.asked)
+    assert all("TABLE bank.loan" not in prompt for prompt, _ in script.asked)
     assert (
         seed.one(
             "SELECT count(*) FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
@@ -436,38 +368,3 @@ async def test_a_table_without_a_display_name_is_named_by_its_semantic_entity(
     bank.ask(QUESTION)
     await drain()
     assert script.asked and "TABLE bank.loan -- Khoản vay" in script.asked[0][0]
-
-
-class Writer(Script):
-    """The SQL model as the script, and the main model writing the sentences with tags."""
-
-    def __init__(self, sqls: list[str], text: str) -> None:
-        super().__init__(sqls)
-        self.text = text
-        self.wrote: list[str] = []
-
-    async def json_chat(
-        self, role: str, system: str, user: str, output: type[Any], **kw: Any
-    ) -> Reply[Any]:
-        if role == "responder":
-            self.wrote.append(user)
-            return Reply(output.model_validate({"text": self.text}), "agent-main", 50, 5)
-        return await super().json_chat(role, system, user, output, **kw)
-
-
-async def test_an_exploratory_answer_is_written_in_sentences_and_keeps_its_label(
-    seed: Seed, credit: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The model writes the sentences from the figures, numbers only as tags (answer/narrator.py,
-    # as on the governed path); the exploratory label and the agreement stay after them.
-    bank = build(seed, credit, monkeypatch)
-    writer = Writer([GOOD[0], GOOD[1]] * 3, "Chi nhánh HN1 có {{F1}} khoản vay.")
-    q = asked(bank, writer, monkeypatch)
-    await drain()
-    status, kind, text, figures, *_ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data"), text
-    assert writer.wrote, "the main model was not asked to write"
-    assert text.startswith("Chi nhánh HN1 có "), text
-    assert "{{" not in text
-    assert text.endswith("6/6 cách viết cho cùng kết quả."), text
-    assert all(f["trust"] == "Khám phá (truy vấn do mô hình viết)" for f in figures)

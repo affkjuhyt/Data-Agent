@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import decimal
 import json
 import sys
 import uuid
@@ -40,16 +41,16 @@ from libs.dataagent_db.models import catalog, org
 from libs.dataagent_db.models import eval as ev
 from libs.sql_guard import dialect_of
 from services.worker_agent.query.executor import QueryOutcome, run_query
-from services.worker_agent.sqlgen.answer import QUERYABLE, _keep_one_source, figures_of
 from services.worker_agent.sqlgen.generate import METHODS
 from services.worker_agent.sqlgen.run import Exploration, explore
-from services.worker_agent.sqlgen.schema import link
+from services.worker_agent.sqlgen.schema import keep_one_source, link
 from services.worker_agent.sqlgen.space import load_space
 from services.worker_agent.sqlgen.vote import ANSWER_AT, CANDIDATES, REVIEW_AT
 
 QA_ROLE = "svc_qa"
 EVAL_ROLE = "svc_eval"
 RELATIVE_TOLERANCE = 0.005
+QUERYABLE = ("active", "testing")
 VARIANTS: dict[str, tuple[str, ...]] = {"all": METHODS, **{m: (m,) for m in METHODS}}
 
 
@@ -108,12 +109,30 @@ def close(value: float | None, expected: float) -> bool:
     return value is not None and abs(value - expected) <= abs(expected) * RELATIVE_TOLERANCE
 
 
+def _decimal(v: Any) -> decimal.Decimal | None:
+    if isinstance(v, bool) or v is None:
+        return None
+    try:
+        d = decimal.Decimal(str(v))
+    except (decimal.InvalidOperation, ValueError):
+        return None
+    return d if d.is_finite() else None
+
+
 def value_of(columns: list[str], rows: list[list[Any]]) -> float | None:
-    """The one figure of a result, or None when it holds none or several."""
-    figures = figures_of(columns, rows)
-    if len(figures) == 1 and figures[0].value is not None:
-        return float(figures[0].value)
-    return None
+    """The one figure of a result, or None when it holds none or several: one row, its last
+    numeric column, as an exploratory answer's figures are read."""
+    numeric = [
+        i
+        for i, _ in enumerate(columns)
+        if rows
+        and all(_decimal(r[i]) is not None for r in rows if r[i] is not None)
+        and any(r[i] is not None for r in rows)
+    ]
+    if not numeric or len(rows) != 1:
+        return None
+    value = _decimal(rows[0][numeric[-1]])
+    return float(value) if value is not None else None
 
 
 def outcome_of(item_id: str, question: str, expected: float, e: Exploration) -> Outcome:
@@ -250,7 +269,7 @@ async def run(
             linked = link(text, schema.schema)
             source: catalog.Source | None = None
             if linked.tables:
-                linked, src = _keep_one_source(linked, schema.source_of)
+                linked, src = keep_one_source(linked, schema.source_of)
                 source = (
                     _internal_workspace_source(space, org_id)
                     if src is None

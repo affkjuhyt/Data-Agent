@@ -22,5 +22,5 @@ def search(text: str, pattern: Callable[[Pack], re.Pattern[str]]) -> re.Match[st
 
 
 def words(of: Callable[[Pack], frozenset[str]]) -> frozenset[str]:
-    """One of every pack's word sets ("filler", "cut_ends"), all languages together."""
+    """One of every pack's word sets ("filler", "analysis_words"), all languages together."""
     return frozenset[str]().union(*(of(pack) for pack in PACKS))

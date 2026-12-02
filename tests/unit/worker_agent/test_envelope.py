@@ -8,11 +8,16 @@ import pytest
 from libs.contracts.v1 import TrustCode
 from libs.contracts.v1.trust import LABELS, code_of, trust
 from services.worker_agent.agentic.workspace import FORECAST_LABEL, TRUST_LABEL
-from services.worker_agent.questions import NOT_STANDARD, OUT_OF_SCOPE, STANDARD
-from services.worker_agent.sqlgen.answer import TRUST
-from services.worker_agent.sqlgen.verified import TRUST_VERIFIED
 
 pytestmark = pytest.mark.unit
+
+# The sentences of the rule path's answers (deleted in wave 2, 25/11/2026): stored answers still
+# carry them, so they keep their code.
+STANDARD = "Theo chỉ số chuẩn"
+NOT_STANDARD = "chưa có định nghĩa chuẩn"
+OUT_OF_SCOPE = "Ngoài phạm vi data product, không có biên nhận"
+TRUST = "Khám phá (truy vấn do mô hình viết)"
+TRUST_VERIFIED = TRUST_LABEL["verified"]
 
 
 def test_every_sentence_the_worker_writes_has_one_code() -> None:
@@ -20,7 +25,6 @@ def test_every_sentence_the_worker_writes_has_one_code() -> None:
         STANDARD,
         NOT_STANDARD,
         OUT_OF_SCOPE,
-        TRUST_VERIFIED,
         TRUST,
         FORECAST_LABEL,
         *TRUST_LABEL.values(),
@@ -128,8 +132,6 @@ def test_a_ceiling_never_raises_an_answer() -> None:
 
 @pytest.mark.req("AE-21")
 def test_a_verified_answer_over_a_warned_table_is_exploratory() -> None:
-    from services.worker_agent.sqlgen.verified import TRUST_VERIFIED
-
     figures = [{"key": "F1", "value": "10", "trust": TRUST_VERIFIED}]
     assert trust("verified", "data", figures=figures)[0] is TrustCode.VERIFIED
     capped, envelope = trust(

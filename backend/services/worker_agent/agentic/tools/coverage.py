@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
 from services.worker_agent.agentic.tools.query import QUERYABLE, _secrets, _source_for
 from services.worker_agent.explore import bucket
 from services.worker_agent.semantic import compiler as c
@@ -79,6 +79,8 @@ async def _coverage(
     try:
         first = c.compile_metric(c.Request(version), ctx.layer.layer, dialect="postgres")
     except c.CompileError:
+        return None
+    if await scope_refusal(ctx, first.dataset_ids) is not None:
         return None
     source = await _source_for(ctx, first.dataset_ids[0])
     if source is None or source.mode != "federated" or source.status not in QUERYABLE:

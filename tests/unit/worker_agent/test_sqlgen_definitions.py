@@ -13,13 +13,13 @@ from typing import Any
 import pytest
 
 from services.worker_agent.llm import Reply
-from services.worker_agent.sqlgen import answer as sqlanswer
 from services.worker_agent.sqlgen import generate
 from services.worker_agent.sqlgen.schema import (
     Col,
     Definition,
     Schema,
     Tbl,
+    keep_one_source,
     link,
     named_definitions,
 )
@@ -72,7 +72,7 @@ def test_no_definition_named_no_plain_view() -> None:
 
 def test_one_source_keeps_both_views() -> None:
     linked = link("Doanh thu đại lý năm 2012", SCHEMA)
-    kept, _ = sqlanswer._keep_one_source(linked, {FACT.dataset_id: None, DIM.dataset_id: None})
+    kept, _ = keep_one_source(linked, {FACT.dataset_id: None, DIM.dataset_id: None})
     assert kept.definitions == [REVENUE.text] and kept.plain is not None
     merged = kept.merged()
     assert {t.name for t in merged.tables} == {"fact_reseller_sales", "dim_reseller"}

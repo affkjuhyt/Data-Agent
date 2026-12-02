@@ -153,30 +153,6 @@ def test_an_unpriced_model_costs_nothing(monkeypatch: pytest.MonkeyPatch) -> Non
     turn_trace._prices.cache_clear()
 
 
-async def test_a_step_begun_in_one_place_ends_in_another(
-    trace: turn_trace.Trace, published: list[dict]
-) -> None:
-    await turn_trace.begin("understand", target="Doanh thu 2013")
-    await turn_trace.end_open("understand", detail={"reading": []})
-    # Ending it again, or a step that is not open, changes nothing.
-    await turn_trace.end_open("understand", status="failed")
-    await turn_trace.end_open("query")
-    assert [e["status"] for e in published] == ["running", "done"]
-    assert trace.steps[0].output["detail"] == {"reading": []} and trace.steps[0].status == "ok"
-
-
-async def test_a_step_opened_inside_another_is_not_its_child(
-    trace: turn_trace.Trace, published: list[dict]
-) -> None:
-    await turn_trace.begin("understand")
-    async with turn_trace.stepping("write_sql"):
-        turn_trace.model_call(role="sql", model="m", input_tokens=1, output_tokens=1, latency_ms=1)
-    await turn_trace.end_open("understand")
-    understand, write_sql, call = trace.steps
-    assert write_sql.output["_view"]["parent"] is None
-    assert call.output["_view"]["parent"] == write_sql.output["_view"]["step_id"]
-
-
 async def test_sql_never_reaches_a_step(trace: turn_trace.Trace, published: list[dict]) -> None:
     # Reading SQL needs view_detail and is audited (/v1/query-runs/{id}/sql): whatever a step's
     # writer puts in its detail, the SQL is neither published nor kept.
@@ -187,19 +163,6 @@ async def test_sql_never_reaches_a_step(trace: turn_trace.Trace, published: list
         assert "SELECT" not in str(event)
     assert all("SELECT" not in str(step.output) for step in trace.steps)
     assert trace.steps[0].output["detail"]["row_count"] == 1
-
-
-async def test_a_step_inside_a_begun_step_of_the_same_action_keeps_both(
-    trace: turn_trace.Trace, published: list[dict]
-) -> None:
-    await turn_trace.begin("analyze", target="ngoài")
-    async with turn_trace.stepping("analyze", target="trong"):
-        pass
-    await turn_trace.end_open("analyze", detail={"outer": True})
-    outer, inner = trace.steps
-    assert outer.status == "ok" and outer.output["detail"] == {"outer": True}
-    assert inner.output["_view"]["target"] == "trong"
-    assert [e["status"] for e in published] == ["running", "running", "done", "done"]
 
 
 async def test_step_ids_differ_between_turns_of_one_question() -> None:

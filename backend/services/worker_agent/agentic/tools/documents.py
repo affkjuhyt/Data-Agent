@@ -2,8 +2,8 @@
 Retrieval is the same as the documents path (documents/retrieve.py); the passages become the
 turn's citations, numbered so the reporter can cite them as [1], [2].
 
-A number asked of a table the search found is read from its cell, as the governed path does
-(documents/table_query, DI-12, 24/11 for the agent): the figure becomes a dataset of the turn,
+A number asked of a table the search found is read from its cell (documents/table_query, DI-12,
+24/11 for the agent): the figure becomes a dataset of the turn,
 trusted as a document, cited to its cell (table, row, column, page, box), so the answer's number
 is the cell's and passes the number check. Two cells as good with other numbers are given back
 both, for the agent to ask which, never one guessed."""
@@ -47,7 +47,7 @@ class SearchDocuments(Tool):
                 as_of=ctx.as_of or ctx.today,
                 purpose=ctx.purpose,
             )
-            read = await questions._from_tables(session, args.query, passages) if passages else None
+            read = await _from_tables(session, args.query, passages) if passages else None
         if not passages:
             return ToolResult(False, "không thấy đoạn nào trong tài liệu", detail={"found": 0})
         found: list[dict[str, Any]] = []
@@ -97,6 +97,17 @@ class SearchDocuments(Tool):
                 **({"cells": len(cells)} if cells else {}),
             },
         )
+
+
+async def _from_tables(session: Any, question: str, passages: list[Any]) -> Any:
+    """The cell a question asks of the tables retrieval found (table summary chunks), if any:
+    table_query.Found, table_query.Ambiguous or None."""
+    from services.worker_agent.documents import table_query
+
+    table_ids = [p.table_id for p in passages if getattr(p, "table_id", None) is not None]
+    if not table_ids:
+        return None
+    return table_query.answer_from_grids(question, await table_query.load_grids(session, table_ids))
 
 
 def _cells(ctx: ToolContext, read: Any, passages: list[Any]) -> list[dict[str, Any]]:

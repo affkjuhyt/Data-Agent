@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from libs.dataagent_db import scoped_session
 from libs.tabular import profile as ingest_profile
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
 from services.worker_agent.documents import extracted_dataset as ed
 from services.worker_agent.failures import is_transient
 from services.worker_agent.query.executor import run_query
@@ -255,6 +255,9 @@ class CountDocuments(Tool):
             cite = cited_sql(target, args, day, profile)
         except Refused as exc:
             return ToolResult(False, str(exc), failure="arguments")
+        refused = await scope_refusal(ctx, [target.dataset_id])
+        if refused is not None:
+            return refused
         source = questions._internal_workspace_source(ctx.space_id, ctx.org_id)
         outcome = await run_query(
             org_id=ctx.org_id,

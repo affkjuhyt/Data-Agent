@@ -98,7 +98,6 @@ async def test_the_investigations_first_question_runs_the_plan_built_from_its_al
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
-    monkeypatch.setenv("ASK_ENGINE", "router")
     question = ask_in(bank, opened(bank))
     plan = await prepared(bank, question)
     assert plan is not None and plan.mode == "analyze"
@@ -126,7 +125,6 @@ async def test_any_other_question_is_planned_as_before(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
-    monkeypatch.setenv("ASK_ENGINE", "router")
     workspace = opened(bank)
     other_space = seed.row(
         "org.data_space", org_id=bank.org, code="DS-X", name="Khác", steward_id=bank.user
@@ -140,7 +138,3 @@ async def test_any_other_question_is_planned_as_before(
     ):
         assert await prepared(bank, question) is None
     assert (await router.decide(event(bank, later), later)).reason != "INVESTIGATION"
-    # The rollback policy keeps every question on the governed path, investigations too.
-    monkeypatch.setenv("ASK_ENGINE", "governed")
-    first = ask_in(bank, workspace)
-    assert (await router.decide(event(bank, first), first)).path == "governed"

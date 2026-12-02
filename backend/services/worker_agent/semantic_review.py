@@ -34,12 +34,12 @@ from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.semantic.loader import Overlay
 from services.worker_agent.sqlgen import verified
-from services.worker_agent.sqlgen.answer import QUERYABLE
 from services.worker_agent.understand.text import find_period
 
 logger = logging.getLogger(__name__)
 
 ROLE = "svc_context"
+QUERYABLE = ("active", "testing")
 SYNONYM = "synonym.created"
 RELATIONSHIP = "relationship.created"
 RELATIONSHIP_RETIRE = "relationship.retire_requested"
@@ -281,7 +281,7 @@ async def example_changed(event: Event) -> None:
             if origin.source_id is not None
             else None
         )
-        # Run only where an answer would (sqlgen/answer.py): a source queried in place, live.
+        # Run only where an answer would (the agent's tools): a source queried in place, live.
         if origin.source_id is not None and (
             source is None or source.mode != "federated" or source.status not in QUERYABLE
         ):

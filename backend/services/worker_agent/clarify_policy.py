@@ -7,16 +7,15 @@ rounds and five options. Soft "shall we go deeper?" asks are refused: ask only w
 interpretations would change metric, period, or scope.
 
 Every way out to a clarification goes through here (AE-10, ASK_ENGINE_SPEC §9): the planner's
-mode=ask through `apply`, and a Clarify made anywhere else (the ask_user tool, the governed
-path's choice of metric) through `gate`. Shared by the governed path and the agent since
-23/11/2026 (it lived in agentic/). The asks the engine made by rule before any plan (a missing
-period, an unnamed quantity, a same-named metric, an unknown cut, out of scope) were removed on
-25/11/2026: the planner decides them.
+mode=ask through `apply`, and a Clarify the ask_user tool makes through `gate`. These are the
+turn's budget for asking back, a guard; what to ask is the planner's. The asks the engine made by
+rule before any plan (a missing period, an unnamed quantity, a same-named metric, an unknown cut,
+out of scope) were removed on 25/11/2026, and the rule path's own clarifications with it in
+wave 2.
 """
 
 from __future__ import annotations
 
-import datetime
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -126,21 +125,6 @@ async def prior_rounds(session: Any, question: qa.Question) -> int:
         )
         or 0
     )
-
-
-# A quantity no certified metric measures is asked back with this many metrics to choose from.
-def spoken_period(start: datetime.date, end: datetime.date) -> str:
-    """A period as a question says it: "năm 2013", "quý 4/2013", "tháng 12/2013"."""
-    months = (end.year - start.year) * 12 + end.month - start.month
-    if start.day == 1 and end.day == 1:
-        if months == 12 and start.month == 1:
-            return f"năm {start.year}"
-        if months == 3 and start.month % 3 == 1:
-            return f"quý {(start.month - 1) // 3 + 1}/{start.year}"
-        if months == 1:
-            return f"tháng {start.month}/{start.year}"
-    last = end - datetime.timedelta(days=1)
-    return f"từ {start:%d/%m/%Y} đến {last:%d/%m/%Y}"
 
 
 def join_thought(existing: str, note: str) -> str:

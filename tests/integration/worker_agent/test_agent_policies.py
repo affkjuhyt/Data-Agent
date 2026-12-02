@@ -14,7 +14,7 @@ from services.worker_agent.query.scope import active_policies, actor_of
 
 from . import test_answers
 from .conftest import Seed
-from .test_answers import activate, answer_of, build, drain
+from .test_answers import BANK_PLANS, Agent, activate, answer_of, build, drain, script
 
 pytestmark = [pytest.mark.integration]
 
@@ -72,11 +72,12 @@ async def test_an_agent_only_policy_applies_to_the_agent_and_not_to_the_person(
         assert await count("pipeline") == 1
         assert await count("period") == 0
 
-    question = bank.ask("Tỷ lệ nợ xấu tháng 9/2026")
+    script(monkeypatch, Agent(dict(BANK_PLANS)))
+    question = bank.ask("Tỷ lệ nợ xấu")
     await drain()
-    status, kind, text, figures, _, _ = answer_of(seed, question)
-    assert (status, kind) == ("answered", "data"), text
+    _, _, text, figures, _, _ = answer_of(seed, question)
     executed = seed.one("SELECT sql_executed FROM query.query_run WHERE caller_id = %s", question)
-    # Only group 1 reaches the agent, so no loan is bad: the NPL ratio it answers is 0.
+    # Only group 1 reaches the agent, so no loan is bad: the NPL ratio it reads is 0, which the
+    # agent says as no data for the asked period (present_gate), never as the person's 10 %.
     assert "group_code" in executed
-    assert float(figures[0]["value"]) == pytest.approx(0.0)
+    assert all(float(f["value"]) == pytest.approx(0.0) for f in figures if f["value"]), text

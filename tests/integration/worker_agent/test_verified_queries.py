@@ -1,6 +1,6 @@
-"""Verified queries (R1-08): a question a steward approved an SQL for is answered by it, VERIFIED,
-before any SQL is written; a liked exploratory answer is proposed as one, and only the checker's
-run sends it to the steward."""
+"""Verified queries (R1-08): only an approved example is the planner's to run (the agent's
+run_verified_query, test_agent_every_question.py); a liked exploratory answer is proposed as one,
+and only the checker's run sends it to the steward."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import pytest
 from services.worker_agent import liked, semantic_review
 from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
-from services.worker_agent.sqlgen.verified import TRUST_VERIFIED
 
 from .conftest import Seed
 from .test_answers import Bank, answer_of, build, drain
@@ -41,43 +40,6 @@ def example(bank: Bank, *, status: str = "active", question: str | None = None) 
     )
 
 
-async def test_an_approved_query_answers_its_question_verified_without_the_model(
-    seed: Seed,
-    credit: dict[str, Any],  # noqa: F811  (the fixture)
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    bank = build(seed, credit, monkeypatch)
-    approved = example(bank)
-    script = Script([])
-    # Asked for September: the approved query was written for August, with the period bound.
-    monkeypatch.setattr("services.worker_agent.questions._gateway", script)
-    monkeypatch.setattr("services.worker_agent.questions._gateway_read", True)
-    catalogue(bank)
-    q = bank.ask("Số khoản vay theo mã chi nhánh tháng 9/2026")
-    await drain()
-    status, kind, text, figures, _, _ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data"), text
-    assert script.asked == []
-    assert all(f["trust"] == TRUST_VERIFIED for f in figures)
-    assert {f["dimensions"]["ma_chi_nhanh"] for f in figures} >= {"HN1", "SG1"}
-    assert "Đã kiểm" in text
-    plan = seed.one("SELECT steps FROM qa.plan WHERE question_id = %s", q)
-    assert plan["path"] == "verified_query"
-    assert plan["steps"][0]["args"]["example_query_id"] == str(approved)
-    ran = seed.one(
-        "SELECT sql_executed FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
-        q,
-    )
-    assert "2026-09-01" in ran and "2026-10-01" in ran
-    turn = seed.all(
-        "SELECT s.name, s.status, s.output FROM agent.agent_step s JOIN agent.agent_run r"
-        " ON r.id = s.run_id WHERE r.trigger_ref = %s AND s.name <> 'model_call' ORDER BY s.seq",
-        f"question:{q}",
-    )
-    assert [name for name, _, _ in turn] == ["use_verified", "query"]
-    assert turn[1][2]["detail"]["query_run_id"] and turn[1][1] == "ok"
-
-
 async def test_an_example_not_yet_approved_is_not_used(
     seed: Seed,
     credit: dict[str, Any],  # noqa: F811  (the fixture)
@@ -89,7 +51,48 @@ async def test_an_example_not_yet_approved_is_not_used(
     await drain()
     _, kind, _, figures, _, _ = answer_of(seed, q)
     assert kind == "data"
-    assert all(f["trust"] == "Khám phá (truy vấn do mô hình viết)" for f in figures)
+    assert figures and all(f["trust"] == "SQL thăm dò, chưa qua chỉ số chuẩn" for f in figures)
+
+
+def explored(bank: Bank) -> tuple[uuid.UUID, uuid.UUID]:
+    """An exploratory answer as the rule path stored it (plan path exploratory_sql, the winning
+    SQL in its sql_query step), which is what liked.py proposes. No turn writes one since wave 2
+    (25/11/2026); answers already stored still carry it."""
+    seed = bank.seed
+    catalogue(bank)
+    conv = seed.row("qa.conversation", org_id=bank.org, data_space_id=bank.space, user_id=bank.user)
+    q = seed.row(
+        "qa.question",
+        org_id=bank.org,
+        conversation_id=conv,
+        seq=1,
+        text=QUESTION,
+        status="answered",
+    )
+    plan = seed.row(
+        "qa.plan",
+        org_id=bank.org,
+        question_id=q,
+        version=1,
+        chips=json.dumps([]),
+        steps=json.dumps(
+            {
+                "path": "exploratory_sql",
+                "steps": [{"id": "s1", "kind": "sql_query", "args": {"sql": GOOD[0]}}],
+            }
+        ),
+    )
+    answer = seed.row(
+        "qa.answer",
+        org_id=bank.org,
+        question_id=q,
+        plan_id=plan,
+        kind="data",
+        text="Kết quả.",
+        agent_name="Agent Hỏi đáp",
+        product_scope="not_applicable",
+    )
+    return q, answer
 
 
 async def test_a_liked_exploratory_answer_is_proposed_and_checked_before_review(
@@ -98,9 +101,7 @@ async def test_a_liked_exploratory_answer_is_proposed_and_checked_before_review(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-    q = asked(bank, Script([GOOD[0], GOOD[1]] * 3), monkeypatch)
-    await drain()
-    answer = answer_of(seed, q)[5]
+    q, answer = explored(bank)
     # What POST /v1/answers/{id}/feedback rating=up leaves for an exploratory answer.
     seed.row(
         "qa.outbox",
@@ -165,9 +166,7 @@ async def test_only_the_asker_proposes_their_question(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-    q = asked(bank, Script([GOOD[0], GOOD[1]] * 3), monkeypatch)
-    await drain()
-    answer = answer_of(seed, q)[5]
+    q, answer = explored(bank)
     reader = seed.row(
         "org.app_user", org_id=bank.org, external_id="kc-r", username="r", display_name="R"
     )
@@ -191,53 +190,3 @@ async def test_only_the_asker_proposes_their_question(
     while await run_once(qa_source, liked.HANDLERS, batch=10):
         pass
     assert seed.one("SELECT count(*) FROM context.example_query WHERE org_id = %s", bank.org) == 0
-
-
-async def test_an_approved_query_wins_over_the_semantic_reading_of_its_question(
-    seed: Seed,
-    credit: dict[str, Any],  # noqa: F811  (the fixture)
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Invariant 14: Đã kiểm above Có quản trị. The semantic layer reads this question as the NPL
-    # ratio; a steward approved an SQL for these very words, so that SQL answers it.
-    bank = build(seed, credit, monkeypatch)
-    text = "Tỷ lệ nợ xấu theo vùng tháng 9/2026"
-    example(bank, question=text)
-    q = bank.ask(text)
-    await drain()
-    status, kind, _, figures, _, _ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data")
-    assert figures and all(f["trust"] == TRUST_VERIFIED for f in figures)
-    plans = seed.all(
-        "SELECT steps->>'path' FROM qa.plan WHERE question_id = %s ORDER BY version", q
-    )
-    assert plans == [("verified_query",)]
-
-
-async def test_an_approved_query_is_not_a_way_around_the_data_space_grant(
-    seed: Seed,
-    credit: dict[str, Any],  # noqa: F811  (the fixture)
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    bank = build(seed, credit, monkeypatch)
-    text = "Tỷ lệ nợ xấu theo vùng tháng 9/2026"
-    example(bank, question=text)
-    outsider = seed.row(
-        "org.app_user", org_id=bank.org, external_id="kc-o2", username="o2", display_name="O2"
-    )
-    ask_role = seed.row(
-        "org.role", org_id=bank.org, code="ASK-VQ", name="Ask", capabilities=["ask"]
-    )
-    seed.row(
-        "org.data_space_member",
-        org_id=bank.org,
-        data_space_id=bank.space,
-        principal_type="user",
-        principal_id=bank.user,
-        role_id=ask_role,
-    )
-    bank.user = outsider
-    q = bank.ask(text)
-    await drain()
-    _, kind, text_out, figures, _, _ = answer_of(seed, q)
-    assert kind == "refusal" and not figures, text_out

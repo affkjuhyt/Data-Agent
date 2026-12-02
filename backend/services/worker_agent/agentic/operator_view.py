@@ -1,6 +1,6 @@
 """Operator observability for one Ask turn (OP-8).
 
-Steward/analyst L3 view: plan DAG, which steps failed, whether we replanned or handed over,
+Steward/analyst L3 view: plan DAG, which steps failed, whether we replanned,
 trust labels on datasets used — without raw row PII. Stored on qa.plan.steps["operator"] so
 GET /v1/questions/{id} (plan) answers "bước nào fail, vì sao, đã replan chưa" without pod logs.
 """
@@ -18,7 +18,6 @@ def build(
     replans: int = 0,
     gate_retries: int = 0,
     clarify: bool = False,
-    handed_back: bool = False,
     cancelled: bool = False,
     dataset_trusts: dict[str, str] | None = None,
     audience: str = "analyst",
@@ -31,9 +30,7 @@ def build(
     why = _why(
         failed=failed,
         replans=replans,
-        gate_retries=gate_retries,
         clarify=clarify,
-        handed_back=handed_back,
         cancelled=cancelled,
         stopped=stopped,
     )
@@ -46,7 +43,6 @@ def build(
         "replans": replans,
         "gate_retries": gate_retries,
         "clarify": clarify,
-        "handed_back": handed_back,
         "cancelled": cancelled,
         "trusts": trusts,
         "audience": audience,
@@ -60,9 +56,7 @@ def _why(
     *,
     failed: list[dict[str, Any]],
     replans: int,
-    gate_retries: int,
     clarify: bool,
-    handed_back: bool,
     cancelled: bool,
     stopped: str | None = None,
 ) -> str:
@@ -74,17 +68,9 @@ def _why(
             "budget_duration": "thời gian",
             "budget_steps": "số bước",
         }.get(stopped, stopped)
-        after = " rồi chuyển sang đường trả lời chuẩn" if handed_back else ""
-        return f"Dừng sớm vì hết ngân sách {spent} của lượt; trả lời từ những gì đã có{after}."
+        return f"Dừng sớm vì hết ngân sách {spent} của lượt; trả lời từ những gì đã có."
     if clarify:
         return "Đang chờ làm rõ từ người hỏi."
-    if handed_back:
-        reason = "Đã chuyển sang đường trả lời chuẩn"
-        if gate_retries:
-            reason += f" sau {gate_retries} lần kiểm lại trước PRESENT"
-        if failed:
-            reason += f"; bước lỗi: {', '.join(s['id'] for s in failed)}"
-        return reason + "."
     if failed:
         ids = ", ".join(s["id"] for s in failed)
         extra = f"; đã replan {replans} lần" if replans else ""

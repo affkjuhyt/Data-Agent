@@ -30,9 +30,3 @@ def test_operator_view_names_failed_steps_and_replans() -> None:
     assert view["trusts"] == ["certified"]
     assert "s2" in view["why"]
     assert view["dag"][0]["id"] == "s1"
-
-
-def test_handover_why_mentions_gate_retries() -> None:
-    view = ov.build(plan=None, handed_back=True, gate_retries=1)
-    assert "chuyển sang đường trả lời chuẩn" in view["why"].lower() or "Đã chuyển" in view["why"]
-    assert "1" in view["why"]

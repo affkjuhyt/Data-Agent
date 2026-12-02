@@ -225,7 +225,6 @@ export interface OperatorSummary {
   why: string;
   failedStepIds: string[];
   replans: number;
-  handedBack: boolean;
   trusts: string[];
 }
 
@@ -275,7 +274,6 @@ export function readPlan(plan: PlanWire | null | undefined): {
             ? (raw!.failed_step_ids as unknown[]).filter((x): x is string => typeof x === 'string')
             : [],
           replans: typeof raw?.replans === 'number' ? raw.replans : 0,
-          handedBack: raw?.handed_back === true,
           trusts: Array.isArray(raw?.trusts)
             ? (raw!.trusts as unknown[]).filter((x): x is string => typeof x === 'string')
             : [],

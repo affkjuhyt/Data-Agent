@@ -26,7 +26,7 @@ import pytest
 import yaml
 
 from services.worker_agent.semantic import compiler as c
-from services.worker_agent.sqlgen.verified import bind, match
+from services.worker_agent.sqlgen.verified import bind
 from services.worker_agent.understand.text import find_period
 
 pytestmark = [pytest.mark.integration]
@@ -464,12 +464,11 @@ def test_every_verified_query_answers_its_question_clear_of_the_traps(adventurew
         sql = next(s for _, q, s in examples if q == question)
         return _rows(adventureworks, bind(sql, find_period(question, today), today))
 
-    for example_id, question, _ in examples:
-        # Each answers its own question, and only it.
-        found = match(question, examples, today)
-        assert found is not None and found.example_id == example_id, question
+    assert len({q for _, q, _ in examples}) == len(examples)
+    for _, question, sql in examples:
+        # Each runs, bound to its own question's period, and returns rows.
         with adventureworks.cursor() as cur:
-            cur.execute(found.sql)
+            cur.execute(bind(sql, find_period(question, today), today))
             assert cur.fetchall(), question
     # Each channel summed apart: Components, sold to resellers only, keeps the resellers' sum (the
     # group the compiler's cross-table sum loses), and the categories add up to both channels.

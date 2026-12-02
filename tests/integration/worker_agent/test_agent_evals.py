@@ -16,7 +16,7 @@ from services.worker_agent.main import run_once
 
 from . import test_answers
 from .conftest import Seed
-from .test_answers import build
+from .test_answers import BANK_PLANS, Agent, build, script
 from .test_questions import Asked, ask
 
 pytestmark = [pytest.mark.integration]
@@ -244,6 +244,8 @@ async def test_a_version_is_scored_as_its_agent_within_its_data_scope(
         expected=json.dumps({"kind": "data"}),
         created_by=bank.user,
     )
+    # The agent answers it (the planner scripted); the scope is held by its tools (wave 2).
+    script(monkeypatch, Agent(dict(BANK_PLANS)))
     scope = {"metrics": [str(bank.npl) if allowed else "SOMETHING_ELSE"]}
     agent_id, config, run_id = agent_asking_for_eval(
         seed, bank.org, bank.space, bank.user, data_scope=scope

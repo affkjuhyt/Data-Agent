@@ -143,8 +143,6 @@ class Trace:
     # Prefixes the turn's step ids: a re-answer of the same question replays on the same stream,
     # and its steps must not merge with the earlier turn's.
     turn: str = field(default_factory=lambda: uuid.uuid4().hex[:6])
-    # Steps begun and not yet ended, by action (begin/end_open).
-    opened: dict[str, tuple[Step, StepHandle]] = field(default_factory=dict)
     tokens: int = 0
     cost: decimal.Decimal = decimal.Decimal(0)
     # Each model call as an answer's receipt lists it (receipts.py, D4 answer_receipt.models).
@@ -252,45 +250,6 @@ def _close(step: Step, status: str, detail: Mapping[str, Any] | None, summary: s
     step.output["detail"] = _withheld(dict(detail)) if detail else None
 
 
-async def begin(
-    action: str,
-    *,
-    title: str | None = None,
-    target: str = "",
-    chips: Sequence[Mapping[str, str]] = (),
-) -> StepHandle:
-    """Open a step that another place ends (end_open); published as running now."""
-    trace = _current.get()
-    if trace is None:
-        return StepHandle(step_id="")
-    opened = _open(trace, action, title, target, chips)
-    handle = StepHandle(step_id=opened.output["_view"]["step_id"])  # type: ignore[index]
-    trace.opened[action] = (opened, handle)
-    trace.open_step = handle.step_id
-    await publish(
-        str(trace.question_id), "activity", _event(trace, opened, action, "running", None)
-    )
-    return handle
-
-
-async def end_open(
-    action: str,
-    *,
-    detail: Mapping[str, Any] | None = None,
-    status: str = "done",
-    summary: str | None = None,
-) -> None:
-    """End the open step of `action`, if there is one; a second end changes nothing."""
-    trace = _current.get()
-    if trace is None or action not in trace.opened:
-        return
-    step, handle = trace.opened.pop(action)
-    if detail is not None:
-        handle.detail = dict(detail)
-    handle.status, handle.summary = status, summary if summary is not None else handle.summary
-    await _end(trace, step, action, handle)
-
-
 async def _end(trace: Trace, step: Step, action: str, handle: StepHandle) -> None:
     if trace.open_step == handle.step_id:
         trace.open_step = None
@@ -357,7 +316,6 @@ async def stepping(
     if trace is None:
         yield StepHandle(step_id="")
         return
-    # Its own step, not through begin: a step begun elsewhere with the same action stays open.
     previous = trace.open_step
     step = _open(trace, action, title, target, chips)
     handle = StepHandle(step_id=step.output["_view"]["step_id"])  # type: ignore[index]

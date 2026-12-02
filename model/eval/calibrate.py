@@ -5,12 +5,12 @@ Reads one report and scores one producer on it:
 * `sqlgen_vote`: `make sqlgen-ablation ABLATION_ARGS="--variants all --json"`; a turn is an item
   whose vote had a winner, x is the vote's share (k of the candidates written), and it is right
   when the winner's value is (`winner_correct`, whatever the vote decided).
-* `understanding`: `make agent-eval AGENT_EVAL_ARGS="--engines governed --json"`; a turn is an
-  item that expects a metric and was read as one, x is the reading's raw score (1.0 a name or
-  code, 0.9 a synonym, 0.8 a model's reading), and it is right when the metric is the expected one.
+
+The `understanding` producer (the rule reading's raw score, from agent-eval's `governed` engine)
+went with the rule path in wave 2 (25/11/2026): no question is read by it any more.
 
 The report gives the raw score taken as a probability (is it one today?), the bars production
-uses now (6/6 and 3/6 of the vote, 0.8 of the reading) as coverage and error, and the calibrated
+uses now (6/6 and 3/6 of the vote) as coverage and error, and the calibrated
 map: out-of-fold ECE (with a bootstrap interval), Brier and AURC, the bars an accepted risk would
 set, and the map fitted on every turn. `--write PATH` also writes that map with its thresholds.
 
@@ -33,16 +33,14 @@ _paths.ensure()
 
 from libs import calibration as cal  # noqa: E402
 
-PRODUCERS = ("sqlgen_vote", "understanding")
-# The bars in the code today (sqlgen/vote.py ANSWER_AT, REVIEW_AT of CANDIDATES;
-# understand/resolver.py PROCEED_AT): what the baseline measures.
+PRODUCERS = ("sqlgen_vote",)
+# The bars in the code today (sqlgen/vote.py ANSWER_AT, REVIEW_AT of CANDIDATES): what the
+# baseline measures.
 CURRENT: dict[str, list[tuple[str, float]]] = {
     "sqlgen_vote": [("answer", 6 / 6), ("review", 3 / 6)],
-    "understanding": [("proceed", 0.8)],
 }
-# Accepted risks, provisional (CONFIDENCE_SPEC §2.4): a misread metric is wrong in a way the
-# reader cannot see, so its bar is stricter.
-R_ANSWER = {"sqlgen_vote": 0.05, "understanding": 0.03}
+# Accepted risks, provisional (CONFIDENCE_SPEC §2.4).
+R_ANSWER = {"sqlgen_vote": 0.05}
 R_REVIEW = 0.20
 # A share stored rounded to four places (ablation.py) must still meet the bar it equals.
 EPSILON = 1e-4
@@ -55,9 +53,7 @@ class Turn:
     y: bool
 
 
-def turns_of(
-    report: Any, producer: str, *, variant: str = "all", engine: str = "governed"
-) -> list[Turn]:
+def turns_of(report: Any, producer: str, *, variant: str = "all") -> list[Turn]:
     """The producer's turns in a report of the ablation or of agent-eval."""
     if not isinstance(report, list):
         raise SystemExit(
@@ -78,15 +74,6 @@ def turns_of(
                     Turn(str(o["item_id"]), float(o["confidence"]), bool(o["winner_correct"]))
                 )
         return out
-    if producer == "understanding":
-        summary = next((s for s in report if s.get("engine") == engine), None)
-        if summary is None:
-            raise SystemExit(f"no engine {engine!r} in the report: is it an agent-eval --json?")
-        return [
-            Turn(str(o["item_id"]), float(o["confidence"]), o["understood"] == o["expected_metric"])
-            for o in summary["outcomes"]
-            if o.get("expected_metric") and o.get("understood") and o.get("confidence") is not None
-        ]
     raise SystemExit(f"unknown producer {producer!r}; known: {', '.join(PRODUCERS)}")
 
 
@@ -385,7 +372,6 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--producer", required=True, choices=PRODUCERS)
     parser.add_argument("--from", dest="source", default="-", help="the report; - reads stdin")
     parser.add_argument("--variant", default="all", help="the ablation's variant (sqlgen_vote)")
-    parser.add_argument("--engine", default="governed", help="agent-eval's engine (understanding)")
     parser.add_argument("--folds", type=int, default=5)
     parser.add_argument("--r-answer", type=float, default=None)
     parser.add_argument("--r-review", type=float, default=R_REVIEW)
@@ -442,7 +428,7 @@ def main(argv: Sequence[str]) -> int:
             else _revote_text(compared, weights)
         )
         return 0
-    turns = turns_of(json.loads(raw), args.producer, variant=args.variant, engine=args.engine)
+    turns = turns_of(json.loads(raw), args.producer, variant=args.variant)
     r = report(
         turns, args.producer, folds=args.folds, r_answer=args.r_answer, r_review=args.r_review
     )

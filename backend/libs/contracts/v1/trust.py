@@ -69,9 +69,9 @@ def weakest(codes: Iterable[TrustCode]) -> TrustCode | None:
 
 Path = Literal["verified", "governed", "agentic", "explore", "document"]
 
-# The sentences the worker writes (questions.STANDARD, NOT_STANDARD, OUT_OF_SCOPE;
-# sqlgen/verified.TRUST_VERIFIED; sqlgen/answer.TRUST; agentic/workspace.TRUST_LABEL and
-# FORECAST_LABEL), each with
+# The sentences the worker writes (agentic/workspace.TRUST_LABEL and FORECAST_LABEL) and those
+# answers of the rule path kept (deleted 25/11/2026 in wave 2: "Theo chỉ số chuẩn", "chưa có định
+# nghĩa chuẩn", "Ngoài phạm vi data product…", "Khám phá (truy vấn do mô hình viết)"), each with
 # its code. tests/unit/worker_agent/test_envelope.py holds every one of them to this table.
 LABELS: dict[str, TrustCode] = {
     "Đã kiểm (truy vấn đã duyệt)": TrustCode.VERIFIED,

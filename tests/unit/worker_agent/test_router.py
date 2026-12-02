@@ -1,6 +1,6 @@
 """The router (router.py, AE-01 as decided on 25/11/2026): every question goes to the agent; code
-no longer reads it to choose. Only the policy (ASK_ENGINE) and the explicit flags (DEEP,
-INVESTIGATION) label the route."""
+no longer reads it to choose, and since wave 2 there is no other engine (no ASK_ENGINE). Only the
+explicit flags (DEEP, INVESTIGATION, EDITED, SCOPED) label the route."""
 
 from __future__ import annotations
 
@@ -14,32 +14,6 @@ from services.worker_agent import router
 from services.worker_agent.events import Event
 
 pytestmark = [pytest.mark.unit]
-
-
-@pytest.mark.parametrize(
-    ("value", "policy"),
-    [
-        (None, "router"),
-        ("router", "router"),
-        ("AGENTIC", "agentic"),
-        ("governed", "governed"),
-        ("x", "router"),
-    ],
-)
-def test_ask_engine_picks_the_policy(
-    monkeypatch: pytest.MonkeyPatch, value: str | None, policy: str
-) -> None:
-    if value is None:
-        monkeypatch.delenv("ASK_ENGINE", raising=False)
-    else:
-        monkeypatch.setenv("ASK_ENGINE", value)
-    assert router.engine() == policy
-
-
-async def test_the_rollback_policy_routes_without_reading(monkeypatch: pytest.MonkeyPatch) -> None:
-    event = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
-    monkeypatch.setenv("ASK_ENGINE", "governed")
-    assert await router.decide(event, uuid.uuid4()) == router.Route("governed", "ENGINE_GOVERNED")
 
 
 class _Session:
@@ -94,14 +68,12 @@ def _world(
     ],
 )
 async def test_every_question_goes_to_the_agent(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
-    monkeypatch.delenv("ASK_ENGINE", raising=False)
     _world(monkeypatch, text=text)
     event = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
     assert await router.decide(event, uuid.uuid4()) == router.Route("agentic", "AGENT")
 
 
 async def test_the_explicit_flags_are_engine_modes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("ASK_ENGINE", raising=False)
     deep = Event(
         uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {"depth": "deep"}
     )
@@ -113,3 +85,20 @@ async def test_the_explicit_flags_are_engine_modes(monkeypatch: pytest.MonkeyPat
     # An asker who may not ask is labelled before any alert plan is read; the agent refuses.
     _world(monkeypatch, text="Doanh thu năm 2013", allowed=False, prepared=object())
     assert await router.decide(event, uuid.uuid4()) == router.Route("agentic", "FORBIDDEN")
+
+
+async def test_an_edited_plan_and_a_scoped_eval_run_are_labelled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _world(monkeypatch, text="Doanh thu năm 2013")
+    plain = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
+    assert (await router.decide(plain, uuid.uuid4(), edited=True)).reason == "EDITED"
+    scoped = Event(
+        uuid.uuid4(),
+        uuid.uuid4(),
+        "question.received",
+        "question",
+        uuid.uuid4(),
+        {"data_scope": {"metrics": ["DOANH_THU"]}},
+    )
+    assert await router.decide(scoped, uuid.uuid4()) == router.Route("agentic", "SCOPED")

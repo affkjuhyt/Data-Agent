@@ -19,7 +19,17 @@ from services.worker_agent.query.secrets import StaticReader
 
 from . import test_answers
 from .conftest import Seed
-from .test_answers import PASSWORD, Bank, activate, answer_of, build, drain
+from .test_answers import (
+    BANK_PLANS,
+    PASSWORD,
+    Agent,
+    Bank,
+    activate,
+    answer_of,
+    build,
+    drain,
+    script,
+)
 from .test_column_masking import catalogue_columns
 
 pytestmark = [pytest.mark.integration]
@@ -61,8 +71,9 @@ async def test_the_same_question_again_is_answered_from_the_run_before_it(
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
     activate(bank)
-    first = bank.ask("Dư nợ theo vùng tháng 9/2026")
-    second = bank.ask("Dư nợ theo vùng tháng 9/2026")
+    script(monkeypatch, Agent(dict(BANK_PLANS)))
+    first = bank.ask("Dư nợ theo vùng")
+    second = bank.ask("Dư nợ theo vùng")
     await drain()
     with seed.conn.cursor() as cur:
         cur.execute(

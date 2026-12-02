@@ -10,8 +10,8 @@ from typing import Any
 from sqlalchemy import func, literal, select
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import context, notify, org, qa
 from libs.dataagent_db.models import eval as evaluation
+from libs.dataagent_db.models import notify, org, qa
 from services.worker_agent.events import Event
 from services.worker_agent.questions import answer_question
 
@@ -137,7 +137,8 @@ def _score(
 
 
 async def _understood_metric(org: uuid.UUID, user: uuid.UUID, question_id: uuid.UUID) -> str | None:
-    """The metric code the question was read as: its plan's semantic step names the version."""
+    """The metric code the question was read as: the first dataset of the agent's plan that read
+    a metric (agentic/engine.persist writes each dataset's metric code)."""
     async with scoped_session("svc_qa", org, user) as session:
         steps = await session.scalar(
             select(qa.Plan.steps)
@@ -145,27 +146,15 @@ async def _understood_metric(org: uuid.UUID, user: uuid.UUID, question_id: uuid.
             .order_by(qa.Plan.version.desc())
             .limit(1)
         )
-    version_id = (
-        next(
-            (
-                s.get("args", {}).get("metric_version_id")
-                for s in (steps or {}).get("steps", [])
-                if isinstance(s, dict) and s.get("kind") == "semantic_query"
-            ),
-            None,
-        )
-        if isinstance(steps, dict)
-        else None
+    datasets = steps.get("datasets") if isinstance(steps, dict) else None
+    return next(
+        (
+            str(d["metric"])
+            for d in (datasets or {}).values()
+            if isinstance(d, dict) and d.get("metric")
+        ),
+        None,
     )
-    if version_id is None:
-        return None
-    async with scoped_session(ROLE, org, user) as session:
-        code: str | None = await session.scalar(
-            select(context.Metric.code)
-            .join(context.MetricVersion, context.MetricVersion.metric_id == context.Metric.id)
-            .where(context.MetricVersion.id == uuid.UUID(str(version_id)))
-        )
-    return code
 
 
 async def run_eval(event: Event) -> None:

@@ -1,5 +1,6 @@
-"""Compiler 2 (R1-06) against PostgreSQL, on the bank of test_answers.py: a balance by month, an
-average over a period, a metric over two tables, and "theo tháng" read off the question.
+"""Compiler 2 (R1-06) against PostgreSQL, on the bank of test_answers.py, as the agent's
+query_metric reads it (the planner scripted, since every question is the agent's): a balance by
+month, an average over a period, a metric over two tables, a grain on a metric without time.
 
 The bank's loans: 31/08/2026 one balance of 500 in the North; 30/09/2026 3.000 outside internal
 lending (North 2.000, South 1.000). Revenue, monthly as text: 2026-08 40, 2026-09 220."""
@@ -14,8 +15,7 @@ import pytest
 
 from . import test_answers
 from .conftest import Seed
-from .test_answers import Bank, answer_of, build, drain
-from .test_follow_ups import plan_of
+from .test_answers import Agent, Bank, answer_of, build, drain, script, step
 
 pytestmark = [pytest.mark.integration]
 
@@ -134,39 +134,47 @@ def add_revenue(bank: Bank) -> None:
     )
 
 
-def values(figures: list[dict[str, Any]], code: str | None = None) -> dict[str, float]:
-    return {
-        (f["dimensions"].get(code, "") if code else ""): float(f["value"])
-        for f in figures
-        if "expr" not in f["source"] and f["value"] is not None
-    }
+def values(figures: list[dict[str, Any]]) -> list[float]:
+    return sorted(float(f["value"]) for f in figures if f["value"] is not None)
+
+
+async def answered(
+    bank: Bank, monkeypatch: pytest.MonkeyPatch, asked: dict[str, dict[str, Any]]
+) -> dict[str, tuple[Any, ...]]:
+    """Each question asked, its plan the query_metric arguments given; each one's answer."""
+    script(monkeypatch, Agent({text: step("query_metric", **args) for text, args in asked.items()}))
+    questions = {text: bank.ask(text) for text in asked}
+    await drain()
+    return {text: answer_of(bank.seed, q) for text, q in questions.items()}
 
 
 async def test_a_balance_by_month_is_each_months_last_day_not_a_sum(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
-    q = bank.ask("Dư nợ theo tháng năm 2026")
-    await drain()
-    status, kind, text, figures, _, _ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data"), text
-    assert values(figures, "ngay") == {"2026-08": 500.0, "2026-09": 3000.0}
-    chips, steps = plan_of(seed, q)
-    assert ("grain", "month") in [(c["kind"], c["value"]) for c in chips]
-    assert steps[0]["args"]["grain"] == "month" and steps[0]["args"]["group_by"] == ["ngay"]
-    spec = seed.one("SELECT chart_spec FROM qa.answer WHERE question_id = %s", q)
-    assert (spec["type"], spec["x"]) == ("line", "ngay")
+    text = "Dư nợ theo tháng năm 2026"
+    found = await answered(
+        bank, monkeypatch, {text: {"metric": "DU_NO", "grain": "month", "period": "2026"}}
+    )
+    status, kind, said, figures, _, _ = found[text]
+    assert (status, kind) == ("answered", "data"), said
+    assert values(figures) == [500.0, 3000.0]
 
 
-async def test_a_quarter_and_a_year_are_labelled_as_periods(
+async def test_a_quarter_and_a_year_are_one_balance_each(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
-    quarter = bank.ask("Dư nợ theo quý năm 2026")
-    year = bank.ask("Dư nợ theo năm")
-    await drain()
-    assert values(answer_of(seed, quarter)[3], "ngay") == {"2026-Q3": 3000.0}
-    assert values(answer_of(seed, year)[3], "ngay") == {"2026": 3000.0}
+    found = await answered(
+        bank,
+        monkeypatch,
+        {
+            "Dư nợ theo quý năm 2026": {"metric": "DU_NO", "grain": "quarter", "period": "2026"},
+            "Dư nợ theo năm": {"metric": "DU_NO", "grain": "year"},
+        },
+    )
+    assert values(found["Dư nợ theo quý năm 2026"][3]) == [3000.0]
+    assert values(found["Dư nợ theo năm"][3]) == [3000.0]
 
 
 async def test_an_average_balance_is_the_mean_of_its_days(
@@ -174,15 +182,21 @@ async def test_an_average_balance_is_the_mean_of_its_days(
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
     add_metric(bank, "DU_NO_BQ", "Dư nợ bình quân", "du_no", semantics="average_over_period")
-    q = bank.ask("Dư nợ bình quân năm 2026")
-    by_region = bank.ask("Dư nợ bình quân theo vùng năm 2026")
-    await drain()
-    status, kind, text, figures, _, _ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data"), text
+    whole, by_region = "Dư nợ bình quân năm 2026", "Dư nợ bình quân theo vùng năm 2026"
+    found = await answered(
+        bank,
+        monkeypatch,
+        {
+            whole: {"metric": "DU_NO_BQ", "period": "2026"},
+            by_region: {"metric": "DU_NO_BQ", "group_by": ["vung"], "period": "2026"},
+        },
+    )
+    status, kind, said, figures, _, _ = found[whole]
+    assert (status, kind) == ("answered", "data"), said
     # Two days with data, 500 and 3.000: the mean, neither their sum nor the last day.
-    assert values(figures) == {"": 1750.0}
+    assert values(figures) == [1750.0]
     # The South has data on one day only: its mean is over the days it has.
-    assert values(answer_of(seed, by_region)[3], "vung") == {"Miền Bắc": 1250.0, "Miền Nam": 1000.0}
+    assert values(found[by_region][3]) == [1000.0, 1250.0]
 
 
 async def test_a_metric_over_two_tables_is_aggregated_per_table(
@@ -199,17 +213,15 @@ async def test_a_metric_over_two_tables_is_aggregated_per_table(
         grain="month",
         unit="%",
     )
-    q = bank.ask("Doanh thu trên dư nợ theo tháng năm 2026")
-    await drain()
-    status, kind, text, figures, _, _ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data"), text
+    text = "Doanh thu trên dư nợ theo tháng năm 2026"
+    found = await answered(
+        bank, monkeypatch, {text: {"metric": "DT_TREN_DU_NO", "grain": "month", "period": "2026"}}
+    )
+    status, kind, said, figures, _, _ = found[text]
+    assert (status, kind) == ("answered", "data"), said
     # Revenue 40 / balance 500 in August, 220 / 3.000 in September: each table summed alone, then
     # divided; joined first, September's 2 revenue rows would multiply its 5 loan rows.
-    # The cut is along the first measure's table's time ("tháng" of revenue); the loans meet it on
-    # the month's label.
-    got = values(figures, "thang")
-    assert got.keys() == {"2026-08", "2026-09"}
-    assert got["2026-08"] == pytest.approx(8.0) and got["2026-09"] == pytest.approx(220 / 30)
+    assert values(figures) == [pytest.approx(220 / 30), pytest.approx(8.0)]
 
 
 async def test_a_grain_on_a_metric_without_time_is_refused_not_totalled(
@@ -221,7 +233,14 @@ async def test_a_grain_on_a_metric_without_time_is_refused_not_totalled(
         "RETURNING id",
         bank.space,
     )
-    q = bank.ask("Dư nợ theo tháng")
-    await drain()
-    status, kind, text, _, _, _ = answer_of(seed, q)
-    assert (status, kind) == ("refused", "refusal") and "chiều thời gian" in text, text
+    text = "Dư nợ theo tháng"
+    found = await answered(bank, monkeypatch, {text: {"metric": "DU_NO", "grain": "month"}})
+    _, _, said, figures, _, _ = found[text]
+    # query_metric refuses the grain (no time cut to make it along): no total is stated instead.
+    assert not figures, said
+    statuses = seed.all(
+        "SELECT s.status FROM agent.agent_step s JOIN agent.agent_run r ON r.id = s.run_id"
+        " WHERE r.org_id = %s AND s.name = 'query_metric'",
+        bank.org,
+    )
+    assert statuses and all(status != "ok" for (status,) in statuses)

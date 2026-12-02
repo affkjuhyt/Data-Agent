@@ -23,40 +23,24 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.agentic import prompts
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
 from services.worker_agent.semantic import analysis, compare, coverage, uncertified
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.sqlgen import audit_rules
-from services.worker_agent.sqlgen.answer import _keep_one_source
 from services.worker_agent.sqlgen.check import fingerprint
 from services.worker_agent.sqlgen.generate import schema_text
 from services.worker_agent.sqlgen.run import explore
-from services.worker_agent.sqlgen.schema import link
+from services.worker_agent.sqlgen.schema import keep_one_source, link
 from services.worker_agent.sqlgen.space import load_space
 from services.worker_agent.understand import analyst
 from services.worker_agent.understand.grain import GRAIN_LABELS
-from services.worker_agent.understand.packs import search
 from services.worker_agent.understand.packs.base import iso_answer
-from services.worker_agent.understand.text import norm
 
 ROLE = "svc_qa"
 QUERYABLE = ("active", "testing")
-
-
-def asked_top(question: str) -> tuple[int, bool] | None:
-    """How many members a ranking question asks for, and whether the highest first: compose says
-    the ranking from the rows shown when the reporter named none of them (engine._top_unsaid)."""
-    text = norm(question)
-    m = search(text, lambda pack: pack.counted)
-    if m is None:
-        return None
-    count = int(m.group(1) or m.group(2))
-    if not 0 < count <= 100:
-        return None
-    return count, search(text, lambda pack: pack.ascending) is None
 
 
 def side_by_side(
@@ -277,6 +261,7 @@ class QueryMetric(Tool):
             grain=args.grain,
             top_n=args.top_n if args.top_n and 0 < args.top_n <= 1000 else None,
             top_desc=args.top_desc,
+            knowledge_at=getattr(ctx, "knowledge_at", None),
         )
         try:
             first = c.compile_metric(request, ctx.layer.layer, dialect="postgres")
@@ -307,6 +292,9 @@ class QueryMetric(Tool):
                 f"không compile được: {exc}",
                 failure="logic" if data else "arguments",
             )
+        outside = await scope_refusal(ctx, compiled.dataset_ids)
+        if outside is not None:
+            return outside
         outcome = await run_query(
             org_id=ctx.org_id,
             data_space_id=ctx.space_id,
@@ -518,10 +506,15 @@ class ExploreSql(Tool):
     async def run(self, ctx: ToolContext, args: ExploreSqlArgs) -> ToolResult:  # type: ignore[override]
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
             space = await load_space(session, ctx.space_id, ctx.user_id, purpose=ctx.purpose)
+            scope = getattr(ctx, "scope", None)
+            if scope is not None:
+                # An agent version's eval run: only the tables its scope admits are linked, and
+                # sqlgen/check.py refuses a statement that reads any other.
+                space = await scope.narrow_space(session, space)
             linked = link(args.question, space.schema)
             if not linked.tables:
                 return ToolResult(False, "không tìm thấy bảng nào liên quan tới câu hỏi")
-            linked, src = _keep_one_source(linked, space.source_of)
+            linked, src = keep_one_source(linked, space.source_of)
             source = None if src is None else await session.get(catalog.Source, src)
             if source is not None:
                 session.expunge(source)

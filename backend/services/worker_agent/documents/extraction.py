@@ -36,9 +36,9 @@ from sqlalchemy import exists, func, select, update
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import document
 from libs.tabular import profile as ingest_profile
-from services.worker_agent.documents.answer import QUOTE_MATCH, quote_match
 from services.worker_agent.documents.claims import MAX_PASSAGE_CHARS, MAX_PASSAGES
 from services.worker_agent.documents.extracted_dataset import invalid_fields
+from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.llm import Gateway, ModelUnavailable
 

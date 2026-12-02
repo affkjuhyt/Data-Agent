@@ -28,6 +28,10 @@ Hệ quả:
 
 ## 1. Phạm vi
 
+> Từ 25/11/2026 (đợt 2 của ASK_ENGINE_SPEC §2): đường governed bị xoá, không câu hỏi nào còn được resolver/LLM reader
+> đọc, nên producer *understanding* không còn nguồn (engine `governed` của `make agent-eval` không còn) và đã bỏ khỏi
+> `model/eval/calibrate.py`; chỉ còn *sqlgen_vote*. Các mục về *understanding* dưới đây là lịch sử.
+
 - **Trong phạm vi:** hai bộ sinh điểm đang quyết định đường đi: *understanding* (resolver + LLM reader + analyst) và
   *sqlgen_vote*. Một thước chung `CalibratedConfidence` được mang trên dataset của Workspace để planner và specialist đọc
   cùng một thang. Vote theo cách viết.

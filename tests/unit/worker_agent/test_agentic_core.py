@@ -1122,9 +1122,9 @@ def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
     )
 
 
-def test_an_answer_that_read_numbers_shows_them_and_says_them() -> None:
-    """F0 (17/11/2026): "Doanh thu năm 2013" kept only a callout, "3 đại lý cao nhất" a table and
-    no text, "Top 3 tiểu nhóm … là:" named none of the three, and a headline showed "{{F1}}"."""
+def test_an_answer_that_read_numbers_shows_them() -> None:
+    """F0 (17/11/2026): "Doanh thu năm 2013" kept only a callout, and a headline showed "{{F1}}".
+    The words are the reporter's (wave 2): the server shows the data and checks the numbers."""
     import types
     import uuid
 
@@ -1147,13 +1147,6 @@ def test_an_answer_that_read_numbers_shows_them_and_says_them() -> None:
         tool="query_metric",
         unit="USD",
     )
-    assert engine._rows_said(total, 5) == "Doanh thu: 49.926.384,50 USD."
-    assert engine._rows_said(top, 5) == (
-        "Doanh thu đại lý: Roadway Bicycle Supply (436.921,66 USD),"
-        " Field Trip Store (427.305,59 USD)."
-    )
-    assert engine._rows_said(top, 1) == ""
-
     state = engine.State(
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
@@ -1169,17 +1162,6 @@ def test_an_answer_that_read_numbers_shows_them_and_says_them() -> None:
     assert kpi is not None and kpi["type"] == "kpi" and kpi["items"][0]["value"] == 49926384.4972
     assert engine._shown_dataset(kpi) == total.id
 
-    ws.datasets[top.id] = top
-    state.composition = [
-        {"type": "markdown", "id": "b1", "content": "Top 2 đại lý năm 2013 là:"},
-        {"type": "table", "id": "b2", "dataset": top.id},
-    ]
-    engine._complete_lead_ins(state)
-    assert state.composition[0]["content"] == (
-        "Top 2 đại lý năm 2013 là: Roadway Bicycle Supply (436.921,66 USD),"
-        " Field Trip Store (427.305,59 USD)."
-    )
-
     # The headline is filled and checked like any sentence.
     known = {"F1": verify.Fact("F1", 768.0751, "768,08", "Giá trị đơn")}
     assert verify.fill("Giá trị đơn bình quân là {{F1}} USD", known, set()).text == (
@@ -1188,11 +1170,13 @@ def test_an_answer_that_read_numbers_shows_them_and_says_them() -> None:
     assert verify.fill("Doanh thu đạt 49.926.384,50 USD", known, set()).text == ""
 
 
-def test_explain_change_tries_real_cuts_shows_two_and_checks_the_premise(
+def test_explain_change_tries_real_cuts_shows_two_and_tells_the_reporter_the_direction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """F3 (q7, "Vì sao doanh thu tháng 8/2013 giảm?"): the month rose, the answer explained a fall
-    by "Năm tài chính", a calendar cut two compared periods always differ by."""
+    by "Năm tài chính", a calendar cut two compared periods always differ by. The direction the
+    totals went is given to the reporter as structured input (<changes>), which says the premise
+    is false in its own words (wave 2: the server no longer writes that sentence)."""
     import datetime
     import types
     import uuid
@@ -1281,44 +1265,10 @@ def test_explain_change_tries_real_cuts_shows_two_and_checks_the_premise(
             today=datetime.date(2026, 11, 17),
         ),
     )
-    assert engine._false_premise(state) == (
-        "Doanh thu tháng 8/2013 không giảm mà tăng 10,0% so với tháng 7/2013 (từ 100 lên 110)."
-    )
-    state.ctx.question = "Vì sao doanh thu tháng 8/2013 tăng?"  # type: ignore[union-attr]
-    assert engine._false_premise(state) == ""
-
-
-def test_which_member_fell_most_is_said_from_the_comparison() -> None:
-    """F4: "Vùng nào giảm nhiều nhất?" came back as three tables and no sentence (18/11)."""
-    import types
-    import uuid
-
-    from services.worker_agent.agentic import engine
-
-    ws = Workspace()
-    ws.add(
-        title="t",
-        columns=["Vùng bán hàng", "Doanh thu", "Doanh thu (kỳ so sánh)"],
-        rows=[["Southwest", 9734390.81, 8513723.41], ["Northeast", 2400000.0, 3000000.0]],
-        trust="certified",
-        tool="query_metric",
-        unit="USD",
-    )
-
-    def said(question: str) -> str:
-        state = engine.State(
-            event=types.SimpleNamespace(),  # type: ignore[arg-type]
-            question_id=uuid.uuid4(),
-            model=types.SimpleNamespace(),  # type: ignore[arg-type]
-            ctx=types.SimpleNamespace(ws=ws, question=question),  # type: ignore[arg-type]
-        )
-        return engine._most_changed(state)
-
-    assert said("Doanh thu theo vùng năm 2013 so với năm 2012: Vùng nào giảm nhiều nhất?") == (
-        "Vùng bán hàng giảm nhiều nhất: Northeast (từ 3.000.000 xuống 2.400.000 USD, 20,0%)."
-    )
-    assert said("Vùng nào tăng mạnh nhất?").startswith("Vùng bán hàng tăng nhiều nhất: Southwest")
-    assert said("Doanh thu theo vùng năm 2013") == ""
+    said = engine._changes_text(state)
+    assert said == "Doanh thu kỳ 2013-08 so với kỳ trước: tăng"
+    # No number reaches the reporter outside a figure tag.
+    assert "110" not in said and "100" not in said
 
 
 def test_figures_that_are_all_zero_are_no_answer() -> None:
@@ -1503,7 +1453,7 @@ def test_explore_sql_bans_audited_sql_on_the_shared_context(
         ),
     )
     monkeypatch.setattr(
-        "services.worker_agent.agentic.tools.query._keep_one_source",
+        "services.worker_agent.agentic.tools.query.keep_one_source",
         lambda linked, _src: (linked, uuid.uuid4()),
     )
 

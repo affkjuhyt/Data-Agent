@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel
 
+from libs.dataagent_db import scoped_session
 from services.worker_agent.agentic.corpus import CorpusBrief
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.llm import Gateway
@@ -23,6 +24,7 @@ from services.worker_agent.semantic.loader import SpaceLayer
 from services.worker_agent.understand.text import FoundPeriod
 
 if TYPE_CHECKING:
+    from services.worker_agent.data_scope import DataScope
     from services.worker_agent.semantic.uncertified import Uncertified
 
 # What an observation may be at most when it goes back to the model.
@@ -71,6 +73,12 @@ class ToolContext:
     # The totals explain_change compared (metric, period, compare_to, now, then), shared the same
     # way: the answer checks the question's premise against them (F3).
     changes: list[dict[str, Any]] = field(default_factory=list)
+    # An agent version's eval run (agent_evals.py): the data_scope its config allows. A tool reads
+    # no table or source outside it (scope_refusal); its metrics are bound in the layer.
+    scope: DataScope | None = None
+    # A question asked as the data was known then (knowledge_mode "at", AC-10-01-03): a metric
+    # is compiled to read only the rows recorded by this time (invariant: point in time).
+    knowledge_at: datetime.datetime | None = None
 
 
 @dataclass
@@ -131,3 +139,20 @@ class Tool:
 
 
 ToolRunner = Callable[[ToolContext, BaseModel], Awaitable[ToolResult]]
+
+
+async def scope_refusal(ctx: ToolContext, dataset_ids: Any) -> ToolResult | None:
+    """A forbidden failure when a table the step would read is outside the turn's data_scope;
+    None when every one is inside (or the turn has no scope). Checked by the tool before it runs
+    anything, so the model is never the one keeping to the scope."""
+    scope = getattr(ctx, "scope", None)
+    if scope is None or not scope.narrows_tables:
+        return None
+    ids = set(dataset_ids)
+    async with scoped_session("svc_qa", ctx.org_id, ctx.user_id) as session:
+        allowed = await scope.allowed(session, ids)
+    if ids <= allowed:
+        return None
+    return ToolResult(
+        False, "bảng cần đọc nằm ngoài phạm vi dữ liệu của agent", failure="forbidden"
+    )

@@ -22,3 +22,17 @@ _.autocommit
 _.fill
 _.font
 _.freeze_panes
+
+# ORM columns and record fields the rule answer path read until wave 2 (25/11/2026) deleted it:
+# still written, and read by the api, the receipt and the tests (certified metric versions, the
+# monitor's due dates, a masked figure's note, how the narrator's check went).
+_.certified_by
+_.expected_as_of
+_.next_due_at
+_.stale_note
+_.numbers_total
+_.untraceable_draft
+_.regenerated
+_.sentences_dropped
+_.output_sha256
+_.runtime

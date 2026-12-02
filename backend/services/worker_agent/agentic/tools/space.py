@@ -55,7 +55,6 @@ class DescribeSpace(Tool):
             name=space_row.name if space_row else "",
             description=(space_row.description or "") if space_row else "",
             dimensions=describe.cut_names(ctx.layer.vocabulary),
-            tables_asked=args.tables,
         )
         # The drafts and measures query_metric can read for this asker (semantic/uncertified.py)
         # are what can be asked of the space too, beside the draft rows the corpus lists.
@@ -150,6 +149,9 @@ class ListMembers(Tool):
             )
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
             sees_less = await describe.sees_less(session, ctx.layer, ctx.space_id, ctx.user_id)
+        # An agent version's eval run held to some tables: the index is every table's.
+        scope = getattr(ctx, "scope", None)
+        sees_less = sees_less or (scope is not None and scope.narrows_tables)
         if sees_less:
             # The value index is the whole space's: an asker held to some rows or under an access
             # policy would be shown members outside them (the security review of 24/11). The

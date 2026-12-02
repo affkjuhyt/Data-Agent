@@ -205,13 +205,6 @@ PACK = Pack(
         "current latest recent so far by per compared versus vs with than it its there do does "
         "did as about".split()
     ),
-    quantity=re.compile(r"\b(?:number of|how many|count of)\s+\w"),
-    why=re.compile(r"\b(?:why|what caused|what drove|reason for|reasons for|explain)\b"),
-    documents=re.compile(
-        r"\b(?:according to|policy|policies|procedure|procedures|guideline|guidelines|manual"
-        r"|handbook|definition|defined as|document|documents|terms and conditions)\b"
-    ),
-    joins=re.compile(r"\b(?:and|vs|versus|against|compare|compared|both)\b"),
     knowledge=(
         ("as filed", "period_close"),
         ("as submitted", "period_close"),
@@ -221,33 +214,9 @@ PACK = Pack(
         ("with current data", "latest"),
         ("using current data", "latest"),
     ),
-    rises=re.compile(rf"\b(?:{_RISES})\b"),
-    falls=re.compile(rf"\b(?:{_FALLS})\b"),
-    most_changed=re.compile(
-        rf"\b(?:{_RISES}|{_FALLS})\b.*\bmost\b"
-        r"|\b(?:biggest|largest|steepest|sharpest) (?:drop|fall|decline|decrease|rise|increase"
-        r"|growth|gain)\b"
-    ),
-    counted=re.compile(r"^(?:top\s*)?(\d{1,3})\s+[a-z]|\b(?:top|bottom)\s*(\d{1,3})\b"),
-    several=re.compile(r"\b(?:every|various)\b"),
-    # English names its months ("August 2013"), read by `periods`; two of them side by side are
-    # not read yet, and a bare "8/2013" is no English month: in "tháng 8/2013 và quý 3/2013" it
-    # took "3/2013" for March.
-    month_named=re.compile(r"(?!)"),
-    quarter_named=re.compile(r"\bq([1-4])[ /-]?((?:19|20)\d{2})\b"),
-    two_years=re.compile(
-        r"\b((?:19|20)\d{2}) (?:and|vs|versus|against|compared (?:to|with)) ((?:19|20)\d{2})\b"
-    ),
-    analysis_phrase=re.compile(
-        r"\b(?:compared? (?:to|with)|why|contribution|trend|breakdown|difference|cause|analy[sz]e"
-        r"|highest|lowest|cumulative|running total|share of)\b"
-    ),
     analysis_words=frozenset(
         "why how trend compare increase decrease highest lowest total average share top rank "
         "change growth drop rise breakdown mix composition".split()
-    ),
-    cut_ends=frozenset(
-        "in for during from to since vs versus compared than day week month quarter year".split()
     ),
     lasting=(
         "always",

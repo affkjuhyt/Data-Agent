@@ -229,7 +229,6 @@ describe('dataAnswer', () => {
           why: 'Có bước lỗi (s1); đã replan 1 lần.',
           failed_step_ids: ['s1'],
           replans: 1,
-          handed_back: false,
           trusts: ['certified'],
         },
       },

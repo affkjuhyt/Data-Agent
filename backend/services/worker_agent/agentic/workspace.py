@@ -16,7 +16,7 @@ Trust = Literal["verified", "certified", "exploratory", "derived", "document"]
 TRUST_ORDER: tuple[Trust, ...] = ("exploratory", "derived", "document", "certified", "verified")
 
 TRUST_LABEL = {
-    # A query a steward approved, run by run_verified_query (sqlgen/verified.TRUST_VERIFIED).
+    # A query a steward approved, run by run_verified_query (sqlgen/verified.py).
     "verified": "Đã kiểm (truy vấn đã duyệt)",
     "certified": "Theo chỉ số chuẩn",
     "exploratory": "SQL thăm dò, chưa qua chỉ số chuẩn",

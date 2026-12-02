@@ -216,9 +216,6 @@ PACK = Pack(
         "hom qua tuan thang nam quy ky ngay gan nhat moi tong cong toan bo cac nhung mot hoac "
         "duoc da dang se theo tung chia so sanh truoc sau con thi sao nhu vay roi a nhe nhi".split()
     ),
-    # "so với" and "so sánh" compare, they ask for no quantity of their own.
-    quantity=re.compile(r"\b(?:so luong|bao nhieu|so(?! voi\b| sanh\b))\s+\w"),
-    why=re.compile(r"\b(?:vi sao|tai sao|nguyen nhan|ly do|do dau|yeu to nao)\b"),
     # Narrow on purpose: an ambiguous word such as "cũ" must not change the point-in-time reading.
     knowledge=(
         ("nhu da nop", "period_close"),
@@ -229,25 +226,6 @@ PACK = Pack(
         ("theo du lieu hien tai", "latest"),
         ("tinh tren du lieu hien tai", "latest"),
     ),
-    documents=re.compile(
-        r"\b(?:theo (?:tai lieu|van ban|quy dinh|chinh sach)|tai lieu|van ban|chinh sach|quy dinh"
-        r"|quy che|quy trinh|dieu khoan|dinh nghia|huong dan su dung|so tay)\b"
-    ),
-    joins=re.compile(r"\b(?:va|cung|voi|so sanh|lan)\b"),
-    # Without accents "tăng" is also "tầng", "tặng": a question about floors or gifts would read
-    # as a rise, which no Data Space has needed telling apart yet.
-    rises=re.compile(rf"\b(?:{_RISES})\b"),
-    falls=re.compile(rf"\b(?:{_FALLS})\b"),
-    most_changed=re.compile(rf"\b(?:{_RISES}|{_FALLS})\b.*\b(?:nhieu|manh|nhanh) nhat\b"),
-    counted=re.compile(r"^(?:top\s*)?(\d{1,3})\s+[a-z]|\btop\s*(\d{1,3})\b"),
-    several=re.compile(r"\b(?:cac|nhung)\b"),
-    month_named=re.compile(r"\bthang (\d{1,2})[/-]((?:19|20)\d{2})\b"),
-    quarter_named=re.compile(r"\b(?:quy |q)([1-4])[/-]((?:19|20)\d{2})\b"),
-    two_years=re.compile(r"\bnam ((?:19|20)\d{2}) (?:va|voi|so voi) (?:nam )?((?:19|20)\d{2})\b"),
-    analysis_phrase=re.compile(
-        r"\b(?:so sanh|vi sao|tai sao|dong gop|bien dong|co cau|ty trong|xu huong|chenh lech"
-        r"|nguyen nhan|phan tich|cao nhat|thap nhat|luy ke)\b"
-    ),
     analysis_words=frozenset(
         "co vi sao tai giam tang top cao thap nhat xu huong bien dong phan tich nguyen nhan ty "
         "trong luy ke so sanh chenh lech tong trung binh nhieu it hon bao tri dong gop anh huong "
@@ -255,7 +233,6 @@ PACK = Pack(
         # Narrowing to a member ("…, chỉ xét nhóm Bikes", a chart point's "Lọc theo giá trị này").
         "xet rieng loc".split()
     ),
-    cut_ends=frozenset({"nam", "thang", "quy", "tuan", "ngay", "so", "trong", "tu", "den"}),
     lasting=(
         "toi ",
         "minh ",

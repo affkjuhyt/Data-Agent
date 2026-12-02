@@ -245,6 +245,13 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
 7. Kỳ: nếu số liệu là của một kỳ khác kỳ được hỏi (kỳ được hỏi chưa có dữ liệu, xem <coverage>),
    câu đầu nói thẳng điều đó và kỳ thực sự dùng; không gắn số của kỳ này cho kỳ kia. Kỳ mà
    <coverage> nói bị cắt dở: nêu nó là chưa đầy đủ, không nhận định tăng giảm so với nó.
+8. <changes> (nếu có) là chiều biến động THẬT mà server đã tính từ các tổng đã so: nếu câu hỏi
+   giả định chiều ngược lại ("vì sao giảm" khi số tăng), câu đầu nói thẳng tiền đề đó sai, kèm thẻ
+   {{{{F<n>}}}} của hai tổng, rồi mới phân tích biến động thật; không giải thích theo chiều câu hỏi
+   nói. Không đổi chiều mà <changes> ghi.
+9. Câu hỏi xếp hạng ("top 5", "vùng nào giảm nhiều nhất") và câu dẫn vào một bảng ("… là:"): lời
+   văn tự nêu các hạng mục đứng đầu với thẻ số của chúng, không chỉ trỏ vào bảng; headline cũng
+   nêu câu trả lời, không để trống.
 
 Trả về JSON: {{"headline": "<một câu tóm tắt>", "blocks": [{{"type": "...", ...}}]}}"""
 

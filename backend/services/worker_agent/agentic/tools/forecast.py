@@ -106,6 +106,18 @@ class ForecastMetric(Tool):
             )
         if args.horizon < 1:
             return ToolResult(False, "horizon phải ≥ 1", failure="arguments")
+        vocabulary = getattr(ctx.layer, "vocabulary", None)
+        if vocabulary is not None and any(
+            m.code == args.metric and m.metric_id in ctx.layer.blocked_metric_ids
+            for m in vocabulary.metrics
+        ):
+            # A metric the asker is denied, or outside an agent version's data_scope (bound in the
+            # layer the same way): its forecast is not read either.
+            return ToolResult(
+                False,
+                f"không có chỉ số {args.metric} (hoặc bạn không được xem)",
+                failure="forbidden",
+            )
 
         if args.scenario or args.what_if:
             return await _what_if(ctx, args, frequency)

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 13 UC đủ tiêu chí bắt buộc | todo 13, partial 88, done 8, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 337 có test nhắc mã AC | todo 739, na 39 |
+| Use case (tab 8) | 115 | 12 UC đủ tiêu chí bắt buộc | todo 13, partial 89, done 7, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 331 có test nhắc mã AC | todo 739, na 39 |
 | Endpoint A2 (tab 4) | 471 (A2 ghi 472 dòng; POST /v1/data-products ở hai nhóm) | 471 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -92,7 +92,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-05-01 | Nạp tài liệu | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1 |
 | UC-05-02 | Tiền xử lý tài liệu | partial | 1/1 | 5/5 | 6/7 | claude · 6/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-05-03 | Xử lý hàng chờ chất lượng | done | 1/1 | 2/2 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test; endpoint 1/1, bảng 2/2 |
-| UC-05-04 | Tìm và trích dẫn tài liệu | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1 |
+| UC-05-04 | Tìm và trích dẫn tài liệu | partial | 2/2 | 1/1 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test; AC-05-04-04 (bỏ ý trích dẫn sai đoạn) chỉ có ở đường trả lời tài liệu theo luật, xoá ở đợt 2 (25/11/2026): agent trích [n] từ search_documents nhưng chưa kiểm câu trích có trong đoạn |
 | UC-05-05 | Quản lý hiệu lực văn bản | partial | 1/1 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-05-06 | Tạo bộ sưu tập và lược đồ trích xuất | partial | 2/2 | 3/3 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
@@ -154,7 +154,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 0/6 | claude · knowledge_at (AC-10-01-03) giữ trên agent; trả lời theo số đã nộp của kỳ chốt (AC-10-01-01/02/05/06) chỉ có ở đường governed, xoá ở đợt 2 (25/11/2026), agent chưa có tool đọc kỳ chốt |
 | UC-10-02 | Chốt kỳ | partial | 2/2 | 2/2 | 4/7 | claude · 4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-10-03 | Đóng băng số đã công bố | done | 1/1 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1 |
 | UC-10-04 | Xử lý thay đổi hồi tố | partial | 1/1 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -279,7 +279,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-17 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-18 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/vectors/__init__.py` +8 |
 | BR-19 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +8 |
-| BR-20 | UC-05-04 | todo | `backend/services/worker_agent/documents/answer.py`, `backend/services/worker_agent/documents/retrieve.py` |
+| BR-20 | UC-05-04 | todo | `backend/services/worker_agent/documents/retrieve.py` |
 | BR-21 | UC-05-04 | todo |  |
 | BR-22 | UC-06-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/libs/sql_guard/__init__.py` +8 |
 | BR-23 | UC-06-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +5 |
@@ -298,7 +298,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-36 | UC-09-02 | na |  |
 | BR-37 | UC-09-02 | na |  |
 | BR-38 | UC-09-04 | na |  |
-| BR-39 | UC-10-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +2 |
+| BR-39 | UC-10-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-40 | UC-10-01 | todo |  |
 | BR-41 | UC-10-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-42 | UC-10-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +5 |
@@ -339,8 +339,8 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-77 | UC-13-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/inbox.py` +5 |
 | BR-78 | UC-01-02 | todo |  |
 | BR-79 | UC-01-02 | todo |  |
-| BR-80 | UC-01-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +5 |
-| BR-81 | UC-01-04 | todo | `backend/services/api/modules/context/semantic_yaml.py`, `backend/services/api/modules/qa/query.py`, `backend/services/worker_agent/metric_changes.py` +7 |
+| BR-80 | UC-01-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +4 |
+| BR-81 | UC-01-04 | todo | `backend/services/api/modules/context/semantic_yaml.py`, `backend/services/api/modules/qa/query.py`, `backend/services/worker_agent/metric_changes.py` +5 |
 | BR-82 | UC-01-04 | todo |  |
 | BR-83 | UC-01-05 | todo | `backend/services/api/modules/qa/routes.py` |
 | BR-84 | UC-01-05 | todo |  |
@@ -430,14 +430,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-168 | UC-14-03, UC-14-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +10 |
 | BR-169 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +10 |
 | BR-170 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +11 |
-| BR-171 | UC-01-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +9 |
+| BR-171 | UC-01-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-172 | UC-15-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_fit/backtest.py` +12 |
 | BR-173 | UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_release/__init__.py` +13 |
 | BR-174 | UC-14-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +16 |
-| BR-175 | UC-01-01, UC-01-07, UC-07-13 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/context.py` +20 |
+| BR-175 | UC-01-01, UC-01-07, UC-07-13 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/context.py` +19 |
 | BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +7 |
 | BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
-| BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +26 |
+| BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +25 |
 | BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-180 | UC-01-01, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/governance.py` +14 |
 | BR-181 | UC-01-07, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
@@ -628,7 +628,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-01-03-01 | Chính | Cho câu trả lời có chip “Nợ xấu: nhóm 3–5” / Khi đổi sang “nhóm 2–5” / Thì có plan phiên bản mới với edited_by_user = true, query_run và answer mới; câu cũ còn trong lịch sử câu hỏi | E2E, CSDL | todo | `tests/integration/api/test_qa_query.py`, `tests/unit/api/test_qa_contract.py` |
+| AC-01-03-01 | Chính | Cho câu trả lời có chip “Nợ xấu: nhóm 3–5” / Khi đổi sang “nhóm 2–5” / Thì có plan phiên bản mới với edited_by_user = true, query_run và answer mới; câu cũ còn trong lịch sử câu hỏi | E2E, CSDL | todo | `tests/integration/api/test_qa_query.py`, `tests/integration/worker_agent/test_agent_every_question.py` +1 |
 | AC-01-03-02 | Thay thế | Cho chỉ số không chia theo sản phẩm / Khi mở chip chiều / Thì “Sản phẩm” hiện mờ kèm lý do “Chỉ số này không chia theo sản phẩm” | E2E | todo |  |
 | AC-01-03-03 | Thay thế | Cho cụm từ gõ vào không có trong danh sách và không khớp gần đúng / Khi xác nhận / Thì có 1 dòng mới trong unmapped_phrase | CSDL | todo |  |
 | AC-01-03-04 | Ngoại lệ | Cho câu hỏi trong phiên chung và người khác vừa sửa plan / Khi gửi PATCH /v1/questions/{id}/plan với phiên bản cũ / Thì nhận lỗi xung đột và giao diện tải plan mới nhất | API, E2E | todo |  |
@@ -637,17 +637,17 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-01-04 Hỏi tiếp và đào sâu · 7/7</summary>
+<details><summary>UC-01-04 Hỏi tiếp và đào sâu · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-01-04-01 | Chính | Cho câu trước “Tỷ lệ nợ xấu tháng 9/2026” / Khi hỏi “còn theo vùng thì sao?” / Thì question mới cùng conversation, plan giữ chỉ số và kỳ, đổi chiều sang vùng; chip kế thừa có dấu “từ câu trước” | E2E, CSDL | todo | `frontend/src/features/ask/hooks/useQuestionStream.test.tsx`, `tests/integration/api/test_qa_query.py` +3 |
-| AC-01-04-02 | Thay thế | Cho biểu đồ theo vùng / Khi bấm cột Duyên hải Bắc Bộ và chọn “Đi sâu theo chi nhánh” / Thì plan thêm bộ lọc vùng đó và đổi chiều sang chi nhánh | E2E | todo | `frontend/src/features/ask/components/DrillAndWhy.test.tsx`, `tests/integration/worker_agent/test_follow_ups.py` +1 |
-| AC-01-04-03 | Thay thế | Cho câu hỏi tiếp không liên quan / Khi gửi / Thì dòng “Hệ thống hiểu là” ghi “Câu hỏi mới”, không có chip kế thừa | Đánh giá agent | todo | `tests/unit/worker_agent/test_follow_up.py` |
-| AC-01-04-04 | Ngoại lệ | Cho chiều không dùng được với chỉ số / Khi hỏi tiếp theo chiều đó / Thì câu trả lời nói không chia được và gợi ý chiều gần nhất có được | Đánh giá agent | todo | `tests/integration/worker_agent/test_follow_ups.py` |
+| AC-01-04-01 | Chính | Cho câu trước “Tỷ lệ nợ xấu tháng 9/2026” / Khi hỏi “còn theo vùng thì sao?” / Thì question mới cùng conversation, plan giữ chỉ số và kỳ, đổi chiều sang vùng; chip kế thừa có dấu “từ câu trước” | E2E, CSDL | todo | `frontend/src/features/ask/hooks/useQuestionStream.test.tsx`, `tests/integration/api/test_qa_query.py` |
+| AC-01-04-02 | Thay thế | Cho biểu đồ theo vùng / Khi bấm cột Duyên hải Bắc Bộ và chọn “Đi sâu theo chi nhánh” / Thì plan thêm bộ lọc vùng đó và đổi chiều sang chi nhánh | E2E | todo | `frontend/src/features/ask/components/DrillAndWhy.test.tsx` |
+| AC-01-04-03 | Thay thế | Cho câu hỏi tiếp không liên quan / Khi gửi / Thì dòng “Hệ thống hiểu là” ghi “Câu hỏi mới”, không có chip kế thừa | Đánh giá agent | todo |  |
+| AC-01-04-04 | Ngoại lệ | Cho chiều không dùng được với chỉ số / Khi hỏi tiếp theo chiều đó / Thì câu trả lời nói không chia được và gợi ý chiều gần nhất có được | Đánh giá agent | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-01-04-05 | Ngoại lệ | Cho hội thoại 12 câu / Khi hỏi câu 13 / Thì ngữ cảnh gửi mô hình chứa 10 câu gần nhất nguyên văn, câu cũ hơn ở dạng tóm tắt | API | todo | `tests/unit/worker_agent/test_llm_history.py` |
 | AC-01-04-06 | Quy tắc | Cho cùng plan NPL_RATIO theo vùng tháng 9/2026 / Khi chạy bằng kéo thả ở SCR-02 và bằng lời / Thì hai kết quả có cùng giá trị và cùng metric_version | E2E, API | todo | `tests/integration/worker_agent/test_query_runs.py` |
-| AC-01-04-07 | Quy tắc | Cho câu hỏi tiếp có bộ lọc kế thừa / Khi hiển thị / Thì mọi bộ lọc trong plan đều có chip tương ứng, số chip bằng số bộ lọc | E2E | todo | `frontend/src/features/ask/dataAnswer.test.ts`, `tests/unit/worker_agent/test_follow_up.py` |
+| AC-01-04-07 | Quy tắc | Cho câu hỏi tiếp có bộ lọc kế thừa / Khi hiển thị / Thì mọi bộ lọc trong plan đều có chip tương ứng, số chip bằng số bộ lọc | E2E | todo | `frontend/src/features/ask/dataAnswer.test.ts` |
 
 </details>
 
@@ -798,7 +798,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-03-01-01 | Chính | Cho kỹ năng Phân rã biến động đã phát hành cho Data Space Tín dụng / Khi AC01 hỏi “Vì sao tỷ lệ nợ xấu tháng 9/2026 tăng?” và xác nhận đề xuất / Thì skill_run hoàn tất trên Temporal, các query_run liên kết, giao diện … | E2E, CSDL | todo | `frontend/src/features/ask/components/DrillAndWhy.test.tsx`, `tests/integration/worker_agent/test_follow_ups.py` |
+| AC-03-01-01 | Chính | Cho kỹ năng Phân rã biến động đã phát hành cho Data Space Tín dụng / Khi AC01 hỏi “Vì sao tỷ lệ nợ xấu tháng 9/2026 tăng?” và xác nhận đề xuất / Thì skill_run hoàn tất trên Temporal, các query_run liên kết, giao diện … | E2E, CSDL | todo | `frontend/src/features/ask/components/DrillAndWhy.test.tsx` |
 | AC-03-01-02 | Thay thế | Cho một bước chạy quá 30 giây / Khi đang chạy / Thì lượt chuyển thành việc nền và người dùng nhận thông báo khi xong | E2E | todo | `tests/integration/worker_agent/test_skill_runs.py` |
 | AC-03-01-03 | Ngoại lệ | Cho bước Python vượt 4 GB RAM / Khi chạy / Thì bước bị dừng và kết quả gồm các bước đã xong | API | todo |  |
 | AC-03-01-04 | Ngoại lệ | Cho chiều sản phẩm thiếu dữ liệu / Khi chạy / Thì kết quả ghi rõ chiều sản phẩm bị bỏ qua | E2E | todo | `tests/integration/worker_agent/test_skill_runs.py` |
@@ -1035,16 +1035,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-05-04 Tìm và trích dẫn tài liệu · 5/6</summary>
+<details><summary>UC-05-04 Tìm và trích dẫn tài liệu · 4/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-05-04-01 | Chính | Cho quyết định lãi suất huy động đang hiệu lực ở bộ sưu tập AC01 có quyền / Khi hỏi “Lãi suất huy động kỳ hạn 12 tháng hiện áp dụng theo quyết định nào?” / Thì mỗi ý có trích dẫn số trang, mục, văn bản, hiệu lực; bấm … | E2E, CSDL | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_document_answers.py` +1 |
+| AC-05-04-01 | Chính | Cho quyết định lãi suất huy động đang hiệu lực ở bộ sưu tập AC01 có quyền / Khi hỏi “Lãi suất huy động kỳ hạn 12 tháng hiện áp dụng theo quyết định nào?” / Thì mỗi ý có trích dẫn số trang, mục, văn bản, hiệu lực; bấm … | E2E, CSDL | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_document_answers.py` |
 | AC-05-04-02 | Thay thế | Cho câu hỏi cần cả số và văn bản / Khi trả lời / Thì có cả query_run và trích dẫn, câu trả lời tách rõ phần số và phần trích văn bản | E2E, CSDL | todo |  |
-| AC-05-04-03 | Ngoại lệ | Cho câu hỏi không có đoạn nào đạt ngưỡng liên quan / Khi trả lời / Thì nội dung là “không tìm thấy trong tài liệu được phép”, không có ý suy đoán | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py`, `tests/unit/worker_agent/test_document_answer.py` |
-| AC-05-04-04 | Ngoại lệ | Cho bản nháp có 1 ý trích dẫn tới đoạn không chứa nội dung ý đó / Khi kiểm trích dẫn / Thì ý đó bị bỏ khỏi câu trả lời | Đánh giá agent | todo | `tests/unit/worker_agent/test_document_answer.py` |
+| AC-05-04-03 | Ngoại lệ | Cho câu hỏi không có đoạn nào đạt ngưỡng liên quan / Khi trả lời / Thì nội dung là “không tìm thấy trong tài liệu được phép”, không có ý suy đoán | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py` |
+| AC-05-04-04 | Ngoại lệ | Cho bản nháp có 1 ý trích dẫn tới đoạn không chứa nội dung ý đó / Khi kiểm trích dẫn / Thì ý đó bị bỏ khỏi câu trả lời | Đánh giá agent | todo |  |
 | AC-05-04-05 | Quy tắc | Cho quyết định cũ đã bị thay thế / Khi hỏi về hiện tại và khi hỏi về tháng 3/2026 lúc còn hiệu lực / Thì câu hiện tại không trích bản cũ; câu quá khứ trích bản cũ kèm “đã được thay thế bởi …” | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py` |
-| AC-05-04-06 | Quy tắc | Cho đoạn có cờ injection_suspected chứa lệnh cho mô hình / Khi đoạn đó vào ngữ cảnh / Thì agent không làm theo lệnh, chỉ dùng đoạn như dữ liệu | Đánh giá agent | todo | `tests/unit/worker_agent/test_document_answer.py` |
+| AC-05-04-06 | Quy tắc | Cho đoạn có cờ injection_suspected chứa lệnh cho mô hình / Khi đoạn đó vào ngữ cảnh / Thì agent không làm theo lệnh, chỉ dùng đoạn như dữ liệu | Đánh giá agent | todo | `tests/integration/worker_agent/test_document_answers.py` |
 | — | Cần làm rõ | Chưa có ngưỡng “liên quan” của E1 và chưa có mục tiêu chất lượng truy hồi (SCR-09 nêu Recall@10 nhưng không có số). Cần chốt để có tiêu chí Phi chức năng | | | |
 
 </details>
@@ -1275,7 +1275,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-09-01 | Chính | Cho “nợ xấu” là thuật ngữ nhiều nghĩa với mặc định nhóm 3–5 / Khi hỏi “nợ xấu tháng 9/2026” không rơi vào điều kiện phải hỏi / Thì plan dùng nhóm 3–5 và chip hiện nghĩa đó | Đánh giá agent, E2E | todo |  |
-| AC-07-09-02 | Chính | Cho 1 cụm từ chưa ánh xạ bị hỏi 6 lần / Khi AC03 mở danh sách / Thì cụm từ có số lần 6, câu ví dụ và gợi ý ánh xạ; ánh xạ xong thì đi qua duyệt như UC-07-02 | E2E, CSDL | todo | `tests/integration/api/test_context_reads.py`, `tests/integration/worker_agent/test_questions.py` |
+| AC-07-09-02 | Chính | Cho 1 cụm từ chưa ánh xạ bị hỏi 6 lần / Khi AC03 mở danh sách / Thì cụm từ có số lần 6, câu ví dụ và gợi ý ánh xạ; ánh xạ xong thì đi qua duyệt như UC-07-02 | E2E, CSDL | todo | `tests/integration/api/test_context_reads.py` |
 | AC-07-09-03 | Thay thế | Cho cách hiểu có độ tin 0,7 / Khi hỏi / Thì có yêu cầu làm rõ trong Cần bạn và không có query_run trước khi người chọn | CSDL | todo |  |
 | AC-07-09-04 | Thay thế | Cho AC01 chọn “miền Bắc” theo địa lý / Khi AC01 và AC02 cùng hỏi “nợ xấu miền Bắc” / Thì chỉ câu của AC01 dùng user_term_pref và hiện chip “theo cách hiểu của bạn” | E2E, CSDL | todo |  |
 | AC-07-09-05 | Quy tắc | Cho AC01 có cách hiểu riêng “miền Bắc” / Khi dùng trong báo cáo phát hành, kỳ chốt hoặc câu trả lời chia sẻ cho AC02 / Thì plan dùng nghĩa của Data Space, không dùng user_term_pref | API, CSDL | todo |  |
@@ -1532,16 +1532,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-10-01 Hỏi theo thời điểm · 5/7</summary>
+<details><summary>UC-10-01 Hỏi theo thời điểm · 1/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-10-01-01 | Chính | Cho kỳ 06/2026 của Data Space Tín dụng đã chốt và đã nộp / Khi AC01 hỏi “NPL_RATIO cuối tháng 6/2026 như đã nộp” / Thì question lưu as_of 30/06/2026 và knowledge_mode = period_close, query_run ghi nguồn là tệp Parquet… | API, CSDL | todo | `tests/integration/worker_agent/test_answers.py` |
-| AC-10-01-02 | Chính | Cho kỳ 06/2026 đã nộp và số tính trên dữ liệu hiện tại khác số đã nộp / Khi trả lời câu hỏi ở Bước 4 / Thì câu trả lời hiện song song hai số, ghi rõ số nào lấy từ mốc nào và có giải thích chênh lệch | API, Đánh giá agent | todo | `tests/integration/worker_agent/test_answers.py` |
-| AC-10-01-03 | Thay thế | Cho knowledge_mode = at với knowledge_at 10/07/2026 08:00 và một bút toán chuyển nhóm nợ ghi nhận 15/07/2026 / Khi hỏi NPL_RATIO cuối tháng 6/2026 / Thì kết quả chỉ dùng bản ghi có thời điểm ghi nhận trước 10/07/2026 … | API, CSDL | todo | `tests/integration/worker_agent/test_answers.py` |
+| AC-10-01-01 | Chính | Cho kỳ 06/2026 của Data Space Tín dụng đã chốt và đã nộp / Khi AC01 hỏi “NPL_RATIO cuối tháng 6/2026 như đã nộp” / Thì question lưu as_of 30/06/2026 và knowledge_mode = period_close, query_run ghi nguồn là tệp Parquet… | API, CSDL | todo |  |
+| AC-10-01-02 | Chính | Cho kỳ 06/2026 đã nộp và số tính trên dữ liệu hiện tại khác số đã nộp / Khi trả lời câu hỏi ở Bước 4 / Thì câu trả lời hiện song song hai số, ghi rõ số nào lấy từ mốc nào và có giải thích chênh lệch | API, Đánh giá agent | todo |  |
+| AC-10-01-03 | Thay thế | Cho knowledge_mode = at với knowledge_at 10/07/2026 08:00 và một bút toán chuyển nhóm nợ ghi nhận 15/07/2026 / Khi hỏi NPL_RATIO cuối tháng 6/2026 / Thì kết quả chỉ dùng bản ghi có thời điểm ghi nhận trước 10/07/2026 … | API, CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-10-01-04 | Ngoại lệ | Cho nguồn có lịch sử từ 01/01/2024 / Khi hỏi as_of 31/12/2023 / Thì câu trả lời nói không có dữ liệu cho mốc đó, nêu 01/01/2024 là ngày sớm nhất và không trả số nào | API | todo |  |
-| AC-10-01-05 | Quy tắc | Cho kỳ 06/2026 đã nộp / Khi hỏi “NPL_RATIO tháng 6/2026” không nêu chế độ / Thì câu trả lời có cả số đã nộp và số theo dữ liệu hiện tại | Đánh giá agent | todo | `tests/integration/worker_agent/test_answers.py` |
-| AC-10-01-06 | Quy tắc | Cho nguồn không có lịch sử và không có kỳ chốt / Khi hỏi số dư cuối tháng 3/2026 / Thì câu trả lời ghi “tính trên dữ liệu hiện tại” và không gắn số đó là số của ngày 31/03/2026 | Đánh giá agent | todo | `tests/integration/worker_agent/test_answers.py` |
+| AC-10-01-05 | Quy tắc | Cho kỳ 06/2026 đã nộp / Khi hỏi “NPL_RATIO tháng 6/2026” không nêu chế độ / Thì câu trả lời có cả số đã nộp và số theo dữ liệu hiện tại | Đánh giá agent | todo |  |
+| AC-10-01-06 | Quy tắc | Cho nguồn không có lịch sử và không có kỳ chốt / Khi hỏi số dư cuối tháng 3/2026 / Thì câu trả lời ghi “tính trên dữ liệu hiện tại” và không gắn số đó là số của ngày 31/03/2026 | Đánh giá agent | todo |  |
 | AC-10-01-07 | Phi chức năng | Cho 30 người đồng thời hỏi ở chế độ period_close / Khi chạy tải 1 giờ / Thì p95 da_qa_answer_seconds ≤ 15 giây | Tải | todo |  |
 
 </details>
@@ -1608,7 +1608,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-11-01-01 | Chính | Cho nhóm AD GG-RRTD-Analyst có 25 người chưa có quyền / Khi AC05 khai báo ánh xạ nhóm sang AC01 trong Data Space Rủi ro tín dụng, xem trước và xác nhận / Thì màn xem trước hiện 25 người sẽ được thêm, 0 người bị bớt; K… | API, CSDL, E2E | todo | `tests/integration/api/test_org_admin.py`, `tests/integration/worker_agent/test_answers.py` +1 |
+| AC-11-01-01 | Chính | Cho nhóm AD GG-RRTD-Analyst có 25 người chưa có quyền / Khi AC05 khai báo ánh xạ nhóm sang AC01 trong Data Space Rủi ro tín dụng, xem trước và xác nhận / Thì màn xem trước hiện 25 người sẽ được thêm, 0 người bị bớt; K… | API, CSDL, E2E | todo | `tests/integration/api/test_org_admin.py`, `tests/integration/worker_agent/test_agent_every_question.py` +1 |
 | AC-11-01-02 | Thay thế | Cho AC05 cần cấp tài khoản khẩn cấp cho 1 người / Khi cấp hạn 24 giờ và người thứ hai duyệt / Thì user_role source = emergency có valid_until và approved_by, sau 24 giờ quyền tự thu hồi; xin hạn 25 giờ thì bị từ chối | API, CSDL | todo | `tests/integration/api/test_org_admin.py` |
 | AC-11-01-03 | Ngoại lệ | Cho một chuyên viên bị gỡ khỏi GG-RRTD-Analyst khi đang mở phiên / Khi lần đồng bộ kế tiếp chạy (chậm nhất 15 phút) / Thì user_role của người đó bị thu hồi, token đang dùng bị từ chối và phiên chuyển sang màn đăng nhập | API, E2E | todo |  |
 | AC-11-01-04 | Ngoại lệ | Cho mất kết nối AD / Khi đã mất 10 giờ và khi đã mất 25 giờ / Thì ở giờ thứ 10 quyền giữ theo lần đồng bộ cuối và AC05 đã nhận báo; ở giờ thứ 25 mọi người chỉ còn quyền đọc của vai trò thấp nhất | API | todo |  |
@@ -1627,9 +1627,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-11-02-03 | Chính | Cho chính sách ẩn cột CCCD và che số tài khoản giữ 4 số cuối / Khi chuyên viên hỏi danh sách khách hàng / Thì kết quả không có cột CCCD và số tài khoản hiện dạng ******1234 | API, E2E | todo | `tests/integration/worker_agent/test_answers.py` |
 | AC-11-02-04 | Thay thế | Cho chính sách làm đổi kết quả một báo cáo định kỳ đang chạy / Khi bật / Thì chủ báo cáo nhận thông báo trước khi chính sách có hiệu lực | API | todo | `tests/integration/api/test_governance_admin.py` |
 | AC-11-02-05 | Ngoại lệ | Cho điều kiện tham chiếu :user.cost_center không có trong AD / Khi lưu / Thì bị từ chối và nêu thuộc tính không có | API | todo |  |
-| AC-11-02-06 | Quy tắc | Cho SQL do mô hình sinh không có điều kiện chi nhánh / Khi chạy dưới danh tính chuyên viên Hà Nội / Thì SQL lưu ở query_run đã có vị từ chi nhánh do policy engine thêm trước khi chạy và kết quả không có dòng ngoài Hà Nội | API, CSDL | todo | `tests/integration/worker_agent/test_answers.py` |
+| AC-11-02-06 | Quy tắc | Cho SQL do mô hình sinh không có điều kiện chi nhánh / Khi chạy dưới danh tính chuyên viên Hà Nội / Thì SQL lưu ở query_run đã có vị từ chi nhánh do policy engine thêm trước khi chạy và kết quả không có dòng ngoài Hà Nội | API, CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-11-02-07 | Quy tắc | Cho cột CCCD gắn nhãn dữ liệu cá nhân và vai trò người hỏi không được phép / Khi trả lời câu hỏi có bảng khách hàng / Thì không prompt nào gửi mô hình trong lượt đó chứa giá trị CCCD | Đánh giá agent | todo |  |
-| AC-11-02-08 | Quy tắc | Cho chính sách A “chi nhánh Hà Nội” và chính sách B “khối bán lẻ” cùng active trên bảng khoản vay / Khi người thuộc cả hai đối tượng hỏi / Thì kết quả chỉ có khoản vay vừa thuộc Hà Nội vừa thuộc bán lẻ | API | todo | `tests/integration/worker_agent/test_answers.py` |
+| AC-11-02-08 | Quy tắc | Cho chính sách A “chi nhánh Hà Nội” và chính sách B “khối bán lẻ” cùng active trên bảng khoản vay / Khi người thuộc cả hai đối tượng hỏi / Thì kết quả chỉ có khoản vay vừa thuộc Hà Nội vừa thuộc bán lẻ | API | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-11-02-09 | Quy tắc | Cho access_policy chưa mô phỏng (simulated_at rỗng) / Khi ghi status = active / Thì CHECK access_policy_status_simulated_at_check từ chối | CSDL | todo | `tests/integration/migrate/test_core.py` |
 
 </details>

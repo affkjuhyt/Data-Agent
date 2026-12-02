@@ -59,12 +59,12 @@ async def test_a_turn_that_fails_keeps_the_steps_it_finished(seed: Seed) -> None
     with pytest.raises(RuntimeError):
         async with turn_trace.turn(asked.org, asked.question, asked.users[0]):
             await turn_trace.record_step("understand")
-            await turn_trace.begin("choose_metric")
-            raise RuntimeError("the worker went away")
+            async with turn_trace.stepping("plan"):
+                raise RuntimeError("the worker went away")
     run_id, status, _ = _run(seed, asked.question)
     assert status == "failed"
-    # The open step ends with the turn, as it failed.
+    # The step under way ends with the turn, as it failed.
     assert [s[1:] for s in _steps(seed, run_id)] == [
         ("understand", "ok"),
-        ("choose_metric", "error"),
+        ("plan", "error"),
     ]

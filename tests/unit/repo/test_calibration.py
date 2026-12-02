@@ -112,22 +112,6 @@ def test_the_vote_turns_are_the_items_with_a_winner() -> None:
         calibrate.turns_of(_ablation([{"item_id": "a", "confidence": 1.0}]), "sqlgen_vote")
 
 
-def test_the_reading_turns_are_the_items_that_expect_a_metric_and_were_read_as_one() -> None:
-    report = [
-        {
-            "engine": "governed",
-            "outcomes": [
-                {"item_id": "a", "expected_metric": "M", "understood": "M", "confidence": 1.0},
-                {"item_id": "b", "expected_metric": "M", "understood": "N", "confidence": 0.8},
-                {"item_id": "c", "expected_metric": None, "understood": "M", "confidence": 1.0},
-                {"item_id": "d", "expected_metric": "M", "understood": None, "confidence": None},
-            ],
-        }
-    ]
-    turns = calibrate.turns_of(report, "understanding")
-    assert turns == [calibrate.Turn("a", 1.0, True), calibrate.Turn("b", 0.8, False)]
-
-
 def test_the_report_measures_the_bars_in_the_code_today() -> None:
     turns = (
         [calibrate.Turn(f"a{i}", 1.0, True) for i in range(8)]

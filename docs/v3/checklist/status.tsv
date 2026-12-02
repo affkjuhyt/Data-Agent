@@ -79,7 +79,7 @@ UC-04-09	partial	claude	2/3 tiêu chí bắt buộc có test (đếm 23/10/2026)
 UC-05-01	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1
 UC-05-02	partial	claude	6/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-05-03	done	claude	Đủ 3 tiêu chí bắt buộc có test; endpoint 1/1, bảng 2/2
-UC-05-04	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1
+UC-05-04	partial	claude	4/5 tiêu chí bắt buộc có test; AC-05-04-04 (bỏ ý trích dẫn sai đoạn) chỉ có ở đường trả lời tài liệu theo luật, xoá ở đợt 2 (25/11/2026): agent trích [n] từ search_documents nhưng chưa kiểm câu trích có trong đoạn
 UC-05-05	partial	claude	2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-05-06	partial	claude	3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-06-01	partial	claude	4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
@@ -112,7 +112,7 @@ UC-09-02	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng qu�
 UC-09-03	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-04	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-05	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
-UC-10-01	partial	claude	4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
+UC-10-01	partial	claude	knowledge_at (AC-10-01-03) giữ trên agent; trả lời theo số đã nộp của kỳ chốt (AC-10-01-01/02/05/06) chỉ có ở đường governed, xoá ở đợt 2 (25/11/2026), agent chưa có tool đọc kỳ chốt
 UC-10-02	partial	claude	4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-10-03	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1
 UC-10-04	partial	claude	2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md

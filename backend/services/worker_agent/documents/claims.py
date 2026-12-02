@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import conflict, document
-from services.worker_agent.documents.answer import QUOTE_MATCH, quote_match
+from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
 from services.worker_agent.llm import Gateway, ModelUnavailable
 
 log = logging.getLogger(__name__)

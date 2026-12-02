@@ -38,7 +38,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 
-from libs import clock, language, metrics
+from libs import clock, metrics
 from libs.contracts.v1 import trust as answer_trust
 from libs.contracts.v1.errors import NEXT_ACTION, ErrorCode, NextAction, Refusal
 from libs.dataagent_db import scoped_session, uuid7
@@ -63,15 +63,16 @@ from services.worker_agent.agentic import (
     stream_contract,
     verify,
 )
+from services.worker_agent.agentic import edited as edits
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
 from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools import TOOLS, Clarify, Tool, ToolContext, ToolResult
 from services.worker_agent.agentic.tools.coverage import for_planning
-from services.worker_agent.agentic.tools.query import asked_top
 from services.worker_agent.agentic.workspace import TRUST_LABEL, Dataset, Workspace, number
 from services.worker_agent.answer import chart_check
 from services.worker_agent.answer.verification import verify as verify_answer
+from services.worker_agent.data_scope import DataScope
 from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway, ModelUnavailable
 from services.worker_agent.progress import is_cancel_requested, publish
@@ -80,8 +81,7 @@ from services.worker_agent.semantic import uncertified
 from services.worker_agent.semantic.loader import load
 from services.worker_agent.sqlgen import verified as verified_queries
 from services.worker_agent.understand import analyst, slots
-from services.worker_agent.understand.packs import PACKS, search
-from services.worker_agent.understand.packs.base import iso_answer
+from services.worker_agent.understand.packs import PACKS
 from services.worker_agent.understand.resolver import metric_words, names_metric, quantity_words
 from services.worker_agent.understand.text import find_period, norm
 from services.worker_agent.understand.value_retrieval import sem_value_retrieval
@@ -179,6 +179,67 @@ class State:
     # AE-13: a document's table cell checked against the data's figure (VALIDATE, before the
     # answer is written); its note goes in the answer and, on a conflict, SOURCE_CONFLICT.
     reconciliation: Any = None
+    # UC-01-03: the plan version the person edited (PATCH /v1/questions/{id}/plan), and its chips
+    # read as the arguments the turn is held to (edited.py).
+    edited_plan_id: uuid.UUID | None = None
+    edited: edits.EditedPlan | None = None
+
+
+def _open(question: qa.Question | None, edited_plan_id: uuid.UUID | None) -> bool:
+    """Whether the turn is still this worker's to answer: a question received, or, for an edited
+    plan, one the api set back to planning (a redelivery finds it answered, or the plan's steps
+    written, edited_plan)."""
+    if question is None:
+        return False
+    return question.status == ("planning" if edited_plan_id is not None else "received")
+
+
+async def _edited_plan(session: Any, question_id: uuid.UUID, plan_id: uuid.UUID) -> qa.Plan | None:
+    """The edited plan row when it is the newest version and still has no steps: only the newest
+    edit is answered, and only once."""
+    row = await session.get(qa.Plan, plan_id)
+    if row is None or row.question_id != question_id or row.steps:
+        return None
+    latest = await session.scalar(
+        select(func.max(qa.Plan.version)).where(qa.Plan.question_id == question_id)
+    )
+    return row if row.version == latest else None
+
+
+async def _plan_row(
+    session: Any,
+    *,
+    org_id: uuid.UUID,
+    question_id: uuid.UUID,
+    edited_plan_id: uuid.UUID | None,
+    steps: dict[str, Any],
+) -> uuid.UUID:
+    """The plan the answer is stored under: the edited version, its steps written now; else a new
+    version with the turn's steps."""
+    if edited_plan_id is not None:
+        row = await session.get(qa.Plan, edited_plan_id)
+        if row is not None:
+            row.steps = steps
+            edited_id: uuid.UUID = row.id
+            return edited_id
+    version = (
+        await session.scalar(
+            select(func.max(qa.Plan.version)).where(qa.Plan.question_id == question_id)
+        )
+        or 0
+    ) + 1
+    plan_id = uuid7()
+    session.add(
+        qa.Plan(
+            id=plan_id,
+            org_id=org_id,
+            question_id=question_id,
+            version=version,
+            chips=[],
+            steps=steps,
+        )
+    )
+    return plan_id
 
 
 # ---------------------------------------------------------------- prepare
@@ -236,6 +297,11 @@ def _registry() -> dict[str, type[BaseModel]]:
 def _validated(s: State, plan: p.Plan) -> p.Plan:
     """AE-20: the plan checked against the registry, its ports and what the budget has left."""
     left = None if s.budget is None else s.budget.limits.steps - s.step_runs
+    if s.edited is not None and not any(st.tool == edits.QUERY_TOOL for st in plan.steps):
+        # UC-01-03: the person set the reading; a plan that does not read it is not this turn's.
+        raise p.PlanInvalid(
+            f"người hỏi đã sửa kế hoạch: cần bước {edits.QUERY_TOOL} theo các chip đã sửa"
+        )
     return p.validate(plan, _registry(), steps_left=left)
 
 
@@ -273,9 +339,19 @@ async def prepare(s: State) -> None:
     event = s.event
     async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
         question = await session.get(qa.Question, s.question_id)
-        if question is None or question.status != "received":
+        edited_row = (
+            await _edited_plan(session, s.question_id, s.edited_plan_id)
+            if s.edited_plan_id is not None and question is not None
+            else None
+        )
+        if not _open(question, s.edited_plan_id) or (
+            s.edited_plan_id is not None and edited_row is None
+        ):
+            logger.info("question %s: nothing to do (already handled or gone)", s.question_id)
             s.ended = True
             return
+        assert question is not None
+        edited_chips = list(edited_row.chips or []) if edited_row is not None else None
         conversation = await session.get(qa.Conversation, question.conversation_id)
         assert conversation is not None
         space_id, user_id = conversation.data_space_id, conversation.user_id
@@ -293,9 +369,14 @@ async def prepare(s: State) -> None:
                 detail_id=str(s.question_id),
             ),
             status="refused",
+            edited_plan_id=s.edited_plan_id,
         )
         s.ended = True
         return
+    # An agent version's eval run (agent_evals.py): the version's data_scope bounds what every
+    # tool reads (data_scope.py); a person's question carries none.
+    raw_scope = (event.payload or {}).get("data_scope")
+    scope = DataScope.of(raw_scope) if raw_scope else None
     async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
         question = await session.get(qa.Question, s.question_id)
         assert question is not None
@@ -303,9 +384,11 @@ async def prepare(s: State) -> None:
         assert conversation is not None
         today = question.as_of or clock.today(await clock.space_zone(session, space_id))
         layer = await load(session, space_id)
+        if scope is not None:
+            scope.bound(layer)
         # Same session, space, principal and layer: load_corpus opens no second layer load.
         space_corpus = await corpus.load_corpus(
-            session, space_id, user_id, layer, purpose=question.purpose
+            session, space_id, user_id, layer, purpose=question.purpose, scope=scope
         )
         space_row = await session.get(org_models.DataSpace, space_id)
         if space_row is not None:
@@ -347,8 +430,33 @@ async def prepare(s: State) -> None:
                 for f in drafts
                 if f.entry.metric_id not in layer.versions
                 and f.entry.metric_id not in layer.blocked_metric_ids
+                and (scope is None or scope.admits_metric(f.entry.code, f.entry.metric_id))
             },
+            scope=scope,
+            knowledge_at=question.knowledge_at if question.knowledge_mode == "at" else None,
         )
+    if edited_chips is not None:
+        assert s.edited_plan_id is not None
+        try:
+            s.edited = edits.read(s.edited_plan_id, edited_chips, s.ctx.layer)
+        except edits.Unreadable as exc:
+            # A chip the space cannot read: refused with what it names, nothing answered on a
+            # reading the person did not set (UC-01-03).
+            await _end_with(
+                event,
+                s.question_id,
+                Refusal.of(
+                    ErrorCode.UNRESOLVED_ENTITY,
+                    message=f"Kế hoạch đã sửa nêu {exc}, Data Space không có hoặc agent không"
+                    " áp dụng được. Hãy sửa lại các chip theo danh mục.",
+                    next_action=NextAction.REPHRASE,
+                    detail_id=str(s.question_id),
+                ),
+                status="refused",
+                edited_plan_id=s.edited_plan_id,
+            )
+            s.ended = True
+            return
     try:
         known = await memory.load(event.org_id, space_id, user_id)
         s.memories = memory.rank(question_text, known, datetime.datetime.now(datetime.UTC))
@@ -479,6 +587,8 @@ def _situation(s: State) -> str:
     if s.memories:
         parts.append(memory.render(s.memories))
     parts.append(f"<question>\n{s.ctx.question}\n</question>")
+    if s.edited is not None:
+        parts.append(f"<edited_plan>\n{s.edited.instruction()}\n</edited_plan>")
     if s.coverage:
         parts.append(f"<coverage>\n{s.coverage}\n</coverage>")
     if s.ctx.period is not None:
@@ -751,7 +861,16 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
                         False, f"không viết được tham số: {exc}", failure="arguments"
                     )
                     continue
-            result = await _run_tool(s, tool, ctx, args)
+            broken = (
+                s.edited.holds(args)
+                if s.edited is not None and tool.name == edits.QUERY_TOOL
+                else None
+            )
+            result = (
+                ToolResult(False, broken, failure="arguments")
+                if broken is not None
+                else await _run_tool(s, tool, ctx, args)
+            )
             step.args = args.model_dump(mode="json") if hasattr(args, "model_dump") else step.args
             if result.ok:
                 break
@@ -1052,8 +1171,8 @@ def _facts_text(known: dict[str, verify.Fact]) -> str:
 async def _gate(s: State, hit: present_gate.GateHit) -> None:
     """A check compose cannot pass: the first time, its reason goes back to the replanner, which
     may still fetch what is missing (another period, a filter, another tool); after that the turn
-    refuses with the check's reason and code (AGC-11). Before 25/11 it handed the question to the
-    governed path. Empty feedback refuses at once (BR-178 out-of-time)."""
+    refuses with the check's reason and code (AGC-11). Empty feedback refuses at once (BR-178
+    out-of-time)."""
     if hit.feedback and s.gate_retries < MAX_GATE_RETRIES:
         s.gate_retries += 1
         s.feedback = hit.feedback
@@ -1106,20 +1225,14 @@ async def compose(s: State) -> None:
     citations = "\n".join(
         f"[{c['index']}] {c['source']}: {c['snippet'][:300]}" for c in ws.citations
     )
-    premise = _false_premise(s)
+    changes = _changes_text(s)
     # VALIDATE (ASK_ENGINE_SPEC §10): deterministic, so the reporter writes around a verdict it
     # was given and never chooses between the document's number and the data's.
     s.reconciliation = reconciled.check(s.ctx)
     user = (
         f"{_situation(s)}\n\n{_progress(s)}\n\n<facts>\n{_facts_text(known) or '(không có)'}\n</facts>"
         + (f"\n\n<citations>\n{citations}\n</citations>" if citations else "")
-        + (
-            f"\n\n<premise>Tiền đề của câu hỏi sai: {premise} Câu trả lời mở đầu bằng điều này"
-            " (server đã đặt nó ở đầu), rồi phân tích biến động thật; không giải thích theo chiều"
-            " câu hỏi nói.</premise>"
-            if premise
-            else ""
-        )
+        + (f"\n\n<changes>\n{changes}\n</changes>" if changes else "")
         + (f"\n\n{reconciled.prompt(s.reconciliation)}" if s.reconciliation else "")
     )
     # The period labels where the data is (data_coverage, the planning probe) may be named
@@ -1240,55 +1353,7 @@ async def compose(s: State) -> None:
                         "block",
                         {"question_id": str(s.question_id), "block": block},
                     )
-        if premise:
-            # Said by the server, its numbers from the compared totals: the reporter of q7 wrote
-            # "doanh thu tháng 8/2013 giảm vì…" over a month that rose 13,1% (F0, 17/11).
-            block = {
-                "type": "callout",
-                "id": f"b{len(s.composition) + 1}",
-                "composed": True,
-                "tone": "warning",
-                "content": premise,
-            }
-            s.composition.insert(0, block)
-            await publish(
-                str(s.question_id), "block", {"question_id": str(s.question_id), "block": block}
-            )
         _drop_empty_shown(s)
-        _complete_lead_ins(s)
-        if said := _top_unsaid(s):
-            # "Top 5 tiểu nhóm …" answered with its title and the table: the text named none of
-            # the five (holdout, 18/11). The ranking is said from the rows shown.
-            ranked = {"type": "markdown", "id": f"b{len(s.composition) + 1}", "composed": True}
-            s.composition.insert(0, {**ranked, "content": said})
-            await publish(
-                str(s.question_id),
-                "block",
-                {"question_id": str(s.question_id), "block": s.composition[0]},
-            )
-        if not any(x["type"] == "markdown" for x in s.composition) and (said := _most_changed(s)):
-            block = {
-                "type": "markdown",
-                "id": f"b{len(s.composition) + 1}",
-                "composed": True,
-                "content": said,
-            }
-            s.composition.insert(0, block)
-            s.headline = s.headline or said
-            await publish(
-                str(s.question_id), "block", {"question_id": str(s.question_id), "block": block}
-            )
-        if not s.headline and not any(x["type"] == "markdown" for x in s.composition):
-            # No sentence at all ("3 đại lý có doanh thu cao nhất": a table and an empty text).
-            s.headline = next(
-                (
-                    said
-                    for x in s.composition
-                    if x["type"] in _DATA_BLOCKS
-                    and (said := _rows_said(ws.datasets.get(_shown_dataset(x)), 5))
-                ),
-                "",
-            )
         if s.reconciliation is not None and s.composition:
             # The server's blocks, filled from the sources: a conflict's warning and the two
             # figures lead the answer (both shown, each with its own label); the note follows it.
@@ -1313,48 +1378,20 @@ async def compose(s: State) -> None:
 _DATA_BLOCKS = frozenset({"kpi", "table", "chart"})
 
 
-def _false_premise(s: State) -> str:
-    """F3: a "why did it fall" question over a period that rose (or the reverse), said with the
-    two totals explain_change compared; empty when the question's direction holds, names none,
-    or nothing was compared."""
+def _changes_text(s: State) -> str:
+    """F3: the direction each change explain_change compared went, as structured input for the
+    reporter (prompts.REPORTER rule 8), so it can say a question's premise is false. No number and
+    no sentence: the reporter writes the answer, its numbers through the totals' figure tags."""
     assert s.ctx is not None
-    changes = getattr(s.ctx, "changes", None)
-    text = norm(s.ctx.question)
-    if not changes or not any(pack.why.search(text) for pack in PACKS):
-        return ""
-    # The direction a "vì sao" question takes for granted ("Vì sao doanh thu tháng 8/2013 giảm?").
-    said = (
-        "giảm"
-        if search(text, lambda pack: pack.falls)
-        else "tăng"
-        if search(text, lambda pack: pack.rises)
-        else ""
-    )
-    if not said:
-        return ""
-    change = changes[0]
-    now, then = float(change["now"]), float(change["then"])
-    went = "tăng" if now > then else "giảm" if now < then else "không đổi"
-    if went == said:
-        return ""
-    found = iso_answer(str(change["period"]))
-    span = clarify_policy.spoken_period(found.start, found.end) if found else change["period"]
-    base = "cùng kỳ năm trước" if change["compare_to"] == "same_period_last_year" else "kỳ trước"
-    if found is not None:
-        months = (found.end.year - found.start.year) * 12 + found.end.month - found.start.month
-        back = 12 if change["compare_to"] == "same_period_last_year" else months
-        if months > 0:
-            start = _shift_months(found.start, -back)
-            base = clarify_policy.spoken_period(start, _shift_months(start, months))
-    unit = f" {change['unit']}" if change.get("unit") else ""
-    if went == "không đổi":
-        return f"{change['name']} {span} không {said}: bằng {base} ({verify.show(now)}{unit})."
-    share = f" {language.number(abs(now - then) / abs(then) * 100, 1)}%" if then else ""
-    return (
-        f"{change['name']} {span} không {said} mà {went}{share} so với {base}"
-        f" (từ {verify.show(then)} {'lên' if went == 'tăng' else 'xuống'}"
-        f" {verify.show(now)}{unit})."
-    )
+    lines = []
+    for change in getattr(s.ctx, "changes", None) or []:
+        now, then = float(change["now"]), float(change["then"])
+        went = "tăng" if now > then else "giảm" if now < then else "không đổi"
+        base = (
+            "cùng kỳ năm trước" if change["compare_to"] == "same_period_last_year" else "kỳ trước"
+        )
+        lines.append(f"{change['name']} kỳ {change['period']} so với {base}: {went}")
+    return "\n".join(lines)
 
 
 _YEAR_END = re.compile(r"^(.*) ((?:19|20)\d{2})$")
@@ -1413,67 +1450,6 @@ def _drop_empty_shown(s: State) -> None:
     ]
 
 
-def _top_unsaid(s: State) -> str:
-    """A ranking question ("3 đại lý …", "Top 5 …") whose text names not even its first member:
-    the rows of the first table or chart, said by the server; empty otherwise."""
-    assert s.ctx is not None
-    if asked_top(s.ctx.question) is None:
-        return ""
-    shown = next((x for x in s.composition if x["type"] in _DATA_BLOCKS), None)
-    ds = s.ctx.ws.datasets.get(_shown_dataset(shown)) if shown else None
-    found = _measure(ds) if ds is not None and ds.rows else None
-    if ds is None or found is None or not found[1]:
-        return ""
-    first = " ".join(str(ds.rows[0][i]) for i in found[1])
-    written = " ".join(
-        str(x.get("content") or "") for x in s.composition if x["type"] == "markdown"
-    )
-    if first in written or first in s.headline:
-        return ""
-    return _rows_said(ds, 10)
-
-
-def _most_changed(s: State) -> str:
-    """F4: "Vùng nào giảm nhiều nhất?" answered with tables and no sentence (the reporter's prompt
-    overflowed, 18/11): the member that fell (or rose) most, said by the server from the comparison
-    read. Empty when the question asks no such thing or nothing compared two periods by a cut."""
-    assert s.ctx is not None
-    text = norm(s.ctx.question)
-    if not search(text, lambda pack: pack.most_changed):
-        return ""
-    down = search(text, lambda pack: pack.falls) is not None
-    for ds in s.ctx.ws.datasets.values():
-        found = _compared(ds) if ds.tool == "query_metric" else None
-        if found is None or not found[2]:
-            continue
-        now_i, then_i, names = found
-        rows = [
-            (" ".join(str(r[j]) for j in names), number(r[now_i]), number(r[then_i]))
-            for r in ds.rows
-        ]
-        moved = [
-            (name, now, then) for name, now, then in rows if now is not None and then is not None
-        ]
-        if not moved:
-            continue
-        name, now, then = (min if down else max)(moved, key=lambda m: m[1] - m[2])
-        label = ds.columns[names[0]]
-        unit = f" {ds.unit}" if ds.unit else ""
-        if (now < then) != down or now == then:
-            return f"Không {label.lower()} nào {'giảm' if down else 'tăng'} giữa hai kỳ đã so."
-        share = f", {language.number(abs(now - then) / abs(then) * 100, 1)}%" if then else ""
-        return (
-            f"{label} {'giảm' if down else 'tăng'} nhiều nhất: {name}"
-            f" (từ {verify.show(then)} {'xuống' if down else 'lên'} {verify.show(now)}{unit}{share})."
-        )
-    return ""
-
-
-def _shift_months(day: datetime.date, months: int) -> datetime.date:
-    total = day.year * 12 + day.month - 1 + months
-    return datetime.date(total // 12, total % 12 + 1, day.day)
-
-
 def _shown_dataset(block: dict[str, Any]) -> str:
     """The dataset a table or chart shows; a KPI names it on each of its items."""
     return block.get("dataset") or next(
@@ -1496,26 +1472,6 @@ def _measure(ds: Dataset) -> tuple[int, list[int]] | None:
         # A comparison: this period, not the period compared, which is written last.
         measure = compared[0]
     return measure, [i for i in range(len(ds.columns)) if i not in numeric]
-
-
-def _rows_said(ds: Dataset | None, most: int) -> str:
-    """A dataset said in one line by the server, its numbers from its rows: "Doanh thu: 49.926.384,5
-    USD", "Doanh thu đại lý: Roadway Bicycle Supply (436.921,66), …". Empty past `most` rows."""
-    if ds is None or not ds.rows or len(ds.rows) > most or (found := _measure(ds)) is None:
-        return ""
-    measure, names = found
-    unit = f" {ds.unit}" if ds.unit else ""
-
-    def shown(row: list[Any]) -> str:
-        value = number(row[measure])
-        return verify.show(value) + unit if value is not None else "—"
-
-    if len(ds.rows) == 1 and not names:
-        return f"{ds.columns[measure]}: {shown(ds.rows[0])}."
-    listed = ", ".join(
-        f"{' '.join(str(row[i]) for i in names) or '—'} ({shown(row)})" for row in ds.rows
-    )
-    return f"{ds.columns[measure]}: {listed}."
 
 
 def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
@@ -1544,21 +1500,6 @@ def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
         return b.materialize(draft, ws, block_id)
     except b.BlockError:
         return None
-
-
-def _complete_lead_ins(s: State) -> None:
-    """A sentence leading into the rows below it ("Top 3 tiểu nhóm … là:") said them only by
-    pointing at the table, so the answer's text named none of the three (F0). The server says
-    the rows after it, their numbers from the dataset."""
-    assert s.ctx is not None
-    for i, blk in enumerate(s.composition):
-        content = (blk.get("content") or "").rstrip()
-        if blk["type"] != "markdown" or not content.endswith(":"):
-            continue
-        shown = next((x for x in s.composition[i + 1 :] if x["type"] in _DATA_BLOCKS), None)
-        said = _rows_said(s.ctx.ws.datasets.get(_shown_dataset(shown or {})), 10)
-        if said:
-            blk["content"] = f"{content} {said.split(': ', 1)[1]}"
 
 
 class AnswerReview(BaseModel):
@@ -1781,7 +1722,7 @@ def _append_caveats(s: State) -> None:
     }
     for ds in ws.datasets.values():
         if ds.id in used and ds.consensus is not None:
-            # As the governed path's exploratory label says it (sqlgen/answer.label_of).
+            # How many ways of writing the SQL agreed: the exploratory label says it.
             agreeing, written = ds.consensus
             items.append(
                 f"{ds.title}: {TRUST_LABEL[ds.trust]}; {agreeing}/{written} cách viết cho cùng"
@@ -1857,6 +1798,7 @@ def _figure(
     runs: list[str],
     dimensions: dict[str, Any],
     origin: Mapping[str, Any] | None = None,
+    version: str | None = None,
 ) -> dict[str, Any]:
     figure: dict[str, Any] = {
         "key": key,
@@ -1870,6 +1812,9 @@ def _figure(
         "query_run_id": runs[0] if runs else None,
         "source": {"query_run_id": runs[0] if runs else None},
     }
+    if version is not None:
+        # The metric version the figure was compiled from: an export states its definition.
+        figure["metric_version_id"] = version
     forecast = (origin or {}).get("forecast")
     if isinstance(forecast, Mapping):
         # AL-16: a forecast figure is exploratory and flagged, traced to its model version, not to
@@ -1882,6 +1827,14 @@ def _figure(
 
 # AL-16: a forecast's figures are its mean and the bounds of its 95% interval, each its own figure.
 FORECAST_FIGURES = ("mean", "lo95", "hi95")
+
+
+def _version_of(s: State, shown: Mapping[str, Any]) -> str | None:
+    """The one metric version a block or KPI's dataset was read at, if it was read at one."""
+    ws = s.ctx.ws if s.ctx is not None else None
+    ds = ws.datasets.get(str(shown.get("dataset") or "")) if ws is not None else None
+    versions = getattr(ds, "metric_version_ids", None) or []
+    return str(versions[0]) if len(versions) == 1 else None
 
 
 def _figures(s: State) -> list[dict[str, Any]]:
@@ -1903,6 +1856,7 @@ def _figures(s: State) -> list[dict[str, Any]]:
                     it.get("query_run_ids") or [],
                     {},
                     it,
+                    _version_of(s, it),
                 )
             )
     if out:
@@ -1938,6 +1892,7 @@ def _figures(s: State) -> list[dict[str, Any]]:
                             blk.get("trust_label"),
                             blk.get("query_run_ids") or [],
                             {},
+                            version=_version_of(s, blk),
                         )
                         for i, col in enumerate((measure, base))
                     ]
@@ -1961,6 +1916,7 @@ def _figures(s: State) -> list[dict[str, Any]]:
                         blk.get("query_run_ids") or [],
                         {k: v for k, v in row.items() if k not in shown},
                         blk,
+                        _version_of(s, blk),
                     )
                 )
         return out
@@ -2076,24 +2032,15 @@ async def persist(s: State) -> None:
     )
     async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
         question = await session.get(qa.Question, s.question_id, with_for_update=True)
-        if question is None or question.status != "received":
+        if not _open(question, s.edited_plan_id):
             return
-        version = (
-            await session.scalar(
-                select(func.max(qa.Plan.version)).where(qa.Plan.question_id == s.question_id)
-            )
-            or 0
-        ) + 1
-        plan_id = uuid7()
-        session.add(
-            qa.Plan(
-                id=plan_id,
-                org_id=ctx.org_id,
-                question_id=s.question_id,
-                version=version,
-                chips=[],
-                steps=plan_steps,
-            )
+        assert question is not None
+        plan_id = await _plan_row(
+            session,
+            org_id=ctx.org_id,
+            question_id=s.question_id,
+            edited_plan_id=s.edited_plan_id,
+            steps=plan_steps,
         )
         await session.flush()
         number_check: dict[str, Any] = {
@@ -2269,8 +2216,15 @@ def _graph() -> StateGraph[State]:
 GRAPH = _graph()
 
 
-async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> None:
-    """The turn, to its end: an answer, a question back, or a refusal that says why."""
+async def run(
+    event: Event,
+    question_id: uuid.UUID,
+    model: Gateway | None,
+    *,
+    edited_plan_id: uuid.UUID | None = None,
+) -> None:
+    """The turn, to its end: an answer, a question back, or a refusal that says why.
+    `edited_plan_id`: the plan version the person edited (UC-01-03), answered from its chips."""
     if model is None:
         # No gateway configured: the same refusal as a model that does not answer.
         await _end_with(
@@ -2280,9 +2234,10 @@ async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> No
                 ErrorCode.TOOL_UNAVAILABLE, message=MODEL_DOWN, next_action=NextAction.RETRY
             ),
             status="failed",
+            edited_plan_id=edited_plan_id,
         )
         return
-    state = State(event=event, question_id=question_id, model=model)
+    state = State(event=event, question_id=question_id, model=model, edited_plan_id=edited_plan_id)
     await publish(str(question_id), "planning", {"question_id": str(question_id)})
     await publish(
         str(question_id),
@@ -2304,6 +2259,7 @@ async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> No
                 question_id,
                 Refusal.of(ErrorCode.TOOL_UNAVAILABLE, detail_id=str(question_id)),
                 status="failed",
+                edited_plan_id=edited_plan_id,
             )
             return
         raise
@@ -2311,30 +2267,28 @@ async def run(event: Event, question_id: uuid.UUID, model: Gateway | None) -> No
         await _remember(state)
 
 
-async def _end_with(event: Event, question_id: uuid.UUID, refusal: Refusal, *, status: str) -> None:
+async def _end_with(
+    event: Event,
+    question_id: uuid.UUID,
+    refusal: Refusal,
+    *,
+    status: str,
+    edited_plan_id: uuid.UUID | None = None,
+) -> None:
     """A turn that ends before its context is made (the asker may not ask, no model, a crash
-    before the plan): its plan and refusal stored, the stream told. Nothing when the question is
-    gone or already past received (a redelivery)."""
+    before the plan, a chip an edited plan cannot be read by): its plan and refusal stored, the
+    stream told. Nothing when the question is gone or already handled (a redelivery)."""
     async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
         question = await session.get(qa.Question, question_id, with_for_update=True)
-        if question is None or question.status != "received":
+        if not _open(question, edited_plan_id):
             return
-        version = (
-            await session.scalar(
-                select(func.max(qa.Plan.version)).where(qa.Plan.question_id == question_id)
-            )
-            or 0
-        ) + 1
-        plan_id = uuid7()
-        session.add(
-            qa.Plan(
-                id=plan_id,
-                org_id=event.org_id,
-                question_id=question_id,
-                version=version,
-                chips=[],
-                steps={"engine": "agentic", "path": "agentic", "goal": "", "steps": []},
-            )
+        assert question is not None
+        plan_id = await _plan_row(
+            session,
+            org_id=event.org_id,
+            question_id=question_id,
+            edited_plan_id=edited_plan_id,
+            steps={"engine": "agentic", "path": "agentic", "goal": "", "steps": []},
         )
         await session.flush()
         code, envelope = answer_trust.trust("agentic", "refusal")

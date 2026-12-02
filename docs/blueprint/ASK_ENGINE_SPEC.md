@@ -202,6 +202,62 @@ trên của mục này (AE-01, 19/11) là lịch sử.
 - Test: `tests/unit/worker_agent/test_agent_every_question.py`, `test_router.py`,
   `tests/integration/worker_agent/test_agent_every_question.py`.
 
+#### Đã làm (25/11/2026, đợt 2: đường governed bị xoá)
+
+Không còn đường thứ hai: `questions._run` → `router.decide` (nhãn đếm, thêm `EDITED`, `SCOPED`) → `engine.run`, cho
+mọi câu, kế hoạch đã sửa và lượt eval. `ASK_ENGINE` không còn (biến trong `deploy/k8s/*/worker-agent.yaml` bỏ), engine
+`governed` của `make agent-eval` không còn (`router` và `agentic` là cùng một đường, giữ hai nhãn).
+
+- **DataScope trên agent** (lượt eval của một phiên bản agent, `agent_evals.py` → `eval_runs.py` → payload
+  `data_scope`): `prepare` đọc `DataScope.of(payload)`; chốt chặn nằm trong code, không ở prompt.
+  - chỉ số ngoài `metrics` → `DataScope.bound(layer)` thêm vào `layer.blocked_metric_ids`: mọi catalogue không liệt kê,
+    `query_metric`/`data_coverage`/`forecast_metric` từ chối như chỉ số bị cấm (`forbidden`, không replan); nháp và
+    measure ngoài phạm vi cũng bị bỏ khỏi `ctx.uncertified` và corpus;
+  - bảng/nguồn ngoài `tables`/`sources` → `tools/base.scope_refusal(ctx, dataset_ids)` trong `query_metric` (sau
+    compile, trên `compiled.dataset_ids`), `data_coverage`, `run_verified_query` (bảng của `origin_of`),
+    `count_documents` (bảng trích); `explore_sql` chỉ link các bảng `DataScope.narrow_space` giữ lại, và
+    `sqlgen/check.py` từ chối câu SQL đọc bảng không được link; `list_members` từ chối (chỉ mục giá trị là của mọi bảng);
+    corpus của planner cũng chỉ liệt kê bảng trong phạm vi.
+  - `DataScope` không nói gì về kỳ hay dòng: dòng do executor (row scope, policy của tài khoản agent) như mọi câu.
+- **Kế hoạch đã sửa** (UC-01-03, `PATCH /v1/questions/{id}/plan` → `plan.edited`): `engine.run(..., edited_plan_id)`.
+  `prepare` chỉ nhận bản sửa mới nhất chưa có bước (giao lại thì không làm gì) khi câu hỏi đang `planning`;
+  `agentic/edited.read` đọc chip (`metric`, `dimension`, `filter`, `period`, `compare`, `grain`, `analysis`) thành tham
+  số `query_metric`; chip Data Space không đọc được (chỉ số/chiều không có, kỳ không ISO, loại chip agent không áp như
+  `condition`) → từ chối `UNRESOLVED_ENTITY` trước planner. Planner nhận `<edited_plan>` (ràng buộc: không hỏi lại,
+  không đổi chỉ số/chiều/lọc/kỳ); code giữ: kế hoạch không có bước `query_metric` là không hợp lệ (`_validated`), và
+  `query_metric` có tham số khác chip là lỗi `arguments` (`EditedPlan.holds`) để executor viết lại, trước khi tool chạy.
+  Câu trả lời và bước được ghi vào chính bản kế hoạch đã sửa. Model không có → `TOOL_UNAVAILABLE` + retry cho cả bản sửa.
+- **Xoá** (cùng test của chúng): `questions._understand_and_plan`, `_answer`, `_answer_from_documents`, `_refuse`,
+  `_finish`, `Prepared`, `_find_values`, `_explore_period`, `_widen_filter`, `_filed_restricted`, `_receipt_figures`,
+  `_plan_ir` (chuyển phần còn dùng sang `runs.py`), hằng `STANDARD/NOT_STANDARD/OUT_OF_SCOPE`;
+  `sqlgen/answer.py` cả file (`answer_by_sql`, `answer_verified_first`, `_answer_verified`; `keep_one_source` sang
+  `sqlgen/schema.py`), `sqlgen/verified.match`/`Verified`/`TRUST_VERIFIED`; `suggestions.py`; `answer/comparison.py`;
+  `ask/contract.py`; `ask/describe` (`describe_space`, `describe_members`, `listed_dimension`, `_is_overview`,
+  `answers_from_context`, `asks_for_tables`); `documents/answer.py` (đường trả lời tài liệu theo luật; `quote_match` sang
+  `documents/quotes.py`); `explore.py` phần phục hồi kỳ/tên (`nearest`, `note`, `retold`, `unread_names`,
+  `matching_member`, …; còn `bucket`/`grain_of` cho coverage); `query/executor.record_period_snapshot`;
+  `turn_trace.begin`/`end_open`; `resolver.follow_up`, `Understanding.named_metrics`, `to_confirm`;
+  `slots.as_reading`/`from_reading`/`rewrite_for_retrieval`/`names_subject`; trường pack `quantity`, `several`,
+  `month_named`, `quarter_named`, `two_years`, `rises`, `falls`, `most_changed`, `why`, `counted`, `documents`, `joins`,
+  `cut_ends`, `analysis_phrase`; `operator_view.handed_back`; `compute_runs.row`/`output_sha256`; pin `ASK_ENGINE`
+  của conftest integration.
+- **Lời văn do code viết → reporter viết** (audit lớp B): `_false_premise` (callout "… không giảm mà tăng …"),
+  `_top_unsaid`, `_most_changed`, `_rows_said` (headline), `_complete_lead_ins` bị xoá. Reporter nhận `<changes>` (chiều
+  biến động thật của các tổng `explain_change` đã so, không có số) và quy tắc 8–9 của `prompts.REPORTER`: nói tiền đề sai
+  bằng thẻ số; câu hỏi xếp hạng và câu dẫn vào bảng tự nêu hạng mục đứng đầu. Giữ: nhãn tin cậy/độ phủ/chất lượng trong
+  caveats, phán quyết đối chiếu (`reconciled.blocks`), mã từ chối và câu của hợp đồng lỗi.
+- **`run_verified_query` theo purpose**: bảng của truy vấn đã duyệt mà `extracted_dataset.hidden(session, space,
+  ctx.purpose)` ẩn (bảng trích của bộ sưu tập mục đích khác, đã xoá) → `forbidden`, như đường SQL.
+- Hình của số: mỗi figure của agent đọc từ một dataset đúng một phiên bản chỉ số mang `metric_version_id` (export ghi định
+  nghĩa chỉ số như trước).
+- Còn giữ, có lý do: `understand/resolver.understand`/`from_chips` và `llm_reader` cho lượt chạy agent theo mục tiêu
+  (`runs.py`) và đánh giá ngữ cảnh (`evaluation.py`), không phải đường câu hỏi; `liked.py` chỉ đề xuất từ câu trả lời
+  `exploratory_sql` cũ (agent chưa lưu SQL thắng trong kế hoạch); `analyst.search_metrics` cho gợi ý coverage.
+- Test: `tests/unit/worker_agent/test_agent_guards_wave2.py`; integration `test_agent_every_question.py` (DataScope trên
+  lượt eval, kế hoạch đã sửa, chip không đọc được, model không có khi sửa kế hoạch, row scope, bảng bị chặn vì chất lượng,
+  sản phẩm quá hạn), `test_semantic_grain.py`, `test_sql.py`, `test_document_answers.py`, `test_agent_evals.py` chạy
+  trên agent với model theo kịch bản.
+
 #### Đã làm (AE-02, 19/11/2026)
 
 - `agentic/budget.py`: token, giây, bước theo `audience` (AE-03) và `deep` — executive 15k/30 s/6, analyst
@@ -256,6 +312,9 @@ flowchart TD
 
 ### 3.1 Resolver tất định (giữ, mở rộng)
 
+> Lỗi thời cho câu hỏi từ 25/11/2026 (đợt 2, §2): không câu hỏi nào được resolver đọc nữa; planner đọc. Resolver chỉ còn
+> cho lượt chạy agent theo mục tiêu (`runs.py`) và đánh giá ngữ cảnh (`evaluation.py`).
+
 `understand/resolver.py:155` giữ thứ tự: bỏ kỳ (`text.find_period`, pack vi/en, ISO, fiscal) → xếp hạng → khớp cụm dài
 nhất trên synonym (0,9) → `value_retrieval.sem_value_retrieval` (trigram ≥ 0,8, margin 0,15) → tên metric/dimension (1,0).
 Mở rộng:
@@ -282,6 +341,8 @@ class Understanding:                 # giữ các trường hiện có (metric, 
 ```
 
 ### 3.2 LLM reader (giữ) và khi nào dùng agent
+
+> Lỗi thời từ 25/11/2026 (đợt 2, §2): mọi câu do agent trả lời; `llm_reader` chỉ còn cho `runs.py`.
 
 `llm_reader.read` (alias `planner`, Qwen3-4B) chỉ chạy khi resolver không `complete` **và** `classify == single`; trả codes
 + `grounding`; `partial` → `to_confirm` → CLARIFY (không thử explore trước như `questions.py:1862` hiện nay — thay đổi
@@ -318,6 +379,9 @@ Import: mapping hai chiều `SemanticModel/Metric` ↔ `context.semantic_entity/
 Pydantic của spec chạy trước khi tạo bản nháp (dry run mặc định như `make semantic-import`).
 
 ### 4.3 Verified query khớp gần đúng (F-22)
+
+> Lỗi thời từ 25/11/2026: `verified.match` đã xoá (đợt 2); planner chọn truy vấn đã duyệt từ `<verified_queries>` và chạy
+> bằng tool `run_verified_query` (§2, đợt 1).
 
 `sqlgen/verified.py:match` hiện khớp nguyên văn. Mới:
 
@@ -646,7 +710,8 @@ stateDiagram-v2
 
 ## 9. Clarification policy (tập trung)
 
-`agentic/clarify_policy.py` thành module dùng chung `clarify_policy.py` (cả governed):
+`agentic/clarify_policy.py` thành module dùng chung `clarify_policy.py` (từ đợt 2, 25/11/2026, chỉ agent: ngân sách
+hỏi lại của planner `mode=ask` và tool `ask_user`; các nhánh resolver/`to_confirm` dưới đây không còn):
 
 | Audience | Vòng tối đa | Lựa chọn tối đa | Sau khi vượt | Mặc định |
 | --- | --- | --- | --- | --- |

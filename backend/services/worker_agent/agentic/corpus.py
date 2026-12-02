@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import context, document
 from libs.dataagent_db.session import apply_app_settings, reader_settings_for
+from services.worker_agent.data_scope import DataScope
 from services.worker_agent.semantic.loader import SpaceLayer
 from services.worker_agent.sqlgen.space import Space, load_space
 from services.worker_agent.understand import analyst
@@ -147,10 +148,14 @@ async def load_corpus(
     layer: SpaceLayer,
     *,
     purpose: str | None = None,
+    scope: DataScope | None = None,
 ) -> CorpusBrief:
     # The question's purpose, as the SQL path's: an extracted table of a collection of another
     # purpose is not listed to the planner either (security review of 25/11).
     space = await load_space(session, space_id, principal_id, purpose=purpose)
+    if scope is not None:
+        # An agent version's eval run lists only the tables its scope admits, as explore_sql reads.
+        space = await scope.narrow_space(session, space)
     # _visible is a version in force that is not blocked. The loader can leave that version
     # uncertified, and a draft row is not in the set at all. Only entry.certified is the
     # certified shelf; both other kinds are listed chưa chứng nhận.
@@ -187,7 +192,9 @@ async def load_corpus(
         )
     ).all()
     drafts = uncertified + tuple(
-        CorpusMetric(code, display_name, False) for code, display_name in draft_rows
+        CorpusMetric(code, display_name, False)
+        for code, display_name in draft_rows
+        if scope is None or scope.admits_metric(code)
     )
     dimensions = tuple(f"{item.code}: {item.name}" for item in layer.vocabulary.dimensions)
     collections = (

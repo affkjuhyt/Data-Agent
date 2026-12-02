@@ -7,7 +7,9 @@ worded alike but asking more got it anyway. The planner now sees the approved qu
 in its context) and chooses. What the run checks is unchanged: the SQL is read-only and every table
 it reads is a dataset the asker may read on one source (verified.origin_of), the executor applies
 row and column policies and records the run, and quality_gate=True refuses a held-back table and
-caps a warned one below VERIFIED (DF-08, AE-21).
+caps a warned one below VERIFIED (DF-08, AE-21). A table the question's purpose may not read
+(an extracted table of another collection's purpose, documents/extracted_dataset.hidden) and, on an
+agent version's eval run, one outside its data_scope are refused as forbidden.
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, context
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.documents import extracted_dataset
 from services.worker_agent.failures import is_transient
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.sqlgen import verified
@@ -77,7 +80,7 @@ class RunVerifiedQuery(Tool):
                 )
             if verified.has_placeholders(sql):
                 # The approved query's own period when the planner names none, as the example
-                # was approved for it (verified.match did the same).
+                # was approved for it.
                 period = period or find_period(question, ctx.today, ctx.layer.vocabulary.calendar)
                 sql = verified.bind(sql, period, ctx.today)
             origin = await verified.origin_of(session, ctx.space_id, sql, ctx.user_id)
@@ -86,6 +89,16 @@ class RunVerifiedQuery(Tool):
                 return ToolResult(
                     False,
                     "truy vấn đã duyệt này không chạy được cho bạn (bảng ngoài quyền xem)",
+                    failure="forbidden",
+                )
+            # As the SQL path reads: an extracted table of a collection of another purpose, or
+            # one no longer in force, is not the question's to read (security review of 25/11).
+            if set(origin.dataset_ids) & await extracted_dataset.hidden(
+                session, ctx.space_id, ctx.purpose
+            ):
+                return ToolResult(
+                    False,
+                    "truy vấn đã duyệt này đọc bảng không dành cho mục đích của câu hỏi",
                     failure="forbidden",
                 )
             if origin.source_id is None:
@@ -102,6 +115,9 @@ class RunVerifiedQuery(Tool):
             return ToolResult(
                 False, "nguồn của truy vấn chưa được phép truy vấn tại chỗ", failure="unavailable"
             )
+        refused = await scope_refusal(ctx, origin.dataset_ids)
+        if refused is not None:
+            return refused
         from services.worker_agent import questions
 
         outcome = await run_query(

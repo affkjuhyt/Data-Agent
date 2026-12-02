@@ -318,10 +318,11 @@ chung ngân sách 3 lần thử và timeout của công cụ; bước người h
 (bất biến 13). Câu trả lời là các block do agent tự chọn và xếp
 (`qa.answer.blocks`, v3_0023), phát trực tiếp qua sự kiện `block`. Model không viết số: chart,
 bảng và KPI lấy dữ liệu từ dataset, số trong văn bản phải là thẻ `{{F<n>}}` của một sự kiện có
-thật. `ASK_ENGINE=governed` quay về đường cũ; không có gateway, câu hỏi sửa chip và lượt eval có
-data scope vẫn đi đường cũ. Người hỏi bấm dừng thì node đang chạy (truy vấn, phân tích, lần gọi model) bị huỷ
-ngay trong vòng một giây, bước đang chạy ghi `skipped`; lượt bị dừng, ở cả hai đường, là refusal mã
-`CANCELLED`. Thiết kế: `docs/superpowers/specs/2026-11-02-dynamic-agent-design.md`;
+thật. Từ 25/11/2026 (đợt 2) không còn đường cũ: câu hỏi sửa chip đi agent với các chip là ràng buộc
+của planner (`agentic/edited.py`), lượt eval có data scope đi agent với phạm vi chặn trong tool
+(`data_scope.py`), không có gateway là từ chối `TOOL_UNAVAILABLE` + thử lại. Người hỏi bấm dừng thì
+node đang chạy (truy vấn, phân tích, lần gọi model) bị huỷ ngay trong vòng một giây, bước đang chạy
+ghi `skipped`; lượt bị dừng là refusal mã `CANCELLED`. Thiết kế: `docs/superpowers/specs/2026-11-02-dynamic-agent-design.md`;
 bộ nghiên cứu: `docs/research/`.
 
 ## 4. Quyết định tính năng

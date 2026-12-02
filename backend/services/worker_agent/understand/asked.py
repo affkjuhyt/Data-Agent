@@ -3,9 +3,9 @@
 "so với tháng trước" (R1-06), a knowledge mode's words, "theo tháng", "tỷ trọng"/"luỹ kế" and
 "giá trị trên 1 tỷ" (GEN-22) each say how to read the metric, not which metric or which period:
 left in, "tháng trước" would be read as the period asked and "1 tỷ" as nothing. They are found
-and taken out in this order, and `understand` reads what is left. The governed path
-(questions._understand_and_plan) and the router (router.py, AE-01) read a question this one way,
-so the router never decides on a reading the answer does not use.
+and taken out in this order, and `understand` reads what is left. Since wave 2 (25/11/2026) no
+question is answered by this reading: the SQL ablation's --reachable filter (sqlgen/ablation.py)
+still asks whether the rules would have placed an item.
 """
 
 from __future__ import annotations

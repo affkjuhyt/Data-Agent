@@ -1,9 +1,8 @@
 """An answer's receipt, written and sealed in the answer's transaction (AE-05, BR-176, ADR-43).
 
-Every path that answers with numbers seals one: the governed path (questions.py, with the metric
-version, the published results and the freshness it checked), the explore and verified-query
-paths (sqlgen/answer.py) and the agentic engine (agentic/engine.py), whose figures are read from
-query runs. A receipt names its data product when the answer is in one; outside every product it
+Every answer with numbers seals one: the agent's (agentic/engine.py), whose figures are read from
+query runs. (The rule path, deleted in wave 2 of 25/11/2026, sealed its own with the metric
+version, the published results and the freshness it checked; those receipts still replay.) A receipt names its data product when the answer is in one; outside every product it
 names none (v3_0049). The seal trigger counts the figures and hashes the whole receipt; a failure
 here rolls the answer back with it.
 

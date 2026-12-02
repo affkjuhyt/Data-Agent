@@ -9,7 +9,7 @@ import pytest
 
 from . import test_answers
 from .conftest import Seed
-from .test_answers import activate, answer_of, build, drain
+from .test_answers import BANK_PLANS, Agent, activate, answer_of, build, drain, script
 
 pytestmark = [pytest.mark.integration]
 
@@ -21,6 +21,7 @@ async def test_a_one_to_many_relationship_is_joined_from_its_many_side(
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
     activate(bank)
+    script(monkeypatch, Agent(dict(BANK_PLANS)))
     before = bank.ask("Dư nợ theo vùng tháng 9/2026")
     await drain()
     with seed.conn.cursor() as cur:
@@ -36,8 +37,6 @@ async def test_a_one_to_many_relationship_is_joined_from_its_many_side(
     def by_region(question: Any) -> dict[str, float]:
         status, kind, text, figures, _, _ = answer_of(seed, question)
         assert (status, kind) == ("answered", "data"), text
-        return {
-            f["dimensions"]["vung"]: float(f["value"]) for f in figures if "expr" not in f["source"]
-        }
+        return {next(iter(f["dimensions"].values())): float(f["value"]) for f in figures}
 
     assert by_region(after) == by_region(before) == {"Miền Bắc": 2000.0, "Miền Nam": 1000.0}

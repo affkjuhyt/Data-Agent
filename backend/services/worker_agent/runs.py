@@ -42,6 +42,7 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import agent, catalog, notify, qa
 from libs.sql_guard import SqlRejected
 from services.worker_agent import failures
+from services.worker_agent.analyst_plan import build_analysis_plan
 from services.worker_agent.answer.insights import written
 from services.worker_agent.answer.narrate import chart_spec_of, figures_of, text_of
 from services.worker_agent.answer.thresholds import judged
@@ -57,7 +58,6 @@ from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.questions import (
     QUERYABLE,
     _internal_workspace_source,
-    _plan_ir,
     dialect_for_source,
     gateway,
     secrets,
@@ -130,6 +130,53 @@ def wait_timers(since: datetime.datetime) -> list[tuple[str, datetime.datetime]]
 
 
 _MARKER = re.compile(r"^\s*(?:[-•*+]|\d+[.)])\s*")
+
+
+def _plan_ir(u: Understanding, compiled: c.Compiled, as_of: datetime.date | None) -> dict[str, Any]:
+    """Plan IR v2 (tab 5 G3.1) of one question of the goal: its semantic query step, the chips it
+    was read with and the analyst DAG of the answer."""
+    assert u.metric is not None
+    period = (u.period.start, u.period.end) if u.period else None
+    return {
+        "version": 2,
+        "goal": "answer",
+        "as_of": as_of.isoformat() if as_of else None,
+        "knowledge_mode": "latest",
+        "chips": [chip.__dict__ for chip in u.chips],
+        "steps": [
+            {
+                "id": "s1",
+                "kind": "semantic_query",
+                "tool": "query.semantic",
+                "args": {
+                    "metric_version_id": str(compiled.metric_version_id),
+                    "group_by": list(u.group_by),
+                    "filters": u.filters,
+                    "period": [d.isoformat() for d in period] if period else None,
+                    "top_n": u.top_n,
+                    "top_desc": u.top_desc,
+                },
+                "depends_on": [],
+                "checkpoint": "none",
+                "on_error": "fail",
+                "explain": f"Tính {u.metric.name}",
+            }
+        ],
+        "outputs": [{"step": "s1", "as": "table" if u.group_by else "text"}],
+        "budget": {"max_steps": 15, "max_tokens": 0, "max_duration": 120},
+        "phase": 1,
+        "max_phases": 1,
+        "analyst_plan": build_analysis_plan(
+            goal="Phân tích dữ liệu và trả lời câu hỏi",
+            metric_version_id=str(compiled.metric_version_id),
+            metric_name=u.metric.name,
+            group_by=list(u.group_by),
+            filters=u.filters,
+            period=period,
+            top_n=u.top_n,
+            top_desc=u.top_desc,
+        ),
+    }
 
 
 def questions_of(goal: str) -> list[str]:

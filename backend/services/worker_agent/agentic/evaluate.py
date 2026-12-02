@@ -1,20 +1,19 @@
-"""What the dynamic agent earns on a Data Space's eval set, beside the governed path: each item is
-asked as a question would be (POST /v1/questions does the same two inserts) and answered by the
-production handler, once per engine (ASK_ENGINE: `router`, the production default, which since
-25/11/2026 sends every question to the agent, as `agentic` does; `governed`, the rule path the
-operator can roll back to until wave 2 deletes it, for comparison), then scored by the eval runs'
-own scorer (eval_runs._score), so a pass here is a pass there. `router` and `agentic` now measure
-the same path; a "handover" row can only come from the governed engine's own fallbacks.
+"""What the agent earns on a Data Space's eval set: each item is asked as a question would be
+(POST /v1/questions does the same two inserts) and answered by the production handler, then scored
+by the eval runs' own scorer (eval_runs._score), so a pass here is a pass there.
+
+Every question is the agent's since 25/11/2026 and the rule path is gone (wave 2): `router` (the
+production handler) and `agentic` are the same path, kept as two labels so a run can be repeated
+against itself; there is no `governed` engine any more.
 
 Per engine the report gives how many items passed, how many had the right values in any order
-(the agent may sort a breakdown its own way), and how each was answered: by the agent itself, by
-the agent handing over to the governed path, or by the governed path alone; with the steps, model
+(the agent may sort a breakdown its own way), how many were answered at all, and the steps, model
 tokens and seconds each took.
 
 It writes what asking writes: a conversation, a question, its answer and its run per item and
 engine, as the person named. In the worker pod:
     make agent-eval AGENT_EVAL_ORG=<org id> AGENT_EVAL_AS=<username> \\
-         AGENT_EVAL_ARGS="--limit 10 --engines router,agentic,governed"
+         AGENT_EVAL_ARGS="--limit 10"
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import sys
 import time
 import uuid
@@ -40,7 +38,7 @@ from services.worker_agent.sqlgen.ablation import _items, _who
 
 QA_ROLE = "svc_qa"
 AGENT_ROLE = "svc_agent"
-ENGINES = ("router", "agentic", "governed")
+ENGINES = ("router", "agentic")
 
 
 @dataclass
@@ -48,7 +46,7 @@ class Outcome:
     item_id: str
     question: str
     engine: str
-    path: str  # agentic, handover, governed, none
+    path: str  # agentic, none
     kind: str | None
     passed: bool
     values_any_order: bool | None
@@ -131,10 +129,8 @@ def same_values(
     )
 
 
-async def _trace(
-    org_id: uuid.UUID, user: uuid.UUID, question_id: uuid.UUID
-) -> tuple[int, int, bool]:
-    """Steps (model calls left out), tokens, and whether the agent handed the turn over."""
+async def _trace(org_id: uuid.UUID, user: uuid.UUID, question_id: uuid.UUID) -> tuple[int, int]:
+    """Steps (model calls left out) and tokens of the turn."""
     async with scoped_session(AGENT_ROLE, org_id, user) as session:
         run = await session.scalar(
             select(agent.AgentRun)
@@ -143,7 +139,7 @@ async def _trace(
             .limit(1)
         )
         if run is None:
-            return 0, 0, False
+            return 0, 0
         names = list(
             (
                 await session.scalars(
@@ -151,7 +147,7 @@ async def _trace(
                 )
             ).all()
         )
-    return sum(1 for n in names if n != "model_call"), run.tokens or 0, "handover" in names
+    return sum(1 for n in names if n != "model_call"), run.tokens or 0
 
 
 async def _ask(
@@ -164,7 +160,6 @@ async def _ask(
 ) -> Outcome:
     from services.worker_agent.questions import answer_question
 
-    os.environ["ASK_ENGINE"] = engine
     text = eval_runs._question_text(item)
     question_id, conversation_id = uuid7(), uuid7()
     async with scoped_session(QA_ROLE, org_id, user) as session:
@@ -215,32 +210,20 @@ async def _ask(
         answer = await session.scalar(select(qa.Answer).where(qa.Answer.question_id == question_id))
         plan = await session.get(qa.Plan, answer.plan_id) if answer is not None else None
     plan_steps = plan.steps if plan is not None else None
-    agentic = isinstance(plan_steps, dict) and plan_steps.get("engine") == "agentic"
-    # The metric the answer was read as, which an item may expect: the agent's first certified
-    # dataset, or the governed plan's semantic step (eval_runs reads that one).
-    understood = (
-        next(
-            (
-                d.get("metric")
-                for d in (plan_steps.get("datasets") or {}).values()  # type: ignore[union-attr]
-                if isinstance(d, dict) and d.get("metric")
-            ),
-            None,
-        )
-        if agentic
-        else await eval_runs._understood_metric(org_id, user, question_id)
+    # The metric the answer was read as, which an item may expect: the agent's first dataset
+    # that read one.
+    datasets = plan_steps.get("datasets") if isinstance(plan_steps, dict) else None
+    understood = next(
+        (
+            d.get("metric")
+            for d in (datasets or {}).values()
+            if isinstance(d, dict) and d.get("metric")
+        ),
+        None,
     )
     _, _, _, passed, _, cause = eval_runs._score(item, answer, question, understood)
-    steps, tokens, handed_over = await _trace(org_id, user, question_id)
-    path = (
-        "none"
-        if answer is None
-        else "agentic"
-        if agentic
-        else "handover"
-        if handed_over
-        else "governed"
-    )
+    steps, tokens = await _trace(org_id, user, question_id)
+    path = "none" if answer is None else "agentic"
     return Outcome(
         str(item.id),
         text,
@@ -309,14 +292,11 @@ async def run(
 
 
 def _table(summaries: Sequence[Summary]) -> str:
-    lines = [
-        "engine     items  passed  any-order  agentic  handover  governed  steps  tokens  seconds"
-    ]
+    lines = ["engine     items  passed  any-order  answered  steps  tokens  seconds"]
     for s in summaries:
         lines.append(
             f"{s.engine:<10} {s.items:>5}  {s.passed:>6}  {s.values_any_order:>9}"
-            f"  {s.by_path.get('agentic', 0):>7}  {s.by_path.get('handover', 0):>8}"
-            f"  {s.by_path.get('governed', 0):>8}  {s.mean_steps:>5}  {s.mean_tokens:>6}"
+            f"  {s.by_path.get('agentic', 0):>8}  {s.mean_steps:>5}  {s.mean_tokens:>6}"
             f"  {s.mean_seconds:>7}"
         )
     for s in summaries:

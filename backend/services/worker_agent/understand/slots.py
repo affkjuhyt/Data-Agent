@@ -35,18 +35,11 @@ if TYPE_CHECKING:
 
     from services.worker_agent.understand.resolver import Vocabulary
 
-# "đó", "này", "ấy" after a dimension's name ("nhóm sản phẩm đó"), "that"/"this" before it: the
-# turn names the member the one before put first. Folded, "đó" is "do", which is also "do" (because
-# of), so the word alone is never enough.
-_AFTER = r"(?:do|nay|ay|kia)"
-_BEFORE = r"(?:that|this|the same)"
 # A turn that continues the one before rather than starting over: "còn …", "… thì sao", "vậy …",
 # "what about", "and …". norm() folds diacritics: "còn" is "con", "thì sao" is "thi sao".
 _CONTINUES = re.compile(
     r"^(?:con|vay|the con|and|what about|how about)\b|\b(?:thi sao|the nao|ra sao|nhi)\b"
 )
-# Retrieval: a question with fewer content words than this says too little to search on alone.
-SHORT = 4
 
 
 @dataclass(frozen=True)
@@ -56,7 +49,6 @@ class Subject:
     dimension: str
     value: str
     label: str
-    dimension_label: str = ""
 
 
 @dataclass
@@ -141,119 +133,12 @@ def from_chips(
         if top is not None:
             member, _ = top
             label = (labels or {}).get((s.group_by[0], member), member)
-            named = next(
-                (
-                    str(c.get("label") or "")
-                    for c in s.chips
-                    if c.get("kind") == "dimension" and c.get("value") == s.group_by[0]
-                ),
-                "",
-            )
-            s.subject = Subject(s.group_by[0], member, label, named)
+            s.subject = Subject(s.group_by[0], member, label)
     return s
-
-
-def from_reading(reading: dict[str, Any]) -> ConversationSlots:
-    """An agentic turn: a dataset's reading (metric, metric_name, group_by, filters, period)."""
-    s = ConversationSlots(
-        metric=str(reading["metric"]) if reading.get("metric") else None,
-        metric_label=str(reading.get("metric_name") or reading.get("metric") or "") or None,
-        period=str(reading["period"]) if reading.get("period") else None,
-        group_by=[str(g) for g in reading.get("group_by") or []],
-        filters={str(k): [str(m) for m in v] for k, v in (reading.get("filters") or {}).items()},
-        compare_to=reading.get("compare_to"),
-        source="metrics",
-    )
-    s.chips = as_chips(s)
-    return s
-
-
-def as_chips(s: ConversationSlots) -> list[dict[str, object]]:
-    chips: list[dict[str, object]] = []
-    if s.metric:
-        chips.append({"kind": "metric", "value": s.metric, "label": s.metric_label or s.metric})
-    for dim in s.group_by:
-        chips.append({"kind": "dimension", "value": dim, "label": dim})
-    for dim, members in s.filters.items():
-        chips += [{"kind": "filter", "value": f"{dim}={m}", "label": m} for m in members]
-    if s.period:
-        chips.append({"kind": "period", "value": s.period, "label": s.period_label or s.period})
-    return chips
-
-
-def as_reading(s: ConversationSlots) -> dict[str, Any] | None:
-    """The slots as the agent's own reading of a turn, so a governed turn is one it can follow."""
-    if s.metric is None:
-        return None
-    return {
-        "metric": s.metric,
-        "metric_name": s.metric_label,
-        "group_by": list(s.group_by),
-        "filters": {k: list(v) for k, v in s.filters.items()},
-        "period": s.period,
-    }
-
-
-def names_subject(question: str, slots: ConversationSlots | None, *names: str) -> bool:
-    """The question points at the turn before's top-1: "<dimension> đó/này/ấy", "that <dimension>"
-    under any of the dimension's names (its label, the chip's label, a synonym)."""
-    if slots is None or slots.subject is None:
-        return False
-    folded = norm(question)
-    for name in {norm(n) for n in (slots.subject.dimension_label, *names) if n}:
-        if not name:
-            continue
-        name_re = re.escape(name)
-        if re.search(rf"\b{name_re}\s+{_AFTER}\b", folded) or re.search(
-            rf"\b{_BEFORE}\s+{name_re}\b", folded
-        ):
-            return True
-    return False
-
-
-def _subject_phrase(question: str, slots: ConversationSlots, names: tuple[str, ...]) -> str:
-    """The question with "<dimension> đó" replaced by the member it means, as written."""
-    assert slots.subject is not None
-    for name in {n for n in (slots.subject.dimension_label, *names) if n}:
-        label = slots.subject.label
-        out, n = re.subn(
-            rf"\b({re.escape(name)})\s+(?:đó|này|ấy|kia)\b",
-            # The name as the person wrote it (group 1); a backslash in the label is a character.
-            rf"\1 {label.replace(chr(92), chr(92) * 2)}",
-            question,
-            count=1,
-            flags=re.I,
-        )
-        if n:
-            return out
-    return question
 
 
 def continues(question: str) -> bool:
     return bool(_CONTINUES.search(norm(question)))
-
-
-def rewrite_for_retrieval(question: str, slots: ConversationSlots | None, *names: str) -> str:
-    """A follow-up to the documents as a query that stands alone (RG-07), deterministically: the
-    subject in place of "<dimension> đó", the metric's name and the period in words added when the
-    question does not say them. Unchanged without slots or when it already stands alone."""
-    if slots is None or slots.empty():
-        return question
-    text = question
-    folded = norm(question)
-    back = names_subject(question, slots, *names)
-    if back:
-        text = _subject_phrase(question, slots, names)
-    content = [w for w in folded.split() if len(w) > 2]
-    short = len(content) < SHORT
-    if not (back or short or continues(question)):
-        return question
-    extra = []
-    if slots.metric_label and norm(slots.metric_label) not in folded:
-        extra.append(slots.metric_label)
-    if slots.period_label and norm(slots.period_label) not in folded:
-        extra.append(slots.period_label)
-    return " ".join([text.strip(), *extra]).strip()
 
 
 def render(slots: ConversationSlots | None) -> str:

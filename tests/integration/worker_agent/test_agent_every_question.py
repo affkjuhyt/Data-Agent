@@ -12,73 +12,14 @@ from typing import Any
 
 import pytest
 
-from services.worker_agent import questions
-from services.worker_agent.agentic import blocks as b
-from services.worker_agent.agentic import plan as p
-from services.worker_agent.llm import ModelUnavailable, Reply
-
 from .conftest import Seed
-from .test_answers import Bank, activate, answer_of, build, drain
+from .test_answers import Agent, Bank, _hold_back, activate, answer_of, build, drain, edit_plan
+from .test_answers import script as _agent
+from .test_answers import step as _step
 from .test_answers import warehouse as warehouse
 from .test_sql import catalogue
 
 pytestmark = [pytest.mark.integration]
-
-SAID = {"headline": "Trả lời.", "blocks": [{"type": "markdown", "content": "Đây là kết quả."}]}
-
-
-class Agent:
-    """The model as a script: the planner's plan for each question as asked, the reporter's one
-    composition; anything else (review, memory, the reviewer of the draft) is away."""
-
-    def __init__(self, plans: dict[str, dict[str, Any]], *, down: bool = False) -> None:
-        self.plans = plans
-        self.down = down
-        self.planned: list[tuple[str, str]] = []
-
-    async def json_chat(
-        self,
-        role: str,
-        system: str,
-        user: str,
-        output: type[Any],
-        *,
-        max_tokens: int = 800,
-        temperature: float = 0.0,
-    ) -> Reply[Any]:
-        if self.down:
-            raise ModelUnavailable("the gateway is down in this test")
-        if role == "planner" and output is p.Plan:
-            asked = user.split("<question>\n", 1)[1].split("\n</question>", 1)[0]
-            if asked not in self.plans:
-                # A question another test of the suite left in the outbox.
-                raise ModelUnavailable("not this test's question")
-            self.planned.append((system, user))
-            return Reply(output.model_validate(self.plans[asked]), "agent-main", 100, 5)
-        if role == "responder" and output is b.Composition:
-            # A listing is shown as the table of what list_members found, as the reporter would.
-            listed = "giá trị" in user and "list_members" in user
-            said = (
-                {**SAID, "blocks": [*SAID["blocks"], {"type": "table", "dataset": "d1"}]}
-                if listed
-                else SAID
-            )
-            return Reply(output.model_validate(said), "agent-main", 100, 5)
-        raise ModelUnavailable(f"{role} is not scripted")
-
-
-def _agent(monkeypatch: pytest.MonkeyPatch, agent: Agent | None) -> None:
-    monkeypatch.setenv("ASK_ENGINE", "router")
-    monkeypatch.setattr(questions, "_gateway", agent)
-    monkeypatch.setattr(questions, "_gateway_read", True)
-
-
-def _step(tool: str, **args: Any) -> dict[str, Any]:
-    return {
-        "goal": "g",
-        "mode": "analyze",
-        "steps": [{"id": "s1", "tool": tool, "instruction": tool, "args": args}],
-    }
 
 
 def _refusal(seed: Seed, question: uuid.UUID) -> tuple[Any, ...]:
@@ -360,3 +301,395 @@ async def test_an_asker_held_to_some_rows_is_not_listed_the_whole_value_index(
         f"question:{q}",
     )
     assert listed and all(status != "ok" for (status,) in listed)
+
+
+def _runs(seed: Seed, question: uuid.UUID) -> int:
+    return int(
+        seed.one(  # type: ignore[arg-type]
+            "SELECT count(*) FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
+            question,
+        )
+    )
+
+
+def _step_statuses(seed: Seed, question: uuid.UUID, name: str) -> list[str]:
+    return [
+        status
+        for (status,) in seed.all(
+            "SELECT s.status FROM agent.agent_step s JOIN agent.agent_run r ON r.id = s.run_id"
+            " WHERE r.trigger_ref = %s AND s.name = %s",
+            f"question:{question}",
+            name,
+        )
+    ]
+
+
+@pytest.mark.req("AE-01")
+async def test_an_agent_eval_run_is_held_to_its_data_scope_by_the_tools(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Wave 2: an agent version's eval run (agent_evals.py → eval_runs.py) is answered by the agent
+    # within the version's data_scope; the tools refuse what is outside it, whatever is planned.
+    bank = _bank(seed, warehouse, monkeypatch)
+    inside = "Dư nợ theo vùng tháng 9/2026"
+    other_metric = "Tỷ lệ nợ xấu tháng 9/2026"
+    other_table = "Dư nợ tháng 9/2026"
+    agent = Agent(
+        {
+            inside: _step("query_metric", metric="DU_NO", group_by=["vung"], period="2026-09"),
+            other_metric: _step("query_metric", metric="NPL_RATIO", period="2026-09"),
+            other_table: _step("query_metric", metric="DU_NO", period="2026-09"),
+        }
+    )
+    _agent(monkeypatch, agent)
+    metrics_only = {"data_scope": {"metrics": ["DU_NO"]}}
+    answered = bank.ask(inside, payload=metrics_only)
+    denied = bank.ask(other_metric, payload=metrics_only)
+    # The loans table is outside: only the branch table is in the scope.
+    off_table = bank.ask(other_table, payload={"data_scope": {"tables": ["bank.branch"]}})
+    await drain()
+
+    status, kind, text, figures, _, _ = answer_of(seed, answered)
+    assert (status, kind) == ("answered", "data"), text
+    assert figures and _runs(seed, answered) >= 1
+    # The metric outside the scope is not in the planner's catalogue, and is never read.
+    systems = {
+        user.split("<question>\n", 1)[1].split("\n</question>", 1)[0]: system
+        for system, user in agent.planned
+    }
+    assert "NPL_RATIO" not in systems[other_metric] and "DU_NO" in systems[other_metric]
+    # The metric outside the scope is never read (prepare may probe where an admitted metric has
+    # data; that is not the step's reading); nothing is read from a table outside it.
+    npl = seed.one("SELECT id::text FROM context.metric_version WHERE metric_id = %s", bank.npl)
+    read = seed.all(
+        "SELECT metric_version_ids::text FROM query.query_run"
+        " WHERE caller_kind = 'question' AND caller_id = %s",
+        denied,
+    )
+    assert all(npl not in ids for (ids,) in read)
+    assert _runs(seed, off_table) == 0
+    for q in (denied, off_table):
+        statuses = _step_statuses(seed, q, "query_metric")
+        assert statuses and all(st != "ok" for st in statuses)
+        assert seed.one("SELECT figures FROM qa.answer WHERE question_id = %s", q) in (None, [])
+
+
+@pytest.mark.req("AC-01-03-01")
+async def test_an_edited_plan_is_answered_by_the_agent_from_its_chips(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ và tỷ lệ nợ xấu tháng 9/2026"
+    agent = Agent(
+        {
+            text: [
+                _step("query_metric", metric="NPL_RATIO", period="2026-09"),
+                _step(
+                    "query_metric",
+                    metric="DU_NO",
+                    group_by=["vung"],
+                    period="2026-09-01/2026-10-01",
+                ),
+            ]
+        }
+    )
+    _agent(monkeypatch, agent)
+    q = bank.ask(text)
+    await drain()
+    plan = edit_plan(
+        bank,
+        q,
+        [
+            {"kind": "metric", "value": "DU_NO", "label": "Dư nợ", "origin": "user"},
+            {"kind": "dimension", "value": "vung", "label": "vùng", "origin": "user"},
+            {"kind": "period", "value": "2026-09-01/2026-10-01", "label": "tháng 9/2026"},
+        ],
+    )
+    await drain()
+    await drain()  # a redelivery changes nothing: the edited plan has its steps
+    # The chips reached the planner as its binding instruction.
+    edited_prompt = agent.planned[-1][1]
+    assert "<edited_plan>" in edited_prompt and "metric=DU_NO" in edited_prompt
+    assert "group_by=['vung']" in edited_prompt
+    assert seed.one("SELECT status FROM qa.question WHERE id = %s", q) == "answered"
+    kind, figures, plan_of_answer = seed.one(
+        "SELECT kind, figures, plan_id FROM qa.answer WHERE question_id = %s "
+        "ORDER BY created_at DESC LIMIT 1",
+        q,
+    )
+    assert kind == "data" and str(plan_of_answer) == str(plan)
+    # Dư nợ end of September by region, internal loans excluded: Bắc 2000, Nam 1000.
+    assert {float(f["value"]) for f in figures if f.get("value") is not None} >= {2000.0, 1000.0}
+    steps, chips = seed.one("SELECT steps, chips FROM qa.plan WHERE id = %s", plan)
+    assert steps["engine"] == "agentic" and chips[0]["value"] == "DU_NO"
+    assert seed.one("SELECT count(*) FROM qa.answer WHERE question_id = %s", q) == 2
+
+
+async def test_an_edited_chip_the_space_does_not_have_is_refused(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")})
+    _agent(monkeypatch, agent)
+    q = bank.ask(text)
+    await drain()
+    planned = len(agent.planned)
+    plan = edit_plan(bank, q, [{"kind": "metric", "value": "KHONG_CO", "origin": "user"}])
+    await drain()
+    status, kind, answer_text, plan_of_answer = seed.one(
+        "SELECT q.status, a.kind, a.text, a.plan_id FROM qa.question q JOIN qa.answer a"
+        " ON a.question_id = q.id WHERE q.id = %s ORDER BY a.created_at DESC LIMIT 1",
+        q,
+    )
+    assert (status, kind) == ("refused", "refusal") and "KHONG_CO" in answer_text
+    assert str(plan_of_answer) == str(plan)
+    # Refused before the planner: nothing is read on a reading the person did not set.
+    assert len(agent.planned) == planned
+
+
+@pytest.mark.req("AE-01")
+async def test_an_edited_plan_with_the_model_down_is_said_and_no_rule_answers(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    _agent(monkeypatch, Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")}))
+    q = bank.ask(text)
+    await drain()
+    _agent(monkeypatch, Agent({}, down=True))
+    plan = edit_plan(
+        bank,
+        q,
+        [
+            {"kind": "metric", "value": "DU_NO", "label": "Dư nợ", "origin": "user"},
+            {"kind": "dimension", "value": "vung", "label": "vùng", "origin": "user"},
+        ],
+    )
+    await drain()
+    status, kind, check, figures, plan_of_answer = seed.one(
+        "SELECT q.status, a.kind, a.number_check, a.figures, a.plan_id FROM qa.question q"
+        " JOIN qa.answer a ON a.question_id = q.id WHERE q.id = %s"
+        " ORDER BY a.created_at DESC LIMIT 1",
+        q,
+    )
+    assert (status, kind) == ("failed", "refusal")
+    assert check["refusal"] == {"code": "TOOL_UNAVAILABLE", "next_action": "retry"}
+    assert str(plan_of_answer) == str(plan)
+    # No figure from a rule path in its place.
+    assert figures in (None, [])
+
+
+# The guards the rule path's end-to-end tests held (test_answers.py until wave 2), on the agent's
+# path: a row scope reaches the source SQL, a held-back table is not stated from, an overdue
+# product's figures are not stated either.
+
+
+@pytest.mark.req("AC-11-01-01")
+async def test_a_membership_row_scope_limits_the_rows_the_agent_reads(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    scoped = seed.row(
+        "org.app_user", org_id=bank.org, external_id="kc-scoped", username="s", display_name="S"
+    )
+    role = seed.row(
+        "org.role", org_id=bank.org, code="ASK-SCOPED", name="Scoped", capabilities=["ask"]
+    )
+    seed.row(
+        "org.data_space_member",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        principal_type="user",
+        principal_id=scoped,
+        role_id=role,
+        row_scope=json.dumps({"branch_code": ["HN1"]}),
+    )
+    bank.user = scoped
+    text = "Tỷ lệ nợ xấu tháng 9/2026"
+    _agent(monkeypatch, Agent({text: _step("query_metric", metric="NPL_RATIO", period="2026-09")}))
+    q = bank.ask(text)
+    await drain()
+    status, kind, said, figures, _, _ = answer_of(seed, q)
+    assert (status, kind) == ("answered", "data"), said
+    # The branch HN1 alone: 20 %, where the whole space is 10 %.
+    assert [float(f["value"]) for f in figures] == [pytest.approx(20.0)]
+    executed = seed.all(
+        "SELECT sql_executed FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
+        q,
+    )
+    assert executed and all("branch_code" in s and "HN1" in s for (s,) in executed)
+
+
+@pytest.mark.req("DF-08")
+async def test_a_held_back_table_is_not_stated_from(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    _hold_back(bank)
+    text = "Tỷ lệ nợ xấu theo vùng tháng 9/2026"
+    _agent(
+        monkeypatch,
+        Agent(
+            {text: _step("query_metric", metric="NPL_RATIO", group_by=["vung"], period="2026-09")}
+        ),
+    )
+    q = bank.ask(text)
+    await drain()
+    status, kind, said, figures, _, answer = answer_of(seed, q)
+    assert (status, kind) == ("refused", "refusal") and not figures
+    assert "chất lượng" in said
+    assert (
+        seed.one(
+            "SELECT count(*) FROM qa.answer_receipt_figure f JOIN qa.answer_receipt r"
+            " ON r.id = f.receipt_id WHERE r.answer_id = %s",
+            answer,
+        )
+        == 0
+    )
+
+
+async def test_an_overdue_products_figures_are_not_stated(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    activate(bank, freshness="overdue")
+    text = "Tỷ lệ nợ xấu tháng 9/2026"
+    _agent(monkeypatch, Agent({text: _step("query_metric", metric="NPL_RATIO", period="2026-09")}))
+    q = bank.ask(text)
+    await drain()
+    status, kind, said, figures, _, _ = answer_of(seed, q)
+    assert kind == "refusal" and not figures, said
+    assert "10,00" not in said
+    check = seed.one("SELECT number_check FROM qa.answer WHERE question_id = %s", q)
+    assert check["refusal"]["code"] == "STALE_SOURCE"
+
+
+@pytest.mark.req("AC-11-02-06", "AC-11-02-08")
+async def test_row_access_policies_rewrite_the_agents_query_before_it_runs(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE org.app_user SET attributes = %s::jsonb WHERE id = %s",
+            (json.dumps({"branch": "HN1"}), str(bank.user)),
+        )
+    for name, condition in (
+        ("Khoản vay cần kiểm soát", "branch_code = :user.branch"),
+        ("Khối bán lẻ", "group_code = 1"),
+    ):
+        seed.row(
+            "governance.access_policy",
+            org_id=bank.org,
+            data_space_id=bank.space,
+            dataset_id=bank.loans,
+            name=name,
+            kind="row",
+            condition_expr=condition,
+            status="active",
+            simulated_at="2026-10-17T08:00:00Z",
+            activated_at="2026-10-17T09:00:00Z",
+            activated_by=bank.user,
+        )
+    # Worded without a period: the step's run is the turn's only one (no coverage probe).
+    text = "Tỷ lệ nợ xấu"
+    _agent(monkeypatch, Agent({text: _step("query_metric", metric="NPL_RATIO", period="2026-09")}))
+    q = bank.ask(text)
+    await drain()
+    executed, applied = seed.one(
+        "SELECT sql_executed, cardinality(policies_applied) FROM query.query_run"
+        " WHERE caller_kind = 'question' AND caller_id = %s",
+        q,
+    )
+    # Both predicates, intersected, in the SQL that ran: HN1's group-1 loans hold no bad debt.
+    assert "branch_code" in executed and "HN1" in executed and "group_code" in executed
+    assert applied == 2
+    _, _, said, figures, _, _ = answer_of(seed, q)
+    assert all(float(f["value"]) == 0.0 for f in figures if f["value"] is not None), said
+
+
+@pytest.mark.req("AC-10-01-03")
+async def test_a_question_asked_as_known_then_reads_only_rows_recorded_by_then(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    with seed.conn.cursor() as cur:
+        cur.execute("ALTER TABLE bank.loan ADD COLUMN recorded_at timestamptz")
+        cur.execute("UPDATE bank.loan SET recorded_at = '2026-07-01T00:00:00Z'")
+        cur.execute(
+            "UPDATE bank.loan SET recorded_at = '2026-07-15T00:00:00Z' "
+            "WHERE branch_code = 'SG1' AND group_code = 4"
+        )
+        cur.execute(
+            "UPDATE catalog.dataset SET history_kind = 'temporal', knowledge_time_col = 'recorded_at' "
+            "WHERE id = %s",
+            (str(bank.loans),),
+        )
+        cur.execute("GRANT SELECT ON bank.loan TO loans_reader")
+    text = "Tỷ lệ nợ xấu"
+    _agent(monkeypatch, Agent({text: _step("query_metric", metric="NPL_RATIO", period="2026-09")}))
+    q = bank.ask(text, knowledge_mode="at", knowledge_at="2026-07-10T08:00:00Z")
+    await drain()
+    status, kind, said, figures, _, _ = answer_of(seed, q)
+    assert (status, kind) == ("answered", "data"), said
+    # The loan recorded on 15/07 is not known on 10/07: 200 of 2.900, not 10 %.
+    assert [float(f["value"]) for f in figures] == [pytest.approx(200 / 2900 * 100)]
+    executed = seed.one(
+        "SELECT sql_executed FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
+        q,
+    )
+    assert "recorded_at" in executed
+
+
+@pytest.mark.req("AC-01-04-04")
+async def test_a_cut_the_metric_does_not_allow_is_refused_naming_the_cuts_it_does(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    # DU_NO is not cut by product here: only its region is allowed.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE context.metric_version SET allowed_dimensions = ARRAY["
+            "(SELECT id FROM context.semantic_dimension WHERE data_space_id = %s AND code = 'vung')]"
+            " WHERE metric_id = (SELECT id FROM context.metric WHERE data_space_id = %s"
+            " AND code = 'DU_NO')",
+            (str(bank.space), str(bank.space)),
+        )
+    text = "Dư nợ theo sản phẩm"
+    _agent(
+        monkeypatch,
+        Agent(
+            {text: _step("query_metric", metric="DU_NO", group_by=["san_pham"], period="2026-09")}
+        ),
+    )
+    q = bank.ask(text)
+    await drain()
+    # The step fails as wrong arguments, and says which cuts the metric allows; nothing is read.
+    said = seed.all(
+        "SELECT s.summary FROM agent.agent_step s JOIN agent.agent_run r ON r.id = s.run_id"
+        " WHERE r.trigger_ref = %s AND s.name = 'query_metric'",
+        f"question:{q}",
+    )
+    assert said and all("sản phẩm" in (s or "") and "vùng" in (s or "") for (s,) in said)
+    assert _runs(seed, q) == 0

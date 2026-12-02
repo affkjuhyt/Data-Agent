@@ -23,7 +23,16 @@ from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed
-from .test_answers import Bank, answer_of, build, drain, warehouse  # noqa: F401  (fixture)
+from .test_answers import (  # noqa: F401  (fixture)
+    Agent,
+    Bank,
+    answer_of,
+    build,
+    drain,
+    script,
+    step,
+    warehouse,
+)
 
 pytestmark = [pytest.mark.integration]
 
@@ -72,6 +81,23 @@ async def test_an_eval_run_scores_real_answers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
+    # The agent answers each item (the planner scripted): the gold question is declined.
+    script(
+        monkeypatch,
+        Agent(
+            {
+                "Dư nợ tháng 9/2026": step("query_metric", metric="DU_NO", period="2026-09"),
+                "Giá vàng hôm nay là bao nhiêu?": {
+                    "goal": "g",
+                    "mode": "answer",
+                    "decline": "Dữ liệu tín dụng không có giá vàng.",
+                },
+                "Tỷ lệ nợ xấu tháng 9/2026": step(
+                    "query_metric", metric="NPL_RATIO", period="2026-09"
+                ),
+            }
+        ),
+    )
     s = eval_set(bank, ITEMS)
     run = seed.row(
         "eval.eval_run",
@@ -318,7 +344,7 @@ async def test_a_proposal_is_compared_with_what_is_in_use_not_with_another_propo
     assert (neutral["regressions"], neutral["changed_items"]) == (0, [])
 
 
-async def test_an_accepted_synonym_is_what_the_agent_understands(
+async def test_an_accepted_synonym_becomes_active(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
@@ -355,11 +381,8 @@ async def test_an_accepted_synonym_is_what_the_agent_understands(
     )
     decide(bank, pid, "accepted", reviewer)
     await drain_all()
+    # Active, it is one of the words the agent's search_catalog finds the metric by.
     assert seed.one("SELECT status FROM context.synonym WHERE id = %s", synonym) == "active"
-    q = bank.ask("Tổng cho vay tháng 9/2026")
-    await drain()
-    status, kind, text, *_ = answer_of(seed, q)
-    assert (status, kind) == ("answered", "data") and "3.000" in text
 
 
 async def test_a_relationship_a_scheduled_scan_inferred_reaches_the_stewards_review(

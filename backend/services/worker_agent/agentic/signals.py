@@ -3,9 +3,9 @@ from the model (RES-07, after OpenMetadata's AI context envelope): for each sour
 governed figure was read from,
 
 * its quality, as the one gate every path asks (worker_agent/quality_gate, DF-08): a table held
-  back (a high-severity rule failing, unacknowledged, or a broken contract) hands the turn to the
-  governed path, which refuses with QUALITY_BLOCKED; a failing lower rule or an acknowledged block
-  is a caveat;
+  back (a high-severity rule failing, unacknowledged, or a broken contract) is not stated from:
+  present_gate refuses the turn naming it; a failing lower rule or an acknowledged block is a
+  caveat;
 * its freshness against the data product it belongs to (data_product_member.freshness_state):
   `overdue` or `missing` means the data is not in time, which BR-178 does not let an answer state
   a figure from;
@@ -60,8 +60,8 @@ async def read(ctx: ToolContext) -> Signals:
         for i in sources
     }
     # DF-08: one gate for every path (worker_agent/quality_gate). A held-back table is not
-    # stated from: the turn goes to the governed path, which refuses with QUALITY_BLOCKED and
-    # why; a failing lower rule or an acknowledged block is a caveat.
+    # stated from: present_gate refuses the turn naming it; a failing lower rule or an
+    # acknowledged block is a caveat.
     held = await quality_gate.check(ctx.org_id, list(sources), ctx.user_id)
     for h in held.blocked:
         found.out_of_time.append(names.get(h.dataset_id, h.name))
