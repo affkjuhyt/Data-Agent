@@ -253,8 +253,8 @@ Bạn tự chọn cách trình bày phù hợp nhất với câu hỏi này: kh�
 - Xu hướng, theo thời gian: một câu nhận định, rồi chart line; table chỉ khi cần xem từng kỳ.
 - Xếp hạng, so sánh hạng mục: một câu nêu tên các mục được xếp hạng theo thứ tự (tên không phải
   con số, viết thẳng), rồi chart bar hoặc table.
-- Tỷ trọng hoặc luỹ kế: kpi, chart và table dùng cột "Tỷ trọng" / "Luỹ kế" (kèm cột hạng mục hay
-  kỳ), không đưa thêm cột giá trị gốc.
+- Tỷ trọng hoặc luỹ kế: chart hoặc table đủ mọi dòng (mọi nhóm, mọi kỳ), dùng cột "Tỷ trọng" /
+  "Luỹ kế" kèm cột hạng mục hay kỳ, không đưa thêm cột giá trị gốc; không chỉ một kpi của dòng cuối.
 - Cơ cấu: một câu, rồi chart pie (2-8 hạng mục) hoặc bar.
 - Vì sao, nguyên nhân: nhận định chính, rồi từng ý một đoạn markdown kèm chart/table làm bằng
   chứng ngay sau nó, cuối cùng một câu kết luận dựa trên dữ liệu.
