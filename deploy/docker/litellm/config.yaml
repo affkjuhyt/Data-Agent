@@ -27,12 +27,18 @@
 # bench reads it). `judge` now grades with the responder's model: eval scores of the judge (not
 # the deterministic ones) are self-graded until a third model is served.
 #
+# 02/12/2026: agent-main is served with --max-model-len 32768 (was 16 384; Qwen3-14B's native
+# window, no RoPE scaling). Every agent-main entry says so in model_info.max_input_tokens: the
+# worker grows its prompt limits and each call's output from their 16k sizes (model_profile.py)
+# and sizes the output to the room the prompt leaves (llm.py _fit). Change both together: a value
+# above what vLLM serves is refused per call (ContextWindowExceeded) until the gateway's retry.
+#
 # 02/12/2026, switching a role to another model (Claude, GPT, a larger Qwen): do not edit the
 # entries below. models.yaml next to this file holds each candidate model with its model_info (the
 # worker's model profile: window, output, structured output, <think>, reasoning effort), and the
 # deploy swaps a role's entry for one of them: `make deploy-local LLM_ROLE_MODELS='{"responder":
 # "claude-opus-5-5"}'` (docs/RUNBOOK.md "Đổi model cho agent"). The entries below carry no
-# model_info: the worker's defaults are Qwen3-14B's profile (16 384 tokens, <think> stripped,
+# model_info but the window: the worker's defaults are Qwen3-14B's profile (<think> stripped,
 # vLLM-constrained JSON, the schema in the prompt for the two thinking roles). The swapped entry
 # looks like this (keys from the vault through litellm-secrets, never written here):
 #
@@ -64,6 +70,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   # ── accuracy tier → agent-main (Qwen3-14B-AWQ) ─────────────────────────────
 
@@ -75,6 +83,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: true
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: judge
     litellm_params:
@@ -89,6 +99,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: text_to_sql
     litellm_params:
@@ -98,6 +110,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: orchestrator-planner
     litellm_params:
@@ -107,6 +121,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: true
+    model_info:
+      max_input_tokens: 32768
 
   # Was missing from this file although orchestrator code defaults to it
   # (ORCHESTRATOR_JUDGE_MODEL → openai/orchestrator-judge).
@@ -118,6 +134,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   # ── fast tier → agent-fast (Qwen3-4B-AWQ) ──────────────────────────────────
   - model_name: guardrail
@@ -128,6 +146,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: rewriter
     litellm_params:
@@ -137,6 +157,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: suggester
     litellm_params:
@@ -146,6 +168,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: visualize
     litellm_params:
@@ -155,6 +179,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: orchestrator-summary
     litellm_params:
@@ -164,6 +190,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   # Legacy aliases (old llama.cpp on the host) — kept so existing callers keep
   # working, now served by the GPU fast tier.
@@ -175,6 +203,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   - model_name: local
     litellm_params:
@@ -184,6 +214,8 @@ model_list:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   # ── embeddings → TEI bge-m3 (OpenAI-compatible /v1) ────────────────────────
   # 1024-dim bge-m3: the vector space every Qdrant collection was built in.

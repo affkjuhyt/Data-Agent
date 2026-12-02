@@ -14,9 +14,9 @@
 # vault_openai_api_key). A role pointed at a provider whose key is empty answers 401.
 
 models:
-  # ── today's model: Qwen3-14B-AWQ on vLLM, max_model_len 16 384 ────────────────────────────────
-  # The two entries config.yaml has for every chat role, thinking off and on. No model_info: the
-  # worker's defaults are this model's profile.
+  # ── today's model: Qwen3-14B-AWQ on vLLM, max_model_len 32 768 (since 02/12/2026) ────────────
+  # The two entries config.yaml has for every chat role, thinking off and on. model_info says the
+  # window only: the worker's defaults are this model's profile otherwise.
   qwen3-14b:
     litellm_params:
       model: openai/agent-main
@@ -25,6 +25,8 @@ models:
       extra_body:
         chat_template_kwargs:
           enable_thinking: false
+    model_info:
+      max_input_tokens: 32768
 
   qwen3-14b-thinking:
     litellm_params:
@@ -35,6 +37,7 @@ models:
         chat_template_kwargs:
           enable_thinking: true
     model_info:
+      max_input_tokens: 32768
       dataagent_structured_output: prompt
 
   # ── a larger self-hosted Qwen3 (e.g. Qwen3-235B-A22B), served by vLLM at LLM_LARGE_BASE_URL ────

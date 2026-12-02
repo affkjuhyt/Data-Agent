@@ -872,7 +872,9 @@ suspecting the pipeline.
 ### Đổi model cho agent
 
 Every chat role (`planner`, `responder`, `text_to_sql`, …) is a LiteLLM alias, today all on
-Qwen3-14B-AWQ (16 384 tokens). A role can be pointed at another model without a code change;
+Qwen3-14B-AWQ, served by vLLM with `--max-model-len 32768` since 02/12/2026 (16 384 before); every
+agent-main entry of `config.yaml` says so in `model_info.max_input_tokens`, and the two must change
+together. A role can be pointed at another model without a code change;
 the worker reads what the model can do from the alias's `model_info` (its **model profile**,
 `services/worker_agent/model_profile.py`, read once per worker from LiteLLM's `/model/info`) and
 shapes its calls and prompts to it. Nothing is switched by default.
@@ -887,7 +889,7 @@ entry there with its `litellm_params` and `model_info`.
 
 | Key | Default (Qwen3-14B) | What it changes |
 | --- | --- | --- |
-| `max_input_tokens` | 16 384 | the context window: every call's `max_tokens` (sized for 16k by its caller) grows by window / 16 384 up to `max_output_tokens`, and so does the planner's prompt (below) |
+| `max_input_tokens` | 16 384 (32 768 set for agent-main in `config.yaml`) | the context window: every call's `max_tokens` (sized for 16k by its caller) grows by window / 16 384 up to `max_output_tokens`, and so does the planner's prompt (below) |
 | `max_output_tokens` | 8 192 | the most one call asks for |
 | `dataagent_structured_output` | `json_schema`; `prompt` for `responder`, `orchestrator-planner` | `json_schema`: the answer's schema goes as `response_format` (vLLM constrains decoding, Claude/GPT answer natively); `prompt`: the schema is in the prompt, the reply validated and repaired once |
 | `dataagent_think_tags` | true | strip `<think>…</think>` before reading the JSON (Qwen3); false for a model with its own reasoning channel |
