@@ -201,7 +201,12 @@ def _score(
                 left.remove(match)
         value_ok = value_ok and all(m.casefold() in (answer.text or "").casefold() for m in members)
     contains = expected.get("text_contains")
-    behavior_ok = contains is None or all(str(part) in answer.text for part in contains)
+    # A part may be a list of the ways it is said ("France" or "Pháp": the reporter writes in the
+    # asker's language, 02/12/2026); one of them is enough.
+    behavior_ok = contains is None or all(
+        any(str(way) in (answer.text or "") for way in (part if isinstance(part, list) else [part]))
+        for part in contains
+    )
     passed = bool(understanding_ok and (value_ok is not False) and behavior_ok)
     # Which part missed, never the values: anyone who may ask reads the cause, while the answer
     # was computed with its asker's rights (routes._result_view shows that to them alone).

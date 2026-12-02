@@ -439,7 +439,8 @@ cases:
     - 1578511.8
     text_contains:
     - Canada
-    - France
+    - - France
+      - Pháp
   reference_sql: SELECT t.sales_territory_country, SUM(f.sales_amount) FROM fact_internet_sales f JOIN
     dim_sales_territory t ON t.sales_territory_key = f.sales_territory_key WHERE f.order_date >= DATE
     '2013-01-01' AND order_date < DATE '2014-01-01' GROUP BY 1 ORDER BY 2 ASC LIMIT 2

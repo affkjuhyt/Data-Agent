@@ -141,3 +141,11 @@ def test_a_breakdown_may_be_shown_in_any_order_and_a_ranking_may_not() -> None:
     assert _score(ranked, answer(figure("2"), figure("1"), text="A B"), QUESTION)[3] is True
     ordered = item({"values": [2.0, 1.0], "ordered": True})
     assert _score(ordered, answer(figure("1"), figure("2")), QUESTION)[3] is False
+
+
+def test_a_name_may_be_said_in_the_askers_language() -> None:
+    # "2 quốc gia … thấp nhất": "Canada và Pháp", against the gold's "France" (02/12/2026).
+    ranked = item({"values": [1.0, 2.0], "text_contains": ["Canada", ["France", "Pháp"]]})
+    said = answer(figure("1"), figure("2"), text="Hai quốc gia thấp nhất là Canada và Pháp.")
+    assert _score(ranked, said, QUESTION)[3] is True
+    assert _score(ranked, answer(figure("1"), figure("2"), text="Canada"), QUESTION)[3] is False

@@ -527,4 +527,6 @@ def test_every_eval_answer_is_what_its_reference_sql_gives(adventureworks: Any) 
         assert all(_close(g, w) for g, w in zip(got, want, strict=True)), case["id"]
         names = case["expected"].get("text_contains")
         if names:
+            # A name may carry the other ways it is said ("France" or "Pháp"): the first is the data's.
+            names = [n if isinstance(n, str) else n[0] for n in names]
             assert names == [str(r[0]) for r in rows[: len(names)]], case["id"]

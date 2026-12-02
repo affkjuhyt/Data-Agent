@@ -261,7 +261,7 @@ FROM (VALUES
      '{"kind": "data", "metric": "SO_LUONG_BAN_INTERNET", "values": [16373.0, 7718.0, 6174.0], "text_contains": ["Tires and Tubes", "Bottles and Cages", "Helmets"]}'),
     ('a0000000-0000-0000-0000-00000000ae23', 'correct_result',
      '{"question": "2 quốc gia có doanh thu Internet thấp nhất năm 2013"}',
-     '{"kind": "data", "metric": "DOANH_THU_INTERNET", "values": [1085632.65, 1578511.8], "text_contains": ["Canada", "France"]}'),
+     '{"kind": "data", "metric": "DOANH_THU_INTERNET", "values": [1085632.65, 1578511.8], "text_contains": ["Canada", ["France", "Pháp"]]}'),
     ('a0000000-0000-0000-0000-00000000ae24', 'correct_result',
      '{"question": "Doanh thu Internet năm 2013 so với cùng kỳ năm trước"}',
      '{"kind": "data", "metric": "DOANH_THU_INTERNET", "values": [16351550.34, 5842485.1952]}'),
