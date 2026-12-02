@@ -170,7 +170,7 @@ def value_targets(
     found: dict[str, tuple[str, ...]] = {}
     for value in values:
         key = norm(value.label)
-        if key and key not in found:
+        if key and key not in found and matchable(value.label):
             found[key] = ("value", value.dimension_code, value.value_code)
     return [(phrase, target, 1.0) for phrase, target in found.items()]
 
@@ -217,7 +217,10 @@ def dimension_column(expression: str) -> str | None:
 
 
 def index_entries(top_values: object) -> list[IndexEntry]:
-    """Category labels from a column profile. Numbers, dates and masks are not labels."""
+    """A cut's members from its column's profile: every value but a mask and a date. A code of one
+    letter ("F", "M" of a gender) and a number (a fiscal year) are members too: dropped, the agent
+    found no member of Giới tính and answered "khách hàng nữ" with the unfiltered total (DS-AW,
+    02/12). Which of them a question's words may match is `matchable`'s call, not the index's."""
     if not isinstance(top_values, list):
         return []
     entries: list[IndexEntry] = []
@@ -225,7 +228,7 @@ def index_entries(top_values: object) -> list[IndexEntry]:
         if not isinstance(item, dict):
             continue
         raw = str(item.get("value") or "").strip()
-        if not _categorical(raw):
+        if not _member(raw):
             continue
         count = item.get("count")
         entries.append(
@@ -261,9 +264,23 @@ def profile_supplements(
     return out
 
 
-def _categorical(value: str) -> bool:
-    if value == "***" or not 2 <= len(value) <= 80:
+# A date or a time, alone or leading a timestamp: "2026-09-30", "30/09/2026", "08:15".
+_DATE_LIKE = re.compile(r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d{1,2}:\d{2}")
+
+
+def _member(value: str) -> bool:
+    if value == "***" or not 1 <= len(value) <= 80:
         return False
-    if not any(char.isalpha() for char in value):
+    if not any(char.isalnum() for char in value):
         return False
-    return re.fullmatch(r"[\d./:-]+", value) is None
+    return _DATE_LIKE.match(value) is None
+
+
+def matchable(label: str) -> bool:
+    """Whether a member's label may be read in a question's words: two characters or more with a
+    letter. "F" would match a stray letter and "2013" a year the question means as its period."""
+    if label == "***" or not 2 <= len(label) <= 80:
+        return False
+    if not any(char.isalpha() for char in label):
+        return False
+    return re.fullmatch(r"[\d./:-]+", label) is None

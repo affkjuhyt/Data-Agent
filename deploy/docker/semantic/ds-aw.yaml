@@ -449,6 +449,7 @@ synonyms:
   - {phrase: reseller, dimension: ten_dai_ly}
   - {phrase: promotion, dimension: chuong_trinh_km}
   - {phrase: gender, dimension: gioi_tinh}
+  - {phrase: giới tính, dimension: gioi_tinh}
   - {phrase: education, dimension: hoc_van}
   - {phrase: occupation, dimension: nghe_nghiep}
   - {phrase: Mỹ, dimension: quoc_gia_khach, value: United States}
@@ -467,3 +468,9 @@ synonyms:
   - {phrase: Bắc Mỹ, dimension: khu_vuc, value: North America}
   - {phrase: Châu Âu, dimension: khu_vuc, value: Europe}
   - {phrase: Thái Bình Dương, dimension: khu_vuc, value: Pacific}
+  # gender holds F / M. "nam" is not one of them: without its tone mark it is "năm", the year.
+  - {phrase: nữ, dimension: gioi_tinh, value: F}
+  - {phrase: phụ nữ, dimension: gioi_tinh, value: F}
+  - {phrase: female, dimension: gioi_tinh, value: F}
+  - {phrase: nam giới, dimension: gioi_tinh, value: M}
+  - {phrase: male, dimension: gioi_tinh, value: M}

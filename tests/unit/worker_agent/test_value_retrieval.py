@@ -12,9 +12,11 @@ from services.worker_agent.understand.value_retrieval import (
     dimension_column,
     index_entries,
     index_writes,
+    matchable,
     profile_supplements,
     sem_value_retrieval,
     similarity,
+    value_targets,
 )
 
 pytestmark = [pytest.mark.unit]
@@ -96,14 +98,42 @@ def test_profile_values_become_index_entries() -> None:
         [
             {"value": "Hà Nội", "count": 40},
             {"value": "2026-09-30", "count": 10},
+            {"value": "2026-09-30 08:15:00", "count": 2},
+            {"value": "08:15", "count": 2},
             {"value": "100", "count": 3},
             {"value": "***", "count": 1},
+            {"value": "-", "count": 1},
             "not-a-row",
         ]
     )
     assert [(entry.value_code, entry.label_norm, entry.row_count) for entry in entries] == [
-        ("Hà Nội", "ha noi", 40)
+        ("Hà Nội", "ha noi", 40),
+        ("100", "100", 3),
     ]
+
+
+def test_a_code_of_one_letter_and_a_number_are_members() -> None:
+    # DS-AW 02/12: dim_customer.gender holds F / M and dim_date.fiscal_year 2011..2014; none of
+    # them reached the index, so the agent saw no member of Giới tính nor Năm tài chính.
+    gender = index_entries([{"value": "M", "count": 9351}, {"value": "F", "count": 9133}])
+    years = index_entries([{"value": "2013", "count": 365}])
+    assert [e.value_code for e in gender] == ["M", "F"]
+    assert [e.value_code for e in years] == ["2013"]
+    assert profile_supplements([], [("gioi_tinh", [{"value": "F", "count": 1}])]) == [
+        ("gioi_tinh", "F", "F")
+    ]
+
+
+def test_a_member_too_short_or_a_bare_number_is_not_read_in_the_question() -> None:
+    values = [
+        ValueEntry("gioi_tinh", "F", "F"),
+        ValueEntry("nam_tai_chinh", "2013", "2013"),
+        ValueEntry("nhom_hang", "Bikes", "Bikes"),
+    ]
+    assert not matchable("F") and not matchable("2013") and matchable("Bikes")
+    assert value_targets(values) == [("bikes", ("value", "nhom_hang", "Bikes"), 1.0)]
+    hits = sem_value_retrieval("Doanh thu Bikes năm 2013 của khách hàng F", values)
+    assert [(h.dimension_code, h.value_code) for h in hits] == [("nhom_hang", "Bikes")]
 
 
 def test_a_dimension_expression_names_its_column() -> None:
@@ -122,7 +152,7 @@ def test_empty_value_index_is_filled_from_column_profiles() -> None:
                 [
                     {"value": "Bikes", "count": 120},
                     {"value": "Components", "count": 80},
-                    {"value": "100", "count": 3},
+                    {"value": "***", "count": 3},
                 ],
             )
         ],
