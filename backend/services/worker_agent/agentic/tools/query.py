@@ -63,6 +63,10 @@ def side_by_side(
     return columns, [[*key, *values] for key, values in merged.items()]
 
 
+# A time dimension named only by its grain says nothing about which date it reads.
+_BARE_TIME_NAMES = frozenset({"ngày", "tuần", "tháng", "quý", "năm", "date", "day", "month"})
+
+
 _COLUMN_LABEL = {
     "base_value": "{metric} (kỳ so sánh)",
     "share": "Tỷ trọng",
@@ -343,6 +347,16 @@ class QueryMetric(Tool):
             names.get(g, g).lower() if g in times else names.get(g, g) for g in group_by
         )
         title = args.title or (entry.name + (f" theo {cut_names}" if cut_names else ""))
+        # Which date the time cut reads, in the title the reporter writes from: "Doanh thu theo
+        # ngày giao hàng" was answered with the order date's days and written as the delivery
+        # date's (DS-AW, 02/12/2026), the column saying only "Ngày".
+        based = [
+            d.name
+            for d in vocab.dimensions
+            if d.code in times & set(group_by) and d.name.casefold() not in _BARE_TIME_NAMES
+        ]
+        if based:
+            title = f"{title} (theo {', '.join(n[:1].lower() + n[1:] for n in based)})"
         rows = [list(r) for r in outcome.rows]
         query_runs = [str(outcome.query_run_id)]
         if second is not None and period is not None:
