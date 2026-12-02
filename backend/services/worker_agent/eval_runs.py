@@ -66,11 +66,22 @@ def _score(
         return False, False, False, False, actual, "QA handler did not produce an answer"
     behavior = expected.get("behavior")
     if behavior in ("refuse", "clarify"):
-        ok = (
-            answer.kind == "clarification"
-            if behavior == "clarify"
-            else answer.kind in ("refusal", "clarification")
-        )
+        numbers = _values(answer.figures)
+        if behavior == "clarify":
+            # Asking back, or answering every reading the question leaves open ("Lãi gộp năm
+            # 2013": the Internet's and the resellers'), so the asker is not asked at all: the
+            # human in the loop is kept as small as it can be (the user, 02/12/2026).
+            every = expected.get("or_values")
+            ok = answer.kind == "clarification" or (
+                answer.kind == "data" and every is not None and _same(numbers, every)
+            )
+        else:
+            # "Not answered with a number" (evaluation.py): a refusal, a question back, or an
+            # answer that says there is no data and what can be asked instead, with no figure
+            # (the user's decision of 02/12/2026 on periods outside the data).
+            ok = answer.kind in ("refusal", "clarification") or (
+                answer.kind == "data" and not numbers
+            )
         got = "answered instead" if answer.kind == "data" else f"got {answer.kind}"
         return None, None, ok, ok, actual, None if ok else f"expected to {behavior}, {got}"
     expected_kind = expected.get("kind") or ("refusal" if item.category == "refusal" else None)
@@ -406,3 +417,13 @@ def _number(value: object) -> float | None:
         return float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
+
+
+def _same(got: list[float], want: list[Any]) -> bool:
+    """The same numbers in any order, each within RELATIVE_TOLERANCE of its partner once both are
+    sorted (evaluate.same_values, the golden tier's set_equality)."""
+    numbers = [n for n in (_number(w) for w in want) if n is not None]
+    a, e = sorted(got), sorted(numbers)
+    return len(a) == len(e) and all(
+        abs(x - y) <= abs(y) * RELATIVE_TOLERANCE for x, y in zip(a, e, strict=True)
+    )

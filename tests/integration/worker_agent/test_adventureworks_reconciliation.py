@@ -516,12 +516,14 @@ def test_every_eval_answer_is_what_its_reference_sql_gives(adventureworks: Any) 
     cases = yaml.safe_load(EVAL_CASES.read_text(encoding="utf-8"))["cases"]
     numbers = [case for case in cases if case["expected"].get("kind") == "data"]
     assert len(numbers) >= 40
+    # A question with two readings may be answered by both (or_values, 02/12/2026): checked too.
+    numbers += [case for case in cases if case["expected"].get("or_values")]
     for case in numbers:
         with adventureworks.cursor() as cur:
             cur.execute(case["reference_sql"])
             rows = cur.fetchall()
         got = [round(float(r[-1]), 4) for r in rows]
-        want = case["expected"]["values"]
+        want = case["expected"].get("values") or case["expected"]["or_values"]
         assert len(got) == len(want), case["id"]
         assert all(_close(g, w) for g, w in zip(got, want, strict=True)), case["id"]
         names = case["expected"].get("text_contains")

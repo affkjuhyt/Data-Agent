@@ -79,3 +79,22 @@ def test_an_expected_member_is_said_in_the_answer_not_read_as_a_number() -> None
     assert _score(item(expected), said, QUESTION)[3] is True
     other = answer(figure("52010"), text="Khu đón nhiều nhất là JFK Airport.")
     assert _score(item(expected), other, QUESTION)[3] is False
+
+
+def test_no_data_said_without_a_number_is_not_answering_with_one() -> None:
+    # The user's decision of 02/12/2026: a period outside the data is answered by saying there is
+    # no data and what can be asked instead, or by asking back; never with a figure.
+    no_data = answer(text="Không có dữ liệu năm 2009; dữ liệu có từ 12/2010. Bạn muốn xem 2011?")
+    assert _score(item({"behavior": "refuse"}), no_data, QUESTION)[3] is True
+    assert _score(item({"behavior": "refuse"}), answer(kind="clarification"), QUESTION)[3] is True
+    assert _score(item({"behavior": "refuse"}), answer(figure("532750")), QUESTION)[3] is False
+    # A derived figure is a number too only when the answer shows one read from the data.
+    assert _score(item({"behavior": "refuse"}), answer(figure("1", derived=True)), QUESTION)[3]
+
+
+def test_a_question_with_two_readings_may_be_answered_with_both() -> None:
+    both = item({"behavior": "clarify", "or_values": [6765410.971, -491870.0066]})
+    assert _score(both, answer(figure("-491870.01"), figure("6765410.97")), QUESTION)[3] is True
+    assert _score(both, answer(figure("6765410.97")), QUESTION)[3] is False
+    assert _score(both, answer(kind="clarification"), QUESTION)[3] is True
+    assert _score(item({"behavior": "clarify"}), answer(figure("6765410.97")), QUESTION)[3] is False
