@@ -3,8 +3,9 @@
 # deploy/docker/sql/v3-adventureworks-context.sql loads them as the eval set "Câu hỏi AdventureWorks";
 # tests/unit/repo/test_adventureworks_eval_cases.py keeps the seed and this file the same, and
 # tests/integration/worker_agent/test_adventureworks_reconciliation.py reruns every reference SQL on the
-# real data. Several figures are a list: one per row in the order the answer gives them (a cut in its
-# members' order, a top-N from the first, a comparison the period asked then the base period). The
+# real data. Several figures are a list, one per row (a cut in its members' order, a top-N from the
+# first, a comparison the period asked then the base period); eval_runs._score holds the order only
+# for a ranking (an item with text_contains) or one marked ordered: true. The
 # answers are a draft: two people solve docs/v3/eval/ds-aw-blind-sheet.md blind and a case they
 # disagree on is reviewed.
 eval_set: Câu hỏi AdventureWorks

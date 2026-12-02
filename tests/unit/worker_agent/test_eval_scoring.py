@@ -125,3 +125,19 @@ def test_a_breakdown_is_scored_member_by_member_in_any_order() -> None:
     months = item({"values": [["2024-01", 2964617], ["2024-02", 3007533]]})
     by_month = answer(cut("3007533", Tháng="2024-02-01"), cut("2964617", Tháng="2024-01-01"))
     assert _score(months, by_month, QUESTION)[3] is True
+
+
+def test_a_breakdown_may_be_shown_in_any_order_and_a_ranking_may_not() -> None:
+    # "Doanh thu Internet theo khu vực" (02/12/2026): sorted by value, failed against the gold's
+    # order by name.
+    regions = item({"values": [5464395.45, 6547711.51, 4339443.38]})
+    by_value = answer(figure("6547711.51"), figure("5464395.45"), figure("4339443.38"))
+    assert _score(regions, by_value, QUESTION)[3] is True
+    assert _score(regions, answer(figure("6547711.51"), figure("5464395.45")), QUESTION)[3] is False
+    twice = answer(figure("6547711.51"), figure("6547711.51"), figure("4339443.38"))
+    assert _score(regions, twice, QUESTION)[3] is False
+    ranked = item({"values": [2.0, 1.0], "text_contains": ["A", "B"]})
+    assert _score(ranked, answer(figure("1"), figure("2"), text="A B"), QUESTION)[3] is False
+    assert _score(ranked, answer(figure("2"), figure("1"), text="A B"), QUESTION)[3] is True
+    ordered = item({"values": [2.0, 1.0], "ordered": True})
+    assert _score(ordered, answer(figure("1"), figure("2")), QUESTION)[3] is False

@@ -182,10 +182,23 @@ def _score(
                 and _pairs_said(pairs, answer, near)
                 and all(any(near(a, e) for a in actual_values) for e in numbers)
             )
-        else:
+        elif expected.get("ordered") or expected.get("text_contains"):
+            # A ranking (its names listed) or an item that says its order matters: in order.
             value_ok = len(actual_values) == len(numbers) and all(
                 near(a, e) for a, e in zip(actual_values, numbers, strict=True)
             )
+        else:
+            # A breakdown's order is how the answer shows it (by value, by name): "Doanh thu
+            # Internet theo khu vực" held the three right figures sorted by value and failed
+            # against the gold's order by name (02/12/2026). The same numbers, each matched once.
+            left = [float(e) for e in numbers]
+            value_ok = len(actual_values) == len(numbers)
+            for a in actual_values if value_ok else []:
+                match = next((e for e in left if near(a, e)), None)
+                if match is None:
+                    value_ok = False
+                    break
+                left.remove(match)
         value_ok = value_ok and all(m.casefold() in (answer.text or "").casefold() for m in members)
     contains = expected.get("text_contains")
     behavior_ok = contains is None or all(str(part) in answer.text for part in contains)
