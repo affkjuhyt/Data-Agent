@@ -483,19 +483,39 @@ async def prepare(s: State) -> None:
         words = set(norm(question_text).split())
         offered: dict[str, Any] = getattr(s.ctx, "uncertified", {}) or {}
 
-        def overlap(code: str, name: str) -> int:
-            return len(
-                words & (set(norm(name).split()) | set(norm(code.replace("_", " ")).split()))
-            )
-
-        named = sorted((-overlap(code, f.entry.name), code) for code, f in offered.items())
-        s.likely += [code for score, code in named if score < 0 and code not in s.likely]
+        s.likely += _matching(words, offered, s.likely)
+        # A follow-up ("Còn năm 2022 thì sao?") names no metric: the one the conversation settled
+        # and those its earlier questions name are probed after the question's own (DS-TLC,
+        # 02/12/2026: 2022 answered with two stray trips, no coverage read).
+        settled = re.findall(r"^metric: .*\((\w+)\)$", s.slots or "", flags=re.M)
+        earlier = " ".join(
+            line.removeprefix("Người dùng: ")
+            for line in (s.history or "").splitlines()
+            if line.startswith("Người dùng: ")
+        )
+        before = (
+            [m["metric"] for m in analyst.search_metrics(s.ctx.layer, earlier)]
+            + _matching(set(norm(earlier).split()), offered, [])
+            if earlier
+            else []
+        )
+        s.likely += [code for code in dict.fromkeys([*settled, *before]) if code not in s.likely]
         s.coverage = await for_planning(s.ctx, s.likely[:COVERAGE_METRICS])
     except Exception:
         logger.exception("question %s: data coverage not read", s.question_id)
 
 
 # ---------------------------------------------------------------- plan
+
+
+def _matching(words: set[str], offered: Mapping[str, Any], taken: list[str]) -> list[str]:
+    """The offered drafts whose name or code holds some of `words`, most first, not in `taken`."""
+
+    def overlap(code: str, name: str) -> int:
+        return len(words & (set(norm(name).split()) | set(norm(code.replace("_", " ")).split())))
+
+    ranked = sorted((-overlap(code, f.entry.name), code) for code, f in offered.items())
+    return [code for score, code in ranked if score < 0 and code not in taken]
 
 
 def _catalog(s: State) -> str:
