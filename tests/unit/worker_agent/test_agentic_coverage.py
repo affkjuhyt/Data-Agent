@@ -56,14 +56,19 @@ def test_the_planner_is_told_an_asked_quarter_the_data_never_reaches() -> None:
     assert "từ 2012-07 đến 2013-12" in text
     assert "kỳ đầy đủ cuối là 2013-11" in text
     assert "nằm sau dữ liệu" in text and "không truy vấn kỳ đó" in text
+    # No other period is read in its place (02/12/2026): it is proposed, and asked back.
+    assert "không đọc kỳ khác thay thế" in text and "hỏi lại" in text
     # Q4 2013 holds the cut-off December: the latest whole quarter is Q3 2013, and Q3 2012 is
     # whole to compare with.
-    assert 'period="2013-Q3"' in text and 'period="2012-Q3"' in text
+    assert '"2013-Q3"' in text and '"2012-Q3"' in text and "period=" not in text
     asked_month = coverage.suggest(cov, c.Period(D(2026, 10, 1), D(2026, 11, 1)))
     assert asked_month is not None and coverage.iso(asked_month[0]) == "2013-11"
     assert asked_month[1] is None  # no November 2012 in the data
     inside = coverage.describe(cov, "X", c.Period(D(2013, 10, 1), D(2014, 1, 1)))
     assert "nằm sau" not in inside and "không có dữ liệu" not in inside
+    # The cut-off month itself, when asked, is read and said to be partial (DS-AW aw: January
+    # 2014 was answered with December 2013's figure, 02/12/2026).
+    assert "Hỏi đúng kỳ đó thì vẫn đọc nó" in inside
 
 
 def _state(ws: Workspace) -> engine.State:

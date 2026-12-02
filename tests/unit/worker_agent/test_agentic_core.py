@@ -691,7 +691,6 @@ def test_query_metric_reads_the_planners_arguments_as_written_and_says_what_is_a
         # Words that used to rewrite the arguments: a count, a "theo" cut, a grain, a comparison.
         question="2 vùng có doanh thu Internet thấp nhất theo kênh theo quý so với năm trước",
         today=datetime.date(2026, 11, 3),
-        period_moves={},
     )
     compiled: list[c.Request] = []
 
@@ -787,7 +786,6 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
         layer=layer,
         question="Số chuyến theo vùng",
         today=datetime.date(2026, 11, 3),
-        period_moves={},
         uncertified={"SO_CHUYEN": draft},
         ws=Workspace(),
         org_id=uuid.uuid4(),
@@ -2035,3 +2033,45 @@ def test_ae_10_the_ask_user_tool_asks_within_the_clarify_budget(
     w.state.audience, w.state.prior_clarify_rounds = audience, rounds
     asyncio.run(w.engine.act(w.state))
     assert (w.state.clarify.options if w.state.clarify else None) == options
+
+
+def test_the_planner_is_shown_the_members_the_question_names_as_a_hint() -> None:
+    # DS-AW wave 1 (02/12/2026): "Trade Sales", "Europe" and "khách hàng nữ" were left out of the
+    # filters and the turn refused as "Chưa lọc theo …". They reach the planner as data; nothing
+    # binds its arguments.
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    vocab = types.SimpleNamespace(
+        values=[
+            ValueEntry("tai_khoan_ke_toan", "Trade Sales", "Trade Sales"),
+            ValueEntry("khu_vuc", "Europe", "Europe"),
+            ValueEntry("gioi_tinh", "F", "F"),
+        ],
+        synonyms={"nu": ("value", "gioi_tinh", "F")},
+        dimensions=[
+            types.SimpleNamespace(code="tai_khoan_ke_toan", name="Tài khoản kế toán"),
+            types.SimpleNamespace(code="gioi_tinh", name="Giới tính"),
+        ],
+    )
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+            question="Doanh số Trade Sales của khách hàng nữ năm 2011",
+            layer=types.SimpleNamespace(vocabulary=vocab),
+        ),
+    )
+    hint = engine._members_hint(state)
+    assert '"Trade Sales" → chiều tai_khoan_ke_toan (Tài khoản kế toán)' in hint
+    assert 'filters {"gioi_tinh": ["F"]}' in hint
+    assert "Europe" not in hint
+    state.ctx.question = "Doanh thu năm 2013"  # type: ignore[union-attr]
+    assert engine._members_hint(state) == ""
+    # A context with no layer (a stubbed turn) has no hint rather than an error.
+    state.ctx = types.SimpleNamespace(question="x")  # type: ignore[assignment]
+    assert engine._members_hint(state) == ""

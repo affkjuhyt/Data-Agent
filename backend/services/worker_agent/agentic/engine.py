@@ -592,6 +592,9 @@ def _situation(s: State) -> str:
     if s.memories:
         parts.append(memory.render(s.memories))
     parts.append(f"<question>\n{s.ctx.question}\n</question>")
+    hint = _members_hint(s)
+    if hint:
+        parts.append(hint)
     if s.edited is not None:
         parts.append(f"<edited_plan>\n{s.edited.instruction()}\n</edited_plan>")
     if s.coverage:
@@ -1129,22 +1132,48 @@ def _unnamed_quantity(s: State) -> list[str]:
     return unnamed(words, named)
 
 
-def _named_members(s: State) -> list[tuple[str, str, str]]:
+def _named_members(s: State, shortest: int = 3) -> list[tuple[str, str, str]]:
     """The dimension members the question names, by label or approved synonym, as (dimension,
     code, label). Uses value retrieval (exact then near match) over value_index and, when that is
-    empty, the column-profile supplements the loader added (RES-03)."""
+    empty, the column-profile supplements the loader added (RES-03). `shortest`: the fewest
+    characters a label or synonym is read by (the guard reads three, the planner's hint two)."""
     assert s.ctx is not None
     text = f" {norm(s.ctx.question)} "
     vocab = s.ctx.layer.vocabulary
     found: dict[tuple[str, str], str] = {}
     for hit in sem_value_retrieval(s.ctx.question, vocab.values):
-        if len(norm(hit.label)) < 3 or norm(hit.label).replace(" ", "").isdigit():
+        if len(norm(hit.label)) < shortest or norm(hit.label).replace(" ", "").isdigit():
             continue
         found[(hit.dimension_code, hit.value_code)] = hit.label
     for phrase, target in vocab.synonyms.items():
-        if target[0] == "value" and len(phrase) >= 3 and f" {phrase} " in text:
+        if target[0] == "value" and len(phrase) >= shortest and f" {phrase} " in text:
             found.setdefault((target[1], target[2]), phrase)
     return [(dim, code, label) for (dim, code), label in found.items()]
+
+
+def _members_hint(s: State) -> str:
+    """The members the question seems to name, offered to the planner and the executor as data:
+    a 14B planner left "Trade Sales", "Components", "Europe" out of its filters and the turn was
+    refused as "Chưa lọc theo …" (DS-AW wave 1, 02/12/2026). A hint only: the model decides
+    whether the question limits to it, and nothing here binds or rewrites its arguments."""
+    layer = getattr(s.ctx, "layer", None)
+    if layer is None:
+        return ""
+    names = {d.code: d.name for d in layer.vocabulary.dimensions}
+    lines = [
+        f'"{label}" → chiều {dim} ({names.get(dim, dim)}), mã giá trị "{code}":'
+        f' filters {{"{dim}": ["{code}"]}}'
+        for dim, code, label in _named_members(s, shortest=2)
+    ]
+    if not lines:
+        return ""
+    return (
+        "<members>\n"
+        + "\n".join(lines)
+        + "\n</members>\nGợi ý: các giá trị trên là của chỉ mục giá trị khớp với chữ trong câu"
+        " hỏi; câu hỏi giới hạn theo giá trị nào thì đưa nó vào filters của query_metric (không cần"
+        " search_values), chữ chỉ trùng tình cờ thì bỏ qua."
+    )
 
 
 def _dropped_members(s: State) -> list[str]:

@@ -207,20 +207,16 @@ class QueryMetric(Tool):
                 failure="arguments",
             )
         period = None
-        moved: tuple[c.Period, c.Period] | None = None
         if args.period:
             read = iso_answer(args.period)
             if read is None:
                 return ToolResult(
                     False, f"kỳ {args.period} không đúng dạng ISO", failure="arguments"
                 )
+            # The period written is the period read. A period outside the data used to be swapped
+            # here for the latest whole one (AGC-10); the user's decision of 02/12/2026 is to say
+            # there is no data, propose, and ask back, which is the planner's to do.
             period = c.Period(read.start, read.end)
-            # The planner was told the asked period has no data and still asked for it: read the
-            # latest whole period of the same length instead, and say so (AGC-10). The model
-            # proposes the period; where the data is decides.
-            move = ctx.period_moves.get(args.metric)
-            if move is not None and period.start < move[0].end and move[0].start < period.end:
-                moved, period = (period, move[1]), move[1]
         second: tuple[c.Period, str] | None = None
         if args.compare_period:
             other = iso_answer(args.compare_period)
@@ -390,12 +386,6 @@ class QueryMetric(Tool):
                 + (f" theo {cut_names[:1].lower()}{cut_names[1:]}" if cut_names else "")
                 + f", {first_label} so với {second[1]}"
             )
-        if moved is not None:
-            title = f"{title} ({coverage.iso(moved[1])})"
-            detail["period_moved"] = {
-                "asked": coverage.iso(moved[0]),
-                "read": coverage.iso(moved[1]),
-            }
         note = uncertified.note_of(found) if found is not None else None
         ds = ctx.ws.add(
             title=title,
@@ -438,14 +428,16 @@ class QueryMetric(Tool):
             },
         )
         detail["dataset"] = ds.id
-        said = (
-            f"Kỳ {coverage.iso(moved[0])} không có dữ liệu; đã đọc kỳ đầy đủ gần nhất"
-            f" {coverage.iso(moved[1])} thay thế.\n"
-            if moved is not None
-            else ""
-        )
+        said = ""
         if note:
             said += f"{note}\n"
+        if request.top_n is not None:
+            # "2 quốc gia thấp nhất" was answered "only two countries are recorded, so they are the
+            # lowest" (DS-AW, 02/12/2026): the rows a top_n keeps are not every member.
+            said += (
+                f"Đây là {request.top_n} dòng {'cao' if args.top_desc else 'thấp'} nhất theo"
+                " top_n, không phải toàn bộ các giá trị của chiều.\n"
+            )
         if not rows:
             return ToolResult(
                 True,

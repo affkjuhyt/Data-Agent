@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field
 
 from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
 from services.worker_agent.agentic.tools.query import QUERYABLE, _secrets, _source_for
-from services.worker_agent.explore import bucket
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic import coverage
 from services.worker_agent.understand import analyst
@@ -102,8 +101,8 @@ async def _coverage(
 
 async def for_planning(ctx: ToolContext, codes: list[str]) -> str:
     """The coverage of the metrics the question most likely reads, for the planner's situation,
-    when the question names a period: one line each, nothing when a probe fails. A metric whose
-    data never reaches that period gets its move in ctx.period_moves, which query_metric holds."""
+    when the question names a period: one line each, nothing when a probe fails. A period the
+    data does not reach is said with the nearest one it does, for the planner to propose."""
     if ctx.period is None:
         return ""
     asked = c.Period(ctx.period.start, ctx.period.end)
@@ -120,11 +119,4 @@ async def for_planning(ctx: ToolContext, codes: list[str]) -> str:
         if found is None:
             continue
         lines.append(f"{code}: {coverage.describe(found, entry.name, asked)}")
-        if not found.covers(asked.start, asked.end):
-            suggested = coverage.suggest(found, asked)
-            if suggested is not None:
-                ctx.period_moves[code] = (asked, suggested[0])
-            elif found.first is not None and found.last is not None:
-                held = c.Period(found.first, bucket(found.last, found.grain).end)
-                ctx.period_gaps[code] = (asked, held)
     return "\n".join(lines)

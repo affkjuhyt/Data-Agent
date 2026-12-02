@@ -112,9 +112,10 @@ def before_write(
             target="Không có số liệu cho kỳ hoặc bộ lọc được hỏi",
             detail={"datasets": list(ws.datasets)},
             feedback=(
-                "mọi số liệu lấy được đều rỗng hoặc bằng 0 cho kỳ hoặc bộ lọc được hỏi; gọi"
-                " data_coverage để biết kỳ có dữ liệu, rồi truy vấn kỳ đầy đủ gần nhất (cùng độ dài)"
-                " và kỳ để so sánh"
+                "mọi số liệu lấy được đều rỗng hoặc bằng 0 cho kỳ hoặc bộ lọc được hỏi; xem lại"
+                " bộ lọc và kỳ (ngày cuối loại trừ), gọi data_coverage để biết kỳ có dữ liệu; kỳ"
+                " được hỏi không có dữ liệu thì không đọc kỳ khác thay thế mà hỏi lại người hỏi"
+                " (mode ask) với các kỳ có dữ liệu gần nhất"
             ),
             code="NO_DATA_FOR_PERIOD",
         )

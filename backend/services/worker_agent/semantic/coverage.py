@@ -233,7 +233,8 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
         complete = cov.last_complete
         lines.append(
             f"Kỳ cuối {label(last, cov.grain)} chỉ có {cov.periods[-1][1]:,.0f}, quá nhỏ so với các"
-            " kỳ trước: dữ liệu dừng giữa kỳ, không so sánh với nó như một kỳ đầy đủ"
+            " kỳ trước: dữ liệu dừng giữa kỳ. Hỏi đúng kỳ đó thì vẫn đọc nó và nói nó chưa đầy"
+            " đủ; không dùng nó làm kỳ so sánh"
             + (f"; kỳ đầy đủ cuối là {label(complete, cov.grain)}." if complete else ".")
         )
     if asked is not None and not cov.covers(asked.start, asked.end):
@@ -243,13 +244,18 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
             if asked.start >= bucket(complete, cov.grain).end
             else "không có dữ liệu"
         )
-        lines.append(f"Kỳ được hỏi ({iso(asked)}) {where}: không truy vấn kỳ đó.")
+        # The user's decision of 02/12/2026: no other period is read in its place; there is no
+        # data for it, said with what can be asked instead, and asked back when useful.
+        lines.append(
+            f"Kỳ được hỏi ({iso(asked)}) {where}: không truy vấn kỳ đó và không đọc kỳ khác thay"
+            " thế; nói không có dữ liệu cho kỳ đó và đề xuất kỳ có dữ liệu, hỏi lại người hỏi."
+        )
         found = suggest(cov, asked)
         if found is not None:
             chosen, compare = found
             lines.append(
-                f'Kỳ đầy đủ gần nhất cùng độ dài: period="{iso(chosen)}"'
-                + (f'; kỳ so sánh cùng kỳ năm trước: period="{iso(compare)}"' if compare else "")
-                + ". Câu trả lời phải nói rõ là số của kỳ này, không phải kỳ được hỏi."
+                f'Kỳ đầy đủ gần nhất cùng độ dài để đề xuất: "{iso(chosen)}"'
+                + (f', cùng kỳ năm trước: "{iso(compare)}"' if compare else "")
+                + "."
             )
     return " ".join(lines)
