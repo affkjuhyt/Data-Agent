@@ -124,3 +124,44 @@ what was fixed:
 Reading: on single-metric questions the agentic engine now gets the numbers right and loses on
 over-answering, at 43× the governed path's tokens. This is the case for AE-01 (governed-first
 router, ADR-50), not for more fixes in the agent's planning.
+
+## The quality loop after wave 2 (02/12/2026)
+
+The user's goals for this loop: answers of a data analyst, engineer and scientist; as little human
+in the loop as can be; latency and tokens no reason against quality; deploy only when it is good.
+`make agent-eval` on the full sets, one run at a time in a throwaway pod (`worker-agent-eval-q`),
+engine `router` (every question to the agent since wave 1).
+
+| run (main at) | DS-AW passed /61 | any order | tokens | seconds | note |
+| --- | --- | --- | --- | --- | --- |
+| baseline, old router (governed-first) | 50 | 42 | 994 | 4.8 | before wave 1 |
+| baseline, old agentic | 51 | 41 | 22 445 | 17.7 | |
+| wave 1 (99752112) | 35 | 33 | 32 459 | 22.3 | argument rewrites gone |
+| wave 2 (a301942e) | 36 | 32 | 35 500 | 23.4 | governed path deleted |
+| e057108f | 49 | 40 | 24 979 | 17.5 | members hint, periods, G scoring |
+| 7f8d92c9 (+ model profile 368ba8a1) | 45 | 39 | 28 775 | 18.1 | partial-cover rule asked back the resellers' 2013 |
+
+What the traces showed, and where it was fixed:
+
+- **The value index dropped one-letter codes and numbers** (gender F/M, fiscal years): no member
+  of Giới tính, "khách hàng nữ" answered with the total (858823d4).
+- **Three joins to dim_date** (order, due, ship dates) had been accepted in DS-AW, so every fiscal
+  cut failed to compile; the due and ship joins were retired through the product's retire route
+  and accepted by a person (02/12). DS-AW also had no work calendar: "năm tài chính 2013" was the
+  calendar year; the seed now gives it July-June named by the start year (19fe1c9a).
+- **The planner left named members out of its filters** ("Trade Sales", "Components", "Europe"):
+  the members value retrieval finds are shown to it as data (`<members>`), never bound (e057108f).
+- **Periods** (the user's decision of 02/12): a period outside the data is said, the nearest ones
+  proposed, and asked back; nothing is read in its place (query_metric's silent move is gone). A
+  cut-off last month asked by name is read and said partial. A period covered for 3/4 or more is
+  answered with that part; less is asked back (3223e35c). Stray rows (TLC's 2002, 12/2023, 04/2024
+  trips) are not a period with data (8885521a).
+- **Over-answering and over-splitting** (grain "month" on a one-number question): rule 13 keeps a
+  one-number question to one step; the planner sees argument examples per question shape on a
+  made-up domain, never the eval questions (e67de7b0).
+- **Data-scientist questions** (median, percentile, correlation, by hour): explore_sql takes the
+  tables the planner names, a small space is shown whole when no word links a table (6fdbe3bc).
+- **The scorer** failed right answers: a breakdown's [member, number] pairs (12 TLC items), a
+  breakdown in another order, a name in Vietnamese ("Pháp"), and a follow-up asked without its
+  history (16 TLC items); "no data, here is what to ask" is not an answer with a number; a question
+  of two readings may be answered with both (or_values).
