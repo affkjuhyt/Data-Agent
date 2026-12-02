@@ -55,7 +55,7 @@ def test_the_planner_is_told_an_asked_quarter_the_data_never_reaches() -> None:
     text = coverage.describe(cov, "Số tài chính thực tế", c.Period(D(2026, 10, 1), D(2027, 1, 1)))
     assert "từ 2012-07 đến 2013-12" in text
     assert "kỳ đầy đủ cuối là 2013-11" in text
-    assert "nằm sau dữ liệu" in text and "không truy vấn kỳ đó" in text
+    assert "nằm sau dữ liệu của Số tài chính thực tế" in text and "ở kỳ đó" in text
     # No other period is read in its place (02/12/2026): it is proposed, and asked back.
     assert "không đọc kỳ khác thay thế" in text and "hỏi lại" in text
     # Q4 2013 holds the cut-off December: the latest whole quarter is Q3 2013, and Q3 2012 is
@@ -166,7 +166,9 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     assert "dòng lẻ" in text and "không có dữ liệu" in text
     # The whole of 2024 holds Q1 only: said as a part, never the year's figure.
     year = coverage.describe(cov, "Số chuyến taxi vàng", c.Period(D(2024, 1, 1), D(2025, 1, 1)))
-    assert "chỉ có dữ liệu một phần" in year and "từ 2024-01 đến 2024-03" in year
+    assert (
+        "chỉ có dữ liệu Số chuyến taxi vàng một phần" in year and "từ 2024-01 đến 2024-03" in year
+    )
     # AdventureWorks' December 2013 (27 real adjusting entries, 7e-5 of a month) is still a
     # period, cut off, not stray.
     aw = coverage.from_rows(FINANCE, "month")

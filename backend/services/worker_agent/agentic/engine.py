@@ -96,7 +96,9 @@ MAX_REVIEWS = 1
 MAX_STEP_RUNS = 24
 HISTORY_TURNS = 5
 # How many of the metrics a question most likely reads are probed for their data range.
-COVERAGE_METRICS = 2
+# Four, where two left the metric the question reads unprobed while another's range was shown
+# (DS-AW 02/12/2026: the call centre's 05/2014 read as having no data); quality over latency.
+COVERAGE_METRICS = 4
 # How many times compose sends a gate's reason back to the replanner before the turn refuses. One
 # was spent on a first miss (no figure yet) and a later dropped filter refused at once (DS-AW
 # wave 1, "Trade Sales"); quality over latency (02/12/2026).

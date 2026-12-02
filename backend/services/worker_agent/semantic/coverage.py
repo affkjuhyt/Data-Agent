@@ -275,9 +275,10 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
         and (asked.start < first or asked.end > held_end)
     ):
         lines.append(
-            f"Kỳ được hỏi ({iso(asked)}) chỉ có dữ liệu một phần (từ {label(max(first, asked.start), cov.grain)}"
-            f" đến {label(last, cov.grain)}): không đưa số của phần đó như số cả kỳ; nói rõ dữ liệu"
-            " chỉ phủ phần đó, đề xuất đúng phần có dữ liệu và hỏi lại."
+            f"Kỳ được hỏi ({iso(asked)}) chỉ có dữ liệu {name} một phần (từ"
+            f" {label(max(first, asked.start), cov.grain)} đến {label(last, cov.grain)}): không đưa"
+            " số của phần đó như số cả kỳ; nói rõ dữ liệu chỉ phủ phần đó, đề xuất đúng phần có dữ"
+            " liệu và hỏi lại."
         )
     if asked is not None and not cov.covers(asked.start, asked.end):
         complete = cov.last_complete or last
@@ -288,9 +289,12 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
         )
         # The user's decision of 02/12/2026: no other period is read in its place; there is no
         # data for it, said with what can be asked instead, and asked back when useful.
+        # Named in the sentence: with two metrics' lines a 14B planner read "Doanh thu has no
+        # data for 05/2014" as the call centre's, which has only that month (02/12/2026).
         lines.append(
-            f"Kỳ được hỏi ({iso(asked)}) {where}: không truy vấn kỳ đó và không đọc kỳ khác thay"
-            " thế; nói không có dữ liệu cho kỳ đó và đề xuất kỳ có dữ liệu, hỏi lại người hỏi."
+            f"Kỳ được hỏi ({iso(asked)}) {where} của {name}: không truy vấn {name} ở kỳ đó và"
+            " không đọc kỳ khác thay thế; nói không có dữ liệu cho kỳ đó và đề xuất kỳ có dữ liệu,"
+            " hỏi lại người hỏi."
         )
         found = suggest(cov, asked)
         if found is not None:
