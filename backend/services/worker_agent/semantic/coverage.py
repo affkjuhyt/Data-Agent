@@ -39,9 +39,11 @@ PARTIAL_MIN_HISTORY = 3
 # answered "10" (02/12/2026). A cut-off last month stays a period: AdventureWorks' December 2013,
 # 27 real adjusting entries (-3 102 against some 45 million, 7e-5), and its January 2014 (2.5 %).
 STRAY_SHARE = 0.00001
-# An asked period the data covers at least this share of (in months) is answered with the part it
-# covers, said to stop where it stops; a smaller part is proposed and asked back.
-PART_ANSWERED = 0.75
+# An asked period the data covers more than this share of (in months) is answered with the part it
+# covers, said to stop where it stops; a smaller part is proposed and asked back. Fiscal 2013 of
+# AdventureWorks (July 2013 - June 2014, data to January 2014: 7 of 12) is answered, its gold the
+# part's figure; the whole of 2024 with TLC's Q1 (3 of 12) is asked back (02/12/2026).
+PART_ANSWERED = 0.5
 
 
 @dataclass(frozen=True)
@@ -288,7 +290,7 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
             f" {label(max(first, asked.start), cov.grain)} đến {label(last, cov.grain)})"
         )
         inside = _months(max(first, asked.start), min(held_end, asked.end))
-        if inside >= PART_ANSWERED * _months(asked.start, asked.end):
+        if inside > PART_ANSWERED * _months(asked.start, asked.end):
             # Most of it (the resellers' 2013 ends in November): the analyst's answer is the
             # figure of that part, said to stop there (DS-AW, 02/12/2026).
             lines.append(

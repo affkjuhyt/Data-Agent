@@ -119,3 +119,16 @@ def test_once_replans_are_spent_the_invalid_steps_are_skipped(
     skipped = state.plan.steps[1]  # type: ignore[union-attr]
     assert skipped.status == "skipped" and skipped.observation.startswith("PLANNER_ERROR")
     assert engine.after_act(state) == "review"
+
+
+def test_an_argument_written_as_a_tool_is_said_to_belong_to_its_tool() -> None:
+    # DS-AW 02/12/2026: "compare_to" planned as a tool twice ended the turn as a planner error.
+    plan = p.Plan(
+        goal="g",
+        steps=[p.PlanStep(id="s1", tool="compare_to", instruction="so với quý trước")],
+    )
+    with pytest.raises(p.PlanInvalid, match="compare_to là tham số của .*query_metric"):
+        p.validate(plan, engine._registry())
+    other = p.Plan(goal="g", steps=[p.PlanStep(id="s1", tool="khong_co", instruction="x")])
+    with pytest.raises(p.PlanInvalid, match="các công cụ: .*query_metric"):
+        p.validate(other, engine._registry())

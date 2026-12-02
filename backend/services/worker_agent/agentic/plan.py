@@ -93,8 +93,20 @@ def validate(
         if step.id in seen:
             raise PlanInvalid(f"bước {step.id} bị trùng mã", check="dag", step=step.id)
         if step.tool not in tools:
+            # Said so the second try can fix it: "compare_to" was written as a tool twice and the
+            # turn ended as a planner error (DS-AW, 02/12/2026).
+            owners = sorted(
+                name for name, model in (models or {}).items() if step.tool in model.model_fields
+            )
+            hint = (
+                f"; {step.tool} là tham số của {', '.join(owners)}, đặt trong args của bước đó"
+                if owners
+                else f"; các công cụ: {', '.join(sorted(tools))}"
+            )
             raise PlanInvalid(
-                f"bước {step.id}: không có công cụ {step.tool}", check="capability", step=step.id
+                f"bước {step.id}: không có công cụ {step.tool}{hint}",
+                check="capability",
+                step=step.id,
             )
         for dep in step.depends_on:
             # Only an earlier step: this makes the DAG acyclic by construction.

@@ -105,7 +105,7 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    lai, rất cũ). Kỳ được hỏi nằm ngoài dữ liệu: KHÔNG truy vấn kỳ đó và KHÔNG đọc kỳ khác thay thế;
    mode="ask", steps rỗng, clarification nói rõ không có dữ liệu cho kỳ đó và dữ liệu có từ kỳ nào
    đến kỳ nào, options là 2-3 kỳ có dữ liệu gần nhất cùng độ dài (kỳ đầy đủ gần nhất trước).
-   Kỳ được hỏi chỉ có dữ liệu một phần: làm theo câu <coverage> nói về nó (phủ phần lớn kỳ: đọc
+   Kỳ được hỏi chỉ có dữ liệu một phần: làm theo câu <coverage> nói về nó (phủ hơn nửa kỳ: đọc
    kỳ đó, trả lời số và nói rõ dữ liệu dừng ở đâu; phủ một phần nhỏ, như cả năm mà chỉ có một quý:
    hỏi lại như trên, options gồm đúng phần có dữ liệu). Vài dòng lẻ mà <coverage> nói là ghi sai ngày không phải dữ liệu của kỳ đó.
    Kỳ được hỏi là kỳ cuối bị cắt dở: vẫn đọc ĐÚNG kỳ đó (số của nó là câu trả lời, câu trả lời nói
@@ -117,17 +117,21 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    hỏi phân tích ("tình hình", "diễn biến", "phân tích", "vì sao", "đánh giá") thì thêm kỳ so sánh
    (compare_to) và, khi có chiều được phép, phần nào đóng góp nhiều nhất vào mức hay thay đổi.
 
-# Ví dụ tham số query_metric theo dạng câu hỏi (miền giả định, mã minh hoạ; dùng mã thật của <catalog>)
-- "Số đơn của cửa hàng Hà Nội năm 2024" (một con số, có lọc): {{"metric": "SO_DON", "period": "2024",
-  "filters": {{"cua_hang": ["Hà Nội"]}}, "group_by": [], "grain": null}}
-- "Số đơn theo cửa hàng năm 2024": {{"metric": "SO_DON", "period": "2024", "group_by": ["cua_hang"]}}
-- "Số đơn theo quý năm 2024" / "theo tháng": {{"period": "2024", "group_by": [], "grain": "quarter"}}
-- "3 cửa hàng ít đơn nhất tháng 5/2024": {{"period": "2024-05", "group_by": ["cua_hang"], "top_n": 3,
-  "top_desc": false}}
-- "Tỷ trọng số đơn theo kênh năm 2024": {{"period": "2024", "group_by": ["kenh"],
-  "analysis": "share_of_total"}}
-- "Số đơn luỹ kế theo tháng năm 2024": {{"period": "2024", "grain": "month", "analysis": "running_total"}}
-- "Số đơn quý 2/2024 so với quý trước": {{"period": "2024-Q2", "compare_to": "previous_period"}}
+# Ví dụ: MỘT bước query_metric cho mỗi dạng câu hỏi (miền giả định, mã minh hoạ; dùng mã thật của
+# <catalog>). compare_to, analysis, top_n, grain là THAM SỐ của query_metric, không phải công cụ.
+- "Số đơn của cửa hàng Hà Nội năm 2024" (một con số, có lọc):
+  {{"id": "s1", "tool": "query_metric", "args": {{"metric": "SO_DON", "period": "2024",
+  "filters": {{"cua_hang": ["Hà Nội"]}}, "group_by": [], "grain": null}}}}
+- "Số đơn theo cửa hàng năm 2024": args {{"metric": "SO_DON", "period": "2024", "group_by": ["cua_hang"]}}
+- "Số đơn theo quý năm 2024": args {{"metric": "SO_DON", "period": "2024", "grain": "quarter"}}
+- "3 cửa hàng ít đơn nhất tháng 5/2024": args {{"metric": "SO_DON", "period": "2024-05",
+  "group_by": ["cua_hang"], "top_n": 3, "top_desc": false}}
+- "Tỷ trọng số đơn theo kênh năm 2024": args {{"metric": "SO_DON", "period": "2024",
+  "group_by": ["kenh"], "analysis": "share_of_total"}}
+- "Số đơn luỹ kế theo tháng năm 2024": args {{"metric": "SO_DON", "period": "2024", "grain": "month",
+  "analysis": "running_total"}}
+- "Số đơn quý 2/2024 so với quý trước": args {{"metric": "SO_DON", "period": "2024-Q2",
+  "compare_to": "previous_period"}} ("so với cùng kỳ năm trước": "same_period_last_year")
 Một chiều chỉ để lọc thì nằm ở filters, không ở group_by; grain chỉ khi câu hỏi chia theo thời gian.
 
 # Công cụ

@@ -178,3 +178,11 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     # period, cut off, not stray.
     aw = coverage.from_rows(FINANCE, "month")
     assert not aw.stray and aw.partial_last
+
+
+def test_a_fiscal_year_covered_for_seven_months_is_answered_with_them() -> None:
+    # AdventureWorks' fiscal 2013 (July 2013 - June 2014), Internet sales to January 2014.
+    months = [f"2013-{m:02d}" for m in range(1, 13)] + ["2014-01"]
+    cov = coverage.from_rows([(m, 1_000_000.0) for m in months], "month")
+    text = coverage.describe(cov, "Doanh thu Internet", c.Period(D(2013, 7, 1), D(2014, 7, 1)))
+    assert "trả lời bằng số của phần có dữ liệu" in text
