@@ -98,3 +98,30 @@ def test_a_question_with_two_readings_may_be_answered_with_both() -> None:
     assert _score(both, answer(figure("6765410.97")), QUESTION)[3] is False
     assert _score(both, answer(kind="clarification"), QUESTION)[3] is True
     assert _score(item({"behavior": "clarify"}), answer(figure("6765410.97")), QUESTION)[3] is False
+
+
+def cut(value: str, **dims: str) -> dict[str, Any]:
+    return {**figure(value), "dimensions": dims}
+
+
+def test_a_breakdown_is_scored_member_by_member_in_any_order() -> None:
+    # DS-TLC (02/12/2026): "Số chuyến taxi vàng theo quận đón" was answered right and failed, its
+    # [member, number] pairs read as text the answer had to contain.
+    want = item({"values": [["Manhattan", 8556749], ["Queens", 837882], ["Unknown", 31588]]})
+    got = answer(
+        cut("31588.000000", **{"Quận đón khách": "Unknown"}),
+        cut("8556749.000000", **{"Quận đón khách": "Manhattan"}),
+        cut("837882.000000", **{"Quận đón khách": "Queens"}),
+    )
+    assert _score(want, got, QUESTION)[3] is True
+    swapped = answer(
+        cut("837882", **{"Quận": "Manhattan"}),
+        cut("8556749", **{"Quận": "Queens"}),
+        cut("31588", **{"Quận": "Unknown"}),
+    )
+    assert _score(want, swapped, QUESTION)[3] is False
+    assert _score(want, answer(*got.figures[:2]), QUESTION)[3] is False
+    # A period's member is its label; the figure may carry the period's first day.
+    months = item({"values": [["2024-01", 2964617], ["2024-02", 3007533]]})
+    by_month = answer(cut("3007533", Tháng="2024-02-01"), cut("2964617", Tháng="2024-01-01"))
+    assert _score(months, by_month, QUESTION)[3] is True

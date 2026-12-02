@@ -99,21 +99,29 @@ def _score(
         # An expected value may be a member, not a number (DS-TLC: "Midtown Center" for the busiest
         # zone): it must be said in the answer, and only the numbers are compared as figures. Read
         # as a float it raised ValueError and ended the whole run (02/12).
-        numbers = [e for e in expected_values if _number(e) is not None]
-        members = [str(e) for e in expected_values if _number(e) is None]
-        value_ok = (
-            len(actual_values) == len(numbers)
-            and all(
-                abs(a - float(e))
-                <= (
-                    float(tolerance)
-                    if tolerance is not None
-                    else abs(float(e)) * RELATIVE_TOLERANCE
-                )
-                for a, e in zip(actual_values, numbers, strict=True)
+        # A pair [member, number] (DS-TLC's breakdowns: "Manhattan", 8556749) is a figure of that
+        # member, in any order: read as a member's text it failed every right breakdown (02/12).
+        pairs = [e for e in expected_values if isinstance(e, list | tuple) and len(e) == 2]
+        rest = [e for e in expected_values if not isinstance(e, list | tuple)]
+        numbers = [e for e in rest if _number(e) is not None]
+        members = [str(e) for e in rest if _number(e) is None]
+
+        def near(a: float, e: object) -> bool:
+            want = float(e)  # type: ignore[arg-type]
+            bound = float(tolerance) if tolerance is not None else abs(want) * RELATIVE_TOLERANCE
+            return abs(a - want) <= bound
+
+        if pairs:
+            value_ok = (
+                len(actual_values) == len(pairs) + len(numbers)
+                and _pairs_said(pairs, answer, near)
+                and all(any(near(a, e) for a in actual_values) for e in numbers)
             )
-            and all(m.casefold() in (answer.text or "").casefold() for m in members)
-        )
+        else:
+            value_ok = len(actual_values) == len(numbers) and all(
+                near(a, e) for a, e in zip(actual_values, numbers, strict=True)
+            )
+        value_ok = value_ok and all(m.casefold() in (answer.text or "").casefold() for m in members)
     contains = expected.get("text_contains")
     behavior_ok = contains is None or all(str(part) in answer.text for part in contains)
     passed = bool(understanding_ok and (value_ok is not False) and behavior_ok)
@@ -416,3 +424,33 @@ def _same(got: list[float], want: list[Any]) -> bool:
     return len(a) == len(e) and all(
         abs(x - y) <= abs(y) * RELATIVE_TOLERANCE for x, y in zip(a, e, strict=True)
     )
+
+
+def _pairs_said(pairs: list[Any], answer: qa.Answer, near: Any) -> bool:
+    """Each [member, number] is a figure of that member: a figure whose value is near the number
+    and that names the member among its dimensions (a period's label may be its first day,
+    "2024-01" for "2024-01-01"), or is said in the answer's text. One figure answers one pair."""
+    text = (answer.text or "").casefold()
+    figures = [
+        f
+        for f in answer.figures or []
+        if isinstance(f, dict) and "expr" not in (f.get("source") or {})
+    ]
+    used: set[int] = set()
+    for member, number in pairs:
+        if _number(number) is None:
+            return False
+        name = str(member).casefold()
+        found = None
+        for i, f in enumerate(figures):
+            value = _number(f.get("value"))
+            if i in used or value is None or not near(value, number):
+                continue
+            cuts = [str(v).casefold() for v in (f.get("dimensions") or {}).values()]
+            if any(c == name or c.startswith(name) for c in cuts) or (not cuts and name in text):
+                found = i
+                break
+        if found is None:
+            return False
+        used.add(found)
+    return True
