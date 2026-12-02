@@ -114,7 +114,9 @@ def _any_order(item: ev.EvalItem, answer: qa.Answer | None) -> bool | None:
         wanted = [expected["value"]]
     if wanted is None or answer is None:
         return None
-    return same_values(eval_runs._values(answer.figures), [float(v) for v in wanted])
+    # A member ("Midtown Center") is checked by _score in the text; only the numbers are compared.
+    numbers = [n for n in (eval_runs._number(v) for v in wanted) if n is not None]
+    return same_values(eval_runs._values(answer.figures), numbers)
 
 
 def same_values(
