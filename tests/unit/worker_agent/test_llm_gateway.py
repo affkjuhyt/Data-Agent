@@ -29,6 +29,7 @@ class Server:
     def __init__(self) -> None:
         self.script: list[tuple[int, str]] = []
         self.bodies: list[dict[str, Any]] = []
+        self.prompt_tokens = 10
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -49,7 +50,11 @@ class Server:
                             "message": {"role": "assistant", "content": content},
                         }
                     ],
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+                    "usage": {
+                        "prompt_tokens": server.prompt_tokens,
+                        "completion_tokens": 5,
+                        "total_tokens": server.prompt_tokens + 5,
+                    },
                 }
                 error = {"error": {"message": content or "busy"}}
                 data = json.dumps(body if status == 200 else error)
@@ -190,7 +195,7 @@ async def test_a_call_over_the_context_window_asks_half_the_output_again(server:
     server.script = [(400, refused)]
     with pytest.raises(ModelUnavailable):
         await LiteLLMGateway(server.url, "k").json_chat(
-            "text_to_sql", "rules", "q", Draft, max_tokens=1500
+            "text_to_sql", "rules", "q", Draft, max_tokens=512
         )
     server.script = [(400, "invalid schema")]
     with pytest.raises(ModelUnavailable):
@@ -262,6 +267,41 @@ async def test_think_tags_are_stripped_only_where_the_model_writes_them(server: 
         "responder", "s", "q", Draft
     )
     assert reply.content.sql == "SELECT ''"
+
+
+async def test_the_output_is_sized_to_the_room_the_prompt_leaves(server: Server) -> None:
+    # The planner asked 1600 of a 16384 window over a ~14.8k-token prompt and was refused 42
+    # times in 6 h (02/12/2026): the refusal's "at least N" is only the window less the output.
+    gateway = LiteLLMGateway(server.url, "k")
+    system, user = "r" * 9_000, "q" * 1_000
+    server.prompt_tokens = 14_000  # 1.4 tokens per character on the first, answered call
+    server.script = [(200, '{"sql": "SELECT 1"}')] * 2
+    await gateway.json_chat("planner", system, user, Draft, max_tokens=1600)
+    await gateway.json_chat("planner", system, user, Draft, max_tokens=1600)
+    # 10 000 characters x 1.4 x 1.1 + 64 = 15 464 of 16 384: 920 left.
+    assert [_asked(b) for b in server.bodies] == [1600, 920]
+    # A short prompt asks its output whole; a role with no measured call is not sized.
+    server.bodies.clear()
+    server.script = [(200, '{"sql": "SELECT 1"}')] * 2
+    await gateway.json_chat("planner", "s", "q", Draft, max_tokens=1600)
+    await gateway.json_chat("responder", system, user, Draft, max_tokens=8192)
+    assert [_asked(b) for b in server.bodies] == [1600, 8192]
+
+
+async def test_a_refusal_raises_the_rate_and_asks_less(server: Server) -> None:
+    refused = (
+        "ContextWindowExceededError: This model's maximum context length is 16384 tokens. However,"
+        " you requested 920 output tokens and your prompt contains at least 15465 input tokens"
+    )
+    gateway = LiteLLMGateway(server.url, "k")
+    system, user = "r" * 9_000, "q" * 1_000
+    server.prompt_tokens = 14_000
+    server.script = [(200, '{"sql": "SELECT 1"}'), (400, refused), (200, '{"sql": "SELECT 2"}')]
+    await gateway.json_chat("planner", system, user, Draft, max_tokens=1600)
+    reply = await gateway.json_chat("planner", system, user, Draft, max_tokens=1600)
+    # Half of 920 is under the floor of a useful plan, so the floor is asked: 512.
+    assert reply.content.sql == "SELECT 2"
+    assert [_asked(b) for b in server.bodies] == [1600, 920, 512]
 
 
 async def test_the_context_window_retry_starts_from_the_grown_output(server: Server) -> None:

@@ -904,8 +904,12 @@ overrides a key without touching LiteLLM, for a try.
 shown 20 → 100, a metric's description in the catalogue 200 → 2 000 characters, the space's
 description 600 → 6 000, the corpus's tables 30 → 200, columns per table 40 → 200, documents and
 pages 20 → 100. Every model call's output (planner 1 600, executor 1 500, review 1 200, reporter
-8 192, …) grows with the role's own window up to its `max_output_tokens`. The context-window retry
-(halve the output on a `ContextWindowExceeded`) stays as the safety net. The turn's budgets
+8 192, …) grows with the role's own window up to its `max_output_tokens`, and is then cut to the
+room the prompt leaves in that window: the gateway (`llm.py`, `_fit`) estimates the prompt from its
+characters and the tokens per character the role's last answered call reported, with a 10% margin
+(vLLM's refusal says only "at least <window − output>", never the prompt's real length). On a
+`ContextWindowExceeded` the rate goes up by a fifth and the output is halved, never under 512
+tokens. The turn's budgets
 (`agentic/budget.py`) and the engine's step caps do not scale: they are set for quality, not size.
 
 **Switching a role to Claude:**

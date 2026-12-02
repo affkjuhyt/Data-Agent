@@ -53,20 +53,24 @@ HTTP_RETRIES = 2
 THINKING_TIMEOUT_S = 120.0
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
-# reporter asked 8192 of a 16384 window and a long prompt was refused with HTTP 400. The refusal
-# gives only a lower bound of the prompt ("at least N input tokens"), so the output is halved and
-# asked again, down to this. It stays the safety net whatever the profile says of the window.
-MIN_OUTPUT_TOKENS = 1024
+# reporter asked 8192 of a 16384 window and a long prompt was refused with HTTP 400. The refusal's
+# "at least N input tokens" is only the window less the output asked, not the prompt's length
+# (14785 for 1600 asked, 44 refusals in 6 h on 02/12/2026), so the gateway sizes the output from
+# the prompt it sends: its characters times the tokens per character the role's last answered
+# call measured, with a margin. A refusal raises that rate and halves the output, down to this:
+# below it no plan or answer fits, and the refusal stands.
+MIN_OUTPUT_TOKENS = 512
+# The estimate's margin and the chat template's own tokens (role markers, the schema line).
+FIT_MARGIN = 1.1
+TEMPLATE_TOKENS = 64
+# How much a refusal raises the role's tokens per character: the estimate was short.
+REFUSED_RATE = 1.2
 _CONTEXT_WINDOW = re.compile(r"maximum context length|ContextWindowExceeded", re.IGNORECASE)
 
 
-def _fitting_output(exc: ModelUnavailable, asked: int) -> int | None:
-    """Half the output asked, when the gateway refused the call for its context window and half is
-    still a useful answer; None otherwise."""
+def _over_window(exc: ModelUnavailable) -> bool:
     cause = exc.__cause__
-    if cause is None or not _CONTEXT_WINDOW.search(str(cause)) or asked // 2 < MIN_OUTPUT_TOKENS:
-        return None
-    return asked // 2
+    return cause is not None and bool(_CONTEXT_WINDOW.search(str(cause)))
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,8 @@ class Reply(Generic[T]):
     model: str  # the alias the gateway answered for
     tokens: int  # every request of the call, validation retries included
     latency_ms: int
+    # The prompt of the call's last request as the model counted it; 0 when it did not say.
+    input_tokens: int = 0
 
 
 class ModelUnavailable(RuntimeError):
@@ -136,6 +142,8 @@ class LiteLLMGateway:
         self._agents: dict[tuple[str, type[BaseModel]], Agent[None, Any]] = {}
         # None: the profiles installed for the worker (model_profile.current()), read per call.
         self._profiles = profiles
+        # role → the prompt tokens per character its last answered call measured (_fit).
+        self._rates: dict[str, float] = {}
 
     def profile(self, role: str) -> ModelProfile:
         return (self._profiles or model_profile.current()).for_role(role)
@@ -164,7 +172,9 @@ class LiteLLMGateway:
         `max_tokens` is what the caller needs of the 16k reference model; the role's profile grows
         it with the model's window (ModelProfile.output_tokens)."""
         profile = self.profile(role)
-        max_tokens = profile.output_tokens(max_tokens)
+        asked = profile.output_tokens(max_tokens)
+        chars = len(system) + len(user)
+        max_tokens = self._fit(role, profile, chars, asked)
         chat = (
             self._json_chat_prompted
             if profile.structured_output == "prompt"
@@ -172,7 +182,7 @@ class LiteLLMGateway:
         )
         while True:
             try:
-                return await chat(
+                reply = await chat(
                     role,
                     system,
                     user,
@@ -182,10 +192,30 @@ class LiteLLMGateway:
                     temperature=temperature,
                 )
             except ModelUnavailable as exc:
-                smaller = _fitting_output(exc, max_tokens)
-                if smaller is None:
+                if not _over_window(exc):
+                    raise
+                if role in self._rates:
+                    self._rates[role] *= REFUSED_RATE
+                smaller = max(
+                    MIN_OUTPUT_TOKENS, min(max_tokens // 2, self._fit(role, profile, chars, asked))
+                )
+                if smaller >= max_tokens:
                     raise
                 max_tokens = smaller
+                continue
+            if reply.input_tokens and chars:
+                self._rates[role] = reply.input_tokens / chars
+            return reply
+
+    def _fit(self, role: str, profile: ModelProfile, chars: int, asked: int) -> int:
+        """The output asked, less what the prompt would leave no room for in the role's window. A
+        role with no answered call yet has no rate: the output is asked whole, and a refusal
+        halves it."""
+        rate = self._rates.get(role)
+        if rate is None:
+            return asked
+        prompt = int(chars * rate * FIT_MARGIN) + TEMPLATE_TOKENS
+        return max(MIN_OUTPUT_TOKENS, min(asked, profile.context_window - prompt))
 
     async def _json_chat_constrained(
         self,
@@ -228,6 +258,8 @@ class LiteLLMGateway:
             model=result.response.model_name or role,
             tokens=result.usage.total_tokens,
             latency_ms=int((time.monotonic() - started) * 1000),
+            # The last request's prompt, not the run's: an output retry would count it twice.
+            input_tokens=result.response.usage.input_tokens or 0,
         )
         # What was asked of the model, without its content, on the turn's trace (turn_trace.py).
         turn_trace.model_call(
@@ -309,6 +341,7 @@ class LiteLLMGateway:
                     model=model_name,
                     tokens=total_tokens,
                     latency_ms=int((time.monotonic() - started) * 1000),
+                    input_tokens=(usage.prompt_tokens if usage else 0) or 0,
                 )
                 turn_trace.model_call(
                     role=role,
