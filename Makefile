@@ -513,14 +513,21 @@ calibrate:  ## ECE, Brier, AURC and bars of a producer's confidence (CALIBRATE_P
 		python -m model.eval.calibrate --producer "$(CALIBRATE_PRODUCER)" \
 		--commit "$$(git rev-parse --short HEAD)" $(CALIBRATE_ARGS) < "$(CALIBRATE_FROM)"
 
-deploy:  ## deploy to the k8s-local inventory (Ansible is the only deploy path)
-	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml
+# Which model a LiteLLM role runs on for this deploy, {role: name in deploy/docker/litellm/models.yaml}
+# (e.g. LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'). Unset: the inventory's
+# litellm_role_models, empty by default (every role on today's Qwen3-14B). A switch made here
+# lasts until the next deploy without it; to keep one, set litellm_role_models in the inventory.
+LLM_ROLE_MODELS ?=
+LLM_ROLE_MODELS_ARG = $(if $(LLM_ROLE_MODELS),-e '{"litellm_role_models":$(LLM_ROLE_MODELS)}')
+
+deploy:  ## deploy to the k8s-local inventory (Ansible is the only deploy path; LLM_ROLE_MODELS)
+	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml $(LLM_ROLE_MODELS_ARG)
 
 LOCAL_DATABASES = ["postgres","pgbouncer","redis","minio","kafka","openbao","qdrant","clickhouse"]
 LOCAL_DATABASE_WORKLOADS = ["redis","minio","kafka","openbao","qdrant","clickhouse"]
 
 deploy-local:  ## deploy the V3 local slice (api, worker-agent, worker-ingest, worker-document, python-sandbox, ml-forecast, crawler, egress-proxy, temporal, web, migrate, gateway, litellm, mailpit)
 	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml \
-		-e apply_jobs=true -e image_registry=$(IMAGE_REGISTRY) -e image_push=true \
+		-e apply_jobs=true -e image_registry=$(IMAGE_REGISTRY) -e image_push=true $(LLM_ROLE_MODELS_ARG) \
 		-e '{"database_manifests":$(LOCAL_DATABASES),"database_workloads":$(LOCAL_DATABASE_WORKLOADS)}' \
 		-e '{"deploy_image_allowlist":["api","worker-agent","worker-ingest","worker-document","python-sandbox","ml-forecast","crawler","migrate","frontend","kong","keycloak"],"service_manifests":["api","worker-agent","worker-ingest","worker-document","python-sandbox","ml-forecast","crawler","egress-proxy","temporal","frontend","kong","keycloak","prometheus","litellm","mailpit"],"service_workloads":["api","worker-agent","worker-ingest","worker-document","python-sandbox","ml-forecast","crawler","egress-proxy","temporal","temporal-ui","frontend","kong","keycloak","prometheus","litellm","mailpit"]}'

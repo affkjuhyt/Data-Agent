@@ -8,7 +8,9 @@ against itself; there is no `governed` engine any more.
 
 Per engine the report gives how many items passed, how many had the right values in any order
 (the agent may sort a breakdown its own way), how many were answered at all, and the steps, model
-tokens and seconds each took.
+tokens and seconds each took. Its first line, and each summary's `models` in --json, name the
+model profile (model_profile.py) the planner and the responder ran on, so runs on two models
+compare.
 
 It writes what asking writes: a conversation, a question, its answer and its run per item and
 engine, as the person named. In the worker pod:
@@ -25,14 +27,14 @@ import sys
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import agent, qa
 from libs.dataagent_db.models import eval as ev
-from services.worker_agent import eval_runs
+from services.worker_agent import eval_runs, model_profile
 from services.worker_agent.events import Event
 from services.worker_agent.sqlgen.ablation import _items, _who
 
@@ -98,6 +100,9 @@ class Summary:
     mean_tokens: float
     mean_seconds: float
     outcomes: list[Outcome] = field(default_factory=list)
+    # role → the profile it ran on ("qwen3-14b-awq (16384 ctx)"), read after the run, once the
+    # gateway has loaded the profiles.
+    models: dict[str, str] = field(default_factory=dict)
 
 
 def _expected_metric(item: ev.EvalItem) -> str | None:
@@ -288,11 +293,16 @@ async def run(
                 file=sys.stderr,
                 flush=True,
             )
-    return [summarize(e, found[e]) for e in engines]
+    models = model_profile.current().names()
+    return [replace(summarize(e, found[e]), models=models) for e in engines]
 
 
 def _table(summaries: Sequence[Summary]) -> str:
-    lines = ["engine     items  passed  any-order  answered  steps  tokens  seconds"]
+    models = summaries[0].models if summaries else {}
+    lines = [
+        "models: " + (", ".join(f"{r}={m}" for r, m in models.items()) or "-"),
+        "engine     items  passed  any-order  answered  steps  tokens  seconds",
+    ]
     for s in summaries:
         lines.append(
             f"{s.engine:<10} {s.items:>5}  {s.passed:>6}  {s.values_any_order:>9}"

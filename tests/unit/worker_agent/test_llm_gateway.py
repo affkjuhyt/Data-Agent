@@ -3,6 +3,7 @@ that does not fit its model is asked again once, and anything else falls back to
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import threading
 import uuid
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 
 from services.worker_agent import turn_trace
 from services.worker_agent.llm import LiteLLMGateway, ModelUnavailable
+from services.worker_agent.model_profile import ModelProfile, Profiles
 
 pytestmark = [pytest.mark.unit]
 
@@ -196,3 +198,75 @@ async def test_a_call_over_the_context_window_asks_half_the_output_again(server:
             "responder", "rules", "q", Draft, max_tokens=8192
         )
     assert len(server.bodies) == 2
+
+
+# A model with native structured output and a separate reasoning channel (Claude, GPT via LiteLLM).
+FRONTIER = ModelProfile(
+    name="frontier",
+    context_window=131_072,
+    max_output_tokens=32_000,
+    structured_output="json_schema",
+    think_tags=False,
+    reasoning_effort="high",
+    send_temperature=False,
+    timeout_s=600,
+)
+
+
+def _asked(body: dict[str, Any]) -> Any:
+    return body.get("max_tokens") or body.get("max_completion_tokens")
+
+
+async def test_the_default_profile_sends_what_it_always_sent(server: Server) -> None:
+    server.script = [(200, '{"sql": "SELECT 1"}'), (200, '<think>x</think>{"sql": "SELECT 2"}')]
+    gateway = LiteLLMGateway(server.url, "k", profiles=Profiles())
+    await gateway.json_chat("planner", "s", "q", Draft, max_tokens=1600)
+    await gateway.json_chat("responder", "s", "q", Draft, max_tokens=8192)
+    constrained, prompted = server.bodies
+    assert "response_format" in constrained and "response_format" not in prompted
+    for body, asked in ((constrained, 1600), (prompted, 8192)):
+        assert _asked(body) == asked
+        assert body["temperature"] == 0.0
+        assert "reasoning_effort" not in body
+
+
+async def test_a_frontier_role_gets_a_schema_effort_no_temperature_and_more_room(
+    server: Server,
+) -> None:
+    server.script = [(200, '{"sql": "SELECT 1"}')]
+    gateway = LiteLLMGateway(server.url, "k", profiles=Profiles({"responder": FRONTIER}))
+    reply = await gateway.json_chat("responder", "s", "q", Draft, max_tokens=1600)
+    assert reply.content.sql == "SELECT 1"
+    sent = server.bodies[-1]
+    # Native structured output even for a role that is prompted on Qwen.
+    assert sent["response_format"]["json_schema"]["schema"]["required"] == ["sql"]
+    assert sent["reasoning_effort"] == "high"
+    assert "temperature" not in sent
+    # 1600 sized for 16k, on a window eight times as large: 12 800, under the model's 32 000.
+    assert _asked(sent) == 12_800
+
+
+async def test_think_tags_are_stripped_only_where_the_model_writes_them(server: Server) -> None:
+    prompted = dataclasses.replace(FRONTIER, structured_output="prompt")
+    quoted = '{"sql": "SELECT \'<think>a</think>\'"}'
+    server.script = [(200, quoted)]
+    gateway = LiteLLMGateway(server.url, "k", profiles=Profiles({"responder": prompted}))
+    reply = await gateway.json_chat("responder", "s", "q", Draft)
+    # A model with its own reasoning channel may quote the tag: the answer is kept whole.
+    assert reply.content.sql == "SELECT '<think>a</think>'"
+    sent = server.bodies[-1]
+    assert "response_format" not in sent and "temperature" not in sent
+    assert sent["reasoning_effort"] == "high"
+    server.script = [(200, quoted)]
+    reply = await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
+        "responder", "s", "q", Draft
+    )
+    assert reply.content.sql == "SELECT ''"
+
+
+async def test_the_context_window_retry_starts_from_the_grown_output(server: Server) -> None:
+    refused = "ContextWindowExceededError: This model's maximum context length is 131072 tokens."
+    server.script = [(400, refused), (200, '{"sql": "SELECT 1"}')]
+    gateway = LiteLLMGateway(server.url, "k", profiles=Profiles({"planner": FRONTIER}))
+    await gateway.json_chat("planner", "s", "q", Draft, max_tokens=8192)
+    assert [_asked(b) for b in server.bodies] == [32_000, 16_000]

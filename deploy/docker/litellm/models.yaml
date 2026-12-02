@@ -1,0 +1,116 @@
+# The models a LiteLLM role can be pointed at, by name. Nothing here is served until a deploy
+# names it: `make deploy-local LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'` (inventory var
+# litellm_role_models) replaces that role's entry of config.yaml with the one below, keeping the
+# role's name, so the worker, which only names roles, needs no change. Roles left out keep
+# config.yaml's entry: with no LLM_ROLE_MODELS every role runs on today's Qwen3-14B.
+# docs/RUNBOOK.md "Đổi model cho agent" has the steps.
+#
+# model_info is the worker's model profile (backend/services/worker_agent/model_profile.py, read
+# from LiteLLM's /model/info): max_input_tokens grows the planner's prompt and every call's output
+# from their 16k sizes, dataagent_* says how a call is shaped. A key left out keeps today's value.
+#
+# API keys are never written here: `os.environ/…` is read by LiteLLM from its litellm-secrets
+# Secret, which create-secrets.sh fills from the ansible-vault (vault_anthropic_api_key,
+# vault_openai_api_key). A role pointed at a provider whose key is empty answers 401.
+
+models:
+  # ── today's model: Qwen3-14B-AWQ on vLLM, max_model_len 16 384 ────────────────────────────────
+  # The two entries config.yaml has for every chat role, thinking off and on. No model_info: the
+  # worker's defaults are this model's profile.
+  qwen3-14b:
+    litellm_params:
+      model: openai/agent-main
+      api_base: os.environ/LLM_MAIN_BASE_URL
+      api_key: not-needed
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
+
+  qwen3-14b-thinking:
+    litellm_params:
+      model: openai/agent-main
+      api_base: os.environ/LLM_MAIN_BASE_URL
+      api_key: not-needed
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: true
+    model_info:
+      dataagent_structured_output: prompt
+
+  # ── a larger self-hosted Qwen3 (e.g. Qwen3-235B-A22B), served by vLLM at LLM_LARGE_BASE_URL ────
+  # Set llm_large_base_url's value in litellm-env (deploy/k8s/*/service/litellm.yaml) first, and
+  # max_input_tokens to the --max-model-len it is served with.
+  qwen3-large-thinking:
+    litellm_params:
+      model: openai/agent-large
+      api_base: os.environ/LLM_LARGE_BASE_URL
+      api_key: not-needed
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: true
+    model_info:
+      dataagent_profile: qwen3-large
+      max_input_tokens: 131072
+      max_output_tokens: 32768
+      # Constrained decoding would erase the <think> block, so the schema goes in the prompt.
+      dataagent_structured_output: prompt
+      dataagent_think_tags: true
+      dataagent_timeout_s: 300
+
+  # ── Anthropic Claude ─────────────────────────────────────────────────────────────────────────
+  # 1M-token window, 128k output. Thinking is always on and takes no temperature (a 400), so the
+  # worker sends none. max_output_tokens is kept at 32k on purpose: the proxy calls Anthropic
+  # without streaming, and an answer of 128k tokens would outlast the request.
+  # Structured output: LiteLLM maps response_format to Claude's native structured output; if a
+  # call answers 400 about tool_choice (Opus/Sonnet 5.5 refuse a forced tool), the LiteLLM image is
+  # older than that mapping: set dataagent_structured_output: prompt until it is upgraded.
+  # Effort: LiteLLM maps reasoning_effort to Claude's thinking effort; if a call answers 400 about
+  # budget_tokens, drop dataagent_reasoning_effort and set `output_config: {effort: high}` under
+  # litellm_params instead.
+  claude-opus-5-5:
+    litellm_params:
+      model: anthropic/claude-opus-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      drop_params: true
+    model_info:
+      dataagent_profile: claude-opus-5-5
+      max_input_tokens: 1000000
+      max_output_tokens: 32000
+      dataagent_structured_output: json_schema
+      dataagent_think_tags: false
+      dataagent_reasoning_effort: high
+      dataagent_send_temperature: false
+      dataagent_timeout_s: 600
+
+  claude-sonnet-5-5:
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      drop_params: true
+    model_info:
+      dataagent_profile: claude-sonnet-5-5
+      max_input_tokens: 1000000
+      max_output_tokens: 32000
+      dataagent_structured_output: json_schema
+      dataagent_think_tags: false
+      dataagent_reasoning_effort: high
+      dataagent_send_temperature: false
+      dataagent_timeout_s: 600
+
+  # ── OpenAI ───────────────────────────────────────────────────────────────────────────────────
+  # A reasoning model: response_format json_schema is native, reasoning_effort is its own
+  # parameter, and it takes no temperature but the default. Replace the id with the current one.
+  gpt-5:
+    litellm_params:
+      model: openai/gpt-5
+      api_key: os.environ/OPENAI_API_KEY
+      drop_params: true
+    model_info:
+      dataagent_profile: gpt-5
+      max_input_tokens: 272000
+      max_output_tokens: 32000
+      dataagent_structured_output: json_schema
+      dataagent_think_tags: false
+      dataagent_reasoning_effort: high
+      dataagent_send_temperature: false
+      dataagent_timeout_s: 600

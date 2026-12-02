@@ -165,6 +165,7 @@ kubectl -n dataagent-service create secret generic litellm-secrets \
   --from-literal=DATABASE_URL="${LITELLM_DATABASE_URL}" \
   --from-literal=LITELLM_MASTER_KEY="${LITELLM_API_KEY}" \
   --from-literal=OPENAI_API_KEY="${OPENAI_API_KEY}" \
+  --from-literal=ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
   --from-literal=GEMINI_API_KEY="${GEMINI_API_KEY}" \
   --dry-run=client -o yaml | kubectl apply -f -
 

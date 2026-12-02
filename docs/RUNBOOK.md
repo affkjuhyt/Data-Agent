@@ -844,7 +844,8 @@ reach the GPU box). LiteLLM reaches both vLLM tiers through
 ingested against another embedding model must be re-ingested.
 
 worker-agent (`services/worker_agent/llm.py`) calls LiteLLM through PydanticAI. Every call names the
-Pydantic model its answer must fit and sends that model's JSON schema as
+Pydantic model its answer must fit and, unless the role's model profile says `prompt` (the
+thinking roles; "Đổi model cho agent" below), sends that model's JSON schema as
 `response_format: json_schema`, which vLLM enforces with its structured-outputs
 backend (xgrammar by default) — LiteLLM passes it through. The OpenAI SDK retries
 429/5xx and dropped connections twice with backoff; an answer that still does not
@@ -867,6 +868,79 @@ issue in the quality queue until someone corrects or drops the page.
 
 If retrieval quality is poor, first check the GPU services answer, before
 suspecting the pipeline.
+
+### Đổi model cho agent
+
+Every chat role (`planner`, `responder`, `text_to_sql`, …) is a LiteLLM alias, today all on
+Qwen3-14B-AWQ (16 384 tokens). A role can be pointed at another model without a code change;
+the worker reads what the model can do from the alias's `model_info` (its **model profile**,
+`services/worker_agent/model_profile.py`, read once per worker from LiteLLM's `/model/info`) and
+shapes its calls and prompts to it. Nothing is switched by default.
+
+**The candidates** are in `deploy/docker/litellm/models.yaml`: `qwen3-14b` /
+`qwen3-14b-thinking` (today's two entries), `qwen3-large-thinking` (a larger self-hosted Qwen3,
+served at `LLM_LARGE_BASE_URL`, which must first be added to `litellm-env`), `claude-opus-5-5`,
+`claude-sonnet-5-5`, `gpt-5` (replace the id with OpenAI's current one). A new candidate is a new
+entry there with its `litellm_params` and `model_info`.
+
+**The profile** (`model_info` keys; a key left out keeps Qwen3-14B's value):
+
+| Key | Default (Qwen3-14B) | What it changes |
+| --- | --- | --- |
+| `max_input_tokens` | 16 384 | the context window: every call's `max_tokens` (sized for 16k by its caller) grows by window / 16 384 up to `max_output_tokens`, and so does the planner's prompt (below) |
+| `max_output_tokens` | 8 192 | the most one call asks for |
+| `dataagent_structured_output` | `json_schema`; `prompt` for `responder`, `orchestrator-planner` | `json_schema`: the answer's schema goes as `response_format` (vLLM constrains decoding, Claude/GPT answer natively); `prompt`: the schema is in the prompt, the reply validated and repaired once |
+| `dataagent_think_tags` | true | strip `<think>…</think>` before reading the JSON (Qwen3); false for a model with its own reasoning channel |
+| `dataagent_reasoning_effort` | none | sent as `reasoning_effort` (`high` helps quality); LiteLLM maps it to OpenAI's parameter or Claude's thinking effort |
+| `dataagent_send_temperature` | true | false for models that refuse a temperature (Claude with thinking, GPT reasoning models) |
+| `dataagent_timeout_s` | 20 s, 120 s for prompted roles | one request's timeout |
+| `dataagent_profile` | `qwen3-14b-awq` | the name `make agent-eval` prints |
+
+`LLM_MODEL_PROFILES` in `worker-agent-env` (JSON, `{"planner": {"max_input_tokens": 32768}}`)
+overrides a key without touching LiteLLM, for a try.
+
+**What scales by itself** with the planner's window (`model_profile.grown`, today's value on
+16k, never above the ceiling): earlier turns of the conversation 5 → up to 20, approved queries
+shown 20 → 100, a metric's description in the catalogue 200 → 2 000 characters, the space's
+description 600 → 6 000, the corpus's tables 30 → 200, columns per table 40 → 200, documents and
+pages 20 → 100. Every model call's output (planner 1 600, executor 1 500, review 1 200, reporter
+8 192, …) grows with the role's own window up to its `max_output_tokens`. The context-window retry
+(halve the output on a `ContextWindowExceeded`) stays as the safety net. The turn's budgets
+(`agentic/budget.py`) and the engine's step caps do not scale: they are set for quality, not size.
+
+**Switching a role to Claude:**
+
+1. Put the key in the ansible-vault (`deploy/ansible/inventories/k8s-local/.secrets/vault.yml`,
+   `ansible-vault edit`): `vault_anthropic_api_key: sk-ant-…` (OpenAI: `vault_openai_api_key`). The
+   deploy renders it into `secrets.env`, and `create-secrets.sh` puts it in the `litellm-secrets`
+   Secret as `ANTHROPIC_API_KEY`, which `models.yaml` reads as `os.environ/ANTHROPIC_API_KEY`. It
+   is never written in a file of the repo.
+2. Deploy with the roles to switch:
+   `make deploy-local LLM_ROLE_MODELS='{"planner":"claude-opus-5-5","responder":"claude-opus-5-5"}'`.
+   The deploy checks every name, swaps those roles' entries of `config.yaml` for `models.yaml`'s
+   under the role's own name, applies `litellm-config` and restarts LiteLLM. The make variable
+   lasts one deploy: the next deploy without it puts every role back on `config.yaml`. To keep a
+   switch, set `litellm_role_models` in `deploy/ansible/inventories/k8s-local/group_vars/all/main.yml`.
+3. Restart worker-agent (`kubectl -n dataagent-service rollout restart deploy/worker-agent`): it
+   reads the profiles once, when its gateway starts.
+4. Check one turn: `make agent-eval AGENT_EVAL_ARGS="--limit 3"`. The report's first line names
+   the profile each role ran on (`models: planner=claude-opus-5-5 (1000000 ctx), …`; `models` in
+   `--json`). A `model_call` step with `ModelHTTPError 400` on every call means LiteLLM refused the
+   request's shape: about `tool_choice`, set `dataagent_structured_output: prompt` for that model;
+   about `budget_tokens`, replace `dataagent_reasoning_effort` with `output_config: {effort: high}`
+   under its `litellm_params` (the comments in `models.yaml` say why).
+5. Price it: set `LLM_PRICES` for the role (below), or its turns cost 0 and `max_cost_per_run`
+   never stops them.
+
+Roles worth switching first, for answer quality: `planner` (plans, executes, reviews: most calls
+of a turn) and `responder` (writes the answer). `text_to_sql` and `judge` can follow; `embedder`
+stays on bge-m3 (switching it means re-indexing every collection).
+
+**Comparing models**: run `make agent-eval` on the same eval set before and after the switch
+(`AGENT_EVAL_ARGS="--json"` keeps the report); the `models` line tells the runs apart, and the
+golden set (`make golden-eval`) gives the rubric view. Tests and CI never call a model, and the
+evals keep running on whatever the cluster serves, so switching back is the same deploy without
+`LLM_ROLE_MODELS`.
 
 ### What a question cost (the turn trace)
 

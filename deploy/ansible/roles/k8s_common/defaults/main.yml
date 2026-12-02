@@ -60,6 +60,10 @@ llm_fast_base_url: ""        # the fast model, .../v1
 embedding_base_url: ""       # LiteLLM's embedding upstream, .../v1
 document_embed_url: ""       # the TEI that embeds document chunks and questions (bge-m3)
 document_rerank_url: ""      # the TEI reranker of document answers
+# Which model a LiteLLM role runs on: {role: name in deploy/docker/litellm/models.yaml}, e.g.
+# {"responder": "claude-opus-5-5"}. Empty: every role as config.yaml has it (today's Qwen3-14B).
+# `make deploy-local LLM_ROLE_MODELS='{…}'` sets it; docs/RUNBOOK.md "Đổi model cho agent".
+litellm_role_models: {}
 gpu_egress_cidr: ""          # where those models run, opened in the NetworkPolicies (a.b.c.d/32)
 frontend_origins: []         # the browser origins of the frontend: CORS and OIDC redirects
 manifest_values:

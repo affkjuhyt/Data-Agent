@@ -75,6 +75,7 @@ from services.worker_agent.answer.verification import verify as verify_answer
 from services.worker_agent.data_scope import DataScope
 from services.worker_agent.events import Event
 from services.worker_agent.llm import Gateway, ModelUnavailable
+from services.worker_agent.model_profile import grown
 from services.worker_agent.progress import is_cancel_requested, publish
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.semantic import uncertified
@@ -263,7 +264,7 @@ async def _history(session: Any, question: qa.Question) -> str:
                 qa.Question.seq < question.seq,
             )
             .order_by(qa.Question.seq.desc())
-            .limit(HISTORY_TURNS)
+            .limit(grown(HISTORY_TURNS, up_to=20))
         )
     ).all()
     if not rows:
@@ -402,7 +403,7 @@ async def prepare(s: State) -> None:
             s.space_name = space_row.name
             s.space_about = " ".join((space_row.description or "").split())
         examples = await verified_queries.active_examples(session, space_id)
-        s.verified = [(str(i), q) for i, q, _ in examples[:MAX_VERIFIED]]
+        s.verified = [(str(i), q) for i, q, _ in examples[: grown(MAX_VERIFIED, up_to=100)]]
         # S1: what the layer defines without a certified metric, readable by this asker, for the
         # catalogue and query_metric (semantic/uncertified.py).
         drafts = await uncertified.load_uncertified(session, space_id, layer)
@@ -496,7 +497,9 @@ def _catalog(s: State) -> str:
     for code, m in list(visible.items())[:60]:
         version = layer.versions[m.metric_id]
         row = layer.version_rows.get(m.metric_id)
-        about = " ".join(str(getattr(row, "description", "") or "").split())[:CATALOG_ABOUT]
+        about = " ".join(str(getattr(row, "description", "") or "").split())[
+            : grown(CATALOG_ABOUT, up_to=2_000)
+        ]
         cuts = sorted(names[i] for i in version.allowed_dimension_ids if i in names)
         parts = [f"{code}: {m.name}"]
         if version.unit:
@@ -579,7 +582,7 @@ SPACE_ABOUT = 600
 def _space(s: State) -> str:
     """The Data Space as its owner describes it: every question is planned knowing what it is."""
     name = s.space_name or "(không tên)"
-    about = s.space_about[:SPACE_ABOUT] or "(chưa có mô tả)"
+    about = s.space_about[: grown(SPACE_ABOUT, up_to=6_000)] or "(chưa có mô tả)"
     return f"Tên: {name}\nMô tả: {about}"
 
 

@@ -26,6 +26,30 @@
 # tier's comments below say why each role once went there; agent-fast itself is still served (the
 # bench reads it). `judge` now grades with the responder's model: eval scores of the judge (not
 # the deterministic ones) are self-graded until a third model is served.
+#
+# 02/12/2026, switching a role to another model (Claude, GPT, a larger Qwen): do not edit the
+# entries below. models.yaml next to this file holds each candidate model with its model_info (the
+# worker's model profile: window, output, structured output, <think>, reasoning effort), and the
+# deploy swaps a role's entry for one of them: `make deploy-local LLM_ROLE_MODELS='{"responder":
+# "claude-opus-5-5"}'` (docs/RUNBOOK.md "Đổi model cho agent"). The entries below carry no
+# model_info: the worker's defaults are Qwen3-14B's profile (16 384 tokens, <think> stripped,
+# vLLM-constrained JSON, the schema in the prompt for the two thinking roles). The swapped entry
+# looks like this (keys from the vault through litellm-secrets, never written here):
+#
+#   - model_name: responder
+#     litellm_params:
+#       model: anthropic/claude-opus-5-5
+#       api_key: os.environ/ANTHROPIC_API_KEY
+#       drop_params: true
+#     model_info:
+#       dataagent_profile: claude-opus-5-5
+#       max_input_tokens: 1000000
+#       max_output_tokens: 32000
+#       dataagent_structured_output: json_schema
+#       dataagent_think_tags: false
+#       dataagent_reasoning_effort: high
+#       dataagent_send_temperature: false
+#       dataagent_timeout_s: 600
 model_list:
   # planner is a blocking step on every request (intent + slot extraction,
   # JSON-schema output) before the responder ever starts streaming — moved to

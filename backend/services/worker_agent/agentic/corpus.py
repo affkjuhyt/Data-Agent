@@ -11,10 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.dataagent_db.models import context, document
 from libs.dataagent_db.session import apply_app_settings, reader_settings_for
 from services.worker_agent.data_scope import DataScope
+from services.worker_agent.model_profile import grown
 from services.worker_agent.semantic.loader import SpaceLayer
 from services.worker_agent.sqlgen.space import Space, load_space
 from services.worker_agent.understand import analyst
 
+# Sized for the 16k reference window; render_corpus grows them with the planner's (model_profile).
 _MAX_TABLES = 30
 _MAX_COLUMNS = 40
 _MAX_DOCUMENTS = 20
@@ -68,24 +70,26 @@ def _table_lines(table: CorpusTable) -> list[str]:
     lines = [f"{table.qualified} ({table.label})"]
     if table.description:
         lines.append(f"  {table.description}")
-    for col in table.columns[:_MAX_COLUMNS]:
+    for col in table.columns[: grown(_MAX_COLUMNS, up_to=200)]:
         lines.append(f"  {col}")
     return lines
 
 
 def render_corpus(brief: CorpusBrief) -> str:
     table_lines: list[str] = []
-    for table in brief.tables[:_MAX_TABLES]:
+    for table in brief.tables[: grown(_MAX_TABLES, up_to=200)]:
         table_lines.extend(_table_lines(table))
 
     certified = [f"{m.code}: {m.name}" for m in brief.metrics if m.certified]
     drafts = [f"{m.code}: {m.name} (chưa chứng nhận)" for m in brief.metrics if not m.certified]
 
     doc_lines = [
-        f"{doc.name} ({', '.join(doc.media_kinds)})" for doc in brief.documents[:_MAX_DOCUMENTS]
+        f"{doc.name} ({', '.join(doc.media_kinds)})"
+        for doc in brief.documents[: grown(_MAX_DOCUMENTS, up_to=100)]
     ]
     page_lines = [
-        f"{page.title} [{page.kind}]: {page.summary}" for page in brief.pages[:_MAX_PAGES]
+        f"{page.title} [{page.kind}]: {page.summary}"
+        for page in brief.pages[: grown(_MAX_PAGES, up_to=100)]
     ]
 
     sections = [

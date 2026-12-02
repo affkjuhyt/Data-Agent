@@ -5,13 +5,21 @@ aliases to the on-prem models: `planner` is the fast MoE (understanding, routing
 main dense model (writing). The worker never names a provider, so the gateway's routing and its
 frontier rules (never for SQL, the Understander, or tainted runs) stay in one place.
 
-Every call names the Pydantic model its answer must fit. For harness-heavy roles (planner,
-text_to_sql, …) PydanticAI sends that model's JSON schema as `response_format` (vLLM constrains
-the decoding to it). For thinking roles (`responder`, `orchestrator-planner`) constrained decoding
-stays off so Qwen3 can emit `<think>…</think>` first; the gateway strips those blocks, validates
-the JSON, and shows validation errors once before giving up. A validated answer is only
-well-formed: the caller still checks it against the Data Space's own vocabulary or figures. Without
-a gateway configured the port is absent and the worker keeps to its deterministic path.
+How a call is shaped follows the role's model profile (model_profile.py, read from the alias's
+model_info in LiteLLM): its window grows the output a caller asked for, `structured_output` picks
+between the two paths below, `think_tags` whether `<think>` is stripped, and `reasoning_effort`,
+`send_temperature` and `timeout_s` what the request carries. With no profile configured every role
+behaves as it did on Qwen3-14B.
+
+Every call names the Pydantic model its answer must fit. With `structured_output: json_schema`
+(every role by default but the two below) PydanticAI sends that model's JSON schema as
+`response_format`: vLLM constrains the decoding to it, LiteLLM turns it into Claude's or GPT's
+native structured output. With `prompt` (Qwen's thinking roles, `responder` and
+`orchestrator-planner`) constrained decoding stays off so Qwen3 can emit `<think>…</think>` first;
+the gateway strips those blocks, validates the JSON, and shows validation errors once before
+giving up. A validated answer is only well-formed: the caller still checks it against the Data
+Space's own vocabulary or figures. Without a gateway configured the port is absent and the worker
+keeps to its deterministic path.
 """
 
 from __future__ import annotations
@@ -31,7 +39,8 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
-from services.worker_agent import turn_trace
+from services.worker_agent import model_profile, turn_trace
+from services.worker_agent.model_profile import ModelProfile, Profiles
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -39,17 +48,14 @@ T = TypeVar("T", bound=BaseModel)
 OUTPUT_RETRIES = 1
 # The SDK's own retries, with backoff, on 408/409/429/5xx and dropped connections.
 HTTP_RETRIES = 2
-# Roles whose LiteLLM alias has enable_thinking: true. No response_format — constrained decoding
-# would force JSON tokens immediately and erase the reasoning the alias is for. Thinking eats
-# latency and tokens; that trade is intentional (correctness over speed) and only these roles pay it.
-THINKING_ROLES = frozenset({"responder", "orchestrator-planner"})
-# Thinking + a long JSON answer needs headroom beyond the old 20s JSON-only timeout.
+# Thinking + a long JSON answer needs headroom beyond the old 20s JSON-only timeout: the prompted
+# path's timeout unless the role's profile sets one.
 THINKING_TIMEOUT_S = 120.0
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
 # reporter asked 8192 of a 16384 window and a long prompt was refused with HTTP 400. The refusal
 # gives only a lower bound of the prompt ("at least N input tokens"), so the output is halved and
-# asked again, down to this.
+# asked again, down to this. It stays the safety net whatever the profile says of the window.
 MIN_OUTPUT_TOKENS = 1024
 _CONTEXT_WINDOW = re.compile(r"maximum context length|ContextWindowExceeded", re.IGNORECASE)
 
@@ -93,9 +99,10 @@ def strip_think_blocks(text: str) -> str:
     return _THINK_BLOCK.sub("", text).strip()
 
 
-def _json_payload(text: str) -> str:
-    """Prefer a whole-string JSON object; otherwise take the outermost `{…}` span."""
-    cleaned = strip_think_blocks(text)
+def _json_payload(text: str, *, think_tags: bool = True) -> str:
+    """Prefer a whole-string JSON object; otherwise take the outermost `{…}` span. `<think>` is
+    stripped only from a model that writes its reasoning that way: another may quote the tag."""
+    cleaned = strip_think_blocks(text) if think_tags else text.strip()
     if not cleaned:
         return cleaned
     try:
@@ -109,7 +116,14 @@ def _json_payload(text: str) -> str:
 
 
 class LiteLLMGateway:
-    def __init__(self, base_url: str, api_key: str, *, timeout: float = 20.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        *,
+        timeout: float = 20.0,
+        profiles: Profiles | None = None,
+    ) -> None:
         # One client for the worker's life, so its connection pool is shared by every call.
         # Thinking roles share this pool but override per-request timeout via the create() call.
         self._client = AsyncOpenAI(
@@ -120,6 +134,11 @@ class LiteLLMGateway:
         )
         self._provider = OpenAIProvider(openai_client=self._client)
         self._agents: dict[tuple[str, type[BaseModel]], Agent[None, Any]] = {}
+        # None: the profiles installed for the worker (model_profile.current()), read per call.
+        self._profiles = profiles
+
+    def profile(self, role: str) -> ModelProfile:
+        return (self._profiles or model_profile.current()).for_role(role)
 
     def _agent(self, role: str, output: type[T]) -> Agent[None, T]:
         key = (role, output)
@@ -141,15 +160,26 @@ class LiteLLMGateway:
         max_tokens: int = 800,
         temperature: float = 0.0,
     ) -> Reply[T]:
-        """`temperature` above 0 only where several samples are wanted (N-version SQL)."""
+        """`temperature` above 0 only where several samples are wanted (N-version SQL).
+        `max_tokens` is what the caller needs of the 16k reference model; the role's profile grows
+        it with the model's window (ModelProfile.output_tokens)."""
+        profile = self.profile(role)
+        max_tokens = profile.output_tokens(max_tokens)
+        chat = (
+            self._json_chat_prompted
+            if profile.structured_output == "prompt"
+            else self._json_chat_constrained
+        )
         while True:
             try:
-                if role in THINKING_ROLES:
-                    return await self._json_chat_thinking(
-                        role, system, user, output, max_tokens=max_tokens, temperature=temperature
-                    )
-                return await self._json_chat_constrained(
-                    role, system, user, output, max_tokens=max_tokens, temperature=temperature
+                return await chat(
+                    role,
+                    system,
+                    user,
+                    output,
+                    profile,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
                 )
             except ModelUnavailable as exc:
                 smaller = _fitting_output(exc, max_tokens)
@@ -163,16 +193,22 @@ class LiteLLMGateway:
         system: str,
         user: str,
         output: type[T],
+        profile: ModelProfile,
         *,
         max_tokens: int,
         temperature: float,
     ) -> Reply[T]:
         started = time.monotonic()
+        settings = ModelSettings(max_tokens=max_tokens)
+        if profile.send_temperature:
+            settings["temperature"] = temperature
+        if profile.timeout_s is not None:
+            settings["timeout"] = profile.timeout_s
+        if profile.reasoning_effort:
+            settings["extra_body"] = {"reasoning_effort": profile.reasoning_effort}
         try:
             result = await self._agent(role, output).run(
-                user,
-                instructions=system,
-                model_settings=ModelSettings(max_tokens=max_tokens, temperature=temperature),
+                user, instructions=system, model_settings=settings
             )
         except AgentRunError as exc:
             # Kept short: the message lands in a candidate's error and a run's trace.
@@ -203,17 +239,19 @@ class LiteLLMGateway:
         )
         return reply
 
-    async def _json_chat_thinking(
+    async def _json_chat_prompted(
         self,
         role: str,
         system: str,
         user: str,
         output: type[T],
+        profile: ModelProfile,
         *,
         max_tokens: int,
         temperature: float,
     ) -> Reply[T]:
-        """Free-form completion (no response_format), strip `<think>`, validate, one repair pass."""
+        """Free-form completion (no response_format), strip `<think>` where the profile says the
+        model writes it, validate, one repair pass."""
         started = time.monotonic()
         schema = output.model_json_schema()
         messages: list[dict[str, str]] = [
@@ -228,19 +266,25 @@ class LiteLLMGateway:
         ]
         total_tokens = 0
         last_error = ""
+        extra: dict[str, Any] = {}
+        if profile.send_temperature:
+            extra["temperature"] = temperature
+        if profile.reasoning_effort:
+            # In the body as written, so LiteLLM maps it for whichever provider serves the role.
+            extra["extra_body"] = {"reasoning_effort": profile.reasoning_effort}
         try:
             for attempt in range(OUTPUT_RETRIES + 1):
                 completion = await self._client.chat.completions.create(
                     model=role,
                     messages=messages,  # type: ignore[arg-type]
                     max_tokens=max_tokens,
-                    temperature=temperature,
-                    timeout=THINKING_TIMEOUT_S,
+                    timeout=profile.timeout_s or THINKING_TIMEOUT_S,
+                    **extra,
                 )
                 usage = completion.usage
                 total_tokens += (usage.total_tokens if usage else 0) or 0
                 raw = completion.choices[0].message.content or ""
-                payload = _json_payload(raw)
+                payload = _json_payload(raw, think_tags=profile.think_tags)
                 try:
                     content = output.model_validate_json(payload)
                 except (ValidationError, ValueError) as exc:
@@ -300,4 +344,7 @@ def gateway_from_env() -> Gateway | None:
     url = os.environ.get("LITELLM_BASE_URL")
     if not url:
         return None
-    return LiteLLMGateway(url, os.environ.get("LITELLM_API_KEY", ""))
+    key = os.environ.get("LITELLM_API_KEY", "")
+    # Once per worker: the profiles size the agent's prompts too (model_profile.grown).
+    model_profile.install(model_profile.load(url, key))
+    return LiteLLMGateway(url, key)

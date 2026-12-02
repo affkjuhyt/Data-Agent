@@ -373,6 +373,62 @@
       when: config_changed | bool
       changed_when: true
 
+    # Which model each LiteLLM role runs on (litellm_role_models, `make deploy-local
+    # LLM_ROLE_MODELS=…`): the role's entry of config.yaml is swapped for models.yaml's, under the
+    # role's own name, so the worker needs no change. Applied on every deploy, not only when the
+    # files changed, so naming a model, or no longer naming one, takes effect; an unchanged
+    # ConfigMap is a no-op and restarts nothing. docs/RUNBOOK.md "Đổi model cho agent".
+    - name: Check the LiteLLM role models name known roles and models
+      vars:
+        litellm_base: "{{ lookup('file', project_dir ~ '/deploy/docker/litellm/config.yaml') | from_yaml }}"
+        litellm_models: "{{ (lookup('file', project_dir ~ '/deploy/docker/litellm/models.yaml') | from_yaml).models }}"
+      ansible.builtin.assert:
+        that:
+          - litellm_role_models is mapping
+          - (litellm_role_models.keys() | list) | difference(litellm_base.model_list | map(attribute='model_name') | list) | length == 0
+          - (litellm_role_models.values() | list) | difference(litellm_models.keys() | list) | length == 0
+        fail_msg: >-
+          litellm_role_models {{ litellm_role_models }} names a role config.yaml does not have or a
+          model models.yaml does not have ({{ litellm_models.keys() | list | join(', ') }})
+        quiet: true
+
+    - name: Render LiteLLM's config with the role models
+      vars:
+        litellm_base: "{{ lookup('file', project_dir ~ '/deploy/docker/litellm/config.yaml') | from_yaml }}"
+        litellm_models: "{{ (lookup('file', project_dir ~ '/deploy/docker/litellm/models.yaml') | from_yaml).models }}"
+      ansible.builtin.set_fact:
+        litellm_rendered: >-
+          {%- set entries = [] -%}
+          {%- for entry in litellm_base.model_list -%}
+          {%- if entry.model_name in litellm_role_models -%}
+          {%- set _ = entries.append({'model_name': entry.model_name} | combine(litellm_models[litellm_role_models[entry.model_name]])) -%}
+          {%- else -%}
+          {%- set _ = entries.append(entry) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ litellm_base | combine({'model_list': entries}) | to_nice_yaml(indent=2) }}
+      when: litellm_role_models | length > 0
+
+    # The rendered file lives only in a temp dir: the repo keeps one copy of the config.
+    - name: Apply LiteLLM's config
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          {% if litellm_role_models | length > 0 %}
+          stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
+          printf '%s' "$LITELLM_CONFIG" > "$stage/config.yaml"
+          src="$stage/config.yaml"
+          {% else %}
+          src={{ (project_dir ~ '/deploy/docker/litellm/config.yaml') | quote }}
+          {% endif %}
+          {{ kubectl }} -n {{ ns_service }} create configmap litellm-config \
+            --from-file=config.yaml="$src" --dry-run=client -o yaml | {{ kubectl }} apply -f -
+        executable: /bin/bash
+      environment:
+        LITELLM_CONFIG: "{{ litellm_rendered | default('') }}"
+      register: litellm_cm
+      changed_when: "'configured' in litellm_cm.stdout or 'created' in litellm_cm.stdout"
+
     - name: Apply the database tier
       ansible.builtin.shell:
         cmd: |

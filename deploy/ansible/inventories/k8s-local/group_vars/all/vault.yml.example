@@ -65,6 +65,7 @@ vault_demo_password_executive_viewer: ""
 # ── LLM tier ──────────────────────────────────────────────────────────
 vault_litellm_api_key: ""
 vault_openai_api_key: ""
+vault_anthropic_api_key: ""   # only for a LiteLLM role pointed at a Claude model
 vault_gemini_api_key: ""
 
 # ── observability ─────────────────────────────────────────────────────
