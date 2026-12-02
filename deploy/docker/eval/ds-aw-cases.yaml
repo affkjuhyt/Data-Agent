@@ -599,10 +599,7 @@ cases:
     or_values:
     - 6765410.971
     - -491870.0066
-  reference_sql: SELECT (SELECT SUM(sales_amount - total_product_cost) FROM fact_internet_sales WHERE order_date
-    >= DATE '2013-01-01' AND order_date < DATE '2014-01-01') UNION ALL SELECT (SELECT SUM(sales_amount -
-    total_product_cost) FROM fact_reseller_sales WHERE order_date >= DATE '2013-01-01' AND order_date < DATE
-    '2014-01-01') ORDER BY 1 DESC
+  reference_sql: SELECT v FROM (SELECT SUM(sales_amount - total_product_cost) AS v FROM fact_internet_sales WHERE order_date >= DATE '2013-01-01' AND order_date < DATE '2014-01-01' UNION ALL SELECT SUM(sales_amount - total_product_cost) AS v FROM fact_reseller_sales WHERE order_date >= DATE '2013-01-01' AND order_date < DATE '2014-01-01') AS per_channel ORDER BY v DESC
   note: 'gross margin is per channel: asked back, or both channels answered (or_values, any order)'
 - id: aw050
   question: Số lượng bán năm 2013
@@ -612,9 +609,7 @@ cases:
     or_values:
     - 52801
     - 103658
-  reference_sql: SELECT (SELECT SUM(order_quantity) FROM fact_internet_sales WHERE order_date >= DATE '2013-01-01'
-    AND order_date < DATE '2014-01-01') UNION ALL SELECT (SELECT SUM(order_quantity) FROM fact_reseller_sales
-    WHERE order_date >= DATE '2013-01-01' AND order_date < DATE '2014-01-01') ORDER BY 1
+  reference_sql: SELECT v FROM (SELECT SUM(order_quantity) AS v FROM fact_internet_sales WHERE order_date >= DATE '2013-01-01' AND order_date < DATE '2014-01-01' UNION ALL SELECT SUM(order_quantity) AS v FROM fact_reseller_sales WHERE order_date >= DATE '2013-01-01' AND order_date < DATE '2014-01-01') AS per_channel ORDER BY v
   note: 'per channel: asked back, or both channels answered (or_values, any order)'
 - id: aw051
   question: Số tài chính năm 2013
