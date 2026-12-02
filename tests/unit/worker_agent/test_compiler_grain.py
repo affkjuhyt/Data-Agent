@@ -270,3 +270,17 @@ def test_a_week_starts_on_the_calendars_weekday() -> None:
 def test_a_week_where_no_dialect_template_exists_is_refused() -> None:
     with pytest.raises(CompileError, match="theo tuần"):
         compile_metric(Request(SUMS, group_by=["ngay"], grain="week"), LAYER, dialect="oracle")
+
+
+def test_a_timestamp_cut_by_day_is_cut_to_its_day() -> None:
+    # NYC TLC (02/12/2026): pick-up times "by day" came back one row per second.
+    import dataclasses
+
+    moment = dataclasses.replace(DAY, value_type="timestamp")
+    layer = dataclasses.replace(LAYER, dimensions={**LAYER.dimensions, DAY.code: moment})
+    out = compile_metric(
+        Request(metric(), group_by=["ngay"], period=YEAR_2026, grain="day"),
+        layer,
+        dialect="postgres",
+    )
+    assert 'CAST(t0.as_of_date AS DATE) AS "ngay"' in out.sql

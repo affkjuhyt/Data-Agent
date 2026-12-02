@@ -392,7 +392,12 @@ def _at_grain(
     calendar one of the day moved by fiscal_shift months, labelled 'FY…'.
     """
     if grain == "day":
-        return when
+        # A timestamp is cut to its day: NYC TLC's pick-up times read "by day" came back one row
+        # per second, a million "days" in March 2024 (02/12/2026). AdventureWorks' order dates are
+        # midnights, so this was never seen there. A date, ISO text or an unknown type is kept.
+        if dim.value_type != "timestamp":
+            return when
+        return exp.Cast(this=when, to=exp.DataType.build("DATE"))
     if grain in ("fiscal_year", "fiscal_quarter"):
         shift = fiscal_shift(cal)
         calendar_grain = grain.removeprefix("fiscal_")
