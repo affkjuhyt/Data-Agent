@@ -161,3 +161,19 @@ def test_a_rankings_names_may_be_in_its_table() -> None:
     assert _score(ranked, got, QUESTION)[3] is True
     got.blocks = []
     assert _score(ranked, got, QUESTION)[3] is False
+
+
+def test_a_refusal_or_clarify_kind_is_scored_as_its_behaviour() -> None:
+    # DS-TLC (02/12/2026): "kind: clarify" against the answer's "clarification" failed every
+    # question asked back; "kind: refusal" failed a question back (Uber and Lyft).
+    asked = answer(kind="clarification")
+    assert _score(item({"kind": "clarify"}), asked, QUESTION)[3] is True
+    assert _score(item({"kind": "refusal"}), asked, QUESTION)[3] is True
+    assert _score(item({"kind": "refusal"}), answer(kind="refusal"), QUESTION)[:4] == (
+        True,
+        True,
+        True,
+        True,
+    )
+    assert _score(item({"kind": "refusal"}), answer(figure("10")), QUESTION)[3] is False
+    assert _score(item({"kind": "clarify"}), answer(figure("10")), QUESTION)[3] is False

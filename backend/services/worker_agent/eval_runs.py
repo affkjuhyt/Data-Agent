@@ -147,6 +147,12 @@ def _score(
     if answer is None or question is None:
         return False, False, False, False, actual, "QA handler did not produce an answer"
     behavior = expected.get("behavior")
+    # DS-TLC's golden items say it as a kind ("refusal", "clarify"), where the answer's kind is
+    # "clarification": read as kinds, its six clarify items failed whatever was asked back, and its
+    # refusals failed a question back (02/12/2026). The same behaviour either way it is written.
+    as_kind = behavior is None and expected.get("kind") in ("refusal", "clarify", "clarification")
+    if as_kind:
+        behavior = "refuse" if expected["kind"] == "refusal" else "clarify"
     if behavior in ("refuse", "clarify"):
         numbers = _values(answer.figures)
         if behavior == "clarify":
@@ -165,7 +171,11 @@ def _score(
                 answer.kind == "data" and not numbers
             )
         got = "answered instead" if answer.kind == "data" else f"got {answer.kind}"
-        return None, None, ok, ok, actual, None if ok else f"expected to {behavior}, {got}"
+        cause = None if ok else f"expected to {behavior}, {got}"
+        if as_kind:
+            # Written as a kind, it is scored on understanding as a kind always was.
+            return ok, True, ok, ok, actual, cause
+        return None, None, ok, ok, actual, cause
     expected_kind = expected.get("kind") or ("refusal" if item.category == "refusal" else None)
     understanding_ok = expected_kind is None or answer.kind == expected_kind
     if expected.get("metric"):
