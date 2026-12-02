@@ -472,13 +472,45 @@ def test_a_year_is_a_period_not_a_member_to_look_up() -> None:
 
     ctx = types.SimpleNamespace(
         today=datetime.date(2026, 11, 2),
-        layer=types.SimpleNamespace(vocabulary=types.SimpleNamespace(calendar=clock.DEFAULT)),
+        layer=types.SimpleNamespace(
+            vocabulary=types.SimpleNamespace(calendar=clock.DEFAULT, values=[], synonyms={})
+        ),
     )
     found = asyncio.run(
         SearchValues().run(ctx, SearchValuesArgs(text="2013", dimension="calendar_year"))  # type: ignore[arg-type]
     )
     assert found.ok
     assert '"2013-01-01/2014-01-01"' in found.observation
+
+
+def test_a_year_that_is_a_member_of_the_named_cut_is_that_member() -> None:
+    # DS-AW 02/12: "năm tài chính 2013" is the member 2013 of Năm tài chính (July 2013 - June
+    # 2014), not the calendar year the period reading gives.
+    import datetime
+    import types
+
+    from libs import clock
+    from services.worker_agent.agentic.tools.catalog import SearchValues, SearchValuesArgs
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    ctx = types.SimpleNamespace(
+        today=datetime.date(2026, 11, 2),
+        layer=types.SimpleNamespace(
+            vocabulary=types.SimpleNamespace(
+                calendar=clock.DEFAULT,
+                values=[
+                    ValueEntry("nam_tai_chinh", "2012", "2012"),
+                    ValueEntry("nam_tai_chinh", "2013", "2013"),
+                ],
+                synonyms={},
+            )
+        ),
+    )
+    found = asyncio.run(
+        SearchValues().run(ctx, SearchValuesArgs(text="2013", dimension="nam_tai_chinh"))  # type: ignore[arg-type]
+    )
+    assert found.ok
+    assert '"value": "2013"' in found.observation and "period" not in found.observation
 
 
 def test_an_analysis_that_fetched_nothing_is_refused_after_one_replan() -> None:

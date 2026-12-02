@@ -81,6 +81,13 @@ class SearchValues(Tool):
     Args = SearchValuesArgs
 
     async def run(self, ctx: ToolContext, args: SearchValuesArgs) -> ToolResult:  # type: ignore[override]
+        # A cut named with the text is looked in first: "2013" on Năm tài chính is its member
+        # (fiscal 2013 is July 2013 - June 2014). Read as the calendar period, fiscal questions
+        # were answered with the calendar year's figure (DS-AW, 02/12).
+        if args.dimension:
+            found = analyst.search_values(ctx.layer, args.text, args.dimension)
+            if found:
+                return ToolResult(True, cut(found), detail={"found": len(found)})
         # A bare "2013" or "2013-Q3" too: the rule reader wants "năm 2013" around it.
         period = find_period(args.text, ctx.today, ctx.layer.vocabulary.calendar) or iso_answer(
             args.text
