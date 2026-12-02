@@ -79,6 +79,10 @@ def test_an_expected_member_is_said_in_the_answer_not_read_as_a_number() -> None
     assert _score(item(expected), said, QUESTION)[3] is True
     other = answer(figure("52010"), text="Khu đón nhiều nhất là JFK Airport.")
     assert _score(item(expected), other, QUESTION)[3] is False
+    # Only the member expected: the revenue said with it is no extra answer (02/12/2026).
+    alone = {"values": ["Midtown Center"]}
+    with_figure = answer(figure("3937631.41"), text="Midtown Center đạt 3.937.631,41 USD.")
+    assert _score(item(alone), with_figure, QUESTION)[3] is True
 
 
 def test_no_data_said_without_a_number_is_not_answering_with_one() -> None:

@@ -209,6 +209,10 @@ def _score(
                 and _pairs_said(pairs, answer, near)
                 and all(any(near(a, e) for a in actual_values) for e in numbers)
             )
+        elif not numbers:
+            # Only members expected ("Midtown Center" for the busiest zone): the figure said with
+            # it is no extra answer (DS-TLC, 02/12/2026); the members are checked below.
+            value_ok = True
         elif expected.get("ordered") or expected.get("text_contains"):
             # A ranking (its names listed) or an item that says its order matters: in order.
             value_ok = len(actual_values) == len(numbers) and all(
