@@ -105,8 +105,9 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    lai, rất cũ). Kỳ được hỏi nằm ngoài dữ liệu: KHÔNG truy vấn kỳ đó và KHÔNG đọc kỳ khác thay thế;
    mode="ask", steps rỗng, clarification nói rõ không có dữ liệu cho kỳ đó và dữ liệu có từ kỳ nào
    đến kỳ nào, options là 2-3 kỳ có dữ liệu gần nhất cùng độ dài (kỳ đầy đủ gần nhất trước).
-   Kỳ được hỏi chỉ có dữ liệu một phần (hỏi cả năm mà chỉ có một quý): cũng vậy, options gồm đúng
-   phần có dữ liệu. Vài dòng lẻ mà <coverage> nói là ghi sai ngày không phải dữ liệu của kỳ đó.
+   Kỳ được hỏi chỉ có dữ liệu một phần: làm theo câu <coverage> nói về nó (phủ phần lớn kỳ: đọc
+   kỳ đó, trả lời số và nói rõ dữ liệu dừng ở đâu; phủ một phần nhỏ, như cả năm mà chỉ có một quý:
+   hỏi lại như trên, options gồm đúng phần có dữ liệu). Vài dòng lẻ mà <coverage> nói là ghi sai ngày không phải dữ liệu của kỳ đó.
    Kỳ được hỏi là kỳ cuối bị cắt dở: vẫn đọc ĐÚNG kỳ đó (số của nó là câu trả lời, câu trả lời nói
    nó chưa đầy đủ); chỉ không dùng nó làm kỳ so sánh hay tính tăng giảm.
 12. Đọc mô tả và cách cộng của chỉ số trong danh mục: mô tả nói "chỉ có nghĩa khi tách theo X" thì

@@ -39,6 +39,9 @@ PARTIAL_MIN_HISTORY = 3
 # answered "10" (02/12/2026). A cut-off last month stays a period: AdventureWorks' December 2013,
 # 27 real adjusting entries (-3 102 against some 45 million, 7e-5), and its January 2014 (2.5 %).
 STRAY_SHARE = 0.00001
+# An asked period the data covers at least this share of (in months) is answered with the part it
+# covers, said to stop where it stops; a smaller part is proposed and asked back.
+PART_ANSWERED = 0.75
 
 
 @dataclass(frozen=True)
@@ -230,6 +233,12 @@ def suggest(cov: Coverage, asked: c.Period) -> tuple[c.Period, c.Period | None] 
     return None
 
 
+def _months(start: D, end: D) -> int:
+    """Whole months from `start` up to `end`, at least one for a non-empty span."""
+    months = (end.year - start.year) * 12 + end.month - start.month
+    return max(months, 1 if end > start else 0)
+
+
 def iso(period: c.Period) -> str:
     """The period as query_metric takes it: '2013', '2013-Q3', '2013-09', or 'start/end'."""
     months = (period.end.year - period.start.year) * 12 + period.end.month - period.start.month
@@ -274,12 +283,24 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
         and cov.covers(asked.start, asked.end)
         and (asked.start < first or asked.end > held_end)
     ):
-        lines.append(
+        part = (
             f"Kỳ được hỏi ({iso(asked)}) chỉ có dữ liệu {name} một phần (từ"
-            f" {label(max(first, asked.start), cov.grain)} đến {label(last, cov.grain)}): không đưa"
-            " số của phần đó như số cả kỳ; nói rõ dữ liệu chỉ phủ phần đó, đề xuất đúng phần có dữ"
-            " liệu và hỏi lại."
+            f" {label(max(first, asked.start), cov.grain)} đến {label(last, cov.grain)})"
         )
+        inside = _months(max(first, asked.start), min(held_end, asked.end))
+        if inside >= PART_ANSWERED * _months(asked.start, asked.end):
+            # Most of it (the resellers' 2013 ends in November): the analyst's answer is the
+            # figure of that part, said to stop there (DS-AW, 02/12/2026).
+            lines.append(
+                f"{part}: trả lời bằng số của phần có dữ liệu và nói rõ dữ liệu dừng ở"
+                f" {label(last, cov.grain)}."
+            )
+        else:
+            # A small part (the whole of 2024 when only Q1 is loaded): no figure for the period.
+            lines.append(
+                f"{part}: không đưa số của phần đó như số cả kỳ; nói rõ dữ liệu chỉ phủ phần đó,"
+                " đề xuất đúng phần có dữ liệu và hỏi lại."
+            )
     if asked is not None and not cov.covers(asked.start, asked.end):
         complete = cov.last_complete or last
         where = (

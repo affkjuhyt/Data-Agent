@@ -169,6 +169,11 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     assert (
         "chỉ có dữ liệu Số chuyến taxi vàng một phần" in year and "từ 2024-01 đến 2024-03" in year
     )
+    # Most of the year covered (the resellers' 2013 ends in November): answered, said to stop.
+    to_nov = coverage.from_rows([(f"2013-{m:02d}", 100.0) for m in range(1, 12)], "month")
+    most = coverage.describe(to_nov, "Lãi gộp đại lý", c.Period(D(2013, 1, 1), D(2014, 1, 1)))
+    assert "trả lời bằng số của phần có dữ liệu" in most and "hỏi lại" not in most
+    assert "hỏi lại" in year
     # AdventureWorks' December 2013 (27 real adjusting entries, 7e-5 of a month) is still a
     # period, cut off, not stray.
     aw = coverage.from_rows(FINANCE, "month")
