@@ -2111,3 +2111,73 @@ def test_the_planner_is_shown_the_members_the_question_names_as_a_hint() -> None
     # A context with no layer (a stubbed turn) has no hint rather than an error.
     state.ctx = types.SimpleNamespace(question="x")  # type: ignore[assignment]
     assert engine._members_hint(state) == ""
+
+
+def test_an_empty_kpi_is_dropped_and_a_retry_says_its_sentences_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Clothing 2013 (02/12/2026): the reporter wrote a kpi with no figure; kept, it failed the
+    column contract and the turn was refused over a right reading. And a second compose of the
+    turn found the first one's sentences "already said" and dropped them all."""
+    import datetime
+    import types
+    import uuid
+
+    from libs import clock
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.llm import Reply
+
+    async def published(*_a: object, **_k: object) -> None:
+        return None
+
+    monkeypatch.setattr(engine, "publish", published)
+
+    class Model:
+        async def json_chat(self, role, system, user, output, **_):  # type: ignore[no-untyped-def]
+            if output is b.Composition:
+                return Reply(
+                    b.Composition(
+                        headline="Doanh thu Clothing năm 2013",
+                        blocks=[
+                            b.BlockDraft(type="kpi"),
+                            b.BlockDraft(type="markdown", content="Đây là doanh thu cả năm 2013."),
+                        ],
+                    ),
+                    "m",
+                    9,
+                    1,
+                )
+            return Reply(output(), "m", 9, 1)
+
+    ws = Workspace()
+    ws.add(
+        title="Doanh thu",
+        columns=["Doanh thu"],
+        rows=[[1202657.69]],
+        trust="certified",
+        tool="query_metric",
+    )
+    vocab = types.SimpleNamespace(
+        metrics=[], synonyms={}, dimensions=[], values=[], calendar=clock.DEFAULT
+    )
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=Model(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+            ws=ws,
+            question="Doanh thu nhóm hàng Clothing năm 2013",
+            today=datetime.date(2026, 12, 2),
+            layer=types.SimpleNamespace(vocabulary=vocab),
+            period=None,
+            as_of=None,
+            purpose=None,
+        ),
+        plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "done"}),
+    )
+    for _ in range(2):
+        state.composition = []
+        asyncio.run(engine.compose(state))
+        assert state.refused is None and state.feedback is None
+        kinds = [blk["type"] for blk in state.composition]
+        assert "kpi" in kinds and "markdown" in kinds

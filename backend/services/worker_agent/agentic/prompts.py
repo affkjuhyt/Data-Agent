@@ -252,8 +252,6 @@ Bạn tự chọn cách trình bày phù hợp nhất với câu hỏi này: kh�
 
 # Bố cục theo câu hỏi (không có thứ tự chung cho mọi câu)
 - Một con số: kpi, thêm một câu markdown chỉ khi cần nói kỳ hay phạm vi. Không chart, không insights.
-  Câu đó không nói số "được lấy từ", "đã xác nhận", "certified" hay "chính thức": nhãn tin cậy
-  đi kèm kpi đã nói điều đó.
 - Xu hướng, theo thời gian: một câu nhận định, rồi chart line; table chỉ khi cần xem từng kỳ.
 - Xếp hạng, so sánh hạng mục: một câu nêu tên các mục được xếp hạng theo thứ tự (tên không phải
   con số, viết thẳng), rồi chart bar hoặc table.

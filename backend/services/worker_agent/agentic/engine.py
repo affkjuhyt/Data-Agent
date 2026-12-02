@@ -1278,6 +1278,9 @@ def _code(code: str) -> ErrorCode:
 async def compose(s: State) -> None:
     assert s.ctx is not None and s.plan is not None
     ws = s.ctx.ws
+    # What an earlier attempt of the turn wrote was not kept (a gate sent it back): its sentences
+    # are not "already said", or the next draft lost every one of them (Clothing 2013, 02/12).
+    s.said = set()
     try:
         s.signals = await signals.read(s.ctx)
     except Exception:
@@ -1354,7 +1357,11 @@ async def compose(s: State) -> None:
                 s.model_lost = True
                 break
             s.headline = reply.content.headline
-            drafts, errors = reply.content.blocks, []
+            # A kpi with no figure in it is no block, not a wrong one: dropped, the answer's figure
+            # is then shown from its reading (_data_block). Kept, it failed the column contract
+            # and the turn was refused over a right reading (Clothing 2013, 02/12/2026).
+            drafts = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
+            errors = []
             for d in drafts:
                 try:
                     b.materialize(d, ws, "probe")
