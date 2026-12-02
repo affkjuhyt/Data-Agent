@@ -33,6 +33,23 @@ VALUES (
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name, description = EXCLUDED.description, status = EXCLUDED.status;
 
+-- AdventureWorks' fiscal year starts on 1 July and is named by the year it starts in: dim_date calls
+-- July 2013 - June 2014 fiscal 2013. Without it the space had the calendar year as its fiscal year,
+-- so "năm tài chính 2013" was read as January-December 2013 (DS-AW eval, 02/12/2026).
+INSERT INTO org.work_calendar (
+    id, org_id, code, name, fiscal_year_start_month, fiscal_year_named_by, created_by, updated_by
+)
+VALUES (
+    'a0000000-0000-0000-0000-000000000a06', :org::uuid, 'aw-fiscal',
+    'AdventureWorks (năm tài chính từ 1/7)', 7, 'start', :engineer::uuid, :engineer::uuid
+)
+ON CONFLICT (id) DO UPDATE SET
+    fiscal_year_start_month = EXCLUDED.fiscal_year_start_month,
+    fiscal_year_named_by = EXCLUDED.fiscal_year_named_by;
+
+UPDATE org.data_space SET work_calendar_id = 'a0000000-0000-0000-0000-000000000a06'
+WHERE id = :space::uuid AND work_calendar_id IS DISTINCT FROM 'a0000000-0000-0000-0000-000000000a06';
+
 INSERT INTO org.data_space_member (
     id, org_id, data_space_id, principal_type, principal_id, role_id, source
 )

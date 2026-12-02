@@ -78,7 +78,8 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
 8c. query_metric dùng ĐÚNG tham số bạn viết, không tự sửa theo câu hỏi: group_by chỉ các chiều câu
    hỏi muốn chia (câu hỏi một con số tổng: group_by rỗng); filters các giá trị câu hỏi nêu (mã từ
    search_values); grain khi hỏi theo ngày/tuần/tháng/quý/năm; top_n + top_desc khi câu hỏi xếp
-   hạng ("top 5", "3 … cao nhất"); analysis="share_of_total" khi hỏi tỷ trọng / cơ cấu / phần trăm
+   hạng ("top 5", "3 … cao nhất"; "thấp nhất", "ít nhất", "kém nhất" thì top_desc=false);
+   analysis="share_of_total" khi hỏi tỷ trọng / cơ cấu / phần trăm
    của từng nhóm, analysis="running_total" (kèm grain) khi hỏi luỹ kế, không dùng insights để tính
    hai điều đó; compare_to khi hỏi so với kỳ trước / cùng kỳ; compare_period
    khi so hai kỳ cụ thể ("tháng 8/2013 với tháng 3/2013"); năm/quý tài chính là bộ lọc chiều tài

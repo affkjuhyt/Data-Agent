@@ -86,7 +86,10 @@ class QueryMetricArgs(BaseModel):
         default=None, description="độ chi tiết khi chia theo chiều thời gian, hoặc null"
     )
     top_n: int | None = Field(default=None, description="chỉ lấy N dòng đầu, hoặc null")
-    top_desc: bool = True
+    top_desc: bool = Field(
+        default=True,
+        description="true: N dòng cao nhất; false: N dòng thấp nhất (câu hỏi nói thấp nhất, ít nhất)",
+    )
     compare_to: Literal["previous_period", "same_period_last_year"] | None = Field(
         default=None, description="so với kỳ trước / cùng kỳ năm trước, hoặc null"
     )
@@ -386,6 +389,10 @@ class QueryMetric(Tool):
                 + (f" theo {cut_names[:1].lower()}{cut_names[1:]}" if cut_names else "")
                 + f", {first_label} so với {second[1]}"
             )
+        if request.top_n is not None:
+            # In the title the reporter reads: said in the observation only, "2 quốc gia thấp nhất"
+            # was still written as "the data holds only 2 countries" (DS-AW, 02/12/2026).
+            title = f"{title} ({request.top_n} {'cao' if args.top_desc else 'thấp'} nhất)"
         note = uncertified.note_of(found) if found is not None else None
         ds = ctx.ws.add(
             title=title,
