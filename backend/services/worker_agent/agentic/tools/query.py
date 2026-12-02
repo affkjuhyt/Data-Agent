@@ -241,6 +241,17 @@ class QueryMetric(Tool):
                 )
             second = (c.Period(other.start, other.end), other.label)
         group_by = list(args.group_by)
+        if times & set(group_by) and not args.grain:
+            # A time cut with no grain was read by month without a word: "Giờ nào trong ngày đón
+            # nhiều khách nhất" came back as three months (DS-TLC, 02/12/2026).
+            return ToolResult(
+                False,
+                f"{', '.join(by_code[g].name for g in group_by if g in times)} là chiều thời gian:"
+                " chia theo thời gian bằng grain (day, week, month, quarter, year), không đưa vào"
+                " group_by; giờ trong ngày, thứ trong tuần hay ngày trong tháng không phải grain"
+                " của chỉ số: dùng explore_sql trên bảng chi tiết",
+                failure="arguments",
+            )
         if args.grain and not times & set(group_by):
             # A grain cuts along the metric's own time, as the governed path makes it (BR-80):
             # the catalogue the planner reads names grains, not the date columns behind them.

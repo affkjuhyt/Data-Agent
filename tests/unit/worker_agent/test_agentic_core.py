@@ -727,6 +727,11 @@ def test_query_metric_reads_the_planners_arguments_as_written_and_says_what_is_a
     assert not made_up.ok and made_up.failure == "arguments"
     assert "không có chiều thang_tai_chinh" in made_up.observation
     assert "dùng grain" in made_up.observation
+    # A time cut with no grain is not read by month without a word (DS-TLC 02/12/2026: "giờ nào
+    # trong ngày" came back as three months): refused, pointed at grain and at explore_sql.
+    by_hour = run(QueryMetricArgs(metric="DOANH_THU_INTERNET", group_by=["ngay_dat"]))
+    assert not by_hour.ok and by_hour.failure == "arguments"
+    assert "Ngày là chiều thời gian" in by_hour.observation and "explore_sql" in by_hour.observation
     # A filter on a cut not allowed is refused the same way.
     filtered = run(QueryMetricArgs(metric="DOANH_THU_INTERNET", filters={"mau_sac": ["Red"]}))
     assert not filtered.ok and filtered.failure == "arguments"
