@@ -196,3 +196,30 @@ def test_the_verdict_on_the_asked_period_comes_first() -> None:
     assert july.startswith("[Giá trị tồn kho, kỳ được hỏi 2014-07: KHÔNG có dữ liệu]")
     year = coverage.describe(cov, "Giá trị tồn kho", c.Period(D(2014, 1, 1), D(2015, 1, 1)))
     assert year.startswith("[Giá trị tồn kho, kỳ được hỏi 2014: chỉ có dữ liệu một phần]")
+
+
+def test_a_drafts_coverage_reaches_the_planner(monkeypatch: pytest.MonkeyPatch) -> None:
+    # DS-TLC's metrics are all drafts (02/12/2026): its planner had no coverage and answered April
+    # 2024 with its two stray trips.
+    from services.worker_agent.agentic.tools import coverage as tool
+    from services.worker_agent.understand.resolver import MetricEntry
+
+    entry = MetricEntry(uuid.uuid4(), "SO_CHUYEN_VANG", "Số chuyến taxi vàng", False)
+    version = types.SimpleNamespace()
+    ctx = types.SimpleNamespace(
+        period=types.SimpleNamespace(start=D(2024, 4, 1), end=D(2024, 5, 1)),
+        layer=types.SimpleNamespace(
+            vocabulary=types.SimpleNamespace(metrics=[]), versions={}, blocked_metric_ids=set()
+        ),
+        uncertified={"SO_CHUYEN_VANG": types.SimpleNamespace(entry=entry, version=version)},
+    )
+    rows = [("2023-12", 10.0), ("2024-01", 2_964_617.0), ("2024-02", 3_007_533.0)]
+    rows += [("2024-03", 3_582_607.0), ("2024-04", 2.0)]
+
+    async def probe(_ctx, got, _grain, _filters=None):
+        assert got is version
+        return coverage.from_rows(rows, "month")
+
+    monkeypatch.setattr(tool, "_coverage", probe)
+    text = asyncio.run(tool.for_planning(ctx, ["SO_CHUYEN_VANG"]))  # type: ignore[arg-type]
+    assert text.startswith("SO_CHUYEN_VANG: [Số chuyến taxi vàng, kỳ được hỏi 2024-04: KHÔNG")

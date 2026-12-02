@@ -110,12 +110,18 @@ async def for_planning(ctx: ToolContext, codes: list[str]) -> str:
     # third does not look cut off, the third month does.
     grain = "month"
     visible = analyst._visible(ctx.layer)
+    drafts = getattr(ctx, "uncertified", {}) or {}
     lines = []
     for code in codes:
         entry = visible.get(code)
-        if entry is None:
+        if entry is not None:
+            version = ctx.layer.versions[entry.metric_id]
+        elif code in drafts:
+            # A draft or a measure the catalogue offers (S1's rules held when it was loaded).
+            entry, version = drafts[code].entry, drafts[code].version
+        else:
             continue
-        found = await _coverage(ctx, ctx.layer.versions[entry.metric_id], grain)
+        found = await _coverage(ctx, version, grain)
         if found is None:
             continue
         lines.append(f"{code}: {coverage.describe(found, entry.name, asked)}")
