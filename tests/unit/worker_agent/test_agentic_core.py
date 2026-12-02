@@ -306,6 +306,18 @@ def test_a_charts_one_line_reading_is_computed_from_its_rows() -> None:
     ) == ("So với 2012, Australia tăng mạnh nhất (+170,0%), Northeast giảm nhiều nhất (31,3%).")
 
 
+def test_a_sentence_an_earlier_block_said_is_not_said_again() -> None:
+    said: set[str] = set()
+    first, dropped = verify.unsaid("Đây là số liệu chưa đầy đủ vì dữ liệu dừng giữa kỳ.", said)
+    assert (first, dropped) == ("Đây là số liệu chưa đầy đủ vì dữ liệu dừng giữa kỳ.", 0)
+    # The callout repeats it, case and punctuation aside, and adds one thing of its own.
+    second, dropped = verify.unsaid(
+        "đây là số liệu chưa đầy đủ vì dữ liệu dừng giữa kỳ! Không nên so với các kỳ khác.", said
+    )
+    assert (second, dropped) == ("Không nên so với các kỳ khác.", 1)
+    assert verify.unsaid("Không nên so với các kỳ khác.", said) == ("", 1)
+
+
 def test_a_sentence_with_an_untraced_number_is_dropped_and_tags_are_filled() -> None:
     ws = _ws()
     known = verify.facts(ws, "vi")

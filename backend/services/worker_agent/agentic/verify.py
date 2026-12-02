@@ -165,6 +165,28 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
     return Checked(_rejoin(text, kept), numbers, dropped)
 
 
+def _said_key(sentence: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", sentence.casefold()).split())
+
+
+def unsaid(text: str, said: set[str]) -> tuple[str, int]:
+    """`text` without the sentences an earlier block of the answer already said word for word, and
+    how many were dropped; `said` takes the sentences kept. The 14B reporter said one sentence in
+    its markdown and again in its callout or insights (02/12/2026), and the prompt's "đừng lặp"
+    did not hold it."""
+    kept: list[str] = []
+    dropped = 0
+    for sentence in [s for s in _SENTENCE.split(text) if s and s.strip()]:
+        key = _said_key(_CITE.sub("", sentence))
+        if key and key in said:
+            dropped += 1
+            continue
+        if key:
+            said.add(key)
+        kept.append(sentence)
+    return _rejoin(text, kept), dropped
+
+
 def _readings(token: str) -> list[tuple[float, int]]:
     """The values a typed number may be and its decimals: "1.874.360,29" is 1874360.29 written the
     Vietnamese way, "1,874,360.29" the English way; a bare "16351550" either."""

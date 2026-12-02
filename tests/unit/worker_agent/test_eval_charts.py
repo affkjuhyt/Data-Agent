@@ -67,3 +67,14 @@ def test_real_answers_are_read_outside_their_hypotheses() -> None:
     assert report["answers"] == 2
     assert report["metrics"]["answer_causal_claim_rate"] == 0.5
     assert [r["id"] for r in report["results"] if not r["passed"]] == ["router:2"]
+
+
+def test_an_answer_s_text_is_read_once_when_its_markdown_holds_it() -> None:
+    from services.worker_agent.agentic.evaluate import said_of
+
+    # engine._text is the markdown blocks joined: reading both said every sentence twice.
+    shown = "Tổng quý đạt 5.328.573,76 USD."
+    answer = types.SimpleNamespace(text=shown, blocks=[{"type": "markdown", "content": shown}])
+    assert said_of(answer).count("Tổng quý") == 1  # type: ignore[arg-type]
+    bare = types.SimpleNamespace(text="Không có dữ liệu cho năm 2009.", blocks=[])
+    assert said_of(bare) == "Không có dữ liệu cho năm 2009."  # type: ignore[arg-type]

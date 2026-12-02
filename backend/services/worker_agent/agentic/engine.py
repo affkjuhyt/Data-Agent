@@ -150,6 +150,8 @@ class State:
     dropped_causes: int = 0
     # AC-05-04-04: sentences citing a document passage no quote of the reporter's was found in.
     unbacked: int = 0
+    # The sentences the answer's blocks already say (verify.unsaid): one is said once.
+    said: set[str] = field(default_factory=set)
     # A model call of the turn found no model (an executor, a replan, the review, the reporter):
     # an answer left with nothing to stand on is then TOOL_UNAVAILABLE, not the space's fault.
     model_lost: bool = False
@@ -1360,7 +1362,9 @@ async def compose(s: State) -> None:
                     errors.append(f"{d.type}: {exc}")
             if not errors:
                 break
-        if drafts and not errors and not simple(s):
+        # Every draft is reviewed, a one-number answer too: it was where the markdown and the
+        # callout said the same thing (02/12/2026), and latency is not weighed against quality.
+        if drafts and not errors:
             drafts = await _reviewed(s, user, drafts)
         # The headline is the answer's text when no markdown is left, and its line in lists: it
         # was never filled nor checked (F0, 17/11), so a tag leaked ("{{F1}} USD") and a number the
@@ -1724,7 +1728,8 @@ def _checked(
         checked = verify.fill(backed(d.content), known, allowed)
         s.numbers += checked.numbers
         s.dropped_sentences += checked.dropped
-        text = _no_cause(s, checked.text)
+        text, repeated = verify.unsaid(_no_cause(s, checked.text), s.said)
+        s.dropped_sentences += repeated
         if not text.strip() or _label_only(text):
             return None
         d = d.model_copy(update={"content": text})
@@ -1739,7 +1744,8 @@ def _checked(
             checked = verify.fill(backed(item.text), known, allowed)
             s.numbers += checked.numbers
             s.dropped_sentences += checked.dropped
-            text = _no_cause(s, checked.text)
+            text, repeated = verify.unsaid(_no_cause(s, checked.text), s.said)
+            s.dropped_sentences += repeated
             if text.strip():
                 kept.append(item.model_copy(update={"text": text}))
         if not kept:

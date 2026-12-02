@@ -75,8 +75,12 @@ def said_of(answer: qa.Answer | None) -> str:
     """What an answer says, for model/eval/scorers/causal.score_answers."""
     if answer is None:
         return ""
-    parts = [answer.text or ""]
-    for block in answer.blocks if isinstance(answer.blocks, list) else []:
+    blocks = answer.blocks if isinstance(answer.blocks, list) else []
+    # The text is the markdown blocks joined (engine._text): read once, from the blocks, when
+    # there are some; read twice it made every answer look said twice in the report (02/12/2026).
+    marked = any(isinstance(blk, dict) and blk.get("type") == "markdown" for blk in blocks)
+    parts = [] if marked else [answer.text or ""]
+    for block in blocks:
         if not isinstance(block, dict) or block.get("type") not in _SAYING:
             continue
         parts.append(str(block.get("content") or ""))
