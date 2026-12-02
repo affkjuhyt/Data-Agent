@@ -592,7 +592,44 @@ cases:
   category: ask_at_right_time
   expected:
     behavior: clarify
-  note: only the order-date role of dim_date is declared
+    or_values:
+    - 54615.87
+    - 59939.05
+    - 64306.09
+    - 45770.83
+    - 74052.03
+    - 3460885.554
+    - 35496.03
+    - 58528.6
+    - 49466.61
+    - 66287.66
+    - 82848.27
+    - 89097.42
+    - 62187.0
+    - 63484.21
+    - 58304.76
+    - 79844.18
+    - 55053.73
+    - 57721.86
+    - 96611.61
+    - 65564.38
+    - 58464.04
+    - 71000.4
+    - 58087.49
+    - 72013.14
+    - 67275.47
+    - 83119.46
+    - 66769.39
+    - 48791.78
+    - 65922.19
+    - 76914.61
+    - 69533.64
+  reference_sql: SELECT d, SUM(v) FROM (SELECT ship_date::date AS d, sales_amount AS v FROM fact_internet_sales
+    WHERE ship_date >= DATE '2013-12-01' AND ship_date < DATE '2014-01-01' UNION ALL SELECT ship_date::date,
+    sales_amount FROM fact_reseller_sales WHERE ship_date >= DATE '2013-12-01' AND ship_date < DATE '2014-01-01')
+    AS per_day GROUP BY d ORDER BY d
+  note: 'only the order-date role of dim_date is declared: asked back, or answered by exploratory SQL on
+    ship_date, both channels, day by day (or_values)'
 - id: aw049
   question: Lãi gộp năm 2013
   category: ask_at_right_time
