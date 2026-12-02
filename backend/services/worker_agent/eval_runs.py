@@ -26,6 +26,23 @@ def _question_text(item: evaluation.EvalItem) -> str:
     return str(value.get("question") or value.get("text") or "")
 
 
+def _shown_text(answer: qa.Answer) -> str:
+    """What the person reads: the answer's text and its blocks' words and cells. A ranking answered
+    "Ba đại lý có doanh thu cao nhất là:" above a table of the three failed its names, read in the
+    text alone (DS-AW, 02/12/2026)."""
+    parts = [answer.text or ""]
+    for block in answer.blocks if isinstance(getattr(answer, "blocks", None), list) else []:
+        if not isinstance(block, dict):
+            continue
+        for key in ("content", "title", "label"):
+            if isinstance(block.get(key), str):
+                parts.append(block[key])
+        for row in block.get("rows") or []:
+            cells = row.values() if isinstance(row, dict) else row if isinstance(row, list) else []
+            parts.append(" | ".join(str(c) for c in cells))
+    return "\n".join(parts)
+
+
 def history_turns(item: evaluation.EvalItem) -> list[str]:
     """What the person said before the item's question (a follow-up's "Tháng 4 thì sao?" after
     "Số chuyến taxi vàng tháng 3/2024"): the user turns of its input's history, in order."""
@@ -199,12 +216,13 @@ def _score(
                     value_ok = False
                     break
                 left.remove(match)
-        value_ok = value_ok and all(m.casefold() in (answer.text or "").casefold() for m in members)
+        value_ok = value_ok and all(m.casefold() in _shown_text(answer).casefold() for m in members)
+    shown = _shown_text(answer)
     contains = expected.get("text_contains")
     # A part may be a list of the ways it is said ("France" or "Pháp": the reporter writes in the
     # asker's language, 02/12/2026); one of them is enough.
     behavior_ok = contains is None or all(
-        any(str(way) in (answer.text or "") for way in (part if isinstance(part, list) else [part]))
+        any(str(way) in shown for way in (part if isinstance(part, list) else [part]))
         for part in contains
     )
     passed = bool(understanding_ok and (value_ok is not False) and behavior_ok)

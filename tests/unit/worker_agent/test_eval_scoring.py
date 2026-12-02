@@ -149,3 +149,15 @@ def test_a_name_may_be_said_in_the_askers_language() -> None:
     said = answer(figure("1"), figure("2"), text="Hai quốc gia thấp nhất là Canada và Pháp.")
     assert _score(ranked, said, QUESTION)[3] is True
     assert _score(ranked, answer(figure("1"), figure("2"), text="Canada"), QUESTION)[3] is False
+
+
+def test_a_rankings_names_may_be_in_its_table() -> None:
+    # "3 đại lý có doanh thu đại lý cao nhất" (02/12/2026): the names in the table under the text.
+    ranked = item({"values": [2.0, 1.0], "text_contains": ["Roadway", "Field Trip"]})
+    got = answer(figure("2"), figure("1"), text="Ba đại lý cao nhất là:")
+    got.blocks = [
+        {"type": "table", "rows": [{"Đại lý": "Roadway", "v": "2"}, {"Đại lý": "Field Trip"}]}
+    ]
+    assert _score(ranked, got, QUESTION)[3] is True
+    got.blocks = []
+    assert _score(ranked, got, QUESTION)[3] is False
