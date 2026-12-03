@@ -1555,6 +1555,28 @@ async def test_summary_of_an_example_and_a_glossary_term(team: Team) -> None:
     ]
 
 
+async def test_summary_of_a_data_dictionary_lists_each_drafted_description(team: Team) -> None:
+    proposal = _proposal(
+        team,
+        kind="data_dictionary",
+        diff=Json(
+            {
+                "dataset_id": str(uuid.uuid4()),
+                "table_name": "sales.orders",
+                "table": "Mỗi dòng là một đơn hàng",
+                "columns": {"status": "Trạng thái đơn", "order_date": "Ngày đặt hàng"},
+            }
+        ),
+    )
+    summary = await _summary(team, proposal)
+    assert summary["headline"].startswith("AI soạn mô tả cho bảng “sales.orders” và 2 cột.")
+    assert summary["fields"] == [
+        _field("Bảng", "Mỗi dòng là một đơn hàng"),
+        _field("Cột status", "Trạng thái đơn"),
+        _field("Cột order_date", "Ngày đặt hàng"),
+    ]
+
+
 async def test_summary_of_a_data_product_names_it_and_its_reviewer(team: Team) -> None:
     product = team.seed.row(
         "context.data_product",

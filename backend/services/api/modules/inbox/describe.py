@@ -531,6 +531,21 @@ async def _glossary(d: dict[str, Any], ask: _Ask) -> Described:
     ]
 
 
+async def _data_dictionary(d: dict[str, Any], ask: _Ask) -> Described:
+    """AN-07: the descriptions the model drafted for a table after a scan, one row a column."""
+    table = _str(d.get("table_name"))
+    raw = d.get("columns")
+    columns: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    fields = [_field("Bảng", d["table"])] if d.get("table") else []
+    fields += [_field(f"Cột {name}", text) for name, text in columns.items()]
+    return (
+        f"AI soạn mô tả cho bảng “{table}”"
+        + (f" và {len(columns)} cột" if columns else "")
+        + ". Duyệt thì mô tả còn trống được ghi vào danh mục và agent dùng khi đọc bảng.",
+        fields,
+    )
+
+
 async def _data_product(d: dict[str, Any], ask: _Ask) -> Described:
     if not d.get("data_product_id"):
         raise _Shape
@@ -749,6 +764,7 @@ DESCRIBERS: dict[str, Callable[[dict[str, Any], _Ask], Awaitable[Described]]] = 
     "source_authority": _source_authority,
     "knowledge_page": _knowledge_page,
     "forecast_model": _forecast_model,
+    "data_dictionary": _data_dictionary,
 }
 
 

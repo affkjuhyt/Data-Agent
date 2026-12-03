@@ -491,6 +491,7 @@ async def _proposal(event: Event) -> dict[str, Any] | None:
             "status": row.status,
             "target_ref": row.target_ref,
             "evidence": row.evidence,
+            "diff": row.diff,
             "data_space_id": row.data_space_id,
             "eval_run_id": row.eval_run_id,
         }
@@ -523,6 +524,8 @@ async def decided(event: Event) -> None:
         # OP-7: steward ack of a repeated Ask correction; apply changes nothing semantic.
         "feedback_fix",
         "forecast_model",
+        # AN-07: a table's descriptions drafted after a scan (dictionary.py).
+        "data_dictionary",
         *semantic_review.KINDS,
         *reviews.KINDS,
     )
@@ -556,6 +559,10 @@ async def decided(event: Event) -> None:
         from services.worker_agent import forecasting
 
         outcome = await forecasting.apply(event, proposal)
+    elif proposal["kind"] == "data_dictionary":
+        from services.worker_agent import dictionary
+
+        outcome = await dictionary.apply(event, proposal)
     else:
         outcome = await _apply_writeback(event, proposal)
     accepted = event.payload.get("status") == "accepted"

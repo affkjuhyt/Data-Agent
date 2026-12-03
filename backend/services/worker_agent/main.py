@@ -35,6 +35,7 @@ from services.worker_agent import (
     crawl_schemas,
     dead_letter,
     derived,
+    dictionary,
     eval_runs,
     exports,
     forecasting,
@@ -146,6 +147,7 @@ HANDLERS: dict[str, Handler] = {
     **resolutions.HANDLERS,
     **source_tests.HANDLERS,
     **schema_scans.HANDLERS,
+    **dictionary.HANDLERS,
     **query_runs.HANDLERS,
     **tiles.HANDLERS,
     **session_reports.HANDLERS,
@@ -214,6 +216,8 @@ async def sources() -> list[EventSource]:
             types |= channels.NOTIFY_EVENTS
         if schema == "catalog":
             types |= set(source_tests.HANDLERS) | set(schema_scans.HANDLERS) | set(derived.HANDLERS)
+            # AN-07: a scan's new tables get their descriptions drafted for the steward.
+            types |= set(dictionary.HANDLERS)
             # DF-05: a version written whole becomes its Parquet snapshot.
             types |= set(snapshots.HANDLERS)
         if schema == "query":
