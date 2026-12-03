@@ -3,16 +3,29 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { BusinessNote } from '../../../lib/v1/businessNotes';
 import { BusinessNotesDrawer } from './BusinessNotesDrawer';
 
-const { addBusinessNote, setNoteStatus, deleteBusinessNote } = vi.hoisted(() => ({
-  addBusinessNote: vi.fn(async (body: { content: string }) => ({ id: 'n-new', ...body })),
-  setNoteStatus: vi.fn(async (id: string, status: string) => ({ id, status })),
-  deleteBusinessNote: vi.fn(async () => undefined),
-}));
+const { addBusinessNote, setNoteStatus, deleteBusinessNote, listMyMemories, forgetMyMemory } =
+  vi.hoisted(() => ({
+    listMyMemories: vi.fn(async () => [
+      {
+        id: 'm1',
+        kind: 'preference',
+        content: 'Luôn trình bày bằng bảng',
+        times: 2,
+        last_seen_at: '2026-12-01T10:00:00Z',
+      },
+    ]),
+    forgetMyMemory: vi.fn(async () => undefined),
+    addBusinessNote: vi.fn(async (body: { content: string }) => ({ id: 'n-new', ...body })),
+    setNoteStatus: vi.fn(async (id: string, status: string) => ({ id, status })),
+    deleteBusinessNote: vi.fn(async () => undefined),
+  }));
 vi.mock('../../../lib/v1/businessNotes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/v1/businessNotes')>()),
   addBusinessNote,
   setNoteStatus,
   deleteBusinessNote,
+  listMyMemories,
+  forgetMyMemory,
 }));
 
 const note = (id: string, over: Partial<BusinessNote>): BusinessNote => ({
@@ -86,5 +99,13 @@ describe('BusinessNotesDrawer (AN-07)', () => {
     expect(screen.getByLabelText('Nội dung ghi chú')).toHaveValue(
       'Mùa cao điểm là tháng 11 và 12; tháng 2 thấp vì nghỉ Tết',
     );
+  });
+
+  it('shows what the agent remembered of the person and forgets it on request', async () => {
+    render(<BusinessNotesDrawer open onClose={() => {}} notes={[]} />);
+    const region = await screen.findByRole('region', { name: 'Agent ghi nhớ về bạn' });
+    expect(within(region).getByText('Luôn trình bày bằng bảng')).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole('button', { name: 'Quên' }));
+    await waitFor(() => expect(forgetMyMemory).toHaveBeenCalledWith('m1', expect.anything()));
   });
 });

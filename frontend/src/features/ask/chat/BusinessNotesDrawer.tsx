@@ -14,13 +14,16 @@ import { Textarea } from '../../../design-system/Textarea';
 import {
   type BusinessNote,
   NOTE_KIND_TEXT,
+  REMEMBERED_KIND_TEXT,
   type NoteKind,
   type NoteScope,
   addBusinessNote,
   deleteBusinessNote,
+  forgetMyMemory,
+  listMyMemories,
   setNoteStatus,
 } from '../../../lib/v1/businessNotes';
-import { useV1Mutation } from '../../../lib/v1/useV1';
+import { useV1, useV1Mutation } from '../../../lib/v1/useV1';
 
 const KEY = ['listBusinessNotes'];
 
@@ -51,6 +54,10 @@ export function BusinessNotesDrawer({
     { invalidates: [KEY] },
   );
   const remove = useV1Mutation(deleteBusinessNote, { invalidates: [KEY] });
+  // What the agent kept of the person by itself (agentic/memory.py), read only while open.
+  const remembered = useV1(['listMyMemories'], open ? listMyMemories : null);
+  const forget = useV1Mutation(forgetMyMemory, { invalidates: [['listMyMemories']] });
+  const facts = Array.isArray(remembered.data) ? remembered.data : [];
 
   const space = notes.filter((n) => n.scope === 'data_space' && n.status === 'active');
   const waiting = notes.filter((n) => n.scope === 'data_space' && n.status === 'pending_review');
@@ -58,7 +65,7 @@ export function BusinessNotesDrawer({
   const set_aside = notes.filter(
     (n) => n.scope === 'data_space' && (n.status === 'disabled' || n.status === 'conflict'),
   );
-  const error = add.error ?? decide.error ?? remove.error;
+  const error = add.error ?? decide.error ?? remove.error ?? forget.error;
 
   return (
     <Drawer
@@ -193,6 +200,31 @@ export function BusinessNotesDrawer({
           </Button>
         )}
       </Group>
+      {facts.length > 0 && (
+        <section aria-label="Agent ghi nhớ về bạn" className="mt-da-xl flex flex-col gap-da-sm">
+          <h3 className="m-0 text-muted-foreground da-label">
+            Agent ghi nhớ về bạn · {facts.length}
+          </h3>
+          <p className="m-0 text-muted-foreground da-caption">
+            Agent tự ghi lại điều bạn nói nên nhớ lâu và dùng ở các câu hỏi sau. Chỉ bạn thấy; bấm
+            Quên để bỏ.
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-da-sm p-0">
+            {facts.map((f) => (
+              <li
+                key={f.id}
+                className="flex items-start gap-da-sm rounded-lg border border-border p-da-md"
+              >
+                <p className="m-0 min-w-0 flex-1 text-foreground da-body">{f.content}</p>
+                <Badge>{REMEMBERED_KIND_TEXT[f.kind] ?? f.kind}</Badge>
+                <Button size="sm" kind="ghost" onClick={() => forget.run(f.id)}>
+                  Quên
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Drawer>
   );
 }

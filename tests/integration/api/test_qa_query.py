@@ -805,3 +805,39 @@ async def test_an_edited_plan_counts_against_the_question_quota(
             json={"chips": [{"kind": "metric", "value": "NPL_RATIO", "origin": "default"}]},
         )
         assert edited.status_code == 429 and edited.json()["code"] == "rate_limited"
+
+
+async def test_a_person_reads_and_forgets_only_what_the_agent_remembers_of_them(
+    world: World, seed: Seed
+) -> None:
+    """AN-07: the agent's memory of a person, shown to that person in that Data Space only."""
+    asker, other = sorted(PEOPLE)[:2]
+
+    def fact(who: str, content: str, space: uuid.UUID | None = None) -> uuid.UUID:
+        return seed.row(
+            "qa.memory_fact",
+            org_id=world.org,
+            data_space_id=space or world.space,
+            user_id=world.users[who],
+            kind="preference",
+            content=content,
+            content_hash=uuid.uuid4().hex,
+        )
+
+    mine = fact(asker, "Luôn trình bày bằng bảng")
+    fact(asker, "Ở Data Space khác", world.other_space)
+    theirs = fact(other, "Thích biểu đồ tròn")
+    async with api_for(world) as api:
+        listed = await api.get("/v1/me/memories", headers=as_(world, asker))
+        assert listed.status_code == 200, listed.text
+        assert [(m["id"], m["content"]) for m in listed.json()["items"]] == [
+            (str(mine), "Luôn trình bày bằng bảng")
+        ]
+        # Another person's memory is not found, not forbidden: its existence is not told.
+        assert (
+            await api.delete(f"/v1/me/memories/{theirs}", headers=as_(world, asker))
+        ).status_code == 404
+        gone = await api.delete(f"/v1/me/memories/{mine}", headers=as_(world, asker))
+        assert gone.status_code == 204, gone.text
+        assert (await api.get("/v1/me/memories", headers=as_(world, asker))).json()["items"] == []
+    assert sql(seed, "SELECT count(*) FROM qa.memory_fact WHERE id = %s", theirs) == [(1,)]

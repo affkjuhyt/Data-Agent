@@ -537,3 +537,15 @@ class QueryRowsPage(BaseModel):
     next_page_token: str = ""
     truncated: bool
     expires_at: datetime.datetime
+
+
+class MemoryFactView(BaseModel):
+    """What the agent remembered of the caller in this Data Space (worker_agent/agentic/memory.py)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    kind: str
+    content: str
+    times: int
+    last_seen_at: datetime.datetime

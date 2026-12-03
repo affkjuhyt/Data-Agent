@@ -76,3 +76,29 @@ export const deleteBusinessNote = (id: string) =>
 
 /** The notes every question reads now: the space's approved ones and the person's own. */
 export const inUse = (notes: BusinessNote[]) => notes.filter((n) => n.status === 'active');
+
+/** What the agent remembered of the caller in this Data Space (GET /v1/me/memories). */
+export interface RememberedFact {
+  id: string;
+  kind: string;
+  content: string;
+  times: number;
+  last_seen_at: string;
+}
+
+export const REMEMBERED_KIND_TEXT: Record<string, string> = {
+  preference: 'Cách trình bày',
+  definition: 'Định nghĩa của bạn',
+  fact: 'Về công việc của bạn',
+  feedback: 'Bạn đã sửa agent',
+};
+
+export async function listMyMemories(): Promise<RememberedFact[]> {
+  const page = await ok<Page<Schemas['MemoryFactView']>>(
+    api.GET('/v1/me/memories', { params: { query: { page_size: 200 } } }),
+  );
+  return page.items;
+}
+
+export const forgetMyMemory = (id: string) =>
+  ok<void>(api.DELETE('/v1/me/memories/{id}', { params: { path: { id } } }));

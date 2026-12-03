@@ -59,6 +59,7 @@ from services.api.modules.qa.schemas import (
     JobAccepted,
     LineageFigure,
     LineageView,
+    MemoryFactView,
     MetricVersionRef,
     PlanAccepted,
     PlanPatch,
@@ -1307,3 +1308,68 @@ async def get_receipt_replay(
     if replay is None:
         raise Problem(404, "not_found", "Receipt replay not found.")
     return ReplayView.model_validate(replay)
+
+
+# ---------------------------------------------------------------- what the agent remembers (AN-07)
+#
+# After an answered turn the agent keeps what the person said that should last (a preference, a
+# definition they use, a correction; worker_agent/agentic/memory.py) and recalls it on their next
+# questions. The person sees what it kept, in this Data Space, and makes it forget any of it: a
+# memory nobody can read back is one nobody can correct. Only their own rows, by construction.
+
+
+@router.get(
+    "/v1/me/memories",
+    response_model=Page[MemoryFactView],
+    **endpoint("GET", "/v1/me/memories", operation_id="listMyMemories"),
+)
+async def list_my_memories(
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    page: Annotated[PageRequest, Depends(page_request)],
+    order: Annotated[Order, Depends(order_by("last_seen_at", default="last_seen_at desc"))],
+) -> Page[MemoryFactView]:
+    query = select(qa.MemoryFact).where(
+        qa.MemoryFact.org_id == principal.org_id,
+        qa.MemoryFact.data_space_id == data_space,
+        qa.MemoryFact.user_id == principal.user_id,
+        qa.MemoryFact.status == "active",
+    )
+    async with transaction(ROLE, principal) as session:
+        query = keyset(
+            query,
+            columns={"last_seen_at": qa.MemoryFact.last_seen_at},
+            tiebreak=qa.MemoryFact.id,
+            order=order,
+            page=page,
+        )
+        rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+    return Page(items=[MemoryFactView.model_validate(r) for r in rows], next_page_token=token)
+
+
+@router.delete(
+    "/v1/me/memories/{id}",
+    status_code=204,
+    response_class=Response,
+    **endpoint("DELETE", "/v1/me/memories/{id}", operation_id="forgetMyMemory"),
+)
+async def forget_my_memory(
+    memory_id: Annotated[uuid.UUID, Path(alias="id")],
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+) -> Response:
+    async with transaction(ROLE, principal) as session:
+        row = await session.scalar(
+            select(qa.MemoryFact)
+            .where(
+                qa.MemoryFact.id == memory_id,
+                qa.MemoryFact.org_id == principal.org_id,
+                qa.MemoryFact.data_space_id == data_space,
+                qa.MemoryFact.user_id == principal.user_id,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise Problem(404, "not_found", "Memory not found.")
+        await session.delete(row)
+    return Response(status_code=204)

@@ -191,6 +191,30 @@
   {
    "group": "Hỏi đáp",
    "method": "GET",
+   "path": "/v1/me/memories",
+   "summary": "Điều agent ghi nhớ về tôi",
+   "use_cases": [
+    "01-04"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
+   "method": "DELETE",
+   "path": "/v1/me/memories/{id}",
+   "summary": "Bảo agent quên một điều",
+   "use_cases": [
+    "01-04"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
+   "method": "GET",
    "path": "/v1/conversations",
    "summary": "Danh sách hội thoại của tôi",
    "use_cases": [

@@ -153,6 +153,28 @@
    "errors": [],
    "request_text": "?q, ?from, ?to"
   },
+  "GET /v1/me/memories": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Danh sách MemoryFact của chính người gọi trong Data Space",
+   "errors": [],
+   "request_text": "—"
+  },
+  "DELETE /v1/me/memories/{id}": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204",
+   "errors": [],
+   "request_text": "—"
+  },
   "GET /v1/conversations/{id}": {
    "group": "Hỏi đáp",
    "groups": [

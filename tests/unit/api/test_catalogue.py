@@ -28,8 +28,9 @@ def test_snapshot_holds_all_of_a2() -> None:
     # plus editing a metric draft in place (19/11/2026), plus deleting a document softly (DI-10,
     # 23/11/2026), plus a document's elements, tables and table cells (DI-16, 23/11/2026), plus
     # the document corpus's health (DI-21, 24/11/2026), plus the Data Space's business notes
-    # listed and written (AN-07, 03/12/2026).
-    assert len(data["endpoints"]) == 474
+    # listed and written, and what the agent remembers of the caller, read and forgotten (AN-07,
+    # 03/12/2026).
+    assert len(data["endpoints"]) == 476
     assert len(data["groups"]) == 21
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 
