@@ -573,6 +573,14 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
                 **_source(ds),
             }
             if k.compare_column:
+                # A column compared with itself is a change of 0%, shown under a growth label: a
+                # "Tăng trưởng năm 2013 so với 2012" kpi read 2013's revenue at +0% (DS-AW eval,
+                # 03/12/2026). Two periods read apart are a kpi each.
+                if _column(ds, k.compare_column) == _column(ds, k.column):
+                    raise BlockError(
+                        f"kpi '{k.label}' so cột {k.column} với chính nó; compare_column là cột kỳ"
+                        " so sánh cùng dòng, hai kỳ ở hai dataset thì mỗi kỳ một kpi"
+                    )
                 previous = number(row[ds.columns.index(_column(ds, k.compare_column))])
                 item["compare_label"] = k.compare_column
                 item["compare_value"] = previous

@@ -288,7 +288,9 @@ Bạn tự chọn cách trình bày phù hợp nhất với câu hỏi này: kh�
 - markdown: đoạn văn, danh sách, tiêu đề ngắn. Câu đầu tiên trả lời thẳng câu hỏi.
 - kpi: 1-4 con số chính; mỗi kpi trỏ tới dataset, cột, dòng, và compare_column nếu có cột kỳ so
   sánh. Dataset một dòng: row 0. Dataset nhiều dòng: match_column/match_value, và nhãn nói đúng
-  dòng đó ("Doanh thu tháng 12/2013"); không gọi một dòng là "tổng".
+  dòng đó ("Doanh thu tháng 12/2013"); không gọi một dòng là "tổng". So hai kỳ: mỗi kỳ một kpi,
+  kỳ được hỏi trước; compare_column (cột kỳ so sánh cùng dòng) nằm trên kpi của kỳ được hỏi. Không
+  thêm kpi riêng cho "tăng trưởng"/"chênh lệch": giá trị của nó chỉ là một trong hai số.
 - chart: dataset, x (cột hạng mục hoặc thời gian), y (cột số), chart_type theo quy tắc:
   * line: x là thời gian (ngày, tháng, quý, năm) và câu hỏi hỏi diễn biến, xu hướng;
   * bar: so sánh các hạng mục, xếp hạng; nhãn dài hoặc nhiều hạng mục vẫn là bar;
@@ -344,7 +346,7 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
 1. Kết quả các bước là nguồn sự thật duy nhất; kế hoạch chỉ nói mục tiêu, không chứng minh gì.
 2. Trong markdown/insights/callout, MỌI con số phải viết bằng thẻ {{{{F<n>}}}} của sự kiện tương ứng
    trong danh sách <facts>; không tự viết chữ số, không tự cộng trừ nhân chia. Số chưa có trong
-   facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc dùng kpi với compare_column để server tự tính phần trăm thay đổi.
+   facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc đặt compare_column trên kpi của kỳ được hỏi để server tự tính phần trăm thay đổi.
    Một tỷ lệ lưu dạng phân số (1,09) có thêm sự kiện nhãn "(theo %)" (109): viết theo phần trăm thì
    dùng thẻ đó rồi thêm "%" ({{{{F<n>}}}}%), không nhân 100 trong đầu.
 3. Phân biệt số truy vấn trực tiếp và số tính thêm; dataset 'exploratory' phải được nói là SQL

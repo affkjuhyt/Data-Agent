@@ -127,6 +127,34 @@ def test_a_chart_and_a_kpi_take_their_figures_from_the_dataset() -> None:
         b.materialize(b.BlockDraft(type="chart", dataset="d1", x="Năm"), ws, "b4")
 
 
+def test_a_kpi_compared_with_its_own_column_is_sent_back() -> None:
+    ws = Workspace()
+    ws.add(
+        title="Doanh thu 2013 so với 2012",
+        columns=["Doanh thu", "Doanh thu (kỳ so sánh)"],
+        rows=[["16351550.34", "5842485.1952"]],
+        trust="certified",
+        query_run_ids=["r1"],
+        unit="USD",
+    )
+    kpi = b.KpiDraft(label="Doanh thu 2013", dataset="d1", column="Doanh thu")
+    with pytest.raises(b.BlockError, match="chính nó"):
+        b.materialize(
+            b.BlockDraft(type="kpi", kpis=[kpi.model_copy(update={"compare_column": "Doanh thu"})]),
+            ws,
+            "b1",
+        )
+    item = b.materialize(
+        b.BlockDraft(
+            type="kpi",
+            kpis=[kpi.model_copy(update={"compare_column": "Doanh thu (kỳ so sánh)"})],
+        ),
+        ws,
+        "b1",
+    )["items"][0]
+    assert item["change_pct"] == 179.87
+
+
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(
