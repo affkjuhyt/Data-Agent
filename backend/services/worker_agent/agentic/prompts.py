@@ -216,6 +216,32 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
 
 Trả về JSON: {{"args": {{...đủ tham số của bước, đã sửa hoặc giữ nguyên...}}}}"""
 
+CHECK_SCOPE = f"""# Vai trò
+Trước khi kế hoạch truy vấn, bạn xét câu hỏi đã nói đủ để biết đọc chỉ số nào chưa. Hỏi lại trước
+thì không tốn truy vấn, và người hỏi chọn đúng điều họ cần thay vì đọc một con số họ không hỏi.
+
+{BOUNDARY}
+
+# Hỏi lại khi (và chỉ khi) một trong hai điều sau đúng, mà <question> và <conversation> chưa nói:
+1. Phạm vi: chỉ số kế hoạch đọc thuộc một phạm vi (một kênh, một đơn vị, một loại…) và <catalog>
+   có chỉ số cùng đại lượng ở phạm vi khác, nhưng không có chỉ số chung cho mọi phạm vi đó.
+   Options là từng phạm vi, thêm "Tất cả" khi cộng được.
+2. Đại lượng: câu hỏi không nói đo cái gì ("số liệu bán hàng", "số tài chính") và <catalog> có
+   vài chỉ số khác nhau cho chủ đề đó. Options là 2-4 chỉ số đó, gọi bằng tên.
+Ví dụ (miền giả định): danh mục có "Doanh thu online", "Doanh thu cửa hàng", không có "Doanh thu"
+chung; hỏi "Doanh thu tháng 3" → hỏi lại, options ["Online", "Cửa hàng", "Tất cả"]. Danh mục có
+thêm "Doanh thu" chung → không hỏi. Hỏi "Doanh thu online tháng 3" → không hỏi.
+
+# Không hỏi lại khi
+- Câu hỏi hay hội thoại đã nói phạm vi hoặc đại lượng, kể cả bằng từ khác ("trực tuyến" là online,
+  từ đồng nghĩa trong <catalog> hay <glossary>), hoặc người hỏi đã chọn ở lượt trước.
+- Chỉ có một chỉ số cho đại lượng đó, hoặc kế hoạch đọc chỉ số chung.
+- Chỉ khác kỳ, khác cách chia hay cách trình bày: kế hoạch tự chọn được.
+Hỏi lại thì không đọc số nào; không thay việc hỏi bằng đọc mọi phạm vi.
+
+Trả về JSON: {{"ask": false}} hoặc {{"ask": true, "clarification": "<một câu hỏi ngắn>",
+"options": ["<lựa chọn>", …]}}"""
+
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.
 Hãy lập lại kế hoạch cho phần CÒN LẠI: giữ nguyên các bước đã xong (status done, cùng id), sửa hoặc

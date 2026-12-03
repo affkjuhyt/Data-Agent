@@ -2560,3 +2560,77 @@ def test_a_draft_whose_every_sentence_is_dropped_is_written_once_more(
     assert [blk["content"] for blk in kept] == ["Doanh thu Internet năm 2013 là 16.351.550,34 USD."]
     # A second draft that holds no more is not used, and there is no third.
     assert run("Doanh thu vượt 888 USD.") == [] and len(asked) == 2
+
+
+def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # DS-AW 03/12/2026: "Lãi gộp quý 2/2013" with a gross profit per channel and none for both was
+    # read as Internet only, or as every channel. The model is asked once, before any query.
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst
+
+    async def record(name: str, **kw: Any) -> None:
+        return None
+
+    monkeypatch.setattr(turn_trace, "record_step", record)
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question>Lãi gộp quý 2/2013</question>")
+    internet = types.SimpleNamespace(name="Lãi gộp Internet", metric_id="m1")
+    reseller = types.SimpleNamespace(name="Lãi gộp đại lý", metric_id="m2")
+    monkeypatch.setattr(
+        analyst,
+        "_visible",
+        lambda layer: {"LAI_GOP_INTERNET": internet, "LAI_GOP_DAI_LY": reseller},
+    )
+    seen: list[str] = []
+
+    def state(reply: engine.ScopeCheck, prior_rounds: int = 0) -> Any:
+        class Model:
+            async def json_chat(
+                self, role: str, system: str, user: str, *_a: Any, **_k: Any
+            ) -> Any:
+                seen.append(user)
+                return types.SimpleNamespace(content=reply)
+
+        return engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=Model(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                layer=types.SimpleNamespace(
+                    vocabulary=types.SimpleNamespace(synonyms={"lãi gộp online": ("metric", "m1")})
+                )
+            ),
+            prior_clarify_rounds=prior_rounds,
+            plan=_plan(
+                {
+                    "id": "s1",
+                    "tool": "query_metric",
+                    "instruction": "x",
+                    "args": {"metric": "LAI_GOP_INTERNET", "period": "2013-Q2"},
+                }
+            ),
+        )
+
+    ask = engine.ScopeCheck(
+        ask=True, clarification="Lãi gộp kênh nào?", options=["Internet", "Đại lý", "Tất cả"]
+    )
+    asked = state(ask)
+    asyncio.run(engine._check_scope(asked))
+    assert asked.plan.mode == "ask" and asked.clarify is not None
+    assert asked.clarify.options == ["Internet", "Đại lý", "Tất cả"]
+    assert "LAI_GOP_DAI_LY: Lãi gộp đại lý" in seen[0] and "lãi gộp online" in seen[0]
+    assert "<plan_reads>\nLAI_GOP_INTERNET: Lãi gộp Internet" in seen[0]
+    # Said enough: the plan runs as written.
+    kept = state(engine.ScopeCheck(ask=False))
+    asyncio.run(engine._check_scope(kept))
+    assert kept.plan.mode == "analyze" and kept.clarify is None
+    # Past the clarify budget the planner's reading runs instead of asking again.
+    spent = state(ask, prior_rounds=99)
+    asyncio.run(engine._check_scope(spent))
+    assert spent.plan.mode == "analyze" and spent.clarify is None
+    assert [st.id for st in spent.plan.steps] == ["s1"]

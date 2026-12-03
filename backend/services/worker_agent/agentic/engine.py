@@ -122,6 +122,14 @@ class ArgsCheck(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
 
 
+class ScopeCheck(BaseModel):
+    """Whether the question says enough to know which metric to read (_check_scope)."""
+
+    ask: bool = False
+    clarification: str | None = None
+    options: list[str] = Field(default_factory=list)
+
+
 class ReviewReply(BaseModel):
     enough: bool = True
     reason: str = ""
@@ -773,6 +781,75 @@ async def _check_args(s: State) -> None:
             st.args = fixed
 
 
+async def _check_scope(s: State) -> None:
+    """Before any query, the model asked once whether the question says which metric it means:
+    which scope of a metric kept per scope (a channel, a unit), or which quantity of a topic. In
+    the planner's long prompt a 14B model read "Lãi gộp quý 2/2013" as Internet only, or read
+    every channel; asked back first, the person picks, and nothing is read for a reading they did
+    not ask (DS-AW eval, 03/12/2026). The model decides, as rule 9 of the planner says; the code
+    only turns its "ask" into the plan's, under the clarify budget (_bind_clarify)."""
+    if s.plan is None or s.ctx is None or s.edited is not None or s.plan.mode != "analyze":
+        return
+    reads = list(
+        dict.fromkeys(
+            str(st.args.get("metric"))
+            for st in s.plan.steps
+            if st.status == "pending" and st.tool == edits.QUERY_TOOL and st.args.get("metric")
+        )
+    )
+    if not reads:
+        return
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    synonyms: dict[str, list[str]] = {}
+    for phrase, target in layer.vocabulary.synonyms.items():
+        if target[0] == "metric":
+            synonyms.setdefault(str(target[1]), []).append(phrase)
+    catalog = "\n".join(
+        f"{code}: {m.name}"
+        + (
+            f" (còn gọi: {', '.join(synonyms[str(m.metric_id)])})"
+            if synonyms.get(str(m.metric_id))
+            else ""
+        )
+        for code, m in visible.items()
+    )
+    named = "\n".join(f"{c}: {visible[c].name if c in visible else c}" for c in reads)
+    user = (
+        f"{_situation(s)}\n\n<catalog>\n{catalog}\n</catalog>\n\n"
+        f"<plan_reads>\n{named}\n</plan_reads>"
+    )
+    try:
+        reply = await s.model.json_chat(
+            "planner", prompts.CHECK_SCOPE, user, ScopeCheck, max_tokens=400
+        )
+    except (ModelUnavailable, ValidationError, ValueError) as exc:
+        logger.info("question %s: scope not checked (%s)", s.question_id, exc)
+        return
+    checked = reply.content
+    if not checked.ask or not (checked.clarification or "").strip():
+        return
+    await turn_trace.record_step(
+        "check_scope",
+        target=checked.clarification[:160] if checked.clarification else "",
+        detail={"reads": reads, "options": checked.options},
+    )
+    # The steps stay: past the clarify budget the ask becomes the planner's reading again.
+    s.plan = _bind_clarify(
+        s,
+        s.plan.model_copy(
+            update={
+                "mode": "ask",
+                "clarification": checked.clarification,
+                "options": checked.options,
+                "thought": clarify_policy.join_thought(
+                    s.plan.thought, "Hỏi lại trước khi truy vấn: câu hỏi chưa nói đọc chỉ số nào."
+                ),
+            }
+        ),
+    )
+
+
 def _cuts_of(s: State, code: str) -> str:
     """The metric the step reads, with the cuts it may be split or filtered by."""
     assert s.ctx is not None
@@ -813,6 +890,7 @@ async def plan(s: State) -> None:
             return
         if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+            await _check_scope(s)
             await _check_args(s)
         if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
             # The planner judged the space cannot answer this (no measure, no cut, no period of
