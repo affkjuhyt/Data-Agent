@@ -506,7 +506,7 @@ def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
     metrics = {r.get("metric") for r in readings}
     periods = {(r.get("metric"), r.get("period")) for r in readings}
     left = [
-        ds.id
+        ds
         for ds in ws.datasets.values()
         if ds.id not in shown
         and ds.reading
@@ -517,9 +517,19 @@ def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
     ]
     if not left:
         return None
-    return (
-        f"{', '.join(left)} là kỳ khác của cùng chỉ số đã có kpi: mỗi kỳ một kpi, thêm kpi cho nó"
-    )
+    # Told only "add a kpi for d1", the writer drafted the same kpi of 2012 again: it is given
+    # the item to add.
+    items = []
+    for ds in left:
+        column = next(
+            c for c, v in zip(ds.columns, ds.rows[0], strict=False) if number(v) is not None
+        )
+        period = (ds.reading or {}).get("period") or ""
+        items.append(
+            f'{ds.id} (kỳ {period}) chưa có kpi: thêm vào block kpi item {{"label": "{ds.title}'
+            f' {period}", "dataset": "{ds.id}", "column": "{column}"}}'
+        )
+    return "mỗi kỳ một kpi; " + "; ".join(items)
 
 
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:

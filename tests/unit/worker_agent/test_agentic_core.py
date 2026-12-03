@@ -186,7 +186,7 @@ def test_a_period_of_a_metric_shown_as_kpi_left_without_its_own_is_sent_back() -
         return [b.BlockDraft(type="kpi", kpis=items)]
 
     # 2012 shown, 2013 of the same metric not: sent back. Another metric (a share's total) is not.
-    assert "d1 là kỳ khác" in (b.periods_left_out(kpis("d2"), ws) or "")
+    assert '"dataset": "d1", "column": "DT"' in (b.periods_left_out(kpis("d2"), ws) or "")
     assert b.periods_left_out(kpis("d1", "d2"), ws) is None
     assert b.periods_left_out([b.BlockDraft(type="markdown", content="x")], ws) is None
 
