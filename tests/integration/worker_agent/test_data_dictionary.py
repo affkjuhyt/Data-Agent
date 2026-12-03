@@ -3,6 +3,7 @@ proposal per table; accepted, the descriptions still empty are written approved,
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from typing import Any
 
@@ -53,7 +54,22 @@ def _world(seed: Seed) -> dict[str, uuid.UUID]:
         created_by=owner,
     )
     run = seed.row(
-        "catalog.scan_run", org_id=org, source_id=source, kind="profile", trigger="manual"
+        "catalog.scan_run",
+        org_id=org,
+        source_id=source,
+        kind="profile",
+        trigger="manual",
+        status="succeeded",
+        finished_at=datetime.datetime.now(datetime.UTC),
+    )
+    stale = seed.row(
+        "catalog.scan_run",
+        org_id=org,
+        source_id=source,
+        kind="schema",
+        trigger="initial",
+        status="succeeded",
+        finished_at=datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30),
     )
     orders = seed.row(
         "catalog.dataset",
@@ -91,7 +107,15 @@ def _world(seed: Seed) -> dict[str, uuid.UUID]:
             sample_rows=100,
             top_values=f'[{{"value": "{value}", "count": 60}}]',
         )
-    return {"org": org, "owner": owner, "steward": steward, "source": source, "orders": orders}
+    return {
+        "org": org,
+        "owner": owner,
+        "steward": steward,
+        "source": source,
+        "orders": orders,
+        "run": run,
+        "stale": stale,
+    }
 
 
 async def test_a_scan_drafts_descriptions_that_reach_the_table_only_once_accepted(
@@ -100,16 +124,23 @@ async def test_a_scan_drafts_descriptions_that_reach_the_table_only_once_accepte
     w = _world(seed)
     model = _Model()
     monkeypatch.setattr(questions, "gateway", lambda: model)
-    scanned = Event(
-        uuid.uuid4(),
-        w["org"],
-        dictionary.SCANNED,
-        "scan_run",
-        uuid.uuid4(),
-        {"source_id": str(w["source"]), "status": "succeeded"},
-    )
-    await dictionary.scanned(scanned)
-    await dictionary.scanned(scanned)  # redelivered: nothing opened twice
+
+    def scan(run: uuid.UUID) -> Event:
+        return Event(
+            uuid.uuid4(),
+            w["org"],
+            dictionary.SCANNED,
+            "scan_run",
+            run,
+            {"source_id": str(w["source"]), "status": "succeeded", "scan_run_id": str(run)},
+        )
+
+    # A scan that ended long ago (one written before this handler existed) is not drafted.
+    await dictionary.scanned(scan(w["stale"]))
+    assert model.prompts == []
+    await dictionary.scanned(scan(w["run"]))
+    await dictionary.scanned(scan(w["run"]))  # redelivered: no model call, nothing opened twice
+    assert len(model.prompts) == 1
 
     # A personal column is described from its name: its values never reach the model.
     assert "0912345678" not in model.prompts[0]

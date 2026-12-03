@@ -16,6 +16,7 @@ overlong text, or a run of 8+ digits (an identifier) is dropped.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import logging
 import re
@@ -27,7 +28,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
-from libs.dataagent_db.models import catalog
+from libs.dataagent_db.models import catalog, inbox
 from services.worker_agent import proposals
 from services.worker_agent.agentic.prompts import BOUNDARY
 from services.worker_agent.events import Event, Handler
@@ -40,7 +41,10 @@ SCANNED = "scan.completed"
 KIND = "data_dictionary"
 _NAMESPACE = uuid.UUID("6d1f3c5e-8a0b-4c2d-9e7f-1a2b3c4d5e6f")
 # Model calls a scan may spend, and how much of a wide table is read.
-MAX_TABLES = 25
+MAX_TABLES = 10
+# A scan older than this is not drafted: the first deploy of this handler found every scan.completed
+# ever written still unconsumed and spent the model on all of them while questions waited (03/12).
+STALE = datetime.timedelta(hours=1)
 MAX_COLUMNS = 80
 SAMPLES = 5
 MAX_TEXT = 300
@@ -180,6 +184,27 @@ async def _tables(
     return source, tables[:MAX_TABLES]
 
 
+async def _fresh(event: Event) -> bool:
+    """Whether the scan ended recently enough to be drafted now."""
+    run_id = event.payload.get("scan_run_id")
+    if not run_id:
+        return False
+    async with scoped_session(ROLE, event.org_id) as session:
+        finished = await session.scalar(
+            select(catalog.ScanRun.finished_at).where(catalog.ScanRun.id == uuid.UUID(str(run_id)))
+        )
+    now = datetime.datetime.now(datetime.UTC)
+    return finished is not None and now - finished <= STALE
+
+
+async def _opened(org_id: uuid.UUID, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    if not ids:
+        return set()
+    async with scoped_session("svc_inbox", org_id) as session:
+        found = await session.scalars(select(inbox.Proposal.id).where(inbox.Proposal.id.in_(ids)))
+        return set(found.all())
+
+
 async def draft_table(model: Gateway, table: Table) -> dict[str, Any] | None:
     try:
         reply = await model.json_chat("planner", DRAFT, table.prompt(), Draft, max_tokens=1600)
@@ -194,14 +219,20 @@ async def scanned(event: Event) -> None:
 
     if event.payload.get("status") not in ("succeeded", "partial"):
         return
+    if not await _fresh(event):
+        return
     model = gateway()
     if model is None:
         return
     source, tables = await _tables(event.org_id, uuid.UUID(str(event.payload["source_id"])))
     if source is None or source.created_by is None:
         return
+    # A table whose proposal exists (a redelivered or repeated scan) costs no model call.
+    opened = await _opened(event.org_id, [proposal_key(event.org_id, t) for t in tables])
     for table in tables:
         pid = proposal_key(event.org_id, table)
+        if pid in opened:
+            continue
         try:
             diff = await draft_table(model, table)
         except Exception:
