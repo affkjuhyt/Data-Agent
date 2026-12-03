@@ -70,7 +70,10 @@ export default function AskDataPage() {
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   // AN-07: the business notes every question reads (targets, seasons, internal rules).
   const notes = useV1(['listBusinessNotes'], listBusinessNotes);
-  const [notesOpen, setNotesOpen] = useState(false);
+  // ?notes=1 (Trang chủ's "Độ sẵn sàng cho AI") opens the drawer once.
+  const [notesOpen, setNotesOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('notes') === '1',
+  );
   const noteList = Array.isArray(notes.data) ? notes.data : [];
   const notesInUse = inUse(noteList).length;
 

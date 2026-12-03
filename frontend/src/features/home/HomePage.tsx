@@ -4,6 +4,7 @@ import { Icon } from '../../design-system/Icon';
 import { listInbox, listRuns } from '../../lib/v1/api';
 import { listSourceRows } from '../../lib/v1/sources';
 import { getMyHome } from '../../lib/v1/home';
+import { getReadiness } from '../../lib/v1/readiness';
 import { useV1 } from '../../lib/v1/useV1';
 import { AgentActivity } from './AgentActivity';
 import { AskBar } from './AskBar';
@@ -11,6 +12,7 @@ import { DataToday } from './DataToday';
 import { MobileHome } from './MobileHome';
 import { MyMetrics } from './MyMetrics';
 import { NeedsYouCard } from './NeedsYouCard';
+import { ReadinessCard } from './ReadinessCard';
 import { recentQuestions } from './api';
 
 /*
@@ -42,6 +44,8 @@ export default function HomePage() {
   // The source rows Nguồn reads: their last load comes from their jobs (SourceView has none).
   const sources = useV1(['listSourceRows'], listSourceRows);
   const home = useV1(['getMyHome'], getMyHome);
+  // AN-07: how much of the ground the agent stands on exists in this space.
+  const readiness = useV1(['getReadiness'], getReadiness);
   const [suggestions, setSuggestions] = useState<string[]>([]);
 
   useEffect(() => {
@@ -102,6 +106,20 @@ export default function HomePage() {
             inbox={inbox}
             onOpen={() => navigate('needs-you')}
             onOpenDetail={(detail) => navigate(detail.area, detail.page, detail.id)}
+          />
+          <ReadinessCard
+            readiness={readiness.data}
+            onOpen={(key) => {
+              if (key === 'tables') {
+                if ((readiness.data?.dictionaryWaiting ?? 0) > 0) navigate('needs-you');
+                else navigate('data', 'CATALOG');
+              } else if (key === 'metrics') navigate('data', 'METRIC_CATALOG');
+              else if (key === 'examples') navigate('data', 'EXAMPLES');
+              else {
+                window.history.replaceState(null, '', '/analysis/ask?notes=1');
+                navigate('analysis', 'ASK');
+              }
+            }}
           />
           <button
             type="button"

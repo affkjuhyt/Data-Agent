@@ -1,3 +1,4 @@
+import { createBusinessNoteHandlers } from './businessNotes';
 import { http, HttpResponse } from 'msw';
 import type {
   AgentRun,
@@ -97,6 +98,7 @@ export function createHandlers() {
     // documents: /documents/:id for the ids it holds (before sources), its own HITL request;
     // explore: marks a requested Data Space, then falls through to the access-request mock;
     // forecast: its own HITL request; skills before skill authoring (shared /skills/:id).
+    ...createBusinessNoteHandlers(),
     ...createAnswerReceiptHandlers(),
     ...createDocumentHandlers(approvals),
     ...createExploreHandlers(),
