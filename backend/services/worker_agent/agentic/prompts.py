@@ -205,7 +205,10 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
    Câu hỏi một con số tổng: group_by rỗng.
 2. grain: chỉ khi câu hỏi chia theo thời gian ("theo tháng", "theo quý", "diễn biến", "xu hướng",
    "luỹ kế theo quý"). "năm 2013", "quý 4/2013" là KỲ (period), không phải grain: grain null.
-3. filters: mọi giá trị câu hỏi giới hạn (xem <members>), mã đúng như ở đó.
+   Chia theo thời gian chỉ bằng grain: ngày/tháng/quý/năm không vào group_by.
+3. filters: mọi giá trị câu hỏi giới hạn (xem <members>), mã đúng như ở đó. Một giá trị có ở
+   nhiều chiều mà câu hỏi gọi tên chiều ("vùng bán hàng Australia", "quốc gia khách hàng
+   Australia"): lọc theo đúng chiều câu hỏi gọi.
 4. period: đúng kỳ câu hỏi ("2013", "2013-Q4", "2013-06", hay "đầu/cuối" với cuối loại trừ).
    "Luỹ kế từ đầu năm đến hết tháng 6/2013" là MỘT con số: period "2013-01-01/2013-07-01", grain
    null, analysis null. "Năm tài chính 2013" không phải năm dương lịch: lọc chiều năm tài chính của
@@ -250,9 +253,11 @@ Trả về JSON: {{"ask": false}} hoặc {{"ask": true, "clarification": "<một
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.
 Hãy lập lại kế hoạch cho phần CÒN LẠI: giữ nguyên các bước đã xong (status done, cùng id), sửa hoặc
-thay bước hỏng (đổi tham số, đổi công cụ, hoặc bỏ nếu không cần), thêm bước nếu cần. Các bước đã
-xong đã có đủ số để trả lời câu hỏi (bước hỏng chỉ tính lại hay tính thêm điều câu hỏi không đòi):
-bỏ bước hỏng, steps chỉ gồm các bước đã xong.
+thay bước hỏng (đổi tham số, đổi công cụ, hoặc bỏ nếu không cần), thêm bước nếu cần. CHỈ KHI các
+bước đã xong đã có đủ số để trả lời câu hỏi (bước hỏng chỉ tính lại hay tính thêm điều câu hỏi
+không đòi) thì bỏ bước hỏng, steps chỉ gồm các bước đã xong. Chưa bước nào xong, hoặc lỗi đã nói
+cách sửa (đổi tham số, dùng grain thay group_by…): viết bước sửa đó trong steps, không chỉ trong
+thought.
 Bước mới dùng id mới (s{next_id}, …)."""
 
 REPLAN_EMPTY = """Kế hoạch vừa viết không còn bước nào để chạy, mà chưa bước nào lấy được số liệu: viết
