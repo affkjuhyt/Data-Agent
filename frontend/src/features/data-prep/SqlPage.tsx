@@ -34,6 +34,7 @@ import {
 } from '../../lib/sqlText';
 import { SaveDatasetDialog } from './SaveDatasetDialog';
 import { SaveToSessionDialog } from '../explore/SaveToSessionDialog';
+import { SqlAssistBar } from './SqlAssistBar';
 import { SqlCatalog } from './SqlCatalog';
 import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
 import { LinkButton } from '../../components/shell/AppLink';
@@ -293,6 +294,20 @@ export default function SqlPage() {
             </button>
           </Notice>
         )}
+        <SqlAssistBar
+          onDraft={(draft, request) => {
+            const before = sql;
+            setSql(`-- ${request.replace(/\s+/g, ' ')}\n${draft}`);
+            toast({
+              tone: 'success',
+              message: 'Đã nạp câu SQL agent viết. Đọc lại rồi chạy.',
+              ...(before.trim()
+                ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } }
+                : {}),
+            });
+          }}
+          onOpenAnswer={(id) => navigate('analysis', 'ASK', id)}
+        />
         <SqlEditor
           ref={editorRef}
           value={sql}
