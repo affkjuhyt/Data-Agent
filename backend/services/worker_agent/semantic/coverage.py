@@ -33,7 +33,7 @@ PARTIAL_SHARE = 0.1
 # How many periods before the last the median is taken over, and the fewest that make it a median.
 PARTIAL_WINDOW = 6
 PARTIAL_MIN_HISTORY = 3
-# A period whose figure is under this share of the median of all of them holds stray rows, not
+# A period whose figure is under this share of the largest of them holds stray rows, not
 # data: NYC TLC's yellow trips of Q1 2024 carry 4 rows dated 12/2002, 10 dated 12/2023 and 2 dated
 # 04/2024 against some 3 million a month (about 3e-6), and "Số chuyến taxi vàng năm 2023" was
 # answered "10" (02/12/2026). A cut-off last month stays a period: AdventureWorks' December 2013,
@@ -106,14 +106,16 @@ def from_rows(rows: Sequence[Sequence[Any]], grain: str) -> Coverage:
 def split_stray(
     periods: tuple[tuple[D, float], ...],
 ) -> tuple[tuple[tuple[D, float], ...], tuple[tuple[D, float], ...]]:
-    """The periods with data, and those that hold only stray rows (STRAY_SHARE of the median)."""
-    if len(periods) < PARTIAL_MIN_HISTORY + 1:
+    """The periods with data, and those that hold only stray rows (STRAY_SHARE of the largest).
+    Against the median, five stray months of TLC's eight (4, 1, 4, 10 and 2 trips beside three of
+    some 3 million) made the median 7 and nothing stray (03/12/2026)."""
+    if len(periods) < 2:
         return periods, ()
-    typical = statistics.median(abs(v) for _, v in periods)
-    if typical <= 0:
+    largest = max(abs(v) for _, v in periods)
+    if largest <= 0:
         return periods, ()
-    kept = tuple(p for p in periods if abs(p[1]) >= STRAY_SHARE * typical)
-    return kept, tuple(p for p in periods if abs(p[1]) < STRAY_SHARE * typical)
+    kept = tuple(p for p in periods if abs(p[1]) >= STRAY_SHARE * largest)
+    return kept, tuple(p for p in periods if abs(p[1]) < STRAY_SHARE * largest)
 
 
 def time_code(layer: SpaceLayer, version: c.MetricVersion) -> str | None:

@@ -151,6 +151,8 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     # NYC TLC yellow trips of Q1 2024 (02/12/2026): a few rows dated 2002, 12/2023 and 04/2024.
     rows = [
         ("2002-12", 4.0),
+        ("2008-12", 1.0),
+        ("2009-01", 4.0),
         ("2023-12", 10.0),
         ("2024-01", 2_964_617.0),
         ("2024-02", 3_007_533.0),
@@ -159,7 +161,14 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     ]
     cov = coverage.from_rows(rows, "month")
     assert cov.first == D(2024, 1, 1) and cov.last == D(2024, 3, 1) and not cov.partial_last
-    assert [at for at, _ in cov.stray] == [D(2002, 12, 1), D(2023, 12, 1), D(2024, 4, 1)]
+    # The real load: five stray months of eight, so a median would be 7 and miss them all.
+    assert [at for at, _ in cov.stray] == [
+        D(2002, 12, 1),
+        D(2008, 12, 1),
+        D(2009, 1, 1),
+        D(2023, 12, 1),
+        D(2024, 4, 1),
+    ]
     asked_2023 = c.Period(D(2023, 1, 1), D(2024, 1, 1))
     assert not cov.covers(asked_2023.start, asked_2023.end)
     text = coverage.describe(cov, "Số chuyến taxi vàng", asked_2023)
