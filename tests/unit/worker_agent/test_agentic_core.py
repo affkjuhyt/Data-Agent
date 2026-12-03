@@ -1131,6 +1131,32 @@ def test_a_word_of_the_metric_asked_is_no_member() -> None:
     assert engine._named_members(s) == [("tai_khoan", "Units", "Units")]
 
 
+def test_a_name_filtered_along_one_of_its_cuts_is_taken_into_account() -> None:
+    """DS-AW eval, 02/12/2026: "France" is a sales territory, a country sold in and a customer's
+    country; filtered on the territory, the turn was sent back four times for the other two."""
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    france = [
+        ValueEntry("vung", "France", "France"),
+        ValueEntry("quoc_gia_ban", "France", "France"),
+        ValueEntry("quoc_gia_khach", "France", "France"),
+    ]
+    question = "Doanh số năm 2012 của vùng bán hàng France"
+    ws = Workspace()
+    ws.add(
+        title="t",
+        columns=["Doanh thu"],
+        rows=[[2034055.03]],
+        trust="certified",
+        tool="query_metric",
+        query_run_ids=["r1"],
+        reading={"metric": "DOANH_THU", "period": "2012", "filters": {"vung": ["France"]}},
+    )
+    assert engine._dropped_members(_gate_state(question, ws, france)) == []
+    assert engine._dropped_members(_gate_state(question, Workspace(), france)) == ["France"]
+
+
 def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
     from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import ValueEntry

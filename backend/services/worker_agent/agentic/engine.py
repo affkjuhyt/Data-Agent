@@ -1348,18 +1348,28 @@ def _dropped_members(s: State) -> list[str]:
     if s.plan.mode != "analyze":
         return []
     datasets = list(s.ctx.ws.datasets.values())
-    dropped = []
-    for dim, code, label in _named_members(s):
-        wanted = {norm(code), norm(label)}
+    named = _named_members(s)
+    # One name may be a member of several cuts ("France": the sales territory, the country sold in,
+    # the customer's country); taken into account along one of them, it is taken into account.
+    # Read per cut, "Doanh số năm 2012 của vùng bán hàng France" filtered on the territory was sent
+    # back four times for not filtering on the other two, and ended on another metric (DS-AW eval,
+    # 02/12/2026).
+    used = {
+        label
+        for dim, code, label in named
         if any(
             code in (d.reading or {}).get("filters", {}).get(dim, [])
-            or any(norm(str(v)) in wanted for row in d.rows for v in row if v is not None)
-            or (d.sql is not None and any(w in norm(d.sql) for w in wanted))
+            or any(
+                norm(str(v)) in {norm(code), norm(label)}
+                for row in d.rows
+                for v in row
+                if v is not None
+            )
+            or (d.sql is not None and any(w in norm(d.sql) for w in {norm(code), norm(label)}))
             for d in datasets
-        ):
-            continue
-        dropped.append(label)
-    return dropped
+        )
+    }
+    return list(dict.fromkeys(label for _, _, label in named if label not in used))
 
 
 # Re-export for unit tests that asserted the old private helper (OP-5 moved it to present_gate).
