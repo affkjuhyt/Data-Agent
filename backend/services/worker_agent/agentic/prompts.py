@@ -47,9 +47,11 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    khi hỏi số thực tế): mỗi chỉ số thêm là một con số người hỏi không hỏi.
 3d. Phần trăm của một chỉ số trong một chỉ số khác ("Doanh thu online chiếm bao nhiêu % tổng doanh
    thu") khi không chiều nào chia tổng ra phần đó: query_metric từng chỉ số, rồi analyze tính tỷ
-   lệ trên hai dataset một dòng, không cộng cột: args {{"code": "result = d1.iloc[0, -1] /
-   d2.iloc[0, -1] * 100", "inputs": ["d1", "d2"], "outputs": [{{"name": "Tỷ lệ (%)", "op": "ratio",
-   "unit": "%", "derived_from": ["d1.<cột số>", "d2.<cột số>"]}}]}} (outputs là MỘT DANH SÁCH cột).
+   lệ trên hai dataset một dòng, không cộng cột: args {{"code": "import pandas as pd\\nresult =
+   pd.DataFrame({{'Tỷ lệ (%)': [d1.iloc[0, -1] / d2.iloc[0, -1] * 100]}})", "inputs": ["d1", "d2"],
+   "outputs": [{{"name": "Tỷ lệ (%)", "op": "ratio", "unit": "%", "derived_from": ["d1.<cột số>",
+   "d2.<cột số>"]}}]}} (outputs là MỘT DANH SÁCH cột, mỗi cột đúng tên một cột của result).
+   Không dùng cách này để so một chỉ số giữa hai kỳ: đó là compare_period (mục 8c).
    Câu trả lời là tỷ lệ đó.
 3b. Thống kê trên từng dòng mà chỉ số không đo: trung vị, phân vị, phân phối, độ lệch, tương quan,
    đếm dòng theo một điều kiện ("đi xa hơn 100 dặm", "giá trị âm"), theo giờ trong ngày, theo ngày
