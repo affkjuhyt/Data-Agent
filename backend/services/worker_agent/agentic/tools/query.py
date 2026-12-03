@@ -27,7 +27,7 @@ from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResu
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
-from services.worker_agent.semantic import analysis, compare, coverage, uncertified
+from services.worker_agent.semantic import analysis, compare, coverage, uncertified, unmatched
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.sqlgen import audit_rules
 from services.worker_agent.sqlgen.check import fingerprint
@@ -370,6 +370,13 @@ class QueryMetric(Tool):
             title = f"{title} (theo {', '.join(n[:1].lower() + n[1:] for n in based)})"
         rows = [list(r) for r in outcome.rows]
         query_runs = [str(outcome.query_run_id)]
+        # AN-07: value under an empty member (a key empty or matching nothing in the dimension's
+        # table) is said, of every member only: a top N or a cut result has no total to share.
+        empty = (
+            unmatched.note(ctx.layer.layer, version, list(compiled.columns), rows)
+            if request.top_n is None and not outcome.truncated
+            else None
+        )
         if second is not None and period is not None:
             # Two periods the planner asked side by side: read once per period, set as one table.
             other_request = dataclasses.replace(request, period=second[0])
@@ -418,7 +425,12 @@ class QueryMetric(Tool):
             # In the title the reporter reads: said in the observation only, "2 quốc gia thấp nhất"
             # was still written as "the data holds only 2 countries" (DS-AW, 02/12/2026).
             title = f"{title} ({request.top_n} {'cao' if args.top_desc else 'thấp'} nhất)"
-        note = uncertified.note_of(found) if found is not None else None
+        note = (
+            " ".join(
+                n for n in (uncertified.note_of(found) if found is not None else None, empty) if n
+            )
+            or None
+        )
         ds = ctx.ws.add(
             title=title,
             columns=columns,

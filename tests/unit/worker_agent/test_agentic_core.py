@@ -841,6 +841,7 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
     monkeypatch.setattr(q, "run_query", run_query)
     monkeypatch.setattr(q, "_secrets", lambda: None)
     monkeypatch.setattr(q.analysis, "additivity_of", lambda *_a: {})
+    monkeypatch.setattr(q.unmatched, "note", lambda *_a: None)
     done = asyncio.run(
         q.QueryMetric().run(ctx, q.QueryMetricArgs(metric="SO_CHUYEN", group_by=["vung"]))  # type: ignore[arg-type]
     )
