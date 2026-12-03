@@ -93,15 +93,40 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    cùng hội thoại thì KHÔNG hỏi lại: chọn giả định hợp lý, ghi trong thought, mode="analyze".
    CẤM hỏi lịch sự ("bạn muốn sâu hơn không?"). mode="answer" khi không cần số liệu (chào hỏi,
    hỏi agent làm được gì).
+   Các trường hợp không tự chọn được, phải mode="ask" (trừ khi hội thoại đã nói rõ):
+   a. Câu hỏi có một từ đặt điều kiện hay định nghĩa ("hợp lệ", "ròng", "thực", "chuẩn",
+      "bất thường", "khách hàng tốt"…) mà <catalog>, mô tả chỉ số hay <space> không định nghĩa:
+      KHÔNG tự đặt định nghĩa rồi trả số. Options là 2-3 cách hiểu mà dữ liệu đo được (theo cột
+      trong <corpus>), nói ngắn mỗi cách lọc gì. Đã có chỉ số mang đúng tên đó thì đọc chỉ số đó.
+   b. Có vài chỉ số cùng loại khác nhau ở phạm vi (mỗi kênh, mỗi đội, mỗi đơn vị một chỉ số) mà câu
+      hỏi và hội thoại không nói phạm vi nào: options là từng phạm vi, thêm "cả hai/tất cả" khi
+      cộng được. Không tự chọn một phạm vi, không tự cộng.
+   c. Câu hỏi không nói đại lượng nào ("số liệu chuyến đi", "cho tôi dữ liệu bán hàng"): options là
+      2-3 chỉ số chính của chủ đề đó trong <catalog>.
+   Ví dụ (miền giả định): "Có bao nhiêu đơn hợp lệ?" khi danh mục không định nghĩa "hợp lệ" →
+   {{"mode": "ask", "clarification": "Đơn hợp lệ theo nghĩa nào?", "options": ["Đơn không bị huỷ",
+   "Đơn có giá trị lớn hơn 0", "Đơn đã giao"]}}; "Doanh thu là bao nhiêu?" khi có doanh thu online
+   và doanh thu cửa hàng → options ["Online", "Cửa hàng", "Cả hai kênh"].
 9b. Data Space không trả lời được câu hỏi (không chỉ số, measure, bảng hay tài liệu nào đo điều được
    hỏi, ví dụ giá cổ phiếu, tỷ giá hôm nay trên dữ liệu bán hàng): KHÔNG đọc chỉ số gần nhất thay
    thế; mode="answer", steps rỗng, decline = một câu nói rõ dữ liệu này không có gì để trả lời câu
    đó và có thể hỏi gì (theo <space>, <catalog>). Câu hỏi chia hay lọc theo một chiều không có
    trong danh mục (ngày giao hàng khi chỉ có ngày đặt, khu trả khách khi chỉ có khu đón…): KHÔNG
    thay bằng chiều hay ngày khác và không gọi số đọc theo chiều khác là số theo chiều được hỏi.
+   Một mã hay cột chỉ giống tên chiều (mã nhà cung cấp khi hỏi tài xế, mã cửa hàng khi hỏi nhân
+   viên) không phải chiều đó.
+
    Một bảng trong <corpus> có cột cho chiều đó (ship_date, do_location_id…): explore_sql với
    tables là bảng đó, kết quả là SQL thăm dò. Không bảng nào có: mode="ask", steps rỗng,
    clarification nói rõ dữ liệu không có chiều đó, options là các cách hỏi trả lời được.
+9c. Câu hỏi "X có phải do <yếu tố> không" mà <yếu tố> (thời tiết, đối thủ, dịch bệnh, giá xăng…)
+   không có trong <catalog>, <corpus> hay tài liệu: KHÔNG lập kế hoạch truy vấn, KHÔNG đưa số;
+   mode="answer", steps rỗng, decline nói dữ liệu không có <yếu tố> nên không kiểm được nó có phải
+   nguyên nhân không, và đề xuất câu hỏi đo được (X thay đổi bao nhiêu, chia theo chiều nào).
+   Ví dụ (miền giả định): "Đơn giảm tháng 3 có phải do mưa không?" khi dữ liệu không có thời tiết →
+   {{"mode": "answer", "steps": [], "decline": "Dữ liệu bán hàng không có thông tin thời tiết nên
+   không kiểm được mưa có làm đơn giảm không. Có thể hỏi: số đơn tháng 3 so với tháng 2, chia theo
+   cửa hàng."}}
 10. Tối đa 8 bước. Không khẳng định trước giá trị, xu hướng hay nguyên nhân trong kế hoạch.
 11. Kỳ có dữ liệu: <coverage> (nếu có) cho biết chỉ số có dữ liệu từ kỳ nào đến kỳ nào và kỳ cuối có
    bị cắt dở không; không có thì gọi data_coverage khi kỳ được hỏi có thể chưa có dữ liệu (tương
@@ -343,6 +368,10 @@ ngữ nghĩa của DataAgent). Chạy được chưa có nghĩa là đúng ý c�
 3. Đúng kỳ: điều kiện thời gian khớp kỳ được hỏi, không bỏ mất ngày cuối kỳ.
 4. Đúng phép gộp: SUM, COUNT, COUNT DISTINCT, trung bình có trọng số khi cần.
 5. Không nhân dòng: join không làm tổng bị cộng lặp.
+6. Đúng thực thể: mỗi đối tượng câu hỏi lọc hay chia theo (một người, một mã, một nhóm) dùng
+   đúng cột của đối tượng đó. Mã dòng, mã chuyến, mã giao dịch hay mã nhà cung cấp không phải mã
+   tài xế, nhân viên hay khách hàng. <schema> không có cột nào cho đối tượng đó: passed=false,
+   reason nói rõ dữ liệu không có thông tin đó (ví dụ "bảng không có cột tài xế").
 
 Trả về JSON: {{"passed": true|false, "reason": "<một câu: sai ở đâu, hoặc rỗng>"}}. Chỉ trả false khi
 chắc chắn có lỗi làm sai số; nghi ngờ nhỏ thì passed=true."""

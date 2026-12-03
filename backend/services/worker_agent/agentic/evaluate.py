@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import sys
 import time
 import uuid
@@ -253,9 +254,15 @@ async def run(
     limit: int | None,
     offset: int,
     audience: str | None = None,
+    match: str | None = None,
 ) -> list[Summary]:
     space, user = await _who(org_id, space_code, username)
-    items = (await _items(org_id, user, space, set_name))[offset:][:limit]
+    items = await _items(org_id, user, space, set_name)
+    if match:
+        # A slice of the set by question, to measure one change on the items it bears on.
+        wanted = re.compile(match, re.IGNORECASE)
+        items = [i for i in items if wanted.search(eval_runs._question_text(i))]
+    items = items[offset:][:limit]
     found: dict[str, list[Outcome]] = {e: [] for e in engines}
     for item in items:
         for engine in engines:
@@ -307,6 +314,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--audience", choices=("executive", "analyst"), default=None, help="as AE-03 would set it"
     )
+    parser.add_argument("--match", default=None, help="only the items whose question matches")
     args = parser.parse_args(argv)
     engines = [e for e in args.engines.split(",") if e in ENGINES]
     if not engines:
@@ -321,6 +329,7 @@ def main(argv: Sequence[str]) -> int:
             args.limit,
             args.offset,
             args.audience,
+            args.match,
         )
     )
     if args.json:
