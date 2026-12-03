@@ -13,8 +13,9 @@ Retry-After and is audited as denied (AC-12-02-04). Tool calls run "như một c
 ask_question records a qa question (qa.record_question) that worker-agent answers, and the
 answer comes back here, at most 200 table rows (BR-49).
 
-The other five tools need public reads from their modules (context, skill, period, document);
-until those exist they answer an MCP tool error saying so, never a guess.
+search_metrics and get_metric_definition read the definitions in force through
+context.metric_cards (AN-07). The other three need public reads from their modules (skill,
+period, document); until those exist they answer an MCP tool error saying so, never a guess.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from libs.dataagent_db.models import integration as ig
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import Principal, TokenVerifier
 from services.api.kernel.problems import Problem
-from services.api.modules import audit, org, qa
+from services.api.modules import audit, context, org, qa
 from services.api.modules.integration import rules
 
 router = APIRouter()
@@ -46,6 +47,8 @@ ROLE = "svc_integration"
 PROTOCOL_VERSION = "2025-03-26"
 # BR-49: an MCP answer carries at most 200 rows; the rest is behind the link.
 MAX_ROWS = 200
+# How many definitions one search_metrics hands back: each is a paragraph, not a row.
+MAX_METRICS = 25
 # How long a tools/call waits for worker-agent before answering "still running" with the link.
 ANSWER_WAIT_SECONDS = float(os.environ.get("API_MCP_ANSWER_WAIT_SECONDS", "20"))
 PUBLIC_URL_ENV = "API_PUBLIC_URL"
@@ -67,18 +70,30 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     "get_metric_definition": {
-        "description": "Định nghĩa, phiên bản, người phụ trách và căn cứ của một chỉ số.",
+        "description": "Định nghĩa đang dùng của một chỉ số: công thức, đơn vị, kỳ, chiều được chia, căn cứ, chứng nhận, và chỉ số nó được tạo thành từ hoặc là thành phần của.",
         "inputSchema": {
             "type": "object",
-            "properties": {"metric_code": {"type": "string"}},
+            "properties": {
+                "data_space": {
+                    "type": "string",
+                    "description": "Mã Data Space (uuid); bỏ trống khi client chỉ được cấp một",
+                },
+                "metric_code": {"type": "string"},
+            },
             "required": ["metric_code"],
         },
     },
     "search_metrics": {
-        "description": "Danh sách chỉ số trong quyền theo từ khoá.",
+        "description": "Các chỉ số trong quyền khớp từ khoá (mã hoặc tên), mỗi chỉ số kèm định nghĩa đang dùng.",
         "inputSchema": {
             "type": "object",
-            "properties": {"query": {"type": "string"}},
+            "properties": {
+                "data_space": {
+                    "type": "string",
+                    "description": "Mã Data Space (uuid); bỏ trống khi client chỉ được cấp một",
+                },
+                "query": {"type": "string", "description": "từ khoá; rỗng là mọi chỉ số"},
+            },
             "required": ["query"],
         },
     },
@@ -240,6 +255,9 @@ async def _over_quota(client: McpClient) -> int | None:
 
 
 def _space_of(client: McpClient, arguments: dict[str, Any]) -> uuid.UUID:
+    if arguments.get("data_space") in (None, "") and len(client.data_space_ids) == 1:
+        # A client granted one Data Space need not name it: there is no other it could mean.
+        return next(iter(client.data_space_ids))
     try:
         space = uuid.UUID(str(arguments["data_space"]))
     except (KeyError, ValueError) as exc:
@@ -310,6 +328,57 @@ async def _ask(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
         error=answer.kind == "refusal",
         structured=structured,
     )
+
+
+def _card_text(card: dict[str, Any]) -> str:
+    """A definition as a client's model reads it: what the figure is before what it is worth."""
+    lines = [
+        f"{card['code']} — {card['name']}"
+        + (f" ({card['unit']})" if card["unit"] else "")
+        + (" · chỉ số chuẩn" if card["certified"] else " · chưa chứng nhận"),
+        f"Công thức: {card['expression']}",
+    ]
+    if card["description"]:
+        lines.append(f"Mô tả: {card['description']}")
+    if card["filters"]:
+        lines.append(f"Bộ lọc mặc định: {card['filters']}")
+    lines.append(f"Kỳ: {card['period_semantics']}, độ chi tiết mặc định {card['time_grain']}")
+    if card["dimensions"]:
+        lines.append(f"Chia được theo: {', '.join(card['dimensions'])}")
+    lines += [f"Được tạo thành từ: {t}" for t in card["made_of"]]
+    lines += [f"Là thành phần của: {t}" for t in card["part_of"]]
+    if card["legal_basis"]:
+        lines.append(f"Căn cứ: {card['legal_basis']}")
+    return "\n".join(lines)
+
+
+async def _metrics(client: McpClient, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """search_metrics and get_metric_definition: the definitions in force, read with the owner's
+    rights in the space (BR-48), as context.metric_cards gives them."""
+    space = _space_of(client, arguments)
+    principal = await _owner(client, space)
+    if tool == "get_metric_definition":
+        code = str(arguments.get("metric_code") or "").strip()
+        if not code:
+            raise Problem(422, "validation_failed", "metric_code is a metric's code.")
+        cards = await context.metric_cards(principal, space, code=code)
+        if not cards:
+            return _tool_text(
+                f"Data Space này không có chỉ số {code} đang dùng; tìm mã bằng search_metrics.",
+                error=True,
+                structured={"status": "not_found"},
+            )
+        return _tool_text(_card_text(cards[0]), structured={"status": "ok", "metric": cards[0]})
+    query = str(arguments.get("query") or "")
+    cards = await context.metric_cards(principal, space, query=query, limit=MAX_METRICS)
+    text = (
+        "\n\n".join(_card_text(c) for c in cards)
+        if cards
+        else f"Không có chỉ số nào khớp “{query}”."
+    )
+    if len(cards) >= MAX_METRICS:
+        text += f"\n\nChỉ hiện {len(cards)} chỉ số đầu; thu hẹp từ khoá để thấy chỉ số khác."
+    return _tool_text(text, structured={"status": "ok", "metrics": cards})
 
 
 @router.post(
@@ -389,6 +458,8 @@ async def mcp(request: Request, client: CurrentClient) -> JSONResponse:
     try:
         if name == "ask_question":
             result = await _ask(client, arguments)
+        elif name in ("search_metrics", "get_metric_definition"):
+            result = await _metrics(client, name, arguments)
         else:
             result = _tool_text(f"{name} chưa được nối trên máy chủ này.", error=True)
     except Problem as problem:

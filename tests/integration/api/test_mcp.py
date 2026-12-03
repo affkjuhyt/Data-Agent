@@ -35,7 +35,11 @@ class World:
 
 
 def build(
-    seed: Seed, *, quota_per_minute: int = 60, owner_caps: tuple[str, ...] = ("ask",)
+    seed: Seed,
+    *,
+    quota_per_minute: int = 60,
+    owner_caps: tuple[str, ...] = ("ask",),
+    tools: tuple[str, ...] = ("ask_question", "get_metric_definition"),
 ) -> World:
     o = seed.org()
     owner = seed.row(
@@ -63,7 +67,7 @@ def build(
         owner_user_id=owner,
         keycloak_client_id=kc_id,
         secret_ref=f"tenants/{o}/clients/{kc_id}",
-        tools=["ask_question", "get_metric_definition"],
+        tools=list(tools),
         # An array literal: Seed passes lists as text[], which uuid[] does not take.
         data_space_ids=f"{{{space},{other}}}",
         quota_per_minute=quota_per_minute,
@@ -187,8 +191,9 @@ async def test_ac_12_02_05_tool_or_space_not_granted_is_403_and_audited(
 async def test_ac_12_02_04_over_quota_is_429_and_audited(seed: Seed, audit_rows: Any) -> None:
     w = build(seed, quota_per_minute=1)
     async with mcp_client(w) as c:
-        first = await c.post("/mcp", json=call("get_metric_definition", metric_code="NPL_RATIO"))
-        second = await c.post("/mcp", json=call("get_metric_definition", metric_code="NPL_RATIO"))
+        asked = call("get_metric_definition", data_space=str(w.space), metric_code="NPL_RATIO")
+        first = await c.post("/mcp", json=asked)
+        second = await c.post("/mcp", json=asked)
     assert first.status_code == 200
     assert second.status_code == 429 and second.json()["code"] == "quota_exceeded"
     assert 0 < int(second.headers["Retry-After"]) <= 60
@@ -251,3 +256,73 @@ async def test_own_identity_client_never_asks_for_its_owner(seed: Seed, audit_ro
     assert [t["name"] for t in listed.json()["result"]["tools"]] == ["get_metric_definition"]
     assert asked.status_code == 403 and asked.json()["code"] == "policy_denied"
     assert ("mcp.tools_call", "denied") in audit_rows(w.org)
+
+
+async def test_metric_definitions_come_with_the_metrics_they_are_made_of(seed: Seed) -> None:
+    """AN-07 (Elton: any MCP client asks the warehouse): a client reads what a figure is before
+    it asks for it: the definition in force, its tree, only in a granted space."""
+    w = build(seed, tools=("get_metric_definition", "search_metrics"))
+
+    def metric(space: uuid.UUID, code: str, name: str, expression: str, status: str) -> None:
+        made = seed.row(
+            "context.metric",
+            org_id=w.org,
+            data_space_id=space,
+            code=code,
+            owner_id=w.owner,
+            current_version=1,
+            status="active",
+        )
+        seed.row(
+            "context.metric_version",
+            org_id=w.org,
+            metric_id=made,
+            version=1,
+            display_name=name,
+            expression=expression,
+            unit="VND",
+            period_semantics="sum_over_period",
+            status=status,
+            **(
+                {"certified_by": w.owner, "certified_at": NOW, "valid_from": NOW}
+                if status == "certified"
+                else {}
+            ),
+        )
+
+    metric(w.space, "DOANH_THU", "Doanh thu", "doanh_thu", "certified")
+    metric(w.space, "SO_DON", "Số đơn", "so_don", "certified")
+    metric(w.space, "GIA_TRI_DON", "Giá trị đơn", "doanh_thu / so_don", "draft")
+    metric(w.other_space, "DOANH_THU_KHAC", "Doanh thu khác", "doanh_thu", "certified")
+    async with mcp_client(w) as c:
+        one = await c.post(
+            "/mcp",
+            json=call("get_metric_definition", data_space=str(w.space), metric_code="DOANH_THU"),
+        )
+        found = await c.post(
+            "/mcp", json=call("search_metrics", data_space=str(w.space), query="đơn")
+        )
+        missing = await c.post(
+            "/mcp",
+            json=call(
+                "get_metric_definition", data_space=str(w.space), metric_code="DOANH_THU_KHAC"
+            ),
+        )
+        unnamed = await c.post("/mcp", json=call("search_metrics", query=""))
+    result = one.json()["result"]
+    assert not result["isError"]
+    text = result["content"][0]["text"]
+    assert text.startswith("DOANH_THU — Doanh thu (VND) · chỉ số chuẩn")
+    assert "Được tạo thành từ: Doanh thu = Số đơn \u00d7 Giá trị đơn" in text
+    assert result["structuredContent"]["metric"]["certified"] is True
+    metrics = found.json()["result"]["structuredContent"]["metrics"]
+    assert [m["code"] for m in metrics] == ["GIA_TRI_DON", "SO_DON"]
+    assert metrics[0]["certified"] is False
+    assert metrics[1]["part_of"] == [
+        "Giá trị đơn = Doanh thu / Số đơn",
+        "Doanh thu = Số đơn \u00d7 Giá trị đơn",
+    ]
+    # Another space's metric is not this space's, even to a client granted both.
+    assert missing.json()["result"]["isError"]
+    # Two spaces granted: which one is not guessed.
+    assert unnamed.status_code == 422

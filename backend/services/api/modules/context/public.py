@@ -21,6 +21,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs import metric_tree
 from libs.dataagent_db.models import context, document
 from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
@@ -198,3 +199,88 @@ async def data_product_awaiting(principal: Principal, proposal_id: uuid.UUID) ->
                 product.status == "pending_review",
             )
         )
+
+
+async def metric_cards(
+    principal: Principal,
+    data_space: uuid.UUID,
+    *,
+    query: str | None = None,
+    code: str | None = None,
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    """The definitions in force of the space's metrics, for the MCP tools search_metrics and
+    get_metric_definition (UC-12-02; AN-07, after Elton's "any MCP client asks the warehouse"):
+    a client asks what a figure means before it asks for the figure.
+
+    Each card is the version in force (the current one, never a draft) with what it is made of
+    and part of (libs.metric_tree), so a client reading "Doanh thu Internet" also reads
+    "= Số đơn Internet * Giá trị đơn bình quân Internet". A retired metric or a broken version is
+    not a definition anyone answers from, so it is not one. `code` picks one metric by its code;
+    `query` matches a code or a name, case and accents as written."""
+    async with transaction(ROLE, principal) as session:
+        rows = (
+            await session.execute(
+                select(context.Metric, context.MetricVersion)
+                .join(
+                    context.MetricVersion,
+                    (context.MetricVersion.metric_id == context.Metric.id)
+                    & (context.MetricVersion.version == context.Metric.current_version),
+                )
+                .where(
+                    context.Metric.org_id == principal.org_id,
+                    context.Metric.data_space_id == data_space,
+                    context.Metric.status != "retired",
+                    context.MetricVersion.status != "broken",
+                )
+                .order_by(context.Metric.code)
+            )
+        ).all()
+        dimensions: dict[uuid.UUID, str] = {
+            row.id: row.name
+            for row in await session.execute(
+                select(context.SemanticDimension.id, context.SemanticDimension.name).where(
+                    context.SemanticDimension.data_space_id == data_space
+                )
+            )
+        }
+    names = {m.code: v.display_name for m, v in rows}
+    found = metric_tree.identities(
+        metric_tree.Definition(m.code, v.display_name, v.expression, v.filters, v.period_semantics)
+        for m, v in rows
+    )
+    wanted = (query or "").strip().casefold()
+    cards: list[dict[str, Any]] = []
+    for metric, version in rows:
+        if code is not None and metric.code != code:
+            continue
+        if (
+            wanted
+            and wanted not in metric.code.casefold()
+            and wanted not in (version.display_name.casefold())
+        ):
+            continue
+        cards.append(
+            {
+                "code": metric.code,
+                "name": version.display_name,
+                "description": version.description,
+                "certified": version.status == "certified",
+                "version": version.version,
+                "expression": version.expression,
+                "filters": version.filters or [],
+                "unit": version.unit,
+                "period_semantics": version.period_semantics,
+                "time_grain": version.time_grain,
+                "direction": version.direction,
+                "legal_basis": version.legal_basis,
+                "dimensions": sorted(
+                    dimensions[d] for d in version.allowed_dimensions or [] if d in dimensions
+                ),
+                "made_of": [i.text(names) for i in metric_tree.of_metric(found, metric.code)],
+                "part_of": [i.text(names) for i in metric_tree.used_in(found, metric.code)],
+            }
+        )
+        if len(cards) >= limit:
+            break
+    return cards
