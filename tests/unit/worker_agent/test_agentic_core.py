@@ -1234,6 +1234,29 @@ def test_an_answer_that_read_numbers_shows_them() -> None:
     # A small whole number is not matched to a count by chance.
     small = {"F1": verify.Fact("F1", 37.0, "37", "Số đại lý")}
     assert verify.fill("Doanh thu tăng 37%.", small, set()).text == ""
+    # The change between two facts of one column, as the analyst writes it, is traced too
+    # (03/12/2026: the YoY sentence was dropped for its difference).
+    margins = {
+        "F1": verify.Fact("F1", 41.5612, "41,56", "d1 · tổng · Biên lợi nhuận gộp"),
+        "F2": verify.Fact("F2", 41.3747, "41,37", "d2 · tổng · Biên lợi nhuận gộp"),
+    }
+    for sentence in (
+        "Biên gộp 2013 là {{F2}}%, thấp hơn 0,19 điểm % so với 2012.",
+        "Biên gộp giảm 0,45% so với 2012.",
+    ):
+        assert verify.fill(sentence, margins, {"2012", "2013"}).text, sentence
+    assert verify.fill("Biên gộp giảm 0,31 điểm %.", margins, set()).text == ""
+    # Two facts of different columns are not compared, nor the facts of a long column.
+    mixed = {
+        "F1": verify.Fact("F1", 41.56, "41,56", "d1 · tổng · Biên lợi nhuận gộp"),
+        "F2": verify.Fact("F2", 41.37, "41,37", "d2 · tổng · Số đơn"),
+    }
+    assert verify.fill("Chênh 0,19.", mixed, set()).text == ""
+    long = {
+        f"F{i}": verify.Fact(f"F{i}", 10.0 + i * 1.37, "", "d1 · tháng · Doanh thu")
+        for i in range(1, verify.DERIVED_GROUP + 2)
+    }
+    assert verify.fill("Chênh 1,37.", long, set()).text == ""
 
 
 def test_explain_change_tries_real_cuts_shows_two_and_tells_the_reporter_the_direction(

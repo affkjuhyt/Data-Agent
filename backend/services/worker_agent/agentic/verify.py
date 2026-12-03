@@ -157,7 +157,10 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
         numbers += len(tags)
         filled = _TAG.sub(lambda m: known[m.group(1)].shown, sentence)
         bare = _CITE.sub("", _TAG.sub("", sentence))
-        if any(n not in allowed and not _rounds(n, known) for n in _NUMBER.findall(bare)):
+        if any(
+            n not in allowed and not _rounds(n, known) and not _derived(n, known)
+            for n in _NUMBER.findall(bare)
+        ):
             dropped += 1
             continue
         kept.append(filled)
@@ -211,6 +214,39 @@ def _rounds(token: str, known: Mapping[str, Fact]) -> bool:
         bound = 0.5 * 10 ** (-decimals)
         if any(abs(abs(f.value) - value) < bound for f in known.values()):
             return True
+    return False
+
+
+# Facts of one column compared pairwise only up to this many: "2012 vs 2013", four quarters. Past
+# it the pairs' differences cover so many values that a made-up number would pass by chance.
+DERIVED_GROUP = 8
+
+
+def _derived(token: str, known: Mapping[str, Fact]) -> bool:
+    """Whether a typed number is the change between two facts of one column, as an analyst writes
+    it: the difference ("thấp hơn 0,19 điểm %") or the change in percent ("giảm 0,46%"), rounded as
+    written. The reporter compared two fetched figures and the sentence holding both was dropped
+    for its difference, leaving "Sự thay đổi này cho thấy…" as the whole answer (03/12/2026)."""
+    groups: dict[str, list[float]] = {}
+    for f in known.values():
+        groups.setdefault(f.label.rsplit(" · ", 1)[-1], []).append(f.value)
+    pairs = [
+        (a, b)
+        for values in groups.values()
+        if len(values) <= DERIVED_GROUP
+        for i, a in enumerate(values)
+        for j, b in enumerate(values)
+        if i != j
+    ]
+    for value, decimals in _readings(token):
+        if decimals == 0 and value < 1000:
+            continue
+        bound = 0.5 * 10 ** (-decimals)
+        for a, b in pairs:
+            if abs(abs(a - b) - value) < bound:
+                return True
+            if b and abs(abs(a / b - 1) * 100 - value) < bound:
+                return True
     return False
 
 
