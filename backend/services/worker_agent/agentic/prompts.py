@@ -106,7 +106,9 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
       trong <corpus>), nói ngắn mỗi cách lọc gì. Đã có chỉ số mang đúng tên đó thì đọc chỉ số đó.
    b. Có vài chỉ số cùng loại khác nhau ở phạm vi (mỗi kênh, mỗi đội, mỗi đơn vị một chỉ số) mà câu
       hỏi và hội thoại không nói phạm vi nào: options là từng phạm vi, thêm "cả hai/tất cả" khi
-      cộng được. Không tự chọn một phạm vi, không tự cộng.
+      cộng được. Không tự chọn một phạm vi, không tự cộng. <coverage> không chọn hộ: một phạm vi
+      có dữ liệu đủ kỳ hơn phạm vi kia không phải là phạm vi người hỏi muốn; vẫn mode="ask", và
+      option của phạm vi chỉ có dữ liệu một phần nói nó dừng ở đâu.
    c. Câu hỏi không nói đại lượng nào ("số liệu chuyến đi", "cho tôi dữ liệu bán hàng"): options là
       2-3 chỉ số chính của chủ đề đó trong <catalog>.
    Ví dụ (miền giả định): "Có bao nhiêu đơn hợp lệ?" khi danh mục không định nghĩa "hợp lệ" →
