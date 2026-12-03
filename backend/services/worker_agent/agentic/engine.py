@@ -64,6 +64,7 @@ from services.worker_agent.agentic import (
     verify,
 )
 from services.worker_agent.agentic import edited as edits
+from services.worker_agent.agentic import notes as space_notes
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
 from services.worker_agent.agentic.grounded import unnamed
@@ -165,6 +166,8 @@ class State:
     started: datetime.datetime = field(default_factory=lambda: datetime.datetime.now(datetime.UTC))
     # What the person said in earlier conversations that bears on this question (memory.py).
     memories: list[memory.Memory] = field(default_factory=list)
+    # The space's business notes (targets, seasons, internal rules) and the asker's own (notes.py).
+    business_notes: list[space_notes.Note] = field(default_factory=list)
     # The catalogue's signals about the tables read (signals.py): caveats, tables out of time.
     signals: signals.Signals = field(default_factory=lambda: signals.Signals())
     answered: bool = False
@@ -482,6 +485,13 @@ async def prepare(s: State) -> None:
         # Memory helps; a turn never fails for it (a cluster before v3_0027, a slow read).
         logger.exception("question %s: memory not recalled", s.question_id)
     try:
+        now = datetime.datetime.now(datetime.UTC)
+        written = await space_notes.load(event.org_id, space_id, user_id, now)
+        s.business_notes = space_notes.choose(question_text, written, now)
+    except Exception:
+        # Notes help judge a number; a turn never fails for them.
+        logger.exception("question %s: business notes not read", s.question_id)
+    try:
         # A question naming a period: where the metrics it most likely reads have data, so a
         # quarter the data never reaches is planned around, not queried and handed over (AGC-10).
         s.likely = [m["metric"] for m in analyst.search_metrics(s.ctx.layer, question_text)]
@@ -641,6 +651,8 @@ def _situation(s: State) -> str:
         parts.append(f"<slots>\n{s.slots}\n</slots>")
     if s.memories:
         parts.append(memory.render(s.memories))
+    if s.business_notes:
+        parts.append(space_notes.render(s.business_notes))
     parts.append(f"<question>\n{s.ctx.question}\n</question>")
     hint = _members_hint(s)
     if hint:
@@ -1401,8 +1413,11 @@ async def compose(s: State) -> None:
             *(st.observation for st in s.plan.steps if st.tool == "data_coverage"),
         ]
     ]
+    # A note's own figure (a target) may be written as the note writes it (notes.py).
     allowed = verify.allowed_numbers(
-        s.ctx.question, ws, [c["source"] for c in ws.citations] + periods
+        s.ctx.question,
+        ws,
+        [c["source"] for c in ws.citations] + periods + space_notes.texts(s.business_notes),
     )
     async with turn_trace.stepping(
         "write_answer",
