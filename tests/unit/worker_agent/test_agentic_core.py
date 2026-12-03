@@ -127,7 +127,7 @@ def test_a_chart_and_a_kpi_take_their_figures_from_the_dataset() -> None:
         b.materialize(b.BlockDraft(type="chart", dataset="d1", x="Năm"), ws, "b4")
 
 
-def test_a_kpi_compared_with_its_own_column_is_sent_back() -> None:
+def test_a_kpi_compared_with_its_own_column_is_shown_with_no_change() -> None:
     ws = Workspace()
     ws.add(
         title="Doanh thu 2013 so với 2012",
@@ -138,12 +138,12 @@ def test_a_kpi_compared_with_its_own_column_is_sent_back() -> None:
         unit="USD",
     )
     kpi = b.KpiDraft(label="Doanh thu 2013", dataset="d1", column="Doanh thu")
-    with pytest.raises(b.BlockError, match="chính nó"):
-        b.materialize(
-            b.BlockDraft(type="kpi", kpis=[kpi.model_copy(update={"compare_column": "Doanh thu"})]),
-            ws,
-            "b1",
-        )
+    itself = b.materialize(
+        b.BlockDraft(type="kpi", kpis=[kpi.model_copy(update={"compare_column": "Doanh thu"})]),
+        ws,
+        "b1",
+    )["items"][0]
+    assert itself["value"] == 16351550.34 and "change_pct" not in itself
     item = b.materialize(
         b.BlockDraft(
             type="kpi",
