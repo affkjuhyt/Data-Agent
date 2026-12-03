@@ -4705,6 +4705,30 @@
   },
   {
    "group": "Agent",
+   "method": "GET",
+   "path": "/v1/business-notes",
+   "summary": "Ghi chú nghiệp vụ của Data Space",
+   "use_cases": [
+    "13-07"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "POST",
+   "path": "/v1/business-notes",
+   "summary": "Thêm ghi chú nghiệp vụ",
+   "use_cases": [
+    "13-07"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
    "method": "PATCH",
    "path": "/v1/memories/{id}",
    "summary": "Sửa, vô hiệu ghi nhớ",

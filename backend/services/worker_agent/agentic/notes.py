@@ -6,7 +6,8 @@ yearly tax is paid. The people who run the space write that context down (UC-13-
 season, an internal rule, how the company names a thing. A note for the whole space is approved by
 its steward before it is active (BR-76, api/modules/agent/routes.py), a person's own note is theirs.
 
-* load: the space's active notes and the asker's own, never one past its expiry. The routes keep
+* load: the space's active notes and those the asker wrote for themselves, never one past its
+  expiry. The routes keep
   personal data out of a note (rules.check_memory_content); the agent's own memory of a person is
   memory.py, recalled beside these.
 * choose: a space has few notes, and then every one is read (a target matters to a question that
@@ -69,8 +70,12 @@ async def load(
                     or_(agent.AgentMemory.expires_at.is_(None), agent.AgentMemory.expires_at > now),
                     or_(
                         agent.AgentMemory.scope == "data_space",
+                        # Only what the person wrote themselves: an agent's owner may record a
+                        # memory for someone else (POST /v1/agents/{id}/memories), active without
+                        # review, and that must not reach their questions' prompts.
                         (agent.AgentMemory.scope == "user")
-                        & (agent.AgentMemory.user_id == user_id),
+                        & (agent.AgentMemory.user_id == user_id)
+                        & (agent.AgentMemory.created_by == user_id),
                     ),
                 )
                 .order_by(agent.AgentMemory.updated_at.desc())

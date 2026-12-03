@@ -15,6 +15,7 @@ import { useAppState } from '../../AppStateContext';
 import { useToast } from '../../design-system/Toast';
 import type { Feedback } from '../../lib/v1/answerReports';
 import { getExploreModel } from '../../lib/v1/explore';
+import { inUse, listBusinessNotes } from '../../lib/v1/businessNotes';
 import { saveAnswerToSession } from '../../lib/v1/questions';
 import { listCollections, listDocuments } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
@@ -25,6 +26,7 @@ import { handOffToExplore } from '../explore/handoff';
 import { SaveToSessionDialog } from '../explore/SaveToSessionDialog';
 import { layoutForCommand } from './answerLayout';
 import { commandHelp, commandPrompt, parseChatInput } from './chatCommands';
+import { BusinessNotesDrawer } from './chat/BusinessNotesDrawer';
 import { ChatComposer } from './chat/ChatComposer';
 import { ConversationPanel, useRecentChats } from './chat/ConversationPanel';
 import { EmptyChat } from './chat/EmptyChat';
@@ -66,6 +68,11 @@ export default function AskDataPage() {
   const [sessionFor, setSessionFor] = useState<AskMessage | null>(null);
   const [reported, setReported] = useState<Record<string, Feedback>>({});
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  // AN-07: the business notes every question reads (targets, seasons, internal rules).
+  const notes = useV1(['listBusinessNotes'], listBusinessNotes);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const noteList = Array.isArray(notes.data) ? notes.data : [];
+  const notesInUse = inUse(noteList).length;
 
   // The agent that answers is chosen by the system: POST /v1/questions has no agent field (A3).
   const {
@@ -186,6 +193,14 @@ export default function AskDataPage() {
       <section aria-label="Hỏi đáp" className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-da-md border-b border-border px-da-xl py-da-md">
           <h1 className="m-0 min-w-0 flex-1 truncate text-foreground da-heading-3">{title}</h1>
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            title="Mục tiêu, mùa vụ, quy định agent dùng để đánh giá con số"
+            className="inline-flex shrink-0 items-center gap-da-xs text-muted-foreground da-caption hover:text-foreground"
+          >
+            Bối cảnh nghiệp vụ{notesInUse > 0 ? ` · ${notesInUse}` : ''}
+          </button>
           {messages.length > 0 && (
             <button
               type="button"
@@ -248,6 +263,7 @@ export default function AskDataPage() {
         onClose={() => setSelectedCitation(null)}
       />
 
+      <BusinessNotesDrawer open={notesOpen} notes={noteList} onClose={() => setNotesOpen(false)} />
       {/* The receipt opens over the conversation, so the turns stay. */}
       <ReceiptDrawer answerId={receiptFor} onClose={() => setReceiptFor(null)} />
       {sessionFor?.answerId && (

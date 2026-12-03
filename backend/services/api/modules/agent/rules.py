@@ -94,6 +94,22 @@ _PERSONAL = (
 )
 
 
+# A business note of the Data Space (AN-07) exists to hold a target or a budget ("mục tiêu doanh
+# thu quý 4 là 2 tỷ"): an amount is its point, not a person's balance. What it may still not hold
+# is an identifier: a citizen id or an account number, an unbroken run of 8+ digits as written (an
+# amount written with separators, 1.500.000.000, is not one).
+_IDENTIFIER = re.compile(r"(?<![\d.,])\d{8,19}(?![\d.,]?\d)")
+
+
+def check_note_content(content: str) -> None:
+    if _IDENTIFIER.search(content):
+        raise Problem(
+            422,
+            "business_rule_violated",
+            "A business note may not hold personal identifiers or account numbers (BR-76).",
+        )
+
+
 def check_memory_content(content: str) -> None:
     compact = re.sub(r"(?<=\d)[ .-](?=\d)", "", content)
     if any(p.search(compact) for p in _PERSONAL):

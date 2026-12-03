@@ -47,6 +47,7 @@ from services.api.modules.agent.schemas import (
     AgentLock,
     AgentSummary,
     AgentView,
+    BusinessNoteCreate,
     ConfigCreate,
     ConfigDraft,
     ConfigView,
@@ -1714,6 +1715,105 @@ async def create_memory(
         return MemoryView.model_validate(row)
 
 
+# ---------------------------------------------------------------- business notes (AN-07)
+#
+# The same rows seen from the Data Space instead of one agent: what every question of the space
+# reads to judge a number (a target, a season, an internal rule; worker_agent/agentic/notes.py).
+# Anyone who may ask proposes a note for the whole space, which waits for the steward as an agent's
+# shared memory does (BR-76); the steward's own note needs no second look from themselves. A person's
+# own note is theirs and active at once. Edits, approval and deletion are /v1/memories/{id}.
+
+
+@router.get(
+    "/v1/business-notes",
+    response_model=Page[MemoryView],
+    **endpoint("GET", "/v1/business-notes", operation_id="listBusinessNotes"),
+)
+async def list_business_notes(
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    page: Annotated[PageRequest, Depends(page_request)],
+    order: Annotated[
+        Order,
+        Depends(order_by("updated_at", "created_at", "kind", "status", default="updated_at desc")),
+    ],
+    status: Annotated[MemoryStatus | None, Query()] = None,
+) -> Page[MemoryView]:
+    mine = (agent.AgentMemory.scope == "user") & (agent.AgentMemory.user_id == principal.user_id)
+    query = select(agent.AgentMemory).where(
+        agent.AgentMemory.org_id == principal.org_id,
+        agent.AgentMemory.data_space_id == data_space,
+        (agent.AgentMemory.scope == "data_space") | mine,
+    )
+    if status:
+        query = query.where(agent.AgentMemory.status == status)
+    async with transaction(ROLE, principal) as session:
+        if not await _is_steward(session, principal, data_space):
+            # A note the steward set aside is not shown to the others; one waiting is, so a
+            # second person does not propose it again.
+            query = query.where(mine | (agent.AgentMemory.status.in_(("active", "pending_review"))))
+        query = keyset(
+            query,
+            columns={
+                "updated_at": agent.AgentMemory.updated_at,
+                "created_at": agent.AgentMemory.created_at,
+                "kind": agent.AgentMemory.kind,
+                "status": agent.AgentMemory.status,
+            },
+            tiebreak=agent.AgentMemory.id,
+            order=order,
+            page=page,
+        )
+        rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+    return Page(items=[MemoryView.model_validate(r) for r in rows], next_page_token=token)
+
+
+@router.post(
+    "/v1/business-notes",
+    status_code=201,
+    response_model=MemoryView,
+    **endpoint("POST", "/v1/business-notes", operation_id="createBusinessNote"),
+)
+async def create_business_note(
+    body: BusinessNoteCreate, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> MemoryView:
+    rules.check_note_content(body.content)
+    async with transaction(ROLE, principal) as session:
+        shared = body.scope == "data_space"
+        steward = shared and await _is_steward(session, principal, data_space)
+        row = agent.AgentMemory(
+            id=uuid7(),
+            org_id=principal.org_id,
+            agent_id=None,
+            data_space_id=data_space,
+            scope=body.scope,
+            user_id=None if shared else principal.user_id,
+            kind=body.kind,
+            content=body.content,
+            source_kind="manual",
+            expires_at=body.expires_at,
+            status="pending_review" if shared and not steward else "active",
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+        )
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
+        _emit(
+            session,
+            principal,
+            "agent_memory",
+            row.id,
+            "agent_memory.created",
+            memory_id=row.id,
+            agent_id=None,
+            data_space_id=data_space,
+            scope=row.scope,
+            status=row.status,
+        )
+        return MemoryView.model_validate(row)
+
+
 async def _memory(
     session: AsyncSession, memory_id: uuid.UUID, principal: Principal, data_space: uuid.UUID
 ) -> tuple[agent.AgentMemory, bool]:
@@ -1747,10 +1847,14 @@ async def patch_memory(
     data_space: CurrentDataSpace,
 ) -> MemoryView:
     changes = body.model_dump(exclude_unset=True)
-    if changes.get("content") is not None:
-        rules.check_memory_content(changes["content"])
     async with transaction(ROLE, principal) as session:
         row, steward = await _memory(session, memory_id, principal, data_space)
+        if changes.get("content") is not None:
+            # A note shared by the space is a business note: its target may be an amount (AN-07).
+            if row.scope == "data_space":
+                rules.check_note_content(changes["content"])
+            else:
+                rules.check_memory_content(changes["content"])
         previous = row.status
         shared = row.scope == "data_space"
         # BR-76 / AC-13-07-03: only the Data Space owner approves, disables or expires a shared

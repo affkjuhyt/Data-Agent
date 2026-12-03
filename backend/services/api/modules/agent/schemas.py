@@ -322,6 +322,15 @@ class MemoryCreate(BaseModel):
     expires_at: datetime.datetime | None = None
 
 
+class BusinessNoteCreate(BaseModel):
+    """A note for the whole Data Space (reviewed by its steward) or the caller's own."""
+
+    scope: Literal["data_space", "user"] = "data_space"
+    kind: MemoryKind = "domain_context"
+    content: str = Field(min_length=1, max_length=2_000)
+    expires_at: datetime.datetime | None = None
+
+
 class MemoryPatch(BaseModel):
     content: str | None = Field(default=None, min_length=1, max_length=8_000)
     expires_at: datetime.datetime | None = None

@@ -6485,6 +6485,40 @@
    ],
    "request_text": "scope*, user_id, kind*, content*, expires_at"
   },
+  "GET /v1/business-notes": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [
+    "status"
+   ],
+   "returns": "Danh sách AgentMemory của Data Space (scope = data_space) và của chính người gọi (scope = user)",
+   "errors": [],
+   "request_text": "?status"
+  },
+  "POST /v1/business-notes": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "scope": false,
+    "kind": false,
+    "content": true,
+    "expires_at": false
+   },
+   "query": [],
+   "returns": "AgentMemory. scope = data_space chờ steward duyệt, trừ khi chính steward tạo",
+   "errors": [
+    [
+     422,
+     "business_rule_violated"
+    ]
+   ],
+   "request_text": "scope, kind, content*, expires_at"
+  },
   "PATCH /v1/memories/{id}": {
    "group": "Agent",
    "groups": [

@@ -1173,6 +1173,8 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PUT /v1/runs/{id}/plan | steps\*, edit\_note | Plan. Tạo phiên bản kế hoạch mới; chạy lại từ bước bị sửa | 409 invalid\_state (lượt chạy không ở trạng thái paused) |
 | GET /v1/agents/{id}/memories | ?kind, ?scope, ?status | Danh sách AgentMemory | — |
 | POST /v1/agents/{id}/memories | scope\*, user\_id, kind\*, content\*, expires\_at | AgentMemory. scope = data\_space tạo yêu cầu duyệt cho chủ sở hữu Data Space | 422 business\_rule\_violated (nội dung chứa dữ liệu cá nhân, BR-76) |
+| GET /v1/business-notes | ?status | Danh sách AgentMemory của Data Space (scope = data\_space) và của chính người gọi (scope = user) | — |
+| POST /v1/business-notes | scope, kind, content\*, expires\_at | AgentMemory. scope = data\_space chờ steward duyệt, trừ khi chính steward tạo | 422 business\_rule\_violated (nội dung chứa dữ liệu cá nhân, BR-76) |
 | PATCH /v1/memories/{id} | content, expires\_at, status | AgentMemory | — |
 | DELETE /v1/memories/{id} | — | 204 | — |
 | POST /v1/agents/{id}:lock | reason\* | Agent (status = locked) | 409 invalid\_state (đã khoá) |

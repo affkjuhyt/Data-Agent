@@ -1221,3 +1221,69 @@ async def test_an_ask_turn_run_is_read_only_by_its_asker(world: AgentWorld, seed
             r["id"]
             for r in (await api.get("/v1/runs", headers=owner_headers(world))).json()["items"]
         }
+
+
+async def test_business_notes_of_the_data_space(world: AgentWorld, seed: Seed) -> None:
+    """AN-07: the notes every question of the space reads, kept from the space and not an agent:
+    a member's note waits for the steward, the steward's own is active, a person's own note is
+    theirs alone; a target may be an amount, an identifier may not."""
+    async with client(world) as api:
+        steward, member = owner_headers(world), other_headers(world)
+        proposed = await api.post(
+            "/v1/business-notes",
+            headers=member,
+            json={"content": "Tháng 4 chi phí cao vì là tháng nộp thuế hằng năm"},
+        )
+        assert proposed.status_code == 201, proposed.text
+        assert proposed.json()["status"] == "pending_review"
+        assert proposed.json()["agent_id"] is None
+        assert proposed.json()["kind"] == "domain_context"
+        target = await api.post(
+            "/v1/business-notes",
+            headers=steward,
+            json={"content": "Mục tiêu doanh thu quý 4 là 1.500.000.000 đ", "kind": "decision"},
+        )
+        assert target.status_code == 201, target.text
+        assert target.json()["status"] == "active"
+        own = await api.post(
+            "/v1/business-notes",
+            headers=member,
+            json={"scope": "user", "kind": "preference", "content": "Tôi quen xem bảng"},
+        )
+        assert own.json()["status"] == "active"
+        assert own.json()["user_id"] == str(world.other)
+        identifier = await api.post(
+            "/v1/business-notes",
+            headers=steward,
+            json={"content": "Khách CCCD 001203004567 là khách VIP"},
+        )
+        assert identifier.status_code == 422, identifier.text
+
+        # The steward sees the space's notes, not the member's own; the member sees both.
+        seen = await api.get("/v1/business-notes", headers=steward)
+        assert {n["id"] for n in seen.json()["items"]} == {
+            proposed.json()["id"],
+            target.json()["id"],
+        }
+        theirs = await api.get("/v1/business-notes", headers=member)
+        assert len(theirs.json()["items"]) == 3
+        # Approved and edited through /v1/memories/{id}, a target's amount included.
+        approved = await api.patch(
+            f"/v1/memories/{proposed.json()['id']}", headers=steward, json={"status": "active"}
+        )
+        assert approved.json()["status"] == "active"
+        edited = await api.patch(
+            f"/v1/memories/{target.json()['id']}",
+            headers=steward,
+            json={"content": "Mục tiêu doanh thu quý 4 là 2 tỷ"},
+        )
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["status"] == "active"
+        # A note the steward set aside is no longer shown to the members.
+        await api.patch(
+            f"/v1/memories/{approved.json()['id']}", headers=steward, json={"status": "disabled"}
+        )
+        after = await api.get("/v1/business-notes", headers=member)
+        assert approved.json()["id"] not in {n["id"] for n in after.json()["items"]}
+
+    assert next(e for _, e, _ in events(seed, proposed.json()["id"])) == "agent_memory.created"
