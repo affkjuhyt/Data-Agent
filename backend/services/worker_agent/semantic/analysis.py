@@ -269,9 +269,13 @@ def compile_running(
     metric = request.metric
     times = _time_codes(request, layer)
     if len(times) != 1:
+        # The agent's replanner reads this too: "Số lượng bán đại lý lũy kế đến hết quý 2/2013" was
+        # planned as a running total with no cut by time, refused, and replanned to nothing (DS-AW
+        # eval, 03/12/2026). A total to a date is one figure: the sum of the span to that date.
         raise CompileError(
             "CONTRACT_MISMATCH",
-            "Hãy nêu cách chia theo thời gian, ví dụ: doanh thu luỹ kế theo tháng.",
+            "Hãy nêu cách chia theo thời gian, ví dụ: doanh thu luỹ kế theo tháng. Luỹ kế đến hết"
+            " một kỳ là một con số: tổng của khoảng từ đầu đến hết kỳ đó, không cần luỹ kế.",
         )
     _refuse_unless_additive(metric, layer, "luỹ kế")
     if metric.period_semantics != "sum_over_period":
