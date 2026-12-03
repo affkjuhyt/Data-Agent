@@ -1600,6 +1600,8 @@ async def compose(s: State) -> None:
                     b.materialize(d, ws, "probe")
                 except b.BlockError as exc:
                     errors.append(f"{d.type}: {exc}")
+                if why := b.one_number(d, ws):
+                    errors.append(f"{d.type}: {why}")
             if not errors:
                 break
         # Every draft is reviewed, a one-number answer too: it was where the markdown and the

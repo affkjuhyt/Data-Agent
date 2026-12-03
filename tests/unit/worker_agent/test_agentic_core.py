@@ -155,6 +155,22 @@ def test_a_kpi_compared_with_its_own_column_is_sent_back() -> None:
     assert item["change_pct"] == 179.87
 
 
+def test_a_drafted_table_or_chart_of_one_number_is_sent_back_as_a_kpi() -> None:
+    ws = Workspace()
+    ws.add(title="Lãi gộp 3/2011", columns=["Lãi gộp"], rows=[["85005.4"]], trust="certified")
+    ws.add(
+        title="Theo vùng",
+        columns=["Vùng", "Lãi gộp"],
+        rows=[["Europe", "5"], ["Pacific", "7"]],
+        trust="certified",
+    )
+    for kind in ("table", "chart"):
+        assert "dùng kpi" in (b.one_number(b.BlockDraft(type=kind, dataset="d1"), ws) or "")
+        assert b.one_number(b.BlockDraft(type=kind, dataset="d2"), ws) is None
+    kpi = b.KpiDraft(label="Lãi gộp", dataset="d1", column="Lãi gộp")
+    assert b.one_number(b.BlockDraft(type="kpi", kpis=[kpi]), ws) is None
+
+
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(

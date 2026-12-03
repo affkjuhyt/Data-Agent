@@ -480,6 +480,21 @@ def _inference(draft: BlockDraft, ds: Dataset, block_id: str) -> dict[str, Any]:
     }
 
 
+def one_number(draft: BlockDraft, ws: Workspace) -> str | None:
+    """Why a table or chart the writer drafted is a kpi instead: its dataset is one number. Two
+    periods read apart were drafted as two one-row tables, and the answer's figures kept the
+    first only ("Lãi gộp đại lý tháng 7/2011 so với tháng 3/2011", DS-AW eval, 03/12/2026). The
+    server still shows a one-row chart as a table (materialize): this is the writer's draft."""
+    if draft.type not in ("table", "chart"):
+        return None
+    ds = ws.get(draft.dataset or "")
+    if ds is None or len(ds.rows) != 1:
+        return None
+    if sum(number(v) is not None for v in ds.rows[0]) != 1:
+        return None
+    return f"{ds.id} là một con số: dùng kpi, không dùng {draft.type}"
+
+
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:
     """The block the client draws, with its data from the workspace; BlockError when the draft
     names a dataset, a column or a row that does not exist (the reporter may then fix it)."""
