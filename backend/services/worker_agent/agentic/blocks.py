@@ -495,6 +495,33 @@ def one_number(draft: BlockDraft, ws: Workspace) -> str | None:
     return f"{ds.id} là một con số: dùng kpi, không dùng {draft.type}"
 
 
+def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
+    """Why the writer's kpis miss a period: another one-number reading of a metric a kpi shows,
+    for another period, has no kpi. "Doanh thu Internet năm 2013 so với năm 2012" read each year
+    apart and the writer drafted a kpi of 2012 only; the text stated both and the answer's figures
+    kept one (DS-AW eval, 03/12/2026). Readings of other metrics are not asked for: a share of one
+    metric in another shows the ratio, not its parts."""
+    shown = {k.dataset for d in drafts if d.type == "kpi" for k in d.kpis}
+    readings = [r for x in shown if (ds := ws.get(x)) is not None and (r := ds.reading)]
+    metrics = {r.get("metric") for r in readings}
+    periods = {(r.get("metric"), r.get("period")) for r in readings}
+    left = [
+        ds.id
+        for ds in ws.datasets.values()
+        if ds.id not in shown
+        and ds.reading
+        and ds.reading.get("metric") in metrics
+        and (ds.reading.get("metric"), ds.reading.get("period")) not in periods
+        and len(ds.rows) == 1
+        and sum(number(v) is not None for v in ds.rows[0]) == 1
+    ]
+    if not left:
+        return None
+    return (
+        f"{', '.join(left)} là kỳ khác của cùng chỉ số đã có kpi: mỗi kỳ một kpi, thêm kpi cho nó"
+    )
+
+
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:
     """The block the client draws, with its data from the workspace; BlockError when the draft
     names a dataset, a column or a row that does not exist (the reporter may then fix it)."""

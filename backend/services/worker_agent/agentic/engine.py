@@ -1693,6 +1693,8 @@ async def compose(s: State) -> None:
                     errors.append(f"{d.type}: {exc}")
                 if why := b.one_number(d, ws):
                     errors.append(f"{d.type}: {why}")
+            if why := b.periods_left_out(drafts, ws):
+                errors.append(f"kpi: {why}")
             if not errors:
                 break
         # Every draft is reviewed, a one-number answer too: it was where the markdown and the

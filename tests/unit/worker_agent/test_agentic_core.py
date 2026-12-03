@@ -171,6 +171,26 @@ def test_a_drafted_table_or_chart_of_one_number_is_sent_back_as_a_kpi() -> None:
     assert b.one_number(b.BlockDraft(type="kpi", kpis=[kpi]), ws) is None
 
 
+def test_a_period_of_a_metric_shown_as_kpi_left_without_its_own_is_sent_back() -> None:
+    ws = Workspace()
+    for metric, period, value in (
+        ("DT", "2013", 16.0),
+        ("DT", "2012", 5.8),
+        ("TONG", "2013", 49.0),
+    ):
+        reading = {"metric": metric, "period": period}
+        ws.add(title=metric, columns=[metric], rows=[[value]], trust="certified", reading=reading)
+
+    def kpis(*ids: str) -> list[b.BlockDraft]:
+        items = [b.KpiDraft(label=i, dataset=i, column="DT") for i in ids]
+        return [b.BlockDraft(type="kpi", kpis=items)]
+
+    # 2012 shown, 2013 of the same metric not: sent back. Another metric (a share's total) is not.
+    assert "d1 là kỳ khác" in (b.periods_left_out(kpis("d2"), ws) or "")
+    assert b.periods_left_out(kpis("d1", "d2"), ws) is None
+    assert b.periods_left_out([b.BlockDraft(type="markdown", content="x")], ws) is None
+
+
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(
