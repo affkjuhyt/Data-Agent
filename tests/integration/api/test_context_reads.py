@@ -847,3 +847,59 @@ async def test_only_its_author_edits_a_draft_version(ctx: Ctx) -> None:
         )
         assert own.status_code == 200, own.text
         assert own.json()["expression"] == "sum(balance)"
+
+
+async def test_a_metric_names_the_metrics_its_definition_is_made_of(ctx: Ctx) -> None:
+    """AN-07 (the metric tree): read off the expressions of the versions in force, never declared,
+    so it cannot drift from what answers questions; a broken version takes no part."""
+
+    def metric(code: str, name: str, expression: str, status: str = "draft") -> uuid.UUID:
+        made = ctx.seed.row(
+            "context.metric",
+            org_id=ctx.org,
+            data_space_id=ctx.space,
+            code=code,
+            owner_id=ctx.users["steward"],
+            current_version=1,
+            status="active",
+        )
+        ctx.seed.row(
+            "context.metric_version",
+            org_id=ctx.org,
+            metric_id=made,
+            version=1,
+            display_name=name,
+            expression=expression,
+            period_semantics="sum_over_period",
+            status=status,
+        )
+        return made
+
+    revenue = metric("DOANH_THU", "Doanh thu", "doanh_thu")
+    orders = metric("SO_DON", "Số đơn", "so_don")
+    order_value = metric("GIA_TRI_DON", "Giá trị đơn", "doanh_thu / so_don")
+    metric("SO_DON_LOI", "Số đơn lỗi", "so_don_loi")
+    metric("TY_LE_LOI", "Tỷ lệ lỗi", "so_don_loi / so_don * 100", status="broken")
+    async with client(ctx) as api:
+        got = await api.get(f"/v1/metrics/{revenue}", headers=ctx.headers("asker"))
+        assert got.status_code == 200, got.text
+        body = got.json()
+        assert body["made_of"] == [
+            {
+                "kind": "product",
+                "text": "Doanh thu = Số đơn \u00d7 Giá trị đơn",
+                "metric": {"metric_id": str(revenue), "code": "DOANH_THU", "name": "Doanh thu"},
+                "parts": [
+                    {"metric_id": str(orders), "code": "SO_DON", "name": "Số đơn"},
+                    {"metric_id": str(order_value), "code": "GIA_TRI_DON", "name": "Giá trị đơn"},
+                ],
+            }
+        ]
+        assert [i["text"] for i in body["part_of"]] == ["Giá trị đơn = Doanh thu / Số đơn"]
+        parts = (await api.get(f"/v1/metrics/{orders}", headers=ctx.headers("asker"))).json()
+        assert parts["made_of"] == []
+        # The broken error-rate version is not part of the tree.
+        assert sorted(i["text"] for i in parts["part_of"]) == [
+            "Doanh thu = Số đơn \u00d7 Giá trị đơn",
+            "Giá trị đơn = Doanh thu / Số đơn",
+        ]

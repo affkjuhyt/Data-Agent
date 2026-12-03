@@ -12,6 +12,7 @@ import { Tooltip } from '../../design-system/Tooltip';
 import { formatDate } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { EditMetricDraftDialog } from './EditMetricDraftDialog';
+import { MetricTree } from './MetricTree';
 import {
   createMetricDraft,
   getMetric,
@@ -71,13 +72,14 @@ export default function MetricPage() {
   if (forbidden) return <AccessDenied access={forbidden} />;
   return (
     <AsyncRegion state={metric} what="chỉ số">
-      {(m) => <MetricBody metric={m} />}
+      {(m) => <MetricBody key={m.id} metric={m} />}
     </AsyncRegion>
   );
 }
 
 function MetricBody({ metric }: { metric: MetricDetail }) {
   const toast = useToast();
+  const { navigate } = useAppState();
   const inUse = metric.versions.find((v) => v.status === 'certified');
   const draft = metric.versions.find((v) => v.status === 'draft' || v.status === 'testing');
   const [shownId, setShownId] = useState(inUse?.id ?? metric.versions[0]?.id);
@@ -186,6 +188,11 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
               busy={busy === 'preview'}
             />
           )}
+          <MetricTree
+            madeOf={metric.made_of}
+            partOf={metric.part_of}
+            onOpen={(id) => navigate('data', 'METRIC', id)}
+          />
           {/* PROPOSAL: the api does not send who looks after the metric; the block waits for it. */}
           {metric.stewardship.length > 0 && (
             <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">

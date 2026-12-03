@@ -144,9 +144,28 @@ class MetricUsage(BaseModel):
     knowledge_page_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class MetricTreeNode(BaseModel):
+    metric_id: uuid.UUID
+    code: str
+    name: str
+
+
+class MetricIdentityView(BaseModel):
+    """One line of the metric tree (AN-07, libs.metric_tree): a metric and the metrics its
+    definition is made of, read off the expressions of the versions in force."""
+
+    kind: Literal["sum", "product", "ratio"]
+    text: str
+    metric: MetricTreeNode
+    parts: list[MetricTreeNode]
+
+
 class MetricDetail(MetricView):
     versions: list[MetricVersionView] = Field(default_factory=list)
     usage: MetricUsage = Field(default_factory=MetricUsage)
+    # The metrics this one breaks down into, and those it is a part of.
+    made_of: list[MetricIdentityView] = Field(default_factory=list)
+    part_of: list[MetricIdentityView] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------- relationships, synonyms, examples

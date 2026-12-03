@@ -128,11 +128,17 @@ def _said(tool: str, result: ToolResult, ws: Workspace, vocab: Vocabulary | None
         return f"Tìm thấy {len(hits)} đoạn tài liệu liên quan." if hits else ""
     if tool == "explain_change":
         tried = [h for h in d.get("hypotheses", []) if "concentration" in h]
+        # AN-07: the split over the metrics it is made of, named by its definition.
+        split = f" Tách theo định nghĩa: {d['components']}." if d.get("components") else ""
         if tried:
             best = tried[0]
-            return f"Thay đổi tập trung nhất khi tách theo {best['dimension']}" + (
-                f", lớn nhất ở {best['largest']}." if best.get("largest") else "."
+            return (
+                f"Thay đổi tập trung nhất khi tách theo {best['dimension']}"
+                + (f", lớn nhất ở {best['largest']}." if best.get("largest") else ".")
+                + split
             )
+        if split:
+            return split.strip()
     datasets = [ws.datasets[i] for i in result.datasets if i in ws.datasets]
     if datasets:
         return "; ".join(_dataset_line(ds) for ds in datasets[:2]) + "."

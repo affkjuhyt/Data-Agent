@@ -28387,10 +28387,24 @@
       "title": "In Filed Report",
       "type": "boolean"
      },
+     "made_of": {
+      "items": {
+       "$ref": "#/components/schemas/MetricIdentityView"
+      },
+      "title": "Made Of",
+      "type": "array"
+     },
      "owner_id": {
       "format": "uuid",
       "title": "Owner Id",
       "type": "string"
+     },
+     "part_of": {
+      "items": {
+       "$ref": "#/components/schemas/MetricIdentityView"
+      },
+      "title": "Part Of",
+      "type": "array"
      },
      "status": {
       "title": "Status",
@@ -28426,6 +28440,42 @@
      "updated_at"
     ],
     "title": "MetricDetail",
+    "type": "object"
+   },
+   "MetricIdentityView": {
+    "description": "One line of the metric tree (AN-07, libs.metric_tree): a metric and the metrics its\ndefinition is made of, read off the expressions of the versions in force.",
+    "properties": {
+     "kind": {
+      "enum": [
+       "sum",
+       "product",
+       "ratio"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "metric": {
+      "$ref": "#/components/schemas/MetricTreeNode"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/MetricTreeNode"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "text",
+     "metric",
+     "parts"
+    ],
+    "title": "MetricIdentityView",
     "type": "object"
    },
    "MetricPatch": {
@@ -28475,6 +28525,30 @@
      }
     },
     "title": "MetricPreview",
+    "type": "object"
+   },
+   "MetricTreeNode": {
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "metric_id": {
+      "format": "uuid",
+      "title": "Metric Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "metric_id",
+     "code",
+     "name"
+    ],
+    "title": "MetricTreeNode",
     "type": "object"
    },
    "MetricUsage": {

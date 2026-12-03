@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from libs import metric_tree
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, context
 from libs.sql_guard import read_only_problem
@@ -53,8 +54,10 @@ from services.api.modules.context.schemas import (
     ExampleView,
     MetricCreate,
     MetricDetail,
+    MetricIdentityView,
     MetricPatch,
     MetricPreview,
+    MetricTreeNode,
     MetricUsage,
     MetricVersionCreate,
     MetricVersionPatch,
@@ -376,12 +379,58 @@ async def get_metric(
                 )
             )
         ).all()
+        made_of, part_of = await _tree(session, data_space, row.code)
     # Agents, artifacts and reports that use the metric live in schemas svc_context cannot read
     # (agent, workspace, monitor); their owners answer for them.
     return MetricDetail(
         **view.model_dump(),
         versions=[MetricVersionView.model_validate(v) for v in versions],
         usage=MetricUsage(data_product_ids=list(products), knowledge_page_ids=list(pages)),
+        made_of=made_of,
+        part_of=part_of,
+    )
+
+
+async def _tree(
+    session: AsyncSession, data_space: uuid.UUID, code: str
+) -> tuple[list[MetricIdentityView], list[MetricIdentityView]]:
+    """AN-07: the identities the expressions of the space's versions in force hold, for this
+    metric: what it is made of and what it is a part of (libs.metric_tree)."""
+    rows = (
+        await session.execute(
+            select(context.Metric, context.MetricVersion)
+            .join(
+                context.MetricVersion,
+                (context.MetricVersion.metric_id == context.Metric.id)
+                & (context.MetricVersion.version == context.Metric.current_version),
+            )
+            .where(
+                context.Metric.data_space_id == data_space,
+                context.Metric.status != "retired",
+                context.MetricVersion.status != "broken",
+            )
+        )
+    ).all()
+    nodes = {
+        m.code: MetricTreeNode(metric_id=m.id, code=m.code, name=v.display_name) for m, v in rows
+    }
+    found = metric_tree.identities(
+        metric_tree.Definition(m.code, v.display_name, v.expression, v.filters, v.period_semantics)
+        for m, v in rows
+    )
+    names = {c: n.name for c, n in nodes.items()}
+
+    def view(identity: metric_tree.Identity) -> MetricIdentityView:
+        return MetricIdentityView(
+            kind=identity.kind,
+            text=identity.text(names),
+            metric=nodes[identity.metric],
+            parts=[nodes[p] for p in identity.parts],
+        )
+
+    return (
+        [view(i) for i in metric_tree.of_metric(found, code)],
+        [view(i) for i in metric_tree.used_in(found, code)],
     )
 
 

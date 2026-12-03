@@ -1291,7 +1291,9 @@ def test_explain_change_tries_real_cuts_shows_two_and_tells_the_reporter_the_dir
         layer=types.SimpleNamespace(
             vocabulary=types.SimpleNamespace(
                 dimensions=[DimensionEntry(uuid.uuid4(), c, n) for c, (n, _) in dims.items()]
-            )
+            ),
+            versions={},
+            blocked_metric_ids=frozenset(),
         ),
         changes=[],
         step_id="s1",
@@ -1335,6 +1337,103 @@ def test_explain_change_tries_real_cuts_shows_two_and_tells_the_reporter_the_dir
     assert said == "Doanh thu kỳ 2013-08 so với kỳ trước: tăng"
     # No number reaches the reporter outside a figure tag.
     assert "110" not in said and "100" not in said
+
+
+def test_explain_change_splits_the_change_over_the_metrics_it_is_made_of(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AN-07 (Elton's input/output metrics): Internet revenue is orders * order value by its
+    definitions, so "vì sao doanh thu Internet tăng" also says how much more orders and a lower
+    order value each moved it; the split adds up to the change and is derived, not certified."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic.tools import explain
+    from services.worker_agent.agentic.tools.base import ToolResult
+    from services.worker_agent.semantic import compiler as c
+
+    def version(code: str, name: str, expression: str, unit: str) -> c.MetricVersion:
+        return c.MetricVersion(
+            id=uuid.uuid4(),
+            metric_code=code,
+            display_name=name,
+            expression=expression,
+            filters=(),
+            unit=unit,
+            decimals=0,
+            period_semantics="sum_over_period",
+            allowed_dimension_ids=frozenset(),
+            certified=True,
+        )
+
+    versions = {
+        uuid.uuid4(): version("DTI", "Doanh thu Internet", "doanh_thu_internet", "USD"),
+        uuid.uuid4(): version("SO_DON", "Số đơn", "so_don", "đơn"),
+        uuid.uuid4(): version("AOV", "Giá trị đơn", "doanh_thu_internet / so_don", "USD"),
+    }
+    monkeypatch.setattr(
+        explain.analyst,
+        "describe_metric",
+        lambda _layer, _code: {"name": "Doanh thu Internet", "dimensions": []},
+    )
+    ws = Workspace()
+    totals = {"DTI": [660_000, 600_000], "SO_DON": [1200, 1000], "AOV": [550, 600]}
+    asked: list[str] = []
+
+    async def run(_self: Any, _ctx: Any, args: Any) -> ToolResult:
+        asked.append(args.metric)
+        unit = {"DTI": "USD", "SO_DON": "đơn", "AOV": "USD"}[args.metric]
+        ds = ws.add(
+            title=args.metric,
+            columns=["value", "base_value"],
+            rows=[totals[args.metric]],
+            trust="certified",
+            unit=unit,
+            query_run_ids=[f"q-{args.metric}"],
+        )
+        return ToolResult(True, "ok", [ds.id])
+
+    monkeypatch.setattr(explain.QueryMetric, "run", run)
+    ctx = types.SimpleNamespace(
+        ws=ws,
+        layer=types.SimpleNamespace(
+            vocabulary=types.SimpleNamespace(dimensions=[]),
+            versions=versions,
+            blocked_metric_ids=frozenset(),
+        ),
+        changes=[],
+        step_id="s1",
+    )
+    done = asyncio.run(
+        explain.ExplainChange().run(
+            ctx,  # type: ignore[arg-type]
+            explain.ExplainChangeArgs(metric="DTI", period="2013-Q4"),
+        )
+    )
+    assert done.ok, done.observation
+    assert asked == ["DTI", "SO_DON", "AOV"]
+    split = ws.datasets[done.datasets[0]]
+    assert split.title == "Đóng góp vào thay đổi theo chỉ số thành phần"
+    assert split.trust == "derived"
+    assert split.query_run_ids == ["q-SO_DON", "q-AOV"]
+    assert split.columns[3] == "Đóng góp vào thay đổi của Doanh thu Internet (USD)"
+    assert [r[0] for r in split.rows] == ["Số đơn (đơn)", "Giá trị đơn (USD)"]
+    assert [r[3] for r in split.rows] == [115_000, -55_000]
+    assert sum(r[3] for r in split.rows) == 60_000
+    assert done.detail["components"] == "Doanh thu Internet = Số đơn \u00d7 Giá trị đơn"
+    assert "theo chỉ số thành phần, không phải nguyên nhân" in done.observation
+
+    # A split that does not reconcile with the metric's own change is not shown.
+    totals["AOV"] = [500, 600]
+    ws.datasets.clear()
+    ctx.changes.clear()
+    failed = asyncio.run(
+        explain.ExplainChange().run(
+            ctx,  # type: ignore[arg-type]
+            explain.ExplainChangeArgs(metric="DTI", period="2013-Q4"),
+        )
+    )
+    assert not failed.ok
 
 
 def test_figures_that_are_all_zero_are_no_answer() -> None:

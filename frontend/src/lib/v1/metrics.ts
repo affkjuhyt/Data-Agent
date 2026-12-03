@@ -51,7 +51,13 @@ export interface MetricDetail {
   usage_text: string;
   /** PROPOSAL: owner, main consumers and canonical source, each with what the role means here. */
   stewardship: { role: string; who: string; note: string }[];
+  /** AN-07: the metric tree read off the definitions — what this metric is made of, and what
+   * it is a part of. */
+  made_of: MetricIdentity[];
+  part_of: MetricIdentity[];
 }
+
+export type MetricIdentity = Schemas['MetricIdentityView'];
 
 /** PROPOSAL: the display fields the mock sends with a version and a metric. */
 export type VersionWire = Schemas['MetricVersionView'] &
@@ -125,6 +131,8 @@ const readMetric = (raw: MetricWire, names: ReadonlyMap<string, string>): Metric
   versions: (raw.versions ?? []).map((v) => readVersion(v, names)),
   usage_text: usageText(raw),
   stewardship: raw.stewardship ?? [],
+  made_of: raw.made_of ?? [],
+  part_of: raw.part_of ?? [],
 });
 
 export const getMetric = async (id: string) => {

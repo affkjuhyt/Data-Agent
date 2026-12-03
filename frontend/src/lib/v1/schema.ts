@@ -16915,11 +16915,15 @@ export interface components {
             id: string;
             /** In Filed Report */
             in_filed_report: boolean;
+            /** Made Of */
+            made_of?: components["schemas"]["MetricIdentityView"][];
             /**
              * Owner Id
              * Format: uuid
              */
             owner_id: string;
+            /** Part Of */
+            part_of?: components["schemas"]["MetricIdentityView"][];
             /** Status */
             status: string;
             /**
@@ -16930,6 +16934,23 @@ export interface components {
             usage?: components["schemas"]["MetricUsage"];
             /** Versions */
             versions?: components["schemas"]["MetricVersionView"][];
+        };
+        /**
+         * MetricIdentityView
+         * @description One line of the metric tree (AN-07, libs.metric_tree): a metric and the metrics its
+         *     definition is made of, read off the expressions of the versions in force.
+         */
+        MetricIdentityView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sum" | "product" | "ratio";
+            metric: components["schemas"]["MetricTreeNode"];
+            /** Parts */
+            parts: components["schemas"]["MetricTreeNode"][];
+            /** Text */
+            text: string;
         };
         /** MetricPatch */
         MetricPatch: {
@@ -16942,6 +16963,18 @@ export interface components {
         MetricPreview: {
             /** Periods */
             periods?: number | null;
+        };
+        /** MetricTreeNode */
+        MetricTreeNode: {
+            /** Code */
+            code: string;
+            /**
+             * Metric Id
+             * Format: uuid
+             */
+            metric_id: string;
+            /** Name */
+            name: string;
         };
         /**
          * MetricUsage
