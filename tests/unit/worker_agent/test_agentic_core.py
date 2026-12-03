@@ -1110,6 +1110,27 @@ def _gate_state(question: str, ws: Workspace, values: list[Any]) -> Any:
     )
 
 
+def test_a_word_of_the_metric_asked_is_no_member() -> None:
+    """DS-AW eval, 02/12/2026: "units" of "Top 3 products by units sold" is also the account Units;
+    the turn replanned to filter on it and was refused as "Chưa lọc theo Units"."""
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import MetricEntry, ValueEntry
+
+    units = MetricEntry(uuid.uuid4(), "SO_LUONG_BAN_INTERNET", "Số lượng bán Internet", True)
+    s = _gate_state(
+        "Top 3 products by units sold in 2011",
+        Workspace(),
+        [ValueEntry("tai_khoan", "Units", "Units")],
+    )
+    s.ctx.layer.vocabulary.metrics = [units]
+    s.ctx.layer.vocabulary.synonyms = {"units sold": ("metric", str(units.metric_id))}
+    assert engine._named_members(s) == []
+    s.ctx.layer.vocabulary.synonyms = {}
+    assert engine._named_members(s) == [("tai_khoan", "Units", "Units")]
+
+
 def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
     from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import ValueEntry

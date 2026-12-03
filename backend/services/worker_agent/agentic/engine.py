@@ -1295,9 +1295,19 @@ def _named_members(s: State, shortest: int = 3) -> list[tuple[str, str, str]]:
     assert s.ctx is not None
     text = f" {norm(s.ctx.question)} "
     vocab = s.ctx.layer.vocabulary
+    # A member whose name a metric's name or synonym holds is that metric: "units" of "Top 3
+    # products by units sold" and "revenue" of "Internet revenue by product category" are accounts
+    # of the finance cut too, and the turn replanned three times to filter on them, then was
+    # refused as "Chưa lọc theo Units" (DS-AW eval, 02/12/2026).
+    metric_phrases = {f" {norm(m.name)} " for m in getattr(vocab, "metrics", ())} | {
+        f" {phrase} " for phrase, target in vocab.synonyms.items() if target[0] == "metric"
+    }
     found: dict[tuple[str, str], str] = {}
     for hit in sem_value_retrieval(s.ctx.question, vocab.values):
-        if len(norm(hit.label)) < shortest or norm(hit.label).replace(" ", "").isdigit():
+        label = norm(hit.label)
+        if len(label) < shortest or label.replace(" ", "").isdigit():
+            continue
+        if any(f" {label} " in phrase for phrase in metric_phrases):
             continue
         found[(hit.dimension_code, hit.value_code)] = hit.label
     for phrase, target in vocab.synonyms.items():
