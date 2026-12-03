@@ -38,6 +38,8 @@ _CALENDAR_CUT = re.compile(r"^(ngay|tuan|thang|quy|nam|day|week|month|quarter|ye
 # How far the parts' split may sit from the metric's own change (rounding of the parts' values)
 # before the split is not shown: a definition read another way, not this change.
 RECONCILE = 0.005
+# The label of the component split's last row, the metric's own change the parts add up to.
+TOTAL = "Tổng thay đổi của"
 
 
 class ExplainChangeArgs(BaseModel):
@@ -196,7 +198,8 @@ class ExplainChange(Tool):
             if change
             else sum(n - t for _, n, t in best["members"])
             if best
-            else sum(float(r[3]) for r in made[0].rows)
+            # The component split's last row is the change its parts add up to.
+            else float(made[0].rows[-1][3])
         )
         feedback = [
             {
@@ -226,6 +229,11 @@ class ExplainChange(Tool):
         detail: dict[str, object] = {"hypotheses": feedback, "dataset": made[0].id}
         if split:
             detail["components"] = split[1]
+            # Each part's contribution and the change they add up to (the last row), so the
+            # step's line names the figures and not only the formula.
+            detail["split"] = [
+                {"part": r[0], "contribution": r[3], "share": r[4]} for r in split[0].rows
+            ]
         return ToolResult(True, observation, [d.id for d in made], detail=detail)
 
     async def _split(
@@ -293,6 +301,19 @@ class ExplainChange(Tool):
                             round(p.contribution / split * 100, 2) if split else None,
                         ]
                         for p, d in zip(parts, sources, strict=True)
+                    ]
+                    # The change itself, last: with only the parts' rows the responder took the
+                    # first part's contribution for the metric's change and labelled it so
+                    # (e2e 03/12, "Tăng trưởng tuyệt đối" = the orders' share).
+                    + [
+                        [
+                            f"{TOTAL} {change['name']}"
+                            + (f" ({unit})" if unit and not same_unit else ""),
+                            float(change["now"]),
+                            float(change["then"]),
+                            round(split, 4),
+                            100.0 if split else None,
+                        ]
                     ],
                     # Arithmetic over the parts' figures, as trusted as the weakest of them.
                     trust="exploratory" if weakest == "exploratory" else "derived",

@@ -71,6 +71,10 @@ def _highlight(ds: Dataset) -> str:
     return f"; cao nhất {best[0]} ({said})"
 
 
+def _signed(value: float) -> str:
+    return ("+" if value > 0 else "") + show(value)
+
+
 def _dataset_line(ds: Dataset) -> str:
     if len(ds.rows) == 1 and len(ds.columns) >= 1:
         cols = ds.columns
@@ -129,7 +133,19 @@ def _said(tool: str, result: ToolResult, ws: Workspace, vocab: Vocabulary | None
     if tool == "explain_change":
         tried = [h for h in d.get("hypotheses", []) if "concentration" in h]
         # AN-07: the split over the metrics it is made of, named by its definition.
-        split = f" Tách theo định nghĩa: {d['components']}." if d.get("components") else ""
+        split = f" Tách theo định nghĩa: {d['components']}" if d.get("components") else ""
+        if split and d.get("split"):
+            *parts, total = d["split"]
+            split += (
+                " — "
+                + ", ".join(
+                    f"{p['part']} {_signed(p['contribution'])}"
+                    + (f" ({show(p['share'])}%)" if p.get("share") is not None else "")
+                    for p in parts
+                )
+                + f"; {total['part']} {_signed(total['contribution'])}"
+            )
+        split += "." if split else ""
         if tried:
             best = tried[0]
             return (

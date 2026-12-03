@@ -1371,6 +1371,7 @@ def test_explain_change_splits_the_change_over_the_metrics_it_is_made_of(
     import types
     import uuid
 
+    from services.worker_agent.agentic import narrate
     from services.worker_agent.agentic.tools import explain
     from services.worker_agent.agentic.tools.base import ToolResult
     from services.worker_agent.semantic import compiler as c
@@ -1440,11 +1441,21 @@ def test_explain_change_splits_the_change_over_the_metrics_it_is_made_of(
     assert split.trust == "derived"
     assert split.query_run_ids == ["q-SO_DON", "q-AOV"]
     assert split.columns[3] == "Đóng góp vào thay đổi của Doanh thu Internet (USD)"
-    assert [r[0] for r in split.rows] == ["Số đơn (đơn)", "Giá trị đơn (USD)"]
-    assert [r[3] for r in split.rows] == [115_000, -55_000]
-    assert sum(r[3] for r in split.rows) == 60_000
+    assert [r[0] for r in split.rows] == [
+        "Số đơn (đơn)",
+        "Giá trị đơn (USD)",
+        "Tổng thay đổi của Doanh thu Internet (USD)",
+    ]
+    # The parts, then the change they add up to: a row of its own, so the change is never read
+    # off a part's contribution.
+    assert [r[3] for r in split.rows] == [115_000, -55_000, 60_000]
+    assert split.rows[-1][1:3] == [660_000, 600_000]
     assert done.detail["components"] == "Doanh thu Internet = Số đơn \u00d7 Giá trị đơn"
     assert "theo chỉ số thành phần, không phải nguyên nhân" in done.observation
+    line = narrate.said("explain_change", done, ws, None)
+    assert "Số đơn (đơn) +115.000" in line
+    assert "Giá trị đơn (USD) -55.000" in line
+    assert line.endswith("Tổng thay đổi của Doanh thu Internet (USD) +60.000.")
 
     # A split that does not reconcile with the metric's own change is not shown.
     totals["AOV"] = [500, 600]
