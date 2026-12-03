@@ -231,7 +231,9 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
    … theo X" không nói chiều nào là 5 cao nhất: top_n 5, top_desc true. "Quốc gia nào … thấp
    nhất" không kèm số là một quốc gia: top_n 1, top_desc false.
 6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế THEO kỳ
-   ("luỹ kế theo quý", kèm grain); còn lại null.
+   ("luỹ kế theo quý", kèm grain); còn lại null. Phần trăm của chỉ số này trong một chỉ số khác
+   mà <other_reads> đọc ("Doanh thu online chiếm bao nhiêu % tổng doanh thu"): analysis null,
+   group_by rỗng ở cả hai bước; mỗi bước đọc một con số, tỷ lệ do bước analyze tính.
 7. compare_to: "previous_period" khi hỏi so với kỳ trước, "same_period_last_year" khi so với cùng
    kỳ năm trước; còn lại null. compare_period khi so hai kỳ cụ thể ("tháng 7/2011 so với tháng
    3/2011": period "2011-07", compare_period "2011-03"), và khi đó compare_to null. Kỳ so sánh đã
