@@ -230,7 +230,9 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
    ("luỹ kế theo quý", kèm grain); còn lại null.
 7. compare_to: "previous_period" khi hỏi so với kỳ trước, "same_period_last_year" khi so với cùng
    kỳ năm trước; còn lại null. compare_period khi so hai kỳ cụ thể ("tháng 7/2011 so với tháng
-   3/2011": period "2011-07", compare_period "2011-03"), và khi đó compare_to null.
+   3/2011": period "2011-07", compare_period "2011-03"), và khi đó compare_to null. Kỳ so sánh đã
+   được đọc ở một bước khác trong <other_reads> (mỗi kỳ một bước): compare_to và compare_period
+   null ở bước này, bước này chỉ đọc kỳ của nó.
 8. Chỉ dùng chiều trong danh sách "chia theo" của chỉ số.
 
 Trả về JSON: {{"args": {{...đủ tham số của bước, đã sửa hoặc giữ nguyên...}}}}"""

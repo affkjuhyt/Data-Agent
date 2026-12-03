@@ -761,9 +761,19 @@ async def _check_args(s: State) -> None:
     for st in s.plan.steps:
         if st.status != "pending" or st.tool != edits.QUERY_TOOL or not st.args:
             continue
+        # The plan's other reads: alone, a step that reads one of two periods compared (Q1/2013 in
+        # one step, Q4/2012 in another) was given compare_to for "so với quý trước", each of them,
+        # and the comparison then read the change column as the value (DS-AW, 03/12/2026).
+        others = "\n".join(
+            f"{o.id}: {o.instruction} {json.dumps(o.args, ensure_ascii=False)}"
+            for o in s.plan.steps
+            if o is not st and o.tool == edits.QUERY_TOOL and o.status in ("pending", "done")
+        )
         user = (
             f"{_situation(s)}\n\n<metric>\n{_cuts_of(s, str(st.args.get('metric') or ''))}\n"
-            f"</metric>\n\n<step id={st.id}>\n{st.instruction}\nTham số: "
+            f"</metric>\n\n"
+            + (f"<other_reads>\n{others}\n</other_reads>\n\n" if others else "")
+            + f"<step id={st.id}>\n{st.instruction}\nTham số: "
             f"{json.dumps(st.args, ensure_ascii=False)}\n</step>"
         )
         try:

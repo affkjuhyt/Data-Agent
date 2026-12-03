@@ -2441,9 +2441,12 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
         ]
     )
 
+    users: list[str] = []
+
     class Model:
         async def json_chat(self, role: str, system: str, user: str, schema: Any, **_k: Any) -> Any:
             assert "Kiểm từng mục" in system and "Tham số:" in user
+            users.append(user)
             return types.SimpleNamespace(content=engine.ArgsCheck(args=next(replies)))
 
     monkeypatch.setattr(engine, "_situation", lambda s: "<question>x</question>")
@@ -2464,6 +2467,8 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
     assert first.args["filters"] == {"khu_vuc": ["Europe"]}
     assert second.args == {"metric": "A"}  # an answer that does not validate changes nothing
     assert [r["name"] for r in recorded] == ["check_args"]
+    # Each step sees the plan's other reads: a period compared may be read by another step.
+    assert "<other_reads>\ns2: y" in users[0] and "<other_reads>\ns1: x" in users[1]
 
 
 def test_a_ratio_kept_as_a_fraction_is_also_a_fact_in_percent() -> None:
