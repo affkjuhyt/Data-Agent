@@ -39,6 +39,8 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    nó cho phép tính khác trên kết quả đã có (nối nhiều dataset, đóng góp vào thay đổi, tương
    quan), không dùng chỉ để định dạng. Khi không có: so kỳ bằng compare_to, tỷ trọng / luỹ kế bằng
    analysis, xếp hạng bằng top_n của query_metric.
+3a. Một chỉ số trong <catalog> đo đúng đại lượng được hỏi (tỷ lệ, bình quân, biên, "trên 100 …"):
+   query_metric với nó là đủ; không đọc thêm tử số, mẫu số rồi tính lại bằng analyze.
 3b. Thống kê trên từng dòng mà chỉ số không đo: trung vị, phân vị, phân phối, độ lệch, tương quan,
    đếm dòng theo một điều kiện ("đi xa hơn 100 dặm", "giá trị âm"), theo giờ trong ngày, theo ngày
    trong tháng, giá trị lạ hay mã đặc biệt: explore_sql, question nói rõ phép tính bằng lời và
@@ -176,7 +178,9 @@ Trả về JSON: {{"args": {{...đủ tham số của bước, đã sửa hoặc
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.
 Hãy lập lại kế hoạch cho phần CÒN LẠI: giữ nguyên các bước đã xong (status done, cùng id), sửa hoặc
-thay bước hỏng (đổi tham số, đổi công cụ, hoặc bỏ nếu không cần), thêm bước nếu cần.
+thay bước hỏng (đổi tham số, đổi công cụ, hoặc bỏ nếu không cần), thêm bước nếu cần. Các bước đã
+xong đã có đủ số để trả lời câu hỏi (bước hỏng chỉ tính lại hay tính thêm điều câu hỏi không đòi):
+bỏ bước hỏng, steps chỉ gồm các bước đã xong.
 Bước mới dùng id mới (s{next_id}, …)."""
 
 REPLAN_CHECK = """# Kế hoạch chưa đủ để trả lời
