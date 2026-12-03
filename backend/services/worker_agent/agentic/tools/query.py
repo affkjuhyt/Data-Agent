@@ -200,7 +200,8 @@ class QueryMetric(Tool):
                 False,
                 f"Data Space không có chiều {', '.join(unknown)}; chỉ số {entry.name} chia/lọc"
                 f" được theo: {cuts_said}; chia theo thời gian thì dùng grain (day, week, month,"
-                " quarter, year), không đưa vào group_by",
+                " quarter, year), không đưa vào group_by. Câu hỏi chia theo điều không chiều nào"
+                " ở trên đo thì không thay bằng chiều khác: dữ liệu không có chiều đó (mục 9b)",
                 failure="arguments",
             )
         # BR-80/81: a cut the metric's owner did not allow is not made, and not swapped for the
