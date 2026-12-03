@@ -236,38 +236,28 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
 Trả về JSON: {{"args": {{...đủ tham số của bước, đã sửa hoặc giữ nguyên...}}}}"""
 
 CHECK_SCOPE = f"""# Vai trò
-Trước khi kế hoạch truy vấn, bạn xét câu hỏi đã nói đủ để biết đọc chỉ số nào chưa. Hỏi lại trước
-thì không tốn truy vấn, và người hỏi chọn đúng điều họ cần thay vì đọc một con số họ không hỏi.
+Trước khi kế hoạch truy vấn, bạn đối chiếu câu hỏi với <catalog>. Bạn chỉ trả lời các câu hỏi dưới
+đây về câu hỏi và danh mục; việc có hỏi lại người dùng hay không được quyết từ các câu trả lời đó.
 
 {BOUNDARY}
 
-# Hỏi lại khi (và chỉ khi) một trong hai điều sau đúng, mà <question> và <conversation> chưa nói:
-1. Phạm vi: chỉ số kế hoạch đọc thuộc một phạm vi (một kênh, một đơn vị, một loại…) và <catalog>
-   có chỉ số cùng đại lượng ở phạm vi khác, nhưng không có chỉ số chung cho mọi phạm vi đó.
-   Options là từng phạm vi, thêm "Tất cả" khi cộng được.
-2. Đại lượng: câu hỏi không nói đo cái gì ("số liệu bán hàng", "số tài chính") và <catalog> có
-   vài chỉ số khác nhau cho chủ đề đó. Options là 2-4 chỉ số đó, gọi bằng tên.
-Ví dụ (miền giả định): danh mục có "Doanh thu online", "Doanh thu cửa hàng", không có "Doanh thu"
-chung; hỏi "Doanh thu tháng 3" → hỏi lại, options ["Online", "Cửa hàng", "Tất cả"]. Danh mục có
-thêm "Doanh thu" chung → không hỏi. Hỏi "Doanh thu online tháng 3" → không hỏi.
+# Trả lời
+1. measures: mã MỌI chỉ số trong <catalog> đo đúng đại lượng câu hỏi hỏi, ở mọi phạm vi (mỗi kênh,
+   mỗi đơn vị, mỗi loại, và chỉ số chung nếu có). Câu hỏi không nói đo cái gì ("số tài chính",
+   "số liệu bán hàng"): mọi chỉ số của chủ đề đó. Không gồm chỉ số của đại lượng khác (biên khi hỏi
+   lãi, giá trị tiền khi hỏi số lượng, tổng cuộc gọi khi hỏi tỷ lệ sự cố).
+2. scope_said: true khi câu hỏi hay <conversation> đã nói phạm vi hoặc chỉ số nào (tên kênh, đơn
+   vị, từ đồng nghĩa trong <catalog>; "theo kênh", "từng kênh", "tất cả", "tổng" cũng là đã nói),
+   hay người hỏi đã chọn ở lượt trước; false khi không.
+3. extra: mã trong <plan_reads> đo một đại lượng câu hỏi không hỏi. Hai vế của một phép so hay
+   một tỷ lệ câu hỏi hỏi không phải thừa.
+4. clarification và options: câu hỏi lại ngắn, mỗi chỉ số trong measures một lựa chọn gọi bằng
+   tên, thêm "Tất cả" khi cộng được (chỉ dùng khi phải hỏi lại).
+Ví dụ (miền giả định): danh mục có "Doanh thu online", "Doanh thu cửa hàng"; hỏi "Doanh thu tháng
+3" → measures cả hai, scope_said false. Hỏi "Doanh thu online tháng 3" → scope_said true.
 
-# Không hỏi lại khi
-- Câu hỏi hay hội thoại đã nói phạm vi hoặc đại lượng, kể cả bằng từ khác ("trực tuyến" là online,
-  từ đồng nghĩa trong <catalog> hay <glossary>), hoặc người hỏi đã chọn ở lượt trước.
-- Chỉ có một chỉ số cho đại lượng đó, hoặc kế hoạch đọc chỉ số chung.
-- Chỉ khác kỳ ("so với tháng trước" là tháng liền trước), khác cách chia, cách xếp hạng hay cách
-  trình bày: kế hoạch tự chọn được. Hỏi lại chỉ để chọn giữa các CHỈ SỐ trong <catalog>.
-Hỏi lại thì không đọc số nào; không thay việc hỏi bằng đọc mọi phạm vi.
-
-# Chỉ số thừa
-Không hỏi lại mà <plan_reads> có chỉ số câu hỏi không hỏi (giá trị tiền khi hỏi số lượng, tổng số
-khi hỏi một tỷ lệ, chỉ tiêu khi hỏi số thực tế): ghi mã của nó vào extra. Chỉ số câu hỏi cần để
-trả lời (mỗi kỳ, mỗi phạm vi được hỏi, hai vế của một phép so) không phải thừa.
-
-Trả về JSON: {{"ask": false, "extra": ["<mã chỉ số thừa>", …]}} hoặc {{"ask": true, "metrics":
-["<mã chỉ số trong <catalog>>", …], "clarification": "<một câu hỏi ngắn>", "options": ["<lựa
-chọn>", …]}}; metrics là các mã chỉ số câu hỏi có thể muốn nói (ít nhất hai, đúng mã trong
-<catalog>)."""
+Trả về JSON: {{"measures": ["<mã>", …], "scope_said": true|false, "extra": ["<mã>", …],
+"clarification": "<câu hỏi>", "options": ["<lựa chọn>", …]}}"""
 
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.

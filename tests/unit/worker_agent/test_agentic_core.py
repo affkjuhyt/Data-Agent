@@ -2638,8 +2638,8 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
         )
 
     ask = engine.ScopeCheck(
-        ask=True,
-        metrics=["LAI_GOP_INTERNET", "LAI_GOP_DAI_LY"],
+        measures=["LAI_GOP_INTERNET", "LAI_GOP_DAI_LY"],
+        scope_said=False,
         clarification="Lãi gộp kênh nào?",
         options=["Internet", "Đại lý", "Tất cả"],
     )
@@ -2649,20 +2649,28 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
     assert asked.clarify.options == ["Internet", "Đại lý", "Tất cả"]
     assert "LAI_GOP_DAI_LY: Lãi gộp đại lý" in seen[0] and "lãi gộp online" in seen[0]
     assert "<plan_reads>\nLAI_GOP_INTERNET: Lãi gộp Internet" in seen[0]
-    # Said enough: the plan runs as written.
-    kept = state(engine.ScopeCheck(ask=False))
-    asyncio.run(engine._check_scope(kept))
-    assert kept.plan.mode == "analyze" and kept.clarify is None
-    # An ask that is no choice between two of the catalogue's metrics ("tháng 2 hay tháng 4?")
-    # is not one.
-    for metrics in ([], ["LAI_GOP_INTERNET"], ["LAI_GOP_INTERNET", "KHONG_CO"]):
-        loose = state(
-            ask.model_copy(update={"metrics": metrics, "clarification": "Tháng 2 hay tháng 4?"})
-        )
+    # With no options written, the metrics are the options, by their names.
+    bare = state(ask.model_copy(update={"options": []}))
+    asyncio.run(engine._check_scope(bare))
+    assert bare.clarify is not None
+    assert bare.clarify.options == ["Lãi gộp Internet", "Lãi gộp đại lý"]
+    # No ask: a scope said, fewer than two of the catalogue's metrics, or one of them called by
+    # its name ("tổng hay Internet?" of "Doanh thu tháng 6/2013").
+    for update in (
+        {"scope_said": True},
+        {"measures": ["LAI_GOP_INTERNET"]},
+        {"measures": ["LAI_GOP_INTERNET", "KHONG_CO"]},
+    ):
+        loose = state(ask.model_copy(update=update))
         asyncio.run(engine._check_scope(loose))
         assert loose.plan.mode == "analyze" and loose.clarify is None
+    named.add("Lãi gộp đại lý")
+    one_named = state(ask)
+    asyncio.run(engine._check_scope(one_named))
+    assert one_named.plan.mode == "analyze" and one_named.clarify is None
+    named.clear()
     # A metric the question does not ask is not read, while another read stays.
-    extra = state(engine.ScopeCheck(ask=False, extra=["LAI_GOP_DAI_LY"]))
+    extra = state(engine.ScopeCheck(measures=["LAI_GOP_INTERNET"], extra=["LAI_GOP_DAI_LY"]))
     extra.plan.steps.append(
         p.PlanStep(
             id="s2",
@@ -2673,7 +2681,7 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
     )
     asyncio.run(engine._check_scope(extra))
     assert [st.id for st in extra.plan.steps] == ["s1"]
-    alone = state(engine.ScopeCheck(ask=False, extra=["LAI_GOP_INTERNET"]))
+    alone = state(engine.ScopeCheck(extra=["LAI_GOP_INTERNET"]))
     asyncio.run(engine._check_scope(alone))
     assert [st.id for st in alone.plan.steps] == ["s1"]
     # A question that calls the metric read by its name is not asked about: the model is not.

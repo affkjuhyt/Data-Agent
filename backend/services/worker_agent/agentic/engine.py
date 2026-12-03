@@ -123,10 +123,11 @@ class ArgsCheck(BaseModel):
 
 
 class ScopeCheck(BaseModel):
-    """Whether the question says enough to know which metric to read (_check_scope)."""
+    """What the model reads of the question against the catalogue (_check_scope): the metrics of
+    the quantity it asks, whether it says which, the reads it does not ask."""
 
-    ask: bool = False
-    metrics: list[str] = Field(default_factory=list)
+    measures: list[str] = Field(default_factory=list)
+    scope_said: bool = True
     extra: list[str] = Field(default_factory=list)
     clarification: str | None = None
     options: list[str] = Field(default_factory=list)
@@ -784,12 +785,15 @@ async def _check_args(s: State) -> None:
 
 
 async def _check_scope(s: State) -> None:
-    """Before any query, the model asked once whether the question says which metric it means:
-    which scope of a metric kept per scope (a channel, a unit), or which quantity of a topic. In
-    the planner's long prompt a 14B model read "Lãi gộp quý 2/2013" as Internet only, or read
-    every channel; asked back first, the person picks, and nothing is read for a reading they did
-    not ask (DS-AW eval, 03/12/2026). The model decides, as rule 9 of the planner says; the code
-    only turns its "ask" into the plan's, under the clarify budget (_bind_clarify)."""
+    """Before any query, whether the question says which metric it means: which scope of a metric
+    kept per scope (a channel, a unit), or which quantity of a topic. In the planner's long prompt
+    a 14B model read "Lãi gộp quý 2/2013" as Internet only, or read every channel; asked back
+    first, the person picks, and nothing is read for a reading they did not ask (DS-AW eval,
+    03/12/2026). Asked "should we ask back?", the same model said no to "Lãi gộp tháng 4/2011"
+    and "Số tài chính năm 2013"; asked what it reads (the metrics of the quantity asked, whether
+    a scope is said), it answers, and the ask follows from that: two or more such metrics, none
+    called by its name, no scope said. The facts are the model's; the clarify budget still holds
+    (_bind_clarify)."""
     if s.plan is None or s.ctx is None or s.edited is not None or s.plan.mode != "analyze":
         return
     reads = list(
@@ -846,21 +850,21 @@ async def _check_scope(s: State) -> None:
         logger.info("question %s: scope not checked (%s)", s.question_id, exc)
         return
     checked = reply.content
-    if not checked.ask:
-        await _drop_extra(s, [c for c in checked.extra if c in reads])
+    measures = [c for c in dict.fromkeys(checked.measures) if c in visible]
+    open_scope = (
+        len(measures) >= 2
+        and not checked.scope_said
+        and not any(names_metric(s.ctx.question, visible[c], layer.vocabulary) for c in measures)
+    )
+    if not open_scope:
+        await _drop_extra(s, [c for c in checked.extra if c in reads and c not in measures])
         return
-    if not (checked.clarification or "").strip():
-        return
-    # An ask is a choice between metrics of the catalogue, or it is no scope question: a 14B
-    # model asked "tháng 2 hay tháng 4?" of "so với tháng trước" and a scope of "Quốc gia … thấp
-    # nhất" (DS-AW eval, 03/12/2026). Its own answer is checked, the words are not.
-    if len({c for c in checked.metrics if c in visible}) < 2:
-        logger.info("question %s: scope ask without two metrics dropped", s.question_id)
-        return
+    options = [o for o in checked.options if o.strip()] or [visible[c].name for c in measures]
+    clarification = (checked.clarification or "").strip() or "Bạn muốn xem chỉ số nào?"
     await turn_trace.record_step(
         "check_scope",
-        target=checked.clarification[:160] if checked.clarification else "",
-        detail={"reads": reads, "options": checked.options},
+        target=clarification[:160],
+        detail={"reads": reads, "measures": measures, "options": options},
     )
     # The steps stay: past the clarify budget the ask becomes the planner's reading again.
     s.plan = _bind_clarify(
@@ -868,8 +872,8 @@ async def _check_scope(s: State) -> None:
         s.plan.model_copy(
             update={
                 "mode": "ask",
-                "clarification": checked.clarification,
-                "options": checked.options,
+                "clarification": clarification,
+                "options": options,
                 "thought": clarify_policy.join_thought(
                     s.plan.thought, "Hỏi lại trước khi truy vấn: câu hỏi chưa nói đọc chỉ số nào."
                 ),
