@@ -2656,6 +2656,21 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
         )
         asyncio.run(engine._check_scope(loose))
         assert loose.plan.mode == "analyze" and loose.clarify is None
+    # A metric the question does not ask is not read, while another read stays.
+    extra = state(engine.ScopeCheck(ask=False, extra=["LAI_GOP_DAI_LY"]))
+    extra.plan.steps.append(
+        p.PlanStep(
+            id="s2",
+            tool="query_metric",
+            instruction="y",
+            args={"metric": "LAI_GOP_DAI_LY", "period": "2013-Q2"},
+        )
+    )
+    asyncio.run(engine._check_scope(extra))
+    assert [st.id for st in extra.plan.steps] == ["s1"]
+    alone = state(engine.ScopeCheck(ask=False, extra=["LAI_GOP_INTERNET"]))
+    asyncio.run(engine._check_scope(alone))
+    assert [st.id for st in alone.plan.steps] == ["s1"]
     # Past the clarify budget the planner's reading runs instead of asking again.
     spent = state(ask, prior_rounds=99)
     asyncio.run(engine._check_scope(spent))

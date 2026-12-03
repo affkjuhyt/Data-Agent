@@ -127,6 +127,7 @@ class ScopeCheck(BaseModel):
 
     ask: bool = False
     metrics: list[str] = Field(default_factory=list)
+    extra: list[str] = Field(default_factory=list)
     clarification: str | None = None
     options: list[str] = Field(default_factory=list)
 
@@ -828,7 +829,10 @@ async def _check_scope(s: State) -> None:
         logger.info("question %s: scope not checked (%s)", s.question_id, exc)
         return
     checked = reply.content
-    if not checked.ask or not (checked.clarification or "").strip():
+    if not checked.ask:
+        await _drop_extra(s, [c for c in checked.extra if c in reads])
+        return
+    if not (checked.clarification or "").strip():
         return
     # An ask is a choice between metrics of the catalogue, or it is no scope question: a 14B
     # model asked "tháng 2 hay tháng 4?" of "so với tháng trước" and a scope of "Quốc gia … thấp
@@ -855,6 +859,34 @@ async def _check_scope(s: State) -> None:
             }
         ),
     )
+
+
+async def _drop_extra(s: State, extra: list[str]) -> None:
+    """The plan's reads of a metric the model judged the question does not ask, taken out before
+    they run: "Tồn kho cuối tháng 7/2012" read the stock's value too, "Tỷ lệ sự cố trên 100 cuộc
+    gọi" the number of calls, and each answered a figure nobody asked (DS-AW eval, 03/12/2026),
+    with planner rule 3c in the prompt. Only a pending query no step depends on goes, and only
+    while another query stays."""
+    if not extra or s.plan is None:
+        return
+
+    def query(st: p.PlanStep) -> bool:
+        return st.status == "pending" and st.tool == edits.QUERY_TOOL
+
+    needed = {d for st in s.plan.steps for d in st.depends_on}
+    gone = [
+        st
+        for st in s.plan.steps
+        if query(st) and st.args.get("metric") in extra and st.id not in needed
+    ]
+    if not gone or not any(query(st) and st not in gone for st in s.plan.steps):
+        return
+    await turn_trace.record_step(
+        "check_scope",
+        target="Bỏ chỉ số câu hỏi không hỏi",
+        detail={"dropped": [st.args.get("metric") for st in gone]},
+    )
+    s.plan = s.plan.model_copy(update={"steps": [st for st in s.plan.steps if st not in gone]})
 
 
 def _cuts_of(s: State, code: str) -> str:

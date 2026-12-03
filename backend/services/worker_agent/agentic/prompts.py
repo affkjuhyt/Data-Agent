@@ -252,9 +252,15 @@ thêm "Doanh thu" chung → không hỏi. Hỏi "Doanh thu online tháng 3" → 
   trình bày: kế hoạch tự chọn được. Hỏi lại chỉ để chọn giữa các CHỈ SỐ trong <catalog>.
 Hỏi lại thì không đọc số nào; không thay việc hỏi bằng đọc mọi phạm vi.
 
-Trả về JSON: {{"ask": false}} hoặc {{"ask": true, "metrics": ["<mã chỉ số trong <catalog>>", …],
-"clarification": "<một câu hỏi ngắn>", "options": ["<lựa chọn>", …]}}; metrics là các mã chỉ số
-câu hỏi có thể muốn nói (ít nhất hai, đúng mã trong <catalog>)."""
+# Chỉ số thừa
+Không hỏi lại mà <plan_reads> có chỉ số câu hỏi không hỏi (giá trị tiền khi hỏi số lượng, tổng số
+khi hỏi một tỷ lệ, chỉ tiêu khi hỏi số thực tế): ghi mã của nó vào extra. Chỉ số câu hỏi cần để
+trả lời (mỗi kỳ, mỗi phạm vi được hỏi, hai vế của một phép so) không phải thừa.
+
+Trả về JSON: {{"ask": false, "extra": ["<mã chỉ số thừa>", …]}} hoặc {{"ask": true, "metrics":
+["<mã chỉ số trong <catalog>>", …], "clarification": "<một câu hỏi ngắn>", "options": ["<lựa
+chọn>", …]}}; metrics là các mã chỉ số câu hỏi có thể muốn nói (ít nhất hai, đúng mã trong
+<catalog>)."""
 
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.
