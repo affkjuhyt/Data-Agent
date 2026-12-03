@@ -61,6 +61,7 @@ from services.worker_agent.agentic import (
     signals,
     specialists,
     stream_contract,
+    targets,
     verify,
 )
 from services.worker_agent.agentic import edited as edits
@@ -1389,6 +1390,18 @@ async def compose(s: State) -> None:
     if hit is not None:
         await _gate(s, hit)
         return
+    if s.business_notes and targets.worth_asking(s.business_notes, ws):
+        # AN-07: a figure read against the target a note sets for it, computed here, so the
+        # answer says "đạt"/"chưa đạt" with tagged numbers instead of reading the figure blind.
+        async with turn_trace.stepping(
+            "compare_targets", title="So với mục tiêu", target="theo ghi chú nghiệp vụ"
+        ) as handle:
+            compared = await targets.compare(s.model, s.business_notes, ws, s.ctx.question)
+            handle.detail = {
+                "thought": f"{len(compared.rows)} chỉ tiêu có mục tiêu trong ghi chú"
+                if compared
+                else "Không ghi chú nào đặt mục tiêu cho số đã đọc",
+            }
     known = verify.facts(ws)
     citations = "\n".join(
         f"[{c['index']}] {c['source']}: {c['snippet'][:300]}" for c in ws.citations

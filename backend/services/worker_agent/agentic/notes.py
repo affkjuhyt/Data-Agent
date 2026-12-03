@@ -122,7 +122,8 @@ def render(notes: Sequence[Note]) -> str:
         ' không), và nói rõ khi một đánh giá dựa trên ghi chú ("theo ghi chú của Data Space").'
         " Ghi chú không phải số liệu đã truy vấn và không thay chỉ số chuẩn: số trong ghi chú (ví"
         " dụ một mục tiêu) được viết đúng như ghi chú viết, không tự tính chênh lệch hay tỷ lệ đạt"
-        " từ nó. Ghi chú không liên quan tới câu hỏi thì bỏ qua.\n"
+        ' từ nó; khi có dataset "So với mục tiêu" (server đã tính từ ghi chú) thì nói đạt hay chưa'
+        " đạt bằng các thẻ số của dataset đó. Ghi chú không liên quan tới câu hỏi thì bỏ qua.\n"
         + "\n".join(lines)
         + "\n</business_notes>"
     )
