@@ -1182,6 +1182,8 @@ def test_a_name_filtered_along_one_of_its_cuts_is_taken_into_account() -> None:
         reading={"metric": "DOANH_THU", "period": "2012", "filters": {"vung": ["France"]}},
     )
     assert engine._dropped_members(_gate_state(question, ws, france)) == []
+    # 03/12: value retrieval may return the name along the other cuts only.
+    assert engine._dropped_members(_gate_state(question, ws, france[1:])) == []
     assert engine._dropped_members(_gate_state(question, Workspace(), france)) == ["France"]
 
 

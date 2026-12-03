@@ -1353,13 +1353,20 @@ def _dropped_members(s: State) -> list[str]:
     # the customer's country); taken into account along one of them, it is taken into account.
     # Read per cut, "Doanh số năm 2012 của vùng bán hàng France" filtered on the territory was sent
     # back four times for not filtering on the other two, and ended on another metric (DS-AW eval,
-    # 02/12/2026).
+    # 02/12/2026). The cut it was filtered along need not be one value retrieval returned: it gave
+    # "France" as the two countries only, and the territory filter was still sent back (03/12).
+    filtered = {
+        norm(str(v))
+        for d in datasets
+        for values in ((d.reading or {}).get("filters") or {}).values()
+        for v in values
+    }
     used = {
         label
-        for dim, code, label in named
-        if any(
-            code in (d.reading or {}).get("filters", {}).get(dim, [])
-            or any(
+        for _, code, label in named
+        if {norm(code), norm(label)} & filtered
+        or any(
+            any(
                 norm(str(v)) in {norm(code), norm(label)}
                 for row in d.rows
                 for v in row
