@@ -1265,6 +1265,24 @@ def _nothing_to_run(s: State, new: p.Plan, done: list[p.PlanStep]) -> bool:
     return not any(d.rows for d in s.ctx.ws.datasets.values()) and not s.ctx.ws.citations
 
 
+def _renumber_retry(fresh: list[p.PlanStep], failed_id: str, next_id: int) -> None:
+    """A replanned step written under the failed step's id gets a new one. The failed step stays
+    on the record under its id, so the two collided and the plan was refused as a duplicate: the
+    replanner's right fix of "luỹ kế đến hết tháng 6/2013" (the period alone, no running_total)
+    never ran and the turn ended INSUFFICIENT_EVIDENCE (DS-AW, 03/12/2026). The step is the
+    model's; only its id changes, and the new steps' references to it follow."""
+    if not any(st.id == failed_id for st in fresh):
+        return
+    taken = {st.id for st in fresh}
+    while f"s{next_id}" in taken:
+        next_id += 1
+    new_id = f"s{next_id}"
+    for st in fresh:
+        if st.id == failed_id:
+            st.id = new_id
+        st.depends_on = [new_id if d == failed_id else d for d in st.depends_on]
+
+
 async def replan(s: State) -> None:
     assert s.plan is not None and (s.failed is not None or s.feedback is not None)
     failed, s.failed = s.failed, None
@@ -1295,7 +1313,10 @@ async def replan(s: State) -> None:
             handle.status, handle.summary = "failed", "Giữ kế hoạch cũ."
             return
         kept = {st.id: st for st in done}
-        steps = [*done, *[st for st in new.steps if st.id not in kept and st.status == "pending"]]
+        fresh = [st for st in new.steps if st.id not in kept and st.status == "pending"]
+        if failed is not None:
+            _renumber_retry(fresh, failed.id, len(s.plan.steps) + 1)
+        steps = [*done, *fresh]
         for st in steps[len(done) :]:
             st.depends_on = [d for d in st.depends_on if d in {x.id for x in steps}]
         rebuilt = p.Plan(

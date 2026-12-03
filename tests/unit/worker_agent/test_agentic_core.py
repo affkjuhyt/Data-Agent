@@ -2696,3 +2696,14 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
     asyncio.run(engine._check_scope(spent))
     assert spent.plan.mode == "analyze" and spent.clarify is None
     assert [st.id for st in spent.plan.steps] == ["s1"]
+
+
+def test_a_replanned_step_under_the_failed_steps_id_gets_a_new_one() -> None:
+    from services.worker_agent.agentic import engine
+
+    fresh = [
+        p.PlanStep(id="s1", tool="query_metric", instruction="x", args={"metric": "M"}),
+        p.PlanStep(id="s3", tool="analyze", instruction="y", depends_on=["s1"]),
+    ]
+    engine._renumber_retry(fresh, "s1", 3)
+    assert [(st.id, st.depends_on) for st in fresh] == [("s4", []), ("s3", ["s4"])]
