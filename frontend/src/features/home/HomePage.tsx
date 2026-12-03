@@ -72,6 +72,8 @@ export default function HomePage() {
           runs={runs.data?.items}
           onNeedsYou={() => navigate('needs-you')}
           onRuns={() => navigate('agents', 'RUNS')}
+          onAsk={ask}
+          suggestions={suggestions}
         />
       </div>
       <div className="flex items-start gap-da-2xl px-da-3xl py-da-xl max-[1279px]:flex-col max-[767px]:hidden">

@@ -4,11 +4,15 @@ import { cn } from '../../lib/utils';
 import type { MyHome } from '../../lib/v1/home';
 import type { AgentRun, HitlRequest } from '../../lib/v1/types';
 import { isExpiringSoon } from '../needs-you/decision';
+import { AskBar } from './AskBar';
 
 /*
  * "v3.1 · Mobile · Trang chủ" (2231:15114, UC-01-01): under 768px the home page is a short read —
  * the agents' morning summary, the followed metrics two by two, then one card each for what needs
  * the viewer and what agents are running, and where the data stands.
+ *
+ * A manager asks most from the phone, between meetings (Elton's field notes, AN-07): the question
+ * bar opens the page, and a metric card asks what moved it, in one tap.
  */
 const ARROW = { up: '▲', down: '▼', flat: '' } as const;
 
@@ -19,6 +23,8 @@ export function MobileHome({
   runs,
   onNeedsYou,
   onRuns,
+  onAsk,
+  suggestions = [],
 }: {
   name: string;
   home: MyHome | undefined;
@@ -27,6 +33,9 @@ export function MobileHome({
   runs: AgentRun[] | undefined;
   onNeedsYou: () => void;
   onRuns: () => void;
+  onAsk: (question: string) => void;
+  /** The viewer's own recent questions, the first two shown as chips. */
+  suggestions?: string[];
 }) {
   const live = (runs ?? []).filter((r) => r.status === 'running' || r.status === 'waiting_human');
   const lead = live[0];
@@ -36,6 +45,7 @@ export function MobileHome({
   return (
     <div className="flex flex-col gap-da-md px-da-md py-da-lg">
       <h1 className="text-foreground da-heading-1">Chào {name}</h1>
+      <AskBar suggestions={suggestions.slice(0, 2)} onAsk={onAsk} placeholder="Hỏi số liệu…" />
       {home?.briefing && (
         <section className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md">
           <h2 className="flex items-center gap-da-sm text-foreground da-heading-3">
@@ -50,15 +60,18 @@ export function MobileHome({
         </section>
       )}
       {home && home.metrics.length > 0 && (
-        <dl className="grid grid-cols-2 gap-da-sm">
+        <div aria-label="Chỉ số theo dõi" className="grid grid-cols-2 gap-da-sm">
           {home.metrics.slice(0, 4).map((m) => (
-            <div
+            <button
+              type="button"
               key={m.metric_id}
-              className="flex flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md"
+              onClick={() => onAsk(`${m.label || m.short_label} kỳ này thay đổi thế nào, vì sao?`)}
+              aria-label={`Hỏi vì sao ${m.short_label} thay đổi`}
+              className="flex flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md text-left"
             >
-              <dt className="text-muted-foreground da-caption">{m.short_label}</dt>
-              <dd className="text-foreground da-metric">{m.value}</dd>
-              <dd
+              <span className="text-muted-foreground da-caption">{m.short_label}</span>
+              <span className="text-foreground da-metric">{m.value}</span>
+              <span
                 className={cn(
                   'da-caption',
                   m.delta.good
@@ -71,10 +84,10 @@ export function MobileHome({
                 )}
               >
                 {ARROW[m.delta.direction]} {m.delta.text}
-              </dd>
-            </div>
+              </span>
+            </button>
           ))}
-        </dl>
+        </div>
       )}
       <LinkCard title="Cần bạn" onClick={onNeedsYou}>
         {inbox ? `${inbox.length} việc` : '—'}
