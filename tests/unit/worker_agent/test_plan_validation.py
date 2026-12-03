@@ -132,3 +132,22 @@ def test_an_argument_written_as_a_tool_is_said_to_belong_to_its_tool() -> None:
     other = p.Plan(goal="g", steps=[p.PlanStep(id="s1", tool="khong_co", instruction="x")])
     with pytest.raises(p.PlanInvalid, match="các công cụ: .*query_metric"):
         p.validate(other, engine._registry())
+
+
+def test_a_replan_with_nothing_to_run_and_nothing_read_is_asked_once_more() -> None:
+    # DS-TLC 03/12/2026: the replanner wrote "cần dùng explore_sql…" in its thought and no step.
+    ws = Workspace()
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+    )
+    empty = p.Plan(goal="g", mode="answer", steps=[])
+    assert engine._nothing_to_run(state, empty, [])
+    assert not engine._nothing_to_run(state, p.Plan(goal="g", mode="ask", steps=[]), [])
+    assert not engine._nothing_to_run(
+        state, p.Plan(goal="g", mode="answer", decline="không có dữ liệu", steps=[]), []
+    )
+    ws.add(title="t", columns=["v"], rows=[[1]], trust="certified")
+    assert not engine._nothing_to_run(state, empty, [])

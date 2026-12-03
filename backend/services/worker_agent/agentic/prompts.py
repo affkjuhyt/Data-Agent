@@ -183,6 +183,10 @@ xong đã có đủ số để trả lời câu hỏi (bước hỏng chỉ tín
 bỏ bước hỏng, steps chỉ gồm các bước đã xong.
 Bước mới dùng id mới (s{next_id}, …)."""
 
+REPLAN_EMPTY = """Kế hoạch vừa viết không còn bước nào để chạy, mà chưa bước nào lấy được số liệu: viết
+thành bước (id mới, đủ tool và args) điều thought của bạn nói cần làm; nếu dữ liệu thật sự không trả
+lời được câu hỏi thì mode="answer" với decline nói rõ vì sao và có thể hỏi gì."""
+
 REPLAN_CHECK = """# Kế hoạch chưa đủ để trả lời
 Các bước đã chạy xong nhưng câu trả lời chưa viết được: {why}.
 Hãy thêm các bước cần để lấy đúng số liệu (giữ nguyên các bước đã xong, cùng id). Bước mới dùng id

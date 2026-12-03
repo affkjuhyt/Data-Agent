@@ -1103,6 +1103,19 @@ def after_act(s: State) -> str:
 # ---------------------------------------------------------------- replan / review
 
 
+def _nothing_to_run(s: State, new: p.Plan, done: list[p.PlanStep]) -> bool:
+    """A replan with no step left to run while no step done has read anything, that neither asks
+    back nor declines (an "answer" with no decline is that too: an empty analyze is refused by
+    plan.validate)."""
+    if new.mode == "ask" or (new.mode == "answer" and new.decline):
+        return False
+    kept = {st.id for st in done}
+    if any(st.id not in kept and st.status == "pending" for st in new.steps):
+        return False
+    assert s.ctx is not None
+    return not any(d.rows for d in s.ctx.ws.datasets.values()) and not s.ctx.ws.citations
+
+
 async def replan(s: State) -> None:
     assert s.plan is not None and (s.failed is not None or s.feedback is not None)
     failed, s.failed = s.failed, None
@@ -1122,6 +1135,12 @@ async def replan(s: State) -> None:
     async with turn_trace.stepping("replan", title="Điều chỉnh kế hoạch", target=why) as handle:
         try:
             new = await _ask_plan(s, system, user)
+            if _nothing_to_run(s, new, done):
+                # The replanner said what to do in its thought ("cần dùng explore_sql trên
+                # yellow_trip…") and wrote no step, with nothing read yet: the turn ended as
+                # INSUFFICIENT_EVIDENCE on six DS-TLC questions (03/12/2026). Asked once more to
+                # write it as a step; what the step is stays the model's.
+                new = await _ask_plan(s, system, user + "\n\n" + prompts.REPLAN_EMPTY)
         except (ModelUnavailable, p.PlanInvalid) as exc:
             s.model_lost = s.model_lost or isinstance(exc, ModelUnavailable)
             handle.status, handle.summary = "failed", "Giữ kế hoạch cũ."
