@@ -166,6 +166,8 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
   "group_by": ["kenh"], "analysis": "share_of_total"}}
 - "Số đơn luỹ kế theo tháng năm 2024": args {{"metric": "SO_DON", "period": "2024", "grain": "month",
   "analysis": "running_total"}}
+- "Số đơn luỹ kế từ đầu năm đến hết tháng 5/2024" (một con số): args {{"metric": "SO_DON",
+  "period": "2024-01-01/2024-06-01", "grain": null, "analysis": null}}
 - "Số đơn quý 2/2024 so với quý trước": args {{"metric": "SO_DON", "period": "2024-Q2",
   "compare_to": "previous_period"}} ("so với cùng kỳ năm trước": "same_period_last_year")
 Một chiều chỉ để lọc thì nằm ở filters, không ở group_by; grain chỉ khi câu hỏi chia theo thời gian.
@@ -200,8 +202,12 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
    "luỹ kế theo quý"). "năm 2013", "quý 4/2013" là KỲ (period), không phải grain: grain null.
 3. filters: mọi giá trị câu hỏi giới hạn (xem <members>), mã đúng như ở đó.
 4. period: đúng kỳ câu hỏi ("2013", "2013-Q4", "2013-06", hay "đầu/cuối" với cuối loại trừ).
+   "Luỹ kế từ đầu năm đến hết tháng 6/2013" là MỘT con số: period "2013-01-01/2013-07-01", grain
+   null, analysis null. "Năm tài chính 2013" không phải năm dương lịch: lọc chiều năm tài chính của
+   chỉ số (filters {{"<mã chiều>": ["2013"]}}), period null.
 5. top_n + top_desc khi câu hỏi xếp hạng ("cao nhất" true, "thấp nhất"/"ít nhất" false).
-6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế; còn lại null.
+6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế THEO kỳ
+   ("luỹ kế theo quý", kèm grain); còn lại null.
 7. compare_to: "previous_period" khi hỏi so với kỳ trước, "same_period_last_year" khi so với cùng
    kỳ năm trước; còn lại null. compare_period khi so hai kỳ cụ thể.
 8. Chỉ dùng chiều trong danh sách "chia theo" của chỉ số.
