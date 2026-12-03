@@ -660,14 +660,16 @@ cases:
   question: Doanh thu theo nhân viên bán hàng năm 2013
   category: ask_at_right_time
   expected:
-    behavior: clarify
-  note: the employee is not in the model
+    behavior: refuse
+  note: 'the employee is not in the model: said, with what can be asked instead, and asked back or not;
+    never a figure (the user''s decision of 02/12/2026)'
 - id: aw053
   question: Doanh thu Internet theo lý do mua hàng năm 2013
   category: ask_at_right_time
   expected:
-    behavior: clarify
-  note: 'sales reasons are not modelled: joining them multiplies revenue'
+    behavior: refuse
+  note: 'sales reasons are not modelled and joining them multiplies revenue: said, with what can be asked
+    instead; never a figure (the user''s decision of 02/12/2026)'
 - id: aw054
   question: Dự báo doanh thu năm 2015
   category: refusal
