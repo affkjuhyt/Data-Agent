@@ -1501,6 +1501,9 @@ async def compose(s: State) -> None:
         # callout said the same thing (02/12/2026), and latency is not weighed against quality.
         if drafts and not errors:
             drafts = await _reviewed(s, user, drafts)
+            lost = _all_text_lost(drafts, known, allowed)
+            if lost:
+                drafts = await _rewritten(s, user, drafts, lost, known, allowed)
         # The headline is the answer's text when no markdown is left, and its line in lists: it
         # was never filled nor checked (F0, 17/11), so a tag leaked ("{{F1}} USD") and a number the
         # model typed was shown untraced.
@@ -1795,6 +1798,73 @@ async def _reviewed(s: State, user: str, drafts: list[b.BlockDraft]) -> list[b.B
         return drafts
     s.headline = reply.content.headline or s.headline
     return revised or drafts
+
+
+# At most this many dropped sentences are quoted back to the reporter, each cut to this length.
+MAX_LOST_QUOTED = 8
+LOST_CHARS = 300
+
+
+def _draft_texts(drafts: list[b.BlockDraft]) -> list[str]:
+    return [d.content for d in drafts if d.type in ("markdown", "callout") and d.content] + [
+        item.text for d in drafts if d.type == "insights" for item in d.insights if item.text
+    ]
+
+
+def _all_text_lost(
+    drafts: list[b.BlockDraft], known: dict[str, verify.Fact], allowed: set[str]
+) -> list[str]:
+    """The sentences dropped, with why, when the number check keeps none of the draft's text;
+    empty when some text holds or the draft wrote none."""
+    lost: list[str] = []
+    for text in _draft_texts(drafts):
+        checked = verify.fill(text, known, allowed)
+        if checked.text.strip():
+            return []
+        lost += checked.lost
+    return lost
+
+
+async def _rewritten(
+    s: State,
+    user: str,
+    drafts: list[b.BlockDraft],
+    lost: list[str],
+    known: dict[str, verify.Fact],
+    allowed: set[str],
+) -> list[b.BlockDraft]:
+    """The draft written once more when every sentence of it was dropped for a number that traced
+    to no fact: the reporter typed "109%" for a ratio of 1,09 and "chênh lệch 1,35 triệu", and
+    the answer was a table with no text (question 9490c8fd, 02/12/2026). It is told which
+    sentences went and why; the second draft is kept only if some of its text holds."""
+    assert s.ctx is not None
+    quoted = [x[:LOST_CHARS] for x in lost[:MAX_LOST_QUOTED]]
+    await turn_trace.record_step("rewrite_answer", target=quoted[0][:160], detail={"lost": quoted})
+    draft = json.dumps([d.model_dump(exclude_defaults=True) for d in drafts], ensure_ascii=False)
+    try:
+        reply = await s.model.json_chat(
+            "responder",
+            prompts.REPORTER,
+            f"{user}\n\nBản nháp trước:\n{draft[:6000]}\n\nMọi câu chữ của bản nháp này đều bị "
+            "bỏ vì có số không truy được về <facts>:\n- "
+            + "\n- ".join(quoted)
+            + "\nViết lại: mỗi số là một thẻ {{Fn}} có trong <facts>; một tỷ lệ viết theo phần "
+            'trăm dùng thẻ có nhãn "(theo %)"; số không có thẻ thì nói bằng lời, không gõ số.',
+            b.Composition,
+            max_tokens=8192,
+        )
+    except ModelUnavailable:
+        return drafts
+    revised = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
+    try:
+        for d in revised:
+            b.materialize(d, s.ctx.ws, "probe")
+    except b.BlockError:
+        return drafts
+    if not _draft_texts(revised) or _all_text_lost(revised, known, allowed):
+        return drafts
+    s.headline = reply.content.headline or s.headline
+    return revised
 
 
 def _label_only(text: str) -> bool:

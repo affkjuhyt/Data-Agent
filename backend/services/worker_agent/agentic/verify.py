@@ -12,20 +12,31 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from libs import language
-from services.worker_agent.agentic.workspace import Workspace, number, plain
+from services.worker_agent.agentic.workspace import Dataset, Workspace, number, plain
 from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
 
 _TAG = re.compile(r"\{\{\s*(F\d+)\s*\}\}")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_PERCENT = re.compile(r"(\d+(?:[.,]\d+)*)\s*%")
 _CITE = re.compile(r"\[\d{1,2}\]")
 _SENTENCE = re.compile(r"(?<=[.!?:])\s+|\n+")
 
 # The facts listed for the reporter: enough to write about, bounded for the prompt.
 ROWS_PER_DATASET = 40
 MAX_FACTS = 400
+
+# A column holding a ratio as a fraction ("Tỷ lệ đạt mục tiêu" = 1.09): an analyst writes it in
+# percent ("đạt 109%"), and that number traced to no fact, so the sentence was dropped and the
+# answer kept no text (question 9490c8fd, 02/12/2026). Such a column also gets its values x100 as
+# facts. A name already saying percent holds percent; past FRACTION_BOUND it is not a fraction.
+_RATIO_NAME = re.compile(r"tỷ lệ|tỉ lệ|tỷ trọng|tỉ trọng|ratio|share", re.IGNORECASE)
+_PERCENT_NAME = re.compile(r"%|phần trăm|percent|pct", re.IGNORECASE)
+FRACTION_BOUND = 10.0
+# Ends the label of such a fact; a column named "Tăng trưởng (%)" already ends in "(%)".
+PERCENT_LABEL = " (theo %)"
 
 
 @dataclass(frozen=True)
@@ -74,7 +85,25 @@ def facts(ws: Workspace, locale: str | None = None) -> dict[str, Fact]:
             for i in numeric:
                 values = [n for n in (number(r[i]) for r in ds.rows) if n is not None]
                 add(sum(values), f"{ds.id} · tổng các dòng · {ds.columns[i]}")
+        # After the dataset's own facts, so a long table's rows are not crowded out; the suffix ends
+        # the label's last segment, so these form their own column group in _derived.
+        for i in [i for i in numeric if _fraction_column(ds, i)]:
+            for row in ds.rows[:ROWS_PER_DATASET]:
+                value = number(row[i])
+                if value is not None:
+                    where = ", ".join(f"{ds.columns[k]}={plain(row[k])}" for k in keys)
+                    add(
+                        value * 100, f"{ds.id} · {where or 'tổng'} · {ds.columns[i]}{PERCENT_LABEL}"
+                    )
     return out
+
+
+def _fraction_column(ds: Dataset, i: int) -> bool:
+    name = ds.columns[i]
+    if not _RATIO_NAME.search(name) or _PERCENT_NAME.search(name):
+        return False
+    values = [n for n in (number(r[i]) for r in ds.rows) if n is not None]
+    return bool(values) and all(abs(v) <= FRACTION_BOUND for v in values)
 
 
 def allowed_numbers(question: str, ws: Workspace, extra: list[str]) -> set[str]:
@@ -93,6 +122,9 @@ class Checked:
     text: str
     numbers: int
     dropped: int
+    # The sentences dropped, each with why, as the reporter wrote them: what a second draft is
+    # told when nothing it wrote was kept (engine.compose).
+    lost: list[str] = field(default_factory=list)
 
 
 # Citation markers a model writes off the format ([ID:2], 【2】, [^2], (ref 2)): repaired to [2].
@@ -148,24 +180,31 @@ def backed(
 def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
     numbers = 0
     kept: list[str] = []
-    dropped = 0
+    lost: list[str] = []
     for sentence in [s for s in _SENTENCE.split(text) if s and s.strip()]:
         tags = _TAG.findall(sentence)
-        if any(t not in known for t in tags):
-            dropped += 1
+        unknown = [t for t in tags if t not in known]
+        if unknown:
+            lost.append(f"{sentence.strip()} (thẻ không có trong facts: {', '.join(unknown)})")
             continue
         numbers += len(tags)
         filled = _TAG.sub(lambda m: known[m.group(1)].shown, sentence)
         bare = _CITE.sub("", _TAG.sub("", sentence))
-        if any(
-            n not in allowed and not _rounds(n, known) and not _derived(n, known)
+        percents = set(_PERCENT.findall(bare))
+        untraced = [
+            n
             for n in _NUMBER.findall(bare)
-        ):
-            dropped += 1
+            if n not in allowed
+            and not _rounds(n, known)
+            and not _derived(n, known)
+            and not (n in percents and _percent_fact(n, known))
+        ]
+        if untraced:
+            lost.append(f"{sentence.strip()} (số không truy được: {', '.join(untraced)})")
             continue
         kept.append(filled)
     # Lines are kept as lines (markdown lists and headings), sentences of a paragraph joined.
-    return Checked(_rejoin(text, kept), numbers, dropped)
+    return Checked(_rejoin(text, kept), numbers, len(lost), lost)
 
 
 def _said_key(sentence: str) -> str:
@@ -213,6 +252,17 @@ def _rounds(token: str, known: Mapping[str, Fact]) -> bool:
             continue
         bound = 0.5 * 10 ** (-decimals)
         if any(abs(abs(f.value) - value) < bound for f in known.values()):
+            return True
+    return False
+
+
+def _percent_fact(token: str, known: Mapping[str, Fact]) -> bool:
+    """Whether "109%" typed untagged is a fraction column's fact in percent, rounded as written.
+    Unlike _rounds a whole number counts: it is held only to the percent facts, not to every count."""
+    percent = [f.value for f in known.values() if f.label.endswith(PERCENT_LABEL)]
+    for value, decimals in _readings(token):
+        bound = 0.5 * 10 ** (-decimals)
+        if any(abs(abs(v) - value) < bound for v in percent):
             return True
     return False
 

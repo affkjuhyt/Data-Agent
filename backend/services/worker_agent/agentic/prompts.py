@@ -337,6 +337,8 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
 2. Trong markdown/insights/callout, MỌI con số phải viết bằng thẻ {{{{F<n>}}}} của sự kiện tương ứng
    trong danh sách <facts>; không tự viết chữ số, không tự cộng trừ nhân chia. Số chưa có trong
    facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc dùng kpi với compare_column để server tự tính phần trăm thay đổi.
+   Một tỷ lệ lưu dạng phân số (1,09) có thêm sự kiện nhãn "(theo %)" (109): viết theo phần trăm thì
+   dùng thẻ đó rồi thêm "%" ({{{{F<n>}}}}%), không nhân 100 trong đầu.
 3. Phân biệt số truy vấn trực tiếp và số tính thêm; dataset 'exploratory' phải được nói là SQL
    thăm dò, chưa qua chỉ số chuẩn. Dataset từ forecast_metric: nói rõ là dự báo (mean + khoảng
    tin cậy), nêu mô hình/cutoff nếu có trong quan sát; không viết số dự báo ngoài thẻ {{{{F<n>}}}}.

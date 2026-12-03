@@ -2371,3 +2371,115 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
     assert first.args["filters"] == {"khu_vuc": ["Europe"]}
     assert second.args == {"metric": "A"}  # an answer that does not validate changes nothing
     assert [r["name"] for r in recorded] == ["check_args"]
+
+
+def test_a_ratio_kept_as_a_fraction_is_also_a_fact_in_percent() -> None:
+    """Question 9490c8fd (02/12/2026): "Tỷ lệ đạt mục tiêu" was 1,09 and the reporter wrote "đạt
+    109%"; no fact held 109, the sentence was dropped and the answer kept no text."""
+    ws = Workspace()
+    ws.add(
+        title="So với mục tiêu",
+        columns=["Năm", "Doanh thu", "Tỷ lệ đạt mục tiêu", "Tăng trưởng (%)"],
+        rows=[["2013", 16351550.34, 1.0901, 2.5]],
+        trust="derived",
+    )
+    known = verify.facts(ws, "vi")
+    percent = [f for f in known.values() if f.label.endswith(verify.PERCENT_LABEL)]
+    # Only the fraction column: a column named in percent already holds percent.
+    assert [(round(f.value, 2), f.label) for f in percent] == [
+        (109.01, "d1 · tổng · Tỷ lệ đạt mục tiêu (theo %)")
+    ]
+    tag = percent[0].tag
+    assert verify.fill(f"Doanh thu đạt {{{{{tag}}}}}% mục tiêu.", known, set()).text == (
+        "Doanh thu đạt 109,01% mục tiêu."
+    )
+    # Typed untagged, rounded as written, a whole percent too: held to the percent facts only.
+    for sentence in ("Doanh thu đạt 109% mục tiêu.", "Doanh thu đạt 109,0% mục tiêu."):
+        assert verify.fill(sentence, known, set()).text == sentence, sentence
+    lost = verify.fill("Doanh thu đạt 112% mục tiêu.", known, set())
+    assert lost.text == "" and lost.lost == [
+        "Doanh thu đạt 112% mục tiêu. (số không truy được: 112)"
+    ]
+    # A ratio past a fraction's range is not one.
+    big = Workspace()
+    big.add(title="t", columns=["Tỷ lệ"], rows=[[45.3]], trust="derived")
+    assert not [f for f in verify.facts(big).values() if f.label.endswith(verify.PERCENT_LABEL)]
+
+
+def test_a_draft_whose_every_sentence_is_dropped_is_written_once_more(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Question 9490c8fd (02/12/2026): every sentence held a number that traced to nothing and
+    the answer was a table alone. The reporter is told which sentences went and why, once."""
+    import datetime
+    import types
+    import uuid
+
+    from libs import clock
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.llm import Reply
+
+    async def nothing(*_a: object, **_k: object) -> None:
+        return None
+
+    monkeypatch.setattr(engine, "publish", nothing)
+    monkeypatch.setattr(turn_trace, "record_step", nothing)
+    asked: list[str] = []
+
+    class Model:
+        def __init__(self, second: str) -> None:
+            self.second = second
+
+        async def json_chat(self, role, system, user, output, **_):  # type: ignore[no-untyped-def]
+            if output is b.Composition:
+                asked.append(user)
+                text = self.second if "đều bị bỏ" in user else "Doanh thu vượt mục tiêu 777 USD."
+                return Reply(
+                    b.Composition(
+                        headline="Doanh thu Internet 2013",
+                        blocks=[b.BlockDraft(type="markdown", content=text)],
+                    ),
+                    "m",
+                    9,
+                    1,
+                )
+            return Reply(output(), "m", 9, 1)
+
+    def run(second: str) -> list[dict[str, Any]]:
+        asked.clear()
+        ws = Workspace()
+        ws.add(
+            title="Doanh thu Internet",
+            columns=["Doanh thu"],
+            rows=[[16351550.34]],
+            trust="certified",
+            tool="query_metric",
+        )
+        vocab = types.SimpleNamespace(
+            metrics=[], synonyms={}, dimensions=[], values=[], calendar=clock.DEFAULT
+        )
+        state = engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=Model(second),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                ws=ws,
+                question="Doanh thu Internet năm 2013",
+                today=datetime.date(2026, 12, 3),
+                layer=types.SimpleNamespace(vocabulary=vocab),
+                period=None,
+                as_of=None,
+                purpose=None,
+            ),
+            plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "done"}),
+        )
+        asyncio.run(engine.compose(state))
+        return [blk for blk in state.composition if blk["type"] == "markdown"]
+
+    kept = run("Doanh thu Internet năm 2013 là {{F1}} USD.")
+    assert len(asked) == 2
+    assert "Doanh thu vượt mục tiêu 777 USD. (số không truy được: 777)" in asked[1]
+    assert [blk["content"] for blk in kept] == ["Doanh thu Internet năm 2013 là 16.351.550,34 USD."]
+    # A second draft that holds no more is not used, and there is no third.
+    assert run("Doanh thu vượt 888 USD.") == [] and len(asked) == 2
