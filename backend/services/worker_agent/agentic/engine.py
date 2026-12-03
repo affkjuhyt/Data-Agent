@@ -803,6 +803,23 @@ async def _check_scope(s: State) -> None:
         return
     layer = s.ctx.layer
     visible = analyst._visible(layer)
+    # A question that calls every metric the plan reads by its name or an approved synonym (the
+    # steward's words, resolver.names_metric) left nothing open: asked anyway, a 14B model asked
+    # "khu vực cụ thể nào?" of "Doanh thu Internet theo khu vực" and "tổng hay Internet?" of
+    # "Doanh thu tháng 6/2013", some thirty questions of DS-AW's sets (03/12/2026).
+    filtered = {
+        str(st.args.get("metric")): bool(st.args.get("filters"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL
+    }
+    if all(
+        c in visible
+        and names_metric(
+            s.ctx.question, visible[c], layer.vocabulary, member_named=filtered.get(c, False)
+        )
+        for c in reads
+    ):
+        return
     synonyms: dict[str, list[str]] = {}
     for phrase, target in layer.vocabulary.synonyms.items():
         if target[0] == "metric":

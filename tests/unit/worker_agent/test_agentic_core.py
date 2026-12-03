@@ -2595,6 +2595,10 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
 
     monkeypatch.setattr(turn_trace, "record_step", record)
     monkeypatch.setattr(engine, "_situation", lambda s: "<question>Lãi gộp quý 2/2013</question>")
+    named: set[str] = set()
+    monkeypatch.setattr(
+        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
+    )
     internet = types.SimpleNamespace(name="Lãi gộp Internet", metric_id="m1")
     reseller = types.SimpleNamespace(name="Lãi gộp đại lý", metric_id="m2")
     monkeypatch.setattr(
@@ -2617,9 +2621,10 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
             question_id=uuid.uuid4(),
             model=Model(),  # type: ignore[arg-type]
             ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                question="Lãi gộp quý 2/2013",
                 layer=types.SimpleNamespace(
                     vocabulary=types.SimpleNamespace(synonyms={"lãi gộp online": ("metric", "m1")})
-                )
+                ),
             ),
             prior_clarify_rounds=prior_rounds,
             plan=_plan(
@@ -2671,6 +2676,13 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
     alone = state(engine.ScopeCheck(ask=False, extra=["LAI_GOP_INTERNET"]))
     asyncio.run(engine._check_scope(alone))
     assert [st.id for st in alone.plan.steps] == ["s1"]
+    # A question that calls the metric read by its name is not asked about: the model is not.
+    named.add("Lãi gộp Internet")
+    calls = len(seen)
+    by_name = state(ask)
+    asyncio.run(engine._check_scope(by_name))
+    assert by_name.plan.mode == "analyze" and len(seen) == calls
+    named.clear()
     # Past the clarify budget the planner's reading runs instead of asking again.
     spent = state(ask, prior_rounds=99)
     asyncio.run(engine._check_scope(spent))
