@@ -13,6 +13,13 @@ const { addBusinessNote, setNoteStatus, deleteBusinessNote, listMyMemories, forg
         times: 2,
         last_seen_at: '2026-12-01T10:00:00Z',
       },
+      {
+        id: 'm2',
+        kind: 'definition',
+        content: 'Khách mới là khách mua lần đầu trong năm',
+        times: 1,
+        last_seen_at: '2026-12-02T10:00:00Z',
+      },
     ]),
     forgetMyMemory: vi.fn(async () => undefined),
     addBusinessNote: vi.fn(async (body: { content: string }) => ({ id: 'n-new', ...body })),
@@ -105,7 +112,25 @@ describe('BusinessNotesDrawer (AN-07)', () => {
     render(<BusinessNotesDrawer open onClose={() => {}} notes={[]} />);
     const region = await screen.findByRole('region', { name: 'Agent ghi nhớ về bạn' });
     expect(within(region).getByText('Luôn trình bày bằng bảng')).toBeInTheDocument();
-    fireEvent.click(within(region).getByRole('button', { name: 'Quên' }));
+    fireEvent.click(within(region).getAllByRole('button', { name: 'Quên' })[0]);
     await waitFor(() => expect(forgetMyMemory).toHaveBeenCalledWith('m1', expect.anything()));
+  });
+
+  it('shares a definition the person taught the agent with the whole space, not a preference', async () => {
+    render(<BusinessNotesDrawer open onClose={() => {}} notes={[]} />);
+    const region = await screen.findByRole('region', { name: 'Agent ghi nhớ về bạn' });
+    // A presentation preference is one person's habit: nothing to share.
+    expect(within(region).getAllByRole('button', { name: 'Chia sẻ' })).toHaveLength(1);
+    fireEvent.click(within(region).getByRole('button', { name: 'Chia sẻ' }));
+    await waitFor(() =>
+      expect(addBusinessNote).toHaveBeenCalledWith(
+        {
+          content: 'Khách mới là khách mua lần đầu trong năm',
+          kind: 'domain_context',
+          scope: 'data_space',
+        },
+        expect.anything(),
+      ),
+    );
   });
 });

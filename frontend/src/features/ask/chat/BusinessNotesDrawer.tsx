@@ -58,6 +58,12 @@ export function BusinessNotesDrawer({
   const remembered = useV1(['listMyMemories'], open ? listMyMemories : null);
   const forget = useV1Mutation(forgetMyMemory, { invalidates: [['listMyMemories']] });
   const facts = Array.isArray(remembered.data) ? remembered.data : [];
+  // What one person taught the agent becomes the space's once the steward accepts it: a target or
+  // a definition said in a question is everyone's knowledge, not one asker's.
+  const share = useV1Mutation(addBusinessNote, { invalidates: [KEY] });
+  const shared = new Set(
+    notes.filter((n) => n.scope === 'data_space').map((n) => n.content.trim()),
+  );
 
   const space = notes.filter((n) => n.scope === 'data_space' && n.status === 'active');
   const waiting = notes.filter((n) => n.scope === 'data_space' && n.status === 'pending_review');
@@ -65,7 +71,7 @@ export function BusinessNotesDrawer({
   const set_aside = notes.filter(
     (n) => n.scope === 'data_space' && (n.status === 'disabled' || n.status === 'conflict'),
   );
-  const error = add.error ?? decide.error ?? remove.error ?? forget.error;
+  const error = add.error ?? decide.error ?? remove.error ?? forget.error ?? share.error;
 
   return (
     <Drawer
@@ -207,7 +213,7 @@ export function BusinessNotesDrawer({
           </h3>
           <p className="m-0 text-muted-foreground da-caption">
             Agent tự ghi lại điều bạn nói nên nhớ lâu và dùng ở các câu hỏi sau. Chỉ bạn thấy; bấm
-            Quên để bỏ.
+            Quên để bỏ, hoặc Chia sẻ để cả Data Space dùng sau khi người phụ trách duyệt.
           </p>
           <ul className="m-0 flex list-none flex-col gap-da-sm p-0">
             {facts.map((f) => (
@@ -217,6 +223,25 @@ export function BusinessNotesDrawer({
               >
                 <p className="m-0 min-w-0 flex-1 text-foreground da-body">{f.content}</p>
                 <Badge>{REMEMBERED_KIND_TEXT[f.kind] ?? f.kind}</Badge>
+                {f.kind !== 'preference' &&
+                  (shared.has(f.content.trim()) ? (
+                    <Badge tone="success">Đã chia sẻ</Badge>
+                  ) : (
+                    <Button
+                      size="sm"
+                      kind="ghost"
+                      loading={share.pending && share.variables?.content === f.content}
+                      onClick={() =>
+                        share.run({
+                          content: f.content,
+                          kind: f.kind === 'feedback' ? 'data_insight' : 'domain_context',
+                          scope: 'data_space',
+                        })
+                      }
+                    >
+                      Chia sẻ
+                    </Button>
+                  ))}
                 <Button size="sm" kind="ghost" onClick={() => forget.run(f.id)}>
                   Quên
                 </Button>
