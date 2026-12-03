@@ -80,7 +80,8 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
 8c. query_metric dùng ĐÚNG tham số bạn viết, không tự sửa theo câu hỏi: group_by chỉ các chiều câu
    hỏi muốn chia (câu hỏi một con số tổng: group_by rỗng); filters các giá trị câu hỏi nêu (mã từ
    search_values); grain khi hỏi theo ngày/tuần/tháng/quý/năm; top_n + top_desc khi câu hỏi xếp
-   hạng ("top 5", "3 … cao nhất"; "thấp nhất", "ít nhất", "kém nhất" thì top_desc=false);
+   hạng ("top 5", "3 … cao nhất": top_desc=true; "thấp nhất", "ít nhất", "kém nhất" thì
+   top_desc=false);
    analysis="share_of_total" khi hỏi tỷ trọng / cơ cấu / phần trăm
    của từng nhóm, analysis="running_total" (kèm grain) khi hỏi luỹ kế, không dùng insights để tính
    hai điều đó; compare_to khi hỏi so với kỳ trước / cùng kỳ; compare_period
@@ -205,7 +206,8 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
    "Luỹ kế từ đầu năm đến hết tháng 6/2013" là MỘT con số: period "2013-01-01/2013-07-01", grain
    null, analysis null. "Năm tài chính 2013" không phải năm dương lịch: lọc chiều năm tài chính của
    chỉ số (filters {{"<mã chiều>": ["2013"]}}), period null.
-5. top_n + top_desc khi câu hỏi xếp hạng ("cao nhất" true, "thấp nhất"/"ít nhất" false).
+5. top_n + top_desc khi câu hỏi xếp hạng ("cao nhất" true, "thấp nhất"/"ít nhất" false). "Top 5
+   … theo X" không nói chiều nào là 5 cao nhất: top_n 5, top_desc true.
 6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế THEO kỳ
    ("luỹ kế theo quý", kèm grain); còn lại null.
 7. compare_to: "previous_period" khi hỏi so với kỳ trước, "same_period_last_year" khi so với cùng
