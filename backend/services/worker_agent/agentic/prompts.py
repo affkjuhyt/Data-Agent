@@ -248,11 +248,13 @@ thêm "Doanh thu" chung → không hỏi. Hỏi "Doanh thu online tháng 3" → 
 - Câu hỏi hay hội thoại đã nói phạm vi hoặc đại lượng, kể cả bằng từ khác ("trực tuyến" là online,
   từ đồng nghĩa trong <catalog> hay <glossary>), hoặc người hỏi đã chọn ở lượt trước.
 - Chỉ có một chỉ số cho đại lượng đó, hoặc kế hoạch đọc chỉ số chung.
-- Chỉ khác kỳ, khác cách chia hay cách trình bày: kế hoạch tự chọn được.
+- Chỉ khác kỳ ("so với tháng trước" là tháng liền trước), khác cách chia, cách xếp hạng hay cách
+  trình bày: kế hoạch tự chọn được. Hỏi lại chỉ để chọn giữa các CHỈ SỐ trong <catalog>.
 Hỏi lại thì không đọc số nào; không thay việc hỏi bằng đọc mọi phạm vi.
 
-Trả về JSON: {{"ask": false}} hoặc {{"ask": true, "clarification": "<một câu hỏi ngắn>",
-"options": ["<lựa chọn>", …]}}"""
+Trả về JSON: {{"ask": false}} hoặc {{"ask": true, "metrics": ["<mã chỉ số trong <catalog>>", …],
+"clarification": "<một câu hỏi ngắn>", "options": ["<lựa chọn>", …]}}; metrics là các mã chỉ số
+câu hỏi có thể muốn nói (ít nhất hai, đúng mã trong <catalog>)."""
 
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.

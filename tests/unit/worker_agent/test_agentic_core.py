@@ -2633,7 +2633,10 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
         )
 
     ask = engine.ScopeCheck(
-        ask=True, clarification="Lãi gộp kênh nào?", options=["Internet", "Đại lý", "Tất cả"]
+        ask=True,
+        metrics=["LAI_GOP_INTERNET", "LAI_GOP_DAI_LY"],
+        clarification="Lãi gộp kênh nào?",
+        options=["Internet", "Đại lý", "Tất cả"],
     )
     asked = state(ask)
     asyncio.run(engine._check_scope(asked))
@@ -2645,6 +2648,14 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
     kept = state(engine.ScopeCheck(ask=False))
     asyncio.run(engine._check_scope(kept))
     assert kept.plan.mode == "analyze" and kept.clarify is None
+    # An ask that is no choice between two of the catalogue's metrics ("tháng 2 hay tháng 4?")
+    # is not one.
+    for metrics in ([], ["LAI_GOP_INTERNET"], ["LAI_GOP_INTERNET", "KHONG_CO"]):
+        loose = state(
+            ask.model_copy(update={"metrics": metrics, "clarification": "Tháng 2 hay tháng 4?"})
+        )
+        asyncio.run(engine._check_scope(loose))
+        assert loose.plan.mode == "analyze" and loose.clarify is None
     # Past the clarify budget the planner's reading runs instead of asking again.
     spent = state(ask, prior_rounds=99)
     asyncio.run(engine._check_scope(spent))

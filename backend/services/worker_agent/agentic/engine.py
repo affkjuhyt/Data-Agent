@@ -126,6 +126,7 @@ class ScopeCheck(BaseModel):
     """Whether the question says enough to know which metric to read (_check_scope)."""
 
     ask: bool = False
+    metrics: list[str] = Field(default_factory=list)
     clarification: str | None = None
     options: list[str] = Field(default_factory=list)
 
@@ -828,6 +829,12 @@ async def _check_scope(s: State) -> None:
         return
     checked = reply.content
     if not checked.ask or not (checked.clarification or "").strip():
+        return
+    # An ask is a choice between metrics of the catalogue, or it is no scope question: a 14B
+    # model asked "tháng 2 hay tháng 4?" of "so với tháng trước" and a scope of "Quốc gia … thấp
+    # nhất" (DS-AW eval, 03/12/2026). Its own answer is checked, the words are not.
+    if len({c for c in checked.metrics if c in visible}) < 2:
+        logger.info("question %s: scope ask without two metrics dropped", s.question_id)
         return
     await turn_trace.record_step(
         "check_scope",
