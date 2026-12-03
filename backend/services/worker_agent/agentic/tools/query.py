@@ -196,13 +196,18 @@ class QueryMetric(Tool):
         asked_cuts = list(dict.fromkeys([*args.group_by, *args.filters]))
         unknown = [g for g in asked_cuts if g not in by_code]
         if unknown:
+            # Whether the data has the cut asked is the plan's to decide (rule 9b: decline), not an
+            # argument to rewrite: retried in place, the executor swapped "ly_do_mua_hang" for
+            # tieu_nhom and answered revenue by subcategory as revenue by purchase reason (DS-AW,
+            # 03/12/2026). The replanner sees the question and its rules; a calendar part put in
+            # group_by is still fixed there, by grain.
             return ToolResult(
                 False,
                 f"Data Space không có chiều {', '.join(unknown)}; chỉ số {entry.name} chia/lọc"
                 f" được theo: {cuts_said}; chia theo thời gian thì dùng grain (day, week, month,"
                 " quarter, year), không đưa vào group_by. Câu hỏi chia theo điều không chiều nào"
                 " ở trên đo thì không thay bằng chiều khác: dữ liệu không có chiều đó (mục 9b)",
-                failure="arguments",
+                failure="logic",
             )
         # BR-80/81: a cut the metric's owner did not allow is not made, and not swapped for the
         # nearest one either; the planner is told which are allowed and chooses.

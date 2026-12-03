@@ -780,7 +780,8 @@ def test_query_metric_reads_the_planners_arguments_as_written_and_says_what_is_a
     made_up = run(
         QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month", group_by=["thang_tai_chinh"])
     )
-    assert not made_up.ok and made_up.failure == "arguments"
+    # It goes to the planner, which decides whether the data answers the question at all.
+    assert not made_up.ok and made_up.failure == "logic"
     assert "không có chiều thang_tai_chinh" in made_up.observation
     assert "dùng grain" in made_up.observation
     # A time cut with no grain is not read by month without a word (DS-TLC 02/12/2026: "giờ nào
