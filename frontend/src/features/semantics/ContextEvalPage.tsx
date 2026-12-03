@@ -6,7 +6,6 @@ import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import {
   getContextEval,
@@ -198,11 +197,6 @@ function EvalBody({ evaluation }: { evaluation: ContextEval }) {
         <LinkButton area="data" page="GLOSSARY" kind="primary">
           Sửa từ điển nghiệp vụ
         </LinkButton>
-        <Tooltip content="Thêm câu hỏi từ phản hồi 👎 đang được làm.">
-          <Button kind="ghost" disabled>
-            Thêm câu hỏi từ phản hồi 👎
-          </Button>
-        </Tooltip>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useTableView, SortableTh, TablePager, TableToolbar } from './tableView';
+import { useTableView, RecordTable, SortableTh, TablePager, TableToolbar } from './tableView';
 
 type Row = { name: string; kind: string; rows: number };
 
@@ -73,8 +73,43 @@ describe('table view', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Loại: tất cả' }));
     // The header's sort is a button: reached by Tab, pressed with Enter or Space.
     fireEvent.click(screen.getByRole('button', { name: /Dòng/ }));
-    expect(screen.getByRole('columnheader', { name: /Dòng/ })).toHaveAttribute('aria-sort', 'ascending');
-    const names = screen.getAllByRole('row').slice(1).map((row) => row.textContent);
+    expect(screen.getByRole('columnheader', { name: /Dòng/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent);
     expect(names).toEqual(['rates', 'countries']);
+  });
+
+  it('draws a record table from columns and cells', () => {
+    function Page() {
+      const view = useTableView(ROWS, {
+        search: (row) => row.name,
+        sorts: [{ id: 'name', value: (row) => row.name }],
+        pageSize: 10,
+      });
+      return (
+        <RecordTable
+          view={view}
+          rowKey={(row) => row.name}
+          columns={[
+            { id: 'name', header: 'Bảng', cell: (row) => row.name },
+            { id: 'rows', header: 'Dòng', cell: (row) => row.rows, className: 'text-right' },
+          ]}
+        />
+      );
+    }
+    render(<Page />);
+    expect(screen.getByRole('columnheader', { name: /Bảng/ })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'forex' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '30' })).toHaveClass('text-right');
+    fireEvent.click(screen.getByRole('button', { name: /Bảng/ }));
+    expect(screen.getByRole('columnheader', { name: /Bảng/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
   });
 });

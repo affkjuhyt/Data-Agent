@@ -310,16 +310,9 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                   </pre>
                 </>
               )}
-              <div className="flex flex-wrap items-center gap-da-sm">
-                {failure.fix_diff.length > 0 && (
-                  <Tooltip content="Chưa áp dụng tự động được đề xuất này.">
-                    <Button disabled>Áp dụng và chạy lại</Button>
-                  </Tooltip>
-                )}
-                <Button kind="ghost" onClick={() => navigate('agents', 'SKILL_EDITOR', id)}>
-                  Sửa trong trình soạn
-                </Button>
-              </div>
+              <Button kind="ghost" onClick={() => navigate('agents', 'SKILL_EDITOR', id)}>
+                Sửa trong trình soạn
+              </Button>
               <p className="text-muted-foreground da-caption">
                 {failure.fix_diff.length > 0
                   ? 'Hệ thống chưa áp dụng tự động đề xuất sửa: sửa bước trong trình soạn kỹ năng rồi bấm “Chạy lại”.'

@@ -34,6 +34,7 @@ describe('EntityModelPage', () => {
     expect(screen.getByText('1 — n')).toBeInTheDocument();
     expect(screen.getByText('n — 1 · chờ duyệt')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nhờ agent đề xuất quan hệ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Thêm thực thể' })).toBeNull();
   });
 });
 
@@ -41,6 +42,7 @@ describe('GlossaryPage', () => {
   it('opens on the ambiguous term with its meanings, and turns an unknown phrase into a term', async () => {
     wrap(<GlossaryPage />);
     const panel = await screen.findByRole('complementary', { name: 'Thuật ngữ Miền Bắc' });
+    expect(screen.queryByRole('button', { name: 'Nhập từ tài liệu' })).toBeNull();
     expect(within(panel).getByText('Mặc định')).toBeInTheDocument();
     expect(within(panel).getByText(/nếu Data Space là Mạng lưới → hỏi người/)).toBeInTheDocument();
 
@@ -63,6 +65,7 @@ describe('ContextEvalPage', () => {
   it('shows the runs and the misses, and leads to the glossary', async () => {
     wrap(<ContextEvalPage />);
     expect(await screen.findByText('108 / 120')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thêm câu hỏi từ phản hồi 👎' })).toBeNull();
     expect(screen.getByRole('row', { name: /#56 · 02\/10 .* −2 Bị chặn/ })).toBeInTheDocument();
     expect(screen.getByText('Câu trả lời sai ở lượt #58')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Chạy lại toàn bộ' }));

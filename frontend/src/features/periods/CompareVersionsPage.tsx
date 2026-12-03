@@ -5,7 +5,6 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { Tooltip } from '../../design-system/Tooltip';
 import { csvCell } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import { comparePeriodVersions, type PeriodComparison } from '../../lib/v1/periods';
@@ -14,8 +13,7 @@ import { useV1 } from '../../lib/v1/useV1';
 /*
  * "P10 · So sánh hai bản" (2304:19616, UC-10-05): two versions of a period side by side, figure
  * by figure, each gap with the reason that traces it back to the retro change (or run) that made
- * it. "Đổi bản" swaps the two; "Xuất" downloads the table as CSV. Comparing two points in time
- * of the current data and adding the table to a session wait for their screens. Opened without
+ * it. "Đổi bản" swaps the two; "Xuất" downloads the table as CSV. Opened without
  * a pair, the api's newest two versions are compared (lib/v1/periods.ts).
  */
 
@@ -38,7 +36,9 @@ function download(name: string, text: string) {
 export default function CompareVersionsPage() {
   const { navigate } = useAppState();
   const [pair, setPair] = useState<{ left: string; right: string } | null>(null);
-  const result = useV1(['comparePeriodVersions', pair?.left, pair?.right], () => comparePeriodVersions(pair?.left, pair?.right));
+  const result = useV1(['comparePeriodVersions', pair?.left, pair?.right], () =>
+    comparePeriodVersions(pair?.left, pair?.right),
+  );
 
   return (
     <AsyncRegion state={result} what="so sánh">
@@ -58,11 +58,6 @@ export default function CompareVersionsPage() {
                   Đổi bản
                 </Button>
                 <Button onClick={() => download('so-sanh-ky.csv', csvOf(r))}>Xuất</Button>
-                <Tooltip content="Thêm bảng vào phiên cần màn Phiên làm việc mới.">
-                  <Button kind="primary" disabled>
-                    Thêm vào phiên
-                  </Button>
-                </Tooltip>
               </>
             }
           />
@@ -79,17 +74,9 @@ export default function CompareVersionsPage() {
                 />
               </span>
             ))}
-            <Tooltip content="So theo mốc giờ của dữ liệu hiện tại đang được làm.">
-              <span className="text-muted-foreground da-body-small">
-                hoặc so hai mốc giờ của dữ liệu hiện tại
-              </span>
-            </Tooltip>
           </div>
           <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
-            <ComparisonTable
-              rows={r.rows}
-              onRetro={(id) => navigate('data', 'RETRO', id)}
-            />
+            <ComparisonTable rows={r.rows} onRetro={(id) => navigate('data', 'RETRO', id)} />
             <p className="text-muted-foreground da-caption">
               Mỗi chênh lệch nối về thay đổi hồi tố hoặc lần chạy đã tạo ra nó.
             </p>
@@ -130,13 +117,25 @@ function ComparisonTable({
             <SortableTh view={view} column="metric" className="px-da-lg py-da-md font-normal">
               Chỉ số
             </SortableTh>
-            <SortableTh view={view} column="left" className="w-[130px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="left"
+              className="w-[130px] px-da-lg py-da-md font-normal"
+            >
               Bản 1
             </SortableTh>
-            <SortableTh view={view} column="right" className="w-[130px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="right"
+              className="w-[130px] px-da-lg py-da-md font-normal"
+            >
               Bản 2
             </SortableTh>
-            <SortableTh view={view} column="delta" className="w-[120px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="delta"
+              className="w-[120px] px-da-lg py-da-md font-normal"
+            >
               Chênh
             </SortableTh>
             <SortableTh

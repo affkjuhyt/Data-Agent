@@ -67,8 +67,9 @@ describe('KnowledgePageView', () => {
     page();
     fireEvent.click(await screen.findByRole('tab', { name: /Phiên bản/ }));
     expect(await screen.findByText(/Biểu phí tháng 10/)).toBeInTheDocument();
-    // POST /v1/knowledge-runs answers 501 until a page composer exists (PL-03).
-    expect(screen.getByRole('button', { name: 'Biên soạn lại' })).toHaveAttribute('aria-disabled', 'true');
+    // No composer and no editor yet (PL-03): the page does not offer a dead action.
+    expect(screen.queryByRole('button', { name: 'Biên soạn lại' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Đề xuất sửa' })).toBeNull();
     setDataSpace(null);
   });
 

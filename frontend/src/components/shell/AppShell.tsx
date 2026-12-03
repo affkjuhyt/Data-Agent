@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
 import { AREA_RAILS, AREAS, firstPageOf, isRailPage, railItemOf } from '../../constants';
 import { AppTopBar } from './AppTopBar';
+import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
+import { DoorLinks } from './DoorLinks';
 import { SideRail } from './SideRail';
 import type { AreaId, RailGroup } from './areas';
 import { useRailCounts } from './useRailCounts';
@@ -25,7 +27,10 @@ import { useAuth } from '../../lib/AuthProvider';
  * Capabilities are A1.2's (`exec_vault`, `admin`, …): GET /v1/me's organisation-wide ones plus
  * what the chosen Data Space adds. The rail only hides links; the API still refuses on its own.
  */
-export function railFor(groups: RailGroup[] | undefined, capabilities: string[]): RailGroup[] | undefined {
+export function railFor(
+  groups: RailGroup[] | undefined,
+  capabilities: string[],
+): RailGroup[] | undefined {
   if (!groups) return undefined;
   const held = new Set(capabilities);
   return groups
@@ -44,7 +49,7 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace } = useAppState();
+  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   const page = subTab[area] ?? firstPageOf(area);
@@ -53,22 +58,29 @@ export function AppShell({
   // header for every v1 call and remounts the page so it reloads for that space.
   const spaces = useV1(['listDataSpaces'], listDataSpaces);
   const chosen = spaces.data?.items.find((ds) => ds.id === dataSpace?.id);
-  const rail = isRailPage(area, page)
-    ? railFor(AREA_RAILS[area], [...(me?.capabilities ?? []), ...(chosen?.my_capabilities ?? [])])
-    : undefined;
+  const capabilities = [...(me?.capabilities ?? []), ...(chosen?.my_capabilities ?? [])];
+  const rail = isRailPage(area, page) ? railFor(AREA_RAILS[area], capabilities) : undefined;
+  const [tail, setTail] = useState<string[] | null>(null);
+  const routeKey = `${area}:${page ?? ''}:${routeId ?? ''}`;
+  const seenRoute = useRef(routeKey);
+  if (seenRoute.current !== routeKey) {
+    seenRoute.current = routeKey;
+    setTail(null);
+  }
+  const crumbs = combineCrumbs(routeCrumbs(area, page), tail);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const pickedBeforeShell = useRef(initialSpaceId);
-  const storedSpace = typeof window !== 'undefined'
-    ? window.localStorage.getItem(DATA_SPACE_STORAGE_KEY)
-    : null;
+  const storedSpace =
+    typeof window !== 'undefined' ? window.localStorage.getItem(DATA_SPACE_STORAGE_KEY) : null;
   const organisationScope = storedSpace === ORGANISATION_SCOPE;
-  const candidateId = pickedBeforeShell.current
-    || me?.default_data_space_id
-    || (storedSpace && storedSpace !== ORGANISATION_SCOPE ? storedSpace : '')
-    || spaces.data?.items[0]?.id
-    || '';
+  const candidateId =
+    pickedBeforeShell.current ||
+    me?.default_data_space_id ||
+    (storedSpace && storedSpace !== ORGANISATION_SCOPE ? storedSpace : '') ||
+    spaces.data?.items[0]?.id ||
+    '';
 
   const { markChosen } = useInitialSpace(candidateId, spaces.data?.items, setDataSpace);
   const chooseSpace = (id: string) => {
@@ -89,8 +101,8 @@ export function AppShell({
   // Data screens require X-Data-Space. Do not mount them during the bootstrap render where
   // the list has arrived but the selected id has not yet reached the shared API client.
   const spaceReady =
-    spaces.data !== undefined
-    && (organisationScope || dataSpace !== null || spaces.data.items.length === 0);
+    spaces.data !== undefined &&
+    (organisationScope || dataSpace !== null || spaces.data.items.length === 0);
   // Both the rail and the global badges call Data Space-scoped list APIs. They must follow the
   // same bootstrap gate as the page content, otherwise the shell itself creates 400s on reload.
   const dataSpaceReady = spaceReady && dataSpace !== null;
@@ -126,7 +138,7 @@ export function AppShell({
         onLogout={logout}
         userName={user.name}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
         {rail && (
           <SideRail
             label={AREAS.find((a) => a.id === area)?.label ?? ''}
@@ -142,7 +154,11 @@ export function AppShell({
           className="min-w-0 flex-1 overflow-y-auto max-[767px]:pb-[calc(57px+env(safe-area-inset-bottom))]"
         >
           {spaceReady ? (
-            children
+            <BreadcrumbTail.Provider value={setTail}>
+              <BreadcrumbBar crumbs={crumbs} />
+              <DoorLinks area={area} page={page} capabilities={capabilities} />
+              {children}
+            </BreadcrumbTail.Provider>
           ) : (
             <div className="flex min-h-full items-center justify-center p-da-xl">
               <p className="text-muted-foreground da-body">Đang mở Data Space…</p>

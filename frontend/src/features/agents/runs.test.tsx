@@ -32,6 +32,7 @@ describe('RunsPage', () => {
   it('lists runs, filters by status and search, and opens one', async () => {
     wrap(<RunsPage />);
     expect(await screen.findByText('#427')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xuất nhật ký' })).toBeNull();
     expect(screen.getAllByRole('row')).toHaveLength(13);
 
     fireEvent.click(screen.getByRole('radio', { name: 'Lỗi · 1' }));
@@ -47,6 +48,24 @@ describe('RunsPage', () => {
     fireEvent.click(screen.getByText('Soạn báo cáo rủi ro tháng 9'));
     expect(navigate).toHaveBeenCalledWith('agents', 'RUN', 'run-414');
   });
+
+  it('leaves out cost, review count and initiator when no run has them', async () => {
+    const [row] = runsFixture();
+    server.use(
+      http.get('*/v1/runs', () =>
+        HttpResponse.json({
+          items: [{ ...row, cost: '0', hitl_count: 0, initiated_label: '', trigger_kind: '' }],
+          next_page_token: '',
+        }),
+      ),
+    );
+    const title = row.title ?? '';
+    wrap(<RunsPage />);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /Chi phí/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /Cần người/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /Khởi tạo bởi/ })).toBeNull();
+  });
 });
 
 describe('RunsPage over more than one page', () => {
@@ -57,7 +76,10 @@ describe('RunsPage over more than one page', () => {
       http.get('*/v1/runs', ({ request }) =>
         new URL(request.url).searchParams.get('page_token') === 'p2'
           ? HttpResponse.json({ items: [failed], next_page_token: '' })
-          : HttpResponse.json({ items: [{ ...newest, status: 'succeeded' }], next_page_token: 'p2' }),
+          : HttpResponse.json({
+              items: [{ ...newest, status: 'succeeded' }],
+              next_page_token: 'p2',
+            }),
       ),
     );
     wrap(<RunsPage />);
@@ -129,6 +151,7 @@ describe('RunDetailPage', () => {
     expect(screen.getByText('Lỗi · đã dừng an toàn')).toBeInTheDocument();
     expect(screen.getByText(/Tạm dừng, sẽ tự thử lại khi nguồn có tín hiệu/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Kết nối DWH bán lẻ/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Báo quản trị nguồn' })).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Xem kỹ thuật' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Chạy với nguồn dự phòng' }));
@@ -226,9 +249,11 @@ const SLOW = { timeout: 5000 };
 describe('AgentTeamPage', () => {
   it('opens what a busy agent is doing now, and its configuration', async () => {
     wrap(<AgentTeamPage />);
-    fireEvent.click(
+    expect(
       await screen.findByRole('button', { name: 'Thao tác với Agent Chất lượng dữ liệu' }),
-    );
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Từ mẫu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Agent Chất lượng dữ liệu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Đang làm gì' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'RUN', 'run-415'));
 

@@ -129,11 +129,8 @@ describe('SkillTestsPage', () => {
       'true',
     );
 
-    // A2 has no route that applies the proposed fix: the button says so instead of failing.
-    expect(screen.getByRole('button', { name: 'Áp dụng và chạy lại' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    // A2 has no route that applies the proposed fix: the screen points at the editor.
+    expect(screen.queryByRole('button', { name: 'Áp dụng và chạy lại' })).toBeNull();
     expect(screen.getByText(/chưa áp dụng tự động đề xuất sửa/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sửa trong trình soạn' }));
     expect(navigate).toHaveBeenCalledWith('agents', 'SKILL_EDITOR', 'sk-region-variance');
@@ -182,7 +179,7 @@ describe('SkillRunPage', () => {
     expect(await screen.findByText(/Nợ xấu bán lẻ tăng 0,22 điểm/)).toBeInTheDocument();
     expect(screen.getByText('Đã chứng nhận')).toBeInTheDocument();
     expect(screen.getByText('DH Bắc Bộ · tiêu dùng không TSBĐ')).toBeInTheDocument();
-    expect(screen.getByText('1,84%')).toBeInTheDocument();
+    expect(screen.getByText('1,84%', { ignore: '#recharts_measurement_span' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Chạy lại' }));
     // The rerun is a POST then the run read back; the button waits for it.

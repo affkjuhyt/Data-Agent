@@ -2,26 +2,32 @@
  * Information architecture guards for the v3.1 navigation (Figma "Điều hướng v3.1").
  */
 import { describe, expect, it } from 'vitest';
-import { AREA_LANDING, AREA_RAILS, AREAS, firstPageOf, isRailPage } from '../constants';
+import { AREA_LANDING, AREA_RAILS, AREAS, firstPageOf, isRailPage, railItemOf } from '../constants';
 import { ROUTE_MAP, SINGLE_SCREEN } from '../routes';
 import { landingFor } from '../AppStateContext';
 
 describe('navigation', () => {
   it('shows the six v3.1 areas in order, with Cài đặt only behind the avatar', () => {
-    expect(AREAS.filter(a => !a.hidden).map(a => a.label)).toEqual([
-      'Trang chủ', 'Cần bạn', 'Agents', 'Phân tích', 'Dữ liệu', 'Quản trị',
+    expect(AREAS.filter((a) => !a.hidden).map((a) => a.label)).toEqual([
+      'Trang chủ',
+      'Cần bạn',
+      'Agents',
+      'Phân tích',
+      'Dữ liệu',
+      'Quản trị',
     ]);
-    expect(AREAS.filter(a => a.hidden).map(a => a.id)).toEqual(['account']);
+    expect(AREAS.filter((a) => a.hidden).map((a) => a.id)).toEqual(['account']);
   });
 
   it('keeps Trang chủ and Cần bạn in the bar on narrow screens', () => {
-    expect(AREAS.filter(a => a.pinnedOnNarrow).map(a => a.id)).toEqual(['home', 'needs-you']);
+    expect(AREAS.filter((a) => a.pinnedOnNarrow).map((a) => a.id)).toEqual(['home', 'needs-you']);
   });
 
   it('routes every landing and every rail item to a real screen', () => {
     for (const area of AREAS) {
-      if (AREA_LANDING.has(area.id)) expect(ROUTE_MAP[area.id]?.[SINGLE_SCREEN], area.id).toBeDefined();
-      for (const item of (AREA_RAILS[area.id] ?? []).flatMap(g => g.items)) {
+      if (AREA_LANDING.has(area.id))
+        expect(ROUTE_MAP[area.id]?.[SINGLE_SCREEN], area.id).toBeDefined();
+      for (const item of (AREA_RAILS[area.id] ?? []).flatMap((g) => g.items)) {
         expect(ROUTE_MAP[area.id]?.[item.id], `${area.id}/${item.id}`).toBeDefined();
       }
     }
@@ -37,8 +43,19 @@ describe('navigation', () => {
   });
 
   it('keeps no rail item of the old Settings screens', () => {
-    const adminIds = (AREA_RAILS.admin ?? []).flatMap(g => g.items.map(i => i.id));
-    for (const old of ['IAM', 'AUTH', 'SECRETS', 'SECURITY', 'AI_PROVIDERS', 'INFRASTRUCTURE', 'STORAGE', 'BILLING', 'API', 'ADVANCED']) {
+    const adminIds = (AREA_RAILS.admin ?? []).flatMap((g) => g.items.map((i) => i.id));
+    for (const old of [
+      'IAM',
+      'AUTH',
+      'SECRETS',
+      'SECURITY',
+      'AI_PROVIDERS',
+      'INFRASTRUCTURE',
+      'STORAGE',
+      'BILLING',
+      'API',
+      'ADVANCED',
+    ]) {
       expect(adminIds).not.toContain(old);
     }
   });
@@ -52,5 +69,41 @@ describe('navigation', () => {
     expect(firstPageOf('analysis')).toBeUndefined();
     expect(firstPageOf('home')).toBeUndefined();
     expect(firstPageOf('account')).toBe('PROFILE');
+  });
+
+  it('keeps Phân tích, Dữ liệu and Quản trị to their doors', () => {
+    const ids = (area: 'analysis' | 'data' | 'admin') =>
+      (AREA_RAILS[area] ?? []).flatMap((group) => group.items.map((item) => item.id));
+    expect(ids('analysis')).toContain('DASHBOARD');
+    expect(ids('data')).toEqual([
+      'SOURCES',
+      'UPLOAD',
+      'COLLECTIONS',
+      'SQL',
+      'METRIC_CATALOG',
+      'PERIOD',
+    ]);
+    expect(ids('admin')).toEqual([
+      'USERS',
+      'DATA_SPACES',
+      'POLICIES',
+      'ACCESS_REQUESTS',
+      'SYSTEM',
+      'AUDIT',
+      'PRIVACY',
+    ]);
+    expect(ROUTE_MAP.admin?.SYSTEM).toBeDefined();
+    expect(ROUTE_MAP.analysis?.DASHBOARD).toBeDefined();
+  });
+
+  it('keeps a page that left the rail under its door', () => {
+    expect(railItemOf('data', 'DRIFT')).toBe('SOURCES');
+    expect(railItemOf('data', 'PIPELINES')).toBe('SQL');
+    expect(railItemOf('data', 'GLOSSARY')).toBe('METRIC_CATALOG');
+    expect(railItemOf('data', 'DOC_QUALITY')).toBe('COLLECTIONS');
+    expect(railItemOf('data', 'COMPARE')).toBe('PERIOD');
+    expect(railItemOf('admin', 'MODELS')).toBe('SYSTEM');
+    expect(isRailPage('data', 'LINEAGE')).toBe(true);
+    expect(ROUTE_MAP.data?.LINEAGE).toBeDefined();
   });
 });

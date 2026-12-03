@@ -6,7 +6,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { AREA_RAILS } from '../../constants';
+import { AREA_RAILS, doorLinksFor } from '../../constants';
 import { railFor } from './AppShell';
 import { useRailCounts } from './useRailCounts';
 
@@ -43,9 +43,14 @@ describe('rail capabilities', () => {
     expect(ids(railFor(AREA_RAILS.admin, ['compliance']))).toContain('PRIVACY');
   });
 
-  it('hides Ghi ngược without the writeback capability', () => {
-    expect(ids(railFor(AREA_RAILS.data, ['admin']))).not.toContain('WRITEBACK');
-    expect(ids(railFor(AREA_RAILS.data, ['writeback']))).toContain('WRITEBACK');
+  it('keeps Ghi ngược under SQL and only when the viewer may write back', () => {
+    expect(ids(railFor(AREA_RAILS.data, ['writeback']))).not.toContain('WRITEBACK');
+    expect(doorLinksFor('data', 'SQL', ['admin']).map((link) => link.id)).not.toContain(
+      'WRITEBACK',
+    );
+    expect(doorLinksFor('data', 'LINEAGE', ['writeback']).map((link) => link.id)).toContain(
+      'WRITEBACK',
+    );
   });
 
   it('loads no counter for an item the viewer does not see', async () => {

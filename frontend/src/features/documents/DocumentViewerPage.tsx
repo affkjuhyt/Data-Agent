@@ -8,7 +8,6 @@ import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
 import { StatusDot } from '../../design-system/StatusDot';
 import { Tabs } from '../../design-system/Tabs';
-import { Unavailable } from '../../design-system/Unavailable';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -512,12 +511,6 @@ function IssueBox({ issue }: { issue: FieldIssue }) {
         <Button loading={busy} onClick={() => resolve.run(undefined)}>
           Sửa thành {issue.suggested_value}
         </Button>
-        {/* ResolveIssue has no resolution that keeps the read value and opens a conflict. */}
-        <Unavailable reason="Giữ giá trị đọc được và báo xung đột chưa có trên api.">
-          <Button kind="ghost" disabled>
-            Giữ {issue.current_value} · báo xung đột
-          </Button>
-        </Unavailable>
       </div>
     </div>
   );

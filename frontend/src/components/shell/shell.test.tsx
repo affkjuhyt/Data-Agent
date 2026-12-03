@@ -157,6 +157,9 @@ describe('SideRail and PageHeader', () => {
       />,
     );
     expect(screen.getByRole('link', { name: /Đội agent/ })).toHaveAttribute('aria-current', 'page');
+    const rail = screen.getByRole('navigation', { name: 'Agents' });
+    expect(rail.className).toContain('max-[1023px]:flex-row');
+    expect(rail.className).not.toContain('max-[1023px]:hidden');
     expect(screen.getByText('3 đang chạy')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: /Lượt chạy/ }));
     expect(onSelect).toHaveBeenCalledWith('RUNS');
@@ -172,9 +175,11 @@ describe('SideRail and PageHeader', () => {
         bordered
       />,
     );
+    expect(screen.getByRole('link', { name: 'Agents' })).toHaveAttribute('href', '/agents');
     expect(screen.getByRole('navigation', { name: 'Đường dẫn' })).toHaveTextContent(
       'Agents / Đội agent',
     );
+    expect(screen.queryByRole('link', { name: 'Đội agent' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Đội agent' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tạo agent' })).toBeInTheDocument();
   });

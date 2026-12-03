@@ -28,7 +28,7 @@ export function MiniKpi({
     <div className="flex min-w-0 flex-col gap-da-xs rounded-md border border-border bg-card p-[14px]">
       <span className="text-muted-foreground da-caption">{label}</span>
       <span className="text-foreground da-metric-small">{value}</span>
-      {note && <span className={cn('text-[11px] font-medium', NOTE_TONE[noteTone])}>{note}</span>}
+      {note && <span className={cn('da-label', NOTE_TONE[noteTone])}>{note}</span>}
     </div>
   );
 }

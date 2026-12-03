@@ -145,5 +145,14 @@ describe('readDataMart', () => {
     expect(mart.product_draft.version).toBe('1');
     expect(mart.product_draft.quality_text).toBe('Đã kiểm tra liên kết');
     expect(mart.suggestion).toBeNull();
+    expect(mart.status).toBe('draft');
+    expect(mart.grain).toBe('one loan per day');
+    expect(mart.fact_dataset_id).toBe('dataset-1');
+    expect(mart.relation_check_passed).toBe(true);
+    expect(mart.measure_rows).toEqual([
+      { name: 'outstanding_amt', agg: null },
+      { name: 'overdue_amt', agg: null },
+    ]);
+    expect(mart.relations).toEqual([]);
   });
 });

@@ -13,9 +13,10 @@ import type { AreaId, AreaDef } from './areas';
  * command bar, the running-agents pill, the bell and the user's avatar.
  *
  * Responsive ("Spec · Responsive"): from 1280 to 1439 the command bar shrinks to icon + ⌘K;
- * under 1280 every area except Trang chủ and Cần bạn moves into a "☰" menu. Under 768 (the
- * "v3.1 · Mobile" frames) the areas move to the bottom tab bar (MobileTabBar) and the bar keeps
- * only the Data Space, the bell and the avatar.
+ * under 1280 every area except Trang chủ and Cần bạn moves into a "☰" menu, and that menu stays
+ * on a phone so Phân tích, Dữ liệu and Quản trị can still be opened. Under 768 the area links
+ * themselves move to the bottom tab bar (MobileTabBar); the bar keeps the Data Space, the bell
+ * and the avatar.
  */
 interface Workspace {
   id: string;
@@ -80,8 +81,8 @@ export function AppTopBar({
             className={area.pinnedOnNarrow ? undefined : 'max-[1279px]:hidden'}
           />
         ))}
-        <NarrowAreaMenu areas={folded} active={active} onNavigate={onNavigate} />
       </nav>
+      <NarrowAreaMenu areas={folded} active={active} onNavigate={onNavigate} />
 
       <span className="w-2.5 shrink-0 max-[767px]:hidden" aria-hidden />
 

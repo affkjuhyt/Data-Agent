@@ -1,0 +1,47 @@
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChartRenderer } from './ChartRenderer';
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 400,
+    height: 220,
+    top: 0,
+    left: 0,
+    bottom: 220,
+    right: 400,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+const spec = {
+  chart_type: 'bar' as const,
+  title: 'Doanh thu',
+  x_key: 'Năm',
+  y_keys: ['Doanh thu'],
+  data: [
+    { Năm: '2013', 'Doanh thu': 100 },
+    { Năm: '2014', 'Doanh thu': 120 },
+  ],
+};
+
+describe('ChartRenderer', () => {
+  it('keeps the plot in the tab order and shows the token focus ring', () => {
+    render(<ChartRenderer spec={spec} />);
+    const plot = screen.getByRole('application');
+    expect(plot).toHaveAttribute('tabindex', '0');
+    const frame = plot.closest('div.h-\\[220px\\]');
+    expect(frame?.className).toContain('[&_:focus-visible]:shadow-[var(--focus-ring)]');
+    expect(frame?.className).not.toContain('[&_*:focus]:outline-none');
+  });
+});

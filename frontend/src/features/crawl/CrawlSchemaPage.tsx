@@ -4,7 +4,13 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
-import { MatrixTable, SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import {
+  MatrixTable,
+  SortableTh,
+  TablePager,
+  TableToolbar,
+  useTableView,
+} from '../../design-system/tableView';
 import { Select } from '../../design-system/Select';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -32,7 +38,10 @@ const THRESHOLD = 95;
 export default function CrawlSchemaPage() {
   const { routeId } = useAppState();
   const source = useV1(['getCrawlSource', routeId], routeId ? () => getCrawlSource(routeId) : null);
-  const schemas = useV1(['listCrawlSchemas', routeId], routeId ? () => listCrawlSchemas(routeId) : null);
+  const schemas = useV1(
+    ['listCrawlSchemas', routeId],
+    routeId ? () => listCrawlSchemas(routeId) : null,
+  );
   return (
     <AsyncRegion state={schemas} what="schema">
       {(page) =>
@@ -174,27 +183,55 @@ function SchemaBody({ sourceName, schema }: { sourceName: string; schema: CrawlS
             <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
               <thead>
                 <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-                  <SortableTh view={fields} column="name" className="w-[120px] px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={fields}
+                    column="name"
+                    className="w-[120px] px-da-lg py-da-md font-normal"
+                  >
                     Trường
                   </SortableTh>
-                  <SortableTh view={fields} column="type" className="w-[72px] px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={fields}
+                    column="type"
+                    className="w-[72px] px-da-lg py-da-md font-normal"
+                  >
                     Kiểu
                   </SortableTh>
-                  <SortableTh view={fields} column="unit" className="w-[64px] px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={fields}
+                    column="unit"
+                    className="w-[64px] px-da-lg py-da-md font-normal"
+                  >
                     Đơn vị
                   </SortableTh>
-                  <SortableTh view={fields} column="required" className="w-[64px] px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={fields}
+                    column="required"
+                    className="w-[64px] px-da-lg py-da-md font-normal"
+                  >
                     Bắt buộc
                   </SortableTh>
-                  <SortableTh view={fields} column="key" className="w-[48px] px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={fields}
+                    column="key"
+                    className="w-[48px] px-da-lg py-da-md font-normal"
+                  >
                     Khoá
                   </SortableTh>
-                  <SortableTh view={fields} column="locator" className="px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={fields}
+                    column="locator"
+                    className="px-da-lg py-da-md font-normal"
+                  >
                     Vị trí trích
                   </SortableTh>
                   <th className="w-[170px] px-da-lg py-da-md font-normal">Thuộc tính chuẩn</th>
                   {showConfidence && (
-                    <SortableTh view={fields} column="confidence" className="w-[56px] px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={fields}
+                      column="confidence"
+                      className="w-[56px] px-da-lg py-da-md font-normal"
+                    >
                       Độ tin
                     </SortableTh>
                   )}
@@ -281,8 +318,8 @@ function SchemaBody({ sourceName, schema }: { sourceName: string; schema: CrawlS
               <p className="text-muted-foreground da-body-small">Chưa chạy thử.</p>
             )}
             <p className="text-muted-foreground da-caption">
-              Duyệt xong, phiên bản v{schema.version} chuyển active và lịch thu bắt đầu chạy. Sửa vị
-              trí trích trên bản gốc đang được làm; hiện agent sinh lại bộ chọn khi chạy thử lại.
+              Duyệt xong, phiên bản v{schema.version} chuyển active và lịch thu bắt đầu chạy. Chạy
+              thử lại để agent sinh lại bộ chọn.
             </p>
           </Card>
         </div>

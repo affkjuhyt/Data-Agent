@@ -30,7 +30,10 @@ const SLOW = { timeout: 3000 };
 describe('CreateAgentPage', () => {
   it('drafts from a description, takes a correction, test-runs and activates', async () => {
     wrap(<CreateAgentPage />);
-    expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
 
     fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
       target: {
@@ -38,7 +41,9 @@ describe('CreateAgentPage', () => {
           'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
       },
     });
-    expect(await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW),
+    ).toBeInTheDocument();
     expect(screen.getByText('cần xem')).toBeInTheDocument();
     expect(screen.getByText(/OVERDUE_30 chưa được chứng nhận/)).toBeInTheDocument();
 
@@ -50,7 +55,9 @@ describe('CreateAgentPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Chạy thử một lần' }));
     const drawer = await screen.findByRole('dialog');
-    expect(within(drawer).getByText('Chạy thử · Agent Theo dõi quá hạn chi nhánh')).toBeInTheDocument();
+    expect(
+      within(drawer).getByText('Chạy thử · Agent Theo dõi quá hạn chi nhánh'),
+    ).toBeInTheDocument();
     expect(await within(drawer).findByText('11/12 đạt', {}, SLOW)).toBeInTheDocument();
     expect(within(drawer).getByText('Tin nhắn Teams sẽ gửi')).toBeInTheDocument();
     expect(within(drawer).getByText(/1 tình huống không đạt/)).toBeInTheDocument();
@@ -60,11 +67,19 @@ describe('CreateAgentPage', () => {
   });
 
   it('takes a description handed over from a session and drops it from the URL', async () => {
-    window.history.replaceState(null, '', '/agents/builder?description=Mỗi%20sáng%20xem%20nợ%20quá%20hạn%20theo%20chi%20nhánh&from_session=s-1');
+    window.history.replaceState(
+      null,
+      '',
+      '/agents/builder?description=Mỗi%20sáng%20xem%20nợ%20quá%20hạn%20theo%20chi%20nhánh&from_session=s-1',
+    );
     wrap(<CreateAgentPage />);
-    expect(screen.getByLabelText('Bạn muốn agent làm gì?')).toHaveValue('Mỗi sáng xem nợ quá hạn theo chi nhánh');
+    expect(screen.getByLabelText('Bạn muốn agent làm gì?')).toHaveValue(
+      'Mỗi sáng xem nợ quá hạn theo chi nhánh',
+    );
     expect(window.location.search).toBe('');
-    expect(await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW),
+    ).toBeInTheDocument();
   });
 
   it('names the Data Space the agent will belong to, and needs one', async () => {
@@ -77,7 +92,10 @@ describe('CreateAgentPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: /Agent Báo cáo định kỳ/ }));
       expect(await screen.findByText('Phải hỏi bạn khi')).toBeInTheDocument();
       expect(screen.getAllByText(/Chọn một Data Space ở thanh trên/).length).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     } finally {
       dataSpace = { id: 'ds-1', name: 'Tín dụng' };
     }
@@ -100,20 +118,31 @@ describe('AgentConfigPage', () => {
   it('shows triggers, autonomy and permissions, and saves a new version', async () => {
     routeId = 'agent-reconcile';
     wrap(<AgentConfigPage />);
-    expect(await screen.findByText('Job nạp ld_loans xong và lệch > 0,1% so với hôm qua')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Job nạp ld_loans xong và lệch > 0,1% so với hôm qua'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Đỗ Hải Yến (chủ sở hữu)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lịch sử' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Tổng quan' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Đánh giá' })).toBeNull();
     const save = screen.getByRole('button', { name: 'Lưu thành phiên bản v6' });
     expect(save).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.click(screen.getByRole('radio', { name: 'Tự làm, báo sau' }));
     fireEvent.click(save);
-    expect(await screen.findByText(/cần bộ đánh giá đạt từ 95% và chủ sở hữu Data Space duyệt\.$/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/cần bộ đánh giá đạt từ 95% và chủ sở hữu Data Space duyệt\.$/),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Đề xuất, người duyệt' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Câu hỏi có hơn một cách hiểu hợp lệ' }));
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thành phiên bản v6' }));
-    expect(await screen.findByRole('button', { name: 'Lưu thành phiên bản v7' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Câu hỏi có hơn một cách hiểu hợp lệ' })).not.toBeChecked();
+    expect(
+      await screen.findByRole('button', { name: 'Lưu thành phiên bản v7' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Câu hỏi có hơn một cách hiểu hợp lệ' }),
+    ).not.toBeChecked();
   });
 
   it('edits a schedule and turns a trigger off, sending the whole set back', async () => {
@@ -133,7 +162,9 @@ describe('AgentConfigPage', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Lịch của trigger Theo lịch' }), {
       target: { value: '0 8 * * 1' },
     });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Bật trigger Kỳ chốt chuyển sang “Đang chốt”' }));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Bật trigger Kỳ chốt chuyển sang “Đang chốt”' }),
+    );
     fireEvent.click(save);
     await waitFor(() => expect(sent).toBeDefined());
     expect(sent!.triggers).toHaveLength(4);
@@ -153,7 +184,9 @@ describe('AgentConfigPage', () => {
     routeId = 'agent-analysis';
     wrap(<AgentConfigPage />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Bộ nhớ' }));
-    expect(await screen.findByText('“Miền Bắc” gồm DH Bắc Bộ, ĐB sông Hồng, Trung du')).toBeInTheDocument();
+    expect(
+      await screen.findByText('“Miền Bắc” gồm DH Bắc Bộ, ĐB sông Hồng, Trung du'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Data Space · chờ duyệt')).toBeInTheDocument();
     expect(screen.getByText(/· hôm qua$/)).toBeInTheDocument();
 
@@ -164,7 +197,9 @@ describe('AgentConfigPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Thêm ghi nhớ' }));
     const add = screen.getByRole('dialog', { name: 'Thêm ghi nhớ' });
-    expect(within(add).getByRole('button', { name: 'Loại' })).toHaveTextContent('Sở thích người dùng');
+    expect(within(add).getByRole('button', { name: 'Loại' })).toHaveTextContent(
+      'Sở thích người dùng',
+    );
     expect(within(add).getByRole('button', { name: 'Hạn' })).toHaveTextContent('90 ngày');
     const field = within(add).getByRole('textbox', { name: 'Nội dung' });
     fireEvent.change(field, { target: { value: 'Khách hàng 0123456789 là khách VIP' } });
@@ -183,9 +218,13 @@ describe('AgentConfigPage', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Bộ nhớ' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Sửa: Khi giải thích nợ xấu/ }));
     const dialog = screen.getByRole('dialog', { name: 'Sửa ghi nhớ' });
-    expect(within(dialog).getByText('Thay đổi áp dụng cho lượt chạy tiếp theo.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Thay đổi áp dụng cho lượt chạy tiếp theo.'),
+    ).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Loại' })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Hạn' })).toHaveTextContent('Tới khi sai 2 lần');
+    expect(within(dialog).getByRole('button', { name: 'Hạn' })).toHaveTextContent(
+      'Tới khi sai 2 lần',
+    );
 
     // The api keeps a memory's scope; the dialog shows it without a picker.
     expect(within(dialog).queryByRole('button', { name: 'Phạm vi' })).not.toBeInTheDocument();
@@ -194,7 +233,9 @@ describe('AgentConfigPage', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
     expect(await screen.findByText('Đã lưu ghi nhớ')).toBeInTheDocument();
-    expect(await screen.findByText('Khi giải thích nợ xấu, tách riêng khoản tái cơ cấu')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Khi giải thích nợ xấu, tách riêng khoản tái cơ cấu'),
+    ).toBeInTheDocument();
   });
 
   it('asks before leaving the config tab with unsaved changes', async () => {
@@ -213,7 +254,10 @@ describe('AgentConfigPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ thay đổi' }));
     expect(screen.getByRole('tab', { name: 'Bộ nhớ' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Cấu hình' }));
-    expect(screen.getByRole('button', { name: 'Lưu thành phiên bản v6' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Lưu thành phiên bản v6' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('lists the runs of this agent and opens one', async () => {

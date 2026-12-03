@@ -121,11 +121,6 @@ export function FailedRun({
               </Button>
             </Tooltip>
           )}
-          <Tooltip content="Agent đã báo quản trị nguồn qua Teams; gửi lại từ đây cần API báo sự cố nguồn.">
-            <Button kind="ghost" disabled>
-              Báo quản trị nguồn
-            </Button>
-          </Tooltip>
         </div>
       </div>
     </div>

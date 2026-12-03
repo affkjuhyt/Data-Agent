@@ -101,8 +101,11 @@ describe('TableProfilePage', () => {
     expect(
       screen.getByRole('heading', { name: 'Agent Chuẩn bị dữ liệu nhận xét' }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Quyền' }));
-    expect(screen.getByText('Mục này đang được làm.')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Quyền' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Mẫu dữ liệu' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Cấu trúc & lịch sử' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Dòng dữ liệu' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Hợp đồng dữ liệu' })).toBeInTheDocument();
   });
 
   it('refuses a crafted id without calling the API', async () => {

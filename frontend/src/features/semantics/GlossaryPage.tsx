@@ -8,7 +8,6 @@ import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import {
   createTerm,
@@ -80,77 +79,82 @@ export default function GlossaryPage() {
           title={`Từ điển nghiệp vụ · ${items.length} thuật ngữ`}
           description="Cách agent hiểu ngôn ngữ của tổ chức: mỗi thuật ngữ trỏ tới một chỉ số, thực thể, thuộc tính hoặc bộ lọc. Cùng một từ có thể mang nghĩa khác nhau ở từng Data Space."
           actions={
-            <>
-              <Tooltip content="Nhập thuật ngữ từ tài liệu đang được làm.">
-                <Button kind="ghost" disabled>
-                  Nhập từ tài liệu
-                </Button>
-              </Tooltip>
-              <Button
-                kind="primary"
-                onClick={() => {
-                  create.reset();
-                  setAdding(true);
-                }}
-              >
-                Thêm thuật ngữ
-              </Button>
-            </>
+            <Button
+              kind="primary"
+              onClick={() => {
+                create.reset();
+                setAdding(true);
+              }}
+            >
+              Thêm thuật ngữ
+            </Button>
           }
         />
         {error && !adding && <Notice tone="error">Không thêm được: {error}</Notice>}
         <AsyncRegion state={terms} what="từ điển" skeletonRows={6}>
           {() => (
             <>
-            <TableToolbar view={view} placeholder="Tìm thuật ngữ…" searchLabel="Tìm thuật ngữ" />
-            <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
-              <thead>
-                <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-                  <SortableTh view={view} column="term" className="w-[170px] px-da-sm py-da-sm font-normal">
-                    Thuật ngữ
-                  </SortableTh>
-                  <SortableTh view={view} column="maps" className="px-da-sm py-da-sm font-normal">
-                    Ánh xạ tới · Từ đồng nghĩa
-                  </SortableTh>
-                  <SortableTh view={view} column="space" className="w-[138px] px-da-sm py-da-sm font-normal">
-                    Data Space
-                  </SortableTh>
-                  <SortableTh view={view} column="status" className="w-[118px] px-da-sm py-da-sm font-normal">
-                    Trạng thái
-                  </SortableTh>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((t) => (
-                  <tr
-                    key={t.id}
-                    className={cn(
-                      'border-b border-border text-foreground last:border-b-0',
-                      selected?.id === t.id && 'bg-accent',
-                    )}
-                  >
-                    <td className="px-da-sm py-[7px]">
-                      <button
-                        type="button"
-                        onClick={() => setPicked(t.id)}
-                        className="text-left hover:underline"
-                      >
-                        {t.term}
-                      </button>
-                    </td>
-                    <td className="truncate px-da-sm py-[7px]">
-                      <StatusDot tone="success">{t.maps_to}</StatusDot>{' '}
-                      <span className="text-muted-foreground">{t.synonyms}</span>
-                    </td>
-                    <td className="truncate px-da-sm py-[7px]">{t.data_space_text}</td>
-                    <td className="px-da-sm py-[7px]">
-                      <StatusDot tone={STATUS[t.status].tone}>{STATUS[t.status].label}</StatusDot>
-                    </td>
+              <TableToolbar view={view} placeholder="Tìm thuật ngữ…" searchLabel="Tìm thuật ngữ" />
+              <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+                <thead>
+                  <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
+                    <SortableTh
+                      view={view}
+                      column="term"
+                      className="w-[170px] px-da-sm py-da-sm font-normal"
+                    >
+                      Thuật ngữ
+                    </SortableTh>
+                    <SortableTh view={view} column="maps" className="px-da-sm py-da-sm font-normal">
+                      Ánh xạ tới · Từ đồng nghĩa
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="space"
+                      className="w-[138px] px-da-sm py-da-sm font-normal"
+                    >
+                      Data Space
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="status"
+                      className="w-[118px] px-da-sm py-da-sm font-normal"
+                    >
+                      Trạng thái
+                    </SortableTh>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <TablePager view={view} />
+                </thead>
+                <tbody>
+                  {view.rows.map((t) => (
+                    <tr
+                      key={t.id}
+                      className={cn(
+                        'border-b border-border text-foreground last:border-b-0',
+                        selected?.id === t.id && 'bg-accent',
+                      )}
+                    >
+                      <td className="px-da-sm py-[7px]">
+                        <button
+                          type="button"
+                          onClick={() => setPicked(t.id)}
+                          className="text-left hover:underline"
+                        >
+                          {t.term}
+                        </button>
+                      </td>
+                      <td className="truncate px-da-sm py-[7px]">
+                        <StatusDot tone="success">{t.maps_to}</StatusDot>{' '}
+                        <span className="text-muted-foreground">{t.synonyms}</span>
+                      </td>
+                      <td className="truncate px-da-sm py-[7px]">{t.data_space_text}</td>
+                      <td className="px-da-sm py-[7px]">
+                        <StatusDot tone={STATUS[t.status].tone}>{STATUS[t.status].label}</StatusDot>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <TablePager view={view} />
             </>
           )}
         </AsyncRegion>

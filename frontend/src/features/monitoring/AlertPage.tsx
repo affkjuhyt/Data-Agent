@@ -20,7 +20,6 @@ import { Select } from '../../design-system/Select';
 import { StatusDot } from '../../design-system/StatusDot';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import {
   assignAlert,
   closeAlert,
@@ -57,7 +56,10 @@ const signed = (n: number) => `+${fmt(n, 2)}`;
 
 export default function AlertPage() {
   const { routeId } = useAppState();
-  const open = useV1(['listAlerts', 'unresolved', routeId], routeId ? null : () => listAlerts('unresolved'));
+  const open = useV1(
+    ['listAlerts', 'unresolved', routeId],
+    routeId ? null : () => listAlerts('unresolved'),
+  );
   const id = routeId || open.data?.items[0]?.id;
   const alert = useV1(['getAlert', id], id ? () => getAlert(id) : null);
   if (!routeId && open.data && open.data.items.length === 0)
@@ -90,9 +92,7 @@ function AlertBody({ alert }: { alert: Alert }) {
   // AlertView names its monitor by id only; the monitor list names it by its metric.
   const monitors = useV1(['listMonitors'], alert.monitor_name ? null : listMonitors);
   const monitorName =
-    alert.monitor_name ||
-    monitors.data?.items.find((m) => m.id === alert.monitor_id)?.name ||
-    '';
+    alert.monitor_name || monitors.data?.items.find((m) => m.id === alert.monitor_id)?.name || '';
   const closed = alert.status === 'closed';
   const status =
     closed && alert.close_kind === 'false_positive'
@@ -283,11 +283,6 @@ function AlertBody({ alert }: { alert: Alert }) {
               <p className="text-foreground da-body">{alert.analysis.summary}</p>
               <FactorTable factors={alert.analysis.factors} total={total} />
               <div className="flex flex-wrap gap-da-lg da-body-small">
-                <Tooltip content="Bảng chi tiết bản ghi đang được làm.">
-                  <button type="button" aria-disabled="true" className="text-primary opacity-60">
-                    Xem {alert.analysis.record_count.toLocaleString('vi-VN')} bản ghi
-                  </button>
-                </Tooltip>
                 <button
                   type="button"
                   aria-expanded={showSql}
@@ -507,7 +502,11 @@ function FactorTable({
             <SortableTh view={view} column="label" className="py-da-sm font-normal">
               Yếu tố
             </SortableTh>
-            <SortableTh view={view} column="contribution" className="w-[106px] py-da-sm font-normal">
+            <SortableTh
+              view={view}
+              column="contribution"
+              className="w-[106px] py-da-sm font-normal"
+            >
               Đóng góp
             </SortableTh>
             <SortableTh view={view} className="w-[260px] py-da-sm font-normal">

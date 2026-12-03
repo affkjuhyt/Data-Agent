@@ -1,4 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
+import {
+  ReferenceLine,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from 'recharts';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
@@ -179,22 +189,46 @@ export function ScoresTab({ frame }: { frame: Frame }) {
             <table className="w-full text-left da-body-small">
               <thead className="bg-subtle text-muted-foreground da-caption">
                 <tr>
-                  <SortableTh view={view} column="statement" className="px-da-lg py-[10px] font-normal">
+                  <SortableTh
+                    view={view}
+                    column="statement"
+                    className="px-da-lg py-[10px] font-normal"
+                  >
                     Luận điểm · điều kiện
                   </SortableTh>
-                  <SortableTh view={view} column="scored" className="px-da-lg py-[10px] font-normal">
+                  <SortableTh
+                    view={view}
+                    column="scored"
+                    className="px-da-lg py-[10px] font-normal"
+                  >
                     Ngày chấm
                   </SortableTh>
-                  <SortableTh view={view} column="confidence" className="px-da-lg py-[10px] font-normal">
+                  <SortableTh
+                    view={view}
+                    column="confidence"
+                    className="px-da-lg py-[10px] font-normal"
+                  >
                     Tự tin
                   </SortableTh>
-                  <SortableTh view={view} column="observed" className="px-da-lg py-[10px] font-normal">
+                  <SortableTh
+                    view={view}
+                    column="observed"
+                    className="px-da-lg py-[10px] font-normal"
+                  >
                     Quan sát
                   </SortableTh>
-                  <SortableTh view={view} column="outcome" className="px-da-lg py-[10px] font-normal">
+                  <SortableTh
+                    view={view}
+                    column="outcome"
+                    className="px-da-lg py-[10px] font-normal"
+                  >
                     Kết quả
                   </SortableTh>
-                  <SortableTh view={view} column="receipt" className="px-da-lg py-[10px] font-normal">
+                  <SortableTh
+                    view={view}
+                    column="receipt"
+                    className="px-da-lg py-[10px] font-normal"
+                  >
                     Biên nhận
                   </SortableTh>
                 </tr>
@@ -268,91 +302,97 @@ function reading(band: Band[]) {
   return `Điểm nằm dưới đường lý tưởng: tự tin cao hơn kết quả, rõ nhất ở nhóm ${worst.label.replace('%', '')}%.`;
 }
 
-const W = 380;
-const H = 150;
-const PAD = { left: 40, right: 30, top: 10, bottom: 22 };
-const x = (conf: number) => PAD.left + ((conf - 0.5) / 0.5) * (W - PAD.left - PAD.right);
-const y = (rate: number) => H - PAD.bottom - rate * (H - PAD.top - PAD.bottom);
+const AXIS = 'var(--muted-foreground)';
+const tooltipStyle: CSSProperties = {
+  background: 'var(--card)',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--radius-md)',
+  fontSize: 12,
+  color: 'var(--foreground)',
+  padding: '6px 8px',
+};
+const pctTick = (value: number) => `${Math.round(value * 100)}%`;
 
-function CalibrationChart({ bands: data }: { bands: Band[] }) {
-  const points = data.filter((b) => b.count > 0 && b.meanConfidence !== null);
+interface CalibrationPoint {
+  label: string;
+  confidence: number;
+  rate: number;
+  count: number;
+  correct: number;
+}
+
+function CalibrationTip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: CalibrationPoint }>;
+}) {
+  const point = payload?.find((item) => item.payload?.label)?.payload;
+  if (!active || !point) return null;
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      className="h-auto w-full max-w-[420px] shrink-0"
-      role="img"
+    <div style={tooltipStyle}>
+      {point.label}: {point.count} luận điểm, đúng {point.correct}
+    </div>
+  );
+}
+
+export function CalibrationChart({ bands: data }: { bands: Band[] }) {
+  const points: CalibrationPoint[] = data
+    .filter((band) => band.count > 0 && band.meanConfidence !== null && band.hitRate !== null)
+    .map((band) => ({
+      label: band.label,
+      confidence: band.meanConfidence as number,
+      rate: band.hitRate as number,
+      count: band.count,
+      correct: band.correct,
+    }));
+  return (
+    <figure
+      className="m-0 h-[180px] w-full max-w-[420px] shrink-0"
       aria-label="Biểu đồ tỷ lệ đúng theo mức tự tin; đường chéo là hiệu chỉnh lý tưởng"
     >
-      {[0, 0.25, 0.5, 0.75, 1].map((r) => (
-        <text
-          key={r}
-          x={PAD.left - 6}
-          y={y(r) + 3}
-          textAnchor="end"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {Math.round(r * 100)}%
-        </text>
-      ))}
-      {[0.5, 0.6, 0.7, 0.8, 0.9, 1].map((c) => (
-        <text
-          key={c}
-          x={x(c)}
-          y={H - 6}
-          textAnchor="middle"
-          className="fill-muted-foreground text-[10px]"
-        >
-          {Math.round(c * 100)}%
-        </text>
-      ))}
-      <text x={PAD.left + 4} y={PAD.top + 10} className="fill-muted-foreground text-[9px]">
-        Tỷ lệ đúng
-      </text>
-      <text
-        x={W - PAD.right}
-        y={H - PAD.bottom - 4}
-        textAnchor="end"
-        className="fill-muted-foreground text-[9px]"
-      >
-        Tự tin
-      </text>
-      <line
-        x1={x(0.5)}
-        y1={y(0.5)}
-        x2={x(1)}
-        y2={y(1)}
-        strokeDasharray="4 3"
-        className="stroke-foreground"
-        strokeWidth={1}
-      />
-      <text
-        x={x(0.95)}
-        y={y(1) + 2}
-        textAnchor="middle"
-        className="fill-muted-foreground text-[9px]"
-      >
-        lý tưởng
-      </text>
-      <polyline
-        fill="none"
-        strokeWidth={2}
-        className="stroke-info"
-        points={points.map((b) => `${x(b.meanConfidence!)},${y(b.hitRate!)}`).join(' ')}
-      />
-      {points.map((b) => (
-        <circle
-          key={b.label}
-          cx={x(b.meanConfidence!)}
-          cy={y(b.hitRate!)}
-          r={3 + Math.min(b.count, 6) * 1.2}
-          className="fill-info"
-        >
-          <title>
-            {b.label}: {b.count} luận điểm, đúng {b.correct}
-          </title>
-        </circle>
-      ))}
-    </svg>
+      <ResponsiveContainer width={380} height={180}>
+        <ScatterChart margin={{ top: 16, right: 12, bottom: 0, left: 0 }}>
+          <XAxis
+            type="number"
+            dataKey="confidence"
+            domain={[0.5, 1]}
+            ticks={[0.5, 0.6, 0.7, 0.8, 0.9, 1]}
+            tickFormatter={pctTick}
+            stroke={AXIS}
+            fontSize={12}
+            tickLine={false}
+            axisLine={{ stroke: 'var(--border)' }}
+          />
+          <YAxis
+            type="number"
+            dataKey="rate"
+            domain={[0, 1]}
+            ticks={[0, 0.25, 0.5, 0.75, 1]}
+            tickFormatter={pctTick}
+            stroke={AXIS}
+            fontSize={12}
+            tickLine={false}
+            axisLine={false}
+            width={40}
+          />
+          <ZAxis type="number" dataKey="count" range={[40, 160]} />
+          <Tooltip content={CalibrationTip} />
+          <ReferenceLine
+            segment={[
+              { x: 0.5, y: 0.5 },
+              { x: 1, y: 1 },
+            ]}
+            stroke="var(--foreground)"
+            strokeDasharray="4 3"
+            ifOverflow="extendDomain"
+            label={{ value: 'lý tưởng', fill: AXIS, fontSize: 12, position: 'insideTopRight' }}
+          />
+          <Scatter data={points} fill="var(--info)" isAnimationActive={false} />
+        </ScatterChart>
+      </ResponsiveContainer>
+    </figure>
   );
 }
 
@@ -393,7 +433,7 @@ export function KeyAccessLog({ thesisId }: { thesisId?: string }) {
                     <Badge tone={PURPOSE[e.purpose].tone}>{PURPOSE[e.purpose].label}</Badge>
                   </span>
                   <span className="text-foreground da-body-small">{e.actor_text}</span>
-                  <span className="text-muted-foreground da-mono text-[11px]">
+                  <span className="text-muted-foreground da-mono">
                     {e.correlation_id ? `corr ${e.correlation_id}` : 'không gọi OpenBao'}
                   </span>
                 </li>

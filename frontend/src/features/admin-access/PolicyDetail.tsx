@@ -8,7 +8,6 @@ import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design
 import { StatusDot } from '../../design-system/StatusDot';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { formatNumber } from '../../lib/formatVN';
 import {
   backtestPolicy,
@@ -24,15 +23,12 @@ import { POLICY_KIND, POLICY_STATUS } from './policyLabels';
 /*
  * "P11 · Chính sách dữ liệu" (2305:19617, UC-11-02): the rule in mono lines, what one person
  * would see with and without it (POST :simulate, which takes a person, not a question), and on the right the
- * backtest on the last 7 days of queries (POST :backtest). "Lịch sử" waits for a version-history
- * endpoint, so it is shown disabled with the reason.
+ * backtest on the last 7 days of queries (POST :backtest).
  *
  * The rule is read-only: the api changes a policy only by :activate and :disable, and POST
  * /v1/policies makes a separate draft (version 1, nothing linking it to this one), so a "save"
  * would leave two policies on the same data. Editing waits for a versioned write.
  */
-const HISTORY_PENDING = 'Lịch sử phiên bản chưa có API.';
-
 export default function PolicyDetail({ id }: { id: string }) {
   const toast = useToast();
   const policy = useV1(['getAccessPolicy', id], () => getAccessPolicy(id));
@@ -61,7 +57,9 @@ export default function PolicyDetail({ id }: { id: string }) {
               title={
                 <span className="flex items-center gap-[10px]">
                   {p.name}
-                  <StatusDot tone={POLICY_STATUS[p.status].tone}>{POLICY_STATUS[p.status].label}</StatusDot>
+                  <StatusDot tone={POLICY_STATUS[p.status].tone}>
+                    {POLICY_STATUS[p.status].label}
+                  </StatusDot>
                 </span>
               }
               description={[
@@ -74,16 +72,9 @@ export default function PolicyDetail({ id }: { id: string }) {
                 .filter(Boolean)
                 .join(' · ')}
               actions={
-                <>
-                  <Tooltip content={HISTORY_PENDING}>
-                    <Button kind="ghost" disabled>
-                      Lịch sử
-                    </Button>
-                  </Tooltip>
-                  <Button loading={rerun.pending} onClick={() => rerun.run(p)}>
-                    Chạy thử lại
-                  </Button>
-                </>
+                <Button loading={rerun.pending} onClick={() => rerun.run(p)}>
+                  Chạy thử lại
+                </Button>
               }
             />
             {rerun.error && (
@@ -136,8 +127,8 @@ export default function PolicyDetail({ id }: { id: string }) {
                   </p>
                 )}
                 <p className="text-foreground da-body-small">
-                  Chính sách áp ở tầng truy vấn: agent và mọi kênh (MCP, API, Teams) đều chịu cùng chính
-                  sách.
+                  Chính sách áp ở tầng truy vấn: agent và mọi kênh (MCP, API, Teams) đều chịu cùng
+                  chính sách.
                 </p>
                 <p className="text-muted-foreground da-caption">UC-11-02</p>
               </aside>
@@ -210,10 +201,18 @@ function SimulationRows({ rows }: { rows: { label: string; without: string; with
             <SortableTh view={view} column="label" className="px-da-lg py-da-md font-normal">
               Kết quả
             </SortableTh>
-            <SortableTh view={view} column="without" className="w-[160px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="without"
+              className="w-[160px] px-da-lg py-da-md font-normal"
+            >
               Không có chính sách
             </SortableTh>
-            <SortableTh view={view} column="with" className="w-[160px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="with"
+              className="w-[160px] px-da-lg py-da-md font-normal"
+            >
               Với chính sách
             </SortableTh>
           </tr>

@@ -8,7 +8,6 @@ import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import {
   addTileComment,
@@ -142,16 +141,10 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
           .join(' · ')}
         actions={
           <>
-            {ws.created_from === 'conversation' && ws.created_from_ref ? (
+            {ws.created_from === 'conversation' && ws.created_from_ref && (
               <LinkButton area="analysis" page="ASK" id={ws.created_from_ref} kind="ghost">
                 Dạng hội thoại
               </LinkButton>
-            ) : (
-              <Tooltip content="Notebook này không gắn hội thoại Ask.">
-                <Button kind="ghost" disabled>
-                  Dạng hội thoại
-                </Button>
-              </Tooltip>
             )}
             {/* "v3.1 · Chi tiết · Biến phiên thành agent" (2070:3837): a session that repeats becomes an agent. */}
             <Button kind="ghost" icon="agent" onClick={() => setToAgent(true)}>

@@ -4,9 +4,33 @@
  */
 import { useState, type CSSProperties } from 'react';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
-  Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, RadialBar,
-  RadialBarChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  RadialBar,
+  RadialBarChart,
+  ReferenceDot,
+  ReferenceLine,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from 'recharts';
 import type { MouseHandlerDataParam } from 'recharts';
 import { formatCompact, formatNumber } from '../../../lib/formatVN';
@@ -15,7 +39,12 @@ import { chartColor } from './AnswerTheme';
 
 // Axis ticks: compact units ("600M") so long amounts do not overflow the
 // axis; tooltips keep the full number.
-const tickFormatter = (v: unknown) => (typeof v === 'number' ? (Math.abs(v) >= 10_000 ? formatCompact(v) : formatNumber(v)) : String(v ?? ''));
+const tickFormatter = (v: unknown) =>
+  typeof v === 'number'
+    ? Math.abs(v) >= 10_000
+      ? formatCompact(v)
+      : formatNumber(v)
+    : String(v ?? '');
 const valueFormatter = (v: unknown) => (typeof v === 'number' ? formatNumber(v) : String(v ?? ''));
 
 /** `onPick`: a point clicked — a bar, a point of a line or area, a slice — by its category on the
@@ -34,8 +63,12 @@ export function ChartRenderer({
   const grid = 'var(--border)';
   const axis = 'var(--muted-foreground)';
   const tooltipStyle: CSSProperties = {
-    background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)',
-    boxShadow: 'var(--shadow-md)', fontSize: 12, color: 'var(--foreground)',
+    background: 'var(--card)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-md)',
+    boxShadow: 'var(--shadow-md)',
+    fontSize: 12,
+    color: 'var(--foreground)',
   };
   // The leave count remounts the tooltip, which then goes back to the picked point.
   const [left, setLeft] = useState(0);
@@ -46,23 +79,33 @@ export function ChartRenderer({
   // point is a few pixels wide.
   // By the hovered label: on the dev cluster a click's activeIndex was 0 wherever it landed.
   const pickAt = (state: MouseHandlerDataParam) => {
-    if (onPick && state.activeLabel !== undefined && state.activeLabel !== null) onPick(String(state.activeLabel));
+    if (onPick && state.activeLabel !== undefined && state.activeLabel !== null)
+      onPick(String(state.activeLabel));
   };
-  // accessibilityLayer off: it made the chart focusable, and a click drew the browser's black
-  // focus ring around the plot; the point list beside the chart is the keyboard's way in.
-  const clickable = {
-    accessibilityLayer: false,
-    ...(onPick && { onClick: pickAt, onMouseLeave: () => setLeft((n) => n + 1), style: { cursor: 'pointer' } }),
-  };
+  // The accessibility layer keeps the plot in the tab order (arrow keys move the tooltip).
+  // A click also focuses it; the frame below drops the browser outline and draws the token ring
+  // only for keyboard focus.
+  const clickable = onPick
+    ? { onClick: pickAt, onMouseLeave: () => setLeft((n) => n + 1), style: { cursor: 'pointer' } }
+    : {};
 
-  const pickedIndex = selected == null ? -1 : spec.data.findIndex((row) => String(row[spec.x_key] ?? '') === selected);
+  const pickedIndex =
+    selected == null
+      ? -1
+      : spec.data.findIndex((row) => String(row[spec.x_key] ?? '') === selected);
   const picked = pickedIndex < 0 ? undefined : spec.data[pickedIndex];
   // The picked point's values stay shown, not only while the pointer is over it.
-  const pinned = picked ? { key: `${selected}-${left}`, active: true, defaultIndex: pickedIndex } : {};
+  const pinned = picked
+    ? { key: `${selected}-${left}`, active: true, defaultIndex: pickedIndex }
+    : {};
   const dimmed = (row: Record<string, unknown>) => (picked && row !== picked ? 0.35 : 1);
   const marker = picked && (
     <>
-      <ReferenceLine x={picked[spec.x_key] as string} stroke="var(--primary)" strokeDasharray="4 3" />
+      <ReferenceLine
+        x={picked[spec.x_key] as string}
+        stroke="var(--primary)"
+        strokeDasharray="4 3"
+      />
       {spec.y_keys.map((k, i) =>
         typeof picked[k] === 'number' ? (
           <ReferenceDot
@@ -80,12 +123,19 @@ export function ChartRenderer({
   );
   // A bar chart's picked bar keeps its colour, the others fade.
   const barCells = (i: number) =>
-    picked ? spec.data.map((row, j) => <Cell key={j} fill={colors[i % colors.length]} fillOpacity={dimmed(row)} />) : null;
+    picked
+      ? spec.data.map((row, j) => (
+          <Cell key={j} fill={colors[i % colors.length]} fillOpacity={dimmed(row)} />
+        ))
+      : null;
 
   // Every member of a short category axis is labelled: recharts dropped the ones that would
   // overlap, so "United Kingdom" had a bar and no name. Long names lean instead.
   const fewMembers = spec.data.length <= 24;
-  const longNames = fewMembers && spec.data.length > 6 && spec.data.some((row) => String(row[spec.x_key] ?? '').length > 9);
+  const longNames =
+    fewMembers &&
+    spec.data.length > 6 &&
+    spec.data.some((row) => String(row[spec.x_key] ?? '').length > 9);
   const axes = (numericX = false) => (
     <>
       <CartesianGrid strokeDasharray="3 3" stroke={grid} vertical={false} />
@@ -99,8 +149,19 @@ export function ChartRenderer({
         {...(!numericX && fewMembers && { interval: 0 })}
         {...(!numericX && longNames && { angle: -25, textAnchor: 'end', height: 56 })}
       />
-      <YAxis stroke={axis} fontSize={12} axisLine={false} tickLine={false} tickFormatter={tickFormatter} width={72} />
-      <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => valueFormatter(v)} {...pinned} />
+      <YAxis
+        stroke={axis}
+        fontSize={12}
+        axisLine={false}
+        tickLine={false}
+        tickFormatter={tickFormatter}
+        width={72}
+      />
+      <Tooltip
+        contentStyle={tooltipStyle}
+        formatter={(v: unknown) => valueFormatter(v)}
+        {...pinned}
+      />
       {(spec.series?.length ?? spec.y_keys.length) > 1 && (
         <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: axis }} />
       )}
@@ -113,7 +174,16 @@ export function ChartRenderer({
         return (
           <LineChart data={spec.data} {...clickable}>
             {axes()}
-            {spec.y_keys.map((k, i) => <Line key={k} type="monotone" dataKey={k} stroke={colors[i % colors.length]} strokeWidth={2} dot={false} />)}
+            {spec.y_keys.map((k, i) => (
+              <Line
+                key={k}
+                type="monotone"
+                dataKey={k}
+                stroke={colors[i % colors.length]}
+                strokeWidth={2}
+                dot={false}
+              />
+            ))}
             {marker}
           </LineChart>
         );
@@ -121,23 +191,43 @@ export function ChartRenderer({
         return (
           <AreaChart data={spec.data} {...clickable}>
             {axes()}
-            {spec.y_keys.map((k, i) => <Area key={k} type="monotone" dataKey={k} stroke={colors[i % colors.length]} fill={colors[i % colors.length]} fillOpacity={0.2} />)}
+            {spec.y_keys.map((k, i) => (
+              <Area
+                key={k}
+                type="monotone"
+                dataKey={k}
+                stroke={colors[i % colors.length]}
+                fill={colors[i % colors.length]}
+                fillOpacity={0.2}
+              />
+            ))}
             {marker}
           </AreaChart>
         );
       case 'pie':
         return (
-          <PieChart accessibilityLayer={false} onMouseLeave={() => setLeft((n) => n + 1)}>
-            <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => valueFormatter(v)} {...pinned} />
+          <PieChart onMouseLeave={() => setLeft((n) => n + 1)}>
+            <Tooltip
+              contentStyle={tooltipStyle}
+              formatter={(v: unknown) => valueFormatter(v)}
+              {...pinned}
+            />
             <Pie
               data={spec.data}
               dataKey={spec.y_keys[0]}
               nameKey={spec.x_key}
               outerRadius={80}
               cursor={onPick ? 'pointer' : undefined}
-              onClick={onPick ? (entry: { payload?: Record<string, unknown> }) => onPick(String(entry.payload?.[spec.x_key] ?? '')) : undefined}
+              onClick={
+                onPick
+                  ? (entry: { payload?: Record<string, unknown> }) =>
+                      onPick(String(entry.payload?.[spec.x_key] ?? ''))
+                  : undefined
+              }
             >
-              {spec.data.map((row, i) => <Cell key={i} fill={colors[i % colors.length]} fillOpacity={dimmed(row)} />)}
+              {spec.data.map((row, i) => (
+                <Cell key={i} fill={colors[i % colors.length]} fillOpacity={dimmed(row)} />
+              ))}
             </Pie>
           </PieChart>
         );
@@ -145,8 +235,24 @@ export function ChartRenderer({
         return (
           <ScatterChart>
             <CartesianGrid strokeDasharray="3 3" stroke={grid} />
-            <XAxis dataKey={spec.x_key} type="number" stroke={axis} fontSize={12} axisLine={false} tickLine={false} />
-            <YAxis dataKey={spec.y_keys[0]} type="number" stroke={axis} fontSize={12} axisLine={false} tickLine={false} tickFormatter={tickFormatter} width={72} />
+            <XAxis
+              dataKey={spec.x_key}
+              type="number"
+              stroke={axis}
+              fontSize={12}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              dataKey={spec.y_keys[0]}
+              type="number"
+              stroke={axis}
+              fontSize={12}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={tickFormatter}
+              width={72}
+            />
             <Tooltip contentStyle={tooltipStyle} cursor={{ strokeDasharray: '3 3' }} />
             <Scatter data={spec.data} fill={colors[0]} />
           </ScatterChart>
@@ -158,7 +264,15 @@ export function ChartRenderer({
             <PolarAngleAxis dataKey={spec.x_key} stroke={axis} fontSize={12} />
             <PolarRadiusAxis stroke={axis} fontSize={12} />
             <Tooltip contentStyle={tooltipStyle} />
-            {spec.y_keys.map((k, i) => <Radar key={k} dataKey={k} stroke={colors[i % colors.length]} fill={colors[i % colors.length]} fillOpacity={0.25} />)}
+            {spec.y_keys.map((k, i) => (
+              <Radar
+                key={k}
+                dataKey={k}
+                stroke={colors[i % colors.length]}
+                fill={colors[i % colors.length]}
+                fillOpacity={0.25}
+              />
+            ))}
           </RadarChart>
         );
       case 'radialBar':
@@ -166,7 +280,9 @@ export function ChartRenderer({
           <RadialBarChart data={spec.data} innerRadius="20%" outerRadius="90%">
             <Tooltip contentStyle={tooltipStyle} />
             <RadialBar dataKey={spec.y_keys[0]} background>
-              {spec.data.map((_, i) => <Cell key={i} fill={colors[i % colors.length]} />)}
+              {spec.data.map((_, i) => (
+                <Cell key={i} fill={colors[i % colors.length]} />
+              ))}
             </RadialBar>
             <Legend iconSize={8} wrapperStyle={{ fontSize: 12, color: axis }} />
           </RadialBarChart>
@@ -178,8 +294,28 @@ export function ChartRenderer({
               {axes()}
               {spec.series.map((s, i) => {
                 const color = colors[i % colors.length];
-                if (s.type === 'line') return <Line key={s.key} type="monotone" dataKey={s.key} stroke={color} strokeWidth={2} dot={false} />;
-                if (s.type === 'area') return <Area key={s.key} type="monotone" dataKey={s.key} stroke={color} fill={color} fillOpacity={0.2} />;
+                if (s.type === 'line')
+                  return (
+                    <Line
+                      key={s.key}
+                      type="monotone"
+                      dataKey={s.key}
+                      stroke={color}
+                      strokeWidth={2}
+                      dot={false}
+                    />
+                  );
+                if (s.type === 'area')
+                  return (
+                    <Area
+                      key={s.key}
+                      type="monotone"
+                      dataKey={s.key}
+                      stroke={color}
+                      fill={color}
+                      fillOpacity={0.2}
+                    />
+                  );
                 return (
                   <Bar key={s.key} dataKey={s.key} fill={color} radius={[2, 2, 0, 0]}>
                     {barCells(i)}
@@ -192,9 +328,11 @@ export function ChartRenderer({
         }
         // fall through to bar when series are missing
         return (
-          <BarChart data={spec.data} accessibilityLayer={false}>
+          <BarChart data={spec.data}>
             {axes()}
-            {spec.y_keys.map((k, i) => <Bar key={k} dataKey={k} fill={colors[i % colors.length]} radius={[2, 2, 0, 0]} />)}
+            {spec.y_keys.map((k, i) => (
+              <Bar key={k} dataKey={k} fill={colors[i % colors.length]} radius={[2, 2, 0, 0]} />
+            ))}
           </BarChart>
         );
       case 'bar':
@@ -214,9 +352,10 @@ export function ChartRenderer({
 
   return (
     <figure className="m-0 flex flex-col gap-da-md rounded-md border border-border bg-card px-da-xl py-da-lg">
-      {spec.title && <figcaption className="text-foreground da-body-strong">{spec.title}</figcaption>}
-      {/* recharts 3 makes the chart focusable; a click drew the browser's focus ring around it. */}
-      <div className="h-[220px] w-full [&_*:focus]:outline-none">
+      {spec.title && (
+        <figcaption className="text-foreground da-body-strong">{spec.title}</figcaption>
+      )}
+      <div className="h-[220px] w-full [&_:focus]:outline-none [&_:focus-visible]:shadow-[var(--focus-ring)]">
         <ResponsiveContainer width="100%" height="100%">
           {body}
         </ResponsiveContainer>

@@ -41,6 +41,7 @@ describe('MetricPage', () => {
     expect(screen.getByText('Số cuối kỳ, theo ngày nghiệp vụ')).toBeInTheDocument();
     expect(screen.getByText(/is_internal_loan = false/)).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Chủ sở hữu Phạm Đức Long/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lịch sử' })).toBeNull();
   });
 
   it('opens the draft from "Sửa" and backtests it on six periods', async () => {

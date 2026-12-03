@@ -111,6 +111,7 @@ describe('AlertPage', () => {
     expect(
       screen.getByRole('row', { name: /Tiêu dùng không TSBĐ · CN Hải Phòng \+0,24/ }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Xem [\d.]+ bản ghi/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Xem truy vấn' }));
     expect(screen.getByText(/FROM mart.npl_daily/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mở điều tra' }));

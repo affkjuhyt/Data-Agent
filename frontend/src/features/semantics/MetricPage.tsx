@@ -8,7 +8,6 @@ import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { formatDate } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { EditMetricDraftDialog } from './EditMetricDraftDialog';
@@ -158,20 +157,13 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
           metric.usage_text,
         ].join(' · ')}
         actions={
-          <>
-            <Tooltip content="Lịch sử thay đổi chi tiết đang được làm; các phiên bản ở bên phải.">
-              <Button kind="ghost" disabled>
-                Lịch sử
-              </Button>
-            </Tooltip>
-            <Button loading={busy === 'draft'} disabled={busy !== null} onClick={edit}>
-              {editingDraft && shown
-                ? `Sửa bản nháp v${shown.version}`
-                : draft
-                  ? `Sửa → bản nháp v${draft.version}`
-                  : 'Sửa → tạo bản nháp'}
-            </Button>
-          </>
+          <Button loading={busy === 'draft'} disabled={busy !== null} onClick={edit}>
+            {editingDraft && shown
+              ? `Sửa bản nháp v${shown.version}`
+              : draft
+                ? `Sửa → bản nháp v${draft.version}`
+                : 'Sửa → tạo bản nháp'}
+          </Button>
         }
       />
       {error && (
@@ -201,13 +193,25 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
               <table className="w-full table-fixed border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={stewards} column="role" className="w-[160px] px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={stewards}
+                      column="role"
+                      className="w-[160px] px-da-lg py-da-md font-normal"
+                    >
                       Vai trò
                     </SortableTh>
-                    <SortableTh view={stewards} column="who" className="px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={stewards}
+                      column="who"
+                      className="px-da-lg py-da-md font-normal"
+                    >
                       Người
                     </SortableTh>
-                    <SortableTh view={stewards} column="note" className="w-[300px] px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={stewards}
+                      column="note"
+                      className="w-[300px] px-da-lg py-da-md font-normal"
+                    >
                       Ghi chú
                     </SortableTh>
                   </tr>
@@ -257,8 +261,8 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
             })}
           </ul>
           <p className="text-foreground da-body-small">
-            Sửa chỉ số đã chứng nhận luôn tạo bản nháp mới. Bản nháp sửa tại chỗ, chạy thử trên 6
-            kỳ và cần chủ sở hữu chứng nhận trước khi thay bản đang dùng.
+            Sửa chỉ số đã chứng nhận luôn tạo bản nháp mới. Bản nháp sửa tại chỗ, chạy thử trên 6 kỳ
+            và cần chủ sở hữu chứng nhận trước khi thay bản đang dùng.
           </p>
         </aside>
       </div>

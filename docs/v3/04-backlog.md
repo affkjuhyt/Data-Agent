@@ -351,7 +351,7 @@ Chốt từ rà soát Phiên/Notebook + Dự báo; chi tiết ở `05-ui-v3.md` 
 
 | ID | Mức | Việc | Công sức | TT |
 | --- | --- | --- | --- | --- |
-| IA-01 | — | CTA Hỏi mới vs Notebook mới; hub Dự báo (bỏ create-model khỏi rail); Dạng hội thoại khi workspace từ conversation; docs không hứa Dashboard trước R2 | S | done: `SessionsPage`, `AnalysisPage`, `ForecastPage` hub, `NotebookPage`, `constants.ts`, `05-ui-v3.md` |
+| IA-01 | — | CTA Hỏi mới vs Notebook mới; hub Dự báo (bỏ create-model khỏi rail); Dạng hội thoại khi workspace từ conversation; Dashboard trên rail là danh sách chỉ số đã chứng nhận, ghim result set vẫn là R2 | S | done: `SessionsPage`, `AnalysisPage`, `DashboardPage`, `ForecastPage` hub, `NotebookPage`, `constants.ts`, `05-ui-v3.md` |
 | IA-02 | R2 | Analyst Workspace D9: plan canvas + inspector + cây artifact trên Notebook (01 §5.3); không vá vào P02 hiện tại | L | todo — phụ thuộc R2-01…R2-10 / AN-11 |
 
 ## 4. Quy tắc theo dõi

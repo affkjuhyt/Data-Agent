@@ -25,6 +25,8 @@ describe('AnalysisPage', () => {
     expect(navigate).toHaveBeenCalledWith('analysis', 'EXPLORE');
     fireEvent.click(screen.getByRole('button', { name: /Báo cáo định kỳ/ }));
     expect(navigate).toHaveBeenCalledWith('analysis', 'REPORTS');
+    fireEvent.click(screen.getByRole('button', { name: /Dashboard/ }));
+    expect(navigate).toHaveBeenCalledWith('analysis', 'DASHBOARD');
   });
 
   it('shows the empty state when there is no session yet', async () => {

@@ -8,7 +8,6 @@ import { StatusDot } from '../../design-system/StatusDot';
 import { Segmented } from '../../design-system/Segmented';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { formatDate, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { listUsers } from '../../lib/v1/api';
@@ -16,7 +15,6 @@ import {
   getLatestLintRun,
   listOpenFindings,
   resolveFinding,
-  KNOWLEDGE_COMPOSER_PENDING,
   type FindingAction,
   type FindingKind,
   type KnowledgeFinding,
@@ -111,19 +109,6 @@ export default function KnowledgeReviewPage() {
                 .join(' · ')
             : undefined
         }
-        actions={
-          <>
-            <Tooltip content="Màn đặt lịch rà soát đang được làm.">
-              <Button disabled>Lịch rà soát</Button>
-            </Tooltip>
-            {/* A lint run is a knowledge run, which the api refuses with 501 for now (PL-03). */}
-            <Tooltip content={KNOWLEDGE_COMPOSER_PENDING}>
-              <Button kind="primary" disabled>
-                Chạy rà soát ngay
-              </Button>
-            </Tooltip>
-          </>
-        }
       />
       <div className="flex flex-col gap-da-xl px-da-3xl pb-da-2xl pt-da-xl">
         {latest && (
@@ -210,7 +195,12 @@ function FindingsTable({
         value: (row) => row.severity,
         text: (severity) => SEVERITY[severity as KnowledgeFinding['severity']].label,
       },
-      { id: 'kind', label: 'Loại', value: (row) => row.kind, text: (kind) => KIND[kind as FindingKind] },
+      {
+        id: 'kind',
+        label: 'Loại',
+        value: (row) => row.kind,
+        text: (kind) => KIND[kind as FindingKind],
+      },
     ],
     sorts: [
       { id: 'severity', value: (row) => row.severity },
@@ -226,13 +216,25 @@ function FindingsTable({
       <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border">
         <thead>
           <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="severity" className="w-[80px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="severity"
+              className="w-[80px] px-da-lg py-da-md font-normal"
+            >
               Mức
             </SortableTh>
-            <SortableTh view={view} column="kind" className="w-[170px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="kind"
+              className="w-[170px] px-da-lg py-da-md font-normal"
+            >
               Loại
             </SortableTh>
-            <SortableTh view={view} column="subject" className="w-[190px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="subject"
+              className="w-[190px] px-da-lg py-da-md font-normal"
+            >
               Trang
             </SortableTh>
             <SortableTh view={view} column="detail" className="px-da-lg py-da-md font-normal">
@@ -255,7 +257,11 @@ function FindingsTable({
               </td>
               <td className="px-da-lg py-[10px] text-foreground">{KIND[f.kind]}</td>
               <td className="px-da-lg py-[10px]">
-                <button type="button" onClick={() => onSelect(f.id)} className="text-left text-foreground hover:underline">
+                <button
+                  type="button"
+                  onClick={() => onSelect(f.id)}
+                  className="text-left text-foreground hover:underline"
+                >
                   {f.subject_text}
                 </button>
               </td>

@@ -54,6 +54,18 @@ function martFixture(): DataMart {
       ],
       measures: [{ key: 'provision_rate', label: 'provision_rate · dùng trong COST_OF_RISK' }],
     },
+    status: 'draft',
+    grain: 'một khoản vay mỗi ngày',
+    fact_dataset_id: null,
+    measure_rows: [
+      { name: 'outstanding_amt', agg: 'sum' },
+      { name: 'provision_amt', agg: 'sum' },
+    ],
+    relations: [],
+    checks: [],
+    relation_check_passed: true,
+    updated_at: '2026-10-10T06:20:00+07:00',
+    contract_columns: [],
   };
 }
 
@@ -338,7 +350,7 @@ export function createDataProductsHandlers() {
           })
         : undefined,
     ),
-    http.get('*/v1/marts', () => page([{ id: mart.id, name: mart.name }])),
+    http.get('*/v1/marts', () => page([martWire(mart)])),
     http.get('*/v1/marts/:id', ({ params }) =>
       params.id === mart.id
         ? HttpResponse.json(martWire(mart))

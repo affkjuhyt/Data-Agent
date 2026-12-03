@@ -102,20 +102,15 @@ function ConsolidationBody({ run }: { run: ConsolidationRun }) {
               : `${run.summary_text} · sẵn sàng chứng nhận`
         }
         actions={
-          <>
-            <Tooltip content="Trình sửa đặc tả hợp nhất đang được làm.">
-              <Button disabled>Sửa đặc tả hợp nhất</Button>
+          certifyButton &&
+          !certified &&
+          (waiting.length ? (
+            <Tooltip content={`Còn ${waiting.join(' và ')} chờ quyết định.`}>
+              {certifyButton}
             </Tooltip>
-            {certifyButton &&
-              !certified &&
-              (waiting.length ? (
-                <Tooltip content={`Còn ${waiting.join(' và ')} chờ quyết định.`}>
-                  {certifyButton}
-                </Tooltip>
-              ) : (
-                certifyButton
-              ))}
-          </>
+          ) : (
+            certifyButton
+          ))
         }
       />
       <div className="flex flex-col gap-da-xl px-da-3xl pb-da-2xl pt-da-xl">

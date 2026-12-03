@@ -2,14 +2,12 @@ import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { formatMoneyShort } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { isLocked, lockAgent, unlockAgent } from '../../lib/v1/agentControl';
@@ -25,8 +23,7 @@ import { LinkButton } from '../../components/shell/AppLink';
  * the columns of the design: agent and goal, what it is doing now (warning when it waits on
  * someone, error when it stopped), when it runs, what it may do, last 7 days, status.
  *
- * "Tạo agent" opens the existing agent builder until "P13 · Tạo agent từ mô tả" is built;
- * "Từ mẫu" waits for the template screen. A row's menu opens what the agent is doing now (its
+ * "Tạo agent" opens the agent builder. A row's menu opens what the agent is doing now (its
  * live run), its configuration (P13 Cấu hình & trigger) or its runs, pauses its running run
  * ("Xác nhận · pauseAgent", 2094:8319) and locks it ("Xác nhận · lockAgent", 2094:8344).
  */
@@ -35,7 +32,6 @@ const NOW_TONE = {
   waiting: 'text-warning',
   error: 'text-error',
 } as const;
-const TEMPLATE_PENDING = 'Màn tạo agent từ mẫu đang được làm.';
 const LIVE: RunStatus[] = ['waiting_human', 'running', 'planning', 'paused', 'queued'];
 
 /** The run to show for "Đang làm gì": one waiting on a person first, then the newest live one. */
@@ -126,14 +122,9 @@ export default function AgentTeamPage() {
         title="Đội agent"
         description={summary}
         actions={
-          <>
-            <Tooltip content={TEMPLATE_PENDING}>
-              <Button disabled>Từ mẫu</Button>
-            </Tooltip>
-            <LinkButton area="agents" page="BUILDER" kind="primary">
-              Tạo agent
-            </LinkButton>
-          </>
+          <LinkButton area="agents" page="BUILDER" kind="primary">
+            Tạo agent
+          </LinkButton>
         }
       />
       <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">

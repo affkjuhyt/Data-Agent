@@ -351,7 +351,7 @@ function ParametersCard({ forecast: f }: { forecast: FuelPriceForecast }) {
               <span className="min-w-0 flex-1 truncate text-foreground da-mono">{p.key}</span>
               <span className="shrink-0 text-foreground da-label">{p.value_text}</span>
             </div>
-            <p className="text-[11px] leading-4 text-muted-foreground">
+            <p className="da-caption text-muted-foreground">
               hiệu lực {dayMonthYear(p.effective_from)} ·{' '}
               {p.legal_ref.document_id ? (
                 <button

@@ -206,6 +206,7 @@ describe('CrawlDriftPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('0,62')).toHaveClass('text-error');
     expect(screen.getByRole('row', { name: /Bỏ note/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sửa tay' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Duyệt phiên bản v4' }));
     expect(await screen.findByText('Đã duyệt v4; nguồn chạy tiếp')).toBeInTheDocument();
     expect(await screen.findByText(/Đã xử lý: duyệt v4/)).toBeInTheDocument();
@@ -305,6 +306,7 @@ describe('CrawlConsolidationPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Hợp nhất dữ liệu · tuần 41' }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sửa đặc tả hợp nhất' })).toBeNull();
     expect(
       screen.getByText(/chờ 2 liên kết thực thể và 1 xung đột trước khi chứng nhận/),
     ).toBeInTheDocument();

@@ -1,27 +1,25 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
-import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
-import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import { getEntity, getEntityModel, type EntityModel } from '../../lib/v1/semanticLayer';
 import { useV1 } from '../../lib/v1/useV1';
+import { NODE_W, layoutEntities } from './entityLayout';
 import { RelationshipList } from './RelationshipList';
 
 /*
  * "v3.1 · Semantic · Mô hình thực thể" (2087:8090, UC-07-02): the business concepts of a Data
  * Space and how they connect to real data — the diagram of entities with their key columns and
  * relationship cardinalities, and on the right the selected entity: its key and grain, the sources
- * it maps to, its synonyms and the metrics built on it. The relationships the agent infers arrive
- * pending review (BR-100) on their own and are drawn dashed, marked "chờ duyệt"; the design's
- * "Nhờ agent đề xuất quan hệ" dialog (2095:9259) has no endpoint behind it and is left out.
+ * it maps to, its synonyms and the metrics built on it. Nodes sit in columns by relationship
+ * (entityLayout); a relationship the agent infers arrives pending review (BR-100) and is drawn
+ * dashed, marked "chờ duyệt". "Thêm thực thể" and "Nhờ agent đề xuất quan hệ" (2095:9259) have
+ * no endpoint, so neither is drawn.
  */
-const NODE_W = 28; // % of the canvas width
-const NODE_H = 18; // % of the canvas height, for the line anchors only
 
 export default function EntityModelPage() {
   const model = useV1(['getEntityModel'], getEntityModel);
@@ -35,6 +33,10 @@ export default function EntityModelPage() {
 function ModelBody({ model }: { model: EntityModel }) {
   const [focus, setFocus] = useState(model.focus);
   const detail = useV1(['getEntity', focus], () => getEntity(focus));
+  const layout = useMemo(
+    () => layoutEntities(model.entities, model.relationships),
+    [model.entities, model.relationships],
+  );
   const node = (key: string) => model.entities.find((e) => e.key === key);
 
   return (
@@ -43,95 +45,81 @@ function ModelBody({ model }: { model: EntityModel }) {
         <PageHeader
           breadcrumb={['Dữ liệu', 'Ngữ nghĩa', 'Mô hình thực thể']}
           title={`Mô hình thực thể · ${model.title}`}
-          actions={
-            <Tooltip content="Trình tạo thực thể đang được làm.">
-              <Button kind="primary" disabled>
-                Thêm thực thể
-              </Button>
-            </Tooltip>
-          }
         />
         <Notice tone="info">
           Thực thể là các khái niệm nghiệp vụ (khách hàng, đơn hàng…) và cách chúng nối với dữ liệu
           thật — agent dựa vào đây để hiểu câu hỏi.
         </Notice>
-        <div
-          role="group"
-          aria-label="Sơ đồ thực thể"
-          className="relative h-[680px] min-w-[720px] rounded-md border border-border bg-card"
-        >
-          <svg
-            aria-hidden
-            className="absolute inset-0 h-full w-full"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
+        <div className="overflow-auto rounded-md border border-border bg-card">
+          <div
+            role="group"
+            aria-label="Sơ đồ thực thể"
+            className="relative"
+            style={{ width: layout.width, height: layout.height }}
           >
-            {model.relationships.map((r) => {
-              const a = node(r.from);
-              const b = node(r.to);
-              if (!a || !b) return null;
-              return (
-                <line
-                  key={`${r.from}-${r.to}`}
-                  x1={a.x + NODE_W / 2}
-                  y1={a.y + NODE_H / 2}
-                  x2={b.x + NODE_W / 2}
-                  y2={b.y + NODE_H / 2}
+            <svg
+              aria-hidden
+              className="absolute inset-0"
+              width={layout.width}
+              height={layout.height}
+            >
+              {layout.edges.map((edge) => (
+                <path
+                  key={`${edge.from}-${edge.to}`}
+                  d={edge.d}
+                  fill="none"
                   stroke="var(--border-strong)"
                   strokeWidth={1}
-                  strokeDasharray={r.pending ? '4 3' : undefined}
-                  vectorEffect="non-scaling-stroke"
+                  strokeDasharray={edge.pending ? '4 3' : undefined}
                 />
+              ))}
+            </svg>
+            {layout.edges.map((edge) => (
+              <span
+                key={`label-${edge.from}-${edge.to}`}
+                className="absolute -translate-x-1/2 -translate-y-1/2 bg-card px-da-xs text-muted-foreground da-caption"
+                style={{ left: edge.labelX, top: edge.labelY }}
+              >
+                {edge.pending ? `${edge.cardinality} · chờ duyệt` : edge.cardinality}
+              </span>
+            ))}
+            {layout.nodes.map((placed) => {
+              const e = node(placed.key);
+              if (!e) return null;
+              return (
+                <button
+                  key={e.key}
+                  type="button"
+                  aria-pressed={e.key === focus}
+                  onClick={() => setFocus(e.key)}
+                  className={cn(
+                    'absolute flex flex-col overflow-hidden rounded-md border bg-card text-left',
+                    e.key === focus
+                      ? 'border-primary'
+                      : 'border-border-strong hover:border-primary',
+                  )}
+                  style={{ left: placed.x, top: placed.y, width: NODE_W, height: placed.height }}
+                >
+                  <span className="flex flex-col border-b border-border bg-subtle px-da-sm py-da-xs">
+                    <span
+                      className={cn(
+                        'da-body-small',
+                        e.key === focus ? 'text-primary' : 'text-foreground',
+                      )}
+                    >
+                      {e.name}
+                    </span>
+                    <span className="text-muted-foreground da-caption">{e.source_text}</span>
+                  </span>
+                  {e.columns.map((c) => (
+                    <span key={c} className="px-da-sm py-[3px] text-foreground da-mono">
+                      {c}
+                    </span>
+                  ))}
+                </button>
               );
             })}
-          </svg>
-          {model.relationships.map((r) => {
-            const a = node(r.from);
-            const b = node(r.to);
-            if (!a || !b) return null;
-            return (
-              <span
-                key={`label-${r.from}-${r.to}`}
-                className="absolute -translate-x-1/2 -translate-y-1/2 bg-card px-[4px] text-muted-foreground da-caption"
-                style={{
-                  left: `${(a.x + b.x) / 2 + NODE_W / 2}%`,
-                  top: `${(a.y + b.y) / 2 + NODE_H / 2}%`,
-                }}
-              >
-                {r.pending ? `${r.cardinality} · chờ duyệt` : r.cardinality}
-              </span>
-            );
-          })}
-          {model.entities.map((e) => (
-            <button
-              key={e.key}
-              type="button"
-              aria-pressed={e.key === focus}
-              onClick={() => setFocus(e.key)}
-              className={cn(
-                'absolute flex flex-col overflow-hidden rounded-md border bg-card text-left',
-                e.key === focus ? 'border-primary' : 'border-border-strong hover:border-primary',
-              )}
-              style={{ left: `${e.x}%`, top: `${e.y}%`, width: `${NODE_W}%` }}
-            >
-              <span className="flex flex-col border-b border-border bg-subtle px-da-sm py-da-xs">
-                <span
-                  className={cn(
-                    'da-body-small',
-                    e.key === focus ? 'text-primary' : 'text-foreground',
-                  )}
-                >
-                  {e.name}
-                </span>
-                <span className="text-muted-foreground da-caption">{e.source_text}</span>
-              </span>
-              {e.columns.map((c) => (
-                <span key={c} className="px-da-sm py-[3px] text-foreground da-mono">
-                  {c}
-                </span>
-              ))}
-            </button>
-          ))}
+          </div>
         </div>
       </div>
       <aside className="flex w-[360px] shrink-0 flex-col gap-da-md border-l border-border px-da-lg pt-da-lg max-[1023px]:w-full max-[1023px]:border-l-0">

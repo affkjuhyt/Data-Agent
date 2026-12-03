@@ -34,7 +34,10 @@ export function LoginPage() {
           Dùng tài khoản tổ chức của bạn. Mật khẩu không lưu trong Data Agent.
         </p>
         {ENTRA_IDP && (
-          <Button className="w-full" onClick={() => keycloak.login({ idpHint: ENTRA_IDP, redirectUri })}>
+          <Button
+            className="w-full"
+            onClick={() => keycloak.login({ idpHint: ENTRA_IDP, redirectUri })}
+          >
             Đăng nhập với Microsoft Entra ID
           </Button>
         )}
@@ -46,17 +49,20 @@ export function LoginPage() {
           Đăng nhập bằng tài khoản AD (LDAP)
         </Button>
         <div className="border-b border-border p-da-lg">
-          <p className="text-foreground da-caption">Xác thực hai lớp theo chính sách của tổ chức.</p>
+          <p className="text-foreground da-caption">
+            Xác thực hai lớp theo chính sách của tổ chức.
+          </p>
         </div>
         <div className="flex flex-col gap-da-sm">
           <StatusDot tone="success">Triển khai tại chỗ</StatusDot>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="da-caption text-muted-foreground">
             Dữ liệu và mô hình AI chạy trong trung tâm dữ liệu của tổ chức
           </p>
         </div>
       </div>
-      <p className="text-center text-[11px] text-muted-foreground">
-        Không đăng nhập được? Liên hệ Quản trị hệ thống · v3.1{ENVIRONMENT ? ` · môi trường ${ENVIRONMENT}` : ''}
+      <p className="text-center da-caption text-muted-foreground">
+        Không đăng nhập được? Liên hệ Quản trị hệ thống · v3.1
+        {ENVIRONMENT ? ` · môi trường ${ENVIRONMENT}` : ''}
       </p>
     </main>
   );

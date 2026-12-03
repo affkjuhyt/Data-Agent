@@ -3,7 +3,6 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
-import { Button } from '../../design-system/Button';
 import { StatusDot } from '../../design-system/StatusDot';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Segmented } from '../../design-system/Segmented';
@@ -15,7 +14,6 @@ import {
   getKnowledgePage,
   listKnowledgePages,
   listKnowledgePageVersions,
-  KNOWLEDGE_COMPOSER_PENDING,
   type KnowledgeClaim,
   type KnowledgeKind,
   type KnowledgePage,
@@ -171,19 +169,6 @@ function Header({ page }: { page: KnowledgePage }) {
       ]
         .filter(Boolean)
         .join(' · ')}
-      actions={
-        <>
-          {/* The api refuses a knowledge run with 501 until a composer exists (PL-03). */}
-          <Tooltip content={KNOWLEDGE_COMPOSER_PENDING}>
-            <Button disabled>Biên soạn lại</Button>
-          </Tooltip>
-          <Tooltip content="Trình sửa trang tri thức đang được làm.">
-            <Button kind="primary" disabled>
-              Đề xuất sửa
-            </Button>
-          </Tooltip>
-        </>
-      }
     />
   );
 }
@@ -292,10 +277,18 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
             <SortableTh view={view} column="source" className="px-da-lg py-da-md font-normal">
               Nguồn
             </SortableTh>
-            <SortableTh view={view} column="valid" className="w-[120px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="valid"
+              className="w-[120px] px-da-lg py-da-md font-normal"
+            >
               Hiệu lực
             </SortableTh>
-            <SortableTh view={view} column="status" className="w-[100px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="status"
+              className="w-[100px] px-da-lg py-da-md font-normal"
+            >
               Trạng thái
             </SortableTh>
           </tr>
@@ -305,18 +298,30 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
             const expired = c.status === 'expired';
             return (
               <tr key={c.text} className="border-b border-border last:border-b-0 da-body-small">
-                <td className={cn('px-da-lg py-[10px]', expired ? 'text-muted-foreground' : 'text-foreground')}>
+                <td
+                  className={cn(
+                    'px-da-lg py-[10px]',
+                    expired ? 'text-muted-foreground' : 'text-foreground',
+                  )}
+                >
                   {c.text}
                 </td>
                 <td className="px-da-lg py-[10px]">
                   <p className="text-foreground da-body-strong">{c.source_title}</p>
                   <p className="text-muted-foreground da-caption">{c.source_detail}</p>
                 </td>
-                <td className={cn('px-da-lg py-[10px]', expired ? 'text-muted-foreground' : 'text-foreground')}>
+                <td
+                  className={cn(
+                    'px-da-lg py-[10px]',
+                    expired ? 'text-muted-foreground' : 'text-foreground',
+                  )}
+                >
                   {c.valid_text}
                 </td>
                 <td className="px-da-lg py-[10px]">
-                  <StatusDot tone={expired ? 'neutral' : 'success'}>{expired ? 'Hết hạn' : 'Hiệu lực'}</StatusDot>
+                  <StatusDot tone={expired ? 'neutral' : 'success'}>
+                    {expired ? 'Hết hạn' : 'Hiệu lực'}
+                  </StatusDot>
                 </td>
               </tr>
             );
@@ -329,7 +334,9 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
 }
 
 function Versions({ pageId }: { pageId: string }) {
-  const versions = useV1(['listKnowledgePageVersions', pageId], () => listKnowledgePageVersions(pageId));
+  const versions = useV1(['listKnowledgePageVersions', pageId], () =>
+    listKnowledgePageVersions(pageId),
+  );
   return (
     <Card title="Phiên bản">
       <AsyncRegion state={versions} what="phiên bản">

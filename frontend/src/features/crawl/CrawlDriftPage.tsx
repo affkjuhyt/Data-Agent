@@ -9,7 +9,6 @@ import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import { getSchemaDrift, resolveSchemaDrift, type SchemaDrift } from '../../lib/v1/crawl';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
@@ -126,9 +125,6 @@ function DriftBody({ drift }: { drift: SchemaDrift }) {
         actions={
           open ? (
             <>
-              <Tooltip content="Trình sửa schema bằng tay đang được làm.">
-                <Button disabled>Sửa tay</Button>
-              </Tooltip>
               <Button disabled={busy !== null} onClick={() => setConfirmRevert(true)}>
                 Hoàn tác về v{drift.active_version.version}
               </Button>

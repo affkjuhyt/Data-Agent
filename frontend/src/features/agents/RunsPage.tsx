@@ -8,7 +8,6 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { FilterChips } from '../../design-system/FilterChips';
 import { StatusDot } from '../../design-system/StatusDot';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { Tooltip } from '../../design-system/Tooltip';
 import { listRuns } from '../../lib/v1/api';
 import type { AgentRun } from '../../lib/v1/types';
 import { useV1 } from '../../lib/v1/useV1';
@@ -43,6 +42,13 @@ export default function RunsPage() {
   };
 
   const items = [...(runs.data?.items ?? []), ...(older?.items ?? [])];
+  const showInitiator = items.some((run) => run.initiated_label);
+  const showReviews = items.some((run) => (run.hitl_count ?? 0) > 0);
+  const showCost = items.some((run) => {
+    const amount = Number(run.cost);
+    return Number.isFinite(amount) && amount > 0;
+  });
+  const columnCount = 5 + Number(showInitiator) + Number(showReviews) + Number(showCost);
   // "+" while older runs are not read: the count is of the runs listed, not of all.
   const count = (f: RunFilter) =>
     `${items.filter((r) => matchesFilter(r, f)).length}${token ? '+' : ''}`;
@@ -75,11 +81,6 @@ export default function RunsPage() {
         breadcrumb={['Agents', 'Lượt chạy']}
         title="Lượt chạy"
         description="Mọi lượt chạy của mọi agent: ai khởi tạo, đã làm gì, dừng ở đâu, tốn bao nhiêu."
-        actions={
-          <Tooltip content="Xuất nhật ký nằm ở Kiểm toán, đang được làm.">
-            <Button disabled>Xuất nhật ký</Button>
-          </Tooltip>
-        }
       />
       <TableToolbar
         view={view}
@@ -134,17 +135,19 @@ export default function RunsPage() {
                   >
                     Agent chính
                   </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="by"
-                    className="w-[150px] px-da-md py-da-sm font-medium max-[1279px]:hidden"
-                  >
-                    Khởi tạo bởi
-                  </SortableTh>
+                  {showInitiator && (
+                    <SortableTh
+                      view={view}
+                      column="by"
+                      className="w-[150px] px-da-md py-da-sm font-medium max-[1279px]:hidden"
+                    >
+                      Khởi tạo bởi
+                    </SortableTh>
+                  )}
                   <SortableTh
                     view={view}
                     column="status"
-                    className="w-[130px] px-da-md py-da-sm font-medium"
+                    className="w-[160px] px-da-md py-da-sm font-medium"
                   >
                     Trạng thái
                   </SortableTh>
@@ -155,20 +158,24 @@ export default function RunsPage() {
                   >
                     Thời gian
                   </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="hitl"
-                    className="w-[52px] px-da-md py-da-sm font-medium"
-                  >
-                    HITL
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="cost"
-                    className="w-[76px] px-da-md py-da-sm font-medium"
-                  >
-                    Chi phí
-                  </SortableTh>
+                  {showReviews && (
+                    <SortableTh
+                      view={view}
+                      column="hitl"
+                      className="w-[88px] px-da-md py-da-sm font-medium"
+                    >
+                      Cần người
+                    </SortableTh>
+                  )}
+                  {showCost && (
+                    <SortableTh
+                      view={view}
+                      column="cost"
+                      className="w-[76px] px-da-md py-da-sm font-medium"
+                    >
+                      Chi phí
+                    </SortableTh>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -189,28 +196,41 @@ export default function RunsPage() {
                       <td className="px-da-md py-da-md">
                         <AgentChip name={run.agent_name} status={status.chip} />
                       </td>
-                      <td className="truncate px-da-md py-da-md text-foreground da-body-small max-[1279px]:hidden">
-                        {run.initiated_label}
-                      </td>
-                      <td className="px-da-md py-da-md">
-                        <StatusDot tone={status.tone}>{status.label}</StatusDot>
+                      {showInitiator && (
+                        <td className="truncate px-da-md py-da-md text-foreground da-body-small max-[1279px]:hidden">
+                          {run.initiated_label}
+                        </td>
+                      )}
+                      <td className="whitespace-normal px-da-md py-da-md">
+                        <StatusDot tone={status.tone}>
+                          {run.status === 'failed' && run.error ? 'Lỗi' : status.label}
+                        </StatusDot>
+                        {run.status === 'failed' && run.error && (
+                          <span className="mt-da-xs block text-muted-foreground da-caption">
+                            {run.error}
+                          </span>
+                        )}
                       </td>
                       <td className="px-da-md py-da-md text-foreground da-mono">
                         {runDuration(run)}
                       </td>
-                      <td className="px-da-md py-da-md text-foreground da-mono">
-                        {run.hitl_count}
-                      </td>
-                      <td className="px-da-md py-da-md text-foreground da-mono">
-                        {shortCost(run.cost)}
-                      </td>
+                      {showReviews && (
+                        <td className="px-da-md py-da-md text-foreground da-mono">
+                          {run.hitl_count}
+                        </td>
+                      )}
+                      {showCost && (
+                        <td className="px-da-md py-da-md text-foreground da-mono">
+                          {shortCost(run.cost)}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
                 {view.total === 0 && (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={columnCount}
                       className="px-da-lg py-da-xl text-muted-foreground da-body-small"
                     >
                       Không có lượt chạy nào khớp bộ lọc.

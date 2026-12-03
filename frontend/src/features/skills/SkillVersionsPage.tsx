@@ -164,7 +164,7 @@ function Versions({ data }: { data: Loaded }) {
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
-        breadcrumb={['Agents', 'Kỹ năng', skill.name]}
+        breadcrumb={[skill.name]}
         title={
           <span className="flex items-center gap-[10px]">
             {skill.name}
@@ -187,12 +187,12 @@ function Versions({ data }: { data: Loaded }) {
           )
         }
       />
-      <div className="flex flex-1">
+      <div className="flex flex-1 max-[1279px]:flex-col">
         <div className="flex min-w-0 flex-1 flex-col pl-da-3xl pr-da-2xl">
           <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
             <h2 className="text-foreground da-heading-3">Phiên bản</h2>
             <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản" />
-            <table className="w-full table-fixed border-collapse">
+            <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
                   <SortableTh
@@ -202,7 +202,7 @@ function Versions({ data }: { data: Loaded }) {
                   >
                     Bản
                   </SortableTh>
-                  {changes ? (
+                  {changes && (
                     <SortableTh
                       view={view}
                       column="change"
@@ -210,8 +210,6 @@ function Versions({ data }: { data: Loaded }) {
                     >
                       Thay đổi
                     </SortableTh>
-                  ) : (
-                    <th aria-hidden className="p-0" />
                   )}
                   <SortableTh
                     view={view}
@@ -232,18 +230,16 @@ function Versions({ data }: { data: Loaded }) {
               <tbody>
                 {view.rows.map((v) => (
                   <tr key={v.id} className="border-b border-border">
-                    <td className="py-[9px] pl-da-lg text-foreground da-mono">v{v.version}</td>
-                    {changes ? (
-                      <td className="py-[9px] pl-da-lg text-foreground da-body-small">
+                    <td className="py-da-md pl-da-lg text-foreground da-mono">v{v.version}</td>
+                    {changes && (
+                      <td className="py-da-md pl-da-lg text-foreground da-body-small">
                         {v.change_text}
                       </td>
-                    ) : (
-                      <td aria-hidden className="p-0" />
                     )}
-                    <td className="py-[9px] pl-da-lg text-muted-foreground da-body-small">
+                    <td className="py-da-md pl-da-lg text-muted-foreground da-body-small">
                       {v.eval_total > 0 ? `${v.eval_passed}/${v.eval_total} đạt` : '–'}
                     </td>
-                    <td className="px-da-lg py-[9px]">
+                    <td className="px-da-lg py-da-md">
                       <StatusDot tone={VERSION_TONE[v.status]}>{v.status_text}</StatusDot>
                     </td>
                   </tr>
@@ -263,7 +259,10 @@ function Versions({ data }: { data: Loaded }) {
         </div>
 
         {review && (
-          <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pb-da-xl pt-[20px] max-[1279px]:hidden">
+          <aside
+            aria-label="Trước khi duyệt"
+            className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pb-da-xl pt-[20px] max-[1279px]:w-full max-[1279px]:border-l-0 max-[1279px]:border-t"
+          >
             <h2 className="text-foreground da-heading-3">Kiểm tra trước khi duyệt</h2>
             <ul className="flex flex-col gap-[10px]">
               {review.checks.map((c) => (

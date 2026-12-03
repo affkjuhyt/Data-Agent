@@ -77,8 +77,8 @@ export function useTableView<T>(
   const options = useMemo(() => {
     const out: Record<string, { value: string; label: string }[]> = {};
     for (const spec of filters) {
-      const values = [...new Set(source.map((row) => spec.value(row)).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b, 'vi'),
+      const values = [...new Set(source.map((row) => spec.value(row)).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b, 'vi'),
       );
       out[spec.id] = [
         { value: ALL, label: `${spec.label}: tất cả` },
@@ -202,7 +202,9 @@ export function SortableTh<T>({
   return (
     <th
       className={className}
-      aria-sort={column ? (active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
+      aria-sort={
+        column ? (active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined
+      }
     >
       {column ? (
         <button
@@ -223,7 +225,14 @@ export function SortableTh<T>({
 }
 
 export function TablePager<T>({ view }: { view: TableView<T> }) {
-  return <Pagination page={view.page} pageSize={view.pageSize} total={view.total} onPage={view.setPage} />;
+  return (
+    <Pagination
+      page={view.page}
+      pageSize={view.pageSize}
+      total={view.total}
+      onPage={view.setPage}
+    />
+  );
 }
 
 /** A grid whose columns come from the data (a query result, a sample, a preview). */
@@ -282,6 +291,66 @@ export function MatrixTable({
                 {columns.map((_, index) => (
                   <td key={index} className="px-da-lg py-[10px]">
                     {row.cells[index] ?? '—'}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {view.total === 0 && tableEmptyRow(Math.max(columns.length, 1))}
+          </tbody>
+        </table>
+      </div>
+      <TablePager view={view} />
+    </div>
+  );
+}
+
+/** A list whose columns and cells come from the page. Search and sort stay on `view`. */
+export function RecordTable<T>({
+  view,
+  columns,
+  rowKey,
+  className = 'w-full border-collapse',
+  rowClassName = 'border-b border-border align-middle',
+}: {
+  view: TableView<T>;
+  columns: {
+    id?: string;
+    header: ReactNode;
+    headerClassName?: string;
+    className?: string;
+    cell: (row: T) => ReactNode;
+  }[];
+  rowKey: (row: T) => string;
+  className?: string;
+  rowClassName?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-da-lg">
+      <div className="overflow-x-auto">
+        <table className={className}>
+          <thead>
+            <tr className="border-b border-border text-left text-muted-foreground da-caption">
+              {columns.map((column, index) => (
+                <SortableTh
+                  key={column.id ?? index}
+                  view={view}
+                  column={column.id}
+                  className={cn('px-da-lg py-da-md font-normal', column.headerClassName)}
+                >
+                  {column.header}
+                </SortableTh>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {view.rows.map((row) => (
+              <tr key={rowKey(row)} className={rowClassName}>
+                {columns.map((column, index) => (
+                  <td
+                    key={column.id ?? index}
+                    className={cn('px-da-lg py-da-md', column.className)}
+                  >
+                    {column.cell(row)}
                   </td>
                 ))}
               </tr>

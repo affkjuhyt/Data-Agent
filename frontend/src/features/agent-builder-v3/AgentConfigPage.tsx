@@ -34,13 +34,11 @@ import { runStatus } from '../agents/runStatus';
 import { MemoryTab } from './MemoryTab';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
-import { LinkButton } from '../../components/shell/AppLink';
 
 /*
  * One agent, addressed /agents/agent/<id>, with the tabs of the P13 agent frames: "Cấu hình"
  * (2309:20146, UC-13-02/03: triggers, autonomy, when to stop and ask, permissions and tools) and
- * "Bộ nhớ" (2310:20345, UC-13-07). "Lượt chạy" lists this agent's runs. "Tổng quan" and
- * "Đánh giá" have no frame yet.
+ * "Bộ nhớ" (2310:20345, UC-13-07). "Lượt chạy" lists this agent's runs.
  *
  * Saving never edits a version in place (BR-69): config changes become version n+1, which must
  * pass its test suite before it runs for real.
@@ -50,14 +48,12 @@ import { LinkButton } from '../../components/shell/AppLink';
  * for the server to parse. An edit here would either wipe rows the page never read or save a
  * schedule without its cron.
  */
-type Tab = 'overview' | 'config' | 'runs' | 'memory' | 'eval';
+type Tab = 'config' | 'runs' | 'memory';
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: 'overview', label: 'Tổng quan' },
   { value: 'config', label: 'Cấu hình' },
   { value: 'runs', label: 'Lượt chạy' },
   { value: 'memory', label: 'Bộ nhớ' },
-  { value: 'eval', label: 'Đánh giá' },
 ];
 
 const AUTONOMY: { value: Autonomy; label: string }[] = [
@@ -74,7 +70,6 @@ const TRIGGER_KIND: Record<TriggerKind, string> = {
   manual: 'Thủ công',
 };
 
-const HISTORY_PENDING = 'Màn lịch sử phiên bản đang được làm.';
 const TRIGGERS_APPLY = 'Trigger áp dụng ngay khi lưu, không tạo phiên bản cấu hình mới.';
 
 export default function AgentConfigPage() {
@@ -128,8 +123,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   // confirming drops the edits so coming back shows the saved version.
   const [leavingTo, setLeavingTo] = useState<Tab | null>(null);
   const changeTab = (next: Tab) => {
-    if (tab === 'config' && next !== 'config' && (configDirty || triggersDirty))
-      setLeavingTo(next);
+    if (tab === 'config' && next !== 'config' && (configDirty || triggersDirty)) setLeavingTo(next);
     else setTab(next);
   };
   const discard = () => {
@@ -139,7 +133,8 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     if (leavingTo) setTab(leavingTo);
     setLeavingTo(null);
   };
-  const status = agent.status === 'draft' ? { label: 'Nháp', tone: 'idle' as const } : agentStatus(agent);
+  const status =
+    agent.status === 'draft' ? { label: 'Nháp', tone: 'idle' as const } : agentStatus(agent);
 
   const saveEdits = useV1Mutation(
     () => {
@@ -176,18 +171,19 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   const actions =
     tab === 'config' ? (
       <>
-        <Tooltip content={HISTORY_PENDING}>
-          <Button kind="ghost" disabled>
-            Lịch sử
-          </Button>
-        </Tooltip>
         <Button
           loading={test.starting}
           onClick={() => test.start(agent.id, agent.config.version, agent.name)}
         >
           Chạy thử
         </Button>
-        <Tooltip content={configDirty ? 'Phiên bản mới phải qua bộ đánh giá trước khi chạy thật.' : 'Chưa có thay đổi.'}>
+        <Tooltip
+          content={
+            configDirty
+              ? 'Phiên bản mới phải qua bộ đánh giá trước khi chạy thật.'
+              : 'Chưa có thay đổi.'
+          }
+        >
           <Button kind="primary" disabled={!configDirty} loading={saveEdits.pending} onClick={save}>
             {`Lưu thành phiên bản v${nextVersion}`}
           </Button>
@@ -246,7 +242,8 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
                 </>
               ) : (
                 <p className="text-foreground da-body-small">
-                  {agent.trigger_text ?? 'Agent chưa có trigger nào; agent chỉ chạy khi được giao việc.'}
+                  {agent.trigger_text ??
+                    'Agent chưa có trigger nào; agent chỉ chạy khi được giao việc.'}
                 </p>
               )}
             </Section>
@@ -307,29 +304,6 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
 
       {tab === 'runs' && (
         <AgentRuns agentId={agent.id} onOpen={(id) => navigate('agents', 'RUN', id)} />
-      )}
-
-      {(tab === 'overview' || tab === 'eval') && (
-        <div className="px-da-3xl pt-da-xl">
-          <EmptyState
-            icon="layers"
-            title={
-              tab === 'overview' ? 'Tổng quan agent đang được làm' : 'Đánh giá agent đang được làm'
-            }
-            description={
-              tab === 'overview'
-                ? 'Trong lúc chờ, xem cấu hình, lượt chạy và bộ nhớ ở các tab bên cạnh.'
-                : 'Bộ thử và triển khai theo tỷ lệ lượt nằm ở Đánh giá & triển khai.'
-            }
-            action={
-              tab === 'eval' ? (
-                <LinkButton area="agents" page="EVALUATE">
-                  Mở Đánh giá & triển khai
-                </LinkButton>
-              ) : undefined
-            }
-          />
-        </div>
       )}
 
       {test.run && (
@@ -393,13 +367,21 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="code" className="w-[80px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="code"
+              className="w-[80px] px-da-lg py-da-md font-normal"
+            >
               Lượt
             </SortableTh>
             <SortableTh view={view} column="title" className="px-da-lg py-da-md font-normal">
               Việc
             </SortableTh>
-            <SortableTh view={view} column="status" className="w-[160px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="status"
+              className="w-[160px] px-da-lg py-da-md font-normal"
+            >
               Trạng thái
             </SortableTh>
           </tr>
@@ -411,7 +393,11 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
               <tr key={run.id} className="border-b border-border align-middle da-body-small">
                 <td className="px-da-lg py-[9px] text-muted-foreground da-mono">{run.code}</td>
                 <td className="px-da-lg py-[9px]">
-                  <button type="button" onClick={() => onOpen(run.id)} className="text-left text-foreground hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => onOpen(run.id)}
+                    className="text-left text-foreground hover:underline"
+                  >
                     {run.title}
                   </button>
                 </td>
@@ -449,55 +435,63 @@ function TriggerTable({
 
   return (
     <>
-    <TableToolbar view={view} placeholder="Tìm trigger…" searchLabel="Tìm trigger" />
-    <table className="w-full table-fixed border-collapse">
-      <thead>
-        <tr className="border-b border-border text-left text-muted-foreground da-caption">
-          <SortableTh view={view} column="kind" className="px-da-lg py-da-md font-normal">
-            Trigger
-          </SortableTh>
-          <SortableTh view={view} column="condition" className="w-[300px] px-da-lg py-da-md font-normal">
-            Điều kiện
-          </SortableTh>
-          <th className="w-[80px] px-da-lg py-da-md font-normal">Bật</th>
-        </tr>
-      </thead>
-      <tbody>
-        {view.rows.map((trigger) => (
-          <tr key={trigger.id} className="border-b border-border align-middle da-body-small">
-            <td className="px-da-lg py-[9px] text-foreground da-body-strong">{TRIGGER_KIND[trigger.kind]}</td>
-            <td className="px-da-lg py-[9px] text-foreground">
-              {trigger.kind === 'schedule' ? (
-                // A five-field cron; the api checks it and names the trigger it refuses.
-                <Input
-                  mono
-                  aria-label={`Lịch của trigger ${TRIGGER_KIND[trigger.kind]}`}
-                  value={trigger.cron ?? ''}
-                  onChange={(e) => edit(trigger.id, { cron: e.target.value.trim() || null })}
-                />
-              ) : (
-                trigger.description
-              )}
-            </td>
-            <td className="px-da-lg py-[9px]">
-              <Checkbox
-                checked={trigger.enabled}
-                onChange={(enabled) => edit(trigger.id, { enabled })}
-              >
-                <span className="sr-only">{`Bật trigger ${trigger.description}`}</span>
-              </Checkbox>
-            </td>
+      <TableToolbar view={view} placeholder="Tìm trigger…" searchLabel="Tìm trigger" />
+      <table className="w-full table-fixed border-collapse">
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground da-caption">
+            <SortableTh view={view} column="kind" className="px-da-lg py-da-md font-normal">
+              Trigger
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="condition"
+              className="w-[300px] px-da-lg py-da-md font-normal"
+            >
+              Điều kiện
+            </SortableTh>
+            <th className="w-[80px] px-da-lg py-da-md font-normal">Bật</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
-    <TablePager view={view} />
+        </thead>
+        <tbody>
+          {view.rows.map((trigger) => (
+            <tr key={trigger.id} className="border-b border-border align-middle da-body-small">
+              <td className="px-da-lg py-[9px] text-foreground da-body-strong">
+                {TRIGGER_KIND[trigger.kind]}
+              </td>
+              <td className="px-da-lg py-[9px] text-foreground">
+                {trigger.kind === 'schedule' ? (
+                  // A five-field cron; the api checks it and names the trigger it refuses.
+                  <Input
+                    mono
+                    aria-label={`Lịch của trigger ${TRIGGER_KIND[trigger.kind]}`}
+                    value={trigger.cron ?? ''}
+                    onChange={(e) => edit(trigger.id, { cron: e.target.value.trim() || null })}
+                  />
+                ) : (
+                  trigger.description
+                )}
+              </td>
+              <td className="px-da-lg py-[9px]">
+                <Checkbox
+                  checked={trigger.enabled}
+                  onChange={(enabled) => edit(trigger.id, { enabled })}
+                >
+                  <span className="sr-only">{`Bật trigger ${trigger.description}`}</span>
+                </Checkbox>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <TablePager view={view} />
     </>
   );
 }
 
 function AgentRuns({ agentId, onOpen }: { agentId: string; onOpen: (id: string) => void }) {
-  const runs = useV1(['listRuns', { agent_id: agentId }, agentId], () => listRuns({ agent_id: agentId }));
+  const runs = useV1(['listRuns', { agent_id: agentId }, agentId], () =>
+    listRuns({ agent_id: agentId }),
+  );
   return (
     <div className="px-da-3xl pt-da-xl">
       <AsyncRegion
@@ -506,7 +500,11 @@ function AgentRuns({ agentId, onOpen }: { agentId: string; onOpen: (id: string) 
         skeletonRows={4}
         isEmpty={(page) => !page.items.some((r) => r.agent_id === agentId)}
         empty={
-          <EmptyState icon="play" title="Agent chưa chạy lượt nào" description="Lượt chạy hiện ở đây khi trigger khớp hoặc khi bạn giao việc." />
+          <EmptyState
+            icon="play"
+            title="Agent chưa chạy lượt nào"
+            description="Lượt chạy hiện ở đây khi trigger khớp hoặc khi bạn giao việc."
+          />
         }
       >
         {(page) => (

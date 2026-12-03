@@ -278,11 +278,24 @@ describe('LineagePage', () => {
       await screen.findByRole('heading', { name: 'NPL_RATIO v4 đi từ đâu' }),
     ).toBeInTheDocument();
     const graph = screen.getByRole('group', { name: 'Sơ đồ dòng dữ liệu' });
-    expect(within(graph).getAllByRole('button')).toHaveLength(9);
+    const nodeButtons = within(graph)
+      .getAllByRole('button')
+      .filter((button) => !(button.getAttribute('aria-label') ?? '').startsWith('Từ '));
+    expect(nodeButtons).toHaveLength(9);
 
-    fireEvent.click(within(graph).getByRole('button', { name: /prep\.loans_retail/ }));
+    fireEvent.click(within(graph).getByRole('button', { name: /^prep\.loans_retail/ }));
     // What made the node, read from the edge into it.
     expect(screen.getByText('pipeline')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(graph).getByRole('button', { name: 'Từ raw.ld_loans đến prep.loans_retail' }),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'raw.ld_loans → prep.loans_retail' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phóng to' }));
+    expect(screen.getByText('125%')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Đổi đối tượng' }));
     const dialog = await screen.findByRole('dialog', { name: 'Đổi đối tượng' });

@@ -49,6 +49,7 @@ describe('DocumentViewerPage', () => {
     expect(
       screen.getByText('Số tiền vay: độ tin thấp do chữ viết tay đè lên số in'),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /báo xung đột/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sửa thành 1.250.000.000' }));
     expect(await screen.findByText('Đã sửa loan_amount thành 1.250.000.000.')).toBeInTheDocument();

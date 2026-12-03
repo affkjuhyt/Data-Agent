@@ -15,9 +15,9 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 /*
  * "P06 · Dòng dữ liệu" (2290:17979, UC-06-05): what a table, metric or report is built from and
  * what uses it. The graph is laid out from the API's nodes and edges (lineageLayout.ts); edges
- * leaving a late source are drawn in warning so the affected path stands out, and the panel on
- * the right explains what the delay touches. Only objects the viewer may see come back from the
- * API. A node is a button: it opens its details in the panel.
+ * leaving a late source are drawn in warning so the affected path stands out. Zoom scales the
+ * diagram; a node or an edge opens its detail in the panel. Only objects the viewer may see come
+ * back from the API.
  */
 export default function LineagePage() {
   const { navigate, routeId } = useAppState();
@@ -63,65 +63,148 @@ export default function LineagePage() {
   );
 }
 
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 2;
+
+function nextScale(current: number, delta: number) {
+  const stepped = Math.round((current + delta) * 4) / 4;
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, stepped));
+}
+
 function LineageView({ graph }: { graph: LineageGraph }) {
   const layout = useMemo<LineageLayout>(() => layoutLineage(graph), [graph]);
-  const [selected, setSelected] = useState(graph.focus_id);
-  const node = layout.nodes.find((n) => n.id === selected) ?? layout.nodes.find((n) => n.focus);
+  const [scale, setScale] = useState(1);
+  const [selected, setSelected] = useState<
+    { kind: 'node'; id: string } | { kind: 'edge'; from: string; to: string }
+  >({ kind: 'node', id: graph.focus_id });
+  const node =
+    selected.kind === 'node'
+      ? (layout.nodes.find((n) => n.id === selected.id) ?? layout.nodes.find((n) => n.focus))
+      : undefined;
+  const edge =
+    selected.kind === 'edge'
+      ? layout.edges.find((e) => e.from === selected.from && e.to === selected.to)
+      : undefined;
+  const labelOf = (id: string) => layout.nodes.find((n) => n.id === id)?.label ?? id;
 
   return (
     <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
-      <div className="min-w-0 flex-1 overflow-auto bg-background">
-        <div
-          role="group"
-          aria-label="Sơ đồ dòng dữ liệu"
-          className="relative"
-          style={{ width: layout.width, height: layout.height }}
-        >
-          <svg aria-hidden width={layout.width} height={layout.height} className="absolute inset-0">
-            {layout.edges.map((e) => (
-              <path
-                key={`${e.from}-${e.to}`}
-                d={e.d}
-                fill="none"
-                strokeWidth={1.5}
-                style={{ stroke: e.late ? 'var(--warning)' : 'var(--border-strong)' }}
-              />
-            ))}
-          </svg>
-          {layout.nodes.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              aria-pressed={n.id === node?.id}
-              onClick={() => setSelected(n.id)}
-              style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
-              className={cn(
-                'absolute flex flex-col items-start gap-[2px] overflow-hidden rounded-sm border bg-card px-da-lg py-da-md text-left',
-                n.focus
-                  ? 'border-foreground shadow-[inset_0_0_0_0.5px_var(--foreground)]'
-                  : n.late
-                    ? 'border-warning'
-                    : 'border-border',
-                n.id === node?.id && !n.focus && 'ring-2 ring-ring',
-              )}
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
+        <div className="flex items-center gap-da-sm border-b border-border px-da-lg py-da-sm">
+          <Button
+            kind="ghost"
+            disabled={scale <= MIN_SCALE}
+            onClick={() => setScale((current) => nextScale(current, -0.25))}
+          >
+            Thu nhỏ
+          </Button>
+          <span className="text-muted-foreground da-caption">{Math.round(scale * 100)}%</span>
+          <Button
+            kind="ghost"
+            disabled={scale >= MAX_SCALE}
+            onClick={() => setScale((current) => nextScale(current, 0.25))}
+          >
+            Phóng to
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <div style={{ width: layout.width * scale, height: layout.height * scale }}>
+            <div
+              role="group"
+              aria-label="Sơ đồ dòng dữ liệu"
+              className="relative"
+              style={{
+                width: layout.width,
+                height: layout.height,
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left',
+              }}
             >
-              <span className="w-full truncate text-foreground da-body-strong">{n.label}</span>
-              <span
-                className={cn(
-                  'w-full truncate da-caption',
-                  n.late ? 'text-warning' : 'text-muted-foreground',
-                )}
-              >
-                {n.detail_text}
-              </span>
-            </button>
-          ))}
+              <svg width={layout.width} height={layout.height} className="absolute inset-0">
+                {layout.edges.map((e) => {
+                  const pressed =
+                    selected.kind === 'edge' && selected.from === e.from && selected.to === e.to;
+                  return (
+                    <g
+                      key={`${e.from}-${e.to}`}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={pressed}
+                      aria-label={`Từ ${labelOf(e.from)} đến ${labelOf(e.to)}`}
+                      className="cursor-pointer"
+                      onClick={() => setSelected({ kind: 'edge', from: e.from, to: e.to })}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        setSelected({ kind: 'edge', from: e.from, to: e.to });
+                      }}
+                    >
+                      <path d={e.d} fill="none" stroke="transparent" strokeWidth={12} />
+                      <path
+                        d={e.d}
+                        fill="none"
+                        strokeWidth={pressed ? 2.5 : 1.5}
+                        style={{
+                          stroke: pressed
+                            ? 'var(--ring)'
+                            : e.late
+                              ? 'var(--warning)'
+                              : 'var(--border-strong)',
+                        }}
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+              {layout.nodes.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-pressed={n.id === node?.id}
+                  onClick={() => setSelected({ kind: 'node', id: n.id })}
+                  style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
+                  className={cn(
+                    'absolute flex flex-col items-start gap-[2px] overflow-hidden rounded-sm border bg-card px-da-lg py-da-md text-left',
+                    n.focus
+                      ? 'border-foreground shadow-[inset_0_0_0_0.5px_var(--foreground)]'
+                      : n.late
+                        ? 'border-warning'
+                        : 'border-border',
+                    n.id === node?.id && !n.focus && 'ring-2 ring-ring',
+                  )}
+                >
+                  <span className="w-full truncate text-foreground da-body-strong">{n.label}</span>
+                  <span
+                    className={cn(
+                      'w-full truncate da-caption',
+                      n.late ? 'text-warning' : 'text-muted-foreground',
+                    )}
+                  >
+                    {n.detail_text}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
       <aside
         aria-label="Chi tiết"
         className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border px-da-2xl pt-[20px] max-[1023px]:w-full"
       >
+        {edge && (
+          <>
+            <h2 className="text-foreground da-heading-3">
+              {labelOf(edge.from)} → {labelOf(edge.to)}
+            </h2>
+            <p className="text-foreground da-body-small">
+              Dữ liệu đi từ {labelOf(edge.from)} sang {labelOf(edge.to)}.
+            </p>
+            {edge.late && (
+              <p className="text-warning da-body-small">Nguồn của đường này đang trễ.</p>
+            )}
+          </>
+        )}
         {node && (
           <>
             <h2 className="text-foreground da-heading-3">{node.label}</h2>
@@ -139,7 +222,7 @@ function LineageView({ graph }: { graph: LineageGraph }) {
           </>
         )}
         <p className="text-muted-foreground da-caption">
-          Bấm một nút để xem chi tiết; đường đi từ nguồn trễ tô màu cảnh báo.
+          Bấm một nút hoặc một đường nối để xem chi tiết. Đường đi từ nguồn trễ tô màu cảnh báo.
         </p>
       </aside>
     </div>

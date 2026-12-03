@@ -37,6 +37,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       label: 'Phân tích',
       items: [
         { id: 'ASK', label: 'Hỏi đáp' },
+        { id: 'DASHBOARD', label: 'Dashboard' },
         { id: 'EXPLORE', label: 'Khám phá' },
         // P16 Kho riêng is out of navigation: publishing a thesis answers 501 until its page
         // drafter exists (deferred, docs/blueprint/STRATEGY.md §6, PL-03); features/vault stays.
@@ -58,64 +59,14 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
   ],
   data: [
     {
-      label: 'Nguồn & nạp',
+      label: 'Dữ liệu',
       items: [
         { id: 'SOURCES', label: 'Nguồn', requires: 'admin_data' },
-        { id: 'JOBS', label: 'Job nạp', requires: 'admin_data' },
-        { id: 'DRIFT', label: 'Lệch cấu trúc' },
-        { id: 'ERRORS', label: 'Bản ghi lỗi' },
         { id: 'UPLOAD', label: 'Tải tệp' },
-        { id: 'CRAWL', label: 'Thu thập ngoài' },
-      ],
-    },
-    {
-      label: 'Tài liệu',
-      items: [
         { id: 'COLLECTIONS', label: 'Bộ sưu tập' },
-        { id: 'DOCUMENTS', label: 'Tệp & tài liệu' },
-        { id: 'DOC_QUALITY', label: 'Hàng chờ chất lượng' },
-        // RG-09: GET /v1/document-health is admin_data's, as the quality queue it opens.
-        { id: 'DOC_HEALTH', label: 'Sức khoẻ kho tài liệu', requires: 'admin_data' },
-        { id: 'DOC_VALIDITY', label: 'Hiệu lực văn bản' },
-        { id: 'EXTRACTION_SCHEMAS', label: 'Lược đồ trích xuất' },
-      ],
-    },
-    {
-      label: 'Chuẩn bị',
-      items: [
         { id: 'SQL', label: 'SQL' },
-        { id: 'PIPELINES', label: 'Pipeline' },
-        { id: 'DATA_MARTS', label: 'Data mart' },
-        { id: 'DATA_PRODUCTS', label: 'Sản phẩm dữ liệu' },
-        { id: 'QUALITY', label: 'Chất lượng' },
-        // /v1/writebacks needs writeback; without it the page and its counter only answer 403.
-        { id: 'WRITEBACK', label: 'Ghi ngược', requires: 'writeback' },
-        { id: 'LINEAGE', label: 'Dòng dữ liệu' },
-      ],
-    },
-    {
-      label: 'Kỳ chốt',
-      items: [
-        { id: 'PERIOD', label: 'Các kỳ' },
-        { id: 'RETRO', label: 'Thay đổi hồi tố' },
-        { id: 'COMPARE', label: 'So sánh bản' },
-      ],
-    },
-    {
-      label: 'Ngữ nghĩa',
-      items: [
-        { id: 'CATALOG', label: 'Danh mục' },
-        { id: 'ENTITIES', label: 'Mô hình thực thể' },
         { id: 'METRIC_CATALOG', label: 'Chỉ số' },
-        { id: 'GLOSSARY', label: 'Từ điển nghiệp vụ' },
-        { id: 'EXAMPLES', label: 'Câu hỏi mẫu' },
-        { id: 'KNOWLEDGE', label: 'Trang tri thức' },
-        { id: 'AUTHORITY', label: 'Thẩm quyền nguồn' },
-        { id: 'RULE', label: 'Quy tắc từ quyết định' },
-        { id: 'KNOWLEDGE_REVIEW', label: 'Rà soát tri thức' },
-        { id: 'CONTEXT_EVAL', label: 'Đánh giá lớp ngữ cảnh' },
-        { id: 'ANSWER_PRODUCTS', label: 'Data product' },
-        { id: 'ERROR_BOOK', label: 'Error Book' },
+        { id: 'PERIOD', label: 'Kỳ chốt' },
       ],
     },
   ],
@@ -141,11 +92,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
     },
     {
       label: 'Hệ thống',
-      items: [
-        { id: 'MODELS', label: 'Mô hình AI' },
-        { id: 'INTEGRATIONS', label: 'Tích hợp' },
-        { id: 'MONITORING', label: 'Giám sát hệ thống' },
-      ],
+      items: [{ id: 'SYSTEM', label: 'Hệ thống' }],
     },
     {
       label: 'Tuân thủ',
@@ -199,23 +146,58 @@ const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     SOURCE: 'SOURCES',
     TABLE: 'SOURCES',
     CONNECT: 'SOURCES',
-    COLLECTION: 'COLLECTIONS',
-    JOB_NEW: 'JOBS',
+    JOBS: 'SOURCES',
+    JOB_NEW: 'SOURCES',
+    DRIFT: 'SOURCES',
+    ERRORS: 'SOURCES',
+    CRAWL: 'SOURCES',
+    CRAWL_NEW: 'SOURCES',
+    CRAWL_SOURCE: 'SOURCES',
+    CRAWL_DRIFT: 'SOURCES',
+    CRAWL_RUN: 'SOURCES',
+    CRAWL_MERGE: 'SOURCES',
     EXPLORE: 'SOURCES',
     CONNECT_API: 'SOURCES',
-    DOCUMENT: 'DOCUMENTS',
-    PIPELINE: 'PIPELINES',
-    PIPELINE_SAVE: 'PIPELINES',
-    DATA_MART: 'DATA_MARTS',
-    CRAWL_NEW: 'CRAWL',
-    CRAWL_SOURCE: 'CRAWL',
-    CRAWL_DRIFT: 'CRAWL',
-    CRAWL_RUN: 'CRAWL',
-    CRAWL_MERGE: 'CRAWL',
-    // The definition editor of one metric, opened from the catalog.
+    COLLECTION: 'COLLECTIONS',
+    DOCUMENTS: 'COLLECTIONS',
+    DOCUMENT: 'COLLECTIONS',
+    DOC_QUALITY: 'COLLECTIONS',
+    // RG-09: GET /v1/document-health is admin_data's, as the quality queue it opens.
+    DOC_HEALTH: 'COLLECTIONS',
+    DOC_VALIDITY: 'COLLECTIONS',
+    EXTRACTION_SCHEMAS: 'COLLECTIONS',
+    PIPELINES: 'SQL',
+    PIPELINE: 'SQL',
+    PIPELINE_SAVE: 'SQL',
+    DATA_MARTS: 'SQL',
+    DATA_MART: 'SQL',
+    DATA_PRODUCTS: 'SQL',
+    QUALITY: 'SQL',
+    WRITEBACK: 'SQL',
+    LINEAGE: 'SQL',
+    RETRO: 'PERIOD',
+    COMPARE: 'PERIOD',
+    CATALOG: 'METRIC_CATALOG',
+    ENTITIES: 'METRIC_CATALOG',
     METRIC: 'METRIC_CATALOG',
+    GLOSSARY: 'METRIC_CATALOG',
+    EXAMPLES: 'METRIC_CATALOG',
+    KNOWLEDGE: 'METRIC_CATALOG',
+    AUTHORITY: 'METRIC_CATALOG',
+    RULE: 'METRIC_CATALOG',
+    KNOWLEDGE_REVIEW: 'METRIC_CATALOG',
+    CONTEXT_EVAL: 'METRIC_CATALOG',
+    ANSWER_PRODUCTS: 'METRIC_CATALOG',
+    ERROR_BOOK: 'METRIC_CATALOG',
   },
-  admin: { DATA_SPACE_NEW: 'DATA_SPACES', PERMISSION_COMPARE: 'DATA_SPACES' },
+  admin: {
+    DATA_SPACE_NEW: 'DATA_SPACES',
+    DATA_SPACE_SETUP: 'DATA_SPACES',
+    PERMISSION_COMPARE: 'DATA_SPACES',
+    MODELS: 'SYSTEM',
+    INTEGRATIONS: 'SYSTEM',
+    MONITORING: 'SYSTEM',
+  },
   account: { CHANNEL_RULES: 'NOTIFICATIONS' },
 };
 
@@ -230,3 +212,70 @@ export const isRailPage = (area: AreaId, page: string | undefined): boolean => {
     item && AREA_RAILS[area]?.some((group) => group.items.some((entry) => entry.id === item)),
   );
 };
+
+/** Pages that left the rail, listed on the door they now belong to. */
+export type DoorLink = { id: string; label: string; requires?: string };
+
+const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
+  data: {
+    SOURCES: [
+      { id: 'JOBS', label: 'Job nạp', requires: 'admin_data' },
+      { id: 'DRIFT', label: 'Lệch cấu trúc' },
+      { id: 'ERRORS', label: 'Bản ghi lỗi' },
+      { id: 'CRAWL', label: 'Thu thập ngoài' },
+    ],
+    COLLECTIONS: [
+      { id: 'DOCUMENTS', label: 'Tệp & tài liệu' },
+      { id: 'DOC_QUALITY', label: 'Hàng chờ chất lượng' },
+      { id: 'DOC_HEALTH', label: 'Sức khoẻ kho tài liệu', requires: 'admin_data' },
+      { id: 'DOC_VALIDITY', label: 'Hiệu lực văn bản' },
+      { id: 'EXTRACTION_SCHEMAS', label: 'Lược đồ trích xuất' },
+    ],
+    SQL: [
+      { id: 'PIPELINES', label: 'Pipeline' },
+      { id: 'DATA_MARTS', label: 'Data mart' },
+      { id: 'DATA_PRODUCTS', label: 'Sản phẩm dữ liệu' },
+      { id: 'QUALITY', label: 'Chất lượng' },
+      { id: 'WRITEBACK', label: 'Ghi ngược', requires: 'writeback' },
+      { id: 'LINEAGE', label: 'Dòng dữ liệu' },
+    ],
+    METRIC_CATALOG: [
+      { id: 'CATALOG', label: 'Danh mục' },
+      { id: 'ENTITIES', label: 'Mô hình thực thể' },
+      { id: 'GLOSSARY', label: 'Từ điển nghiệp vụ' },
+      { id: 'EXAMPLES', label: 'Câu hỏi mẫu' },
+      { id: 'KNOWLEDGE', label: 'Trang tri thức' },
+      { id: 'AUTHORITY', label: 'Thẩm quyền nguồn' },
+      { id: 'RULE', label: 'Quy tắc từ quyết định' },
+      { id: 'KNOWLEDGE_REVIEW', label: 'Rà soát tri thức' },
+      { id: 'CONTEXT_EVAL', label: 'Đánh giá lớp ngữ cảnh' },
+      { id: 'ANSWER_PRODUCTS', label: 'Data product' },
+      { id: 'ERROR_BOOK', label: 'Error Book' },
+    ],
+    PERIOD: [
+      { id: 'RETRO', label: 'Thay đổi hồi tố' },
+      { id: 'COMPARE', label: 'So sánh bản' },
+    ],
+  },
+  admin: {
+    SYSTEM: [
+      { id: 'MODELS', label: 'Mô hình AI' },
+      { id: 'INTEGRATIONS', label: 'Tích hợp' },
+      { id: 'MONITORING', label: 'Giám sát hệ thống' },
+    ],
+  },
+};
+
+/** The sibling pages of the door `page` belongs to, minus any the viewer may not open. */
+export function doorLinksFor(
+  area: AreaId,
+  page: string | undefined,
+  capabilities: string[],
+): DoorLink[] {
+  const door = railItemOf(area, page);
+  if (!door) return [];
+  const held = new Set(capabilities);
+  return (DOOR_LINKS[area]?.[door] ?? []).filter(
+    (link) => !link.requires || held.has(link.requires),
+  );
+}

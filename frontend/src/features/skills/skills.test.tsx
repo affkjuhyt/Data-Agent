@@ -82,6 +82,9 @@ describe('SkillVersionsPage', () => {
     expect(await screen.findByText('Kiểm định 12/12 đạt')).toBeInTheDocument();
     expect(screen.getByText('Data Space')).toBeInTheDocument();
     expect(screen.getByText(/v2 ngừng dùng sau 30 ngày/)).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Trước khi duyệt' }).className).not.toContain(
+      'hidden',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Duyệt và phát hành v3' }));
     const dialog = await screen.findByRole('alertdialog');

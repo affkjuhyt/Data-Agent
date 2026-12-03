@@ -10,14 +10,18 @@ const AgentTeamPage = React.lazy(() => import('./features/agents/AgentTeamPage')
 const RunsPage = React.lazy(() => import('./features/agents/RunsPage'));
 const RunDetailPage = React.lazy(() => import('./features/agents/RunDetailPage'));
 const AnalysisPage = React.lazy(() => import('./features/analysis/AnalysisPage'));
+const DashboardPage = React.lazy(() => import('./features/analysis/DashboardPage'));
 const DataPage = React.lazy(() => import('./features/data/DataPage'));
 const AdminPage = React.lazy(() => import('./features/admin/AdminPage'));
+const SystemPage = React.lazy(() => import('./features/admin/SystemPage'));
 const AskDataPage = React.lazy(() => import('./features/ask/AskDataPage'));
 const UsersPage = React.lazy(() => import('./features/admin-access/UsersPage'));
 const DataSpacesPage = React.lazy(() => import('./features/admin-access/DataSpacesPage'));
 const CreateDataSpacePage = React.lazy(() => import('./features/admin-access/CreateDataSpacePage'));
 const DataSpaceSetupPage = React.lazy(() => import('./features/admin-access/DataSpaceSetupPage'));
-const PermissionComparePage = React.lazy(() => import('./features/admin-access/PermissionComparePage'));
+const PermissionComparePage = React.lazy(
+  () => import('./features/admin-access/PermissionComparePage'),
+);
 const PoliciesPage = React.lazy(() => import('./features/admin-access/PoliciesPage'));
 const AccessRequestsPage = React.lazy(() => import('./features/admin-access/AccessRequestsPage'));
 const AuditPage = React.lazy(() => import('./features/admin-access/AuditPage'));
@@ -29,7 +33,9 @@ const CreateAgentPage = React.lazy(() => import('./features/agent-builder-v3/Cre
 const AgentConfigPage = React.lazy(() => import('./features/agent-builder-v3/AgentConfigPage'));
 const EvaluatePage = React.lazy(() => import('./features/agent-ops/EvaluatePage'));
 const OrchestrationPage = React.lazy(() => import('./features/agent-ops/OrchestrationPage'));
-const AgentOperationsPage = React.lazy(() => import('./features/admin-platform/AgentOperationsPage'));
+const AgentOperationsPage = React.lazy(
+  () => import('./features/admin-platform/AgentOperationsPage'),
+);
 const SessionsPage = React.lazy(() => import('./features/sessions/SessionsPage'));
 const ReportReviewPage = React.lazy(() => import('./features/sessions/ReportReviewPage'));
 const SourcesPage = React.lazy(() => import('./features/data-sources/SourcesPage'));
@@ -60,7 +66,9 @@ const EntityModelPage = React.lazy(() => import('./features/semantics/EntityMode
 const MetricCatalogPage = React.lazy(() => import('./features/semantics/MetricCatalogPage'));
 const GlossaryPage = React.lazy(() => import('./features/semantics/GlossaryPage'));
 const ContextEvalPage = React.lazy(() => import('./features/semantics/ContextEvalPage'));
-const AnswerProductsPage = React.lazy(() => import('./features/answer-products/AnswerProductsPage'));
+const AnswerProductsPage = React.lazy(
+  () => import('./features/answer-products/AnswerProductsPage'),
+);
 const ErrorBookPage = React.lazy(() => import('./features/error-book/ErrorBookPage'));
 const DecisionRulePage = React.lazy(() => import('./features/rules/DecisionRulePage'));
 const ProfilePage = React.lazy(() => import('./features/admin-platform/ProfilePage'));
@@ -73,7 +81,9 @@ const SkillSuggestionsPage = React.lazy(() => import('./features/skills/SkillSug
 const SkillVersionsPage = React.lazy(() => import('./features/skills/SkillVersionsPage'));
 const SkillsToolsPage = React.lazy(() => import('./features/skills/SkillsToolsPage'));
 const SkillEditorPage = React.lazy(() => import('./features/skill-authoring/SkillEditorPage'));
-const SkillFromSessionPage = React.lazy(() => import('./features/skill-authoring/SkillFromSessionPage'));
+const SkillFromSessionPage = React.lazy(
+  () => import('./features/skill-authoring/SkillFromSessionPage'),
+);
 const SkillTestsPage = React.lazy(() => import('./features/skill-authoring/SkillTestsPage'));
 const SkillRunPage = React.lazy(() => import('./features/skill-authoring/SkillRunPage'));
 const ExplorePage = React.lazy(() => import('./features/explore/ExplorePage'));
@@ -135,154 +145,156 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
   'needs-you': {
     [SINGLE_SCREEN]: { render: () => <NeedsYouPage /> },
     // Detail pages, addressed /needs-you/<page>/<id>.
-    PROPOSAL:        { render: () => <ProposalPage /> },
-    CONFLICT:        { render: () => <ConflictPage /> },
+    PROPOSAL: { render: () => <ProposalPage /> },
+    CONFLICT: { render: () => <ConflictPage /> },
     // /needs-you/approval/<proposal id>: a proposal several people review in turn.
-    APPROVAL:        { render: () => <ApprovalChainPage /> },
+    APPROVAL: { render: () => <ApprovalChainPage /> },
   },
 
   agents: {
-    TEAM:          { render: () => <AgentTeamPage /> },
+    TEAM: { render: () => <AgentTeamPage /> },
     // Off the rail, under "Đội agent": P13 Tạo agent từ mô tả and one agent's page (/agents/agent/<id>).
-    BUILDER:       { render: () => <CreateAgentPage /> },
-    AGENT:         { render: () => <AgentConfigPage /> },
-    RUNS:          { render: () => <RunsPage /> },
+    BUILDER: { render: () => <CreateAgentPage /> },
+    AGENT: { render: () => <AgentConfigPage /> },
+    RUNS: { render: () => <RunsPage /> },
     // /agents/run/<id>, under the "Lượt chạy" rail item.
-    RUN:           { render: () => <RunDetailPage /> },
-    EVALUATE:      { render: () => <EvaluatePage /> },
+    RUN: { render: () => <RunDetailPage /> },
+    EVALUATE: { render: () => <EvaluatePage /> },
     ORCHESTRATION: { render: () => <OrchestrationPage /> },
-    OPERATIONS:    { render: () => <AgentOperationsPage /> },
+    OPERATIONS: { render: () => <AgentOperationsPage /> },
     // Kỹ năng (P03): the library pages are rail items; the editor, tests and runs sit under them.
-    SKILLS:             { render: () => <SkillLibraryPage /> },
-    SKILL_SUGGESTIONS:  { render: () => <SkillSuggestionsPage /> },
-    SKILL_VERSIONS:     { render: () => <SkillVersionsPage /> },
-    TOOLS:              { render: () => <SkillsToolsPage /> },
-    SKILL_EDITOR:       { render: () => <SkillEditorPage /> },
+    SKILLS: { render: () => <SkillLibraryPage /> },
+    SKILL_SUGGESTIONS: { render: () => <SkillSuggestionsPage /> },
+    SKILL_VERSIONS: { render: () => <SkillVersionsPage /> },
+    TOOLS: { render: () => <SkillsToolsPage /> },
+    SKILL_EDITOR: { render: () => <SkillEditorPage /> },
     SKILL_FROM_SESSION: { render: () => <SkillFromSessionPage /> },
-    SKILL_TESTS:        { render: () => <SkillTestsPage /> },
-    SKILL_RUN:          { render: () => <SkillRunPage /> },
+    SKILL_TESTS: { render: () => <SkillTestsPage /> },
+    SKILL_RUN: { render: () => <SkillRunPage /> },
   },
 
   analysis: {
     [SINGLE_SCREEN]: { render: () => <AnalysisPage /> },
-    ASK:       { render: () => <AskDataPage /> },
+    ASK: { render: () => <AskDataPage /> },
+    DASHBOARD: { render: () => <DashboardPage /> },
     // /analysis/sessions lists sessions, /analysis/sessions/<id> opens one as a notebook.
-    SESSIONS:  { render: () => <SessionsPage /> },
+    SESSIONS: { render: () => <SessionsPage /> },
     // /analysis/report/<id>, under "Phiên làm việc"; Cần bạn report_publish cards open it.
-    REPORT:    { render: () => <ReportReviewPage /> },
+    REPORT: { render: () => <ReportReviewPage /> },
     // P16 Kho riêng (VAULT) and P15 the fuel price forecast (FUEL_FORECAST) have no route: the
     // actions they exist for answer 501 (a thesis publication, a pre-period bulletin) until their
     // workers do (docs/blueprint/STRATEGY.md §6, PL-03).
-    EXPLORE:         { render: () => <ExplorePage /> },
+    EXPLORE: { render: () => <ExplorePage /> },
     // /analysis/artifact/<id>: an answer's or notebook's artifact, full screen.
-    ARTIFACT:        { render: () => <ArtifactPage /> },
-    FORECAST:        { render: () => <ForecastPage /> },
+    ARTIFACT: { render: () => <ArtifactPage /> },
+    FORECAST: { render: () => <ForecastPage /> },
     FORECAST_MODEL_NEW: { render: () => <CreateForecastModelPage /> },
     // A forecast question answered asynchronously; it belongs to a session.
-    FORECAST_JOB:    { render: () => <ForecastJobPage /> },
+    FORECAST_JOB: { render: () => <ForecastJobPage /> },
     FORECAST_STUDIO: { render: () => <ForecastStudioPage /> },
-    FORECAST_MODEL:  { render: () => <ForecastModelPage /> },
+    FORECAST_MODEL: { render: () => <ForecastModelPage /> },
     // The forecast ledger, under "Dự báo".
     FORECAST_LEDGER: { render: () => <ForecastLedgerPage /> },
     // /analysis/receipt/<answer id>: an answer's receipt on its own page (shared link, notification);
     // from Hỏi đáp it opens as a drawer over the conversation.
-    RECEIPT:         { render: () => <AnswerReceiptPage /> },
+    RECEIPT: { render: () => <AnswerReceiptPage /> },
     // Legacy bookmark: document Q&A lives on Ask (search_documents / citations panel).
-    DOC_ASK:         { render: () => <RedirectToAsk /> },
-    WATCH:           { render: () => <WatchListPage /> },
-    WATCH_NEW:       { render: () => <WatchCreatePage /> },
+    DOC_ASK: { render: () => <RedirectToAsk /> },
+    WATCH: { render: () => <WatchListPage /> },
+    WATCH_NEW: { render: () => <WatchCreatePage /> },
     // /analysis/alerts opens the newest open alert, /analysis/alerts/<id> one alert.
-    ALERTS:          { render: () => <AlertPage /> },
+    ALERTS: { render: () => <AlertPage /> },
     // Read-only job status (R3 precursor); full controls stay on data › Job nạp.
-    JOB_MONITOR:     { render: () => <JobMonitorPage /> },
-    REPORTS:         { render: () => <ReportSetupPage /> },
-    DIGEST:          { render: () => <DigestPage /> },
+    JOB_MONITOR: { render: () => <JobMonitorPage /> },
+    REPORTS: { render: () => <ReportSetupPage /> },
+    DIGEST: { render: () => <DigestPage /> },
   },
 
   data: {
     [SINGLE_SCREEN]: { render: () => <DataPage /> },
-    SOURCES:         { render: () => <SourcesPage /> },
-    SOURCE:          { render: () => <SourceDetailPage /> },
-    TABLE:           { render: () => <TableProfilePage /> },
-    CATALOG:         { render: () => <CatalogPage /> },
-    CONNECT:         { render: () => <ConnectPage /> },
-    JOBS:            { render: () => <JobsPage /> },
-    UPLOAD:          { render: () => <UploadPage /> },
-    COLLECTIONS:     { render: () => <CollectionsPage /> },
-    COLLECTION:      { render: () => <CollectionPage /> },
+    SOURCES: { render: () => <SourcesPage /> },
+    SOURCE: { render: () => <SourceDetailPage /> },
+    TABLE: { render: () => <TableProfilePage /> },
+    CATALOG: { render: () => <CatalogPage /> },
+    CONNECT: { render: () => <ConnectPage /> },
+    JOBS: { render: () => <JobsPage /> },
+    UPLOAD: { render: () => <UploadPage /> },
+    COLLECTIONS: { render: () => <CollectionsPage /> },
+    COLLECTION: { render: () => <CollectionPage /> },
     // Thu thập ngoài (P14): the list, registering a source, one source's schema (/data/crawl_source/<id>).
-    CRAWL:           { render: () => <CrawlSourcesPage /> },
-    CRAWL_NEW:       { render: () => <CrawlRegisterPage /> },
-    CRAWL_SOURCE:    { render: () => <CrawlSchemaPage /> },
-    CRAWL_DRIFT:     { render: () => <CrawlDriftPage /> },
-    CRAWL_RUN:       { render: () => <CrawlReviewPage /> },
-    CRAWL_MERGE:     { render: () => <CrawlConsolidationPage /> },
-    ENTITIES:        { render: () => <EntityModelPage /> },
-    METRIC_CATALOG:  { render: () => <MetricCatalogPage /> },
-    GLOSSARY:        { render: () => <GlossaryPage /> },
-    CONTEXT_EVAL:    { render: () => <ContextEvalPage /> },
+    CRAWL: { render: () => <CrawlSourcesPage /> },
+    CRAWL_NEW: { render: () => <CrawlRegisterPage /> },
+    CRAWL_SOURCE: { render: () => <CrawlSchemaPage /> },
+    CRAWL_DRIFT: { render: () => <CrawlDriftPage /> },
+    CRAWL_RUN: { render: () => <CrawlReviewPage /> },
+    CRAWL_MERGE: { render: () => <CrawlConsolidationPage /> },
+    ENTITIES: { render: () => <EntityModelPage /> },
+    METRIC_CATALOG: { render: () => <MetricCatalogPage /> },
+    GLOSSARY: { render: () => <GlossaryPage /> },
+    CONTEXT_EVAL: { render: () => <ContextEvalPage /> },
     // P07 data product (context.data_product), not P06's shared DATA_PRODUCTS; /data/answer_products/<id>.
     ANSWER_PRODUCTS: { render: () => <AnswerProductsPage /> },
-    ERROR_BOOK:      { render: () => <ErrorBookPage /> },
+    ERROR_BOOK: { render: () => <ErrorBookPage /> },
     // Kỳ chốt: /data/period/<id>, /data/retro/<id>; without an id each opens its first item.
-    PERIOD:          { render: () => <PeriodClosePage /> },
-    RETRO:           { render: () => <RetroChangePage /> },
-    COMPARE:         { render: () => <CompareVersionsPage /> },
+    PERIOD: { render: () => <PeriodClosePage /> },
+    RETRO: { render: () => <RetroChangePage /> },
+    COMPARE: { render: () => <CompareVersionsPage /> },
     // Ngữ nghĩa (lớp ngữ cảnh): /data/metric/<id>, /data/rule/<id>.
-    METRIC:          { render: () => <MetricPage /> },
-    EXAMPLES:        { render: () => <ExamplesPage /> },
+    METRIC: { render: () => <MetricPage /> },
+    EXAMPLES: { render: () => <ExamplesPage /> },
     // /data/knowledge/<id>; without an id the first page of the index.
-    KNOWLEDGE:       { render: () => <KnowledgePageView /> },
-    AUTHORITY:       { render: () => <SourceAuthorityPage /> },
-    RULE:            { render: () => <DecisionRulePage /> },
+    KNOWLEDGE: { render: () => <KnowledgePageView /> },
+    AUTHORITY: { render: () => <SourceAuthorityPage /> },
+    RULE: { render: () => <DecisionRulePage /> },
     KNOWLEDGE_REVIEW: { render: () => <KnowledgeReviewPage /> },
     // P04 rest.
-    DRIFT:              { render: () => <SourceDriftPage /> },
-    ERRORS:             { render: () => <ErrorRecordsPage /> },
-    JOB_NEW:            { render: () => <JobSetupPage /> },
-    EXPLORE:            { render: () => <TableExplorePage /> },
-    CONNECT_API:        { render: () => <ApiConnectPage /> },
+    DRIFT: { render: () => <SourceDriftPage /> },
+    ERRORS: { render: () => <ErrorRecordsPage /> },
+    JOB_NEW: { render: () => <JobSetupPage /> },
+    EXPLORE: { render: () => <TableExplorePage /> },
+    CONNECT_API: { render: () => <ApiConnectPage /> },
     // P05 Tài liệu; /data/document/<id> is the viewer.
-    DOCUMENTS:          { render: () => <DocumentsPage /> },
-    DOCUMENT:           { render: () => <DocumentViewerPage /> },
-    DOC_QUALITY:        { render: () => <QualityQueuePage /> },
-    DOC_HEALTH:         { render: () => <CorpusHealthPage /> },
-    DOC_VALIDITY:       { render: () => <ValidityPage /> },
+    DOCUMENTS: { render: () => <DocumentsPage /> },
+    DOCUMENT: { render: () => <DocumentViewerPage /> },
+    DOC_QUALITY: { render: () => <QualityQueuePage /> },
+    DOC_HEALTH: { render: () => <CorpusHealthPage /> },
+    DOC_VALIDITY: { render: () => <ValidityPage /> },
     EXTRACTION_SCHEMAS: { render: () => <ExtractionSchemaPage /> },
     // P06 Chuẩn bị.
-    SQL:                { render: () => <SqlPage /> },
-    PIPELINES:          { render: () => <PipelinesPage /> },
-    PIPELINE:           { render: () => <PipelinePage /> },
-    PIPELINE_SAVE:      { render: () => <PipelineSavePage /> },
-    DATA_MARTS:         { render: () => <DataMartPage /> },
-    DATA_MART:          { render: () => <DataMartPage /> },
-    DATA_PRODUCTS:      { render: () => <DataProductsPage /> },
-    QUALITY:            { render: () => <QualityRulesPage /> },
-    WRITEBACK:          { render: () => <WritebackPage /> },
-    LINEAGE:            { render: () => <LineagePage /> },
+    SQL: { render: () => <SqlPage /> },
+    PIPELINES: { render: () => <PipelinesPage /> },
+    PIPELINE: { render: () => <PipelinePage /> },
+    PIPELINE_SAVE: { render: () => <PipelineSavePage /> },
+    DATA_MARTS: { render: () => <DataMartPage /> },
+    DATA_MART: { render: () => <DataMartPage /> },
+    DATA_PRODUCTS: { render: () => <DataProductsPage /> },
+    QUALITY: { render: () => <QualityRulesPage /> },
+    WRITEBACK: { render: () => <WritebackPage /> },
+    LINEAGE: { render: () => <LineagePage /> },
   },
 
   admin: {
-    [SINGLE_SCREEN]:    { render: () => <AdminPage /> },
-    USERS:              { render: () => <UsersPage /> },
-    DATA_SPACES:        { render: () => <DataSpacesPage /> },
-    DATA_SPACE_NEW:     { render: () => <CreateDataSpacePage /> },
-    DATA_SPACE_SETUP:   { render: () => <DataSpaceSetupPage /> },
+    [SINGLE_SCREEN]: { render: () => <AdminPage /> },
+    USERS: { render: () => <UsersPage /> },
+    DATA_SPACES: { render: () => <DataSpacesPage /> },
+    DATA_SPACE_NEW: { render: () => <CreateDataSpacePage /> },
+    DATA_SPACE_SETUP: { render: () => <DataSpaceSetupPage /> },
     PERMISSION_COMPARE: { render: () => <PermissionComparePage /> },
-    POLICIES:           { render: () => <PoliciesPage /> },
-    ACCESS_REQUESTS:    { render: () => <AccessRequestsPage /> },
-    MODELS:             { render: () => <ModelsPage /> },
-    INTEGRATIONS:       { render: () => <IntegrationsPage /> },
-    MONITORING:         { render: () => <MonitoringPage /> },
-    AUDIT:              { render: () => <AuditPage /> },
-    PRIVACY:            { render: () => <PrivacyPage /> },
+    POLICIES: { render: () => <PoliciesPage /> },
+    ACCESS_REQUESTS: { render: () => <AccessRequestsPage /> },
+    SYSTEM: { render: () => <SystemPage /> },
+    MODELS: { render: () => <ModelsPage /> },
+    INTEGRATIONS: { render: () => <IntegrationsPage /> },
+    MONITORING: { render: () => <MonitoringPage /> },
+    AUDIT: { render: () => <AuditPage /> },
+    PRIVACY: { render: () => <PrivacyPage /> },
   },
 
   // Cài đặt: the user's own settings, opened from the avatar menu.
   account: {
-    PROFILE:       { render: () => <ProfilePage /> },
+    PROFILE: { render: () => <ProfilePage /> },
     NOTIFICATIONS: { render: () => <NotificationsPage /> },
     CHANNEL_RULES: { render: () => <ChannelRulesPage /> },
-    SHORTCUTS:     { render: () => <ShortcutsPage /> },
+    SHORTCUTS: { render: () => <ShortcutsPage /> },
   },
 };

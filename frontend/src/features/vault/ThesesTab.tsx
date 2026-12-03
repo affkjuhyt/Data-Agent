@@ -584,9 +584,7 @@ function MemoryCard({ memory, error }: { memory: OpenMemory[]; error?: string })
                 className="flex flex-col gap-da-xs rounded-md bg-subtle px-[10px] py-da-md"
               >
                 <span className="text-foreground da-caption">{m.content!.text}</span>
-                <span className="text-[11px] leading-4 text-muted-foreground">
-                  {m.content!.tag}
-                </span>
+                <span className="da-caption text-muted-foreground">{m.content!.tag}</span>
               </div>
             ))}
           </div>

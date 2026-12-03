@@ -129,6 +129,8 @@ describe('CompareVersionsPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'So sánh T8 · v1 với T8 · v2' }),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/so hai mốc giờ/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Thêm vào phiên' })).toBeNull();
     const npl = screen.getByRole('row', { name: /Nợ xấu bán lẻ/ });
     expect(within(npl).getByText('+0,04 điểm')).toHaveClass('text-warning');
     expect(within(screen.getByRole('row', { name: /Dư nợ cho vay/ })).getByText('0')).toHaveClass(

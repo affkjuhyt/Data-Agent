@@ -23,15 +23,18 @@ import { ContractPanel } from '../data/ContractPanel';
 /*
  * "P04 · Nguồn · Hồ sơ bảng" (2280:16974, UC-04-02): the profile of one table — per column its
  * type, share empty, distinct values, a small histogram and a note — and, on the right (340px),
- * the Data Prep agent's remarks. Only "Hồ sơ dữ liệu" has an API; the other tabs say so.
- * "Xem ánh xạ" and "Đặt quy tắc chất lượng" of the agent panel have no screen yet and are not drawn.
+ * Only "Hồ sơ dữ liệu" and "Hợp đồng dữ liệu" have an API. "Xem ánh xạ" and
+ * "Đặt quy tắc chất lượng" of the agent panel have no screen yet and are not drawn.
  * "Dùng trong Khám phá" opens Khám phá bảng.
  */
-type Tab = 'profile' | 'sample' | 'schema' | 'contract' | 'lineage' | 'access';
+type Tab = 'profile' | 'contract';
 
 export default function TableProfilePage() {
   const { routeId } = useAppState();
-  const profile = useV1(['getTableProfile', routeId], routeId ? () => getTableProfile(routeId) : null);
+  const profile = useV1(
+    ['getTableProfile', routeId],
+    routeId ? () => getTableProfile(routeId) : null,
+  );
   // A profile in a Data Space the viewer may not read: the designed "Thiếu quyền" state.
   const forbidden = forbiddenOf(profile.error);
   if (forbidden) return <AccessDenied access={forbidden} />;
@@ -91,11 +94,7 @@ function ProfileView({ profile }: { profile: TableProfile }) {
         onChange={setTab}
         items={[
           { value: 'profile', label: 'Hồ sơ dữ liệu' },
-          { value: 'sample', label: 'Mẫu dữ liệu' },
-          { value: 'schema', label: 'Cấu trúc & lịch sử' },
           { value: 'contract', label: 'Hợp đồng dữ liệu' },
-          { value: 'lineage', label: 'Dòng dữ liệu' },
-          { value: 'access', label: 'Quyền' },
         ]}
       />
       {tab === 'profile' ? (
@@ -127,14 +126,10 @@ function ProfileView({ profile }: { profile: TableProfile }) {
             </aside>
           )}
         </div>
-      ) : tab === 'contract' ? (
+      ) : (
         <div className="max-w-[880px] px-da-3xl py-da-xl">
           <ContractPanel datasetId={profile.id} />
         </div>
-      ) : (
-        <p className="px-da-3xl py-da-xl text-muted-foreground da-body-small">
-          Mục này đang được làm.
-        </p>
       )}
     </div>
   );
@@ -162,73 +157,92 @@ function ColumnsTable({ columns }: { columns: ColumnProfile[] }) {
       { id: 'type', value: (column) => column.data_type },
       { id: 'empty', value: (column) => column.null_ratio },
       { id: 'distinct', value: (column) => distinctSort(column) },
-      { id: 'histogram', value: (column) => column.histogram_note ?? column.histogram?.[0] ?? null },
+      {
+        id: 'histogram',
+        value: (column) => column.histogram_note ?? column.histogram?.[0] ?? null,
+      },
       { id: 'note', value: (column) => column.note },
     ],
     pageSize: 50,
   });
   return (
     <div className="flex flex-col gap-da-lg">
-    <TableToolbar view={view} placeholder="Tìm cột…" searchLabel="Tìm cột" />
-    <table className="w-full table-fixed border-collapse">
-      <thead>
-        <tr className="border-b border-border text-left text-muted-foreground da-caption">
-          <SortableTh view={view} column="name" className="w-[170px] px-da-lg py-da-md font-normal">
-            Cột
-          </SortableTh>
-          <SortableTh view={view} column="type" className="w-[110px] px-da-md py-da-md font-normal">
-            Kiểu
-          </SortableTh>
-          <SortableTh view={view} column="empty" className="w-[70px] px-da-md py-da-md font-normal">
-            Trống
-          </SortableTh>
-          <SortableTh view={view} column="distinct" className="w-[90px] px-da-md py-da-md font-normal">
-            Khác nhau
-          </SortableTh>
-          <SortableTh
-            view={view}
-            column="histogram"
-            className="w-[180px] px-da-md py-da-md font-normal max-[1279px]:hidden"
-          >
-            Phân bố
-          </SortableTh>
-          <SortableTh view={view} column="note" className="px-da-md py-da-md font-normal">
-            Ghi chú
-          </SortableTh>
-        </tr>
-      </thead>
-      <tbody>
-        {view.rows.map((column) => (
-          <tr key={column.name} className="border-b border-border">
-            <td className="truncate px-da-lg py-[9px] text-foreground da-mono">{column.name}</td>
-            <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
-              {column.data_type}
-            </td>
-            <td
-              className={cn(
-                'px-da-md py-[9px] da-mono',
-                column.warn ? 'text-warning' : 'text-foreground',
-              )}
+      <TableToolbar view={view} placeholder="Tìm cột…" searchLabel="Tìm cột" />
+      <table className="w-full table-fixed border-collapse">
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground da-caption">
+            <SortableTh
+              view={view}
+              column="name"
+              className="w-[170px] px-da-lg py-da-md font-normal"
             >
-              {column.null_ratio === null ? '—' : formatPercent(column.null_ratio)}
-            </td>
-            <td className="px-da-md py-[9px] text-foreground da-mono">{distinctText(column)}</td>
-            <td className="px-da-md py-[9px] max-[1279px]:hidden">
-              <Histogram column={column} />
-            </td>
-            <td
-              className={cn(
-                'px-da-md py-[9px] da-body-small',
-                column.warn ? 'text-warning' : 'text-muted-foreground',
-              )}
+              Cột
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="type"
+              className="w-[110px] px-da-md py-da-md font-normal"
             >
-              {column.note ?? ''}
-            </td>
+              Kiểu
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="empty"
+              className="w-[70px] px-da-md py-da-md font-normal"
+            >
+              Trống
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="distinct"
+              className="w-[90px] px-da-md py-da-md font-normal"
+            >
+              Khác nhau
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="histogram"
+              className="w-[180px] px-da-md py-da-md font-normal max-[1279px]:hidden"
+            >
+              Phân bố
+            </SortableTh>
+            <SortableTh view={view} column="note" className="px-da-md py-da-md font-normal">
+              Ghi chú
+            </SortableTh>
           </tr>
-        ))}
-      </tbody>
-    </table>
-    <TablePager view={view} />
+        </thead>
+        <tbody>
+          {view.rows.map((column) => (
+            <tr key={column.name} className="border-b border-border">
+              <td className="truncate px-da-lg py-[9px] text-foreground da-mono">{column.name}</td>
+              <td className="truncate px-da-md py-[9px] text-muted-foreground da-mono">
+                {column.data_type}
+              </td>
+              <td
+                className={cn(
+                  'px-da-md py-[9px] da-mono',
+                  column.warn ? 'text-warning' : 'text-foreground',
+                )}
+              >
+                {column.null_ratio === null ? '—' : formatPercent(column.null_ratio)}
+              </td>
+              <td className="px-da-md py-[9px] text-foreground da-mono">{distinctText(column)}</td>
+              <td className="px-da-md py-[9px] max-[1279px]:hidden">
+                <Histogram column={column} />
+              </td>
+              <td
+                className={cn(
+                  'px-da-md py-[9px] da-body-small',
+                  column.warn ? 'text-warning' : 'text-muted-foreground',
+                )}
+              >
+                {column.note ?? ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <TablePager view={view} />
     </div>
   );
 }

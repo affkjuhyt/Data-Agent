@@ -262,7 +262,7 @@ export function WaterfallChart({ forecast }: { forecast: FuelPriceForecast }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <figcaption className="self-end text-[10px] leading-4 text-muted-foreground">
+      <figcaption className="self-end da-caption text-muted-foreground">
         trục cắt từ {formatWhole(forecast.decomposition.axis_from)}
       </figcaption>
     </figure>

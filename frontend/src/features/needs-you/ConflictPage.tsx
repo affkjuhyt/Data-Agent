@@ -114,7 +114,7 @@ function ConflictBody({ request, onDone }: { request: HitlRequest; onDone: () =>
               <span className="text-muted-foreground da-caption">{source.detail}</span>
               <span className="text-foreground da-display">{source.value}</span>
               <span className="text-muted-foreground da-caption">{source.value_label}</span>
-              <code className="block rounded-sm bg-subtle p-[10px] text-[11px] leading-4 text-muted-foreground">
+              <code className="block rounded-sm bg-subtle p-[10px] da-caption text-muted-foreground">
                 {source.query}
               </code>
             </section>

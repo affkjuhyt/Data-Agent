@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from 'recharts';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
@@ -173,114 +174,171 @@ function FactorTable({
   });
   return (
     <>
-    <TableToolbar view={view} placeholder="Tìm chuỗi…" searchLabel="Tìm chuỗi" />
-    <table className="w-full table-fixed border-collapse">
-      <thead>
-        <tr className="border-b border-border text-left text-muted-foreground da-caption">
-          <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
-            Chuỗi
-          </SortableTh>
-          <SortableTh view={view} column="source" className="w-[150px] px-da-lg py-da-md font-normal">
-            Nguồn
-          </SortableTh>
-          <SortableTh view={view} column="lag" className="w-[80px] px-da-lg py-da-md font-normal">
-            Độ trễ
-          </SortableTh>
-          <SortableTh view={view} column="corr" className="w-[90px] px-da-lg py-da-md font-normal">
-            Tương quan
-          </SortableTh>
-          <SortableTh view={view} column="test" className="w-[110px] px-da-lg py-da-md font-normal">
-            Kiểm định
-          </SortableTh>
-          <SortableTh view={view} column="verdict" className="w-[130px] px-da-lg py-da-md font-normal">
-            Kết luận
-          </SortableTh>
-        </tr>
-      </thead>
-      <tbody>
-        {view.rows.map((f) => {
-          const v = VERDICT[f.verdict];
-          return (
-            <tr
-              key={f.id}
-              className={cn('border-b border-border', f.id === current && 'bg-subtle')}
+      <TableToolbar view={view} placeholder="Tìm chuỗi…" searchLabel="Tìm chuỗi" />
+      <table className="w-full table-fixed border-collapse">
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground da-caption">
+            <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
+              Chuỗi
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="source"
+              className="w-[150px] px-da-lg py-da-md font-normal"
             >
-              <td className="px-da-lg py-[9px] text-foreground da-body-strong">
-                <button
-                  type="button"
-                  aria-pressed={f.id === current}
-                  onClick={() => onSelect(f.id)}
-                  className="text-left hover:underline"
-                >
-                  {f.name}
-                </button>
-              </td>
-              <td className="px-da-lg py-[9px] text-muted-foreground da-caption">
-                {f.source_text}
-              </td>
-              <td className="px-da-lg py-[9px] text-foreground da-mono">{f.lag_text}</td>
-              <td className="px-da-lg py-[9px] text-foreground da-mono">{f.correlation_text}</td>
-              <td
-                className={cn(
-                  'px-da-lg py-[9px] da-mono',
-                  f.significant ? 'text-foreground' : 'text-muted-foreground',
-                )}
+              Nguồn
+            </SortableTh>
+            <SortableTh view={view} column="lag" className="w-[80px] px-da-lg py-da-md font-normal">
+              Độ trễ
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="corr"
+              className="w-[90px] px-da-lg py-da-md font-normal"
+            >
+              Tương quan
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="test"
+              className="w-[110px] px-da-lg py-da-md font-normal"
+            >
+              Kiểm định
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="verdict"
+              className="w-[130px] px-da-lg py-da-md font-normal"
+            >
+              Kết luận
+            </SortableTh>
+          </tr>
+        </thead>
+        <tbody>
+          {view.rows.map((f) => {
+            const v = VERDICT[f.verdict];
+            return (
+              <tr
+                key={f.id}
+                className={cn('border-b border-border', f.id === current && 'bg-subtle')}
               >
-                {f.test_text}
-              </td>
-              <td className="px-da-lg py-[9px]">
-                <StatusDot tone={v.tone}>{v.label}</StatusDot>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-    <TablePager view={view} />
+                <td className="px-da-lg py-[9px] text-foreground da-body-strong">
+                  <button
+                    type="button"
+                    aria-pressed={f.id === current}
+                    onClick={() => onSelect(f.id)}
+                    className="text-left hover:underline"
+                  >
+                    {f.name}
+                  </button>
+                </td>
+                <td className="px-da-lg py-[9px] text-muted-foreground da-caption">
+                  {f.source_text}
+                </td>
+                <td className="px-da-lg py-[9px] text-foreground da-mono">{f.lag_text}</td>
+                <td className="px-da-lg py-[9px] text-foreground da-mono">{f.correlation_text}</td>
+                <td
+                  className={cn(
+                    'px-da-lg py-[9px] da-mono',
+                    f.significant ? 'text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  {f.test_text}
+                </td>
+                <td className="px-da-lg py-[9px]">
+                  <StatusDot tone={v.tone}>{v.label}</StatusDot>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <TablePager view={view} />
     </>
   );
 }
 
-const W = 300;
-const H = 140;
-const line = (points: number[]) =>
-  points
-    .map(
-      (p, i) =>
-        `${((i / Math.max(points.length - 1, 1)) * W).toFixed(1)},${((1 - p) * (H - 4) + 2).toFixed(1)}`,
-    )
-    .join(' ');
+const AXIS = 'var(--muted-foreground)';
+const tooltipStyle: CSSProperties = {
+  background: 'var(--card)',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--radius-md)',
+  fontSize: 12,
+  color: 'var(--foreground)',
+  padding: '6px 8px',
+};
+
+interface OverlayRow {
+  factor: number | null;
+  metric: number | null;
+}
+
+function OverlayTip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ name?: string | number; value?: unknown }>;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div style={tooltipStyle}>
+      {payload.map((item) => (
+        <div key={String(item.name)}>
+          {item.name}: {typeof item.value === 'number' ? item.value.toFixed(2) : '—'}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /* Two indexed series on one scale (no second axis), legend below, the agent's reading under it. */
-function Overlay({ overlay }: { overlay: NonNullable<ExternalFactor['overlay']> }) {
+export function Overlay({ overlay }: { overlay: NonNullable<ExternalFactor['overlay']> }) {
+  const length = Math.max(overlay.factor.length, overlay.metric.length);
+  const rows: OverlayRow[] = Array.from({ length }, (_, index) => ({
+    factor: overlay.factor[index] ?? null,
+    metric: overlay.metric[index] ?? null,
+  }));
   return (
     <>
       <h2 className="text-foreground da-heading-3">{overlay.title}</h2>
-      <svg
-        width={W}
-        height={H}
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
+      <figure
+        className="m-0 h-[160px] w-full"
         aria-label={`${overlay.factor_label} và ${overlay.metric_label}, chỉ số hoá cùng thang`}
-        className="max-w-full"
       >
-        <polyline
-          points={line(overlay.factor)}
-          fill="none"
-          strokeWidth={2}
-          className="stroke-chart-2"
-        >
-          <title>{overlay.factor_label}</title>
-        </polyline>
-        <polyline
-          points={line(overlay.metric)}
-          fill="none"
-          strokeWidth={2}
-          className="stroke-chart-3"
-        >
-          <title>{overlay.metric_label}</title>
-        </polyline>
-      </svg>
+        <ResponsiveContainer width={300} height={160}>
+          <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <YAxis
+              domain={[0, 1]}
+              ticks={[0, 0.5, 1]}
+              stroke={AXIS}
+              fontSize={12}
+              tickLine={false}
+              axisLine={false}
+              width={28}
+            />
+            <Tooltip content={OverlayTip} />
+            <Line
+              type="monotone"
+              dataKey="factor"
+              name={overlay.factor_label}
+              stroke="var(--chart-2)"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+            <Line
+              type="monotone"
+              dataKey="metric"
+              name={overlay.metric_label}
+              stroke="var(--chart-3)"
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </figure>
       <div className="flex flex-wrap items-center gap-da-lg">
         <span className="inline-flex items-center gap-da-sm text-muted-foreground da-caption">
           <span aria-hidden className="h-[2px] w-3 bg-chart-2" />

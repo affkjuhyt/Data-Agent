@@ -19,7 +19,13 @@ const TABS: { id: MobileTab; label: string; icon: IconName }[] = [
 
 /** The tab a page belongs to: Hỏi đáp is "Hỏi", the rest of Phân tích has no tab. */
 export const mobileTabOf = (area: AreaId, page: string | undefined): MobileTab | undefined =>
-  area === 'analysis' ? (page === 'ASK' ? 'ask' : undefined) : area === 'home' || area === 'needs-you' || area === 'agents' ? area : undefined;
+  area === 'analysis'
+    ? page === 'ASK'
+      ? 'ask'
+      : undefined
+    : area === 'home' || area === 'needs-you' || area === 'agents'
+      ? area
+      : undefined;
 
 export function MobileTabBar({
   active,
@@ -52,7 +58,7 @@ export function MobileTabBar({
             <Icon name={tab.icon} />
             {tab.label}
             {count !== undefined && count > 0 && (
-              <span className="absolute -top-1 left-[calc(50%+4px)] min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 text-primary-foreground">
+              <span className="absolute -top-1 left-[calc(50%+4px)] min-w-4 rounded-full bg-warning px-1 text-center da-caption text-primary-foreground">
                 {count}
               </span>
             )}

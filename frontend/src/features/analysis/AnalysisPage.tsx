@@ -21,7 +21,7 @@ import { LinkButton } from '../../components/shell/AppLink';
  * 20px gap: header with actions, the question bar, four ways to start, recent sessions, and the
  * certified datasets. With no session yet the recent list gives way to "v3.1 · Phân tích · Trống"
  * (2165:17070), which points to Khám phá. Primary CTA is Hỏi mới (Ask); notebooks live under
- * Phiên làm việc — there is no separate Dashboard surface until R2.
+ * Phiên làm việc — Dashboard lists the certified metrics; pinning a result waits on its API.
  */
 const FROM_LABEL: Record<Workspace['created_from'], string> = {
   blank: 'Notebook',
@@ -66,6 +66,16 @@ export default function AnalysisPage() {
       />
 
       <div className="grid grid-cols-4 gap-da-lg max-[1023px]:grid-cols-2">
+        <LinkCard
+          icon="chart"
+          title="Dashboard"
+          corner="chevron"
+          onOpen={() => navigate('analysis', 'DASHBOARD')}
+        >
+          <span className="text-muted-foreground da-caption">
+            Các chỉ số đã chứng nhận của Data Space
+          </span>
+        </LinkCard>
         <LinkCard
           icon="chart"
           title="Khám phá kéo thả"

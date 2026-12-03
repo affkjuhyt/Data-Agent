@@ -4,7 +4,6 @@ import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { RadioCard, RadioGroup } from '../../design-system/Radio';
 import { StatusDot } from '../../design-system/StatusDot';
-import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import type { HitlRequest } from '../../lib/v1/types';
 import { DECISION, decisionKindOf, dueOf } from './decision';
@@ -15,10 +14,9 @@ import { DECISION, decisionKindOf, dueOf } from './decision';
  * DA/Heading 2, "Vì sao agent hỏi: …", the choices with their consequence (the agent's default
  * preselected, 1.5px primary border), and the asking agent with the actions on the right.
  *
- * Approve and compare open their detail page (Duyệt đề xuất, So sánh hai nguồn); review opens
- * the report screen, not built yet, so its button says so instead of doing nothing.
+ * Approve, compare and review open their detail page when one exists. A kind with no
+ * page keeps the choices on the card and does not show a button that goes nowhere.
  */
-const DETAIL_PENDING = 'Màn chi tiết của việc này đang được làm.';
 
 export function DecisionCard({
   request,
@@ -130,21 +128,10 @@ export function DecisionCard({
 }
 
 function DetailButton({ label, onOpen }: { label: string; onOpen?: () => void }) {
-  if (onOpen)
-    return (
-      <Button kind="primary" onClick={onOpen}>
-        {label}
-      </Button>
-    );
-  return <PendingDetail label={label} />;
-}
-
-function PendingDetail({ label }: { label: string }) {
+  if (!onOpen) return null;
   return (
-    <Tooltip content={DETAIL_PENDING}>
-      <Button kind="primary" disabled>
-        {label}
-      </Button>
-    </Tooltip>
+    <Button kind="primary" onClick={onOpen}>
+      {label}
+    </Button>
   );
 }

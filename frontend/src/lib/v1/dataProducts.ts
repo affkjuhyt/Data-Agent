@@ -33,6 +33,25 @@ interface MartSuggestionItem {
   label: string;
 }
 
+export interface MartMeasure {
+  name: string;
+  /** null when the mart names the column without an aggregation. */
+  agg: string | null;
+}
+
+export interface MartRelation {
+  from: string;
+  to: string;
+}
+
+/** One row of data_mart.checks. The relation row is what UC-06-06 step 2 writes. */
+export interface MartCheck {
+  kind: string;
+  passed: boolean;
+  failures: string[];
+  checked_at: string | null;
+}
+
 export interface DataMart {
   id: string;
   /** "mart.credit_risk" */
@@ -57,6 +76,17 @@ export interface DataMart {
   };
   /** PROPOSAL: the agent's open suggestion, null once applied or dismissed. */
   suggestion: { dimensions: MartSuggestionItem[]; measures: MartSuggestionItem[] } | null;
+  status: 'draft' | 'active' | 'retired';
+  grain: string;
+  /** null when this object is only the star drawing, before a wire row is merged in. */
+  fact_dataset_id: string | null;
+  measure_rows: MartMeasure[];
+  relations: MartRelation[];
+  checks: MartCheck[];
+  relation_check_passed: boolean;
+  updated_at: string | null;
+  /** Filled by getMart from the fact table's types. Empty on a list row. */
+  contract_columns: { name: string; type: string }[];
 }
 
 const textOf = (value: unknown, fallback: string): string =>
@@ -75,11 +105,88 @@ const linesOf = (value: unknown): string[] => {
   return [];
 };
 
+const STATUSES = new Set<DataMart['status']>(['draft', 'active', 'retired']);
+
+const rowsOf = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value)
+    ? value.flatMap((item) =>
+        typeof item === 'object' && item !== null ? [item as Record<string, unknown>] : [],
+      )
+    : [];
+
+const measureRowsOf = (value: unknown): MartMeasure[] =>
+  rowsOf(value).flatMap((row) => {
+    const name = textOf(row.name, '');
+    return name ? [{ name, agg: textOf(row.agg, '') || null }] : [];
+  });
+
+const relationsOf = (value: unknown): MartRelation[] =>
+  rowsOf(value).flatMap((row) => {
+    const from = textOf(row.from, '');
+    const to = textOf(row.to, '');
+    return from && to ? [{ from, to }] : [];
+  });
+
+const checksOf = (value: unknown): MartCheck[] =>
+  rowsOf(value).flatMap((row) =>
+    typeof row.passed === 'boolean'
+      ? [
+          {
+            kind: textOf(row.kind, 'relation'),
+            passed: row.passed,
+            failures: Array.isArray(row.failures)
+              ? row.failures.filter((item): item is string => typeof item === 'string')
+              : [],
+            checked_at: typeof row.checked_at === 'string' ? row.checked_at : null,
+          },
+        ]
+      : [],
+  );
+
+const EMPTY_MART_FIELDS = {
+  status: 'draft' as const,
+  grain: '',
+  fact_dataset_id: null as string | null,
+  measure_rows: [] as MartMeasure[],
+  relations: [] as MartRelation[],
+  checks: [] as MartCheck[],
+  relation_check_passed: false,
+  updated_at: null as string | null,
+  contract_columns: [] as DataMart['contract_columns'],
+};
+
+/** A star drawing (the mock's `display`) has none of the wire fields until they are merged. */
+const withMartFields = (view: DataMart): DataMart => ({ ...EMPTY_MART_FIELDS, ...view });
+
+/**
+ * The wire wins for the fields DataMartView actually stores. A presentation `display` keeps the
+ * star and the product draft; a row that is already a DataMart (the suggestion PATCH) keeps it.
+ */
+const attachOperations = (view: DataMart, raw: DataMartWire): DataMart => {
+  const base = withMartFields(view);
+  return {
+    ...base,
+    status: STATUSES.has(raw.status as DataMart['status'])
+      ? (raw.status as DataMart['status'])
+      : base.status,
+    grain: textOf(raw.grain, '') || base.grain,
+    fact_dataset_id: textOf(raw.fact_dataset_id, '') || base.fact_dataset_id,
+    measure_rows: Array.isArray(raw.measures) ? measureRowsOf(raw.measures) : base.measure_rows,
+    relations: Array.isArray(raw.relations) ? relationsOf(raw.relations) : base.relations,
+    checks: Array.isArray(raw.checks) ? checksOf(raw.checks) : base.checks,
+    relation_check_passed:
+      typeof raw.relation_check_passed === 'boolean'
+        ? raw.relation_check_passed
+        : base.relation_check_passed,
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : base.updated_at,
+  };
+};
+
 /** Adapt A3's DataMartView to the star-model presentation shape. */
 export function readDataMart(raw: DataMartWire, datasets: Map<string, string>): DataMart {
   const display = (raw as DataMartWire & { display?: DataMart }).display;
-  if (display) return display;
-  if (!raw.fact_dataset_id) return raw as unknown as DataMart;
+  if (display) return attachOperations(display, raw);
+  if (!raw.fact_dataset_id) return attachOperations(raw as unknown as DataMart, raw);
   const dimensions = Array.isArray(raw.dimensions) ? raw.dimensions : [];
   const measures = Array.isArray(raw.measures) ? raw.measures : [];
   const proposed = Array.isArray(raw.suggested_dimensions) ? raw.suggested_dimensions : [];
@@ -109,43 +216,47 @@ export function readDataMart(raw: DataMartWire, datasets: Map<string, string>): 
     .replace(/^_+|_+$/g, '')
     .toLowerCase();
   const accepted = dimensionRows.filter((d) => !d.suggested);
-  return {
-    id: raw.id,
-    name: raw.name,
-    summary_text: `${raw.grain} · ${measures.length} độ đo · ${accepted.length} chiều`,
-    fact: {
-      name: factName,
-      lines: [raw.grain, ...measureLines].filter(Boolean),
+  return attachOperations(
+    {
+      ...EMPTY_MART_FIELDS,
+      id: raw.id,
+      name: raw.name,
+      summary_text: `${raw.grain} · ${measures.length} độ đo · ${accepted.length} chiều`,
+      fact: {
+        name: factName,
+        lines: [raw.grain, ...measureLines].filter(Boolean),
+      },
+      // Keep suggested dims on the canvas (dashed); the dialog still reads mart.suggestion.
+      dimensions: dimensionRows,
+      product_draft: {
+        name: productName || 'data_product',
+        version: '1',
+        version_text: 'v1',
+        contract_text: `${measures.length} độ đo · ${accepted.length} chiều`,
+        // MartView says neither how fresh the mart is nor who reads it: nothing is stated.
+        freshness_text: null,
+        quality_text: raw.relation_check_passed ? 'Đã kiểm tra liên kết' : 'Chưa kiểm tra liên kết',
+        consumers_text: null,
+        breaking_note: null,
+      },
+      suggestion: proposed.length
+        ? {
+            dimensions: proposed.map((value, index) => {
+              const row = tableOf(value, `dimension_${index + 1}`);
+              const name = textOf(row.name, `dimension_${index + 1}`);
+              const label = textOf(row.label, name);
+              const key = textOf(row.key, '');
+              return {
+                key: name,
+                label: key ? `${label} · ${key}` : label,
+              };
+            }),
+            measures: [],
+          }
+        : null,
     },
-    // Keep suggested dims on the canvas (dashed); the dialog still reads mart.suggestion.
-    dimensions: dimensionRows,
-    product_draft: {
-      name: productName || 'data_product',
-      version: '1',
-      version_text: 'v1',
-      contract_text: `${measures.length} độ đo · ${accepted.length} chiều`,
-      // MartView says neither how fresh the mart is nor who reads it: nothing is stated.
-      freshness_text: null,
-      quality_text: raw.relation_check_passed ? 'Đã kiểm tra liên kết' : 'Chưa kiểm tra liên kết',
-      consumers_text: null,
-      breaking_note: null,
-    },
-    suggestion: proposed.length
-      ? {
-          dimensions: proposed.map((value, index) => {
-            const row = tableOf(value, `dimension_${index + 1}`);
-            const name = textOf(row.name, `dimension_${index + 1}`);
-            const label = textOf(row.label, name);
-            const key = textOf(row.key, '');
-            return {
-              key: name,
-              label: key ? `${label} · ${key}` : label,
-            };
-          }),
-          measures: [],
-        }
-      : null,
-  };
+    raw,
+  );
 }
 
 const tablesFor = (
@@ -158,7 +269,7 @@ const tablesFor = (
   );
 
 /** GET /v1/marts, adapted from the API's DataMartView. */
-export const listMarts = async (): Promise<Page<Pick<DataMart, 'id' | 'name'>>> => {
+export const listMarts = async (): Promise<Page<DataMart>> => {
   const [page, datasets] = await Promise.all([
     ok<Page<DataMartWire>>(api.GET('/v1/marts')),
     ok<Page<components['schemas']['services__api__modules__catalog__schemas__DatasetView']>>(
@@ -169,7 +280,7 @@ export const listMarts = async (): Promise<Page<Pick<DataMart, 'id' | 'name'>>> 
   return { ...page, items: page.items.map((m) => readDataMart(m, tables)) };
 };
 
-/** PROPOSAL: GET /v1/marts/{id}. */
+/** GET /v1/marts/{id}, with the contract columns typed from the fact table. */
 export async function getMart(id: string) {
   const [mart, datasets] = await Promise.all([
     ok<DataMartWire>(api.GET('/v1/marts/{id}', { params: { path: { id } } })),
@@ -177,7 +288,10 @@ export async function getMart(id: string) {
       api.GET('/v1/datasets', { params: { query: { page_size: 500 } } }),
     ).catch(() => null),
   ]);
-  return readDataMart(mart, tablesFor(datasets));
+  const view = readDataMart(mart, tablesFor(datasets));
+  if (!mart.fact_dataset_id) return view;
+  const columns = await factColumns(mart.fact_dataset_id).catch(() => []);
+  return { ...view, contract_columns: martContract(mart, columns).columns };
 }
 
 type ColumnView = Schemas['ColumnView'];

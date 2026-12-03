@@ -3,7 +3,6 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
-import { Button } from '../../design-system/Button';
 import { FilterChips } from '../../design-system/FilterChips';
 import { Icon, type IconName } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
@@ -127,11 +126,6 @@ export function ConnectorPicker() {
         <PageHeader
           title="Kết nối dữ liệu"
           description="Chọn nơi dữ liệu của bạn đang nằm. Data Agent chỉ đọc, kiểm tra kết nối trước khi dùng và che dữ liệu cá nhân tự động."
-          actions={
-            <Tooltip content="Gửi yêu cầu connector đang được làm.">
-              <Button disabled>Yêu cầu connector mới</Button>
-            </Tooltip>
-          }
         />
         <div className="flex flex-wrap items-center gap-da-lg">
           <Input

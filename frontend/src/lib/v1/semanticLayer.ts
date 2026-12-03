@@ -21,7 +21,7 @@ export interface EntityNode {
   /** "Core · customers" */
   source_text: string;
   columns: string[];
-  /** Position on the diagram, in a 0–100 grid; laid out in rows of three without `display`. */
+  /** A mock frame may still send these. The diagram ignores them and lays nodes out from relationships. */
   x: number;
   y: number;
 }
@@ -104,13 +104,13 @@ export function readEntityModel(raw: EntityPageWire): EntityModel {
   );
   return {
     title: raw.display?.title ?? 'Mô hình thực thể',
-    entities: entities.map((entity, index) => ({
+    entities: entities.map((entity) => ({
       key: entity.key,
       name: entity.name,
       source_text: entity.primary_dataset?.name ?? 'Chưa gắn bảng',
       columns: entity.key_columns,
-      x: (index % 3) * 35 + 5,
-      y: Math.floor(index / 3) * 28 + 8,
+      x: 0,
+      y: 0,
       ...entity.display,
     })),
     relationships: [...relationships.values()],
