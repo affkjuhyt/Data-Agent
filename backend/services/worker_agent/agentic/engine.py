@@ -65,6 +65,7 @@ from services.worker_agent.agentic import (
     verify,
 )
 from services.worker_agent.agentic import edited as edits
+from services.worker_agent.agentic import glossary as space_glossary
 from services.worker_agent.agentic import notes as space_notes
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
@@ -169,6 +170,8 @@ class State:
     memories: list[memory.Memory] = field(default_factory=list)
     # The space's business notes (targets, seasons, internal rules) and the asker's own (notes.py).
     business_notes: list[space_notes.Note] = field(default_factory=list)
+    # The space's business glossary (glossary.py): the terms its steward defines, for the planner.
+    glossary: list[space_glossary.Term] = field(default_factory=list)
     # The catalogue's signals about the tables read (signals.py): caveats, tables out of time.
     signals: signals.Signals = field(default_factory=lambda: signals.Signals())
     answered: bool = False
@@ -493,6 +496,12 @@ async def prepare(s: State) -> None:
         # Notes help judge a number; a turn never fails for them.
         logger.exception("question %s: business notes not read", s.question_id)
     try:
+        async with scoped_session(ROLE, event.org_id, user_id) as session:
+            s.glossary = await space_glossary.load(session, space_id, user_id)
+    except Exception:
+        # The glossary helps read a word the business defines; a turn never fails for it.
+        logger.exception("question %s: glossary not read", s.question_id)
+    try:
         # A question naming a period: where the metrics it most likely reads have data, so a
         # quarter the data never reaches is planned around, not queried and handed over (AGC-10).
         s.likely = [m["metric"] for m in analyst.search_metrics(s.ctx.layer, question_text)]
@@ -654,6 +663,8 @@ def _situation(s: State) -> str:
         parts.append(memory.render(s.memories))
     if s.business_notes:
         parts.append(space_notes.render(s.business_notes))
+    if s.glossary:
+        parts.append(space_glossary.render(s.ctx.question, s.glossary))
     parts.append(f"<question>\n{s.ctx.question}\n</question>")
     hint = _members_hint(s)
     if hint:

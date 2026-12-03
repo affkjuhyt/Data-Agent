@@ -35,6 +35,12 @@ then `metrics`. Where our model differs, the file says it our way:
 imported pending_review, each a proposal for review, never active; the export writes the active
 ones.
 
+`glossary` holds the terms the business defines its own way (UC-07-09): `{term, definition}`, and
+for a term read several ways its `meanings` (`{label, expression}`, what each one filters or
+reads) and which one is the `default_meaning` (an index; none means the asker is asked). Imported
+pending_review like a synonym, with the event POST /v1/terms emits; an active term of the same
+wording is left as it is. The agent's planner reads the active ones (worker agentic/glossary.py).
+
 A table (`model`, a relationship's `from` and `to`) is a dataset of this Data Space by its id, or
 by `schema.table` (the table alone when it has no schema) when one dataset only has that name:
 two sources of one space may each have `public.orders`, and a name that fits both is refused with
@@ -151,12 +157,30 @@ class SynonymDef(_Item):
     value: str | None = None
 
 
+class MeaningDef(_Item):
+    """One reading of a glossary term: its name and what it filters or reads."""
+
+    label: str = Field(min_length=1, max_length=200)
+    expression: str | None = Field(default=None, max_length=1_000)
+
+
+class GlossaryDef(_Item):
+    """A term the business defines its own way (POST /v1/terms' fields)."""
+
+    term: str = Field(min_length=1, max_length=200)
+    definition: str = Field(min_length=1, max_length=4_000)
+    meanings: list[MeaningDef] = Field(default_factory=list, max_length=20)
+    default_meaning: int | None = Field(default=None, ge=0)
+    legal_basis: str | None = Field(default=None, max_length=1_000)
+
+
 class SemanticFile(_Item):
     version: Literal[1] = 1
     semantic_models: list[SemanticModelDef] = Field(default_factory=list)
     relationships: list[RelationshipDef] = Field(default_factory=list)
     metrics: list[MetricDef] = Field(default_factory=list)
     synonyms: list[SynonymDef] = Field(default_factory=list)
+    glossary: list[GlossaryDef] = Field(default_factory=list)
 
 
 class ImportProblem(ValueError):
@@ -428,6 +452,32 @@ async def export_model(session: AsyncSession, data_space: uuid.UUID) -> dict[str
     }
     if synonyms:
         out["synonyms"] = synonyms
+    glossary = []
+    for term in (
+        await session.scalars(
+            select(context.GlossaryTerm)
+            .where(
+                context.GlossaryTerm.data_space_id == data_space,
+                context.GlossaryTerm.status == "active",
+            )
+            .order_by(context.GlossaryTerm.term)
+        )
+    ).all():
+        found: dict[str, Any] = {"term": term.term, "definition": term.definition}
+        meanings = [
+            {k: m[k] for k in ("label", "expression") if m.get(k)}
+            for m in (term.meanings or [])
+            if isinstance(m, dict) and m.get("label")
+        ]
+        if meanings:
+            found["meanings"] = meanings
+            if term.default_meaning is not None and term.default_meaning < len(meanings):
+                found["default_meaning"] = term.default_meaning
+        if term.legal_basis:
+            found["legal_basis"] = term.legal_basis
+        glossary.append(found)
+    if glossary:
+        out["glossary"] = glossary
     return out
 
 
@@ -493,6 +543,16 @@ def _check(file: SemanticFile, datasets: Datasets, known: set[str]) -> None:
             problems.append(f"{where}: chiều {syn.dimension} không có trong tệp")
         if syn.value is not None and syn.dimension is None:
             problems.append(f"{where}: value đi cùng dimension")
+    seen_terms: set[str] = set()
+    for term in file.glossary:
+        where = f"glossary.{term.term}"
+        if not normalize(term.term):
+            problems.append(f"{where}: thuật ngữ rỗng khi chuẩn hoá")
+        elif normalize(term.term) in seen_terms:
+            problems.append(f"{where}: thuật ngữ lặp lại")
+        seen_terms.add(normalize(term.term))
+        if term.default_meaning is not None and term.default_meaning >= len(term.meanings):
+            problems.append(f"{where}: default_meaning là chỉ số trong meanings")
     if problems:
         raise ImportProblem(problems)
 
@@ -808,6 +868,46 @@ async def import_model(
             glossary_term_id=None,
         )
         report.count("synonym", "created")
+    # A glossary term changes how a question is read: a proposal like a synonym, never active
+    # until reviewed. An unrejected term of the same wording is the space's already.
+    for term in file.glossary:
+        norm = normalize(term.term)
+        found = await session.scalar(
+            select(context.GlossaryTerm.id).where(
+                context.GlossaryTerm.data_space_id == data_space,
+                context.GlossaryTerm.term_norm == norm,
+                context.GlossaryTerm.status != "retired",
+            )
+        )
+        if found is not None:
+            report.count("glossary_term", "unchanged")
+            continue
+        row = context.GlossaryTerm(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            term=term.term,
+            term_norm=norm,
+            definition=term.definition,
+            meanings=[m.model_dump(exclude_none=True) for m in term.meanings],
+            default_meaning=term.default_meaning,
+            legal_basis=term.legal_basis,
+            status="pending_review",
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+        )
+        session.add(row)
+        emit(
+            session,
+            principal,
+            "glossary_term",
+            row.id,
+            "glossary_term.created",
+            glossary_term_id=row.id,
+            data_space_id=data_space,
+            status=row.status,
+        )
+        report.count("glossary_term", "created")
     audit(
         session,
         principal,

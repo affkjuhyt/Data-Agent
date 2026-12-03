@@ -284,3 +284,32 @@ synonyms:
   - {phrase: Newark, dimension: gia_cuoc, value: Newark}
   - {phrase: gọi qua tổng đài, dimension: cach_goi_xe, value: Dispatch}
   - {phrase: vẫy xe, dimension: cach_goi_xe, value: Street-hail}
+
+# The words this business reads its own way (UC-07-09), from the TLC data dictionaries of
+# tests/e2e/tlc/sources.json. Imported pending_review; the agent's planner reads the active ones
+# (worker agentic/glossary.py). A term with several meanings and no default is asked back.
+glossary:
+  - term: hợp lệ
+    definition: >-
+      Dữ liệu TLC giữ mọi chuyến như được công bố, kể cả chuyến quãng đường 0, chuyến tổng tiền
+      âm (hoàn, huỷ) và chuyến Flex Fare; "chuyến hợp lệ" không có một định nghĩa chung.
+    meanings:
+      - {label: Quãng đường lớn hơn 0, expression: trip_distance > 0}
+      - {label: Tổng tiền không âm, expression: total_amount >= 0}
+      - {label: Không tính chuyến Flex Fare, expression: payment_type <> 0}
+  - term: doanh thu ròng
+    definition: >-
+      Dữ liệu TLC không có cột doanh thu ròng (sau thuế, phí, chi phí); hai đại lượng gần nhất là
+      tổng tiền thu và tiền cước.
+    meanings:
+      - {label: "Doanh thu (tổng tiền thu, total_amount)", expression: SUM(total_amount)}
+      - {label: Tiền cước (fare_amount), expression: SUM(fare_amount)}
+  - term: tip tiền mặt
+    definition: >-
+      tip_amount chỉ ghi tiền tip trả bằng thẻ; tip trả bằng tiền mặt không được ghi trong dữ
+      liệu, nên không có số tip tiền mặt hay tip trung bình của chuyến trả tiền mặt.
+  - term: phí CBD
+    definition: >-
+      Phí ùn tắc khu trung tâm Manhattan (cbd_congestion_fee, Congestion Relief Zone của MTA) chỉ
+      thu từ 05/01/2025; dữ liệu TLC-2024Q1 không có phí này. Khác phụ phí ùn tắc
+      (congestion_surcharge) của bang New York, có trong dữ liệu.

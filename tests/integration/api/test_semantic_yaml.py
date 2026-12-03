@@ -355,8 +355,43 @@ async def test_the_demo_models_import_whole(seed: Seed, file: str, database: str
     assert space.all(
         "SELECT status, count(*) FROM context.synonym WHERE data_space_id = %s GROUP BY status"
     ) == [("pending_review", len(model["synonyms"]))]
+    # Its glossary terms too: proposals, each with the event POST /v1/terms emits.
+    terms = model.get("glossary", [])
+    assert report.created.get("glossary_term", 0) == len(terms)
+    if terms:
+        assert space.all(
+            "SELECT status, count(*) FROM context.glossary_term WHERE data_space_id = %s"
+            " GROUP BY status"
+        ) == [("pending_review", len(terms))]
     exported = await space.export()
     assert "synonyms" not in exported  # the export writes the active ones only
+    assert "glossary" not in exported
     assert sorted(m["name"] for m in exported["metrics"]) == sorted(
         m["name"] for m in model["metrics"]
     )
+    if terms:
+        # Once reviewed, a term exports as it was written, meanings and default included.
+        space.all(
+            "UPDATE context.glossary_term SET status = 'active' WHERE data_space_id = %s"
+            " RETURNING id"
+        )
+        again = await space.export()
+        assert [t["term"] for t in again["glossary"]] == sorted(t["term"] for t in terms)
+        valid = next(t for t in again["glossary"] if t["term"] == "hợp lệ")
+        assert [m["label"] for m in valid["meanings"]] == [
+            "Quãng đường lớn hơn 0",
+            "Tổng tiền không âm",
+            "Không tính chuyến Flex Fare",
+        ]
+        assert "default_meaning" not in valid
+        assert (await space.load(text)).unchanged.get("glossary_term") == len(terms)
+
+
+async def test_a_glossary_default_outside_its_meanings_is_refused(seed: Seed) -> None:
+    space = Space(seed)
+    with pytest.raises(sy.ImportProblem) as problem:
+        await space.load(
+            "version: 1\nglossary:\n  - {term: hợp lệ, definition: x,"
+            " meanings: [{label: a}], default_meaning: 1}\n"
+        )
+    assert "default_meaning" in str(problem.value)
