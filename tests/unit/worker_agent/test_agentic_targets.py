@@ -95,6 +95,13 @@ def test_the_comparison_is_a_dataset_whose_cells_the_answer_may_tag() -> None:
     ]
     ds = targets.dataset(found, ws, "VND")
     assert ds is not None and ds.title == targets.TITLE
+    assert ds.unit is None
+    assert ds.columns[1:5] == [
+        "Thực tế (VND)",
+        "Mục tiêu (VND)",
+        "Tỷ lệ so với mục tiêu (%)",
+        "Chênh lệch (VND)",
+    ]
     assert ds.rows[0][3:] == [92.0, -160_000_000, "Chưa đạt mục tiêu"]
     assert ds.rows[1][3:] == [92.0, pytest.approx(-0.4), "Trong mức trần"]
     tagged = {f.value for f in verify.facts(ws).values()}

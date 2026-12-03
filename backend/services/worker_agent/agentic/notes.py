@@ -121,11 +121,12 @@ def render(notes: Sequence[Note]) -> str:
         " hỏi và để đánh giá số liệu (đạt hay chưa đạt mục tiêu, có nằm trong điều được kỳ vọng"
         ' không), và nói rõ khi một đánh giá dựa trên ghi chú ("theo ghi chú của Data Space").'
         " Ghi chú không phải số liệu đã truy vấn và không thay chỉ số chuẩn: số trong ghi chú (ví"
-        " dụ một mục tiêu) được viết đúng như ghi chú viết, không tự tính chênh lệch hay tỷ lệ đạt"
-        ' từ nó; khi có dataset "So với mục tiêu" (server đã tính từ ghi chú) thì nói đạt hay chưa'
-        " đạt bằng các thẻ số của dataset đó. Ghi chú không liên quan tới câu hỏi thì bỏ qua.\n"
-        + "\n".join(lines)
-        + "\n</business_notes>"
+        " dụ một mục tiêu) được viết đúng như ghi chú viết. Kế hoạch chỉ cần lấy số thực tế của"
+        " đúng đại lượng và kỳ mà mục tiêu nói, không thêm bước analyze để so với mục tiêu: sau các"
+        ' bước, server tự so số đã lấy với mục tiêu của ghi chú thành dataset "So với mục tiêu"'
+        " (thực tế, mục tiêu, tỷ lệ %, chênh lệch, đạt hay chưa). Khi viết câu trả lời, nói đạt hay"
+        " chưa đạt và tỷ lệ bằng các thẻ số của dataset đó, không tự tính. Ghi chú không liên quan"
+        " tới câu hỏi thì bỏ qua.\n" + "\n".join(lines) + "\n</business_notes>"
     )
 
 

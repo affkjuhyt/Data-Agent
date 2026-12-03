@@ -171,13 +171,19 @@ def dataset(found: Sequence[Target], ws: Workspace, unit: str | None) -> Dataset
             else ("Trong mức trần" if met else "Vượt mức trần")
         )
         rows.append([t.label, t.actual, t.target, share, round(t.actual - t.target, 4), verdict])
+    # One unit holds for a whole dataset, and the share is a percentage: the figures' unit goes in
+    # their columns' names instead, or "109,0 USD" was shown for the share.
+    columns = list(COLUMNS)
+    if unit:
+        for i in (1, 2, 4):
+            columns[i] = f"{columns[i]} ({unit})"
     return ws.add(
         title=TITLE,
-        columns=list(COLUMNS),
+        columns=columns,
         rows=rows,
         trust="derived",
         tool="compare_targets",
-        unit=unit,
+        unit=None,
         code=(
             "Tỷ lệ so với mục tiêu = Thực tế / Mục tiêu * 100; Chênh lệch = Thực tế - Mục tiêu; "
             "mục tiêu lấy nguyên văn từ ghi chú nghiệp vụ của Data Space."
