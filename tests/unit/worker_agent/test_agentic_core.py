@@ -127,6 +127,70 @@ def test_a_chart_and_a_kpi_take_their_figures_from_the_dataset() -> None:
         b.materialize(b.BlockDraft(type="chart", dataset="d1", x="Năm"), ws, "b4")
 
 
+def test_a_kpi_compared_with_its_own_column_is_shown_with_no_change() -> None:
+    ws = Workspace()
+    ws.add(
+        title="Doanh thu 2013 so với 2012",
+        columns=["Doanh thu", "Doanh thu (kỳ so sánh)"],
+        rows=[["16351550.34", "5842485.1952"]],
+        trust="certified",
+        query_run_ids=["r1"],
+        unit="USD",
+    )
+    kpi = b.KpiDraft(label="Doanh thu 2013", dataset="d1", column="Doanh thu")
+    itself = b.materialize(
+        b.BlockDraft(type="kpi", kpis=[kpi.model_copy(update={"compare_column": "Doanh thu"})]),
+        ws,
+        "b1",
+    )["items"][0]
+    assert itself["value"] == 16351550.34 and "change_pct" not in itself
+    item = b.materialize(
+        b.BlockDraft(
+            type="kpi",
+            kpis=[kpi.model_copy(update={"compare_column": "Doanh thu (kỳ so sánh)"})],
+        ),
+        ws,
+        "b1",
+    )["items"][0]
+    assert item["change_pct"] == 179.87
+
+
+def test_a_drafted_table_or_chart_of_one_number_is_sent_back_as_a_kpi() -> None:
+    ws = Workspace()
+    ws.add(title="Lãi gộp 3/2011", columns=["Lãi gộp"], rows=[["85005.4"]], trust="certified")
+    ws.add(
+        title="Theo vùng",
+        columns=["Vùng", "Lãi gộp"],
+        rows=[["Europe", "5"], ["Pacific", "7"]],
+        trust="certified",
+    )
+    for kind in ("table", "chart"):
+        assert "dùng kpi" in (b.one_number(b.BlockDraft(type=kind, dataset="d1"), ws) or "")
+        assert b.one_number(b.BlockDraft(type=kind, dataset="d2"), ws) is None
+    kpi = b.KpiDraft(label="Lãi gộp", dataset="d1", column="Lãi gộp")
+    assert b.one_number(b.BlockDraft(type="kpi", kpis=[kpi]), ws) is None
+
+
+def test_a_period_of_a_metric_shown_as_kpi_left_without_its_own_is_sent_back() -> None:
+    ws = Workspace()
+    for metric, period, value in (
+        ("DT", "2013", 16.0),
+        ("DT", "2012", 5.8),
+        ("TONG", "2013", 49.0),
+    ):
+        reading = {"metric": metric, "period": period}
+        ws.add(title=metric, columns=[metric], rows=[[value]], trust="certified", reading=reading)
+
+    def kpis(*ids: str) -> list[b.BlockDraft]:
+        items = [b.KpiDraft(label=i, dataset=i, column="DT") for i in ids]
+        return [b.BlockDraft(type="kpi", kpis=items)]
+
+    # 2012 shown, 2013 of the same metric not: sent back. Another metric (a share's total) is not.
+    assert '"dataset": "d1", "column": "DT"' in (b.periods_left_out(kpis("d2"), ws) or "")
+    assert b.periods_left_out(kpis("d1", "d2"), ws) is None
+    assert b.periods_left_out([b.BlockDraft(type="markdown", content="x")], ws) is None
+
+
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(
@@ -736,7 +800,8 @@ def test_query_metric_reads_the_planners_arguments_as_written_and_says_what_is_a
     made_up = run(
         QueryMetricArgs(metric="DOANH_THU_INTERNET", grain="month", group_by=["thang_tai_chinh"])
     )
-    assert not made_up.ok and made_up.failure == "arguments"
+    # It goes to the planner, which decides whether the data answers the question at all.
+    assert not made_up.ok and made_up.failure == "logic"
     assert "không có chiều thang_tai_chinh" in made_up.observation
     assert "dùng grain" in made_up.observation
     # A time cut with no grain is not read by month without a word (DS-TLC 02/12/2026: "giờ nào
@@ -1108,6 +1173,55 @@ def _gate_state(question: str, ws: Workspace, values: list[Any]) -> Any:
         ),
         plan=_plan({"id": "s1", "tool": "explore_sql", "instruction": "x", "status": "done"}),
     )
+
+
+def test_a_word_of_the_metric_asked_is_no_member() -> None:
+    """DS-AW eval, 02/12/2026: "units" of "Top 3 products by units sold" is also the account Units;
+    the turn replanned to filter on it and was refused as "Chưa lọc theo Units"."""
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import MetricEntry, ValueEntry
+
+    units = MetricEntry(uuid.uuid4(), "SO_LUONG_BAN_INTERNET", "Số lượng bán Internet", True)
+    s = _gate_state(
+        "Top 3 products by units sold in 2011",
+        Workspace(),
+        [ValueEntry("tai_khoan", "Units", "Units")],
+    )
+    s.ctx.layer.vocabulary.metrics = [units]
+    s.ctx.layer.vocabulary.synonyms = {"units sold": ("metric", str(units.metric_id))}
+    assert engine._named_members(s) == []
+    s.ctx.layer.vocabulary.synonyms = {}
+    assert engine._named_members(s) == [("tai_khoan", "Units", "Units")]
+
+
+def test_a_name_filtered_along_one_of_its_cuts_is_taken_into_account() -> None:
+    """DS-AW eval, 02/12/2026: "France" is a sales territory, a country sold in and a customer's
+    country; filtered on the territory, the turn was sent back four times for the other two."""
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    france = [
+        ValueEntry("vung", "France", "France"),
+        ValueEntry("quoc_gia_ban", "France", "France"),
+        ValueEntry("quoc_gia_khach", "France", "France"),
+    ]
+    question = "Doanh số năm 2012 của vùng bán hàng France"
+    ws = Workspace()
+    ws.add(
+        title="t",
+        columns=["Doanh thu"],
+        rows=[[2034055.03]],
+        trust="certified",
+        tool="query_metric",
+        query_run_ids=["r1"],
+        reading={"metric": "DOANH_THU", "period": "2012", "filters": {"vung": ["France"]}},
+    )
+    assert engine._dropped_members(_gate_state(question, ws, france)) == []
+    # 03/12: value retrieval may return the name along the other cuts only.
+    assert engine._dropped_members(_gate_state(question, ws, france[1:])) == []
+    assert engine._dropped_members(_gate_state(question, Workspace(), france)) == ["France"]
 
 
 def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
@@ -2348,9 +2462,12 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
         ]
     )
 
+    users: list[str] = []
+
     class Model:
         async def json_chat(self, role: str, system: str, user: str, schema: Any, **_k: Any) -> Any:
             assert "Kiểm từng mục" in system and "Tham số:" in user
+            users.append(user)
             return types.SimpleNamespace(content=engine.ArgsCheck(args=next(replies)))
 
     monkeypatch.setattr(engine, "_situation", lambda s: "<question>x</question>")
@@ -2371,6 +2488,8 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
     assert first.args["filters"] == {"khu_vuc": ["Europe"]}
     assert second.args == {"metric": "A"}  # an answer that does not validate changes nothing
     assert [r["name"] for r in recorded] == ["check_args"]
+    # Each step sees the plan's other reads: a period compared may be read by another step.
+    assert "<other_reads>\ns2: y" in users[0] and "<other_reads>\ns1: x" in users[1]
 
 
 def test_a_ratio_kept_as_a_fraction_is_also_a_fact_in_percent() -> None:
@@ -2483,3 +2602,134 @@ def test_a_draft_whose_every_sentence_is_dropped_is_written_once_more(
     assert [blk["content"] for blk in kept] == ["Doanh thu Internet năm 2013 là 16.351.550,34 USD."]
     # A second draft that holds no more is not used, and there is no third.
     assert run("Doanh thu vượt 888 USD.") == [] and len(asked) == 2
+
+
+def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # DS-AW 03/12/2026: "Lãi gộp quý 2/2013" with a gross profit per channel and none for both was
+    # read as Internet only, or as every channel. The model is asked once, before any query.
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst
+
+    async def record(name: str, **kw: Any) -> None:
+        return None
+
+    monkeypatch.setattr(turn_trace, "record_step", record)
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question>Lãi gộp quý 2/2013</question>")
+    named: set[str] = set()
+    monkeypatch.setattr(
+        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
+    )
+    internet = types.SimpleNamespace(name="Lãi gộp Internet", metric_id="m1")
+    reseller = types.SimpleNamespace(name="Lãi gộp đại lý", metric_id="m2")
+    monkeypatch.setattr(
+        analyst,
+        "_visible",
+        lambda layer: {"LAI_GOP_INTERNET": internet, "LAI_GOP_DAI_LY": reseller},
+    )
+    seen: list[str] = []
+
+    def state(reply: engine.ScopeCheck, prior_rounds: int = 0) -> Any:
+        class Model:
+            async def json_chat(
+                self, role: str, system: str, user: str, *_a: Any, **_k: Any
+            ) -> Any:
+                seen.append(user)
+                return types.SimpleNamespace(content=reply)
+
+        return engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=Model(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                question="Lãi gộp quý 2/2013",
+                layer=types.SimpleNamespace(
+                    vocabulary=types.SimpleNamespace(synonyms={"lãi gộp online": ("metric", "m1")})
+                ),
+            ),
+            prior_clarify_rounds=prior_rounds,
+            plan=_plan(
+                {
+                    "id": "s1",
+                    "tool": "query_metric",
+                    "instruction": "x",
+                    "args": {"metric": "LAI_GOP_INTERNET", "period": "2013-Q2"},
+                }
+            ),
+        )
+
+    ask = engine.ScopeCheck(
+        measures=["LAI_GOP_INTERNET", "LAI_GOP_DAI_LY"],
+        scope_said=False,
+        clarification="Lãi gộp kênh nào?",
+        options=["Internet", "Đại lý", "Tất cả"],
+    )
+    asked = state(ask)
+    asyncio.run(engine._check_scope(asked))
+    assert asked.plan.mode == "ask" and asked.clarify is not None
+    assert asked.clarify.options == ["Internet", "Đại lý", "Tất cả"]
+    assert "LAI_GOP_DAI_LY: Lãi gộp đại lý" in seen[0] and "lãi gộp online" in seen[0]
+    assert "<plan_reads>\nLAI_GOP_INTERNET: Lãi gộp Internet" in seen[0]
+    # With no options written, the metrics are the options, by their names.
+    bare = state(ask.model_copy(update={"options": []}))
+    asyncio.run(engine._check_scope(bare))
+    assert bare.clarify is not None
+    assert bare.clarify.options == ["Lãi gộp Internet", "Lãi gộp đại lý"]
+    # No ask: a scope said, fewer than two of the catalogue's metrics, or one of them called by
+    # its name ("tổng hay Internet?" of "Doanh thu tháng 6/2013").
+    for update in (
+        {"scope_said": True},
+        {"measures": ["LAI_GOP_INTERNET"]},
+        {"measures": ["LAI_GOP_INTERNET", "KHONG_CO"]},
+    ):
+        loose = state(ask.model_copy(update=update))
+        asyncio.run(engine._check_scope(loose))
+        assert loose.plan.mode == "analyze" and loose.clarify is None
+    named.add("Lãi gộp đại lý")
+    one_named = state(ask)
+    asyncio.run(engine._check_scope(one_named))
+    assert one_named.plan.mode == "analyze" and one_named.clarify is None
+    named.clear()
+    # A metric the question does not ask is not read, while another read stays.
+    extra = state(engine.ScopeCheck(measures=["LAI_GOP_INTERNET"], extra=["LAI_GOP_DAI_LY"]))
+    extra.plan.steps.append(
+        p.PlanStep(
+            id="s2",
+            tool="query_metric",
+            instruction="y",
+            args={"metric": "LAI_GOP_DAI_LY", "period": "2013-Q2"},
+        )
+    )
+    asyncio.run(engine._check_scope(extra))
+    assert [st.id for st in extra.plan.steps] == ["s1"]
+    alone = state(engine.ScopeCheck(extra=["LAI_GOP_INTERNET"]))
+    asyncio.run(engine._check_scope(alone))
+    assert [st.id for st in alone.plan.steps] == ["s1"]
+    # A question that calls the metric read by its name is not asked about: the model is not.
+    named.add("Lãi gộp Internet")
+    calls = len(seen)
+    by_name = state(ask)
+    asyncio.run(engine._check_scope(by_name))
+    assert by_name.plan.mode == "analyze" and len(seen) == calls
+    named.clear()
+    # Past the clarify budget the planner's reading runs instead of asking again.
+    spent = state(ask, prior_rounds=99)
+    asyncio.run(engine._check_scope(spent))
+    assert spent.plan.mode == "analyze" and spent.clarify is None
+    assert [st.id for st in spent.plan.steps] == ["s1"]
+
+
+def test_a_replanned_step_under_the_failed_steps_id_gets_a_new_one() -> None:
+    from services.worker_agent.agentic import engine
+
+    fresh = [
+        p.PlanStep(id="s1", tool="query_metric", instruction="x", args={"metric": "M"}),
+        p.PlanStep(id="s3", tool="analyze", instruction="y", depends_on=["s1"]),
+    ]
+    engine._renumber_retry(fresh, "s1", 3)
+    assert [(st.id, st.depends_on) for st in fresh] == [("s4", []), ("s3", ["s4"])]

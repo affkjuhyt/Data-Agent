@@ -480,6 +480,58 @@ def _inference(draft: BlockDraft, ds: Dataset, block_id: str) -> dict[str, Any]:
     }
 
 
+def one_number(draft: BlockDraft, ws: Workspace) -> str | None:
+    """Why a table or chart the writer drafted is a kpi instead: its dataset is one number. Two
+    periods read apart were drafted as two one-row tables, and the answer's figures kept the
+    first only ("Lãi gộp đại lý tháng 7/2011 so với tháng 3/2011", DS-AW eval, 03/12/2026). The
+    server still shows a one-row chart as a table (materialize): this is the writer's draft."""
+    if draft.type not in ("table", "chart"):
+        return None
+    ds = ws.get(draft.dataset or "")
+    if ds is None or len(ds.rows) != 1:
+        return None
+    if sum(number(v) is not None for v in ds.rows[0]) != 1:
+        return None
+    return f"{ds.id} là một con số: dùng kpi, không dùng {draft.type}"
+
+
+def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
+    """Why the writer's kpis miss a period: another one-number reading of a metric a kpi shows,
+    for another period, has no kpi. "Doanh thu Internet năm 2013 so với năm 2012" read each year
+    apart and the writer drafted a kpi of 2012 only; the text stated both and the answer's figures
+    kept one (DS-AW eval, 03/12/2026). Readings of other metrics are not asked for: a share of one
+    metric in another shows the ratio, not its parts."""
+    shown = {k.dataset for d in drafts if d.type == "kpi" for k in d.kpis}
+    readings = [r for x in shown if (ds := ws.get(x)) is not None and (r := ds.reading)]
+    metrics = {r.get("metric") for r in readings}
+    periods = {(r.get("metric"), r.get("period")) for r in readings}
+    left = [
+        ds
+        for ds in ws.datasets.values()
+        if ds.id not in shown
+        and ds.reading
+        and ds.reading.get("metric") in metrics
+        and (ds.reading.get("metric"), ds.reading.get("period")) not in periods
+        and len(ds.rows) == 1
+        and sum(number(v) is not None for v in ds.rows[0]) == 1
+    ]
+    if not left:
+        return None
+    # Told only "add a kpi for d1", the writer drafted the same kpi of 2012 again: it is given
+    # the item to add.
+    items = []
+    for ds in left:
+        column = next(
+            c for c, v in zip(ds.columns, ds.rows[0], strict=False) if number(v) is not None
+        )
+        period = (ds.reading or {}).get("period") or ""
+        items.append(
+            f'{ds.id} (kỳ {period}) chưa có kpi: thêm vào block kpi item {{"label": "{ds.title}'
+            f' {period}", "dataset": "{ds.id}", "column": "{column}"}}'
+        )
+    return "mỗi kỳ một kpi; " + "; ".join(items)
+
+
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:
     """The block the client draws, with its data from the workspace; BlockError when the draft
     names a dataset, a column or a row that does not exist (the reporter may then fix it)."""
@@ -572,7 +624,11 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
                 "unit": ds.unit,
                 **_source(ds),
             }
-            if k.compare_column:
+            # A column compared with itself is a change of 0%, shown under a growth label: a
+            # "Tăng trưởng năm 2013 so với 2012" kpi read 2013's revenue at +0% (DS-AW eval,
+            # 03/12/2026). It is shown with no change. Refused instead, the writer drafted it so
+            # again and the kpi of 2013 was dropped, leaving the answer a figure of 2012 only.
+            if k.compare_column and _column(ds, k.compare_column) != _column(ds, k.column):
                 previous = number(row[ds.columns.index(_column(ds, k.compare_column))])
                 item["compare_label"] = k.compare_column
                 item["compare_value"] = previous

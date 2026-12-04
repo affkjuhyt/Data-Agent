@@ -88,7 +88,10 @@ def periods(t: str, folded: str, today: datetime.date, cal: clock.Calendar) -> F
     m = re.search(rf"\b(?:in|for|during) ({_MONTH})\b(?! \d)", t)
     if m and m.group(1) != "may":
         return base.month(today.year, _MONTHS[m.group(1)], m.group(0))
-    if m := re.search(rf"\b(?:q([1-4])|({_ORDINALS}) quarter)(?: of)?(?: (\d{{4}}))?\b", t):
+    # The year after a space, a slash or a dash ("Q2 2012", "Q2/2012", "Q3-2013"): written
+    # "Q2/2012", only "q2" matched and the quarter was read in this year, 2026-Q2 (DS-AW eval,
+    # 02/12/2026: "Lãi gộp Internet của khu vực Europe Q2/2012" asked back for a year with no data).
+    if m := re.search(rf"\b(?:q([1-4])|({_ORDINALS}) quarter)(?: of)?(?:[ /-](\d{{4}}))?\b", t):
         q = int(m.group(1)) if m.group(1) else _ORDINAL[m.group(2)]
         return base.quarter(int(m.group(3)) if m.group(3) else today.year, q, m.group(0))
     if m := re.search(r"\b(?:in|for|during|year|of) (\d{4})\b", t):

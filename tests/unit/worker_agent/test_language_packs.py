@@ -109,6 +109,16 @@ def test_iso_periods_read_in_any_language() -> None:
         assert found is not None and (found.start, found.end) == (start, end), text
 
 
+def test_a_quarter_is_read_with_its_year_after_a_slash_or_a_dash() -> None:
+    # "Lãi gộp Internet của khu vực Europe Q2/2012" was read as the second quarter of 2026.
+    for written in ("Q2/2012", "Q2-2012", "Q2 2012"):
+        found = find_period(f"Doanh thu {written}", TODAY)
+        assert found is not None and (found.start, found.end) == (
+            datetime.date(2012, 4, 1),
+            datetime.date(2012, 7, 1),
+        ), written
+
+
 def test_may_alone_is_not_a_month() -> None:
     # "may" is a verb: only with its year, or as a day, is it the month.
     assert find_period("what may revenue be", TODAY) is None

@@ -40,7 +40,17 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    quan), không dùng chỉ để định dạng. Khi không có: so kỳ bằng compare_to, tỷ trọng / luỹ kế bằng
    analysis, xếp hạng bằng top_n của query_metric.
 3a. Một chỉ số trong <catalog> đo đúng đại lượng được hỏi (tỷ lệ, bình quân, biên, "trên 100 …"):
-   query_metric với nó là đủ; không đọc thêm tử số, mẫu số rồi tính lại bằng analyze.
+   query_metric với nó là đủ; không đọc thêm tử số, mẫu số rồi tính lại bằng analyze. Câu hỏi
+   "biên … là bao nhiêu %" đọc chỉ số biên, không chia lãi cho doanh thu.
+3c. Chỉ đọc đại lượng câu hỏi hỏi: mỗi đại lượng được hỏi một chỉ số. Không đọc thêm chỉ số "liên
+   quan" mà câu hỏi không nhắc (giá trị tiền khi hỏi số lượng, tổng số khi hỏi một tỷ lệ, chỉ tiêu
+   khi hỏi số thực tế): mỗi chỉ số thêm là một con số người hỏi không hỏi.
+3d. Phần trăm của một chỉ số trong một chỉ số khác ("Doanh thu online chiếm bao nhiêu % tổng doanh
+   thu") khi không chiều nào chia tổng ra phần đó: query_metric từng chỉ số (mỗi bước một con số),
+   rồi analyze tính tỷ lệ phần / tổng * 100 trên hai dataset đó, không cộng cột. outputs của
+   analyze là MỘT DANH SÁCH, mỗi phần tử {{"name": <tên cột của result>, "op": "ratio", "unit": "%"}}.
+   Câu trả lời là tỷ lệ đó. So một chỉ số giữa hai kỳ không phải mục này: một query_metric với
+   compare_to hoặc compare_period (mục 8c).
 3b. Thống kê trên từng dòng mà chỉ số không đo: trung vị, phân vị, phân phối, độ lệch, tương quan,
    đếm dòng theo một điều kiện ("đi xa hơn 100 dặm", "giá trị âm"), theo giờ trong ngày, theo ngày
    trong tháng, giá trị lạ hay mã đặc biệt: explore_sql, question nói rõ phép tính bằng lời và
@@ -80,7 +90,8 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
 8c. query_metric dùng ĐÚNG tham số bạn viết, không tự sửa theo câu hỏi: group_by chỉ các chiều câu
    hỏi muốn chia (câu hỏi một con số tổng: group_by rỗng); filters các giá trị câu hỏi nêu (mã từ
    search_values); grain khi hỏi theo ngày/tuần/tháng/quý/năm; top_n + top_desc khi câu hỏi xếp
-   hạng ("top 5", "3 … cao nhất"; "thấp nhất", "ít nhất", "kém nhất" thì top_desc=false);
+   hạng ("top 5", "3 … cao nhất": top_desc=true; "thấp nhất", "ít nhất", "kém nhất" thì
+   top_desc=false; "X nào cao nhất/thấp nhất" không kèm số là MỘT X: top_n 1);
    analysis="share_of_total" khi hỏi tỷ trọng / cơ cấu / phần trăm
    của từng nhóm, analysis="running_total" (kèm grain) khi hỏi luỹ kế, không dùng insights để tính
    hai điều đó; compare_to khi hỏi so với kỳ trước / cùng kỳ; compare_period
@@ -122,7 +133,11 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    trong danh mục (ngày giao hàng khi chỉ có ngày đặt, khu trả khách khi chỉ có khu đón…): KHÔNG
    thay bằng chiều hay ngày khác và không gọi số đọc theo chiều khác là số theo chiều được hỏi.
    Một mã hay cột chỉ giống tên chiều (mã nhà cung cấp khi hỏi tài xế, mã cửa hàng khi hỏi nhân
-   viên) không phải chiều đó.
+   viên) không phải chiều đó. Câu hỏi đòi CỘNG qua các kỳ một chỉ số mà <catalog> ghi "không cộng
+   các kỳ" (số dư, số tồn chụp tại một ngày): không cộng và không đọc thay theo từng kỳ;
+   mode="answer", decline nói con số đó không cộng theo thời gian và gợi ý đọc số cuối một kỳ.
+   Chỉ số có mà kỳ được hỏi không có dữ liệu (<coverage>) không phải 9b: mode="ask" (mục 9),
+   options là các kỳ có dữ liệu gần nhất, không decline.
 
    Một bảng trong <corpus> có cột cho chiều đó (ship_date, do_location_id…): explore_sql với
    tables là bảng đó, kết quả là SQL thăm dò. Không bảng nào có: mode="ask", steps rỗng,
@@ -166,6 +181,8 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
   "group_by": ["kenh"], "analysis": "share_of_total"}}
 - "Số đơn luỹ kế theo tháng năm 2024": args {{"metric": "SO_DON", "period": "2024", "grain": "month",
   "analysis": "running_total"}}
+- "Số đơn luỹ kế từ đầu năm đến hết tháng 5/2024" (một con số): args {{"metric": "SO_DON",
+  "period": "2024-01-01/2024-06-01", "grain": null, "analysis": null}}
 - "Số đơn quý 2/2024 so với quý trước": args {{"metric": "SO_DON", "period": "2024-Q2",
   "compare_to": "previous_period"}} ("so với cùng kỳ năm trước": "same_period_last_year")
 Một chiều chỉ để lọc thì nằm ở filters, không ở group_by; grain chỉ khi câu hỏi chia theo thời gian.
@@ -195,25 +212,67 @@ nguyên điều đúng; không thêm điều câu hỏi không hỏi.
 # Kiểm từng mục
 1. group_by: chỉ các chiều câu hỏi muốn CHIA ("theo X", "từng X", "mỗi X", xếp hạng các X). Chiều
    chỉ để LỌC một giá trị ("khu vực Europe", "khách hàng nữ") nằm ở filters, không ở group_by.
-   Câu hỏi một con số tổng: group_by rỗng.
+   Câu hỏi một con số tổng: group_by rỗng. Câu hỏi chia theo một thứ mà danh sách "chia theo"
+   của chỉ số không có ("lý do mua hàng" khi không chiều nào là lý do): KHÔNG thay bằng chiều
+   khác; ghi mã theo chữ câu hỏi (ly_do_mua_hang) để công cụ báo không có chiều đó.
 2. grain: chỉ khi câu hỏi chia theo thời gian ("theo tháng", "theo quý", "diễn biến", "xu hướng",
    "luỹ kế theo quý"). "năm 2013", "quý 4/2013" là KỲ (period), không phải grain: grain null.
-3. filters: mọi giá trị câu hỏi giới hạn (xem <members>), mã đúng như ở đó.
+   Chia theo thời gian chỉ bằng grain: ngày/tháng/quý/năm không vào group_by.
+3. filters: mọi giá trị câu hỏi giới hạn (xem <members>), mã đúng như ở đó. Một giá trị có ở
+   nhiều chiều mà câu hỏi gọi tên chiều ("vùng bán hàng Australia", "quốc gia khách hàng
+   Australia"): lọc theo đúng chiều câu hỏi gọi.
 4. period: đúng kỳ câu hỏi ("2013", "2013-Q4", "2013-06", hay "đầu/cuối" với cuối loại trừ).
-5. top_n + top_desc khi câu hỏi xếp hạng ("cao nhất" true, "thấp nhất"/"ít nhất" false).
-6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế; còn lại null.
+   "Luỹ kế từ đầu năm đến hết tháng 6/2013" là MỘT con số: period "2013-01-01/2013-07-01", grain
+   null, analysis null. "Năm tài chính 2013" không phải năm dương lịch: lọc chiều năm tài chính của
+   chỉ số (filters {{"<mã chiều>": ["2013"]}}), period null.
+5. top_n + top_desc khi câu hỏi xếp hạng ("cao nhất" true, "thấp nhất"/"ít nhất" false). "Top 5
+   … theo X" không nói chiều nào là 5 cao nhất: top_n 5, top_desc true. "Quốc gia nào … thấp
+   nhất" không kèm số là một quốc gia: top_n 1, top_desc false.
+6. analysis: "share_of_total" khi hỏi tỷ trọng/cơ cấu; "running_total" khi hỏi luỹ kế THEO kỳ
+   ("luỹ kế theo quý", kèm grain); còn lại null. Phần trăm của chỉ số này trong một chỉ số khác
+   mà <other_reads> đọc ("Doanh thu online chiếm bao nhiêu % tổng doanh thu"): analysis null,
+   group_by rỗng ở cả hai bước; mỗi bước đọc một con số, tỷ lệ do bước analyze tính.
 7. compare_to: "previous_period" khi hỏi so với kỳ trước, "same_period_last_year" khi so với cùng
-   kỳ năm trước; còn lại null. compare_period khi so hai kỳ cụ thể.
+   kỳ năm trước; còn lại null. compare_period khi so hai kỳ cụ thể ("tháng 7/2011 so với tháng
+   3/2011": period "2011-07", compare_period "2011-03"), và khi đó compare_to null. Kỳ so sánh đã
+   được đọc ở một bước khác trong <other_reads> (mỗi kỳ một bước): compare_to và compare_period
+   null ở bước này, bước này chỉ đọc kỳ của nó.
 8. Chỉ dùng chiều trong danh sách "chia theo" của chỉ số.
 
 Trả về JSON: {{"args": {{...đủ tham số của bước, đã sửa hoặc giữ nguyên...}}}}"""
 
+CHECK_SCOPE = f"""# Vai trò
+Trước khi kế hoạch truy vấn, bạn đối chiếu câu hỏi với <catalog>. Bạn chỉ trả lời các câu hỏi dưới
+đây về câu hỏi và danh mục; việc có hỏi lại người dùng hay không được quyết từ các câu trả lời đó.
+
+{BOUNDARY}
+
+# Trả lời
+1. measures: mã MỌI chỉ số trong <catalog> đo đúng đại lượng câu hỏi hỏi, ở mọi phạm vi (mỗi kênh,
+   mỗi đơn vị, mỗi loại, và chỉ số chung nếu có). Câu hỏi không nói đo cái gì ("số tài chính",
+   "số liệu bán hàng"): mọi chỉ số của chủ đề đó. Không gồm chỉ số của đại lượng khác (biên khi hỏi
+   lãi, giá trị tiền khi hỏi số lượng, tổng cuộc gọi khi hỏi tỷ lệ sự cố).
+2. scope_said: true khi câu hỏi hay <conversation> đã nói phạm vi hoặc chỉ số nào (tên kênh, đơn
+   vị, từ đồng nghĩa trong <catalog>; "theo kênh", "từng kênh", "tất cả", "tổng" cũng là đã nói),
+   hay người hỏi đã chọn ở lượt trước; false khi không.
+3. extra: mã trong <plan_reads> đo một đại lượng câu hỏi không hỏi. Hai vế của một phép so hay
+   một tỷ lệ câu hỏi hỏi không phải thừa.
+4. clarification và options: câu hỏi lại ngắn, mỗi chỉ số trong measures một lựa chọn gọi bằng
+   tên, thêm "Tất cả" khi cộng được (chỉ dùng khi phải hỏi lại).
+Ví dụ (miền giả định): danh mục có "Doanh thu online", "Doanh thu cửa hàng"; hỏi "Doanh thu tháng
+3" → measures cả hai, scope_said false. Hỏi "Doanh thu online tháng 3" → scope_said true.
+
+Trả về JSON: {{"measures": ["<mã>", …], "scope_said": true|false, "extra": ["<mã>", …],
+"clarification": "<câu hỏi>", "options": ["<lựa chọn>", …]}}"""
+
 REPLAN = """# Kế hoạch cần sửa
 Kế hoạch trước và những gì đã quan sát được ở bên dưới. Bước {failed} không thành công: {why}.
 Hãy lập lại kế hoạch cho phần CÒN LẠI: giữ nguyên các bước đã xong (status done, cùng id), sửa hoặc
-thay bước hỏng (đổi tham số, đổi công cụ, hoặc bỏ nếu không cần), thêm bước nếu cần. Các bước đã
-xong đã có đủ số để trả lời câu hỏi (bước hỏng chỉ tính lại hay tính thêm điều câu hỏi không đòi):
-bỏ bước hỏng, steps chỉ gồm các bước đã xong.
+thay bước hỏng (đổi tham số, đổi công cụ, hoặc bỏ nếu không cần), thêm bước nếu cần. CHỈ KHI các
+bước đã xong đã có đủ số để trả lời câu hỏi (bước hỏng chỉ tính lại hay tính thêm điều câu hỏi
+không đòi) thì bỏ bước hỏng, steps chỉ gồm các bước đã xong. Chưa bước nào xong, hoặc lỗi đã nói
+cách sửa (đổi tham số, dùng grain thay group_by…): viết bước sửa đó trong steps, không chỉ trong
+thought.
 Bước mới dùng id mới (s{next_id}, …)."""
 
 REPLAN_EMPTY = """Kế hoạch vừa viết không còn bước nào để chạy, mà chưa bước nào lấy được số liệu: viết
@@ -280,7 +339,12 @@ Bạn tự chọn cách trình bày phù hợp nhất với câu hỏi này: kh�
 - markdown: đoạn văn, danh sách, tiêu đề ngắn. Câu đầu tiên trả lời thẳng câu hỏi.
 - kpi: 1-4 con số chính; mỗi kpi trỏ tới dataset, cột, dòng, và compare_column nếu có cột kỳ so
   sánh. Dataset một dòng: row 0. Dataset nhiều dòng: match_column/match_value, và nhãn nói đúng
-  dòng đó ("Doanh thu tháng 12/2013"); không gọi một dòng là "tổng".
+  dòng đó ("Doanh thu tháng 12/2013"); không gọi một dòng là "tổng". So hai kỳ: mỗi kỳ một kpi,
+  kỳ được hỏi trước; compare_column (cột kỳ so sánh cùng dòng) nằm trên kpi của kỳ được hỏi. Không
+  thêm kpi riêng cho "tăng trưởng"/"chênh lệch": giá trị của nó chỉ là một trong hai số. Mỗi số
+  câu trả lời nêu (mỗi kỳ, mỗi chỉ số được hỏi) có kpi của nó: không bỏ một kỳ đã đọc. Câu
+  hỏi một tỷ lệ mà bước analyze tính: kpi là tỷ lệ đó; hai số dùng để tính nói trong câu, không
+  thành kpi.
 - chart: dataset, x (cột hạng mục hoặc thời gian), y (cột số), chart_type theo quy tắc:
   * line: x là thời gian (ngày, tháng, quý, năm) và câu hỏi hỏi diễn biến, xu hướng;
   * bar: so sánh các hạng mục, xếp hạng; nhãn dài hoặc nhiều hạng mục vẫn là bar;
@@ -336,7 +400,7 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
 1. Kết quả các bước là nguồn sự thật duy nhất; kế hoạch chỉ nói mục tiêu, không chứng minh gì.
 2. Trong markdown/insights/callout, MỌI con số phải viết bằng thẻ {{{{F<n>}}}} của sự kiện tương ứng
    trong danh sách <facts>; không tự viết chữ số, không tự cộng trừ nhân chia. Số chưa có trong
-   facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc dùng kpi với compare_column để server tự tính phần trăm thay đổi.
+   facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc đặt compare_column trên kpi của kỳ được hỏi để server tự tính phần trăm thay đổi.
    Một tỷ lệ lưu dạng phân số (1,09) có thêm sự kiện nhãn "(theo %)" (109): viết theo phần trăm thì
    dùng thẻ đó rồi thêm "%" ({{{{F<n>}}}}%), không nhân 100 trong đầu.
 3. Phân biệt số truy vấn trực tiếp và số tính thêm; dataset 'exploratory' phải được nói là SQL

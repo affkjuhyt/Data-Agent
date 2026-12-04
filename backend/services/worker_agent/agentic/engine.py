@@ -122,6 +122,17 @@ class ArgsCheck(BaseModel):
     args: dict[str, Any] = Field(default_factory=dict)
 
 
+class ScopeCheck(BaseModel):
+    """What the model reads of the question against the catalogue (_check_scope): the metrics of
+    the quantity it asks, whether it says which, the reads it does not ask."""
+
+    measures: list[str] = Field(default_factory=list)
+    scope_said: bool = True
+    extra: list[str] = Field(default_factory=list)
+    clarification: str | None = None
+    options: list[str] = Field(default_factory=list)
+
+
 class ReviewReply(BaseModel):
     enough: bool = True
     reason: str = ""
@@ -750,9 +761,19 @@ async def _check_args(s: State) -> None:
     for st in s.plan.steps:
         if st.status != "pending" or st.tool != edits.QUERY_TOOL or not st.args:
             continue
+        # The plan's other reads: alone, a step that reads one of two periods compared (Q1/2013 in
+        # one step, Q4/2012 in another) was given compare_to for "so với quý trước", each of them,
+        # and the comparison then read the change column as the value (DS-AW, 03/12/2026).
+        others = "\n".join(
+            f"{o.id}: {o.instruction} {json.dumps(o.args, ensure_ascii=False)}"
+            for o in s.plan.steps
+            if o is not st and o.tool == edits.QUERY_TOOL and o.status in ("pending", "done")
+        )
         user = (
             f"{_situation(s)}\n\n<metric>\n{_cuts_of(s, str(st.args.get('metric') or ''))}\n"
-            f"</metric>\n\n<step id={st.id}>\n{st.instruction}\nTham số: "
+            f"</metric>\n\n"
+            + (f"<other_reads>\n{others}\n</other_reads>\n\n" if others else "")
+            + f"<step id={st.id}>\n{st.instruction}\nTham số: "
             f"{json.dumps(st.args, ensure_ascii=False)}\n</step>"
         )
         try:
@@ -771,6 +792,132 @@ async def _check_args(s: State) -> None:
                 detail={"before": st.args, "after": fixed},
             )
             st.args = fixed
+
+
+async def _check_scope(s: State) -> None:
+    """Before any query, whether the question says which metric it means: which scope of a metric
+    kept per scope (a channel, a unit), or which quantity of a topic. In the planner's long prompt
+    a 14B model read "Lãi gộp quý 2/2013" as Internet only, or read every channel; asked back
+    first, the person picks, and nothing is read for a reading they did not ask (DS-AW eval,
+    03/12/2026). Asked "should we ask back?", the same model said no to "Lãi gộp tháng 4/2011"
+    and "Số tài chính năm 2013"; asked what it reads (the metrics of the quantity asked, whether
+    a scope is said), it answers, and the ask follows from that: two or more such metrics, none
+    called by its name, no scope said. The facts are the model's; the clarify budget still holds
+    (_bind_clarify)."""
+    if s.plan is None or s.ctx is None or s.edited is not None or s.plan.mode != "analyze":
+        return
+    reads = list(
+        dict.fromkeys(
+            str(st.args.get("metric"))
+            for st in s.plan.steps
+            if st.status == "pending" and st.tool == edits.QUERY_TOOL and st.args.get("metric")
+        )
+    )
+    if not reads:
+        return
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    # A question that calls every metric the plan reads by its name or an approved synonym (the
+    # steward's words, resolver.names_metric) left nothing open: asked anyway, a 14B model asked
+    # "khu vực cụ thể nào?" of "Doanh thu Internet theo khu vực" and "tổng hay Internet?" of
+    # "Doanh thu tháng 6/2013", some thirty questions of DS-AW's sets (03/12/2026).
+    filtered = {
+        str(st.args.get("metric")): bool(st.args.get("filters"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL
+    }
+    if all(
+        c in visible
+        and names_metric(
+            s.ctx.question, visible[c], layer.vocabulary, member_named=filtered.get(c, False)
+        )
+        for c in reads
+    ):
+        return
+    synonyms: dict[str, list[str]] = {}
+    for phrase, target in layer.vocabulary.synonyms.items():
+        if target[0] == "metric":
+            synonyms.setdefault(str(target[1]), []).append(phrase)
+    catalog = "\n".join(
+        f"{code}: {m.name}"
+        + (
+            f" (còn gọi: {', '.join(synonyms[str(m.metric_id)])})"
+            if synonyms.get(str(m.metric_id))
+            else ""
+        )
+        for code, m in visible.items()
+    )
+    named = "\n".join(f"{c}: {visible[c].name if c in visible else c}" for c in reads)
+    user = (
+        f"{_situation(s)}\n\n<catalog>\n{catalog}\n</catalog>\n\n"
+        f"<plan_reads>\n{named}\n</plan_reads>"
+    )
+    try:
+        reply = await s.model.json_chat(
+            "planner", prompts.CHECK_SCOPE, user, ScopeCheck, max_tokens=400
+        )
+    except (ModelUnavailable, ValidationError, ValueError) as exc:
+        logger.info("question %s: scope not checked (%s)", s.question_id, exc)
+        return
+    checked = reply.content
+    measures = [c for c in dict.fromkeys(checked.measures) if c in visible]
+    open_scope = (
+        len(measures) >= 2
+        and not checked.scope_said
+        and not any(names_metric(s.ctx.question, visible[c], layer.vocabulary) for c in measures)
+    )
+    if not open_scope:
+        await _drop_extra(s, [c for c in checked.extra if c in reads and c not in measures])
+        return
+    options = [o for o in checked.options if o.strip()] or [visible[c].name for c in measures]
+    clarification = (checked.clarification or "").strip() or "Bạn muốn xem chỉ số nào?"
+    await turn_trace.record_step(
+        "check_scope",
+        target=clarification[:160],
+        detail={"reads": reads, "measures": measures, "options": options},
+    )
+    # The steps stay: past the clarify budget the ask becomes the planner's reading again.
+    s.plan = _bind_clarify(
+        s,
+        s.plan.model_copy(
+            update={
+                "mode": "ask",
+                "clarification": clarification,
+                "options": options,
+                "thought": clarify_policy.join_thought(
+                    s.plan.thought, "Hỏi lại trước khi truy vấn: câu hỏi chưa nói đọc chỉ số nào."
+                ),
+            }
+        ),
+    )
+
+
+async def _drop_extra(s: State, extra: list[str]) -> None:
+    """The plan's reads of a metric the model judged the question does not ask, taken out before
+    they run: "Tồn kho cuối tháng 7/2012" read the stock's value too, "Tỷ lệ sự cố trên 100 cuộc
+    gọi" the number of calls, and each answered a figure nobody asked (DS-AW eval, 03/12/2026),
+    with planner rule 3c in the prompt. Only a pending query no step depends on goes, and only
+    while another query stays."""
+    if not extra or s.plan is None:
+        return
+
+    def query(st: p.PlanStep) -> bool:
+        return st.status == "pending" and st.tool == edits.QUERY_TOOL
+
+    needed = {d for st in s.plan.steps for d in st.depends_on}
+    gone = [
+        st
+        for st in s.plan.steps
+        if query(st) and st.args.get("metric") in extra and st.id not in needed
+    ]
+    if not gone or not any(query(st) and st not in gone for st in s.plan.steps):
+        return
+    await turn_trace.record_step(
+        "check_scope",
+        target="Bỏ chỉ số câu hỏi không hỏi",
+        detail={"dropped": [st.args.get("metric") for st in gone]},
+    )
+    s.plan = s.plan.model_copy(update={"steps": [st for st in s.plan.steps if st not in gone]})
 
 
 def _cuts_of(s: State, code: str) -> str:
@@ -813,6 +960,7 @@ async def plan(s: State) -> None:
             return
         if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+            await _check_scope(s)
             await _check_args(s)
         if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
             # The planner judged the space cannot answer this (no measure, no cut, no period of
@@ -1127,6 +1275,24 @@ def _nothing_to_run(s: State, new: p.Plan, done: list[p.PlanStep]) -> bool:
     return not any(d.rows for d in s.ctx.ws.datasets.values()) and not s.ctx.ws.citations
 
 
+def _renumber_retry(fresh: list[p.PlanStep], failed_id: str, next_id: int) -> None:
+    """A replanned step written under the failed step's id gets a new one. The failed step stays
+    on the record under its id, so the two collided and the plan was refused as a duplicate: the
+    replanner's right fix of "luỹ kế đến hết tháng 6/2013" (the period alone, no running_total)
+    never ran and the turn ended INSUFFICIENT_EVIDENCE (DS-AW, 03/12/2026). The step is the
+    model's; only its id changes, and the new steps' references to it follow."""
+    if not any(st.id == failed_id for st in fresh):
+        return
+    taken = {st.id for st in fresh}
+    while f"s{next_id}" in taken:
+        next_id += 1
+    new_id = f"s{next_id}"
+    for st in fresh:
+        if st.id == failed_id:
+            st.id = new_id
+        st.depends_on = [new_id if d == failed_id else d for d in st.depends_on]
+
+
 async def replan(s: State) -> None:
     assert s.plan is not None and (s.failed is not None or s.feedback is not None)
     failed, s.failed = s.failed, None
@@ -1157,7 +1323,10 @@ async def replan(s: State) -> None:
             handle.status, handle.summary = "failed", "Giữ kế hoạch cũ."
             return
         kept = {st.id: st for st in done}
-        steps = [*done, *[st for st in new.steps if st.id not in kept and st.status == "pending"]]
+        fresh = [st for st in new.steps if st.id not in kept and st.status == "pending"]
+        if failed is not None:
+            _renumber_retry(fresh, failed.id, len(s.plan.steps) + 1)
+        steps = [*done, *fresh]
         for st in steps[len(done) :]:
             st.depends_on = [d for d in st.depends_on if d in {x.id for x in steps}]
         rebuilt = p.Plan(
@@ -1295,9 +1464,19 @@ def _named_members(s: State, shortest: int = 3) -> list[tuple[str, str, str]]:
     assert s.ctx is not None
     text = f" {norm(s.ctx.question)} "
     vocab = s.ctx.layer.vocabulary
+    # A member whose name a metric's name or synonym holds is that metric: "units" of "Top 3
+    # products by units sold" and "revenue" of "Internet revenue by product category" are accounts
+    # of the finance cut too, and the turn replanned three times to filter on them, then was
+    # refused as "Chưa lọc theo Units" (DS-AW eval, 02/12/2026).
+    metric_phrases = {f" {norm(m.name)} " for m in getattr(vocab, "metrics", ())} | {
+        f" {phrase} " for phrase, target in vocab.synonyms.items() if target[0] == "metric"
+    }
     found: dict[tuple[str, str], str] = {}
     for hit in sem_value_retrieval(s.ctx.question, vocab.values):
-        if len(norm(hit.label)) < shortest or norm(hit.label).replace(" ", "").isdigit():
+        label = norm(hit.label)
+        if len(label) < shortest or label.replace(" ", "").isdigit():
+            continue
+        if any(f" {label} " in phrase for phrase in metric_phrases):
             continue
         found[(hit.dimension_code, hit.value_code)] = hit.label
     for phrase, target in vocab.synonyms.items():
@@ -1338,18 +1517,35 @@ def _dropped_members(s: State) -> list[str]:
     if s.plan.mode != "analyze":
         return []
     datasets = list(s.ctx.ws.datasets.values())
-    dropped = []
-    for dim, code, label in _named_members(s):
-        wanted = {norm(code), norm(label)}
-        if any(
-            code in (d.reading or {}).get("filters", {}).get(dim, [])
-            or any(norm(str(v)) in wanted for row in d.rows for v in row if v is not None)
-            or (d.sql is not None and any(w in norm(d.sql) for w in wanted))
+    named = _named_members(s)
+    # One name may be a member of several cuts ("France": the sales territory, the country sold in,
+    # the customer's country); taken into account along one of them, it is taken into account.
+    # Read per cut, "Doanh số năm 2012 của vùng bán hàng France" filtered on the territory was sent
+    # back four times for not filtering on the other two, and ended on another metric (DS-AW eval,
+    # 02/12/2026). The cut it was filtered along need not be one value retrieval returned: it gave
+    # "France" as the two countries only, and the territory filter was still sent back (03/12).
+    filtered = {
+        norm(str(v))
+        for d in datasets
+        for values in ((d.reading or {}).get("filters") or {}).values()
+        for v in values
+    }
+    used = {
+        label
+        for _, code, label in named
+        if {norm(code), norm(label)} & filtered
+        or any(
+            any(
+                norm(str(v)) in {norm(code), norm(label)}
+                for row in d.rows
+                for v in row
+                if v is not None
+            )
+            or (d.sql is not None and any(w in norm(d.sql) for w in {norm(code), norm(label)}))
             for d in datasets
-        ):
-            continue
-        dropped.append(label)
-    return dropped
+        )
+    }
+    return list(dict.fromkeys(label for _, _, label in named if label not in used))
 
 
 # Re-export for unit tests that asserted the old private helper (OP-5 moved it to present_gate).
@@ -1495,6 +1691,10 @@ async def compose(s: State) -> None:
                     b.materialize(d, ws, "probe")
                 except b.BlockError as exc:
                     errors.append(f"{d.type}: {exc}")
+                if why := b.one_number(d, ws):
+                    errors.append(f"{d.type}: {why}")
+            if why := b.periods_left_out(drafts, ws):
+                errors.append(f"kpi: {why}")
             if not errors:
                 break
         # Every draft is reviewed, a one-number answer too: it was where the markdown and the
