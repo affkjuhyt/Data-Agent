@@ -1993,7 +1993,7 @@ def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
 def _blocks_kept(reply: b.Composition, ws: Workspace) -> list[b.BlockDraft]:
     """The writer's blocks without the kpis that show no figure of their own."""
     drafts = [d for d in reply.blocks if d.type != "kpi" or d.kpis]
-    return b.without_change_figures(drafts, ws)
+    return b.without_change_figures(b.without_repeats(drafts), ws)
 
 
 def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:

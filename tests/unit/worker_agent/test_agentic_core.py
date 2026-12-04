@@ -2890,6 +2890,8 @@ def test_a_growth_between_two_periods_shown_is_not_a_third_figure() -> None:
         return [b.BlockDraft(type="kpi", kpis=items)]
 
     assert b.without_change_figures(kpis("d1", "d2", "d3"), ws) == kpis("d1", "d2")
+    # One cell is one figure.
+    assert b.without_repeats(kpis("d1", "d2", "d1")) == kpis("d1", "d2")
     # Asked alone, the change is the answer.
     assert b.without_change_figures(kpis("d3"), ws) == kpis("d3")
 

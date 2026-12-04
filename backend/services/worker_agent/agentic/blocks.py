@@ -571,6 +571,25 @@ def is_change(value: float, pairs: list[tuple[float, float]]) -> bool:
     )
 
 
+def without_repeats(drafts: list[BlockDraft]) -> list[BlockDraft]:
+    """The drafts without a kpi of a cell another kpi already shows: "Mức tăng" was drafted on the
+    revenue of 2013 itself, shown twice under two names (DS-AW eval, 04/12/2026)."""
+    seen: set[tuple[Any, ...]] = set()
+
+    def first(k: KpiDraft) -> bool:
+        cell = (k.dataset, k.column, k.row, k.match_column, k.match_value)
+        if cell in seen:
+            return False
+        seen.add(cell)
+        return True
+
+    out = [
+        d.model_copy(update={"kpis": [k for k in d.kpis if first(k)]}) if d.type == "kpi" else d
+        for d in drafts
+    ]
+    return [d for d in out if d.type != "kpi" or d.kpis]
+
+
 def without_change_figures(drafts: list[BlockDraft], ws: Workspace) -> list[BlockDraft]:
     """The drafts without the kpis that are only the change between two periods of one metric, both
     with their own kpi: "Doanh thu đại lý năm 2012 so với cùng kỳ" was answered with three figures,
