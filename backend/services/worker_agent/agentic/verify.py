@@ -82,7 +82,9 @@ def facts(ws: Workspace, locale: str | None = None) -> dict[str, Fact]:
                 if value is not None:
                     add(value, f"{ds.id} · {where or 'tổng'} · {ds.columns[i]}")
         if len(ds.rows) > 1:
-            for i in numeric:
+            # Only a column that adds up has a total: three groups' margins summed to "143,10%" were a
+            # fact the reporter could cite.
+            for i in [i for i in numeric if ds.adds_up(ds.columns[i])]:
                 values = [n for n in (number(r[i]) for r in ds.rows) if n is not None]
                 add(sum(values), f"{ds.id} · tổng các dòng · {ds.columns[i]}")
         # After the dataset's own facts, so a long table's rows are not crowded out; the suffix ends
@@ -100,7 +102,7 @@ def facts(ws: Workspace, locale: str | None = None) -> dict[str, Fact]:
 
 def _fraction_column(ds: Dataset, i: int) -> bool:
     name = ds.columns[i]
-    if not _RATIO_NAME.search(name) or _PERCENT_NAME.search(name):
+    if not _RATIO_NAME.search(name) or _PERCENT_NAME.search(name) or ds.unit_of(name) == "%":
         return False
     values = [n for n in (number(r[i]) for r in ds.rows) if n is not None]
     return bool(values) and all(abs(v) <= FRACTION_BOUND for v in values)

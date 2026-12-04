@@ -72,7 +72,13 @@ from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
 from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools import TOOLS, Clarify, Tool, ToolContext, ToolResult
 from services.worker_agent.agentic.tools.coverage import for_planning
-from services.worker_agent.agentic.workspace import TRUST_LABEL, Dataset, Workspace, number
+from services.worker_agent.agentic.workspace import (
+    TRUST_LABEL,
+    Dataset,
+    Workspace,
+    compared,
+    number,
+)
 from services.worker_agent.answer import chart_check
 from services.worker_agent.answer.verification import verify as verify_answer
 from services.worker_agent.data_scope import DataScope
@@ -962,11 +968,7 @@ async def plan(s: State) -> None:
             s.plan = _bind_clarify(s, s.plan)
             await _check_scope(s)
             await _check_args(s)
-        if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
-            # The planner judged the space cannot answer this (no measure, no cut, no period of
-            # it): its reason is the answer, refused, where a rule used to decide it (25/11).
-            s.refused = s.plan.decline.strip()
-            s.refusal_code = ErrorCode.INSUFFICIENT_EVIDENCE
+        _declined(s)
         step.detail = {
             "goal": s.plan.goal,
             # Shown while the turn runs: the plan's reasoning, its codes said as names.
@@ -996,6 +998,17 @@ MODEL_DOWN = (
     "Mô hình ngôn ngữ đang không phản hồi nên câu hỏi chưa được trả lời. Bạn có thể thử lại sau"
     " ít phút."
 )
+
+
+def _declined(s: State) -> None:
+    """The planner, or the replanner, judged the space cannot answer this (no measure, no cut, no
+    period of it): its reason is the answer, refused, where a rule used to decide it (25/11). A
+    replan's reason was dropped, and what had been read was answered in its place."""
+    assert s.plan is not None
+    if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
+        s.refused = s.plan.decline.strip()
+        s.refusal_code = ErrorCode.INSUFFICIENT_EVIDENCE
+        s.composition = []
 
 
 def _fail(s: State, code: ErrorCode, message: str | None) -> None:
@@ -1293,6 +1306,13 @@ def _renumber_retry(fresh: list[p.PlanStep], failed_id: str, next_id: int) -> No
         st.depends_on = [new_id if d == failed_id else d for d in st.depends_on]
 
 
+def _next_id(steps: list[p.PlanStep]) -> int:
+    """The number a new step may take. Counted by length, it was a done step's once an earlier
+    failed step had left the plan, and the step the replanner wrote under it was dropped."""
+    numbers = [int(m.group(1)) for st in steps if (m := re.fullmatch(r"s(\d+)", st.id))]
+    return max([len(steps), *numbers]) + 1
+
+
 async def replan(s: State) -> None:
     assert s.plan is not None and (s.failed is not None or s.feedback is not None)
     failed, s.failed = s.failed, None
@@ -1302,11 +1322,11 @@ async def replan(s: State) -> None:
     system = _planner_system(s)
     if failed is not None:
         ask = prompts.REPLAN.format(
-            failed=failed.id, why=failed.observation[:500], next_id=len(s.plan.steps) + 1
+            failed=failed.id, why=failed.observation[:500], next_id=_next_id(s.plan.steps)
         )
         why = narrate.reader(failed.observation.split(";")[0], _vocab(s))[:160]
     else:
-        ask = prompts.REPLAN_CHECK.format(why=feedback, next_id=len(s.plan.steps) + 1)
+        ask = prompts.REPLAN_CHECK.format(why=feedback, next_id=_next_id(s.plan.steps))
         why = str(feedback)[:160]
     user = f"{_situation(s)}\n\n{_progress(s)}\n\n" + ask
     async with turn_trace.stepping("replan", title="Điều chỉnh kế hoạch", target=why) as handle:
@@ -1325,22 +1345,27 @@ async def replan(s: State) -> None:
         kept = {st.id: st for st in done}
         fresh = [st for st in new.steps if st.id not in kept and st.status == "pending"]
         if failed is not None:
-            _renumber_retry(fresh, failed.id, len(s.plan.steps) + 1)
+            _renumber_retry(fresh, failed.id, _next_id(s.plan.steps))
         steps = [*done, *fresh]
         for st in steps[len(done) :]:
             st.depends_on = [d for d in st.depends_on if d in {x.id for x in steps}]
+        assert s.ctx is not None
+        read = bool(done) and any(d.rows for d in s.ctx.ws.datasets.values())
         rebuilt = p.Plan(
             goal=new.goal or s.plan.goal,
             thought=new.thought,
-            mode=new.mode,
+            # "Answer from what was read" is still an analysis: the gates hold its figures.
+            mode="analyze" if new.mode == "answer" and not new.decline and read else new.mode,
             clarification=new.clarification,
             options=new.options,
+            decline=new.decline,
             steps=[*steps],
         )
-        if failed is not None:
+        if failed is not None and len(steps) < p.MAX_STEPS:
             # The failed step stays on the record, after the ones that are done.
             rebuilt.steps.insert(len(done), failed.model_copy())
         s.plan = _bind_clarify(s, rebuilt)
+        _declined(s)
         await _check_args(s)
         handle.detail = {
             "steps": p.view(s.plan),
@@ -1590,6 +1615,7 @@ async def compose(s: State) -> None:
     # What an earlier attempt of the turn wrote was not kept (a gate sent it back): its sentences
     # are not "already said", or the next draft lost every one of them (Clothing 2013, 02/12).
     s.said = set()
+    s.composition = []
     try:
         s.signals = await signals.read(s.ctx)
     except Exception:
@@ -1685,16 +1711,7 @@ async def compose(s: State) -> None:
             # is then shown from its reading (_data_block). Kept, it failed the column contract
             # and the turn was refused over a right reading (Clothing 2013, 02/12/2026).
             drafts = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
-            errors = []
-            for d in drafts:
-                try:
-                    b.materialize(d, ws, "probe")
-                except b.BlockError as exc:
-                    errors.append(f"{d.type}: {exc}")
-                if why := b.one_number(d, ws):
-                    errors.append(f"{d.type}: {why}")
-            if why := b.periods_left_out(drafts, ws):
-                errors.append(f"kpi: {why}")
+            errors = _draft_errors(drafts, ws)
             if not errors:
                 break
         # Every draft is reviewed, a one-number answer too: it was where the markdown and the
@@ -1844,27 +1861,6 @@ def _changes_text(s: State) -> str:
     return "\n".join(lines)
 
 
-_YEAR_END = re.compile(r"^(.*) ((?:19|20)\d{2})$")
-
-
-def _compared(ds: Dataset) -> tuple[int, int, list[int]] | None:
-    """The column of this period, of the period compared, and the naming columns of a comparison
-    query_metric read: "Doanh thu" / "Doanh thu (kỳ so sánh)", or "Doanh thu 2013" / "Doanh thu
-    2012" for two years side by side."""
-    cols = ds.columns
-    for i, name in enumerate(cols):
-        if name.endswith(" (kỳ so sánh)") and name[: -len(" (kỳ so sánh)")] in cols:
-            now = cols.index(name[: -len(" (kỳ so sánh)")])
-            return now, i, [j for j in range(len(cols)) if j not in (now, i)]
-    years = [
-        (m.group(1), int(m.group(2)), j) for j, c in enumerate(cols) if (m := _YEAR_END.match(c))
-    ]
-    if len(years) == 2 and years[0][0] == years[1][0]:
-        (_, _, a), (_, _, b) = sorted(years, key=lambda y: -y[1])
-        return a, b, [j for j in range(len(cols)) if j not in (a, b)]
-    return None
-
-
 def _holds_figures(ds: Dataset) -> bool:
     """Whether a dataset holds a figure at all: a sum over no rows is one row of NULL ("Số cuộc
     gọi tổng đài" read for 12/2013, where the call centre has May 2014 only)."""
@@ -1918,9 +1914,9 @@ def _measure(ds: Dataset) -> tuple[int, list[int]] | None:
     if not numeric:
         return None
     measure = numeric[-1]
-    if (compared := _compared(ds)) is not None:
+    if (pair := compared(ds)) is not None:
         # A comparison: this period, not the period compared, which is written last.
-        measure = compared[0]
+        measure = pair[0]
     return measure, [i for i in range(len(ds.columns)) if i not in numeric]
 
 
@@ -1942,7 +1938,7 @@ def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
     column = ds.columns[measure]
     draft = (
         b.BlockDraft(type="kpi", kpis=[b.KpiDraft(label=column, dataset=ds.id, column=column)])
-        if len(ds.rows) == 1 and not names and _compared(ds) is None
+        if len(ds.rows) == 1 and not names and compared(ds) is None
         # A comparison shows both periods: a KPI of one row said this year alone (18/11).
         else b.BlockDraft(type="table", dataset=ds.id)
     )
@@ -1950,6 +1946,22 @@ def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
         return b.materialize(draft, ws, block_id)
     except b.BlockError:
         return None
+
+
+def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:
+    """What the writer is told to fix in its draft; every draft is held to it, a revision too."""
+    errors: list[str] = []
+    for d in drafts:
+        try:
+            b.materialize(d, ws, "probe")
+        except b.BlockError as exc:
+            errors.append(f"{d.type}: {exc}")
+        if why := b.one_number(d, ws):
+            errors.append(f"{d.type}: {why}")
+    for why in (b.periods_left_out(drafts, ws), b.change_as_figure(drafts, ws)):
+        if why:
+            errors.append(f"kpi: {why}")
+    return errors
 
 
 class AnswerReview(BaseModel):
@@ -1990,11 +2002,9 @@ async def _reviewed(s: State, user: str, drafts: list[b.BlockDraft]) -> list[b.B
         )
     except ModelUnavailable:
         return drafts
-    revised = reply.content.blocks
-    try:
-        for d in revised:
-            b.materialize(d, s.ctx.ws, "probe")
-    except b.BlockError:
+    revised = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
+    if _draft_errors(revised, s.ctx.ws):
+        # The draft passed these checks; a revision that lost a period's kpi went out in its place.
         return drafts
     s.headline = reply.content.headline or s.headline
     return revised or drafts
@@ -2056,10 +2066,7 @@ async def _rewritten(
     except ModelUnavailable:
         return drafts
     revised = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
-    try:
-        for d in revised:
-            b.materialize(d, s.ctx.ws, "probe")
-    except b.BlockError:
+    if _draft_errors(revised, s.ctx.ws):
         return drafts
     if not _draft_texts(revised) or _all_text_lost(revised, known, allowed):
         return drafts
@@ -2369,6 +2376,23 @@ def _version_of(s: State, shown: Mapping[str, Any]) -> str | None:
     return str(versions[0]) if len(versions) == 1 else None
 
 
+def _block_dataset(s: State, blk: Mapping[str, Any]) -> Dataset | None:
+    ws = getattr(s.ctx, "ws", None)
+    return ws.datasets.get(str(blk.get("dataset") or "")) if ws is not None else None
+
+
+def _pair_shown(s: State, blk: Mapping[str, Any]) -> tuple[str, str] | None:
+    """The columns of the period asked and of the one compared, when a block shows a comparison."""
+    ds = _block_dataset(s, blk)
+    found = compared(ds) if ds is not None else None
+    return None if ds is None or found is None else (ds.columns[found[0]], ds.columns[found[1]])
+
+
+def _unit_shown(s: State, blk: Mapping[str, Any], column: str) -> str | None:
+    ds = _block_dataset(s, blk)
+    return ds.unit_of(column) if ds is not None else blk.get("unit")
+
+
 def _figures(s: State) -> list[dict[str, Any]]:
     """The answer's figures, each traced to its query runs (the receipt, the trust label and the
     eval read them): its KPIs; without one, the measure of the first table or chart it shows, row
@@ -2397,6 +2421,9 @@ def _figures(s: State) -> list[dict[str, Any]]:
         if blk["type"] == "chart":
             spec = blk["spec"]
             rows, measure = spec["data"], spec["y_keys"][0]
+            # Two periods are drawn the earlier first; the figure is the period asked's.
+            if (pair := _pair_shown(s, blk)) is not None and pair[0] in spec["y_keys"]:
+                measure = pair[0]
         elif blk["type"] == "table":
             rows = blk["rows"]
             numeric = [
@@ -2411,22 +2438,22 @@ def _figures(s: State) -> list[dict[str, Any]]:
             # one row, both are the figures ("Doanh thu Internet năm 2013 so với cùng kỳ năm
             # trước" gave only last year's, 18/11).
             measure = numeric[-1]
-            base = next((c for c in numeric if c.endswith(" (kỳ so sánh)")), None)
-            if base is not None and base[: -len(" (kỳ so sánh)")] in numeric:
-                measure = base[: -len(" (kỳ so sánh)")]
-                if len(rows) == 1:
+            pair = _pair_shown(s, blk)
+            if pair is not None and pair[0] in numeric:
+                measure = pair[0]
+                if len(rows) == 1 and pair[1] in numeric:
                     return [
                         _figure(
                             f"{blk['id']}-{i}",
                             col,
                             number(rows[0].get(col)),
-                            blk.get("unit"),
+                            _unit_shown(s, blk, col),
                             blk.get("trust_label"),
                             blk.get("query_run_ids") or [],
                             {},
                             version=_version_of(s, blk),
                         )
-                        for i, col in enumerate((measure, base))
+                        for i, col in enumerate(pair)
                     ]
         else:
             continue
@@ -2443,7 +2470,7 @@ def _figures(s: State) -> list[dict[str, Any]]:
                         f"{blk['id']}-{i}" if j == 0 else f"{blk['id']}-{i}-{column}",
                         column,
                         number(row.get(column)),
-                        blk.get("unit"),
+                        _unit_shown(s, blk, column),
                         blk.get("trust_label"),
                         blk.get("query_run_ids") or [],
                         {k: v for k, v in row.items() if k not in shown},
@@ -2746,7 +2773,11 @@ def _graph() -> StateGraph[State]:
     g.node("replan", _cancellable(replan)).route(
         "replan",
         _or_stop(
-            lambda s: "persist" if s.clarify is not None else "compose" if over_budget(s) else "act"
+            lambda s: "persist"
+            if s.clarify is not None or s.refused is not None
+            else "compose"
+            if over_budget(s)
+            else "act"
         ),
     )
     g.node("review", _cancellable(review)).route("review", _or_stop(after_review))

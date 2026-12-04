@@ -201,6 +201,12 @@ class Analyze(Tool):
             unit=units.pop() if len(units) == 1 else None,
             truncated=done.truncated,
             code=args.code,
+            # What the code declared a column to be; a rate with no unit declared has none.
+            units={
+                renamed.get(o.name, o.name): o.unit or None
+                for o in args.outputs
+                if o.unit or o.op in ("share", "rank")
+            },
             inference=output_check.tests_of(args.code),
         )
         observation = ds.preview()

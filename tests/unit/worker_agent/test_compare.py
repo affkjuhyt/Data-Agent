@@ -119,3 +119,14 @@ def test_what_cannot_be_compared_says_why(request_: Request, compare_to: str, co
     with pytest.raises(CompileError) as raised:
         compile_comparison(request_, LAYER, compare_to, dialect="postgres")
     assert raised.value.code == code
+
+
+def test_a_ranked_comparison_ranks_the_period_asked_only() -> None:
+    out, _ = compile_comparison(
+        Request(metric(), group_by=["vung"], period=SEPTEMBER, top_n=2),
+        LAYER,
+        PREVIOUS_PERIOD,
+        dialect="postgres",
+    )
+    assert out.sql.count("LIMIT 2") == 1
+    assert 'HAVING MIN("side") = 0 ORDER BY "value" DESC' in out.sql

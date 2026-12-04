@@ -437,7 +437,12 @@ def _chart_issues(
         x_values=x_values,
         series=[
             chart_check.Series(
-                key=c, label=c, values=v, additivity=additivity, unit=ds.unit, measure=measure
+                key=c,
+                label=c,
+                values=v,
+                additivity=additivity,
+                unit=ds.unit_of(c),
+                measure=measure,
             )
             for c, v in zip(y, measures, strict=True)
         ],
@@ -532,6 +537,57 @@ def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
     return "mỗi kỳ một kpi; " + "; ".join(items)
 
 
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-4 * max(abs(a), abs(b), 1e-9)
+
+
+def change_as_figure(drafts: list[BlockDraft], ws: Workspace) -> str | None:
+    """Why a kpi the writer drafted is not a figure of its own: it is the change between two periods
+    of one metric that both have their kpi. "Doanh thu đại lý năm 2012 so với cùng kỳ" was answered
+    with three figures, the third a growth rate nobody asked (DS-AW eval, 03/12/2026). Only a
+    computed value, and only a change over time: revenue less cost is an answer."""
+    shown: list[tuple[KpiDraft, Dataset, float]] = []
+    for k in (k for d in drafts if d.type == "kpi" for k in d.kpis):
+        ds = ws.get(k.dataset)
+        try:
+            value = (
+                None if ds is None else number(_row(ds, k)[ds.columns.index(_column(ds, k.column))])
+            )
+        except BlockError:
+            continue
+        if ds is not None and value is not None:
+            shown.append((k, ds, value))
+    read: dict[str, list[float]] = {}
+    for ds in ws.datasets.values():
+        metric = (ds.reading or {}).get("metric")
+        if metric and len(ds.rows) == 1:
+            read.setdefault(metric, []).extend(
+                n for v in ds.rows[0] if (n := number(v)) is not None
+            )
+    pairs = [
+        (a, b)
+        for values in read.values()
+        for a in values
+        for b in values
+        if a != b and all(any(_close(v, x) for _, _, v in shown) for x in (a, b))
+    ]
+    extra = [
+        k.label
+        for k, ds, v in shown
+        if ds.trust == "derived"
+        and any(
+            _close(v, a - b) or (b and (_close(v, a / b - 1) or _close(v, (a / b - 1) * 100)))
+            for a, b in pairs
+        )
+    ]
+    if not extra:
+        return None
+    return (
+        f"kpi {', '.join(repr(x) for x in extra)} chỉ là thay đổi giữa hai kỳ đã có kpi: bỏ item đó,"
+        " giữ kpi của hai kỳ; mức thay đổi nói trong câu"
+    )
+
+
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:
     """The block the client draws, with its data from the workspace; BlockError when the draft
     names a dataset, a column or a row that does not exist (the reporter may then fix it)."""
@@ -621,7 +677,7 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
             item: dict[str, Any] = {
                 "label": k.label,
                 "value": value,
-                "unit": ds.unit,
+                "unit": ds.unit_of(k.column),
                 **_source(ds),
             }
             # A column compared with itself is a change of 0%, shown under a growth label: a
@@ -733,7 +789,7 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
             **base,
             "spec": spec,
             "alternatives": fits,
-            "unit": ds.unit,
+            "unit": ds.unit_of(y[0]),
             **({"insight": insight} if insight else {}),
             **(
                 {

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from services.worker_agent.agentic import blocks as b
-from services.worker_agent.agentic.workspace import Workspace, number
+from services.worker_agent.agentic.workspace import Workspace, compared, number
 
 FIGURE_BLOCKS = frozenset({"kpi", "chart", "table"})
 
@@ -46,7 +46,11 @@ def no_figure(ws: Workspace) -> bool:
             if d.rows and all(number(r[i]) is not None for r in d.rows if r[i] is not None)
         ]
         if numeric:
-            measures += [number(r[numeric[-1]]) for r in d.rows]
+            # A comparison is read by the period asked: with nothing in the period compared, its
+            # last column is empty and a figure that was read counted as none.
+            pair = compared(d)
+            measure = pair[0] if pair is not None else numeric[-1]
+            measures += [number(r[measure]) for r in d.rows]
     return bool(read) and all(m in (None, 0) for m in measures)
 
 
