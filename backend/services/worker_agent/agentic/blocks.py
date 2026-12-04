@@ -541,22 +541,18 @@ def _close(a: float, b: float) -> bool:
     return abs(a - b) <= 1e-4 * max(abs(a), abs(b), 1e-9)
 
 
-def change_as_figure(drafts: list[BlockDraft], ws: Workspace) -> str | None:
-    """Why a kpi the writer drafted is not a figure of its own: it is the change between two periods
-    of one metric that both have their kpi. "Doanh thu đại lý năm 2012 so với cùng kỳ" was answered
-    with three figures, the third a growth rate nobody asked (DS-AW eval, 03/12/2026). Only a
-    computed value, and only a change over time: revenue less cost is an answer."""
-    shown: list[tuple[KpiDraft, Dataset, float]] = []
-    for k in (k for d in drafts if d.type == "kpi" for k in d.kpis):
-        ds = ws.get(k.dataset)
-        try:
-            value = (
-                None if ds is None else number(_row(ds, k)[ds.columns.index(_column(ds, k.column))])
-            )
-        except BlockError:
-            continue
-        if ds is not None and value is not None:
-            shown.append((k, ds, value))
+def one_value(ds: Dataset) -> tuple[str, float] | None:
+    """The column and value of a dataset that is one number, else None."""
+    if len(ds.rows) != 1:
+        return None
+    found = [
+        (c, n) for c, v in zip(ds.columns, ds.rows[0], strict=False) if (n := number(v)) is not None
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+def period_changes(ws: Workspace) -> list[tuple[float, float]]:
+    """Every two values of one metric the turn read, whose change over time a step may compute."""
     read: dict[str, list[float]] = {}
     for ds in ws.datasets.values():
         metric = (ds.reading or {}).get("metric")
@@ -564,28 +560,56 @@ def change_as_figure(drafts: list[BlockDraft], ws: Workspace) -> str | None:
             read.setdefault(metric, []).extend(
                 n for v in ds.rows[0] if (n := number(v)) is not None
             )
+    return [(a, b) for values in read.values() for a in values for b in values if a != b]
+
+
+def is_change(value: float, pairs: list[tuple[float, float]]) -> bool:
+    return any(
+        _close(value, a - b)
+        or (b != 0 and (_close(value, a / b - 1) or _close(value, (a / b - 1) * 100)))
+        for a, b in pairs
+    )
+
+
+def without_change_figures(drafts: list[BlockDraft], ws: Workspace) -> list[BlockDraft]:
+    """The drafts without the kpis that are only the change between two periods of one metric, both
+    with their own kpi: "Doanh thu đại lý năm 2012 so với cùng kỳ" was answered with three figures,
+    the third a growth rate nobody asked, and told to leave it out the 14B writer drafted it again
+    (DS-AW eval, 03-04/12/2026). Only a computed value, and only a change over time: revenue less
+    cost is an answer. The text still says the change."""
+
+    def value_of(k: KpiDraft) -> float | None:
+        ds = ws.get(k.dataset)
+        try:
+            return (
+                None if ds is None else number(_row(ds, k)[ds.columns.index(_column(ds, k.column))])
+            )
+        except BlockError:
+            return None
+
+    shown = [v for d in drafts if d.type == "kpi" for k in d.kpis if (v := value_of(k)) is not None]
     pairs = [
         (a, b)
-        for values in read.values()
-        for a in values
-        for b in values
-        if a != b and all(any(_close(v, x) for _, _, v in shown) for x in (a, b))
+        for a, b in period_changes(ws)
+        if any(_close(a, v) for v in shown) and any(_close(b, v) for v in shown)
     ]
-    extra = [
-        k.label
-        for k, ds, v in shown
-        if ds.trust == "derived"
-        and any(
-            _close(v, a - b) or (b and (_close(v, a / b - 1) or _close(v, (a / b - 1) * 100)))
-            for a, b in pairs
+    if not pairs:
+        return drafts
+
+    def kept(k: KpiDraft) -> bool:
+        ds, value = ws.get(k.dataset), value_of(k)
+        return not (
+            ds is not None
+            and ds.trust == "derived"
+            and value is not None
+            and is_change(value, pairs)
         )
+
+    out = [
+        d.model_copy(update={"kpis": [k for k in d.kpis if kept(k)]}) if d.type == "kpi" else d
+        for d in drafts
     ]
-    if not extra:
-        return None
-    return (
-        f"kpi {', '.join(repr(x) for x in extra)} chỉ là thay đổi giữa hai kỳ đã có kpi: bỏ item đó,"
-        " giữ kpi của hai kỳ; mức thay đổi nói trong câu"
-    )
+    return [d for d in out if d.type != "kpi" or d.kpis]
 
 
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:

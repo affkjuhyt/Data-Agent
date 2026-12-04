@@ -289,6 +289,7 @@ class QueryMetric(Tool):
             top_desc=args.top_desc,
             knowledge_at=getattr(ctx, "knowledge_at", None),
         )
+        base: c.Period | None = None
         try:
             first = c.compile_metric(request, ctx.layer.layer, dialect="postgres")
             source = await _source_for(ctx, first.dataset_ids[0])
@@ -304,9 +305,9 @@ class QueryMetric(Tool):
             elif args.analysis == analysis.RUNNING_TOTAL:
                 compiled = analysis.compile_running(request, ctx.layer.layer, dialect=dialect)
             elif args.compare_to is not None:
-                compiled = compare.compile_comparison(
+                compiled, base = compare.compile_comparison(
                     request, ctx.layer.layer, args.compare_to, dialect=dialect
-                )[0]
+                )
             else:
                 compiled = c.compile_metric(request, ctx.layer.layer, dialect=dialect)
         except (c.CompileError, SqlRejected) as exc:
@@ -438,6 +439,9 @@ class QueryMetric(Tool):
                 + (f" theo {cut_names[:1].lower()}{cut_names[1:]}" if cut_names else "")
                 + f", {first_label} so với {second[1]}"
             )
+        if base is not None:
+            # Which period "kỳ so sánh" is: unsaid, June's was written as March's.
+            title = f"{title} (kỳ so sánh: {coverage.iso(base)})"
         if request.top_n is not None:
             # In the title the reporter reads: said in the observation only, "2 quốc gia thấp nhất"
             # was still written as "the data holds only 2 countries" (DS-AW, 02/12/2026).
@@ -488,6 +492,7 @@ class QueryMetric(Tool):
                 "time_cuts": sorted(times & set(group_by)),
                 "period_semantics": version.period_semantics,
                 **({"compared": pair} if pair else {}),
+                **({"base_period": coverage.iso(base)} if base is not None else {}),
                 # AL-03: how the values add up, for the chart validator (answer/chart_check).
                 **analysis.additivity_of(version, ctx.layer.layer),
             },

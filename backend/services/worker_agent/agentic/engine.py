@@ -1639,6 +1639,9 @@ async def compose(s: State) -> None:
             out_of_time=[],
             plan_steps=p.view(s.plan),
         )
+    if hit is None and s.gate_retries == 0:
+        # Asked about once: a base with nothing in it may be the right one.
+        hit = present_gate.empty_base(ws) if s.plan.mode == "analyze" else None
     if hit is not None:
         await _gate(s, hit)
         return
@@ -1710,7 +1713,7 @@ async def compose(s: State) -> None:
             # A kpi with no figure in it is no block, not a wrong one: dropped, the answer's figure
             # is then shown from its reading (_data_block). Kept, it failed the column contract
             # and the turn was refused over a right reading (Clothing 2013, 02/12/2026).
-            drafts = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
+            drafts = _blocks_kept(reply.content, ws)
             errors = _draft_errors(drafts, ws)
             if not errors:
                 break
@@ -1920,6 +1923,42 @@ def _measure(ds: Dataset) -> tuple[int, list[int]] | None:
     return measure, [i for i in range(len(ds.columns)) if i not in numeric]
 
 
+def _numbers_read(ws: Workspace, last: Dataset) -> list[b.KpiDraft]:
+    """What the turn's one-number results answer, when the writer showed none: the ratio a step
+    computed of two metrics, else the metric read last for each of its periods. The last reading
+    alone was the whole's revenue for "chiếm bao nhiêu phần trăm tổng doanh thu", and one year of
+    "2012 so với 2011" (DS-AW eval, 03-04/12/2026)."""
+    if b.one_value(last) is None:
+        return []
+    computed = next(
+        (
+            d
+            for d in reversed(list(ws.datasets.values()))
+            if d.tool == "analyze" and not d.inference
+        ),
+        None,
+    )
+    found = b.one_value(computed) if computed is not None else None
+    if (
+        computed is not None
+        and found is not None
+        and not b.is_change(found[1], b.period_changes(ws))
+    ):
+        return [b.KpiDraft(label=computed.title, dataset=computed.id, column=found[0])]
+    metric = (last.reading or {}).get("metric")
+    by_period: dict[str, tuple[Dataset, str]] = {}
+    for d in ws.datasets.values():
+        reading, one = d.reading or {}, b.one_value(d)
+        if metric and one and reading.get("metric") == metric and reading.get("period"):
+            by_period[str(reading["period"])] = (d, one[0])
+    if len(by_period) < 2:
+        return []
+    return [
+        b.KpiDraft(label=f"{column} {period}", dataset=d.id, column=column)
+        for period, (d, column) in by_period.items()
+    ]
+
+
 def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
     """The last dataset the turn read, shown: a KPI for one number, else its table."""
     assert s.ctx is not None
@@ -1936,8 +1975,11 @@ def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
         return None
     measure, names = found
     column = ds.columns[measure]
+    kpis = _numbers_read(ws, ds)
     draft = (
-        b.BlockDraft(type="kpi", kpis=[b.KpiDraft(label=column, dataset=ds.id, column=column)])
+        b.BlockDraft(type="kpi", kpis=kpis)
+        if kpis
+        else b.BlockDraft(type="kpi", kpis=[b.KpiDraft(label=column, dataset=ds.id, column=column)])
         if len(ds.rows) == 1 and not names and compared(ds) is None
         # A comparison shows both periods: a KPI of one row said this year alone (18/11).
         else b.BlockDraft(type="table", dataset=ds.id)
@@ -1946,6 +1988,12 @@ def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
         return b.materialize(draft, ws, block_id)
     except b.BlockError:
         return None
+
+
+def _blocks_kept(reply: b.Composition, ws: Workspace) -> list[b.BlockDraft]:
+    """The writer's blocks without the kpis that show no figure of their own."""
+    drafts = [d for d in reply.blocks if d.type != "kpi" or d.kpis]
+    return b.without_change_figures(drafts, ws)
 
 
 def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:
@@ -1958,9 +2006,8 @@ def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:
             errors.append(f"{d.type}: {exc}")
         if why := b.one_number(d, ws):
             errors.append(f"{d.type}: {why}")
-    for why in (b.periods_left_out(drafts, ws), b.change_as_figure(drafts, ws)):
-        if why:
-            errors.append(f"kpi: {why}")
+    if why := b.periods_left_out(drafts, ws):
+        errors.append(f"kpi: {why}")
     return errors
 
 
@@ -2002,7 +2049,7 @@ async def _reviewed(s: State, user: str, drafts: list[b.BlockDraft]) -> list[b.B
         )
     except ModelUnavailable:
         return drafts
-    revised = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
+    revised = _blocks_kept(reply.content, s.ctx.ws)
     if _draft_errors(revised, s.ctx.ws):
         # The draft passed these checks; a revision that lost a period's kpi went out in its place.
         return drafts
@@ -2065,7 +2112,7 @@ async def _rewritten(
         )
     except ModelUnavailable:
         return drafts
-    revised = [d for d in reply.content.blocks if d.type != "kpi" or d.kpis]
+    revised = _blocks_kept(reply.content, s.ctx.ws)
     if _draft_errors(revised, s.ctx.ws):
         return drafts
     if not _draft_texts(revised) or _all_text_lost(revised, known, allowed):

@@ -2819,11 +2819,14 @@ def test_two_months_side_by_side_are_read_by_the_one_asked() -> None:
             mode="analyze", ws=ws, dropped_members=[], unnamed=[], out_of_time=[]
         )
 
-    # Nothing in the period compared is not "no figure".
+    # Nothing in the period compared is not "no figure"; the planner is asked once whether that
+    # was the period.
     assert gate() is None
+    assert present_gate.empty_base(ws) is not None
     ds.rows = [[None, 85005.4]]
     assert gate() is not None
     ds.rows = [[22687.3, 85005.4]]
+    assert present_gate.empty_base(ws) is None
     state = engine.State(
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
@@ -2886,7 +2889,34 @@ def test_a_growth_between_two_periods_shown_is_not_a_third_figure() -> None:
         items = [b.KpiDraft(label=i, dataset=i, column=ws.datasets[i].columns[0]) for i in ids]
         return [b.BlockDraft(type="kpi", kpis=items)]
 
-    assert "'d3'" in (b.change_as_figure(kpis("d1", "d2", "d3"), ws) or "")
-    assert b.change_as_figure(kpis("d1", "d2"), ws) is None
+    assert b.without_change_figures(kpis("d1", "d2", "d3"), ws) == kpis("d1", "d2")
     # Asked alone, the change is the answer.
-    assert b.change_as_figure(kpis("d3"), ws) is None
+    assert b.without_change_figures(kpis("d3"), ws) == kpis("d3")
+
+
+def test_the_figures_shown_for_a_text_only_answer() -> None:
+    from services.worker_agent.agentic import engine
+
+    ws = Workspace()
+
+    def read(metric: str, period: str, value: float) -> Any:
+        return ws.add(
+            title=metric,
+            columns=[metric],
+            rows=[[value]],
+            trust="certified",
+            tool="query_metric",
+            reading={"metric": metric, "period": period},
+        )
+
+    read("DT", "2012", 340.0)
+    last = read("DT", "2011", 250.0)
+    ws.add(title="Tăng", columns=["t"], rows=[[36.0]], trust="derived", tool="analyze")
+    # A comparison: both periods, not the change between them.
+    assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d1", "d2"]
+    # A ratio of two metrics is what was asked.
+    ws = Workspace()
+    read("DT_INTERNET", "2013", 16.0)
+    last = read("DT", "2013", 50.0)
+    ws.add(title="Tỷ lệ", columns=["t"], rows=[[32.0]], trust="derived", tool="analyze")
+    assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d3"]
