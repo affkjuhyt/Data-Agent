@@ -2920,3 +2920,20 @@ def test_the_figures_shown_for_a_text_only_answer() -> None:
     last = read("DT", "2013", 50.0)
     ws.add(title="Tỷ lệ", columns=["t"], rows=[[32.0]], trust="derived", tool="analyze")
     assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d3"]
+
+
+def test_the_change_between_two_periods_is_a_fact_with_its_direction() -> None:
+    ws = Workspace()
+    for period, value in (("2013-Q3", 7644679.64), ("2013-Q2", 8656657.46)):
+        ws.add(
+            title="Doanh thu",
+            columns=["Doanh thu"],
+            rows=[[value]],
+            trust="certified",
+            reading={"metric": "DT", "period": period},
+        )
+    known = verify.facts(ws)
+    shown = {f.label: f.shown for f in known.values()}
+    assert shown["mức giảm Doanh thu từ 2013-Q2 đến 2013-Q3 (theo %)"] == "11,69"
+    # Typed and rounded, it is traced.
+    assert verify.fill("Giảm 12% so với quý trước.", known, set()).text

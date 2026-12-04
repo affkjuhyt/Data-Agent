@@ -63,7 +63,7 @@ def number(value: Any) -> float | None:
 # results carry no declared additivity.
 _NOT_SUMMED = re.compile(
     r"%|phần trăm|percent|pct|tỷ lệ|tỉ lệ|ratio|biên|trung bình|bình quân|average|\bavg\b"
-    r"|tăng trưởng|growth|luỹ kế|lũy kế|cumulative",
+    r"|tăng trưởng|growth|luỹ kế|lũy kế|cumulative|^năm$|\byear\b",
     re.IGNORECASE,
 )
 # A computed column that is not in its inputs' unit: a growth rate of USD is not USD.
@@ -115,6 +115,8 @@ class Dataset:
     coverage: str | None = None
     # The unit of a column that is not in the dataset's own ("Tỷ trọng" of a revenue is "%").
     units: dict[str, str | None] = field(default_factory=dict)
+    # False for a result computed from a metric that does not add up: its rows do not either.
+    summable: bool = True
 
     def unit_of(self, column: str) -> str | None:
         """The unit a column's figures are shown in. A computed rate took its inputs' unit: a
@@ -132,7 +134,7 @@ class Dataset:
         """Whether the sum of a column over the rows means anything: not for a ratio, an average, a
         distinct count or a running total, nor for a balance read at several dates."""
         reading = self.reading or {}
-        if reading.get("additivity") == "none" or _NOT_SUMMED.search(column):
+        if not self.summable or reading.get("additivity") == "none" or _NOT_SUMMED.search(column):
             return False
         semantics = reading.get("period_semantics")
         if semantics == "average_over_period":

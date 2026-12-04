@@ -207,6 +207,9 @@ class Analyze(Tool):
                 for o in args.outputs
                 if o.unit or o.op in ("share", "rank")
             },
+            summable=all(
+                x.summable and (x.reading or {}).get("additivity") != "none" for x in sources
+            ),
             inference=output_check.tests_of(args.code),
         )
         observation = ds.preview()
