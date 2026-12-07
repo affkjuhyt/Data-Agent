@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from libs.language import norm
 from services.worker_agent.agentic.workspace import (
     FORECAST_LABEL,
     MAX_BLOCK_ROWS,
@@ -535,6 +536,56 @@ def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
             f' {period}", "dataset": "{ds.id}", "column": "{column}"}}'
         )
     return "mỗi kỳ một kpi; " + "; ".join(items)
+
+
+def named_readings(ws: Workspace, question: str) -> list[Dataset]:
+    """The readings of the metrics the question names by their name, in the order read. "Doanh
+    thu" is named in "Doanh thu Internet" too: only the longest name read counts."""
+    text = f" {norm(question)} "
+
+    def named(ds: Dataset) -> str | None:
+        name = norm(str((ds.reading or {}).get("metric_name") or ""))
+        return name if name and f" {name} " in text else None
+
+    names = {n for ds in ws.datasets.values() if (n := named(ds))}
+    return [
+        ds
+        for ds in ws.datasets.values()
+        if (name := named(ds))
+        and not any(name != other and f" {name} " in f" {other} " for other in names)
+    ]
+
+
+def asked_left_out(drafts: list[BlockDraft], ws: Workspace, question: str) -> str | None:
+    """Why the writer's kpis miss the number the question asks: a one-number reading of a metric
+    the question names has no block, while a kpi shows another reading. "Tỷ lệ sự cố trên 100 cuộc
+    gọi tháng 5/2014" read the rate and the calls, and the writer drafted a kpi of the calls only:
+    the rate was said in the text and the answer's figure was the calls (DS-AW eval, 07/12/2026).
+    Not when a kpi shows a computed value: a ratio asked shows the ratio, its parts in the text."""
+    kpis = [k for d in drafts if d.type == "kpi" for k in d.kpis]
+    sources = [ws.get(k.dataset) for k in kpis]
+    if not kpis or any(src is None or src.trust == "derived" for src in sources):
+        return None
+    shown = {k.dataset for k in kpis} | {d.dataset for d in drafts if d.dataset}
+    left = [
+        ds
+        for ds in named_readings(ws, question)
+        if ds.id not in shown
+        and len(ds.rows) == 1
+        and sum(number(v) is not None for v in ds.rows[0]) == 1
+    ]
+    if not left:
+        return None
+    items = []
+    for ds in left:
+        column = next(
+            c for c, v in zip(ds.columns, ds.rows[0], strict=False) if number(v) is not None
+        )
+        items.append(
+            f"{ds.id} là con số câu hỏi hỏi mà chưa có kpi: thêm vào block kpi item "
+            f'{{"label": "{ds.title}", "dataset": "{ds.id}", "column": "{column}"}}'
+        )
+    return "; ".join(items)
 
 
 def _close(a: float, b: float) -> bool:

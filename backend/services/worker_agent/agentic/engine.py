@@ -735,6 +735,9 @@ async def _ask_plan(s: State, system: str, user: str) -> p.Plan:
         try:
             return _validated(s, reply.content)
         except p.PlanInvalid as exc:
+            # Logged: a replan refused twice keeps the old plan, and only its why tells a model's
+            # slip from a rule that refuses every right plan.
+            logger.info("question %s: plan refused (%s)", s.question_id, exc)
             last = exc
             error = str(exc)
     raise last
@@ -1714,7 +1717,7 @@ async def compose(s: State) -> None:
             # is then shown from its reading (_data_block). Kept, it failed the column contract
             # and the turn was refused over a right reading (Clothing 2013, 02/12/2026).
             drafts = _blocks_kept(reply.content, ws)
-            errors = _draft_errors(drafts, ws)
+            errors = _draft_errors(drafts, ws, s.ctx.question)
             if not errors:
                 break
         # Every draft is reviewed, a one-number answer too: it was where the markdown and the
@@ -1960,16 +1963,16 @@ def _numbers_read(ws: Workspace, last: Dataset) -> list[b.KpiDraft]:
 
 
 def _data_block(s: State, block_id: str) -> dict[str, Any] | None:
-    """The last dataset the turn read, shown: a KPI for one number, else its table."""
+    """The last dataset the turn read of the metric the question names, else the last it read,
+    shown: a KPI for one number, else its table. The last alone was the calls read beside "Tỷ lệ
+    sự cố trên 100 cuộc gọi", shown as its answer (DS-AW eval, 07/12/2026)."""
     assert s.ctx is not None
     ws = s.ctx.ws
+    read = [d for d in ws.datasets.values() if d.tool in FETCHING and _holds_figures(d)]
+    named = {d.id for d in b.named_readings(ws, s.ctx.question)}
     ds = next(
-        (
-            d
-            for d in reversed(list(ws.datasets.values()))
-            if d.tool in FETCHING and _holds_figures(d)
-        ),
-        None,
+        (d for d in reversed(read) if d.id in named),
+        read[-1] if read else None,
     )
     if ds is None or (found := _measure(ds)) is None:
         return None
@@ -1996,7 +1999,7 @@ def _blocks_kept(reply: b.Composition, ws: Workspace) -> list[b.BlockDraft]:
     return b.without_change_figures(b.without_repeats(drafts), ws)
 
 
-def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:
+def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace, question: str) -> list[str]:
     """What the writer is told to fix in its draft; every draft is held to it, a revision too."""
     errors: list[str] = []
     for d in drafts:
@@ -2007,6 +2010,8 @@ def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:
         if why := b.one_number(d, ws):
             errors.append(f"{d.type}: {why}")
     if why := b.periods_left_out(drafts, ws):
+        errors.append(f"kpi: {why}")
+    if why := b.asked_left_out(drafts, ws, question):
         errors.append(f"kpi: {why}")
     return errors
 
@@ -2050,7 +2055,7 @@ async def _reviewed(s: State, user: str, drafts: list[b.BlockDraft]) -> list[b.B
     except ModelUnavailable:
         return drafts
     revised = _blocks_kept(reply.content, s.ctx.ws)
-    if _draft_errors(revised, s.ctx.ws):
+    if _draft_errors(revised, s.ctx.ws, s.ctx.question):
         # The draft passed these checks; a revision that lost a period's kpi went out in its place.
         return drafts
     s.headline = reply.content.headline or s.headline
@@ -2113,7 +2118,7 @@ async def _rewritten(
     except ModelUnavailable:
         return drafts
     revised = _blocks_kept(reply.content, s.ctx.ws)
-    if _draft_errors(revised, s.ctx.ws):
+    if _draft_errors(revised, s.ctx.ws, s.ctx.question):
         return drafts
     if not _draft_texts(revised) or _all_text_lost(revised, known, allowed):
         return drafts

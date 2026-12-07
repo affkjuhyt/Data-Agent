@@ -191,6 +191,91 @@ def test_a_period_of_a_metric_shown_as_kpi_left_without_its_own_is_sent_back() -
     assert b.periods_left_out([b.BlockDraft(type="markdown", content="x")], ws) is None
 
 
+def test_the_number_of_the_metric_the_question_names_is_not_left_for_a_side_one() -> None:
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+
+    ws = Workspace()
+    for metric, name, value in (
+        ("RATE", "Sự cố trên 100 cuộc gọi", 0.3737),
+        ("CALLS", "Số cuộc gọi tổng đài", 43349.0),
+        ("REV", "Doanh thu", 9.0),
+    ):
+        reading = {"metric": metric, "metric_name": name, "period": "2014-05"}
+        ws.add(title=name, columns=[name], rows=[[value]], trust="certified", reading=reading)
+    ws.add(title="Tỷ lệ", columns=["Tỷ lệ"], rows=[[0.5]], trust="derived")
+    question = "Tỷ lệ sự cố trên 100 cuộc gọi tháng 5/2014"
+
+    def kpi(*ids: str) -> list[b.BlockDraft]:
+        items = [b.KpiDraft(label=i, dataset=i, column=ws.datasets[i].columns[0]) for i in ids]
+        return [b.BlockDraft(type="kpi", kpis=items)]
+
+    # The calls shown, the rate the question names not: sent back with the item to add.
+    assert '"dataset": "d1"' in (b.asked_left_out(kpi("d2"), ws, question) or "")
+    assert b.asked_left_out(kpi("d1"), ws, question) is None
+    # A computed ratio shown answers it; a metric the question does not name is not asked for.
+    assert b.asked_left_out(kpi("d4"), ws, question) is None
+    assert b.asked_left_out(kpi("d2"), ws, "Số cuộc gọi tổng đài tháng 5/2014") is None
+    # "Doanh thu" inside the name of a longer metric read is that metric's.
+    ws.add(
+        title="Doanh thu Internet",
+        columns=["DT"],
+        rows=[[3.0]],
+        trust="certified",
+        reading={"metric": "REV_I", "metric_name": "Doanh thu Internet"},
+    )
+    assert b.asked_left_out(kpi("d5"), ws, "Doanh thu Internet tháng 5/2014") is None
+    # A text-only answer shows the rate asked, not the calls read after it.
+    read = Workspace()
+    for metric, name, value in (
+        ("RATE", "Sự cố trên 100 cuộc gọi", 0.3737),
+        ("CALLS", "Số cuộc gọi tổng đài", 43349.0),
+    ):
+        reading = {"metric": metric, "metric_name": name, "period": "2014-05"}
+        read.add(
+            title=name,
+            columns=[name],
+            rows=[[value]],
+            trust="certified",
+            tool="query_metric",
+            reading=reading,
+        )
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=read, question=question),  # type: ignore[arg-type]
+    )
+    shown = engine._data_block(state, "b1")
+    assert shown is not None and shown["items"][0]["dataset"] == "d1"
+
+
+def test_a_wrong_value_is_refused_with_what_was_written_and_an_unknown_op_is_other() -> None:
+    from services.worker_agent.agentic.tools.analyze import AnalyzeArgs
+    from services.worker_agent.agentic.tools.query import QueryMetricArgs
+
+    read = {"id": "s1", "tool": "query_metric", "instruction": "x", "args": {"grain": "decade"}}
+    with pytest.raises(p.PlanInvalid, match='đã viết "decade"'):
+        p.validate(_plan(read), {"query_metric": QueryMetricArgs})
+    # An analyze op names only the checks run on its column: one the list lacks is "other".
+    outputs = [{"name": "Doanh thu 2012", "op": "value"}]
+    args = AnalyzeArgs.model_validate({"code": "result = 1", "outputs": outputs})
+    assert args.outputs[0].op == "other"
+
+
+def test_a_replanned_step_depending_on_a_step_left_out_is_told_to_write_it() -> None:
+    with pytest.raises(p.PlanInvalid, match="kế hoạch không có bước s3: viết lại s3"):
+        p.validate(
+            _plan(
+                {"id": "s2", "tool": "query_metric", "instruction": "y", "status": "done"},
+                {"id": "s6", "tool": "analyze", "instruction": "x", "depends_on": ["s3"]},
+            ),
+            TOOLS,
+        )
+
+
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(
@@ -601,7 +686,7 @@ def test_an_analysis_that_fetched_nothing_is_refused_after_its_replans() -> None
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "failed"}),
     )
     # AGC-11: the reason goes back to the replanner MAX_GATE_RETRIES times, then the agent refuses
@@ -1096,7 +1181,7 @@ def test_caveats_carry_the_sql_vote_and_leave_out_a_failed_computation() -> None
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan(
             {"id": "s1", "tool": "explore_sql", "instruction": "a", "status": "done"},
             {"id": "s2", "tool": "analyze", "instruction": "b", "status": "failed"},
@@ -1314,7 +1399,7 @@ def test_an_answer_that_read_numbers_shows_them() -> None:
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "done"}),
     )
     # The last dataset read, as a table when it has rows to name; one number is a KPI.
@@ -1846,7 +1931,7 @@ def test_a_lookup_and_one_governed_query_is_a_simple_question() -> None:
             event=types.SimpleNamespace(),  # type: ignore[arg-type]
             question_id=uuid.uuid4(),
             model=types.SimpleNamespace(),  # type: ignore[arg-type]
-            ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
             plan=_plan(*steps),
         )
 
@@ -2244,7 +2329,7 @@ def test_an_answer_over_readings_that_all_came_back_empty_is_a_refusal() -> None
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         composition=[{"type": "markdown", "id": "b1", "content": "Không có dữ liệu năm 2013."}],
     )
     assert engine._read_nothing(state)
@@ -2270,7 +2355,7 @@ def test_a_reading_that_holds_no_figure_is_not_shown_beside_one_that_does() -> N
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         composition=[
             {
                 "type": "kpi",
@@ -2760,7 +2845,7 @@ def _replanned(reply: p.Plan, *steps: dict[str, Any], monkeypatch: Any, failed: 
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=Model(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan(*steps),
     )
     if failed is None:
@@ -2831,7 +2916,7 @@ def test_two_months_side_by_side_are_read_by_the_one_asked() -> None:
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
     )
     block = engine._data_block(state, "b1")
     assert block is not None and block["type"] == "table"

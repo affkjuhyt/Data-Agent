@@ -11,6 +11,7 @@ plan does not name the tables its SQL will read.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Set
 from typing import Any, Literal
 
@@ -111,8 +112,17 @@ def validate(
         for dep in step.depends_on:
             # Only an earlier step: this makes the DAG acyclic by construction.
             if dep not in seen:
+                # A step the plan does not hold is said so: a replan that kept "s6 phụ thuộc s3"
+                # and left out s3 (skipped behind the failed step) was told "not a step before
+                # it", wrote the same plan again and kept the old one (DS-AW eval, 07/12/2026).
+                where = (
+                    "không phải một bước trước nó"
+                    if any(st.id == dep for st in plan.steps)
+                    else f"nhưng kế hoạch không có bước {dep}: viết lại {dep} (id mới) trước "
+                    f"{step.id} nếu còn cần, hoặc bỏ phụ thuộc này"
+                )
                 raise PlanInvalid(
-                    f"bước {step.id} phụ thuộc {dep}, không phải một bước trước nó",
+                    f"bước {step.id} phụ thuộc {dep}, {where}",
                     check="dag",
                     step=step.id,
                 )
@@ -132,12 +142,23 @@ def validate(
     return plan
 
 
+def _written(error: Any) -> str:
+    """What the planner wrote, beside why it was refused: told only the values allowed, a replan
+    wrote the same analyze op twice and kept the old plan, the comparison never ran ("Doanh thu
+    năm 2012 so với năm 2011", DS-AW eval, 07/12/2026)."""
+    value = error.get("input")
+    if not isinstance(value, str | int | float) or isinstance(value, bool):
+        return ""
+    other = " (không có trong danh sách thì dùng 'other')" if "'other'" in error["msg"] else ""
+    return f", đã viết {json.dumps(value, ensure_ascii=False)}{other}"
+
+
 def _wrong_args(model: type[BaseModel], step: PlanStep) -> str:
     try:
         model.model_validate(step.args)
     except ValidationError as exc:
         return "; ".join(
-            f"{'.'.join(str(x) for x in e['loc']) or '?'}: {e['msg']}"
+            f"{'.'.join(str(x) for x in e['loc']) or '?'}: {e['msg']}{_written(e)}"
             for e in exc.errors()
             # A value the planner wrote, of the wrong type; not a field still to write, nor a rule
             # across fields that the executor's complete arguments may yet meet.
