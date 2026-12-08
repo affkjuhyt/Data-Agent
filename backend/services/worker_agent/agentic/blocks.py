@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from libs.language import norm
 from services.worker_agent.agentic.workspace import (
     FORECAST_LABEL,
     MAX_BLOCK_ROWS,
@@ -437,7 +438,12 @@ def _chart_issues(
         x_values=x_values,
         series=[
             chart_check.Series(
-                key=c, label=c, values=v, additivity=additivity, unit=ds.unit, measure=measure
+                key=c,
+                label=c,
+                values=v,
+                additivity=additivity,
+                unit=ds.unit_of(c),
+                measure=measure,
             )
             for c, v in zip(y, measures, strict=True)
         ],
@@ -532,6 +538,150 @@ def periods_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
     return "mỗi kỳ một kpi; " + "; ".join(items)
 
 
+def named_readings(ws: Workspace, question: str) -> list[Dataset]:
+    """The readings of the metrics the question names by their name, in the order read. "Doanh
+    thu" is named in "Doanh thu Internet" too: only the longest name read counts."""
+    text = f" {norm(question)} "
+
+    def named(ds: Dataset) -> str | None:
+        name = norm(str((ds.reading or {}).get("metric_name") or ""))
+        return name if name and f" {name} " in text else None
+
+    names = {n for ds in ws.datasets.values() if (n := named(ds))}
+    return [
+        ds
+        for ds in ws.datasets.values()
+        if (name := named(ds))
+        and not any(name != other and f" {name} " in f" {other} " for other in names)
+    ]
+
+
+def asked_left_out(drafts: list[BlockDraft], ws: Workspace, question: str) -> str | None:
+    """Why the writer's kpis miss the number the question asks: a one-number reading of a metric
+    the question names has no block, while a kpi shows another reading. "Tỷ lệ sự cố trên 100 cuộc
+    gọi tháng 5/2014" read the rate and the calls, and the writer drafted a kpi of the calls only:
+    the rate was said in the text and the answer's figure was the calls (DS-AW eval, 07/12/2026).
+    Not when a kpi shows a computed value: a ratio asked shows the ratio, its parts in the text."""
+    kpis = [k for d in drafts if d.type == "kpi" for k in d.kpis]
+    sources = [ws.get(k.dataset) for k in kpis]
+    if not kpis or any(src is None or src.trust == "derived" for src in sources):
+        return None
+    shown = {k.dataset for k in kpis} | {d.dataset for d in drafts if d.dataset}
+    left = [
+        ds
+        for ds in named_readings(ws, question)
+        if ds.id not in shown
+        and len(ds.rows) == 1
+        and sum(number(v) is not None for v in ds.rows[0]) == 1
+    ]
+    if not left:
+        return None
+    items = []
+    for ds in left:
+        column = next(
+            c for c, v in zip(ds.columns, ds.rows[0], strict=False) if number(v) is not None
+        )
+        items.append(
+            f"{ds.id} là con số câu hỏi hỏi mà chưa có kpi: thêm vào block kpi item "
+            f'{{"label": "{ds.title}", "dataset": "{ds.id}", "column": "{column}"}}'
+        )
+    return "; ".join(items)
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-4 * max(abs(a), abs(b), 1e-9)
+
+
+def one_value(ds: Dataset) -> tuple[str, float] | None:
+    """The column and value of a dataset that is one number, else None."""
+    if len(ds.rows) != 1:
+        return None
+    found = [
+        (c, n) for c, v in zip(ds.columns, ds.rows[0], strict=False) if (n := number(v)) is not None
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+def period_changes(ws: Workspace) -> list[tuple[float, float]]:
+    """Every two values of one metric the turn read, whose change over time a step may compute."""
+    read: dict[str, list[float]] = {}
+    for ds in ws.datasets.values():
+        metric = (ds.reading or {}).get("metric")
+        if metric and len(ds.rows) == 1:
+            read.setdefault(metric, []).extend(
+                n for v in ds.rows[0] if (n := number(v)) is not None
+            )
+    return [(a, b) for values in read.values() for a in values for b in values if a != b]
+
+
+def is_change(value: float, pairs: list[tuple[float, float]]) -> bool:
+    return any(
+        _close(value, a - b)
+        or (b != 0 and (_close(value, a / b - 1) or _close(value, (a / b - 1) * 100)))
+        for a, b in pairs
+    )
+
+
+def without_repeats(drafts: list[BlockDraft]) -> list[BlockDraft]:
+    """The drafts without a kpi of a cell another kpi already shows: "Mức tăng" was drafted on the
+    revenue of 2013 itself, shown twice under two names (DS-AW eval, 04/12/2026)."""
+    seen: set[tuple[Any, ...]] = set()
+
+    def first(k: KpiDraft) -> bool:
+        cell = (k.dataset, k.column, k.row, k.match_column, k.match_value)
+        if cell in seen:
+            return False
+        seen.add(cell)
+        return True
+
+    out = [
+        d.model_copy(update={"kpis": [k for k in d.kpis if first(k)]}) if d.type == "kpi" else d
+        for d in drafts
+    ]
+    return [d for d in out if d.type != "kpi" or d.kpis]
+
+
+def without_change_figures(drafts: list[BlockDraft], ws: Workspace) -> list[BlockDraft]:
+    """The drafts without the kpis that are only the change between two periods of one metric, both
+    with their own kpi: "Doanh thu đại lý năm 2012 so với cùng kỳ" was answered with three figures,
+    the third a growth rate nobody asked, and told to leave it out the 14B writer drafted it again
+    (DS-AW eval, 03-04/12/2026). Only a computed value, and only a change over time: revenue less
+    cost is an answer. The text still says the change."""
+
+    def value_of(k: KpiDraft) -> float | None:
+        ds = ws.get(k.dataset)
+        try:
+            return (
+                None if ds is None else number(_row(ds, k)[ds.columns.index(_column(ds, k.column))])
+            )
+        except BlockError:
+            return None
+
+    shown = [v for d in drafts if d.type == "kpi" for k in d.kpis if (v := value_of(k)) is not None]
+    pairs = [
+        (a, b)
+        for a, b in period_changes(ws)
+        if any(_close(a, v) for v in shown) and any(_close(b, v) for v in shown)
+    ]
+    if not pairs:
+        return drafts
+
+    def kept(k: KpiDraft) -> bool:
+        ds, value = ws.get(k.dataset), value_of(k)
+        return not (
+            ds is not None
+            and ds.trust == "derived"
+            and value is not None
+            and is_change(value, pairs)
+        )
+
+    out = [
+        d.model_copy(update={"kpis": [k for k in d.kpis if kept(k)]}) if d.type == "kpi" else d
+        for d in drafts
+    ]
+    return [d for d in out if d.type != "kpi" or d.kpis]
+
+
 def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, Any]:
     """The block the client draws, with its data from the workspace; BlockError when the draft
     names a dataset, a column or a row that does not exist (the reporter may then fix it)."""
@@ -621,7 +771,7 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
             item: dict[str, Any] = {
                 "label": k.label,
                 "value": value,
-                "unit": ds.unit,
+                "unit": ds.unit_of(k.column),
                 **_source(ds),
             }
             # A column compared with itself is a change of 0%, shown under a growth label: a
@@ -733,7 +883,7 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
             **base,
             "spec": spec,
             "alternatives": fits,
-            "unit": ds.unit,
+            "unit": ds.unit_of(y[0]),
             **({"insight": insight} if insight else {}),
             **(
                 {

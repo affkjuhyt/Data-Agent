@@ -49,16 +49,22 @@ def side_by_side(
     rows_a: list[list[Any]],
     rows_b: list[list[Any]],
     names: tuple[str, str],
+    *,
+    ranked: bool = False,
 ) -> tuple[list[str], list[list[Any]]]:
     """Two readings of one metric, one per period, as one table: the cuts, then each period's
-    value ("Doanh thu 2011", "Doanh thu 2013"). A member one period lacks is empty there."""
+    value ("Doanh thu 2011", "Doanh thu 2013"). A member one period lacks is empty there. `ranked`:
+    the first is a top N, and only its members are kept."""
     value = codes.index("value")
     keys = [i for i in range(len(codes)) if i != value]
     merged: dict[tuple[Any, ...], list[Any]] = {}
     for row in rows_a:
         merged[tuple(row[i] for i in keys)] = [row[value], None]
     for row in rows_b:
-        merged.setdefault(tuple(row[i] for i in keys), [None, None])[1] = row[value]
+        key = tuple(row[i] for i in keys)
+        if ranked and key not in merged:
+            continue
+        merged.setdefault(key, [None, None])[1] = row[value]
     columns = [labels[i] for i in keys] + list(names)
     return columns, [[*key, *values] for key, values in merged.items()]
 
@@ -283,6 +289,7 @@ class QueryMetric(Tool):
             top_desc=args.top_desc,
             knowledge_at=getattr(ctx, "knowledge_at", None),
         )
+        base: c.Period | None = None
         try:
             first = c.compile_metric(request, ctx.layer.layer, dialect="postgres")
             source = await _source_for(ctx, first.dataset_ids[0])
@@ -298,9 +305,9 @@ class QueryMetric(Tool):
             elif args.analysis == analysis.RUNNING_TOTAL:
                 compiled = analysis.compile_running(request, ctx.layer.layer, dialect=dialect)
             elif args.compare_to is not None:
-                compiled = compare.compile_comparison(
+                compiled, base = compare.compile_comparison(
                     request, ctx.layer.layer, args.compare_to, dialect=dialect
-                )[0]
+                )
             else:
                 compiled = c.compile_metric(request, ctx.layer.layer, dialect=dialect)
         except (c.CompileError, SqlRejected) as exc:
@@ -383,9 +390,11 @@ class QueryMetric(Tool):
             if request.top_n is None and not outcome.truncated
             else None
         )
+        pair: list[str] = []
         if second is not None and period is not None:
             # Two periods the planner asked side by side: read once per period, set as one table.
-            other_request = dataclasses.replace(request, period=second[0])
+            # The ranking is the first period's: the second is read for every member.
+            other_request = dataclasses.replace(request, period=second[0], top_n=None)
             try:
                 compiled_b = c.compile_metric(other_request, ctx.layer.layer, dialect=dialect)
             except (c.CompileError, SqlRejected) as exc:
@@ -420,13 +429,19 @@ class QueryMetric(Tool):
                 rows,
                 [list(r) for r in outcome_b.rows],
                 (f"{entry.name} {first_label}", f"{entry.name} {second[1]}"),
+                ranked=request.top_n is not None,
             )
+            # The period asked, then the one it is set beside (workspace.compared).
+            pair = columns[-2:]
             query_runs.append(str(outcome_b.query_run_id))
             title = args.title or (
                 entry.name
                 + (f" theo {cut_names[:1].lower()}{cut_names[1:]}" if cut_names else "")
                 + f", {first_label} so với {second[1]}"
             )
+        if base is not None:
+            # Which period "kỳ so sánh" is: unsaid, June's was written as March's.
+            title = f"{title} (kỳ so sánh: {coverage.iso(base)})"
         if request.top_n is not None:
             # In the title the reporter reads: said in the observation only, "2 quốc gia thấp nhất"
             # was still written as "the data holds only 2 countries" (DS-AW, 02/12/2026).
@@ -449,6 +464,8 @@ class QueryMetric(Tool):
             unit=compiled.unit,
             truncated=bool(outcome.truncated),
             sources=[str(i) for i in compiled.dataset_ids],
+            # A share is in percent whatever its metric is counted in.
+            units={_COLUMN_LABEL["share"]: "%"} if "share" in compiled.columns else {},
             # The answer's caveats always say a draft or a measure is not certified (S1).
             coverage=note,
             reading={
@@ -473,6 +490,9 @@ class QueryMetric(Tool):
                     if code in group_by
                 },
                 "time_cuts": sorted(times & set(group_by)),
+                "period_semantics": version.period_semantics,
+                **({"compared": pair} if pair else {}),
+                **({"base_period": coverage.iso(base)} if base is not None else {}),
                 # AL-03: how the values add up, for the chart validator (answer/chart_check).
                 **analysis.additivity_of(version, ctx.layer.layer),
             },

@@ -273,6 +273,8 @@ bước đã xong đã có đủ số để trả lời câu hỏi (bước hỏ
 không đòi) thì bỏ bước hỏng, steps chỉ gồm các bước đã xong. Chưa bước nào xong, hoặc lỗi đã nói
 cách sửa (đổi tham số, dùng grain thay group_by…): viết bước sửa đó trong steps, không chỉ trong
 thought.
+Bước bị bỏ qua (status skipped) vì phụ thuộc bước hỏng chưa chạy và không còn trong kế hoạch: nếu
+còn cần thì viết lại nó với id mới; một bước chỉ phụ thuộc các bước có trong steps.
 Bước mới dùng id mới (s{next_id}, …)."""
 
 REPLAN_EMPTY = """Kế hoạch vừa viết không còn bước nào để chạy, mà chưa bước nào lấy được số liệu: viết
@@ -293,8 +295,10 @@ Trả về JSON: {{"enough": true|false, "reason": "<một câu>", "steps": [<c�
 bước của kế hoạch, id mới, chỉ khi enough=false>]}}.
 enough=false chỉ khi thiếu một phần mà câu hỏi đòi (ví dụ hỏi "vì sao" mà chưa có phân tích đóng
 góp, hỏi so sánh mà mới có một kỳ). Không thêm bước chỉ để "phân tích thêm cho đủ"; không
-thêm explain_change khi câu hỏi không hỏi vì sao (hai số được so là câu trả lời). Điều người
-dùng nói ở cuộc trò chuyện khác (memory) là bối cảnh, không phải yêu cầu của câu hỏi này: không
+thêm explain_change khi câu hỏi không hỏi vì sao (hai số được so là câu trả lời). Một chỉ số đọc
+từ danh mục đã là đại lượng đúng như tên và đơn vị của nó ("Sự cố trên 100 cuộc gọi" 0,37 % đã là
+0,37 sự cố trên mỗi 100 cuộc gọi): đã có nó là đủ, không thêm bước tính lại, nhân hay đổi đơn vị
+nó. Điều người dùng nói ở cuộc trò chuyện khác (memory) là bối cảnh, không phải yêu cầu của câu hỏi này: không
 thêm bước vì nó khi câu hỏi không nhắc tới.
 
 # Công cụ
@@ -342,7 +346,8 @@ Bạn tự chọn cách trình bày phù hợp nhất với câu hỏi này: kh�
   dòng đó ("Doanh thu tháng 12/2013"); không gọi một dòng là "tổng". So hai kỳ: mỗi kỳ một kpi,
   kỳ được hỏi trước; compare_column (cột kỳ so sánh cùng dòng) nằm trên kpi của kỳ được hỏi. Không
   thêm kpi riêng cho "tăng trưởng"/"chênh lệch": giá trị của nó chỉ là một trong hai số. Mỗi số
-  câu trả lời nêu (mỗi kỳ, mỗi chỉ số được hỏi) có kpi của nó: không bỏ một kỳ đã đọc. Câu
+  câu trả lời nêu (mỗi kỳ, mỗi chỉ số được hỏi) có kpi của nó: không bỏ một kỳ đã đọc, không bỏ
+  con số của chỉ số câu hỏi gọi tên để chỉ đưa số phụ (số cuộc gọi của một tỷ lệ sự cố). Câu
   hỏi một tỷ lệ mà bước analyze tính: kpi là tỷ lệ đó; hai số dùng để tính nói trong câu, không
   thành kpi.
 - chart: dataset, x (cột hạng mục hoặc thời gian), y (cột số), chart_type theo quy tắc:
@@ -402,7 +407,8 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
    trong danh sách <facts>; không tự viết chữ số, không tự cộng trừ nhân chia. Số chưa có trong
    facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc đặt compare_column trên kpi của kỳ được hỏi để server tự tính phần trăm thay đổi.
    Một tỷ lệ lưu dạng phân số (1,09) có thêm sự kiện nhãn "(theo %)" (109): viết theo phần trăm thì
-   dùng thẻ đó rồi thêm "%" ({{{{F<n>}}}}%), không nhân 100 trong đầu.
+   dùng thẻ đó rồi thêm "%" ({{{{F<n>}}}}%), không nhân 100 trong đầu. Mức thay đổi giữa hai kỳ có sẵn
+   ở các thẻ nhãn "mức tăng …" / "mức giảm …": dùng thẻ đó, đúng chiều nhãn nói, không tự tính.
 3. Phân biệt số truy vấn trực tiếp và số tính thêm; dataset 'exploratory' phải được nói là SQL
    thăm dò, chưa qua chỉ số chuẩn. Dataset từ forecast_metric: nói rõ là dự báo (mean + khoảng
    tin cậy), nêu mô hình/cutoff nếu có trong quan sát; không viết số dự báo ngoài thẻ {{{{F<n>}}}}.

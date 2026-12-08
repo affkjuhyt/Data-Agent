@@ -88,7 +88,9 @@ def compile_comparison(
         )
     base = base_period(request.period, compare_to)
     current = compile_metric(request, layer, dialect=dialect)
-    previous = compile_metric(replace(request, period=base), layer, dialect=dialect)
+    # Only the period asked is ranked; the base is read for every member. Each side keeping its own
+    # top N, a top 2 came back as three members, with empty values the data has.
+    previous = compile_metric(replace(request, period=base, top_n=None), layer, dialect=dialect)
 
     def side(compiled: Compiled, tag: int) -> exp.Select:
         statement = parse_one(compiled.sql, dialect=dialect)
@@ -115,7 +117,15 @@ def compile_comparison(
     dims = [exp.column(code, quoted=True) for code in request.group_by]
     select = exp.select(*dims, pick(0, "value"), pick(1, "base_value")).from_(both)
     if dims:
-        select = select.group_by(*[d.copy() for d in dims]).order_by(*[d.copy() for d in dims])
+        select = select.group_by(*[d.copy() for d in dims])
+        if request.top_n is not None:
+            ranked = exp.column("value", quoted=True)
+            in_top = exp.Min(this=exp.column("side", quoted=True))
+            select = select.having(exp.EQ(this=in_top, expression=exp.Literal.number(0))).order_by(
+                ranked.desc() if request.top_desc else ranked.asc()
+            )
+        else:
+            select = select.order_by(*[d.copy() for d in dims])
     sql = select.sql(dialect=dialect)
     return (
         replace(

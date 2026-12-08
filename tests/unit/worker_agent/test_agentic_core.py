@@ -191,6 +191,91 @@ def test_a_period_of_a_metric_shown_as_kpi_left_without_its_own_is_sent_back() -
     assert b.periods_left_out([b.BlockDraft(type="markdown", content="x")], ws) is None
 
 
+def test_the_number_of_the_metric_the_question_names_is_not_left_for_a_side_one() -> None:
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+
+    ws = Workspace()
+    for metric, name, value in (
+        ("RATE", "Sự cố trên 100 cuộc gọi", 0.3737),
+        ("CALLS", "Số cuộc gọi tổng đài", 43349.0),
+        ("REV", "Doanh thu", 9.0),
+    ):
+        reading = {"metric": metric, "metric_name": name, "period": "2014-05"}
+        ws.add(title=name, columns=[name], rows=[[value]], trust="certified", reading=reading)
+    ws.add(title="Tỷ lệ", columns=["Tỷ lệ"], rows=[[0.5]], trust="derived")
+    question = "Tỷ lệ sự cố trên 100 cuộc gọi tháng 5/2014"
+
+    def kpi(*ids: str) -> list[b.BlockDraft]:
+        items = [b.KpiDraft(label=i, dataset=i, column=ws.datasets[i].columns[0]) for i in ids]
+        return [b.BlockDraft(type="kpi", kpis=items)]
+
+    # The calls shown, the rate the question names not: sent back with the item to add.
+    assert '"dataset": "d1"' in (b.asked_left_out(kpi("d2"), ws, question) or "")
+    assert b.asked_left_out(kpi("d1"), ws, question) is None
+    # A computed ratio shown answers it; a metric the question does not name is not asked for.
+    assert b.asked_left_out(kpi("d4"), ws, question) is None
+    assert b.asked_left_out(kpi("d2"), ws, "Số cuộc gọi tổng đài tháng 5/2014") is None
+    # "Doanh thu" inside the name of a longer metric read is that metric's.
+    ws.add(
+        title="Doanh thu Internet",
+        columns=["DT"],
+        rows=[[3.0]],
+        trust="certified",
+        reading={"metric": "REV_I", "metric_name": "Doanh thu Internet"},
+    )
+    assert b.asked_left_out(kpi("d5"), ws, "Doanh thu Internet tháng 5/2014") is None
+    # A text-only answer shows the rate asked, not the calls read after it.
+    read = Workspace()
+    for metric, name, value in (
+        ("RATE", "Sự cố trên 100 cuộc gọi", 0.3737),
+        ("CALLS", "Số cuộc gọi tổng đài", 43349.0),
+    ):
+        reading = {"metric": metric, "metric_name": name, "period": "2014-05"}
+        read.add(
+            title=name,
+            columns=[name],
+            rows=[[value]],
+            trust="certified",
+            tool="query_metric",
+            reading=reading,
+        )
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=read, question=question),  # type: ignore[arg-type]
+    )
+    shown = engine._data_block(state, "b1")
+    assert shown is not None and shown["items"][0]["dataset"] == "d1"
+
+
+def test_a_wrong_value_is_refused_with_what_was_written_and_an_unknown_op_is_other() -> None:
+    from services.worker_agent.agentic.tools.analyze import AnalyzeArgs
+    from services.worker_agent.agentic.tools.query import QueryMetricArgs
+
+    read = {"id": "s1", "tool": "query_metric", "instruction": "x", "args": {"grain": "decade"}}
+    with pytest.raises(p.PlanInvalid, match='đã viết "decade"'):
+        p.validate(_plan(read), {"query_metric": QueryMetricArgs})
+    # An analyze op names only the checks run on its column: one the list lacks is "other".
+    outputs = [{"name": "Doanh thu 2012", "op": "value"}]
+    args = AnalyzeArgs.model_validate({"code": "result = 1", "outputs": outputs})
+    assert args.outputs[0].op == "other"
+
+
+def test_a_replanned_step_depending_on_a_step_left_out_is_told_to_write_it() -> None:
+    with pytest.raises(p.PlanInvalid, match="kế hoạch không có bước s3: viết lại s3"):
+        p.validate(
+            _plan(
+                {"id": "s2", "tool": "query_metric", "instruction": "y", "status": "done"},
+                {"id": "s6", "tool": "analyze", "instruction": "x", "depends_on": ["s3"]},
+            ),
+            TOOLS,
+        )
+
+
 def test_series_named_by_periods_are_drawn_earlier_first_and_read_together() -> None:
     ws = Workspace()
     ws.add(
@@ -601,7 +686,7 @@ def test_an_analysis_that_fetched_nothing_is_refused_after_its_replans() -> None
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "failed"}),
     )
     # AGC-11: the reason goes back to the replanner MAX_GATE_RETRIES times, then the agent refuses
@@ -1096,7 +1181,7 @@ def test_caveats_carry_the_sql_vote_and_leave_out_a_failed_computation() -> None
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan(
             {"id": "s1", "tool": "explore_sql", "instruction": "a", "status": "done"},
             {"id": "s2", "tool": "analyze", "instruction": "b", "status": "failed"},
@@ -1314,7 +1399,7 @@ def test_an_answer_that_read_numbers_shows_them() -> None:
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "done"}),
     )
     # The last dataset read, as a table when it has rows to name; one number is a KPI.
@@ -1846,7 +1931,7 @@ def test_a_lookup_and_one_governed_query_is_a_simple_question() -> None:
             event=types.SimpleNamespace(),  # type: ignore[arg-type]
             question_id=uuid.uuid4(),
             model=types.SimpleNamespace(),  # type: ignore[arg-type]
-            ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
             plan=_plan(*steps),
         )
 
@@ -2244,7 +2329,7 @@ def test_an_answer_over_readings_that_all_came_back_empty_is_a_refusal() -> None
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         composition=[{"type": "markdown", "id": "b1", "content": "Không có dữ liệu năm 2013."}],
     )
     assert engine._read_nothing(state)
@@ -2270,7 +2355,7 @@ def test_a_reading_that_holds_no_figure_is_not_shown_beside_one_that_does() -> N
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
-        ctx=types.SimpleNamespace(ws=ws),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         composition=[
             {
                 "type": "kpi",
@@ -2733,3 +2818,209 @@ def test_a_replanned_step_under_the_failed_steps_id_gets_a_new_one() -> None:
     ]
     engine._renumber_retry(fresh, "s1", 3)
     assert [(st.id, st.depends_on) for st in fresh] == [("s4", []), ("s3", ["s4"])]
+
+
+def _replanned(reply: p.Plan, *steps: dict[str, Any], monkeypatch: Any, failed: int | None) -> Any:
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+
+    async def no_check(_s: Any) -> None:
+        return None
+
+    monkeypatch.setattr(engine, "_planner_system", lambda _s: "")
+    monkeypatch.setattr(engine, "_situation", lambda _s: "")
+    monkeypatch.setattr(engine, "_check_args", no_check)
+    asked: list[str] = []
+
+    class Model:
+        async def json_chat(self, _role: str, _system: str, user: str, *_a: Any, **_k: Any) -> Any:
+            asked.append(user)
+            return types.SimpleNamespace(content=reply)
+
+    ws = Workspace()
+    ws.add(title="Doanh thu", columns=["Doanh thu"], rows=[[100]], trust="certified")
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=Model(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
+        plan=_plan(*steps),
+    )
+    if failed is None:
+        state.feedback = "Chưa lọc theo Europe"
+    else:
+        state.failed = state.plan.steps[failed]
+    asyncio.run(engine.replan(state))
+    return state, asked[0]
+
+
+def test_a_replan_that_declines_is_the_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    done = {"id": "s1", "tool": "query_metric", "instruction": "a", "status": "done"}
+    failed = {"id": "s2", "tool": "query_metric", "instruction": "b", "status": "failed"}
+    declined = p.Plan(goal="g", mode="answer", decline="Không có chiều lý do mua hàng.")
+    state, _ = _replanned(declined, done, failed, monkeypatch=monkeypatch, failed=1)
+    assert state.refused == "Không có chiều lý do mua hàng."
+    # "Answer from what was read" keeps the gates on.
+    state, _ = _replanned(
+        p.Plan(goal="g", mode="answer"), done, failed, monkeypatch=monkeypatch, failed=1
+    )
+    assert state.refused is None and state.plan.mode == "analyze"
+
+
+def test_a_new_steps_id_is_never_a_done_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    reply = _plan({"id": "s4", "tool": "query_metric", "instruction": "c"})
+    state, asked = _replanned(
+        reply,
+        {"id": "s2", "tool": "query_metric", "instruction": "a", "status": "failed"},
+        {"id": "s3", "tool": "query_metric", "instruction": "b", "status": "done"},
+        monkeypatch=monkeypatch,
+        failed=None,
+    )
+    assert "(s4, …)" in asked
+    assert [(st.id, st.status) for st in state.plan.steps] == [("s3", "done"), ("s4", "pending")]
+
+
+def test_two_months_side_by_side_are_read_by_the_one_asked() -> None:
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine, present_gate
+
+    ws = Workspace()
+    columns = ["Lãi gộp 2011-07", "Lãi gộp 2011-03"]
+    ds = ws.add(
+        title="t",
+        columns=columns,
+        rows=[[22687.3, None]],
+        trust="certified",
+        tool="query_metric",
+        reading={"metric": "M", "compared": columns},
+    )
+
+    def gate() -> Any:
+        return present_gate.before_write(
+            mode="analyze", ws=ws, dropped_members=[], unnamed=[], out_of_time=[]
+        )
+
+    # Nothing in the period compared is not "no figure"; the planner is asked once whether that
+    # was the period.
+    assert gate() is None
+    assert present_gate.empty_base(ws) is not None
+    ds.rows = [[None, 85005.4]]
+    assert gate() is not None
+    ds.rows = [[22687.3, 85005.4]]
+    assert present_gate.empty_base(ws) is None
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
+    )
+    block = engine._data_block(state, "b1")
+    assert block is not None and block["type"] == "table"
+    state.composition = [block]
+    assert [f["label"] for f in engine._figures(state)] == columns
+
+
+def test_a_top_n_beside_another_period_keeps_its_members() -> None:
+    from services.worker_agent.agentic.tools.query import side_by_side
+
+    _, rows = side_by_side(
+        ["v", "value"],
+        ["Vùng", "DT"],
+        [["A", 9], ["B", 8]],
+        [["C", 7], ["A", 6], ["B", 5]],
+        ("DT 2013", "DT 2012"),
+        ranked=True,
+    )
+    assert rows == [["A", 9, 6], ["B", 8, 5]]
+
+
+def test_a_rate_is_not_in_its_inputs_unit_and_a_ratio_has_no_total() -> None:
+    ws = Workspace()
+    rate = ws.add(
+        title="t",
+        columns=["Doanh thu 2013", "Tăng trưởng (%)", "Tăng trưởng tuyệt đối", "Tỷ lệ"],
+        rows=[[2, 178.6, 1, 0.3]],
+        trust="derived",
+        unit="USD",
+    )
+    assert [rate.unit_of(c) for c in rate.columns] == ["USD", "%", "USD", None]
+    ws.add(
+        title="Biên",
+        columns=["Nhóm", "Biên gộp"],
+        rows=[["A", 62.6], ["B", 40.5]],
+        trust="certified",
+        reading={"additivity": "none"},
+    )
+    assert not any("tổng các dòng" in f.label for f in verify.facts(ws).values())
+
+
+def test_a_growth_between_two_periods_shown_is_not_a_third_figure() -> None:
+    ws = Workspace()
+    for period, value in (("2013", 300.0), ("2012", 120.0)):
+        ws.add(
+            title="Doanh thu",
+            columns=["Doanh thu"],
+            rows=[[value]],
+            trust="certified",
+            reading={"metric": "DT", "period": period},
+        )
+    ws.add(title="t", columns=["Tăng trưởng"], rows=[[150.0]], trust="derived")
+
+    def kpis(*ids: str) -> list[b.BlockDraft]:
+        items = [b.KpiDraft(label=i, dataset=i, column=ws.datasets[i].columns[0]) for i in ids]
+        return [b.BlockDraft(type="kpi", kpis=items)]
+
+    assert b.without_change_figures(kpis("d1", "d2", "d3"), ws) == kpis("d1", "d2")
+    # One cell is one figure.
+    assert b.without_repeats(kpis("d1", "d2", "d1")) == kpis("d1", "d2")
+    # Asked alone, the change is the answer.
+    assert b.without_change_figures(kpis("d3"), ws) == kpis("d3")
+
+
+def test_the_figures_shown_for_a_text_only_answer() -> None:
+    from services.worker_agent.agentic import engine
+
+    ws = Workspace()
+
+    def read(metric: str, period: str, value: float) -> Any:
+        return ws.add(
+            title=metric,
+            columns=[metric],
+            rows=[[value]],
+            trust="certified",
+            tool="query_metric",
+            reading={"metric": metric, "period": period},
+        )
+
+    read("DT", "2012", 340.0)
+    last = read("DT", "2011", 250.0)
+    ws.add(title="Tăng", columns=["t"], rows=[[36.0]], trust="derived", tool="analyze")
+    # A comparison: both periods, not the change between them.
+    assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d1", "d2"]
+    # A ratio of two metrics is what was asked.
+    ws = Workspace()
+    read("DT_INTERNET", "2013", 16.0)
+    last = read("DT", "2013", 50.0)
+    ws.add(title="Tỷ lệ", columns=["t"], rows=[[32.0]], trust="derived", tool="analyze")
+    assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d3"]
+
+
+def test_the_change_between_two_periods_is_a_fact_with_its_direction() -> None:
+    ws = Workspace()
+    for period, value in (("2013-Q3", 7644679.64), ("2013-Q2", 8656657.46)):
+        ws.add(
+            title="Doanh thu",
+            columns=["Doanh thu"],
+            rows=[[value]],
+            trust="certified",
+            reading={"metric": "DT", "period": period},
+        )
+    known = verify.facts(ws)
+    shown = {f.label: f.shown for f in known.values()}
+    assert shown["mức giảm Doanh thu từ 2013-Q2 đến 2013-Q3 (theo %)"] == "11,69"
+    # Typed and rounded, it is traced.
+    assert verify.fill("Giảm 12% so với quý trước.", known, set()).text

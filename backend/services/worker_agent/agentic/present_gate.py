@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from services.worker_agent.agentic import blocks as b
-from services.worker_agent.agentic.workspace import Workspace, number
+from services.worker_agent.agentic.workspace import Workspace, compared, number
 
 FIGURE_BLOCKS = frozenset({"kpi", "chart", "table"})
 
@@ -46,8 +46,35 @@ def no_figure(ws: Workspace) -> bool:
             if d.rows and all(number(r[i]) is not None for r in d.rows if r[i] is not None)
         ]
         if numeric:
-            measures += [number(r[numeric[-1]]) for r in d.rows]
+            # A comparison is read by the period asked: with nothing in the period compared, its
+            # last column is empty and a figure that was read counted as none.
+            pair = compared(d)
+            measure = pair[0] if pair is not None else numeric[-1]
+            measures += [number(r[measure]) for r in d.rows]
     return bool(read) and all(m in (None, 0) for m in measures)
+
+
+def empty_base(ws: Workspace) -> GateHit | None:
+    """A comparison with nothing in the period compared, while no other reading fills it: "tháng
+    7/2011 so với tháng 3/2011" was read against June, which has no data, and answered that March
+    has none (DS-AW eval, 04/12/2026). The planner knows whether that period was the one asked."""
+    readings = [(d, pair) for d in ws.datasets.values() if d.rows and (pair := compared(d))]
+    if not readings or len(readings) < len([d for d in ws.datasets.values() if d.reading]):
+        return None
+    if any(number(r[pair[1]]) is not None for d, pair in readings for r in d.rows):
+        return None
+    periods = [str((d.reading or {}).get("base_period") or "so sánh") for d, _ in readings]
+    said = ", ".join(dict.fromkeys(periods))
+    return GateHit(
+        target=f"Kỳ so sánh {said} không có số liệu",
+        detail={"base_period": periods},
+        feedback=(
+            f"kỳ so sánh đã đọc ({said}) không có số liệu. Câu hỏi so với một kỳ khác: đọc lại chỉ"
+            " số với compare_period là đúng kỳ câu hỏi nêu, compare_to null. Đúng là kỳ đó: giữ"
+            " nguyên các bước đã xong, không thêm bước"
+        ),
+        code="NO_DATA_FOR_PERIOD",
+    )
 
 
 def draft_column_errors(drafts: list[b.BlockDraft], ws: Workspace) -> list[str]:

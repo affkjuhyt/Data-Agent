@@ -10,13 +10,21 @@ that passage (documents/quotes.quote_match, from QUOTE_MATCH, the rule path's ow
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from libs import language
-from services.worker_agent.agentic.workspace import Dataset, Workspace, number, plain
+from services.worker_agent.agentic.workspace import (
+    Dataset,
+    Workspace,
+    compared,
+    number,
+    plain,
+)
 from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
+from services.worker_agent.understand.packs.base import iso_answer
 
 _TAG = re.compile(r"\{\{\s*(F\d+)\s*\}\}")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -82,7 +90,9 @@ def facts(ws: Workspace, locale: str | None = None) -> dict[str, Fact]:
                 if value is not None:
                     add(value, f"{ds.id} · {where or 'tổng'} · {ds.columns[i]}")
         if len(ds.rows) > 1:
-            for i in numeric:
+            # Only a column that adds up has a total: three groups' margins summed to "143,10%" were a
+            # fact the reporter could cite.
+            for i in [i for i in numeric if ds.adds_up(ds.columns[i])]:
                 values = [n for n in (number(r[i]) for r in ds.rows) if n is not None]
                 add(sum(values), f"{ds.id} · tổng các dòng · {ds.columns[i]}")
         # After the dataset's own facts, so a long table's rows are not crowded out; the suffix ends
@@ -95,12 +105,56 @@ def facts(ws: Workspace, locale: str | None = None) -> dict[str, Fact]:
                     add(
                         value * 100, f"{ds.id} · {where or 'tổng'} · {ds.columns[i]}{PERCENT_LABEL}"
                     )
+    for now, base, said in _period_changes(ws):
+        # Unsigned, its direction in the label: a tag of a fall was written "tăng -8.767.788 USD".
+        went = "mức tăng" if now > base else "mức giảm"
+        add(abs(now - base), f"{went} {said}")
+        if base:
+            add(abs(now - base) / abs(base) * 100, f"{went} {said}{PERCENT_LABEL}")
+    return out
+
+
+def _period_changes(ws: Workspace) -> list[tuple[float, float, str]]:
+    """Each change between two periods the turn read, as (after, before, what it is). Not among the
+    facts, the reporter typed "180%" and lost the sentence, or a step divided by the wrong period
+    (13,24% for a fall of 11,69%, DS-AW eval, 04/12/2026)."""
+    out: list[tuple[float, float, str]] = []
+    single: dict[str, dict[str, tuple[float, Dataset]]] = {}
+    for ds in ws.datasets.values():
+        reading = ds.reading or {}
+        pair = compared(ds)
+        if pair is not None:
+            now_at, base_at, names = pair
+            against = reading.get("base_period") or ds.columns[base_at]
+            for row in ds.rows[:ROWS_PER_DATASET]:
+                now, base = number(row[now_at]), number(row[base_at])
+                if now is not None and base is not None and now != base:
+                    who = ", ".join(str(plain(row[k])) for k in names)
+                    out.append((now, base, f"{who} {ds.columns[now_at]} so với {against}".strip()))
+        elif reading.get("metric") and reading.get("period") and len(ds.rows) == 1:
+            values = [n for v in ds.rows[0] if (n := number(v)) is not None]
+            if len(values) == 1:
+                cut = f"{reading['metric']} {sorted((reading.get('filters') or {}).items())}"
+                single.setdefault(cut, {})[str(reading["period"])] = (values[0], ds)
+    for read in single.values():
+        dated = sorted(
+            (at.start, (at.end - at.start).days, label)
+            for label in read
+            if (at := iso_answer(label)) is not None
+        )
+        for (_, days, earlier), (_, days_later, later) in itertools.pairwise(dated):
+            # A year beside one of its months is no change over time; months differ by 3 days.
+            if abs(days - days_later) > 3:
+                continue
+            (base, _), (now, ds) = read[earlier], read[later]
+            if now != base:
+                out.append((now, base, f"{ds.title} từ {earlier} đến {later}"))
     return out
 
 
 def _fraction_column(ds: Dataset, i: int) -> bool:
     name = ds.columns[i]
-    if not _RATIO_NAME.search(name) or _PERCENT_NAME.search(name):
+    if not _RATIO_NAME.search(name) or _PERCENT_NAME.search(name) or ds.unit_of(name) == "%":
         return False
     values = [n for n in (number(r[i]) for r in ds.rows) if n is not None]
     return bool(values) and all(abs(v) <= FRACTION_BOUND for v in values)

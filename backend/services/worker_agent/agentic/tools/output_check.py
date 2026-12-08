@@ -24,13 +24,14 @@ import ast
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from services.worker_agent.agentic.workspace import Dataset, number
 
 Op = Literal["sum", "share", "cumulative", "mean", "count", "ratio", "difference", "rank", "other"]
+OPS = frozenset(get_args(Op))
 ADDING = frozenset({"sum", "share", "cumulative"})
 NUMERIC = frozenset({"sum", "share", "cumulative", "mean", "count", "ratio", "difference"})
 # Methods that add the rows they are called on.
@@ -47,6 +48,15 @@ class OutputColumn(BaseModel):
     unit: str | None = None
     # The inputs it is computed from, "d1.Doanh thu"; their datasets' units and additivity apply.
     derived_from: list[str] = Field(default_factory=list)
+
+    @field_validator("op", mode="before")
+    @classmethod
+    def _other(cls, value: Any) -> Any:
+        """An op outside the list is "other": it only picks the checks run on the column, and none
+        is run for an op it does not name. Refused, the replan that declared the two years it
+        passed through as "value" was refused twice, kept the old plan and answered one year of
+        "Doanh thu năm 2012 so với năm 2011" (DS-AW eval, 07/12/2026)."""
+        return value if value in OPS else "other"
 
 
 @dataclass(frozen=True)

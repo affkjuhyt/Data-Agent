@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime
 import decimal
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -58,6 +59,21 @@ def number(value: Any) -> float | None:
     return None
 
 
+# A column whose values do not add up over its rows, by its name: the model's own SQL and pandas
+# results carry no declared additivity.
+_NOT_SUMMED = re.compile(
+    r"%|phần trăm|percent|pct|tỷ lệ|tỉ lệ|ratio|biên|trung bình|bình quân|average|\bavg\b"
+    r"|tăng trưởng|growth|luỹ kế|lũy kế|cumulative|^năm$|\byear\b",
+    re.IGNORECASE,
+)
+# A computed column that is not in its inputs' unit: a growth rate of USD is not USD.
+_PERCENT_COLUMN = re.compile(r"%|phần trăm|percent|pct", re.IGNORECASE)
+_UNITLESS_COLUMN = re.compile(
+    r"tỷ lệ|tỉ lệ|tỷ trọng|tỉ trọng|ratio|share|(?:tăng trưởng|growth)(?!.*(?:tuyệt đối|absolute))",
+    re.IGNORECASE,
+)
+
+
 @dataclass
 class Dataset:
     id: str
@@ -97,6 +113,34 @@ class Dataset:
     # DI-17: a count over a collection's extracted rows says what it stands on (documents in
     # force, counted, waiting for review, not read); the answer's caveats always carry it.
     coverage: str | None = None
+    # The unit of a column that is not in the dataset's own ("Tỷ trọng" of a revenue is "%").
+    units: dict[str, str | None] = field(default_factory=dict)
+    # False for a result computed from a metric that does not add up: its rows do not either.
+    summable: bool = True
+
+    def unit_of(self, column: str) -> str | None:
+        """The unit a column's figures are shown in. A computed rate took its inputs' unit: a
+        growth of 178,64% was shown as "178,64 USD" (DS-AW eval, 03/12/2026)."""
+        if column in self.units:
+            return self.units[column]
+        if self.trust == "derived" and self.unit != "%":
+            if _PERCENT_COLUMN.search(column):
+                return "%"
+            if _UNITLESS_COLUMN.search(column):
+                return None
+        return self.unit
+
+    def adds_up(self, column: str) -> bool:
+        """Whether the sum of a column over the rows means anything: not for a ratio, an average, a
+        distinct count or a running total, nor for a balance read at several dates."""
+        reading = self.reading or {}
+        if not self.summable or reading.get("additivity") == "none" or _NOT_SUMMED.search(column):
+            return False
+        semantics = reading.get("period_semantics")
+        if semantics == "average_over_period":
+            return False
+        balance = semantics == "end_of_period" or reading.get("additivity") == "semi"
+        return not (balance and reading.get("time_cuts"))
 
     def records(self, limit: int | None = None) -> list[dict[str, Any]]:
         rows = self.rows if limit is None else self.rows[:limit]
@@ -118,15 +162,38 @@ class Dataset:
         for i, col in enumerate(self.columns):
             nums = [n for n in (number(r[i]) for r in self.rows if i < len(r)) if n is not None]
             if nums and len(nums) == len(self.rows) and len(self.rows) > 1:
-                stats[col] = {
-                    "min": min(nums),
-                    "max": max(nums),
-                    "sum": round(sum(nums), 4),
-                }
+                stats[col] = {"min": min(nums), "max": max(nums)}
+                if self.adds_up(col):
+                    stats[col]["sum"] = round(sum(nums), 4)
         if stats:
             head["stats"] = stats
         text = json.dumps(head, ensure_ascii=False, default=str)
         return text if len(text) <= 4000 else text[:4000] + "…"
+
+
+_YEAR_END = re.compile(r"^(.*) ((?:19|20)\d{2})$")
+
+
+def compared(ds: Dataset) -> tuple[int, int, list[int]] | None:
+    """The column of the period asked, of the period compared, and the naming columns of a
+    comparison: as query_metric recorded it ("Lãi gộp 2011-07" / "Lãi gộp 2011-03"), by its name
+    ("Doanh thu (kỳ so sánh)"), or two years side by side in a computed table."""
+    cols = ds.columns
+    pair: list[str] = (ds.reading or {}).get("compared") or []
+    if len(pair) == 2 and pair[0] != pair[1] and all(c in cols for c in pair):
+        now, base = cols.index(pair[0]), cols.index(pair[1])
+        return now, base, [j for j in range(len(cols)) if j not in (now, base)]
+    for i, name in enumerate(cols):
+        if name.endswith(" (kỳ so sánh)") and name[: -len(" (kỳ so sánh)")] in cols:
+            now = cols.index(name[: -len(" (kỳ so sánh)")])
+            return now, i, [j for j in range(len(cols)) if j not in (now, i)]
+    years = [
+        (m.group(1), int(m.group(2)), j) for j, c in enumerate(cols) if (m := _YEAR_END.match(c))
+    ]
+    if len(years) == 2 and years[0][0] == years[1][0]:
+        (_, _, a), (_, _, b) = sorted(years, key=lambda y: -y[1])
+        return a, b, [j for j in range(len(cols)) if j not in (a, b)]
+    return None
 
 
 @dataclass
