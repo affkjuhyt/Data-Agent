@@ -165,6 +165,18 @@ class Analyze(Tool):
             )
         finally:
             metrics.COMPUTE_SECONDS.labels(chosen).observe(time.perf_counter() - started)
+        if not done.ok and not done.reached:
+            # The sandbox is down, the code is not wrong: read as wrong arguments, the same code
+            # was written again six times and the turn spent 150k tokens on nothing (re5,
+            # 10/12/2026). The planner is told the tool is out, and the turn stops calling it.
+            counted.labels(chosen, "unreachable").inc()
+            return ToolResult(
+                False,
+                f"phân tích bằng Python không dùng được ({done.error}); không lập lại bước "
+                "analyze, trả lời từ số đã đọc hoặc một chỉ số có sẵn",
+                detail={"error": done.error, "down": True},
+                failure="unavailable",
+            )
         if not done.ok:
             counted.labels(chosen, "error").inc()
             return ToolResult(

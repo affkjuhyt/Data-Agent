@@ -385,6 +385,9 @@ class Execution:
     truncated: bool
     stdout: str
     error: str | None
+    # False when the code never reached a sandbox (the service refused the connection or answered
+    # an error status): the tool is down, the code is not wrong (client.run).
+    reached: bool = True
 
 
 def uses_stats(code: str) -> bool:

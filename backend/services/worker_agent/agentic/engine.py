@@ -31,7 +31,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -71,6 +71,7 @@ from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
 from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools import TOOLS, Clarify, Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools import query as query_tool
 from services.worker_agent.agentic.tools.coverage import for_planning
 from services.worker_agent.agentic.workspace import (
     TRUST_LABEL,
@@ -90,7 +91,7 @@ from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.semantic import uncertified
 from services.worker_agent.semantic.loader import load
 from services.worker_agent.sqlgen import verified as verified_queries
-from services.worker_agent.understand import analyst, slots
+from services.worker_agent.understand import analyst, resolver, slots
 from services.worker_agent.understand.packs import PACKS
 from services.worker_agent.understand.resolver import metric_words, names_metric, quantity_words
 from services.worker_agent.understand.text import find_period, norm
@@ -181,6 +182,9 @@ class State:
     # A model call of the turn found no model (an executor, a replan, the review, the reporter):
     # an answer left with nothing to stand on is then TOOL_UNAVAILABLE, not the space's fault.
     model_lost: bool = False
+    # Tools that said they are down this turn (the sandbox unreachable): a later step of one fails
+    # at once with the same reason instead of calling it again (_run_step).
+    down: dict[str, ToolResult] = field(default_factory=dict)
     numbers: int = 0
     started: datetime.datetime = field(default_factory=lambda: datetime.datetime.now(datetime.UTC))
     # What the person said in earlier conversations that bears on this question (memory.py).
@@ -805,6 +809,150 @@ async def _check_args(s: State) -> None:
             st.args = fixed
 
 
+def _named_unread(s: State) -> list[str]:
+    """The certified metrics the question calls by name (resolver.names_metric, the longest name
+    wins) that the plan does not read, when it reads none it calls by name."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return []
+    reads = {
+        str(st.args.get("metric"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL and st.args.get("metric")
+    }
+    if not reads:
+        return []
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    question = s.ctx.question
+    if any(c in visible and names_metric(question, visible[c], layer.vocabulary) for c in reads):
+        return []
+    return [
+        c
+        for c, m in visible.items()
+        if c not in reads and names_metric(question, m, layer.vocabulary)
+    ]
+
+
+async def _replan_once(
+    s: State, kind: str, target: str, note: str, wrong: Callable[[State], bool]
+) -> None:
+    """The plan made again once, the planner told what the first one missed (`note`); the second
+    is kept only if `wrong` no longer holds of it. The model plans both times: a guard names what
+    it sees, it does not write the plan (the user's decision of 25/11)."""
+    await turn_trace.record_step(kind, target=target[:160], detail={"note": note})
+    try:
+        again = await _ask_plan(s, _planner_system(s), f"{_situation(s)}\n\n{note}")
+    except (ModelUnavailable, p.PlanInvalid) as exc:
+        logger.info("question %s: %s not replanned (%s)", s.question_id, kind, exc)
+        return
+    before = s.plan
+    s.plan = _bind_clarify(s, again)
+    if wrong(s):
+        s.plan = before
+
+
+async def _check_named(s: State) -> None:
+    """A plan that computes what a certified metric the question names already measures:
+    "Sự cố trên 100 cuộc gọi tháng 5/2014" was planned as the incidents over the calls in Python,
+    read off an uncertified measure, while SU_CO_TREN_CUOC_GOI is the metric of that name (re5,
+    10/12/2026)."""
+    named = _named_unread(s)
+    if not named or s.ctx is None:
+        return
+    visible = analyst._visible(s.ctx.layer)
+    said = ", ".join(f"{visible[c].name} ({c})" for c in named)
+    await _replan_once(
+        s,
+        "check_named",
+        said,
+        f"Câu hỏi gọi đúng tên chỉ số chuẩn {said}, mà kế hoạch trước không đọc nó. Đọc chỉ số đó "
+        "bằng query_metric, không tự tính lại từ các số khác.",
+        lambda st: bool(_named_unread(st)),
+    )
+
+
+def _unplaced_cut(s: State) -> str | None:
+    """A cut the question asks for that the Data Space has no dimension of ("theo ngày giao
+    hàng" where only the order date is kept), as the resolver finds it, while the plan reads."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return None
+    vocab = getattr(s.ctx.layer, "vocabulary", None)
+    if vocab is None:
+        return None
+    try:
+        return resolver.understand(s.ctx.question, vocab, today=s.ctx.today).unplaced_cut
+    except Exception:
+        logger.exception("question %s: cuts not read", s.question_id)
+        return None
+
+
+async def _check_cut(s: State) -> None:
+    """A plan that cuts by another dimension than the one asked: "Doanh thu theo ngày giao hàng
+    tháng 12/2013" was cut by the order date and answered as if by the ship date, which DS-AW does
+    not keep (re5, 10/12/2026); planner rule 9b says so and the 14B planner still did it."""
+    cut = _unplaced_cut(s)
+    if not cut:
+        return
+    await _replan_once(
+        s,
+        "check_cut",
+        cut,
+        f'Câu hỏi chia "{cut}" mà dữ liệu không có chiều đó (quy tắc 9b): không thay bằng một '
+        "chiều khác. Hỏi lại (mode ask) với các chiều có thật làm lựa chọn, hoặc trả lời rằng dữ "
+        "liệu không có chiều này và gợi ý chiều gần nhất.",
+        lambda st: _unplaced_cut(st) is not None,
+    )
+
+
+def _open_family(s: State) -> list[str]:
+    """Two or more metrics whose names the question holds only in part, the same part ("Số tài
+    chính" of "Số tài chính thực tế" and "Số tài chính ngân sách"), none named whole, when the
+    plan reads some but not all of them and nothing earlier in the conversation chose."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze" or s.history:
+        return []
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    question = s.ctx.question
+    if any(names_metric(question, m, layer.vocabulary) for m in visible.values()):
+        return []
+    words = set(norm(question).split())
+    families: dict[frozenset[str], list[str]] = {}
+    for code, m in visible.items():
+        name = set(norm(m.name).split())
+        shared = frozenset(name & words)
+        if len(shared) >= 2 and 2 * len(shared) >= len(name) and name - words:
+            families.setdefault(shared, []).append(code)
+    reads = {
+        str(st.args.get("metric"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL and st.args.get("metric")
+    }
+    for shared in sorted(families, key=len, reverse=True):
+        family = families[shared]
+        if len(family) >= 2 and reads & set(family) and not set(family) <= reads:
+            return family
+    return []
+
+
+async def _check_family(s: State) -> None:
+    """A question that names a quantity kept as several metrics and reads one of them: "Số tài
+    chính năm 2013" read the actuals only, where the budget is a metric too (re5, 10/12/2026), and
+    the scope check's model said the scope was given."""
+    family = _open_family(s)
+    if not family or s.ctx is None:
+        return
+    visible = analyst._visible(s.ctx.layer)
+    names = ", ".join(visible[c].name for c in family)
+    await _replan_once(
+        s,
+        "check_family",
+        names,
+        f"Câu hỏi không nói đọc chỉ số nào trong: {names}. Hỏi lại (mode ask), mỗi chỉ số một "
+        "lựa chọn, hoặc đọc tất cả và nói rõ từng số là của chỉ số nào.",
+        lambda st: bool(_open_family(st)),
+    )
+
+
 async def _check_scope(s: State) -> None:
     """Before any query, whether the question says which metric it means: which scope of a metric
     kept per scope (a channel, a unit), or which quantity of a topic. In the planner's long prompt
@@ -971,6 +1119,9 @@ async def plan(s: State) -> None:
             return
         if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+            await _check_named(s)
+            await _check_cut(s)
+            await _check_family(s)
             await _check_scope(s)
             await _check_args(s)
         _declined(s)
@@ -1150,6 +1301,8 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
     Its own context, so steps run together keep their own step id."""
     assert s.ctx is not None
     tool = TOOLS[step.tool]
+    if tool.name in s.down:
+        return s.down[tool.name]
     ctx = dataclasses.replace(s.ctx, step_id=step.id)
     result: ToolResult | None = None
     async with turn_trace.stepping(
@@ -1205,6 +1358,10 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
         }
         if not result.ok:
             handle.status, handle.summary = "failed", result.observation[:200]
+        # Only a tool that says it is down itself: "unavailable" also names one metric or one
+        # source the tool cannot read, and its other reads still work.
+        if result.failure == "unavailable" and result.detail.get("down"):
+            s.down[tool.name] = result
     return result
 
 
@@ -2477,7 +2634,9 @@ def _figures(s: State) -> list[dict[str, Any]]:
     for blk in s.composition:
         if blk["type"] == "chart":
             spec = blk["spec"]
-            rows, measure = spec["data"], spec["y_keys"][0]
+            rows = spec["data"]
+            measures = [y for y in spec["y_keys"] if y not in query_tool.ANALYSIS_COLUMNS]
+            measure = (measures or spec["y_keys"])[0]
             # Two periods are drawn the earlier first; the figure is the period asked's.
             if (pair := _pair_shown(s, blk)) is not None and pair[0] in spec["y_keys"]:
                 measure = pair[0]
@@ -2494,7 +2653,11 @@ def _figures(s: State) -> list[dict[str, Any]]:
             # comparison the last is the period compared, so this period is read first and, for
             # one row, both are the figures ("Doanh thu Internet năm 2013 so với cùng kỳ năm
             # trước" gave only last year's, 18/11).
-            measure = numeric[-1]
+            # A share or running sum beside the metric is not the figure: "Lãi gộp đại lý theo
+            # loại đại lý" was scored on its shares, the metric's values read as dimensions
+            # (re5, 10/12/2026).
+            measures = [c for c in numeric if c not in query_tool.ANALYSIS_COLUMNS]
+            measure = (measures or numeric)[-1]
             pair = _pair_shown(s, blk)
             if pair is not None and pair[0] in numeric:
                 measure = pair[0]

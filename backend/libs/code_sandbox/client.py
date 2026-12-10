@@ -34,6 +34,10 @@ def _failed(why: str) -> Execution:
     return Execution(False, [], [], False, "", why)
 
 
+def _unreached(why: str) -> Execution:
+    return Execution(False, [], [], False, "", why, reached=False)
+
+
 def _shaped(body: Any) -> Execution:
     if not isinstance(body, dict):
         return _failed("sandbox trả kết quả sai dạng")
@@ -95,14 +99,14 @@ async def run(url: str, code: str, datasets: dict[str, dict[str, Any]]) -> Execu
             ) as response,
         ):
             if response.status_code != 200:
-                return _failed(f"sandbox trả {response.status_code}")
+                return _unreached(f"sandbox trả {response.status_code}")
             body = bytearray()
             async for chunk in response.aiter_bytes():
                 body += chunk
                 if len(body) > MAX_RESPONSE_BYTES:
                     return _failed("kết quả của sandbox quá lớn")
     except httpx.HTTPError as exc:
-        return _failed(f"sandbox không trả lời ({type(exc).__name__})")
+        return _unreached(f"sandbox không trả lời ({type(exc).__name__})")
     try:
         return _shaped(json.loads(body))
     except ValueError:

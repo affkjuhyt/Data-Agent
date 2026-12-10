@@ -78,6 +78,9 @@ _COLUMN_LABEL = {
     "share": "Tỷ trọng",
     "cumulative": "Luỹ kế",
 }
+# What an analysis adds beside the metric's own column: a part of the total, a running sum. The
+# answer's figure is the metric, not these (engine._figures).
+ANALYSIS_COLUMNS = frozenset({_COLUMN_LABEL["share"], _COLUMN_LABEL["cumulative"]})
 
 
 class QueryMetricArgs(BaseModel):
