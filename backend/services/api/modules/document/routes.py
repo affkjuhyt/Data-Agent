@@ -1239,11 +1239,23 @@ async def search_documents(
     vectors: Annotated[VectorSearch, Depends(vector_search)],
     purpose: Purpose = None,
 ) -> Page[ChunkHit]:
+    return Page(
+        items=await search_passages(principal, data_space, body, vectors, _purpose(purpose))
+    )
+
+
+async def search_passages(
+    principal: Principal,
+    data_space: uuid.UUID,
+    body: SearchRequest,
+    vectors: VectorSearch,
+    purpose: str | None = None,
+) -> list[ChunkHit]:
     """Hybrid retrieval (UC-05-04 step 1): Qdrant neighbours and Postgres full-text matches,
-    fused by reciprocal rank, over ready documents the caller may read, in force at as_of."""
+    fused by reciprocal rank, over ready documents the caller may read, in force at as_of. The
+    route's and the MCP tool search_documents' (integration/mcp.py) one way of finding passages."""
     c, d, col = doc.Chunk, doc.Document, doc.Collection
     as_of = body.as_of or _now().date()
-    purpose = _purpose(purpose)
     async with transaction(ROLE, principal) as session:
         query = select(col).where(_in_space(principal, data_space))
         if body.collection_ids:
@@ -1258,7 +1270,7 @@ async def search_documents(
             # BR-59: collections of another purpose are not searched at all.
             collections = [x for x in collections if x.purpose == purpose]
         if not collections:
-            return Page(items=[])
+            return []
         starts = func.coalesce(c.effective_from, d.effective_from)
         ends = func.coalesce(c.effective_to, d.effective_to)
         unusable_page = exists().where(
@@ -1323,17 +1335,15 @@ async def search_documents(
             rows[r[0].id] = r
             scores[r[0].id] = scores.get(r[0].id, 0.0) + 1.0 / (RRF_K + position + 1)
     best = sorted(scores, key=lambda i: (-scores[i], str(i)))[: body.top_k]
-    return Page(
-        items=[
-            ChunkHit(
-                **ChunkView.model_validate(rows[i][0], from_attributes=True).model_dump(),
-                score=round(scores[i], 6),
-                document_title=rows[i][1],
-                doc_no=rows[i][2],
-            )
-            for i in best
-        ]
-    )
+    return [
+        ChunkHit(
+            **ChunkView.model_validate(rows[i][0], from_attributes=True).model_dump(),
+            score=round(scores[i], 6),
+            document_title=rows[i][1],
+            doc_no=rows[i][2],
+        )
+        for i in best
+    ]
 
 
 # --- quality issues -----------------------------------------------------------------------------

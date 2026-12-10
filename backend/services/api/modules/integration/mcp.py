@@ -14,8 +14,9 @@ ask_question records a qa question (qa.record_question) that worker-agent answer
 answer comes back here, at most 200 table rows (BR-49).
 
 search_metrics and get_metric_definition read the definitions in force through
-context.metric_cards (AN-07). The other three need public reads from their modules (skill,
-period, document); until those exist they answer an MCP tool error saying so, never a guess.
+context.metric_cards (AN-07), search_documents through document.search_passages, the same
+retrieval as /v1/search/documents. run_skill and get_published_result need public reads from
+their modules (skill, period); until those exist they answer an MCP tool error saying so.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from libs.dataagent_db.models import integration as ig
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import Principal, TokenVerifier
 from services.api.kernel.problems import Problem
-from services.api.modules import audit, context, org, qa
+from services.api.modules import audit, context, document, org, qa
 from services.api.modules.integration import rules
 
 router = APIRouter()
@@ -49,6 +50,8 @@ PROTOCOL_VERSION = "2025-03-26"
 MAX_ROWS = 200
 # How many definitions one search_metrics hands back: each is a paragraph, not a row.
 MAX_METRICS = 25
+# How many passages one search_documents hands back (UC-05-04: at most 12 reach a model).
+MAX_PASSAGES = 8
 # How long a tools/call waits for worker-agent before answering "still running" with the link.
 ANSWER_WAIT_SECONDS = float(os.environ.get("API_MCP_ANSWER_WAIT_SECONDS", "20"))
 PUBLIC_URL_ENV = "API_PUBLIC_URL"
@@ -117,8 +120,15 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "description": "Đoạn văn bản kèm trang, mục, hiệu lực.",
         "inputSchema": {
             "type": "object",
-            "properties": {"data_space": {"type": "string"}, "query": {"type": "string"}},
-            "required": ["data_space", "query"],
+            "properties": {
+                "data_space": {
+                    "type": "string",
+                    "description": "Mã Data Space (uuid); bỏ trống khi client chỉ được cấp một",
+                },
+                "query": {"type": "string", "minLength": 1, "maxLength": 2000},
+                "as_of": {"type": "string", "format": "date"},
+            },
+            "required": ["query"],
         },
     },
 }
@@ -381,6 +391,65 @@ async def _metrics(client: McpClient, tool: str, arguments: dict[str, Any]) -> d
     return _tool_text(text, structured={"status": "ok", "metrics": cards})
 
 
+def _passage_text(hit: Any) -> str:
+    where = ", ".join(
+        part
+        for part in (
+            hit.document_title or hit.doc_no or "tài liệu",
+            f"trang {hit.page_from}" + (f"-{hit.page_to}" if hit.page_to != hit.page_from else ""),
+            hit.section_path,
+            f"hiệu lực từ {hit.effective_from}" if hit.effective_from else None,
+            f"đến {hit.effective_to}" if hit.effective_to else None,
+        )
+        if part
+    )
+    if hit.injection_suspected:
+        # The passage goes to the client's own model: one that reads like an order to a model is
+        # named, not shown (the same flag keeps it out of our agent's prompt as an instruction).
+        return f"[{where}] (đoạn này bị nghi chứa câu ra lệnh cho mô hình nên không đưa ra)"
+    return f"[{where}]\n{hit.text}"
+
+
+async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
+    """search_documents: the passages /v1/search/documents finds (hybrid, in force at as_of, only
+    collections and pages the owner may read), with the owner's rights in the space (BR-48)."""
+    space = _space_of(client, arguments)
+    try:
+        body = document.SearchRequest(
+            query=str(arguments.get("query") or ""),
+            as_of=arguments.get("as_of") or None,
+            top_k=MAX_PASSAGES,
+        )
+    except ValueError as exc:
+        raise Problem(422, "validation_failed", "query is 1 to 2000 characters.") from exc
+    principal = await _owner(client, space)
+    hits = await document.search_passages(principal, space, body, document.vector_search())
+    if not hits:
+        return _tool_text(
+            "Không thấy đoạn tài liệu nào khớp, trong các tài liệu đang hiệu lực.",
+            structured={"status": "ok", "passages": []},
+        )
+    passages = [
+        {
+            "document_id": str(h.document_id),
+            "document_title": h.document_title,
+            "doc_no": h.doc_no,
+            "page_from": h.page_from,
+            "page_to": h.page_to,
+            "section": h.section_path,
+            "effective_from": h.effective_from.isoformat() if h.effective_from else None,
+            "effective_to": h.effective_to.isoformat() if h.effective_to else None,
+            "text": None if h.injection_suspected else h.text,
+            "withheld": h.injection_suspected,
+        }
+        for h in hits
+    ]
+    return _tool_text(
+        "\n\n".join(_passage_text(h) for h in hits),
+        structured={"status": "ok", "passages": passages},
+    )
+
+
 @router.post(
     "/mcp",
     **endpoint("POST", "/mcp", operation_id="mcp", authenticate=Depends(mcp_client)),
@@ -460,6 +529,8 @@ async def mcp(request: Request, client: CurrentClient) -> JSONResponse:
             result = await _ask(client, arguments)
         elif name in ("search_metrics", "get_metric_definition"):
             result = await _metrics(client, name, arguments)
+        elif name == "search_documents":
+            result = await _documents(client, arguments)
         else:
             result = _tool_text(f"{name} chưa được nối trên máy chủ này.", error=True)
     except Problem as problem:
