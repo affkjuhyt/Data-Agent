@@ -7,7 +7,7 @@ import uuid
 import pytest
 
 from services.worker_agent.semantic import compiler as c
-from services.worker_agent.semantic.unmatched import note
+from services.worker_agent.semantic.unmatched import label_empty, note
 
 pytestmark = pytest.mark.unit
 
@@ -56,7 +56,7 @@ def test_a_key_that_matches_nothing_is_said_with_its_share() -> None:
     said = note(LAYER, metric("fare"), ["rate_code", "value"], rows)
     assert said == (
         "7,0% Tiền chuyến không gắn được Loại giá cước (khoá ratecode_id trống hoặc không khớp"
-        " dòng nào ở bảng rate_code); dòng trống trong bảng là phần này."
+        " dòng nào ở bảng rate_code); dòng (trống) trong bảng là phần này."
     )
 
 
@@ -81,3 +81,13 @@ def test_nothing_to_say() -> None:
     # Below a tenth of a percent it is rounding, not a finding.
     tiny = [["Standard rate", 100_000.0], [None, 50.0]]
     assert note(LAYER, metric("fare"), ["rate_code", "value"], tiny) is None
+
+
+def test_the_empty_member_is_named_so_the_caveat_can_point_at_it() -> None:
+    """Left as None it was written "Mã 'None' (không xác định)"; a day with no date stays as it
+    is, a time cut is not a member list."""
+    rows = [["Standard rate", "2024-01-01", 800.0], [None, None, 70.0]]
+    assert label_empty(LAYER, ["rate_code", "day", "value"], rows) == [
+        ["Standard rate", "2024-01-01", 800.0],
+        ["(trống)", None, 70.0],
+    ]

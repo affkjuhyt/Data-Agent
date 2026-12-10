@@ -992,6 +992,7 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
     monkeypatch.setattr(q, "_secrets", lambda: None)
     monkeypatch.setattr(q.analysis, "additivity_of", lambda *_a: {})
     monkeypatch.setattr(q.unmatched, "note", lambda *_a: None)
+    monkeypatch.setattr(q.unmatched, "label_empty", lambda _layer, _cols, rows: rows)
     from services.worker_agent.agentic.tools import coverage as coverage_tool
     from services.worker_agent.semantic import coverage
 

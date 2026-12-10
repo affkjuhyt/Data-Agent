@@ -390,6 +390,7 @@ class QueryMetric(Tool):
             if request.top_n is None and not outcome.truncated
             else None
         )
+        unmatched.label_empty(ctx.layer.layer, list(compiled.columns), rows)
         pair: list[str] = []
         if second is not None and period is not None:
             # Two periods the planner asked side by side: read once per period, set as one table.
@@ -427,7 +428,9 @@ class QueryMetric(Tool):
                 list(compiled.columns),
                 columns,
                 rows,
-                [list(r) for r in outcome_b.rows],
+                unmatched.label_empty(
+                    ctx.layer.layer, list(compiled.columns), [list(r) for r in outcome_b.rows]
+                ),
                 (f"{entry.name} {first_label}", f"{entry.name} {second[1]}"),
                 ranked=request.top_n is not None,
             )
