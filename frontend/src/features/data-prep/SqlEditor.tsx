@@ -1,9 +1,10 @@
 import { PostgreSQL, sql, type SQLNamespace } from '@codemirror/lang-sql';
 import { forceLinting, linter, lintGutter } from '@codemirror/lint';
-import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
+  keymap,
   ViewPlugin,
   tooltips,
   type DecorationSet,
@@ -54,17 +55,12 @@ const tooltipTheme = EditorView.baseTheme({
   },
 });
 
-const languageSupport = (
-  schema: Record<string, unknown>,
-  defaultSchema?: string,
-  defaultTable?: string,
-): Extension =>
+const languageSupport = (schema: Record<string, unknown>, defaultSchema?: string): Extension =>
   sql({
     dialect: PostgreSQL,
     schema: schema as SQLNamespace,
     upperCaseKeywords: true,
     defaultSchema,
-    defaultTable,
   });
 
 /** The line a server message named, painted behind the text. */
@@ -104,16 +100,19 @@ interface SqlEditorProps {
   onSelect: (selected: boolean) => void;
   onCaret?: (start: number, end: number) => void;
   schema: Record<string, unknown>;
+  /** Set only when every catalog table lives in this one schema. */
   defaultSchema?: string;
-  defaultTable?: string;
   /** Catalog tables, so a FROM name that is not one of them is marked. */
   tables: { name: string }[];
+  /** A query is in flight: a bar crosses the top of the frame. */
+  running?: boolean;
 }
 
 /**
  * CodeMirror with PostgreSQL highlighting and schema completion. The catalog is the schema.
- * ⌘↵ or Ctrl↵ runs. A selection is reported so the page can run that text; otherwise the
- * page runs the statement under the caret.
+ * `schema.table.column` and aliases are resolved by lang-sql from the syntax tree at the caret.
+ * ⌘↵ or Ctrl↵ runs, ahead of the completion keymap. A selection is reported so the page can
+ * run that text; otherwise the page runs the statement under the caret.
  */
 export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function SqlEditor(
   {
@@ -125,8 +124,8 @@ export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function Sq
     onCaret,
     schema,
     defaultSchema,
-    defaultTable,
     tables,
+    running = false,
   },
   ref,
 ) {
@@ -153,6 +152,10 @@ export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function Sq
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const runStatement = () => {
+      onRunRef.current();
+      return true;
+    };
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
@@ -161,7 +164,7 @@ export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function Sq
           basicSetup,
           tooltips({ parent: document.body }),
           tooltipTheme,
-          sqlLanguage.of(languageSupport(schema, defaultSchema, defaultTable)),
+          sqlLanguage.of(languageSupport(schema, defaultSchema)),
           errorLine.of(serverErrorLine(serverLine)),
           linter((current) =>
             sqlDiagnostics(current.state.doc.toString(), tablesRef.current).map((mark) => ({
@@ -172,16 +175,22 @@ export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function Sq
             })),
           ),
           lintGutter(),
-          EditorView.domEventHandlers({
-            keydown(event) {
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                onRunRef.current();
-                return true;
-              }
-              return false;
-            },
-          }),
+          Prec.highest(
+            keymap.of([
+              {
+                key: 'Mod-Enter',
+                run: runStatement,
+              },
+              {
+                key: 'Ctrl-Enter',
+                run: runStatement,
+              },
+              {
+                key: 'Meta-Enter',
+                run: runStatement,
+              },
+            ]),
+          ),
           workbenchTheme,
           EditorView.contentAttributes.of({ 'aria-label': 'Câu truy vấn SQL' }),
           EditorView.updateListener.of((update) => {
@@ -235,10 +244,15 @@ export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function Sq
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: sqlLanguage.reconfigure(languageSupport(schema, defaultSchema, defaultTable)),
+      effects: sqlLanguage.reconfigure(languageSupport(schema, defaultSchema)),
     });
     forceLinting(view);
-  }, [schema, defaultSchema, defaultTable, tables]);
+  }, [schema, defaultSchema]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view) forceLinting(view);
+  }, [tables]);
 
   useEffect(() => {
     viewRef.current?.dispatch({
@@ -247,7 +261,15 @@ export const SqlEditor = forwardRef<SqlEditorHandle, SqlEditorProps>(function Sq
   }, [serverLine]);
 
   return (
-    <div className="flex min-h-[12rem] flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
+    <div className="relative flex min-h-[8rem] flex-1 basis-0 flex-col overflow-hidden rounded-md border border-border bg-card">
+      {running && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden"
+        >
+          <span className="sql-run-bar absolute inset-y-0 left-0 w-1/3 bg-primary" />
+        </div>
+      )}
       <div ref={hostRef} className="min-h-0 flex-1" />
     </div>
   );

@@ -174,15 +174,17 @@ interface SqlSchemaTable {
   columns: { name: string }[];
 }
 
+const isSchemaNode = (value: unknown): value is Record<string, string[]> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
 /**
- * Nested schema for an SQL editor: `mart.loans` becomes `{ mart: { loans: [columns] } }`.
- * A name without a dot stays a top-level table. A unique table name is also hoisted to
- * the top level, because the editor only offers top-level names while the caret is not
- * after a schema dot — otherwise typing after FROM never lists the tables.
+ * Namespace for `@codemirror/lang-sql`: `mart.loans` becomes `{ mart: { loans: [columns] } }`.
+ * A name without a dot stays a top-level table. Tables are not copied to the top level —
+ * `sql()` already offers a schema's tables there when `defaultSchema` names that schema,
+ * and it resolves `schema.table.column` plus aliases from the syntax tree at the caret.
  */
 export function sqlSchemaTree(tables: SqlSchemaTable[]): Record<string, unknown> {
   const root: Record<string, unknown> = {};
-  const bare = new Map<string, { columns: string[]; count: number }>();
   for (const table of tables) {
     const columns = table.columns.map((column) => column.name);
     const dot = table.name.indexOf('.');
@@ -193,52 +195,23 @@ export function sqlSchemaTree(tables: SqlSchemaTable[]): Record<string, unknown>
     const schema = table.name.slice(0, dot);
     const name = table.name.slice(dot + 1);
     const existing = root[schema];
-    const bucket =
-      existing && !Array.isArray(existing) ? (existing as Record<string, string[]>) : {};
+    const bucket = isSchemaNode(existing) ? existing : {};
     bucket[name] = columns;
     root[schema] = bucket;
-    const previous = bare.get(name);
-    bare.set(name, { columns, count: (previous?.count ?? 0) + 1 });
-  }
-  for (const [name, entry] of bare) {
-    if (entry.count !== 1) continue;
-    const occupied = root[name];
-    if (occupied && !Array.isArray(occupied)) continue;
-    if (!occupied) root[name] = entry.columns;
   }
   return root;
 }
 
-/** Schema and table named by the first FROM, so completion can offer that table's columns. */
-export function sqlCompletionContext(sql: string): { schema?: string; table?: string } {
-  const match = sql.match(/\bfrom\s+([a-zA-Z_][\w$]*)(?:\.([a-zA-Z_][\w$]*))?/i);
-  if (!match) return {};
-  if (match[2]) return { schema: match[1], table: match[2] };
-  return { table: match[1] };
-}
-
-function schemaNode(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
 /**
- * Defaults for the editor. A half-typed identifier (`FROM u`) must not become the
- * default table: the completion engine then invents a child named `u` and hides
- * the real tables.
+ * `defaultSchema` for `sql()`, only when every table lives in that one schema.
+ * Several schemas stay qualified: two tables named `accounts` must not both complete bare.
  */
-export function sqlCompletionDefaults(
-  schema: Record<string, unknown>,
-  context: { schema?: string; table?: string },
-): { defaultSchema?: string; defaultTable?: string } {
-  const node = context.schema ? schema[context.schema] : undefined;
-  const schemaKnown = schemaNode(node);
-  const tableKnown = context.table
-    ? (schemaKnown && context.table in node) || Array.isArray(schema[context.table])
-    : false;
-  const result: { defaultSchema?: string; defaultTable?: string } = {};
-  if (schemaKnown && context.schema) result.defaultSchema = context.schema;
-  if (tableKnown && context.table) result.defaultTable = context.table;
-  return result;
+export function sqlDefaultSchema(schema: Record<string, unknown>): string | undefined {
+  const names = Object.entries(schema).flatMap(([name, value]) =>
+    isSchemaNode(value) ? [name] : [],
+  );
+  const hasBareTable = Object.values(schema).some((value) => Array.isArray(value));
+  return names.length === 1 && !hasBareTable ? names[0] : undefined;
 }
 
 interface PositionedToken {

@@ -242,30 +242,39 @@ export function MatrixTable({
   className,
   highlightRow,
   searchLabel = 'Tìm trong bảng',
+  columnFilter = true,
+  fill = false,
 }: {
   columns: readonly string[];
   rows: readonly (readonly (string | number | null | undefined)[])[];
   className?: string;
   highlightRow?: number | null;
   searchLabel?: string;
+  /** A select of the first column's values. Off for a result whose first column is an id. */
+  columnFilter?: boolean;
+  /** The search stays put and the grid scrolls under a sticky header. */
+  fill?: boolean;
 }) {
   const items = rows.map((cells, index) => ({ index, cells }));
   const view = useTableView(items, {
     search: (row) => row.cells.map((cell) => String(cell ?? '')).join(' '),
-    filters: columns[0]
-      ? [{ id: 'first', label: columns[0], value: (row) => String(row.cells[0] ?? '') }]
-      : [],
+    filters:
+      columnFilter && columns[0]
+        ? [{ id: 'first', label: columns[0], value: (row) => String(row.cells[0] ?? '') }]
+        : [],
     sorts: columns.map((name, index) => ({
       id: name || String(index),
       value: (row) => row.cells[index] ?? '',
     })),
   });
   return (
-    <div className="flex flex-col gap-da-md">
-      <TableToolbar view={view} placeholder="Tìm trong bảng…" searchLabel={searchLabel} />
-      <div className="overflow-x-auto">
+    <div className={cn('flex flex-col gap-da-md', fill && 'h-full min-h-0')}>
+      <div className={fill ? 'shrink-0' : undefined}>
+        <TableToolbar view={view} placeholder="Tìm trong bảng…" searchLabel={searchLabel} />
+      </div>
+      <div className={cn('overflow-x-auto', fill && 'min-h-0 flex-1 overflow-auto')}>
         <table className={className}>
-          <thead>
+          <thead className={fill ? 'sticky top-0 z-10' : undefined}>
             <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
               {columns.map((column, index) => (
                 <SortableTh
@@ -299,7 +308,9 @@ export function MatrixTable({
           </tbody>
         </table>
       </div>
-      <TablePager view={view} />
+      <div className={fill ? 'shrink-0' : undefined}>
+        <TablePager view={view} />
+      </div>
     </div>
   );
 }

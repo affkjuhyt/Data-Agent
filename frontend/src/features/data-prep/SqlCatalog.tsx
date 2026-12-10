@@ -4,6 +4,7 @@ import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { SkeletonRows } from '../../design-system/SkeletonRow';
+import { folds } from '../../lib/fold';
 import { sqlBrowseTree, type SqlBrowseTable } from '../../lib/sqlText';
 import type { SqlColumn } from '../../lib/v1/dataPrep';
 
@@ -98,6 +99,12 @@ const catalogNodes = (
   };
 };
 
+const matchesQuery = (node: CatalogNode, query: string): boolean =>
+  folds(node.name, query) ||
+  folds(node.qualified ?? '', query) ||
+  folds(node.type ?? '', query) ||
+  (node.children ?? []).some((child) => matchesQuery(child, query));
+
 function CatalogRow({ node, style }: NodeRendererProps<CatalogNode>) {
   const data = node.data;
   return (
@@ -105,10 +112,12 @@ function CatalogRow({ node, style }: NodeRendererProps<CatalogNode>) {
       style={style}
       title={data.qualified ?? undefined}
       className={`flex h-full min-w-0 items-center gap-da-xs pr-da-xs ${
-        node.isSelected ? 'bg-subtle' : ''
+        node.isSelected ? 'bg-subtle' : 'hover:bg-subtle'
       }`}
     >
-      {!node.isLeaf && (
+      {node.isLeaf ? (
+        <span aria-hidden className="w-3.5 shrink-0" />
+      ) : (
         <span aria-hidden className="text-muted-foreground">
           <Icon name={node.isOpen ? 'chevron-down' : 'chevron-right'} size={14} />
         </span>
@@ -160,6 +169,10 @@ export function SqlCatalog({
     [tables, columns, failedIds],
   );
   const term = filter.trim();
+  const nothingMatches = useMemo(
+    () => term.length > 0 && !model.nodes.some((node) => matchesQuery(node, term)),
+    [model.nodes, term],
+  );
 
   useEffect(() => {
     const element = host.current;
@@ -176,17 +189,20 @@ export function SqlCatalog({
   return (
     <aside
       aria-label="Bảng có thể truy vấn"
-      className="flex max-h-56 min-w-0 shrink-0 flex-col gap-da-xs overflow-hidden border-b border-border p-da-lg lg:max-h-none lg:w-[280px] lg:border-b-0 lg:border-r"
+      className="flex h-56 min-h-0 min-w-0 shrink-0 flex-col gap-da-xs overflow-hidden border-b border-border p-da-lg lg:h-auto lg:w-[280px] lg:border-b-0 lg:border-r"
     >
       <Input
         icon="search"
+        type="search"
         aria-label="Tìm schema, bảng, cột"
         placeholder="Tìm schema, bảng, cột"
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
         className="w-full"
       />
-      <p className="text-muted-foreground da-caption">Gõ trong câu để gợi ý tên bảng và cột.</p>
+      <p className="text-muted-foreground da-caption">
+        {nothingMatches ? 'Không có gì khớp.' : 'Gõ trong câu để chèn tên bảng và cột.'}
+      </p>
       {loading && tables.length === 0 && <SkeletonRows count={6} label="Đang tải bảng…" />}
       {error && <Notice tone="error">Không tải được danh sách bảng. {error}</Notice>}
       {!loading && !error && tables.length === 0 && (
@@ -209,12 +225,11 @@ export function SqlCatalog({
             disableMultiSelection
             searchTerm={term}
             searchMatch={(node, query) => {
-              const q = query.toLowerCase();
               const data = node.data;
               return (
-                data.name.toLowerCase().includes(q) ||
-                (data.qualified ?? '').toLowerCase().includes(q) ||
-                (data.type ?? '').toLowerCase().includes(q)
+                folds(data.name, query) ||
+                folds(data.qualified ?? '', query) ||
+                folds(data.type ?? '', query)
               );
             }}
             onActivate={(node) => {

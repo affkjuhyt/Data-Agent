@@ -5,6 +5,7 @@
  */
 import { EditorView } from '@codemirror/view';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
@@ -87,6 +88,36 @@ describe('SqlPage', () => {
     expect(await screen.findByText('Đã tạo bảng loans_npl_by_region')).toBeInTheDocument();
   });
 
+  it('keeps the play button still and draws a bar while the query runs', async () => {
+    server.use(
+      http.post('*/v1/query-runs', async () => {
+        await delay(300);
+        return HttpResponse.json(
+          {
+            id: 'qr-sql-001',
+            status: 'succeeded',
+            row_count: 20,
+            duration_ms: 800,
+            permission_scope: 'Rủi ro tín dụng',
+            masked_columns: ['customer_id'],
+            error: null,
+          },
+          { status: 202 },
+        );
+      }),
+    );
+    wrap(<SqlPage />);
+    await screen.findByRole('treeitem', { name: 'loans_dedup_0930' });
+    const run = screen.getByRole('button', { name: /Chạy/ });
+    fireEvent.click(run);
+    expect(run).toHaveAttribute('aria-busy', 'true');
+    expect(run.querySelector('.animate-spin')).toBeNull();
+    expect(document.querySelector('.sql-run-bar')).not.toBeNull();
+    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(run).not.toHaveAttribute('aria-busy');
+    expect(document.querySelector('.sql-run-bar')).toBeNull();
+  });
+
   it('refuses a statement that writes', async () => {
     wrap(<SqlPage />);
     replaceSql('DELETE FROM ld_loans');
@@ -128,6 +159,26 @@ describe('SqlPage', () => {
     fireEvent.click(column);
     fireEvent.doubleClick(column);
     expect(sqlText()).toBe(before);
+  });
+
+  it('filters the catalog, searches every result cell, and keeps the history in view', async () => {
+    wrap(<SqlPage />);
+    await screen.findByRole('treeitem', { name: 'loans_dedup_0930' });
+    const catalogSearch = screen.getByLabelText('Tìm schema, bảng, cột');
+    fireEvent.change(catalogSearch, { target: { value: 'khong-co-bang' } });
+    expect(screen.getByText(/Không có gì khớp/)).toBeInTheDocument();
+    expect(screen.queryByRole('treeitem', { name: 'loans_dedup_0930' })).not.toBeInTheDocument();
+
+    fireEvent.change(catalogSearch, { target: { value: 'balance' } });
+    expect(await screen.findByRole('treeitem', { name: 'balance' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
+    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Lọc theo region' })).not.toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Câu đã chạy' })).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Tìm trong kết quả'), { target: { value: 'song' } });
+    expect(screen.getByText('ĐB sông Hồng')).toBeInTheDocument();
+    expect(screen.queryByText('Tây Nguyên')).not.toBeInTheDocument();
   });
 
   it('runs only the statement under the cursor', async () => {

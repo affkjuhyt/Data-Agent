@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chartFromGrid,
   mentionedMetric,
-  sqlCompletionContext,
-  sqlCompletionDefaults,
+  sqlDefaultSchema,
   sqlErrorLine,
   sqlNumber,
   sqlBrowseTree,
@@ -37,40 +36,31 @@ describe('sql workbench text', () => {
     expect(statementAround(script, script.lastIndexOf('SELECT'))).toBe("SELECT ';';");
     expect(sqlSchemaTree([{ name: 'mart.loans', columns: [{ name: 'region' }] }])).toEqual({
       mart: { loans: ['region'] },
-      loans: ['region'],
     });
-    expect(
-      sqlSchemaTree([
-        { name: 'mart.accounts', columns: [{ name: 'id' }] },
-        { name: 'public.accounts', columns: [{ name: 'code' }] },
-      ]),
-    ).toEqual({
+    const shared = sqlSchemaTree([
+      { name: 'mart.accounts', columns: [{ name: 'id' }] },
+      { name: 'public.accounts', columns: [{ name: 'code' }] },
+    ]);
+    expect(shared).toEqual({
       mart: { accounts: ['id'] },
       public: { accounts: ['code'] },
     });
-    expect(sqlCompletionContext('select a from mart.loans limit 10')).toEqual({
-      schema: 'mart',
-      table: 'loans',
-    });
+    expect(sqlDefaultSchema(shared)).toBeUndefined();
     const schema = sqlSchemaTree([{ name: 'workspace.upload_bank', columns: [{ name: 'id' }] }]);
-    expect(sqlCompletionDefaults(schema, sqlCompletionContext('SELECT * FROM u'))).toEqual({});
-    expect(
-      sqlCompletionDefaults(schema, sqlCompletionContext('SELECT * FROM workspace.upload_bank')),
-    ).toEqual({
-      defaultSchema: 'workspace',
-      defaultTable: 'upload_bank',
-    });
-    const labels = (doc: string) => {
+    expect(sqlDefaultSchema(schema)).toBe('workspace');
+    const labels = (doc: string, defaultSchema?: string) => {
       const state = EditorState.create({ doc, extensions: [PostgreSQL.language] });
       const result = schemaCompletionSource({
         dialect: PostgreSQL,
         schema: schema as SQLNamespace,
+        defaultSchema,
       })(new CompletionContext(state, doc.length, false));
       return result && 'options' in result ? result.options.map((option) => option.label) : [];
     };
-    expect(labels('SELECT * FROM u')).toContain('upload_bank');
+    expect(labels('SELECT * FROM u')).toEqual(['workspace']);
+    expect(labels('SELECT * FROM u', 'workspace')).toContain('upload_bank');
     expect(labels('SELECT * FROM workspace.')).toContain('upload_bank');
-    expect(labels('SELECT * FROM upload_bank.')).toContain('id');
+    expect(labels('SELECT * FROM workspace.upload_bank.')).toContain('id');
   });
 
   it('groups the browser by schema under each source', () => {

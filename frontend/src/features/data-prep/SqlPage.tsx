@@ -24,9 +24,8 @@ import {
   chartFromGrid,
   columnKinds,
   mentionedMetric,
-  sqlCompletionContext,
-  sqlCompletionDefaults,
   sqlBrowseTree,
+  sqlDefaultSchema,
   sqlErrorLine,
   sqlSchemaTree,
   statementAround,
@@ -133,25 +132,47 @@ export default function SqlPage() {
   columnsRef.current = columns;
 
   useEffect(() => {
-    const first = catalog.data
-      ? sqlBrowseTree(catalog.data.tables)[0]?.schemas[0]?.tables[0]
-      : undefined;
-    if (!first) return;
+    const tables = catalog.data?.tables;
+    if (!tables?.length) return;
+    const first = sqlBrowseTree(tables)[0]?.schemas[0]?.tables[0];
+    const todo = (
+      first ? [first, ...tables.filter((table) => table.id !== first.id)] : tables
+    ).filter((table) => !columnsRef.current[table.id] && !inflight.current.has(table.id));
+    if (!todo.length) return;
+    for (const table of todo) inflight.current.add(table.id);
     let live = true;
-    void loadSqlColumns(first.id)
-      .then((loaded) => {
+    const loadOne = async (table: SqlBrowseTable) => {
+      try {
+        const loaded = await loadSqlColumns(table.id);
         if (!live) return;
-        setColumns((current) => (current[first.id] ? current : { ...current, [first.id]: loaded }));
-        setSql((current) =>
-          current ? current : starterFor({ name: first.qualified, columns: loaded }),
-        );
-      })
-      .catch(() => {
+        setColumns((current) => (current[table.id] ? current : { ...current, [table.id]: loaded }));
+        if (table.id === first?.id) {
+          setSql((current) =>
+            current ? current : starterFor({ name: table.qualified, columns: loaded }),
+          );
+        }
+      } catch {
         if (!live) return;
-        setSql((current) =>
-          current ? current : starterFor({ name: first.qualified, columns: [] }),
-        );
-      });
+        setFailedColumns((current) => new Set(current).add(table.id));
+        if (table.id === first?.id) {
+          setSql((current) =>
+            current ? current : starterFor({ name: table.qualified, columns: [] }),
+          );
+        }
+      } finally {
+        inflight.current.delete(table.id);
+      }
+    };
+    // The statement needs the first table at once. The rest load so a column search can see them
+    // before anyone opens the folder. Four at a time keeps a wide catalog from flooding the api.
+    const queue = [...todo];
+    const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+      while (live && queue.length > 0) {
+        const table = queue.shift();
+        if (table) await loadOne(table);
+      }
+    });
+    void Promise.all(workers);
     return () => {
       live = false;
     };
@@ -241,7 +262,7 @@ export default function SqlPage() {
       ),
     [tables, columns],
   );
-  const completion = sqlCompletionDefaults(schema, sqlCompletionContext(sql));
+  const defaultSchema = useMemo(() => sqlDefaultSchema(schema), [schema]);
   const hint = mentionedMetric(sql, metrics.data ?? []);
   const kinds = result ? columnKinds(result.columns, result.rows) : { text: [], numeric: [] };
   const chart =
@@ -250,7 +271,7 @@ export default function SqlPage() {
       : null;
 
   return (
-    <div className="flex h-full min-h-[32rem] flex-col lg:flex-row">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
       <SqlCatalog
         tables={tables}
         columns={columns}
@@ -259,7 +280,7 @@ export default function SqlPage() {
         error={catalog.error?.message}
         onExpand={ensureColumns}
       />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-da-md px-da-xl py-da-lg">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-da-md overflow-hidden px-da-xl py-da-lg">
         <div className="flex flex-wrap items-center gap-da-sm">
           <p className="text-foreground da-body-strong">
             Truy vấn chưa lưu{result?.permission_scope ? ` · ${result.permission_scope}` : ''}
@@ -277,7 +298,13 @@ export default function SqlPage() {
           <LinkButton area="analysis" page="EXPLORE" kind="ghost" disabled={!result}>
             Mở trong Khám phá
           </LinkButton>
-          <Button kind="primary" icon="play" loading={running} onClick={() => void run()}>
+          <Button
+            kind="primary"
+            icon="play"
+            aria-busy={running || undefined}
+            className={running ? 'pointer-events-none bg-primary-hover' : 'active:bg-primary-hover'}
+            onClick={() => void run()}
+          >
             {selection ? 'Chạy vùng chọn' : 'Chạy ⌘↵'}
           </Button>
         </div>
@@ -319,14 +346,14 @@ export default function SqlPage() {
             caret.current = { start, end };
           }}
           schema={schema}
-          defaultSchema={completion.defaultSchema}
-          defaultTable={completion.defaultTable}
+          defaultSchema={defaultSchema}
           tables={lintTables}
+          running={running}
         />
         {error && <Notice tone="error">{error}</Notice>}
         {result && (
-          <div className="flex min-h-0 flex-1 flex-col gap-da-md overflow-y-auto">
-            <div className="flex flex-wrap items-center gap-da-md">
+          <div className="flex min-h-0 flex-1 basis-0 flex-col gap-da-md overflow-hidden">
+            <div className="flex shrink-0 flex-wrap items-center gap-da-md">
               <StatusDot tone="success">
                 {result.capped
                   ? `${result.row_count} dòng đầu, có thể còn nữa`
@@ -351,6 +378,8 @@ export default function SqlPage() {
             </div>
             {tab === 'table' && (
               <MatrixTable
+                fill
+                columnFilter={false}
                 columns={result.columns}
                 rows={result.rows}
                 className="border-collapse da-mono"
@@ -359,8 +388,8 @@ export default function SqlPage() {
             )}
             {tab === 'chart' &&
               (chart ? (
-                <div className="flex flex-col gap-da-md">
-                  <div className="flex flex-wrap gap-da-md">
+                <div className="flex min-h-0 flex-1 flex-col gap-da-md overflow-hidden">
+                  <div className="flex shrink-0 flex-wrap gap-da-md">
                     <Select
                       size="sm"
                       label="Cột nhóm"
@@ -376,13 +405,15 @@ export default function SqlPage() {
                       onChange={setMeasure}
                     />
                   </div>
-                  <ChartRenderer spec={chart} />
+                  <div className="min-h-0 flex-1 overflow-auto">
+                    <ChartRenderer spec={chart} />
+                  </div>
                 </div>
               ) : (
                 <Notice tone="info">Biểu đồ cần một cột chữ và một cột số.</Notice>
               ))}
             {tab === 'sql' && (
-              <pre className="overflow-auto rounded-md border border-border bg-subtle p-da-lg text-foreground da-mono">
+              <pre className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-subtle p-da-lg text-foreground da-mono">
                 {result.sql_executed ?? 'Không đọc được SQL đã chạy sau chính sách.'}
               </pre>
             )}
@@ -391,33 +422,35 @@ export default function SqlPage() {
       </div>
       <aside
         aria-label="Câu đã chạy"
-        className="hidden w-[220px] shrink-0 flex-col gap-da-sm overflow-y-auto border-l border-border p-da-lg lg:flex"
+        className="flex max-h-40 min-h-0 shrink-0 flex-col gap-da-sm overflow-hidden border-t border-border p-da-lg lg:max-h-none lg:w-[220px] lg:border-l lg:border-t-0"
       >
-        <p className="flex items-center gap-da-sm text-muted-foreground da-label">
+        <p className="flex shrink-0 items-center gap-da-sm text-muted-foreground da-label">
           <Icon name="clock" />
           Trong phiên này
         </p>
-        {history.length === 0 && (
-          <p className="text-muted-foreground da-caption">Chưa có câu nào.</p>
-        )}
-        {history.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              caret.current = null;
-              setSql(item.sql);
-            }}
-            className="rounded-sm px-da-sm py-da-xs text-left hover:bg-subtle"
-          >
-            <span className="block truncate text-foreground da-caption">
-              {item.sql.replace(/\s+/g, ' ').slice(0, 72)}
-            </span>
-            <span className="text-muted-foreground da-caption">
-              {item.rowCount} dòng · {seconds(item.durationMs)} s
-            </span>
-          </button>
-        ))}
+        <div className="flex min-h-0 flex-1 flex-col gap-da-xs overflow-y-auto">
+          {history.length === 0 && (
+            <p className="text-muted-foreground da-caption">Chưa có câu nào.</p>
+          )}
+          {history.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                caret.current = null;
+                setSql(item.sql);
+              }}
+              className="rounded-sm px-da-sm py-da-xs text-left hover:bg-subtle focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+            >
+              <span className="block truncate text-foreground da-caption">
+                {item.sql.replace(/\s+/g, ' ').slice(0, 72)}
+              </span>
+              <span className="text-muted-foreground da-caption">
+                {item.rowCount} dòng · {seconds(item.durationMs)} s
+              </span>
+            </button>
+          ))}
+        </div>
       </aside>
       <SaveDatasetDialog
         open={saving}

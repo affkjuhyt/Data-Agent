@@ -1,141 +1,213 @@
-import { Fragment } from 'react';
+import type { ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
-import { Icon } from '../../design-system/Icon';
-import { LinkCard } from '../../design-system/LinkCard';
+import { Card, CardLink } from '../../design-system/Card';
 import { Notice } from '../../design-system/Notice';
 import { formatElapsed } from '../../lib/formatVN';
-import { listDatasets, listMetrics, listSources, listTerms } from '../../lib/v1/api';
-import { listPipelines } from '../../lib/v1/dataPrep';
+import { listPipelines, type Pipeline } from '../../lib/v1/dataPrep';
+import { listCatalogMetrics, type CatalogMetric } from '../../lib/v1/metricCatalog';
+import { listPeriods, type PeriodSummary } from '../../lib/v1/periods';
+import {
+  listCollections,
+  listSourceRows,
+  listUploads,
+  type Collection,
+} from '../../lib/v1/sources';
 import type { Source } from '../../lib/v1/types';
-import { useV1 } from '../../lib/v1/useV1';
+import { useV1, type V1State } from '../../lib/v1/useV1';
 
 /*
- * "v3.1 · Dữ liệu" (2155:16260, UC-04-09): what agents and people answer from, as a journey
- * Kết nối → Chuẩn bị → Định nghĩa → Sẵn sàng dùng, with the health of the sources on top.
- * "Thay đổi gần đây" and "Được hỏi nhiều tuần này" of the design have no API yet.
- * Sources, uploads and collections still open the Knowledge Ops screen until P04/P05 are rebuilt.
+ * The data landing is the six doors of the rail, each filled from the list the door itself
+ * uses. "Thay đổi gần đây" and "Được hỏi nhiều tuần này" stay off the page: nothing lists them.
  */
+const SHOWN = 4;
+
+const PERIOD_STATUS: Record<PeriodSummary['status'], string> = {
+  open: 'Đang mở',
+  closing: 'Đang chốt',
+  locked: 'Đã khoá',
+  published: 'Đã nộp',
+};
+
+const UPLOAD_STATUS: Record<string, string> = {
+  uploaded: 'Đã tải lên',
+  analyzed: 'Đã phân tích',
+  mapped: 'Đã ánh xạ',
+  committed: 'Đã tạo bảng',
+  rejected: 'Bị từ chối',
+  expired: 'Hết hạn',
+};
+
 export default function DataPage() {
   const { navigate } = useAppState();
-  const sources = useV1(['listSources'], listSources);
-  const datasets = useV1(['listDatasets'], listDatasets);
-  const metrics = useV1(['listMetrics'], listMetrics);
-  const terms = useV1(['listTerms'], listTerms);
+  const sources = useV1(['listSourceRows'], listSourceRows);
+  const uploads = useV1(['listUploads'], listUploads);
+  const collections = useV1(['listCollections'], listCollections);
   const pipelines = useV1(['listPipelines'], listPipelines);
-  const openSources = () => navigate('data', 'SOURCES');
-  const openPipelines = () => navigate('data', 'PIPELINES');
-  const openDefinitions = () => navigate('data', 'METRIC_CATALOG');
-  const openReadyDatasets = () => navigate('data', 'DATA_PRODUCTS');
-
-  const steps = [
-    {
-      icon: 'database' as const,
-      title: 'Kết nối',
-      stat: sources.data ? `${sources.data.items.length} nguồn` : null,
-      text: 'Cơ sở dữ liệu, kho dữ liệu, API, tệp, email, ghi âm',
-      link: 'Quản lý kết nối →',
-      onOpen: openSources,
-    },
-    {
-      icon: 'sliders' as const,
-      title: 'Chuẩn bị',
-      stat: pipelines.data ? `${pipelines.data.items.length} pipeline` : null,
-      text: 'Làm sạch, loại trùng, ghép bảng theo lịch',
-      link: 'Xem pipeline →',
-      onOpen: openPipelines,
-    },
-    {
-      icon: 'layers' as const,
-      title: 'Định nghĩa',
-      stat:
-        metrics.data && terms.data
-          ? `${metrics.data.items.length} chỉ số · ${terms.data.items.length} thuật ngữ`
-          : null,
-      text: 'Chỉ số đã chứng nhận, từ điển nghiệp vụ',
-      link: 'Mở semantic layer →',
-      onOpen: openDefinitions,
-    },
-    {
-      icon: 'check' as const,
-      title: 'Sẵn sàng dùng',
-      // Ready = enabled and not blocked by a quality check (catalog.dataset); the api sends no
-      // `certified`, and counting it read "0 bộ dữ liệu" whatever the catalog held.
-      stat: datasets.data
-        ? `${
-            datasets.data.items.filter((d) =>
-              d.certified !== null ? d.certified : d.enabled && d.quality_state !== 'blocked',
-            ).length
-          } bộ dữ liệu`
-        : null,
-      text: 'Dùng trong Khám phá, dashboard và agent',
-      link: 'Mở bộ dữ liệu →',
-      onOpen: openReadyDatasets,
-    },
-  ];
+  const metrics = useV1(['listCatalogMetrics'], listCatalogMetrics);
+  const periods = useV1(['listPeriods'], listPeriods);
+  const live = (sources.data?.items ?? []).filter((source) => source.status !== 'archived');
 
   return (
-    <div className="flex flex-col gap-[20px] px-da-3xl py-da-xl">
+    <div className="flex flex-col gap-da-xl px-da-3xl py-da-xl">
       <PageHeader
         title="Dữ liệu"
-        description="Mọi thứ agent và bạn dùng để trả lời câu hỏi: nguồn đã kết nối, dữ liệu đã chuẩn bị, và định nghĩa nghiệp vụ."
+        description="Nguồn, tệp, bộ sưu tập, SQL, chỉ số và kỳ chốt của Data Space này."
         actions={
           <>
             <Button onClick={() => navigate('data', 'UPLOAD')}>Tải tệp</Button>
-            <Button kind="primary" onClick={openSources}>
+            <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
               Kết nối nguồn
             </Button>
           </>
         }
       />
 
-      {sources.data && <SourceHealth sources={sources.data.items} onFix={openSources} />}
+      {sources.data && <SourceHealth sources={live} onFix={() => navigate('data', 'SOURCES')} />}
 
-      <div className="flex items-stretch gap-da-lg max-[1023px]:flex-col">
-        {steps.map((step, index) => (
-          <Fragment key={step.title}>
-            {index > 0 && (
-              <span
-                className="flex items-center text-border-strong max-[1023px]:hidden"
-                aria-hidden
-              >
-                <Icon name="chevron-right" />
-              </span>
-            )}
-            <div className="flex min-w-0 flex-1">
-              <LinkCard
-                icon={step.icon}
-                title={step.title}
-                titleSize="md"
-                corner={index + 1}
-                onOpen={step.onOpen}
-                className="h-full"
-              >
-                {step.stat && <span className="text-foreground da-body-strong">{step.stat}</span>}
-                <span className="text-muted-foreground da-caption">{step.text}</span>
-                <span className="text-primary da-body-strong">{step.link}</span>
-              </LinkCard>
-            </div>
-          </Fragment>
-        ))}
+      <div className="grid grid-cols-1 gap-da-lg min-[1024px]:grid-cols-2">
+        <Door
+          title="Nguồn"
+          state={sources}
+          empty="Chưa có nguồn nào."
+          rows={live.slice(0, SHOWN).map((source) => ({
+            id: source.id,
+            label: source.name,
+            meta: source.status_label,
+            onOpen: () => navigate('data', 'SOURCE', source.id),
+          }))}
+          onOpen={() => navigate('data', 'SOURCES')}
+        />
+        <Door
+          title="Tải tệp"
+          state={uploads}
+          empty="Chưa có tệp nào."
+          rows={(uploads.data?.items ?? []).slice(0, SHOWN).map((upload) => ({
+            id: upload.id,
+            label: upload.file_name,
+            meta: UPLOAD_STATUS[upload.status] ?? upload.status,
+            onOpen: () => navigate('data', 'UPLOAD'),
+          }))}
+          onOpen={() => navigate('data', 'UPLOAD')}
+        />
+        <Door
+          title="Bộ sưu tập"
+          state={collections}
+          empty="Chưa có bộ sưu tập nào."
+          rows={shownCollections(collections.data?.items ?? []).map((collection) => ({
+            id: collection.id,
+            label: collection.name,
+            meta: collection.status?.text ?? '',
+            onOpen: () => navigate('data', 'COLLECTION', collection.id),
+          }))}
+          onOpen={() => navigate('data', 'COLLECTIONS')}
+        />
+        <Door
+          title="SQL"
+          state={pipelines}
+          empty="Chưa có pipeline nào."
+          rows={(pipelines.data?.items ?? []).slice(0, SHOWN).map((pipeline) => ({
+            id: pipeline.id,
+            label: pipeline.name,
+            meta: pipelineMeta(pipeline),
+            onOpen: () => navigate('data', 'PIPELINE', pipeline.id),
+          }))}
+          onOpen={() => navigate('data', 'SQL')}
+        />
+        <Door
+          title="Chỉ số"
+          state={metrics}
+          empty="Chưa có chỉ số nào."
+          rows={(metrics.data?.items ?? []).slice(0, SHOWN).map((metric) => ({
+            id: metric.id,
+            label: metric.name,
+            meta: metricMeta(metric),
+            onOpen: () => navigate('data', 'METRIC', metric.id),
+          }))}
+          onOpen={() => navigate('data', 'METRIC_CATALOG')}
+        />
+        <Door
+          title="Kỳ chốt"
+          state={periods}
+          empty="Chưa có kỳ nào."
+          rows={(periods.data?.items ?? []).slice(0, SHOWN).map((period) => ({
+            id: period.id,
+            label: period.code,
+            meta: PERIOD_STATUS[period.status],
+            onOpen: () => navigate('data', 'PERIOD', period.id),
+          }))}
+          onOpen={() => navigate('data', 'PERIOD')}
+        />
       </div>
     </div>
   );
 }
 
+function shownCollections(items: Collection[]): Collection[] {
+  return items.filter((collection) => !collection.archived).slice(0, SHOWN);
+}
+
+function pipelineMeta(pipeline: Pipeline): string {
+  return pipeline.output_table ?? `${pipeline.step_count} bước`;
+}
+
+function metricMeta(metric: CatalogMetric): string {
+  const state = metric.status === 'certified' ? 'Chứng nhận' : 'Nháp';
+  return metric.name === metric.code ? state : `${metric.code} · ${state}`;
+}
+
+function Door<T>({
+  title,
+  state,
+  empty,
+  rows,
+  onOpen,
+}: {
+  title: string;
+  state: V1State<T>;
+  empty: string;
+  rows: { id: string; label: string; meta: string; onOpen: () => void }[];
+  onOpen: () => void;
+}) {
+  let body: ReactNode;
+  if (state.error && !state.data) body = <Notice tone="error">{state.error.message}</Notice>;
+  else if (!state.data) body = <p className="text-muted-foreground da-body-small">Đang đọc…</p>;
+  else if (rows.length === 0) body = <p className="text-muted-foreground da-body-small">{empty}</p>;
+  else
+    body = (
+      <ul className="flex flex-col">
+        {rows.map((row) => (
+          <li key={row.id} className="border-b border-border last:border-b-0">
+            <button
+              type="button"
+              onClick={row.onOpen}
+              className="flex w-full items-baseline justify-between gap-da-md py-da-sm text-left"
+            >
+              <span className="min-w-0 truncate text-foreground da-body-strong">{row.label}</span>
+              {row.meta && (
+                <span className="shrink-0 text-muted-foreground da-caption">{row.meta}</span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <Card title={title} size="sm" action={<CardLink onClick={onOpen}>Mở</CardLink>}>
+      {body}
+    </Card>
+  );
+}
+
 /** "11/12 nguồn đúng lịch. DWH bán lẻ ngừng cập nhật từ 02:10 — số liệu bán lẻ có thể cũ 8 giờ." */
 function SourceHealth({ sources, onFix }: { sources: Source[]; onFix: () => void }) {
-  const live = sources.filter((s) => s.status !== 'archived' && s.status !== 'draft');
-  const late = live.filter((s) => s.status === 'needs_fix' || (s.late_by_minutes ?? 0) > 0);
-  if (live.length === 0) return null;
-  // "Đúng lịch" needs each source's lateness, which the api does not send (late_by_minutes is a
-  // PROPOSAL). Without it the line says only what is known, that no source reports an error, and
-  // that freshness is not measured: "không báo lỗi" alone read as "up to date".
-  const timed = live.some((s) => s.late_by_minutes !== undefined && s.late_by_minutes !== null);
+  const late = sources.filter((s) => s.status === 'needs_fix' || (s.late_by_minutes ?? 0) > 0);
+  if (sources.length === 0) return null;
+  const timed = sources.some((s) => s.late_by_minutes !== undefined && s.late_by_minutes !== null);
   const onTime = timed
-    ? `${live.length - late.length}/${live.length} nguồn đúng lịch.`
-    : `${live.length - late.length}/${live.length} nguồn không báo lỗi kết nối.`;
+    ? `${sources.length - late.length}/${sources.length} nguồn đúng lịch.`
+    : `${sources.length - late.length}/${sources.length} nguồn không báo lỗi kết nối.`;
   if (late.length === 0)
     return (
       <Notice tone={timed ? 'success' : 'info'}>

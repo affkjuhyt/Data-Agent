@@ -148,19 +148,20 @@ export function AppShell({
             area={area}
           />
         )}
-        {/* Under 768px the bottom tab bar covers 57px plus the device inset; the page scrolls above it. */}
-        <main
-          key={dataSpace?.id ?? ''}
-          className="min-w-0 flex-1 overflow-y-auto max-[767px]:pb-[calc(57px+env(safe-area-inset-bottom))]"
-        >
+        {/* The trail and the door strip stay put. The page under them is the scrollport, so a
+            workbench can be h-full and scroll its own panes. Under 768px the bottom tab bar
+            covers 57px plus the device inset; the page scrolls above it. */}
+        <main key={dataSpace?.id ?? ''} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {spaceReady ? (
             <BreadcrumbTail.Provider value={setTail}>
               <BreadcrumbBar crumbs={crumbs} />
               <DoorLinks area={area} page={page} capabilities={capabilities} />
-              {children}
+              <div className="min-h-0 flex-1 overflow-y-auto max-[767px]:pb-[calc(57px+env(safe-area-inset-bottom))]">
+                {children}
+              </div>
             </BreadcrumbTail.Provider>
           ) : (
-            <div className="flex min-h-full items-center justify-center p-da-xl">
+            <div className="flex min-h-0 flex-1 items-center justify-center p-da-xl">
               <p className="text-muted-foreground da-body">Đang mở Data Space…</p>
             </div>
           )}

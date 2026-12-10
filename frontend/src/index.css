@@ -49,6 +49,29 @@
   }
 }
 
+/* The SQL editor's run: a short segment crosses the frame once per trip, instead of a spinner
+   swapping the button's icon. Reduced motion holds a still bar. */
+@keyframes sql-run {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+.sql-run-bar {
+  animation: sql-run 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sql-run-bar {
+    animation: none;
+    width: 100%;
+    opacity: 0.55;
+  }
+}
+
 /* The 32px page inset is the desktop frame. On a phone the same pages use 12px, beside the tab bar. */
 @media (max-width: 767px) {
   main .px-da-3xl {
