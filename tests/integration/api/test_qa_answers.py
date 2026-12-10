@@ -115,6 +115,68 @@ async def test_answer_and_lineage_of_a_figure(world: World, seed: Seed) -> None:
     assert audits == ["view_lineage", "view_lineage"]
 
 
+@pytest.mark.req("AC-01-02-05")
+async def test_the_lineage_says_a_newer_definition_was_certified_since(
+    world: World, seed: Seed
+) -> None:
+    run = query_run(seed, world)
+    metric = seed.row(
+        "context.metric",
+        org_id=world.org,
+        data_space_id=world.space,
+        code=f"REV_{uuid.uuid4().hex[:6]}",
+        owner_id=world.users["reviewer"],
+        current_version=1,
+    )
+    certified = {
+        "status": "certified",
+        "certified_by": world.users["reviewer"],
+        "certified_at": "2026-06-01T00:00:00Z",
+        "valid_from": "2026-06-01T00:00:00Z",
+    }
+
+    def version(n: int, **extra: object) -> uuid.UUID:
+        return seed.row(
+            "context.metric_version",
+            org_id=world.org,
+            metric_id=metric,
+            version=n,
+            display_name="Doanh thu",
+            expression="sum(revenue)",
+            period_semantics="sum_over_period",
+            **extra,
+        )
+
+    used = version(1, **certified)
+    figures = [
+        {"key": "F1", "value": "10", "query_run_id": str(run), "metric_version_id": str(used)}
+    ]
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world, figures=figures)
+
+        async def newer() -> object:
+            got = await api.get(f"/v1/answers/{answer}/lineage", headers=as_(world, "asker"))
+            assert got.status_code == 200, got.text
+            return got.json()["figures"][0]["newer_version"]
+
+        assert await newer() is None
+        # A draft waiting for review is no new definition yet; a certified one is.
+        version(2)
+        assert await newer() is None
+        with seed.conn.cursor() as cur:
+            # At most one certified version per metric: certifying v2 supersedes v1.
+            cur.execute(
+                "UPDATE context.metric_version SET status = 'superseded' WHERE id = %s",
+                (str(used),),
+            )
+            cur.execute(
+                "UPDATE context.metric_version SET status = 'certified', certified_by = %s,"
+                " certified_at = now(), valid_from = now() WHERE metric_id = %s AND version = 2",
+                (str(world.users["reviewer"]), str(metric)),
+            )
+        assert await newer() == 2
+
+
 # --- feedback -----------------------------------------------------------------------------------
 
 

@@ -26852,6 +26852,17 @@
        }
       ]
      },
+     "newer_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newer Version"
+     },
      "query_run": {
       "anyOf": [
        {
@@ -116359,7 +116370,6 @@
   },
   "/v1/search/documents": {
    "post": {
-    "description": "Hybrid retrieval (UC-05-04 step 1): Qdrant neighbours and Postgres full-text matches,\nfused by reciprocal rank, over ready documents the caller may read, in force at as_of.",
     "operationId": "searchDocuments",
     "parameters": [
      {

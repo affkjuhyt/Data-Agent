@@ -726,6 +726,28 @@ async def get_answer_lineage(
             if version_ids
             else {}
         )
+        # The newest certified version of each metric read, against the version each figure used.
+        newest: dict[uuid.UUID, int] = {}
+        if versions:
+            newest = dict(
+                (
+                    await session.execute(
+                        select(
+                            context.MetricVersion.metric_id,
+                            func.max(context.MetricVersion.version),
+                        )
+                        .where(
+                            context.MetricVersion.metric_id.in_(
+                                {v.metric_id for v in versions.values()}
+                            ),
+                            context.MetricVersion.status == "certified",
+                        )
+                        .group_by(context.MetricVersion.metric_id)
+                    )
+                )
+                .tuples()
+                .all()
+            )
         receipt_figures: dict[str, Any] = {}
         receipt = await session.scalar(
             select(qa.AnswerReceipt).where(
@@ -786,6 +808,9 @@ async def get_answer_lineage(
                 else None,
                 compute_run_id=_figure_ref(f, "compute_run_id"),
                 receipt_figure=receipt_figures.get(key) if key else None,
+                newer_version=newest.get(version.metric_id)
+                if version and newest.get(version.metric_id, 0) > version.version
+                else None,
             )
         )
     return LineageView(

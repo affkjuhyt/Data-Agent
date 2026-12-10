@@ -252,6 +252,9 @@ class LineageFigure(BaseModel):
     query_run: QueryRunRef | None = None
     compute_run_id: uuid.UUID | None = None
     receipt_figure: Any | None = None
+    # AC-01-02-05: the metric's newest certified version when it is newer than the one the figure
+    # was computed with, read now ("Đã có định nghĩa mới"); None when the figure's is the newest.
+    newer_version: int | None = None
 
 
 class LineageView(BaseModel):

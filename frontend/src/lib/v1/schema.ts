@@ -6030,11 +6030,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Tìm lai ghép vector và từ khoá
-         * @description Hybrid retrieval (UC-05-04 step 1): Qdrant neighbours and Postgres full-text matches,
-         *     fused by reciprocal rank, over ready documents the caller may read, in force at as_of.
-         */
+        /** Tìm lai ghép vector và từ khoá */
         post: operations["searchDocuments"];
         delete?: never;
         options?: never;
@@ -16372,6 +16368,8 @@ export interface components {
             /** Figure Key */
             figure_key: string | null;
             metric_version?: components["schemas"]["MetricVersionRef"] | null;
+            /** Newer Version */
+            newer_version?: number | null;
             query_run?: components["schemas"]["QueryRunRef"] | null;
             /** Receipt Figure */
             receipt_figure?: unknown | null;

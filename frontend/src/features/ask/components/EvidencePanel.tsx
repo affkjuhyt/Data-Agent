@@ -7,10 +7,11 @@
  * The frame opens per number ("2,32% · DH Bắc Bộ, T9"); the stream has no per-number lineage
  * yet, so the panel explains the whole answer, one block per query result.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../../../design-system/Icon';
 import { StatusDot } from '../../../design-system/StatusDot';
 import { formatDateTime, formatDuration, formatNumber, formatTime } from '../../../lib/formatVN';
+import { getAnswerLineage, newerDefinitions } from '../../../lib/v1/questions';
 import { CITATION_TAGS, FRESHNESS_LABELS, GENERATED_BY_LABELS, TRUNCATION_LABELS } from '../labels';
 import { resultSetToEvidenceRun } from '../resultSets';
 import { runTrust, trustLabel } from '../trust';
@@ -157,7 +158,27 @@ function RunDetail({ run, index, total }: { run: EvidenceRun; index: number; tot
   );
 }
 
+/** The answer's metrics certified anew since it was given, read when the panel opens: the stream
+ *  carried the definitions of that moment, not the ones in force now (AC-01-02-05). */
+function useNewerDefinitions(answerId: string | undefined, settled: boolean) {
+  const [newer, setNewer] = useState<{ name: string; version: number }[]>([]);
+  useEffect(() => {
+    setNewer([]);
+    if (!answerId || !settled) return;
+    let live = true;
+    getAnswerLineage(answerId)
+      .then(lineage => live && setNewer(newerDefinitions(lineage)))
+      // The panel still explains the answer without it; nothing to say on a failure.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [answerId, settled]);
+  return newer;
+}
+
 export function EvidencePanel({ message, onClose }: { message: AskMessage | null; onClose?: () => void }) {
+  const newer = useNewerDefinitions(message?.answerId, message?.status !== 'streaming');
   const ev = message?.evidence;
   const citations = message?.citations ?? [];
   const resultRuns = (message?.resultSets ?? []).map(resultSetToEvidenceRun);
@@ -202,6 +223,16 @@ export function EvidencePanel({ message, onClose }: { message: AskMessage | null
       <p className="m-0 text-muted-foreground da-caption">
         Trả lời lúc {formatTime(message.timestamp)}{message.latencyMs ? ` · ${formatDuration(message.latencyMs)}` : ''}
       </p>
+
+      {newer.length ? (
+        <KV k="Định nghĩa">
+          {newer.map(d => (
+            <StatusDot key={d.name} tone="warning">
+              Đã có định nghĩa mới: {d.name} v{d.version}
+            </StatusDot>
+          ))}
+        </KV>
+      ) : null}
 
       {runs.length ? (
         runs.map((run, i) => <RunDetail key={run.id ?? i} run={run} index={i} total={runs.length} />)
