@@ -208,6 +208,8 @@ class State:
     # Why compose would hand the question over (AGC-11): sent back to the replanner once first.
     feedback: str | None = None
     gate_retries: int = 0
+    # A step was refused because the asker may not read what it needed (failure "forbidden").
+    denied: bool = False
     # Clarify policy (OP-1): audience budget and how many prior clarification answers this thread
     # already has, so a second ask becomes an assumption instead of another pause.
     audience: clarify_policy.Audience = clarify_policy.DEFAULT_AUDIENCE
@@ -1108,6 +1110,8 @@ async def act(s: State) -> None:
         # way to the same data (invariant 13). Steps that depend on it are skipped.
         if not result.ok and s.failed is None and result.failure != "forbidden":
             s.failed = step
+        if result.failure == "forbidden":
+            s.denied = True
 
 
 async def _plan_holds(s: State) -> bool:
@@ -1632,6 +1636,7 @@ async def compose(s: State) -> None:
         unnamed=[],
         out_of_time=list(s.signals.out_of_time),
         plan_steps=p.view(s.plan),
+        denied=s.denied,
     )
     if hit is None:
         hit = present_gate.before_write(

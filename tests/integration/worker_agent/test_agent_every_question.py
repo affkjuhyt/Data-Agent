@@ -808,3 +808,62 @@ async def test_a_metric_is_read_on_its_certified_version_and_one_without_it_says
     assert seed.one("SELECT trust_code FROM qa.answer WHERE question_id = %s", asked_balance) != (
         "GOVERNED"
     )
+
+
+@pytest.mark.req("AC-01-01-04")
+async def test_a_question_on_a_table_the_asker_may_not_read_is_refused_without_naming_it(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    # A column policy on the loans table: the asker may not read it, so neither metric on it.
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Ẩn dư nợ",
+        kind="column",
+        columns=["balance"],
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=bank.user,
+    )
+    text = "Tỷ lệ nợ xấu theo vùng tháng 9/2026"
+    _agent(
+        monkeypatch,
+        Agent(
+            {text: _step("query_metric", metric="NPL_RATIO", group_by=["vung"], period="2026-09")}
+        ),
+    )
+    q = bank.ask(text)
+    await drain()
+    assert (
+        seed.one(
+            "SELECT count(*) FROM query.query_run WHERE caller_kind = 'question' AND caller_id = %s",
+            q,
+        )
+        == 0
+    )
+    status, kind, said, figures, _, _ = answer_of(seed, q)
+    assert (status, kind) == ("refused", "refusal"), said
+    assert not figures
+    # What the asker is shown and what the stream carried: the answer, the plan's steps and the
+    # events the turn wrote. None of them names the table or a column of it.
+    shown = " ".join(
+        str(v)
+        for v in seed.one(
+            "SELECT a.text, a.blocks, pl.steps FROM qa.answer a JOIN qa.plan pl ON pl.id = a.plan_id"
+            " WHERE a.question_id = %s",
+            q,
+        )
+    )
+    shown += " ".join(
+        str(row[0])
+        for row in seed.all("SELECT payload FROM qa.outbox WHERE payload::text LIKE %s", f"%{q}%")
+    )
+    assert "không có quyền" in shown.lower()
+    for name in ("bank.loan", "loan", "balance", "group_code", "branch_code"):
+        assert name not in shown, name

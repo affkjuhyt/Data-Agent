@@ -98,6 +98,7 @@ def before_write(
     unnamed: list[str],
     out_of_time: list[str],
     plan_steps: list[dict[str, Any]] | None = None,
+    denied: bool = False,
 ) -> GateHit | None:
     """First failing check before the reporter writes. None means PRESENT may proceed.
 
@@ -114,7 +115,18 @@ def before_write(
             feedback="",  # BR-178: refused immediately, no replan
             code="STALE_SOURCE",
         )
-    if mode == "analyze" and not ws.citations and not any(d.rows for d in ws.datasets.values()):
+    nothing = not ws.citations and not any(d.rows for d in ws.datasets.values())
+    if mode == "analyze" and nothing and denied:
+        # AC-01-01-04: nothing was read because the asker may not read it. Said as such, naming
+        # no table or column, and not replanned: another way to the same data is not looked for
+        # (invariant 13).
+        return GateHit(
+            target="Bạn không có quyền xem dữ liệu này.",
+            detail={},
+            feedback="",
+            code="ACCESS_DENIED",
+        )
+    if mode == "analyze" and nothing:
         return GateHit(
             target="Chưa lấy được số liệu",
             detail={"steps": plan_steps or []},

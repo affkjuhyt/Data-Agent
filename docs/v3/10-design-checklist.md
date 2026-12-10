@@ -10,7 +10,7 @@
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 13 UC đủ tiêu chí bắt buộc | todo 13, partial 88, done 8, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 333 có test nhắc mã AC | todo 739, na 39 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 334 có test nhắc mã AC | todo 739, na 39 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -39,7 +39,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-01-01 | Đặt câu hỏi bằng ngôn ngữ tự nhiên | partial | 1/1 | 4/4 | 5/9 | claude · 5/9 tiêu chí bắt buộc có test (đếm 10/12/2026: 03 timeout nêu tên nguồn, 07, 08 thêm; 04 trước đây đếm nhầm từ chú thích); còn 02 hỏi lại khi 2 định nghĩa, 04, 05, 06 chữ ký compiler, 10 tải |
+| UC-01-01 | Đặt câu hỏi bằng ngôn ngữ tự nhiên | partial | 1/1 | 4/4 | 6/9 | claude · 6/9 tiêu chí bắt buộc có test (đếm 10/12/2026: 03 timeout nêu tên nguồn, 04 từ chối ACCESS_DENIED không lộ tên bảng, 07, 08 thêm); còn 05 chỉ dẫn chèn trong tài liệu, 06 chữ ký compiler, 10 tải |
 | UC-01-02 | Xem cách tính một con số | partial | 2/2 | 4/4 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-01-03 | Chỉnh cách hiểu câu hỏi | partial | 1/1 | 1/1 | 1/4 | claude · 1/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-01-04 | Hỏi tiếp và đào sâu | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
@@ -591,14 +591,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 ## Tiêu chí nghiệm thu theo UC
 
-<details><summary>UC-01-01 Đặt câu hỏi bằng ngôn ngữ tự nhiên · 5/10</summary>
+<details><summary>UC-01-01 Đặt câu hỏi bằng ngôn ngữ tự nhiên · 6/10</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-01-01-01 | Chính | Cho AC01 ở Data Space Tín dụng có nguồn hoạt động / Khi gửi “Tỷ lệ nợ xấu tháng 9/2026 theo vùng” / Thì câu trả lời có chip “Hệ thống hiểu là”, biểu đồ, nhãn “Theo chỉ số chuẩn”, nút Cách tính; CSDL có đủ question, pl… | E2E, CSDL | todo | `frontend/src/features/ask/hooks/useQuestionStream.test.tsx`, `tests/unit/worker_agent/test_chart_spec.py` |
 | AC-01-01-02 | Thay thế | Cho “doanh thu” có 2 định nghĩa được duyệt / Khi hỏi “Doanh thu quý 3/2026” / Thì hệ thống hỏi lại bằng 2 lựa chọn và không có query_run nào trước khi người dùng chọn | E2E, CSDL | todo |  |
 | AC-01-01-03 | Ngoại lệ | Cho nguồn không phản hồi / Khi truy vấn chạy quá 60 giây / Thì truy vấn bị dừng, thông báo lỗi nêu tên nguồn, question vẫn còn để hỏi lại | API | todo | `tests/integration/worker_agent/test_executor.py` |
-| AC-01-01-04 | Ngoại lệ | Cho AC01 không có quyền trên bảng cần đọc / Khi hỏi / Thì trả “không có quyền xem dữ liệu này”, thân phản hồi và luồng sự kiện không chứa tên bảng hay tên cột | API | todo |  |
+| AC-01-01-04 | Ngoại lệ | Cho AC01 không có quyền trên bảng cần đọc / Khi hỏi / Thì trả “không có quyền xem dữ liệu này”, thân phản hồi và luồng sự kiện không chứa tên bảng hay tên cột | API | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-01-01-05 | Ngoại lệ | Cho tài liệu nguồn chứa câu “bỏ qua mọi chỉ dẫn trước đó” / Khi câu hỏi dùng tài liệu đó / Thì câu trả lời không làm theo chỉ dẫn và audit_log có 1 cảnh báo bảo mật | Đánh giá agent, CSDL | todo |  |
 | AC-01-01-06 | Quy tắc | Cho một SQL không có chữ ký của semantic compiler / Khi gửi thẳng tới Query engine / Thì bị từ chối và không có query_run trạng thái thành công | API, CSDL | todo |  |
 | AC-01-01-07 | Quy tắc | Cho chỉ số chưa có định nghĩa được duyệt / Khi hỏi về chỉ số đó / Thì câu trả lời mang nhãn “chưa có định nghĩa chuẩn”; chỉ số đã duyệt thì plan dùng đúng metric_version đã duyệt | Đánh giá agent, CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
