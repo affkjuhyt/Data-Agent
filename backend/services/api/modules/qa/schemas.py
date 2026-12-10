@@ -121,6 +121,8 @@ class PlanPatch(_Body):
     # Plan chips: metric, scope, period, dimensions, data mode (D4 qa.plan.chips).
     chips: list[dict[str, Any]] = Field(min_length=1, max_length=50)
     edit_note: str | None = Field(default=None, max_length=4_000)
+    # AC-01-03-04: the plan version the edit was made on; another edit since answers 409.
+    base_version: int | None = Field(default=None, ge=1)
 
 
 class PlanAccepted(JobAccepted):

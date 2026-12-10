@@ -122,7 +122,8 @@
    ],
    "body": {
     "chips": true,
-    "edit_note": false
+    "edit_note": false,
+    "base_version": false
    },
    "query": [],
    "returns": "202, Location tới plan. Tạo phiên bản plan mới và chạy lại; mỗi chip ghi nguồn gốc người sửa",
@@ -132,11 +133,15 @@
      "invalid_state"
     ],
     [
+     409,
+     "conflict"
+    ],
+    [
      422,
      "validation_failed"
     ]
    ],
-   "request_text": "chips*, edit_note"
+   "request_text": "chips*, edit_note, base_version"
   },
   "GET /v1/conversations": {
    "group": "Hỏi đáp",

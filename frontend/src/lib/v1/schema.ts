@@ -19347,6 +19347,8 @@ export interface components {
         };
         /** PlanPatch */
         PlanPatch: {
+            /** Base Version */
+            base_version?: number | null;
             /** Chips */
             chips: {
                 [key: string]: unknown;

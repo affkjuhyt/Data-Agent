@@ -13,7 +13,17 @@ from typing import Any
 import pytest
 
 from .conftest import Seed
-from .test_answers import Agent, Bank, _hold_back, activate, answer_of, build, drain, edit_plan
+from .test_answers import (
+    Agent,
+    Bank,
+    _hold_back,
+    activate,
+    answer_of,
+    build,
+    drain,
+    edit_plan,
+    seat,
+)
 from .test_answers import script as _agent
 from .test_answers import step as _step
 from .test_answers import warehouse as warehouse
@@ -867,3 +877,65 @@ async def test_a_question_on_a_table_the_asker_may_not_read_is_refused_without_n
     assert "không có quyền" in shown.lower()
     for name in ("bank.loan", "loan", "balance", "group_code", "branch_code"):
         assert name not in shown, name
+
+
+@pytest.mark.req("AC-01-03-05")
+async def test_the_third_person_to_correct_a_question_the_same_way_proposes_an_example(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import dataclasses
+
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    asked = _step("query_metric", metric="DU_NO", period="2026-09")
+    edited = _step("query_metric", metric="DU_NO", group_by=["vung"], period="2026-09")
+    # Each person asks, then edits: the planner's plan for each turn in that order.
+    _agent(monkeypatch, Agent({text: [asked, edited] * 5}))
+    chips = [
+        {"kind": "metric", "value": "DU_NO", "label": "Dư nợ"},
+        {"kind": "dimension", "value": "vung", "label": "vùng"},
+        {"kind": "period", "value": "2026-09"},
+    ]
+
+    def proposed() -> list[tuple[Any, ...]]:
+        return seed.all(
+            "SELECT origin, status, metric_ids FROM context.example_query"
+            " WHERE data_space_id = %s AND question = %s",
+            bank.space,
+            text,
+        )
+
+    async def corrected_by(n: int, *, same: bool = True) -> None:
+        user = seed.row(
+            "org.app_user",
+            org_id=bank.org,
+            external_id=f"kc-edit-{n}",
+            username=f"edit-{n}",
+            display_name=f"Edit {n}",
+        )
+        seat(seed, bank, user)
+        asker = dataclasses.replace(bank, user=user)
+        q = asker.ask(text)
+        await drain()
+        # Each person's chips in their own order and with their own origin: the reading counts.
+        theirs = [dict(c, origin="user") for c in reversed(chips)] if same else chips[:1]
+        edit_plan(asker, q, theirs)
+        await drain()
+
+    await corrected_by(1)
+    await corrected_by(2)
+    # Someone reading it another way does not count toward the same correction.
+    await corrected_by(3, same=False)
+    assert proposed() == []
+    await corrected_by(4)
+    [(origin, status, metric_ids)] = proposed()
+    assert origin == "agent_suggested" and status in ("draft", "pending_review")
+    du_no = seed.one(
+        "SELECT id FROM context.metric WHERE data_space_id = %s AND code = 'DU_NO'", bank.space
+    )
+    assert [str(m) for m in metric_ids] == [str(du_no)]
+    # A fourth person agreeing adds nothing: the Data Space has that example on its way.
+    await corrected_by(5)
+    assert len(proposed()) == 1

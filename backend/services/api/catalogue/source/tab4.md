@@ -712,7 +712,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/questions/{id}/stream | — | Luồng SSE. Sự kiện understood, progress, clarification, answer, error, done | 404 not\_found |
 | GET /v1/questions/{id}/steps | — | 200, QuestionStepsView: run\_id, status, duration\_ms, tokens, steps (step\_id, seq, action, title, target, chips, status, started\_at, duration\_ms, detail, summary, parent). Chỉ người hỏi đọc được | 404 not\_found (không phải câu hỏi của mình) |
 | POST /v1/questions/{id}:cancel | — | 202, Location tới câu hỏi. Chỉ người hỏi dừng được; worker dừng giữa các bước và ghi lượt hỏi thành refusal | 404 not\_found (không phải câu hỏi của mình); 409 invalid\_state (câu hỏi đã xong); 503 service\_unavailable |
-| PATCH /v1/questions/{id}/plan | chips\*, edit\_note | 202, Location tới plan. Tạo phiên bản plan mới và chạy lại; mỗi chip ghi nguồn gốc người sửa | 409 invalid\_state (câu hỏi đang chạy); 422 validation\_failed (chip không ánh xạ được) |
+| PATCH /v1/questions/{id}/plan | chips\*, edit\_note, base\_version | 202, Location tới plan. Tạo phiên bản plan mới và chạy lại; mỗi chip ghi nguồn gốc người sửa | 409 invalid\_state (câu hỏi đang chạy); 409 conflict (base\_version khác phiên bản hiện tại, AC-01-03-04); 422 validation\_failed (chip không ánh xạ được vào lớp ngữ cảnh, AC-01-03-06) |
 | GET /v1/conversations | ?q, ?from, ?to | Danh sách Conversation | — |
 | GET /v1/me/memories | — | Danh sách MemoryFact của chính người gọi trong Data Space | — |
 | DELETE /v1/me/memories/{id} | — | 204 | — |

@@ -464,6 +464,77 @@ def _stamp_chips(
     ]
 
 
+# The chip kinds and fixed values the agent applies (worker_agent/agentic/edited.py read): any
+# other chip would be refused there, after a new plan version had been written for nothing.
+_CHIP_CHOICES = {
+    "compare": {"previous_period", "same_period_last_year"},
+    "grain": {"day", "week", "month", "quarter", "year"},
+    "analysis": {"share_of_total", "running_total"},
+}
+_CHIP_KINDS = {"metric", "dimension", "filter", "period", *_CHIP_CHOICES}
+# A period as the agent reads one (understand/packs/base.iso_answer): 2026, 2026-Q3, 2026-09,
+# 2026-09-30, or a range of days 2026-09-01/2026-10-01.
+_ISO_PERIOD = re.compile(
+    r"\d{4}(?:-[Qq][1-4]|-\d{2}(?:-\d{2})?)?|\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}"
+)
+
+
+async def _check_chips(session: Any, data_space: uuid.UUID, chips: list[dict[str, Any]]) -> None:
+    """AC-01-03-06: every chip names what the Data Space's context layer holds (an active metric,
+    a dimension, an indexed member) or a value the agent knows; a free value, SQL included, is
+    refused before the plan changes."""
+    metrics = set(
+        (
+            await session.scalars(
+                select(context.Metric.code).where(
+                    context.Metric.data_space_id == data_space, context.Metric.status == "active"
+                )
+            )
+        ).all()
+    )
+    dims = {
+        code: dim_id
+        for dim_id, code in (
+            await session.execute(
+                select(context.SemanticDimension.id, context.SemanticDimension.code).where(
+                    context.SemanticDimension.data_space_id == data_space
+                )
+            )
+        ).all()
+    }
+    for n, chip in enumerate(chips):
+        kind, value = str(chip.get("kind", "")), str(chip.get("value", ""))
+        field = f"chips[{n}]"
+        if kind not in _CHIP_KINDS:
+            raise _invalid(field, f"Unknown chip kind '{kind}'.")
+        if kind == "metric" and value not in metrics:
+            raise _invalid(field, "The metric is not an active metric of this Data Space.")
+        if kind == "dimension" and value not in dims:
+            raise _invalid(field, "The dimension is not in this Data Space.")
+        if kind == "period" and not _ISO_PERIOD.fullmatch(value):
+            raise _invalid(field, "A period is written 2026, 2026-Q3, 2026-09 or 2026-09-30.")
+        if kind in _CHIP_CHOICES and value not in _CHIP_CHOICES[kind]:
+            raise _invalid(field, f"'{kind}' takes one of {sorted(_CHIP_CHOICES[kind])}.")
+        if kind == "filter":
+            dim, _, member = value.partition("=")
+            if dim not in dims or not member:
+                raise _invalid(field, "A filter is written dimension=member of this Data Space.")
+            indexed = set(
+                (
+                    await session.scalars(
+                        select(context.ValueIndex.value_code).where(
+                            context.ValueIndex.data_space_id == data_space,
+                            context.ValueIndex.dimension_id == dims[dim],
+                        )
+                    )
+                ).all()
+            )
+            # A dimension whose members were never indexed cannot be checked here; the worker
+            # still reads the filter through its own layer.
+            if indexed and member not in indexed:
+                raise _invalid(field, "The member is not a value of that dimension.")
+
+
 @router.patch(
     "/v1/questions/{id}/plan",
     status_code=202,
@@ -497,6 +568,15 @@ async def edit_question_plan(
                 "invalid_state",
                 f"The plan cannot be edited while the question is {question.status}.",
             )
+        if body.base_version is not None and body.base_version != current.version:
+            # AC-01-03-04 (OCC, invariant 11): the plan was edited since the caller read it; they
+            # read the latest (GET /v1/questions/{id}) and edit that.
+            raise Problem(
+                409,
+                "conflict",
+                f"The plan is at version {current.version}, not {body.base_version}; read it again.",
+            )
+        await _check_chips(session, data_space, body.chips)
         # A new version; the worker re-plans its steps from the edited chips (UC-01-03 step 4).
         plan = qa.Plan(
             id=uuid7(),

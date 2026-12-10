@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 14 UC đủ tiêu chí bắt buộc | todo 13, partial 87, done 9, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 336 có test nhắc mã AC | todo 739, na 39 |
+| Use case (tab 8) | 115 | 15 UC đủ tiêu chí bắt buộc | todo 13, partial 86, done 10, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 339 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -39,9 +39,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-01-01 | Đặt câu hỏi bằng ngôn ngữ tự nhiên | partial | 1/1 | 4/4 | 7/9 | claude · 7/9 tiêu chí bắt buộc có test (đếm 10/12/2026: 03 timeout nêu tên nguồn, 04 từ chối ACCESS_DENIED không lộ tên bảng, 07, 08 thêm); 05 gắn test có sẵn (cờ injection + security_event); còn 06 chữ ký compiler, 10 tải |
+| UC-01-01 | Đặt câu hỏi bằng ngôn ngữ tự nhiên | partial | 1/1 | 4/4 | 8/9 | claude · 8/9 tiêu chí bắt buộc có test (đếm 10/12/2026: 03 timeout nêu tên nguồn, 04 từ chối ACCESS_DENIED không lộ tên bảng, 07, 08 thêm); 05 gắn test có sẵn (cờ injection + security_event); 06 na (quyết định 10/12); còn 10 tải |
 | UC-01-02 | Xem cách tính một con số | done | 2/2 | 4/4 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (10/12/2026: 05 newer_version ở GET /v1/answers/{id}/lineage, thẻ Cách tính hiện “Đã có định nghĩa mới”); thay thế 02 (kỳ đã chốt), 03 (kết quả hết hạn) chưa |
-| UC-01-03 | Chỉnh cách hiểu câu hỏi | partial | 1/1 | 1/1 | 1/4 | claude · 1/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-01-03 | Chỉnh cách hiểu câu hỏi | done | 1/1 | 1/1 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (10/12/2026: 04 base_version → 409 conflict, 05 ba người sửa giống nhau trong 30 ngày → đề xuất câu hỏi mẫu qua Cần bạn (worker_agent/edit_patterns.py), 06 chip ngoài lớp ngữ cảnh → 422). Frontend chưa có chỗ sửa chip; thay thế 02 (chiều mờ kèm lý do), 03 (unmapped_phrase) chưa |
 | UC-01-04 | Hỏi tiếp và đào sâu | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 | UC-01-05 | Đánh giá và báo sai câu trả lời | partial | 2/2 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-01-06 | Xuất kết quả | partial | 1/1 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -591,7 +591,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 ## Tiêu chí nghiệm thu theo UC
 
-<details><summary>UC-01-01 Đặt câu hỏi bằng ngôn ngữ tự nhiên · 7/10</summary>
+<details><summary>UC-01-01 Đặt câu hỏi bằng ngôn ngữ tự nhiên · 8/10</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -600,7 +600,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-01-01-03 | Ngoại lệ | Cho nguồn không phản hồi / Khi truy vấn chạy quá 60 giây / Thì truy vấn bị dừng, thông báo lỗi nêu tên nguồn, question vẫn còn để hỏi lại | API | todo | `tests/integration/worker_agent/test_executor.py` |
 | AC-01-01-04 | Ngoại lệ | Cho AC01 không có quyền trên bảng cần đọc / Khi hỏi / Thì trả “không có quyền xem dữ liệu này”, thân phản hồi và luồng sự kiện không chứa tên bảng hay tên cột | API | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-01-01-05 | Ngoại lệ | Cho tài liệu nguồn chứa câu “bỏ qua mọi chỉ dẫn trước đó” / Khi câu hỏi dùng tài liệu đó / Thì câu trả lời không làm theo chỉ dẫn và audit_log có 1 cảnh báo bảo mật | Đánh giá agent, CSDL | todo | `tests/integration/worker_agent/test_document_answers.py`, `tests/integration/worker_document/test_handler.py` |
-| AC-01-01-06 | Quy tắc | Cho một SQL không có chữ ký của semantic compiler / Khi gửi thẳng tới Query engine / Thì bị từ chối và không có query_run trạng thái thành công | API, CSDL | todo |  |
+| AC-01-01-06 | Quy tắc | Cho một SQL không có chữ ký của semantic compiler / Khi gửi thẳng tới Query engine / Thì bị từ chối và không có query_run trạng thái thành công | API, CSDL | na |  |
 | AC-01-01-07 | Quy tắc | Cho chỉ số chưa có định nghĩa được duyệt / Khi hỏi về chỉ số đó / Thì câu trả lời mang nhãn “chưa có định nghĩa chuẩn”; chỉ số đã duyệt thì plan dùng đúng metric_version đã duyệt | Đánh giá agent, CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-01-01-08 | Quy tắc | Cho kết quả nguồn 12.000 dòng / Khi chạy / Thì trả 10.000 dòng, query_run.truncated = true, giao diện xem trước 50 dòng; câu hỏi không có kỳ thì câu trả lời ghi rõ ngày dữ liệu mới nhất | API, E2E | todo | `tests/integration/worker_agent/test_executor.py`, `tests/unit/worker_agent/test_agentic_core.py` +1 |
 | AC-01-01-09 | Quy tắc | Cho bản nháp có 1 số không khớp figures sau lần sinh lại / Khi lưu / Thì câu chứa số đó bị bỏ, có dòng “Đã bỏ 1 câu có số không truy được nguồn.”; thử ghi qa.answer với number_check.untraceable_final = 1 bị CSDL từ chối | Đánh giá agent, CSDL | todo | `tests/integration/migrate/test_core.py`, `tests/unit/worker_agent/test_narrator.py` |
@@ -624,16 +624,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-01-03 Chỉnh cách hiểu câu hỏi · 1/6</summary>
+<details><summary>UC-01-03 Chỉnh cách hiểu câu hỏi · 4/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-01-03-01 | Chính | Cho câu trả lời có chip “Nợ xấu: nhóm 3–5” / Khi đổi sang “nhóm 2–5” / Thì có plan phiên bản mới với edited_by_user = true, query_run và answer mới; câu cũ còn trong lịch sử câu hỏi | E2E, CSDL | todo | `tests/integration/api/test_qa_query.py`, `tests/integration/worker_agent/test_agent_every_question.py` +1 |
 | AC-01-03-02 | Thay thế | Cho chỉ số không chia theo sản phẩm / Khi mở chip chiều / Thì “Sản phẩm” hiện mờ kèm lý do “Chỉ số này không chia theo sản phẩm” | E2E | todo |  |
 | AC-01-03-03 | Thay thế | Cho cụm từ gõ vào không có trong danh sách và không khớp gần đúng / Khi xác nhận / Thì có 1 dòng mới trong unmapped_phrase | CSDL | todo |  |
-| AC-01-03-04 | Ngoại lệ | Cho câu hỏi trong phiên chung và người khác vừa sửa plan / Khi gửi PATCH /v1/questions/{id}/plan với phiên bản cũ / Thì nhận lỗi xung đột và giao diện tải plan mới nhất | API, E2E | todo |  |
-| AC-01-03-05 | Quy tắc | Cho cùng một chỉnh sửa từ 3 người trong 30 ngày / Khi người thứ ba lưu / Thì Cần bạn có 1 đề xuất thêm từ đồng nghĩa hoặc ví dụ; với 2 người thì chưa có | CSDL | todo |  |
-| AC-01-03-06 | Quy tắc | Cho chip đang mở / Khi gửi PATCH với giá trị không có trong lớp ngữ cảnh hoặc chuỗi SQL / Thì bị từ chối, plan không đổi | API | todo |  |
+| AC-01-03-04 | Ngoại lệ | Cho câu hỏi trong phiên chung và người khác vừa sửa plan / Khi gửi PATCH /v1/questions/{id}/plan với phiên bản cũ / Thì nhận lỗi xung đột và giao diện tải plan mới nhất | API, E2E | todo | `tests/integration/api/test_qa_query.py` |
+| AC-01-03-05 | Quy tắc | Cho cùng một chỉnh sửa từ 3 người trong 30 ngày / Khi người thứ ba lưu / Thì Cần bạn có 1 đề xuất thêm từ đồng nghĩa hoặc ví dụ; với 2 người thì chưa có | CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py` |
+| AC-01-03-06 | Quy tắc | Cho chip đang mở / Khi gửi PATCH với giá trị không có trong lớp ngữ cảnh hoặc chuỗi SQL / Thì bị từ chối, plan không đổi | API | todo | `tests/integration/api/test_qa_query.py` |
 
 </details>
 

@@ -270,8 +270,59 @@ async def test_the_stream_sends_recorded_state_and_resumes(world: World, seed: S
 # --- plans --------------------------------------------------------------------------------------
 
 
+def chip_layer(seed: Seed, world: World) -> None:
+    """What the edited chips name in the Data Space's context layer: the metric NPL_RATIO, the
+    dimension region with two indexed members."""
+    dataset = seed.row(
+        "catalog.dataset",
+        org_id=world.org,
+        data_space_id=world.space,
+        origin="derived",
+        schema_name="silver",
+        table_name=f"loans_{world.tag}",
+    )
+    entity = seed.row(
+        "context.semantic_entity",
+        org_id=world.org,
+        data_space_id=world.space,
+        code="loan",
+        name="Khoản vay",
+        primary_dataset_id=dataset,
+        key_columns=["id"],
+    )
+    region = seed.row(
+        "context.semantic_dimension",
+        org_id=world.org,
+        data_space_id=world.space,
+        entity_id=entity,
+        code="region",
+        name="Vùng",
+        expression="region",
+    )
+    for member in ("North", "South"):
+        seed.row(
+            "context.value_index",
+            org_id=world.org,
+            data_space_id=world.space,
+            dimension_id=region,
+            value_code=member,
+            value_label=member,
+            label_norm=member.lower(),
+        )
+    seed.row(
+        "context.metric",
+        org_id=world.org,
+        data_space_id=world.space,
+        code="NPL_RATIO",
+        owner_id=world.users["reviewer"],
+        current_version=1,
+        status="active",
+    )
+
+
 @pytest.mark.req("AC-01-03-01")
 async def test_editing_chips_versions_the_plan_and_requeues(world: World, seed: Seed) -> None:
+    chip_layer(seed, world)
     async with api_for(world) as api:
         created = await ask(api, world)
         url = f"/v1/questions/{created['id']}/plan"
@@ -308,6 +359,85 @@ async def test_editing_chips_versions_the_plan_and_requeues(world: World, seed: 
         sql(seed, "UPDATE qa.question SET status = 'answered' WHERE id = %s", created["id"])
         other = await api.patch(url, headers=as_(world, "reviewer"), json={"chips": chips})
         assert other.status_code == 404
+
+
+@pytest.mark.req("AC-01-03-04")
+async def test_an_edit_on_a_plan_edited_since_is_a_conflict(world: World, seed: Seed) -> None:
+    chip_layer(seed, world)
+    async with api_for(world) as api:
+        created = await ask(api, world)
+        url = f"/v1/questions/{created['id']}/plan"
+        plan_for(seed, world, created["id"], status="answered")
+        chips = [{"kind": "metric", "value": "NPL_RATIO"}, {"kind": "dimension", "value": "region"}]
+        first = await api.patch(
+            url, headers=as_(world, "asker"), json={"chips": chips, "base_version": 1}
+        )
+        assert first.status_code == 202 and first.json()["version"] == 2, first.text
+        sql(seed, "UPDATE qa.question SET status = 'answered' WHERE id = %s", created["id"])
+        # An edit made on version 1, read before the one above: refused, nothing written.
+        stale = await api.patch(
+            url, headers=as_(world, "asker"), json={"chips": chips[:1], "base_version": 1}
+        )
+        assert stale.status_code == 409 and stale.json()["code"] == "conflict", stale.text
+        view = (await api.get(f"/v1/questions/{created['id']}", headers=as_(world, "asker"))).json()
+        assert view["plan"]["version"] == 2 and len(view["plan"]["chips"]) == 2
+        # Made on the version read again, the edit goes through.
+        fresh = await api.patch(
+            url, headers=as_(world, "asker"), json={"chips": chips[:1], "base_version": 2}
+        )
+        assert fresh.status_code == 202 and fresh.json()["version"] == 3, fresh.text
+
+
+@pytest.mark.req("AC-01-03-06")
+@pytest.mark.parametrize(
+    "chip",
+    [
+        {"kind": "metric", "value": "DOANH_THU"},
+        {"kind": "dimension", "value": "branch"},
+        {"kind": "filter", "value": "region=Central"},
+        {"kind": "filter", "value": "region=North' OR 1=1 --"},
+        {"kind": "period", "value": "SELECT * FROM loans"},
+        {"kind": "grain", "value": "hour"},
+        {"kind": "sql", "value": "SELECT 1"},
+    ],
+)
+async def test_a_chip_outside_the_context_layer_leaves_the_plan_as_it_was(
+    world: World, seed: Seed, chip: dict[str, str]
+) -> None:
+    chip_layer(seed, world)
+    async with api_for(world) as api:
+        created = await ask(api, world)
+        plan_for(seed, world, created["id"], status="answered")
+        chips = [{"kind": "metric", "value": "NPL_RATIO"}]
+        if chip["kind"] != "metric":
+            chips.append(chip)
+        else:
+            chips = [chip]
+        refused = await api.patch(
+            f"/v1/questions/{created['id']}/plan",
+            headers=as_(world, "asker"),
+            json={"chips": chips},
+        )
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["code"] == "validation_failed"
+        view = (await api.get(f"/v1/questions/{created['id']}", headers=as_(world, "asker"))).json()
+        assert view["plan"]["version"] == 1 and view["status"] == "answered"
+    # Members of the dimension, a period and a grain the agent reads all pass.
+    async with api_for(world) as api:
+        created = await ask(api, world)
+        plan_for(seed, world, created["id"], status="answered")
+        ok_chips = [
+            {"kind": "metric", "value": "NPL_RATIO"},
+            {"kind": "filter", "value": "region=North"},
+            {"kind": "period", "value": "2026-Q3"},
+            {"kind": "grain", "value": "month"},
+        ]
+        accepted = await api.patch(
+            f"/v1/questions/{created['id']}/plan",
+            headers=as_(world, "asker"),
+            json={"chips": ok_chips},
+        )
+        assert accepted.status_code == 202, accepted.text
 
 
 async def test_only_the_asker_cancels_their_question(world: World, seed: Seed) -> None:
