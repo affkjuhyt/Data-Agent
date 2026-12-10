@@ -232,3 +232,26 @@ def test_a_drafts_coverage_reaches_the_planner(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(tool, "_coverage", probe)
     text = asyncio.run(tool.for_planning(ctx, ["SO_CHUYEN_VANG"]))  # type: ignore[arg-type]
     assert text.startswith("SO_CHUYEN_VANG: [Số chuyến taxi vàng, kỳ được hỏi 2024-04: KHÔNG")
+
+
+@pytest.mark.req("AC-01-01-08")
+def test_a_figure_over_all_the_data_says_its_latest_month(monkeypatch: pytest.MonkeyPatch) -> None:
+    from services.worker_agent.agentic.tools import coverage as tool
+
+    async def probe(_ctx, _version, grain, _filters=None):
+        assert grain == "month"
+        return coverage.from_rows(FINANCE, "month")
+
+    monkeypatch.setattr(tool, "_coverage", probe)
+    note = asyncio.run(tool.undated_note(types.SimpleNamespace(), types.SimpleNamespace()))  # type: ignore[arg-type]
+    assert note is not None
+    assert "không nêu kỳ" in note and "từ 2012-07 đến 2013-12" in note
+    # December 2013 holds 27 adjusting entries: the latest month is said to be cut off.
+    assert "dữ liệu mới nhất thuộc tháng 2013-12 (tháng này chưa đủ dữ liệu)" in note
+
+    async def nothing(*_a, **_k):
+        return None
+
+    # No time to cut along, or a source that cannot be probed: nothing is said.
+    monkeypatch.setattr(tool, "_coverage", nothing)
+    assert asyncio.run(tool.undated_note(types.SimpleNamespace(), types.SimpleNamespace())) is None  # type: ignore[arg-type]

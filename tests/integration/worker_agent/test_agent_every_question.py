@@ -734,3 +734,77 @@ async def test_a_model_that_goes_away_mid_turn_ends_in_a_refusal_not_an_answer_o
     assert (status, kind, code) == ("failed", "refusal", "INSUFFICIENT")
     assert check["refusal"] == {"code": "TOOL_UNAVAILABLE", "next_action": "retry"}
     assert seed.one("SELECT figures FROM qa.answer WHERE question_id = %s", q) in (None, [])
+
+
+@pytest.mark.req("AC-01-01-07")
+async def test_a_metric_is_read_on_its_certified_version_and_one_without_it_says_so(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    certified = seed.one(
+        "SELECT id FROM context.metric_version WHERE metric_id = %s AND version = 1", bank.npl
+    )
+    # A newer version waits for review and is the metric's current one: the certified v1 is read.
+    draft = seed.row(
+        "context.metric_version",
+        org_id=bank.org,
+        metric_id=bank.npl,
+        version=2,
+        display_name="Tỷ lệ nợ xấu",
+        expression="no_xau / du_no * 1000",
+        unit="%",
+        period_semantics="end_of_period",
+        status="pending_review",
+    )
+    du_no = seed.one(
+        "SELECT id FROM context.metric WHERE data_space_id = %s AND code = 'DU_NO'", bank.space
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE context.metric SET current_version = 2 WHERE id = %s", (str(bank.npl),))
+        # DU_NO's only version loses its certification: it has no standard definition.
+        cur.execute(
+            "UPDATE context.metric_version SET status = 'testing' WHERE metric_id = %s",
+            (str(du_no),),
+        )
+    ratio, balance = "Tỷ lệ nợ xấu theo vùng tháng 9/2026", "Dư nợ theo vùng tháng 9/2026"
+    _agent(
+        monkeypatch,
+        Agent(
+            {
+                ratio: _step(
+                    "query_metric", metric="NPL_RATIO", group_by=["vung"], period="2026-09"
+                ),
+                balance: _step("query_metric", metric="DU_NO", group_by=["vung"], period="2026-09"),
+            }
+        ),
+    )
+    asked_ratio, asked_balance = bank.ask(ratio), bank.ask(balance)
+    await drain()
+
+    status, kind, said, _, _, _ = answer_of(seed, asked_ratio)
+    assert (status, kind) == ("answered", "data"), said
+    used = seed.all(
+        "SELECT r.metric_version_ids FROM query.query_run r WHERE r.caller_id = %s"
+        " AND r.status = 'succeeded' AND r.metric_version_ids <> '{}'",
+        asked_ratio,
+    )
+    # The metric's own read is on v1; the pending v2 is never read (other runs of the turn read
+    # the parts the answer checks itself against).
+    read = {str(v) for row in used for v in row[0]}
+    assert str(certified) in read and str(draft) not in read
+    assert seed.one("SELECT trust_code FROM qa.answer WHERE question_id = %s", asked_ratio) == (
+        "GOVERNED"
+    )
+
+    status, kind, said, _, _, _ = answer_of(seed, asked_balance)
+    assert (status, kind) == ("answered", "data"), said
+    shown = seed.one(
+        "SELECT text || ' ' || coalesce(blocks::text, '') FROM qa.answer WHERE question_id = %s",
+        asked_balance,
+    )
+    assert "chưa có định nghĩa chuẩn" in str(shown)
+    assert seed.one("SELECT trust_code FROM qa.answer WHERE question_id = %s", asked_balance) != (
+        "GOVERNED"
+    )

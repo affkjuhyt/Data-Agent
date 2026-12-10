@@ -446,9 +446,34 @@ class QueryMetric(Tool):
             # In the title the reporter reads: said in the observation only, "2 quốc gia thấp nhất"
             # was still written as "the data holds only 2 countries" (DS-AW, 02/12/2026).
             title = f"{title} ({request.top_n} {'cao' if args.top_desc else 'thấp'} nhất)"
+        undated = None
+        if period is None and not args.grain and not times & set(group_by):
+            # AC-01-01-08: a figure over all the data, the question naming no period, says how far
+            # the data goes; the reader would otherwise take it for this month's. Imported here:
+            # the coverage tool imports this module.
+            from services.worker_agent.agentic.tools.coverage import undated_note
+
+            undated = await undated_note(ctx, version)
+        if found is not None:
+            standing = uncertified.note_of(found)
+        elif not compiled.certified:
+            # AC-01-01-07: an active metric with no certified version is read on its current
+            # one (semantic/loader.py); the answer says it has no standard definition yet.
+            standing = (
+                f"Chỉ số “{entry.name}” chưa có định nghĩa chuẩn: số tính theo phiên bản chưa"
+                " được chứng nhận."
+            )
+        else:
+            standing = None
         note = (
             " ".join(
-                n for n in (uncertified.note_of(found) if found is not None else None, empty) if n
+                n
+                for n in (
+                    standing,
+                    empty,
+                    undated,
+                )
+                if n
             )
             or None
         )

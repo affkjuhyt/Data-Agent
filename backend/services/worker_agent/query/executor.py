@@ -731,7 +731,10 @@ async def run_query(
             outcome.status = "succeeded"
         except (asyncpg.QueryCanceledError, TimeoutError):
             outcome.status = "timeout"
-            outcome.error = f"the query ran longer than the source allows ({timeout_s} s)"
+            # AC-01-01-03: the person is told which source did not answer, to ask again later.
+            outcome.error = (
+                f"the query ran longer than {source.name or 'the source'} allows ({timeout_s} s)"
+            )
         except SecretUnavailable as exc:
             outcome.error = str(exc)
         except SourceDriverError as exc:

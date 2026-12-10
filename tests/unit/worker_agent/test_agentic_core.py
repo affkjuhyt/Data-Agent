@@ -992,6 +992,14 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
     monkeypatch.setattr(q, "_secrets", lambda: None)
     monkeypatch.setattr(q.analysis, "additivity_of", lambda *_a: {})
     monkeypatch.setattr(q.unmatched, "note", lambda *_a: None)
+    from services.worker_agent.agentic.tools import coverage as coverage_tool
+    from services.worker_agent.semantic import coverage
+
+    async def probe(_ctx: Any, got: Any, grain: str, _filters: Any = None) -> Any:
+        assert got is version and grain == "month"
+        return coverage.from_rows([("2024-01", 5.0), ("2024-03", 7.0)], "month")
+
+    monkeypatch.setattr(coverage_tool, "_coverage", probe)
     done = asyncio.run(
         q.QueryMetric().run(ctx, q.QueryMetricArgs(metric="SO_CHUYEN", group_by=["vung"]))  # type: ignore[arg-type]
     )
@@ -999,6 +1007,8 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
     ds = ctx.ws.datasets[done.datasets[0]]
     assert ds.trust == "exploratory"
     assert ds.coverage and "chưa được chứng nhận" in ds.coverage
+    # No period asked: the figure is over all the data, and says how far it goes (AC-01-01-08).
+    assert "dữ liệu mới nhất thuộc tháng 2024-03" in ds.coverage
     assert "chưa được chứng nhận" in done.observation
 
 
