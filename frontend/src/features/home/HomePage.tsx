@@ -94,6 +94,7 @@ export default function HomePage() {
           {home.data && (
             <MyMetrics
               metrics={home.data.metrics}
+              onAsk={ask}
               onOpen={(id) => navigate('data', 'METRIC_CATALOG', id)}
             />
           )}

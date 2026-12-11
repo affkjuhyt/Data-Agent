@@ -11,9 +11,12 @@ import type { MyMetric } from '../../lib/v1/home';
 export function MyMetrics({
   metrics,
   onOpen,
+  onAsk,
 }: {
   metrics: MyMetric[];
   onOpen: (metricId: string) => void;
+  /** Hands "Vì sao thay đổi?" to Hỏi đáp, as the Dashboard's cards do. */
+  onAsk?: (question: string) => void;
 }) {
   const shown = metrics.filter((m) => m.series.length > 0).slice(0, 3);
   if (shown.length === 0) return null;
@@ -23,17 +26,28 @@ export function MyMetrics({
       className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-1"
     >
       {shown.map((m) => (
-        <KpiCard
-          key={m.metric_id}
-          label={m.label}
-          value={m.value}
-          delta={m.delta}
-          status={m.certified ? <StatusDot tone="success">Chứng nhận</StatusDot> : undefined}
-          onClick={() => onOpen(m.metric_id)}
-        >
-          {m.note && <span className="text-muted-foreground da-caption">{m.note}</span>}
-          <Bars series={m.series} bad={!m.delta.good && m.delta.direction !== 'flat'} />
-        </KpiCard>
+        <div key={m.metric_id} className="flex flex-col gap-da-xs">
+          <KpiCard
+            label={m.label}
+            value={m.value}
+            delta={m.delta}
+            status={m.certified ? <StatusDot tone="success">Chứng nhận</StatusDot> : undefined}
+            onClick={() => onOpen(m.metric_id)}
+          >
+            {m.note && <span className="text-muted-foreground da-caption">{m.note}</span>}
+            <Bars series={m.series} bad={!m.delta.good && m.delta.direction !== 'flat'} />
+          </KpiCard>
+          {m.why && onAsk && (
+            // Outside the card: the card is itself a button and a button holds no other.
+            <button
+              type="button"
+              onClick={() => onAsk(m.why!)}
+              className="self-start px-da-sm text-primary da-caption hover:underline"
+            >
+              Vì sao thay đổi?
+            </button>
+          )}
+        </div>
       ))}
     </section>
   );

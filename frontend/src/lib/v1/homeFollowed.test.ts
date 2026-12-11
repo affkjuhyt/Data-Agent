@@ -73,5 +73,6 @@ describe('getFollowedMetrics', () => {
     expect(revenue.delta).toMatchObject({ direction: 'up', good: true });
     expect(revenue.note).toBe('Tháng 2014-01 chưa đủ dữ liệu (đến 28/01)');
     expect(revenue.series).toEqual([100, 120]);
+    expect(revenue.why).toBe('Vì sao Doanh thu tháng 12/2013 tăng so với tháng 11/2013?');
   });
 });

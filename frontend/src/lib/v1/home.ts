@@ -1,6 +1,6 @@
 import { formatCompact, formatPercent } from '../formatVN';
 import { type Page, api, ok } from './client';
-import { getKpiBoard } from './kpiBoard';
+import { getKpiBoard, whyQuestion } from './kpiBoard';
 import { getMe } from './me';
 import type { components } from './schema';
 
@@ -26,6 +26,8 @@ export interface MyMetric {
   note: string;
   /** The last periods, oldest first, for the small bars. */
   series: number[];
+  /** What "Vì sao thay đổi?" asks Hỏi đáp; null when the metric did not move. */
+  why?: string | null;
 }
 
 export interface MyHome {
@@ -117,6 +119,7 @@ export const getFollowedMetrics = async (): Promise<MyMetric[]> => {
         },
         note: tile.partial_note ?? `Tháng ${tile.period}`,
         series: tile.series,
+        why: whyQuestion(name, tile),
       },
     ];
   });
