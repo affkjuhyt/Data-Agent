@@ -1152,6 +1152,11 @@ async def test_a_skill_shows_where_it_is_used_and_a_new_version_takes_the_olds_p
             as_of_rule="end_of_previous_day",
             status="active",
         )
+        # Someone who may only run the skill does not learn where else it is used.
+        sk.run("UPDATE skill.skill SET scope = 'data_space' WHERE id = %s", made["id"])
+        other = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("analyst"))
+        assert other.status_code == 200 and other.json()["used_by"] == [], other.text
+        sk.run("UPDATE skill.skill SET scope = 'personal' WHERE id = %s", made["id"])
         detail = (await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("author"))).json()
         assert sorted((u["kind"], u["name"]) for u in detail["used_by"]) == [
             ("agent", "Agent Phân tích"),

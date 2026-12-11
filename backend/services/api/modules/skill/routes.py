@@ -429,7 +429,11 @@ async def get_skill(
         **view.model_dump(),
         published_version=VersionView.model_validate(published) if published else None,
         versions=[VersionSummary.model_validate(v) for v in versions],
-        used_by=await _used_by(principal, row.id, [v.id for v in versions if v.status in RUNNABLE]),
+        # Who and what use the skill is for whoever may retire it (its owner, an approver):
+        # other readers would learn sessions, agents and reports they cannot open.
+        used_by=await _used_by(principal, row.id, [v.id for v in versions if v.status in RUNNABLE])
+        if row.owner_id == principal.user_id or "approve" in principal.capabilities
+        else [],
     )
 
 
