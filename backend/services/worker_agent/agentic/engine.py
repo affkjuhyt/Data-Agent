@@ -803,13 +803,42 @@ async def _check_args(s: State) -> None:
             logger.info("question %s: arguments of %s not checked (%s)", s.question_id, st.id, exc)
             continue
         fixed = checked.model_dump(mode="json")
-        if fixed != tool.Args.model_validate(st.args).model_dump(mode="json"):
+        before = tool.Args.model_validate(st.args).model_dump(mode="json")
+        fixed["filters"] = _known_filters(
+            s, before.get("filters") or {}, fixed.get("filters") or {}
+        )
+        if fixed != before:
             await turn_trace.record_step(
                 "check_args",
                 target=st.instruction[:160],
                 detail={"before": st.args, "after": fixed},
             )
             st.args = fixed
+
+
+def _known_filters(
+    s: State, before: dict[str, list[str]], after: dict[str, list[str]]
+) -> dict[str, list[str]]:
+    """The checker's filters, a value it added kept only when it is a member of that cut (its code
+    or label): reading "taxi xanh" in "Doanh thu taxi xanh tháng 2/2024", it filtered Kiểu gọi xe
+    on "taxi_xanh", no row held it, and the turn answered "Không có số liệu" (re7, 11/12/2026).
+    The plan's own filters stay as they were."""
+    vocab = getattr(getattr(s.ctx, "layer", None), "vocabulary", None)
+    members: dict[str, set[str]] = {}
+    for v in getattr(vocab, "values", None) or []:
+        members.setdefault(v.dimension_code, set()).update(
+            {str(v.value_code).casefold(), str(v.label).casefold()}
+        )
+    out: dict[str, list[str]] = {}
+    for dim, values in after.items():
+        kept = [
+            v
+            for v in values
+            if v in (before.get(dim) or []) or str(v).casefold() in members.get(dim, set())
+        ]
+        if kept:
+            out[dim] = kept
+    return out
 
 
 def _named_unread(s: State) -> list[str]:
@@ -1119,6 +1148,13 @@ async def _check_scope(s: State) -> None:
             s.ctx.question, visible[c], layer.vocabulary, member_named=filtered.get(c, False)
         )
         for c in reads
+    ):
+        return
+    # A follow-up reads what the conversation named: "Chỉ tính chuyến thanh toán bằng thẻ" after
+    # "Doanh thu taxi vàng tháng 2/2024" was asked "Bạn muốn xem chỉ số nào?" over eight metrics
+    # (re7, 11/12/2026).
+    if s.history and all(
+        c in visible and names_metric(s.history, visible[c], layer.vocabulary) for c in reads
     ):
         return
     synonyms: dict[str, list[str]] = {}

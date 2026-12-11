@@ -29,6 +29,7 @@ from services.worker_agent.understand.packs.base import iso_answer
 _TAG = re.compile(r"\{\{\s*(F\d+)\s*\}\}")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _PERCENT = re.compile(r"(\d+(?:[.,]\d+)*)\s*%")
+_SPAN = re.compile(r"\b(\d{1,2})\s*(?:h|giờ|:00)?\s*[-\u2013\u2014]\s*(\d{1,2})\s*(?:h|giờ|:00)\b")
 _CITE = re.compile(r"\[\d{1,2}\]")
 _SENTENCE = re.compile(r"(?<=[.!?:])\s+|\n+")
 
@@ -250,6 +251,8 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
         filled = _TAG.sub(lambda m: known[m.group(1)].shown, sentence)
         bare = _CITE.sub("", _TAG.sub("", sentence))
         percents = set(_PERCENT.findall(bare))
+        # An hour or a day said as its span: "Giờ 18 (18h-19h)" was dropped for its 19 (re7).
+        spans = {b for a, b in _SPAN.findall(bare) if b.isdigit() and int(b) == int(a) + 1}
         untraced = [
             n
             for n in _NUMBER.findall(bare)
@@ -257,6 +260,7 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
             and not _rounds(n, known)
             and not _derived(n, known)
             and not (n in percents and _percent_fact(n, known))
+            and n not in spans
         ]
         if untraced:
             lost.append(f"{sentence.strip()} (số không truy được: {', '.join(untraced)})")

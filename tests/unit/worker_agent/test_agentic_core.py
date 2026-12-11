@@ -3603,3 +3603,97 @@ def test_a_grain_is_not_a_cut_the_space_lacks() -> None:
     asked = "Số chuyến taxi xanh theo cách gọi xe, quý 1/2024"
     assert unplaced(asked, ["cach_goi_xe"]) is None
     assert unplaced(asked) is not None
+
+
+def test_a_filter_the_checker_adds_is_kept_only_on_a_member_of_the_cut() -> None:
+    """re7 (11/12/2026): reading "taxi xanh", the checker filtered Kiểu gọi xe on "taxi_xanh";
+    no row held it and "Doanh thu taxi xanh tháng 2/2024" was answered "Không có số liệu"."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+            layer=types.SimpleNamespace(
+                vocabulary=types.SimpleNamespace(
+                    values=[
+                        ValueEntry("cach_goi_xe", "Street-hail", "Street-hail"),
+                        ValueEntry("quan_don", "Manhattan", "Manhattan"),
+                    ]
+                )
+            )
+        ),
+    )
+    kept = engine._known_filters(
+        state,
+        {"thanh_toan": ["Credit card"]},
+        {
+            "thanh_toan": ["Credit card"],
+            "cach_goi_xe": ["taxi_xanh"],
+            "quan_don": ["manhattan", "Queens"],
+        },
+    )
+    # The plan's own filter stays; an invented value goes; a member is kept as written.
+    assert kept == {"thanh_toan": ["Credit card"], "quan_don": ["manhattan"]}
+
+
+def test_an_hour_said_as_its_span_is_that_hour() -> None:
+    # re7 (11/12/2026): "Giờ 18 (18h-19h) …" was dropped for its 19.
+    allowed = {"18"}
+    for sentence in (
+        "Giờ 18 (18h-19h) đông nhất.",
+        "Khung 18-19h đông nhất.",
+        "Từ 18 \u2013 19 giờ.",
+    ):
+        assert verify.fill(sentence, {}, allowed).text == sentence, sentence
+    assert verify.fill("Khung 18h-21h đông nhất.", {}, allowed).text == ""
+
+
+def test_a_follow_up_on_the_metric_the_conversation_named_is_not_asked_its_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re7 (11/12/2026): "Chỉ tính chuyến thanh toán bằng thẻ" after "Doanh thu taxi vàng tháng
+    2/2024" was asked "Bạn muốn xem chỉ số nào?" over eight metrics."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst
+
+    monkeypatch.setattr(
+        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in q
+    )
+    revenue = types.SimpleNamespace(name="doanh thu taxi vàng", metric_id="m1")
+    monkeypatch.setattr(analyst, "_visible", lambda layer: {"DOANH_THU_VANG": revenue})
+    asked: list[str] = []
+
+    class Model:
+        async def json_chat(self, *_a: Any, **_k: Any) -> Any:
+            asked.append("scope")
+            raise AssertionError("the scope is not asked")
+
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=Model(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+            question="Chỉ tính chuyến thanh toán bằng thẻ",
+            layer=types.SimpleNamespace(vocabulary=types.SimpleNamespace(synonyms={})),
+        ),
+        plan=_plan(
+            {
+                "id": "s1",
+                "tool": "query_metric",
+                "instruction": "x",
+                "args": {"metric": "DOANH_THU_VANG", "period": "2024-02"},
+            }
+        ),
+    )
+    state.history = "Người hỏi: doanh thu taxi vàng tháng 2/2024"
+    asyncio.run(engine._check_scope(state))
+    assert asked == [] and state.plan.mode == "analyze"
