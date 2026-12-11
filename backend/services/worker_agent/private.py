@@ -195,6 +195,9 @@ async def answer(
             }
             for f in figures
         ],
+        # What the figures were read on, by id only (a workspace tile records them, UC-02-02).
+        "metric_version_id": str(version.id),
+        "dataset_ids": [str(d) for d in compiled.dataset_ids],
     }
 
 

@@ -76,6 +76,8 @@ ROLE = "svc_workspace"
 # The tiles a session's period cuts (a metric read along time), and how a period is written: as the
 # agent reads one (understand/packs/base.iso_answer).
 PERIOD_TILES = frozenset({"question"})
+# How long a refresh asked for is taken as running before another may be asked (AC-02-02-07).
+REFRESH_RUNNING = datetime.timedelta(minutes=15)
 ISO_PERIOD = re.compile(
     r"\d{4}(?:-[Qq][1-4]|-\d{2}(?:-\d{2})?)?|\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}"
 )
@@ -689,11 +691,27 @@ async def refresh_workspace(
 ) -> Accepted:
     as_of = body.as_of
     async with transaction(ROLE, principal) as session:
-        item, _ = await _open(session, principal, space, workspace_id, "view")
+        item, _ = await _open(session, principal, space, workspace_id, "view", lock=True)
         _writable(item)
         tiles = await _tiles(session, item.id)
         if not tiles:
             raise Problem(409, "invalid_state", "The workspace has no tile to refresh.")
+        # AC-02-02-07 (BR-88): one refresh of a session at a time. A refresh asked since the
+        # last one finished is still running; one older than REFRESH_RUNNING is taken as lost.
+        running = await session.scalar(
+            select(ws.Outbox.id).where(
+                ws.Outbox.aggregate_id == item.id,
+                ws.Outbox.event_type == "workspace.refresh_requested",
+                ws.Outbox.created_at > func.now() - REFRESH_RUNNING,
+                *(
+                    [ws.Outbox.created_at > item.last_refreshed_at]
+                    if item.last_refreshed_at is not None
+                    else []
+                ),
+            )
+        )
+        if running is not None:
+            raise Problem(409, "invalid_state", "This session is already being refreshed.")
         _emit(
             session,
             principal,

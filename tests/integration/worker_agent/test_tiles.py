@@ -16,7 +16,7 @@ from services.worker_agent.main import run_once
 from services.worker_agent.query_runs import HISTORY
 
 from . import test_answers
-from .test_answers import Bank, build
+from .test_answers import Bank, activate, build, seat
 
 warehouse = test_answers.warehouse
 
@@ -105,7 +105,8 @@ async def test_uc_02_02_a_refresh_runs_each_tile_in_order_and_skips_after_a_fail
     assert _latest(bank, chart)[:3] == ("ok", None, 1)  # type: ignore[index]
     status, _, runs, summary = _latest(bank, question)  # type: ignore[misc]
     # The snapshot is every member's: it holds the run, not the answer's text or values.
-    assert status == "ok" and runs == 1 and summary == {"figure_count": 2}
+    assert status == "ok" and runs == 1 and summary["figure_count"] == 2
+    assert "text" not in summary and "figures" not in summary
     status, _, _, summary = _latest(bank, table)  # type: ignore[misc]
     assert status == "ok" and summary["row_count"] == 2 and summary["truncated"]
     assert _latest(bank, note) is None
@@ -252,3 +253,156 @@ async def test_a_metric_tile_reads_the_sessions_period_and_keeps_it_in_its_histo
         question,
     )
     assert [h[0] for h in history] == [None, {"period": "2026-08"}]
+
+
+def _snapshots(bank: Bank, tile: uuid.UUID) -> list[tuple[Any, ...]]:
+    return bank.seed.all(
+        "SELECT status, error, summary FROM workspace.tile_snapshot WHERE tile_id = %s"
+        " ORDER BY created_at",
+        tile,
+    )
+
+
+@pytest.mark.req("AC-02-02-04")
+async def test_a_failed_tile_keeps_its_last_result_and_its_dependents_are_skipped(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    ws = _workspace(bank)
+    a = _tile(
+        bank, ws, 0, "sql", {"sql": "SELECT branch_code, sum(balance) AS b FROM loan GROUP BY 1"}
+    )
+    b = _tile(bank, ws, 1, "chart", {"type": "bar"}, a)
+    c = _tile(bank, ws, 2, "sql", {"sql": "SELECT count(*) AS n FROM bank.loan"})
+    _emit(bank, tiles.REFRESH, ws, [a, b, c], as_of=None)
+    await _drain()
+    first = {
+        t: seed.one("SELECT latest_snapshot_id FROM workspace.tile WHERE id = %s", t)
+        for t in (a, b, c)
+    }
+
+    # A now reads a table outside the Data Space: it fails on the next refresh.
+    seed.one(
+        "UPDATE workspace.tile SET spec = %s::jsonb WHERE id = %s RETURNING 1",
+        json.dumps({"sql": "SELECT * FROM pg_catalog.pg_roles"}),
+        a,
+    )
+    _emit(bank, tiles.REFRESH, ws, [a, b, c], as_of=None)
+    await _drain()
+    after = {
+        t: seed.one("SELECT latest_snapshot_id FROM workspace.tile WHERE id = %s", t)
+        for t in (a, b, c)
+    }
+    # A and B still show their last result, up for a rerun; C has a new one.
+    assert after[a] == first[a] and after[b] == first[b] and after[c] != first[c]
+    assert seed.one("SELECT stale FROM workspace.tile WHERE id = %s", a) is True
+    # The failure is in A's history with its reason (and time), B's says it was skipped.
+    status, error, _ = _snapshots(bank, a)[-1]
+    assert status == "failed" and "Data Space" in error
+    assert _snapshots(bank, b)[-1][:2] == ("failed", tiles.DEPENDENCY_FAILED)
+
+
+@pytest.mark.req("AC-02-02-02")
+async def test_a_metric_tile_read_on_a_new_definition_is_marked(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    ws = _workspace(bank)
+    tile = _tile(bank, ws, 0, "question", {"question": "Tỷ lệ nợ xấu theo vùng tháng 9/2026"})
+    _emit(bank, tiles.REFRESH, ws, [tile], as_of=None)
+    await _drain()
+    v1 = seed.one(
+        "SELECT id FROM context.metric_version WHERE metric_id = %s AND version = 1", bank.npl
+    )
+    assert _latest(bank, tile)[3]["metric_version_id"] == str(v1)  # type: ignore[index]
+
+    # Version 2 certified in its place: the next refresh compiles the tile on it.
+    owner = seed.one("SELECT certified_by FROM context.metric_version WHERE id = %s", v1)
+    region = seed.one("SELECT allowed_dimensions FROM context.metric_version WHERE id = %s", v1)
+    seed.one(
+        "UPDATE context.metric_version SET status = 'superseded' WHERE id = %s RETURNING 1", v1
+    )
+    v2 = seed.row(
+        "context.metric_version",
+        org_id=bank.org,
+        metric_id=bank.npl,
+        version=2,
+        display_name="Tỷ lệ nợ xấu",
+        expression="no_xau / du_no * 100",
+        unit="%",
+        period_semantics="end_of_period",
+        status="certified",
+        certified_by=owner,
+        certified_at="2026-10-01T00:00:00Z",
+        valid_from="2026-10-01T00:00:00Z",
+        allowed_dimensions=region,
+        filters=json.dumps([]),
+    )
+    seed.one("UPDATE context.metric SET current_version = 2 WHERE id = %s RETURNING 1", bank.npl)
+    _emit(bank, tiles.REFRESH, ws, [tile], as_of=None)
+    await _drain()
+    status, _, _, summary = _latest(bank, tile)  # type: ignore[misc]
+    assert status == "ok" and summary["metric_version_id"] == str(v2)
+    assert summary["definition_changed"] == {"from": str(v1), "to": str(v2)}
+    used = seed.one(
+        "SELECT r.metric_version_ids FROM workspace.tile t"
+        " JOIN workspace.tile_snapshot s ON s.id = t.latest_snapshot_id"
+        " JOIN query.query_run r ON r.id = s.query_run_ids[1] WHERE t.id = %s",
+        tile,
+    )
+    assert [str(v) for v in used] == [str(v2)]
+
+
+@pytest.mark.req("AC-02-02-05")
+async def test_a_tile_on_overdue_data_still_runs_and_says_so(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    activate(bank, freshness="overdue")
+    ws = _workspace(bank)
+    tile = _tile(bank, ws, 0, "sql", {"sql": "SELECT count(*) AS n FROM bank.loan"})
+    _emit(bank, tiles.REFRESH, ws, [tile], as_of=None)
+    await _drain()
+    status, _, runs, summary = _latest(bank, tile)  # type: ignore[misc]
+    assert status == "ok" and runs == 1 and summary["stale_data"] is True
+
+
+@pytest.mark.req("AC-02-02-06")
+async def test_a_refresh_runs_with_the_rights_of_whoever_asked_for_it(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    north = seed.row(
+        "org.app_user", org_id=bank.org, external_id="kc-n", username="n", display_name="Bắc"
+    )
+    seat(seed, bank, north)
+    # The member the session is shared with may read the North's branches only.
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Chỉ miền Bắc",
+        kind="row",
+        condition_expr="branch_code IN ('HN1','HN2')",
+        applies_to=json.dumps({"user_ids": [str(north)]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=bank.user,
+    )
+    ws = _workspace(bank)
+    tile = _tile(
+        bank, ws, 0, "sql", {"sql": "SELECT branch_code, sum(balance) AS b FROM loan GROUP BY 1"}
+    )
+    _emit(bank, tiles.REFRESH, ws, [tile], as_of=None, requested_by=str(north))
+    await _drain()
+    status, _, _, summary = _latest(bank, tile)  # type: ignore[misc]
+    assert status == "ok" and summary["row_count"] == 2
+    principal, executed = seed.one(
+        "SELECT r.principal_id, r.sql_executed FROM workspace.tile t"
+        " JOIN workspace.tile_snapshot s ON s.id = t.latest_snapshot_id"
+        " JOIN query.query_run r ON r.id = s.query_run_ids[1] WHERE t.id = %s",
+        tile,
+    )
+    assert str(principal) == str(north) and "HN1" in executed

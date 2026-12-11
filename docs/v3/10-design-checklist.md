@@ -9,11 +9,11 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 17 UC đủ tiêu chí bắt buộc | todo 13, partial 84, done 12, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 345 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 18 UC đủ tiêu chí bắt buộc | todo 13, partial 83, done 13, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 350 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
-| Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
+| Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
 | Màn hình (SCR) | 75 | 15 có mã nhắc tới | todo 72, na 3 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
 
@@ -52,7 +52,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-02-01 | Tạo và tổ chức phiên | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026: 02 params.period của phiên áp vào ô theo chỉ số, chỉ ô đó và ô dựng trên nó cần chạy lại, mỗi bản chụp ghi tham số đã áp). Thay thế 03 (mở lượt chạy agent thành phiên), 04 (biểu tượng “không áp bộ lọc”) chưa |
-| UC-02-02 | Làm mới dữ liệu phiên | partial | 1/1 | 3/3 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-02-02 | Làm mới dữ liệu phiên | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (11/12/2026): 02 ô chỉ số đọc phiên bản đang hiệu lực, bản chụp ghi definition_changed; 04 ô lỗi giữ kết quả cũ, lần lỗi vào lịch sử, ô phụ thuộc bỏ qua; 05 nguồn quá hạn vẫn chạy, bản chụp mang stale_data; 06 chạy bằng quyền người bấm; 07 lệnh làm mới thứ hai bị 409, worker chạy tuần tự. Giao diện chưa hiện nhãn definition_changed/stale_data; thay thế 03 (kỳ đã chốt) chưa |
 | UC-02-03 | Chia sẻ phiên | partial | 1/1 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-04 | Chuyển phiên thành báo cáo định kỳ | partial | 2/2 | 2/2 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-05 | Bình luận và giao việc | partial | 2/2 | 2/2 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -347,7 +347,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-85 | UC-01-06 | todo | `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md`, `backend/services/worker_agent/exports.py` +2 |
 | BR-86 | UC-01-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-87 | UC-02-01 | todo | `backend/services/api/modules/workspace/routes.py` |
-| BR-88 | UC-02-02 | todo |  |
+| BR-88 | UC-02-02 | todo | `backend/services/api/modules/workspace/routes.py` |
 | BR-89 | UC-02-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/workspace.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-90 | UC-02-04 | todo |  |
 | BR-91 | UC-02-05 | todo |  |
@@ -437,7 +437,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-175 | UC-01-01, UC-01-07, UC-07-13 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/context.py` +19 |
 | BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +7 |
 | BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +10 |
-| BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +25 |
+| BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +26 |
 | BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-180 | UC-01-01, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/governance.py` +14 |
 | BR-181 | UC-01-07, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
@@ -708,17 +708,17 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-02-02 Làm mới dữ liệu phiên · 1/7</summary>
+<details><summary>UC-02-02 Làm mới dữ liệu phiên · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-02-02-01 | Chính | Cho phiên 6 ô, ô B sinh từ ô A / Khi bấm Làm mới / Thì ô A chạy trước ô B, mỗi ô thành công có tile_snapshot mới và hết cờ needs_rerun | E2E, CSDL | todo | `tests/integration/api/test_workspace.py`, `tests/unit/api/test_workspace_routes.py` |
-| AC-02-02-02 | Chính | Cho ô dùng NPL_RATIO phiên bản 1 và phiên bản 2 đã hiệu lực / Khi làm mới / Thì ô được biên dịch lại theo phiên bản 2, được đánh dấu và có chênh lệch so với cách tính cũ | CSDL, E2E | todo |  |
+| AC-02-02-02 | Chính | Cho ô dùng NPL_RATIO phiên bản 1 và phiên bản 2 đã hiệu lực / Khi làm mới / Thì ô được biên dịch lại theo phiên bản 2, được đánh dấu và có chênh lệch so với cách tính cũ | CSDL, E2E | todo | `tests/integration/worker_agent/test_tiles.py` |
 | AC-02-02-03 | Thay thế | Cho kỳ quý 2/2026 đã chốt / Khi làm mới với kỳ đó / Thì ô đọc từ bản chụp kỳ chốt và mang nhãn “số như đã nộp” | E2E | todo |  |
-| AC-02-02-04 | Ngoại lệ | Cho ô A lỗi, ô B phụ thuộc A, ô C độc lập / Khi làm mới / Thì A giữ bản chụp cũ kèm thời gian và lý do, B bị bỏ qua, C có bản chụp mới | API, CSDL | todo |  |
-| AC-02-02-05 | Ngoại lệ | Cho nguồn trễ quá SLA độ mới / Khi làm mới / Thì lượt vẫn chạy và mọi ô từ nguồn đó mang nhãn dữ liệu cũ | E2E | todo |  |
-| AC-02-02-06 | Quy tắc | Cho AC02 được chia sẻ phiên của AC01 và chỉ có quyền miền Bắc / Khi AC02 làm mới / Thì query_run ghi người chạy là AC02 và kết quả chỉ có dòng miền Bắc | CSDL | todo |  |
-| AC-02-02-07 | Quy tắc | Cho phiên 20 ô / Khi làm mới toàn phiên và gửi thêm một lệnh làm mới / Thì tối đa 8 ô chạy cùng lúc và lệnh thứ hai bị từ chối hoặc xếp hàng, không chạy song song | API, Tải | todo |  |
+| AC-02-02-04 | Ngoại lệ | Cho ô A lỗi, ô B phụ thuộc A, ô C độc lập / Khi làm mới / Thì A giữ bản chụp cũ kèm thời gian và lý do, B bị bỏ qua, C có bản chụp mới | API, CSDL | todo | `tests/integration/worker_agent/test_tiles.py` |
+| AC-02-02-05 | Ngoại lệ | Cho nguồn trễ quá SLA độ mới / Khi làm mới / Thì lượt vẫn chạy và mọi ô từ nguồn đó mang nhãn dữ liệu cũ | E2E | todo | `tests/integration/worker_agent/test_tiles.py` |
+| AC-02-02-06 | Quy tắc | Cho AC02 được chia sẻ phiên của AC01 và chỉ có quyền miền Bắc / Khi AC02 làm mới / Thì query_run ghi người chạy là AC02 và kết quả chỉ có dòng miền Bắc | CSDL | todo | `tests/integration/worker_agent/test_tiles.py` |
+| AC-02-02-07 | Quy tắc | Cho phiên 20 ô / Khi làm mới toàn phiên và gửi thêm một lệnh làm mới / Thì tối đa 8 ô chạy cùng lúc và lệnh thứ hai bị từ chối hoặc xếp hàng, không chạy song song | API, Tải | todo | `tests/integration/api/test_workspace.py` |
 | — | Cần làm rõ | BR-88 không nói lệnh làm mới thứ hai bị từ chối hay xếp hàng. Cần chốt mã trả về để kiểm | | | |
 
 </details>

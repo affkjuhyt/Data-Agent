@@ -750,7 +750,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/workspaces/{id}/tiles | kind\*, title, spec\*, depends\_on, position | Tile | 422 business\_rule\_violated (quá 200 ô) |
 | PATCH /v1/tiles/{id} | title, spec, depends\_on, position, agent\_suggestion\_state | Tile | 412 precondition\_failed |
 | POST /v1/tiles/{id}:run | — | 202, Location tới tile\_snapshot | — |
-| POST /v1/workspaces/{id}:refresh | as\_of | 202, Location tới tile\_snapshot. Chạy theo thứ tự depends\_on; ô lỗi không chặn ô độc lập | — |
+| POST /v1/workspaces/{id}:refresh | as\_of | 202, Location tới tile\_snapshot. Chạy theo thứ tự depends\_on; ô lỗi giữ kết quả cũ và không chặn ô độc lập | 409 invalid\_state (phiên không có ô, hoặc đang có một lượt làm mới chạy, AC-02-02-07) |
 | PUT /v1/workspaces/{id}/shares | shares\* | Danh sách WorkspaceShare. Người xem thấy số theo quyền của chính họ (BR-89) | — |
 | DELETE /v1/workspaces/{id}/shares/{principal\_id} | — | 204 | — |
 | POST /v1/workspaces/{id}/participants | principal\_type\*, principal\_id\*, role\* | WsParticipant | 403 policy\_denied (agent vượt quyền chủ sở hữu) |

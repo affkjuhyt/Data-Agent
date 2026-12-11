@@ -649,8 +649,13 @@
     "as_of": false
    },
    "query": [],
-   "returns": "202, Location tới tile_snapshot. Chạy theo thứ tự depends_on; ô lỗi không chặn ô độc lập",
-   "errors": [],
+   "returns": "202, Location tới tile_snapshot. Chạy theo thứ tự depends_on; ô lỗi giữ kết quả cũ và không chặn ô độc lập",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
    "request_text": "as_of"
   },
   "PUT /v1/workspaces/{id}/shares": {

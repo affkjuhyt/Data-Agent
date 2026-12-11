@@ -266,7 +266,7 @@ async def test_tiles_positions_and_dependencies(team: Team, seed: Seed) -> None:
         assert payload["requested_by"] == str(team.owner)
 
 
-@pytest.mark.req("AC-02-02-01")
+@pytest.mark.req("AC-02-02-01", "AC-02-02-07")
 async def test_refresh_runs_in_dependency_order(team: Team, seed: Seed) -> None:
     owner = _as(team, "owner")
     async with _api(team) as api:
@@ -289,6 +289,21 @@ async def test_refresh_runs_in_dependency_order(team: Team, seed: Seed) -> None:
         assert event == "workspace.refresh_requested"
         assert payload["tile_ids"] == [root["id"], child["id"]]
         assert payload["as_of"] == "2026-09-30"
+
+        # AC-02-02-07: a second refresh while the first runs is refused, not run alongside; the
+        # worker runs a refresh's tiles one after another (never more than 8 at once).
+        again = await api.post(f"/v1/workspaces/{workspace_id}:refresh", headers=owner)
+        assert again.status_code == 409 and again.json()["code"] == "invalid_state"
+        assert len(_events(seed, workspace_id)) == 1
+        # Once it has finished, the next one is taken.
+        _sql(
+            seed,
+            "UPDATE workspace.workspace SET last_refreshed_at = now() + interval '1 second'"
+            " WHERE id = %s",
+            workspace_id,
+        )
+        later = await api.post(f"/v1/workspaces/{workspace_id}:refresh", headers=owner)
+        assert later.status_code == 202, later.text
 
 
 @pytest.mark.req("AC-02-01-02")

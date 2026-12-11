@@ -48,6 +48,7 @@ from typing import Any
 from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
+from libs.dataagent_db.models import context
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
 from libs.sql_guard import SqlRejected
@@ -170,7 +171,11 @@ async def _question(
     runs = sorted({uuid.UUID(f["query_run_id"]) for f in data["figures"]}, key=str)
     # No text or value: the snapshot is the tile's for every member, the figures are the asker's.
     # The parameters it ran under are kept, so each tile's history says what changed it.
-    summary: dict[str, Any] = {"figure_count": len(data["figures"])}
+    summary: dict[str, Any] = {
+        "figure_count": len(data["figures"]),
+        "metric_version_id": data.get("metric_version_id"),
+        "dataset_ids": data.get("dataset_ids") or [],
+    }
     if period:
         summary["params"] = {"period": period}
     return Snapshot("ok", runs, summary=summary)
@@ -220,10 +225,57 @@ async def run_tiles(
             snap = await _query(tile, org, space, asker, as_of)
         if tile.kind == "chart":
             _check_chart(tile, snap)
+        await _against_previous_definition(tile, snap, org, asker)
+        await _freshness(snap, org, asker)
         await _compare_with_previous(tile, snap, org, asker)
         done[tile_id] = snap
         await _record(tile, snap, org, asker, as_of)
     return done
+
+
+async def _latest_ok(tile: w.Tile, org: uuid.UUID, asker: uuid.UUID) -> w.TileSnapshot | None:
+    if tile.latest_snapshot_id is None:
+        return None
+    async with scoped_session(ROLE, org, asker) as session:
+        latest = await session.get(w.TileSnapshot, tile.latest_snapshot_id)
+    return latest if latest is not None and latest.status == "ok" else None
+
+
+async def _against_previous_definition(
+    tile: w.Tile, snap: Snapshot, org: uuid.UUID, asker: uuid.UUID
+) -> None:
+    """AC-02-02-02: a metric tile read on another version of its metric than its last result is
+    marked, both versions named, so the change of definition is seen beside the new figures."""
+    now = (snap.summary or {}).get("metric_version_id")
+    if snap.status != "ok" or not now:
+        return
+    previous = await _latest_ok(tile, org, asker)
+    before = (previous.summary or {}).get("metric_version_id") if previous is not None else None
+    if before and before != now:
+        assert snap.summary is not None
+        snap.summary["definition_changed"] = {"from": before, "to": now}
+
+
+async def _freshness(snap: Snapshot, org: uuid.UUID, asker: uuid.UUID) -> None:
+    """AC-02-02-05: a tile read from a table its data product has overdue or missing still runs,
+    and is labelled as old data (data_product_member.freshness_state, as BR-178 reads it)."""
+    summary = snap.summary or {}
+    ids = {str(i) for i in summary.get("dataset_ids") or []} | {
+        str(v.get("dataset_id")) for v in summary.get("dataset_versions") or [] if v
+    }
+    if snap.status != "ok" or not ids:
+        return
+    async with scoped_session(ROLE, org, asker) as session:
+        late = await session.scalar(
+            select(context.DataProductMember.id).where(
+                context.DataProductMember.member_kind == "dataset",
+                context.DataProductMember.member_ref.in_([uuid.UUID(i) for i in ids]),
+                context.DataProductMember.freshness_state.in_(("overdue", "missing")),
+            )
+        )
+    if late is not None:
+        assert snap.summary is not None
+        snap.summary["stale_data"] = True
 
 
 def _number(value: Any) -> float | None:
@@ -399,9 +451,21 @@ async def _record(
         session.add(row)
         await session.flush()
         current = await session.get(w.Tile, tile.id, with_for_update=True)
-        if current is not None and current.deleted_at is None:
-            current.latest_snapshot_id = row.id
-            current.stale = False
+        if current is None or current.deleted_at is not None:
+            return
+        kept = (
+            await session.get(w.TileSnapshot, current.latest_snapshot_id)
+            if snap.status == "failed" and current.latest_snapshot_id is not None
+            else None
+        )
+        if kept is not None and kept.status == "ok":
+            # AC-02-02-04: a tile that failed (or whose dependency did) keeps showing its last
+            # result; the failed run is in its history with its time and reason, and the tile
+            # stays up for a rerun.
+            current.stale = True
+            return
+        current.latest_snapshot_id = row.id
+        current.stale = False
 
 
 def _ids(payload: dict[str, Any]) -> list[uuid.UUID]:
