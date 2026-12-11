@@ -851,23 +851,63 @@ async def _replan_once(
         s.plan = before
 
 
+def _unnamed_reads(s: State) -> list[str]:
+    """The metrics the plan reads beside one the question calls by name, that the question names
+    nowhere: "Tồn kho cuối tháng 12/2013" read the stock's value too, "Sự cố trên 100 cuộc gọi"
+    read the number of calls and recomputed the ratio (re6, 10/12/2026). A measure outside the
+    catalogue counts as unnamed."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return []
+    reads = list(
+        dict.fromkeys(
+            str(st.args.get("metric"))
+            for st in s.plan.steps
+            if st.tool == edits.QUERY_TOOL and st.status == "pending" and st.args.get("metric")
+        )
+    )
+    layer, question = s.ctx.layer, s.ctx.question
+    visible = analyst._visible(layer)
+
+    def named(code: str) -> bool:
+        return code in visible and names_metric(question, visible[code], layer.vocabulary)
+
+    if not any(named(c) for c in reads):
+        return []
+    return [c for c in reads if not named(c)]
+
+
 async def _check_named(s: State) -> None:
     """A plan that computes what a certified metric the question names already measures:
     "Sự cố trên 100 cuộc gọi tháng 5/2014" was planned as the incidents over the calls in Python,
     read off an uncertified measure, while SU_CO_TREN_CUOC_GOI is the metric of that name (re5,
     10/12/2026)."""
+    if s.ctx is None:
+        return
     named = _named_unread(s)
-    if not named or s.ctx is None:
+    if named:
+        visible = analyst._visible(s.ctx.layer)
+        said = ", ".join(f"{visible[c].name} ({c})" for c in named)
+        await _replan_once(
+            s,
+            "check_named",
+            said,
+            f"Câu hỏi gọi đúng tên chỉ số chuẩn {said}, mà kế hoạch trước không đọc nó. Đọc chỉ số "
+            "đó bằng query_metric, không tự tính lại từ các số khác.",
+            lambda st: bool(_named_unread(st)),
+        )
+    extra = _unnamed_reads(s)
+    if not extra:
         return
     visible = analyst._visible(s.ctx.layer)
-    said = ", ".join(f"{visible[c].name} ({c})" for c in named)
+    said = ", ".join(f"{visible[c].name} ({c})" if c in visible else c for c in extra)
     await _replan_once(
         s,
         "check_named",
         said,
-        f"Câu hỏi gọi đúng tên chỉ số chuẩn {said}, mà kế hoạch trước không đọc nó. Đọc chỉ số đó "
-        "bằng query_metric, không tự tính lại từ các số khác.",
-        lambda st: bool(_named_unread(st)),
+        f"Kế hoạch trước đọc thêm {said}, mà câu hỏi không nhắc tới, bên cạnh chỉ số câu hỏi gọi "
+        "đúng tên (quy tắc 3a, 3c). Chỉ đọc chỉ số câu hỏi gọi tên; không đọc thêm chỉ số khác "
+        "để tính lại nó.",
+        lambda st: bool(_unnamed_reads(st)),
     )
 
 
@@ -891,16 +931,61 @@ async def _check_cut(s: State) -> None:
     tháng 12/2013" was cut by the order date and answered as if by the ship date, which DS-AW does
     not keep (re5, 10/12/2026); planner rule 9b says so and the 14B planner still did it."""
     cut = _unplaced_cut(s)
-    if not cut:
+    if not cut or not _cuts_by_metric(s):
         return
     await _replan_once(
         s,
         "check_cut",
         cut,
-        f'Câu hỏi chia "{cut}" mà dữ liệu không có chiều đó (quy tắc 9b): không thay bằng một '
-        "chiều khác. Hỏi lại (mode ask) với các chiều có thật làm lựa chọn, hoặc trả lời rằng dữ "
-        "liệu không có chiều này và gợi ý chiều gần nhất.",
-        lambda st: _unplaced_cut(st) is not None,
+        f'Câu hỏi chia "{cut}" mà chỉ số không có chiều đó (quy tắc 9b): không thay bằng một '
+        'chiều khác của chỉ số. Đọc bằng SQL thăm dò nếu bảng có cột ấy ("Doanh thu theo khu '
+        'trả khách": cột điểm trả khách), hoặc hỏi lại (mode ask) với các chiều có thật làm lựa '
+        "chọn, hoặc trả lời rằng dữ liệu không có chiều này.",
+        lambda st: _unplaced_cut(st) is not None and _cuts_by_metric(st),
+    )
+
+
+def _cuts_by_metric(s: State) -> bool:
+    """Whether the plan cuts a certified reading (a group_by or a grain of query_metric): what an
+    unplaced cut is read as when a dimension of the metric stands in for it."""
+    return s.plan is not None and any(
+        st.tool == edits.QUERY_TOOL
+        and st.status == "pending"
+        and bool(st.args.get("group_by") or st.args.get("grain"))
+        for st in s.plan.steps
+    )
+
+
+def _open_terms(s: State) -> list[space_glossary.Term]:
+    """The glossary terms the question uses that hold several meanings, none chosen by the asker
+    nor set as the default, while the plan reads."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return []
+    return [
+        t
+        for t in space_glossary.named(s.ctx.question, s.glossary)
+        if len(t.meanings) >= 2 and t.chosen is None and t.default is None
+    ]
+
+
+async def _check_glossary(s: State) -> None:
+    """A question using a term of several meanings that nobody chose: "Doanh thu ròng của taxi
+    vàng tháng 1/2024" was read as the total amount, where the glossary gives two meanings and no
+    default (re5, 10/12/2026); the planner's <glossary> paragraph says to ask."""
+    terms = _open_terms(s)
+    if not terms:
+        return
+    said = "; ".join(
+        f'"{t.term}": ' + " | ".join(f"{i}) {m}" for i, m in enumerate(t.meanings, 1))
+        for t in terms
+    )
+    await _replan_once(
+        s,
+        "check_glossary",
+        ", ".join(t.term for t in terms),
+        f"Câu hỏi dùng thuật ngữ nhiều nghĩa mà người hỏi chưa chọn và không có nghĩa mặc định "
+        f"({said}). Hỏi lại (mode ask), mỗi nghĩa một lựa chọn; không tự chọn một nghĩa.",
+        lambda st: bool(_open_terms(st)),
     )
 
 
@@ -1119,6 +1204,7 @@ async def plan(s: State) -> None:
             return
         if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+            await _check_glossary(s)
             await _check_named(s)
             await _check_cut(s)
             await _check_family(s)
@@ -2224,6 +2310,11 @@ async def _reviewed(s: State, user: str, drafts: list[b.BlockDraft]) -> list[b.B
     return revised or drafts
 
 
+# What the reporter is told of a draft of tables with no sentence.
+NO_TEXT = (
+    "(bản nháp không có câu chữ nào: câu đầu phải trả lời thẳng câu hỏi bằng con số chính, rồi "
+    "mới đến bảng)"
+)
 # At most this many dropped sentences are quoted back to the reporter, each cut to this length.
 MAX_LOST_QUOTED = 8
 LOST_CHARS = 300
@@ -2240,8 +2331,13 @@ def _all_text_lost(
 ) -> list[str]:
     """The sentences dropped, with why, when the number check keeps none of the draft's text;
     empty when some text holds or the draft wrote none."""
+    texts = _draft_texts(drafts)
+    if not texts and any(d.type in _DATA_BLOCKS for d in drafts):
+        # Tables and no word: "Vì sao doanh thu taxi vàng tháng 3/2024 khác tháng 2/2024?" was
+        # answered with three tables of contributions and no sentence (re5, 10/12/2026).
+        return [NO_TEXT]
     lost: list[str] = []
-    for text in _draft_texts(drafts):
+    for text in texts:
         checked = verify.fill(text, known, allowed)
         if checked.text.strip():
             return []
@@ -2269,11 +2365,16 @@ async def _rewritten(
         reply = await s.model.json_chat(
             "responder",
             prompts.REPORTER,
-            f"{user}\n\nBản nháp trước:\n{draft[:6000]}\n\nMọi câu chữ của bản nháp này đều bị "
-            "bỏ vì có số không truy được về <facts>:\n- "
-            + "\n- ".join(quoted)
-            + "\nViết lại: mỗi số là một thẻ {{Fn}} có trong <facts>; một tỷ lệ viết theo phần "
-            'trăm dùng thẻ có nhãn "(theo %)"; số không có thẻ thì nói bằng lời, không gõ số.',
+            f"{user}\n\nBản nháp trước:\n{draft[:6000]}\n\n"
+            + (
+                "Bản nháp này chỉ có bảng, không có câu chữ nào."
+                if lost == [NO_TEXT]
+                else "Mọi câu chữ của bản nháp này đều bị bỏ vì có số không truy được về "
+                "<facts>:\n- " + "\n- ".join(quoted)
+            )
+            + "\nViết lại: câu đầu trả lời thẳng câu hỏi; mỗi số là một thẻ {{Fn}} có trong "
+            '<facts>; một tỷ lệ viết theo phần trăm dùng thẻ có nhãn "(theo %)"; số không có thẻ '
+            "thì nói bằng lời, không gõ số.",
             b.Composition,
             max_tokens=8192,
         )
@@ -2609,8 +2710,8 @@ def _unit_shown(s: State, blk: Mapping[str, Any], column: str) -> str | None:
 
 def _figures(s: State) -> list[dict[str, Any]]:
     """The answer's figures, each traced to its query runs (the receipt, the trust label and the
-    eval read them): its KPIs; without one, the measure of the first table or chart it shows, row
-    by row in the order shown, with the row's other cells as the figure's dimensions."""
+    eval read them): its KPIs, unless they only pick rows out of the breakdown it shows; else the
+    measure of the first table or chart it shows (_shown_figures)."""
     out = []
     for blk in s.composition:
         if blk["type"] != "kpi":
@@ -2629,13 +2730,51 @@ def _figures(s: State) -> list[dict[str, Any]]:
                     _version_of(s, it),
                 )
             )
-    if out:
+    shown = _shown_figures(s)
+    if out and not _highlights(out, shown):
         return out
+    return shown
+
+
+# A question that asks for a part of a total: its share column is the answer, not a column beside it.
+_SHARE_ASKED = re.compile(r"tỷ trọng|tỉ trọng|cơ cấu|chiếm|phần trăm|%|\bshare\b", re.IGNORECASE)
+
+
+def _share_asked(s: State) -> bool:
+    return bool(_SHARE_ASKED.search(str(getattr(s.ctx, "question", "") or "")))
+
+
+def _analysis_column(column: str) -> bool:
+    """A share an analysis adds beside the measure ("Tỷ trọng", explain_change's "Tỷ trọng đóng
+    góp (%)"): "Vì sao doanh thu tháng 3 khác tháng 2" was scored on the contributions' shares
+    (re5, 10/12/2026). A running sum is not one: it is asked for ("luỹ kế theo quý"), and taken
+    out it left "Doanh thu đại lý luỹ kế theo quý năm 2012" scored on the quarters (re6)."""
+    return column == query_tool.SHARE_COLUMN or column.startswith("Tỷ trọng")
+
+
+def _highlights(kpis: list[dict[str, Any]], shown: list[dict[str, Any]]) -> bool:
+    """Whether the KPIs are a few rows picked out of the breakdown the answer shows (its first and
+    last month, its largest): "Số chuyến taxi vàng theo tháng trong quý 1/2024" showed the three
+    months and two KPIs, and its figures were the two (re5, 10/12/2026)."""
+    if len(shown) <= len(kpis):
+        return False
+    values = [float(f["value"]) for f in shown if f.get("value") is not None]
+    return all(
+        k.get("value") is not None
+        and any(abs(float(k["value"]) - v) <= 1e-9 * max(1.0, abs(v)) for v in values)
+        for k in kpis
+    )
+
+
+def _shown_figures(s: State) -> list[dict[str, Any]]:
+    """The measure of the first table or chart the answer shows, row by row in the order shown,
+    with the row's other cells as the figure's dimensions."""
+    out: list[dict[str, Any]] = []
     for blk in s.composition:
         if blk["type"] == "chart":
             spec = blk["spec"]
             rows = spec["data"]
-            measures = [y for y in spec["y_keys"] if y not in query_tool.ANALYSIS_COLUMNS]
+            measures = [y for y in spec["y_keys"] if _share_asked(s) or not _analysis_column(y)]
             measure = (measures or spec["y_keys"])[0]
             # Two periods are drawn the earlier first; the figure is the period asked's.
             if (pair := _pair_shown(s, blk)) is not None and pair[0] in spec["y_keys"]:
@@ -2656,7 +2795,7 @@ def _figures(s: State) -> list[dict[str, Any]]:
             # A share or running sum beside the metric is not the figure: "Lãi gộp đại lý theo
             # loại đại lý" was scored on its shares, the metric's values read as dimensions
             # (re5, 10/12/2026).
-            measures = [c for c in numeric if c not in query_tool.ANALYSIS_COLUMNS]
+            measures = [c for c in numeric if _share_asked(s) or not _analysis_column(c)]
             measure = (measures or numeric)[-1]
             pair = _pair_shown(s, blk)
             if pair is not None and pair[0] in numeric:

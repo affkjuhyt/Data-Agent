@@ -187,6 +187,37 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     # period, cut off, not stray.
     aw = coverage.from_rows(FINANCE, "month")
     assert not aw.stray and aw.partial_last
+    # Between two months with data, a sliver is a month too.
+    inside = coverage.from_rows([*FINANCE, ("2014-01", 1_200_000.0)], "month")
+    assert not inside.stray
+    # The green trips (re5, 10/12/2026): slivers at the edge of a run are stray, the one the data
+    # ends on is its cut-off last month.
+    green = coverage.from_rows(
+        [
+            ("2008-12", 3.0),
+            ("2009-01", 1.0),
+            ("2022-12", 2.0),
+            ("2023-01", 68_231.0),
+            ("2023-02", 64_792.0),
+            ("2023-03", 72_036.0),
+            ("2023-04", 1.0),
+            ("2023-12", 2.0),
+            ("2024-01", 56_555.0),
+            ("2024-02", 53_578.0),
+            ("2024-03", 57_447.0),
+            ("2024-04", 1.0),
+        ],
+        "month",
+    )
+    assert [at.isoformat()[:7] for at, _ in green.stray] == [
+        "2008-12",
+        "2009-01",
+        "2022-12",
+        "2023-04",
+        "2023-12",
+    ]
+    asked_2022 = c.Period(D(2022, 1, 1), D(2023, 1, 1))
+    assert "KHÔNG có dữ liệu" in coverage.describe(green, "Số chuyến taxi xanh", asked_2022)
 
 
 def test_a_fiscal_year_covered_for_seven_months_is_answered_with_them() -> None:

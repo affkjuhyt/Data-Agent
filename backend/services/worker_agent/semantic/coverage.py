@@ -39,6 +39,12 @@ PARTIAL_MIN_HISTORY = 3
 # answered "10" (02/12/2026). A cut-off last month stays a period: AdventureWorks' December 2013,
 # 27 real adjusting entries (-3 102 against some 45 million, 7e-5), and its January 2014 (2.5 %).
 STRAY_SHARE = 0.00001
+# Under this share a period at the edge of a run of periods (no period just before it or just
+# after it), and not the last of all, holds stray rows too: the green trips' 2 rows of 12/2022
+# beside some 72 000 a month (3e-5) made "Còn năm 2022 thì sao?" read as a year with data and
+# answered "2 chuyến" (re5, 10/12/2026). A sliver the data ends on is the cut-off last period
+# (AdventureWorks' December 2013), and one between two months with data is a month.
+EDGE_STRAY_SHARE = 0.0001
 # An asked period the data covers more than this share of (in months) is answered with the part it
 # covers, said to stop where it stops; a smaller part is proposed and asked back. Fiscal 2013 of
 # AdventureWorks (July 2013 - June 2014, data to January 2014: 7 of 12) is answered, its gold the
@@ -99,23 +105,36 @@ def from_rows(rows: Sequence[Sequence[Any]], grain: str) -> Coverage:
             found[start] = found.get(start, 0.0) + float(row[-1])
         except (TypeError, ValueError):
             continue
-    periods, stray = split_stray(tuple(sorted(found.items())))
+    periods, stray = split_stray(tuple(sorted(found.items())), grain)
     return Coverage(grain, periods, partial_tail([v for _, v in periods]), stray=stray)
 
 
 def split_stray(
-    periods: tuple[tuple[D, float], ...],
+    periods: tuple[tuple[D, float], ...], grain: str = "month"
 ) -> tuple[tuple[tuple[D, float], ...], tuple[tuple[D, float], ...]]:
-    """The periods with data, and those that hold only stray rows (STRAY_SHARE of the largest).
-    Against the median, five stray months of TLC's eight (4, 1, 4, 10 and 2 trips beside three of
-    some 3 million) made the median 7 and nothing stray (03/12/2026)."""
+    """The periods with data, and those that hold only stray rows (STRAY_SHARE of the largest, or
+    EDGE_STRAY_SHARE at the edge of a run). Against the median, five stray months of TLC's eight
+    (4, 1, 4, 10 and 2 trips beside three of some 3 million) made the median 7 and nothing stray
+    (03/12/2026)."""
     if len(periods) < 2:
         return periods, ()
     largest = max(abs(v) for _, v in periods)
     if largest <= 0:
         return periods, ()
-    kept = tuple(p for p in periods if abs(p[1]) >= STRAY_SHARE * largest)
-    return kept, tuple(p for p in periods if abs(p[1]) < STRAY_SHARE * largest)
+
+    def stray(i: int) -> bool:
+        share = abs(periods[i][1]) / largest
+        if share < STRAY_SHARE:
+            return True
+        if share >= EDGE_STRAY_SHARE or i == len(periods) - 1:
+            return False
+        before = i > 0 and bucket(periods[i - 1][0], grain).end == periods[i][0]
+        after = bucket(periods[i][0], grain).end == periods[i + 1][0]
+        return not (before and after)
+
+    flags = [stray(i) for i in range(len(periods))]
+    kept = tuple(p for p, f in zip(periods, flags, strict=True) if not f)
+    return kept, tuple(p for p, f in zip(periods, flags, strict=True) if f)
 
 
 def time_code(layer: SpaceLayer, version: c.MetricVersion) -> str | None:

@@ -69,6 +69,10 @@ class DescribeMetric(Tool):
         return ToolResult(True, cut(found), detail={"metric": found.get("name")})
 
 
+# A cut with this many members or fewer is listed whole when none is called like the text.
+MAX_MEMBERS_LISTED = 30
+
+
 class SearchValuesArgs(BaseModel):
     text: str = Field(description="giá trị cần tìm, ví dụ tên vùng, sản phẩm")
     dimension: str | None = Field(default=None, description="mã chiều, hoặc null")
@@ -102,6 +106,21 @@ class SearchValues(Tool):
                 detail={"period": period.label},
             )
         found = analyst.search_values(ctx.layer, args.text, args.dimension)
+        if not found and args.dimension:
+            # The members of the cut, when none is called like the text: "thanh toán bằng thẻ"
+            # is "Credit card", which no similarity finds; told nothing, the planner filtered on
+            # every payment code and read an empty figure (re5, 10/12/2026). The model picks.
+            members = [
+                v.label for v in ctx.layer.vocabulary.values if v.dimension_code == args.dimension
+            ]
+            if 0 < len(members) <= MAX_MEMBERS_LISTED:
+                return ToolResult(
+                    True,
+                    f"không có giá trị nào tên giống '{args.text}'; chiều {args.dimension} có các "
+                    f"giá trị: {', '.join(members)}. Lọc bằng đúng nhãn của giá trị có nghĩa ấy, "
+                    "nếu có.",
+                    detail={"found": 0, "members": len(members)},
+                )
         return ToolResult(
             bool(found),
             cut(found) if found else f"không thấy giá trị nào giống '{args.text}'",

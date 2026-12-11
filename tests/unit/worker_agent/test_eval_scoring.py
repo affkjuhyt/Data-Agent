@@ -129,6 +129,20 @@ def test_a_breakdown_is_scored_member_by_member_in_any_order() -> None:
     months = item({"values": [["2024-01", 2964617], ["2024-02", 3007533]]})
     by_month = answer(cut("3007533", Tháng="2024-02-01"), cut("2964617", Tháng="2024-01-01"))
     assert _score(months, by_month, QUESTION)[3] is True
+    # Cut by nothing, a period said in the figure's label: "Số chuyến taxi xanh Q1/2023" beside
+    # "Q1/2024", the text saying "cùng kỳ năm trước" (re5, 10/12/2026).
+    years = item({"values": [["2024", 167580], ["2023", 205059]]})
+    labelled = answer(
+        {**figure("167580"), "label": "Số chuyến taxi xanh Q1/2024"},
+        {**figure("205059"), "label": "Số chuyến taxi xanh Q1/2023"},
+        text="Quý 1/2024 giảm so với cùng kỳ năm trước.",
+    )
+    assert _score(years, labelled, QUESTION)[3] is True
+    swapped_years = answer(
+        {**figure("205059"), "label": "Số chuyến taxi xanh Q1/2024"},
+        {**figure("167580"), "label": "Số chuyến taxi xanh Q1/2023"},
+    )
+    assert _score(years, swapped_years, QUESTION)[3] is False
 
 
 def test_a_breakdown_may_be_shown_in_any_order_and_a_ranking_may_not() -> None:

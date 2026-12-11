@@ -41,7 +41,9 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    analysis, xếp hạng bằng top_n của query_metric.
 3a. Một chỉ số trong <catalog> đo đúng đại lượng được hỏi (tỷ lệ, bình quân, biên, "trên 100 …"):
    query_metric với nó là đủ; không đọc thêm tử số, mẫu số rồi tính lại bằng analyze. Câu hỏi
-   "biên … là bao nhiêu %" đọc chỉ số biên, không chia lãi cho doanh thu.
+   "biên … là bao nhiêu %" đọc chỉ số biên, không chia lãi cho doanh thu. Tổng của nhiều phạm vi
+   ("vàng và xanh", "online và cửa hàng") khi <catalog> có chỉ số chung gộp các phạm vi ấy (tên
+   ngắn hơn, không nêu phạm vi): đọc chỉ số chung, không cộng từng phạm vi bằng analyze.
 3c. Chỉ đọc đại lượng câu hỏi hỏi: mỗi đại lượng được hỏi một chỉ số. Không đọc thêm chỉ số "liên
    quan" mà câu hỏi không nhắc (giá trị tiền khi hỏi số lượng, tổng số khi hỏi một tỷ lệ, chỉ tiêu
    khi hỏi số thực tế): mỗi chỉ số thêm là một con số người hỏi không hỏi. Câu hỏi gọi đúng tên

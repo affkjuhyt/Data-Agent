@@ -274,10 +274,14 @@ synonyms:
   - {phrase: quận, dimension: quan_don}
   - {phrase: pickup zone, dimension: khu_vuc_don}
   - {phrase: khu vực đón, dimension: khu_vuc_don}
+  # The data dictionary's own name of the green trips' hail kind (TLC: 1 Street-hail, 2 Dispatch):
+  # "Trip type 1 và 2" was read by hand-written SQL, not the metric's cut (re5, 10/12/2026).
+  - {phrase: trip type, dimension: cach_goi_xe}
   - {phrase: payment type, dimension: thanh_toan}
   - {phrase: rate code, dimension: gia_cuoc}
   - {phrase: vendor, dimension: hang_cong_nghe}
   - {phrase: trả bằng thẻ, dimension: thanh_toan, value: Credit card}
+  - {phrase: thanh toán bằng thẻ, dimension: thanh_toan, value: Credit card}
   - {phrase: thẻ tín dụng, dimension: thanh_toan, value: Credit card}
   - {phrase: tiền mặt, dimension: thanh_toan, value: Cash}
   - {phrase: sân bay JFK, dimension: gia_cuoc, value: JFK}
