@@ -4,7 +4,9 @@ import { type Readiness, scoreReadiness } from '../../lib/v1/readiness';
 /*
  * "Độ sẵn sàng cho AI" (AN-07): how much of the ground the agent stands on exists in this Data
  * Space — tables described, metrics certified, the business written down, questions verified —
- * and, for each part short of its bar, the one thing to do next.
+ * and, for each part short of its bar, the one thing to do next. The heading names the score.
+ * The caption under it says the score is about how well the agent can answer, so someone who
+ * opened the page only to ask a number can skip the card.
  */
 export function ReadinessCard({
   readiness,
@@ -18,11 +20,11 @@ export function ReadinessCard({
   const percent = Math.round(overall * 100);
   return (
     <section
-      aria-label="Độ sẵn sàng cho AI"
+      aria-label="Độ sẵn sàng của dữ liệu"
       className="flex flex-col gap-da-md rounded-lg border border-border bg-card p-da-lg"
     >
       <header className="flex items-baseline justify-between gap-da-sm">
-        <h2 className="m-0 text-foreground da-heading-3">Độ sẵn sàng cho AI</h2>
+        <h2 className="m-0 text-foreground da-heading-3">Độ sẵn sàng của dữ liệu</h2>
         <span className="text-foreground da-metric">{percent}%</span>
       </header>
       <p className="m-0 text-muted-foreground da-caption">

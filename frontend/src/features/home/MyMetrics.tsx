@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import { KpiCard } from '../../design-system/KpiCard';
 import { StatusDot } from '../../design-system/StatusDot';
 import { cn } from '../../lib/utils';
@@ -6,33 +7,75 @@ import type { MyMetric } from '../../lib/v1/home';
 /*
  * "Chỉ số của bạn" of "v3.1 · Trang chủ" (2132:15338): the metrics the viewer follows, three
  * across — value, how it moved, why in one line and the last periods as small bars, coloured by
- * whether the move is good. A card opens the metric in the catalog.
+ * whether the move is good. The card's action asks that metric for its number. The definition
+ * stays a text action. With none followed, one sentence points at the question bar — the value
+ * is never invented, and a metric with no value is left out.
  */
+const EMPTY = 'Gõ một câu hỏi vào thanh phía trên để hỏi một số.';
+
+function metricName(metric: MyMetric): string {
+  return (metric.label || metric.short_label)
+    .replace(/@/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function MyMetrics({
   metrics,
+  onAsk,
   onOpen,
 }: {
   metrics: MyMetric[];
+  onAsk: (question: string) => void;
   onOpen: (metricId: string) => void;
 }) {
-  const shown = metrics.filter((m) => m.series.length > 0).slice(0, 3);
-  if (shown.length === 0) return null;
+  const shown = metrics
+    .map((metric) => ({ metric, name: metricName(metric) }))
+    .filter((row) => row.name !== '' && row.metric.value.trim() !== '')
+    .slice(0, 3);
+  if (shown.length === 0) {
+    return (
+      <section aria-label="Chỉ số của bạn">
+        <p className="text-muted-foreground da-body">{EMPTY}</p>
+      </section>
+    );
+  }
   return (
     <section
       aria-label="Chỉ số của bạn"
       className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-1"
     >
-      {shown.map((m) => (
+      {shown.map(({ metric: m, name }) => (
         <KpiCard
           key={m.metric_id}
           label={m.label}
           value={m.value}
           delta={m.delta}
           status={m.certified ? <StatusDot tone="success">Chứng nhận</StatusDot> : undefined}
-          onClick={() => onOpen(m.metric_id)}
         >
           {m.note && <span className="text-muted-foreground da-caption">{m.note}</span>}
-          <Bars series={m.series} bad={!m.delta.good && m.delta.direction !== 'flat'} />
+          {m.series.length > 0 && (
+            <Bars series={m.series} bad={!m.delta.good && m.delta.direction !== 'flat'} />
+          )}
+          <span className="flex flex-wrap items-center gap-da-md">
+            <Button
+              kind="secondary"
+              size="sm"
+              aria-label={`Hỏi chỉ số này, ${name}`}
+              onClick={() => onAsk(`${name} là bao nhiêu?`)}
+            >
+              Hỏi chỉ số này
+            </Button>
+            <button
+              type="button"
+              aria-label={`Xem định nghĩa ${name}`}
+              onClick={() => onOpen(m.metric_id)}
+              className="text-primary da-body-strong hover:underline"
+            >
+              Xem định nghĩa
+            </button>
+          </span>
         </KpiCard>
       ))}
     </section>

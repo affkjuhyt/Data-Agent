@@ -26,6 +26,7 @@ describe('Độ sẵn sàng cho AI (AN-07)', () => {
   it('opens where the next step is done', () => {
     const onOpen = vi.fn();
     render(<ReadinessCard readiness={thin} onOpen={onOpen} />);
+    expect(screen.getByRole('heading', { name: 'Độ sẵn sàng của dữ liệu' })).toBeInTheDocument();
     expect(screen.getByText('45%')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Ghi mục tiêu, mùa vụ/ }));
     expect(onOpen).toHaveBeenCalledWith('notes');

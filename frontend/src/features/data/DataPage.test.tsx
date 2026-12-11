@@ -2,8 +2,10 @@
  * Dữ liệu landing: the six doors list what the api returns, and a row opens that record.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { queryClient } from '../../lib/v1/queryClient';
 import { createHandlers } from '../../mocks/handlers';
 import DataPage from './DataPage';
 
@@ -12,7 +14,10 @@ vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeI
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-beforeEach(() => server.resetHandlers(...createHandlers()));
+beforeEach(() => {
+  queryClient.clear();
+  server.resetHandlers(...createHandlers());
+});
 afterEach(() => navigate.mockReset());
 afterAll(() => server.close());
 
@@ -26,7 +31,9 @@ describe('DataPage', () => {
       await within(sources).findByRole('button', { name: /Core banking/ }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Cơ sở dữ liệu, kho dữ liệu/)).toBeNull();
-    expect(within(door('Tải tệp')).getByText('Chưa có tệp nào.')).toBeInTheDocument();
+    const files = door('Tải tệp');
+    expect(await within(files).findByRole('button', { name: 'Tải tệp' })).toBeInTheDocument();
+    expect(within(files).queryByText(/Chưa có/)).toBeNull();
     expect(
       within(door('Bộ sưu tập')).getByRole('button', { name: /Hồ sơ tín dụng/ }),
     ).toBeInTheDocument();
@@ -44,5 +51,69 @@ describe('DataPage', () => {
     expect(navigate).toHaveBeenCalledWith('data', 'SOURCES');
     fireEvent.click(within(door('Chỉ số')).getByRole('button', { name: /Tỷ lệ nợ xấu/ }));
     expect(navigate).toHaveBeenCalledWith('data', 'METRIC', 'metric-npl-ratio');
+    fireEvent.click(within(files).getByRole('button', { name: 'Tải tệp' }));
+    expect(navigate).toHaveBeenCalledWith('data', 'UPLOAD');
+  });
+
+  it('offers one next step when the space has no source and no upload', async () => {
+    server.use(
+      http.get('*/v1/sources', () => HttpResponse.json({ items: [], next_page_token: '' })),
+    );
+    render(<DataPage />);
+
+    const empty = (
+      await screen.findByRole('heading', { name: 'Chưa có dữ liệu trong Data Space này' })
+    ).parentElement!;
+    expect(
+      within(empty).getByText('Kết nối một cơ sở dữ liệu hoặc tải một tệp lên.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dữ liệu' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Nguồn' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Tải tệp' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Bộ sưu tập' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'SQL' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Chỉ số' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Kỳ chốt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mở' })).toBeNull();
+
+    fireEvent.click(within(empty).getByRole('button', { name: 'Kết nối nguồn' }));
+    expect(navigate).toHaveBeenCalledWith('data', 'SOURCES');
+    fireEvent.click(within(empty).getByRole('button', { name: 'Tải tệp' }));
+    expect(navigate).toHaveBeenCalledWith('data', 'UPLOAD');
+  });
+
+  it('names the action on an empty door when another door already has rows', async () => {
+    server.use(
+      http.get('*/v1/sources', () => HttpResponse.json({ items: [], next_page_token: '' })),
+      http.get('*/v1/uploads', () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 'up-1',
+              file_name: 'no-xau.xlsx',
+              size_bytes: 1200,
+              status: 'uploaded',
+              target_dataset_id: null,
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ],
+          next_page_token: '',
+        }),
+      ),
+    );
+    render(<DataPage />);
+
+    const sources = door('Nguồn');
+    const connect = await within(sources).findByRole('button', { name: 'Kết nối nguồn' });
+    expect(within(sources).queryByText(/Chưa có/)).toBeNull();
+    expect(
+      await within(door('Tải tệp')).findByRole('button', { name: /no-xau.xlsx/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Chưa có dữ liệu trong Data Space này' }),
+    ).toBeNull();
+
+    fireEvent.click(connect);
+    expect(navigate).toHaveBeenCalledWith('data', 'SOURCES');
   });
 });

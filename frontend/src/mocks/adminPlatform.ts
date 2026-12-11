@@ -357,21 +357,29 @@ function aiPolicyFixture(): AiPolicy {
       {
         key: 'max_cost_per_run',
         label: 'Chi phí tối đa mỗi lượt chạy agent',
+        kind: 'money',
+        value: 50000,
         value_text: '50.000 đ · vượt thì dừng và hỏi',
       },
       {
         key: 'input_filter',
         label: 'Bộ lọc đầu vào',
+        kind: 'text',
+        value: 'Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt',
         value_text: 'Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt',
       },
       {
         key: 'output_filter',
         label: 'Bộ lọc đầu ra',
+        kind: 'text',
+        value: 'Không trả số tài khoản, CCCD đầy đủ',
         value_text: 'Không trả số tài khoản, CCCD đầy đủ',
       },
       {
         key: 'prompt_log',
         label: 'Lưu nhật ký prompt',
+        kind: 'days',
+        value: 30,
         value_text: '30 ngày, đã che dữ liệu cá nhân',
       },
     ],
@@ -912,6 +920,12 @@ export function createAdminPlatformHandlers() {
   let myClients = myClientsFixture();
   let preferences = notificationPreferencesFixture();
   let policy = aiPolicyFixture();
+  let aiSettings: { key: string; value: string | number }[] = [
+    { key: 'max_cost_per_run', value: 50000 },
+    { key: 'input_filter', value: 'Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt' },
+    { key: 'output_filter', value: 'Không trả số tài khoản, CCCD đầy đủ' },
+    { key: 'prompt_log_retention_days', value: 30 },
+  ];
   let providers = providersFixture();
   const routingLog = routingLogFixture();
 
@@ -1015,7 +1029,9 @@ export function createAdminPlatformHandlers() {
         answer_writing: 'Soạn báo cáo',
       };
       const current = models.find((m) => m.task === task || m.task === taskLabel[task]);
-      const isRollback = Boolean(current?.previous && body.model_name === current.previous.model_name);
+      const isRollback = Boolean(
+        current?.previous && body.model_name === current.previous.model_name,
+      );
       const updated: ModelRoute = {
         ...(current ?? {
           id: `trial-${models.length + 1}`,
@@ -1062,22 +1078,7 @@ export function createAdminPlatformHandlers() {
     http.get('*/v1/admin/ai-policy', () => HttpResponse.json(policy)),
     http.get('*/v1/admin/ai-settings', () =>
       HttpResponse.json([
-        { key: 'max_cost_per_run', value: 50000 },
-        { key: 'input_filter', value: 'Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt' },
-        { key: 'output_filter', value: 'Không trả số tài khoản, CCCD đầy đủ' },
-        { key: 'prompt_log_retention_days', value: 30 },
-        {
-          key: 'frontier_routing',
-          value: { enabled: policy.frontier_allowed, tasks: [], data_space_ids: [] },
-        },
-      ]),
-    ),
-    http.get('*/v1/admin/ai-settings', () =>
-      HttpResponse.json([
-        { key: 'max_cost_per_run', value: 50000 },
-        { key: 'input_filter', value: 'Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt' },
-        { key: 'output_filter', value: 'Chặn gửi dữ liệu cá nhân ra ngoài' },
-        { key: 'prompt_log_retention_days', value: 30 },
+        ...aiSettings,
         {
           key: 'frontier_routing',
           value: {
@@ -1101,6 +1102,23 @@ export function createAdminPlatformHandlers() {
         },
       };
       return HttpResponse.json({ key: 'frontier_routing', value: body.value ?? {} });
+    }),
+    http.put('*/v1/admin/ai-settings/:key', async ({ params, request }) => {
+      const key = String(params.key);
+      const body = (await request.json()) as { value?: unknown };
+      const value = body.value;
+      if (
+        (key === 'max_cost_per_run' || key === 'prompt_log_retention_days') &&
+        (typeof value !== 'number' || value < 0)
+      )
+        return problem(422, 'validation_failed', 'Nhập một số từ 0 trở lên.');
+      if ((key === 'input_filter' || key === 'output_filter') && typeof value !== 'string')
+        return problem(422, 'validation_failed', 'Giá trị là một chuỗi.');
+      aiSettings = [
+        ...aiSettings.filter((row) => row.key !== key),
+        { key, value: value as string | number },
+      ];
+      return HttpResponse.json({ key, value });
     }),
     http.put('*/v1/admin/ai-policy', async ({ request }) => {
       const body = (await request.json()) as AiPolicy;

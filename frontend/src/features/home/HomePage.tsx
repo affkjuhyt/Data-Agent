@@ -65,6 +65,9 @@ export default function HomePage() {
     window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
     navigate('analysis', 'ASK');
   };
+  // The phone layout stays mounted. Focus the field only when the desktop column is the one
+  // on screen, so a phone does not open the keyboard on a hidden input.
+  const focusAsk = window.matchMedia('(min-width: 768px)').matches;
 
   return (
     <>
@@ -90,10 +93,11 @@ export default function HomePage() {
               {greetingFor(now.getHours())}, {givenName(user.name)}
             </h1>
           </header>
-          <AskBar suggestions={suggestions} onAsk={ask} />
+          <AskBar suggestions={suggestions} onAsk={ask} autoFocus={focusAsk} />
           {home.data && (
             <MyMetrics
               metrics={home.data.metrics}
+              onAsk={ask}
               onOpen={(id) => navigate('data', 'METRIC_CATALOG', id)}
             />
           )}

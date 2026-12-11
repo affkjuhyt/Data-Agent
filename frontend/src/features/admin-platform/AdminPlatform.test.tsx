@@ -106,13 +106,36 @@ describe('ModelsPage', () => {
 });
 
 describe('ModelsPage tabs', () => {
-  it('shows the AI policy on its own tab', async () => {
+  it('shows the AI policy on its own tab and saves a changed limit', async () => {
     renderPage(<ModelsPage />);
     fireEvent.click(screen.getByRole('tab', { name: 'Chính sách AI' }));
-    expect(
-      await screen.findByText('Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt'),
-    ).toBeInTheDocument();
+    const cost = await screen.findByRole('textbox', { name: 'Chi phí tối đa mỗi lượt chạy agent' });
+    expect(cost).toHaveValue('50000');
+    expect(screen.getByRole('textbox', { name: 'Bộ lọc đầu vào' })).toHaveValue(
+      'Chặn yêu cầu lấy dữ liệu cá nhân hàng loạt',
+    );
     expect(screen.queryByText('Tải GPU hiện tại')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Lưu chính sách' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    fireEvent.change(cost, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách' }));
+    expect(await screen.findByText(/Nhập một số từ 0 trở lên/)).toBeInTheDocument();
+
+    fireEvent.change(cost, { target: { value: '80000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách' }));
+    expect(await screen.findByText('Đã lưu chính sách AI.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Lưu chính sách' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
+    );
+    expect(screen.getByRole('textbox', { name: 'Chi phí tối đa mỗi lượt chạy agent' })).toHaveValue(
+      '80000',
+    );
   });
 
   it('lists providers with AC06 status and cost, and calls one to test it', async () => {

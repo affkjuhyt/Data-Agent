@@ -31,22 +31,26 @@ afterAll(() => server.close());
 const renderPage = (page: ReactNode) => render(<ToastProvider>{page}</ToastProvider>);
 
 describe('SourcesPage', () => {
-  it('lists sources with mode, status, freshness and Data Spaces', async () => {
+  it('groups sources under their connector and adds another of that kind', async () => {
     renderPage(<SourcesPage />);
-    const core = (await screen.findByText('Core banking')).closest('tr')!;
-    expect(within(core).getByText('oracle · core-db.noibo')).toBeInTheDocument();
-    // Its column, and again under the name for narrow screens (jsdom applies no media query).
-    expect(within(core).getAllByText('Nạp về · CDC')).toHaveLength(2);
-    expect(within(core).getByText('Đang đồng bộ')).toBeInTheDocument();
-    expect(within(core).getAllByText(/· trễ 12 giây$/)).toHaveLength(2);
-    expect(within(core).getByText('Rủi ro tín dụng +2')).toBeInTheDocument();
+    const core = await screen.findByRole('button', { name: 'Mở Core banking' });
+    expect(core).toHaveTextContent('core-db.noibo');
+    expect(core).toHaveTextContent('Nạp về · CDC');
+    expect(core).toHaveTextContent(/trễ 12 giây/);
+    expect(core).toHaveTextContent('Rủi ro tín dụng +2');
+    expect(screen.getByRole('heading', { name: 'Oracle' })).toBeInTheDocument();
+    expect(within(core.closest('li')!).getByText('Đang đồng bộ')).toBeInTheDocument();
     expect(screen.getByText('Cần sửa · đăng nhập lỗi')).toBeInTheDocument();
     expect(
       screen.getByText('12 nguồn · 11 đúng lịch · 1 cần sửa · mọi kết nối dùng tài khoản chỉ đọc'),
     ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Kết nối thêm' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /MySQL/ })).toBeInTheDocument();
 
     fireEvent.click(core);
     expect(app.navigate).toHaveBeenCalledWith('data', 'SOURCE', 'src-core');
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm Oracle' }));
+    expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'oracle');
   });
 
   it('filters by search and mode', async () => {
@@ -57,8 +61,7 @@ describe('SourcesPage', () => {
     expect(screen.getByText('Kho dữ liệu doanh nghiệp')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Tìm nguồn'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lọc theo chế độ' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Chế độ: truy vấn tại chỗ' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Truy vấn tại chỗ' }));
     expect(screen.queryByText('Core banking')).toBeNull();
     expect(screen.getByText('DWH bán lẻ')).toBeInTheDocument();
   });

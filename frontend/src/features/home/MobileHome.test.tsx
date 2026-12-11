@@ -33,11 +33,17 @@ describe('MobileHome', () => {
         suggestions={['Doanh thu tuần này?', 'Top 5 sản phẩm?', 'Tồn kho?']}
       />,
     );
-    fireEvent.change(screen.getByLabelText('Câu hỏi'), { target: { value: 'Đơn hàng hôm qua?' } });
+    const field = screen.getByLabelText('Câu hỏi');
+    expect(field).toHaveAttribute('placeholder', 'Doanh thu kỳ gần nhất là bao nhiêu?');
+    fireEvent.change(field, { target: { value: 'Đơn hàng hôm qua?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi' }));
     expect(onAsk).toHaveBeenLastCalledWith('Đơn hàng hôm qua?');
-    // Two of the viewer's recent questions fit a phone.
+    // Two of the viewer's recent questions fit a phone. A chip asks its text and does not
+    // replace what was typed.
     expect(screen.queryByRole('button', { name: 'Tồn kho?' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Doanh thu tuần này?' }));
+    expect(onAsk).toHaveBeenLastCalledWith('Doanh thu tuần này?');
+    expect(field).toHaveValue('Đơn hàng hôm qua?');
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi vì sao Doanh thu thay đổi' }));
     expect(onAsk).toHaveBeenLastCalledWith('Doanh thu Internet kỳ này thay đổi thế nào, vì sao?');
   });

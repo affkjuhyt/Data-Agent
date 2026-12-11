@@ -45,7 +45,7 @@ export function MobileHome({
   return (
     <div className="flex flex-col gap-da-md px-da-md py-da-lg">
       <h1 className="text-foreground da-heading-1">Chào {name}</h1>
-      <AskBar suggestions={suggestions.slice(0, 2)} onAsk={onAsk} placeholder="Hỏi số liệu…" />
+      <AskBar suggestions={suggestions.slice(0, 2)} onAsk={onAsk} />
       {home?.briefing && (
         <section className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md">
           <h2 className="flex items-center gap-da-sm text-foreground da-heading-3">

@@ -3,6 +3,7 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
 import { Card, CardLink } from '../../design-system/Card';
+import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { formatElapsed } from '../../lib/formatVN';
 import { listPipelines, type Pipeline } from '../../lib/v1/dataPrep';
@@ -19,7 +20,9 @@ import { useV1, type V1State } from '../../lib/v1/useV1';
 
 /*
  * The data landing is the six doors of the rail, each filled from the list the door itself
- * uses. "Thay đổi gần đây" and "Được hỏi nhiều tuần này" stay off the page: nothing lists them.
+ * uses. A space with no source and no upload would show six empty doors, so it shows one next
+ * step instead. "Thay đổi gần đây" and "Được hỏi nhiều tuần này" stay off the page: nothing
+ * lists them.
  */
 const SHOWN = 4;
 
@@ -48,6 +51,11 @@ export default function DataPage() {
   const metrics = useV1(['listCatalogMetrics'], listCatalogMetrics);
   const periods = useV1(['listPeriods'], listPeriods);
   const live = (sources.data?.items ?? []).filter((source) => source.status !== 'archived');
+  const spaceEmpty =
+    sources.data !== undefined &&
+    uploads.data !== undefined &&
+    live.length === 0 &&
+    uploads.data.items.length === 0;
 
   return (
     <div className="flex flex-col gap-da-xl px-da-3xl py-da-xl">
@@ -64,82 +72,102 @@ export default function DataPage() {
         }
       />
 
-      {sources.data && <SourceHealth sources={live} onFix={() => navigate('data', 'SOURCES')} />}
+      {spaceEmpty ? (
+        <EmptyState
+          icon="database"
+          title="Chưa có dữ liệu trong Data Space này"
+          description="Kết nối một cơ sở dữ liệu hoặc tải một tệp lên."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-da-md">
+              <Button onClick={() => navigate('data', 'UPLOAD')}>Tải tệp</Button>
+              <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
+                Kết nối nguồn
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <>
+          {sources.data && (
+            <SourceHealth sources={live} onFix={() => navigate('data', 'SOURCES')} />
+          )}
 
-      <div className="grid grid-cols-1 gap-da-lg min-[1024px]:grid-cols-2">
-        <Door
-          title="Nguồn"
-          state={sources}
-          empty="Chưa có nguồn nào."
-          rows={live.slice(0, SHOWN).map((source) => ({
-            id: source.id,
-            label: source.name,
-            meta: source.status_label,
-            onOpen: () => navigate('data', 'SOURCE', source.id),
-          }))}
-          onOpen={() => navigate('data', 'SOURCES')}
-        />
-        <Door
-          title="Tải tệp"
-          state={uploads}
-          empty="Chưa có tệp nào."
-          rows={(uploads.data?.items ?? []).slice(0, SHOWN).map((upload) => ({
-            id: upload.id,
-            label: upload.file_name,
-            meta: UPLOAD_STATUS[upload.status] ?? upload.status,
-            onOpen: () => navigate('data', 'UPLOAD'),
-          }))}
-          onOpen={() => navigate('data', 'UPLOAD')}
-        />
-        <Door
-          title="Bộ sưu tập"
-          state={collections}
-          empty="Chưa có bộ sưu tập nào."
-          rows={shownCollections(collections.data?.items ?? []).map((collection) => ({
-            id: collection.id,
-            label: collection.name,
-            meta: collection.status?.text ?? '',
-            onOpen: () => navigate('data', 'COLLECTION', collection.id),
-          }))}
-          onOpen={() => navigate('data', 'COLLECTIONS')}
-        />
-        <Door
-          title="SQL"
-          state={pipelines}
-          empty="Chưa có pipeline nào."
-          rows={(pipelines.data?.items ?? []).slice(0, SHOWN).map((pipeline) => ({
-            id: pipeline.id,
-            label: pipeline.name,
-            meta: pipelineMeta(pipeline),
-            onOpen: () => navigate('data', 'PIPELINE', pipeline.id),
-          }))}
-          onOpen={() => navigate('data', 'SQL')}
-        />
-        <Door
-          title="Chỉ số"
-          state={metrics}
-          empty="Chưa có chỉ số nào."
-          rows={(metrics.data?.items ?? []).slice(0, SHOWN).map((metric) => ({
-            id: metric.id,
-            label: metric.name,
-            meta: metricMeta(metric),
-            onOpen: () => navigate('data', 'METRIC', metric.id),
-          }))}
-          onOpen={() => navigate('data', 'METRIC_CATALOG')}
-        />
-        <Door
-          title="Kỳ chốt"
-          state={periods}
-          empty="Chưa có kỳ nào."
-          rows={(periods.data?.items ?? []).slice(0, SHOWN).map((period) => ({
-            id: period.id,
-            label: period.code,
-            meta: PERIOD_STATUS[period.status],
-            onOpen: () => navigate('data', 'PERIOD', period.id),
-          }))}
-          onOpen={() => navigate('data', 'PERIOD')}
-        />
-      </div>
+          <div className="grid grid-cols-1 gap-da-lg min-[1024px]:grid-cols-2">
+            <Door
+              title="Nguồn"
+              state={sources}
+              actionLabel="Kết nối nguồn"
+              rows={live.slice(0, SHOWN).map((source) => ({
+                id: source.id,
+                label: source.name,
+                meta: source.status_label,
+                onOpen: () => navigate('data', 'SOURCE', source.id),
+              }))}
+              onOpen={() => navigate('data', 'SOURCES')}
+            />
+            <Door
+              title="Tải tệp"
+              state={uploads}
+              actionLabel="Tải tệp"
+              rows={(uploads.data?.items ?? []).slice(0, SHOWN).map((upload) => ({
+                id: upload.id,
+                label: upload.file_name,
+                meta: UPLOAD_STATUS[upload.status] ?? upload.status,
+                onOpen: () => navigate('data', 'UPLOAD'),
+              }))}
+              onOpen={() => navigate('data', 'UPLOAD')}
+            />
+            <Door
+              title="Bộ sưu tập"
+              state={collections}
+              actionLabel="Mở bộ sưu tập"
+              rows={shownCollections(collections.data?.items ?? []).map((collection) => ({
+                id: collection.id,
+                label: collection.name,
+                meta: collection.status?.text ?? '',
+                onOpen: () => navigate('data', 'COLLECTION', collection.id),
+              }))}
+              onOpen={() => navigate('data', 'COLLECTIONS')}
+            />
+            <Door
+              title="SQL"
+              state={pipelines}
+              actionLabel="Mở SQL"
+              rows={(pipelines.data?.items ?? []).slice(0, SHOWN).map((pipeline) => ({
+                id: pipeline.id,
+                label: pipeline.name,
+                meta: pipelineMeta(pipeline),
+                onOpen: () => navigate('data', 'PIPELINE', pipeline.id),
+              }))}
+              onOpen={() => navigate('data', 'SQL')}
+            />
+            <Door
+              title="Chỉ số"
+              state={metrics}
+              actionLabel="Mở danh mục chỉ số"
+              rows={(metrics.data?.items ?? []).slice(0, SHOWN).map((metric) => ({
+                id: metric.id,
+                label: metric.name,
+                meta: metricMeta(metric),
+                onOpen: () => navigate('data', 'METRIC', metric.id),
+              }))}
+              onOpen={() => navigate('data', 'METRIC_CATALOG')}
+            />
+            <Door
+              title="Kỳ chốt"
+              state={periods}
+              actionLabel="Mở kỳ chốt"
+              rows={(periods.data?.items ?? []).slice(0, SHOWN).map((period) => ({
+                id: period.id,
+                label: period.code,
+                meta: PERIOD_STATUS[period.status],
+                onOpen: () => navigate('data', 'PERIOD', period.id),
+              }))}
+              onOpen={() => navigate('data', 'PERIOD')}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -160,20 +188,20 @@ function metricMeta(metric: CatalogMetric): string {
 function Door<T>({
   title,
   state,
-  empty,
+  actionLabel,
   rows,
   onOpen,
 }: {
   title: string;
   state: V1State<T>;
-  empty: string;
+  actionLabel: string;
   rows: { id: string; label: string; meta: string; onOpen: () => void }[];
   onOpen: () => void;
 }) {
   let body: ReactNode;
   if (state.error && !state.data) body = <Notice tone="error">{state.error.message}</Notice>;
   else if (!state.data) body = <p className="text-muted-foreground da-body-small">Đang đọc…</p>;
-  else if (rows.length === 0) body = <p className="text-muted-foreground da-body-small">{empty}</p>;
+  else if (rows.length === 0) body = <Button onClick={onOpen}>{actionLabel}</Button>;
   else
     body = (
       <ul className="flex flex-col">

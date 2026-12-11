@@ -442,9 +442,21 @@ export interface ModelRoute extends ModelConfig {
   eval_suite_name: string | null;
 }
 
+/** How a guardrail is edited. Money and days are non-negative numbers; text is the org's own words. */
+export type AiPolicyKind = 'money' | 'days' | 'text';
+
+/** One guardrail (GET /v1/admin/ai-settings). `value` null means the key was never set. */
+export interface AiPolicyRule {
+  key: string;
+  label: string;
+  kind: AiPolicyKind;
+  value: number | string | null;
+  value_text: string;
+}
+
 /** The org-wide guardrails in the words shown to admins (GET /v1/admin/ai-settings). */
 export interface AiPolicy {
-  rules: { key: string; label: string; value_text: string }[];
+  rules: AiPolicyRule[];
   /**
    * The org switch for frontier providers (frontier_routing.enabled, UC-11-05). Off = every call
    * runs on the local models; on = calls whose whole context is labelled Công khai may go to a
@@ -520,11 +532,11 @@ export const listModelRoutes = async (): Promise<Page<ModelRoute>> => {
   return { items: items.map(readModelRoute), next_page_token: '' };
 };
 
-const SETTING_LABEL: Record<string, string> = {
-  max_cost_per_run: 'Chi phí tối đa mỗi lượt chạy agent',
-  input_filter: 'Bộ lọc đầu vào',
-  output_filter: 'Bộ lọc đầu ra',
-  prompt_log_retention_days: 'Lưu nhật ký prompt',
+const SETTING_LABEL: Record<string, { label: string; kind: AiPolicyKind }> = {
+  max_cost_per_run: { label: 'Chi phí tối đa mỗi lượt chạy agent', kind: 'money' },
+  input_filter: { label: 'Bộ lọc đầu vào', kind: 'text' },
+  output_filter: { label: 'Bộ lọc đầu ra', kind: 'text' },
+  prompt_log_retention_days: { label: 'Lưu nhật ký prompt', kind: 'days' },
 };
 
 function settingText(key: string, value: unknown): string {
@@ -557,11 +569,18 @@ export const getAiPolicy = async (): Promise<AiPolicy> => {
   const tasks = Array.isArray(frontier.tasks) ? frontier.tasks : [];
   const spaces = Array.isArray(frontier.data_space_ids) ? frontier.data_space_ids : [];
   return {
-    rules: Object.entries(SETTING_LABEL).map(([key, label]) => ({
-      key,
-      label,
-      value_text: settingText(key, value.get(key)),
-    })),
+    rules: Object.entries(SETTING_LABEL).map(([key, spec]) => {
+      const raw = value.get(key);
+      const numeric = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+      const written = spec.kind === 'text' ? (typeof raw === 'string' ? raw : null) : numeric;
+      return {
+        key,
+        label: spec.label,
+        kind: spec.kind,
+        value: value.has(key) ? written : null,
+        value_text: settingText(key, raw),
+      };
+    }),
     frontier_allowed: frontier.enabled === true,
     frontier: { tasks, data_space_ids: spaces },
     routing_rules: [
@@ -654,6 +673,15 @@ export const rollbackModel = async (route: ModelRoute) => {
     model_name: route.previous.model_name,
     endpoint: route.previous.endpoint,
   });
+};
+
+/** PUT /v1/admin/ai-settings/{key} for the rules the policy tab changed. Each write is audited. */
+export const saveAiPolicyRules = async (changes: { key: string; value: number | string }[]) => {
+  for (const change of changes) {
+    await v1Send<Schemas['AiSettingView']>('PUT', `/admin/ai-settings/${change.key}`, {
+      value: change.value,
+    });
+  }
 };
 
 /** Turning frontier on or off is PUT /v1/admin/ai-settings/frontier_routing; it is audited. */
