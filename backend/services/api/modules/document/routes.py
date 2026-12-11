@@ -23,7 +23,18 @@ from typing import Annotated, Any, TypeVar
 from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter, Depends, File, Form, Header, Path, Query, Response, UploadFile
-from sqlalchemy import ColumnElement, and_, case, exists, func, literal_column, or_, select, tuple_
+from sqlalchemy import (
+    ColumnClause,
+    ColumnElement,
+    and_,
+    case,
+    exists,
+    func,
+    literal_column,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -31,6 +42,7 @@ from libs import document_intake
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import document as doc
+from libs.language import keywords
 from services.api.catalogue import endpoint
 from services.api.kernel import ingest_profile
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
@@ -99,6 +111,11 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 # BR-59: the purpose an agent run (or a caller) reads under; a collection of another purpose is
 # out of reach. Without it the caller reads as themselves, within their Data Space rights.
 Purpose = Annotated[str | None, Header(alias="X-Purpose", max_length=500)]
+# chunk_text_folded_idx's expression (routines/document.sql): the header, then the text, folded.
+_FOLDED: ColumnClause[Any] = literal_column(
+    "to_tsvector('simple', da_fold(coalesce(document.chunk.context_header, '') || ' ' "
+    "|| document.chunk.text))"
+)
 
 # UC-05-01 E2 and the CHECK on document.size_bytes.
 MAX_DOCUMENT_BYTES = 200 * 1024 * 1024
@@ -1299,15 +1316,26 @@ async def search_passages(
                 allowed.append(d.doc_no == body.filters.doc_no)
         base = select(c, d.title, d.doc_no).join(d, d.id == c.document_id).where(*allowed)
         pool = body.top_k * 3
-        tsquery = func.websearch_to_tsquery(literal_column("'simple'"), body.query)
-        # The same expression as chunk_text_idx (routines/document.sql), so the index serves it.
-        tsvector = func.to_tsvector(literal_column("'simple'"), c.text)
-        rank = func.ts_rank(tsvector, tsquery)
-        keyword = (
-            await session.execute(
-                base.where(tsvector.op("@@")(tsquery)).order_by(rank.desc(), c.id).limit(pool)
-            )
-        ).all()
+        # The subject words OR'd, as written and folded, as the agent's retrieval reads them
+        # (libs.language.keywords): every word ANDed missed a passage lacking any one of them.
+        terms = keywords.or_tsquery(body.query)
+        folded_terms = keywords.folded_or_tsquery(body.query)
+        keyword: Sequence[Any] = []
+        if terms or folded_terms:
+            simple: ColumnClause[Any] = literal_column("'simple'")
+            # The same expressions as chunk_text_idx and chunk_text_folded_idx
+            # (routines/document.sql), so the indexes serve them.
+            tsvector = func.to_tsvector(simple, c.text)
+            tsquery = func.to_tsquery(simple, terms or "")
+            folded_query = func.to_tsquery(simple, folded_terms or "")
+            rank = func.ts_rank(tsvector, tsquery) + func.ts_rank(_FOLDED, folded_query)
+            keyword = (
+                await session.execute(
+                    base.where(or_(tsvector.op("@@")(tsquery), _FOLDED.op("@@")(folded_query)))
+                    .order_by(rank.desc(), c.id)
+                    .limit(pool)
+                )
+            ).all()
         neighbours = await vectors.search(
             [VectorTarget(x.qdrant_collection, x.embed_model) for x in collections],
             body.query,

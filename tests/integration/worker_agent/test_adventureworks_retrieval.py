@@ -188,7 +188,7 @@ async def test_no_expired_replaced_or_injected_passage_comes_back(seed: Seed) ->
 # marker goes.
 @pytest.mark.xfail(
     strict=True,
-    reason="retrieve._STOP lists Vietnamese function words only and the full-text index uses the "
+    reason="keywords.STOP lists Vietnamese function words only and the full-text index uses the "
     "'simple' configuration (no stemming): an English question's 'what/should/the' and "
     "'pedals' vs 'pedal' count against the 0.6 overlap bar, so most English cases find nothing",
 )

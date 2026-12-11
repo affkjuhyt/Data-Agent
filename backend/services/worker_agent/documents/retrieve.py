@@ -24,7 +24,6 @@ from __future__ import annotations
 import datetime
 import logging
 import os
-import re
 import unicodedata
 import uuid
 from dataclasses import dataclass
@@ -36,6 +35,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.dataagent_db.models import context as ctx
 from libs.dataagent_db.models import document as doc
 from libs.language import fold
+from libs.language.keywords import WORD as _WORD
+from libs.language.keywords import folded_or_tsquery as _folded_tsquery
+from libs.language.keywords import or_tsquery as _tsquery
+from libs.language.keywords import subject_words as _words
 from services.worker_agent.documents.search import SearchServices, Target
 
 RRF_K = 60
@@ -51,16 +54,6 @@ MIN_OVERLAP = float(os.getenv("DOCUMENT_MIN_OVERLAP", "0.6"))
 RERANK_WEIGHT = float(os.getenv("DOCUMENT_RERANK_WEIGHT", "0.7"))
 RELAXED = float(os.getenv("DOCUMENT_RELAXED_FACTOR", "1.0"))
 
-# Words that carry no subject: a question shares them with any passage.
-_STOP = frozenset(
-    "là gì của và các những cho với theo trong tại về được có không nào bao nhiêu thế như này "
-    "đó khi thì mà hay hoặc hiện nay áp dụng quy định hỏi bạn tôi ai đâu sao vậy một".split()
-)
-_WORD = re.compile(r"\w+", re.UNICODE)
-# The function words a question typed without diacritics holds, chosen by hand: folding the list
-# above would make "vậy" a stop word as "vay", which is the "vay" of "cho vay" (and "the" is
-# "thẻ", "ban" is "bán"). Only words that fold to no subject word are here.
-_STOP_FOLDED = frozenset("la gi cua va cac nhung voi khong nao nhieu thi hoac ai sao".split())
 # The other phrases a synonym brings into the keyword query, at most.
 MAX_EXPANSION = 5
 # The expression of chunk_text_folded_idx (routines/document.sql), written out so the planner
@@ -98,21 +91,6 @@ def _typed_without_marks(text: str) -> bool:
     return fold(text) == unicodedata.normalize("NFC", text).lower()
 
 
-def _words(text: str, folded: bool = False) -> list[str]:
-    """The subject words, as written or, with `folded`, without their diacritics ("lai" and
-    "lãi" one word)."""
-    out = []
-    for w in _WORD.findall(unicodedata.normalize("NFC", text).lower()):
-        if w in _STOP:
-            continue
-        if not folded:
-            out.append(w)
-            continue
-        if (f := fold(w)) not in _STOP_FOLDED:
-            out.append(f)
-    return out
-
-
 def overlap(question: str, text: str) -> float:
     """Share of the question's subject words the passage contains; a question typed without
     diacritics is compared folded."""
@@ -133,28 +111,6 @@ def coverage(question: str, text: str, title: str = "", header: str = "") -> flo
     in_text, in_heads = set(_words(text, folded)), set(_words(f"{title} {header}", folded))
     weight = sum(2.0 if w in in_heads else 1.0 if w in in_text else 0.0 for w in asked)
     return min(weight / len(asked), 2.0) / 2.0
-
-
-def _tsquery(question: str, extra: list[str] | None = None) -> str | None:
-    """The words as written, OR'd: the whole question ANDed would almost never match one
-    passage. `extra` are the phrases synonyms bring."""
-    words = sorted(
-        {
-            w
-            for text in [question, *(extra or [])]
-            for w in _WORD.findall(unicodedata.normalize("NFC", text).lower())
-            if len(w) > 1 and w not in _STOP
-        }
-    )
-    return " | ".join(words) if words else None
-
-
-def _folded_tsquery(question: str, extra: list[str] | None = None) -> str | None:
-    """The same words without diacritics, for the folded branch."""
-    words = sorted(
-        {w for text in [question, *(extra or [])] for w in _words(text, True) if len(w) > 1}
-    )
-    return " | ".join(words) if words else None
 
 
 def expand(question: str, synonyms: list[tuple[str, tuple[str, str, str | None]]]) -> list[str]:

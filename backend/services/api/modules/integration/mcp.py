@@ -425,9 +425,13 @@ async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
     principal = await _owner(client, space)
     hits = await document.search_passages(principal, space, body, document.vector_search())
     if not hits:
+        # Only passages in force at as_of are searched (BR-109): a corpus of 2013 asked today
+        # finds nothing, and "no passage" alone reads as "no such document" (DS-AW, 10/12).
+        day = (body.as_of or datetime.datetime.now(datetime.UTC).date()).isoformat()
         return _tool_text(
-            "Không thấy đoạn tài liệu nào khớp, trong các tài liệu đang hiệu lực.",
-            structured={"status": "ok", "passages": []},
+            f"Không thấy đoạn tài liệu nào khớp trong các tài liệu còn hiệu lực ngày {day}."
+            " Tài liệu đã hết hiệu lực chỉ được tìm khi truyền as_of là một ngày nó còn hiệu lực.",
+            structured={"status": "ok", "as_of": day, "passages": []},
         )
     passages = [
         {
