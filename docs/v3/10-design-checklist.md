@@ -10,7 +10,7 @@
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 16 UC đủ tiêu chí bắt buộc | todo 13, partial 85, done 11, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 341 có test nhắc mã AC | todo 738, na 40 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 342 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -44,7 +44,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-01-03 | Chỉnh cách hiểu câu hỏi | done | 1/1 | 1/1 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (10/12/2026: 04 base_version → 409 conflict, 05 ba người sửa giống nhau trong 30 ngày → đề xuất câu hỏi mẫu qua Cần bạn (worker_agent/edit_patterns.py), 06 chip ngoài lớp ngữ cảnh → 422). Frontend chưa có chỗ sửa chip; thay thế 02 (chiều mờ kèm lý do), 03 (unmapped_phrase) chưa |
 | UC-01-04 | Hỏi tiếp và đào sâu | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 | UC-01-05 | Đánh giá và báo sai câu trả lời | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): báo sai mở data_review trong Cần bạn cho người phụ trách (trước đó feedback.reported không ai nhận), người phụ trách bị chính sách quyền nhắm tới thì chuyển cho admin_data (05); quyết định trong Cần bạn cập nhật feedback và báo người báo (02, worker_agent/feedback_reviews.py); câu trả lời mang under_review, nhãn “Đang kiểm tra” cho mọi người và báo cáo phiên dựng trên nó không phát hành được (07) |
-| UC-01-06 | Xuất kết quả | partial | 1/1 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-01-06 | Xuất kết quả | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (11/12/2026: 01 gắn mã, thêm nhánh Excel); còn 06 (PDF theo quyền): chưa có backend xuất PDF, ExportDialog chỉ đưa ra định dạng backend làm được |
 | UC-01-07 | Xem biên nhận và chạy lại | partial | 4/4 | 10/10 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
 ### P02 Phiên làm việc
@@ -665,11 +665,11 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-01-06 Xuất kết quả · 4/6</summary>
+<details><summary>UC-01-06 Xuất kết quả · 5/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-01-06-01 | Chính | Cho AC01 có quyền export và kết quả 2.000 dòng / Khi xuất Excel / Thì export_job hoàn tất, tệp ở da-exports có chân trang người xuất, thời điểm, as_of, định nghĩa chỉ số; audit_log có dòng export với số dòng và danh s… | E2E, CSDL | todo |  |
+| AC-01-06-01 | Chính | Cho AC01 có quyền export và kết quả 2.000 dòng / Khi xuất Excel / Thì export_job hoàn tất, tệp ở da-exports có chân trang người xuất, thời điểm, as_of, định nghĩa chỉ số; audit_log có dòng export với số dòng và danh s… | E2E, CSDL | todo | `tests/integration/worker_agent/test_exports.py` |
 | AC-01-06-02 | Thay thế | Cho kết quả 15.000 dòng / Khi xuất CSV / Thì tạo yêu cầu duyệt xuất trong Cần bạn, chưa có tệp; tệp chỉ sinh sau khi duyệt | E2E, CSDL | todo | `tests/integration/api/test_qa_answers.py` |
 | AC-01-06-03 | Ngoại lệ | Cho kết quả trên 1.000.000 dòng / Khi chọn xuất / Thì hệ thống đề nghị tạo bảng dẫn xuất, không tạo export_job | API | todo | `tests/integration/api/test_qa_answers.py` |
 | AC-01-06-04 | Quy tắc | Cho ô có giá trị “=SUM(A1:A9)”, “+84”, “-5”, “@x” / Khi xuất Excel và CSV / Thì mỗi ô trong tệp bắt đầu bằng dấu nháy | API | todo | `tests/integration/worker_agent/test_exports.py` |
