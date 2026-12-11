@@ -135,6 +135,32 @@ def _drawn(seed: Seed, team: Team, report_id: str, tile_id: str, snapshot: str |
     )
 
 
+def _agent(seed: Seed, team: Team, space: uuid.UUID | None = None) -> str:
+    """An agent of the Data Space (agent.agent_def), with the account it runs as."""
+    tag = uuid.uuid4().hex[:6]
+    account = seed.row(
+        "org.app_user",
+        org_id=team.org,
+        external_id=f"kc-agent-{tag}",
+        username=f"agent-{tag}",
+        display_name="Agent Phân tích",
+        status="active",
+    )
+    return str(
+        seed.row(
+            "agent.agent_def",
+            org_id=team.org,
+            data_space_id=space or team.space,
+            code=f"a-{tag}",
+            name="Agent Phân tích",
+            kind="analysis",
+            owner_user_id=team.owner,
+            account_user_id=account,
+            status="running",
+        )
+    )
+
+
 async def _workspace(api: httpx.AsyncClient, team: Team, title: str = "Nợ xấu T9") -> str:
     created = await api.post("/v1/workspaces", headers=_as(team, "owner"), json={"title": title})
     assert created.status_code == 201, created.text
@@ -622,7 +648,7 @@ async def test_only_the_owner_decides_who_gets_in(team: Team, seed: Seed) -> Non
 
 async def test_participants(team: Team, seed: Seed) -> None:
     owner = _as(team, "owner")
-    agent = str(uuid.uuid4())
+    agent = _agent(seed, team)
     async with _api(team) as api:
         workspace_id = await _workspace(api, team)
         body = {"principal_type": "agent", "principal_id": agent, "role": "agent_helper"}
@@ -662,7 +688,7 @@ async def test_participants(team: Team, seed: Seed) -> None:
 @pytest.mark.req("AC-02-05-01", "AC-02-05-02", "AC-02-05-03")
 async def test_comments_mentions_and_assigned_work(team: Team, seed: Seed) -> None:
     owner, peer = _as(team, "owner"), _as(team, "peer")
-    agent = str(uuid.uuid4())
+    agent = _agent(seed, team)
     async with _api(team) as api:
         workspace_id = await _workspace(api, team)
         tile = await _tile(api, team, workspace_id)
@@ -1147,9 +1173,17 @@ async def test_a_dismissed_suggestion_leaves_no_tile_and_an_accepted_one_stays(
 @pytest.mark.req("AC-02-06-01")
 async def test_a_question_tile_is_asked_of_an_invited_agent_only(team: Team, seed: Seed) -> None:
     owner = _as(team, "owner")
-    agent, stranger = str(uuid.uuid4()), str(uuid.uuid4())
+    agent = _agent(seed, team)
+    # An agent of another Data Space is neither invited nor asked.
+    stranger = _agent(seed, team, team.other_space)
     async with _api(team) as api:
         workspace_id = await _workspace(api, team)
+        elsewhere = await api.post(
+            f"/v1/workspaces/{workspace_id}/participants",
+            headers=owner,
+            json={"principal_type": "agent", "principal_id": stranger, "role": "agent_helper"},
+        )
+        assert elsewhere.status_code == 422, elsewhere.text
         invited = await api.post(
             f"/v1/workspaces/{workspace_id}/participants",
             headers=owner,

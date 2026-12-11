@@ -552,10 +552,18 @@ async def create_tile(
                     ws.WsParticipant.role == "agent_helper",
                 )
             )
-            if body.kind != "question" or invited is None:
+            # Imported here: the agent package imports this module through others.
+            from services.api.modules.agent.public import runnable_in_space
+
+            if (
+                body.kind != "question"
+                or invited is None
+                or not await runnable_in_space(principal, agent_ref, item.data_space_id)
+            ):
                 raise _invalid(
                     "spec.agent_id",
-                    "Only a question tile can be asked of an agent invited to this session.",
+                    "Only a question tile can be asked of an agent of this Data Space invited to"
+                    " this session.",
                 )
         # Positions are unique over every row of the workspace, soft-deleted ones included
         # (tile_workspace_id_position_key), so the shifts below move all of them.
@@ -1309,6 +1317,13 @@ async def add_participant(
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "owner")
         _writable(item)
+        if body.principal_type == "agent":
+            # Imported here: the agent package imports this module through others.
+            from services.api.modules.agent.public import of_space
+
+            # Only an agent of the session's Data Space works in it (it reads that space's data).
+            if not await of_space(principal, body.principal_id, item.data_space_id):
+                raise _invalid("principal_id", "No agent of this Data Space has that id.")
         participant = ws.WsParticipant(
             id=uuid7(),
             org_id=principal.org_id,

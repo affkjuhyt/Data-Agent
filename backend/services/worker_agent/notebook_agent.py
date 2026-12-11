@@ -23,6 +23,7 @@ a tile that already names its run is left as it is.
 
 from __future__ import annotations
 
+import datetime
 import logging
 import uuid
 from typing import Any
@@ -42,6 +43,7 @@ logger = logging.getLogger(__name__)
 EVENT_TYPE = "tile.agent_requested"
 WORKSPACE_ROLE = "svc_workspace"
 MAX_TILES = 200
+NOT_RUNNABLE = frozenset({"retired", "locked", "paused"})
 # What a tile asked of an agent that may not read the data says, instead of a result.
 NO_RIGHTS = (
     "Agent không có quyền đọc dữ liệu ô này cần. Gửi yêu cầu quyền (Yêu cầu quyền truy cập) tới"
@@ -67,7 +69,15 @@ async def agent_requested(event: Event) -> None:
 
     async with scoped_session(WORKSPACE_ROLE, org, asker) as session:
         tile = await session.get(w.Tile, tile_id)
-        if tile is None or tile.deleted_at is not None:
+        item = await session.get(w.Workspace, workspace_id)
+        # The event names the tile, its session and its Data Space; all three must agree.
+        if (
+            tile is None
+            or tile.deleted_at is not None
+            or item is None
+            or tile.workspace_id != item.id
+            or item.data_space_id != space
+        ):
             return
         spec = dict(tile.spec) if isinstance(tile.spec, dict) else {}
         if spec.get("question_id"):
@@ -85,7 +95,14 @@ async def agent_requested(event: Event) -> None:
             if owner is not None and owner.current_config_version is not None
             else None
         )
-    if owner is None or config is None or owner.status == "retired" or not instruction:
+    # An agent of another Data Space, or one that may not run now, is not asked.
+    if (
+        owner is None
+        or config is None
+        or owner.data_space_id != space
+        or owner.status in NOT_RUNNABLE
+        or not instruction
+    ):
         await _failed(org, asker, tile_id, "Agent này chưa sẵn sàng nhận việc trong phiên.")
         return
 
@@ -161,6 +178,34 @@ async def agent_requested(event: Event) -> None:
     await _add_tiles(org, asker, tile_id, workspace_id, owner.name, sqls, marks)
 
 
+async def _may_edit(session: Any, item: w.Workspace, asker: uuid.UUID) -> bool:
+    """Whether the asker may still edit the session, as the api decides it
+    (workspace/rules.permission_of): its owner, a live edit share, or, with no share of theirs,
+    an editor's seat; and the session is active."""
+    if item.deleted_at is not None or item.status != "active":
+        return False
+    if item.owner_id == asker:
+        return True
+    share = await session.scalar(
+        select(w.WorkspaceShare).where(
+            w.WorkspaceShare.workspace_id == item.id,
+            w.WorkspaceShare.principal_type == "user",
+            w.WorkspaceShare.principal_id == asker,
+        )
+    )
+    if share is not None:
+        live = share.expires_at is None or share.expires_at > datetime.datetime.now(datetime.UTC)
+        return bool(live and share.permission == "edit")
+    role = await session.scalar(
+        select(w.WsParticipant.role).where(
+            w.WsParticipant.workspace_id == item.id,
+            w.WsParticipant.principal_type == "user",
+            w.WsParticipant.principal_id == asker,
+        )
+    )
+    return role in ("owner", "editor")
+
+
 async def _add_tiles(
     org: uuid.UUID,
     asker: uuid.UUID,
@@ -173,7 +218,14 @@ async def _add_tiles(
     async with scoped_session(WORKSPACE_ROLE, org, asker) as session:
         item = await session.get(w.Workspace, workspace_id, with_for_update=True)
         tile = await session.get(w.Tile, origin, with_for_update=True)
-        if item is None or tile is None:
+        # Checked again when writing: the session may have been archived, the tile deleted or
+        # the asker's rights taken away while the agent answered.
+        if (
+            item is None
+            or tile is None
+            or tile.deleted_at is not None
+            or not await _may_edit(session, item, asker)
+        ):
             return
         tile.spec = {**(tile.spec or {}), **marks}
         room = MAX_TILES - item.tile_count
@@ -233,7 +285,13 @@ async def _failed(
 ) -> None:
     async with scoped_session(WORKSPACE_ROLE, org, asker) as session:
         tile = await session.get(w.Tile, tile_id, with_for_update=True)
-        if tile is None:
+        item = await session.get(w.Workspace, tile.workspace_id) if tile is not None else None
+        if (
+            tile is None
+            or item is None
+            or tile.deleted_at is not None
+            or not await _may_edit(session, item, asker)
+        ):
             return
         snapshot = w.TileSnapshot(
             id=uuid7(), org_id=org, tile_id=tile_id, query_run_ids=[], status="failed", error=reason

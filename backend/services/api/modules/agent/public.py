@@ -228,3 +228,32 @@ async def turn_steps(principal: Principal, question_id: uuid.UUID) -> TurnSteps 
         tokens=run.tokens or 0,
         steps=[s for s in steps if isinstance(s.output, dict) and "_view" in s.output],
     )
+
+
+async def runnable_in_space(
+    principal: Principal, agent_id: uuid.UUID, data_space: uuid.UUID
+) -> bool:
+    """Whether the agent is of this Data Space and may run now (UC-02-06: asked in a tile)."""
+    async with transaction(ROLE, principal) as session:
+        found = await session.scalar(
+            select(agent.AgentDef.id).where(
+                agent.AgentDef.id == agent_id,
+                agent.AgentDef.org_id == principal.org_id,
+                agent.AgentDef.data_space_id == data_space,
+                agent.AgentDef.status.not_in(("retired", "locked", "paused")),
+            )
+        )
+    return found is not None
+
+
+async def of_space(principal: Principal, agent_id: uuid.UUID, data_space: uuid.UUID) -> bool:
+    """Whether the agent is one of this Data Space's (UC-02-06: invited to a session of it)."""
+    async with transaction(ROLE, principal) as session:
+        found = await session.scalar(
+            select(agent.AgentDef.id).where(
+                agent.AgentDef.id == agent_id,
+                agent.AgentDef.org_id == principal.org_id,
+                agent.AgentDef.data_space_id == data_space,
+            )
+        )
+    return found is not None
