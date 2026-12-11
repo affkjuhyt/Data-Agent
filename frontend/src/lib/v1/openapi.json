@@ -42368,6 +42368,14 @@
       ],
       "title": "Origin Ref"
      },
+     "params": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 20,
+      "title": "Params",
+      "type": "object"
+     },
      "scope": {
       "default": "personal",
       "enum": [
@@ -42377,6 +42385,22 @@
       ],
       "title": "Scope",
       "type": "string"
+     },
+     "tile_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "uuid",
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tile Ids"
      }
     },
     "required": [

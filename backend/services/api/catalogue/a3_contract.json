@@ -981,17 +981,23 @@
     "category": true,
     "scope": false,
     "origin": false,
-    "origin_ref": false
+    "origin_ref": false,
+    "params": false,
+    "tile_ids": false
    },
    "query": [],
-   "returns": "Skill",
+   "returns": "Skill. origin from_session: bản nháp 1 và một ca kiểm thử dựng từ phiên origin_ref (các ô tile_ids, mặc định mọi ô đã chạy), params là các giá trị của phiên thành tham số",
    "errors": [
     [
      409,
      "conflict"
+    ],
+    [
+     409,
+     "invalid_state"
     ]
    ],
-   "request_text": "code*, name*, description, category*, scope, origin, origin_ref"
+   "request_text": "code*, name*, description, category*, scope, origin, origin_ref, params, tile_ids"
   },
   "GET /v1/skills/{id}": {
    "group": "Kỹ năng",

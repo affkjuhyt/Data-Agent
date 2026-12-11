@@ -773,7 +773,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
 | GET /v1/skills | ?category, ?scope, ?q | Danh sách Skill | — |
-| POST /v1/skills | code\*, name\*, description, category\*, scope, origin, origin\_ref | Skill | 409 conflict (trùng mã) |
+| POST /v1/skills | code\*, name\*, description, category\*, scope, origin, origin\_ref, params, tile\_ids | Skill. origin from\_session: bản nháp 1 và một ca kiểm thử dựng từ phiên origin\_ref (các ô tile\_ids, mặc định mọi ô đã chạy), params là các giá trị của phiên thành tham số | 409 conflict (trùng mã); 409 invalid\_state (phiên đọc bảng cá nhân, phiên chưa có ô chạy được) |
 | GET /v1/skills/{id} | — | Skill. Kèm phiên bản đang phát hành và params\_schema | — |
 | POST /v1/skills/{id}/runs | params\*, as\_of | 202, Location tới skill\_run | 422 validation\_failed (params sai params\_schema); 409 invalid\_state (kỹ năng chưa phát hành) |
 | GET /v1/skills/{id}/runs | ?cursor, ?page_size | Page[SkillRun] | — |

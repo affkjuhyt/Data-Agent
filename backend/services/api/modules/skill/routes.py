@@ -356,6 +356,17 @@ async def _version_facts(session: AsyncSession, items: list[SkillView]) -> None:
 async def create_skill(
     body: SkillCreate, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> SkillView:
+    if body.origin == "from_session":
+        return await _from_session(body, principal, data_space)
+    if body.params:
+        raise Problem(
+            422,
+            "validation_failed",
+            "Parameters are taken from a session only.",
+            errors=[
+                FieldError(field="params", code="invalid", message="origin is not from_session")
+            ],
+        )
     async with transaction(ROLE, principal) as session:
         row = skill.Skill(
             id=uuid7(),
@@ -379,6 +390,98 @@ async def create_skill(
         await session.flush()
         await session.refresh(row)
         return SkillView.model_validate(row)
+
+
+async def _from_session(
+    body: SkillCreate, principal: Principal, data_space: uuid.UUID
+) -> SkillView:
+    """UC-03-03: a personal skill drawn from an analysis session, with its first version a draft
+    (rules.session_skill) and one case of its eval set made from the session's run."""
+    from services.api.modules.catalog.public import personal_datasets
+    from services.api.modules.eval.public import add_skill_case
+    from services.api.modules.workspace.public import session_for_skill
+
+    if body.origin_ref is None:
+        raise Problem(
+            422,
+            "validation_failed",
+            "A skill from a session names the session.",
+            errors=[FieldError(field="origin_ref", code="missing", message="the workspace id")],
+        )
+    found = await session_for_skill(principal, data_space, body.origin_ref)
+    if found is None:
+        raise Problem(404, "not_found", "Session not found.")
+    kept = set(body.tile_ids or [])
+    tiles = [t for t in found.tiles if not kept or t.id in kept]
+    # E1 (AC-03-03-03): a skill runs for whoever runs it, so a table only its owner reads has to
+    # be shared with the Data Space first; nothing is made until it is.
+    own = await personal_datasets(principal, data_space, {d for t in tiles for d in t.datasets})
+    if own:
+        names = sorted(n.display_name or f"{n.schema_name}.{n.table_name}" for n in own.values())
+        raise Problem(
+            409,
+            "invalid_state",
+            "Chia sẻ bảng cá nhân lên Data Space trước khi lưu phiên thành kỹ năng: "
+            + ", ".join(names),
+        )
+    draft = rules.session_skill(tiles, dict(body.params))
+    if not draft["steps"]:
+        raise Problem(409, "invalid_state", "Phiên chưa có ô nào chạy thành công để làm bước.")
+    async with transaction(ROLE, principal) as session:
+        row = skill.Skill(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            code=body.code,
+            name=body.name.strip(),
+            description=body.description,
+            category=body.category,
+            # A skill is the author's own until it is tested and shared (UC-03-05).
+            scope="personal",
+            owner_id=principal.user_id,
+            origin="from_session",
+            origin_ref=body.origin_ref,
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+        )
+        session.add(row)
+        _emit_created(session, principal, row)
+        await session.flush()
+        version = skill.SkillVersion(
+            id=uuid7(),
+            org_id=principal.org_id,
+            skill_id=row.id,
+            version=1,
+            params_schema=draft["params_schema"],
+            steps=draft["steps"],
+            template_md=draft["template_md"],
+            status="draft",
+        )
+        session.add(version)
+        _emit(
+            session,
+            principal,
+            "skill_version",
+            version.id,
+            "skill_version.created",
+            skill_version_id=version.id,
+            skill_id=row.id,
+            version=1,
+            status="draft",
+        )
+        await session.flush()
+        await session.refresh(row)
+        view = SkillView.model_validate(row)
+    await add_skill_case(
+        principal,
+        data_space,
+        row.id,
+        row.name,
+        dict(body.params),
+        draft["expected"],
+        body.origin_ref,
+    )
+    return view
 
 
 def _emit_created(session: AsyncSession, principal: Principal, row: skill.Skill) -> None:

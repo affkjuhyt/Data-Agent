@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 
+from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import org
 from services.api.kernel.auth import Principal
@@ -135,3 +136,60 @@ async def eval_runs(principal: Principal, ids: list[uuid.UUID]) -> dict[uuid.UUI
         }
         for run in runs
     }
+
+
+# As worker_agent/skill_evals.py makes a skill's set: BR-12's three passing cases to publish.
+SKILL_SET_MIN_ITEMS = 3
+
+
+async def add_skill_case(
+    principal: Principal,
+    data_space: uuid.UUID,
+    skill_id: uuid.UUID,
+    skill_name: str,
+    params: dict[str, Any],
+    expected: dict[str, Any],
+    origin_ref: uuid.UUID,
+) -> uuid.UUID:
+    """A case of the skill's eval set, made from the session it was saved from (UC-03-03 step 5):
+    the set is made when the skill has none. The caller owns the skill and writes the case, so
+    the eval run runs it (skill_evals._owned). Returns the case's id."""
+    async with transaction("svc_eval", principal) as session:
+        eval_set = await session.scalar(
+            select(evaluation.EvalSet)
+            .where(
+                evaluation.EvalSet.org_id == principal.org_id,
+                evaluation.EvalSet.status == "active",
+                evaluation.EvalSet.subject_type == "skill",
+                evaluation.EvalSet.subject_id == skill_id,
+                evaluation.EvalSet.data_space_id == data_space,
+            )
+            .limit(1)
+        )
+        if eval_set is None:
+            eval_set = evaluation.EvalSet(
+                id=uuid7(),
+                org_id=principal.org_id,
+                data_space_id=data_space,
+                subject_type="skill",
+                subject_id=skill_id,
+                name=f"Ca kiểm thử · {skill_name}",
+                min_items=SKILL_SET_MIN_ITEMS,
+                created_by=principal.user_id,
+                updated_by=principal.user_id,
+            )
+            session.add(eval_set)
+            await session.flush()
+        item = evaluation.EvalItem(
+            id=uuid7(),
+            org_id=principal.org_id,
+            eval_set_id=eval_set.id,
+            input={"params": params},
+            expected=expected,
+            origin="real_run",
+            origin_ref=origin_ref,
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+        )
+        session.add(item)
+    return item.id

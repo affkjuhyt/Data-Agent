@@ -22194,12 +22194,18 @@ export interface components {
             origin?: "manual" | "from_session" | "agent_suggested";
             /** Origin Ref */
             origin_ref?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: string;
+            };
             /**
              * Scope
              * @default personal
              * @enum {string}
              */
             scope?: "personal" | "data_space" | "org";
+            /** Tile Ids */
+            tile_ids?: string[] | null;
         };
         /** SkillDetail */
         SkillDetail: {

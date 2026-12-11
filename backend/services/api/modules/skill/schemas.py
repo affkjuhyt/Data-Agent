@@ -6,6 +6,7 @@ Responses are the table's columns minus org_id, created_by, updated_by, deleted_
 from __future__ import annotations
 
 import datetime
+import re
 import uuid
 from typing import Any, Literal
 
@@ -43,6 +44,21 @@ class SkillCreate(BaseModel):
     origin: Origin = "manual"
     # The workspace (from_session) or the suggestion (agent_suggested) the skill came from.
     origin_ref: uuid.UUID | None = None
+    # from_session (UC-03-03 step 3): the session's values that become the skill's parameters,
+    # by name, as {"period": "2026-09", "region": "Miền Bắc"}.
+    params: dict[str, str] = Field(default_factory=dict, max_length=20)
+    # from_session: the tiles the author kept (all that ran when absent).
+    tile_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+
+    @field_validator("params")
+    @classmethod
+    def _param_names(cls, value: dict[str, str]) -> dict[str, str]:
+        for name, given in value.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", name):
+                raise ValueError(f"{name!r} is not a parameter name (a-z, 0-9, _)")
+            if not 0 < len(given) <= 200:
+                raise ValueError(f"{name}: a value of 1 to 200 characters")
+        return value
 
 
 class SkillView(BaseModel):

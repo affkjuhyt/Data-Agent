@@ -50,7 +50,10 @@ function FromSession({ draft }: { draft: SessionSkillDraft }) {
     () =>
       createSkillFromSession({
         session_id: draft.session_id,
-        kept_cells: [...kept].sort((a, b) => a - b),
+        tile_ids: draft.cells
+          .filter((c) => kept.has(c.seq) && c.tile_id)
+          .map((c) => c.tile_id as string),
+        params: Object.fromEntries(draft.params.map((p) => [p.name, p.default_text])),
         name: name.trim(),
         description: description.trim(),
       }),

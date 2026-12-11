@@ -77,6 +77,35 @@ async def dataset_names(
     }
 
 
+async def personal_datasets(
+    principal: Principal, data_space: uuid.UUID, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, DatasetName]:
+    """The datasets among `ids` that are someone's own (scope personal, BR-111), whoever owns
+    them: what is shared with the Data Space has to be shared first (UC-03-03 E1)."""
+    wanted = set(ids)
+    if not wanted:
+        return {}
+    ds = catalog.Dataset
+    async with transaction("svc_catalog", principal) as session:
+        rows = (
+            await session.execute(
+                select(ds.id, ds.schema_name, ds.table_name, ds.display_name).where(
+                    ds.id.in_(wanted),
+                    ds.org_id == principal.org_id,
+                    ds.data_space_id == data_space,
+                    ds.deleted_at.is_(None),
+                    ds.scope == "personal",
+                )
+            )
+        ).all()
+    return {
+        r.id: DatasetName(
+            schema_name=r.schema_name, table_name=r.table_name, display_name=r.display_name
+        )
+        for r in rows
+    }
+
+
 async def sources_in_data_space(
     principal: Principal, data_space: uuid.UUID, ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, SourceSummary]:
