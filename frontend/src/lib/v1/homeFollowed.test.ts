@@ -26,7 +26,11 @@ const rows: Record<string, unknown[][]> = {
     ['DOANH_THU', '2013-12', '120'],
     ['DOANH_THU', '2014-01', '10'],
   ],
-  day: [['DOANH_THU', '2014-01-28', '1']],
+  day: [
+    ['DOANH_THU', '2013-12-30', '1'],
+    ['DOANH_THU', '2013-12-31', '1'],
+    ['DOANH_THU', '2014-01-28', '1'],
+  ],
 };
 
 const server = setupServer(

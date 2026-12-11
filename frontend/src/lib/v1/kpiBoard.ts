@@ -55,20 +55,27 @@ export function kpiTiles(monthly: unknown[][], daily: unknown[][]): Map<string, 
     if (!months.has(code)) months.set(code, new Map());
     months.get(code)!.set(key, n);
   }
-  const lastDay = new Map<string, string>();
+  const days = new Map<string, Set<string>>();
   for (const [code, day, value] of daily) {
     if (typeof code !== 'string' || typeof day !== 'string' || numberOf(value) === null) continue;
-    const date = day.slice(0, 10);
-    if (!lastDay.has(code) || date > lastDay.get(code)!) lastDay.set(code, date);
+    if (!days.has(code)) days.set(code, new Set());
+    days.get(code)!.add(day.slice(0, 10));
   }
   const tiles = new Map<string, KpiTile>();
   for (const [code, byMonth] of months) {
     let periods = [...byMonth.keys()].sort();
     let partial: string | null = null;
     const last = periods[periods.length - 1];
-    const seen = lastDay.get(code);
-    if (last && seen?.startsWith(last) && Number(seen.slice(8, 10)) < daysIn(last)) {
-      partial = `Tháng ${last} chưa đủ dữ liệu (đến ${seen.slice(8, 10)}/${seen.slice(5, 7)})`;
+    const before = periods[periods.length - 2];
+    const seen = [...(days.get(code) ?? [])].sort();
+    const inLast = seen.filter((d) => d.startsWith(last));
+    // A series read by day has many days in a month; one stamped once a month or a quarter (a
+    // budget, a quota on the 1st) has one, and its last month is whole however early its day.
+    const readByDay =
+      seen.filter((d) => before && d.startsWith(before)).length > 1 || inLast.length > 1;
+    const end = inLast[inLast.length - 1];
+    if (last && end && readByDay && Number(end.slice(8, 10)) < daysIn(last)) {
+      partial = `Tháng ${last} chưa đủ dữ liệu (đến ${end.slice(8, 10)}/${end.slice(5, 7)})`;
       periods = periods.slice(0, -1);
     }
     const period = periods[periods.length - 1] ?? null;
@@ -109,22 +116,51 @@ const allOrEach = async (
   }
 };
 
+const monthAfter = (month: string) => {
+  const [year, m] = month.split('-').map(Number);
+  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
+};
+const monthBefore = (month: string) => {
+  const [year, m] = month.split('-').map(Number);
+  return m === 1 ? `${year - 1}-12` : `${year}-${String(m - 1).padStart(2, '0')}`;
+};
+
 /** The tiles of these metrics (at most 20, the explorer's bound), keyed by metric code. */
-export async function getKpiBoard(metricIds: string[]): Promise<Map<string, KpiTile>> {
-  const ids = metricIds.slice(0, 20);
-  if (ids.length === 0) return new Map();
-  const monthly = await allOrEach(ids, { grain: 'month' });
-  const latest = monthly
-    .map((r) => (typeof r[1] === 'string' ? r[1].slice(0, 7) : ''))
-    .filter((p) => /^\d{4}-\d{2}$/.test(p))
-    .sort()
-    .pop();
-  // Without the day reading the latest month is shown as it is: better a cut month named by its
-  // label than no figure.
-  const daily = latest
-    ? await allOrEach(ids, { grain: 'day', period: latest }).catch(() => [])
-    : [];
-  return kpiTiles(monthly, daily);
+export async function getKpiBoard(
+  metrics: { id: string; code: string }[],
+): Promise<Map<string, KpiTile>> {
+  const shown = metrics.slice(0, 20);
+  if (shown.length === 0) return new Map();
+  const monthly = await allOrEach(
+    shown.map((m) => m.id),
+    { grain: 'month' },
+  );
+  // Each metric's own last month is read by day, with the month before it to tell a daily series
+  // from one stamped once a month: the latest month of all of them is another metric's (DS-AW's
+  // stock runs to 2014-06 while its sales stop on 28/01/2014). Metrics ending in the same month
+  // are read together.
+  const lastOf = new Map<string, string>();
+  for (const [code, period] of monthly) {
+    if (typeof code !== 'string' || typeof period !== 'string') continue;
+    const month = period.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(month) && month > (lastOf.get(code) ?? '')) lastOf.set(code, month);
+  }
+  const byLast = new Map<string, string[]>();
+  for (const m of shown) {
+    const last = lastOf.get(m.code);
+    if (last) byLast.set(last, [...(byLast.get(last) ?? []), m.id]);
+  }
+  // Without the day reading a month is shown as it is: better a cut month named by its label
+  // than no figure.
+  const daily = await Promise.all(
+    [...byLast].map(([last, ids]) =>
+      allOrEach(ids, {
+        grain: 'day',
+        period: `${monthBefore(last)}-01/${monthAfter(last)}-01`,
+      }).catch(() => []),
+    ),
+  );
+  return kpiTiles(monthly, daily.flat());
 }
 
 const monthWords = (period: string) => `tháng ${Number(period.slice(5, 7))}/${period.slice(0, 4)}`;

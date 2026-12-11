@@ -67,7 +67,7 @@ function Board({
 }) {
   const ids = metrics.map((m) => m.id);
   // The cards show at once; the figures follow when the explorer has read them.
-  const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(ids));
+  const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(metrics));
   const tiles = board.data;
   return (
     <ul className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1">

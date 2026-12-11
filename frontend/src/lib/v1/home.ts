@@ -83,12 +83,10 @@ export const getFollowedMetrics = async (): Promise<MyMetric[]> => {
     ),
   ].slice(0, 3);
   if (ids.length === 0) return [];
-  const [metrics, tiles] = await Promise.all([
-    Promise.all(
-      ids.map((id) => ok<MetricWire>(api.GET('/v1/metrics/{id}', { params: { path: { id } } }))),
-    ),
-    getKpiBoard(ids),
-  ]);
+  const metrics = await Promise.all(
+    ids.map((id) => ok<MetricWire>(api.GET('/v1/metrics/{id}', { params: { path: { id } } }))),
+  );
+  const tiles = await getKpiBoard(metrics.map((m) => ({ id: m.id, code: m.code })));
   return metrics.flatMap((metric): MyMetric[] => {
     const tile = tiles.get(metric.code);
     if (!tile || tile.value === null) return [];
