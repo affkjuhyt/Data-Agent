@@ -39283,6 +39283,29 @@
       ],
       "title": "Published At"
      },
+     "revision_of": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Of"
+     },
+     "revision_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Reason"
+     },
      "status": {
       "title": "Status",
       "type": "string"
@@ -45421,6 +45444,30 @@
       "title": "Depends On",
       "type": "array"
      },
+     "editing_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Editing By"
+     },
+     "editing_until": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Editing Until"
+     },
      "id": {
       "format": "uuid",
       "title": "Id",
@@ -50761,6 +50808,31 @@
    "services__api__modules__workspace__schemas__ReportCreate": {
     "additionalProperties": false,
     "properties": {
+     "revision_of": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Of"
+     },
+     "revision_reason": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Reason"
+     },
      "tile_ids": {
       "anyOf": [
        {

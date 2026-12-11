@@ -80,6 +80,9 @@ class TileView(_View):
     agent_suggestion_state: str | None
     latest_snapshot_id: uuid.UUID | None
     stale: bool
+    # AC-02-06-07: who holds the tile for editing, and until when.
+    editing_by: uuid.UUID | None = None
+    editing_until: datetime.datetime | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
     # AC-02-03-02: "denied" when the tile's result reads a dataset a policy hides from the
@@ -266,6 +269,10 @@ class ReportCreate(_Body):
     title: str = Field(min_length=1, max_length=500)
     # Omitted: every tile of the workspace.
     tile_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+    # AC-02-07-05: a change to a published report is a new version naming it, with why; the
+    # published one stays as its readers received it.
+    revision_of: uuid.UUID | None = None
+    revision_reason: str | None = Field(default=None, min_length=1, max_length=2_000)
 
 
 class Recipient(_Body):
@@ -289,6 +296,9 @@ class ReportView(_View):
     approved_by: uuid.UUID | None
     published_at: datetime.datetime | None
     hitl_request_id: uuid.UUID | None
+    # AC-02-07-05: the published version this one revises, and why.
+    revision_of: uuid.UUID | None = None
+    revision_reason: str | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

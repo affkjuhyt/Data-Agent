@@ -1204,3 +1204,89 @@ async def test_a_question_tile_is_asked_of_an_invited_agent_only(team: Team, see
             e for e in _events(seed, asked.json()["id"]) if e[0] == "tile.agent_requested"
         ]
         assert payload["agent_id"] == agent and payload["requested_by"] == str(team.owner)
+
+
+@pytest.mark.req("AC-02-06-07")
+async def test_a_tile_being_edited_is_held_for_five_minutes(team: Team, seed: Seed) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id)
+        grant = {"principal_type": "user", "principal_id": str(team.peer), "permission": "edit"}
+        shared = await api.put(
+            f"/v1/workspaces/{workspace_id}/shares", headers=owner, json={"shares": [grant]}
+        )
+        assert shared.status_code == 200, shared.text
+        url = f"/v1/tiles/{tile['id']}"
+        mine = await api.patch(url, headers=owner, json={"title": "Dư nợ"})
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["editing_by"] == str(team.owner)
+        # The owner keeps editing; the peer is refused while the hold lasts.
+        assert (await api.patch(url, headers=owner, json={"title": "Dư nợ T9"})).status_code == 200
+        held = await api.patch(url, headers=peer, json={"title": "Của tôi"})
+        assert held.status_code == 409 and held.json()["code"] == "conflict", held.text
+        # Five minutes without a change: the hold is gone and the peer edits.
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET editing_until = now() - interval '1 second' WHERE id = %s",
+            tile["id"],
+        )
+        theirs = await api.patch(url, headers=peer, json={"title": "Của tôi"})
+        assert theirs.status_code == 200, theirs.text
+        assert theirs.json()["editing_by"] == str(team.peer)
+
+
+@pytest.mark.req("AC-02-07-05")
+async def test_a_published_report_stays_and_a_change_is_a_new_version_with_its_reason(
+    team: Team, seed: Seed
+) -> None:
+    import psycopg2
+
+    owner = _as(team, "owner")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id)
+        url = f"/v1/workspaces/{workspace_id}/reports"
+        first = (await api.post(url, headers=owner, json={"title": "Báo cáo T9"})).json()
+        draft = await api.post(
+            url,
+            headers=owner,
+            json={"title": "Sửa", "revision_of": first["id"], "revision_reason": "Sai số"},
+        )
+        # Only a published report is revised.
+        assert draft.status_code == 422, draft.text
+        _sql(
+            seed,
+            "UPDATE workspace.session_report SET status = 'published', approved_by = %s,"
+            " published_at = now() WHERE id = %s",
+            str(team.peer),
+            first["id"],
+        )
+        # Whoever writes to it, the published report does not change, nor go.
+        for statement in (
+            "UPDATE workspace.session_report SET title = 'Khác' WHERE id = %s",
+            "DELETE FROM workspace.session_report WHERE id = %s",
+        ):
+            with pytest.raises(psycopg2.errors.CheckViolation):
+                _sql(seed, statement, first["id"])
+            seed.conn.rollback()
+        reasonless = await api.post(
+            url, headers=owner, json={"title": "Sửa", "revision_of": first["id"]}
+        )
+        assert reasonless.status_code == 422, reasonless.text
+        revised = await api.post(
+            url,
+            headers=owner,
+            json={
+                "title": "Báo cáo T9 (sửa)",
+                "tile_ids": [tile["id"]],
+                "revision_of": first["id"],
+                "revision_reason": "Dư nợ miền Nam tính thiếu khoản cơ cấu",
+            },
+        )
+        assert revised.status_code == 201, revised.text
+        body = revised.json()
+        assert body["version"] == 2 and body["revision_of"] == first["id"]
+        assert body["revision_reason"] == "Dư nợ miền Nam tính thiếu khoản cơ cấu"
+        kept = (await api.get(f"/v1/session-reports/{first['id']}", headers=owner)).json()
+        assert (kept["status"], kept["title"]) == ("published", "Báo cáo T9")

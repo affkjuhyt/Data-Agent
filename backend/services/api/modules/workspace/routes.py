@@ -78,6 +78,8 @@ ROLE = "svc_workspace"
 PERIOD_TILES = frozenset({"question"})
 # How long a refresh asked for is taken as running before another may be asked (AC-02-02-07).
 REFRESH_RUNNING = datetime.timedelta(minutes=15)
+# How long an edit holds a tile against other editors after the last change (AC-02-06-07).
+EDIT_HOLD = datetime.timedelta(minutes=5)
 ISO_PERIOD = re.compile(
     r"\d{4}(?:-[Qq][1-4]|-\d{2}(?:-\d{2})?)?|\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}"
 )
@@ -647,6 +649,24 @@ async def patch_tile(
                 "invalid_state",
                 "Only a tile the agent suggested can be accepted or dismissed.",
             )
+        if changes:
+            # AC-02-06-07: one person edits a tile at a time. Their hold lasts EDIT_HOLD from
+            # their last change; another editor is refused until it ends, then takes it.
+            held = (
+                tile.editing_by is not None
+                and tile.editing_by != principal.user_id
+                and tile.editing_until is not None
+                and tile.editing_until > now
+            )
+            if held:
+                raise Problem(
+                    409,
+                    "conflict",
+                    "Someone else is editing this tile; try again when their hold ends"
+                    f" ({tile.editing_until:%H:%M:%S} UTC).",
+                )
+            tile.editing_by = principal.user_id
+            tile.editing_until = now + EDIT_HOLD
         if "depends_on" in changes:
             wanted = list(dict.fromkeys(changes["depends_on"]))
             if set(wanted) - set(graph) - {tile.id}:
@@ -1832,6 +1852,19 @@ async def create_report(
             tile_ids = list(dict.fromkeys(body.tile_ids))
             if set(tile_ids) - set(tiles):
                 raise _invalid("tile_ids", "tile_ids names a tile that is not in this workspace.")
+        if body.revision_of is not None:
+            revised = await session.scalar(
+                select(ws.SessionReport.status).where(
+                    ws.SessionReport.id == body.revision_of,
+                    ws.SessionReport.workspace_id == item.id,
+                )
+            )
+            if revised != "published":
+                raise _invalid(
+                    "revision_of", "revision_of names no published report of this session."
+                )
+            if not body.revision_reason:
+                raise _invalid("revision_reason", "A revision of a published report says why.")
         latest = await session.scalar(
             select(func.coalesce(func.max(ws.SessionReport.version), 0)).where(
                 ws.SessionReport.workspace_id == item.id
@@ -1847,6 +1880,8 @@ async def create_report(
             title=body.title,
             # Where the Report agent writes the draft (MinIO da-results).
             body_ref=f"session-reports/{item.id}/{report_id}/v{version}.md",
+            revision_of=body.revision_of,
+            revision_reason=body.revision_reason if body.revision_of is not None else None,
             created_by=principal.user_id,
             updated_by=principal.user_id,
         )

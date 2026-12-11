@@ -21022,6 +21022,10 @@ export interface components {
             id: string;
             /** Published At */
             published_at: string | null;
+            /** Revision Of */
+            revision_of?: string | null;
+            /** Revision Reason */
+            revision_reason?: string | null;
             /** Status */
             status: string;
             /** Title */
@@ -23303,6 +23307,10 @@ export interface components {
             definition_changed: boolean;
             /** Depends On */
             depends_on: string[];
+            /** Editing By */
+            editing_by?: string | null;
+            /** Editing Until */
+            editing_until?: string | null;
             /**
              * Id
              * Format: uuid
@@ -25409,6 +25417,10 @@ export interface components {
         };
         /** ReportCreate */
         services__api__modules__workspace__schemas__ReportCreate: {
+            /** Revision Of */
+            revision_of?: string | null;
+            /** Revision Reason */
+            revision_reason?: string | null;
             /** Tile Ids */
             tile_ids?: string[] | null;
             /** Title */

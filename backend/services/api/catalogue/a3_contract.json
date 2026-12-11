@@ -624,11 +624,15 @@
     "agent_suggestion_state": false
    },
    "query": [],
-   "returns": "Tile",
+   "returns": "Tile. Người sửa giữ ô 5 phút từ lần sửa cuối (editing_by, editing_until, AC-02-06-07)",
    "errors": [
     [
      412,
      "precondition_failed"
+    ],
+    [
+     409,
+     "conflict"
     ]
    ],
    "request_text": "title, spec, depends_on, position, agent_suggestion_state"
@@ -765,12 +769,19 @@
    ],
    "body": {
     "title": true,
-    "tile_ids": false
+    "tile_ids": false,
+    "revision_of": false,
+    "revision_reason": false
    },
    "query": [],
-   "returns": "SessionReport",
-   "errors": [],
-   "request_text": "title*, tile_ids"
+   "returns": "SessionReport. revision_of: phiên bản mới sửa một bản đã phát hành, kèm lý do; bản đã phát hành giữ nguyên (AC-02-07-05)",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "title*, tile_ids, revision_of, revision_reason"
   },
   "POST /v1/session-reports/{id}:check": {
    "group": "Phiên làm việc",

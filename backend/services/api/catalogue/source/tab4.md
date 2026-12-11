@@ -748,7 +748,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/workspaces/{id} | — | Workspace. Kèm danh sách tile (access = denied khi kết quả của ô đọc dataset mà chính sách ẩn với người gọi, AC-02-03-02), participants, quyền của người gọi | 404 not\_found |
 | PATCH /v1/workspaces/{id} | title, description, params, status | Workspace. params.period (ISO) áp vào ô theo chỉ số; ô đó và ô dựng trên nó cần chạy lại (AC-02-01-02) | 412 precondition\_failed; 422 validation\_failed (params.period không đúng dạng ISO) |
 | POST /v1/workspaces/{id}/tiles | kind\*, title, spec\*, depends\_on, position | Tile. Ô question có spec.agent\_id của agent đã mời vào phiên thì agent trả lời bằng quyền người hỏi trong data\_scope của nó và thêm ô của agent (AC-02-06-01) | 422 business\_rule\_violated (quá 200 ô); 422 validation\_failed (agent chưa được mời vào phiên) |
-| PATCH /v1/tiles/{id} | title, spec, depends\_on, position, agent\_suggestion\_state | Tile | 412 precondition\_failed |
+| PATCH /v1/tiles/{id} | title, spec, depends\_on, position, agent\_suggestion\_state | Tile. Người sửa giữ ô 5 phút từ lần sửa cuối (editing\_by, editing\_until, AC-02-06-07) | 412 precondition\_failed; 409 conflict (người khác đang giữ ô) |
 | POST /v1/tiles/{id}:run | — | 202, Location tới tile\_snapshot | — |
 | POST /v1/workspaces/{id}:refresh | as\_of | 202, Location tới tile\_snapshot. Chạy theo thứ tự depends\_on; ô lỗi giữ kết quả cũ và không chặn ô độc lập | 409 invalid\_state (phiên không có ô, hoặc đang có một lượt làm mới chạy, AC-02-02-07) |
 | PUT /v1/workspaces/{id}/shares | shares\* | Danh sách WorkspaceShare. Người xem thấy số theo quyền của chính họ (BR-89) | — |
@@ -756,7 +756,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/workspaces/{id}/participants | principal\_type\*, principal\_id\*, role\* | WsParticipant | 403 policy\_denied (agent vượt quyền chủ sở hữu) |
 | POST /v1/tiles/{id}/comments | body\*, parent\_id, mentions, assignee\_id, due\_at, share\_mentions | WsComment. Nhắc agent trong mentions tạo lượt chạy; số trích dẫn là liên kết {{tile:<id>}}, không lưu giá trị (AC-02-05-07); share\_mentions chia sẻ quyền xem cho người được nhắc chưa mở được phiên | 422 business\_rule\_violated (người được nhắc chưa mở được phiên, AC-02-05-05); 422 validation\_failed (trích ô không thuộc phiên); 403 forbidden (share\_mentions khi không phải chủ phiên) |
 | PATCH /v1/comments/{id} | body, status, assignee\_id, due\_at | WsComment | 403 forbidden (không phải tác giả hoặc người được giao) |
-| POST /v1/workspaces/{id}/reports | title\*, tile\_ids | SessionReport | — |
+| POST /v1/workspaces/{id}/reports | title\*, tile\_ids, revision\_of, revision\_reason | SessionReport. revision\_of: phiên bản mới sửa một bản đã phát hành, kèm lý do; bản đã phát hành giữ nguyên (AC-02-07-05) | 422 validation\_failed (revision\_of không phải bản đã phát hành của phiên, thiếu revision\_reason) |
 | POST /v1/session-reports/{id}:check | — | 202, Location tới session\_report. Bốn kiểm tra: số có căn cứ, khớp số đã nộp, quyền người nhận, dữ liệu cá nhân | — |
 | POST /v1/session-reports/{id}:publish | recipients | SessionReport | 409 invalid\_state (chưa qua kiểm tra, hoặc chưa ghi được ô và bản chụp báo cáo dựng từ đó); 422 business\_rule\_violated (có số không căn cứ; dựng trên câu trả lời đang kiểm tra, AC-01-05-07) |
 | GET /v1/session-reports | ?workspace\_id, ?status, ?cursor | Danh sách SessionReport | — |

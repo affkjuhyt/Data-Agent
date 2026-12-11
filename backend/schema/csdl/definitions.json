@@ -17461,6 +17461,28 @@
      "pii": false
     },
     {
+     "name": "editing_by",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → org.app_user; người đang sửa ô, giữ ô 5 phút từ lần thao tác cuối (UC-02-06, thêm 11/12/2026)",
+     "fk": null,
+     "logic_ref": "org.app_user",
+     "pii": false
+    },
+    {
+     "name": "editing_until",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Hết giữ ô; sau mốc này người khác sửa được (UC-02-06, thêm 11/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "deleted_at",
      "type": "timestamptz",
      "not_null": false,
@@ -18295,6 +18317,28 @@
      "fk": null,
      "logic_ref": "inbox.hitl_request",
      "pii": false
+    },
+    {
+     "name": "revision_of",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Bản đã phát hành mà phiên bản này sửa; bản đó giữ nguyên (UC-02-07, thêm 11/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "revision_reason",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Lý do sửa bản đã phát hành; bắt buộc khi có revision_of (UC-02-07, thêm 11/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -18313,6 +18357,10 @@
     {
      "kind": "check",
      "sql": "CHECK (status <> 'published' OR (approved_by IS NOT NULL AND published_at IS NOT NULL))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (revision_of IS NULL OR revision_reason IS NOT NULL)"
     },
     {
      "kind": "unique",

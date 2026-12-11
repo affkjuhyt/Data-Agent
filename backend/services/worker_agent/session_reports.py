@@ -296,7 +296,46 @@ async def _filed(session: Any, space: uuid.UUID, drawn: list[Drawn]) -> dict[str
                     f"{d.title}: kỳ {run.as_of} đã nộp nhưng số được tính trực tiếp,"
                     " không lấy từ bản đã nộp"
                 )
+    failures += await _uncertified_consolidated(session, drawn)
     return _verdict(failures, "Không số nào lệch nguồn với số đã nộp")
+
+
+async def _uncertified_consolidated(session: Any, drawn: list[Drawn]) -> list[str]:
+    """AC-02-07-03 (BR-156): a figure read from a consolidated dataset (P14) at a version its data
+    owner has not certified, or whose certification was withdrawn, is no number to report to a
+    regulator; the version is the one the tile's snapshot read."""
+    read: dict[tuple[uuid.UUID, int], list[str]] = {}
+    for d in drawn:
+        summary = d.snapshot.summary if d.snapshot is not None else None
+        for v in (summary or {}).get("dataset_versions") or []:
+            if isinstance(v, dict) and v.get("dataset_id") and v.get("version") is not None:
+                key = (uuid.UUID(str(v["dataset_id"])), int(v["version"]))
+                read.setdefault(key, []).append(d.title)
+    if not read:
+        return []
+    rows = (
+        await session.execute(
+            select(
+                catalog.DatasetVersion.dataset_id,
+                catalog.DatasetVersion.version,
+                catalog.DatasetVersion.certified_at,
+                catalog.Dataset.display_name,
+                catalog.Dataset.table_name,
+            )
+            .join(catalog.Dataset, catalog.Dataset.id == catalog.DatasetVersion.dataset_id)
+            .where(
+                catalog.Dataset.origin == "consolidated",
+                catalog.DatasetVersion.dataset_id.in_({ds for ds, _ in read}),
+            )
+        )
+    ).all()
+    return [
+        f"{title}: dataset hợp nhất {shown or table} phiên bản {version} chưa được chứng nhận,"
+        " không dùng làm số gửi cơ quan quản lý"
+        for dataset_id, version, certified_at, shown, table in rows
+        if certified_at is None and (dataset_id, version) in read
+        for title in read[(dataset_id, version)]
+    ]
 
 
 async def _readers(session: Any, item: w.Workspace, author: uuid.UUID) -> set[uuid.UUID]:

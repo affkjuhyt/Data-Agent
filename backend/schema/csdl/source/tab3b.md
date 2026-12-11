@@ -1992,6 +1992,8 @@ Một ô trong phiên: câu hỏi, SQL, biểu đồ, văn bản, kỹ năng, k�
 | agent\_suggestion\_state | text | suggested, accepted, dismissed khi ô do agent đề xuất |
 | latest\_snapshot\_id | uuid | FK tile\_snapshot |
 | stale | boolean, bắt buộc, mặc định false | Có dữ liệu mới, cần chạy lại |
+| editing\_by | uuid | logic → org.app\_user; người đang sửa ô, giữ ô 5 phút từ lần thao tác cuối (UC-02-06, thêm 11/12/2026) |
+| editing\_until | timestamptz | Hết giữ ô; sau mốc này người khác sửa được (UC-02-06, thêm 11/12/2026) |
 | deleted\_at | timestamptz | Xoá mềm |
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('question','sql','chart','text','skill\_run','agent\_result','table')); CHECK (author\_kind IN ('user','agent')); CHECK (agent\_suggestion\_state IS NULL OR agent\_suggestion\_state IN ('suggested','accepted','dismissed')); UNIQUE (workspace\_id, position) DEFERRABLE INITIALLY DEFERRED; FOREIGN KEY (workspace\_id) REFERENCES workspace.workspace(id).
@@ -2098,8 +2100,10 @@ Báo cáo sinh từ phiên và kết quả bốn kiểm tra trước khi phát h
 | approved\_by | uuid |  |
 | published\_at | timestamptz |  |
 | hitl\_request\_id | uuid | logic → inbox.hitl\_request |
+| revision\_of | uuid | Bản đã phát hành mà phiên bản này sửa; bản đó giữ nguyên (UC-02-07, thêm 11/12/2026) |
+| revision\_reason | text | Lý do sửa bản đã phát hành; bắt buộc khi có revision\_of (UC-02-07, thêm 11/12/2026) |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (status IN ('draft','checking','ready','pending\_approval','published','failed\_checks')); CHECK (status <> 'published' OR (approved\_by IS NOT NULL AND published\_at IS NOT NULL)); UNIQUE (workspace\_id, version); FOREIGN KEY (workspace\_id) REFERENCES workspace.workspace(id).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (status IN ('draft','checking','ready','pending\_approval','published','failed\_checks')); CHECK (status <> 'published' OR (approved\_by IS NOT NULL AND published\_at IS NOT NULL)); CHECK (revision\_of IS NULL OR revision\_reason IS NOT NULL); UNIQUE (workspace\_id, version); FOREIGN KEY (workspace\_id) REFERENCES workspace.workspace(id).
 
 ### D4.12 Schema skill
 

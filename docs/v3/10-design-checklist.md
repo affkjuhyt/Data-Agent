@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 21 UC đủ tiêu chí bắt buộc | todo 13, partial 80, done 16, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 364 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 23 UC đủ tiêu chí bắt buộc | todo 13, partial 78, done 18, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 367 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -56,8 +56,8 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-02-03 | Chia sẻ phiên | done | 1/1 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (11/12/2026: 02 ô có kết quả đọc dataset bị chính sách ẩn cột với người xem mang access=denied, notebook hiện “Không có quyền xem dữ liệu của ô này”) |
 | UC-02-04 | Chuyển phiên thành báo cáo định kỳ | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): 02 lượt theo lịch render, qua kiểm tra, lưu và báo từng người nhận; 05 dữ liệu kỳ thiếu/quá hạn → người nhận được báo “chưa đủ dữ liệu”, không gửi; 06 người nhận ngoài Data Space chờ duyệt report_publish trong Cần bạn, duyệt xong mới gửi (tính theo quyền chủ báo cáo); 07 người nhận quyền hẹp nhận bản theo quyền mình, bảng ghi phần không có quyền xem đã bỏ. Giờ chặn (cutoff_time) và hoãn chưa làm (tài liệu chưa chốt) |
 | UC-02-05 | Bình luận và giao việc | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): 05 nhắc người chưa mở được phiên → 422 nêu họ, gửi lại với share_mentions thì chia sẻ quyền xem (chỉ chủ phiên); 06 bình luận mang tile_changed khi ô có kết quả mới, luồng bình luận hiện “Ô đã thay đổi”; 07 số trích dẫn là liên kết {{tile:<id>}}. Màn bình luận chưa gửi mentions, nên bước hỏi chia sẻ chưa có ở giao diện |
-| UC-02-06 | Làm notebook cùng người và agent | partial | 2/2 | 3/3 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (11/12/2026): 01 ô question có spec.agent_id → agent đã mời trả lời như một lượt Hỏi, ghi agent_run của agent đó, thêm ô SQL và ô biểu đồ của agent trỏ ô gốc (worker_agent/notebook_agent.py); 05 data_scope của agent không gồm bảng → ô báo thiếu quyền, gợi ý yêu cầu quyền; 06 chạy bằng quyền người nhắc; 02, 03. Còn 07 khoá sửa ô 5 phút. Giao diện chưa có chỗ chọn agent cho ô |
-| UC-02-07 | Duyệt và phát hành báo cáo của phiên | partial | 2/2 | 2/2 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (11/12/2026: 01 soạn, 4 kiểm tra, duyệt, phát hành, lineage; 07 đoạn đang kiểm tra chặn phát hành). Còn 03 (số gửi cơ quan quản lý lấy từ dataset hợp nhất chưa chứng nhận), 05 (bản đã phát hành bất biến, sửa tạo phiên bản mới kèm lý do: cần cột lý do và trigger) |
+| UC-02-06 | Làm notebook cùng người và agent | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (12/12/2026): 01 ô question có spec.agent_id → agent đã mời (cùng Data Space) trả lời như một lượt Hỏi, ghi agent_run của agent, thêm ô SQL và biểu đồ của agent trỏ ô gốc (worker_agent/notebook_agent.py); 05 data_scope không gồm bảng → ô báo thiếu quyền, gợi ý yêu cầu quyền; 06 chạy bằng quyền người nhắc; 07 người sửa giữ ô 5 phút (tile.editing_by/until, v3_0067), người khác nhận 409; 02, 03. Giao diện chưa có chỗ chọn agent cho ô |
+| UC-02-07 | Duyệt và phát hành báo cáo của phiên | done | 2/2 | 2/2 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (12/12/2026): 01 soạn, 4 kiểm tra, duyệt, phát hành, lineage; 03 số từ dataset hợp nhất ở phiên bản chưa chứng nhận làm kiểm tra “khớp số đã nộp” trượt (BR-156), người nhận quyền hẹp làm kiểm tra quyền trượt; 05 trigger chặn UPDATE/DELETE bản đã phát hành, sửa là phiên bản mới có revision_of và revision_reason (v3_0067); 07 đoạn đang kiểm tra chặn phát hành |
 
 ### P03 Kỹ năng phân tích
 
@@ -415,7 +415,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-153 | UC-14-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +11 |
 | BR-154 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-155 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +6 |
-| BR-156 | UC-02-07, UC-10-02, UC-14-01, UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/libs/dataagent_db/models/catalog.py` +22 |
+| BR-156 | UC-02-07, UC-10-02, UC-14-01, UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/libs/dataagent_db/models/catalog.py` +23 |
 | BR-157 | UC-15-01, UC-15-02, UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +15 |
 | BR-158 | UC-15-03, UC-15-04, UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0031_forecast_model_proposal.py`, `backend/libs/dataagent_db/models/forecast.py` +23 |
 | BR-159 | UC-15-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +8 |
@@ -765,7 +765,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-02-06 Làm notebook cùng người và agent · 5/7</summary>
+<details><summary>UC-02-06 Làm notebook cùng người và agent · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -775,19 +775,19 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-02-06-04 | Thay thế | Cho đề xuất cần ghi bản derived / Khi AC01 nhận / Thì tạo yêu cầu duyệt trong Cần bạn, chưa ghi bảng | CSDL | todo |  |
 | AC-02-06-05 | Ngoại lệ | Cho agent không có quyền trên bảng ô cần đọc / Khi chạy ô / Thì ô báo thiếu quyền và gợi ý gửi yêu cầu quyền | E2E | todo | `tests/integration/worker_agent/test_notebook_agent.py` |
 | AC-02-06-06 | Quy tắc | Cho agent có quyền toàn quốc và AC01 nhắc nó chỉ có quyền miền Bắc / Khi agent chạy / Thì kết quả chỉ có dòng miền Bắc | CSDL | todo | `tests/integration/worker_agent/test_notebook_agent.py` |
-| AC-02-06-07 | Quy tắc | Cho AC01 đang sửa ô / Khi người khác sửa cùng ô, và khi AC01 không thao tác 5 phút / Thì người khác bị chặn lúc đầu, sau 5 phút khoá tự hết và sửa được | E2E, API | todo |  |
+| AC-02-06-07 | Quy tắc | Cho AC01 đang sửa ô / Khi người khác sửa cùng ô, và khi AC01 không thao tác 5 phút / Thì người khác bị chặn lúc đầu, sau 5 phút khoá tự hết và sửa được | E2E, API | todo | `tests/integration/api/test_workspace.py` |
 
 </details>
 
-<details><summary>UC-02-07 Duyệt và phát hành báo cáo của phiên · 4/7</summary>
+<details><summary>UC-02-07 Duyệt và phát hành báo cáo của phiên · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-02-07-01 | Chính | Cho phiên có artifact đã kiểm tra số / Khi soạn, 4 kiểm tra đạt và AC03 đồng ý / Thì session_report published, có phiên bản, danh sách người nhận và lineage_edge cho mọi con số | E2E, CSDL | todo | `tests/integration/api/test_workspace.py`, `tests/integration/worker_agent/test_session_reports.py` |
 | AC-02-07-02 | Chính | Cho báo cáo có 1 số không có lineage tới snapshot / Khi gọi :check / Thì kiểm tra “căn cứ” trượt và không tạo yêu cầu review | API | todo | `tests/unit/api/test_workspace_routes.py` |
-| AC-02-07-03 | Chính | Cho số của chỉ số gửi cơ quan quản lý lấy từ dataset hợp nhất chưa chứng nhận / Khi gọi :check / Thì kiểm tra trượt; người nhận không có quyền trên một mục cũng làm kiểm tra quyền trượt | API | todo |  |
+| AC-02-07-03 | Chính | Cho số của chỉ số gửi cơ quan quản lý lấy từ dataset hợp nhất chưa chứng nhận / Khi gọi :check / Thì kiểm tra trượt; người nhận không có quyền trên một mục cũng làm kiểm tra quyền trượt | API | todo | `tests/integration/worker_agent/test_session_reports.py` |
 | AC-02-07-04 | Thay thế | Cho báo cáo còn 1 nhận định độ tin thấp / Khi kiểm tra / Thì báo cáo giữ trạng thái nháp và đoạn đó được đánh dấu | E2E | todo |  |
-| AC-02-07-05 | Quy tắc | Cho báo cáo đã published / Khi sửa nội dung / Thì bản published không đổi, có phiên bản mới kèm lý do; UPDATE trực tiếp vào bản published bị chặn | CSDL | todo |  |
+| AC-02-07-05 | Quy tắc | Cho báo cáo đã published / Khi sửa nội dung / Thì bản published không đổi, có phiên bản mới kèm lý do; UPDATE trực tiếp vào bản published bị chặn | CSDL | todo | `tests/integration/api/test_workspace.py` |
 | AC-02-07-06 | Quy tắc | Cho báo cáo gửi ra ngoài Data Space / Khi gọi :publish khi chưa có duyệt / Thì bị từ chối | API | todo | `tests/integration/api/test_workspace.py` |
 | AC-02-07-07 | Quy tắc | Cho đoạn báo cáo mang nhãn “đang kiểm tra” / Khi gọi :publish / Thì bị từ chối | API | todo | `tests/integration/api/test_workspace.py` |
 | — | Cần làm rõ | Đặc tả nêu 4 kiểm tra, bảng màn hình P02 có thêm kiểm tra dữ liệu cá nhân. Cần chốt số kiểm tra và tiêu chí của kiểm tra “khớp số đã nộp” (sai số cho phép) | | | |

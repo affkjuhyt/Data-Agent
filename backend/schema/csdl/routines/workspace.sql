@@ -276,3 +276,19 @@ END
 $fn$;
 ALTER FUNCTION public.da_swap_version(text, text, text) OWNER TO da_owner;
 GRANT EXECUTE ON FUNCTION public.da_swap_version(text, text, text) TO svc_ingest;
+
+
+-- AC-02-07-05 (UC-02-07): a published report is what its readers received; it is not changed
+-- or deleted, by the api or anyone with UPDATE on the table. A change is a new version that names
+-- it (revision_of) with its reason.
+CREATE OR REPLACE FUNCTION workspace.session_report_published_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'published' THEN
+    RAISE EXCEPTION 'Báo cáo đã phát hành không sửa hay xoá được; tạo phiên bản mới kèm lý do'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER session_report_published_guard BEFORE UPDATE OR DELETE ON workspace.session_report
+  FOR EACH ROW EXECUTE FUNCTION workspace.session_report_published_guard();
