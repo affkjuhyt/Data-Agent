@@ -53,6 +53,9 @@ export interface WorkspaceTile {
    * proposed = an agent suggested it and it does not run until a person accepts it (UC-02-06).
    */
   state: 'ok' | 'stale' | 'proposed';
+  /** The result reads data a policy hides from the reader: "không có quyền" in its place
+   *  (AC-02-03-02). */
+  denied: boolean;
   comment_count: number;
   task_count: number;
 }
@@ -117,6 +120,7 @@ function readTile(raw: TileWire): WorkspaceTile {
     answerId: answerIdOf(raw.spec),
     author: { kind: agent ? 'agent' : 'person', name: raw.author_name ?? (agent ? 'Agent' : '') },
     state: raw.agent_suggestion_state === 'suggested' ? 'proposed' : raw.stale ? 'stale' : 'ok',
+    denied: raw.access === 'denied',
     comment_count: raw.comment_count ?? 0,
     task_count: raw.task_count ?? 0,
   };

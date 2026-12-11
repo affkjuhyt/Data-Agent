@@ -236,6 +236,38 @@ async def _tile(
     return tile, item
 
 
+async def _datasets_read(
+    session: AsyncSession, tiles: list[ws.Tile]
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """The datasets each tile's latest result read, as its snapshot recorded them
+    (worker_agent/tiles.py: dataset_versions of a query, dataset_ids of a metric)."""
+    snapshots = (
+        await session.scalars(
+            select(ws.TileSnapshot).where(
+                ws.TileSnapshot.id.in_(
+                    [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
+                )
+            )
+        )
+    ).all()
+    read: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for snap in snapshots:
+        summary = snap.summary if isinstance(snap.summary, dict) else {}
+        ids = [str(i) for i in summary.get("dataset_ids") or []] + [
+            str(v.get("dataset_id"))
+            for v in summary.get("dataset_versions") or []
+            if isinstance(v, dict)
+        ]
+        found = set()
+        for raw in ids:
+            try:
+                found.add(uuid.UUID(raw))
+            except ValueError:
+                continue
+        read[snap.tile_id] = found
+    return read
+
+
 async def _tiles(session: AsyncSession, workspace_id: uuid.UUID) -> list[ws.Tile]:
     rows = await session.scalars(
         select(ws.Tile)
@@ -409,14 +441,27 @@ async def get_workspace(
                 .order_by(ws.WsParticipant.joined_at, ws.WsParticipant.id)
             )
         ).all()
-        return WorkspaceDetail.model_validate(
-            {
-                **WorkspaceView.model_validate(item).model_dump(),
-                "tiles": [TileView.model_validate(t) for t in tiles],
-                "participants": [ParticipantView.model_validate(p) for p in participants],
-                "permission": permission,
-            }
-        )
+        read = await _datasets_read(session, tiles)
+        views = [TileView.model_validate(t) for t in tiles]
+        head = WorkspaceView.model_validate(item).model_dump()
+        people = [ParticipantView.model_validate(p) for p in participants]
+    # Imported here: the governance package imports this module through others.
+    from services.api.modules.governance.public import hidden_datasets
+
+    hidden = await hidden_datasets(principal, {d for ds in read.values() for d in ds})
+    return WorkspaceDetail.model_validate(
+        {
+            **head,
+            "tiles": [
+                v.model_copy(
+                    update={"access": "denied" if read.get(v.id, set()) & hidden else "ok"}
+                )
+                for v in views
+            ],
+            "participants": people,
+            "permission": permission,
+        }
+    )
 
 
 @router.patch(

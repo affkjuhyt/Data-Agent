@@ -397,6 +397,73 @@ async def test_archived_workspace_is_read_only(team: Team, seed: Seed) -> None:
         ]
 
 
+@pytest.mark.req("AC-02-03-02")
+async def test_a_shared_tile_on_data_hidden_from_the_reader_says_so(team: Team, seed: Seed) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+
+    def dataset(name: str) -> uuid.UUID:
+        return seed.row(
+            "catalog.dataset",
+            org_id=team.org,
+            data_space_id=team.space,
+            origin="derived",
+            schema_name="silver",
+            table_name=f"{name}_{team.tag}",
+        )
+
+    detail, totals = dataset("du_no_chi_tiet"), dataset("tong_hop")
+    # The detailed balances' customer columns are hidden from the peer.
+    seed.row(
+        "governance.access_policy",
+        org_id=team.org,
+        data_space_id=team.space,
+        dataset_id=detail,
+        name="Ẩn khách hàng",
+        kind="column",
+        columns=["customer_name"],
+        applies_to=json.dumps({"user_ids": [str(team.peer)]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=team.owner,
+    )
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        hidden_tile = await _tile(api, team, workspace_id, title="Dư nợ chi tiết")
+        open_tile = await _tile(api, team, workspace_id, title="Tổng hợp")
+        for tile, read in ((hidden_tile, detail), (open_tile, totals)):
+            snapshot = str(uuid.uuid4())
+            _sql(
+                seed,
+                "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status,"
+                " summary) VALUES (%s, %s, %s, '{}', 'ok', %s::jsonb)",
+                snapshot,
+                str(team.org),
+                tile["id"],
+                json.dumps({"dataset_versions": [{"dataset_id": str(read), "version": 1}]}),
+            )
+            _sql(
+                seed,
+                "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+                snapshot,
+                tile["id"],
+            )
+        grant = {"principal_type": "user", "principal_id": str(team.peer), "permission": "view"}
+        shared = await api.put(
+            f"/v1/workspaces/{workspace_id}/shares", headers=owner, json={"shares": [grant]}
+        )
+        assert shared.status_code == 200, shared.text
+
+        def access(body: dict[str, Any]) -> dict[str, str]:
+            return {t["id"]: t["access"] for t in body["tiles"]}
+
+        seen = await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)
+        assert seen.status_code == 200, seen.text
+        assert access(seen.json()) == {hidden_tile["id"]: "denied", open_tile["id"]: "ok"}
+        mine = (await api.get(f"/v1/workspaces/{workspace_id}", headers=owner)).json()
+        assert set(access(mine).values()) == {"ok"}
+
+
 @pytest.mark.req("AC-02-03-01")
 async def test_sharing_grants_levels_and_revocation(team: Team, seed: Seed) -> None:
     owner, peer = _as(team, "owner"), _as(team, "peer")

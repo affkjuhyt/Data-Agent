@@ -551,7 +551,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "Workspace. Kèm danh sách tile, participants, quyền của người gọi",
+   "returns": "Workspace. Kèm danh sách tile (access = denied khi kết quả của ô đọc dataset mà chính sách ẩn với người gọi, AC-02-03-02), participants, quyền của người gọi",
    "errors": [
     [
      404,

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 18 UC đủ tiêu chí bắt buộc | todo 13, partial 83, done 13, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 350 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 19 UC đủ tiêu chí bắt buộc | todo 13, partial 82, done 14, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 351 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -53,7 +53,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-02-01 | Tạo và tổ chức phiên | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026: 02 params.period của phiên áp vào ô theo chỉ số, chỉ ô đó và ô dựng trên nó cần chạy lại, mỗi bản chụp ghi tham số đã áp). Thay thế 03 (mở lượt chạy agent thành phiên), 04 (biểu tượng “không áp bộ lọc”) chưa |
 | UC-02-02 | Làm mới dữ liệu phiên | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (11/12/2026): 02 ô chỉ số đọc phiên bản đang hiệu lực, bản chụp ghi definition_changed; 04 ô lỗi giữ kết quả cũ, lần lỗi vào lịch sử, ô phụ thuộc bỏ qua; 05 nguồn quá hạn vẫn chạy, bản chụp mang stale_data; 06 chạy bằng quyền người bấm; 07 lệnh làm mới thứ hai bị 409, worker chạy tuần tự. Giao diện chưa hiện nhãn definition_changed/stale_data; thay thế 03 (kỳ đã chốt) chưa |
-| UC-02-03 | Chia sẻ phiên | partial | 1/1 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-02-03 | Chia sẻ phiên | done | 1/1 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (11/12/2026: 02 ô có kết quả đọc dataset bị chính sách ẩn cột với người xem mang access=denied, notebook hiện “Không có quyền xem dữ liệu của ô này”) |
 | UC-02-04 | Chuyển phiên thành báo cáo định kỳ | partial | 2/2 | 2/2 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-05 | Bình luận và giao việc | partial | 2/2 | 2/2 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-06 | Làm notebook cùng người và agent | partial | 2/2 | 3/3 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -723,12 +723,12 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-02-03 Chia sẻ phiên · 3/6</summary>
+<details><summary>UC-02-03 Chia sẻ phiên · 4/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-02-03-01 | Chính | Cho AC01 là owner và AC02 là thành viên Data Space / Khi chia sẻ quyền xem hạn 30 ngày / Thì có workspace_share, ws_participant, thông báo kèm liên kết tới AC02 và 1 dòng audit_log share | E2E, CSDL | todo | `tests/integration/api/test_workspace.py` |
-| AC-02-03-02 | Chính | Cho AC02 không có quyền trên ô dư nợ chi tiết / Khi mở phiên / Thì ô đó hiện “không có quyền” thay cho số, các ô khác chạy theo quyền AC02 | E2E | todo |  |
+| AC-02-03-02 | Chính | Cho AC02 không có quyền trên ô dư nợ chi tiết / Khi mở phiên / Thì ô đó hiện “không có quyền” thay cho số, các ô khác chạy theo quyền AC02 | E2E | todo | `frontend/src/features/sessions/SessionsPage.test.tsx`, `tests/integration/api/test_workspace.py` |
 | AC-02-03-03 | Thay thế | Cho người nhận chưa là thành viên Data Space / Khi chia sẻ / Thì không tạo workspace_share, giao diện đề nghị gửi yêu cầu cấp quyền | E2E, CSDL | todo |  |
 | AC-02-03-04 | Thay thế | Cho AC02 đang mở phiên / Khi AC01 thu hồi chia sẻ / Thì phiên của AC02 chuyển chỉ đọc rồi đóng, mọi gọi API tiếp theo của AC02 trên phiên trả 403 | E2E, API | todo |  |
 | AC-02-03-05 | Ngoại lệ | Cho địa chỉ người ngoài tổ chức / Khi chia sẻ / Thì PUT /v1/workspaces/{id}/shares bị từ chối và giao diện gợi ý dùng báo cáo có duyệt | API | todo | `tests/unit/api/test_workspace_routes.py` |

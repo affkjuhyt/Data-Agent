@@ -45369,6 +45369,15 @@
    },
    "TileView": {
     "properties": {
+     "access": {
+      "default": "ok",
+      "enum": [
+       "ok",
+       "denied"
+      ],
+      "title": "Access",
+      "type": "string"
+     },
      "agent_suggestion_state": {
       "anyOf": [
        {

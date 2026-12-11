@@ -82,6 +82,9 @@ class TileView(_View):
     stale: bool
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    # AC-02-03-02: "denied" when the tile's result reads a dataset a policy hides from the
+    # caller; the screen shows "không có quyền" in its place.
+    access: Literal["ok", "denied"] = "ok"
 
 
 class TileSnapshotView(_View):

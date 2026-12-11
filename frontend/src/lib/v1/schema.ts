@@ -23271,6 +23271,12 @@ export interface components {
         };
         /** TileView */
         TileView: {
+            /**
+             * Access
+             * @default ok
+             * @enum {string}
+             */
+            access: "ok" | "denied";
             /** Agent Suggestion State */
             agent_suggestion_state: string | null;
             /** Author Kind */

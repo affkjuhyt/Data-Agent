@@ -64,6 +64,7 @@ const tile = (
   agent_suggestion_state: t.suggested ? 'suggested' : null,
   latest_snapshot_id: null,
   stale: t.stale ?? false,
+  access: 'ok',
   comment_count: t.comment_count ?? 0,
   task_count: t.task_count ?? 0,
   created_at: minutesFromNow(-120),

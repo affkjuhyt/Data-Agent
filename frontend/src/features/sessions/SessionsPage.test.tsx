@@ -176,7 +176,7 @@ describe('SessionsPage', () => {
           participants: [],
           permission: 'owner',
           tiles: [
-            tile('t-2', 2, { spec: { sql: 'select 2' }, stale: true }),
+            tile('t-2', 2, { spec: { sql: 'select 2' }, stale: true, access: 'denied' }),
             tile('t-1', 1, { title: 'Mở đầu', kind: 'text', spec: { md: '# Mở đầu' } }),
             tile('t-3', 3, { author_kind: 'agent', agent_suggestion_state: 'dismissed' }),
           ],
@@ -190,6 +190,9 @@ describe('SessionsPage', () => {
     expect(screen.getByText('select 2')).toBeInTheDocument();
     expect(screen.getByText(/tham số phiên: kỳ = T10\/2026/)).toBeInTheDocument();
     expect(screen.getByText('Ô 2 dùng số cũ và cần chạy lại.')).toBeInTheDocument();
+    // AC-02-03-02: the tile on data hidden from the reader says so; the other one does not.
+    expect(within(tiles[1]).getByText('Không có quyền xem dữ liệu của ô này')).toBeInTheDocument();
+    expect(within(tiles[0]).queryByText(/Không có quyền/)).toBeNull();
   });
 
   it('keeps the page usable when the session fails to load', async () => {

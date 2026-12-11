@@ -384,6 +384,9 @@ function TileRow({
         >
           {tile.body}
         </p>
+        {tile.denied && (
+          <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>
+        )}
         {activity.length > 0 && (
           <button type="button" onClick={onSelect} className="self-start hover:underline">
             <StatusDot tone="primary" colorText className="da-caption">
