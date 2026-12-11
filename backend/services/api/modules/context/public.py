@@ -284,3 +284,31 @@ async def metric_cards(
         if len(cards) >= limit:
             break
     return cards
+
+
+async def metric_version_ids(
+    principal: Principal, data_space: uuid.UUID, code: str
+) -> tuple[str, list[uuid.UUID]] | None:
+    """(display name in force, every version's id) of the space's metric with this code, or None;
+    a filed figure names the version it was filed with, not the metric (period/public.py)."""
+    async with transaction(ROLE, principal) as session:
+        metric = await session.scalar(
+            select(context.Metric).where(
+                context.Metric.org_id == principal.org_id,
+                context.Metric.data_space_id == data_space,
+                context.Metric.code == code,
+            )
+        )
+        if metric is None:
+            return None
+        versions = (
+            await session.execute(
+                select(
+                    context.MetricVersion.id,
+                    context.MetricVersion.version,
+                    context.MetricVersion.display_name,
+                ).where(context.MetricVersion.metric_id == metric.id)
+            )
+        ).all()
+    name = next((v.display_name for v in versions if v.version == metric.current_version), code)
+    return name, [v.id for v in versions]

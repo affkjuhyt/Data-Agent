@@ -478,3 +478,83 @@ def test_a_skill_result_carries_at_most_200_rows_through_a_client() -> None:
     assert cut and capped["summary"] == "s"
     assert len(capped["rows"]) == 200 and len(capped["drivers"][0]["members"]) == 200
     assert mcp._capped({"rows": [1, 2]}) == ({"rows": [1, 2]}, False)
+
+
+async def test_get_published_result_reads_the_figure_filed_in_a_closed_period(seed: Seed) -> None:
+    """The frozen figure (BR-42) of the newest close of a period, its report and hash; a period
+    with no filed figure names those that have one."""
+    w = build(seed, tools=("get_published_result",))
+    metric = seed.row(
+        "context.metric",
+        org_id=w.org,
+        data_space_id=w.space,
+        code="NPL_RATIO",
+        owner_id=w.owner,
+        current_version=1,
+        status="active",
+    )
+    version = seed.row(
+        "context.metric_version",
+        org_id=w.org,
+        metric_id=metric,
+        version=1,
+        display_name="Tỷ lệ nợ xấu",
+        expression="no_xau / du_no * 100",
+        period_semantics="end_of_period",
+        status="draft",
+    )
+
+    def close(close_version: int, status: str, value: str, code: str) -> None:
+        made = seed.row(
+            "period.period_close",
+            org_id=w.org,
+            data_space_id=w.space,
+            period_label="2026-09",
+            business_date=datetime.date(2026, 9, 30),
+            version=close_version,
+            status=status,
+            snapshot_hash=f"snap-{close_version}",
+            closed_at=NOW,
+            filed_report_code=code,
+        )
+        seed.row(
+            "period.published_result",
+            org_id=w.org,
+            period_close_id=made,
+            metric_version_id=version,
+            dimension_key=json.dumps({}),
+            value=value,
+            report_ref=code,
+            sha256=f"hash-{close_version}",
+        )
+
+    close(1, "filed", "2.10", "BC-09")
+    close(2, "retro_detected", "2.15", "BC-09")
+    async with mcp_client(w) as c:
+        found = await c.post(
+            "/mcp",
+            json=call(
+                "get_published_result",
+                data_space=str(w.space),
+                metric_code="NPL_RATIO",
+                period="2026-09",
+            ),
+        )
+        other = await c.post(
+            "/mcp",
+            json=call(
+                "get_published_result",
+                data_space=str(w.space),
+                metric_code="NPL_RATIO",
+                period="2026-10",
+            ),
+        )
+    result = found.json()["result"]
+    assert not result["isError"], result
+    assert result["structuredContent"]["close_version"] == 2
+    assert result["structuredContent"]["sha256"] == "hash-2"
+    assert "mã báo cáo BC-09" in result["content"][0]["text"]
+    assert other.json()["result"]["structuredContent"] == {
+        "status": "not_found",
+        "periods": ["2026-09"],
+    }
