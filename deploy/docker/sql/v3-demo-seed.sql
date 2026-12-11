@@ -44,8 +44,11 @@ VALUES (
     'Data Engineer',
     -- steward and approve: the demo engineer also curates DS-AW (its scan's relationships, its
     -- metric drafts), and helios-admin, seated with the same role, decides them.
-    ARRAY['ask', 'view_aggregate', 'view_detail', 'run_agent', 'create_agent', 'upload', 'admin_data',
-          'steward', 'approve'],
+    -- create_skill: the same person saves a skill from a session and sends it to its tests
+    -- (POST /v1/skills, /versions, :test). AC09 has it; this demo role did not, so that screen
+    -- answered 403.
+    ARRAY['ask', 'view_aggregate', 'view_detail', 'run_agent', 'create_agent', 'create_skill',
+          'upload', 'admin_data', 'steward', 'approve'],
     true
 )
 ON CONFLICT (id) DO UPDATE SET

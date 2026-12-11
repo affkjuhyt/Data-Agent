@@ -28,6 +28,9 @@ import {
   MODEL_CHANGE_PENDING,
   rollbackModel,
   runModelEvals,
+  saveAiPolicyRules,
+  type AiPolicy,
+  type AiPolicyRule,
   type GpuLoad,
   type ModelRoute,
 } from '../../lib/v1/adminPlatform';
@@ -46,8 +49,9 @@ import { AddProviderDialog, ProvidersTab, RoutingLogTab } from './ModelProviders
  *
  * Changes apply through their own dialogs: "Thêm mô hình" (2095:8757) registers and evaluates,
  * "Quay lại …" (2094:8469) rolls a task back, "Thêm provider" registers one pending AC06, and
- * the frontier switch is confirmed before it is saved. The frame's page-level "Lưu" has nothing
- * left to save, so each tab shows only its own actions. The tab is screen state, not a route.
+ * the frontier switch is confirmed before it is saved. The policy tab saves its own rows
+ * (PUT /v1/admin/ai-settings/{key}); the frame's page-level "Lưu" stays off the header.
+ * The tab is screen state, not a route.
  *
  * The routing audit (GET /v1/admin/model-route-decisions) is compliance's, which an org admin
  * does not hold (separation of duties): without it the log tab and the Provider tab's log card
@@ -156,6 +160,9 @@ export default function ModelsPage() {
         <div className="flex flex-1 max-[1279px]:flex-col">
           <div className="flex min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-3xl">
             <h2 className="text-foreground da-heading-3">Mô hình theo tác vụ</h2>
+            {MODEL_CHANGE_PENDING && (
+              <p className="text-muted-foreground da-body-small">{MODEL_CHANGE_PENDING}</p>
+            )}
             <ModelRoutesTable
               state={routes}
               onRollback={(route) => {
@@ -181,29 +188,8 @@ export default function ModelsPage() {
 
       {tab === 'policy' && (
         <div className="flex flex-col gap-[14px] px-da-3xl pt-da-xl pb-da-3xl">
-          <h2 className="text-foreground da-heading-3">Chính sách AI</h2>
           <AsyncRegion state={policy} what="chính sách AI" skeletonRows={4}>
-            {(data) => (
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <th className="px-da-lg py-da-md font-normal">Quy định</th>
-                    <th className="w-[272px] py-da-md pr-da-lg font-normal">Giá trị</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.rules.map((rule) => (
-                    <tr
-                      key={rule.key}
-                      className="border-b border-border text-foreground da-body-small"
-                    >
-                      <td className="px-da-lg py-da-md">{rule.label}</td>
-                      <td className="py-da-md pr-da-lg">{rule.value_text}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            {(data) => <PolicyEditor policy={data} />}
           </AsyncRegion>
         </div>
       )}
@@ -256,6 +242,115 @@ export default function ModelsPage() {
         {rollback?.previous && <RollbackConsequence route={rollback} />}
       </ConfirmDialog>
     </div>
+  );
+}
+
+const RULE_HINT: Record<string, string> = {
+  max_cost_per_run: 'Đồng. Lượt agent vượt mức thì dừng và trả lời từ phần đã có.',
+  prompt_log_retention_days: 'Số ngày.',
+};
+
+const ruleText = (rule: AiPolicyRule) => (rule.value === null ? '' : String(rule.value));
+
+/** The four guardrails an admin can set. Cost is what a turn may spend; the other rows are the org's words. */
+function PolicyEditor({ policy }: { policy: AiPolicy }) {
+  const toast = useToast();
+  const serverKey = policy.rules.map((rule) => `${rule.key}=${ruleText(rule)}`).join('\n');
+  const [seen, setSeen] = useState(serverKey);
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    Object.fromEntries(policy.rules.map((rule) => [rule.key, ruleText(rule)])),
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  if (seen !== serverKey) {
+    setSeen(serverKey);
+    setDraft(Object.fromEntries(policy.rules.map((rule) => [rule.key, ruleText(rule)])));
+    setErrors({});
+  }
+
+  const dirty = policy.rules.some((rule) => {
+    const text = draft[rule.key] ?? '';
+    return rule.kind === 'text' ? text !== ruleText(rule) : text.trim() !== ruleText(rule);
+  });
+  const save = useV1Mutation(saveAiPolicyRules, {
+    invalidates: [['getAiPolicy']],
+    onSuccess: () => toast({ tone: 'success', message: 'Đã lưu chính sách AI.' }),
+    onError: (e) => toast({ tone: 'error', message: e.message }),
+  });
+
+  const onSave = () => {
+    const nextErrors: Record<string, string> = {};
+    const changes: { key: string; value: number | string }[] = [];
+    for (const rule of policy.rules) {
+      const raw = draft[rule.key] ?? '';
+      const text = rule.kind === 'text' ? raw : raw.trim();
+      if (text === ruleText(rule)) continue;
+      if (rule.kind === 'text') {
+        changes.push({ key: rule.key, value: raw });
+        continue;
+      }
+      if (!/^\d+$/.test(text)) {
+        nextErrors[rule.key] =
+          rule.value === null
+            ? 'Nhập một số từ 0 trở lên.'
+            : 'Nhập một số từ 0 trở lên. Một mức đã lưu chưa xoá được.';
+        continue;
+      }
+      changes.push({ key: rule.key, value: Number(text) });
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0 || changes.length === 0) return;
+    save.run(changes);
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-da-lg">
+        <h2 className="text-foreground da-heading-3">Chính sách AI</h2>
+        <Button
+          kind="primary"
+          disabled={!dirty || save.pending}
+          loading={save.pending}
+          onClick={onSave}
+        >
+          Lưu chính sách
+        </Button>
+      </div>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground da-caption">
+            <th className="px-da-lg py-da-md font-normal">Quy định</th>
+            <th className="w-[320px] py-da-md pr-da-lg font-normal">Giá trị</th>
+          </tr>
+        </thead>
+        <tbody>
+          {policy.rules.map((rule) => (
+            <tr key={rule.key} className="border-b border-border text-foreground da-body-small">
+              <td className="px-da-lg py-da-md align-top">{rule.label}</td>
+              <td className="py-da-md pr-da-lg">
+                <Field label={rule.label} hideLabel hint={RULE_HINT[rule.key]}>
+                  <Input
+                    value={draft[rule.key] ?? ''}
+                    inputMode={rule.kind === 'text' ? 'text' : 'numeric'}
+                    placeholder={rule.value === null ? 'Mặc định của gateway' : undefined}
+                    error={errors[rule.key]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setDraft((all) => ({ ...all, [rule.key]: value }));
+                      setErrors((all) => {
+                        if (!all[rule.key]) return all;
+                        const next = { ...all };
+                        delete next[rule.key];
+                        return next;
+                      });
+                    }}
+                  />
+                </Field>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 

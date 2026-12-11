@@ -1,6 +1,8 @@
-# DEV ONLY: gives the demo test account helios-engineer every capability, organisation-wide,
-# and a membership in every active Data Space, so a person testing the dev cluster is not stopped
-# by a permission (asked for by the user on 17/10/2026). It lives under deploy/k8s/dev only: never
+# DEV ONLY: gives the demo accounts every capability, organisation-wide, and helios-engineer a
+# membership in every active Data Space, so a person testing the dev cluster is not stopped by a
+# permission (helios-engineer on 17/10/2026; helios-admin, who must be able to do everything, on
+# 11/12/2026). helios-admin is looked up by username: the live directory id is not the seed id.
+# It lives under deploy/k8s/dev only: never
 # copy it to production, where the demo accounts keep their ordinary roles. It is not in
 # job_workloads, so a deploy does not run it; apply it by hand (idempotent):
 #
@@ -64,6 +66,15 @@ spec:
               'manual'
           )
           ON CONFLICT (id) DO NOTHING;
+
+          -- helios-admin already sits in each Data Space (data-engineer). The org-wide role is
+          -- what adds prepare_data, writeback, compliance, audit_read and exec_vault; AC05 is
+          -- only `admin` and stays that way.
+          INSERT INTO org.user_role (id, org_id, user_id, role_id, source)
+          SELECT gen_random_uuid(), u.org_id, u.id, 'a0000000-0000-0000-0000-0000000000ff', 'manual'
+          FROM org.app_user u
+          WHERE u.username = 'helios-admin'
+          ON CONFLICT (user_id, role_id, source) DO NOTHING;
 
           -- An org-wide role does not open a Data Space: a membership in each is still needed.
           INSERT INTO org.data_space_member (

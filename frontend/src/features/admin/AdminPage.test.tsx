@@ -26,6 +26,7 @@ describe('AdminPage', () => {
     capabilities = ['admin'];
     render(<AdminPage />);
     expect(screen.getByText('Người & quyền')).toBeInTheDocument();
+    expect(screen.getByText('Client API và MCP')).toBeInTheDocument();
     expect(screen.queryByText('Kiểm toán')).toBeNull();
     expect(screen.queryByText('Quyền riêng tư')).toBeNull();
   });

@@ -1,4 +1,4 @@
-/** "Chỉ số của bạn": a card opens its metric, "Vì sao thay đổi?" under it asks why it moved. */
+/** "Chỉ số của bạn": a card opens its definition, asks its number, and asks why it moved. */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MyMetric } from '../../lib/v1/home';
@@ -17,17 +17,17 @@ const metric: MyMetric = {
 };
 
 describe('MyMetrics', () => {
-  it('opens the metric from its card and asks why it moved from the link under it', () => {
+  it('opens the definition, and asks why a metric moved only for one that moved', () => {
     const onOpen = vi.fn();
     const onAsk = vi.fn();
     render(
       <MyMetrics
-        metrics={[metric, { ...metric, metric_id: 'm-flat', why: null }]}
+        metrics={[metric, { ...metric, metric_id: 'm-flat', label: 'Số đơn', why: null }]}
         onOpen={onOpen}
         onAsk={onAsk}
       />,
     );
-    fireEvent.click(screen.getAllByRole('button', { name: /Doanh thu/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem định nghĩa Doanh thu' }));
     expect(onOpen).toHaveBeenCalledWith('m-rev');
     const why = screen.getAllByRole('button', { name: 'Vì sao thay đổi?' });
     expect(why).toHaveLength(1);

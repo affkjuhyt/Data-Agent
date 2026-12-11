@@ -8,6 +8,7 @@ import { Icon, type IconName } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { StatusDot } from '../../design-system/StatusDot';
 import { Tooltip } from '../../design-system/Tooltip';
+import { folds } from '../../lib/fold';
 import { cn } from '../../lib/utils';
 import {
   listConnectors,
@@ -72,7 +73,7 @@ const MARK_TONE: Record<Mark['tone'], string> = {
   warning: 'bg-warning-subtle text-warning',
 };
 
-function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 40 }) {
+export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 40 }) {
   const mark = MARK[code] ?? { icon: 'database' as const, tone: 'subtle' as const };
   return (
     <span
@@ -92,7 +93,7 @@ function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 40 }) {
 const TABLE_INGEST_UNSUPPORTED = new Set(['kafka_cdc', 'sftp', 'sharepoint', 'object_store']);
 
 /** Where a connector card leads, or null when it has no set-up screen yet. */
-function targetOf(connector: Connector): { page: string; id?: string } | null {
+export function targetOf(connector: Connector): { page: string; id?: string } | null {
   // The live catalogue uses SourceCreate's canonical values (`file`, `rest_api`).
   // Keep the old aliases so cached fixtures or an older gateway remain navigable.
   if (TABLE_INGEST_UNSUPPORTED.has(connector.code)) return null;
@@ -114,10 +115,7 @@ export function ConnectorPicker() {
     const q = query.trim().toLowerCase();
     return all
       .filter((c) => filter === 'all' || c.category === filter)
-      .filter(
-        (c) =>
-          !q || c.name.toLowerCase().includes(q) || CATEGORY[c.category].toLowerCase().includes(q),
-      );
+      .filter((c) => !q || folds(c.name, q) || folds(CATEGORY[c.category], q));
   }, [all, filter, query]);
 
   return (
@@ -179,7 +177,7 @@ export function ConnectorPicker() {
   );
 }
 
-function ConnectorCard({
+export function ConnectorCard({
   connector,
   onOpen,
 }: {
@@ -231,6 +229,7 @@ function ConnectorCard({
 }
 
 function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
+  const { navigate } = useAppState();
   const live = (sources ?? []).filter((s) => s.status !== 'draft' && s.status !== 'archived');
   const broken = live.filter((s) => s.status === 'needs_fix').length;
   return (
@@ -250,20 +249,23 @@ function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
       )}
       <ul className="flex flex-col gap-da-md">
         {live.map((source) => (
-          <li
-            key={source.id}
-            className="flex flex-col gap-da-md rounded-lg border border-border p-da-md"
-          >
-            <div className="flex items-center gap-[10px]">
-              <ConnectorIcon code={source.connector} size={32} />
-              <span className="min-w-0 flex-1 truncate text-foreground da-body-strong">
-                {source.name}
+          <li key={source.id}>
+            <button
+              type="button"
+              onClick={() => navigate('data', 'SOURCE', source.id)}
+              className="flex w-full flex-col gap-da-md rounded-lg border border-border p-da-md text-left hover:bg-subtle"
+            >
+              <span className="flex items-center gap-[10px]">
+                <ConnectorIcon code={source.connector} size={32} />
+                <span className="min-w-0 flex-1 truncate text-foreground da-body-strong">
+                  {source.name}
+                </span>
+                <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
               </span>
-              <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
-            </div>
-            <p className="text-foreground da-body-small">
-              {source.status_reason ?? `Mới nhất ${freshnessText(source)}`}
-            </p>
+              <span className="text-foreground da-body-small">
+                {source.status_reason ?? `Mới nhất ${freshnessText(source)}`}
+              </span>
+            </button>
           </li>
         ))}
       </ul>

@@ -1,14 +1,23 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Button } from '../../design-system/Button';
+import { FilterChips } from '../../design-system/FilterChips';
+import { Input } from '../../design-system/Input';
 import { Menu } from '../../design-system/Menu';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
-import { listSourceRows, testSource, type SourceRow } from '../../lib/v1/sources';
+import { folds } from '../../lib/fold';
+import {
+  listConnectors,
+  listSourceRows,
+  testSource,
+  type Connector,
+  type SourceRow,
+} from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { ConnectorPicker } from './ConnectorPicker';
+import { ConnectorCard, ConnectorIcon, ConnectorPicker, targetOf } from './ConnectorPicker';
 import {
   dataSpacesText,
   freshnessText,
@@ -19,46 +28,42 @@ import {
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
- * "P04 · Nguồn · Danh sách" (2279:16522, UC-04-01, UC-04-09): every connected source with its
- * mode, health and freshness. Search over name and endpoint, and three filters (type, mode,
- * Data Space). A row opens the source; "…" checks the connection again. With no source yet
- * the page is "Kết nối dữ liệu · Chưa có nguồn" (2165:17285).
+ * "P04 · Nguồn · Danh sách" (UC-04-01). A connector is a kind of system; a source is one
+ * connection of that kind. The page groups the connections under their connector and offers
+ * another of the same kind, then the connectors that are not in use yet. With no source, the
+ * page is the catalogue ("Kết nối dữ liệu · Chưa có nguồn").
  */
+type Scope = 'all' | 'fix' | 'federated' | 'ingest';
+
+const inScope = (source: SourceRow, scope: Scope) => {
+  if (scope === 'fix') return source.status === 'needs_fix';
+  if (scope === 'federated') return source.mode === 'federated';
+  if (scope === 'ingest') return source.mode !== 'federated';
+  return true;
+};
+
+const matchesQuery = (source: SourceRow, query: string) =>
+  !query ||
+  folds(`${source.name} ${source.endpoint} ${source.connector_label} ${source.connector}`, query);
+
 export default function SourcesPage() {
   const { navigate } = useAppState();
   const toast = useToast();
   const sources = useV1(['listSourceRows'], listSourceRows);
+  const connectors = useV1(['listConnectors'], listConnectors);
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<Scope>('all');
 
   const items = useMemo(
     () => (sources.data?.items ?? []).filter((s) => s.status !== 'archived'),
     [sources.data],
   );
-  const view = useTableView(items, {
-    search: (s) => `${s.name} ${s.endpoint} ${s.connector_label}`,
-    filters: [
-      { id: 'kind', label: 'Loại', value: (s) => s.connector_label },
-      {
-        id: 'mode',
-        label: 'Chế độ',
-        control: 'Lọc theo chế độ',
-        value: (s) => s.mode,
-        text: (mode) => (mode === 'federated' ? 'truy vấn tại chỗ' : 'nạp về'),
-      },
-      {
-        id: 'space',
-        label: 'Data Space',
-        value: (s) => s.data_spaces.map((d) => d.name).join(', '),
-      },
-    ],
-    sorts: [
-      { id: 'name', value: (s) => s.name },
-      { id: 'kind', value: (s) => s.connector_label },
-      { id: 'mode', value: (s) => s.mode },
-      { id: 'status', value: (s) => s.status_label },
-      { id: 'freshness', value: (s) => freshnessText(s) },
-      { id: 'spaces', value: (s) => dataSpacesText(s) },
-    ],
-  });
+  const term = query.trim();
+  const shown = useMemo(
+    () => items.filter((source) => inScope(source, scope) && matchesQuery(source, term)),
+    [items, scope, term],
+  );
+  const broken = items.filter((source) => source.status === 'needs_fix').length;
 
   const check = useV1Mutation((source: SourceRow) => testSource(source.id), {
     invalidates: [['listSourceRows']],
@@ -82,6 +87,39 @@ export default function SourcesPage() {
 
   if (sources.data && items.length === 0) return <ConnectorPicker />;
 
+  const catalogue = connectors.data?.items ?? [];
+  const byCode = new Map<string, SourceRow[]>();
+  for (const source of shown) {
+    const list = byCode.get(source.connector) ?? [];
+    list.push(source);
+    byCode.set(source.connector, list);
+  }
+  const groups = [
+    ...catalogue
+      .filter((connector) => byCode.has(connector.code))
+      .map((connector) => ({
+        code: connector.code,
+        label: connector.name,
+        connector,
+        sources: byCode.get(connector.code) ?? [],
+      })),
+    ...[...byCode.entries()]
+      .filter(([code]) => !catalogue.some((connector) => connector.code === code))
+      .map(([code, rows]) => ({
+        code,
+        label: rows[0]?.connector_label ?? code,
+        connector: null as Connector | null,
+        sources: rows,
+      })),
+  ];
+  const used = new Set(items.map((source) => source.connector));
+  const unused = catalogue.filter(
+    (connector) =>
+      !used.has(connector.code) &&
+      scope === 'all' &&
+      (!term || folds(connector.name, term) || folds(connector.code, term)),
+  );
+
   return (
     <div className="flex flex-col">
       <PageHeader
@@ -92,172 +130,138 @@ export default function SourcesPage() {
           sources.data ? `${sourcesSummary(items)} · mọi kết nối dùng tài khoản chỉ đọc` : undefined
         }
         actions={
-          <>
-            <LinkButton area="data" page="UPLOAD">
-              Tải tệp
-            </LinkButton>
-            <LinkButton area="data" page="CONNECT" kind="primary">
-              Kết nối nguồn
-            </LinkButton>
-          </>
+          <LinkButton area="data" page="UPLOAD">
+            Tải tệp
+          </LinkButton>
         }
       />
-      <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl max-[767px]:px-da-lg">
-        <TableToolbar view={view} placeholder="Tìm nguồn, bảng…" searchLabel="Tìm nguồn" />
+      <div className="flex flex-col gap-da-xl px-da-3xl py-da-xl max-[767px]:px-da-lg">
+        <div className="flex flex-wrap items-center gap-da-lg">
+          <Input
+            className="w-[320px] max-[639px]:w-full"
+            icon="search"
+            placeholder="Tìm nguồn hoặc connector"
+            aria-label="Tìm nguồn"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <FilterChips<Scope>
+            label="Lọc nguồn"
+            value={scope}
+            onChange={setScope}
+            items={[
+              { value: 'all', label: `Tất cả · ${items.length}` },
+              { value: 'fix', label: `Cần sửa · ${broken}` },
+              { value: 'federated', label: 'Truy vấn tại chỗ' },
+              { value: 'ingest', label: 'Nạp về' },
+            ]}
+          />
+        </div>
         <AsyncRegion state={sources} what="danh sách nguồn" skeletonRows={6}>
           {() => (
-            <table className="w-full table-fixed border-collapse">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                  <SortableTh
-                    view={view}
-                    column="name"
-                    className="px-da-lg py-da-md font-normal max-[639px]:px-da-sm"
+            <div className="flex flex-col gap-da-2xl">
+              {groups.length === 0 && (
+                <p className="text-muted-foreground da-body-small">Không có nguồn nào khớp.</p>
+              )}
+              {groups.map((group) => {
+                const target = group.connector ? targetOf(group.connector) : null;
+                return (
+                  <section
+                    key={group.code}
+                    aria-label={group.label}
+                    className="flex flex-col gap-da-md"
                   >
-                    Nguồn
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="kind"
-                    className="w-[120px] px-da-md py-da-md font-normal max-[1279px]:hidden"
-                  >
-                    Loại
-                  </SortableTh>
-                  {/* Narrower screens drop columns from the right; what a dropped column said
-                      moves under the source's name, so the name column never collapses. */}
-                  <SortableTh
-                    view={view}
-                    column="mode"
-                    className="w-[150px] px-da-md py-da-md font-normal max-[1023px]:hidden"
-                  >
-                    Chế độ
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="status"
-                    className="w-[190px] px-da-md py-da-md font-normal max-[639px]:w-[132px]"
-                  >
-                    Trạng thái
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="freshness"
-                    className="w-[140px] px-da-md py-da-md font-normal max-[767px]:hidden"
-                  >
-                    Dữ liệu mới nhất
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="spaces"
-                    className="w-[150px] px-da-md py-da-md font-normal max-[1279px]:hidden"
-                  >
-                    Data Space
-                  </SortableTh>
-                  <SortableTh view={view} className="w-[44px] px-da-md py-da-md">
-                    <span className="sr-only">Thao tác</span>
-                  </SortableTh>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((source) => (
-                  <tr
-                    key={source.id}
-                    tabIndex={0}
-                    onClick={() => navigate('data', 'SOURCE', source.id)}
-                    onKeyDown={(e) =>
-                      e.key === 'Enter' &&
-                      e.target === e.currentTarget &&
-                      navigate('data', 'SOURCE', source.id)
-                    }
-                    className="cursor-pointer border-b border-border hover:bg-subtle focus-visible:bg-subtle"
-                  >
-                    <td className="px-da-lg py-[10px] max-[639px]:px-da-sm">
-                      <div className="flex min-w-0 flex-col gap-[2px]">
-                        <span className="truncate text-foreground da-body-strong">
-                          {source.name}
-                        </span>
-                        <span className="truncate text-muted-foreground da-mono">
-                          {source.connector} · {source.endpoint}
-                        </span>
-                        <span className="hidden truncate text-muted-foreground da-caption max-[1023px]:block">
-                          {modeLabel(source)}
-                          <span className="hidden max-[767px]:inline">
-                            {' '}
-                            · {freshnessText(source)}
-                          </span>
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-da-md py-[10px] text-foreground da-body-small max-[1279px]:hidden">
-                      {source.connector_label}
-                    </td>
-                    <td className="px-da-md py-[10px] text-foreground da-body-small max-[1023px]:hidden">
-                      {modeLabel(source)}
-                    </td>
-                    <td className="px-da-md py-[10px]">
-                      <StatusDot
-                        tone={sourceTone(source)}
-                        className="max-[639px]:items-start max-[639px]:whitespace-normal"
-                      >
-                        {source.status_label}
-                      </StatusDot>
-                    </td>
-                    <td className="px-da-md py-[10px] text-muted-foreground da-body-small max-[767px]:hidden">
-                      {freshnessText(source)}
-                    </td>
-                    <td className="truncate px-da-md py-[10px] text-muted-foreground da-body-small max-[1279px]:hidden">
-                      {dataSpacesText(source)}
-                    </td>
-                    <td
-                      className="px-da-md py-[10px]"
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => e.stopPropagation()}
-                    >
-                      <Menu
-                        label={`Thao tác với ${source.name}`}
-                        items={[
-                          {
-                            label: 'Mở nguồn',
-                            onSelect: () => navigate('data', 'SOURCE', source.id),
-                          },
-                          {
-                            label: 'Kiểm tra kết nối',
-                            icon: 'refresh',
-                            onSelect: () => check.run(source),
-                          },
-                          ...(source.drift_id
-                            ? [
-                                {
-                                  label: 'Duyệt thay đổi cấu trúc',
-                                  icon: 'layers' as const,
-                                  onSelect: () => navigate('data', 'DRIFT', source.drift_id!),
-                                },
-                              ]
-                            : []),
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
-                {view.total === 0 && (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="px-da-lg py-da-xl text-muted-foreground da-body-small"
-                    >
-                      Không có nguồn nào khớp bộ lọc.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                    <div className="flex flex-wrap items-center gap-da-md">
+                      <ConnectorIcon code={group.code} size={32} />
+                      <h2 className="text-foreground da-heading-3">{group.label}</h2>
+                      <span className="text-muted-foreground da-caption">
+                        {group.sources.length} kết nối
+                      </span>
+                      <span className="flex-1" />
+                      {target && (
+                        <Button
+                          kind="ghost"
+                          onClick={() => navigate('data', target.page, target.id)}
+                        >
+                          Thêm {group.label}
+                        </Button>
+                      )}
+                    </div>
+                    <ul className="overflow-hidden rounded-lg border border-border bg-card">
+                      {group.sources.map((source) => (
+                        <li
+                          key={source.id}
+                          className="flex flex-col gap-da-sm border-b border-border px-da-lg py-da-md last:border-b-0 min-[768px]:flex-row min-[768px]:items-center"
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Mở ${source.name}`}
+                            onClick={() => navigate('data', 'SOURCE', source.id)}
+                            className="flex min-w-0 flex-1 flex-col items-start gap-[2px] rounded-sm text-left focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+                          >
+                            <span className="text-foreground da-body-strong">{source.name}</span>
+                            <span className="max-w-full truncate text-muted-foreground da-mono">
+                              {source.endpoint}
+                            </span>
+                            <span className="text-muted-foreground da-caption">
+                              {modeLabel(source)} · {freshnessText(source)} ·{' '}
+                              {dataSpacesText(source)}
+                            </span>
+                          </button>
+                          <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
+                          <Menu
+                            label={`Thao tác với ${source.name}`}
+                            items={[
+                              {
+                                label: 'Mở nguồn',
+                                onSelect: () => navigate('data', 'SOURCE', source.id),
+                              },
+                              {
+                                label: 'Kiểm tra kết nối',
+                                icon: 'refresh',
+                                onSelect: () => check.run(source),
+                              },
+                              ...(source.drift_id
+                                ? [
+                                    {
+                                      label: 'Duyệt thay đổi cấu trúc',
+                                      icon: 'layers' as const,
+                                      onSelect: () => navigate('data', 'DRIFT', source.drift_id!),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+              {unused.length > 0 && (
+                <section aria-label="Kết nối thêm" className="flex flex-col gap-da-md">
+                  <div className="flex flex-col gap-[2px]">
+                    <h2 className="text-foreground da-heading-3">Kết nối thêm</h2>
+                    <p className="text-muted-foreground da-caption">
+                      Chọn hệ thống. Một connector là một cách đọc; một nguồn là một kết nối của
+                      connector đó.
+                    </p>
+                  </div>
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(235px,1fr))] gap-da-lg">
+                    {unused.map((connector) => (
+                      <li key={connector.code}>
+                        <ConnectorCard
+                          connector={connector}
+                          onOpen={(target) => navigate('data', target.page, target.id)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
           )}
         </AsyncRegion>
-        <TablePager view={view} />
-        <p className="text-muted-foreground da-caption">
-          Truy vấn tại chỗ: agent chạy câu lệnh chỉ đọc trên nguồn, không sao dữ liệu về. Nạp về: dữ
-          liệu được sao vào kho của Data Agent theo lịch hoặc liên tục.
-        </p>
       </div>
     </div>
   );

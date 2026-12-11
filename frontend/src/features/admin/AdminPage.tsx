@@ -79,7 +79,7 @@ export default function AdminPage() {
           title="Tích hợp"
           onOpen={open('INTEGRATIONS')}
         >
-          <span className="text-muted-foreground da-body-small">Teams, email, SSO, API, MCP</span>
+          <span className="text-muted-foreground da-body-small">Client API và MCP</span>
         </LinkCard>
         {held.has('audit_read') && (
           <LinkCard

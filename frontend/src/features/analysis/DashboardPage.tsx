@@ -1,27 +1,93 @@
+import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
+import { Input } from '../../design-system/Input';
 import { StatusDot } from '../../design-system/StatusDot';
+import { folds } from '../../lib/fold';
 import { formatCompact, formatPercent } from '../../lib/formatVN';
 import { type KpiTile, getKpiBoard, whyQuestion } from '../../lib/v1/kpiBoard';
-import { type CatalogMetric, listCatalogMetrics } from '../../lib/v1/metricCatalog';
+import { listCatalogMetrics, type CatalogMetric } from '../../lib/v1/metricCatalog';
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
- * The analysis board: the Data Space's certified metrics, each opening its definition, with its
+ * The analysis board: the Data Space's certified metrics, each asked as a question, with its
  * latest complete month, the change from the month before and the last twelve months (AN-11,
- * lib/v1/kpiBoard: read through the explorer, a month the data stops in is named, not shown).
- * A pin and a refresh schedule still need the dashboard API.
+ * lib/v1/kpiBoard: read through the explorer; a month the data stops in, or a total newer than
+ * one of its parts, is named instead of shown). A moved metric also asks why it moved. A pin and
+ * a refresh schedule are sessions' (Lưu vào phiên → Phiên mới).
  */
+const SEARCH_AFTER = 6;
+
+function askQuestion(name: string): string {
+  return `Cho tôi ${name}`;
+}
+
+function matchesQuery(metric: CatalogMetric, query: string): boolean {
+  return folds(`${metric.name} ${metric.code}`, query);
+}
+
+function CertifiedMetricCard({
+  metric,
+  tile,
+  loading,
+  onAsk,
+  onAskWhy,
+  onDefine,
+}: {
+  metric: CatalogMetric;
+  tile: KpiTile | undefined;
+  loading: boolean;
+  onAsk: () => void;
+  onAskWhy: (question: string) => void;
+  onDefine: () => void;
+}) {
+  const why = tile ? whyQuestion(metric.name, tile) : null;
+  return (
+    <article className="flex h-full flex-col items-start gap-da-sm rounded-lg border border-border bg-card p-da-xl">
+      <span className="text-muted-foreground da-caption">{metric.code}</span>
+      <span className="text-foreground da-heading-3">{metric.name}</span>
+      <Figure tile={tile} loading={loading} />
+      <StatusDot tone="success">Chứng nhận</StatusDot>
+      {metric.usage_text && (
+        <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
+      )}
+      <div className="mt-auto flex flex-wrap items-center gap-da-sm pt-da-sm">
+        <Button kind="primary" size="sm" onClick={onAsk}>
+          Hỏi chỉ số này
+        </Button>
+        <Button kind="ghost" size="sm" onClick={onDefine}>
+          Xem định nghĩa
+        </Button>
+        {why && (
+          <Button kind="ghost" size="sm" onClick={() => onAskWhy(why)}>
+            Vì sao thay đổi?
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+
 export default function DashboardPage() {
   const { navigate } = useAppState();
   const metrics = useV1(['listCatalogMetrics'], listCatalogMetrics);
+  const [query, setQuery] = useState('');
+
+  // Hỏi đáp asks ?q= once on arrival (AskDataPage), as Trang chủ's bar hands over.
+  const handOver = (question: string) => {
+    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
+    navigate('analysis', 'ASK');
+  };
+  const ask = (name: string) => handOver(askQuestion(name));
+
   return (
     <div className="flex flex-col gap-[20px] px-da-3xl py-da-xl max-[767px]:px-da-lg">
       <PageHeader
         title="Dashboard"
-        description="Các chỉ số đã chứng nhận của Data Space này. Bấm một thẻ để mở định nghĩa."
+        description="Các chỉ số đã chứng nhận của Data Space này, với số tháng gần nhất. Hỏi một chỉ số để xem chi tiết."
       />
       <AsyncRegion state={metrics} what="chỉ số">
         {(page) => {
@@ -30,25 +96,46 @@ export default function DashboardPage() {
             return (
               <EmptyState
                 icon="chart"
-                title="Chưa có chỉ số đã chứng nhận"
-                description="Khi một chỉ số được chứng nhận, nó hiện ở đây."
+                title="Chưa có chỉ số để hỏi"
+                description="Khi một chỉ số được chứng nhận, bạn hỏi giá trị của nó ở đây."
+                action={
+                  <Button kind="secondary" onClick={() => navigate('data', 'METRIC_CATALOG')}>
+                    Mở danh mục chỉ số
+                  </Button>
+                }
               />
             );
           }
+          const searchable = certified.length > SEARCH_AFTER;
+          const shown =
+            searchable && query.trim()
+              ? certified.filter((metric) => matchesQuery(metric, query))
+              : certified;
           return (
-            <Board
-              metrics={certified}
-              onOpen={(id) => navigate('data', 'METRIC', id)}
-              onAsk={(question) => {
-                // Hỏi đáp asks ?q= once on arrival (AskDataPage), as Trang chủ's bar hands over.
-                window.history.replaceState(
-                  null,
-                  '',
-                  `/analysis/ask?q=${encodeURIComponent(question)}`,
-                );
-                navigate('analysis', 'ASK');
-              }}
-            />
+            <div className="flex flex-col gap-da-lg">
+              {searchable && (
+                <Input
+                  className="w-[300px] max-[639px]:w-full"
+                  icon="search"
+                  type="search"
+                  placeholder="Tìm theo tên hoặc mã…"
+                  aria-label="Tìm chỉ số"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              )}
+              {shown.length === 0 ? (
+                <p className="text-muted-foreground da-body">Không có chỉ số khớp.</p>
+              ) : (
+                <Board
+                  certified={certified}
+                  shown={shown}
+                  onAsk={ask}
+                  onAskWhy={handOver}
+                  onDefine={(id) => navigate('data', 'METRIC', id)}
+                />
+              )}
+            </div>
           );
         }}
       </AsyncRegion>
@@ -57,54 +144,38 @@ export default function DashboardPage() {
 }
 
 function Board({
-  metrics,
-  onOpen,
+  certified,
+  shown,
   onAsk,
+  onAskWhy,
+  onDefine,
 }: {
-  metrics: CatalogMetric[];
-  onOpen: (id: string) => void;
-  onAsk: (question: string) => void;
+  certified: CatalogMetric[];
+  shown: CatalogMetric[];
+  onAsk: (name: string) => void;
+  onAskWhy: (question: string) => void;
+  onDefine: (id: string) => void;
 }) {
-  const ids = metrics.map((m) => m.id);
-  // The cards show at once; the figures follow when the explorer has read them.
-  const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(metrics));
-  const tiles = board.data;
+  // Every certified metric's figures, read once: a search narrows the cards, not the reads.
+  const ids = certified.map((m) => m.id);
+  const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(certified));
   return (
-    <ul className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1">
-      {metrics.map((metric) => {
-        const tile = tiles?.get(metric.code);
-        const why = tile ? whyQuestion(metric.name, tile) : null;
-        return (
-          <li
-            key={metric.id}
-            className="flex flex-col rounded-lg border border-border bg-card hover:border-border-strong"
-          >
-            <button
-              type="button"
-              onClick={() => onOpen(metric.id)}
-              className="flex h-full w-full flex-col items-start gap-da-sm p-da-xl text-left"
-            >
-              <span className="text-muted-foreground da-caption">{metric.code}</span>
-              <span className="text-foreground da-heading-3">{metric.name}</span>
-              <Figure tile={tile} loading={!tiles && !board.error} />
-              <StatusDot tone="success">Chứng nhận</StatusDot>
-              {metric.usage_text && (
-                <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
-              )}
-            </button>
-            {why && (
-              // Elton's dashboards end in a question: the agent explains the move it shows.
-              <button
-                type="button"
-                onClick={() => onAsk(why)}
-                className="mx-da-xl mb-da-lg self-start text-primary da-caption hover:underline"
-              >
-                Vì sao thay đổi?
-              </button>
-            )}
-          </li>
-        );
-      })}
+    <ul
+      aria-label="Chỉ số đã chứng nhận"
+      className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1"
+    >
+      {shown.map((metric) => (
+        <li key={metric.id} className="h-full">
+          <CertifiedMetricCard
+            metric={metric}
+            tile={board.data?.get(metric.code)}
+            loading={!board.data && !board.error}
+            onAsk={() => onAsk(metric.name)}
+            onAskWhy={onAskWhy}
+            onDefine={() => onDefine(metric.id)}
+          />
+        </li>
+      ))}
     </ul>
   );
 }
