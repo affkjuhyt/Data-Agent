@@ -146,6 +146,7 @@ async def _check(bank: Bank, report: uuid.UUID) -> tuple[str, dict[str, Any]]:
     return status, checks
 
 
+@pytest.mark.req("AC-02-07-01")
 async def test_a_report_is_drafted_from_the_tiles_and_passes_its_four_checks(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:

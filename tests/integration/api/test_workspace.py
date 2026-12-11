@@ -735,7 +735,7 @@ async def test_comments_mentions_and_assigned_work(team: Team, seed: Seed) -> No
     assert events[1][2]["status"] == "done"
 
 
-@pytest.mark.req("AC-02-07-06")
+@pytest.mark.req("AC-02-07-06", "AC-02-07-01")
 async def test_session_report_checks_and_publication(team: Team, seed: Seed) -> None:
     owner, peer = _as(team, "owner"), _as(team, "peer")
     async with _api(team) as api:
@@ -870,7 +870,7 @@ async def test_workspace_isolation_between_orgs(team: Team, seed: Seed) -> None:
     assert response.status_code == 404, response.text
 
 
-@pytest.mark.req("AC-01-05-07")
+@pytest.mark.req("AC-01-05-07", "AC-02-07-07")
 async def test_a_report_built_on_an_answer_under_review_is_not_published(
     team: Team, seed: Seed
 ) -> None:
@@ -1094,3 +1094,51 @@ async def test_a_comment_asks_before_mentioning_an_outsider_links_numbers_and_ag
         )
         listed = (await api.get(url, headers=owner)).json()["items"]
         assert listed and all(c["tile_changed"] for c in listed)
+
+
+@pytest.mark.req("AC-02-06-03")
+async def test_a_dismissed_suggestion_leaves_no_tile_and_an_accepted_one_stays(
+    team: Team, seed: Seed
+) -> None:
+    owner = _as(team, "owner")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+
+        def suggested(position: int, title: str) -> str:
+            tile = str(uuid.uuid4())
+            _sql(
+                seed,
+                "INSERT INTO workspace.tile (id, org_id, workspace_id, position, kind, title, spec,"
+                " author_kind, agent_suggestion_state) VALUES (%s, %s, %s, %s, 'sql', %s,"
+                " '{\"sql\": \"select 1\"}', 'agent', 'suggested')",
+                tile,
+                str(team.org),
+                workspace_id,
+                position,
+                title,
+            )
+            _sql(
+                seed,
+                "UPDATE workspace.workspace SET tile_count = tile_count + 1 WHERE id = %s",
+                workspace_id,
+            )
+            return tile
+
+        check = suggested(0, "Kiểm tra với số đã nộp")
+        other = suggested(1, "Phân rã theo sản phẩm")
+        url = f"/v1/workspaces/{workspace_id}"
+        dismissed = await api.patch(
+            f"/v1/tiles/{check}", headers=owner, json={"agent_suggestion_state": "dismissed"}
+        )
+        assert dismissed.status_code == 200, dismissed.text
+        accepted = await api.patch(
+            f"/v1/tiles/{other}", headers=owner, json={"agent_suggestion_state": "accepted"}
+        )
+        assert accepted.status_code == 200, accepted.text
+        tiles = (await api.get(url, headers=owner)).json()["tiles"]
+        # The dismissed one is gone; the accepted one is a tile of the notebook like any other.
+        assert [(t["id"], t["agent_suggestion_state"]) for t in tiles] == [(other, "accepted")]
+        again = await api.patch(
+            f"/v1/tiles/{other}", headers=owner, json={"agent_suggestion_state": "dismissed"}
+        )
+        assert again.status_code == 409
