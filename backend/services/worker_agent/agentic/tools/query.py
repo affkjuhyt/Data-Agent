@@ -23,7 +23,13 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.agentic import prompts
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
@@ -83,7 +89,7 @@ _COLUMN_LABEL = {
 SHARE_COLUMN = _COLUMN_LABEL["share"]
 
 
-class QueryMetricArgs(BaseModel):
+class QueryMetricArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số (từ search_catalog)")
     group_by: list[str] = Field(
         default_factory=list, description="mã các chiều để chia, có thể rỗng"
@@ -580,7 +586,7 @@ async def _audit(
     return reply.content
 
 
-class ExploreSqlArgs(BaseModel):
+class ExploreSqlArgs(ToolArgs):
     question: str = Field(
         description="câu hỏi dữ liệu cụ thể mà SQL cần trả lời, bằng lời (không viết SQL ở đây)"
     )

@@ -16,12 +16,18 @@ from __future__ import annotations
 
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, context
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.documents import extracted_dataset
 from services.worker_agent.failures import is_transient
 from services.worker_agent.query.executor import run_query
@@ -33,7 +39,7 @@ ROLE = "svc_qa"
 QUERYABLE = ("active", "testing")
 
 
-class RunVerifiedQueryArgs(BaseModel):
+class RunVerifiedQueryArgs(ToolArgs):
     id: str = Field(description="id của truy vấn đã duyệt (trong mục <verified_queries>)")
     period: str | None = Field(
         default=None,

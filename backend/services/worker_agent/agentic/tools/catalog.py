@@ -4,15 +4,15 @@ pass uses (understand/analyst.py)."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, cut
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
 from services.worker_agent.understand import analyst
 from services.worker_agent.understand.packs.base import iso_answer
 from services.worker_agent.understand.text import find_period, norm
 
 
-class SearchCatalogArgs(BaseModel):
+class SearchCatalogArgs(ToolArgs):
     text: str = Field(description="cụm từ chỉ đại lượng hoặc chiều cần tìm")
 
 
@@ -50,7 +50,7 @@ class SearchCatalog(Tool):
         )
 
 
-class DescribeMetricArgs(BaseModel):
+class DescribeMetricArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số")
 
 
@@ -73,7 +73,7 @@ class DescribeMetric(Tool):
 MAX_MEMBERS_LISTED = 30
 
 
-class SearchValuesArgs(BaseModel):
+class SearchValuesArgs(ToolArgs):
     text: str = Field(description="giá trị cần tìm, ví dụ tên vùng, sản phẩm")
     dimension: str | None = Field(default=None, description="mã chiều, hoặc null")
 

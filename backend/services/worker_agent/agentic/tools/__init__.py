@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from services.worker_agent.agentic.tools.analyze import Analyze
 from services.worker_agent.agentic.tools.analyze import mode as analyze_mode
-from services.worker_agent.agentic.tools.base import Clarify, Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import (
+    Clarify,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+)
 from services.worker_agent.agentic.tools.catalog import DescribeMetric, SearchCatalog, SearchValues
 from services.worker_agent.agentic.tools.coverage import DataCoverage
 from services.worker_agent.agentic.tools.documents import SearchDocuments
@@ -20,7 +26,7 @@ from services.worker_agent.agentic.tools.specialists import InvestigateDocuments
 from services.worker_agent.agentic.tools.verified import RunVerifiedQuery
 
 
-class AskUserArgs(BaseModel):
+class AskUserArgs(ToolArgs):
     question: str = Field(description="câu hỏi lại người dùng")
     options: list[str] = Field(default_factory=list, description="các lựa chọn gợi ý, có thể rỗng")
 

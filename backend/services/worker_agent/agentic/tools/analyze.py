@@ -7,12 +7,12 @@ import os
 import re
 import time
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from libs import metrics
 from libs.code_sandbox import client, local
 from services.worker_agent.agentic.tools import output_check
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 from services.worker_agent.agentic.tools.output_check import OutputColumn
 from services.worker_agent.agentic.workspace import Dataset
 
@@ -86,7 +86,7 @@ def merged_names(
     return renamed
 
 
-class AnalyzeArgs(BaseModel):
+class AnalyzeArgs(ToolArgs):
     code: str = Field(
         description=(
             "code python/pandas; mỗi dataset là DataFrame tên theo mã (d1, d2…); "

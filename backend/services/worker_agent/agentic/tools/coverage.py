@@ -7,16 +7,22 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.agentic.tools.query import QUERYABLE, _secrets, _source_for
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic import coverage
 from services.worker_agent.understand import analyst
 
 
-class DataCoverageArgs(BaseModel):
+class DataCoverageArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số")
     grain: Literal["month", "quarter", "year"] = Field(
         default="month", description="độ chi tiết của các kỳ cần xem"

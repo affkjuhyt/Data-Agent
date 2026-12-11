@@ -22,10 +22,10 @@ import decimal
 import re
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from services.worker_agent.agentic.blocks import time_order
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 from services.worker_agent.agentic.workspace import Dataset, number, plain
 from services.worker_agent.answer import insights as reading
 from services.worker_agent.answer.narrate import Figure, shown_value
@@ -35,7 +35,7 @@ DECIMALS = 2
 _KEY = re.compile(r"\bF(\d+)\b")
 
 
-class InsightsArgs(BaseModel):
+class InsightsArgs(ToolArgs):
     dataset: str = Field(description="mã dataset đã có (d1, d2…), một thước đo theo một chiều")
     measure: str | None = Field(default=None, description="cột thước đo; mặc định cột số cuối")
     by: str | None = Field(default=None, description="cột chiều (kỳ hoặc nhóm); mặc định cột đầu")

@@ -24,7 +24,13 @@ from pydantic import BaseModel, Field
 
 from libs.dataagent_db import scoped_session
 from libs.tabular import profile as ingest_profile
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.documents import extracted_dataset as ed
 from services.worker_agent.failures import is_transient
 from services.worker_agent.query.executor import run_query
@@ -53,7 +59,7 @@ class Condition(BaseModel):
     value: str | None = Field(default=None, description="giá trị như tài liệu viết, ví dụ 5%")
 
 
-class CountDocumentsArgs(BaseModel):
+class CountDocumentsArgs(ToolArgs):
     collection: str | None = Field(
         default=None, description="bộ sưu tập tài liệu (tên hoặc mã); bỏ trống khi chỉ có một"
     )

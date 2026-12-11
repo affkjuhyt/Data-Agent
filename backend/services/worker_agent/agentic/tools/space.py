@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import org as org_models
 from services.worker_agent.agentic.corpus import CorpusBrief
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, cut
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
 from services.worker_agent.ask import describe
 from services.worker_agent.understand.resolver import dimension_names
 from services.worker_agent.understand.text import norm
@@ -27,7 +27,7 @@ ROLE = "svc_qa"
 MAX_MEMBERS_SAID = 200
 
 
-class DescribeSpaceArgs(BaseModel):
+class DescribeSpaceArgs(ToolArgs):
     tables: bool = Field(
         default=False,
         description="true khi người hỏi muốn xem danh sách bảng; mặc định chỉ đếm số bảng",
@@ -115,7 +115,7 @@ class DescribeSpace(Tool):
         )
 
 
-class ListMembersArgs(BaseModel):
+class ListMembersArgs(ToolArgs):
     dimension: str = Field(description="mã chiều (hoặc tên chiều) cần liệt kê các giá trị")
 
 

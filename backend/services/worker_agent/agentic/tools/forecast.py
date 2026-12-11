@@ -26,7 +26,7 @@ from sqlalchemy import select
 from libs import forecast_release as release
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import forecast as fc
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 
 ROLE = "svc_forecast"
 FREQUENCIES = frozenset({"day", "week", "month", "quarter"})
@@ -43,7 +43,7 @@ ETA = {
 COLUMNS = ["period", "mean", "lo80", "hi80", "lo95", "hi95"]
 
 
-class ForecastMetricArgs(BaseModel):
+class ForecastMetricArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số cần dự báo (trong catalog)")
     horizon: int = Field(description="số kỳ dự báo phía trước, ví dụ 3 hoặc 12", ge=1, le=120)
     frequency: str | None = Field(
