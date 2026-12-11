@@ -502,11 +502,27 @@ async def test_a_recipient_outside_the_data_space_waits_for_an_approval(
     assert asked["kind"] == "report_publish" and asked["source_ref"] == str(run)
     assert asked["excluded_approver_ids"] == [str(bank.user)]
 
-    # Approved: a run sends it to the outsider alone, computed with the owner's rights.
-    await resolutions.act_on_decision(
-        types.SimpleNamespace(  # type: ignore[arg-type]
+    # The request opens in Cần bạn once, however often the run's events are delivered.
+    from services.worker_agent import hitl
+
+    opener = OutboxTableSource(schema="monitor", event_types=frozenset(hitl.HANDLERS))
+    while await run_once(opener, hitl.HANDLERS, batch=20):
+        pass
+    request_id = report_runs.approval_id(run)
+    assert seed.one("SELECT context->'held' FROM inbox.hitl_request WHERE id = %s", request_id) == [
+        str(outsider)
+    ]
+    # Someone outside added after the request was made is not part of what is approved.
+    late = seed.row(
+        "org.app_user", org_id=bank.org, external_id="kc-late", username="late", display_name="L"
+    )
+    recipient(bank, report, late, group="g3")
+
+    def decided(request: Any) -> Any:
+        return types.SimpleNamespace(
             org_id=bank.org,
             payload={
+                "hitl_request_id": str(request),
                 "kind": "report_publish",
                 "source_service": "monitor",
                 "source_ref": str(run),
@@ -514,13 +530,37 @@ async def test_a_recipient_outside_the_data_space_waits_for_an_approval(
                 "resolved_by": str(uuid.uuid4()),
             },
         )
-    )
+
+    def others() -> list[Any]:
+        return seed.all(
+            "SELECT id FROM monitor.report_run WHERE report_schedule_id = %s AND id <> %s",
+            report,
+            run,
+        )
+
+    # A decision that is not this run's request starts nothing.
+    await resolutions.act_on_decision(decided(uuid.uuid4()))  # type: ignore[arg-type]
     await drain()
-    sent = seed.one(
-        "SELECT id FROM monitor.report_run WHERE report_schedule_id = %s AND id <> %s",
-        report,
-        run,
-    )
+    assert others() == []
+    # Approved, twice: one run sends it to the outsider the request named, and no one else.
+    for _ in range(2):
+        await resolutions.act_on_decision(decided(request_id))  # type: ignore[arg-type]
+    await drain()
+    [(sent,)] = others()
     status, _, outputs = run_of(seed, sent)
     assert status == "sent" and [o["permission_group"] for o in outputs] == ["external"]
     assert [str(u) for u, k, _ in told(seed, sent) if k == "report"] == [str(outsider)]
+
+
+async def test_a_recipient_whose_seat_has_ended_is_outside(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    former = other_user(seed, bank)
+    seat(seed, bank, former)
+    seed.one(
+        "UPDATE org.data_space_member SET valid_until = now() - interval '1 day'"
+        " WHERE principal_id = %s RETURNING 1",
+        former,
+    )
+    assert await report_runs._outside(bank.org, bank.space, {former, bank.user}) == {former}

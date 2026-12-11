@@ -35,10 +35,10 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, context, monitor, notify
+from libs.dataagent_db.models import catalog, context, inbox, monitor, notify
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
@@ -459,6 +459,8 @@ async def _outside(org: uuid.UUID, space: uuid.UUID, users: set[uuid.UUID]) -> s
                     select(member.principal_id).where(
                         member.data_space_id == space,
                         member.principal_id.in_(users | {g for _, g in groups}),
+                        # A seat past its end is no seat (query/scope.can_ask_data_space).
+                        or_(member.valid_until.is_(None), member.valid_until > func.now()),
                     )
                 )
             ).all()
@@ -500,8 +502,18 @@ async def _not_ready(org: uuid.UUID, owner: uuid.UUID, rendered: list[Rendered])
     return sorted(title for title, ds in read.items() if ds & late)
 
 
+def approval_id(run_id: uuid.UUID) -> uuid.UUID:
+    """The one report_publish request of a held run: a redelivered run asks once."""
+    return uuid.uuid5(run_id, "report_publish")
+
+
+def external_run_id(run_id: uuid.UUID) -> uuid.UUID:
+    """The one run an approval of a held run starts: a repeated decision starts no other."""
+    return uuid.uuid5(run_id, "report_publish_run")
+
+
 async def _ask_to_send_outside(
-    org: uuid.UUID, schedule: monitor.ReportSchedule, run_id: uuid.UUID, held: int
+    org: uuid.UUID, schedule: monitor.ReportSchedule, run_id: uuid.UUID, held: list[uuid.UUID]
 ) -> None:
     """AC-02-04-06: a report reaches no one outside its Data Space without a person's approval,
     whatever the autonomy of who set it up. The Data Space's steward decides in Cần bạn (a data
@@ -522,12 +534,16 @@ async def _ask_to_send_outside(
                 aggregate_id=run_id,
                 event_type="hitl.requested",
                 payload={
-                    "hitl_request_id": str(uuid7()),
+                    "hitl_request_id": str(approval_id(run_id)),
                     "data_space_id": str(schedule.data_space_id),
                     "kind": "report_publish",
                     "risk": "high",
-                    "title": f"{schedule.title}: gửi cho {held} người ngoài Data Space?",
-                    "context": {"report_schedule_id": str(schedule.id), "held": held},
+                    "title": f"{schedule.title}: gửi cho {len(held)} người ngoài Data Space?",
+                    # Who exactly is approved: the run an approval starts sends to them only.
+                    "context": {
+                        "report_schedule_id": str(schedule.id),
+                        "held": [str(u) for u in sorted(held, key=str)],
+                    },
                     "options": [],
                     "source_service": "monitor",
                     "source_ref": str(run_id),
@@ -544,37 +560,49 @@ async def _ask_to_send_outside(
 
 
 async def publish_decided(event: Event) -> None:
-    """hitl.resolved of a report_publish request: approved, a run sends the report to the
-    recipients outside the Data Space, computed with its owner's rights; otherwise nothing."""
+    """hitl.resolved of a report_publish request: approved, one run sends the report to the
+    recipients that request held back, computed with its owner's rights; otherwise nothing.
+    The request must be the held run's own, and the people sent to are the ones it named."""
     p = event.payload
     if p.get("status") != "approved":
         return
     held_run = uuid.UUID(str(p["source_ref"]))
+    request_id = uuid.UUID(str(p["hitl_request_id"]))
+    if request_id != approval_id(held_run):
+        logger.warning("worker-agent | report_publish %s is not run %s's", request_id, held_run)
+        return
+    async with scoped_session("svc_inbox", event.org_id) as session:
+        request = await session.get(inbox.HitlRequest, request_id)
+        approved = ((request.context or {}).get("held") if request is not None else None) or []
     async with scoped_session(ROLE, event.org_id) as session:
         first = await session.get(monitor.ReportRun, held_run)
-        if first is None:
+        run_id = external_run_id(held_run)
+        already = await session.get(monitor.ReportRun, run_id)
+        if first is None or not approved or already is not None:
             return
-        run = monitor.ReportRun(
-            id=uuid7(),
-            org_id=event.org_id,
-            report_schedule_id=first.report_schedule_id,
-            kind=first.kind,
-            as_of=first.as_of,
-            trigger="run_now",
-            status="running",
+        session.add(
+            monitor.ReportRun(
+                id=run_id,
+                org_id=event.org_id,
+                report_schedule_id=first.report_schedule_id,
+                kind=first.kind,
+                as_of=first.as_of,
+                trigger="run_now",
+                status="running",
+            )
         )
-        session.add(run)
         await session.flush()
         session.add(
             monitor.Outbox(
                 id=uuid7(),
                 org_id=event.org_id,
                 aggregate_type="report_run",
-                aggregate_id=run.id,
+                aggregate_id=run_id,
                 event_type=EVENT_TYPE,
                 payload={
-                    "report_run_id": str(run.id),
+                    "report_run_id": str(run_id),
                     "only_external": True,
+                    "approved_recipients": approved,
                     "approved_by": p.get("resolved_by"),
                 },
             )
@@ -625,6 +653,10 @@ async def run_requested(event: Event) -> None:
     renderings: dict[str, list[Rendered]] = {}
     left_out: list[str] = []
     readers: dict[str, list[tuple[uuid.UUID, list[str]]]] = {}
+    if only_external:
+        # Only the people the approval named, and only while they are still outside.
+        approved = {str(u) for u in event.payload.get("approved_recipients") or []}
+        held = [m for m in held if str(m[0]) in approved]
     if only_external and held:
         renderings["external"] = [await _render(org, space, owner, t, run_id) for t in tiles]
         readers["external"] = sorted(dict(held).items(), key=lambda kv: str(kv[0]))
@@ -675,7 +707,7 @@ async def run_requested(event: Event) -> None:
             "title": "Người nhận ngoài Data Space",
             "detail": f"{len(held)} người nhận ngoài Data Space chờ duyệt trước khi gửi",
         }
-        await _ask_to_send_outside(org, schedule, run_id, len(held))
+        await _ask_to_send_outside(org, schedule, run_id, [u for u, _ in held])
     if any(
         c.get("status") == "fail" for k, c in checks.items() if k in ("grounded", "personal_data")
     ):
