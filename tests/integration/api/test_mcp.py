@@ -469,3 +469,12 @@ async def test_run_skill_queues_the_owners_own_run(seed: Seed) -> None:
     assert cur.fetchone()[0] == 1
     assert no_year.status_code == 422
     assert unknown.status_code == 404
+
+
+def test_a_skill_result_carries_at_most_200_rows_through_a_client() -> None:
+    """BR-49 for run_skill as for ask_question: every list of the result is cut, and says so."""
+    result = {"summary": "s", "rows": list(range(250)), "drivers": [{"members": list(range(201))}]}
+    capped, cut = mcp._capped(result)
+    assert cut and capped["summary"] == "s"
+    assert len(capped["rows"]) == 200 and len(capped["drivers"][0]["members"]) == 200
+    assert mcp._capped({"rows": [1, 2]}) == ({"rows": [1, 2]}, False)

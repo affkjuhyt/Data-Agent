@@ -463,6 +463,21 @@ async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
     )
 
 
+def _capped(value: Any) -> tuple[Any, bool]:
+    """`value` with every list in it cut to MAX_ROWS (BR-49: an MCP answer carries at most 200
+    rows, a skill's result as an answer's figures), and whether anything was cut."""
+    if isinstance(value, list):
+        items = [_capped(v) for v in value[:MAX_ROWS]]
+        return [v for v, _ in items], len(value) > MAX_ROWS or any(cut for _, cut in items)
+    if isinstance(value, dict):
+        items_by_key = {k: _capped(v) for k, v in value.items()}
+        return (
+            {k: v for k, (v, _) in items_by_key.items()},
+            any(cut for _, cut in items_by_key.values()),
+        )
+    return value, False
+
+
 async def _run_skill(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
     """run_skill: a run of the skill's published version, queued as the owner's own run (BR-48,
     its data rights), waited for as ask_question waits for an answer; a run still going is
@@ -499,7 +514,8 @@ async def _run_skill(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
             " kỹ năng trong Data Agent khi xong.",
             structured=structured,
         )
-    structured["result"] = outcome
+    capped, structured["truncated"] = _capped(outcome)
+    structured["result"] = capped
     summary = outcome.get("summary") if isinstance(outcome, dict) else None
     return _tool_text(
         summary or "Kỹ năng đã chạy xong.",
