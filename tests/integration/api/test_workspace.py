@@ -118,6 +118,23 @@ def _sql(seed: Seed, statement: str, *params: object) -> None:
         cur.execute(statement, params)
 
 
+def _drawn(seed: Seed, team: Team, report_id: str, tile_id: str, snapshot: str | None) -> None:
+    """What the report writer records once it drafted a report from a tile (session_reports.py):
+    the edge tile -> report, via the snapshot it drew from."""
+    _sql(
+        seed,
+        "INSERT INTO pipeline.lineage_edge (id, org_id, data_space_id, from_kind, from_id,"
+        " to_kind, to_id, via, via_ref) VALUES (%s, %s, %s, 'tile', %s, 'report', %s,"
+        " 'snapshot', %s)",
+        str(uuid.uuid4()),
+        str(team.org),
+        str(team.space),
+        tile_id,
+        report_id,
+        snapshot,
+    )
+
+
 async def _workspace(api: httpx.AsyncClient, team: Team, title: str = "Nợ xấu T9") -> str:
     created = await api.post("/v1/workspaces", headers=_as(team, "owner"), json={"title": title})
     assert created.status_code == 201, created.text
@@ -645,6 +662,7 @@ async def test_session_report_checks_and_publication(team: Team, seed: Seed) -> 
                WHERE id = %s""",
             report["id"],
         )
+        _drawn(seed, team, report["id"], tile["id"], None)
         recipients = {
             "recipients": [{"principal_type": "group", "principal_id": str(uuid.uuid4())}]
         }
@@ -699,6 +717,7 @@ async def test_session_report_approve_self_approved_when_the_org_allows_it(
                WHERE id = %s""",
             report["id"],
         )
+        _drawn(seed, team, report["id"], tile["id"], None)
         # The author's own :publish publishes: the org takes the author as the approver too.
         published = await api.post(
             f"/v1/session-reports/{report['id']}:publish", headers=owner, json={}
@@ -786,6 +805,29 @@ async def test_a_report_built_on_an_answer_under_review_is_not_published(
                checks = '{"grounding": "pass", "filed": "pass", "access": "pass", "personal_data": "pass"}'
                WHERE id = %s""",
             report["id"],
+        )
+        # A report with no recorded source is not cleared for publication.
+        unknown = await api.post(
+            f"/v1/session-reports/{report['id']}:publish", headers=peer, json={}
+        )
+        assert unknown.status_code == 409, unknown.text
+        # Drafted from the snapshot whose run the answer under review read; the tile has been
+        # run again since, and that later result is not what the report says.
+        _drawn(seed, team, report["id"], tile["id"], snapshot)
+        later = str(uuid.uuid4())
+        _sql(
+            seed,
+            "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status)"
+            " VALUES (%s, %s, %s, '{}', 'ok')",
+            later,
+            str(team.org),
+            tile["id"],
+        )
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+            later,
+            tile["id"],
         )
         # The answer shows "đang kiểm tra" to anyone who reads it, the peer included.
         shown = await api.get(f"/v1/answers/{answer}", headers=peer)

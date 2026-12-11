@@ -215,3 +215,22 @@ async def shared_product_usable(
             )
         )
     return found is not None
+
+
+async def report_snapshots(principal: Principal, report_id: uuid.UUID) -> list[uuid.UUID | None]:
+    """The tile snapshots a session report was drafted from (the lineage edges tile -> report its
+    writer recorded, worker_agent/session_reports.py): None for a tile drawn with no snapshot.
+    Empty when the report has not been drafted."""
+    async with transaction(ROLE, principal) as session:
+        return list(
+            (
+                await session.scalars(
+                    select(pl.LineageEdge.via_ref).where(
+                        pl.LineageEdge.to_kind == "report",
+                        pl.LineageEdge.to_id == report_id,
+                        pl.LineageEdge.from_kind == "tile",
+                        pl.LineageEdge.valid_to.is_(None),
+                    )
+                )
+            ).all()
+        )

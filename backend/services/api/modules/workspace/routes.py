@@ -1613,15 +1613,21 @@ async def publish_report(
                 "business_rule_violated",
                 f"Checks not passed: {', '.join(failed)}; every number needs grounding (UC-02-07).",
             )
-        tiles = await _tiles(session, report.workspace_id)
+        # The snapshots the report was drafted from, not the tiles' latest: a tile run again since
+        # is not what the report says. A report with no recorded source cannot be cleared.
+        from services.api.modules.pipeline.public import report_snapshots
+
+        drawn = await report_snapshots(principal, report.id)
+        if not drawn:
+            raise Problem(
+                409, "invalid_state", "The report's sources are not recorded; check it again."
+            )
         runs = [
             run
             for snapshot in (
                 await session.scalars(
                     select(ws.TileSnapshot).where(
-                        ws.TileSnapshot.id.in_(
-                            [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
-                        )
+                        ws.TileSnapshot.id.in_([s for s in drawn if s is not None])
                     )
                 )
             ).all()
