@@ -3,13 +3,16 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { EmptyState } from '../../design-system/EmptyState';
 import { StatusDot } from '../../design-system/StatusDot';
-import { listCatalogMetrics } from '../../lib/v1/metricCatalog';
+import { formatCompact, formatPercent } from '../../lib/formatVN';
+import { type KpiTile, getKpiBoard } from '../../lib/v1/kpiBoard';
+import { type CatalogMetric, listCatalogMetrics } from '../../lib/v1/metricCatalog';
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
- * The analysis board: the Data Space's certified metrics, each opening its definition.
- * A value, a pin and a refresh schedule need the dashboard API (R2 / AN-11); this page
- * lists what is already certified.
+ * The analysis board: the Data Space's certified metrics, each opening its definition, with its
+ * latest complete month, the change from the month before and the last twelve months (AN-11,
+ * lib/v1/kpiBoard: read through the explorer, a month the data stops in is named, not shown).
+ * A pin and a refresh schedule still need the dashboard API.
  */
 export default function DashboardPage() {
   const { navigate } = useAppState();
@@ -32,28 +35,92 @@ export default function DashboardPage() {
               />
             );
           }
-          return (
-            <ul className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1">
-              {certified.map((metric) => (
-                <li key={metric.id}>
-                  <button
-                    type="button"
-                    onClick={() => navigate('data', 'METRIC', metric.id)}
-                    className="flex h-full w-full flex-col items-start gap-da-sm rounded-lg border border-border bg-card p-da-xl text-left hover:border-border-strong"
-                  >
-                    <span className="text-muted-foreground da-caption">{metric.code}</span>
-                    <span className="text-foreground da-heading-3">{metric.name}</span>
-                    <StatusDot tone="success">Chứng nhận</StatusDot>
-                    {metric.usage_text && (
-                      <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          );
+          return <Board metrics={certified} onOpen={(id) => navigate('data', 'METRIC', id)} />;
         }}
       </AsyncRegion>
     </div>
+  );
+}
+
+function Board({ metrics, onOpen }: { metrics: CatalogMetric[]; onOpen: (id: string) => void }) {
+  const ids = metrics.map((m) => m.id);
+  // The cards show at once; the figures follow when the explorer has read them.
+  const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(ids));
+  const tiles = board.data;
+  return (
+    <ul className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1">
+      {metrics.map((metric) => (
+        <li key={metric.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(metric.id)}
+            className="flex h-full w-full flex-col items-start gap-da-sm rounded-lg border border-border bg-card p-da-xl text-left hover:border-border-strong"
+          >
+            <span className="text-muted-foreground da-caption">{metric.code}</span>
+            <span className="text-foreground da-heading-3">{metric.name}</span>
+            <Figure tile={tiles?.get(metric.code)} loading={!tiles && !board.error} />
+            <StatusDot tone="success">Chứng nhận</StatusDot>
+            {metric.usage_text && (
+              <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Figure({ tile, loading }: { tile: KpiTile | undefined; loading: boolean }) {
+  if (!tile || tile.value === null) {
+    return (
+      <span className="text-muted-foreground da-caption">
+        {loading ? 'Đang đọc số…' : 'Chưa đọc được số theo tháng'}
+      </span>
+    );
+  }
+  const up = tile.change !== null && tile.change > 0;
+  const down = tile.change !== null && tile.change < 0;
+  return (
+    <span className="flex w-full flex-col gap-da-xs" aria-label={`Số tháng ${tile.period}`}>
+      <span className="flex items-baseline gap-da-sm">
+        <span className="text-foreground da-heading-2 tabular-nums">
+          {formatCompact(tile.value)}
+        </span>
+        <span className="text-muted-foreground da-caption">tháng {tile.period}</span>
+      </span>
+      {tile.change !== null && (
+        <span className="text-muted-foreground da-caption tabular-nums">
+          {up ? '▲' : down ? '▼' : '■'} {formatPercent(Math.abs(tile.change))} so với tháng{' '}
+          {tile.previous_period}
+        </span>
+      )}
+      <Spark values={tile.series} />
+      {tile.partial_note && (
+        <span className="text-muted-foreground da-caption">{tile.partial_note}</span>
+      )}
+    </span>
+  );
+}
+
+/** The last months as small bars, scaled to their own range. */
+function Spark({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const max = Math.max(...values.map(Math.abs)) || 1;
+  return (
+    <svg viewBox={`0 0 ${values.length * 6} 24`} className="h-[24px] w-full" aria-hidden="true">
+      {values.map((v, i) => {
+        const h = Math.max(1, (Math.abs(v) / max) * 24);
+        return (
+          <rect
+            key={i}
+            x={i * 6}
+            y={24 - h}
+            width={4}
+            height={h}
+            className={i === values.length - 1 ? 'fill-primary' : 'fill-muted-foreground/40'}
+          />
+        );
+      })}
+    </svg>
   );
 }
