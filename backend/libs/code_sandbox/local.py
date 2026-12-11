@@ -173,6 +173,52 @@ MAX_RESULT_ROWS = 2000
 MAX_STDOUT = 4000
 
 
+@dataclass(frozen=True)
+class Limits:
+    """What one run may take: wall-clock seconds, CPU seconds, address space."""
+
+    timeout_s: int = TIMEOUT_S
+    cpu_s: int = CPU_S
+    memory_bytes: int = MEMORY_BYTES
+
+    def view(self) -> dict[str, Any]:
+        """As a skill version stores and shows them (BR-94): vCPU, MiB, seconds, no network."""
+        return {
+            "cpu": max(round(self.cpu_s / self.timeout_s), 1),
+            "memory_mb": self.memory_bytes // 1024**2,
+            "timeout_s": self.timeout_s,
+            "network": False,
+        }
+
+
+# A skill's Python step (UC-03-01, BR-94): 2 vCPU for 120 seconds, 4 GiB, no network. Also the most
+# any caller may ask of the sandbox: limits_of never grants more.
+SKILL_LIMITS = Limits(timeout_s=120, cpu_s=240, memory_bytes=4 * 1024**3)
+
+
+def limits_of(raw: Any, default: Limits | None = None) -> Limits:
+    """Limits from a skill version's sandbox_limits ({cpu, memory_mb, timeout_s}) or a request,
+    each capped at SKILL_LIMITS; what is absent or not positive keeps `default`'s."""
+    base = default or Limits()
+    if not isinstance(raw, dict):
+        return base
+
+    def number(key: str) -> float | None:
+        value = raw.get(key)
+        ok = isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+        return float(value) if ok else None
+
+    timeout = number("timeout_s")
+    timeout_s = int(min(timeout, SKILL_LIMITS.timeout_s)) if timeout else base.timeout_s
+    cpu = number("cpu")
+    cpu_s = int(min(cpu, 2) * timeout_s) if cpu else min(base.cpu_s, SKILL_LIMITS.cpu_s)
+    memory = number("memory_mb")
+    memory_bytes = (
+        int(min(memory * 1024**2, SKILL_LIMITS.memory_bytes)) if memory else base.memory_bytes
+    )
+    return Limits(timeout_s=timeout_s, cpu_s=cpu_s, memory_bytes=memory_bytes)
+
+
 class CodeRejected(ValueError):
     pass
 
@@ -408,10 +454,12 @@ def uses_sql(code: str) -> bool:
     return any(isinstance(n, ast.Name) and n.id == "sql" for n in ast.walk(tree))
 
 
-def _limits(memory: int = MEMORY_BYTES, data: int | None = None) -> None:  # pragma: no cover
+def _limits(
+    memory: int = MEMORY_BYTES, data: int | None = None, cpu: int = CPU_S
+) -> None:  # pragma: no cover
     import resource
 
-    resource.setrlimit(resource.RLIMIT_CPU, (CPU_S, CPU_S))
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
     # macOS refuses RLIMIT_AS; the pod's memory limit still applies there.
     with contextlib.suppress(ValueError, OSError):
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
@@ -451,8 +499,11 @@ async def _no_network() -> list[str]:
     return _NO_NETWORK
 
 
-async def run(code: str, datasets: dict[str, dict[str, Any]]) -> Execution:
+async def run(
+    code: str, datasets: dict[str, dict[str, Any]], limits: Limits | None = None
+) -> Execution:
     check(code)
+    limits = limits or Limits()
     with_sql = uses_sql(code)
     payload = json.dumps({"code": code, "datasets": datasets}, ensure_ascii=False, default=str)
     with tempfile.TemporaryDirectory(prefix="analysis-") as cwd:
@@ -478,14 +529,14 @@ async def run(code: str, datasets: dict[str, dict[str, Any]]) -> Execution:
             stderr=asyncio.subprocess.PIPE,
             cwd=cwd,
             env={"PATH": "/usr/bin:/bin", "HOME": cwd, "OPENBLAS_NUM_THREADS": "1"},
-            preexec_fn=functools.partial(_limits, SQL_ADDRESS_BYTES, SQL_DATA_BYTES)
+            preexec_fn=functools.partial(_limits, SQL_ADDRESS_BYTES, SQL_DATA_BYTES, limits.cpu_s)
             if with_sql
-            else _limits,
+            else functools.partial(_limits, limits.memory_bytes, None, limits.cpu_s),
         )
         try:
-            out, err = await asyncio.wait_for(proc.communicate(payload.encode()), TIMEOUT_S)
+            out, err = await asyncio.wait_for(proc.communicate(payload.encode()), limits.timeout_s)
         except TimeoutError:
-            return Execution(False, [], [], False, "", f"quá {TIMEOUT_S} giây")
+            return Execution(False, [], [], False, "", f"quá {limits.timeout_s} giây")
         finally:
             # The child leads its own session (setsid): whatever it left running goes with it,
             # so nothing of one run waits in the pod for the next.

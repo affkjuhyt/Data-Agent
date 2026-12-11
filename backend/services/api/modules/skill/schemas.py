@@ -9,7 +9,9 @@ import datetime
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from libs.code_sandbox.local import SKILL_LIMITS
 
 Category = Literal[
     "decomposition", "causal", "forecast", "reconciliation", "quality", "report", "custom"
@@ -102,6 +104,14 @@ class VersionView(BaseModel):
     sandbox_limits: Any
     status: str
     eval_run_id: uuid.UUID | None
+
+    @field_validator("sandbox_limits", mode="before")
+    @classmethod
+    def effective_limits(cls, stored: Any) -> dict[str, Any]:
+        """AC-03-01-05: what a Python step of this version gets, defaults filled in (2 vCPU,
+        4 GiB, 120 s, never the network), as the worker applies it (code_sandbox.limits_of)."""
+        return {**SKILL_LIMITS.view(), **(stored or {}), "network": False}
+
     approved_by: uuid.UUID | None
     approved_at: datetime.datetime | None
     approval_steps: int

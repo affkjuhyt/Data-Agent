@@ -403,6 +403,7 @@ async def test_a_code_names_the_data_spaces_own_skill_before_an_org_wide_one(sk:
 # ---------------------------------------------------------------- versions
 
 
+@pytest.mark.req("AC-03-01-05")
 async def test_versions_are_numbered_and_only_a_draft_is_edited(sk: Org) -> None:
     async with client(sk) as api:
         made = await _skill(api, sk, scope="data_space")
@@ -427,6 +428,13 @@ async def test_versions_are_numbered_and_only_a_draft_is_edited(sk: Org) -> None
         assert events["skill_version.created"]["version"] == 1
         v2 = await _version(api, sk, made["id"])
         assert v2["version"] == 2
+        # AC-03-01-05: a version that names no limits reads the ones its steps run under.
+        assert v2["sandbox_limits"] == {
+            "cpu": 2,
+            "memory_mb": 4096,
+            "timeout_s": 120,
+            "network": False,
+        }
 
         url = f"/v1/skills/{made['id']}/versions"
         body = {"params_schema": SCHEMA, "steps": STEPS}

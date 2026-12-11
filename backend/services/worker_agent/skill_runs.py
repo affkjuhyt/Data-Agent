@@ -25,6 +25,7 @@ import dataclasses
 import datetime
 import decimal
 import logging
+import os
 import re
 import time
 import uuid
@@ -33,9 +34,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs.code_sandbox import client, local
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, notify, skill
 from libs.sql_guard import SqlRejected
+from services.worker_agent.agentic.tools import analyze
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.questions import (
@@ -137,6 +140,7 @@ async def run_skill(event: Event) -> None:
         run.status = "running"
         run.started_at = datetime.datetime.now(datetime.UTC)
         steps = list(version.steps or [])
+        sandbox = dict(version.sandbox_limits or {})
         category = row.category
         about = _About(row.id, row.name, run.started_at)
         principal, space, params = run.principal_id, run.data_space_id, dict(run.params or {})
@@ -144,8 +148,16 @@ async def run_skill(event: Event) -> None:
         cannot = unrunnable(category, steps)
         if cannot is not None:
             raise RunFailed(cannot)
-        run_steps = _anomaly if _kinds(steps) == ["anomaly"] else _decompose
+        run_steps = _anomaly if _kinds(steps)[0] == "anomaly" else _decompose
         result = await run_steps(event.org_id, run_id, principal, space, params)
+        stopped = await _python_steps(event.org_id, run_id, steps, sandbox, result)
+        if stopped is not None:
+            # AC-03-01-03: a Python step stopped (memory, time, a refused call); the run ends
+            # failed and keeps what the steps before it produced.
+            await _finish(
+                event.org_id, run_id, about, status="failed", result=result, error=stopped
+            )
+            return
     except RunFailed as exc:
         await _finish(event.org_id, run_id, about, status="failed", error=str(exc))
         return
@@ -160,17 +172,25 @@ async def run_skill(event: Event) -> None:
 
 # What this worker runs: a skill category and the one step kind it holds.
 RUNNABLE = {("decomposition", "decompose"), ("quality", "anomaly")}
+# A Python step's seq in skill_run_step, after any data step's (those count from 1).
+PYTHON_SEQ = 1000
 
 
 def _kinds(steps: list[Any]) -> list[str]:
     return [str(s.get("kind")) for s in steps if isinstance(s, dict)]
 
 
+PYTHON = "python"
+
+
 def unrunnable(category: str, steps: list[Any]) -> str | None:
     """Why this worker cannot run a version with these steps, or None when it can. The eval of a
-    version (skill_evals.py) asks before it runs any case, so it fails once, saying so."""
+    version (skill_evals.py) asks before it runs any case, so it fails once, saying so. A data
+    step may be followed by Python steps over its result (UC-03-01), run in the sandbox."""
     kinds = _kinds(steps)
-    if len(kinds) == 1 and (category, kinds[0]) in RUNNABLE:
+    if kinds and (category, kinds[0]) in RUNNABLE and all(k == PYTHON for k in kinds[1:]):
+        if len(kinds) > 1 and analyze.mode() == "off":
+            return "Kỹ năng có bước Python nhưng sandbox chưa được bật (AGENT_PYTHON_SANDBOX)."
         return None
     return (
         "Kỹ năng có bước mà worker chưa chạy được ("
@@ -184,6 +204,68 @@ class _About:
     skill_id: uuid.UUID
     name: str
     started: datetime.datetime
+
+
+def _table(result: dict[str, Any]) -> dict[str, Any]:
+    """What a Python step reads as `d1`: the data step's figures as rows (a decomposition's
+    contributions, an anomaly's outliers), else the figures themselves as one row."""
+    figures = result.get("figures") if isinstance(result.get("figures"), dict) else {}
+    rows = figures.get("contributions") if isinstance(figures, dict) else None
+    if not rows:
+        anomaly = result.get("anomaly") if isinstance(result.get("anomaly"), dict) else {}
+        rows = anomaly.get("outliers") if isinstance(anomaly, dict) else None
+    if rows and isinstance(rows, list) and isinstance(rows[0], dict):
+        columns = list(rows[0])
+        return {"columns": columns, "rows": [[r.get(c) for c in columns] for r in rows]}
+    flat = {k: v for k, v in (figures or {}).items() if not isinstance(v, list | dict)}
+    return {"columns": list(flat), "rows": [list(flat.values())]}
+
+
+async def _python_steps(
+    org_id: uuid.UUID,
+    run_id: uuid.UUID,
+    steps: list[Any],
+    sandbox: dict[str, Any],
+    result: dict[str, Any],
+) -> str | None:
+    """The version's Python steps, each over the data step's result as `d1`, in the sandbox with
+    the version's limits (BR-94: at most 2 vCPU, 4 GiB, 120 s; never the network; files and
+    processes refused by its checks). Their tables go in result["python"]. Why one stopped, or
+    None when all ran."""
+    code_steps = [s for s in steps if isinstance(s, dict) and s.get("kind") == PYTHON]
+    if not code_steps:
+        return None
+    limits = local.limits_of(sandbox, local.SKILL_LIMITS)
+    data = {"d1": _table(result)}
+    for n, step in enumerate(code_steps, 1):
+        seq = PYTHON_SEQ + n
+        name = str(step.get("name") or f"Bước Python {n}")
+        started = time.monotonic()
+        code = str(step.get("code") or "")
+        try:
+            if analyze.mode() == "service":
+                done = await client.run(os.environ["AGENT_SANDBOX_URL"], code, data, limits.view())
+            else:
+                done = await local.run(code, data, limits)
+        except local.CodeRejected as exc:
+            await _step(org_id, run_id, seq, name, status="error", started=started)
+            return f"{name} bị chặn: {exc}"
+        if not done.ok:
+            await _step(org_id, run_id, seq, name, status="error", started=started)
+            return f"{name} dừng: {done.error}"
+        await _step(
+            org_id,
+            run_id,
+            seq,
+            name,
+            status="ok",
+            started=started,
+            output={"rows": len(done.rows)},
+        )
+        result.setdefault("python", []).append(
+            {"name": name, "columns": done.columns, "rows": done.rows, "truncated": done.truncated}
+        )
+    return None
 
 
 async def _finish(

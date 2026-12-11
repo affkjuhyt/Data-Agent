@@ -75,22 +75,36 @@ def transport() -> str:
     return "json" if chosen == "json" else "arrow"
 
 
-def request_body(code: str, datasets: dict[str, dict[str, Any]]) -> tuple[bytes, str]:
+def request_body(
+    code: str, datasets: dict[str, dict[str, Any]], limits: dict[str, int] | None = None
+) -> tuple[bytes, str]:
     """The body and its Content-Type for the transport in use."""
+    extra = {"limits": limits} if limits else {}
     if transport() == "json":
-        body = json.dumps({"code": code, "datasets": datasets}, ensure_ascii=False, default=str)
+        body = json.dumps(
+            {"code": code, "datasets": datasets, **extra}, ensure_ascii=False, default=str
+        )
         return body.encode(), "application/json"
     names = list(datasets)
     parts = [ipc.encode(datasets[n]["columns"], datasets[n]["rows"]) for n in names]
-    return wire.pack({"code": code, "datasets": names}, parts), wire.CONTENT_TYPE
+    return wire.pack({"code": code, "datasets": names, **extra}, parts), wire.CONTENT_TYPE
 
 
-async def run(url: str, code: str, datasets: dict[str, dict[str, Any]]) -> Execution:
+async def run(
+    url: str,
+    code: str,
+    datasets: dict[str, dict[str, Any]],
+    limits: dict[str, int] | None = None,
+) -> Execution:
     check(code)
-    content, content_type = request_body(code, datasets)
+    content, content_type = request_body(code, datasets, limits)
     try:
         async with (
-            httpx.AsyncClient(timeout=REQUEST_TIMEOUT_S) as client,
+            httpx.AsyncClient(
+                timeout=REQUEST_TIMEOUT_S
+                if not limits
+                else max(REQUEST_TIMEOUT_S, int(limits.get("timeout_s") or 0) + 10)
+            ) as client,
             client.stream(
                 "POST",
                 url.rstrip("/") + "/run",

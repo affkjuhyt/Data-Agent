@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 26 UC đủ tiêu chí bắt buộc | todo 12, partial 76, done 21, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 374 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 27 UC đủ tiêu chí bắt buộc | todo 12, partial 75, done 22, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 377 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -63,9 +63,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-03-01 | Chạy kỹ năng | partial | 1/1 | 2/2 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-03-01 | Chạy kỹ năng | done | 1/1 | 2/2 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (12/12/2026): bước kind python của kỹ năng chạy sau bước dữ liệu trong sandbox (libs/code_sandbox, d1 = bảng đóng góp hoặc điểm bất thường), giới hạn của phiên bản (skill_version.sandbox_limits, trần 120 s, 2 vCPU, 4 GB, không mạng; phiên bản không ghi thì đọc ra mặc định); 03 vượt bộ nhớ thì lượt failed nhưng giữ kết quả bước trước; 05 mở mạng hay đọc /etc/passwd bị chặn |
 | UC-03-02 | Tìm yếu tố bên ngoài | todo | 1/1 | 1/1 | 0/5 |  |
-| UC-03-03 | Tạo kỹ năng từ phiên phân tích | todo | 2/2 | 3/3 | 0/3 |  |
+| UC-03-03 | Tạo kỹ năng từ phiên phân tích | todo | 2/2 | 3/3 | 1/3 |  |
 | UC-03-04 | Kiểm định kỹ năng | done | 2/2 | 3/3 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (12/12/2026): 03 ca trỏ kỳ không còn trong nguồn được đánh dấu không chạy được, không tính vào số ca (skill_runs.missing_periods/NO_DATA); 05 ca đặt dung sai mà không có lý do bị từ chối (eval_item.tolerance_reason, v3_0068) |
 | UC-03-05 | Duyệt và phát hành kỹ năng | done | 2/2 | 3/3 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): 03 kỹ năng đọc bảng bị chính sách ẩn cột với người xem mang runnable=false kèm lý do; 05 phạm vi toàn tổ chức mở đề xuất hai bước, bước 2 cần quyền admin (BR-96, trước đó bị trả về testing); 06 tác giả phiên bản không tự duyệt |
 | UC-03-06 | Ngừng dùng kỹ năng | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 01 chi tiết kỹ năng liệt kê used_by (agent, phiên, báo cáo định kỳ); phát hành bản 2 cùng tham số ngừng bản 1 kèm replaced_by_version_id, worker chuyển ô của phiên sang bản 2 và báo chủ agent, phiên, báo cáo (worker_agent/skill_retire.py); agent tham chiếu kỹ năng nên tự dùng bản đang phát hành; 03 lượt đang chạy bản 1 hoàn tất bằng bản 1 |
@@ -353,7 +353,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-91 | UC-02-05 | todo |  |
 | BR-92 | UC-02-05 | todo |  |
 | BR-93 | UC-03-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +1 |
-| BR-94 | UC-03-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +5 |
+| BR-94 | UC-03-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/code_sandbox/local.py`, `backend/libs/dataagent_db/models/skill.py` +7 |
 | BR-95 | UC-03-04 | todo | `backend/alembic/versions/v3_0068_eval_item_tolerance_reason.py`, `backend/services/worker_agent/skill_evals.py`, `tests/unit/worker_agent/test_skill_evals.py` |
 | BR-96 | UC-03-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +12 |
@@ -794,15 +794,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-03-01 Chạy kỹ năng · 5/7</summary>
+<details><summary>UC-03-01 Chạy kỹ năng · 7/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-03-01-01 | Chính | Cho kỹ năng Phân rã biến động đã phát hành cho Data Space Tín dụng / Khi AC01 hỏi “Vì sao tỷ lệ nợ xấu tháng 9/2026 tăng?” và xác nhận đề xuất / Thì skill_run hoàn tất trên Temporal, các query_run liên kết, giao diện … | E2E, CSDL | todo | `frontend/src/features/ask/components/DrillAndWhy.test.tsx` |
 | AC-03-01-02 | Thay thế | Cho một bước chạy quá 30 giây / Khi đang chạy / Thì lượt chuyển thành việc nền và người dùng nhận thông báo khi xong | E2E | todo | `tests/integration/worker_agent/test_skill_runs.py` |
-| AC-03-01-03 | Ngoại lệ | Cho bước Python vượt 4 GB RAM / Khi chạy / Thì bước bị dừng và kết quả gồm các bước đã xong | API | todo |  |
+| AC-03-01-03 | Ngoại lệ | Cho bước Python vượt 4 GB RAM / Khi chạy / Thì bước bị dừng và kết quả gồm các bước đã xong | API | todo | `tests/integration/worker_agent/test_skill_runs.py` |
 | AC-03-01-04 | Ngoại lệ | Cho chiều sản phẩm thiếu dữ liệu / Khi chạy / Thì kết quả ghi rõ chiều sản phẩm bị bỏ qua | E2E | todo | `tests/integration/worker_agent/test_skill_runs.py` |
-| AC-03-01-05 | Quy tắc | Cho bước Python thử mở kết nối mạng và đọc /etc/passwd / Khi chạy trong sandbox / Thì cả hai bị chặn; giới hạn mặc định đọc được là 2 vCPU, 4 GB | API | todo |  |
+| AC-03-01-05 | Quy tắc | Cho bước Python thử mở kết nối mạng và đọc /etc/passwd / Khi chạy trong sandbox / Thì cả hai bị chặn; giới hạn mặc định đọc được là 2 vCPU, 4 GB | API | todo | `tests/integration/api/test_skill.py`, `tests/integration/worker_agent/test_skill_runs.py` |
 | AC-03-01-06 | Quy tắc | Cho kỹ năng chạy xong / Khi đối chiếu nhật ký kết nối nguồn / Thì mọi truy vấn nguồn của lượt đều có query_run qua Query engine, không có kết nối trực tiếp từ sandbox | CSDL | todo | `tests/integration/worker_agent/test_skill_runs.py` |
 | AC-03-01-07 | Quy tắc | Cho bộ câu hỏi “vì sao” chuẩn / Khi chấm nhận định / Thì 100% kết luận nhân quả có mức tin cậy và phương pháp kiểm định, không có câu viết tương quan thành nguyên nhân | Đánh giá agent | todo | `model/eval/README.md`, `model/eval/scorers/causal.py` +2 |
 | — | Cần làm rõ | BR-08 ghi giới hạn thời gian sandbox 300 giây, BR-94 ghi 120 giây mỗi bước. Cần chốt 300 giây là mỗi lượt hay mỗi bước | | | |
@@ -822,14 +822,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-03-03 Tạo kỹ năng từ phiên phân tích · 0/4</summary>
+<details><summary>UC-03-03 Tạo kỹ năng từ phiên phân tích · 1/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-03-03-01 | Chính | Cho phiên có 4 ô thành công (truy vấn, Python, biểu đồ, nhận định) / Khi chọn “Lưu thành kỹ năng” và nhận tham số kỳ, vùng / Thì skill và skill_version ở trạng thái Nháp có params_schema, steps, template_md và 1 ca ki… | E2E, CSDL | todo |  |
 | AC-03-03-02 | Thay thế | Cho một ô dùng SQL viết tay / Khi trích bước / Thì bước giữ nguyên SQL và giao diện cảnh báo bước này không tự theo định nghĩa chỉ số mới | E2E | todo |  |
 | AC-03-03-03 | Ngoại lệ | Cho phiên đọc bảng dẫn xuất cá nhân / Khi lưu thành kỹ năng / Thì hệ thống yêu cầu chia sẻ bảng lên Data Space trước, chưa tạo bản nháp | E2E | todo |  |
-| AC-03-03-04 | Quy tắc | Cho bước Python của kỹ năng chạy 150 giây / Khi chạy thử / Thì bước bị dừng ở 120 giây; kết nối mạng từ bước bị chặn | API | todo |  |
+| AC-03-03-04 | Quy tắc | Cho bước Python của kỹ năng chạy 150 giây / Khi chạy thử / Thì bước bị dừng ở 120 giây; kết nối mạng từ bước bị chặn | API | todo | `tests/integration/worker_agent/test_skill_runs.py` |
 
 </details>
 

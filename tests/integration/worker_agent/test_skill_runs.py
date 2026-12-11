@@ -31,6 +31,7 @@ def run_decomposition(
     *,
     steps: list[dict[str, Any]] | None = None,
     category: str = "decomposition",
+    sandbox: dict[str, Any] | None = None,
 ) -> uuid.UUID:
     seed = bank.seed
     skill = seed.row(
@@ -53,6 +54,7 @@ def run_decomposition(
         version=1,
         params_schema=json.dumps({"type": "object", "properties": {}}),
         steps=json.dumps(steps or [{"kind": "decompose"}]),
+        sandbox_limits=json.dumps(sandbox or {}),
         status="testing",
     )
     run = seed.row(
@@ -323,3 +325,70 @@ async def test_the_anomaly_skill_needs_five_members(
     status, result, error = outcome(seed, run)
     assert (status, result) == ("failed", None)
     assert "Không đủ nhóm" in error, error
+
+
+NPL = {"metric": "NPL_RATIO", "dimension": "vung", "period": "2026-09"}
+
+
+def _with_python(code: str) -> list[dict[str, Any]]:
+    return [{"kind": "decompose"}, {"kind": "python", "name": "Tính thêm", "code": code}]
+
+
+@pytest.mark.req("AC-03-01-03")
+async def test_a_python_step_past_its_memory_stops_and_keeps_the_steps_before(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "local")
+    bank = build(seed, warehouse, monkeypatch)
+    # 5 GiB in one array: past the 4 GiB a step gets.
+    run = run_decomposition(
+        bank, NPL, steps=_with_python("import numpy\nresult = numpy.ones(5 * 1024**3 // 8).sum()")
+    )
+    await drain()
+    status, result, error = outcome(seed, run)
+    assert status == "failed" and error.startswith("Tính thêm dừng"), error
+    # The decomposition before it is kept.
+    assert result is not None and result["figures"]["change"] and "python" not in result
+
+
+@pytest.mark.req("AC-03-01-05", "AC-03-03-04")
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import socket\nsocket.create_connection(('example.com', 80))\nresult = 1",
+        "result = open('/etc/passwd').read()",
+    ],
+)
+async def test_a_python_step_reaches_neither_the_network_nor_the_files(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "local")
+    bank = build(seed, warehouse, monkeypatch)
+    run = run_decomposition(bank, NPL, steps=_with_python(code))
+    await drain()
+    status, _, error = outcome(seed, run)
+    assert status == "failed" and "bị chặn" in error, error
+
+
+@pytest.mark.req("AC-03-03-04")
+async def test_a_python_step_is_stopped_at_its_time_limit_and_one_that_runs_adds_its_table(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from libs.code_sandbox import local
+
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "local")
+    # 150 seconds asked: capped at the 120 a skill step gets.
+    assert local.limits_of({"timeout_s": 150}).timeout_s == 120
+    bank = build(seed, warehouse, monkeypatch)
+    # The version's own limit, one second, so the test does not wait two minutes.
+    slow = run_decomposition(
+        bank, NPL, steps=_with_python("while True:\n    pass"), sandbox={"timeout_s": 1}
+    )
+    ok = run_decomposition(bank, NPL, steps=_with_python("result = d1[['member', 'value']]"))
+    await drain()
+    status, _, error = outcome(seed, slow)
+    assert status == "failed" and "quá 1 giây" in error, error
+    status, result, error = outcome(seed, ok)
+    assert (status, error) == ("succeeded", None)
+    [table] = result["python"]
+    assert table["columns"] == ["member", "value"] and len(table["rows"]) == 2
