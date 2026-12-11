@@ -64,5 +64,10 @@ describe('DashboardPage', () => {
     expect(figure).toHaveTextContent('2,5');
     expect(figure).toHaveTextContent('▲');
     expect(figure).toHaveTextContent('so với tháng 2026-08');
+    fireEvent.click(screen.getByRole('button', { name: 'Vì sao thay đổi?' }));
+    expect(window.location.search).toBe(
+      `?q=${encodeURIComponent('Vì sao Tỷ lệ nợ xấu tháng 9/2026 tăng so với tháng 8/2026?')}`,
+    );
+    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
   });
 });

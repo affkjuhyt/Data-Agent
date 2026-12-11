@@ -126,3 +126,14 @@ export async function getKpiBoard(metricIds: string[]): Promise<Map<string, KpiT
     : [];
   return kpiTiles(monthly, daily);
 }
+
+const monthWords = (period: string) => `tháng ${Number(period.slice(5, 7))}/${period.slice(0, 4)}`;
+
+/** The question a card hands to Hỏi đáp: why the latest month moved from the one before. The
+ *  agent finds the figures itself (explain_change, split by component metrics), so the question
+ *  names the months, not the change. Null when there is no move to explain. */
+export function whyQuestion(name: string, tile: KpiTile): string | null {
+  if (!tile.period || !tile.previous_period || tile.change === null || tile.change === 0)
+    return null;
+  return `Vì sao ${name} ${monthWords(tile.period)} ${tile.change > 0 ? 'tăng' : 'giảm'} so với ${monthWords(tile.previous_period)}?`;
+}

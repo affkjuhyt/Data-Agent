@@ -1,6 +1,6 @@
 /** The dashboard's figures (AN-11): the latest complete month, never one the data stops in. */
 import { describe, expect, it } from 'vitest';
-import { kpiTiles } from './kpiBoard';
+import { kpiTiles, whyQuestion } from './kpiBoard';
 
 const months = (code: string, values: Record<string, number>) =>
   Object.entries(values).map(([period, value]) => [code, period, String(value)]);
@@ -40,5 +40,14 @@ describe('kpiTiles', () => {
     expect(tile.period).toBe('2014-01');
     expect(tile.change).toBeNull();
     expect(tile.partial_note).toBeNull();
+  });
+
+  it('asks why the latest month moved from the one before, naming the months only', () => {
+    const tile = kpiTiles(months('X', { '2013-11': 100, '2013-12': 80 }), []).get('X')!;
+    expect(whyQuestion('Doanh thu Internet', tile)).toBe(
+      'Vì sao Doanh thu Internet tháng 12/2013 giảm so với tháng 11/2013?',
+    );
+    const alone = kpiTiles(months('Y', { '2013-12': 80 }), []).get('Y')!;
+    expect(whyQuestion('Y', alone)).toBeNull();
   });
 });

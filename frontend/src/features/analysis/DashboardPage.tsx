@@ -4,7 +4,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { EmptyState } from '../../design-system/EmptyState';
 import { StatusDot } from '../../design-system/StatusDot';
 import { formatCompact, formatPercent } from '../../lib/formatVN';
-import { type KpiTile, getKpiBoard } from '../../lib/v1/kpiBoard';
+import { type KpiTile, getKpiBoard, whyQuestion } from '../../lib/v1/kpiBoard';
 import { type CatalogMetric, listCatalogMetrics } from '../../lib/v1/metricCatalog';
 import { useV1 } from '../../lib/v1/useV1';
 
@@ -35,37 +35,76 @@ export default function DashboardPage() {
               />
             );
           }
-          return <Board metrics={certified} onOpen={(id) => navigate('data', 'METRIC', id)} />;
+          return (
+            <Board
+              metrics={certified}
+              onOpen={(id) => navigate('data', 'METRIC', id)}
+              onAsk={(question) => {
+                // Hỏi đáp asks ?q= once on arrival (AskDataPage), as Trang chủ's bar hands over.
+                window.history.replaceState(
+                  null,
+                  '',
+                  `/analysis/ask?q=${encodeURIComponent(question)}`,
+                );
+                navigate('analysis', 'ASK');
+              }}
+            />
+          );
         }}
       </AsyncRegion>
     </div>
   );
 }
 
-function Board({ metrics, onOpen }: { metrics: CatalogMetric[]; onOpen: (id: string) => void }) {
+function Board({
+  metrics,
+  onOpen,
+  onAsk,
+}: {
+  metrics: CatalogMetric[];
+  onOpen: (id: string) => void;
+  onAsk: (question: string) => void;
+}) {
   const ids = metrics.map((m) => m.id);
   // The cards show at once; the figures follow when the explorer has read them.
   const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(ids));
   const tiles = board.data;
   return (
     <ul className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1">
-      {metrics.map((metric) => (
-        <li key={metric.id}>
-          <button
-            type="button"
-            onClick={() => onOpen(metric.id)}
-            className="flex h-full w-full flex-col items-start gap-da-sm rounded-lg border border-border bg-card p-da-xl text-left hover:border-border-strong"
+      {metrics.map((metric) => {
+        const tile = tiles?.get(metric.code);
+        const why = tile ? whyQuestion(metric.name, tile) : null;
+        return (
+          <li
+            key={metric.id}
+            className="flex flex-col rounded-lg border border-border bg-card hover:border-border-strong"
           >
-            <span className="text-muted-foreground da-caption">{metric.code}</span>
-            <span className="text-foreground da-heading-3">{metric.name}</span>
-            <Figure tile={tiles?.get(metric.code)} loading={!tiles && !board.error} />
-            <StatusDot tone="success">Chứng nhận</StatusDot>
-            {metric.usage_text && (
-              <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
+            <button
+              type="button"
+              onClick={() => onOpen(metric.id)}
+              className="flex h-full w-full flex-col items-start gap-da-sm p-da-xl text-left"
+            >
+              <span className="text-muted-foreground da-caption">{metric.code}</span>
+              <span className="text-foreground da-heading-3">{metric.name}</span>
+              <Figure tile={tile} loading={!tiles && !board.error} />
+              <StatusDot tone="success">Chứng nhận</StatusDot>
+              {metric.usage_text && (
+                <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
+              )}
+            </button>
+            {why && (
+              // Elton's dashboards end in a question: the agent explains the move it shows.
+              <button
+                type="button"
+                onClick={() => onAsk(why)}
+                className="mx-da-xl mb-da-lg self-start text-primary da-caption hover:underline"
+              >
+                Vì sao thay đổi?
+              </button>
             )}
-          </button>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }
