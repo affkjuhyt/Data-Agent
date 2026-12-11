@@ -42,6 +42,10 @@ describe('MetricPage', () => {
     expect(screen.getByText(/is_internal_loan = false/)).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Chủ sở hữu Phạm Đức Long/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Lịch sử' })).toBeNull();
+    // What the figure includes and leaves out, its default filter and its basis (Elton, AN-07).
+    expect(screen.getByText(/không gồm cho vay nội bộ/)).toBeInTheDocument();
+    expect(screen.getByText('segment in retail')).toBeInTheDocument();
+    expect(screen.getByText('Thông tư 11/2021/TT-NHNN')).toBeInTheDocument();
     // A certified metric is followed from its page: the watch form opens on it.
     expect(screen.getByText('Theo dõi')).toBeInTheDocument();
   });

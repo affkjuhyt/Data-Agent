@@ -24,9 +24,12 @@ function version(
     metric_id: 'metric-npl-ratio',
     additivity: 'none',
     allowed_dimensions: ['region', 'branch', 'product', 'segment', 'period'],
-    filters: [],
-    description: null,
-    legal_basis: null,
+    filters: status === 'certified' ? [{ dimension: 'segment', op: 'in', values: ['retail'] }] : [],
+    description:
+      status === 'certified'
+        ? 'Dư nợ nhóm 3–5 trên tổng dư nợ bán lẻ, không gồm cho vay nội bộ.'
+        : null,
+    legal_basis: status === 'certified' ? 'Thông tư 11/2021/TT-NHNN' : null,
     proposal_id: null,
     valid_from: null,
     valid_to: null,
