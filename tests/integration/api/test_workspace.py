@@ -1031,3 +1031,66 @@ async def test_tile_snapshot_versions_are_readable(team: Team, seed: Seed) -> No
                 f"/v1/tile-snapshots/{second}", headers=_as(other_org, "owner")
             )
         assert hidden.status_code == 404
+
+
+@pytest.mark.req("AC-02-05-05", "AC-02-05-06", "AC-02-05-07")
+async def test_a_comment_asks_before_mentioning_an_outsider_links_numbers_and_ages_with_its_tile(
+    team: Team, seed: Seed
+) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id, title="Dư nợ")
+        url = f"/v1/tiles/{tile['id']}/comments"
+
+        # AC-02-05-05: the peer cannot open the session; the author is asked first.
+        asked = await api.post(
+            url, headers=owner, json={"body": "Xem giúp", "mentions": [str(team.peer)]}
+        )
+        assert asked.status_code == 422, asked.text
+        assert [(e["code"], e["message"]) for e in asked.json()["errors"]] == [
+            ("not_shared", str(team.peer))
+        ]
+        assert (await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)).status_code == 404
+        shared = await api.post(
+            url,
+            headers=owner,
+            json={"body": "Xem giúp", "mentions": [str(team.peer)], "share_mentions": True},
+        )
+        assert shared.status_code == 201, shared.text
+        assert (await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)).status_code == 200
+
+        # AC-02-05-07: a quoted number is a link to the tile, never its value.
+        quote = f"Số này {{{{tile:{tile['id']}}}}} lệch so với tháng trước"
+        quoted = await api.post(url, headers=owner, json={"body": quote})
+        assert quoted.status_code == 201, quoted.text
+        with seed.conn.cursor() as cur:
+            cur.execute(
+                "SELECT body FROM workspace.ws_comment WHERE id = %s", (quoted.json()["id"],)
+            )
+            assert cur.fetchone() == (quote,)
+        elsewhere = await api.post(
+            url, headers=owner, json={"body": f"{{{{tile:{uuid.uuid4()}}}}}"}
+        )
+        assert elsewhere.status_code == 422
+
+        # AC-02-05-06: once the tile has a newer result, the comments say it changed.
+        listed = (await api.get(url, headers=owner)).json()["items"]
+        assert listed and not any(c["tile_changed"] for c in listed)
+        snapshot = str(uuid.uuid4())
+        _sql(
+            seed,
+            "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status,"
+            " created_at) VALUES (%s, %s, %s, '{}', 'ok', now() + interval '1 minute')",
+            snapshot,
+            str(team.org),
+            tile["id"],
+        )
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+            snapshot,
+            tile["id"],
+        )
+        listed = (await api.get(url, headers=owner)).json()["items"]
+        assert listed and all(c["tile_changed"] for c in listed)

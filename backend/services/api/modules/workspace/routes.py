@@ -1018,15 +1018,71 @@ async def _comment_views(
 ) -> list[CommentView]:
     people = {r.author_id for r in rows} | {r.assignee_id for r in rows if r.assignee_id}
     names = await _names(session, principal, people)
+    # AC-02-05-06: when each tile's current result was made; a comment older than it was
+    # written on an earlier version of the tile.
+    tiles = {r.tile_id for r in rows if r.tile_id}
+    results = (
+        dict(
+            (
+                await session.execute(
+                    select(ws.Tile.id, ws.TileSnapshot.created_at)
+                    .join(ws.TileSnapshot, ws.TileSnapshot.id == ws.Tile.latest_snapshot_id)
+                    .where(ws.Tile.id.in_(tiles))
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if tiles
+        else {}
+    )
     return [
         CommentView.model_validate(r).model_copy(
             update={
                 "author_name": names.get(("user", r.author_id)),
                 "assignee_name": names.get(("user", r.assignee_id)) if r.assignee_id else None,
+                "tile_changed": r.tile_id in results and results[r.tile_id] > r.created_at,
             }
         )
         for r in rows
     ]
+
+
+_QUOTE = re.compile(r"\{\{tile:([0-9a-fA-F-]{36})\}\}")
+
+
+async def _unshared(
+    session: AsyncSession, item: ws.Workspace, people: list[uuid.UUID]
+) -> list[uuid.UUID]:
+    """The people among `people` who cannot open the workspace (no live share, no seat)."""
+    out = []
+    for person in people:
+        if person == item.owner_id:
+            continue
+        share = await session.scalar(
+            select(ws.WorkspaceShare).where(
+                ws.WorkspaceShare.workspace_id == item.id,
+                ws.WorkspaceShare.principal_type == "user",
+                ws.WorkspaceShare.principal_id == person,
+            )
+        )
+        role = await session.scalar(
+            select(ws.WsParticipant.role).where(
+                ws.WsParticipant.workspace_id == item.id,
+                ws.WsParticipant.principal_type == "user",
+                ws.WsParticipant.principal_id == person,
+            )
+        )
+        level = rules.permission_of(
+            is_owner=False,
+            share_permission=share.permission if share else None,
+            share_expires_at=share.expires_at if share else None,
+            participant_role=role,
+            now=_now(),
+        )
+        if level is None:
+            out.append(person)
+    return out
 
 
 def _member_of(principal_type: str, principal_id: uuid.UUID) -> ColumnElement[bool]:
@@ -1272,6 +1328,22 @@ async def create_comment(
             if parent is None:
                 raise _invalid("parent_id", "parent_id is not a comment of this workspace.")
         mentions = list(dict.fromkeys(body.mentions))
+        # AC-02-05-07: a quoted number is a link to a tile of this workspace, never its value.
+        quoted = {uuid.UUID(m) for m in _QUOTE.findall(body.body)}
+        if quoted:
+            known = set(
+                (
+                    await session.scalars(
+                        select(ws.Tile.id).where(
+                            ws.Tile.workspace_id == item.id,
+                            ws.Tile.id.in_(quoted),
+                            ws.Tile.deleted_at.is_(None),
+                        )
+                    )
+                ).all()
+            )
+            if quoted - known:
+                raise _invalid("body", "A quote names a tile that is not in this workspace.")
         agents = (
             (
                 await session.scalars(
@@ -1285,6 +1357,57 @@ async def create_comment(
             if mentions
             else []
         )
+        people = [m for m in mentions if m not in set(agents)]
+        unshared = await _unshared(session, item, people)
+        if unshared and not body.share_mentions:
+            # AC-02-05-05: asked before anyone is told of a session they cannot open.
+            raise Problem(
+                422,
+                "business_rule_violated",
+                "Some people mentioned cannot open this session; share it with them first.",
+                errors=[
+                    FieldError(field="mentions", code="not_shared", message=str(person))
+                    for person in unshared
+                ],
+            )
+        if unshared:
+            if item.owner_id != principal.user_id:
+                raise Problem(403, "forbidden", "Only the session's owner can share it with them.")
+            for person in unshared:
+                if not await session.scalar(
+                    select(func.count())
+                    .select_from(org.DataSpaceMember)
+                    .where(
+                        org.DataSpaceMember.data_space_id == item.data_space_id,
+                        _member_of("user", person),
+                    )
+                ):
+                    raise _invalid("mentions", f"{person} is not a member of this Data Space.")
+                granted = ws.WorkspaceShare(
+                    id=uuid7(),
+                    org_id=principal.org_id,
+                    workspace_id=item.id,
+                    principal_type="user",
+                    principal_id=person,
+                    permission="view",
+                    granted_by=principal.user_id,
+                    created_by=principal.user_id,
+                    updated_by=principal.user_id,
+                )
+                session.add(granted)
+                await _seat(session, principal, item, person, _SEAT_FOR["view"])
+                _emit(
+                    session,
+                    principal,
+                    "workspace_share",
+                    granted.id,
+                    "workspace_share.granted",
+                    workspace_id=item.id,
+                    principal_type="user",
+                    principal_id=person,
+                    permission="view",
+                    expires_at=None,
+                )
         comment = ws.WsComment(
             id=uuid7(),
             org_id=principal.org_id,

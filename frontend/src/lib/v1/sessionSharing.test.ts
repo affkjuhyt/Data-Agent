@@ -48,6 +48,7 @@ const comment = (
   status: 'open',
   resolved_at: null,
   agent_run_id: null,
+  tile_changed: false,
   created_at: at,
   updated_at: at,
 });

@@ -7144,6 +7144,11 @@
        }
       ],
       "title": "Parent Id"
+     },
+     "share_mentions": {
+      "default": false,
+      "title": "Share Mentions",
+      "type": "boolean"
      }
     },
     "required": [
@@ -7325,6 +7330,11 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "tile_changed": {
+      "default": false,
+      "title": "Tile Changed",
+      "type": "boolean"
      },
      "tile_id": {
       "anyOf": [

@@ -9652,6 +9652,11 @@ export interface components {
             mentions?: string[];
             /** Parent Id */
             parent_id?: string | null;
+            /**
+             * Share Mentions
+             * @default false
+             */
+            share_mentions?: boolean;
         };
         /** CommentPatch */
         CommentPatch: {
@@ -9701,6 +9706,11 @@ export interface components {
             resolved_at: string | null;
             /** Status */
             status: string;
+            /**
+             * Tile Changed
+             * @default false
+             */
+            tile_changed: boolean;
             /** Tile Id */
             tile_id: string | null;
             /**

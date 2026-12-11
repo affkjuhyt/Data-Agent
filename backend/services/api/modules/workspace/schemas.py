@@ -221,11 +221,16 @@ class ParticipantCreate(_Body):
 
 
 class CommentCreate(_Body):
+    # A number of a tile is quoted as {{tile:<id>}}, a link the reader opens with their own
+    # rights; the comment never holds the value (AC-02-05-07).
     body: str = Field(min_length=1, max_length=8_000)
     parent_id: uuid.UUID | None = None
     mentions: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     assignee_id: uuid.UUID | None = None
     due_at: datetime.datetime | None = None
+    # AC-02-05-05: the author agreed to share the session (view) with the people mentioned who
+    # cannot open it; without it such a comment is refused, naming them.
+    share_mentions: bool = False
 
 
 class CommentPatch(_Body):
@@ -253,6 +258,8 @@ class CommentView(_View):
     # Names of the author and the assignee for the thread; null for one no longer in org.
     author_name: str | None = None
     assignee_name: str | None = None
+    # AC-02-05-06: the tile has a newer result than the one the comment was written on.
+    tile_changed: bool = False
 
 
 class ReportCreate(_Body):

@@ -193,6 +193,8 @@ export interface TileComment {
   author: Author;
   body: string;
   created_at: Timestamp;
+  /** The tile has a newer result than the one the comment was written on (AC-02-05-06). */
+  tileChanged?: boolean;
 }
 
 /** PROPOSAL: a task given from a tile's comments; it shows in the assignee's Cần bạn. */
@@ -343,6 +345,7 @@ function readTileThread(raw: unknown): TileThread {
     author: { kind: 'person' as const, name: comment.author_name ?? 'Người dùng' },
     body: comment.body,
     created_at: comment.created_at,
+    tileChanged: comment.tile_changed,
   }));
   const tasks = (page.items ?? [])
     .filter((comment) => comment.assignee_id && comment.due_at)

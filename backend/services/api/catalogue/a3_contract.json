@@ -712,12 +712,26 @@
     "parent_id": false,
     "mentions": false,
     "assignee_id": false,
-    "due_at": false
+    "due_at": false,
+    "share_mentions": false
    },
    "query": [],
-   "returns": "WsComment. Nhắc agent trong mentions tạo lượt chạy",
-   "errors": [],
-   "request_text": "body*, parent_id, mentions, assignee_id, due_at"
+   "returns": "WsComment. Nhắc agent trong mentions tạo lượt chạy; số trích dẫn là liên kết {{tile:<id>}}, không lưu giá trị (AC-02-05-07); share_mentions chia sẻ quyền xem cho người được nhắc chưa mở được phiên",
+   "errors": [
+    [
+     422,
+     "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     403,
+     "forbidden"
+    ]
+   ],
+   "request_text": "body*, parent_id, mentions, assignee_id, due_at, share_mentions"
   },
   "PATCH /v1/comments/{id}": {
    "group": "Phiên làm việc",
@@ -881,7 +895,7 @@
    "query": [
     "cursor"
    ],
-   "returns": "Danh sách Comment",
+   "returns": "Danh sách Comment; tile_changed khi ô có kết quả mới hơn lúc viết (AC-02-05-06)",
    "errors": [
     [
      404,

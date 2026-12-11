@@ -754,7 +754,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PUT /v1/workspaces/{id}/shares | shares\* | Danh sách WorkspaceShare. Người xem thấy số theo quyền của chính họ (BR-89) | — |
 | DELETE /v1/workspaces/{id}/shares/{principal\_id} | — | 204 | — |
 | POST /v1/workspaces/{id}/participants | principal\_type\*, principal\_id\*, role\* | WsParticipant | 403 policy\_denied (agent vượt quyền chủ sở hữu) |
-| POST /v1/tiles/{id}/comments | body\*, parent\_id, mentions, assignee\_id, due\_at | WsComment. Nhắc agent trong mentions tạo lượt chạy | — |
+| POST /v1/tiles/{id}/comments | body\*, parent\_id, mentions, assignee\_id, due\_at, share\_mentions | WsComment. Nhắc agent trong mentions tạo lượt chạy; số trích dẫn là liên kết {{tile:<id>}}, không lưu giá trị (AC-02-05-07); share\_mentions chia sẻ quyền xem cho người được nhắc chưa mở được phiên | 422 business\_rule\_violated (người được nhắc chưa mở được phiên, AC-02-05-05); 422 validation\_failed (trích ô không thuộc phiên); 403 forbidden (share\_mentions khi không phải chủ phiên) |
 | PATCH /v1/comments/{id} | body, status, assignee\_id, due\_at | WsComment | 403 forbidden (không phải tác giả hoặc người được giao) |
 | POST /v1/workspaces/{id}/reports | title\*, tile\_ids | SessionReport | — |
 | POST /v1/session-reports/{id}:check | — | 202, Location tới session\_report. Bốn kiểm tra: số có căn cứ, khớp số đã nộp, quyền người nhận, dữ liệu cá nhân | — |
@@ -764,7 +764,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/session-reports/{id}/document | — | Nội dung markdown của SessionReport do worker báo cáo lưu trong MinIO, qua quyền của phiên | 404 not\_found; 503 source\_unavailable (kho tệp chưa cấu hình hoặc không tới được) |
 | GET /v1/workspaces/{id}/shares | — | Danh sách WorkspaceShare | 404 not\_found |
 | POST /v1/workspaces/{id}/shares:preview | shares\* | Mỗi người nhận: ô thấy được, ô bị che và lý do (BR-89); không ghi gì | 404 not\_found |
-| GET /v1/tiles/{id}/comments | ?cursor | Danh sách Comment | 404 not\_found |
+| GET /v1/tiles/{id}/comments | ?cursor | Danh sách Comment; tile\_changed khi ô có kết quả mới hơn lúc viết (AC-02-05-06) | 404 not\_found |
 | GET /v1/tiles/{id}/snapshots | ?cursor, ?page\_size | Danh sách TileSnapshot (version 1 = cũ nhất). Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query\_run\_ids, result\_ref, data\_time (AC-02-03-02) | 404 not\_found |
 | GET /v1/tile-snapshots/{id} | — | TileSnapshot. Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query\_run\_ids, result\_ref, data\_time (AC-02-03-02) | 404 not\_found |
 

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 20 UC đủ tiêu chí bắt buộc | todo 13, partial 81, done 15, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 355 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 21 UC đủ tiêu chí bắt buộc | todo 13, partial 80, done 16, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 358 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -55,7 +55,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-02-02 | Làm mới dữ liệu phiên | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (11/12/2026): 02 ô chỉ số đọc phiên bản đang hiệu lực, bản chụp ghi definition_changed; 04 ô lỗi giữ kết quả cũ, lần lỗi vào lịch sử, ô phụ thuộc bỏ qua; 05 nguồn quá hạn vẫn chạy, bản chụp mang stale_data; 06 chạy bằng quyền người bấm; 07 lệnh làm mới thứ hai bị 409, worker chạy tuần tự. Notebook hiện nhãn “Đã tính theo định nghĩa mới”, “Dữ liệu cũ”; thay thế 03 (kỳ đã chốt) chưa |
 | UC-02-03 | Chia sẻ phiên | done | 1/1 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (11/12/2026: 02 ô có kết quả đọc dataset bị chính sách ẩn cột với người xem mang access=denied, notebook hiện “Không có quyền xem dữ liệu của ô này”) |
 | UC-02-04 | Chuyển phiên thành báo cáo định kỳ | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): 02 lượt theo lịch render, qua kiểm tra, lưu và báo từng người nhận; 05 dữ liệu kỳ thiếu/quá hạn → người nhận được báo “chưa đủ dữ liệu”, không gửi; 06 người nhận ngoài Data Space chờ duyệt report_publish trong Cần bạn, duyệt xong mới gửi (tính theo quyền chủ báo cáo); 07 người nhận quyền hẹp nhận bản theo quyền mình, bảng ghi phần không có quyền xem đã bỏ. Giờ chặn (cutoff_time) và hoãn chưa làm (tài liệu chưa chốt) |
-| UC-02-05 | Bình luận và giao việc | partial | 2/2 | 2/2 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-02-05 | Bình luận và giao việc | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): 05 nhắc người chưa mở được phiên → 422 nêu họ, gửi lại với share_mentions thì chia sẻ quyền xem (chỉ chủ phiên); 06 bình luận mang tile_changed khi ô có kết quả mới, luồng bình luận hiện “Ô đã thay đổi”; 07 số trích dẫn là liên kết {{tile:<id>}}. Màn bình luận chưa gửi mentions, nên bước hỏi chia sẻ chưa có ở giao diện |
 | UC-02-06 | Làm notebook cùng người và agent | partial | 2/2 | 3/3 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-07 | Duyệt và phát hành báo cáo của phiên | partial | 2/2 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
@@ -751,7 +751,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-02-05 Bình luận và giao việc · 3/7</summary>
+<details><summary>UC-02-05 Bình luận và giao việc · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -759,9 +759,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-02-05-02 | Chính | Cho việc đang mở / Khi AC02 trả lời và đóng / Thì status đóng và AC01 nhận thông báo | E2E | todo | `tests/integration/api/test_workspace.py` |
 | AC-02-05-03 | Thay thế | Cho bình luận nhắc @Agent Phân tích / Khi lưu / Thì có agent_run mới lấy bình luận làm yêu cầu và kết quả là ô mới ngay dưới ô được bình luận | E2E, CSDL | todo | `tests/integration/api/test_workspace.py` |
 | AC-02-05-04 | Thay thế | Cho việc quá hạn / Khi qua due_at / Thì người được giao nhận nhắc và việc hiện ở Trang chủ của người giao | E2E | todo |  |
-| AC-02-05-05 | Ngoại lệ | Cho người được nhắc không có quyền xem phiên / Khi gửi bình luận / Thì hệ thống hỏi người viết có chia sẻ phiên không, chưa chia sẻ thì người đó không nhận nội dung | E2E | todo |  |
-| AC-02-05-06 | Quy tắc | Cho bình luận viết trên ô phiên bản 3 / Khi ô đổi sang phiên bản 4 / Thì bình luận mang nhãn “ô đã thay đổi” | E2E, CSDL | todo |  |
-| AC-02-05-07 | Quy tắc | Cho bình luận trích số của một ô / Khi lưu / Thì ws_comment chỉ lưu liên kết tới ô, không chứa giá trị số | CSDL | todo |  |
+| AC-02-05-05 | Ngoại lệ | Cho người được nhắc không có quyền xem phiên / Khi gửi bình luận / Thì hệ thống hỏi người viết có chia sẻ phiên không, chưa chia sẻ thì người đó không nhận nội dung | E2E | todo | `tests/integration/api/test_workspace.py` |
+| AC-02-05-06 | Quy tắc | Cho bình luận viết trên ô phiên bản 3 / Khi ô đổi sang phiên bản 4 / Thì bình luận mang nhãn “ô đã thay đổi” | E2E, CSDL | todo | `frontend/src/features/sessions/SessionsPage.test.tsx`, `tests/integration/api/test_workspace.py` |
+| AC-02-05-07 | Quy tắc | Cho bình luận trích số của một ô / Khi lưu / Thì ws_comment chỉ lưu liên kết tới ô, không chứa giá trị số | CSDL | todo | `tests/integration/api/test_workspace.py` |
 
 </details>
 

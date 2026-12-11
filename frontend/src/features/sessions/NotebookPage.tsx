@@ -507,6 +507,7 @@ function CommentPanel({
                   <span className="text-muted-foreground da-caption">{hhmm(c.created_at)}</span>
                 </div>
                 <p className="text-foreground da-body-small">{c.body}</p>
+                {c.tileChanged && <StatusDot tone="warning">Ô đã thay đổi</StatusDot>}
               </div>
             ))}
             {t.tasks.map((task) => (

@@ -90,6 +90,8 @@ describe('SessionsPage', () => {
       within(panel).getByRole('heading', { name: 'Ô 2 · Nợ xấu theo vùng' }),
     ).toBeInTheDocument();
     expect(await within(panel).findByText(/Bản v4 chưa tính cơ cấu lần 2/)).toBeInTheDocument();
+    // AC-02-05-06: a comment written on an earlier result of the tile says the tile changed.
+    expect(within(panel).getAllByText('Ô đã thay đổi')).toHaveLength(1);
     expect(
       within(panel).getByText('Xác nhận định nghĩa nợ xấu cho khoản cơ cấu lần 2'),
     ).toBeInTheDocument();
