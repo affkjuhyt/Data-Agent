@@ -24,7 +24,6 @@ from __future__ import annotations
 import datetime
 import logging
 import os
-import unicodedata
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -38,7 +37,9 @@ from libs.language import fold
 from libs.language.keywords import WORD as _WORD
 from libs.language.keywords import folded_or_tsquery as _folded_tsquery
 from libs.language.keywords import or_tsquery as _tsquery
+from libs.language.keywords import overlap
 from libs.language.keywords import subject_words as _words
+from libs.language.keywords import typed_without_marks as _typed_without_marks
 from services.worker_agent.documents.search import SearchServices, Target
 
 RRF_K = 60
@@ -82,23 +83,6 @@ class Passage:
     score: float
     # The table a table-summary chunk names (DI-12): its numbers are read from its cells.
     table_id: uuid.UUID | None = None
-
-
-def _typed_without_marks(text: str) -> bool:
-    """Whether a question was typed without diacritics: then its words are read folded. A
-    question typed with them is read as written, since folding would make "bảo" (security) the
-    "báo" (report) of another passage (DI-11, measured on ret-155)."""
-    return fold(text) == unicodedata.normalize("NFC", text).lower()
-
-
-def overlap(question: str, text: str) -> float:
-    """Share of the question's subject words the passage contains; a question typed without
-    diacritics is compared folded."""
-    folded = _typed_without_marks(question)
-    asked = set(_words(question, folded))
-    if not asked:
-        return 0.0
-    return len(asked & set(_words(text, folded))) / len(asked)
 
 
 def coverage(question: str, text: str, title: str = "", header: str = "") -> float:

@@ -1772,3 +1772,18 @@ async def test_search_finds_a_passage_that_lacks_a_word_or_is_asked_without_mark
             "/v1/search/documents", json={"query": "là gì"}, headers=ds.headers("analyst")
         )
         assert only_stop_words.json()["items"] == []
+
+
+# AN-07: a passage that shares one word with the query and has no close vector is not a hit.
+async def test_search_returns_only_passages_relevant_enough(ds: Space) -> None:
+    document = ds.document(status="ready")
+    relevant = ds.chunk(document, "Lãi suất cho vay mua nhà ưu đãi", pii_masked=True)
+    ds.chunk(document, "Tổng đài trả lời mọi câu hỏi về lãi", pii_masked=True)
+    async with client(ds) as api:
+        r = await api.post(
+            "/v1/search/documents",
+            json={"query": "lãi suất vay mua nhà"},
+            headers=ds.headers("analyst"),
+        )
+        assert r.status_code == 200, r.text
+        assert [h["id"] for h in r.json()["items"]] == [str(relevant)]

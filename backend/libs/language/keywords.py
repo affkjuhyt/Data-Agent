@@ -60,3 +60,20 @@ def folded_or_tsquery(question: str, extra: list[str] | None = None) -> str | No
         {w for text in [question, *(extra or [])] for w in subject_words(text, True) if len(w) > 1}
     )
     return " | ".join(words) if words else None
+
+
+def typed_without_marks(text: str) -> bool:
+    """Whether a question was typed without diacritics: then its words are read folded. A
+    question typed with them is read as written, since folding would make "bảo" (security) the
+    "báo" (report) of another passage (DI-11, measured on ret-155)."""
+    return fold(text) == unicodedata.normalize("NFC", text).lower()
+
+
+def overlap(question: str, text: str) -> float:
+    """Share of the question's subject words the passage contains; a question typed without
+    diacritics is compared folded."""
+    folded = typed_without_marks(question)
+    asked = set(subject_words(question, folded))
+    if not asked:
+        return 0.0
+    return len(asked & set(subject_words(text, folded))) / len(asked)
