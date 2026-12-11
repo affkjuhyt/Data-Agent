@@ -923,10 +923,18 @@ def _unplaced_cut(s: State) -> str | None:
     if vocab is None:
         return None
     try:
-        return resolver.understand(s.ctx.question, vocab, today=s.ctx.today).unplaced_cut
+        cut = resolver.understand(s.ctx.question, vocab, today=s.ctx.today).unplaced_cut
     except Exception:
         logger.exception("question %s: cuts not read", s.question_id)
         return None
+    # A grain is no dimension: "theo quý năm 2013" left "quy" unplaced, the planner was told the
+    # metric has no such cut, and it asked "quý tài chính hay dương lịch?" or read the source by
+    # fiscal quarter (re7, 11/12/2026). A grain with words of a role ("ngày giao hàng") still is.
+    if cut and all(
+        any(w in pack.grain_units or w in pack.filler for pack in PACKS) for w in cut.split()
+    ):
+        return None
+    return cut
 
 
 async def _check_cut(s: State) -> None:

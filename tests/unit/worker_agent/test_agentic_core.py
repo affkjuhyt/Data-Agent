@@ -3546,3 +3546,39 @@ def test_the_agents_plumbing_is_said_in_a_readers_words() -> None:
     kept = "Tổng tiền thu (total_amount):\n  - tháng 1"
     assert narrate.plain_words(kept, vocab) == kept  # type: ignore[arg-type]
     assert narrate.plain_words("Xem <foo> này", None) == "Xem này"
+
+
+def test_a_grain_is_not_a_cut_the_space_lacks() -> None:
+    """re7 (11/12/2026): "theo quý năm 2013" left "quý" unplaced; told the metric has no such cut,
+    the planner asked "quý tài chính hay dương lịch?" or read the source by fiscal quarter."""
+    import datetime
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
+
+    vocab = Vocabulary(
+        metrics=[MetricEntry(uuid.uuid4(), "DOANH_THU_INTERNET", "Doanh thu Internet", True)],
+        dimensions=[
+            DimensionEntry(uuid.uuid4(), "ngay_dat_internet", "Ngày đặt hàng", is_time=True)
+        ],
+    )
+
+    def unplaced(question: str) -> str | None:
+        state = engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=types.SimpleNamespace(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                question=question,
+                today=datetime.date(2026, 12, 11),
+                layer=types.SimpleNamespace(vocabulary=vocab),
+            ),
+            plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x"}),
+        )
+        return engine._unplaced_cut(state)
+
+    for grain in ("theo quý năm 2013", "luỹ kế theo quý năm 2012", "theo tháng trong quý 1/2024"):
+        assert unplaced(f"Doanh thu Internet {grain}") is None, grain
+    assert unplaced("Doanh thu Internet theo ngày giao hàng tháng 12/2013")
