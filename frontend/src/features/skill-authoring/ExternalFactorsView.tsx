@@ -82,6 +82,11 @@ export function ExternalFactorsView({
           )}
           {search && (
             <>
+              {search.stale && (
+                <Notice tone="warning">
+                  Dữ liệu cũ: danh mục chuỗi bên ngoài chưa cập nhật hơn 30 ngày trước ngày xét.
+                </Notice>
+              )}
               <p className="rounded-md bg-background px-[14px] py-[10px] text-foreground da-body-small">
                 Đi cùng nhau không có nghĩa là gây ra nhau. Kết quả dưới đây là giả thuyết để kiểm
                 tra thêm, không phải kết luận.
@@ -90,10 +95,22 @@ export function ExternalFactorsView({
                 <EmptyState
                   icon="search"
                   title="Không tìm thấy yếu tố bên ngoài"
-                  description="Không chuỗi nào đã duyệt có liên hệ có ý nghĩa với chỉ số này. Agent không ép ra kết luận."
+                  description={
+                    search.summary ??
+                    'Không chuỗi nào đã duyệt có liên hệ có ý nghĩa với chỉ số này. Agent không ép ra kết luận.'
+                  }
                 />
               ) : (
                 <FactorTable factors={search.factors} current={factor?.id} onSelect={setSelected} />
+              )}
+              {search.excluded && search.excluded.length > 0 && (
+                <ul className="flex flex-col gap-[2px] text-muted-foreground da-caption">
+                  {search.excluded.map((x) => (
+                    <li key={x.name}>
+                      Bỏ qua {x.name}: {x.reason}
+                    </li>
+                  ))}
+                </ul>
               )}
               <p className="text-muted-foreground da-caption">{search.method_note}</p>
             </>

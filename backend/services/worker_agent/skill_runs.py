@@ -31,7 +31,7 @@ import time
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.code_sandbox import client, local
@@ -50,7 +50,7 @@ from services.worker_agent.questions import (
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic.analysis import additive_measures
 from services.worker_agent.semantic.loader import SpaceLayer, load
-from services.worker_agent.skills import anomaly
+from services.worker_agent.skills import anomaly, external_factors
 from services.worker_agent.skills.decomposition import (
     NO_VALUE,
     RECONCILE_TOLERANCE,
@@ -144,12 +144,19 @@ async def run_skill(event: Event) -> None:
         category = row.category
         about = _About(row.id, row.name, run.started_at)
         principal, space, params = run.principal_id, run.data_space_id, dict(run.params or {})
+        as_of = run.as_of
     try:
         cannot = unrunnable(category, steps)
         if cannot is not None:
             raise RunFailed(cannot)
-        run_steps = _anomaly if _kinds(steps)[0] == "anomaly" else _decompose
-        result = await run_steps(event.org_id, run_id, principal, space, params)
+        first = _kinds(steps)[0]
+        if first == EXTERNAL:
+            result = await _external(
+                event.org_id, run_id, principal, space, params, steps[0], as_of
+            )
+        else:
+            run_steps = _anomaly if first == "anomaly" else _decompose
+            result = await run_steps(event.org_id, run_id, principal, space, params)
         stopped = await _python_steps(event.org_id, run_id, steps, sandbox, result)
         if stopped is not None:
             # AC-03-01-03: a Python step stopped (memory, time, a refused call); the run ends
@@ -171,7 +178,12 @@ async def run_skill(event: Event) -> None:
 
 
 # What this worker runs: a skill category and the one step kind it holds.
-RUNNABLE = {("decomposition", "decompose"), ("quality", "anomaly")}
+RUNNABLE = {
+    ("decomposition", "decompose"),
+    ("quality", "anomaly"),
+    ("causal", "external_factors"),
+}
+EXTERNAL = "external_factors"
 # A Python step's seq in skill_run_step, after any data step's (those count from 1).
 PYTHON_SEQ = 1000
 
@@ -195,7 +207,8 @@ def unrunnable(category: str, steps: list[Any]) -> str | None:
     return (
         "Kỹ năng có bước mà worker chưa chạy được ("
         + ", ".join(kinds or ["không có bước"])
-        + "); hiện chỉ chạy được bước decompose (phân rã) và anomaly (bất thường)."
+        + "); hiện chỉ chạy được bước decompose (phân rã), anomaly (bất thường)"
+        + " và external_factors (yếu tố bên ngoài)."
     )
 
 
@@ -210,7 +223,11 @@ def _table(result: dict[str, Any]) -> dict[str, Any]:
     """What a Python step reads as `d1`: the data step's figures as rows (a decomposition's
     contributions, an anomaly's outliers), else the figures themselves as one row."""
     figures = result.get("figures") if isinstance(result.get("figures"), dict) else {}
-    rows = figures.get("contributions") if isinstance(figures, dict) else None
+    rows = (
+        figures.get("contributions") or figures.get("factors")
+        if isinstance(figures, dict)
+        else None
+    )
     if not rows:
         anomaly = result.get("anomaly") if isinstance(result.get("anomaly"), dict) else {}
         rows = anomaly.get("outliers") if isinstance(anomaly, dict) else None
@@ -514,6 +531,193 @@ async def _anomaly(
     return {**result, "dimension": dimension.code, "period": period.label}
 
 
+# A skill's window: 36 months unless its parameters ask otherwise, never more than five years.
+EXTERNAL_PERIODS = 36
+EXTERNAL_MAX_PERIODS = 60
+
+
+async def _external(
+    org_id: uuid.UUID,
+    run_id: uuid.UUID,
+    principal: uuid.UUID,
+    space: uuid.UUID,
+    params: dict[str, Any],
+    step: dict[str, Any],
+    as_of: datetime.date | None,
+) -> dict[str, Any]:
+    """UC-03-02: the metric month by month over the window ending at `period`, through the Query
+    engine as the person who runs it, against the org's external series as published by as_of
+    (skills/external_factors.py). The threshold is the step's `alpha` (BR-93: the skill's own
+    configuration, changed by a new version)."""
+    period = period_of(params.get("period"), "period")
+    if period.months != 1:
+        raise RunFailed("Tìm yếu tố bên ngoài theo tháng: tham số period là YYYY-MM.")
+    try:
+        periods = int(params.get("periods") or EXTERNAL_PERIODS)
+    except (TypeError, ValueError) as exc:
+        raise RunFailed("Tham số periods là số tháng.") from exc
+    if not external_factors.MIN_POINTS <= periods <= EXTERNAL_MAX_PERIODS:
+        raise RunFailed(
+            f"Cửa sổ từ {external_factors.MIN_POINTS} đến {EXTERNAL_MAX_PERIODS} tháng."
+        )
+    raw_alpha = step.get("alpha", external_factors.DEFAULT_ALPHA)
+    alpha = float(raw_alpha) if isinstance(raw_alpha, int | float) else -1.0
+    if not 0 < alpha < 1:
+        raise RunFailed("Ngưỡng alpha của kỹ năng phải nằm giữa 0 và 1.")
+    end = f"{period.start.year:04d}-{period.start.month:02d}"
+    labels = external_factors.window(end, periods)
+    first = period_of(labels[0], "period")
+    cutoff = (
+        datetime.datetime.combine(as_of, datetime.time.max, datetime.UTC)
+        if as_of is not None
+        else datetime.datetime.now(datetime.UTC)
+    )
+    async with scoped_session(LAYER_ROLE, org_id, principal) as session:
+        layer = await load(session, space)
+        version, metric_name = _metric_of(layer, params)
+        when = c.time_dimension_of(version, layer.layer)
+        if when is None:
+            raise RunFailed(f"{metric_name} không có chiều thời gian để đọc theo tháng.")
+        source = await _source(session, layer, version, when, space=space, org_id=org_id)
+    started = time.monotonic()
+    request = c.Request(
+        version, group_by=[when.code], period=c.Period(first.start, period.end), grain="month"
+    )
+    name = f"Truy vấn {metric_name} theo tháng, {periods} kỳ đến {period.label}"
+    try:
+        compiled = c.compile_metric(request, layer.layer, dialect=dialect_for_source(source.kind))
+    except (c.CompileError, SqlRejected) as exc:
+        await _step(org_id, run_id, 1, name, status="error", started=started)
+        raise RunFailed(str(exc)) from exc
+    outcome = await run_query(
+        org_id=org_id,
+        data_space_id=space,
+        principal_id=principal,
+        caller_kind="skill_run",
+        caller_id=run_id,
+        source=source,
+        sql=compiled.sql,
+        secrets=secrets(),
+        metric_version_ids=[version.id],
+    )
+    await _step(
+        org_id,
+        run_id,
+        1,
+        name,
+        status="ok" if outcome.ok else "error",
+        started=started,
+        query_run_id=outcome.query_run_id,
+        output={"rows": len(outcome.rows)},
+    )
+    if not outcome.ok:
+        raise RunFailed(f"Truy vấn {metric_name} theo tháng không chạy được: {outcome.error}")
+    cols = [col["name"] for col in outcome.columns]
+    key, val = cols.index(when.code), cols.index("value")
+    metric = {
+        str(r[key])[:7]: float(r[val])
+        for r in outcome.rows
+        if r[key] is not None and r[val] is not None
+    }
+    if not metric:
+        raise RunFailed(f"{NO_DATA} của {metric_name} trong {periods} tháng đến {period.label}.")
+    started = time.monotonic()
+    series, last_published = await _external_series(org_id, step, labels[0], labels[-1], cutoff)
+    result = external_factors.result_of(
+        metric_name=metric_name,
+        metric=metric,
+        labels=labels,
+        series=series,
+        alpha=alpha,
+        as_of=cutoff,
+        last_published=last_published,
+    )
+    await _step(
+        org_id,
+        run_id,
+        2,
+        "So với các chuỗi bên ngoài",
+        status="ok",
+        started=started,
+        output={
+            "series": len(series),
+            "excluded": len(result["excluded"]),
+            "factors": len(result["external"]["factors"]),
+        },
+    )
+    return {**result, "metric": version.metric_code, "period": period.label}
+
+
+async def _external_series(
+    org_id: uuid.UUID,
+    step: dict[str, Any],
+    first: str,
+    last: str,
+    cutoff: datetime.datetime,
+) -> tuple[list[external_factors.Series], datetime.datetime | None]:
+    """The org's monthly external series (those the step names, else all), each month's value as
+    published by `cutoff`: the latest revision published before it, never a later one (BR-11).
+    Also when the catalogue last published anything before `cutoff`."""
+    wanted = step.get("series")
+    codes = [str(x) for x in wanted] if isinstance(wanted, list) and wanted else None
+    start = datetime.date(int(first[:4]), int(first[5:7]), 1) - datetime.timedelta(
+        days=31 * external_factors.MAX_LAG
+    )
+    end = _shift(datetime.date(int(last[:4]), int(last[5:7]), 1), 1)
+    xs, xo = skill.ExternalSeries, skill.ExternalObservation
+    async with scoped_session(ROLE, org_id) as session:
+        rows = (
+            await session.scalars(
+                select(xs)
+                .where(
+                    xs.org_id == org_id,
+                    xs.frequency == "monthly",
+                    *([xs.code.in_(codes)] if codes else []),
+                )
+                .order_by(xs.code)
+            )
+        ).all()
+        observed = (
+            (
+                await session.execute(
+                    select(xo.series_id, xo.observation_date, xo.value)
+                    .distinct(xo.series_id, xo.observation_date)
+                    .where(
+                        xo.org_id == org_id,
+                        xo.series_id.in_([r.id for r in rows]),
+                        xo.observation_date >= start,
+                        xo.observation_date < end,
+                        xo.published_at <= cutoff,
+                    )
+                    .order_by(
+                        xo.series_id,
+                        xo.observation_date,
+                        xo.revision.desc(),
+                        xo.published_at.desc(),
+                    )
+                )
+            ).all()
+            if rows
+            else []
+        )
+        last_published = await session.scalar(
+            select(func.max(xo.published_at)).where(xo.org_id == org_id, xo.published_at <= cutoff)
+        )
+    values: dict[uuid.UUID, dict[str, float]] = {}
+    for series_id, day, value in observed:
+        values.setdefault(series_id, {})[f"{day.year:04d}-{day.month:02d}"] = float(value)
+    return [
+        external_factors.Series(
+            id=str(r.id),
+            code=r.code,
+            name=r.name,
+            provider=r.provider,
+            values=values.get(r.id, {}),
+        )
+        for r in rows
+    ], last_published
+
+
 async def _query(
     org_id: uuid.UUID,
     run_id: uuid.UUID,
@@ -591,14 +795,18 @@ def _plan(
     return version, name, shape, dimensions
 
 
-def _metric_and_dimensions(
-    layer: SpaceLayer, params: dict[str, Any]
-) -> tuple[c.MetricVersion, str, list[c.Dimension]]:
+def _metric_of(layer: SpaceLayer, params: dict[str, Any]) -> tuple[c.MetricVersion, str]:
     code = str(params.get("metric") or "")
     entry = next((m for m in layer.vocabulary.metrics if m.code == code), None)
     if entry is None or entry.metric_id not in layer.versions:
         raise RunFailed(f"Data Space không có chỉ số “{code}” đang hiệu lực.")
-    version = layer.versions[entry.metric_id]
+    return layer.versions[entry.metric_id], entry.name
+
+
+def _metric_and_dimensions(
+    layer: SpaceLayer, params: dict[str, Any]
+) -> tuple[c.MetricVersion, str, list[c.Dimension]]:
+    version, metric_name = _metric_of(layer, params)
     # One dimension, or several in order of preference ("san_pham,vung" or a list).
     asked = params.get("dimension")
     codes = (
@@ -612,14 +820,14 @@ def _metric_and_dimensions(
     if len(codes) > MAX_DIMENSIONS:
         raise RunFailed(f"Phân rã thử tối đa {MAX_DIMENSIONS} chiều, nhận được {len(codes)}.")
     dimensions: list[c.Dimension] = []
-    for name in codes or [""]:
-        dimension = layer.layer.dimensions.get(name)
+    for code in codes or [""]:
+        dimension = layer.layer.dimensions.get(code)
         if dimension is None or dimension.id not in version.allowed_dimension_ids:
-            raise RunFailed(f"{entry.name} không được phép chia theo “{name}”.")
+            raise RunFailed(f"{metric_name} không được phép chia theo “{code}”.")
         if dimension.is_time:
             raise RunFailed("Chia theo một chiều không phải thời gian; kỳ đã là tham số riêng.")
         dimensions.append(dimension)
-    return version, entry.name, dimensions
+    return version, metric_name, dimensions
 
 
 async def _source(

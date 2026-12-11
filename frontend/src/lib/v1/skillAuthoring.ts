@@ -787,6 +787,12 @@ export interface ExternalFactorSearch {
   scope_text: string;
   factors: ExternalFactor[];
   method_note: string;
+  /** E2: the catalogue's last value was published over 30 days before the run's date. */
+  stale?: boolean;
+  /** E1: series left out, and why ("Thiếu dữ liệu 9/36 kỳ (25%), quá 20%."). */
+  excluded?: { name: string; reason: string }[];
+  /** 5a: nothing found; what to try instead. */
+  summary?: string;
 }
 
 /** PROPOSAL: one run of a skill, recorded with its parameters and skill version (UC-03-01). */
@@ -831,6 +837,8 @@ export const getSkillRunForm = async (id: string): Promise<SkillRunForm> => {
     api.GET('/v1/skills/{id}', { params: { path: { id } } }),
   );
   const version = raw.published_version ?? null;
+  const steps = (version?.steps ?? []) as { kind?: unknown }[];
+  const firstStep = Array.isArray(steps) ? steps[0]?.kind : undefined;
   const schema = (version?.params_schema ?? {}) as {
     properties?: Record<string, { title?: string; enum?: unknown[]; default?: unknown }>;
   };
@@ -848,7 +856,8 @@ export const getSkillRunForm = async (id: string): Promise<SkillRunForm> => {
     name: raw.name,
     version: version?.version ?? raw.current_version ?? 0,
     status: (version?.status ?? 'draft') as SkillAuthoringStatus,
-    kind: 'generic',
+    // A causal skill's first step compares external series (UC-03-02): its own view.
+    kind: firstStep === 'external_factors' ? 'external_factors' : 'generic',
     params,
     params_note: version ? '' : 'Kỹ năng chưa có phiên bản được chứng nhận để chạy.',
   };
@@ -882,9 +891,45 @@ function decompositionOf(result: Record<string, unknown>): Decomposition | null 
   };
 }
 
+/** worker-agent skills/external_factors.py result_of (UC-03-02). */
+function externalOf(result: Record<string, unknown>): ExternalFactorSearch | null {
+  const e = result.external as Partial<ExternalFactorSearch> | undefined;
+  if (!e || !Array.isArray(e.factors)) return null;
+  const excluded = Array.isArray(result.excluded)
+    ? (result.excluded as { name?: unknown; reason?: unknown }[]).map((x) => ({
+        name: text(x.name),
+        reason: text(x.reason),
+      }))
+    : [];
+  return {
+    title: e.title ?? '',
+    scope_text: e.scope_text ?? '',
+    factors: e.factors,
+    method_note: e.method_note ?? '',
+    stale: result.stale_data === true,
+    excluded,
+    summary: typeof result.summary === 'string' ? result.summary : undefined,
+  };
+}
+
 function readRun(raw: RunWire): SkillRun {
   if (raw.display) return raw.display;
   const result = (raw.result ?? {}) as Record<string, unknown>;
+  const external = raw.status === 'succeeded' ? externalOf(result) : null;
+  if (external)
+    return {
+      id: raw.id,
+      skill_id: raw.skill_id,
+      version: raw.version,
+      kind: 'external_factors',
+      params: Object.fromEntries(
+        Object.entries((raw.params ?? {}) as Record<string, unknown>).map(([k, v]) => [k, text(v)]),
+      ),
+      ran_at: raw.started_at ?? raw.created_at,
+      decomposition: null,
+      external,
+      outcome: null,
+    };
   const decomposition = raw.status === 'succeeded' ? decompositionOf(result) : null;
   if (decomposition)
     return {

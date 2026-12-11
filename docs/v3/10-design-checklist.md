@@ -9,11 +9,11 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 29 UC đủ tiêu chí bắt buộc | todo 11, partial 74, done 24, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 383 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 30 UC đủ tiêu chí bắt buộc | todo 10, partial 74, done 25, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 389 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
-| Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
+| Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
 | Màn hình (SCR) | 75 | 15 có mã nhắc tới | todo 72, na 3 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
 
@@ -64,7 +64,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-03-01 | Chạy kỹ năng | done | 1/1 | 2/2 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (12/12/2026): bước kind python của kỹ năng chạy sau bước dữ liệu trong sandbox (libs/code_sandbox, d1 = bảng đóng góp hoặc điểm bất thường), giới hạn của phiên bản (skill_version.sandbox_limits, trần 120 s, 2 vCPU, 4 GB, không mạng; phiên bản không ghi thì đọc ra mặc định); 03 vượt bộ nhớ thì lượt failed nhưng giữ kết quả bước trước; 05 mở mạng hay đọc /etc/passwd bị chặn |
-| UC-03-02 | Tìm yếu tố bên ngoài | todo | 1/1 | 1/1 | 0/5 |  |
+| UC-03-02 | Tìm yếu tố bên ngoài | done | 1/1 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): bước external_factors của kỹ năng causal (worker_agent/skills/external_factors.py) đọc chỉ số theo tháng 36 kỳ qua Query engine, so với chuỗi ngoài hằng tháng của tổ chức: Pearson độ trễ 0-6 tháng, p nhân số độ trễ đã thử, hiệu chỉnh Benjamini-Hochberg với ngưỡng alpha của bước (BR-93), tối đa 5 yếu tố kèm biểu đồ chồng và lưu ý tương quan không phải nhân quả; 02 không có thì gợi ý phân rã nội bộ; 03 chuỗi thiếu quá 20% kỳ bị loại kèm lý do; 04 danh mục cập nhật quá 30 ngày → nhãn dữ liệu cũ; 05 chỉ dùng giá trị công bố trước as_of, bản điều chỉnh sau đó bị bỏ (BR-11). Chưa có màn nhập chuỗi ngoài: chuỗi nạp bằng tay vào skill.external_series/observation |
 | UC-03-03 | Tạo kỹ năng từ phiên phân tích | done | 2/2 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): POST /v1/skills origin from_session đọc các ô đã chạy của phiên (tile_ids, mặc định mọi ô), biến giá trị của phiên (params) thành {{tham số}}, tạo kỹ năng cá nhân, bản nháp 1 (params_schema, steps sql/python/biểu đồ/câu hỏi, template_md từ ô văn bản) và 1 ca kiểm thử origin real_run; 02 SQL viết tay giữ nguyên kèm cảnh báo; 03 phiên đọc bảng cá nhân → 409, chưa tạo gì; 04 bước Python dừng ở giới hạn thời gian, chặn mạng. Ca sinh từ phiên chưa có con số kỳ vọng: tác giả điền trước khi kiểm định |
 | UC-03-04 | Kiểm định kỹ năng | done | 2/2 | 3/3 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (12/12/2026): 03 ca trỏ kỳ không còn trong nguồn được đánh dấu không chạy được, không tính vào số ca (skill_runs.missing_periods/NO_DATA); 05 ca đặt dung sai mà không có lý do bị từ chối (eval_item.tolerance_reason, v3_0068) |
 | UC-03-05 | Duyệt và phát hành kỹ năng | done | 2/2 | 3/3 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): 03 kỹ năng đọc bảng bị chính sách ẩn cột với người xem mang runnable=false kèm lý do; 05 phạm vi toàn tổ chức mở đề xuất hai bước, bước 2 cần quyền admin (BR-96, trước đó bị trả về testing); 06 tác giả phiên bản không tự duyệt |
@@ -270,7 +270,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-08 | UC-03-01 | todo | `backend/services/api/modules/skill/schemas.py`, `frontend/src/lib/v1/openapi.json`, `frontend/src/lib/v1/schema.ts` |
 | BR-09 | UC-03-01 | todo |  |
 | BR-10 | UC-03-01 | todo |  |
-| BR-11 | UC-03-02 | todo |  |
+| BR-11 | UC-03-02 | todo | `backend/services/worker_agent/skill_runs.py`, `backend/services/worker_agent/skills/external_factors.py` |
 | BR-12 | UC-03-05 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/eval/public.py`, `backend/services/api/modules/skill/routes.py` +5 |
 | BR-13 | UC-03-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-14 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +12 |
@@ -352,7 +352,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-90 | UC-02-04 | todo |  |
 | BR-91 | UC-02-05 | todo |  |
 | BR-92 | UC-02-05 | todo |  |
-| BR-93 | UC-03-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +1 |
+| BR-93 | UC-03-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-94 | UC-03-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/code_sandbox/local.py`, `backend/libs/dataagent_db/models/skill.py` +9 |
 | BR-95 | UC-03-04 | todo | `backend/alembic/versions/v3_0068_eval_item_tolerance_reason.py`, `backend/services/worker_agent/skill_evals.py`, `tests/unit/worker_agent/test_skill_evals.py` |
 | BR-96 | UC-03-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +9 |
@@ -809,16 +809,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-03-02 Tìm yếu tố bên ngoài · 0/6</summary>
+<details><summary>UC-03-02 Tìm yếu tố bên ngoài · 6/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-03-02-01 | Chính | Cho NPL_RATIO có 36 kỳ và danh mục chuỗi ngoài có lãi suất liên ngân hàng, CPI / Khi chạy kỹ năng / Thì kết quả có tối đa 5 yếu tố, mỗi yếu tố có độ trễ 0–6 kỳ, hệ số, p-value, biểu đồ chồng và lưu ý “tương quan không… | E2E, API | todo |  |
-| AC-03-02-02 | Thay thế | Cho không ứng viên nào đạt ngưỡng / Khi chạy / Thì trả “không tìm thấy yếu tố bên ngoài giải thích được biến động này” và gợi ý phân rã theo chiều nội bộ | E2E | todo |  |
-| AC-03-02-03 | Ngoại lệ | Cho chuỗi CPI thiếu 9 trên 36 kỳ (25%) / Khi chạy / Thì CPI bị loại và chi tiết ghi lý do thiếu dữ liệu quá 20% | API | todo |  |
-| AC-03-02-04 | Ngoại lệ | Cho danh mục dữ liệu ngoài cập nhật lần cuối 31 ngày trước / Khi chạy / Thì kết quả mang nhãn dữ liệu cũ | E2E | todo |  |
-| AC-03-02-05 | Quy tắc | Cho một giá trị CPI tháng 6/2026 có bản điều chỉnh công bố sau thời điểm xét / Khi chạy / Thì kiểm định dùng giá trị có published_at trước thời điểm xét, không dùng bản điều chỉnh | CSDL, API | todo |  |
-| AC-03-02-06 | Quy tắc | Cho ứng viên có p-value 0,04 trước và 0,08 sau hiệu chỉnh Benjamini–Hochberg / Khi xếp hạng / Thì ứng viên bị loại; AC03 đổi ngưỡng thì cấu hình kỹ năng ghi ngưỡng mới | API, CSDL | todo |  |
+| AC-03-02-01 | Chính | Cho NPL_RATIO có 36 kỳ và danh mục chuỗi ngoài có lãi suất liên ngân hàng, CPI / Khi chạy kỹ năng / Thì kết quả có tối đa 5 yếu tố, mỗi yếu tố có độ trễ 0–6 kỳ, hệ số, p-value, biểu đồ chồng và lưu ý “tương quan không… | E2E, API | todo | `tests/integration/worker_agent/test_skill_external.py`, `tests/unit/worker_agent/test_external_factors.py` |
+| AC-03-02-02 | Thay thế | Cho không ứng viên nào đạt ngưỡng / Khi chạy / Thì trả “không tìm thấy yếu tố bên ngoài giải thích được biến động này” và gợi ý phân rã theo chiều nội bộ | E2E | todo | `frontend/src/features/skill-authoring/ExternalFactorsView.test.tsx`, `tests/unit/worker_agent/test_external_factors.py` |
+| AC-03-02-03 | Ngoại lệ | Cho chuỗi CPI thiếu 9 trên 36 kỳ (25%) / Khi chạy / Thì CPI bị loại và chi tiết ghi lý do thiếu dữ liệu quá 20% | API | todo | `frontend/src/features/skill-authoring/ExternalFactorsView.test.tsx`, `tests/integration/worker_agent/test_skill_external.py` +1 |
+| AC-03-02-04 | Ngoại lệ | Cho danh mục dữ liệu ngoài cập nhật lần cuối 31 ngày trước / Khi chạy / Thì kết quả mang nhãn dữ liệu cũ | E2E | todo | `frontend/src/features/skill-authoring/ExternalFactorsView.test.tsx`, `tests/unit/worker_agent/test_external_factors.py` |
+| AC-03-02-05 | Quy tắc | Cho một giá trị CPI tháng 6/2026 có bản điều chỉnh công bố sau thời điểm xét / Khi chạy / Thì kiểm định dùng giá trị có published_at trước thời điểm xét, không dùng bản điều chỉnh | CSDL, API | todo | `tests/integration/worker_agent/test_skill_external.py` |
+| AC-03-02-06 | Quy tắc | Cho ứng viên có p-value 0,04 trước và 0,08 sau hiệu chỉnh Benjamini–Hochberg / Khi xếp hạng / Thì ứng viên bị loại; AC03 đổi ngưỡng thì cấu hình kỹ năng ghi ngưỡng mới | API, CSDL | todo | `tests/integration/worker_agent/test_skill_external.py`, `tests/unit/worker_agent/test_external_factors.py` |
 
 </details>
 
