@@ -20,7 +20,7 @@ import re
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from libs import forecast_release as release
@@ -63,7 +63,7 @@ class ForecastMetricArgs(ToolArgs):
     )
 
 
-class WhatIf(BaseModel):
+class WhatIf(ToolArgs):
     feature: str = Field(description="tên biến ngoại sinh của mô hình")
     from_period: dt.date = Field(description="áp dụng từ kỳ (ngày đầu kỳ)")
     change_kind: str = Field(description="cách đổi, như 'set', 'add', 'pct' theo studio")

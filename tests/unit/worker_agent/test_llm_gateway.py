@@ -338,3 +338,13 @@ async def test_a_null_for_a_field_with_a_default_is_the_default(server: Server) 
         await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
             "responder", "s", "q", _Reply
         )
+
+
+async def test_a_fenced_object_after_some_sentences_is_the_reply(server: Server) -> None:
+    # Qwen3.6-35B (11/12/2026), its reasoning split off by vLLM: sentences, then a ```json fence.
+    raw = 'Xét {a} và {b} trước.\nVậy:\n\n```json\n{"items": [{"name": "a"}], "top": 4}\n```'
+    server.script = [(200, raw)]
+    reply = await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
+        "responder", "s", "q", _Reply
+    )
+    assert reply.content == _Reply(items=[_Item(name="a")], top=4)

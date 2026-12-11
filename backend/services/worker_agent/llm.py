@@ -51,6 +51,7 @@ HTTP_RETRIES = 2
 # Thinking + a long JSON answer needs headroom beyond the old 20s JSON-only timeout: the prompted
 # path's timeout unless the role's profile sets one.
 THINKING_TIMEOUT_S = 120.0
+_FENCED = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
 # reporter asked 8192 of a 16384 window and a long prompt was refused with HTTP 400. The refusal's
@@ -153,6 +154,11 @@ def _json_payload(text: str, *, think_tags: bool = True) -> str:
         json.loads(cleaned)
         return cleaned
     except json.JSONDecodeError:
+        # Qwen3.6-35B, its reasoning split off by vLLM, writes a few sentences and then the object
+        # in a ```json fence: the fence is the answer, wherever a brace sits in the sentences.
+        fenced = _FENCED.findall(cleaned)
+        if fenced:
+            return str(fenced[-1]).strip()
         start, end = cleaned.find("{"), cleaned.rfind("}")
         if start >= 0 and end > start:
             return cleaned[start : end + 1]

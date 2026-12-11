@@ -26,8 +26,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 
+from services.worker_agent.agentic.tools.base import ToolArgs
 from services.worker_agent.agentic.workspace import Dataset, number
 
 Op = Literal["sum", "share", "cumulative", "mean", "count", "ratio", "difference", "rank", "other"]
@@ -40,7 +41,7 @@ _SQL_SUM = re.compile(r"\b(sum|cumsum)\s*\(", re.IGNORECASE)
 _SQL_TABLE = re.compile(r"\b(?:from|join)\s+(\w+)", re.IGNORECASE)
 
 
-class OutputColumn(BaseModel):
+class OutputColumn(ToolArgs):
     """One column the code says it returns."""
 
     name: str

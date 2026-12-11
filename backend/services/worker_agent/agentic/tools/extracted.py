@@ -20,7 +20,7 @@ import decimal
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from libs.dataagent_db import scoped_session
 from libs.tabular import profile as ingest_profile
@@ -53,7 +53,7 @@ _MEASURE_LABEL = {
 }
 
 
-class Condition(BaseModel):
+class Condition(ToolArgs):
     field: str = Field(description="tên trường của lược đồ trích")
     op: Op = Field(description="phép so sánh; contains cho chữ; empty/not_empty không cần value")
     value: str | None = Field(default=None, description="giá trị như tài liệu viết, ví dụ 5%")
