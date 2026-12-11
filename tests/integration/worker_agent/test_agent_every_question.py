@@ -6,6 +6,7 @@ with TOOL_UNAVAILABLE and retry."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import uuid
 from typing import Any
@@ -939,3 +940,47 @@ async def test_the_third_person_to_correct_a_question_the_same_way_proposes_an_e
     # A fourth person agreeing adds nothing: the Data Space has that example on its way.
     await corrected_by(5)
     assert len(proposed()) == 1
+
+
+@pytest.mark.req("AC-01-07-07")
+async def test_an_answer_is_sealed_with_its_receipt_or_not_written_at_all(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.worker_agent import receipts
+
+    bank = _bank(seed, warehouse, monkeypatch)
+    text, broken = "Dư nợ theo vùng tháng 9/2026", "Dư nợ tháng 9/2026"
+    _agent(
+        monkeypatch,
+        Agent(
+            {
+                text: _step("query_metric", metric="DU_NO", group_by=["vung"], period="2026-09"),
+                broken: _step("query_metric", metric="DU_NO", period="2026-09"),
+            }
+        ),
+    )
+    q = bank.ask(text)
+    await drain()
+    status, kind, _, figures, _, answer = answer_of(seed, q)
+    assert (status, kind) == ("answered", "data") and figures
+    # Sealed in the transaction that wrote the answer: both rows were last written by it.
+    sealed_at, sha, same_transaction = seed.one(
+        "SELECT r.sealed_at, r.receipt_sha256, r.xmin::text = a.xmin::text"
+        " FROM qa.answer_receipt r JOIN qa.answer a ON a.id = r.answer_id"
+        " WHERE r.answer_id = %s",
+        answer,
+    )
+    assert sealed_at is not None and len(sha) == 64 and same_transaction
+
+    # A receipt that cannot be written takes the answer with it: nothing half-sealed is kept.
+    async def fail(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("the receipt could not be written")
+
+    monkeypatch.setattr(receipts, "seal", fail)
+    lost = bank.ask(broken)
+    # The handler may raise (the relay retries it later) or record the failure: either way.
+    with contextlib.suppress(RuntimeError):
+        await drain()
+    assert seed.one("SELECT count(*) FROM qa.answer WHERE question_id = %s", lost) == 0

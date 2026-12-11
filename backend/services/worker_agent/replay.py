@@ -51,6 +51,9 @@ from services.worker_agent.questions import _internal_workspace_source, secrets
 logger = logging.getLogger(__name__)
 
 EVENT_TYPE = "receipt_replay.requested"
+# The cause of a replay the asker's rights refused; the api reads it (qa/routes.py
+# get_receipt_replay) and answers 403 policy_denied.
+POLICY_DENIED = "policy_denied"
 LIVE_ONLY = "Nguồn chỉ được truy vấn trên dữ liệu hiện hành; số khác vì dữ liệu nguồn đã thay đổi từ lúc trả lời."
 AT_VERSION = "Đã đọc lại đúng phiên bản dữ liệu lúc trả lời mà số vẫn khác."
 CODE_CHANGED = (
@@ -260,6 +263,22 @@ async def replay_receipt(event: Event) -> None:
         if at_version:
             historic.add(run_id)
 
+    if any(r is not None and r.denied for r in reruns.values()):
+        # AC-01-07-06: the asker may no longer read what a figure was read from. The replay
+        # fails with nothing of the figures kept, the original values included; the api answers
+        # it as 403 policy_denied, and the replay's audit row was written when it was asked.
+        async with scoped_session("svc_qa", event.org_id, requested_by) as session:
+            replay = await session.get(qa.ReceiptReplay, replay_id, with_for_update=True)
+            if replay is None or replay.status != "running":
+                return
+            replay.status = "failed"
+            replay.figure_results = []
+            replay.cause_summary = POLICY_DENIED
+            replay.query_run_ids = [r.query_run_id for r in reruns.values() if r is not None]
+            replay.finished_at = datetime.datetime.now(datetime.UTC)
+        logger.info("receipt replay %s: refused by the asker's rights", replay_id)
+        return
+
     results: list[dict[str, Any]] = []
     differs, unreproducible = 0, False
     derived = [f for f in figures if f.source_kind == "compute_run"]
@@ -294,6 +313,18 @@ async def replay_receipt(event: Event) -> None:
             hashlib.sha256(first_run.sql_generated.encode()).hexdigest() == f.compiled_sql_sha256
         )
         result_match = rerun.result_hash == f.result_sha256
+        cell = _cell(sources_of.get(f.figure_key, {}))
+        if (
+            replayed is None
+            and f.display_state == "shown"
+            and cell is None
+            and not re.fullmatch(r"F\d+", f.figure_key)
+            and result_match
+        ):
+            # The agent's figures (keyed by block, "b2-1") name their run, not a cell of it: the
+            # same result hash is the same rows, so the figure read from them is the same. Read
+            # by a cell that is not there, every agent answer replayed as "differs" (11/12/2026).
+            replayed = f.value
         # A masked figure had no value to compare; it matches when the result does.
         same = result_match if f.value is None else (replayed is not None and replayed == f.value)
         if not same:

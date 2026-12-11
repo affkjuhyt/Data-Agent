@@ -728,7 +728,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/answers/{id}/receipt | — | AnswerReceipt: receipt\_no, data product và phiên bản (null khi câu trả lời ngoài data product, AE-05), answered\_at, compiler\_version, runtime\_version, models, frontier\_used, freshness, receipt\_sha256, figures (AnswerReceiptFigure, số che theo quyền người xem) | 404 not\_found (câu trả lời không có số nên không có biên nhận; hoặc người xem không xem được câu trả lời) |
 | GET /v1/receipts/{receipt\_no} | ?verify | AnswerReceipt; ?verify=true tính lại SHA-256 và trả hash\_match | 404 not\_found; 409 conflict (hash\_match = false, ghi security\_event) |
 | POST /v1/receipts/{id}:replay | mode (figures \| figures\_and\_text), reason | 202, Location tới receipt-replays/{id}; chạy với quyền người gọi, knowledge\_at = answered\_at (BR-177) | 403 policy\_denied (thiếu quyền trên một dataset của biên nhận); 410 gone (quá retain\_until) |
-| GET /v1/receipt-replays/{id} | — | ReceiptReplay: status, outcome (identical, differs\_explained, differs, not\_reproducible), figure\_results, cause\_summary, replay\_text kèm nhãn câu chữ có thể khác, error\_book\_entry\_id | — |
+| GET /v1/receipt-replays/{id} | — | ReceiptReplay: status, outcome (identical, differs\_explained, differs, not\_reproducible), figure\_results, cause\_summary, replay\_text kèm nhãn câu chữ có thể khác, error\_book\_entry\_id | 403 policy\_denied (người chạy lại không còn quyền trên dữ liệu, không trả số nào, AC-01-07-06) |
 
 ### A3 · Truy vấn
 

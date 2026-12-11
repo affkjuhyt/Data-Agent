@@ -570,7 +570,7 @@ async def test_receipts_are_shown_sealed_and_verified(world: World, seed: Seed) 
     assert [e for e, _, _ in events(seed, "qa", receipt_id)] == ["qa.receipt.hash_mismatch"]
 
 
-@pytest.mark.req("AC-01-07-02")
+@pytest.mark.req("AC-01-07-02", "AC-01-07-06")
 async def test_a_replay_is_recorded_for_the_worker(world: World, seed: Seed) -> None:
     async with api_for(world) as api:
         answer, plan = await answered(api, seed, world, in_scope=True)
@@ -601,6 +601,18 @@ async def test_a_replay_is_recorded_for_the_worker(world: World, seed: Seed) -> 
             f"/v1/receipt-replays/{replay}", headers=as_(world, "voter1", world.other_space)
         )
         assert hidden.status_code == 404
+
+        # AC-01-07-06: the worker refused it for the caller's rights and kept no figure: 403,
+        # and nothing of the receipt's numbers in the reply. The ask was audited above.
+        sql(
+            seed,
+            "UPDATE qa.receipt_replay SET status = 'failed', cause_summary = 'policy_denied',"
+            " finished_at = now() WHERE id = %s",
+            replay,
+        )
+        denied = await api.get(f"/v1/receipt-replays/{replay}", headers=as_(world, "voter1"))
+        assert denied.status_code == 403 and denied.json()["code"] == "policy_denied"
+        assert "figure" not in denied.text and "value" not in denied.text
 
         old_answer, old_plan = await answered(api, seed, world, in_scope=True)
         _, old_number = receipt(seed, world, old_answer, old_plan, retain_until="2020-01-01")

@@ -99,6 +99,8 @@ FEEDBACK_EVENTS = {
     "confirmed": "feedback.confirmed",
     "rejected": "feedback.rejected",
 }
+# The cause worker_agent/replay.py gives a replay the asker's rights refused (POLICY_DENIED).
+REPLAY_DENIED = "policy_denied"
 # UC-01-05 1a: three thumbs-down from different people in 7 days open a review.
 DOWN_VOTES_FOR_REVIEW = review.DOWN_VOTES_FOR_REVIEW
 DOWN_VOTE_WINDOW = review.DOWN_VOTE_WINDOW
@@ -1530,6 +1532,12 @@ async def get_receipt_replay(
         )
     if replay is None:
         raise Problem(404, "not_found", "Receipt replay not found.")
+    if replay.status == "failed" and replay.cause_summary == REPLAY_DENIED:
+        # AC-01-07-06: the caller may no longer read what the figures were read from; the replay
+        # kept none of them (worker_agent/replay.py), and none is said here.
+        raise Problem(
+            403, "policy_denied", "You may no longer read the data this receipt was read from."
+        )
     return ReplayView.model_validate(replay)
 
 

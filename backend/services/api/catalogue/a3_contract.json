@@ -424,7 +424,12 @@
    "body": {},
    "query": [],
    "returns": "ReceiptReplay: status, outcome (identical, differs_explained, differs, not_reproducible), figure_results, cause_summary, replay_text kèm nhãn câu chữ có thể khác, error_book_entry_id",
-   "errors": [],
+   "errors": [
+    [
+     403,
+     "policy_denied"
+    ]
+   ],
    "request_text": "—"
   },
   "GET /v1/query-runs/{id}": {

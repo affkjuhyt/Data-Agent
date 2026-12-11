@@ -10,7 +10,7 @@
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 16 UC đủ tiêu chí bắt buộc | todo 13, partial 85, done 11, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 342 có test nhắc mã AC | todo 738, na 40 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 344 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -45,7 +45,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-01-04 | Hỏi tiếp và đào sâu | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 | UC-01-05 | Đánh giá và báo sai câu trả lời | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): báo sai mở data_review trong Cần bạn cho người phụ trách (trước đó feedback.reported không ai nhận), người phụ trách bị chính sách quyền nhắm tới thì chuyển cho admin_data (05); quyết định trong Cần bạn cập nhật feedback và báo người báo (02, worker_agent/feedback_reviews.py); câu trả lời mang under_review, nhãn “Đang kiểm tra” cho mọi người và báo cáo phiên dựng trên nó không phát hành được (07) |
 | UC-01-06 | Xuất kết quả | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (11/12/2026: 01 gắn mã, thêm nhánh Excel); còn 06 (PDF theo quyền): chưa có backend xuất PDF, ExportDialog chỉ đưa ra định dạng backend làm được |
-| UC-01-07 | Xem biên nhận và chạy lại | partial | 4/4 | 10/10 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-01-07 | Xem biên nhận và chạy lại | partial | 4/4 | 10/10 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (11/12/2026): 06 chạy lại khi mất quyền → replay failed policy_denied không giữ số, GET trả 403; 07 niêm phong cùng giao dịch với câu trả lời, lỗi ghi biên nhận hoàn tác câu trả lời. Sửa kèm: replay câu trả lời của agent luôn ra differs (figure không ghi ô) nay đọc theo mã băm kết quả. Còn 09 tải |
 
 ### P02 Phiên làm việc
 
@@ -436,7 +436,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-174 | UC-14-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +16 |
 | BR-175 | UC-01-01, UC-01-07, UC-07-13 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/context.py` +19 |
 | BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +7 |
-| BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
+| BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +10 |
 | BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +25 |
 | BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-180 | UC-01-01, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/governance.py` +14 |
@@ -678,7 +678,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-01-07 Xem biên nhận và chạy lại · 4/9</summary>
+<details><summary>UC-01-07 Xem biên nhận và chạy lại · 6/9</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -687,8 +687,8 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-01-07-03 | Thay thế | Cho câu trả lời ngoài phạm vi data product / Khi hiển thị / Thì không có nút Biên nhận và có nhãn “Ngoài phạm vi data product, không có biên nhận” | E2E | todo | `frontend/src/features/ask/trustLabel.test.tsx`, `tests/integration/api/test_qa_answers.py` |
 | AC-01-07-04 | Thay thế | Cho dataset dừng ở kỳ 25/06 lúc 16:45 ngày 02/07/2026 / Khi mở biên nhận / Thì F1 hiện “dữ liệu đến 25/06/2026, đã quá hạn cập nhật” thay cho giá trị; chạy lại không mở số bị che | E2E, API | todo |  |
 | AC-01-07-05 | Thay thế | Cho kỳ 02/07 có period.retro_change sau thời điểm trả lời / Khi chạy lại / Thì outcome differs_explained, hiện số gốc, số hiện tại, lý do, không có mục Error Book; không có giải thích thì outcome differs và có 1 mục r… | API, CSDL | todo |  |
-| AC-01-07-06 | Ngoại lệ | Cho người chạy lại mất quyền trên 1 dataset / Khi chạy lại / Thì trả 403 policy_denied, không có số nào trong phản hồi, audit_log có dòng ghi; bản biên dịch gốc thiếu thì compiler_version_used khác bản gốc; quá retain… | API, CSDL | todo |  |
-| AC-01-07-07 | Quy tắc | Cho câu trả lời trong phạm vi / Khi lưu / Thì answer_receipt có sealed_at và receipt_sha256 cùng giao dịch; thử UPDATE biên nhận đã khoá bị trigger chặn; lỗi ghi biên nhận làm hoàn tác cả câu trả lời | CSDL | todo |  |
+| AC-01-07-06 | Ngoại lệ | Cho người chạy lại mất quyền trên 1 dataset / Khi chạy lại / Thì trả 403 policy_denied, không có số nào trong phản hồi, audit_log có dòng ghi; bản biên dịch gốc thiếu thì compiler_version_used khác bản gốc; quá retain… | API, CSDL | todo | `tests/integration/api/test_qa_answers.py`, `tests/integration/worker_agent/test_receipt_replay_rights.py` |
+| AC-01-07-07 | Quy tắc | Cho câu trả lời trong phạm vi / Khi lưu / Thì answer_receipt có sealed_at và receipt_sha256 cùng giao dịch; thử UPDATE biên nhận đã khoá bị trigger chặn; lỗi ghi biên nhận làm hoàn tác cả câu trả lời | CSDL | todo | `tests/integration/migrate/test_core.py`, `tests/integration/worker_agent/test_agent_every_question.py` |
 | AC-01-07-08 | Quy tắc | Cho câu trả lời có 1 lời gọi frontier / Khi mở biên nhận / Thì frontier_used = true và câu trả lời hiện “Có dùng mô hình bên ngoài: <tên hiển thị>, chỉ với dữ liệu công khai”; chế độ Chỉ số và câu chữ hiện nhãn “Câu c… | E2E, CSDL | todo | `tests/unit/api/test_qa_contract.py` |
 | AC-01-07-09 | Phi chức năng | Cho biên nhận có 10 số / Khi chạy lại 100 lần / Thì p95 thời gian xong ≤ 30 giây | Tải | todo |  |
 
