@@ -29,7 +29,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Generic, Protocol, TypeVar
+from typing import Any, Generic, Protocol, TypeVar, get_args
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError
@@ -103,6 +103,44 @@ class Gateway(Protocol):
 def strip_think_blocks(text: str) -> str:
     """Drop Qwen3 `<think>…</think>` (and the empty tag form) so only the answer remains."""
     return _THINK_BLOCK.sub("", text).strip()
+
+
+def _null_as_default(model: type[BaseModel], data: Any) -> Any:
+    """`data` without the nulls written for fields that take none and have a default, through
+    nested models and lists of them: Qwen3.6-35B writes "top_desc": null where Qwen3-14B left the
+    key out, and every such reply was refused (re7, 11/12/2026). A required field written null is
+    kept, and refused as the model's mistake."""
+    if not isinstance(data, dict):
+        return data
+    out: dict[str, Any] = {}
+    for key, value in data.items():
+        info = model.model_fields.get(key)
+        if info is None:
+            out[key] = value
+            continue
+        takes_null = info.annotation is Any or type(None) in _members(info.annotation)
+        if value is None and not info.is_required() and not takes_null:
+            continue
+        nested = [
+            a for a in _members(info.annotation) if isinstance(a, type) and issubclass(a, BaseModel)
+        ]
+        if nested and isinstance(value, dict):
+            value = _null_as_default(nested[0], value)
+        elif nested and isinstance(value, list):
+            value = [_null_as_default(nested[0], v) for v in value]
+        out[key] = value
+    return out
+
+
+def _members(annotation: Any) -> list[Any]:
+    """The types an annotation names, unions and lists opened: list[Block] | None → [Block]."""
+    found: list[Any] = []
+    for arg in get_args(annotation) or (annotation,):
+        if get_args(arg):
+            found += _members(arg)
+        else:
+            found.append(arg)
+    return found
 
 
 def _json_payload(text: str, *, think_tags: bool = True) -> str:
@@ -318,7 +356,7 @@ class LiteLLMGateway:
                 raw = completion.choices[0].message.content or ""
                 payload = _json_payload(raw, think_tags=profile.think_tags)
                 try:
-                    content = output.model_validate_json(payload)
+                    content = output.model_validate(_null_as_default(output, json.loads(payload)))
                 except (ValidationError, ValueError) as exc:
                     last_error = str(exc)[:400]
                     if attempt >= OUTPUT_RETRIES:

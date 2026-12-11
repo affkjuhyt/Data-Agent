@@ -310,3 +310,31 @@ async def test_the_context_window_retry_starts_from_the_grown_output(server: Ser
     gateway = LiteLLMGateway(server.url, "k", profiles=Profiles({"planner": FRONTIER}))
     await gateway.json_chat("planner", "s", "q", Draft, max_tokens=8192)
     assert [_asked(b) for b in server.bodies] == [32_000, 16_000]
+
+
+class _Item(BaseModel):
+    name: str
+    ranked: bool = False
+
+
+class _Reply(BaseModel):
+    items: list[_Item] = []
+    note: str | None = None
+    top: int = 3
+
+
+async def test_a_null_for_a_field_with_a_default_is_the_default(server: Server) -> None:
+    # re7 (11/12/2026): Qwen3.6-35B writes "top_desc": null where Qwen3-14B left the key out, and
+    # every such reply was refused. Nested models and lists of them too; a null where one is
+    # allowed is kept.
+    server.script = [(200, '{"items": [{"name": "a", "ranked": null}], "note": null, "top": null}')]
+    reply = await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
+        "responder", "s", "q", _Reply
+    )
+    assert reply.content == _Reply(items=[_Item(name="a")], note=None, top=3)
+    # A required field written null is still the model's mistake.
+    server.script = [(200, '{"items": [{"name": null}]}')] * 2
+    with pytest.raises(ModelUnavailable):
+        await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
+            "responder", "s", "q", _Reply
+        )
