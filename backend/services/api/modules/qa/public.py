@@ -20,7 +20,7 @@ from libs.dataagent_db.models import qa
 from libs.dataagent_db.models import query as query_models
 from services.api.kernel.auth import Principal
 from services.api.kernel.db import transaction
-from services.api.modules.qa import scope
+from services.api.modules.qa import review, scope
 from services.api.modules.qa.answer_trust import answer_view
 from services.api.modules.qa.questions import insert_question
 from services.api.modules.qa.schemas import AnswerView, QueryRunView
@@ -177,3 +177,28 @@ async def query_result_columns(
         else {"name": str(c), "type": "unknown"}
         for c in columns
     ]
+
+
+async def runs_under_review(principal: Principal, query_run_ids: list[uuid.UUID]) -> int:
+    """How many answers read from these query runs are under review (qa/review.py): a session
+    report built on one is not published (AC-01-05-07)."""
+    if not query_run_ids:
+        return 0
+    async with transaction("svc_query", principal) as session:
+        questions = set(
+            (
+                await session.scalars(
+                    select(query_models.QueryRun.caller_id).where(
+                        query_models.QueryRun.id.in_(query_run_ids),
+                        query_models.QueryRun.caller_kind == "question",
+                    )
+                )
+            ).all()
+        )
+    if not questions:
+        return 0
+    async with transaction(ROLE, principal) as session:
+        answers = (
+            await session.scalars(select(qa.Answer.id).where(qa.Answer.question_id.in_(questions)))
+        ).all()
+        return len(await review.under_review(session, answers))

@@ -38,6 +38,7 @@ from services.worker_agent import (
     dictionary,
     eval_runs,
     exports,
+    feedback_reviews,
     forecasting,
     hitl,
     liked,
@@ -155,6 +156,7 @@ HANDLERS: dict[str, Handler] = {
     **proposals.HANDLERS,
     **exports.HANDLERS,
     **liked.HANDLERS,
+    **feedback_reviews.HANDLERS,
     **runs.HANDLERS,
     **dead_letter.HANDLERS,
     **agent_evals.HANDLERS,
@@ -206,6 +208,8 @@ async def sources() -> list[EventSource]:
             types |= set(questions.HANDLERS) | set(replay.HANDLERS) | set(exports.HANDLERS)
             # A liked exploratory answer proposed as a verified query (liked.py, R1-08).
             types |= set(liked.HANDLERS)
+            # The reporter told how their report was decided (feedback_reviews.py, UC-01-05).
+            types |= set(feedback_reviews.HANDLERS)
         if schema == "inbox":
             # Claiming stamps published_at, so this worker is the one consumer of hitl.resolved
             # until Debezium gives each consumer its own group (ADR-06).

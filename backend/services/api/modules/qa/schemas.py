@@ -221,6 +221,9 @@ class AnswerView(_Row):
     # screen maps the code to its own words and never reads a level out of a label.
     trust_code: TrustCode
     trust: AnswerTrust
+    # UC-01-05: reported wrong (or turned down by three people) and not decided yet; shown to
+    # everyone who reads the answer as "đang kiểm tra" (qa/review.py).
+    under_review: bool = False
 
 
 class MetricVersionRef(BaseModel):

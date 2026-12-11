@@ -8075,6 +8075,11 @@ export interface components {
             text: string;
             trust: components["schemas"]["AnswerTrust"];
             trust_code: components["schemas"]["TrustCode"];
+            /**
+             * Under Review
+             * @default false
+             */
+            under_review: boolean;
         };
         /** ApiClientCreate */
         ApiClientCreate: {

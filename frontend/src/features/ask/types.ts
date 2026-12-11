@@ -318,6 +318,8 @@ export interface AskMessage {
   answerId?: string;
   /** qa.answer.product_scope: an answer outside any data product has no receipt (AC-01-07-03) */
   productScope?: string;
+  /** GET /v1/answers/{id} under_review: reported wrong and not decided yet (UC-01-05) */
+  underReview?: boolean;
   role: 'user' | 'assistant';
   content: string;
   /** ISO timestamp */

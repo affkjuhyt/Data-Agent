@@ -2591,6 +2591,11 @@
      },
      "trust_code": {
       "$ref": "#/components/schemas/TrustCode"
+     },
+     "under_review": {
+      "default": false,
+      "title": "Under Review",
+      "type": "boolean"
      }
     },
     "required": [

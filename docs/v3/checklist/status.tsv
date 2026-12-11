@@ -56,7 +56,7 @@ UC-01-01	partial	claude	8/9 tiêu chí bắt buộc có test (đếm 10/12/2026:
 UC-01-02	done	claude	Đủ 5 tiêu chí bắt buộc có test (10/12/2026: 05 newer_version ở GET /v1/answers/{id}/lineage, thẻ Cách tính hiện “Đã có định nghĩa mới”); thay thế 02 (kỳ đã chốt), 03 (kết quả hết hạn) chưa
 UC-01-03	done	claude	Đủ 4 tiêu chí bắt buộc có test (10/12/2026: 04 base_version → 409 conflict, 05 ba người sửa giống nhau trong 30 ngày → đề xuất câu hỏi mẫu qua Cần bạn (worker_agent/edit_patterns.py), 06 chip ngoài lớp ngữ cảnh → 422). Frontend chưa có chỗ sửa chip; thay thế 02 (chiều mờ kèm lý do), 03 (unmapped_phrase) chưa
 UC-01-04	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2
-UC-01-05	partial	claude	3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
+UC-01-05	done	claude	Đủ 5 tiêu chí bắt buộc có test (11/12/2026): báo sai mở data_review trong Cần bạn cho người phụ trách (trước đó feedback.reported không ai nhận), người phụ trách bị chính sách quyền nhắm tới thì chuyển cho admin_data (05); quyết định trong Cần bạn cập nhật feedback và báo người báo (02, worker_agent/feedback_reviews.py); câu trả lời mang under_review, nhãn “Đang kiểm tra” cho mọi người và báo cáo phiên dựng trên nó không phát hành được (07)
 UC-01-06	partial	claude	3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-01-07	partial	claude	3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-02-01	partial	claude	4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md

@@ -90,6 +90,7 @@ function dataAnswer(id: string, questionId: string, text: string): Answer {
     plan_id: crypto.randomUUID(),
     kind: 'data',
     text,
+    under_review: false,
     figures: REGIONS.map(([vung, value], i) => ({
       key: `F${i + 1}`,
       label: `Tỷ lệ nợ xấu, Vùng ${vung}, tháng 9/2026`,

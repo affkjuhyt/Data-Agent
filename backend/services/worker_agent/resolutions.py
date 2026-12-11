@@ -20,7 +20,14 @@ from sqlalchemy import case, update
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import audit, qa
-from services.worker_agent import audit_exports, exports, periods, runs, self_approval
+from services.worker_agent import (
+    audit_exports,
+    exports,
+    feedback_reviews,
+    periods,
+    runs,
+    self_approval,
+)
 from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
@@ -110,6 +117,8 @@ ROUTES = {
     ("qa", "export"): _answer_export,
     ("agent", "checkpoint"): runs.resume_after_checkpoint,
     ("period", "period_exception"): periods.exception_decided,
+    # UC-01-05: a reported answer's review decided in Cần bạn.
+    ("qa", "data_review"): feedback_reviews.decided,
 }
 
 

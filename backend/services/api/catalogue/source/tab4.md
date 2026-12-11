@@ -717,7 +717,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/me/memories | — | Danh sách MemoryFact của chính người gọi trong Data Space | — |
 | DELETE /v1/me/memories/{id} | — | 204 | — |
 | GET /v1/conversations/{id} | — | ConversationDetail. Kèm turns theo seq (question\_id, text, status, answer\_id) | 404 not\_found |
-| GET /v1/answers/{id} | — | Answer. figures kèm query\_run\_id, metric\_version\_id; số ngoài quyền đã bị che theo chính sách; trust\_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust\_code, figures, blocks, stopped} (AE-06) | 404 not\_found |
+| GET /v1/answers/{id} | — | Answer. figures kèm query\_run\_id, metric\_version\_id; số ngoài quyền đã bị che theo chính sách; trust\_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust\_code, figures, blocks, stopped} (AE-06); under\_review khi đang bị báo sai chưa quyết (UC-01-05) | 404 not\_found |
 | GET /v1/answers/{id}/lineage | ?figure | JSON. Cây truy nguồn: chỉ số và phiên bản, bảng, cột, bộ lọc, lượt chạy SQL, kỳ chốt, mã băm (UC-01-02) | 403 policy\_denied (bước ngoài quyền hiện “ngoài quyền”, không lộ tên bảng) |
 | POST /v1/answers/{id}/feedback | rating\*, error\_kind, expected\_value, comment | Feedback | 422 validation\_failed (rating = wrong thiếu error\_kind) |
 | PATCH /v1/feedback/{id} | status\*, reason | Feedback | 409 invalid\_state; 412 precondition\_failed |
@@ -758,7 +758,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/comments/{id} | body, status, assignee\_id, due\_at | WsComment | 403 forbidden (không phải tác giả hoặc người được giao) |
 | POST /v1/workspaces/{id}/reports | title\*, tile\_ids | SessionReport | — |
 | POST /v1/session-reports/{id}:check | — | 202, Location tới session\_report. Bốn kiểm tra: số có căn cứ, khớp số đã nộp, quyền người nhận, dữ liệu cá nhân | — |
-| POST /v1/session-reports/{id}:publish | recipients | SessionReport | 409 invalid\_state (chưa qua kiểm tra); 422 business\_rule\_violated (có số không căn cứ) |
+| POST /v1/session-reports/{id}:publish | recipients | SessionReport | 409 invalid\_state (chưa qua kiểm tra); 422 business\_rule\_violated (có số không căn cứ; dựng trên câu trả lời đang kiểm tra, AC-01-05-07) |
 | GET /v1/session-reports | ?workspace\_id, ?status, ?cursor | Danh sách SessionReport | — |
 | GET /v1/session-reports/{id} | — | SessionReport (nơi Location của :check trỏ tới) | 404 not\_found |
 | GET /v1/session-reports/{id}/document | — | Nội dung markdown của SessionReport do worker báo cáo lưu trong MinIO, qua quyền của phiên | 404 not\_found; 503 source\_unavailable (kho tệp chưa cấu hình hoặc không tới được) |

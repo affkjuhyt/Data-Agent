@@ -20,7 +20,8 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy import func, select, text
 
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import context, qa
+from libs.dataagent_db.models import context, governance, qa
+from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as query_models
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
@@ -40,7 +41,9 @@ from services.api.kernel.sse import Event, event_stream
 from services.api.kernel.sse import last_event_id as get_last_event_id
 from services.api.modules.agent import turn_steps
 from services.api.modules.eval.public import eval_set_accepts_items
-from services.api.modules.qa import progress, scope
+from services.api.modules.inbox.public import EVENT_TYPE as HITL_REQUESTED
+from services.api.modules.inbox.public import hitl_requested
+from services.api.modules.qa import progress, review, scope
 from services.api.modules.qa.answer_trust import answer_view
 from services.api.modules.qa.export_storage import export_links
 from services.api.modules.qa.questions import insert_question
@@ -97,8 +100,8 @@ FEEDBACK_EVENTS = {
     "rejected": "feedback.rejected",
 }
 # UC-01-05 1a: three thumbs-down from different people in 7 days open a review.
-DOWN_VOTES_FOR_REVIEW = 3
-DOWN_VOTE_WINDOW = datetime.timedelta(days=7)
+DOWN_VOTES_FOR_REVIEW = review.DOWN_VOTES_FOR_REVIEW
+DOWN_VOTE_WINDOW = review.DOWN_VOTE_WINDOW
 # UC-01-06: above 10,000 rows an export waits for approval; above 1,000,000 it is refused (E1).
 EXPORT_APPROVAL_ROWS = 10_000
 EXPORT_MAX_ROWS = 1_000_000
@@ -752,7 +755,8 @@ async def get_answer(
 ) -> AnswerView:
     async with transaction(ROLE, principal) as session:
         answer = await _answer(session, answer_id, principal, data_space)
-    return answer_view(answer, with_blocks=True)
+        reviewed = answer.id in await review.under_review(session, [answer.id])
+    return answer_view(answer, with_blocks=True).model_copy(update={"under_review": reviewed})
 
 
 def _figure_key(figure: dict[str, Any]) -> str | None:
@@ -996,8 +1000,122 @@ async def create_feedback(
                     "status": "open",
                 },
             )
+            await _review_request(session, principal, data_space, feedback, trigger)
         await session.refresh(feedback)
     return FeedbackView.model_validate(feedback)
+
+
+# AC-01-05-05: who reviews a reported answer when the Data Space's steward may not read all of
+# its data; a holder of this capability in the Data Space, the steward excluded.
+ESCALATE_TO = "admin_data"
+
+
+async def _restricted(session: Any, data_space: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Whether an active access policy of the Data Space is aimed at this person (by name, role or
+    group, for what a person reads): they may not see every figure an answer there can hold. A
+    policy aimed at everyone does not count, since no one in the space sees more than they do."""
+    policies = (
+        await session.scalars(
+            select(governance.AccessPolicy.applies_to).where(
+                governance.AccessPolicy.data_space_id == data_space,
+                governance.AccessPolicy.status == "active",
+            )
+        )
+    ).all()
+    if not policies:
+        return False
+    roles = {
+        str(r)
+        for r in (
+            await session.scalars(
+                select(org_models.UserRole.role_id).where(org_models.UserRole.user_id == user_id)
+            )
+        ).all()
+    }
+    roles |= {
+        str(r)
+        for r in (
+            await session.scalars(
+                select(org_models.DataSpaceMember.role_id).where(
+                    org_models.DataSpaceMember.data_space_id == data_space,
+                    org_models.DataSpaceMember.principal_type == "user",
+                    org_models.DataSpaceMember.principal_id == user_id,
+                )
+            )
+        ).all()
+    }
+    groups = {
+        str(g)
+        for g in (
+            await session.scalars(
+                select(org_models.UserGroupMember.group_id).where(
+                    org_models.UserGroupMember.user_id == user_id
+                )
+            )
+        ).all()
+    }
+    for raw in policies:
+        applies = raw if isinstance(raw, dict) else {}
+        actors = {str(a) for a in applies.get("actors", [])}
+        if actors and "person" not in actors:
+            continue
+        if (
+            str(user_id) in {str(u) for u in applies.get("user_ids", [])}
+            or roles & {str(r) for r in applies.get("role_ids", [])}
+            or groups & {str(g) for g in applies.get("group_ids", [])}
+        ):
+            return True
+    return False
+
+
+async def _review_request(
+    session: Any,
+    principal: Principal,
+    data_space: uuid.UUID,
+    feedback: qa.Feedback,
+    trigger: str,
+) -> None:
+    """§9.3, AC-01-05-01: the review of a reported answer opens in Cần bạn for the Data Space's
+    steward; one who may not read all of its data passes it up (AC-01-05-05). The reporter never
+    reviews their own report (BR-62)."""
+    space = await session.get(org_models.DataSpace, data_space)
+    steward = space.steward_id if space is not None else None
+    excluded = [principal.user_id]
+    assignee: dict[str, Any] = {"assignee_capability": ESCALATE_TO}
+    if steward is not None and steward != principal.user_id:
+        if await _restricted(session, data_space, steward):
+            excluded.append(steward)
+        else:
+            assignee = {"assignee_id": steward}
+    scope.emit(
+        session,
+        qa.Outbox,
+        principal,
+        aggregate_type="feedback",
+        aggregate_id=feedback.id,
+        event_type=HITL_REQUESTED,
+        payload=hitl_requested(
+            hitl_request_id=uuid7(),
+            data_space_id=data_space,
+            kind="data_review",
+            risk="medium",
+            title="Câu trả lời bị báo sai"
+            if trigger == "reported_wrong"
+            else "Câu trả lời nhận nhiều đánh giá không tốt",
+            source_service="qa",
+            source_ref=feedback.id,
+            created_by=principal.user_id,
+            # The value the reporter thinks is right stays on the feedback, read with its rights.
+            context={
+                "feedback_id": str(feedback.id),
+                "answer_id": str(feedback.answer_id),
+                "error_kind": feedback.error_kind,
+                "trigger": trigger,
+            },
+            excluded_approver_ids=excluded,
+            **assignee,
+        ),
+    )
 
 
 async def _feedback(

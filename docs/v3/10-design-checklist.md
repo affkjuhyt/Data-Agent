@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 15 UC đủ tiêu chí bắt buộc | todo 13, partial 86, done 10, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 339 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 16 UC đủ tiêu chí bắt buộc | todo 13, partial 85, done 11, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 341 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -43,7 +43,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-01-02 | Xem cách tính một con số | done | 2/2 | 4/4 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (10/12/2026: 05 newer_version ở GET /v1/answers/{id}/lineage, thẻ Cách tính hiện “Đã có định nghĩa mới”); thay thế 02 (kỳ đã chốt), 03 (kết quả hết hạn) chưa |
 | UC-01-03 | Chỉnh cách hiểu câu hỏi | done | 1/1 | 1/1 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (10/12/2026: 04 base_version → 409 conflict, 05 ba người sửa giống nhau trong 30 ngày → đề xuất câu hỏi mẫu qua Cần bạn (worker_agent/edit_patterns.py), 06 chip ngoài lớp ngữ cảnh → 422). Frontend chưa có chỗ sửa chip; thay thế 02 (chiều mờ kèm lý do), 03 (unmapped_phrase) chưa |
 | UC-01-04 | Hỏi tiếp và đào sâu | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
-| UC-01-05 | Đánh giá và báo sai câu trả lời | partial | 2/2 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-01-05 | Đánh giá và báo sai câu trả lời | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): báo sai mở data_review trong Cần bạn cho người phụ trách (trước đó feedback.reported không ai nhận), người phụ trách bị chính sách quyền nhắm tới thì chuyển cho admin_data (05); quyết định trong Cần bạn cập nhật feedback và báo người báo (02, worker_agent/feedback_reviews.py); câu trả lời mang under_review, nhãn “Đang kiểm tra” cho mọi người và báo cáo phiên dựng trên nó không phát hành được (07) |
 | UC-01-06 | Xuất kết quả | partial | 1/1 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-01-07 | Xem biên nhận và chạy lại | partial | 4/4 | 10/10 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
@@ -321,13 +321,13 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-59 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
 | BR-60 | UC-06-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-61 | UC-07-07 | todo |  |
-| BR-62 | UC-07-07 | todo | `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py`, `tests/integration/api/test_inbox_eval.py` |
+| BR-62 | UC-07-07 | todo | `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py`, `backend/services/api/modules/qa/routes.py` +1 |
 | BR-63 | UC-07-07 | todo |  |
 | BR-64 | UC-07-07 | todo |  |
 | BR-65 | UC-07-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-66 | UC-07-08 | todo |  |
 | BR-67 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +4 |
-| BR-68 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +1 |
+| BR-68 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +2 |
 | BR-69 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-70 | UC-13-02 | todo | `backend/alembic/seed/tool_def.json`, `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py` +11 |
 | BR-71 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +1 |
@@ -368,7 +368,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-106 | UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-107 | UC-05-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-108 | UC-05-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
-| BR-109 | UC-05-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
+| BR-109 | UC-05-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-110 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +11 |
 | BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +14 |
 | BR-112 | UC-06-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +3 |
@@ -651,17 +651,17 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-01-05 Đánh giá và báo sai câu trả lời · 5/7</summary>
+<details><summary>UC-01-05 Đánh giá và báo sai câu trả lời · 7/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-01-05-01 | Chính | Cho câu trả lời đã hiển thị / Khi AC01 báo sai loại “con số sai” kèm giá trị đúng / Thì feedback status open, hitl_request loại review tới người phụ trách Data Space, câu trả lời gắn nhãn “đang kiểm tra” với mọi người… | E2E, CSDL | todo | `tests/integration/api/test_qa_answers.py`, `tests/unit/api/test_qa_contract.py` |
-| AC-01-05-02 | Chính | Cho yêu cầu review đang mở / Khi AC03 xác nhận / Thì feedback chuyển confirmed, người báo nhận thông báo kết quả | E2E, CSDL | todo | `tests/integration/api/test_qa_answers.py` |
+| AC-01-05-01 | Chính | Cho câu trả lời đã hiển thị / Khi AC01 báo sai loại “con số sai” kèm giá trị đúng / Thì feedback status open, hitl_request loại review tới người phụ trách Data Space, câu trả lời gắn nhãn “đang kiểm tra” với mọi người… | E2E, CSDL | todo | `frontend/src/features/ask/answerMessage.test.ts`, `tests/integration/api/test_qa_answers.py` +1 |
+| AC-01-05-02 | Chính | Cho yêu cầu review đang mở / Khi AC03 xác nhận / Thì feedback chuyển confirmed, người báo nhận thông báo kết quả | E2E, CSDL | todo | `tests/integration/api/test_qa_answers.py`, `tests/integration/worker_agent/test_feedback_reviews.py` |
 | AC-01-05-03 | Thay thế | Cho 1 câu trả lời / Khi 3 người bấm 👎 trong 7 ngày / Thì tự tạo 1 yêu cầu review; 2 lượt 👎 thì chỉ lưu rating | CSDL | todo | `tests/integration/api/test_qa_answers.py` |
-| AC-01-05-04 | Thay thế | Cho yêu cầu review / Khi AC03 bác bỏ kèm lý do / Thì feedback chuyển rejected và nhãn “đang kiểm tra” được gỡ | E2E | todo | `tests/unit/api/test_qa_contract.py` |
-| AC-01-05-05 | Ngoại lệ | Cho con số đúng nằm ngoài quyền của người phụ trách / Khi gửi báo sai / Thì yêu cầu chuyển cho người có quyền cao hơn trong Data Space | API | todo |  |
+| AC-01-05-04 | Thay thế | Cho yêu cầu review / Khi AC03 bác bỏ kèm lý do / Thì feedback chuyển rejected và nhãn “đang kiểm tra” được gỡ | E2E | todo | `tests/integration/api/test_workspace.py`, `tests/integration/worker_agent/test_feedback_reviews.py` +1 |
+| AC-01-05-05 | Ngoại lệ | Cho con số đúng nằm ngoài quyền của người phụ trách / Khi gửi báo sai / Thì yêu cầu chuyển cho người có quyền cao hơn trong Data Space | API | todo | `tests/integration/api/test_qa_answers.py` |
 | AC-01-05-06 | Quy tắc | Cho feedback confirmed / Khi đóng mà chưa có eval_item tương ứng / Thì bị từ chối; sau POST /v1/feedback/{id}:to-eval thì đóng được | API, CSDL | todo | `tests/integration/api/test_qa_answers.py` |
-| AC-01-05-07 | Quy tắc | Cho câu trả lời mang nhãn “đang kiểm tra” được dùng trong một báo cáo / Khi mở phiên và báo cáo / Thì nhãn hiện ở cả hai nơi và nút phát hành báo cáo bị chặn | E2E | todo |  |
+| AC-01-05-07 | Quy tắc | Cho câu trả lời mang nhãn “đang kiểm tra” được dùng trong một báo cáo / Khi mở phiên và báo cáo / Thì nhãn hiện ở cả hai nơi và nút phát hành báo cáo bị chặn | E2E | todo | `tests/integration/api/test_workspace.py` |
 
 </details>
 

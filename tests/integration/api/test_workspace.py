@@ -720,6 +720,98 @@ async def test_workspace_isolation_between_orgs(team: Team, seed: Seed) -> None:
     assert response.status_code == 404, response.text
 
 
+@pytest.mark.req("AC-01-05-07")
+async def test_a_report_built_on_an_answer_under_review_is_not_published(
+    team: Team, seed: Seed
+) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+    # An answer read from a query run, reported wrong by its asker and not decided yet.
+    conversation = seed.row(
+        "qa.conversation", org_id=team.org, data_space_id=team.space, user_id=team.owner
+    )
+    question = seed.row(
+        "qa.question", org_id=team.org, conversation_id=conversation, seq=1, text="Nợ xấu T9"
+    )
+    plan = seed.row("qa.plan", org_id=team.org, question_id=question, chips="[]")
+    answer = seed.row("qa.answer", org_id=team.org, question_id=question, plan_id=plan, text="2,3%")
+    run = seed.row(
+        "query.query_run",
+        org_id=team.org,
+        data_space_id=team.space,
+        caller_kind="question",
+        caller_id=question,
+        principal_id=team.owner,
+        route="live",
+        sql_generated="select 1",
+        sql_executed="select 1",
+        status="succeeded",
+    )
+    report_wrong = seed.row(
+        "qa.feedback",
+        org_id=team.org,
+        answer_id=answer,
+        user_id=team.owner,
+        rating="wrong",
+        error_kind="wrong_number",
+        status="open",
+    )
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id)
+        snapshot = str(uuid.uuid4())
+        _sql(
+            seed,
+            "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status)"
+            " VALUES (%s, %s, %s, ARRAY[%s]::uuid[], 'ok')",
+            snapshot,
+            str(team.org),
+            tile["id"],
+            str(run),
+        )
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+            snapshot,
+            tile["id"],
+        )
+        created = await api.post(
+            f"/v1/workspaces/{workspace_id}/reports",
+            headers=owner,
+            json={"title": "Báo cáo T9", "tile_ids": [tile["id"]]},
+        )
+        report = created.json()
+        _sql(
+            seed,
+            """UPDATE workspace.session_report SET status = 'ready',
+               checks = '{"grounding": "pass", "filed": "pass", "access": "pass", "personal_data": "pass"}'
+               WHERE id = %s""",
+            report["id"],
+        )
+        # The answer shows "đang kiểm tra" to anyone who reads it, the peer included.
+        shown = await api.get(f"/v1/answers/{answer}", headers=peer)
+        assert shown.status_code == 200, shown.text
+        assert shown.json()["under_review"] is True
+        held = await api.post(f"/v1/session-reports/{report['id']}:publish", headers=peer, json={})
+        assert held.status_code == 422 and held.json()["code"] == "business_rule_violated"
+        assert "under review" in held.json()["detail"]
+        # Rejected, the label is gone (AC-01-05-04) and the report goes out.
+        _sql(
+            seed,
+            "UPDATE qa.feedback SET status = 'rejected', reviewer_id = %s, decided_at = now()"
+            " WHERE id = %s",
+            str(team.peer),
+            str(report_wrong),
+        )
+        assert (await api.get(f"/v1/answers/{answer}", headers=peer)).json()[
+            "under_review"
+        ] is False
+        published = await api.post(
+            f"/v1/session-reports/{report['id']}:publish", headers=peer, json={}
+        )
+        assert published.status_code == 200, published.text
+        assert published.json()["status"] == "published"
+
+
 async def test_tile_snapshot_versions_are_readable(team: Team, seed: Seed) -> None:
     """R1-13: each tile run is a versioned artifact; list and get keep version numbers."""
     owner = _as(team, "owner")

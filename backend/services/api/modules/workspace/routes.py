@@ -1613,6 +1613,31 @@ async def publish_report(
                 "business_rule_violated",
                 f"Checks not passed: {', '.join(failed)}; every number needs grounding (UC-02-07).",
             )
+        tiles = await _tiles(session, report.workspace_id)
+        runs = [
+            run
+            for snapshot in (
+                await session.scalars(
+                    select(ws.TileSnapshot).where(
+                        ws.TileSnapshot.id.in_(
+                            [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
+                        )
+                    )
+                )
+            ).all()
+            for run in snapshot.query_run_ids or []
+        ]
+        # AC-01-05-07: a report built on an answer under review ("đang kiểm tra") waits for it.
+        # Imported here: the qa package imports this module through agent.
+        from services.api.modules.qa.public import runs_under_review
+
+        reviewed = await runs_under_review(principal, runs)
+        if reviewed:
+            raise Problem(
+                422,
+                "business_rule_violated",
+                f"{reviewed} answer(s) the report is built on are under review (UC-01-05).",
+            )
         now = _now()
         is_author = report.created_by == principal.user_id
         if is_author and not principal.self_approval and report.status == "pending_approval":

@@ -3,6 +3,7 @@ receipts (verify, replay) and the outbox rows each change writes."""
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import httpx
@@ -222,9 +223,15 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         assert reported.status_code == 201, reported.text
         feedback = reported.json()
         assert feedback["status"] == "open" and feedback["user_id"] == str(world.users["asker"])
-        [(event, aggregate, payload)] = events(seed, "qa", feedback["id"])
+        [(event, aggregate, payload), (opened, _, request)] = events(seed, "qa", feedback["id"])
         assert (event, aggregate) == ("feedback.reported", "feedback")
         assert payload["trigger"] == "reported_wrong" and "expected_value" not in payload
+        # The review opens in Cần bạn for the Data Space's steward, never for the reporter.
+        assert opened == "hitl.requested" and request["kind"] == "data_review"
+        assert request["assignee_id"] == str(world.users["reviewer"])
+        assert request["source_service"] == "qa" and request["source_ref"] == feedback["id"]
+        assert request["excluded_approver_ids"] == [str(world.users["asker"])]
+        assert "expected_value" not in request["context"]
 
         url = f"/v1/feedback/{feedback['id']}"
         asker_cannot = await api.patch(
@@ -247,9 +254,55 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         assert final.status_code == 409 and final.json()["code"] == "invalid_state"
     assert [e for e, _, _ in events(seed, "qa", feedback["id"])] == [
         "feedback.reported",
+        "hitl.requested",
         "feedback.review_started",
         "feedback.confirmed",
     ]
+
+
+@pytest.mark.req("AC-01-05-05")
+async def test_a_report_the_steward_may_not_read_all_of_goes_to_a_data_admin(
+    world: World, seed: Seed
+) -> None:
+    dataset = seed.row(
+        "catalog.dataset",
+        org_id=world.org,
+        data_space_id=world.space,
+        origin="derived",
+        schema_name="silver",
+        table_name=f"loans_{world.tag}",
+    )
+    # A row policy aimed at the steward by name: some figures of the space are not theirs to see.
+    seed.row(
+        "governance.access_policy",
+        org_id=world.org,
+        data_space_id=world.space,
+        dataset_id=dataset,
+        name="Chỉ chi nhánh HN",
+        kind="row",
+        condition_expr="branch_code = 'HN1'",
+        applies_to=json.dumps({"user_ids": [str(world.users["reviewer"])]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=world.users["reviewer"],
+    )
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        reported = await api.post(
+            f"/v1/answers/{answer}/feedback",
+            headers=as_(world, "asker"),
+            json={"rating": "wrong", "error_kind": "wrong_number", "expected_value": "9,8 tỷ"},
+        )
+        assert reported.status_code == 201, reported.text
+    [request] = [
+        p for e, _, p in events(seed, "qa", reported.json()["id"]) if e == "hitl.requested"
+    ]
+    assert request["assignee_id"] is None and request["assignee_capability"] == "admin_data"
+    assert set(request["excluded_approver_ids"]) == {
+        str(world.users["asker"]),
+        str(world.users["reviewer"]),
+    }
 
 
 @pytest.mark.req("AC-01-05-03")
