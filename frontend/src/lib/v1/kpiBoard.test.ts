@@ -27,6 +27,8 @@ describe('kpiTiles', () => {
   it('leaves out a month the data stops in, and names it', () => {
     const monthly = months('DOANH_THU', { '2013-11': 100, '2013-12': 120, '2014-01': 12 });
     const daily = [
+      ['DOANH_THU', '2013-12-30', '1'],
+      ['DOANH_THU', '2013-12-31', '1'],
       ['DOANH_THU', '2014-01-01', '1'],
       ['DOANH_THU', '2014-01-28', '2'],
     ];
@@ -53,6 +55,39 @@ describe('kpiTiles', () => {
     expect(whyQuestion('Y', alone)).toBeNull();
   });
 
+  it('keeps a last month that stops where the month before stopped, or has none before it', () => {
+    // Resellers order on the 29th: November ending on the 29th is whole.
+    const resale = kpiTiles(months('R', { '2013-10': 3, '2013-11': 3.1 }), [
+      ['R', '2013-10-29', '1'],
+      ['R', '2013-11-29', '1'],
+    ]).get('R')!;
+    expect(resale.period).toBe('2013-11');
+    expect(resale.partial_note).toBeNull();
+    const calls = kpiTiles(months('C', { '2014-05': 43349 }), [['C', '2014-05-30', '1']]).get('C')!;
+    expect(calls.period).toBe('2014-05');
+  });
+
+  it('does not show a total for a month one of its parts has not reached', () => {
+    const monthly = [
+      ...months('DOANH_THU', { '2013-10': 5, '2013-11': 5.2, '2013-12': 1.9 }),
+      ...months('DT_INTERNET', { '2013-10': 1.7, '2013-11': 1.8, '2013-12': 1.9 }),
+      ...months('DT_DAI_LY', { '2013-10': 3.3, '2013-11': 3.4 }),
+    ];
+    const sums = [
+      {
+        metric: 'DOANH_THU',
+        parts: [
+          { code: 'DT_INTERNET', name: 'Doanh thu Internet' },
+          { code: 'DT_DAI_LY', name: 'Doanh thu đại lý' },
+        ],
+      },
+    ];
+    const total = kpiTiles(monthly, [], sums).get('DOANH_THU')!;
+    expect(total.period).toBe('2013-11');
+    expect(total.change).toBeCloseTo(0.04);
+    expect(total.partial_note).toBe('Tháng 2013-12 thiếu Doanh thu đại lý');
+  });
+
   it('keeps the last month of a series stamped once a month, however early its day', () => {
     const monthly = months('NGAN_SACH', { '2013-11': 50, '2013-12': 40 });
     const daily = [
@@ -68,6 +103,7 @@ describe('kpiTiles', () => {
 describe('getKpiBoard', () => {
   const asked: { grain?: string; period?: string; metric_ids: string[] }[] = [];
   const server = setupServer(
+    http.get('*/v1/metric-tree', () => HttpResponse.json({ identities: [] })),
     http.post('*/v1/explore/queries', async ({ request }) => {
       const body = (await request.json()) as (typeof asked)[number];
       asked.push(body);

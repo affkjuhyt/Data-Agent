@@ -35,6 +35,7 @@ const rows: Record<string, unknown[][]> = {
 
 const server = setupServer(
   http.get('*/v1/me', () => HttpResponse.json({ id: 'me' })),
+  http.get('*/v1/metric-tree', () => HttpResponse.json({ identities: [] })),
   http.get('*/v1/monitors', () =>
     HttpResponse.json({
       items: [

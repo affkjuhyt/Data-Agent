@@ -1,5 +1,6 @@
 import { api, ok } from './client';
 import { type QueryRunWire, awaitQueryRun, getAllQueryRows } from './explore';
+import { getMetricTree } from './metrics';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -41,11 +42,22 @@ const daysIn = (month: string) => {
   return new Date(Date.UTC(year, m, 0)).getUTCDate();
 };
 
+/** A sum the metric tree reads in the formulas: `metric` = the parts added (libs.metric_tree). */
+export interface SumOf {
+  metric: string;
+  parts: { code: string; name: string }[];
+}
+
 /**
  * The tiles of the explorer's long results: `monthly` rows are [metric code, "YYYY-MM", value],
- * `daily` rows [metric code, "YYYY-MM-DD", value] over the latest month.
+ * `daily` rows [metric code, "YYYY-MM-DD", value] over each metric's last month and the month
+ * before it; `sums` the metric tree's sums, so a total is not shown for a month a part has not.
  */
-export function kpiTiles(monthly: unknown[][], daily: unknown[][]): Map<string, KpiTile> {
+export function kpiTiles(
+  monthly: unknown[][],
+  daily: unknown[][],
+  sums: SumOf[] = [],
+): Map<string, KpiTile> {
   const months = new Map<string, Map<string, number>>();
   for (const [code, period, value] of monthly) {
     const n = numberOf(value);
@@ -61,23 +73,51 @@ export function kpiTiles(monthly: unknown[][], daily: unknown[][]): Map<string, 
     if (!days.has(code)) days.set(code, new Set());
     days.get(code)!.add(day.slice(0, 10));
   }
-  const tiles = new Map<string, KpiTile>();
+  const kept = new Map<string, { periods: string[]; note: string | null }>();
   for (const [code, byMonth] of months) {
     let periods = [...byMonth.keys()].sort();
-    let partial: string | null = null;
+    let note: string | null = null;
     const last = periods[periods.length - 1];
     const before = periods[periods.length - 2];
     const seen = [...(days.get(code) ?? [])].sort();
-    const inLast = seen.filter((d) => d.startsWith(last));
-    // A series read by day has many days in a month; one stamped once a month or a quarter (a
-    // budget, a quota on the 1st) has one, and its last month is whole however early its day.
-    const readByDay =
-      seen.filter((d) => before && d.startsWith(before)).length > 1 || inLast.length > 1;
-    const end = inLast[inLast.length - 1];
-    if (last && end && readByDay && Number(end.slice(8, 10)) < daysIn(last)) {
-      partial = `Tháng ${last} chưa đủ dữ liệu (đến ${end.slice(8, 10)}/${end.slice(5, 7)})`;
+    const lastDayOf = (month: string | undefined) =>
+      month ? seen.filter((d) => d.startsWith(month)).pop() : undefined;
+    const end = lastDayOf(last);
+    const usualEnd = lastDayOf(before);
+    // A month is cut when its data stops before the month ends and before the day the month
+    // before stopped: AdventureWorks' Internet sales run to the 31st and stop on 28/01/2014,
+    // while its resellers order on the 29th or 30th of most months and November ending on the
+    // 29th is whole. A series stamped once a month or with no month before cannot tell.
+    if (
+      last &&
+      end &&
+      usualEnd &&
+      Number(end.slice(8, 10)) < daysIn(last) &&
+      Number(end.slice(8, 10)) < Number(usualEnd.slice(8, 10))
+    ) {
+      note = `Tháng ${last} chưa đủ dữ liệu (đến ${end.slice(8, 10)}/${end.slice(5, 7)})`;
       periods = periods.slice(0, -1);
     }
+    kept.set(code, { periods, note });
+  }
+  // A total is not newer than its parts: DS-AW's revenue for December 2013 was the Internet
+  // channel alone, resellers having stopped in November, and read as a 64% fall.
+  for (const sum of sums) {
+    const total = kept.get(sum.metric);
+    if (!total) continue;
+    const lasts = sum.parts.map((p) => ({ part: p, last: kept.get(p.code)?.periods.at(-1) }));
+    if (lasts.some((x) => !x.last)) continue;
+    const cap = lasts.map((x) => x.last!).sort()[0];
+    const latest = total.periods.at(-1);
+    if (latest && latest > cap) {
+      const missing = lasts.filter((x) => x.last! < latest).map((x) => x.part.name);
+      total.note = `Tháng ${latest} thiếu ${missing.join(', ')}`;
+      total.periods = total.periods.filter((p) => p <= cap);
+    }
+  }
+  const tiles = new Map<string, KpiTile>();
+  for (const [code, byMonth] of months) {
+    const { periods, note } = kept.get(code)!;
     const period = periods[periods.length - 1] ?? null;
     const previousPeriod = periods[periods.length - 2] ?? null;
     const value = period ? byMonth.get(period)! : null;
@@ -90,7 +130,7 @@ export function kpiTiles(monthly: unknown[][], daily: unknown[][]): Map<string, 
       previous,
       change: value !== null && previous ? (value - previous) / Math.abs(previous) : null,
       series: periods.slice(-MONTHS_SHOWN).map((p) => byMonth.get(p)!),
-      partial_note: partial,
+      partial_note: note,
     });
   }
   return tiles;
@@ -160,7 +200,18 @@ export async function getKpiBoard(
       }).catch(() => []),
     ),
   );
-  return kpiTiles(monthly, daily.flat());
+  // The tree's sums cap a total at its parts' month; without it a total is shown as it is.
+  const sums = await getMetricTree()
+    .then((all) =>
+      all
+        .filter((i) => i.kind === 'sum')
+        .map((i) => ({
+          metric: i.metric.code,
+          parts: i.parts.map((p) => ({ code: p.code, name: p.name })),
+        })),
+    )
+    .catch((): SumOf[] => []);
+  return kpiTiles(monthly, daily.flat(), sums);
 }
 
 const monthWords = (period: string) => `tháng ${Number(period.slice(5, 7))}/${period.slice(0, 4)}`;
