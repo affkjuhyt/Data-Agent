@@ -165,6 +165,33 @@ def _value(
     return None if raw is None else decimal.Decimal(str(raw))
 
 
+def _found(outcome: QueryOutcome, value: decimal.Decimal | None) -> decimal.Decimal | None:
+    """`value` when a cell of the result holds it, read at the value's own precision (the
+    receipt keeps a fixed scale); None when no cell does."""
+    if value is None:
+        return None
+    exponent = value.as_tuple().exponent
+    for row in outcome.rows:
+        for raw in row:
+            if isinstance(raw, bool) or not isinstance(raw, int | float | decimal.Decimal | str):
+                continue
+            try:
+                read = decimal.Decimal(str(raw))
+            except decimal.InvalidOperation:
+                continue
+            if not read.is_finite():
+                continue
+            if (
+                isinstance(exponent, int)
+                and read.quantize(
+                    decimal.Decimal(1).scaleb(exponent), rounding=decimal.ROUND_HALF_UP
+                )
+                == value
+            ):
+                return value
+    return None
+
+
 def _cell(source: dict[str, Any]) -> tuple[int, str] | None:
     row, col = source.get("row"), source.get("col")
     return (row, col) if isinstance(row, int) and isinstance(col, str) else None
@@ -319,12 +346,12 @@ async def replay_receipt(event: Event) -> None:
             and f.display_state == "shown"
             and cell is None
             and not re.fullmatch(r"F\d+", f.figure_key)
-            and result_match
         ):
             # The agent's figures (keyed by block, "b2-1") name their run, not a cell of it: the
-            # same result hash is the same rows, so the figure read from them is the same. Read
-            # by a cell that is not there, every agent answer replayed as "differs" (11/12/2026).
-            replayed = f.value
+            # value is looked for in the re-run's rows, at the receipt's precision. Read by a cell
+            # that is not there, every agent answer replayed as "differs" (11/12/2026); a value
+            # the rows do not hold stays unconfirmed, never copied from the receipt.
+            replayed = _found(rerun, f.value)
         # A masked figure had no value to compare; it matches when the result does.
         same = result_match if f.value is None else (replayed is not None and replayed == f.value)
         if not same:
