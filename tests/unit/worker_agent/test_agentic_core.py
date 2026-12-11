@@ -3356,6 +3356,8 @@ def test_a_month_written_without_its_zero_is_the_labels_month() -> None:
     )
     allowed = verify.allowed_numbers("Số chuyến theo tháng quý 1/2024", ws, [])
     assert {"3", "03", "2024"} <= allowed and "0" not in allowed
+    # How many rows the dataset holds: "tăng đều qua 2 kỳ".
+    assert "2" in allowed
     known = verify.facts(ws, "vi")
     text = verify.fill("Tháng 3/2024 cao hơn tháng 1/2024.", known, allowed).text
     assert text == "Tháng 3/2024 cao hơn tháng 1/2024."
@@ -3561,11 +3563,12 @@ def test_a_grain_is_not_a_cut_the_space_lacks() -> None:
     vocab = Vocabulary(
         metrics=[MetricEntry(uuid.uuid4(), "DOANH_THU_INTERNET", "Doanh thu Internet", True)],
         dimensions=[
-            DimensionEntry(uuid.uuid4(), "ngay_dat_internet", "Ngày đặt hàng", is_time=True)
+            DimensionEntry(uuid.uuid4(), "ngay_dat_internet", "Ngày đặt hàng", is_time=True),
+            DimensionEntry(uuid.uuid4(), "cach_goi_xe", "Kiểu gọi xe (taxi xanh)"),
         ],
     )
 
-    def unplaced(question: str) -> str | None:
+    def unplaced(question: str, group_by: list[str] | None = None) -> str | None:
         state = engine.State(
             event=types.SimpleNamespace(),  # type: ignore[arg-type]
             question_id=uuid.uuid4(),
@@ -3575,10 +3578,28 @@ def test_a_grain_is_not_a_cut_the_space_lacks() -> None:
                 today=datetime.date(2026, 12, 11),
                 layer=types.SimpleNamespace(vocabulary=vocab),
             ),
-            plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x"}),
+            plan=_plan(
+                {
+                    "id": "s1",
+                    "tool": "query_metric",
+                    "instruction": "x",
+                    "args": {"metric": "DOANH_THU_INTERNET", "group_by": group_by or []},
+                }
+            ),
         )
         return engine._unplaced_cut(state)
 
-    for grain in ("theo quý năm 2013", "luỹ kế theo quý năm 2012", "theo tháng trong quý 1/2024"):
+    for grain in (
+        "theo quý năm 2013",
+        "luỹ kế theo quý năm 2012",
+        "theo tháng trong quý 1/2024",
+        "có xu hướng thay đổi theo từng quý không?",
+        "theo từng quý từ 2010 đến 2013?",
+        "theo từng quý của năm 2012?",
+    ):
         assert unplaced(f"Doanh thu Internet {grain}") is None, grain
     assert unplaced("Doanh thu Internet theo ngày giao hàng tháng 12/2013")
+    # Read by the dimension whose code holds the cut's words: placed, though its name differs.
+    asked = "Số chuyến taxi xanh theo cách gọi xe, quý 1/2024"
+    assert unplaced(asked, ["cach_goi_xe"]) is None
+    assert unplaced(asked) is not None

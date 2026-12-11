@@ -169,6 +169,8 @@ def allowed_numbers(question: str, ws: Workspace, extra: list[str]) -> set[str]:
         for row in ds.rows[:ROWS_PER_DATASET]:
             texts += [str(plain(v)) for v in row if number(v) is None and v is not None]
     found = {n for t in texts for n in _NUMBER.findall(t)}
+    # How many rows a dataset holds, said of it: "tăng đều qua 4 kỳ" (re7, 11/12/2026).
+    found |= {str(len(ds.rows)) for ds in ws.datasets.values() if ds.rows}
     # A label's "2024-03" is "tháng 3" in a sentence: "từ tháng 1 đến tháng 3/2024" was dropped
     # for its "3" (re5, 10/12/2026). A zero-padded part is also allowed without its zeros.
     return found | {n.lstrip("0") for n in found if n.isdigit() and n.strip("0")}

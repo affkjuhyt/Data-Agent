@@ -927,14 +927,46 @@ def _unplaced_cut(s: State) -> str | None:
     except Exception:
         logger.exception("question %s: cuts not read", s.question_id)
         return None
+    words = _cut_words(cut)
     # A grain is no dimension: "theo quý năm 2013" left "quy" unplaced, the planner was told the
     # metric has no such cut, and it asked "quý tài chính hay dương lịch?" or read the source by
-    # fiscal quarter (re7, 11/12/2026). A grain with words of a role ("ngày giao hàng") still is.
-    if cut and all(
-        any(w in pack.grain_units or w in pack.filler for pack in PACKS) for w in cut.split()
-    ):
+    # fiscal quarter; "theo từng quý không", "quý từ 2010" too (re7, 11/12/2026). A grain with
+    # words of a role ("ngày giao hàng") still is a cut.
+    if not words:
         return None
+    # A cut the plan reads by a dimension whose code or name holds the cut's words: "theo cách
+    # gọi xe" is cach_goi_xe ("Kiểu gọi xe"), which the resolver's names did not place (re7).
+    for code in _plan_cuts(s):
+        named = set(norm(code.replace("_", " ")).split())
+        named |= {w for d in vocab.dimensions if d.code == code for w in norm(d.name).split()}
+        if words <= named:
+            return None
     return cut
+
+
+# Words of a cut that name nothing: a question's own ("theo từng quý không?", "từ 2010").
+_CUT_FILLER = frozenset({"khong", "tu", "den", "nao", "ra", "sao"})
+
+
+def _cut_words(cut: str | None) -> set[str]:
+    """The words of an unplaced cut that could name a dimension: no grain unit, filler or number."""
+    return {
+        w
+        for w in norm(cut or "").split()
+        if not any(ch.isdigit() for ch in w)
+        and w not in _CUT_FILLER
+        and not any(w in pack.grain_units or w in pack.filler for pack in PACKS)
+    }
+
+
+def _plan_cuts(s: State) -> list[str]:
+    """The dimension codes the plan's pending reads cut by."""
+    return [
+        str(c)
+        for st in (s.plan.steps if s.plan else [])
+        if st.tool == edits.QUERY_TOOL and st.status == "pending"
+        for c in (st.args.get("group_by") or [])
+    ]
 
 
 async def _check_cut(s: State) -> None:
