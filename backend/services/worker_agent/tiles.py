@@ -135,8 +135,19 @@ async def _query(
     return _of_query(outcome, versions)
 
 
+def session_period(params: Any) -> str | None:
+    """The workspace's period parameter (UC-02-01 step 4), ISO as the api checked it."""
+    value = params.get("period") if isinstance(params, dict) else None
+    return str(value) if value else None
+
+
 async def _question(
-    tile: w.Tile, org: uuid.UUID, space: uuid.UUID, asker: uuid.UUID, as_of: datetime.date | None
+    tile: w.Tile,
+    org: uuid.UUID,
+    space: uuid.UUID,
+    asker: uuid.UUID,
+    as_of: datetime.date | None,
+    period: str | None = None,
 ) -> Snapshot:
     spec = tile.spec if isinstance(tile.spec, dict) else {}
     event, data = await private.answer(
@@ -147,6 +158,8 @@ async def _question(
             "text": str(spec.get("question") or ""),
             "as_of": as_of.isoformat() if as_of else None,
             "data_space_id": str(space),
+            # A metric tile reads the session's period in place of the one its question names.
+            "period": period,
         },
         private=False,
         caller_kind="tile",
@@ -156,7 +169,11 @@ async def _question(
         return Snapshot("failed", error=str(data.get("message")))
     runs = sorted({uuid.UUID(f["query_run_id"]) for f in data["figures"]}, key=str)
     # No text or value: the snapshot is the tile's for every member, the figures are the asker's.
-    return Snapshot("ok", runs, summary={"figure_count": len(data["figures"])})
+    # The parameters it ran under are kept, so each tile's history says what changed it.
+    summary: dict[str, Any] = {"figure_count": len(data["figures"])}
+    if period:
+        summary["params"] = {"period": period}
+    return Snapshot("ok", runs, summary=summary)
 
 
 async def run_tiles(
@@ -196,7 +213,7 @@ async def run_tiles(
         elif history:
             snap = Snapshot("failed", error=HISTORY)
         elif tile.kind == "question":
-            snap = await _question(tile, org, space, asker, as_of)
+            snap = await _question(tile, org, space, asker, as_of, session_period(item.params))
         elif tile.kind == "chart" and not (isinstance(tile.spec, dict) and tile.spec.get("sql")):
             snap = await _drawn_from(tile, done, org, asker)
         else:

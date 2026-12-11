@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 16 UC đủ tiêu chí bắt buộc | todo 13, partial 85, done 11, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 344 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 17 UC đủ tiêu chí bắt buộc | todo 13, partial 84, done 12, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 345 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 157 có mã nhắc tới | todo 188, na 7 |
@@ -51,7 +51,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-02-01 | Tạo và tổ chức phiên | partial | 2/2 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-02-01 | Tạo và tổ chức phiên | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026: 02 params.period của phiên áp vào ô theo chỉ số, chỉ ô đó và ô dựng trên nó cần chạy lại, mỗi bản chụp ghi tham số đã áp). Thay thế 03 (mở lượt chạy agent thành phiên), 04 (biểu tượng “không áp bộ lọc”) chưa |
 | UC-02-02 | Làm mới dữ liệu phiên | partial | 1/1 | 3/3 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-03 | Chia sẻ phiên | partial | 1/1 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-02-04 | Chuyển phiên thành báo cáo định kỳ | partial | 2/2 | 2/2 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -308,7 +308,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-46 | UC-11-02 | todo | `backend/services/api/modules/document/routes.py`, `backend/services/worker_agent/documents/retrieve.py`, `backend/services/worker_document/handler.py` +1 |
 | BR-47 | UC-11-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/sql/dataagent_audit.sql`, `backend/libs/dataagent_db/models/audit.py` +9 |
 | BR-48 | UC-12-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0005_client_owner_confirmation.py`, `backend/libs/dataagent_db/models/integration.py` +19 |
-| BR-49 | UC-12-02 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/integration/mcp.py` |
+| BR-49 | UC-12-02 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/integration/mcp.py`, `tests/integration/api/test_mcp.py` |
 | BR-50 | UC-12-02 | todo |  |
 | BR-51 | UC-02-06 | todo |  |
 | BR-52 | UC-02-06 | todo |  |
@@ -694,12 +694,12 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-02-01 Tạo và tổ chức phiên · 4/7</summary>
+<details><summary>UC-02-01 Tạo và tổ chức phiên · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-02-01-01 | Chính | Cho câu trả lời NPL_RATIO tháng 9/2026 / Khi AC01 bấm “Mở thành phiên” / Thì có workspace mới, ws_participant ghi AC01 là owner, ô đầu tiên trỏ tới query_run gốc, metric_version và as_of | E2E, CSDL | todo | `tests/integration/api/test_workspace.py` |
-| AC-02-01-02 | Chính | Cho phiên có 5 ô theo kỳ / Khi đặt tham số phiên kỳ = tháng 8/2026 / Thì các ô có chiều kỳ được biên dịch lại, ô phụ thuộc mang cờ needs_rerun, lịch sử thay đổi xem được theo ô | E2E, CSDL | todo |  |
+| AC-02-01-02 | Chính | Cho phiên có 5 ô theo kỳ / Khi đặt tham số phiên kỳ = tháng 8/2026 / Thì các ô có chiều kỳ được biên dịch lại, ô phụ thuộc mang cờ needs_rerun, lịch sử thay đổi xem được theo ô | E2E, CSDL | todo | `tests/integration/api/test_workspace.py`, `tests/integration/worker_agent/test_tiles.py` |
 | AC-02-01-03 | Thay thế | Cho một lượt chạy của agent có 3 bước kết quả / Khi bấm “Mở trong phiên” / Thì phiên có 3 ô, mỗi ô ghi agent tạo ra | E2E | todo |  |
 | AC-02-01-04 | Thay thế | Cho ô toàn hàng không có chiều chi nhánh / Khi đặt tham số phiên chi nhánh / Thì ô đó giữ nguyên kết quả và hiện biểu tượng “không áp bộ lọc” | E2E | todo |  |
 | AC-02-01-05 | Ngoại lệ | Cho phiên thuộc Data Space Tín dụng / Khi thêm ô từ Data Space Thị trường / Thì POST /v1/workspaces/{id}/tiles bị từ chối và giao diện gợi ý mở phiên ở Data Space đó | API, E2E | todo | `tests/integration/api/test_workspace.py` |

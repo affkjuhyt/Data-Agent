@@ -9,6 +9,7 @@ routes record the request in workspace.outbox, in the same transaction (D1 rule 
 from __future__ import annotations
 
 import datetime
+import re
 import uuid
 from collections.abc import Collection, Sequence
 from typing import Annotated, Any, Literal
@@ -72,6 +73,12 @@ from services.api.modules.workspace.schemas import (
 
 router = APIRouter()
 ROLE = "svc_workspace"
+# The tiles a session's period cuts (a metric read along time), and how a period is written: as the
+# agent reads one (understand/packs/base.iso_answer).
+PERIOD_TILES = frozenset({"question"})
+ISO_PERIOD = re.compile(
+    r"\d{4}(?:-[Qq][1-4]|-\d{2}(?:-\d{2})?)?|\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}"
+)
 
 PathId = Annotated[uuid.UUID, Path(alias="id")]
 POLL_AFTER_MS = 1_000
@@ -425,20 +432,39 @@ async def patch_workspace(
     for field in ("title", "params", "status"):
         if field in changes and changes[field] is None:
             raise _invalid(field, f"{field} cannot be null.")
+    period = (changes.get("params") or {}).get("period")
+    if period is not None and not (isinstance(period, str) and ISO_PERIOD.fullmatch(period)):
+        raise _invalid("params.period", "A period is written 2026, 2026-Q3, 2026-08 or 2026-08-31.")
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "edit", lock=True)
         status = changes.pop("status", item.status)
         if changes and item.status != "active" and status != "active":
             raise Problem(409, "invalid_state", "An archived workspace cannot be edited.")
+        before = dict(item.params or {})
         for key, value in changes.items():
             setattr(item, key, value)
         if "params" in changes:
-            # UC-02-01 step 4: session parameters apply to every tile, so each needs a rerun.
-            await session.execute(
-                update(ws.Tile)
-                .where(ws.Tile.workspace_id == item.id, ws.Tile.deleted_at.is_(None))
-                .values(stale=True, updated_at=_now())
-            )
+            # UC-02-01 step 4 (AC-02-01-02): the period applies to the tiles that read a metric
+            # along time (question tiles, worker_agent/tiles.py); they and every tile built on
+            # them need a rerun. A tile the period does not cut keeps its result (AC-02-01-04).
+            tiles = await _tiles(session, item.id)
+            after = dict(changes["params"] or {})
+            moved = {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
+            # A parameter other than the period: which tiles it cuts is not known, so all rerun.
+            affected = {
+                t.id for t in tiles if moved - {"period"} or (moved and t.kind in PERIOD_TILES)
+            }
+            grew = True
+            while grew:
+                more = {t.id for t in tiles if set(t.depends_on or []) & affected} - affected
+                affected |= more
+                grew = bool(more)
+            if affected:
+                await session.execute(
+                    update(ws.Tile)
+                    .where(ws.Tile.id.in_(affected))
+                    .values(stale=True, updated_at=_now())
+                )
         if status != item.status:
             item.status = status
             _emit(

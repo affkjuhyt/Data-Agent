@@ -40,6 +40,7 @@ from services.worker_agent.questions import QUERYABLE, gateway, secrets
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic.loader import load
 from services.worker_agent.understand import llm_reader
+from services.worker_agent.understand.packs.base import iso_answer
 from services.worker_agent.understand.resolver import understand
 
 logger = logging.getLogger(__name__)
@@ -114,13 +115,17 @@ async def answer(
                 "message": "Chưa nhận ra chỉ số nào trong câu hỏi.",
             }
         version = layer.versions[u.metric.metric_id]
+        # A workspace's period parameter (UC-02-01 step 4) takes the place of the question's own.
+        period = (
+            iso_answer(str(question["period"])) if question.get("period") else None
+        ) or u.period
         try:
             compiled = c.compile_metric(
                 c.Request(
                     version,
                     group_by=u.group_by,
                     filters=u.filters,
-                    period=c.Period(u.period.start, u.period.end) if u.period else None,
+                    period=c.Period(period.start, period.end) if period else None,
                 ),
                 layer.layer,
                 dialect=dialect_of("postgresql"),
@@ -167,17 +172,15 @@ async def answer(
         unit=version.unit,
         decimals=version.decimals,
         dimension_names=dimension_names,
-        period_label=u.period.label if u.period else None,
+        period_label=period.label if period else None,
     )
     body = text_of(
         figures,
         metric_name=u.metric.name,
         group_by_names=[dimension_names.get(g, g) for g in u.group_by],
-        period_label=u.period.label if u.period else None,
+        period_label=period.label if period else None,
         filters_label=", ".join(ch.label for ch in u.chips if ch.kind == "filter") or None,
-        latest_note=None
-        if u.period
-        else "Không nêu kỳ: số liệu là dữ liệu mới nhất có trong nguồn.",
+        latest_note=None if period else "Không nêu kỳ: số liệu là dữ liệu mới nhất có trong nguồn.",
         truncated=outcome.truncated,
     )
     return "answer", {

@@ -572,11 +572,15 @@
     "status": false
    },
    "query": [],
-   "returns": "Workspace",
+   "returns": "Workspace. params.period (ISO) áp vào ô theo chỉ số; ô đó và ô dựng trên nó cần chạy lại (AC-02-01-02)",
    "errors": [
     [
      412,
      "precondition_failed"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
    "request_text": "title, description, params, status"

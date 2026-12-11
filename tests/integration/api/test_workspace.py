@@ -291,6 +291,30 @@ async def test_refresh_runs_in_dependency_order(team: Team, seed: Seed) -> None:
         assert payload["as_of"] == "2026-09-30"
 
 
+@pytest.mark.req("AC-02-01-02")
+async def test_a_period_parameter_reruns_the_metric_tiles_and_what_is_built_on_them(
+    team: Team, seed: Seed
+) -> None:
+    owner = _as(team, "owner")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        metric = await _tile(api, team, workspace_id, kind="question", spec={"question": "Dư nợ"})
+        chart = await _tile(
+            api, team, workspace_id, kind="chart", spec={"type": "bar"}, depends_on=[metric["id"]]
+        )
+        branch = await _tile(api, team, workspace_id, kind="sql", spec={"sql": "select 1"})
+        url = f"/v1/workspaces/{workspace_id}"
+        bad = await api.patch(url, headers=owner, json={"params": {"period": "tháng 8"}})
+        assert bad.status_code == 422, bad.text
+        _sql(seed, "UPDATE workspace.tile SET stale = false WHERE workspace_id = %s", workspace_id)
+        set_period = await api.patch(url, headers=owner, json={"params": {"period": "2026-08"}})
+        assert set_period.status_code == 200, set_period.text
+        stale = {t["id"]: t["stale"] for t in (await api.get(url, headers=owner)).json()["tiles"]}
+        # The metric tile is compiled again for August, the chart drawn from it with it; a tile
+        # the period does not cut keeps its result.
+        assert stale == {metric["id"]: True, chart["id"]: True, branch["id"]: False}
+
+
 @pytest.mark.req("AC-02-01-07")
 async def test_two_hundred_tiles_at_most(team: Team, seed: Seed) -> None:
     async with _api(team) as api:

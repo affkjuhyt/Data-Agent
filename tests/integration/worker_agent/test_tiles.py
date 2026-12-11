@@ -214,3 +214,41 @@ async def test_a_chart_tile_goes_through_chart_check(
     assert fine["chart"] == {"drawable": True, "issues": [], "note": None}
     # The sql tile it draws from is not a chart: it is not checked.
     assert "chart" not in _latest(bank, sql)[3]  # type: ignore[index]
+
+
+@pytest.mark.req("AC-02-01-02")
+async def test_a_metric_tile_reads_the_sessions_period_and_keeps_it_in_its_history(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    ws = _workspace(bank)
+    question = _tile(bank, ws, 0, "question", {"question": "Dư nợ theo vùng tháng 9/2026"})
+    _emit(bank, tiles.REFRESH, ws, [question], as_of=None)
+    await _drain()
+    september = _latest(bank, question)
+    assert september is not None and september[0] == "ok" and "params" not in september[3]
+
+    # The session's period set to August: the tile is compiled again for it.
+    seed.one(
+        "UPDATE workspace.workspace SET params = %s::jsonb WHERE id = %s RETURNING 1",
+        json.dumps({"period": "2026-08"}),
+        ws,
+    )
+    _emit(bank, tiles.REFRESH, ws, [question], as_of=None)
+    await _drain()
+    status, _, runs, summary = _latest(bank, question)  # type: ignore[misc]
+    assert status == "ok" and runs == 1 and summary["params"] == {"period": "2026-08"}
+    ran = seed.one(
+        "SELECT r.sql_generated FROM workspace.tile t"
+        " JOIN workspace.tile_snapshot s ON s.id = t.latest_snapshot_id"
+        " JOIN query.query_run r ON r.id = s.query_run_ids[1] WHERE t.id = %s",
+        question,
+    )
+    assert "2026-08-01" in str(ran) and "2026-09-01" in str(ran)
+    # Both runs are in the tile's history, each with what it ran under.
+    history = seed.all(
+        "SELECT summary->'params' FROM workspace.tile_snapshot WHERE tile_id = %s"
+        " ORDER BY created_at",
+        question,
+    )
+    assert [h[0] for h in history] == [None, {"period": "2026-08"}]
