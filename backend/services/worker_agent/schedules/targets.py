@@ -17,6 +17,8 @@ Temporal Schedule per item. `fire` is what a Schedule runs when it comes due:
 - an enabled schedule trigger of a running agent: an agent run of its current configuration as
   the agent's own account (runs.py), not on its work calendar's days off, not on top of a run
   still going when no_overlap is set, nor sooner than min_interval after the last scheduled one;
+- an organisation's nightly skill-suggestion scan (skill_suggestions.py, UC-03-07), at 01:30 Hà
+  Nội time, when it has analysis sessions;
 - the nightly eval run of every active context eval set (nightly_evals.py), once for all
   organisations.
 
@@ -41,13 +43,21 @@ from libs import clock, cron
 from libs.dataagent_db import scoped_session, unscoped_session, uuid7
 from libs.dataagent_db.models import acquire, agent, ingest, monitor, org
 from libs.dataagent_db.models import pipeline as pl
-from services.worker_agent import monitor_runs, nightly_evals, quality, report_runs
+from libs.dataagent_db.models import workspace as ws
+from services.worker_agent import (
+    monitor_runs,
+    nightly_evals,
+    quality,
+    report_runs,
+    skill_suggestions,
+)
 
 logger = logging.getLogger(__name__)
 
 QUALITY_EVERY = datetime.timedelta(hours=24)
 QUALITY_CRON = "0 * * * *"
 NIGHTLY_EVALS_CRON = "0 2 * * *"
+SKILL_SUGGESTIONS_CRON = "30 1 * * *"
 UTC = "UTC"
 CRAWL_ROLE = "svc_acquire"
 AGENT_ROLE = "svc_agent"
@@ -75,7 +85,17 @@ class Target:
 
 
 KINDS = frozenset(
-    {"job", "pipeline", "report", "monitor", "quality", "crawl", "agent", "nightly-evals"}
+    {
+        "job",
+        "pipeline",
+        "report",
+        "monitor",
+        "quality",
+        "crawl",
+        "agent",
+        "nightly-evals",
+        "skill-suggestions",
+    }
 )
 
 
@@ -178,6 +198,14 @@ async def wanted(org_id: uuid.UUID) -> list[Target]:
             # In UTC, as the trigger's preview reads it (api agent/routes.py, UC-13-03).
             if (checked := _valid(expr)) is not None:
                 out.append(Target("agent", checked, UTC, org_id, trigger_id))
+    async with scoped_session(skill_suggestions.WORKSPACE_ROLE, org_id) as session:
+        has_sessions = await session.scalar(
+            select(ws.Workspace.id).where(ws.Workspace.deleted_at.is_(None)).limit(1)
+        )
+    if has_sessions is not None:
+        out.append(
+            Target("skill-suggestions", SKILL_SUGGESTIONS_CRON, nightly_evals.ZONE.key, org_id)
+        )
     return out
 
 
@@ -228,6 +256,8 @@ async def fire(
         raise ValueError(f"a {kind} schedule belongs to an organisation")
     if kind == "quality":
         return f"checked {await _quality(org_id)}"
+    if kind == "skill-suggestions":
+        return f"suggested {await skill_suggestions.scan(org_id, minute)}"
     if entity_id is None:
         raise ValueError(f"a {kind} schedule names its row")
     if kind == "job":

@@ -656,6 +656,7 @@ Every schedule is a Temporal Schedule (ADR-33); Kafka stays the path of events. 
 | `quality:<org>` | hourly: every active quality rule not checked in 24 h | UTC |
 | `crawl:<org>:<source>` | an active crawl source's `schedule_cron`: a run (trigger `schedule`) unless one is still going or its legal review lapsed | Asia/Ho_Chi_Minh |
 | `agent:<org>:<trigger>` | an enabled schedule trigger of a `running` agent: a run as the agent's account, held by `no_overlap`, `min_interval` and its work calendar | UTC |
+| `skill-suggestions:<org>` | 01:30, an organisation with analysis sessions: the skill-suggestion scan (`skill_suggestions.py`, UC-03-07), a step chain seen in 3 sessions of 2 people in 30 days; by hand `python -m services.worker_agent.skill_suggestions <org_id>` | Asia/Ho_Chi_Minh |
 | `nightly-evals` | 02:00: the nightly eval runs (§10c) | Asia/Ho_Chi_Minh |
 
 A firing re-reads its row, so a schedule paused, deleted or re-timed since the last sync fires into

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 28 UC đủ tiêu chí bắt buộc | todo 11, partial 75, done 23, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 380 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 29 UC đủ tiêu chí bắt buộc | todo 11, partial 74, done 24, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 383 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -69,7 +69,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-03-04 | Kiểm định kỹ năng | done | 2/2 | 3/3 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (12/12/2026): 03 ca trỏ kỳ không còn trong nguồn được đánh dấu không chạy được, không tính vào số ca (skill_runs.missing_periods/NO_DATA); 05 ca đặt dung sai mà không có lý do bị từ chối (eval_item.tolerance_reason, v3_0068) |
 | UC-03-05 | Duyệt và phát hành kỹ năng | done | 2/2 | 3/3 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): 03 kỹ năng đọc bảng bị chính sách ẩn cột với người xem mang runnable=false kèm lý do; 05 phạm vi toàn tổ chức mở đề xuất hai bước, bước 2 cần quyền admin (BR-96, trước đó bị trả về testing); 06 tác giả phiên bản không tự duyệt |
 | UC-03-06 | Ngừng dùng kỹ năng | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 01 chi tiết kỹ năng liệt kê used_by (agent, phiên, báo cáo định kỳ); phát hành bản 2 cùng tham số ngừng bản 1 kèm replaced_by_version_id, worker chuyển ô của phiên sang bản 2 và báo chủ agent, phiên, báo cáo (worker_agent/skill_retire.py); agent tham chiếu kỹ năng nên tự dùng bản đang phát hành; 03 lượt đang chạy bản 1 hoàn tất bằng bản 1 |
-| UC-03-07 | Chia sẻ kỹ năng và nhận đề xuất kỹ năng | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-03-07 | Chia sẻ kỹ năng và nhận đề xuất kỹ năng | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (12/12/2026): 01 lượt quét hằng đêm (worker_agent/skill_suggestions.py, lịch Temporal skill-suggestions:<org> 01:30) gom phiên 30 ngày theo chuỗi bước (loại ô, chỉ số, phép tính), chuỗi ở ≥3 phiên của ≥2 người thành một skill_suggestion kèm phiên và số người, 3 phiên của 1 người thì không; quét lại cùng đêm không tạo trùng; 03 đề xuất bị bỏ qua không tạo lại trước dismissed_until; 04 phiên của người đã rời Data Space vẫn tính nhưng không góp gì ngoài hình dạng bước (kể cả tên tham số) |
 
 ### P04 Kết nối và khám phá dữ liệu nguồn
 
@@ -357,7 +357,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-95 | UC-03-04 | todo | `backend/alembic/versions/v3_0068_eval_item_tolerance_reason.py`, `backend/services/worker_agent/skill_evals.py`, `tests/unit/worker_agent/test_skill_evals.py` |
 | BR-96 | UC-03-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +12 |
-| BR-98 | UC-03-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +7 |
+| BR-98 | UC-03-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-99 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +12 |
 | BR-101 | UC-04-03 | todo |  |
@@ -869,15 +869,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-03-07 Chia sẻ kỹ năng và nhận đề xuất kỹ năng · 2/5</summary>
+<details><summary>UC-03-07 Chia sẻ kỹ năng và nhận đề xuất kỹ năng · 5/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-03-07-01 | Chính | Cho cùng một chuỗi bước ở 3 phiên của 2 người trong 30 ngày / Khi lượt quét hằng đêm chạy / Thì có 1 skill_suggestion kèm danh sách phiên và số người dùng; 3 phiên của 1 người thì không có | CSDL | todo |  |
+| AC-03-07-01 | Chính | Cho cùng một chuỗi bước ở 3 phiên của 2 người trong 30 ngày / Khi lượt quét hằng đêm chạy / Thì có 1 skill_suggestion kèm danh sách phiên và số người dùng; 3 phiên của 1 người thì không có | CSDL | todo | `tests/integration/worker_agent/test_skill_suggestions.py` |
 | AC-03-07-02 | Chính | Cho skill_suggestion / Khi AC03 chọn “Tạo kỹ năng” / Thì có bản nháp kỹ năng theo UC-03-03; cho kỹ năng cá nhân đạt kiểm định, bấm “Chia sẻ” thì tạo đề xuất duyệt theo UC-03-05 | E2E, CSDL | todo | `tests/integration/api/test_skill.py` |
-| AC-03-07-03 | Thay thế | Cho đề xuất bị bỏ qua / Khi cùng mẫu lặp lại trong 90 ngày / Thì skill_suggestion dismissed và không có đề xuất mới cho mẫu đó | CSDL | todo |  |
-| AC-03-07-04 | Ngoại lệ | Cho một phiên nguồn thuộc người đã rời Data Space / Khi tạo đề xuất / Thì đề xuất có cấu trúc bước nhưng không có nội dung ô của phiên đó | API | todo |  |
-| AC-03-07-05 | Quy tắc | Cho AC03 xem đề xuất dựng từ phiên của AC01 / Khi gọi GET /v1/skill-suggestions / Thì phản hồi chỉ có loại bước, chỉ số, phép tính, không có kết quả hay dữ liệu ô | API | todo | `tests/integration/api/test_skill.py` |
+| AC-03-07-03 | Thay thế | Cho đề xuất bị bỏ qua / Khi cùng mẫu lặp lại trong 90 ngày / Thì skill_suggestion dismissed và không có đề xuất mới cho mẫu đó | CSDL | todo | `tests/integration/worker_agent/test_skill_suggestions.py` |
+| AC-03-07-04 | Ngoại lệ | Cho một phiên nguồn thuộc người đã rời Data Space / Khi tạo đề xuất / Thì đề xuất có cấu trúc bước nhưng không có nội dung ô của phiên đó | API | todo | `tests/integration/worker_agent/test_skill_suggestions.py` |
+| AC-03-07-05 | Quy tắc | Cho AC03 xem đề xuất dựng từ phiên của AC01 / Khi gọi GET /v1/skill-suggestions / Thì phản hồi chỉ có loại bước, chỉ số, phép tính, không có kết quả hay dữ liệu ô | API | todo | `tests/integration/api/test_skill.py`, `tests/integration/worker_agent/test_skill_suggestions.py` |
 
 </details>
 
