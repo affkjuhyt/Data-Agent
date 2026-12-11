@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import types
 import uuid
 from typing import Any
 
@@ -143,6 +144,7 @@ def other_user(seed: Seed, bank: Bank) -> Any:
     return seed.one("SELECT id FROM org.app_user WHERE org_id = %s AND username = 'o'", bank.org)
 
 
+@pytest.mark.req("AC-02-04-02")
 async def test_a_report_is_rendered_stored_and_told_to_its_recipients(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
@@ -220,6 +222,44 @@ async def test_a_member_with_narrower_rights_does_not_receive_the_groups_renderi
     assert len([u for u, k, _ in notified if k == "report"]) == 1
     # The owner hears who was left out, as an alert.
     assert [k for u, k, _ in notified if str(u) == str(bank.user)].count("alert") == 1
+
+
+@pytest.mark.req("AC-02-04-07")
+async def test_a_recipient_with_narrower_rights_gets_their_own_rendering_saying_what_is_left_out(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    north = other_user(seed, bank)
+    seat(seed, bank, north)
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Chỉ miền Bắc",
+        kind="row",
+        applies_to=json.dumps({"user_ids": [str(north)]}),
+        condition_expr="branch_code IN ('HN1','HN2')",
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=bank.user,
+    )
+    report = schedule(bank, formats=("html",))
+    recipient(bank, report, bank.user, group="g1")
+    # Saved after the policy: the North reader is a permission group of their own.
+    recipient(bank, report, north, group="g2")
+    run = request(bank, report)
+    await drain()
+    status, _, _ = run_of(seed, run)
+    assert status == "sent"
+    whole = store.files[f"report-runs/{run}/g1.html"].decode()
+    theirs = store.files[f"report-runs/{run}/g2.html"].decode()
+    assert "<td>SG1</td>" in whole and report_runs.NOT_PERMITTED not in whole
+    # The South's branch is not in theirs, and the table says something was left out.
+    assert "<td>SG1</td>" not in theirs and "<td>HN1</td>" in theirs
+    assert report_runs.NOT_PERMITTED in theirs
 
 
 async def test_a_report_reading_personal_data_is_not_sent(
@@ -411,3 +451,76 @@ async def test_the_scheduler_requests_a_run_once_when_the_cron_fires(
         )
         == 1
     )
+
+
+@pytest.mark.req("AC-02-04-05")
+async def test_a_period_whose_data_has_not_come_tells_the_recipients_instead(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    # The loans of the period are missing from their data product.
+    activate(bank, freshness="missing")
+    report = schedule(bank, formats=("html",))
+    recipient(bank, report, bank.user)
+    run = request(bank, report)
+    await drain()
+    status, checks, outputs = run_of(seed, run)
+    assert status == "blocked_by_checks" and outputs == []
+    assert checks["data_ready"]["status"] == "fail"
+    assert "Dư nợ theo chi nhánh" in checks["data_ready"]["detail"]
+    assert not any(k.startswith(f"report-runs/{run}/") for k in store.files)
+    [(user, kind, body)] = told(seed, run)
+    assert str(user) == str(bank.user) and kind == "report" and "chưa về đủ" in body
+
+
+@pytest.mark.req("AC-02-04-06")
+async def test_a_recipient_outside_the_data_space_waits_for_an_approval(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    from services.worker_agent import resolutions
+
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    outsider = other_user(seed, bank)  # never seated in the bank's Data Space
+    report = schedule(bank, formats=("html",))
+    recipient(bank, report, bank.user)
+    recipient(bank, report, outsider, group="g2")
+    run = request(bank, report)
+    await drain()
+    status, checks, _ = run_of(seed, run)
+    # The owner's copy goes; the outsider's waits, and a person is asked in Cần bạn.
+    assert status == "partially_sent"
+    assert checks["external_recipients"]["status"] == "fail"
+    assert [str(u) for u, k, _ in told(seed, run) if k == "report"] == [str(bank.user)]
+    assert f"report-runs/{run}/g2.html" not in store.files
+    asked = seed.one(
+        "SELECT payload FROM monitor.outbox WHERE aggregate_id = %s AND event_type = %s",
+        run,
+        "hitl.requested",
+    )
+    assert asked["kind"] == "report_publish" and asked["source_ref"] == str(run)
+    assert asked["excluded_approver_ids"] == [str(bank.user)]
+
+    # Approved: a run sends it to the outsider alone, computed with the owner's rights.
+    await resolutions.act_on_decision(
+        types.SimpleNamespace(  # type: ignore[arg-type]
+            org_id=bank.org,
+            payload={
+                "kind": "report_publish",
+                "source_service": "monitor",
+                "source_ref": str(run),
+                "status": "approved",
+                "resolved_by": str(uuid.uuid4()),
+            },
+        )
+    )
+    await drain()
+    sent = seed.one(
+        "SELECT id FROM monitor.report_run WHERE report_schedule_id = %s AND id <> %s",
+        report,
+        run,
+    )
+    status, _, outputs = run_of(seed, sent)
+    assert status == "sent" and [o["permission_group"] for o in outputs] == ["external"]
+    assert [str(u) for u, k, _ in told(seed, sent) if k == "report"] == [str(outsider)]

@@ -25,6 +25,7 @@ from services.worker_agent import (
     exports,
     feedback_reviews,
     periods,
+    report_runs,
     runs,
     self_approval,
 )
@@ -119,6 +120,8 @@ ROUTES = {
     ("period", "period_exception"): periods.exception_decided,
     # UC-01-05: a reported answer's review decided in Cần bạn.
     ("qa", "data_review"): feedback_reviews.decided,
+    # AC-02-04-06: a scheduled report's recipients outside its Data Space, approved.
+    ("monitor", "report_publish"): report_runs.publish_decided,
 }
 
 
