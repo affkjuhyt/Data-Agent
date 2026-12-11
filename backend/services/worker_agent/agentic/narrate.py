@@ -29,6 +29,59 @@ _FAILED = {
 }
 
 
+# The prompt's tags as a reader would say them; a tag not listed is left out.
+_TAG_WORDS = {
+    "coverage": "phạm vi dữ liệu",
+    "datasets": "dữ liệu đã đọc",
+    "dataset": "dữ liệu đã đọc",
+    "facts": "số liệu đã đọc",
+    "glossary": "bảng thuật ngữ",
+    "business_notes": "ghi chú nghiệp vụ",
+    "notes": "ghi chú nghiệp vụ",
+    "catalog": "danh mục chỉ số",
+    "citations": "tài liệu trích dẫn",
+    "conversation": "cuộc hội thoại",
+    "members": "danh sách giá trị",
+}
+_TAG = re.compile(r"</?\s*([a-z_]+)\s*/?>")
+# The trust labels the reporter is shown in English.
+_TRUST_WORDS = (
+    (
+        re.compile(r"[\"'\u2018\u201c]?\bcertified\b[\"'\u2019\u201d]?", re.IGNORECASE),
+        "chỉ số chuẩn",
+    ),
+    (
+        re.compile(r"[\"'\u2018\u201c]?\bexploratory\b[\"'\u2019\u201d]?", re.IGNORECASE),
+        "SQL thăm dò",
+    ),
+    (re.compile(r"[\"'\u2018\u201c]?\bderived\b[\"'\u2019\u201d]?", re.IGNORECASE), "tính thêm"),
+)
+_DATASET_WORD = re.compile(r"\bdatasets?\b", re.IGNORECASE)
+_SPACES = re.compile(r"(?<=\S)[ \t]{2,}")
+_EMPTY_PARENS = re.compile(r"\(\s*(?:theo\s*)?\)")
+
+
+def plain_words(text: str, vocab: Vocabulary | None) -> str:
+    """The answer's text with the words of the agent's own plumbing said as a reader's: a prompt
+    tag ("theo <coverage>"), a metric or dimension code (TON_KHO, tai_khoan_ke_toan), "dataset",
+    a trust label in English ("độ tin cậy certified"). A 10-day sample of DS-AW and DS-TLC answers
+    held them in 80 of 1 897 (11/12/2026); the reviewer's rule against them is not a check."""
+    if not text:
+        return text
+    names: dict[str, str] = {}
+    if vocab is not None:
+        names = {m.code: m.name for m in getattr(vocab, "metrics", [])} | {
+            d.code: d.name for d in getattr(vocab, "dimensions", [])
+        }
+    out = _TAG.sub(lambda m: _TAG_WORDS.get(m.group(1).lower(), ""), text)
+    out = _CODE.sub(lambda m: names.get(m.group(0), names.get(m.group(0).upper(), m.group(0))), out)
+    for pattern, word in _TRUST_WORDS:
+        out = pattern.sub(word, out)
+    out = _DATASET_WORD.sub("bảng dữ liệu", out)
+    out = _EMPTY_PARENS.sub("", out)
+    return _SPACES.sub(" ", out)
+
+
 def reader(text: str | None, vocab: Vocabulary | None) -> str:
     """Planner text for a reader: metric and dimension codes by their names, step ids as "bước
     trước", nothing longer than a few lines."""

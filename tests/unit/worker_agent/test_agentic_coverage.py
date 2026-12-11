@@ -218,6 +218,13 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     ]
     asked_2022 = c.Period(D(2022, 1, 1), D(2023, 1, 1))
     assert "KHÔNG có dữ liệu" in coverage.describe(green, "Số chuyến taxi xanh", asked_2022)
+    # Its last month, one row of 04/2024, is cut off; a question about Q1 is not told so.
+    assert green.partial_last
+    q1 = coverage.describe(green, "Số chuyến taxi xanh", c.Period(D(2024, 1, 1), D(2024, 4, 1)))
+    assert "CÓ dữ liệu" in q1 and "dừng giữa kỳ" not in q1
+    april = coverage.describe(green, "Số chuyến taxi xanh", c.Period(D(2024, 4, 1), D(2024, 5, 1)))
+    assert "dừng giữa kỳ" in april
+    assert "dừng giữa kỳ" in coverage.describe(green, "Số chuyến taxi xanh")
 
 
 def test_a_fiscal_year_covered_for_seven_months_is_answered_with_them() -> None:

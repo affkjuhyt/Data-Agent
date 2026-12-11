@@ -375,8 +375,11 @@ def _bind_clarify(s: State, plan: p.Plan) -> p.Plan:
             )
     if plan.mode == "ask":
         s.clarify = Clarify(
-            plan.clarification or "Bạn có thể nói rõ hơn câu hỏi?",
-            plan.options[: clarify_policy.limits_for(s.audience).max_options],
+            narrate.plain_words(plan.clarification or "Bạn có thể nói rõ hơn câu hỏi?", _vocab(s)),
+            [
+                narrate.plain_words(o, _vocab(s))
+                for o in plan.options[: clarify_policy.limits_for(s.audience).max_options]
+            ],
         )
     else:
         s.clarify = None
@@ -1248,7 +1251,7 @@ def _declined(s: State) -> None:
     replan's reason was dropped, and what had been read was answered in its place."""
     assert s.plan is not None
     if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
-        s.refused = s.plan.decline.strip()
+        s.refused = narrate.plain_words(s.plan.decline.strip(), _vocab(s))
         s.refusal_code = ErrorCode.INSUFFICIENT_EVIDENCE
         s.composition = []
 
@@ -1978,7 +1981,11 @@ async def compose(s: State) -> None:
         # The headline is the answer's text when no markdown is left, and its line in lists: it
         # was never filled nor checked (F0, 17/11), so a tag leaked ("{{F1}} USD") and a number the
         # model typed was shown untraced.
-        s.headline = verify.fill(s.headline, known, allowed).text.strip() if s.headline else ""
+        s.headline = (
+            narrate.plain_words(verify.fill(s.headline, known, allowed).text.strip(), _vocab(s))
+            if s.headline
+            else ""
+        )
         made = 0
         for d in drafts:
             block = _checked(s, d, known, allowed)
@@ -2455,13 +2462,17 @@ def _checked(
         checked = verify.fill(backed(d.content), known, allowed)
         s.numbers += checked.numbers
         s.dropped_sentences += checked.dropped
-        text, repeated = verify.unsaid(_no_cause(s, checked.text), s.said)
+        text, repeated = verify.unsaid(
+            narrate.plain_words(_no_cause(s, checked.text), _vocab(s)), s.said
+        )
         s.dropped_sentences += repeated
         if not text.strip() or _label_only(text):
             return None
         d = d.model_copy(update={"content": text})
     if d.type == "follow_ups":
-        kept_questions = runnable_follow_ups(d.items, s.ctx.question, _vocab(s))
+        kept_questions = runnable_follow_ups(
+            [narrate.plain_words(i, _vocab(s)) for i in d.items], s.ctx.question, _vocab(s)
+        )
         if not kept_questions:
             return None
         d = d.model_copy(update={"items": kept_questions})
@@ -2471,7 +2482,9 @@ def _checked(
             checked = verify.fill(backed(item.text), known, allowed)
             s.numbers += checked.numbers
             s.dropped_sentences += checked.dropped
-            text, repeated = verify.unsaid(_no_cause(s, checked.text), s.said)
+            text, repeated = verify.unsaid(
+                narrate.plain_words(_no_cause(s, checked.text), _vocab(s)), s.said
+            )
             s.dropped_sentences += repeated
             if text.strip():
                 kept.append(item.model_copy(update={"text": text}))
@@ -2496,7 +2509,9 @@ def _checked(
                 checked = verify.fill(value, known, allowed)
                 s.numbers += checked.numbers
                 s.dropped_sentences += checked.dropped
-                fields[name] = _no_cause(s, checked.text).strip() or None
+                fields[name] = (
+                    narrate.plain_words(_no_cause(s, checked.text), _vocab(s)).strip() or None
+                )
             if fields["action"]:
                 recommendations.append(r.model_copy(update=fields))
         if not recommendations:

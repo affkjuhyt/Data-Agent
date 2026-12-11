@@ -296,7 +296,10 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
         f"{name}: có dữ liệu từ {label(first, cov.grain)} đến {label(last, cov.grain)}"
         f" ({len(cov.periods)} kỳ {cov.grain})."
     )
-    if cov.partial_last:
+    # The cut-off last period said only to a question that reaches it: the green trips' one row of
+    # 04/2024 had "Số chuyến taxi xanh quý 1/2024" answered "chưa đầy đủ do dừng giữa kỳ" of a
+    # quarter whose three months are whole (re5, 10/12/2026).
+    if cov.partial_last and (asked is None or asked.end > last):
         complete = cov.last_complete
         lines.append(
             f"Kỳ cuối {label(last, cov.grain)} chỉ có {cov.periods[-1][1]:,.0f}, quá nhỏ so với các"

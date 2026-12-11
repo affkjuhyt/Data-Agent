@@ -3518,3 +3518,31 @@ def test_a_metric_read_beside_the_one_the_question_names_is_planned_away(
     asyncio.run(engine._check_named(s))
     assert [st.args["metric"] for st in s.plan.steps] == ["TON_KHO"]
     assert "chỉ số chuẩn Tồn kho (TON_KHO)" in notes[-1]
+
+
+def test_the_agents_plumbing_is_said_in_a_readers_words() -> None:
+    """80 of 1 897 answers of 10 days held "dataset", a metric code, "<coverage>" or "certified"
+    (11/12/2026)."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import narrate
+    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry
+
+    vocab = types.SimpleNamespace(
+        metrics=[MetricEntry(uuid.uuid4(), "TON_KHO", "Tồn kho", True)],
+        dimensions=[DimensionEntry(uuid.uuid4(), "tai_khoan_ke_toan", "Tài khoản kế toán")],
+    )
+    said = narrate.plain_words(
+        "Số liệu được trích từ chỉ số TON_KHO với độ tin cậy certified, lọc tai_khoan_ke_toan. "
+        "Dữ liệu chỉ có đến tháng 11/2013 (theo <coverage>). Đây là dataset 'exploratory'.",
+        vocab,  # type: ignore[arg-type]
+    )
+    assert said == (
+        "Số liệu được trích từ chỉ số Tồn kho với độ tin cậy chỉ số chuẩn, lọc Tài khoản kế toán. "
+        "Dữ liệu chỉ có đến tháng 11/2013 (theo phạm vi dữ liệu). Đây là bảng dữ liệu SQL thăm dò."
+    )
+    # A column of the source the reader is told of stays; a list keeps its indent.
+    kept = "Tổng tiền thu (total_amount):\n  - tháng 1"
+    assert narrate.plain_words(kept, vocab) == kept  # type: ignore[arg-type]
+    assert narrate.plain_words("Xem <foo> này", None) == "Xem này"
