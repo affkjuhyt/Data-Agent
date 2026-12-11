@@ -1037,3 +1037,56 @@ async def test_an_org_wide_skill_is_retired_from_its_own_data_space_only(sk: Org
         assert refused.status_code == 403, refused.text
         status = "SELECT status FROM skill.skill_version WHERE id = %s"
         assert sk.one(status, version.json()["id"]) == "published"
+
+
+@pytest.mark.req("AC-03-05-03")
+async def test_a_skill_reading_a_table_hidden_from_someone_is_not_runnable_for_them(
+    sk: Org,
+) -> None:
+    detail = sk.seed.row(
+        "catalog.dataset",
+        org_id=sk.org,
+        data_space_id=sk.space,
+        origin="derived",
+        schema_name="silver",
+        table_name="du_no_chi_tiet",
+    )
+    sk.run(
+        "UPDATE context.metric SET canonical_dataset_id = %s WHERE id ="
+        " (SELECT metric_id FROM context.metric_version WHERE id = %s)",
+        detail,
+        sk.metric_version,
+    )
+    # The detailed loans' customer columns are hidden from the analyst.
+    sk.seed.row(
+        "governance.access_policy",
+        org_id=sk.org,
+        data_space_id=sk.space,
+        dataset_id=detail,
+        name="Ẩn khách hàng",
+        kind="column",
+        columns=["customer_name"],
+        applies_to=Json({"user_ids": [str(sk.users["analyst"])]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=sk.users["steward"],
+    )
+    async with client(sk) as api:
+        made = await _skill(api, sk, "no-xau-chi-tiet", scope="data_space")
+        version = await _version(api, sk, made["id"], metric_version_ids=[str(sk.metric_version)])
+        sk.approve(version["id"])
+        sk.run("UPDATE skill.skill SET current_version = 1 WHERE id = %s", made["id"])
+
+        def shown(body: dict[str, Any]) -> tuple[Any, Any]:
+            return body["runnable"], body["not_runnable_reason"]
+
+        theirs = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("analyst"))
+        assert theirs.status_code == 200, theirs.text
+        runnable, reason = shown(theirs.json())
+        assert runnable is False and "không có quyền" in reason
+        listed = await api.get("/v1/skills", headers=sk.headers("analyst"))
+        [item] = [i for i in listed.json()["items"] if i["id"] == made["id"]]
+        assert item["runnable"] is False
+        mine = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("author"))
+        assert shown(mine.json()) == (True, None)

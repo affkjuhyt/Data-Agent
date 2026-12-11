@@ -2041,3 +2041,44 @@ async def test_a_space_s_open_proposals_are_accepted_in_one_pass_by_the_route(te
     assert _status(team, own) == "pending_review"
     for p in theirs:
         assert _status(team, p) != "pending_review"
+
+
+@pytest.mark.req("AC-03-05-05", "AC-03-05-06")
+async def test_an_org_wide_skill_waits_for_the_administrator_and_not_for_its_author(
+    team: Team,
+) -> None:
+    admin_role = team.seed.row(
+        "org.role", org_id=team.org, code="AC05", name="Admin", capabilities=[*CAPS, "admin"]
+    )
+    _user(team.seed, team.org, "admin", admin_role, [team.space])
+    proposal = _proposal(
+        team,
+        kind="skill_publish",
+        target_service="skill",
+        requires_compliance=True,
+        evidence=Json(
+            [
+                {
+                    "requested": {"action": "publish", "scope": "org"},
+                    "second_step": "admin",
+                    "authored_by": str(team.users["reviewer"]),
+                }
+            ]
+        ),
+    )
+    url = f"/v1/proposals/{proposal}:decide"
+    async with client(team) as api:
+        # AC-03-05-06: the version's author does not approve it, though they hold approve.
+        own = await api.post(url, headers=team.headers("reviewer"), json={"decision": "accept"})
+        assert own.status_code in (403, 422), own.text
+        first = await api.post(url, headers=team.headers("controller"), json={"decision": "accept"})
+        assert first.status_code == 200, first.text
+        # AC-03-05-05: the steward's step publishes nothing; compliance is not the second step.
+        assert first.json()["status"] == "pending_review"
+        steward_only = await api.post(
+            url, headers=team.headers("proposer"), json={"decision": "accept"}
+        )
+        assert steward_only.status_code in (403, 422), steward_only.text
+        second = await api.post(url, headers=team.headers("admin"), json={"decision": "accept"})
+        assert second.status_code == 200, second.text
+        assert second.json()["status"] == "accepted"

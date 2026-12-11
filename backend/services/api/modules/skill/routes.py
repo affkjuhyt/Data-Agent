@@ -253,7 +253,54 @@ async def list_skills(
         rows, token = next_page([row for row, _ in found], order=order, page=page)
         items = [SkillView.model_validate(r) for r in rows]
         await _version_facts(session, items)
+        read = await _datasets_read(session, items)
+    await _mark_runnable(principal, items, read)
     return Page(items=items, next_page_token=token)
+
+
+async def _datasets_read(
+    session: AsyncSession, items: list[SkillView]
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """The tables each skill's published version reads: its metrics' canonical datasets."""
+    v, mv, m = skill.SkillVersion, context.MetricVersion, context.Metric
+    rows = (
+        await session.execute(
+            select(v.skill_id, m.canonical_dataset_id)
+            .join(mv, mv.id == func.any(v.metric_version_ids))
+            .join(m, m.id == mv.metric_id)
+            .where(
+                v.skill_id.in_([i.id for i in items]),
+                v.status == "published",
+                m.canonical_dataset_id.is_not(None),
+            )
+        )
+    ).all()
+    read: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for skill_id, dataset_id in rows:
+        read.setdefault(skill_id, set()).add(dataset_id)
+    return read
+
+
+async def _mark_runnable(
+    principal: Principal, items: list[SkillView], read: dict[uuid.UUID, set[uuid.UUID]]
+) -> None:
+    """AC-03-05-03: a skill whose metrics read a table a column policy hides from the caller is
+    shown not runnable for them, saying why; the others are unchanged."""
+    if not read:
+        return
+    # Imported here: the governance package imports modules that import this one.
+    from services.api.modules.governance.public import hidden_datasets
+
+    hidden = await hidden_datasets(
+        principal, {d for ds in read.values() for d in ds}, kinds=("column",)
+    )
+    for item in items:
+        if read.get(item.id, set()) & hidden:
+            item.runnable = False
+            item.not_runnable_reason = (
+                "Kỹ năng đọc bảng bạn không có quyền xem; gửi yêu cầu quyền tới người phụ trách"
+                " Data Space để chạy được."
+            )
 
 
 def _runs_30d(s: Any) -> Any:
@@ -374,6 +421,8 @@ async def get_skill(
         view = SkillView.model_validate(row)
         view.run_count_30d = runs
         await _version_facts(session, [view])
+        read = await _datasets_read(session, [view])
+    await _mark_runnable(principal, [view], read)
     published = next((v for v in versions if v.status in RUNNABLE), None)
     return SkillDetail(
         **view.model_dump(),
@@ -896,6 +945,9 @@ async def publish_version(
                 approval_steps=steps,
                 eval_run_id=version.eval_run_id,
                 requested_by=principal.user_id,
+                # AC-03-05-06: the version's author may not approve it. Only the skill's owner
+                # writes its versions (_own), so the owner is the author.
+                authored_by=row.owner_id,
                 status="pending_review",
             )
         await session.flush()

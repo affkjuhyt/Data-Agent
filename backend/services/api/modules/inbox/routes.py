@@ -648,6 +648,16 @@ async def decide_proposal(
                 " unless the organisation allows self-approval.",
             ):
                 self_steps.append("data_product.activate")
+        author = _authored_by(row)
+        # AC-03-05-06: whoever wrote the version does not approve it (BR-62).
+        if (
+            row.kind == "skill_publish"
+            and author is not None
+            and two_people(
+                principal, author, message="The author of the skill version cannot approve it."
+            )
+        ):
+            self_steps.append("skill_publish.author")
         if accepting and row.eval_run_id is not None and not body.reviewed_regressions:
             run = await session.scalar(
                 select(evaluation.EvalRun).where(evaluation.EvalRun.id == row.eval_run_id)
@@ -688,11 +698,13 @@ async def decide_proposal(
         ):
             self_steps.append("proposal.accept_edit")
         chain_step = len(accepted_before) + 1
+        second = _second_step(row)
         if chain_step > 1:
-            # BR-119 second step: the controller (AC06), another person than the first reviewer.
-            if "compliance" not in principal.capabilities:
+            # BR-119 second step: the controller (AC06), another person than the first reviewer;
+            # BR-96: an org-wide skill's is the system administrator's (AC05).
+            if second not in principal.capabilities:
                 raise Problem(
-                    403, "forbidden", "The second approval step needs the compliance capability."
+                    403, "forbidden", f"The second approval step needs the {second} capability."
                 )
             if two_people(
                 principal,
@@ -744,7 +756,7 @@ async def decide_proposal(
                     inbox.HitlRequest.status.in_(PENDING),
                 )
                 .values(
-                    assignee_capability="compliance",
+                    assignee_capability=second,
                     updated_by=principal.user_id,
                     updated_at=_now(),
                 )
@@ -801,6 +813,26 @@ async def decide_proposal(
                 principal, step=step, object_kind="proposal", object_id=row.id
             )
     return detail
+
+
+def _requested(row: inbox.Proposal) -> dict[str, Any]:
+    """What the module asked when it opened the proposal (evidence[0]), which no decision edits."""
+    first = row.evidence[0] if isinstance(row.evidence, list) and row.evidence else {}
+    return first if isinstance(first, dict) else {}
+
+
+def _second_step(row: inbox.Proposal) -> str:
+    """The capability of a two-step proposal's second step: compliance (BR-119) unless the module
+    named another (an org-wide skill: the system administrator, BR-96)."""
+    return str(_requested(row).get("second_step") or "compliance")
+
+
+def _authored_by(row: inbox.Proposal) -> uuid.UUID | None:
+    raw = _requested(row).get("authored_by")
+    try:
+        return uuid.UUID(str(raw)) if raw else None
+    except ValueError:
+        return None
 
 
 def _require_decider(principal: Principal, row: inbox.Proposal) -> None:

@@ -22197,6 +22197,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Not Runnable Reason */
+            not_runnable_reason?: string | null;
             /** Origin */
             origin: string;
             /** Origin Ref */
@@ -22213,6 +22215,11 @@ export interface components {
             replaced_by_skill_id: string | null;
             /** Run Count 30D */
             run_count_30d: number;
+            /**
+             * Runnable
+             * @default true
+             */
+            runnable: boolean;
             /** Scope */
             scope: string;
             /**
@@ -22257,6 +22264,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Not Runnable Reason */
+            not_runnable_reason?: string | null;
             /** Origin */
             origin: string;
             /** Origin Ref */
@@ -22272,6 +22281,11 @@ export interface components {
             replaced_by_skill_id: string | null;
             /** Run Count 30D */
             run_count_30d: number;
+            /**
+             * Runnable
+             * @default true
+             */
+            runnable: boolean;
             /** Scope */
             scope: string;
             /**

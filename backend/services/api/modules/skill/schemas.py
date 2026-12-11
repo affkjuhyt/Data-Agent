@@ -68,6 +68,10 @@ class SkillView(BaseModel):
     pending_version_id: uuid.UUID | None = None
     has_testing_version: bool = False
     step_count: int = 0
+    # AC-03-05-03: whether the caller can run the published version, and why not: a table its
+    # metrics read is hidden from them.
+    runnable: bool = True
+    not_runnable_reason: str | None = None
 
 
 class VersionCreate(BaseModel):

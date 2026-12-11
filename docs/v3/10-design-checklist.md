@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 23 UC đủ tiêu chí bắt buộc | todo 13, partial 78, done 18, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 367 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 24 UC đủ tiêu chí bắt buộc | todo 13, partial 77, done 19, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 370 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -67,7 +67,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-03-02 | Tìm yếu tố bên ngoài | todo | 1/1 | 1/1 | 0/5 |  |
 | UC-03-03 | Tạo kỹ năng từ phiên phân tích | todo | 2/2 | 3/3 | 0/3 |  |
 | UC-03-04 | Kiểm định kỹ năng | todo | 2/2 | 3/3 | 2/4 |  |
-| UC-03-05 | Duyệt và phát hành kỹ năng | partial | 2/2 | 3/3 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-03-05 | Duyệt và phát hành kỹ năng | done | 2/2 | 3/3 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): 03 kỹ năng đọc bảng bị chính sách ẩn cột với người xem mang runnable=false kèm lý do; 05 phạm vi toàn tổ chức mở đề xuất hai bước, bước 2 cần quyền admin (BR-96, trước đó bị trả về testing); 06 tác giả phiên bản không tự duyệt |
 | UC-03-06 | Ngừng dùng kỹ năng | partial | 1/1 | 1/1 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-03-07 | Chia sẻ kỹ năng và nhận đề xuất kỹ năng | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
@@ -355,7 +355,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-93 | UC-03-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-94 | UC-03-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-95 | UC-03-04 | todo | `backend/services/worker_agent/skill_evals.py`, `tests/unit/worker_agent/test_skill_evals.py` |
-| BR-96 | UC-03-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +8 |
+| BR-96 | UC-03-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +11 |
 | BR-98 | UC-03-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-99 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +5 |
@@ -845,16 +845,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-03-05 Duyệt và phát hành kỹ năng · 2/6</summary>
+<details><summary>UC-03-05 Duyệt và phát hành kỹ năng · 5/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-03-05-01 | Chính | Cho skill_version kiểm định đạt 3 ca, gửi duyệt phạm vi Data Space / Khi AC03 duyệt trong Cần bạn / Thì skill_version Đã phát hành có approved_by và scope, skill.current_version trỏ bản mới, có sự kiện skill.published | E2E, CSDL | todo | `tests/integration/worker_agent/test_proposals.py` |
 | AC-03-05-02 | Thay thế | Cho đề xuất duyệt / Khi AC03 chọn Yêu cầu sửa kèm bình luận / Thì bản về Nháp và bình luận hiện cho người gửi | E2E | todo |  |
-| AC-03-05-03 | Ngoại lệ | Cho kỹ năng cần quyền bảng dư nợ chi tiết mà một số người trong phạm vi không có / Khi phát hành / Thì người thiếu quyền thấy kỹ năng ở trạng thái không chạy được kèm lý do | E2E | todo |  |
+| AC-03-05-03 | Ngoại lệ | Cho kỹ năng cần quyền bảng dư nợ chi tiết mà một số người trong phạm vi không có / Khi phát hành / Thì người thiếu quyền thấy kỹ năng ở trạng thái không chạy được kèm lý do | E2E | todo | `tests/integration/api/test_skill.py` |
 | AC-03-05-04 | Quy tắc | Cho kỹ năng phạm vi Data Space chỉ có 2 ca đạt / Khi gọi :publish / Thì bị từ chối; kỹ năng phạm vi cá nhân phát hành không cần duyệt | API | todo | `tests/integration/api/test_skill.py` |
-| AC-03-05-05 | Quy tắc | Cho kỹ năng phạm vi toàn tổ chức đã có duyệt của AC03 / Khi chưa có duyệt của AC05 / Thì chưa phát hành | API, CSDL | todo |  |
-| AC-03-05-06 | Quy tắc | Cho AC03 là người tạo skill_version / Khi AC03 tự duyệt / Thì bị từ chối | API | todo |  |
+| AC-03-05-05 | Quy tắc | Cho kỹ năng phạm vi toàn tổ chức đã có duyệt của AC03 / Khi chưa có duyệt của AC05 / Thì chưa phát hành | API, CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
+| AC-03-05-06 | Quy tắc | Cho AC03 là người tạo skill_version / Khi AC03 tự duyệt / Thì bị từ chối | API | todo | `tests/integration/api/test_inbox_eval.py` |
 
 </details>
 

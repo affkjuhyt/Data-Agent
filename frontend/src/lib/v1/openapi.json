@@ -42409,6 +42409,17 @@
       "title": "Name",
       "type": "string"
      },
+     "not_runnable_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Not Runnable Reason"
+     },
      "origin": {
       "title": "Origin",
       "type": "string"
@@ -42467,6 +42478,11 @@
      "run_count_30d": {
       "title": "Run Count 30D",
       "type": "integer"
+     },
+     "runnable": {
+      "default": true,
+      "title": "Runnable",
+      "type": "boolean"
      },
      "scope": {
       "title": "Scope",
@@ -42573,6 +42589,17 @@
       "title": "Name",
       "type": "string"
      },
+     "not_runnable_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Not Runnable Reason"
+     },
      "origin": {
       "title": "Origin",
       "type": "string"
@@ -42621,6 +42648,11 @@
      "run_count_30d": {
       "title": "Run Count 30D",
       "type": "integer"
+     },
+     "runnable": {
+      "default": true,
+      "title": "Runnable",
+      "type": "boolean"
      },
      "scope": {
       "title": "Scope",
