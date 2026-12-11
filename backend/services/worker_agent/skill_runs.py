@@ -566,4 +566,54 @@ async def _source(
     return source
 
 
+async def periods_present(
+    org_id: uuid.UUID, space: uuid.UUID, principal: uuid.UUID, params: dict[str, Any]
+) -> set[str] | None:
+    """Which of a case's periods the source holds data of for its metric, read straight from the
+    semantic layer, whatever skill version is under test: an eval case is only "not runnable"
+    when the source itself lacks the period (AC-03-04-03), never because the version tested
+    found nothing. None when it cannot be told (the case is then scored as failed)."""
+    try:
+        current = period_of(params.get("period"), "period")
+        base = (
+            period_of(params["base_period"], "base_period")
+            if params.get("base_period")
+            else current.before()
+        )
+        async with scoped_session(LAYER_ROLE, org_id, principal) as session:
+            layer = await load(session, space)
+            version, _, dimensions = _metric_and_dimensions(layer, params)
+            source = await _source(
+                session, layer, version, dimensions[0], space=space, org_id=org_id
+            )
+    except (RunFailed, KeyError, ValueError):
+        return None
+    present: set[str] = set()
+    for period in (base, current):
+        try:
+            compiled = c.compile_metric(
+                c.Request(version, period=c.Period(period.start, period.end)),
+                layer.layer,
+                dialect=dialect_for_source(source.kind),
+            )
+        except (c.CompileError, SqlRejected):
+            return None
+        outcome = await run_query(
+            org_id=org_id,
+            data_space_id=space,
+            principal_id=principal,
+            caller_kind="ad_hoc",
+            caller_id=principal,
+            source=source,
+            sql=compiled.sql,
+            secrets=secrets(),
+            metric_version_ids=[version.id],
+        )
+        if not outcome.ok:
+            return None
+        if any(v is not None for row in outcome.rows for v in row):
+            present.add(period.label)
+    return present
+
+
 HANDLERS: dict[str, Handler] = {EVENT_TYPE: run_skill}

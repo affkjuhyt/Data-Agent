@@ -348,3 +348,23 @@ async def test_a_case_on_a_period_gone_from_the_source_is_marked_and_not_counted
         gone,
     )
     assert passed is False and cause == skill_evals.NOT_RUNNABLE and actual["not_runnable"]
+
+
+async def test_a_version_that_reads_nothing_cannot_pass_as_not_runnable(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Security review of 22f4a3b5: a version whose steps find no data in periods the source
+    # holds is failed, not excused; the source is asked apart from the version under test.
+    from services.worker_agent import skill_runs
+
+    async def reads_nothing(*_a: Any, **_k: Any) -> Any:
+        raise skill_runs.RunFailed(f"{skill_runs.NO_DATA} gì trong hai kỳ.")
+
+    monkeypatch.setattr(skill_runs, "_decompose", reads_nothing)
+    bank = build(seed, warehouse, monkeypatch)
+    skill, version = skill_version(bank)
+    eval_set(bank, skill, [RIGHT, RIGHT, RIGHT], min_items=3)
+    run = request_test(bank, skill, version, "draft")
+    await drain()
+    assert run_state(seed, run) == ("completed", 3, 0, 3)
+    assert version_state(seed, version) == ("draft", None)

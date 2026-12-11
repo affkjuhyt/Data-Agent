@@ -278,7 +278,8 @@ async def _score(event: Event, run_id: uuid.UUID, about: _Version) -> None:
     scored = []
     for item in items:
         case = await _case(event, run_id, about, item)
-        scored.append((item, score(item, case.status, case.result, case.error, case.id)))
+        gone = await _gone(event.org_id, about, item, case)
+        scored.append((item, score(item, case.status, case.result, case.error, case.id, gone)))
 
     async with scoped_session(EVAL_ROLE, event.org_id, about.owner) as session:
         run = await session.get(ev.EvalRun, run_id, with_for_update=True)
@@ -315,6 +316,26 @@ async def _score(event: Event, run_id: uuid.UUID, about: _Version) -> None:
         )
         run.pass_rate = decimal.Decimal(passed) / counted if counted else decimal.Decimal(0)
         run.regressions, run.status, run.finished_at = regressions, "completed", _now()
+
+
+async def _gone(event_org: uuid.UUID, about: Any, item: ev.EvalItem, case: Any) -> bool:
+    """Whether the case asks for a period the source does not hold, told by the semantic layer
+    itself and not by the version under test: a version that reads nothing cannot make its
+    cases "not runnable" and pass the bar that way (security review of 22f4a3b5)."""
+    result = case.result if isinstance(case.result, dict) else {}
+    hinted = (case.status == "failed" and (case.error or "").startswith(skill_runs.NO_DATA)) or (
+        case.status == "succeeded" and bool(result.get("missing_periods"))
+    )
+    if not hinted or _wants_refusal(item.expected) or about.space is None:
+        return False
+    params = _params(item)
+    present = await skill_runs.periods_present(event_org, about.space, about.owner, params)
+    if present is None:
+        return False
+    asked = {skill_runs.period_of(params.get("period"), "period").label}
+    if params.get("base_period"):
+        asked.add(skill_runs.period_of(params["base_period"], "base_period").label)
+    return bool(asked - present)
 
 
 @dataclasses.dataclass
@@ -362,21 +383,21 @@ def score(
     result: Any,
     error: str | None,
     case_id: uuid.UUID,
+    gone: bool = False,
 ) -> Scored:
     """One case against what its item expects. The cause names which part missed, never a value
     (anyone who may read the run reads the cause)."""
     expected = item.expected if isinstance(item.expected, dict) else {}
     actual: dict[str, Any] = {"skill_run_id": str(case_id), "status": status}
-    missing = result.get("missing_periods") if isinstance(result, dict) else None
-    if (status == "failed" and (error or "").startswith(skill_runs.NO_DATA)) or (
-        status == "succeeded" and missing
-    ):
-        actual["not_runnable"] = True
-        return Scored(None, None, None, False, actual, NOT_RUNNABLE, runnable=False)
     if _wants_refusal(expected):
         ok = status == "failed"
         actual["error"] = error
         return Scored(None, None, ok, ok, actual, None if ok else "expected to refuse, ran instead")
+    if gone:
+        # AC-03-04-03: the source itself has none of a period the case asks for (checked apart
+        # from the version under test, _gone): marked, and left out of the counts.
+        actual["not_runnable"] = True
+        return Scored(None, None, None, False, actual, NOT_RUNNABLE, runnable=False)
     if status != "succeeded" or not isinstance(result, dict):
         # Why it failed may name what the parameters asked for: it stays in `actual`, which the
         # api shows to the owner alone.

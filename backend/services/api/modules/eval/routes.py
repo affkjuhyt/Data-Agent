@@ -125,6 +125,8 @@ def _item_read_view(item: evaluation.EvalItem, principal: Principal) -> EvalItem
     view = EvalItemView.model_validate(item, from_attributes=True)
     if "steward" not in principal.capabilities:
         view.expected = None
+        # Why a tolerance was set can name the figures it allows for.
+        view.tolerance_reason = None
     return view
 
 
