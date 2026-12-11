@@ -307,9 +307,12 @@ def describe(cov: Coverage, name: str, asked: c.Period | None = None) -> str:
         if inside > PART_ANSWERED * _months(asked.start, asked.end):
             # Most of it (the resellers' 2013 ends in November): the analyst's answer is the
             # figure of that part, said to stop there (DS-AW, 02/12/2026).
+            # Read as the question says it: "the part's figure" was planned as a range of its
+            # months cut by month, eight rows for one number (DS-AW re6, 11/12/2026).
             lines.append(
-                f"{part}: trả lời bằng số của phần có dữ liệu và nói rõ dữ liệu dừng ở"
-                f" {label(last, cov.grain)}."
+                f"{part}: đọc đúng kỳ được hỏi như câu hỏi nói, một con số (không đổi thành"
+                " khoảng tháng, không chia theo tháng); số đó chỉ gồm phần có dữ liệu, nói rõ dữ"
+                f" liệu dừng ở {label(last, cov.grain)}."
             )
         else:
             # A small part (the whole of 2024 when only Q1 is loaded): no figure for the period.
