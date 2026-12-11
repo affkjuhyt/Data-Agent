@@ -4,6 +4,7 @@ ask_question recorded as an ordinary question of the client's owner (BR-48)."""
 from __future__ import annotations
 
 import datetime
+import json
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -402,3 +403,69 @@ async def test_search_documents_finds_passages_the_owner_may_read_through_a_clie
     # Personal data the collection keeps unmasked never leaves through a client (BR-110), nor
     # does a passage no longer in force (BR-109).
     assert "Nguyễn Văn A" not in r.text and "12%" not in r.text
+
+
+async def test_run_skill_queues_the_owners_own_run(seed: Seed) -> None:
+    """run_skill starts a run of the published version as the owner's (BR-48), checked against
+    its params_schema; worker-agent is not in this suite, so the run is still queued."""
+    w = build(seed, tools=("run_skill",))
+    made = seed.row(
+        "skill.skill",
+        org_id=w.org,
+        data_space_id=w.space,
+        code="so_doanh_thu_chi_tieu",
+        name="So doanh thu với chỉ tiêu",
+        category="report",
+        scope="data_space",
+        owner_id=w.owner,
+        current_version=1,
+    )
+    seed.row(
+        "skill.skill_version",
+        org_id=w.org,
+        skill_id=made,
+        version=1,
+        params_schema=json.dumps(
+            {"type": "object", "properties": {"year": {"type": "integer"}}, "required": ["year"]}
+        ),
+        steps=json.dumps([{"kind": "query", "metric": "DOANH_THU"}]),
+        status="published",
+        approved_by=w.owner,
+        eval_run_id=uuid.uuid4(),
+    )
+    async with mcp_client(w) as c:
+        ran = await c.post(
+            "/mcp",
+            json=call(
+                "run_skill",
+                data_space=str(w.space),
+                skill_code="so_doanh_thu_chi_tieu",
+                params={"year": 2013},
+            ),
+        )
+        no_year = await c.post(
+            "/mcp",
+            json=call("run_skill", data_space=str(w.space), skill_code="so_doanh_thu_chi_tieu"),
+        )
+        unknown = await c.post(
+            "/mcp", json=call("run_skill", data_space=str(w.space), skill_code="khong_co")
+        )
+    assert ran.status_code == 200, ran.text
+    result = ran.json()["result"]
+    assert result["structuredContent"]["status"] == "queued"
+    run_id = result["structuredContent"]["skill_run_id"]
+    assert run_id in result["content"][0]["text"]
+    cur = seed.conn.cursor()
+    cur.execute(
+        "SELECT principal_id, caller_kind, params->>'year' FROM skill.skill_run WHERE id = %s",
+        (run_id,),
+    )
+    assert cur.fetchone() == (w.owner, "user", "2013")
+    cur.execute(
+        "SELECT count(*) FROM skill.outbox WHERE aggregate_id = %s"
+        " AND event_type = 'skill_run.requested'",
+        (run_id,),
+    )
+    assert cur.fetchone()[0] == 1
+    assert no_year.status_code == 422
+    assert unknown.status_code == 404

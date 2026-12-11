@@ -398,12 +398,26 @@ async def create_run(
     data_space: CurrentDataSpace,
     response: Response,
 ) -> Accepted:
+    run_id = await start_run(principal, data_space, ref, body.params, body.as_of)
+    response.headers["Location"] = f"/v1/skill-runs/{run_id}"
+    return Accepted(id=run_id, status="queued", poll_after_ms=POLL_AFTER_MS)
+
+
+async def start_run(
+    principal: Principal,
+    data_space: uuid.UUID,
+    ref: str,
+    params: dict[str, Any],
+    as_of: datetime.date | None = None,
+) -> uuid.UUID:
+    """Queue a run of the skill's runnable version with the caller's data rights (A1.2): the
+    route's and the MCP tool run_skill's (integration/mcp.py) one way of starting one."""
     async with transaction(ROLE, principal) as session:
         row = await _skill(session, ref, principal, data_space)
         version = await _runnable(session, row.id)
         if version is None:
             raise Problem(409, "invalid_state", "The skill has no published version to run.")
-        errors = rules.param_errors(version.params_schema, body.params)
+        errors = rules.param_errors(version.params_schema, params)
         if errors:
             raise Problem(
                 422,
@@ -418,8 +432,8 @@ async def create_run(
             data_space_id=data_space,
             caller_kind="user",
             principal_id=principal.user_id,
-            params=body.params,
-            as_of=body.as_of,
+            params=params,
+            as_of=as_of,
             status="queued",
         )
         session.add(run)
@@ -436,8 +450,25 @@ async def create_run(
             data_space_id=data_space,
             status=run.status,
         )
-    response.headers["Location"] = f"/v1/skill-runs/{run.id}"
-    return Accepted(id=run.id, status="queued", poll_after_ms=POLL_AFTER_MS)
+    return run.id
+
+
+async def run_outcome(
+    principal: Principal, data_space: uuid.UUID, run_id: uuid.UUID
+) -> tuple[str, Any, str | None]:
+    """(status, result, error) of one of the caller's own runs in this space; 404 otherwise."""
+    async with transaction(ROLE, principal) as session:
+        run = await session.scalar(
+            select(skill.SkillRun).where(
+                skill.SkillRun.id == run_id,
+                skill.SkillRun.org_id == principal.org_id,
+                skill.SkillRun.data_space_id == data_space,
+                skill.SkillRun.principal_id == principal.user_id,
+            )
+        )
+        if run is None:
+            raise Problem(404, "not_found", "Skill run not found.")
+        return run.status, run.result, run.error
 
 
 @router.get(

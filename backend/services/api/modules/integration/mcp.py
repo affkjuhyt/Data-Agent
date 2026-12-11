@@ -15,8 +15,9 @@ answer comes back here, at most 200 table rows (BR-49).
 
 search_metrics and get_metric_definition read the definitions in force through
 context.metric_cards (AN-07), search_documents through document.search_passages, the same
-retrieval as /v1/search/documents. run_skill and get_published_result need public reads from
-their modules (skill, period); until those exist they answer an MCP tool error saying so.
+retrieval as /v1/search/documents, run_skill through skill.start_run, the route's own start.
+get_published_result needs a public read from the period module; until it exists it answers an
+MCP tool error saying so.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ from libs.dataagent_db.models import integration as ig
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import Principal, TokenVerifier
 from services.api.kernel.problems import Problem
-from services.api.modules import audit, context, document, org, qa
+from services.api.modules import audit, context, document, org, qa, skill
 from services.api.modules.integration import rules
 
 router = APIRouter()
@@ -104,7 +105,15 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "description": "Chạy một kỹ năng; trả skill_run_id ngay, kết quả khi xong.",
         "inputSchema": {
             "type": "object",
-            "properties": {"skill_code": {"type": "string"}, "params": {"type": "object"}},
+            "properties": {
+                "data_space": {
+                    "type": "string",
+                    "description": "Mã Data Space (uuid); bỏ trống khi client chỉ được cấp một",
+                },
+                "skill_code": {"type": "string"},
+                "params": {"type": "object"},
+                "as_of": {"type": "string", "format": "date"},
+            },
             "required": ["skill_code"],
         },
     },
@@ -454,6 +463,50 @@ async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
     )
 
 
+async def _run_skill(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
+    """run_skill: a run of the skill's published version, queued as the owner's own run (BR-48,
+    its data rights), waited for as ask_question waits for an answer; a run still going is
+    named by its id."""
+    space = _space_of(client, arguments)
+    code = str(arguments.get("skill_code") or "").strip()
+    params = arguments.get("params") or {}
+    if not code or not isinstance(params, dict):
+        raise Problem(422, "validation_failed", "skill_code is a skill's code, params an object.")
+    as_of = None
+    if arguments.get("as_of"):
+        try:
+            as_of = datetime.date.fromisoformat(str(arguments["as_of"]))
+        except ValueError as exc:
+            raise Problem(422, "validation_failed", "as_of is a date (YYYY-MM-DD).") from exc
+    principal = await _owner(client, space)
+    run_id = await skill.start_run(principal, space, code, params, as_of)
+    deadline = asyncio.get_running_loop().time() + ANSWER_WAIT_SECONDS
+    while True:
+        status, outcome, error = await skill.run_outcome(principal, space, run_id)
+        if status in ("succeeded", "failed") or asyncio.get_running_loop().time() >= deadline:
+            break
+        await asyncio.sleep(0.5)
+    structured: dict[str, Any] = {"skill_run_id": str(run_id), "status": status}
+    if status == "failed":
+        return _tool_text(
+            f"Kỹ năng {code} chạy không thành công: {error or 'không rõ lý do'}.",
+            error=True,
+            structured=structured,
+        )
+    if status != "succeeded":
+        return _tool_text(
+            f"Kỹ năng {code} đang chạy (skill_run_id {run_id}); kết quả ở lịch sử chạy của"
+            " kỹ năng trong Data Agent khi xong.",
+            structured=structured,
+        )
+    structured["result"] = outcome
+    summary = outcome.get("summary") if isinstance(outcome, dict) else None
+    return _tool_text(
+        summary or "Kỹ năng đã chạy xong.",
+        structured=structured,
+    )
+
+
 @router.post(
     "/mcp",
     **endpoint("POST", "/mcp", operation_id="mcp", authenticate=Depends(mcp_client)),
@@ -535,6 +588,8 @@ async def mcp(request: Request, client: CurrentClient) -> JSONResponse:
             result = await _metrics(client, name, arguments)
         elif name == "search_documents":
             result = await _documents(client, arguments)
+        elif name == "run_skill":
+            result = await _run_skill(client, arguments)
         else:
             result = _tool_text(f"{name} chưa được nối trên máy chủ này.", error=True)
     except Problem as problem:
