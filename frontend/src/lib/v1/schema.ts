@@ -22236,8 +22236,34 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Used By */
+            used_by?: components["schemas"]["SkillUse"][];
             /** Versions */
             versions?: components["schemas"]["VersionSummary"][];
+        };
+        /**
+         * SkillUse
+         * @description Where the published version is used (UC-03-06): an agent, a session, a report made from
+         *     that session.
+         */
+        SkillUse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agent" | "session" | "report_schedule";
+            /** Name */
+            name: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
         };
         /** SkillView */
         SkillView: {

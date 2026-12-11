@@ -66,6 +66,7 @@ from services.worker_agent import (
     semantic_review,
     session_reports,
     skill_evals,
+    skill_retire,
     skill_runs,
     snapshots,
     source_tests,
@@ -163,6 +164,7 @@ HANDLERS: dict[str, Handler] = {
     **dead_letter.HANDLERS,
     **agent_evals.HANDLERS,
     **skill_runs.HANDLERS,
+    **skill_retire.HANDLERS,
     **policy_backtests.HANDLERS,
     **eval_runs.HANDLERS,
     **metric_changes.HANDLERS,
@@ -245,6 +247,8 @@ async def sources() -> list[EventSource]:
             types |= {proposals.PUBLISH, proposals.SHARE} | set(skill_runs.HANDLERS)
             # A version's :test (skill_evals.py, UC-03-04).
             types |= set(skill_evals.HANDLERS)
+            # UC-03-06: a retired version's sessions move on and its owners are told.
+            types |= set(skill_retire.HANDLERS)
         if schema == "pipeline":
             types |= {proposals.WRITEBACK} | set(pipelines.HANDLERS) | set(prep.HANDLERS)
             types |= set(marts.HANDLERS)

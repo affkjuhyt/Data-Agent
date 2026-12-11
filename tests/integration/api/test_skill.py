@@ -1090,3 +1090,81 @@ async def test_a_skill_reading_a_table_hidden_from_someone_is_not_runnable_for_t
         assert item["runnable"] is False
         mine = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("author"))
         assert shown(mine.json()) == (True, None)
+
+
+@pytest.mark.req("AC-03-06-01")
+async def test_a_skill_shows_where_it_is_used_and_a_new_version_takes_the_olds_place(
+    sk: Org,
+) -> None:
+    async with client(sk) as api:
+        made, v1 = await _published(api, sk, "dung-o-dau", scope="personal")
+        # Where version 1 is used: an agent listing the skill, a session tile, a report on it.
+        account = sk.seed.row(
+            "org.app_user",
+            org_id=sk.org,
+            external_id="kc-acc",
+            username="acc",
+            display_name="acc",
+        )
+        agent_id = sk.seed.row(
+            "agent.agent_def",
+            org_id=sk.org,
+            data_space_id=sk.space,
+            code="a-dung",
+            name="Agent Phân tích",
+            kind="analysis",
+            owner_user_id=sk.users["author"],
+            account_user_id=account,
+            current_config_version=1,
+        )
+        sk.seed.row(
+            "agent.agent_config",
+            org_id=sk.org,
+            agent_id=agent_id,
+            version=1,
+            goal="g",
+            skill_ids=[uuid.UUID(made["id"])],
+        )
+        ws = sk.seed.row(
+            "workspace.workspace",
+            org_id=sk.org,
+            data_space_id=sk.space,
+            owner_id=sk.users["author"],
+            title="Phân tích dư nợ",
+            tile_count=1,
+        )
+        sk.seed.row(
+            "workspace.tile",
+            org_id=sk.org,
+            workspace_id=ws,
+            position=0,
+            kind="skill_run",
+            spec=Json({"skill_version_id": v1["id"]}),
+        )
+        sk.seed.row(
+            "monitor.report_schedule",
+            org_id=sk.org,
+            data_space_id=sk.space,
+            workspace_id=ws,
+            owner_id=sk.users["author"],
+            title="Báo cáo dư nợ",
+            cron="0 8 * * *",
+            as_of_rule="end_of_previous_day",
+            status="active",
+        )
+        detail = (await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("author"))).json()
+        assert sorted((u["kind"], u["name"]) for u in detail["used_by"]) == [
+            ("agent", "Agent Phân tích"),
+            ("report_schedule", "Báo cáo dư nợ"),
+            ("session", "Phân tích dư nợ"),
+        ]
+        # Version 2, taking the same parameters, published: version 1 is retired naming it, for
+        # the sessions on it to move (worker_agent/skill_retire.py).
+        v2 = await _version(api, sk, made["id"])
+        tested = await api.post(f"/v1/skill-versions/{v2['id']}:test", headers=sk.headers("author"))
+        assert tested.status_code == 202, tested.text
+        sk.passed(v2["id"])
+        out = await api.post(f"/v1/skill-versions/{v2['id']}:publish", headers=sk.headers("author"))
+        assert out.status_code == 200, out.text
+    [retired] = [p for e, p in sk.events(v1["id"]) if e == "skill_version.retired"]
+    assert retired["replaced_by_version_id"] == v2["id"] and retired["replaced_by_version"] == 2

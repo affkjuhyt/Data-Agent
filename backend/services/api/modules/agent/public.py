@@ -13,7 +13,7 @@ import decimal
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, any_, cast, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import agent
@@ -257,3 +257,25 @@ async def of_space(principal: Principal, agent_id: uuid.UUID, data_space: uuid.U
             )
         )
     return found is not None
+
+
+async def agents_using_skill(
+    principal: Principal, skill_id: uuid.UUID
+) -> list[tuple[uuid.UUID, str, uuid.UUID]]:
+    """(agent, name, owner) of the agents whose configuration in force lists the skill
+    (UC-03-06: where a skill is used, before it is retired)."""
+    d, c = agent.AgentDef, agent.AgentConfig
+    async with transaction(ROLE, principal) as session:
+        rows = (
+            await session.execute(
+                select(d.id, d.name, d.owner_user_id)
+                .join(c, (c.agent_id == d.id) & (c.version == d.current_config_version))
+                .where(
+                    d.org_id == principal.org_id,
+                    d.status != "retired",
+                    literal(skill_id) == any_(c.skill_ids),
+                )
+                .order_by(d.name)
+            )
+        ).all()
+    return [(r[0], r[1], r[2]) for r in rows]

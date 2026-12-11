@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 25 UC đủ tiêu chí bắt buộc | todo 12, partial 77, done 20, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 372 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 26 UC đủ tiêu chí bắt buộc | todo 12, partial 76, done 21, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 374 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -68,7 +68,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-03-03 | Tạo kỹ năng từ phiên phân tích | todo | 2/2 | 3/3 | 0/3 |  |
 | UC-03-04 | Kiểm định kỹ năng | done | 2/2 | 3/3 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (12/12/2026): 03 ca trỏ kỳ không còn trong nguồn được đánh dấu không chạy được, không tính vào số ca (skill_runs.missing_periods/NO_DATA); 05 ca đặt dung sai mà không có lý do bị từ chối (eval_item.tolerance_reason, v3_0068) |
 | UC-03-05 | Duyệt và phát hành kỹ năng | done | 2/2 | 3/3 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): 03 kỹ năng đọc bảng bị chính sách ẩn cột với người xem mang runnable=false kèm lý do; 05 phạm vi toàn tổ chức mở đề xuất hai bước, bước 2 cần quyền admin (BR-96, trước đó bị trả về testing); 06 tác giả phiên bản không tự duyệt |
-| UC-03-06 | Ngừng dùng kỹ năng | partial | 1/1 | 1/1 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-03-06 | Ngừng dùng kỹ năng | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 01 chi tiết kỹ năng liệt kê used_by (agent, phiên, báo cáo định kỳ); phát hành bản 2 cùng tham số ngừng bản 1 kèm replaced_by_version_id, worker chuyển ô của phiên sang bản 2 và báo chủ agent, phiên, báo cáo (worker_agent/skill_retire.py); agent tham chiếu kỹ năng nên tự dùng bản đang phát hành; 03 lượt đang chạy bản 1 hoàn tất bằng bản 1 |
 | UC-03-07 | Chia sẻ kỹ năng và nhận đề xuất kỹ năng | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
 ### P04 Kết nối và khám phá dữ liệu nguồn
@@ -356,7 +356,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-94 | UC-03-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-95 | UC-03-04 | todo | `backend/alembic/versions/v3_0068_eval_item_tolerance_reason.py`, `backend/services/worker_agent/skill_evals.py`, `tests/unit/worker_agent/test_skill_evals.py` |
 | BR-96 | UC-03-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +9 |
-| BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +11 |
+| BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +12 |
 | BR-98 | UC-03-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-99 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +12 |
@@ -858,13 +858,13 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-03-06 Ngừng dùng kỹ năng · 1/4</summary>
+<details><summary>UC-03-06 Ngừng dùng kỹ năng · 3/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-03-06-01 | Chính | Cho bản 1 đang dùng bởi 1 agent và 1 báo cáo định kỳ, bản 2 tương thích tham số / Khi AC03 ngừng bản 1 và chọn bản 2 / Thì giao diện liệt kê 2 nơi dùng, cả hai chuyển sang bản 2, chủ nhận thông báo, agent không đề xuấ… | E2E, CSDL | todo |  |
+| AC-03-06-01 | Chính | Cho bản 1 đang dùng bởi 1 agent và 1 báo cáo định kỳ, bản 2 tương thích tham số / Khi AC03 ngừng bản 1 và chọn bản 2 / Thì giao diện liệt kê 2 nơi dùng, cả hai chuyển sang bản 2, chủ nhận thông báo, agent không đề xuấ… | E2E, CSDL | todo | `tests/integration/api/test_skill.py`, `tests/integration/worker_agent/test_skill_retire.py` |
 | AC-03-06-02 | Thay thế | Cho một nơi dùng có tham số không tương thích / Khi ngừng / Thì nơi đó không tự chuyển, chủ nhận yêu cầu sửa trong Cần bạn, bản cũ còn chạy cho nơi đó tới ngày thứ 30 và bị chặn từ ngày 31 | CSDL, API | todo |  |
-| AC-03-06-03 | Ngoại lệ | Cho một lượt đang chạy bản 1 / Khi ngừng bản 1 / Thì lượt đó hoàn tất bằng bản 1 | API | todo |  |
+| AC-03-06-03 | Ngoại lệ | Cho một lượt đang chạy bản 1 / Khi ngừng bản 1 / Thì lượt đó hoàn tất bằng bản 1 | API | todo | `tests/integration/worker_agent/test_skill_retire.py` |
 | AC-03-06-04 | Quy tắc | Cho skill_version đã từng chạy / Khi gọi xoá hoặc DELETE trực tiếp / Thì bị chặn; bản ngừng dùng bị ẩn khỏi thư viện và skill_run cũ vẫn truy được cách tính | CSDL, API | todo | `tests/integration/migrate/test_core.py` |
 
 </details>

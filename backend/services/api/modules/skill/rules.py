@@ -181,3 +181,11 @@ def structure_only(pattern: Any) -> Any:
         for key, value in pattern.items()
         if key not in CONTENT_KEYS
     }
+
+
+def params_compatible(old: Any, new: Any) -> bool:
+    """Whether a run made with `old`'s parameters is still a run of `new` (UC-03-06): every
+    parameter `new` requires was one of `old`'s."""
+    old_props = set((old or {}).get("properties", {}) or {}) if isinstance(old, dict) else set()
+    required = set((new or {}).get("required", []) or []) if isinstance(new, dict) else set()
+    return required <= old_props

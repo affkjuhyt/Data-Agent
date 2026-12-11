@@ -51,6 +51,7 @@ from services.api.modules.skill.schemas import (
     ShareRequest,
     SkillCreate,
     SkillDetail,
+    SkillUse,
     SkillView,
     SuggestionStatus,
     SuggestionView,
@@ -428,7 +429,35 @@ async def get_skill(
         **view.model_dump(),
         published_version=VersionView.model_validate(published) if published else None,
         versions=[VersionSummary.model_validate(v) for v in versions],
+        used_by=await _used_by(principal, row.id, [v.id for v in versions if v.status in RUNNABLE]),
     )
+
+
+async def _used_by(
+    principal: Principal, skill_id: uuid.UUID, versions: list[uuid.UUID]
+) -> list[SkillUse]:
+    """AC-03-06-01: the agents that list the skill, the sessions with a tile on one of its
+    published versions, and the reports made from those sessions, each module asked through
+    its public interface. Imported here: those packages import modules that import this one."""
+    from services.api.modules.agent.public import agents_using_skill
+    from services.api.modules.monitor.public import schedules_on_workspaces
+    from services.api.modules.workspace.public import tiles_running_skill_versions
+
+    uses = [
+        SkillUse(kind="agent", id=a, name=name, owner_id=owner)
+        for a, name, owner in await agents_using_skill(principal, skill_id)
+    ]
+    tiles = await tiles_running_skill_versions(principal, versions)
+    sessions = {ws: (title, owner) for _, ws, title, owner in tiles}
+    uses += [
+        SkillUse(kind="session", id=ws, name=title, owner_id=owner)
+        for ws, (title, owner) in sessions.items()
+    ]
+    uses += [
+        SkillUse(kind="report_schedule", id=r, name=title, owner_id=owner)
+        for r, title, owner in await schedules_on_workspaces(principal, set(sessions))
+    ]
+    return uses
 
 
 # ---------------------------------------------------------------- runs (UC-03-01, UC-03-02)
@@ -856,6 +885,7 @@ async def _retire_published(
             .with_for_update()
         )
     ).all()
+    published = await session.get(skill.SkillVersion, keep)
     for version in old:
         version.status, version.retire_at = "retired", now + TRANSITION
         _emit(
@@ -868,6 +898,15 @@ async def _retire_published(
             skill_id=row.id,
             version=version.version,
             replaced_by_skill_id=None,
+            # AC-03-06-01: the version published in its place, when it takes the same parameters:
+            # the sessions on this one move to it (worker_agent/skill_retire.py).
+            replaced_by_version_id=keep
+            if published is not None
+            and rules.params_compatible(version.params_schema, published.params_schema)
+            else None,
+            replaced_by_version=published.version if published is not None else None,
+            skill_name=row.name,
+            retired_by=principal.user_id,
             retire_at=version.retire_at,
             status="retired",
         )
@@ -1019,6 +1058,8 @@ async def retire_version(
             skill_id=row.id,
             version=version.version,
             replaced_by_skill_id=row.replaced_by_skill_id,
+            skill_name=row.name,
+            retired_by=principal.user_id,
             retire_at=version.retire_at,
             status="retired",
         )

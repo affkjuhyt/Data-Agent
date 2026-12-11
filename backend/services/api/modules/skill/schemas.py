@@ -121,10 +121,22 @@ class VersionSummary(BaseModel):
     created_at: datetime.datetime
 
 
+class SkillUse(BaseModel):
+    """Where the published version is used (UC-03-06): an agent, a session, a report made from
+    that session."""
+
+    kind: Literal["agent", "session", "report_schedule"]
+    id: uuid.UUID
+    name: str
+    owner_id: uuid.UUID
+
+
 class SkillDetail(SkillView):
     # The version a run uses (published, or published then flagged needs_review, UC-03-04 1a).
     published_version: VersionView | None = None
     versions: list[VersionSummary] = Field(default_factory=list)
+    # AC-03-06-01: listed before a version is retired, so its owner sees who moves.
+    used_by: list[SkillUse] = Field(default_factory=list)
 
 
 class RunCreate(BaseModel):

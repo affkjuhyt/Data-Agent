@@ -42522,6 +42522,13 @@
       "title": "Updated At",
       "type": "string"
      },
+     "used_by": {
+      "items": {
+       "$ref": "#/components/schemas/SkillUse"
+      },
+      "title": "Used By",
+      "type": "array"
+     },
      "versions": {
       "items": {
        "$ref": "#/components/schemas/VersionSummary"
@@ -42548,6 +42555,42 @@
      "updated_at"
     ],
     "title": "SkillDetail",
+    "type": "object"
+   },
+   "SkillUse": {
+    "description": "Where the published version is used (UC-03-06): an agent, a session, a report made from\nthat session.",
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "agent",
+       "session",
+       "report_schedule"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner_id": {
+      "format": "uuid",
+      "title": "Owner Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "name",
+     "owner_id"
+    ],
+    "title": "SkillUse",
     "type": "object"
    },
    "SkillView": {

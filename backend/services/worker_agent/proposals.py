@@ -204,6 +204,14 @@ def _review_request(
     )
 
 
+def compatible(old: Any, new: Any) -> bool:
+    """As services/api/modules/skill/rules.params_compatible: every parameter `new` requires was
+    one of `old`'s, so a run made for `old` is a run of `new`."""
+    old_props = set((old or {}).get("properties", {}) or {}) if isinstance(old, dict) else set()
+    required = set((new or {}).get("required", []) or []) if isinstance(new, dict) else set()
+    return required <= old_props
+
+
 async def publish_requested(event: Event) -> None:
     p = event.payload
     version_id = uuid.UUID(str(p["skill_version_id"]))
@@ -378,6 +386,14 @@ async def _apply_skill(event: Event, proposal: dict[str, Any]) -> bool:
                     skill_version_id=before.id,
                     skill_id=row.id,
                     version=before.version,
+                    # UC-03-06: the sessions on it move to the version published in its place
+                    # when that one takes the same parameters (skill_retire.py).
+                    replaced_by_version_id=version.id
+                    if compatible(before.params_schema, version.params_schema)
+                    else None,
+                    replaced_by_version=version.version,
+                    skill_name=row.name,
+                    retired_by=reviewer,
                     retire_at=before.retire_at,
                     status="retired",
                 )
