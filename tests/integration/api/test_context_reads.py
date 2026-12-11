@@ -903,3 +903,10 @@ async def test_a_metric_names_the_metrics_its_definition_is_made_of(ctx: Ctx) ->
             "Doanh thu = Số đơn \u00d7 Giá trị đơn",
             "Giá trị đơn = Doanh thu / Số đơn",
         ]
+        # The whole tree at once, for the catalog to set outcomes above their inputs.
+        tree = await api.get("/v1/metric-tree", headers=ctx.headers("asker"))
+        assert tree.status_code == 200, tree.text
+        assert sorted((i["kind"], i["metric"]["code"]) for i in tree.json()["identities"]) == [
+            ("product", "DOANH_THU"),
+            ("ratio", "GIA_TRI_DON"),
+        ]

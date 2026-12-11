@@ -919,6 +919,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/metrics | ?q, ?status, ?certified | Danh sách Metric | — |
 | POST /v1/metrics | code\*, owner\_id\*, consumer\_group, canonical\_dataset\_id, definition | Metric | 409 conflict (trùng mã) |
 | GET /v1/metrics/{id} | — | Metric. Kèm danh sách phiên bản và nơi đang dùng (artifact, agent, báo cáo) | — |
+| GET /v1/metric-tree | — | Các đẳng thức giữa chỉ số đọc từ công thức các phiên bản đang dùng (tổng, tích, tỷ số), để danh mục xếp chỉ số kết quả trên các chỉ số đầu vào | — |
 | PATCH /v1/metrics/{id} | code, consumer\_group | Metric | 409 immutable (đổi mã chỉ số) |
 | DELETE /v1/metrics/{id} | — | 204. Chỉ số chuyển retired, không xoá dòng | 409 in\_use (đang dùng trong báo cáo đã nộp); 409 invalid\_state (đã retired) |
 | POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |

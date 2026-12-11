@@ -267,3 +267,7 @@ export const previewMetricVersion = async (versionId: string) =>
       body: { periods: 6 } satisfies Schemas['MetricPreview'],
     }),
   );
+
+/** AN-07: every identity of the space's metrics in force, for the catalog's tree. */
+export const getMetricTree = async (): Promise<MetricIdentity[]> =>
+  (await ok<Schemas['MetricTreeView']>(api.GET('/v1/metric-tree'))).identities;

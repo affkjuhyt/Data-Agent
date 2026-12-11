@@ -3040,6 +3040,17 @@
    "errors": [],
    "request_text": "—"
   },
+  "GET /v1/metric-tree": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Các đẳng thức giữa chỉ số đọc từ công thức các phiên bản đang dùng (tổng, tích, tỷ số), để danh mục xếp chỉ số kết quả trên các chỉ số đầu vào",
+   "errors": [],
+   "request_text": "—"
+  },
   "PATCH /v1/metrics/{id}": {
    "group": "Lớp ngữ cảnh",
    "groups": [
