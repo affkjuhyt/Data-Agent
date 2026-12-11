@@ -42,6 +42,8 @@ describe('MetricPage', () => {
     expect(screen.getByText(/is_internal_loan = false/)).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Chủ sở hữu Phạm Đức Long/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Lịch sử' })).toBeNull();
+    // A certified metric is followed from its page: the watch form opens on it.
+    expect(screen.getByText('Theo dõi')).toBeInTheDocument();
   });
 
   it('opens the draft from "Sửa" and backtests it on six periods', async () => {

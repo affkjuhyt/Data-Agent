@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LinkButton } from '../../components/shell/AppLink';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -157,13 +158,21 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
           metric.usage_text,
         ].join(' · ')}
         actions={
-          <Button loading={busy === 'draft'} disabled={busy !== null} onClick={edit}>
-            {editingDraft && shown
-              ? `Sửa bản nháp v${shown.version}`
-              : draft
-                ? `Sửa → bản nháp v${draft.version}`
-                : 'Sửa → tạo bản nháp'}
-          </Button>
+          <>
+            {/* Following a metric is watching it (UC-08-01); Trang chủ shows what one follows. */}
+            {inUse && (
+              <LinkButton area="analysis" page="WATCH_NEW" id={metric.id} kind="ghost" icon="bell">
+                Theo dõi
+              </LinkButton>
+            )}
+            <Button loading={busy === 'draft'} disabled={busy !== null} onClick={edit}>
+              {editingDraft && shown
+                ? `Sửa bản nháp v${shown.version}`
+                : draft
+                  ? `Sửa → bản nháp v${draft.version}`
+                  : 'Sửa → tạo bản nháp'}
+            </Button>
+          </>
         }
       />
       {error && (
