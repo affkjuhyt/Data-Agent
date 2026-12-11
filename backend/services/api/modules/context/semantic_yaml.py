@@ -784,7 +784,13 @@ async def import_model(
             )
         ).all()
         latest = max(versions, key=lambda v: v.version) if versions else None
-        if latest is not None and _same(latest, values):
+        certified = max(
+            (v for v in versions if v.status == "certified"), key=lambda v: v.version, default=None
+        )
+        # The file is the certified definition: nothing to import, whatever draft sits above it. An
+        # empty draft made on the screen (SO_CHUYEN_XANH v2, 03/12/2026) made every import of
+        # ds-tlc.yaml add a version equal to the certified one (11/12/2026).
+        if any(v is not None and _same(v, values) for v in (latest, certified)):
             report.count("metric", "unchanged")
             continue
         # BR-26: a change of formula is a new version; the certified one stays as it is.

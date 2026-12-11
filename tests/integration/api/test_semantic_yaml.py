@@ -204,6 +204,36 @@ async def test_importing_again_changes_nothing_and_a_new_formula_is_a_draft_vers
     ) == [(1, "draft", "no_xau / du_no * 100"), (2, "draft", "no_xau / du_no * 1000")]
 
 
+async def test_a_draft_above_the_certified_version_the_file_holds_is_no_change(
+    seed: Seed,
+) -> None:
+    # SO_CHUYEN_XANH (11/12/2026): an empty draft made on the screen sat above the certified
+    # version, and every import of ds-tlc.yaml added a version equal to the certified one.
+    space = Space(seed)
+    await space.load(MODEL)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE context.metric_version v SET status = 'certified', certified_by = %s,"
+            " certified_at = now(), valid_from = now() FROM context.metric m"
+            " WHERE m.id = v.metric_id AND m.data_space_id = %s AND m.code = 'NPL_RATIO'",
+            (str(space.user), str(space.id)),
+        )
+        cur.execute(
+            "INSERT INTO context.metric_version (id, org_id, metric_id, version, status,"
+            " display_name, expression, period_semantics, change_note)"
+            " SELECT gen_random_uuid(), v.org_id, v.metric_id, 2, 'draft', v.display_name,"
+            " 'no_xau', v.period_semantics, 'Bản nháp mới' FROM context.metric_version v JOIN"
+            " context.metric m ON m.id = v.metric_id WHERE m.data_space_id = %s"
+            " AND m.code = 'NPL_RATIO'",
+            (str(space.id),),
+        )
+    again = await space.load(MODEL)
+    assert again.updated == {} and again.unchanged["metric"] == 2
+    # A formula that is neither the draft nor the certified one is a new version still.
+    report = await space.load(MODEL.replace("no_xau / du_no * 100", "no_xau / du_no * 1000"))
+    assert report.updated == {"metric": 1}
+
+
 async def test_a_file_that_does_not_resolve_writes_nothing(seed: Seed) -> None:
     space = Space(seed)
     broken = MODEL.replace("model: silver.branch", "model: silver.khong_co").replace(
