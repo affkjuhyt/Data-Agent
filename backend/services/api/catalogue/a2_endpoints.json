@@ -2170,6 +2170,18 @@
   },
   {
     "group": "Lớp ngữ cảnh",
+    "method": "GET",
+    "path": "/v1/metric-tree",
+    "summary": "Cây chỉ số của Data Space",
+    "use_cases": [
+      "07-01"
+    ],
+    "capability": [
+      "ask"
+    ]
+  },
+  {
+    "group": "Lớp ngữ cảnh",
     "method": "PATCH",
     "path": "/v1/metrics/{id}",
     "summary": "Sửa thuộc tính chỉ số",

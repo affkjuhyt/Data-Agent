@@ -160,6 +160,12 @@ class MetricIdentityView(BaseModel):
     parts: list[MetricTreeNode]
 
 
+class MetricTreeView(BaseModel):
+    """Every identity of the space's metrics in force (GET /v1/metric-tree)."""
+
+    identities: list[MetricIdentityView]
+
+
 class MetricDetail(MetricView):
     versions: list[MetricVersionView] = Field(default_factory=list)
     usage: MetricUsage = Field(default_factory=MetricUsage)

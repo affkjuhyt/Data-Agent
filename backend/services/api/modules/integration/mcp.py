@@ -15,8 +15,8 @@ answer comes back here, at most 200 table rows (BR-49).
 
 search_metrics and get_metric_definition read the definitions in force through
 context.metric_cards (AN-07), search_documents through document.search_passages, the same
-retrieval as /v1/search/documents. run_skill and get_published_result need public reads from
-their modules (skill, period); until those exist they answer an MCP tool error saying so.
+retrieval as /v1/search/documents, run_skill through skill.start_run, the route's own start,
+and get_published_result through period.published_results.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from libs.dataagent_db.models import integration as ig
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import Principal, TokenVerifier
 from services.api.kernel.problems import Problem
-from services.api.modules import audit, context, document, org, qa
+from services.api.modules import audit, context, document, org, period, qa, skill
 from services.api.modules.integration import rules
 
 router = APIRouter()
@@ -104,7 +104,15 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "description": "Chạy một kỹ năng; trả skill_run_id ngay, kết quả khi xong.",
         "inputSchema": {
             "type": "object",
-            "properties": {"skill_code": {"type": "string"}, "params": {"type": "object"}},
+            "properties": {
+                "data_space": {
+                    "type": "string",
+                    "description": "Mã Data Space (uuid); bỏ trống khi client chỉ được cấp một",
+                },
+                "skill_code": {"type": "string"},
+                "params": {"type": "object"},
+                "as_of": {"type": "string", "format": "date"},
+            },
             "required": ["skill_code"],
         },
     },
@@ -112,7 +120,14 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "description": "Số đã nộp của một chỉ số trong một kỳ, mã báo cáo và mã băm.",
         "inputSchema": {
             "type": "object",
-            "properties": {"metric_code": {"type": "string"}, "period": {"type": "string"}},
+            "properties": {
+                "data_space": {
+                    "type": "string",
+                    "description": "Mã Data Space (uuid); bỏ trống khi client chỉ được cấp một",
+                },
+                "metric_code": {"type": "string"},
+                "period": {"type": "string", "description": "nhãn kỳ chốt, ví dụ 2026-09"},
+            },
             "required": ["metric_code", "period"],
         },
     },
@@ -425,9 +440,13 @@ async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
     principal = await _owner(client, space)
     hits = await document.search_passages(principal, space, body, document.vector_search())
     if not hits:
+        # Only passages in force at as_of are searched (BR-109): a corpus of 2013 asked today
+        # finds nothing, and "no passage" alone reads as "no such document" (DS-AW, 10/12).
+        day = (body.as_of or datetime.datetime.now(datetime.UTC).date()).isoformat()
         return _tool_text(
-            "Không thấy đoạn tài liệu nào khớp, trong các tài liệu đang hiệu lực.",
-            structured={"status": "ok", "passages": []},
+            f"Không thấy đoạn tài liệu nào khớp trong các tài liệu còn hiệu lực ngày {day}."
+            " Tài liệu đã hết hiệu lực chỉ được tìm khi truyền as_of là một ngày nó còn hiệu lực.",
+            structured={"status": "ok", "as_of": day, "passages": []},
         )
     passages = [
         {
@@ -447,6 +466,126 @@ async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
     return _tool_text(
         "\n\n".join(_passage_text(h) for h in hits),
         structured={"status": "ok", "passages": passages},
+    )
+
+
+def _capped(value: Any) -> tuple[Any, bool]:
+    """`value` with every list in it cut to MAX_ROWS (BR-49: an MCP answer carries at most 200
+    rows, a skill's result as an answer's figures), and whether anything was cut."""
+    if isinstance(value, list):
+        items = [_capped(v) for v in value[:MAX_ROWS]]
+        return [v for v, _ in items], len(value) > MAX_ROWS or any(cut for _, cut in items)
+    if isinstance(value, dict):
+        items_by_key = {k: _capped(v) for k, v in value.items()}
+        return (
+            {k: v for k, (v, _) in items_by_key.items()},
+            any(cut for _, cut in items_by_key.values()),
+        )
+    return value, False
+
+
+async def _published(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
+    """get_published_result: the figure filed for a metric in a closed period (BR-42, frozen),
+    with the report it was filed in and its hash, read with the owner's rights (BR-48). The
+    newest close of the period first: a retro change files it again (BR-43)."""
+    space = _space_of(client, arguments)
+    code = str(arguments.get("metric_code") or "").strip()
+    label = str(arguments.get("period") or "").strip()
+    if not code or not label:
+        raise Problem(422, "validation_failed", "metric_code and period are required.")
+    principal = await _owner(client, space)
+    metric = await context.metric_version_ids(principal, space, code)
+    if metric is None:
+        return _tool_text(
+            f"Data Space này không có chỉ số {code}.",
+            error=True,
+            structured={"status": "not_found"},
+        )
+    name, versions = metric
+    found = await period.published_results(principal, space, versions, label)
+    if not found:
+        # Say which periods do hold one: the label is the period close's, not a guess at a date.
+        held = sorted(
+            {f.period_label for f in await period.published_results(principal, space, versions)},
+            reverse=True,
+        )[:12]
+        return _tool_text(
+            f"{name} chưa có số đã nộp cho kỳ {label}."
+            + (f" Các kỳ đã có: {', '.join(held)}." if held else " Chưa kỳ nào được chốt."),
+            structured={"status": "not_found", "periods": held},
+        )
+    filed = found[0]
+    text = (
+        f"{name} kỳ {filed.period_label} (bản chốt {filed.close_version}, {filed.status}):"
+        f" {filed.value}"
+        + (
+            f"; số trên báo cáo đã nộp {filed.reported_value}"
+            if filed.reported_value is not None
+            else ""
+        )
+        + f"; mã báo cáo {filed.report_ref}"
+        + (f", nộp ngày {filed.filed_at.isoformat()}" if filed.filed_at else "")
+        + f". Mã băm {filed.sha256}."
+    )
+    return _tool_text(
+        text,
+        structured={
+            "status": "ok",
+            "metric_code": code,
+            "period": filed.period_label,
+            "close_version": filed.close_version,
+            "value": str(filed.value),
+            "reported_value": None if filed.reported_value is None else str(filed.reported_value),
+            "report_ref": filed.report_ref,
+            "filed_at": filed.filed_at.isoformat() if filed.filed_at else None,
+            "sha256": filed.sha256,
+            "metric_version_id": str(filed.metric_version_id),
+        },
+    )
+
+
+async def _run_skill(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
+    """run_skill: a run of the skill's published version, queued as the owner's own run (BR-48,
+    its data rights), waited for as ask_question waits for an answer; a run still going is
+    named by its id."""
+    space = _space_of(client, arguments)
+    code = str(arguments.get("skill_code") or "").strip()
+    params = arguments.get("params") or {}
+    if not code or not isinstance(params, dict):
+        raise Problem(422, "validation_failed", "skill_code is a skill's code, params an object.")
+    as_of = None
+    if arguments.get("as_of"):
+        try:
+            as_of = datetime.date.fromisoformat(str(arguments["as_of"]))
+        except ValueError as exc:
+            raise Problem(422, "validation_failed", "as_of is a date (YYYY-MM-DD).") from exc
+    principal = await _owner(client, space)
+    run_id = await skill.start_run(principal, space, code, params, as_of)
+    deadline = asyncio.get_running_loop().time() + ANSWER_WAIT_SECONDS
+    while True:
+        status, outcome, error = await skill.run_outcome(principal, space, run_id)
+        if status in ("succeeded", "failed") or asyncio.get_running_loop().time() >= deadline:
+            break
+        await asyncio.sleep(0.5)
+    structured: dict[str, Any] = {"skill_run_id": str(run_id), "status": status}
+    if status == "failed":
+        return _tool_text(
+            f"Kỹ năng {code} chạy không thành công: {error or 'không rõ lý do'}.",
+            error=True,
+            structured=structured,
+        )
+    if status != "succeeded":
+        return _tool_text(
+            f"Kỹ năng {code} đang chạy (skill_run_id {run_id}); kết quả ở lịch sử chạy của"
+            " kỹ năng trong Data Agent khi xong.",
+            structured=structured,
+        )
+    capped, structured["truncated"] = _capped(outcome)
+    structured["result"] = capped
+    summary = outcome.get("summary") if isinstance(outcome, dict) else None
+    return _tool_text(
+        summary or "Kỹ năng đã chạy xong.",
+        structured=structured,
     )
 
 
@@ -531,6 +670,10 @@ async def mcp(request: Request, client: CurrentClient) -> JSONResponse:
             result = await _metrics(client, name, arguments)
         elif name == "search_documents":
             result = await _documents(client, arguments)
+        elif name == "run_skill":
+            result = await _run_skill(client, arguments)
+        elif name == "get_published_result":
+            result = await _published(client, arguments)
         else:
             result = _tool_text(f"{name} chưa được nối trên máy chủ này.", error=True)
     except Problem as problem:

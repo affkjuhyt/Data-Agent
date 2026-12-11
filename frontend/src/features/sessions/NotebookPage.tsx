@@ -371,6 +371,10 @@ function TileRow({
             {tile.title || KIND_LABEL[tile.kind]}
           </button>
           {tile.state === 'stale' && <StatusDot tone="warning">Cần chạy lại</StatusDot>}
+          {tile.definitionChanged && (
+            <StatusDot tone="primary">Đã tính theo định nghĩa mới</StatusDot>
+          )}
+          {tile.staleData && <StatusDot tone="warning">Dữ liệu cũ</StatusDot>}
           {tile.author.name && (
             <span className="shrink-0 text-muted-foreground da-caption">{tile.author.name}</span>
           )}
@@ -384,6 +388,7 @@ function TileRow({
         >
           {tile.body}
         </p>
+        {tile.denied && <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>}
         {activity.length > 0 && (
           <button type="button" onClick={onSelect} className="self-start hover:underline">
             <StatusDot tone="primary" colorText className="da-caption">
@@ -502,6 +507,7 @@ function CommentPanel({
                   <span className="text-muted-foreground da-caption">{hhmm(c.created_at)}</span>
                 </div>
                 <p className="text-foreground da-body-small">{c.body}</p>
+                {c.tileChanged && <StatusDot tone="warning">Ô đã thay đổi</StatusDot>}
               </div>
             ))}
             {t.tasks.map((task) => (

@@ -121,6 +121,8 @@ class PlanPatch(_Body):
     # Plan chips: metric, scope, period, dimensions, data mode (D4 qa.plan.chips).
     chips: list[dict[str, Any]] = Field(min_length=1, max_length=50)
     edit_note: str | None = Field(default=None, max_length=4_000)
+    # AC-01-03-04: the plan version the edit was made on; another edit since answers 409.
+    base_version: int | None = Field(default=None, ge=1)
 
 
 class PlanAccepted(JobAccepted):
@@ -219,6 +221,9 @@ class AnswerView(_Row):
     # screen maps the code to its own words and never reads a level out of a label.
     trust_code: TrustCode
     trust: AnswerTrust
+    # UC-01-05: reported wrong (or turned down by three people) and not decided yet; shown to
+    # everyone who reads the answer as "đang kiểm tra" (qa/review.py).
+    under_review: bool = False
 
 
 class MetricVersionRef(BaseModel):
@@ -252,6 +257,9 @@ class LineageFigure(BaseModel):
     query_run: QueryRunRef | None = None
     compute_run_id: uuid.UUID | None = None
     receipt_figure: Any | None = None
+    # AC-01-02-05: the metric's newest certified version when it is newer than the one the figure
+    # was computed with, read now ("Đã có định nghĩa mới"); None when the figure's is the newest.
+    newer_version: int | None = None
 
 
 class LineageView(BaseModel):

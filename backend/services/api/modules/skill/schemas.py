@@ -6,10 +6,13 @@ Responses are the table's columns minus org_id, created_by, updated_by, deleted_
 from __future__ import annotations
 
 import datetime
+import re
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from libs.code_sandbox.local import SKILL_LIMITS
 
 Category = Literal[
     "decomposition", "causal", "forecast", "reconciliation", "quality", "report", "custom"
@@ -41,6 +44,21 @@ class SkillCreate(BaseModel):
     origin: Origin = "manual"
     # The workspace (from_session) or the suggestion (agent_suggested) the skill came from.
     origin_ref: uuid.UUID | None = None
+    # from_session (UC-03-03 step 3): the session's values that become the skill's parameters,
+    # by name, as {"period": "2026-09", "region": "Miền Bắc"}.
+    params: dict[str, str] = Field(default_factory=dict, max_length=20)
+    # from_session: the tiles the author kept (all that ran when absent).
+    tile_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+
+    @field_validator("params")
+    @classmethod
+    def _param_names(cls, value: dict[str, str]) -> dict[str, str]:
+        for name, given in value.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", name):
+                raise ValueError(f"{name!r} is not a parameter name (a-z, 0-9, _)")
+            if not 0 < len(given) <= 200:
+                raise ValueError(f"{name}: a value of 1 to 200 characters")
+        return value
 
 
 class SkillView(BaseModel):
@@ -68,6 +86,10 @@ class SkillView(BaseModel):
     pending_version_id: uuid.UUID | None = None
     has_testing_version: bool = False
     step_count: int = 0
+    # AC-03-05-03: whether the caller can run the published version, and why not: a table its
+    # metrics read is hidden from them.
+    runnable: bool = True
+    not_runnable_reason: str | None = None
 
 
 class VersionCreate(BaseModel):
@@ -98,6 +120,14 @@ class VersionView(BaseModel):
     sandbox_limits: Any
     status: str
     eval_run_id: uuid.UUID | None
+
+    @field_validator("sandbox_limits", mode="before")
+    @classmethod
+    def effective_limits(cls, stored: Any) -> dict[str, Any]:
+        """AC-03-01-05: what a Python step of this version gets, defaults filled in (2 vCPU,
+        4 GiB, 120 s, never the network), as the worker applies it (code_sandbox.limits_of)."""
+        return {**SKILL_LIMITS.view(), **(stored or {}), "network": False}
+
     approved_by: uuid.UUID | None
     approved_at: datetime.datetime | None
     approval_steps: int
@@ -117,10 +147,22 @@ class VersionSummary(BaseModel):
     created_at: datetime.datetime
 
 
+class SkillUse(BaseModel):
+    """Where the published version is used (UC-03-06): an agent, a session, a report made from
+    that session."""
+
+    kind: Literal["agent", "session", "report_schedule"]
+    id: uuid.UUID
+    name: str
+    owner_id: uuid.UUID
+
+
 class SkillDetail(SkillView):
     # The version a run uses (published, or published then flagged needs_review, UC-03-04 1a).
     published_version: VersionView | None = None
     versions: list[VersionSummary] = Field(default_factory=list)
+    # AC-03-06-01: listed before a version is retired, so its owner sees who moves.
+    used_by: list[SkillUse] = Field(default_factory=list)
 
 
 class RunCreate(BaseModel):

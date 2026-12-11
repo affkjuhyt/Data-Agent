@@ -4,6 +4,7 @@ ask_question recorded as an ordinary question of the client's owner (BR-48)."""
 from __future__ import annotations
 
 import datetime
+import json
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -402,3 +403,158 @@ async def test_search_documents_finds_passages_the_owner_may_read_through_a_clie
     # Personal data the collection keeps unmasked never leaves through a client (BR-110), nor
     # does a passage no longer in force (BR-109).
     assert "Nguyễn Văn A" not in r.text and "12%" not in r.text
+
+
+async def test_run_skill_queues_the_owners_own_run(seed: Seed) -> None:
+    """run_skill starts a run of the published version as the owner's (BR-48), checked against
+    its params_schema; worker-agent is not in this suite, so the run is still queued."""
+    w = build(seed, tools=("run_skill",))
+    made = seed.row(
+        "skill.skill",
+        org_id=w.org,
+        data_space_id=w.space,
+        code="so_doanh_thu_chi_tieu",
+        name="So doanh thu với chỉ tiêu",
+        category="report",
+        scope="data_space",
+        owner_id=w.owner,
+        current_version=1,
+    )
+    seed.row(
+        "skill.skill_version",
+        org_id=w.org,
+        skill_id=made,
+        version=1,
+        params_schema=json.dumps(
+            {"type": "object", "properties": {"year": {"type": "integer"}}, "required": ["year"]}
+        ),
+        steps=json.dumps([{"kind": "query", "metric": "DOANH_THU"}]),
+        status="published",
+        approved_by=w.owner,
+        eval_run_id=uuid.uuid4(),
+    )
+    async with mcp_client(w) as c:
+        ran = await c.post(
+            "/mcp",
+            json=call(
+                "run_skill",
+                data_space=str(w.space),
+                skill_code="so_doanh_thu_chi_tieu",
+                params={"year": 2013},
+            ),
+        )
+        no_year = await c.post(
+            "/mcp",
+            json=call("run_skill", data_space=str(w.space), skill_code="so_doanh_thu_chi_tieu"),
+        )
+        unknown = await c.post(
+            "/mcp", json=call("run_skill", data_space=str(w.space), skill_code="khong_co")
+        )
+    assert ran.status_code == 200, ran.text
+    result = ran.json()["result"]
+    assert result["structuredContent"]["status"] == "queued"
+    run_id = result["structuredContent"]["skill_run_id"]
+    assert run_id in result["content"][0]["text"]
+    cur = seed.conn.cursor()
+    cur.execute(
+        "SELECT principal_id, caller_kind, params->>'year' FROM skill.skill_run WHERE id = %s",
+        (run_id,),
+    )
+    assert cur.fetchone() == (w.owner, "user", "2013")
+    cur.execute(
+        "SELECT count(*) FROM skill.outbox WHERE aggregate_id = %s"
+        " AND event_type = 'skill_run.requested'",
+        (run_id,),
+    )
+    assert cur.fetchone()[0] == 1
+    assert no_year.status_code == 422
+    assert unknown.status_code == 404
+
+
+def test_a_skill_result_carries_at_most_200_rows_through_a_client() -> None:
+    """BR-49 for run_skill as for ask_question: every list of the result is cut, and says so."""
+    result = {"summary": "s", "rows": list(range(250)), "drivers": [{"members": list(range(201))}]}
+    capped, cut = mcp._capped(result)
+    assert cut and capped["summary"] == "s"
+    assert len(capped["rows"]) == 200 and len(capped["drivers"][0]["members"]) == 200
+    assert mcp._capped({"rows": [1, 2]}) == ({"rows": [1, 2]}, False)
+
+
+async def test_get_published_result_reads_the_figure_filed_in_a_closed_period(seed: Seed) -> None:
+    """The frozen figure (BR-42) of the newest close of a period, its report and hash; a period
+    with no filed figure names those that have one."""
+    w = build(seed, tools=("get_published_result",))
+    metric = seed.row(
+        "context.metric",
+        org_id=w.org,
+        data_space_id=w.space,
+        code="NPL_RATIO",
+        owner_id=w.owner,
+        current_version=1,
+        status="active",
+    )
+    version = seed.row(
+        "context.metric_version",
+        org_id=w.org,
+        metric_id=metric,
+        version=1,
+        display_name="Tỷ lệ nợ xấu",
+        expression="no_xau / du_no * 100",
+        period_semantics="end_of_period",
+        status="draft",
+    )
+
+    def close(close_version: int, status: str, value: str, code: str) -> None:
+        made = seed.row(
+            "period.period_close",
+            org_id=w.org,
+            data_space_id=w.space,
+            period_label="2026-09",
+            business_date=datetime.date(2026, 9, 30),
+            version=close_version,
+            status=status,
+            snapshot_hash=f"snap-{close_version}",
+            closed_at=NOW,
+            filed_report_code=code,
+        )
+        seed.row(
+            "period.published_result",
+            org_id=w.org,
+            period_close_id=made,
+            metric_version_id=version,
+            dimension_key=json.dumps({}),
+            value=value,
+            report_ref=code,
+            sha256=f"hash-{close_version}",
+        )
+
+    close(1, "filed", "2.10", "BC-09")
+    close(2, "retro_detected", "2.15", "BC-09")
+    async with mcp_client(w) as c:
+        found = await c.post(
+            "/mcp",
+            json=call(
+                "get_published_result",
+                data_space=str(w.space),
+                metric_code="NPL_RATIO",
+                period="2026-09",
+            ),
+        )
+        other = await c.post(
+            "/mcp",
+            json=call(
+                "get_published_result",
+                data_space=str(w.space),
+                metric_code="NPL_RATIO",
+                period="2026-10",
+            ),
+        )
+    result = found.json()["result"]
+    assert not result["isError"], result
+    assert result["structuredContent"]["close_version"] == 2
+    assert result["structuredContent"]["sha256"] == "hash-2"
+    assert "mã báo cáo BC-09" in result["content"][0]["text"]
+    assert other.json()["result"]["structuredContent"] == {
+        "status": "not_found",
+        "periods": ["2026-09"],
+    }

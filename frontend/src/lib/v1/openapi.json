@@ -2591,6 +2591,11 @@
      },
      "trust_code": {
       "$ref": "#/components/schemas/TrustCode"
+     },
+     "under_review": {
+      "default": false,
+      "title": "Under Review",
+      "type": "boolean"
      }
     },
     "required": [
@@ -7139,6 +7144,11 @@
        }
       ],
       "title": "Parent Id"
+     },
+     "share_mentions": {
+      "default": false,
+      "title": "Share Mentions",
+      "type": "boolean"
      }
     },
     "required": [
@@ -7320,6 +7330,11 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "tile_changed": {
+      "default": false,
+      "title": "Tile Changed",
+      "type": "boolean"
      },
      "tile_id": {
       "anyOf": [
@@ -17908,6 +17923,19 @@
       ],
       "title": "Tolerance"
      },
+     "tolerance_reason": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tolerance Reason"
+     },
      "verification_status": {
       "default": "draft",
       "enum": [
@@ -18179,6 +18207,17 @@
        }
       ],
       "title": "Tolerance"
+     },
+     "tolerance_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tolerance Reason"
      },
      "updated_at": {
       "format": "date-time",
@@ -26852,6 +26891,17 @@
        }
       ]
      },
+     "newer_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newer Version"
+     },
      "query_run": {
       "anyOf": [
        {
@@ -28549,6 +28599,23 @@
      "name"
     ],
     "title": "MetricTreeNode",
+    "type": "object"
+   },
+   "MetricTreeView": {
+    "description": "Every identity of the space's metrics in force (GET /v1/metric-tree).",
+    "properties": {
+     "identities": {
+      "items": {
+       "$ref": "#/components/schemas/MetricIdentityView"
+      },
+      "title": "Identities",
+      "type": "array"
+     }
+    },
+    "required": [
+     "identities"
+    ],
+    "title": "MetricTreeView",
     "type": "object"
    },
    "MetricUsage": {
@@ -34580,6 +34647,18 @@
    "PlanPatch": {
     "additionalProperties": false,
     "properties": {
+     "base_version": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Version"
+     },
      "chips": {
       "items": {
        "additionalProperties": true,
@@ -39245,6 +39324,29 @@
       ],
       "title": "Published At"
      },
+     "revision_of": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Of"
+     },
+     "revision_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Reason"
+     },
      "status": {
       "title": "Status",
       "type": "string"
@@ -42266,6 +42368,14 @@
       ],
       "title": "Origin Ref"
      },
+     "params": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 20,
+      "title": "Params",
+      "type": "object"
+     },
      "scope": {
       "default": "personal",
       "enum": [
@@ -42275,6 +42385,22 @@
       ],
       "title": "Scope",
       "type": "string"
+     },
+     "tile_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "uuid",
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tile Ids"
      }
     },
     "required": [
@@ -42348,6 +42474,17 @@
       "title": "Name",
       "type": "string"
      },
+     "not_runnable_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Not Runnable Reason"
+     },
      "origin": {
       "title": "Origin",
       "type": "string"
@@ -42407,6 +42544,11 @@
       "title": "Run Count 30D",
       "type": "integer"
      },
+     "runnable": {
+      "default": true,
+      "title": "Runnable",
+      "type": "boolean"
+     },
      "scope": {
       "title": "Scope",
       "type": "string"
@@ -42420,6 +42562,13 @@
       "format": "date-time",
       "title": "Updated At",
       "type": "string"
+     },
+     "used_by": {
+      "items": {
+       "$ref": "#/components/schemas/SkillUse"
+      },
+      "title": "Used By",
+      "type": "array"
      },
      "versions": {
       "items": {
@@ -42447,6 +42596,42 @@
      "updated_at"
     ],
     "title": "SkillDetail",
+    "type": "object"
+   },
+   "SkillUse": {
+    "description": "Where the published version is used (UC-03-06): an agent, a session, a report made from\nthat session.",
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "agent",
+       "session",
+       "report_schedule"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner_id": {
+      "format": "uuid",
+      "title": "Owner Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "id",
+     "name",
+     "owner_id"
+    ],
+    "title": "SkillUse",
     "type": "object"
    },
    "SkillView": {
@@ -42512,6 +42697,17 @@
       "title": "Name",
       "type": "string"
      },
+     "not_runnable_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Not Runnable Reason"
+     },
      "origin": {
       "title": "Origin",
       "type": "string"
@@ -42560,6 +42756,11 @@
      "run_count_30d": {
       "title": "Run Count 30D",
       "type": "integer"
+     },
+     "runnable": {
+      "default": true,
+      "title": "Runnable",
+      "type": "boolean"
      },
      "scope": {
       "title": "Scope",
@@ -45341,6 +45542,15 @@
    },
    "TileView": {
     "properties": {
+     "access": {
+      "default": "ok",
+      "enum": [
+       "ok",
+       "denied"
+      ],
+      "title": "Access",
+      "type": "string"
+     },
      "agent_suggestion_state": {
       "anyOf": [
        {
@@ -45361,6 +45571,11 @@
       "title": "Created At",
       "type": "string"
      },
+     "definition_changed": {
+      "default": false,
+      "title": "Definition Changed",
+      "type": "boolean"
+     },
      "depends_on": {
       "items": {
        "format": "uuid",
@@ -45368,6 +45583,30 @@
       },
       "title": "Depends On",
       "type": "array"
+     },
+     "editing_by": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Editing By"
+     },
+     "editing_until": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Editing Until"
      },
      "id": {
       "format": "uuid",
@@ -45399,6 +45638,11 @@
      },
      "stale": {
       "title": "Stale",
+      "type": "boolean"
+     },
+     "stale_data": {
+      "default": false,
+      "title": "Stale Data",
       "type": "boolean"
      },
      "title": {
@@ -50704,6 +50948,31 @@
    "services__api__modules__workspace__schemas__ReportCreate": {
     "additionalProperties": false,
     "properties": {
+     "revision_of": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Of"
+     },
+     "revision_reason": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision Reason"
+     },
      "tile_ids": {
       "anyOf": [
        {
@@ -101783,6 +102052,138 @@
     ]
    }
   },
+  "/v1/metric-tree": {
+   "get": {
+    "description": "The whole tree, for the catalog to set each outcome metric above the metrics it is made\nof (Elton's inputs and outputs) without asking for every metric's detail.",
+    "operationId": "getMetricTree",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MetricTreeView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Cây chỉ số của Data Space",
+    "tags": [
+     "Lớp ngữ cảnh"
+    ],
+    "x-capability": [
+     "ask"
+    ],
+    "x-use-cases": [
+     "UC-07-01"
+    ]
+   }
+  },
   "/v1/metric-versions/{id}": {
    "patch": {
     "operationId": "updateMetricVersion",
@@ -116359,7 +116760,6 @@
   },
   "/v1/search/documents": {
    "post": {
-    "description": "Hybrid retrieval (UC-05-04 step 1): Qdrant neighbours and Postgres full-text matches,\nfused by reciprocal rank, over ready documents the caller may read, in force at as_of.",
     "operationId": "searchDocuments",
     "parameters": [
      {

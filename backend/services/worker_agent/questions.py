@@ -17,6 +17,7 @@ workspace source.
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 
@@ -24,7 +25,7 @@ from libs.contracts.v1.provider import ProviderRequest
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import dialect_of
-from services.worker_agent import turn_trace
+from services.worker_agent import edit_patterns, turn_trace
 from services.worker_agent.documents.search import SearchServices, services_from_env
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.llm import Gateway, gateway_from_env
@@ -32,6 +33,7 @@ from services.worker_agent.providers.registry import ProviderRegistry
 from services.worker_agent.query.secrets import SecretReader, StaticReader, reader_from_env
 
 ROLE = "svc_qa"
+logger = logging.getLogger(__name__)
 QUERYABLE = ("active", "testing")
 INTERNAL_WORKSPACE = "internal://workspace"
 
@@ -133,8 +135,14 @@ async def answer_edited_plan(event: Event) -> None:
     """UC-01-03: the person corrected the chips; the api wrote the new plan version without steps
     and set the question back to planning. Re-answer from those chips."""
     question_id = uuid.UUID(str(event.payload["question_id"]))
+    plan_id = uuid.UUID(str(event.payload["plan_id"]))
     async with turn_trace.turn(event.org_id, question_id, _user_of(event)):
-        await _run(event, question_id, edited_plan_id=uuid.UUID(str(event.payload["plan_id"])))
+        await _run(event, question_id, edited_plan_id=plan_id)
+    try:
+        # AC-01-03-05: the third person to correct the question the same way proposes an example.
+        await edit_patterns.propose(event.org_id, plan_id)
+    except Exception:  # a proposal that fails must not fail the answer already given
+        logger.exception("no example proposed from the edited plan %s", plan_id)
 
 
 async def _run(event: Event, question_id: uuid.UUID, *, edited_plan_id: uuid.UUID | None) -> None:

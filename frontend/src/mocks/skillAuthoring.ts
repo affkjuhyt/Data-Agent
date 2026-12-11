@@ -87,6 +87,11 @@ function trialFixture(): SkillTrial {
 }
 
 function skillDraftFixture(): SessionSkillDraft {
+  const draft = skillDraftCells();
+  return { ...draft, cells: draft.cells.map((c) => ({ ...c, tile_id: `tile-${c.seq}` })) };
+}
+
+function skillDraftCells(): SessionSkillDraft {
   return {
     session_id: SESSION_ID,
     session_title: 'Điều tra nợ xấu bán lẻ T9',
@@ -677,18 +682,23 @@ export function createSkillAuthoringHandlers() {
       const run = [...runs.values()].find((r) => r.id === params.id);
       return run ? HttpResponse.json(runWire(run)) : undefined;
     }),
-    http.post('*/v1/skills\\:from-session', async ({ request }) => {
-      const body = (await request.json()) as {
-        session_id: string;
-        kept_cells: number[];
+    // UC-03-03: POST /v1/skills with origin from_session (the skills mock passes it on).
+    http.post('*/v1/skills', async ({ request }) => {
+      const body = (await request.clone().json()) as {
+        origin?: string;
+        origin_ref?: string;
+        tile_ids?: string[];
         name: string;
       };
+      if (body.origin !== 'from_session') return undefined;
       if (!body.name?.trim()) return problem(422, 'validation_failed', 'Kỹ năng cần một tên.');
-      if (!body.kept_cells?.length)
-        return problem(422, 'validation_failed', 'Giữ lại ít nhất một ô của phiên.');
+      if (body.origin_ref !== SESSION_ID) return problem(404, 'not_found', 'Session not found.');
       const run = testRunFixture();
       testRuns.set(FROM_SESSION_ID, { ...run, skill_name: body.name.trim() });
-      return HttpResponse.json({ skill_id: FROM_SESSION_ID, version: 1 }, { status: 201 });
+      return HttpResponse.json(
+        { id: FROM_SESSION_ID, name: body.name, origin: 'from_session', origin_ref: SESSION_ID },
+        { status: 201 },
+      );
     }),
     // "Thêm vào phiên" makes a new session (sessions mock) and a skill_run tile in it; the
     // sessions mock keeps no new workspace, so the tile is answered here.

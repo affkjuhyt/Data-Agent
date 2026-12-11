@@ -235,7 +235,7 @@ async def test_a_collection_that_rejects_personal_data_fails_the_document(
     assert status == "failed" and "personal data" in error
 
 
-@pytest.mark.req("AC-05-02-04")
+@pytest.mark.req("AC-05-02-04", "AC-01-01-05")
 async def test_a_suspected_injection_is_flagged_and_reported(
     seed: Seed, audit: Seed, pages: list
 ) -> None:

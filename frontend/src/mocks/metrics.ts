@@ -24,9 +24,12 @@ function version(
     metric_id: 'metric-npl-ratio',
     additivity: 'none',
     allowed_dimensions: ['region', 'branch', 'product', 'segment', 'period'],
-    filters: [],
-    description: null,
-    legal_basis: null,
+    filters: status === 'certified' ? [{ dimension: 'segment', op: 'in', values: ['retail'] }] : [],
+    description:
+      status === 'certified'
+        ? 'Dư nợ nhóm 3–5 trên tổng dư nợ bán lẻ, không gồm cho vay nội bộ.'
+        : null,
+    legal_basis: status === 'certified' ? 'Thông tư 11/2021/TT-NHNN' : null,
     proposal_id: null,
     valid_from: null,
     valid_to: null,
@@ -88,6 +91,8 @@ function metricsFixture(): MetricWire[] {
 export function createMetricHandlers() {
   let metrics = metricsFixture();
   return [
+    // AN-07: no identity among the fixture's metrics.
+    http.get('*/v1/metric-tree', () => HttpResponse.json({ identities: [] })),
     http.get('*/v1/metrics/:id', ({ params }) => {
       // "v3.1 · Trạng thái · Thiếu quyền" (2076:5267): a metric over a Data Space the user is not in.
       if (params.id === 'metric-cost-of-risk')

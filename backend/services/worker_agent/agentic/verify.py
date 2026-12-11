@@ -29,6 +29,7 @@ from services.worker_agent.understand.packs.base import iso_answer
 _TAG = re.compile(r"\{\{\s*(F\d+)\s*\}\}")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _PERCENT = re.compile(r"(\d+(?:[.,]\d+)*)\s*%")
+_SPAN = re.compile(r"\b(\d{1,2})\s*(?:h|giờ|:00)?\s*[-\u2013\u2014]\s*(\d{1,2})\s*(?:h|giờ|:00)\b")
 _CITE = re.compile(r"\[\d{1,2}\]")
 _SENTENCE = re.compile(r"(?<=[.!?:])\s+|\n+")
 
@@ -168,7 +169,12 @@ def allowed_numbers(question: str, ws: Workspace, extra: list[str]) -> set[str]:
         texts += [ds.title, *ds.columns]
         for row in ds.rows[:ROWS_PER_DATASET]:
             texts += [str(plain(v)) for v in row if number(v) is None and v is not None]
-    return {n for t in texts for n in _NUMBER.findall(t)}
+    found = {n for t in texts for n in _NUMBER.findall(t)}
+    # How many rows a dataset holds, said of it: "tăng đều qua 4 kỳ" (re7, 11/12/2026).
+    found |= {str(len(ds.rows)) for ds in ws.datasets.values() if ds.rows}
+    # A label's "2024-03" is "tháng 3" in a sentence: "từ tháng 1 đến tháng 3/2024" was dropped
+    # for its "3" (re5, 10/12/2026). A zero-padded part is also allowed without its zeros.
+    return found | {n.lstrip("0") for n in found if n.isdigit() and n.strip("0")}
 
 
 @dataclass
@@ -245,6 +251,8 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
         filled = _TAG.sub(lambda m: known[m.group(1)].shown, sentence)
         bare = _CITE.sub("", _TAG.sub("", sentence))
         percents = set(_PERCENT.findall(bare))
+        # An hour or a day said as its span: "Giờ 18 (18h-19h)" was dropped for its 19 (re7).
+        spans = {b for a, b in _SPAN.findall(bare) if b.isdigit() and int(b) == int(a) + 1}
         untraced = [
             n
             for n in _NUMBER.findall(bare)
@@ -252,6 +260,7 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
             and not _rounds(n, known)
             and not _derived(n, known)
             and not (n in percents and _percent_fact(n, known))
+            and n not in spans
         ]
         if untraced:
             lost.append(f"{sentence.strip()} (số không truy được: {', '.join(untraced)})")

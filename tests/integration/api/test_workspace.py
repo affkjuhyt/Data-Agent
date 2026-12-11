@@ -118,6 +118,49 @@ def _sql(seed: Seed, statement: str, *params: object) -> None:
         cur.execute(statement, params)
 
 
+def _drawn(seed: Seed, team: Team, report_id: str, tile_id: str, snapshot: str | None) -> None:
+    """What the report writer records once it drafted a report from a tile (session_reports.py):
+    the edge tile -> report, via the snapshot it drew from."""
+    _sql(
+        seed,
+        "INSERT INTO pipeline.lineage_edge (id, org_id, data_space_id, from_kind, from_id,"
+        " to_kind, to_id, via, via_ref) VALUES (%s, %s, %s, 'tile', %s, 'report', %s,"
+        " 'snapshot', %s)",
+        str(uuid.uuid4()),
+        str(team.org),
+        str(team.space),
+        tile_id,
+        report_id,
+        snapshot,
+    )
+
+
+def _agent(seed: Seed, team: Team, space: uuid.UUID | None = None) -> str:
+    """An agent of the Data Space (agent.agent_def), with the account it runs as."""
+    tag = uuid.uuid4().hex[:6]
+    account = seed.row(
+        "org.app_user",
+        org_id=team.org,
+        external_id=f"kc-agent-{tag}",
+        username=f"agent-{tag}",
+        display_name="Agent Phân tích",
+        status="active",
+    )
+    return str(
+        seed.row(
+            "agent.agent_def",
+            org_id=team.org,
+            data_space_id=space or team.space,
+            code=f"a-{tag}",
+            name="Agent Phân tích",
+            kind="analysis",
+            owner_user_id=team.owner,
+            account_user_id=account,
+            status="running",
+        )
+    )
+
+
 async def _workspace(api: httpx.AsyncClient, team: Team, title: str = "Nợ xấu T9") -> str:
     created = await api.post("/v1/workspaces", headers=_as(team, "owner"), json={"title": title})
     assert created.status_code == 201, created.text
@@ -249,7 +292,7 @@ async def test_tiles_positions_and_dependencies(team: Team, seed: Seed) -> None:
         assert payload["requested_by"] == str(team.owner)
 
 
-@pytest.mark.req("AC-02-02-01")
+@pytest.mark.req("AC-02-02-01", "AC-02-02-07")
 async def test_refresh_runs_in_dependency_order(team: Team, seed: Seed) -> None:
     owner = _as(team, "owner")
     async with _api(team) as api:
@@ -272,6 +315,45 @@ async def test_refresh_runs_in_dependency_order(team: Team, seed: Seed) -> None:
         assert event == "workspace.refresh_requested"
         assert payload["tile_ids"] == [root["id"], child["id"]]
         assert payload["as_of"] == "2026-09-30"
+
+        # AC-02-02-07: a second refresh while the first runs is refused, not run alongside; the
+        # worker runs a refresh's tiles one after another (never more than 8 at once).
+        again = await api.post(f"/v1/workspaces/{workspace_id}:refresh", headers=owner)
+        assert again.status_code == 409 and again.json()["code"] == "invalid_state"
+        assert len(_events(seed, workspace_id)) == 1
+        # Once it has finished, the next one is taken.
+        _sql(
+            seed,
+            "UPDATE workspace.workspace SET last_refreshed_at = now() + interval '1 second'"
+            " WHERE id = %s",
+            workspace_id,
+        )
+        later = await api.post(f"/v1/workspaces/{workspace_id}:refresh", headers=owner)
+        assert later.status_code == 202, later.text
+
+
+@pytest.mark.req("AC-02-01-02")
+async def test_a_period_parameter_reruns_the_metric_tiles_and_what_is_built_on_them(
+    team: Team, seed: Seed
+) -> None:
+    owner = _as(team, "owner")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        metric = await _tile(api, team, workspace_id, kind="question", spec={"question": "Dư nợ"})
+        chart = await _tile(
+            api, team, workspace_id, kind="chart", spec={"type": "bar"}, depends_on=[metric["id"]]
+        )
+        branch = await _tile(api, team, workspace_id, kind="sql", spec={"sql": "select 1"})
+        url = f"/v1/workspaces/{workspace_id}"
+        bad = await api.patch(url, headers=owner, json={"params": {"period": "tháng 8"}})
+        assert bad.status_code == 422, bad.text
+        _sql(seed, "UPDATE workspace.tile SET stale = false WHERE workspace_id = %s", workspace_id)
+        set_period = await api.patch(url, headers=owner, json={"params": {"period": "2026-08"}})
+        assert set_period.status_code == 200, set_period.text
+        stale = {t["id"]: t["stale"] for t in (await api.get(url, headers=owner)).json()["tiles"]}
+        # The metric tile is compiled again for August, the chart drawn from it with it; a tile
+        # the period does not cut keeps its result.
+        assert stale == {metric["id"]: True, chart["id"]: True, branch["id"]: False}
 
 
 @pytest.mark.req("AC-02-01-07")
@@ -339,6 +421,98 @@ async def test_archived_workspace_is_read_only(team: Team, seed: Seed) -> None:
             ("workspace.status_changed", "archived"),
             ("workspace.status_changed", "active"),
         ]
+
+
+@pytest.mark.req("AC-02-03-02")
+async def test_a_shared_tile_on_data_hidden_from_the_reader_says_so(team: Team, seed: Seed) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+
+    def dataset(name: str) -> uuid.UUID:
+        return seed.row(
+            "catalog.dataset",
+            org_id=team.org,
+            data_space_id=team.space,
+            origin="derived",
+            schema_name="silver",
+            table_name=f"{name}_{team.tag}",
+        )
+
+    detail, totals = dataset("du_no_chi_tiet"), dataset("tong_hop")
+    # The detailed balances' customer columns are hidden from the peer.
+    seed.row(
+        "governance.access_policy",
+        org_id=team.org,
+        data_space_id=team.space,
+        dataset_id=detail,
+        name="Ẩn khách hàng",
+        kind="column",
+        columns=["customer_name"],
+        applies_to=json.dumps({"user_ids": [str(team.peer)]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=team.owner,
+    )
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        hidden_tile = await _tile(api, team, workspace_id, title="Dư nợ chi tiết")
+        open_tile = await _tile(api, team, workspace_id, title="Tổng hợp")
+        for tile, read in ((hidden_tile, detail), (open_tile, totals)):
+            snapshot = str(uuid.uuid4())
+            _sql(
+                seed,
+                "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status,"
+                " summary) VALUES (%s, %s, %s, '{}', 'ok', %s::jsonb)",
+                snapshot,
+                str(team.org),
+                tile["id"],
+                json.dumps({"dataset_versions": [{"dataset_id": str(read), "version": 1}]}),
+            )
+            _sql(
+                seed,
+                "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+                snapshot,
+                tile["id"],
+            )
+        grant = {"principal_type": "user", "principal_id": str(team.peer), "permission": "view"}
+        shared = await api.put(
+            f"/v1/workspaces/{workspace_id}/shares", headers=owner, json={"shares": [grant]}
+        )
+        assert shared.status_code == 200, shared.text
+
+        def access(body: dict[str, Any]) -> dict[str, str]:
+            return {t["id"]: t["access"] for t in body["tiles"]}
+
+        seen = await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)
+        assert seen.status_code == 200, seen.text
+        assert access(seen.json()) == {hidden_tile["id"]: "denied", open_tile["id"]: "ok"}
+        mine = (await api.get(f"/v1/workspaces/{workspace_id}", headers=owner)).json()
+        assert set(access(mine).values()) == {"ok"}
+        # Nor does the snapshot say what the run found (its columns, counts) to the peer.
+        hidden_snap = next(t for t in seen.json()["tiles"] if t["id"] == hidden_tile["id"])
+        url = f"/v1/tile-snapshots/{hidden_snap['latest_snapshot_id']}"
+        theirs = (await api.get(url, headers=peer)).json()
+        assert theirs["summary"] is None and theirs["status"] == "ok"
+        listed = (await api.get(f"/v1/tiles/{hidden_tile['id']}/snapshots", headers=peer)).json()
+        assert [i["summary"] for i in listed["items"]] == [None]
+        assert (await api.get(url, headers=owner)).json()["summary"]["dataset_versions"]
+        # A row policy limits what the peer may see of the totals too.
+        seed.row(
+            "governance.access_policy",
+            org_id=team.org,
+            data_space_id=team.space,
+            dataset_id=totals,
+            name="Chỉ miền Bắc",
+            kind="row",
+            condition_expr="region = 'Bắc'",
+            applies_to=json.dumps({"user_ids": [str(team.peer)]}),
+            status="active",
+            simulated_at="2026-10-17T08:00:00Z",
+            activated_at="2026-10-17T09:00:00Z",
+            activated_by=team.owner,
+        )
+        again = (await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)).json()
+        assert set(access(again).values()) == {"denied"}
 
 
 @pytest.mark.req("AC-02-03-01")
@@ -474,7 +648,7 @@ async def test_only_the_owner_decides_who_gets_in(team: Team, seed: Seed) -> Non
 
 async def test_participants(team: Team, seed: Seed) -> None:
     owner = _as(team, "owner")
-    agent = str(uuid.uuid4())
+    agent = _agent(seed, team)
     async with _api(team) as api:
         workspace_id = await _workspace(api, team)
         body = {"principal_type": "agent", "principal_id": agent, "role": "agent_helper"}
@@ -514,7 +688,7 @@ async def test_participants(team: Team, seed: Seed) -> None:
 @pytest.mark.req("AC-02-05-01", "AC-02-05-02", "AC-02-05-03")
 async def test_comments_mentions_and_assigned_work(team: Team, seed: Seed) -> None:
     owner, peer = _as(team, "owner"), _as(team, "peer")
-    agent = str(uuid.uuid4())
+    agent = _agent(seed, team)
     async with _api(team) as api:
         workspace_id = await _workspace(api, team)
         tile = await _tile(api, team, workspace_id)
@@ -587,7 +761,7 @@ async def test_comments_mentions_and_assigned_work(team: Team, seed: Seed) -> No
     assert events[1][2]["status"] == "done"
 
 
-@pytest.mark.req("AC-02-07-06")
+@pytest.mark.req("AC-02-07-06", "AC-02-07-01")
 async def test_session_report_checks_and_publication(team: Team, seed: Seed) -> None:
     owner, peer = _as(team, "owner"), _as(team, "peer")
     async with _api(team) as api:
@@ -645,6 +819,7 @@ async def test_session_report_checks_and_publication(team: Team, seed: Seed) -> 
                WHERE id = %s""",
             report["id"],
         )
+        _drawn(seed, team, report["id"], tile["id"], None)
         recipients = {
             "recipients": [{"principal_type": "group", "principal_id": str(uuid.uuid4())}]
         }
@@ -699,6 +874,7 @@ async def test_session_report_approve_self_approved_when_the_org_allows_it(
                WHERE id = %s""",
             report["id"],
         )
+        _drawn(seed, team, report["id"], tile["id"], None)
         # The author's own :publish publishes: the org takes the author as the approver too.
         published = await api.post(
             f"/v1/session-reports/{report['id']}:publish", headers=owner, json={}
@@ -718,6 +894,121 @@ async def test_workspace_isolation_between_orgs(team: Team, seed: Seed) -> None:
             f"/v1/workspaces/{workspace_id}", headers=_as(other, "owner")
         )
     assert response.status_code == 404, response.text
+
+
+@pytest.mark.req("AC-01-05-07", "AC-02-07-07")
+async def test_a_report_built_on_an_answer_under_review_is_not_published(
+    team: Team, seed: Seed
+) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+    # An answer read from a query run, reported wrong by its asker and not decided yet.
+    conversation = seed.row(
+        "qa.conversation", org_id=team.org, data_space_id=team.space, user_id=team.owner
+    )
+    question = seed.row(
+        "qa.question", org_id=team.org, conversation_id=conversation, seq=1, text="Nợ xấu T9"
+    )
+    plan = seed.row("qa.plan", org_id=team.org, question_id=question, chips="[]")
+    answer = seed.row("qa.answer", org_id=team.org, question_id=question, plan_id=plan, text="2,3%")
+    run = seed.row(
+        "query.query_run",
+        org_id=team.org,
+        data_space_id=team.space,
+        caller_kind="question",
+        caller_id=question,
+        principal_id=team.owner,
+        route="live",
+        sql_generated="select 1",
+        sql_executed="select 1",
+        status="succeeded",
+    )
+    report_wrong = seed.row(
+        "qa.feedback",
+        org_id=team.org,
+        answer_id=answer,
+        user_id=team.owner,
+        rating="wrong",
+        error_kind="wrong_number",
+        status="open",
+    )
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id)
+        snapshot = str(uuid.uuid4())
+        _sql(
+            seed,
+            "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status)"
+            " VALUES (%s, %s, %s, ARRAY[%s]::uuid[], 'ok')",
+            snapshot,
+            str(team.org),
+            tile["id"],
+            str(run),
+        )
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+            snapshot,
+            tile["id"],
+        )
+        created = await api.post(
+            f"/v1/workspaces/{workspace_id}/reports",
+            headers=owner,
+            json={"title": "Báo cáo T9", "tile_ids": [tile["id"]]},
+        )
+        report = created.json()
+        _sql(
+            seed,
+            """UPDATE workspace.session_report SET status = 'ready',
+               checks = '{"grounding": "pass", "filed": "pass", "access": "pass", "personal_data": "pass"}'
+               WHERE id = %s""",
+            report["id"],
+        )
+        # A report with no recorded source is not cleared for publication.
+        unknown = await api.post(
+            f"/v1/session-reports/{report['id']}:publish", headers=peer, json={}
+        )
+        assert unknown.status_code == 409, unknown.text
+        # Drafted from the snapshot whose run the answer under review read; the tile has been
+        # run again since, and that later result is not what the report says.
+        _drawn(seed, team, report["id"], tile["id"], snapshot)
+        later = str(uuid.uuid4())
+        _sql(
+            seed,
+            "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status)"
+            " VALUES (%s, %s, %s, '{}', 'ok')",
+            later,
+            str(team.org),
+            tile["id"],
+        )
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+            later,
+            tile["id"],
+        )
+        # The answer shows "đang kiểm tra" to anyone who reads it, the peer included.
+        shown = await api.get(f"/v1/answers/{answer}", headers=peer)
+        assert shown.status_code == 200, shown.text
+        assert shown.json()["under_review"] is True
+        held = await api.post(f"/v1/session-reports/{report['id']}:publish", headers=peer, json={})
+        assert held.status_code == 422 and held.json()["code"] == "business_rule_violated"
+        assert "under review" in held.json()["detail"]
+        # Rejected, the label is gone (AC-01-05-04) and the report goes out.
+        _sql(
+            seed,
+            "UPDATE qa.feedback SET status = 'rejected', reviewer_id = %s, decided_at = now()"
+            " WHERE id = %s",
+            str(team.peer),
+            str(report_wrong),
+        )
+        assert (await api.get(f"/v1/answers/{answer}", headers=peer)).json()[
+            "under_review"
+        ] is False
+        published = await api.post(
+            f"/v1/session-reports/{report['id']}:publish", headers=peer, json={}
+        )
+        assert published.status_code == 200, published.text
+        assert published.json()["status"] == "published"
 
 
 async def test_tile_snapshot_versions_are_readable(team: Team, seed: Seed) -> None:
@@ -766,3 +1057,236 @@ async def test_tile_snapshot_versions_are_readable(team: Team, seed: Seed) -> No
                 f"/v1/tile-snapshots/{second}", headers=_as(other_org, "owner")
             )
         assert hidden.status_code == 404
+
+
+@pytest.mark.req("AC-02-05-05", "AC-02-05-06", "AC-02-05-07")
+async def test_a_comment_asks_before_mentioning_an_outsider_links_numbers_and_ages_with_its_tile(
+    team: Team, seed: Seed
+) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id, title="Dư nợ")
+        url = f"/v1/tiles/{tile['id']}/comments"
+
+        # AC-02-05-05: the peer cannot open the session; the author is asked first.
+        asked = await api.post(
+            url, headers=owner, json={"body": "Xem giúp", "mentions": [str(team.peer)]}
+        )
+        assert asked.status_code == 422, asked.text
+        assert [(e["code"], e["message"]) for e in asked.json()["errors"]] == [
+            ("not_shared", str(team.peer))
+        ]
+        assert (await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)).status_code == 404
+        shared = await api.post(
+            url,
+            headers=owner,
+            json={"body": "Xem giúp", "mentions": [str(team.peer)], "share_mentions": True},
+        )
+        assert shared.status_code == 201, shared.text
+        assert (await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)).status_code == 200
+
+        # AC-02-05-07: a quoted number is a link to the tile, never its value.
+        quote = f"Số này {{{{tile:{tile['id']}}}}} lệch so với tháng trước"
+        quoted = await api.post(url, headers=owner, json={"body": quote})
+        assert quoted.status_code == 201, quoted.text
+        with seed.conn.cursor() as cur:
+            cur.execute(
+                "SELECT body FROM workspace.ws_comment WHERE id = %s", (quoted.json()["id"],)
+            )
+            assert cur.fetchone() == (quote,)
+        elsewhere = await api.post(
+            url, headers=owner, json={"body": f"{{{{tile:{uuid.uuid4()}}}}}"}
+        )
+        assert elsewhere.status_code == 422
+
+        # AC-02-05-06: once the tile has a newer result, the comments say it changed.
+        listed = (await api.get(url, headers=owner)).json()["items"]
+        assert listed and not any(c["tile_changed"] for c in listed)
+        snapshot = str(uuid.uuid4())
+        _sql(
+            seed,
+            "INSERT INTO workspace.tile_snapshot (id, org_id, tile_id, query_run_ids, status,"
+            " created_at) VALUES (%s, %s, %s, '{}', 'ok', now() + interval '1 minute')",
+            snapshot,
+            str(team.org),
+            tile["id"],
+        )
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s",
+            snapshot,
+            tile["id"],
+        )
+        listed = (await api.get(url, headers=owner)).json()["items"]
+        assert listed and all(c["tile_changed"] for c in listed)
+
+
+@pytest.mark.req("AC-02-06-03")
+async def test_a_dismissed_suggestion_leaves_no_tile_and_an_accepted_one_stays(
+    team: Team, seed: Seed
+) -> None:
+    owner = _as(team, "owner")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+
+        def suggested(position: int, title: str) -> str:
+            tile = str(uuid.uuid4())
+            _sql(
+                seed,
+                "INSERT INTO workspace.tile (id, org_id, workspace_id, position, kind, title, spec,"
+                " author_kind, agent_suggestion_state) VALUES (%s, %s, %s, %s, 'sql', %s,"
+                " '{\"sql\": \"select 1\"}', 'agent', 'suggested')",
+                tile,
+                str(team.org),
+                workspace_id,
+                position,
+                title,
+            )
+            _sql(
+                seed,
+                "UPDATE workspace.workspace SET tile_count = tile_count + 1 WHERE id = %s",
+                workspace_id,
+            )
+            return tile
+
+        check = suggested(0, "Kiểm tra với số đã nộp")
+        other = suggested(1, "Phân rã theo sản phẩm")
+        url = f"/v1/workspaces/{workspace_id}"
+        dismissed = await api.patch(
+            f"/v1/tiles/{check}", headers=owner, json={"agent_suggestion_state": "dismissed"}
+        )
+        assert dismissed.status_code == 200, dismissed.text
+        accepted = await api.patch(
+            f"/v1/tiles/{other}", headers=owner, json={"agent_suggestion_state": "accepted"}
+        )
+        assert accepted.status_code == 200, accepted.text
+        tiles = (await api.get(url, headers=owner)).json()["tiles"]
+        # The dismissed one is gone; the accepted one is a tile of the notebook like any other.
+        assert [(t["id"], t["agent_suggestion_state"]) for t in tiles] == [(other, "accepted")]
+        again = await api.patch(
+            f"/v1/tiles/{other}", headers=owner, json={"agent_suggestion_state": "dismissed"}
+        )
+        assert again.status_code == 409
+
+
+@pytest.mark.req("AC-02-06-01")
+async def test_a_question_tile_is_asked_of_an_invited_agent_only(team: Team, seed: Seed) -> None:
+    owner = _as(team, "owner")
+    agent = _agent(seed, team)
+    # An agent of another Data Space is neither invited nor asked.
+    stranger = _agent(seed, team, team.other_space)
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        elsewhere = await api.post(
+            f"/v1/workspaces/{workspace_id}/participants",
+            headers=owner,
+            json={"principal_type": "agent", "principal_id": stranger, "role": "agent_helper"},
+        )
+        assert elsewhere.status_code == 422, elsewhere.text
+        invited = await api.post(
+            f"/v1/workspaces/{workspace_id}/participants",
+            headers=owner,
+            json={"principal_type": "agent", "principal_id": agent, "role": "agent_helper"},
+        )
+        assert invited.status_code == 201, invited.text
+        url = f"/v1/workspaces/{workspace_id}/tiles"
+        ask = {"kind": "question", "spec": {"question": "Phân rã NPL theo vùng và sản phẩm"}}
+        refused = await api.post(
+            url, headers=owner, json={**ask, "spec": {**ask["spec"], "agent_id": stranger}}
+        )
+        assert refused.status_code == 422, refused.text
+        asked = await api.post(
+            url, headers=owner, json={**ask, "spec": {**ask["spec"], "agent_id": agent}}
+        )
+        assert asked.status_code == 201, asked.text
+        [(event, _, payload)] = [
+            e for e in _events(seed, asked.json()["id"]) if e[0] == "tile.agent_requested"
+        ]
+        assert payload["agent_id"] == agent and payload["requested_by"] == str(team.owner)
+
+
+@pytest.mark.req("AC-02-06-07")
+async def test_a_tile_being_edited_is_held_for_five_minutes(team: Team, seed: Seed) -> None:
+    owner, peer = _as(team, "owner"), _as(team, "peer")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id)
+        grant = {"principal_type": "user", "principal_id": str(team.peer), "permission": "edit"}
+        shared = await api.put(
+            f"/v1/workspaces/{workspace_id}/shares", headers=owner, json={"shares": [grant]}
+        )
+        assert shared.status_code == 200, shared.text
+        url = f"/v1/tiles/{tile['id']}"
+        mine = await api.patch(url, headers=owner, json={"title": "Dư nợ"})
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["editing_by"] == str(team.owner)
+        # The owner keeps editing; the peer is refused while the hold lasts.
+        assert (await api.patch(url, headers=owner, json={"title": "Dư nợ T9"})).status_code == 200
+        held = await api.patch(url, headers=peer, json={"title": "Của tôi"})
+        assert held.status_code == 409 and held.json()["code"] == "conflict", held.text
+        # Five minutes without a change: the hold is gone and the peer edits.
+        _sql(
+            seed,
+            "UPDATE workspace.tile SET editing_until = now() - interval '1 second' WHERE id = %s",
+            tile["id"],
+        )
+        theirs = await api.patch(url, headers=peer, json={"title": "Của tôi"})
+        assert theirs.status_code == 200, theirs.text
+        assert theirs.json()["editing_by"] == str(team.peer)
+
+
+@pytest.mark.req("AC-02-07-05")
+async def test_a_published_report_stays_and_a_change_is_a_new_version_with_its_reason(
+    team: Team, seed: Seed
+) -> None:
+    import psycopg2
+
+    owner = _as(team, "owner")
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        tile = await _tile(api, team, workspace_id)
+        url = f"/v1/workspaces/{workspace_id}/reports"
+        first = (await api.post(url, headers=owner, json={"title": "Báo cáo T9"})).json()
+        draft = await api.post(
+            url,
+            headers=owner,
+            json={"title": "Sửa", "revision_of": first["id"], "revision_reason": "Sai số"},
+        )
+        # Only a published report is revised.
+        assert draft.status_code == 422, draft.text
+        _sql(
+            seed,
+            "UPDATE workspace.session_report SET status = 'published', approved_by = %s,"
+            " published_at = now() WHERE id = %s",
+            str(team.peer),
+            first["id"],
+        )
+        # Whoever writes to it, the published report does not change, nor go.
+        for statement in (
+            "UPDATE workspace.session_report SET title = 'Khác' WHERE id = %s",
+            "DELETE FROM workspace.session_report WHERE id = %s",
+        ):
+            with pytest.raises(psycopg2.errors.CheckViolation):
+                _sql(seed, statement, first["id"])
+            seed.conn.rollback()
+        reasonless = await api.post(
+            url, headers=owner, json={"title": "Sửa", "revision_of": first["id"]}
+        )
+        assert reasonless.status_code == 422, reasonless.text
+        revised = await api.post(
+            url,
+            headers=owner,
+            json={
+                "title": "Báo cáo T9 (sửa)",
+                "tile_ids": [tile["id"]],
+                "revision_of": first["id"],
+                "revision_reason": "Dư nợ miền Nam tính thiếu khoản cơ cấu",
+            },
+        )
+        assert revised.status_code == 201, revised.text
+        body = revised.json()
+        assert body["version"] == 2 and body["revision_of"] == first["id"]
+        assert body["revision_reason"] == "Dư nợ miền Nam tính thiếu khoản cơ cấu"
+        kept = (await api.get(f"/v1/session-reports/{first['id']}", headers=owner)).json()
+        assert (kept["status"], kept["title"]) == ("published", "Báo cáo T9")

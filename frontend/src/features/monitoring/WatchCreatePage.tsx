@@ -75,10 +75,18 @@ export default function WatchCreatePage() {
 }
 
 function WatchForm({ options }: { options: MonitorOptions }) {
-  const { navigate } = useAppState();
+  const { navigate, routeId } = useAppState();
   const toast = useToast();
-  const [metricId, setMetricId] = useState(options.metrics[0]?.id ?? '');
-  const shape = useV1(['getMetricShape', metricId], metricId ? () => getMetricShape(metricId) : null);
+  // Opened from a metric ("Theo dõi" on its page), that metric is the one watched.
+  const [metricId, setMetricId] = useState(
+    routeId && options.metrics.some((m) => m.id === routeId)
+      ? routeId
+      : (options.metrics[0]?.id ?? ''),
+  );
+  const shape = useV1(
+    ['getMetricShape', metricId],
+    metricId ? () => getMetricShape(metricId) : null,
+  );
   const [split, setSplit] = useState('none');
   const [kind, setKind] = useState<RuleKind>('threshold');
   const [direction, setDirection] = useState('above');
@@ -131,11 +139,7 @@ function WatchForm({ options }: { options: MonitorOptions }) {
     recipients: { who: who ? [who] : [], channels: metric?.certified ? channels : 'in_app' },
   };
 
-  const blocker = !metric
-    ? 'Chọn chỉ số.'
-    : !ruleOk
-      ? 'Nhập giá trị cho điều kiện.'
-      : null;
+  const blocker = !metric ? 'Chọn chỉ số.' : !ruleOk ? 'Nhập giá trị cho điều kiện.' : null;
 
   const create = useV1Mutation(() => createMonitor(draft), {
     onSuccess: () => {

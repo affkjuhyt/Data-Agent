@@ -35,11 +35,12 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, monitor, notify
+from libs.dataagent_db.models import catalog, context, inbox, monitor, notify
 from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
 from libs.sql_guard import SqlRejected
 from services.worker_agent import digests, storage
@@ -58,6 +59,8 @@ logger = logging.getLogger(__name__)
 ROLE = "svc_monitor"
 NOTIFY_ROLE = "svc_notify"
 EVENT_TYPE = "report_run.requested"
+# Under a table read with an access policy applied for its readers (AC-02-04-07).
+NOT_PERMITTED = "Phần số liệu người nhận không có quyền xem đã được bỏ khỏi bảng này."
 DELIVERED = "report.delivered"
 BUCKET = "da-results"
 ROWS = 1_000
@@ -159,10 +162,18 @@ async def _render(
             query_run_id=outcome.query_run_id,
             dataset_versions=versions,
         )
+    async with scoped_session(QUERY_ROLE, org, user) as session:
+        limited = await session.scalar(
+            select(func.cardinality(q.QueryRun.policies_applied)).where(
+                q.QueryRun.id == outcome.query_run_id
+            )
+        )
     return Rendered(
         title,
         [str(c["name"]) for c in outcome.columns],
         [list(r) for r in outcome.rows],
+        # AC-02-04-07: what this group may not see is left out and said to be, never shown.
+        note=NOT_PERMITTED if limited else None,
         sql=sql,
         source=source,
         query_run_id=outcome.query_run_id,
@@ -429,6 +440,175 @@ async def _finish(
         )
 
 
+async def _outside(org: uuid.UUID, space: uuid.UUID, users: set[uuid.UUID]) -> set[uuid.UUID]:
+    """The recipients with no seat in the Data Space, in their own name or through a group."""
+    if not users:
+        return set()
+    member = org_models.DataSpaceMember
+    async with scoped_session(ROLE, org) as session:
+        groups = (
+            await session.execute(
+                select(
+                    org_models.UserGroupMember.user_id, org_models.UserGroupMember.group_id
+                ).where(org_models.UserGroupMember.user_id.in_(users))
+            )
+        ).all()
+        seated = set(
+            (
+                await session.scalars(
+                    select(member.principal_id).where(
+                        member.data_space_id == space,
+                        member.principal_id.in_(users | {g for _, g in groups}),
+                        # A seat past its end is no seat (query/scope.can_ask_data_space).
+                        or_(member.valid_until.is_(None), member.valid_until > func.now()),
+                    )
+                )
+            ).all()
+        )
+        # The steward holds the Data Space without a seat in it (query/scope.can_ask_data_space).
+        space_row = await session.get(org_models.DataSpace, space)
+    inside = {u for u in users if u in seated} | {u for u, g in groups if g in seated}
+    if space_row is not None and space_row.steward_id is not None:
+        inside.add(space_row.steward_id)
+    return users - inside
+
+
+async def _not_ready(org: uuid.UUID, owner: uuid.UUID, rendered: list[Rendered]) -> list[str]:
+    """AC-02-04-05: the sections of the report read from a table whose data product has the
+    period missing or overdue (data_product_member.freshness_state, as BR-178 reads it)."""
+    read = {
+        t.title: {
+            uuid.UUID(str(v["dataset_id"]))
+            for v in t.dataset_versions
+            if isinstance(v, dict) and v.get("dataset_id")
+        }
+        for t in rendered
+    }
+    ids = {i for ds in read.values() for i in ds}
+    if not ids:
+        return []
+    async with scoped_session(ROLE, org, owner) as session:
+        late = set(
+            (
+                await session.scalars(
+                    select(context.DataProductMember.member_ref).where(
+                        context.DataProductMember.member_kind == "dataset",
+                        context.DataProductMember.member_ref.in_(ids),
+                        context.DataProductMember.freshness_state.in_(("overdue", "missing")),
+                    )
+                )
+            ).all()
+        )
+    return sorted(title for title, ds in read.items() if ds & late)
+
+
+def approval_id(run_id: uuid.UUID) -> uuid.UUID:
+    """The one report_publish request of a held run: a redelivered run asks once."""
+    return uuid.uuid5(run_id, "report_publish")
+
+
+def external_run_id(run_id: uuid.UUID) -> uuid.UUID:
+    """The one run an approval of a held run starts: a repeated decision starts no other."""
+    return uuid.uuid5(run_id, "report_publish_run")
+
+
+async def _ask_to_send_outside(
+    org: uuid.UUID, schedule: monitor.ReportSchedule, run_id: uuid.UUID, held: list[uuid.UUID]
+) -> None:
+    """AC-02-04-06: a report reaches no one outside its Data Space without a person's approval,
+    whatever the autonomy of who set it up. The Data Space's steward decides in Cần bạn (a data
+    admin when the steward owns the report); approved, publish_decided sends it to them."""
+    async with scoped_session(ROLE, org) as session:
+        space = await session.get(org_models.DataSpace, schedule.data_space_id)
+        steward = space.steward_id if space is not None else None
+        assignee: dict[str, Any] = (
+            {"assignee_id": str(steward), "assignee_capability": None}
+            if steward is not None and steward != schedule.owner_id
+            else {"assignee_id": None, "assignee_capability": "admin_data"}
+        )
+        session.add(
+            monitor.Outbox(
+                id=uuid7(),
+                org_id=org,
+                aggregate_type="report_run",
+                aggregate_id=run_id,
+                event_type="hitl.requested",
+                payload={
+                    "hitl_request_id": str(approval_id(run_id)),
+                    "data_space_id": str(schedule.data_space_id),
+                    "kind": "report_publish",
+                    "risk": "high",
+                    "title": f"{schedule.title}: gửi cho {len(held)} người ngoài Data Space?",
+                    # Who exactly is approved: the run an approval starts sends to them only.
+                    "context": {
+                        "report_schedule_id": str(schedule.id),
+                        "held": [str(u) for u in sorted(held, key=str)],
+                    },
+                    "options": [],
+                    "source_service": "monitor",
+                    "source_ref": str(run_id),
+                    "created_by": str(schedule.owner_id),
+                    **assignee,
+                    "assignee_group": None,
+                    "approval_steps": [],
+                    "excluded_approver_ids": [str(schedule.owner_id)],
+                    "due_at": None,
+                    "parent_run_label": None,
+                },
+            )
+        )
+
+
+async def publish_decided(event: Event) -> None:
+    """hitl.resolved of a report_publish request: approved, one run sends the report to the
+    recipients that request held back, computed with its owner's rights; otherwise nothing.
+    The request must be the held run's own, and the people sent to are the ones it named."""
+    p = event.payload
+    if p.get("status") != "approved":
+        return
+    held_run = uuid.UUID(str(p["source_ref"]))
+    request_id = uuid.UUID(str(p["hitl_request_id"]))
+    if request_id != approval_id(held_run):
+        logger.warning("worker-agent | report_publish %s is not run %s's", request_id, held_run)
+        return
+    async with scoped_session("svc_inbox", event.org_id) as session:
+        request = await session.get(inbox.HitlRequest, request_id)
+        approved = ((request.context or {}).get("held") if request is not None else None) or []
+    async with scoped_session(ROLE, event.org_id) as session:
+        first = await session.get(monitor.ReportRun, held_run)
+        run_id = external_run_id(held_run)
+        already = await session.get(monitor.ReportRun, run_id)
+        if first is None or not approved or already is not None:
+            return
+        session.add(
+            monitor.ReportRun(
+                id=run_id,
+                org_id=event.org_id,
+                report_schedule_id=first.report_schedule_id,
+                kind=first.kind,
+                as_of=first.as_of,
+                trigger="run_now",
+                status="running",
+            )
+        )
+        await session.flush()
+        session.add(
+            monitor.Outbox(
+                id=uuid7(),
+                org_id=event.org_id,
+                aggregate_type="report_run",
+                aggregate_id=run_id,
+                event_type=EVENT_TYPE,
+                payload={
+                    "report_run_id": str(run_id),
+                    "only_external": True,
+                    "approved_recipients": approved,
+                    "approved_by": p.get("resolved_by"),
+                },
+            )
+        )
+
+
 async def run_requested(event: Event) -> None:
     org = event.org_id
     run_id = uuid.UUID(str(event.payload["report_run_id"]))
@@ -460,9 +640,26 @@ async def run_requested(event: Event) -> None:
             ).all()
         )
     groups = await _recipients(org, schedule.id)
+    # AC-02-04-06: recipients outside the Data Space wait for a person's approval; an approved
+    # run (publish_decided) sends to them only, computed with the owner's rights.
+    only_external = bool(event.payload.get("only_external"))
+    outside = await _outside(org, space, {u for m in groups.values() for u, _ in m})
+    held = [m for members in groups.values() for m in members if m[0] in outside]
+    groups = (
+        {}
+        if only_external
+        else {g: [m for m in members if m[0] not in outside] for g, members in groups.items()}
+    )
     renderings: dict[str, list[Rendered]] = {}
     left_out: list[str] = []
     readers: dict[str, list[tuple[uuid.UUID, list[str]]]] = {}
+    if only_external:
+        # Only the people the approval named, and only while they are still outside.
+        approved = {str(u) for u in event.payload.get("approved_recipients") or []}
+        held = [m for m in held if str(m[0]) in approved]
+    if only_external and held:
+        renderings["external"] = [await _render(org, space, owner, t, run_id) for t in tiles]
+        readers["external"] = sorted(dict(held).items(), key=lambda kv: str(kv[0]))
     for group, members in groups.items():
         if not members:
             continue
@@ -485,6 +682,32 @@ async def run_requested(event: Event) -> None:
             "title": "Quyền người nhận",
             "detail": f"{len(left_out)} người nhận không cùng quyền với nhóm của mình nên không nhận bản này",
         }
+    late = await _not_ready(org, owner, [t for r in renderings.values() for t in r])
+    if late:
+        # AC-02-04-05: the period's data is not all there; each recipient is told so instead of
+        # receiving a report computed on part of it.
+        checks["data_ready"] = {
+            "status": "fail",
+            "title": "Dữ liệu của kỳ",
+            "detail": "Chưa đủ dữ liệu: " + ", ".join(late),
+        }
+        await _tell(
+            org,
+            sorted({u for members in readers.values() for u, _ in members}, key=str),
+            space,
+            run_id,
+            f"{schedule.title}: chưa đủ dữ liệu ngày {as_of:%d/%m/%Y}",
+            "Báo cáo kỳ này chưa gửi vì dữ liệu nguồn chưa về đủ.",
+        )
+        await _finish(org, run_id, "blocked_by_checks", checks, [])
+        return
+    if held and not only_external:
+        checks["external_recipients"] = {
+            "status": "fail",
+            "title": "Người nhận ngoài Data Space",
+            "detail": f"{len(held)} người nhận ngoài Data Space chờ duyệt trước khi gửi",
+        }
+        await _ask_to_send_outside(org, schedule, run_id, [u for u, _ in held])
     if any(
         c.get("status") == "fail" for k, c in checks.items() if k in ("grounded", "personal_data")
     ):
@@ -548,7 +771,15 @@ async def run_requested(event: Event) -> None:
             "alert",
         )
     stored = any(o.get("delivery") == "stored" for o in outputs)
-    status = "failed" if not stored or not sent_to else "partially_sent" if missed else "sent"
+    status = (
+        "blocked_by_checks"
+        if held and not only_external and not sent_to
+        else "failed"
+        if not stored or not sent_to
+        else "partially_sent"
+        if missed or (held and not only_external)
+        else "sent"
+    )
     await _finish(org, run_id, status, checks, outputs)
 
 

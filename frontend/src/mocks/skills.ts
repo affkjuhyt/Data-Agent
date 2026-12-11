@@ -468,7 +468,9 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
       return page(skills.filter((s) => !wanted || s.scope === wanted).map(skillWire));
     }),
     http.post('*/v1/skills', async ({ request }) => {
-      const { name } = (await request.json()) as { name: string };
+      const { name, origin } = (await request.clone().json()) as { name: string; origin?: string };
+      // A skill from a session is the skill-authoring mock's (UC-03-03).
+      if (origin === 'from_session') return undefined;
       if (!name?.trim()) return problem(422, 'validation_failed', 'Đặt tên kỹ năng.');
       created += 1;
       const skill: Skill = {

@@ -23,7 +23,18 @@ from typing import Annotated, Any, TypeVar
 from urllib.parse import unquote, urlsplit
 
 from fastapi import APIRouter, Depends, File, Form, Header, Path, Query, Response, UploadFile
-from sqlalchemy import ColumnElement, and_, case, exists, func, literal_column, or_, select, tuple_
+from sqlalchemy import (
+    ColumnClause,
+    ColumnElement,
+    and_,
+    case,
+    exists,
+    func,
+    literal_column,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -31,6 +42,7 @@ from libs import document_intake
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import document as doc
+from libs.language import keywords
 from services.api.catalogue import endpoint
 from services.api.kernel import ingest_profile
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
@@ -99,6 +111,14 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 # BR-59: the purpose an agent run (or a caller) reads under; a collection of another purpose is
 # out of reach. Without it the caller reads as themselves, within their Data Space rights.
 Purpose = Annotated[str | None, Header(alias="X-Purpose", max_length=500)]
+# The agent's relevance bars when no reranker scores the passages, read from the same settings.
+MIN_DENSE = float(os.environ.get("DOCUMENT_MIN_DENSE", "0.55"))
+MIN_OVERLAP = float(os.environ.get("DOCUMENT_MIN_OVERLAP", "0.6"))
+# chunk_text_folded_idx's expression (routines/document.sql): the header, then the text, folded.
+_FOLDED: ColumnClause[Any] = literal_column(
+    "to_tsvector('simple', da_fold(coalesce(document.chunk.context_header, '') || ' ' "
+    "|| document.chunk.text))"
+)
 
 # UC-05-01 E2 and the CHECK on document.size_bytes.
 MAX_DOCUMENT_BYTES = 200 * 1024 * 1024
@@ -1299,21 +1319,33 @@ async def search_passages(
                 allowed.append(d.doc_no == body.filters.doc_no)
         base = select(c, d.title, d.doc_no).join(d, d.id == c.document_id).where(*allowed)
         pool = body.top_k * 3
-        tsquery = func.websearch_to_tsquery(literal_column("'simple'"), body.query)
-        # The same expression as chunk_text_idx (routines/document.sql), so the index serves it.
-        tsvector = func.to_tsvector(literal_column("'simple'"), c.text)
-        rank = func.ts_rank(tsvector, tsquery)
-        keyword = (
-            await session.execute(
-                base.where(tsvector.op("@@")(tsquery)).order_by(rank.desc(), c.id).limit(pool)
-            )
-        ).all()
+        # The subject words OR'd, as written and folded, as the agent's retrieval reads them
+        # (libs.language.keywords): every word ANDed missed a passage lacking any one of them.
+        terms = keywords.or_tsquery(body.query)
+        folded_terms = keywords.folded_or_tsquery(body.query)
+        keyword: Sequence[Any] = []
+        if terms or folded_terms:
+            simple: ColumnClause[Any] = literal_column("'simple'")
+            # The same expressions as chunk_text_idx and chunk_text_folded_idx
+            # (routines/document.sql), so the indexes serve them.
+            tsvector = func.to_tsvector(simple, c.text)
+            tsquery = func.to_tsquery(simple, terms or "")
+            folded_query = func.to_tsquery(simple, folded_terms or "")
+            rank = func.ts_rank(tsvector, tsquery) + func.ts_rank(_FOLDED, folded_query)
+            keyword = (
+                await session.execute(
+                    base.where(or_(tsvector.op("@@")(tsquery), _FOLDED.op("@@")(folded_query)))
+                    .order_by(rank.desc(), c.id)
+                    .limit(pool)
+                )
+            ).all()
         neighbours = await vectors.search(
             [VectorTarget(x.qdrant_collection, x.embed_model) for x in collections],
             body.query,
             pool,
         )
         semantic: list[Any] = []
+        dense: dict[uuid.UUID, float] = {}
         if neighbours:
             by_point = {
                 r[0].qdrant_point_id: r
@@ -1328,13 +1360,25 @@ async def search_passages(
                 ).all()
             }
             semantic = [by_point[p] for p, _ in neighbours if p in by_point]
+            dense = {by_point[p][0].id: score for p, score in neighbours if p in by_point}
     scores: dict[uuid.UUID, float] = {}
     rows: dict[uuid.UUID, Any] = {}
     for ranked in (keyword, semantic):
         for position, r in enumerate(ranked):
             rows[r[0].id] = r
             scores[r[0].id] = scores.get(r[0].id, 0.0) + 1.0 / (RRF_K + position + 1)
-    best = sorted(scores, key=lambda i: (-scores[i], str(i)))[: body.top_k]
+
+    def relevant(i: uuid.UUID) -> bool:
+        # The agent's bars without its reranker (worker_agent/documents/retrieve.py): enough of
+        # the query's subject words, or a close enough vector. Without them the route filled
+        # top_k with whatever ranked, "Quy định cách tính chỉ tiêu" first for "khuyến mại mùa
+        # đông" (DS-AW, 11/12), and a client's model read the filler as an answer.
+        chunk = rows[i][0]
+        text = f"{chunk.context_header}\n\n{chunk.text}" if chunk.context_header else chunk.text
+        return keywords.overlap(body.query, text) >= MIN_OVERLAP or dense.get(i, 0.0) >= MIN_DENSE
+
+    ranked = sorted(scores, key=lambda i: (-scores[i], str(i)))
+    best = [i for i in ranked if relevant(i)][: body.top_k]
     return [
         ChunkHit(
             **ChunkView.model_validate(rows[i][0], from_attributes=True).model_dump(),

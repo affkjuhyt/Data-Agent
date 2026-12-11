@@ -181,13 +181,22 @@ async def test_ac_03_05_02_changes_asked_send_the_version_back_to_draft(world: W
     assert w.seed.one("SELECT status FROM inbox.proposal WHERE id = %s", pid) == "withdrawn"
 
 
-async def test_br_96_a_two_step_publish_is_not_opened_with_one_approver(world: World) -> None:
+async def test_br_96_a_two_step_publish_opens_with_the_administrators_second_step(
+    world: World,
+) -> None:
     w = world
     skill_id, version, _ = _skill(w)
     _request_publish(w, skill_id, version, steps=2)
     await _drain("skill")
-    assert w.seed.one("SELECT count(*) FROM inbox.proposal WHERE target_ref = %s", version) == 0
-    assert w.seed.one("SELECT status FROM skill.skill_version WHERE id = %s", version) == "testing"
+    # The inbox holds it after the steward's step; the second is the administrator's, and the
+    # author is named so they cannot decide it.
+    requires, evidence = w.seed.one(
+        "SELECT requires_compliance, evidence FROM inbox.proposal WHERE target_ref = %s", version
+    )
+    assert requires is True and evidence[0]["second_step"] == "admin"
+    assert w.seed.one("SELECT status FROM skill.skill_version WHERE id = %s", version) == (
+        "pending_review"
+    )
 
 
 async def test_uc_03_07_an_accepted_share_widens_the_scope(world: World) -> None:

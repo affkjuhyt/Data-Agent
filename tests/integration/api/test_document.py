@@ -1752,3 +1752,38 @@ async def test_di_16_a_documents_elements_tables_and_cells_are_read_as_the_expor
 
         unknown = await api.get(f"/v1/tables/{uuid.uuid4()}/cells", headers=ds.headers("analyst"))
         assert unknown.status_code == 404
+
+
+# AN-07: the route's keyword half reads the subject words OR'd and folded, as the agent's does.
+async def test_search_finds_a_passage_that_lacks_a_word_or_is_asked_without_marks(
+    ds: Space,
+) -> None:
+    document = ds.document(status="ready")
+    found = ds.chunk(document, "Khách hàng được đổi sản phẩm trong 30 ngày", pii_masked=True)
+    ds.chunk(document, "Giờ làm việc của tổng đài", pii_masked=True)
+    async with client(ds) as api:
+        for query in ("chính sách đổi sản phẩm", "doi san pham"):
+            r = await api.post(
+                "/v1/search/documents", json={"query": query}, headers=ds.headers("analyst")
+            )
+            assert r.status_code == 200, r.text
+            assert [h["id"] for h in r.json()["items"]] == [str(found)], query
+        only_stop_words = await api.post(
+            "/v1/search/documents", json={"query": "là gì"}, headers=ds.headers("analyst")
+        )
+        assert only_stop_words.json()["items"] == []
+
+
+# AN-07: a passage that shares one word with the query and has no close vector is not a hit.
+async def test_search_returns_only_passages_relevant_enough(ds: Space) -> None:
+    document = ds.document(status="ready")
+    relevant = ds.chunk(document, "Lãi suất cho vay mua nhà ưu đãi", pii_masked=True)
+    ds.chunk(document, "Tổng đài trả lời mọi câu hỏi về lãi", pii_masked=True)
+    async with client(ds) as api:
+        r = await api.post(
+            "/v1/search/documents",
+            json={"query": "lãi suất vay mua nhà"},
+            headers=ds.headers("analyst"),
+        )
+        assert r.status_code == 200, r.text
+        assert [h["id"] for h in r.json()["items"]] == [str(relevant)]

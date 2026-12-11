@@ -93,6 +93,7 @@ def _job(seed: Seed, job: uuid.UUID) -> tuple[Any, ...]:
     )
 
 
+@pytest.mark.req("AC-01-06-01")
 async def test_ac_01_06_01_a_csv_export_lands_in_da_exports_with_its_footer_and_audit(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: MemoryStore
 ) -> None:
@@ -120,6 +121,22 @@ async def test_ac_01_06_01_a_csv_export_lands_in_da_exports_with_its_footer_and_
         )
         == "2"
     )
+    assert seed.one(
+        "SELECT payload->'after'->'columns' FROM qa.outbox"
+        " WHERE aggregate_id = %s AND event_type = 'audit.requested'",
+        job,
+    )
+    # The same as an Excel workbook: the footer under the figures of its first sheet.
+    from openpyxl import load_workbook
+
+    book_job = _export(bank, answer_id, "xlsx", detail=False, status="queued")
+    await _drain_exports()
+    assert _job(seed, book_job)[:2] == ("ready", f"{bank.org}/{book_job}.xlsx")
+    body, _ = store.files[("da-exports", f"{bank.org}/{book_job}.xlsx")]
+    sheet = load_workbook(io.BytesIO(body)).worksheets[0]
+    cells = {row[0]: row[1] for row in sheet.iter_rows(values_only=True) if len(row) >= 2}
+    assert cells["Người xuất"] == str(bank.user)
+    assert {"Thời điểm xuất", "Dữ liệu tính đến", "Định nghĩa chỉ số"} <= set(cells)
 
 
 async def test_ac_01_06_02_detail_rows_wait_for_a_steward_then_run_as_the_requester(

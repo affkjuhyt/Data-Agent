@@ -25,6 +25,7 @@ import dataclasses
 import datetime
 import decimal
 import logging
+import os
 import re
 import time
 import uuid
@@ -33,9 +34,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs.code_sandbox import client, local
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, notify, skill
 from libs.sql_guard import SqlRejected
+from services.worker_agent.agentic.tools import analyze
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.questions import (
@@ -76,6 +79,12 @@ _QUARTER = re.compile(r"^(\d{4})-Q([1-4])$")
 
 class RunFailed(Exception):
     """Ends the run `failed` with this message, in Vietnamese, for the person who ran it."""
+
+
+# How a run that found no data in any period it was asked for begins its error: the periods are
+# not in the source (any more), which an eval case reads as "cannot run", not "failed"
+# (AC-03-04-03, skill_evals.score).
+NO_DATA = "Không có dữ liệu"
 
 
 def _shift(day: datetime.date, months: int) -> datetime.date:
@@ -131,6 +140,7 @@ async def run_skill(event: Event) -> None:
         run.status = "running"
         run.started_at = datetime.datetime.now(datetime.UTC)
         steps = list(version.steps or [])
+        sandbox = dict(version.sandbox_limits or {})
         category = row.category
         about = _About(row.id, row.name, run.started_at)
         principal, space, params = run.principal_id, run.data_space_id, dict(run.params or {})
@@ -138,8 +148,16 @@ async def run_skill(event: Event) -> None:
         cannot = unrunnable(category, steps)
         if cannot is not None:
             raise RunFailed(cannot)
-        run_steps = _anomaly if _kinds(steps) == ["anomaly"] else _decompose
+        run_steps = _anomaly if _kinds(steps)[0] == "anomaly" else _decompose
         result = await run_steps(event.org_id, run_id, principal, space, params)
+        stopped = await _python_steps(event.org_id, run_id, steps, sandbox, result)
+        if stopped is not None:
+            # AC-03-01-03: a Python step stopped (memory, time, a refused call); the run ends
+            # failed and keeps what the steps before it produced.
+            await _finish(
+                event.org_id, run_id, about, status="failed", result=result, error=stopped
+            )
+            return
     except RunFailed as exc:
         await _finish(event.org_id, run_id, about, status="failed", error=str(exc))
         return
@@ -154,17 +172,25 @@ async def run_skill(event: Event) -> None:
 
 # What this worker runs: a skill category and the one step kind it holds.
 RUNNABLE = {("decomposition", "decompose"), ("quality", "anomaly")}
+# A Python step's seq in skill_run_step, after any data step's (those count from 1).
+PYTHON_SEQ = 1000
 
 
 def _kinds(steps: list[Any]) -> list[str]:
     return [str(s.get("kind")) for s in steps if isinstance(s, dict)]
 
 
+PYTHON = "python"
+
+
 def unrunnable(category: str, steps: list[Any]) -> str | None:
     """Why this worker cannot run a version with these steps, or None when it can. The eval of a
-    version (skill_evals.py) asks before it runs any case, so it fails once, saying so."""
+    version (skill_evals.py) asks before it runs any case, so it fails once, saying so. A data
+    step may be followed by Python steps over its result (UC-03-01), run in the sandbox."""
     kinds = _kinds(steps)
-    if len(kinds) == 1 and (category, kinds[0]) in RUNNABLE:
+    if kinds and (category, kinds[0]) in RUNNABLE and all(k == PYTHON for k in kinds[1:]):
+        if len(kinds) > 1 and analyze.mode() == "off":
+            return "Kỹ năng có bước Python nhưng sandbox chưa được bật (AGENT_PYTHON_SANDBOX)."
         return None
     return (
         "Kỹ năng có bước mà worker chưa chạy được ("
@@ -178,6 +204,68 @@ class _About:
     skill_id: uuid.UUID
     name: str
     started: datetime.datetime
+
+
+def _table(result: dict[str, Any]) -> dict[str, Any]:
+    """What a Python step reads as `d1`: the data step's figures as rows (a decomposition's
+    contributions, an anomaly's outliers), else the figures themselves as one row."""
+    figures = result.get("figures") if isinstance(result.get("figures"), dict) else {}
+    rows = figures.get("contributions") if isinstance(figures, dict) else None
+    if not rows:
+        anomaly = result.get("anomaly") if isinstance(result.get("anomaly"), dict) else {}
+        rows = anomaly.get("outliers") if isinstance(anomaly, dict) else None
+    if rows and isinstance(rows, list) and isinstance(rows[0], dict):
+        columns = list(rows[0])
+        return {"columns": columns, "rows": [[r.get(c) for c in columns] for r in rows]}
+    flat = {k: v for k, v in (figures or {}).items() if not isinstance(v, list | dict)}
+    return {"columns": list(flat), "rows": [list(flat.values())]}
+
+
+async def _python_steps(
+    org_id: uuid.UUID,
+    run_id: uuid.UUID,
+    steps: list[Any],
+    sandbox: dict[str, Any],
+    result: dict[str, Any],
+) -> str | None:
+    """The version's Python steps, each over the data step's result as `d1`, in the sandbox with
+    the version's limits (BR-94: at most 2 vCPU, 4 GiB, 120 s; never the network; files and
+    processes refused by its checks). Their tables go in result["python"]. Why one stopped, or
+    None when all ran."""
+    code_steps = [s for s in steps if isinstance(s, dict) and s.get("kind") == PYTHON]
+    if not code_steps:
+        return None
+    limits = local.limits_of(sandbox, local.SKILL_LIMITS)
+    data = {"d1": _table(result)}
+    for n, step in enumerate(code_steps, 1):
+        seq = PYTHON_SEQ + n
+        name = str(step.get("name") or f"Bước Python {n}")
+        started = time.monotonic()
+        code = str(step.get("code") or "")
+        try:
+            if analyze.mode() == "service":
+                done = await client.run(os.environ["AGENT_SANDBOX_URL"], code, data, limits.view())
+            else:
+                done = await local.run(code, data, limits)
+        except local.CodeRejected as exc:
+            await _step(org_id, run_id, seq, name, status="error", started=started)
+            return f"{name} bị chặn: {exc}"
+        if not done.ok:
+            await _step(org_id, run_id, seq, name, status="error", started=started)
+            return f"{name} dừng: {done.error}"
+        await _step(
+            org_id,
+            run_id,
+            seq,
+            name,
+            status="ok",
+            started=started,
+            output={"rows": len(done.rows)},
+        )
+        result.setdefault("python", []).append(
+            {"name": name, "columns": done.columns, "rows": done.rows, "truncated": done.truncated}
+        )
+    return None
 
 
 async def _finish(
@@ -339,7 +427,8 @@ async def _decompose(
         dimension, decomposed, values = next(
             entry for entry in found if entry[0].code == drivers[0]["dimension"]
         )
-        skipped += [f"kỳ {p.label}" for p in (base, current) if not values[p.label]]
+        missing = [p.label for p in (base, current) if not values[p.label]]
+        skipped += [f"kỳ {label}" for label in missing]
         result = result_of(
             decomposed,
             shape,
@@ -352,6 +441,10 @@ async def _decompose(
             skipped=skipped,
         )
         result["dimension"] = dimension.code
+        if missing:
+            # A period the source no longer holds: said in the summary, and named here for an
+            # eval case to tell from a wrong figure (AC-03-04-03).
+            result["missing_periods"] = missing
         if rank:
             top = drivers[0]
             result["drivers"] = drivers
@@ -362,7 +455,7 @@ async def _decompose(
             )
         return result
     raise RunFailed(
-        f"Không có dữ liệu {metric_name} theo {', '.join(d.name for d in dimensions)} trong hai kỳ."
+        f"{NO_DATA} {metric_name} theo {', '.join(d.name for d in dimensions)} trong hai kỳ."
     )
 
 
@@ -553,6 +646,56 @@ async def _source(
     if source is None or source.mode != "federated" or source.status not in QUERYABLE:
         raise RunFailed("Bảng của chỉ số này nằm trên một nguồn chưa được phép truy vấn tại chỗ.")
     return source
+
+
+async def periods_present(
+    org_id: uuid.UUID, space: uuid.UUID, principal: uuid.UUID, params: dict[str, Any]
+) -> set[str] | None:
+    """Which of a case's periods the source holds data of for its metric, read straight from the
+    semantic layer, whatever skill version is under test: an eval case is only "not runnable"
+    when the source itself lacks the period (AC-03-04-03), never because the version tested
+    found nothing. None when it cannot be told (the case is then scored as failed)."""
+    try:
+        current = period_of(params.get("period"), "period")
+        base = (
+            period_of(params["base_period"], "base_period")
+            if params.get("base_period")
+            else current.before()
+        )
+        async with scoped_session(LAYER_ROLE, org_id, principal) as session:
+            layer = await load(session, space)
+            version, _, dimensions = _metric_and_dimensions(layer, params)
+            source = await _source(
+                session, layer, version, dimensions[0], space=space, org_id=org_id
+            )
+    except (RunFailed, KeyError, ValueError):
+        return None
+    present: set[str] = set()
+    for period in (base, current):
+        try:
+            compiled = c.compile_metric(
+                c.Request(version, period=c.Period(period.start, period.end)),
+                layer.layer,
+                dialect=dialect_for_source(source.kind),
+            )
+        except (c.CompileError, SqlRejected):
+            return None
+        outcome = await run_query(
+            org_id=org_id,
+            data_space_id=space,
+            principal_id=principal,
+            caller_kind="ad_hoc",
+            caller_id=principal,
+            source=source,
+            sql=compiled.sql,
+            secrets=secrets(),
+            metric_version_ids=[version.id],
+        )
+        if not outcome.ok:
+            return None
+        if any(v is not None for row in outcome.rows for v in row):
+            present.add(period.label)
+    return present
 
 
 HANDLERS: dict[str, Handler] = {EVENT_TYPE: run_skill}

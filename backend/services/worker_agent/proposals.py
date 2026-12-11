@@ -19,11 +19,10 @@ A reviewer may rewrite a proposal's `diff` (accept_with_edit). What is applied i
 it: the request is kept in `evidence`, which no decision changes, and a share is checked again
 at apply time (it widens, it is not org-wide, it is this skill's).
 
-BR-96 wants an org-wide skill approved by the steward and then the system administrator. A
-proposal's second step is the compliance capability's (BR-119) and the table has no column
-naming another, so a two-step skill proposal is not opened: the version goes back to testing
-(passed, ready to publish) and the share does not happen, rather than one person or the wrong
-capability approving it. Data Space scope opens normally.
+BR-96 wants an org-wide skill approved by the steward and then the system administrator: such a
+proposal is opened as a two-step one (requires_compliance) whose second step is the `admin`
+capability's, named in its evidence (the inbox reads it there; BR-119's other two-step proposals
+keep compliance). The version's author is named there too, and may not approve it.
 """
 
 from __future__ import annotations
@@ -92,6 +91,8 @@ async def _open(
     impact: dict[str, Any] | None = None,
     impact_level: str = "low",
     assignee_id: uuid.UUID | None = None,
+    second_step: str | None = None,
+    authored_by: uuid.UUID | None = None,
 ) -> uuid.UUID:
     pid = proposal_id(event)
     async with scoped_session("svc_inbox", event.org_id, proposed_by) as session:
@@ -108,7 +109,16 @@ async def _open(
                 diff=_plain(diff),
                 # A reviewer can replace `diff` (accept_with_edit) but not `evidence`: the request as
                 # the module made it is kept here, and only this is ever applied.
-                evidence=[{"requested": _plain(diff)}],
+                evidence=[
+                    {
+                        "requested": _plain(diff),
+                        # Who decides the second step, and who may not decide at all (the
+                        # inbox reads both from here, which no decision edits).
+                        **({"second_step": second_step} if second_step else {}),
+                        **({"authored_by": str(authored_by)} if authored_by else {}),
+                    }
+                ],
+                requires_compliance=second_step is not None,
                 proposed_by=proposed_by,
                 eval_run_id=eval_run_id,
                 # Every caller has run its checks and the standard set before it opens the proposal,
@@ -194,27 +204,21 @@ def _review_request(
     )
 
 
-async def _skill_back(event: Event, version_id: uuid.UUID, actor: uuid.UUID, status: str) -> None:
-    async with scoped_session("svc_skill", event.org_id, actor) as session:
-        await session.execute(
-            update(skill.SkillVersion)
-            .where(
-                skill.SkillVersion.id == version_id, skill.SkillVersion.status == "pending_review"
-            )
-            .values(status=status)
-        )
+def compatible(old: Any, new: Any) -> bool:
+    """As services/api/modules/skill/rules.params_compatible: every parameter `new` requires was
+    one of `old`'s, so a run made for `old` is a run of `new`."""
+    old_props = set((old or {}).get("properties", {}) or {}) if isinstance(old, dict) else set()
+    required = set((new or {}).get("required", []) or []) if isinstance(new, dict) else set()
+    return required <= old_props
 
 
 async def publish_requested(event: Event) -> None:
     p = event.payload
     version_id = uuid.UUID(str(p["skill_version_id"]))
     actor = uuid.UUID(str(p["requested_by"]))
-    if int(p.get("approval_steps") or 1) > 1:
-        logger.warning(
-            "worker-agent | skill version %s needs a 2-step proposal (BR-96)", version_id
-        )
-        await _skill_back(event, version_id, actor, "testing")
-        return
+    # BR-96 (AC-03-05-05): an org-wide skill is published once the steward and then the system
+    # administrator have accepted it; the inbox holds it after the first step.
+    two_steps = int(p.get("approval_steps") or 1) > 1
     await _open(
         event,
         data_space_id=uuid.UUID(str(p["data_space_id"])),
@@ -230,16 +234,15 @@ async def publish_requested(event: Event) -> None:
         },
         proposed_by=actor,
         eval_run_id=_uuid(p.get("eval_run_id")),
+        second_step="admin" if two_steps else None,
+        authored_by=_uuid(p.get("authored_by")),
     )
 
 
 async def share_requested(event: Event) -> None:
     p = event.payload
-    if int(p.get("approval_steps") or 1) > 1:
-        logger.warning(
-            "worker-agent | skill %s share needs a 2-step proposal (BR-96)", p["skill_id"]
-        )
-        return
+    # BR-96: sharing to the whole organisation takes the steward's then the administrator's step.
+    two_steps = int(p.get("approval_steps") or 1) > 1
     await _open(
         event,
         data_space_id=uuid.UUID(str(p["data_space_id"])),
@@ -255,6 +258,7 @@ async def share_requested(event: Event) -> None:
         },
         proposed_by=uuid.UUID(str(p["requested_by"])),
         eval_run_id=_uuid(p.get("eval_run_id")),
+        second_step="admin" if two_steps else None,
     )
 
 
@@ -382,6 +386,14 @@ async def _apply_skill(event: Event, proposal: dict[str, Any]) -> bool:
                     skill_version_id=before.id,
                     skill_id=row.id,
                     version=before.version,
+                    # UC-03-06: the sessions on it move to the version published in its place
+                    # when that one takes the same parameters (skill_retire.py).
+                    replaced_by_version_id=version.id
+                    if compatible(before.params_schema, version.params_schema)
+                    else None,
+                    replaced_by_version=version.version,
+                    skill_name=row.name,
+                    retired_by=reviewer,
                     retire_at=before.retire_at,
                     status="retired",
                 )

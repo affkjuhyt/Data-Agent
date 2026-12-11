@@ -32,6 +32,9 @@ metadata:
 spec:
   # The analysis code's pod (services/python_sandbox): worker-agent may call it; it may call
   # nothing, not even DNS, so code that gets past its checks still has nowhere to go.
+  # worker-agent-eval is the throwaway pod an agent eval runs in (the live worker OOMs under
+  # one): left out, every eval item that computes in Python failed on "sandbox không trả lời"
+  # and was scored as the agent's error (re5, 10/12/2026). Dev only; production runs no evals.
   podSelector:
     matchLabels:
       app: python-sandbox
@@ -41,8 +44,10 @@ spec:
   ingress:
   - from:
     - podSelector:
-        matchLabels:
-          app: worker-agent
+        matchExpressions:
+        - key: app
+          operator: In
+          values: [worker-agent, worker-agent-eval]
     ports:
     - protocol: TCP
       port: 8140

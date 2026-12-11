@@ -72,6 +72,24 @@ export const getQuestionSteps = async (id: string) =>
 export const getAnswer = async (id: string) =>
   ok<Answer>(api.GET('/v1/answers/{id}', { params: { path: { id } } }));
 
+export type AnswerLineage = components['schemas']['LineageView'];
+
+/** Where each figure of the answer came from, read now: its metric version, the run, and a newer
+ *  certified version of the metric if one came since (UC-01-02). Audited as view_lineage. */
+export const getAnswerLineage = async (id: string) =>
+  ok<AnswerLineage>(api.GET('/v1/answers/{id}/lineage', { params: { path: { id } } }));
+
+/** "Đã có định nghĩa mới": the metrics of an answer whose definition was certified anew since
+ *  (AC-01-02-05), each once, with the version now in force. */
+export function newerDefinitions(lineage: AnswerLineage | null | undefined): { name: string; version: number }[] {
+  const seen = new Map<string, { name: string; version: number }>();
+  for (const f of lineage?.figures ?? []) {
+    if (f.newer_version == null || !f.metric_version) continue;
+    seen.set(f.metric_version.metric_id, { name: f.metric_version.display_name, version: f.newer_version });
+  }
+  return [...seen.values()];
+}
+
 type QuestionWire = components['schemas']['QuestionView'];
 
 /** The question with its latest plan (chips and steps), for "Hệ thống hiểu là" and the steps

@@ -20,7 +20,7 @@ How to run, check and fix the Data Agent stack on the dev server. Start here.
 | Manifests applied | `deploy/k8s/dev/` |
 | Image registry | `localhost:5000` (Docker container `registry` on the server) |
 | Namespaces | `dataagent-database` (stores), `dataagent-service` (everything else) |
-| LLM / embed / rerank | GPU services on `10.10.55.101`: vLLM main `:8001` (Qwen3-14B), vLLM fast `:8002` (Qwen3-4B), TEI embed `:8003`, TEI rerank `:8004` |
+| LLM / embed / rerank | GPU services on `10.10.55.101`: vLLM main `:8001` (Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B before), vLLM fast `:8002` (Qwen3-4B), TEI embed `:8003`, TEI rerank `:8004` |
 | Server-only secrets | `deploy/ansible/inventories/k8s-local/.secrets/`, `deploy/k8s/dev/{secrets.env,.openbao-keys.json,.openbao-env.yml}` — git-ignored, back them up |
 
 ## 2. URLs and logins
@@ -772,7 +772,9 @@ The code may write SQL over its datasets, `sql("SELECT … FROM d1 JOIN d2 …")
 the child, configured and locked before the code runs (`libs/code_sandbox/duck.py`: no external
 access, no local file system, no extension, 256 MB). Code that calls `sql()` runs with 8 GiB of
 address space, which DuckDB reserves and does not use (under 4 GiB it segfaults), and with
-`RLIMIT_DATA` at 1.5 GiB, which holds what the code allocates under the pod's 3 GiB.
+`RLIMIT_DATA` at 1.5 GiB, which holds what the code allocates under the pod's 4.5 GiB.
+A skill's Python step (UC-03-01) runs under its version's limits, at most 120 s, 2 vCPU and 4 GiB,
+and never above the pod's own memory limit less 512 MiB (`/sys/fs/cgroup/memory.max`).
 The code may run four statistical tests, `from scipy.stats import pearsonr` (or `spearmanr`,
 `ttest_ind`, `mannwhitneyu`; AL-06), scipy 1.18.1; `SCIPY_STATS=off` on worker-agent and the pod takes
 them away. A result of one is shown only as an `inference` block, never as a figure.
@@ -831,7 +833,7 @@ E2E_TESTS=tests/e2e/test_forecast_e2e.py make e2e
 ## 11. LLM and model backend
 
 The GPU services on `10.10.55.101` run outside k8s: vLLM main `:8001`
-(Qwen3-14B-AWQ, LiteLLM role `agent-main`), vLLM fast `:8002` (Qwen3-4B-AWQ,
+(QuantTrio/Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B-AWQ before; LiteLLM role `agent-main`), vLLM fast `:8002` (Qwen3-4B-AWQ,
 `agent-fast`), TEI embed `:8003`, TEI rerank `:8004`.
 
 No service runs a local model. The api, worker-document and worker-agent embed through
@@ -872,20 +874,21 @@ suspecting the pipeline.
 ### Đổi model cho agent
 
 Every chat role (`planner`, `responder`, `text_to_sql`, …) is a LiteLLM alias, today all on
-Qwen3-14B-AWQ, served by vLLM with `--max-model-len 32768` since 02/12/2026 (16 384 before); every
+QuantTrio/Qwen3.6-35B-A3B-AWQ (since 11/12/2026; Qwen3-14B-AWQ before, so an eval from re7 on is not
+comparable with earlier ones), served by vLLM with `--max-model-len 32768` (since 02/12/2026); every
 agent-main entry of `config.yaml` says so in `model_info.max_input_tokens`, and the two must change
 together. A role can be pointed at another model without a code change;
 the worker reads what the model can do from the alias's `model_info` (its **model profile**,
 `services/worker_agent/model_profile.py`, read once per worker from LiteLLM's `/model/info`) and
 shapes its calls and prompts to it. Nothing is switched by default.
 
-**The candidates** are in `deploy/docker/litellm/models.yaml`: `qwen3-14b` /
-`qwen3-14b-thinking` (today's two entries), `qwen3-large-thinking` (a larger self-hosted Qwen3,
+**The candidates** are in `deploy/docker/litellm/models.yaml`: `qwen3.6-35b-a3b` /
+`qwen3.6-35b-a3b-thinking` (today's two entries), `qwen3-large-thinking` (a larger self-hosted Qwen3,
 served at `LLM_LARGE_BASE_URL`, which must first be added to `litellm-env`), `claude-opus-5-5`,
 `claude-sonnet-5-5`, `gpt-5` (replace the id with OpenAI's current one). A new candidate is a new
 entry there with its `litellm_params` and `model_info`.
 
-**The profile** (`model_info` keys; a key left out keeps Qwen3-14B's value):
+**The profile** (`model_info` keys; a key left out keeps the Qwen3 default, sized on Qwen3-14B):
 
 | Key | Default (Qwen3-14B) | What it changes |
 | --- | --- | --- |
@@ -896,7 +899,7 @@ entry there with its `litellm_params` and `model_info`.
 | `dataagent_reasoning_effort` | none | sent as `reasoning_effort` (`high` helps quality); LiteLLM maps it to OpenAI's parameter or Claude's thinking effort |
 | `dataagent_send_temperature` | true | false for models that refuse a temperature (Claude with thinking, GPT reasoning models) |
 | `dataagent_timeout_s` | 20 s, 120 s for prompted roles | one request's timeout |
-| `dataagent_profile` | `qwen3-14b-awq` | the name `make agent-eval` prints |
+| `dataagent_profile` | `qwen3-14b-awq` (`config.yaml` sets `qwen3.6-35b-a3b-awq`) | the name `make agent-eval` prints |
 
 `LLM_MODEL_PROFILES` in `worker-agent-env` (JSON, `{"planner": {"max_input_tokens": 32768}}`)
 overrides a key without touching LiteLLM, for a try.

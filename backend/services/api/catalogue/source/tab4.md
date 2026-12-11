@@ -712,12 +712,12 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/questions/{id}/stream | — | Luồng SSE. Sự kiện understood, progress, clarification, answer, error, done | 404 not\_found |
 | GET /v1/questions/{id}/steps | — | 200, QuestionStepsView: run\_id, status, duration\_ms, tokens, steps (step\_id, seq, action, title, target, chips, status, started\_at, duration\_ms, detail, summary, parent). Chỉ người hỏi đọc được | 404 not\_found (không phải câu hỏi của mình) |
 | POST /v1/questions/{id}:cancel | — | 202, Location tới câu hỏi. Chỉ người hỏi dừng được; worker dừng giữa các bước và ghi lượt hỏi thành refusal | 404 not\_found (không phải câu hỏi của mình); 409 invalid\_state (câu hỏi đã xong); 503 service\_unavailable |
-| PATCH /v1/questions/{id}/plan | chips\*, edit\_note | 202, Location tới plan. Tạo phiên bản plan mới và chạy lại; mỗi chip ghi nguồn gốc người sửa | 409 invalid\_state (câu hỏi đang chạy); 422 validation\_failed (chip không ánh xạ được) |
+| PATCH /v1/questions/{id}/plan | chips\*, edit\_note, base\_version | 202, Location tới plan. Tạo phiên bản plan mới và chạy lại; mỗi chip ghi nguồn gốc người sửa | 409 invalid\_state (câu hỏi đang chạy); 409 conflict (base\_version khác phiên bản hiện tại, AC-01-03-04); 422 validation\_failed (chip không ánh xạ được vào lớp ngữ cảnh, AC-01-03-06) |
 | GET /v1/conversations | ?q, ?from, ?to | Danh sách Conversation | — |
 | GET /v1/me/memories | — | Danh sách MemoryFact của chính người gọi trong Data Space | — |
 | DELETE /v1/me/memories/{id} | — | 204 | — |
 | GET /v1/conversations/{id} | — | ConversationDetail. Kèm turns theo seq (question\_id, text, status, answer\_id) | 404 not\_found |
-| GET /v1/answers/{id} | — | Answer. figures kèm query\_run\_id, metric\_version\_id; số ngoài quyền đã bị che theo chính sách; trust\_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust\_code, figures, blocks, stopped} (AE-06) | 404 not\_found |
+| GET /v1/answers/{id} | — | Answer. figures kèm query\_run\_id, metric\_version\_id; số ngoài quyền đã bị che theo chính sách; trust\_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust\_code, figures, blocks, stopped} (AE-06); under\_review khi đang bị báo sai chưa quyết (UC-01-05) | 404 not\_found |
 | GET /v1/answers/{id}/lineage | ?figure | JSON. Cây truy nguồn: chỉ số và phiên bản, bảng, cột, bộ lọc, lượt chạy SQL, kỳ chốt, mã băm (UC-01-02) | 403 policy\_denied (bước ngoài quyền hiện “ngoài quyền”, không lộ tên bảng) |
 | POST /v1/answers/{id}/feedback | rating\*, error\_kind, expected\_value, comment | Feedback | 422 validation\_failed (rating = wrong thiếu error\_kind) |
 | PATCH /v1/feedback/{id} | status\*, reason | Feedback | 409 invalid\_state; 412 precondition\_failed |
@@ -728,7 +728,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/answers/{id}/receipt | — | AnswerReceipt: receipt\_no, data product và phiên bản (null khi câu trả lời ngoài data product, AE-05), answered\_at, compiler\_version, runtime\_version, models, frontier\_used, freshness, receipt\_sha256, figures (AnswerReceiptFigure, số che theo quyền người xem) | 404 not\_found (câu trả lời không có số nên không có biên nhận; hoặc người xem không xem được câu trả lời) |
 | GET /v1/receipts/{receipt\_no} | ?verify | AnswerReceipt; ?verify=true tính lại SHA-256 và trả hash\_match | 404 not\_found; 409 conflict (hash\_match = false, ghi security\_event) |
 | POST /v1/receipts/{id}:replay | mode (figures \| figures\_and\_text), reason | 202, Location tới receipt-replays/{id}; chạy với quyền người gọi, knowledge\_at = answered\_at (BR-177) | 403 policy\_denied (thiếu quyền trên một dataset của biên nhận); 410 gone (quá retain\_until) |
-| GET /v1/receipt-replays/{id} | — | ReceiptReplay: status, outcome (identical, differs\_explained, differs, not\_reproducible), figure\_results, cause\_summary, replay\_text kèm nhãn câu chữ có thể khác, error\_book\_entry\_id | — |
+| GET /v1/receipt-replays/{id} | — | ReceiptReplay: status, outcome (identical, differs\_explained, differs, not\_reproducible), figure\_results, cause\_summary, replay\_text kèm nhãn câu chữ có thể khác, error\_book\_entry\_id | 403 policy\_denied (người chạy lại không còn quyền trên dữ liệu, không trả số nào, AC-01-07-06) |
 
 ### A3 · Truy vấn
 
@@ -745,35 +745,35 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | --- | --- | --- | --- |
 | GET /v1/workspaces | ?owner, ?status | Danh sách Workspace | — |
 | POST /v1/workspaces | title\*, description, params, created\_from, created\_from\_ref, template\_of\_skill\_id | Workspace | — |
-| GET /v1/workspaces/{id} | — | Workspace. Kèm danh sách tile, participants, quyền của người gọi | 404 not\_found |
-| PATCH /v1/workspaces/{id} | title, description, params, status | Workspace | 412 precondition\_failed |
-| POST /v1/workspaces/{id}/tiles | kind\*, title, spec\*, depends\_on, position | Tile | 422 business\_rule\_violated (quá 200 ô) |
-| PATCH /v1/tiles/{id} | title, spec, depends\_on, position, agent\_suggestion\_state | Tile | 412 precondition\_failed |
+| GET /v1/workspaces/{id} | — | Workspace. Kèm danh sách tile (access = denied khi kết quả của ô đọc dataset mà chính sách ẩn với người gọi, AC-02-03-02), participants, quyền của người gọi | 404 not\_found |
+| PATCH /v1/workspaces/{id} | title, description, params, status | Workspace. params.period (ISO) áp vào ô theo chỉ số; ô đó và ô dựng trên nó cần chạy lại (AC-02-01-02) | 412 precondition\_failed; 422 validation\_failed (params.period không đúng dạng ISO) |
+| POST /v1/workspaces/{id}/tiles | kind\*, title, spec\*, depends\_on, position | Tile. Ô question có spec.agent\_id của agent đã mời vào phiên thì agent trả lời bằng quyền người hỏi trong data\_scope của nó và thêm ô của agent (AC-02-06-01) | 422 business\_rule\_violated (quá 200 ô); 422 validation\_failed (agent chưa được mời vào phiên) |
+| PATCH /v1/tiles/{id} | title, spec, depends\_on, position, agent\_suggestion\_state | Tile. Người sửa giữ ô 5 phút từ lần sửa cuối (editing\_by, editing\_until, AC-02-06-07) | 412 precondition\_failed; 409 conflict (người khác đang giữ ô) |
 | POST /v1/tiles/{id}:run | — | 202, Location tới tile\_snapshot | — |
-| POST /v1/workspaces/{id}:refresh | as\_of | 202, Location tới tile\_snapshot. Chạy theo thứ tự depends\_on; ô lỗi không chặn ô độc lập | — |
+| POST /v1/workspaces/{id}:refresh | as\_of | 202, Location tới tile\_snapshot. Chạy theo thứ tự depends\_on; ô lỗi giữ kết quả cũ và không chặn ô độc lập | 409 invalid\_state (phiên không có ô, hoặc đang có một lượt làm mới chạy, AC-02-02-07) |
 | PUT /v1/workspaces/{id}/shares | shares\* | Danh sách WorkspaceShare. Người xem thấy số theo quyền của chính họ (BR-89) | — |
 | DELETE /v1/workspaces/{id}/shares/{principal\_id} | — | 204 | — |
 | POST /v1/workspaces/{id}/participants | principal\_type\*, principal\_id\*, role\* | WsParticipant | 403 policy\_denied (agent vượt quyền chủ sở hữu) |
-| POST /v1/tiles/{id}/comments | body\*, parent\_id, mentions, assignee\_id, due\_at | WsComment. Nhắc agent trong mentions tạo lượt chạy | — |
+| POST /v1/tiles/{id}/comments | body\*, parent\_id, mentions, assignee\_id, due\_at, share\_mentions | WsComment. Nhắc agent trong mentions tạo lượt chạy; số trích dẫn là liên kết {{tile:<id>}}, không lưu giá trị (AC-02-05-07); share\_mentions chia sẻ quyền xem cho người được nhắc chưa mở được phiên | 422 business\_rule\_violated (người được nhắc chưa mở được phiên, AC-02-05-05); 422 validation\_failed (trích ô không thuộc phiên); 403 forbidden (share\_mentions khi không phải chủ phiên) |
 | PATCH /v1/comments/{id} | body, status, assignee\_id, due\_at | WsComment | 403 forbidden (không phải tác giả hoặc người được giao) |
-| POST /v1/workspaces/{id}/reports | title\*, tile\_ids | SessionReport | — |
+| POST /v1/workspaces/{id}/reports | title\*, tile\_ids, revision\_of, revision\_reason | SessionReport. revision\_of: phiên bản mới sửa một bản đã phát hành, kèm lý do; bản đã phát hành giữ nguyên (AC-02-07-05) | 422 validation\_failed (revision\_of không phải bản đã phát hành của phiên, thiếu revision\_reason) |
 | POST /v1/session-reports/{id}:check | — | 202, Location tới session\_report. Bốn kiểm tra: số có căn cứ, khớp số đã nộp, quyền người nhận, dữ liệu cá nhân | — |
-| POST /v1/session-reports/{id}:publish | recipients | SessionReport | 409 invalid\_state (chưa qua kiểm tra); 422 business\_rule\_violated (có số không căn cứ) |
+| POST /v1/session-reports/{id}:publish | recipients | SessionReport | 409 invalid\_state (chưa qua kiểm tra, hoặc chưa ghi được ô và bản chụp báo cáo dựng từ đó); 422 business\_rule\_violated (có số không căn cứ; dựng trên câu trả lời đang kiểm tra, AC-01-05-07) |
 | GET /v1/session-reports | ?workspace\_id, ?status, ?cursor | Danh sách SessionReport | — |
 | GET /v1/session-reports/{id} | — | SessionReport (nơi Location của :check trỏ tới) | 404 not\_found |
 | GET /v1/session-reports/{id}/document | — | Nội dung markdown của SessionReport do worker báo cáo lưu trong MinIO, qua quyền của phiên | 404 not\_found; 503 source\_unavailable (kho tệp chưa cấu hình hoặc không tới được) |
 | GET /v1/workspaces/{id}/shares | — | Danh sách WorkspaceShare | 404 not\_found |
 | POST /v1/workspaces/{id}/shares:preview | shares\* | Mỗi người nhận: ô thấy được, ô bị che và lý do (BR-89); không ghi gì | 404 not\_found |
-| GET /v1/tiles/{id}/comments | ?cursor | Danh sách Comment | 404 not\_found |
-| GET /v1/tiles/{id}/snapshots | ?cursor, ?page\_size | Danh sách TileSnapshot (version 1 = cũ nhất) | 404 not\_found |
-| GET /v1/tile-snapshots/{id} | — | TileSnapshot | 404 not\_found |
+| GET /v1/tiles/{id}/comments | ?cursor | Danh sách Comment; tile\_changed khi ô có kết quả mới hơn lúc viết (AC-02-05-06) | 404 not\_found |
+| GET /v1/tiles/{id}/snapshots | ?cursor, ?page\_size | Danh sách TileSnapshot (version 1 = cũ nhất). Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query\_run\_ids, result\_ref, data\_time (AC-02-03-02) | 404 not\_found |
+| GET /v1/tile-snapshots/{id} | — | TileSnapshot. Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query\_run\_ids, result\_ref, data\_time (AC-02-03-02) | 404 not\_found |
 
 ### A3 · Kỹ năng
 
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
 | GET /v1/skills | ?category, ?scope, ?q | Danh sách Skill | — |
-| POST /v1/skills | code\*, name\*, description, category\*, scope, origin, origin\_ref | Skill | 409 conflict (trùng mã) |
+| POST /v1/skills | code\*, name\*, description, category\*, scope, origin, origin\_ref, params, tile\_ids | Skill. origin from\_session: bản nháp 1 và một ca kiểm thử dựng từ phiên origin\_ref (các ô tile\_ids, mặc định mọi ô đã chạy), params là các giá trị của phiên thành tham số | 409 conflict (trùng mã); 409 invalid\_state (phiên đọc bảng cá nhân, phiên chưa có ô chạy được) |
 | GET /v1/skills/{id} | — | Skill. Kèm phiên bản đang phát hành và params\_schema | — |
 | POST /v1/skills/{id}/runs | params\*, as\_of | 202, Location tới skill\_run | 422 validation\_failed (params sai params\_schema); 409 invalid\_state (kỹ năng chưa phát hành) |
 | GET /v1/skills/{id}/runs | ?cursor, ?page_size | Page[SkillRun] | — |
@@ -919,6 +919,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/metrics | ?q, ?status, ?certified | Danh sách Metric | — |
 | POST /v1/metrics | code\*, owner\_id\*, consumer\_group, canonical\_dataset\_id, definition | Metric | 409 conflict (trùng mã) |
 | GET /v1/metrics/{id} | — | Metric. Kèm danh sách phiên bản và nơi đang dùng (artifact, agent, báo cáo) | — |
+| GET /v1/metric-tree | — | Các đẳng thức giữa chỉ số đọc từ công thức các phiên bản đang dùng (tổng, tích, tỷ số), để danh mục xếp chỉ số kết quả trên các chỉ số đầu vào | — |
 | PATCH /v1/metrics/{id} | code, consumer\_group | Metric | 409 immutable (đổi mã chỉ số) |
 | DELETE /v1/metrics/{id} | — | 204. Chỉ số chuyển retired, không xoá dòng | 409 in\_use (đang dùng trong báo cáo đã nộp); 409 invalid\_state (đã retired) |
 | POST /v1/metrics/{id}/versions | display\_name\*, description, expression\*, filters, unit, decimals, direction, period\_semantics\*, time\_grain, time\_dimension\_id, allowed\_dimensions, additivity, legal\_basis, change\_note | MetricVersion | 422 business\_rule\_violated (đổi mã chỉ số đã phát hành, BR-26) |
@@ -988,7 +989,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/hitl-requests/{id}:resolve | decision\*, option, note, reassign\_to, remember\_as\_rule | HitlRequest | 409 invalid\_state (đã xử lý hoặc hết hạn); 403 forbidden (không phải người được giao); 422 business\_rule\_violated (bước duyệt thứ hai trùng người thứ nhất) |
 | GET /v1/proposals/{id} | — | Proposal. Kèm diff, ảnh hưởng, kết quả eval\_run và các mục đổi kết quả; summary nói bằng lời việc chấp nhận làm gì (headline, fields với label, before, after; checks\_note; preview\_note), id đã đổi ra tên người gọi đọc được | — |
 | POST /v1/proposals/{id}:decide | decision\*, note, reviewed\_regressions, edited\_diff | Proposal, kèm summary như GET /v1/proposals/{id} | 403 forbidden (người duyệt là người đề xuất); 422 business\_rule\_violated (có mục đổi kết quả chưa xem, BR-28) |
-| POST /v1/eval-sets/{id}/items | category, input\*, as\_of, expected\*, tolerance, expected\_action, failure\_category, rubric, verification\_status, snapshot\_ref | EvalItem (EV-08: hành động đúng, loại lỗ hổng, cách chấm, trạng thái xác minh, snapshot) | 422 validation\_failed (rubric ngoài exact, set\_equality, contains\_all, numeric\_tolerance(pct), judge(prompt\_id)) |
+| POST /v1/eval-sets/{id}/items | category, input\*, as\_of, expected\*, tolerance, tolerance\_reason, expected\_action, failure\_category, rubric, verification\_status, snapshot\_ref | EvalItem (EV-08: hành động đúng, loại lỗ hổng, cách chấm, trạng thái xác minh, snapshot) | 422 validation\_failed (rubric ngoài exact, set\_equality, contains\_all, numeric\_tolerance(pct), judge(prompt\_id); có tolerance mà thiếu tolerance\_reason, AC-03-04-05) |
 | PATCH /v1/eval-items/{id} | input, as\_of, expected, tolerance, expected\_action, failure\_category, rubric, verification\_status, snapshot\_ref, reason | EvalItem. Đổi đáp án (input, expected, as\_of, tolerance, expected\_action, failure\_category, rubric, snapshot\_ref) cần reason và phát eval\_item.answer\_changed; đổi verification\_status thì không | 404 not\_found; 422 validation\_failed (thiếu reason khi đổi đáp án) |
 | POST /v1/eval-sets/{id}/runs | subject\_version | 202, Location tới eval\_run | — |
 | GET /v1/eval-runs/{id} | — | EvalRun. Kèm eval\_result từng mục và so sánh với lần chạy nền | — |

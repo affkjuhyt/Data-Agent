@@ -122,7 +122,8 @@
    ],
    "body": {
     "chips": true,
-    "edit_note": false
+    "edit_note": false,
+    "base_version": false
    },
    "query": [],
    "returns": "202, Location tới plan. Tạo phiên bản plan mới và chạy lại; mỗi chip ghi nguồn gốc người sửa",
@@ -132,11 +133,15 @@
      "invalid_state"
     ],
     [
+     409,
+     "conflict"
+    ],
+    [
      422,
      "validation_failed"
     ]
    ],
-   "request_text": "chips*, edit_note"
+   "request_text": "chips*, edit_note, base_version"
   },
   "GET /v1/conversations": {
    "group": "Hỏi đáp",
@@ -198,7 +203,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "Answer. figures kèm query_run_id, metric_version_id; số ngoài quyền đã bị che theo chính sách; trust_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust_code, figures, blocks, stopped} (AE-06)",
+   "returns": "Answer. figures kèm query_run_id, metric_version_id; số ngoài quyền đã bị che theo chính sách; trust_code (VERIFIED, GOVERNED, DERIVED, EXPLORATORY, DOCUMENT, INSUFFICIENT: nhãn yếu nhất, server đặt) và trust {path, trust_code, figures, blocks, stopped} (AE-06); under_review khi đang bị báo sai chưa quyết (UC-01-05)",
    "errors": [
     [
      404,
@@ -419,7 +424,12 @@
    "body": {},
    "query": [],
    "returns": "ReceiptReplay: status, outcome (identical, differs_explained, differs, not_reproducible), figure_results, cause_summary, replay_text kèm nhãn câu chữ có thể khác, error_book_entry_id",
-   "errors": [],
+   "errors": [
+    [
+     403,
+     "policy_denied"
+    ]
+   ],
    "request_text": "—"
   },
   "GET /v1/query-runs/{id}": {
@@ -541,7 +551,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "Workspace. Kèm danh sách tile, participants, quyền của người gọi",
+   "returns": "Workspace. Kèm danh sách tile (access = denied khi kết quả của ô đọc dataset mà chính sách ẩn với người gọi, AC-02-03-02), participants, quyền của người gọi",
    "errors": [
     [
      404,
@@ -562,11 +572,15 @@
     "status": false
    },
    "query": [],
-   "returns": "Workspace",
+   "returns": "Workspace. params.period (ISO) áp vào ô theo chỉ số; ô đó và ô dựng trên nó cần chạy lại (AC-02-01-02)",
    "errors": [
     [
      412,
      "precondition_failed"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
    "request_text": "title, description, params, status"
@@ -584,11 +598,15 @@
     "position": false
    },
    "query": [],
-   "returns": "Tile",
+   "returns": "Tile. Ô question có spec.agent_id của agent đã mời vào phiên thì agent trả lời bằng quyền người hỏi trong data_scope của nó và thêm ô của agent (AC-02-06-01)",
    "errors": [
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
    "request_text": "kind*, title, spec*, depends_on, position"
@@ -606,11 +624,15 @@
     "agent_suggestion_state": false
    },
    "query": [],
-   "returns": "Tile",
+   "returns": "Tile. Người sửa giữ ô 5 phút từ lần sửa cuối (editing_by, editing_until, AC-02-06-07)",
    "errors": [
     [
      412,
      "precondition_failed"
+    ],
+    [
+     409,
+     "conflict"
     ]
    ],
    "request_text": "title, spec, depends_on, position, agent_suggestion_state"
@@ -635,8 +657,13 @@
     "as_of": false
    },
    "query": [],
-   "returns": "202, Location tới tile_snapshot. Chạy theo thứ tự depends_on; ô lỗi không chặn ô độc lập",
-   "errors": [],
+   "returns": "202, Location tới tile_snapshot. Chạy theo thứ tự depends_on; ô lỗi giữ kết quả cũ và không chặn ô độc lập",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
    "request_text": "as_of"
   },
   "PUT /v1/workspaces/{id}/shares": {
@@ -693,12 +720,26 @@
     "parent_id": false,
     "mentions": false,
     "assignee_id": false,
-    "due_at": false
+    "due_at": false,
+    "share_mentions": false
    },
    "query": [],
-   "returns": "WsComment. Nhắc agent trong mentions tạo lượt chạy",
-   "errors": [],
-   "request_text": "body*, parent_id, mentions, assignee_id, due_at"
+   "returns": "WsComment. Nhắc agent trong mentions tạo lượt chạy; số trích dẫn là liên kết {{tile:<id>}}, không lưu giá trị (AC-02-05-07); share_mentions chia sẻ quyền xem cho người được nhắc chưa mở được phiên",
+   "errors": [
+    [
+     422,
+     "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     403,
+     "forbidden"
+    ]
+   ],
+   "request_text": "body*, parent_id, mentions, assignee_id, due_at, share_mentions"
   },
   "PATCH /v1/comments/{id}": {
    "group": "Phiên làm việc",
@@ -728,12 +769,19 @@
    ],
    "body": {
     "title": true,
-    "tile_ids": false
+    "tile_ids": false,
+    "revision_of": false,
+    "revision_reason": false
    },
    "query": [],
-   "returns": "SessionReport",
-   "errors": [],
-   "request_text": "title*, tile_ids"
+   "returns": "SessionReport. revision_of: phiên bản mới sửa một bản đã phát hành, kèm lý do; bản đã phát hành giữ nguyên (AC-02-07-05)",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "title*, tile_ids, revision_of, revision_reason"
   },
   "POST /v1/session-reports/{id}:check": {
    "group": "Phiên làm việc",
@@ -862,7 +910,7 @@
    "query": [
     "cursor"
    ],
-   "returns": "Danh sách Comment",
+   "returns": "Danh sách Comment; tile_changed khi ô có kết quả mới hơn lúc viết (AC-02-05-06)",
    "errors": [
     [
      404,
@@ -881,7 +929,7 @@
     "cursor",
     "page_size"
    ],
-   "returns": "Danh sách TileSnapshot (version 1 = cũ nhất)",
+   "returns": "Danh sách TileSnapshot (version 1 = cũ nhất). Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query_run_ids, result_ref, data_time (AC-02-03-02)",
    "errors": [
     [
      404,
@@ -897,7 +945,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "TileSnapshot",
+   "returns": "TileSnapshot. Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query_run_ids, result_ref, data_time (AC-02-03-02)",
    "errors": [
     [
      404,
@@ -933,17 +981,23 @@
     "category": true,
     "scope": false,
     "origin": false,
-    "origin_ref": false
+    "origin_ref": false,
+    "params": false,
+    "tile_ids": false
    },
    "query": [],
-   "returns": "Skill",
+   "returns": "Skill. origin from_session: bản nháp 1 và một ca kiểm thử dựng từ phiên origin_ref (các ô tile_ids, mặc định mọi ô đã chạy), params là các giá trị của phiên thành tham số",
    "errors": [
     [
      409,
      "conflict"
+    ],
+    [
+     409,
+     "invalid_state"
     ]
    ],
-   "request_text": "code*, name*, description, category*, scope, origin, origin_ref"
+   "request_text": "code*, name*, description, category*, scope, origin, origin_ref, params, tile_ids"
   },
   "GET /v1/skills/{id}": {
    "group": "Kỹ năng",
@@ -2992,6 +3046,17 @@
    "errors": [],
    "request_text": "—"
   },
+  "GET /v1/metric-tree": {
+   "group": "Lớp ngữ cảnh",
+   "groups": [
+    "Lớp ngữ cảnh"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Các đẳng thức giữa chỉ số đọc từ công thức các phiên bản đang dùng (tổng, tích, tỷ số), để danh mục xếp chỉ số kết quả trên các chỉ số đầu vào",
+   "errors": [],
+   "request_text": "—"
+  },
   "PATCH /v1/metrics/{id}": {
    "group": "Lớp ngữ cảnh",
    "groups": [
@@ -4067,6 +4132,7 @@
     "as_of": false,
     "expected": true,
     "tolerance": false,
+    "tolerance_reason": false,
     "expected_action": false,
     "failure_category": false,
     "rubric": false,
@@ -4081,7 +4147,7 @@
      "validation_failed"
     ]
    ],
-   "request_text": "category, input*, as_of, expected*, tolerance, expected_action, failure_category, rubric, verification_status, snapshot_ref"
+   "request_text": "category, input*, as_of, expected*, tolerance, tolerance_reason, expected_action, failure_category, rubric, verification_status, snapshot_ref"
   },
   "PATCH /v1/eval-items/{id}": {
    "group": "Cần bạn và đánh giá",

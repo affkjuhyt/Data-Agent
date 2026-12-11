@@ -263,7 +263,7 @@ async def test_a_superseded_decision_is_cited_only_for_its_own_time(seed: Seed) 
     assert {c["source"] for c in then.citations} == {"Quyết định cũ"}
 
 
-@pytest.mark.req("AC-05-02-07", "AC-05-04-06")
+@pytest.mark.req("AC-05-02-07", "AC-05-04-06", "AC-01-01-05")
 async def test_unusable_pages_and_suspected_injections_never_reach_the_answer(seed: Seed) -> None:
     lib = library(seed)
     add_document(seed, lib, RATE, usable=False)

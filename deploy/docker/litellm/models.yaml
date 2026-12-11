@@ -2,7 +2,7 @@
 # names it: `make deploy-local LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'` (inventory var
 # litellm_role_models) replaces that role's entry of config.yaml with the one below, keeping the
 # role's name, so the worker, which only names roles, needs no change. Roles left out keep
-# config.yaml's entry: with no LLM_ROLE_MODELS every role runs on today's Qwen3-14B.
+# config.yaml's entry: with no LLM_ROLE_MODELS every role runs on today's Qwen3.6-35B-A3B.
 # docs/RUNBOOK.md "Đổi model cho agent" has the steps.
 #
 # model_info is the worker's model profile (backend/services/worker_agent/model_profile.py, read
@@ -14,10 +14,12 @@
 # vault_openai_api_key). A role pointed at a provider whose key is empty answers 401.
 
 models:
-  # ── today's model: Qwen3-14B-AWQ on vLLM, max_model_len 32 768 (since 02/12/2026) ────────────
-  # The two entries config.yaml has for every chat role, thinking off and on. model_info says the
-  # window only: the worker's defaults are this model's profile otherwise.
-  qwen3-14b:
+  # ── today's model: QuantTrio/Qwen3.6-35B-A3B-AWQ on vLLM, max_model_len 32 768 ────────────────
+  # Served as agent-main since 11/12/2026 (Qwen3-14B-AWQ before; the user's choice, re7 is its
+  # first eval, not comparable with re6 and earlier). The two entries config.yaml has for every
+  # chat role, thinking off and on. It keeps Qwen3's chat template (<think>, enable_thinking), so
+  # model_info says the window and the name only: the worker's defaults fit it otherwise.
+  qwen3.6-35b-a3b:
     litellm_params:
       model: openai/agent-main
       api_base: os.environ/LLM_MAIN_BASE_URL
@@ -26,9 +28,10 @@ models:
         chat_template_kwargs:
           enable_thinking: false
     model_info:
+      dataagent_profile: qwen3.6-35b-a3b-awq
       max_input_tokens: 32768
 
-  qwen3-14b-thinking:
+  qwen3.6-35b-a3b-thinking:
     litellm_params:
       model: openai/agent-main
       api_base: os.environ/LLM_MAIN_BASE_URL
@@ -37,6 +40,7 @@ models:
         chat_template_kwargs:
           enable_thinking: true
     model_info:
+      dataagent_profile: qwen3.6-35b-a3b-awq
       max_input_tokens: 32768
       dataagent_structured_output: prompt
 

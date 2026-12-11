@@ -29,7 +29,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Generic, Protocol, TypeVar
+from typing import Any, Generic, Protocol, TypeVar, get_args
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError
@@ -51,6 +51,7 @@ HTTP_RETRIES = 2
 # Thinking + a long JSON answer needs headroom beyond the old 20s JSON-only timeout: the prompted
 # path's timeout unless the role's profile sets one.
 THINKING_TIMEOUT_S = 120.0
+_FENCED = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
 # reporter asked 8192 of a 16384 window and a long prompt was refused with HTTP 400. The refusal's
@@ -105,6 +106,44 @@ def strip_think_blocks(text: str) -> str:
     return _THINK_BLOCK.sub("", text).strip()
 
 
+def _null_as_default(model: type[BaseModel], data: Any) -> Any:
+    """`data` without the nulls written for fields that take none and have a default, through
+    nested models and lists of them: Qwen3.6-35B writes "top_desc": null where Qwen3-14B left the
+    key out, and every such reply was refused (re7, 11/12/2026). A required field written null is
+    kept, and refused as the model's mistake."""
+    if not isinstance(data, dict):
+        return data
+    out: dict[str, Any] = {}
+    for key, value in data.items():
+        info = model.model_fields.get(key)
+        if info is None:
+            out[key] = value
+            continue
+        takes_null = info.annotation is Any or type(None) in _members(info.annotation)
+        if value is None and not info.is_required() and not takes_null:
+            continue
+        nested = [
+            a for a in _members(info.annotation) if isinstance(a, type) and issubclass(a, BaseModel)
+        ]
+        if nested and isinstance(value, dict):
+            value = _null_as_default(nested[0], value)
+        elif nested and isinstance(value, list):
+            value = [_null_as_default(nested[0], v) for v in value]
+        out[key] = value
+    return out
+
+
+def _members(annotation: Any) -> list[Any]:
+    """The types an annotation names, unions and lists opened: list[Block] | None → [Block]."""
+    found: list[Any] = []
+    for arg in get_args(annotation) or (annotation,):
+        if get_args(arg):
+            found += _members(arg)
+        else:
+            found.append(arg)
+    return found
+
+
 def _json_payload(text: str, *, think_tags: bool = True) -> str:
     """Prefer a whole-string JSON object; otherwise take the outermost `{…}` span. `<think>` is
     stripped only from a model that writes its reasoning that way: another may quote the tag."""
@@ -115,6 +154,11 @@ def _json_payload(text: str, *, think_tags: bool = True) -> str:
         json.loads(cleaned)
         return cleaned
     except json.JSONDecodeError:
+        # Qwen3.6-35B, its reasoning split off by vLLM, writes a few sentences and then the object
+        # in a ```json fence: the fence is the answer, wherever a brace sits in the sentences.
+        fenced = _FENCED.findall(cleaned)
+        if fenced:
+            return str(fenced[-1]).strip()
         start, end = cleaned.find("{"), cleaned.rfind("}")
         if start >= 0 and end > start:
             return cleaned[start : end + 1]
@@ -318,7 +362,7 @@ class LiteLLMGateway:
                 raw = completion.choices[0].message.content or ""
                 payload = _json_payload(raw, think_tags=profile.think_tags)
                 try:
-                    content = output.model_validate_json(payload)
+                    content = output.model_validate(_null_as_default(output, json.loads(payload)))
                 except (ValidationError, ValueError) as exc:
                     last_error = str(exc)[:400]
                     if attempt >= OUTPUT_RETRIES:

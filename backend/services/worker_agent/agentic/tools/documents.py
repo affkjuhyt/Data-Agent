@@ -12,17 +12,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from libs.dataagent_db import scoped_session
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, cut
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
 from services.worker_agent.documents.retrieve import retrieve
 
 ROLE = "svc_qa"
 PASSAGE_CHARS = 600
 
 
-class SearchDocumentsArgs(BaseModel):
+class SearchDocumentsArgs(ToolArgs):
     query: str = Field(description="điều cần tìm trong tài liệu")
 
 

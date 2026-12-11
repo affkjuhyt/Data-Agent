@@ -3,6 +3,7 @@ receipts (verify, replay) and the outbox rows each change writes."""
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import httpx
@@ -115,6 +116,68 @@ async def test_answer_and_lineage_of_a_figure(world: World, seed: Seed) -> None:
     assert audits == ["view_lineage", "view_lineage"]
 
 
+@pytest.mark.req("AC-01-02-05")
+async def test_the_lineage_says_a_newer_definition_was_certified_since(
+    world: World, seed: Seed
+) -> None:
+    run = query_run(seed, world)
+    metric = seed.row(
+        "context.metric",
+        org_id=world.org,
+        data_space_id=world.space,
+        code=f"REV_{uuid.uuid4().hex[:6]}",
+        owner_id=world.users["reviewer"],
+        current_version=1,
+    )
+    certified = {
+        "status": "certified",
+        "certified_by": world.users["reviewer"],
+        "certified_at": "2026-06-01T00:00:00Z",
+        "valid_from": "2026-06-01T00:00:00Z",
+    }
+
+    def version(n: int, **extra: object) -> uuid.UUID:
+        return seed.row(
+            "context.metric_version",
+            org_id=world.org,
+            metric_id=metric,
+            version=n,
+            display_name="Doanh thu",
+            expression="sum(revenue)",
+            period_semantics="sum_over_period",
+            **extra,
+        )
+
+    used = version(1, **certified)
+    figures = [
+        {"key": "F1", "value": "10", "query_run_id": str(run), "metric_version_id": str(used)}
+    ]
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world, figures=figures)
+
+        async def newer() -> object:
+            got = await api.get(f"/v1/answers/{answer}/lineage", headers=as_(world, "asker"))
+            assert got.status_code == 200, got.text
+            return got.json()["figures"][0]["newer_version"]
+
+        assert await newer() is None
+        # A draft waiting for review is no new definition yet; a certified one is.
+        version(2)
+        assert await newer() is None
+        with seed.conn.cursor() as cur:
+            # At most one certified version per metric: certifying v2 supersedes v1.
+            cur.execute(
+                "UPDATE context.metric_version SET status = 'superseded' WHERE id = %s",
+                (str(used),),
+            )
+            cur.execute(
+                "UPDATE context.metric_version SET status = 'certified', certified_by = %s,"
+                " certified_at = now(), valid_from = now() WHERE metric_id = %s AND version = 2",
+                (str(world.users["reviewer"]), str(metric)),
+            )
+        assert await newer() == 2
+
+
 # --- feedback -----------------------------------------------------------------------------------
 
 
@@ -160,9 +223,15 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         assert reported.status_code == 201, reported.text
         feedback = reported.json()
         assert feedback["status"] == "open" and feedback["user_id"] == str(world.users["asker"])
-        [(event, aggregate, payload)] = events(seed, "qa", feedback["id"])
+        [(event, aggregate, payload), (opened, _, request)] = events(seed, "qa", feedback["id"])
         assert (event, aggregate) == ("feedback.reported", "feedback")
         assert payload["trigger"] == "reported_wrong" and "expected_value" not in payload
+        # The review opens in Cần bạn for the Data Space's steward, never for the reporter.
+        assert opened == "hitl.requested" and request["kind"] == "data_review"
+        assert request["assignee_id"] == str(world.users["reviewer"])
+        assert request["source_service"] == "qa" and request["source_ref"] == feedback["id"]
+        assert request["excluded_approver_ids"] == [str(world.users["asker"])]
+        assert "expected_value" not in request["context"]
 
         url = f"/v1/feedback/{feedback['id']}"
         asker_cannot = await api.patch(
@@ -185,9 +254,55 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         assert final.status_code == 409 and final.json()["code"] == "invalid_state"
     assert [e for e, _, _ in events(seed, "qa", feedback["id"])] == [
         "feedback.reported",
+        "hitl.requested",
         "feedback.review_started",
         "feedback.confirmed",
     ]
+
+
+@pytest.mark.req("AC-01-05-05")
+async def test_a_report_the_steward_may_not_read_all_of_goes_to_a_data_admin(
+    world: World, seed: Seed
+) -> None:
+    dataset = seed.row(
+        "catalog.dataset",
+        org_id=world.org,
+        data_space_id=world.space,
+        origin="derived",
+        schema_name="silver",
+        table_name=f"loans_{world.tag}",
+    )
+    # A row policy aimed at the steward by name: some figures of the space are not theirs to see.
+    seed.row(
+        "governance.access_policy",
+        org_id=world.org,
+        data_space_id=world.space,
+        dataset_id=dataset,
+        name="Chỉ chi nhánh HN",
+        kind="row",
+        condition_expr="branch_code = 'HN1'",
+        applies_to=json.dumps({"user_ids": [str(world.users["reviewer"])]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=world.users["reviewer"],
+    )
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        reported = await api.post(
+            f"/v1/answers/{answer}/feedback",
+            headers=as_(world, "asker"),
+            json={"rating": "wrong", "error_kind": "wrong_number", "expected_value": "9,8 tỷ"},
+        )
+        assert reported.status_code == 201, reported.text
+    [request] = [
+        p for e, _, p in events(seed, "qa", reported.json()["id"]) if e == "hitl.requested"
+    ]
+    assert request["assignee_id"] is None and request["assignee_capability"] == "admin_data"
+    assert set(request["excluded_approver_ids"]) == {
+        str(world.users["asker"]),
+        str(world.users["reviewer"]),
+    }
 
 
 @pytest.mark.req("AC-01-05-03")
@@ -455,7 +570,7 @@ async def test_receipts_are_shown_sealed_and_verified(world: World, seed: Seed) 
     assert [e for e, _, _ in events(seed, "qa", receipt_id)] == ["qa.receipt.hash_mismatch"]
 
 
-@pytest.mark.req("AC-01-07-02")
+@pytest.mark.req("AC-01-07-02", "AC-01-07-06")
 async def test_a_replay_is_recorded_for_the_worker(world: World, seed: Seed) -> None:
     async with api_for(world) as api:
         answer, plan = await answered(api, seed, world, in_scope=True)
@@ -486,6 +601,18 @@ async def test_a_replay_is_recorded_for_the_worker(world: World, seed: Seed) -> 
             f"/v1/receipt-replays/{replay}", headers=as_(world, "voter1", world.other_space)
         )
         assert hidden.status_code == 404
+
+        # AC-01-07-06: the worker refused it for the caller's rights and kept no figure: 403,
+        # and nothing of the receipt's numbers in the reply. The ask was audited above.
+        sql(
+            seed,
+            "UPDATE qa.receipt_replay SET status = 'failed', cause_summary = 'policy_denied',"
+            " finished_at = now() WHERE id = %s",
+            replay,
+        )
+        denied = await api.get(f"/v1/receipt-replays/{replay}", headers=as_(world, "voter1"))
+        assert denied.status_code == 403 and denied.json()["code"] == "policy_denied"
+        assert "figure" not in denied.text and "value" not in denied.text
 
         old_answer, old_plan = await answered(api, seed, world, in_scope=True)
         _, old_number = receipt(seed, world, old_answer, old_plan, retain_until="2020-01-01")

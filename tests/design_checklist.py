@@ -10,7 +10,7 @@ design doc) plus the A2 snapshot and the generated DDL. Against them this reads 
 
   * evidence the code gives by itself: an A2 endpoint served by backend/services/api (a route built
     with `endpoint("METHOD", "/v1/...")`), a table created in backend/alembic/sql/dataagent*.sql, a
-    test that names an acceptance criterion (`pytest.mark.req("AC-01-01-03")` or the id in a test
+    test that names an acceptance criterion (`pytest.mark.req("AC-<uc>-<nn>")`, or the id in a test
     name or comment), code that names a business rule (BR-142);
   * what people and agents declare in docs/v3/checklist/status.tsv (id, status, owner, note), for
     what code cannot show: a screen matching Figma, an ADR followed, a criterion checked by hand.

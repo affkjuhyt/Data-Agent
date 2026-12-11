@@ -38,12 +38,14 @@ from services.worker_agent import (
     dictionary,
     eval_runs,
     exports,
+    feedback_reviews,
     forecasting,
     hitl,
     liked,
     marts,
     metric_changes,
     monitor_backtests,
+    notebook_agent,
     periods,
     pipelines,
     policy_backtests,
@@ -64,6 +66,7 @@ from services.worker_agent import (
     semantic_review,
     session_reports,
     skill_evals,
+    skill_retire,
     skill_runs,
     snapshots,
     source_tests,
@@ -155,10 +158,13 @@ HANDLERS: dict[str, Handler] = {
     **proposals.HANDLERS,
     **exports.HANDLERS,
     **liked.HANDLERS,
+    **notebook_agent.HANDLERS,
+    **feedback_reviews.HANDLERS,
     **runs.HANDLERS,
     **dead_letter.HANDLERS,
     **agent_evals.HANDLERS,
     **skill_runs.HANDLERS,
+    **skill_retire.HANDLERS,
     **policy_backtests.HANDLERS,
     **eval_runs.HANDLERS,
     **metric_changes.HANDLERS,
@@ -206,6 +212,8 @@ async def sources() -> list[EventSource]:
             types |= set(questions.HANDLERS) | set(replay.HANDLERS) | set(exports.HANDLERS)
             # A liked exploratory answer proposed as a verified query (liked.py, R1-08).
             types |= set(liked.HANDLERS)
+            # The reporter told how their report was decided (feedback_reviews.py, UC-01-05).
+            types |= set(feedback_reviews.HANDLERS)
         if schema == "inbox":
             # Claiming stamps published_at, so this worker is the one consumer of hitl.resolved
             # until Debezium gives each consumer its own group (ADR-06).
@@ -233,10 +241,14 @@ async def sources() -> list[EventSource]:
             # session_report.status_changed is claimed whatever its status (publish, approval):
             # nothing else consumes it yet, and session_reports acts on `checking` alone.
             types |= set(tiles.HANDLERS) | set(session_reports.HANDLERS)
+            # UC-02-06: an agent asked in a notebook tile (notebook_agent.py).
+            types |= set(notebook_agent.HANDLERS)
         if schema == "skill":
             types |= {proposals.PUBLISH, proposals.SHARE} | set(skill_runs.HANDLERS)
             # A version's :test (skill_evals.py, UC-03-04).
             types |= set(skill_evals.HANDLERS)
+            # UC-03-06: a retired version's sessions move on and its owners are told.
+            types |= set(skill_retire.HANDLERS)
         if schema == "pipeline":
             types |= {proposals.WRITEBACK} | set(pipelines.HANDLERS) | set(prep.HANDLERS)
             types |= set(marts.HANDLERS)

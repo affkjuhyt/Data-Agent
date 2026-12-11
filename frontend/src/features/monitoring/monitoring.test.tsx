@@ -67,6 +67,26 @@ describe('WatchListPage', () => {
 });
 
 describe('WatchCreatePage', () => {
+  it('watches the metric it was opened from (Theo dõi on a metric page)', async () => {
+    const metric = (id: string, code: string) => ({
+      id,
+      code,
+      display_name: code,
+      certified: true,
+    });
+    server.use(
+      http.get('*/v1/metrics', () =>
+        HttpResponse.json({
+          items: [metric('metric-npl-ratio', 'NPL_RATIO'), metric('metric-casa', 'CASA_RATIO')],
+          next_page_token: '',
+        }),
+      ),
+    );
+    routeId = 'metric-casa';
+    wrap(<WatchCreatePage />);
+    expect(await screen.findByRole('button', { name: 'Chỉ số' })).toHaveTextContent('CASA_RATIO');
+  });
+
   it('creates a monitor on a published metric with the rule in A3 words', async () => {
     let sent: Record<string, unknown> | undefined;
     server.use(

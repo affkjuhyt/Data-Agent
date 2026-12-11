@@ -181,3 +181,92 @@ def structure_only(pattern: Any) -> Any:
         for key, value in pattern.items()
         if key not in CONTENT_KEYS
     }
+
+
+def params_compatible(old: Any, new: Any) -> bool:
+    """Whether a run made with `old`'s parameters is still a run of `new` (UC-03-06): every
+    parameter `new` requires was one of `old`'s."""
+    old_props = set((old or {}).get("properties", {}) or {}) if isinstance(old, dict) else set()
+    required = set((new or {}).get("required", []) or []) if isinstance(new, dict) else set()
+    return required <= old_props
+
+
+# ---------------------------------------------------------------- a skill from a session (UC-03-03)
+
+# What a step written in SQL by hand says (2a): it keeps its SQL and does not follow a metric's
+# next definition, as a compiled metric step would.
+HAND_SQL = "SQL viết tay: bước giữ nguyên câu SQL, không tự theo định nghĩa chỉ số mới."
+# A session tile's run that ended in one of these becomes a step; a text tile never runs.
+DONE = frozenset({"ok", "partial"})
+CHART_KEYS = ("type", "x", "y", "stack")
+
+
+def _parametrise(text: str, params: dict[str, str]) -> str:
+    """The session's own values (a period, a region) as the skill's {{parameters}}; the longest
+    first, so a value inside another is not cut in two."""
+    for name, value in sorted(params.items(), key=lambda kv: -len(kv[1])):
+        text = text.replace(value, "{{" + name + "}}")
+    return text
+
+
+def session_skill(tiles: list[Any], params: dict[str, str]) -> dict[str, Any]:
+    """The draft a session's tiles make (UC-03-03 steps 2-5): one step per tile that ran, in the
+    session's order, a text tile's markdown into the template, the parameters declared as strings,
+    and what the case drawn from the session holds of each run (its columns and row count, never a
+    value: the author states the figures the case checks). `tiles` are workspace.public
+    SessionTile."""
+    steps: list[dict[str, Any]] = []
+    template: list[str] = []
+    seen: list[dict[str, Any]] = []
+    for tile in tiles:
+        spec = tile.spec
+        if tile.kind == "text":
+            note = str(spec.get("md") or spec.get("text") or "").strip()
+            if note:
+                template.append(_parametrise(note, params))
+            continue
+        if tile.status not in DONE:
+            continue
+        step: dict[str, Any] = {"title": tile.title or "", "from_tile_id": str(tile.id)}
+        if isinstance(spec.get("python"), str):
+            step |= {"kind": "python", "name": tile.title or "Python"}
+            step["code"] = _parametrise(spec["python"], params)
+        elif tile.kind == "question":
+            step |= {
+                "kind": "question",
+                "question": _parametrise(str(spec.get("question")), params),
+            }
+        elif tile.kind == "table":
+            step |= {"kind": "table", "dataset_id": str(spec.get("dataset_id") or "")}
+        elif tile.kind == "chart":
+            step |= {"kind": "chart", "chart": {k: spec[k] for k in CHART_KEYS if k in spec}}
+            if spec.get("sql"):
+                step["sql"] = _parametrise(str(spec["sql"]), params)
+        elif tile.kind == "skill_run":
+            step |= {"kind": "skill", "skill_version_id": str(spec.get("skill_version_id") or "")}
+        elif tile.kind == "sql" and spec.get("sql"):
+            step |= {"kind": "sql", "sql": _parametrise(str(spec["sql"]), params)}
+            if tile.author_kind != "agent":
+                step |= {"hand_written": True, "warning": HAND_SQL}
+        else:
+            continue
+        steps.append(step)
+        if tile.summary is not None:
+            seen.append(
+                {
+                    "tile_id": str(tile.id),
+                    "title": tile.title or "",
+                    "columns": list(tile.summary.get("columns") or []),
+                    "row_count": tile.summary.get("row_count"),
+                }
+            )
+    return {
+        "params_schema": {
+            "type": "object",
+            "properties": {name: {"type": "string"} for name in params},
+            "required": list(params),
+        },
+        "steps": steps,
+        "template_md": "\n\n".join(template),
+        "expected": {"session_tiles": seen},
+    }

@@ -101,8 +101,10 @@ CASES: list[Any] = [
         ["nam_tai_chinh"],
         None,
         None,
-        "SELECT d.fiscal_year, SUM(f.sales_amount) FROM fact_internet_sales f"
-        " JOIN dim_date d ON d.date_key = f.order_date_key GROUP BY 1",
+        # The fiscal year starts on 1 July, as the model computes it; dim_date.fiscal_year does
+        # not (see test_fiscal_2011_is_july_2011_to_june_2012).
+        "SELECT EXTRACT(YEAR FROM f.order_date - INTERVAL '6 months')::int,"
+        " SUM(f.sales_amount) FROM fact_internet_sales f GROUP BY 1",
     ),
     (
         "DOANH_THU_INTERNET",
@@ -387,12 +389,9 @@ def test_two_date_roles_are_refused_rather_than_guessed() -> None:
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="data: dim_date.fiscal_year of AdventureWorksDW calls July-December 2010 fiscal 2011 and"
-    " January-June 2011 fiscal 2010, and the model reads the fiscal year from it",
-)
 def test_fiscal_2011_is_july_2011_to_june_2012(adventureworks: Any) -> None:
+    # dim_date.fiscal_year of AdventureWorksDW calls December 2010 fiscal 2011 and January-June
+    # 2011 fiscal 2010: the model computes the fiscal year from the date instead (re7, 11/12/2026).
     layer, metrics = _layer()
     compiled = c.compile_metric(
         c.Request(metrics["DOANH_THU_INTERNET"], group_by=["nam_tai_chinh"]),

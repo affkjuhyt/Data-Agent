@@ -80,8 +80,18 @@ class TileView(_View):
     agent_suggestion_state: str | None
     latest_snapshot_id: uuid.UUID | None
     stale: bool
+    # AC-02-06-07: who holds the tile for editing, and until when.
+    editing_by: uuid.UUID | None = None
+    editing_until: datetime.datetime | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    # AC-02-03-02: "denied" when the tile's result reads a dataset a policy hides from the
+    # caller; the screen shows "không có quyền" in its place.
+    access: Literal["ok", "denied"] = "ok"
+    # UC-02-02, read off the tile's latest result: its metric was read on a new definition
+    # (AC-02-02-02), its data is past its product's freshness (AC-02-02-05).
+    definition_changed: bool = False
+    stale_data: bool = False
 
 
 class TileSnapshotView(_View):
@@ -214,11 +224,16 @@ class ParticipantCreate(_Body):
 
 
 class CommentCreate(_Body):
+    # A number of a tile is quoted as {{tile:<id>}}, a link the reader opens with their own
+    # rights; the comment never holds the value (AC-02-05-07).
     body: str = Field(min_length=1, max_length=8_000)
     parent_id: uuid.UUID | None = None
     mentions: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     assignee_id: uuid.UUID | None = None
     due_at: datetime.datetime | None = None
+    # AC-02-05-05: the author agreed to share the session (view) with the people mentioned who
+    # cannot open it; without it such a comment is refused, naming them.
+    share_mentions: bool = False
 
 
 class CommentPatch(_Body):
@@ -246,12 +261,18 @@ class CommentView(_View):
     # Names of the author and the assignee for the thread; null for one no longer in org.
     author_name: str | None = None
     assignee_name: str | None = None
+    # AC-02-05-06: the tile has a newer result than the one the comment was written on.
+    tile_changed: bool = False
 
 
 class ReportCreate(_Body):
     title: str = Field(min_length=1, max_length=500)
     # Omitted: every tile of the workspace.
     tile_ids: list[uuid.UUID] | None = Field(default=None, max_length=200)
+    # AC-02-07-05: a change to a published report is a new version naming it, with why; the
+    # published one stays as its readers received it.
+    revision_of: uuid.UUID | None = None
+    revision_reason: str | None = Field(default=None, min_length=1, max_length=2_000)
 
 
 class Recipient(_Body):
@@ -275,6 +296,9 @@ class ReportView(_View):
     approved_by: uuid.UUID | None
     published_at: datetime.datetime | None
     hitl_request_id: uuid.UUID | None
+    # AC-02-07-05: the published version this one revises, and why.
+    revision_of: uuid.UUID | None = None
+    revision_reason: str | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

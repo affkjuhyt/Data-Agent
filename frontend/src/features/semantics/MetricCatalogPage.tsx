@@ -17,8 +17,10 @@ import {
   type CatalogMetric,
   type MetricProfile,
 } from '../../lib/v1/metricCatalog';
+import { getMetricTree } from '../../lib/v1/metrics';
 import { useV1 } from '../../lib/v1/useV1';
 import { CreateMetricDialog } from './CreateMetricDialog';
+import { MetricTreeList } from './MetricTreeList';
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
@@ -48,6 +50,9 @@ export default function MetricCatalogPage() {
   const [picked, setPicked] = useState<string | undefined>(routeId || undefined);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  // "Theo cây" (AN-07): outcome metrics above the metrics they are made of.
+  const [byTree, setByTree] = useState(false);
+  const tree = useV1(['getMetricTree'], byTree ? getMetricTree : null);
   const items = metrics.data?.items ?? [];
   const id = picked ?? items[0]?.id;
   // MetricView has no domain (PROPOSAL): a metric without one adds no empty "Domain: " option.
@@ -91,24 +96,48 @@ export default function MetricCatalogPage() {
             ...domains.map((d) => ({ value: d, label: `Domain: ${d}` })),
           ]}
         />
+        <FilterChips<'list' | 'tree'>
+          label="Cách xếp"
+          value={byTree ? 'tree' : 'list'}
+          onChange={(v) => setByTree(v === 'tree')}
+          items={[
+            { value: 'list', label: 'Danh sách' },
+            { value: 'tree', label: 'Theo cây' },
+          ]}
+        />
         <AsyncRegion state={metrics} what="chỉ số" skeletonRows={6}>
-          {() => (
-            <ul aria-label="Chỉ số" className="flex flex-col">
-              {shown.map((m) => (
-                <MetricCard
-                  key={m.id}
-                  metric={m}
-                  selected={m.id === id}
-                  onSelect={() => setPicked(m.id)}
-                />
-              ))}
-              {shown.length === 0 && (
-                <li className="py-da-md text-muted-foreground da-body-small">
-                  Không có chỉ số khớp.
-                </li>
-              )}
-            </ul>
-          )}
+          {() =>
+            byTree && tree.data ? (
+              <MetricTreeList
+                metrics={shown}
+                identities={tree.data}
+                render={(m) => (
+                  <MetricCard
+                    key={m.id}
+                    metric={m}
+                    selected={m.id === id}
+                    onSelect={() => setPicked(m.id)}
+                  />
+                )}
+              />
+            ) : (
+              <ul aria-label="Chỉ số" className="flex flex-col">
+                {shown.map((m) => (
+                  <MetricCard
+                    key={m.id}
+                    metric={m}
+                    selected={m.id === id}
+                    onSelect={() => setPicked(m.id)}
+                  />
+                ))}
+                {shown.length === 0 && (
+                  <li className="py-da-md text-muted-foreground da-body-small">
+                    Không có chỉ số khớp.
+                  </li>
+                )}
+              </ul>
+            )
+          }
         </AsyncRegion>
       </div>
       <div className="min-w-0 flex-1 px-da-xl pb-da-2xl pt-da-lg">
@@ -408,7 +437,10 @@ function UsageTable({ rows }: { rows: MetricProfile['usage'] }) {
         </thead>
         <tbody>
           {view.rows.map((u) => (
-            <tr key={`${u.place}-${u.kind}`} className="border-b border-border text-foreground last:border-b-0">
+            <tr
+              key={`${u.place}-${u.kind}`}
+              className="border-b border-border text-foreground last:border-b-0"
+            >
               <td className="px-da-sm py-[7px]">{u.place}</td>
               <td className="px-da-sm py-[7px]">{u.kind}</td>
               <td className="px-da-sm py-[7px]">{u.version}</td>

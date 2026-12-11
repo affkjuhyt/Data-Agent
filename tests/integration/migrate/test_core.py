@@ -282,6 +282,7 @@ def test_receipt_cannot_be_sealed_at_creation(db):
     )
 
 
+@pytest.mark.req("AC-01-07-07")
 def test_sealed_receipt_is_append_only(db):
     org = new_org(db)
     a, p, prod = _in_scope_answer(db, org)

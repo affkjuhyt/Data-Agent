@@ -362,6 +362,7 @@ const SAVED_ANSWERS: Record<string, string> = {
 
 const answerWire = (id: string, text: string): components['schemas']['AnswerView'] => ({
   id,
+  under_review: false,
   text,
   kind: 'data',
   question_id: `q-${id}`,

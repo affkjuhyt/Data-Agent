@@ -12,9 +12,9 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, get_args
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from libs.dataagent_db import scoped_session
 from services.worker_agent.agentic.corpus import CorpusBrief
@@ -29,6 +29,33 @@ if TYPE_CHECKING:
 
 # What an observation may be at most when it goes back to the model.
 MAX_OBSERVATION = 3000
+
+
+class ToolArgs(BaseModel):
+    """A tool's arguments as the planner writes them. A null for an argument that takes no null
+    and has a default (top_desc, group_by, filters…) is that argument left out: Qwen3.6-35B writes
+    "top_desc": null on every question that ranks nothing, and every plan was refused on it (re7,
+    11/12/2026), where Qwen3-14B left the key out."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_is_default(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        return {
+            k: v
+            for k, v in data.items()
+            if not (v is None and k in cls.model_fields and not _takes_null(cls, k))
+        }
+
+
+def _takes_null(model: type[BaseModel], name: str) -> bool:
+    info = model.model_fields[name]
+    if info.is_required():
+        # A required argument written null is the planner's mistake, said as one.
+        return True
+    annotation = info.annotation
+    return annotation is Any or annotation is None or type(None) in get_args(annotation)
 
 
 def cut(value: Any, limit: int = MAX_OBSERVATION) -> str:

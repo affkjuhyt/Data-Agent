@@ -29,6 +29,8 @@ COPY backend/libs/vectors/ ./libs/vectors/
 COPY backend/libs/forecast_release/ ./libs/forecast_release/
 COPY backend/libs/mart_model/ ./libs/mart_model/
 COPY backend/libs/metric_tree/ ./libs/metric_tree/
+# A skill's step limits (skill/schemas.py) are the sandbox's own (code_sandbox.local.SKILL_LIMITS).
+COPY backend/libs/code_sandbox/ ./libs/code_sandbox/
 COPY backend/services/__init__.py ./services/__init__.py
 COPY backend/services/api/ ./services/api/
 USER app

@@ -324,6 +324,9 @@ class QueryOutcome:
     error: str | None = None
     # AE-21: the tables a quality warning holds (quality_gate run): the answer is capped for them.
     quality_warnings: list[str] = field(default_factory=list)
+    # The asker's rights refused it (query/scope.OutOfScope: a table outside their Data Space, a
+    # policy that cannot be bound for them), not the source or the SQL.
+    denied: bool = False
 
     @property
     def ok(self) -> bool:
@@ -608,6 +611,7 @@ async def run_query(
                 executed = at_versions(executed, by_table, files=from_files)
         except SqlRejected as exc:
             outcome.error = str(exc)
+            outcome.denied = isinstance(exc, OutOfScope)
         hit: tuple[q.QueryRun, q.QueryResult] | None = None
         # The internal workspace is read through the asker's own session, and one source id stands
         # for it in every Data Space: never reused.
@@ -731,7 +735,10 @@ async def run_query(
             outcome.status = "succeeded"
         except (asyncpg.QueryCanceledError, TimeoutError):
             outcome.status = "timeout"
-            outcome.error = f"the query ran longer than the source allows ({timeout_s} s)"
+            # AC-01-01-03: the person is told which source did not answer, to ask again later.
+            outcome.error = (
+                f"the query ran longer than {source.name or 'the source'} allows ({timeout_s} s)"
+            )
         except SecretUnavailable as exc:
             outcome.error = str(exc)
         except SourceDriverError as exc:

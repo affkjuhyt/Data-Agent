@@ -307,6 +307,8 @@ export const trySkill = async (
 
 export interface SessionCellDraft {
   seq: number;
+  /** The tile the cell is; sent back as the tiles kept. */
+  tile_id?: string;
   title: string;
   /** How the agent generalised the cell: "NPL_RATIO → {chỉ số} · …"; null when unchanged. */
   param_text: string | null;
@@ -345,6 +347,7 @@ export const getSessionSkillDraft = async (sessionId: string): Promise<SessionSk
     session_title: workspace.title,
     cells: tiles.map((tile, index) => ({
       seq: index + 1,
+      tile_id: tile.id,
       title: tile.title ?? tile.kind,
       param_text: null,
       note: null,
@@ -352,65 +355,66 @@ export const getSessionSkillDraft = async (sessionId: string): Promise<SessionSk
     })),
     name: workspace.title,
     description: workspace.description ?? '',
-    params: [],
-    test_case_text: tiles.at(-1)?.title ?? '',
+    // The session's parameters become the skill's: their values in the cells turn into {{name}}.
+    params: Object.entries((workspace.params ?? {}) as Record<string, unknown>)
+      .filter(([, value]) => typeof value === 'string' && value !== '')
+      .map(([name, value]) => ({
+        name: paramName(name),
+        type_label: 'Chuỗi',
+        default_text: String(value),
+      })),
+    test_case_text: 'Tham số và kết quả của chính phiên này',
   };
 };
 
-/** PROPOSAL: POST /v1/skills:from-session — creates the skill as a draft (v1) with its first case. */
+/** A session parameter's name as a skill parameter: "Kỳ báo cáo" → "ky_bao_cao". */
+const paramName = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^[^a-z]+|_+$/g, '')
+    .slice(0, 40) || 'tham_so';
+
+/**
+ * POST /v1/skills with origin from_session (UC-03-03): the server reads the kept tiles, turns the
+ * session's values into parameters, and makes the skill, its draft v1 and the case drawn from the
+ * session. A session reading someone's own table answers 409 until the table is shared.
+ */
 export const createSkillFromSession = async (body: {
   session_id: string;
-  kept_cells: number[];
+  tile_ids: string[];
+  params: Record<string, string>;
   name: string;
   description: string;
-}): Promise<{ skill_id: string; version: number }> =>
-  (async () => {
-    try {
-      return await v1Send<{ skill_id: string; version: number }>(
-        'POST',
-        '/skills:from-session',
-        body,
-      );
-    } catch (error) {
-      if (!notProposal(error)) throw error;
-    }
-    const workspace = await ok<Schemas['WorkspaceDetail']>(
-      api.GET('/v1/workspaces/{id}', { params: { path: { id: body.session_id } } }),
-    );
-    const skill = await ok<Schemas['SkillView']>(
-      api.POST('/v1/skills', {
-        body: {
-          code:
-            body.name
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '_')
-              .replace(/^_|_$/g, '') || 'session_skill',
-          name: body.name,
-          description: body.description,
-          category: 'custom',
-          scope: 'personal',
-          origin: 'from_session',
-          origin_ref: body.session_id,
-        },
-      }),
-    );
-    const selected = new Set(body.kept_cells);
-    const steps = (workspace.tiles ?? [])
-      .filter((_, index) => selected.size === 0 || selected.has(index + 1))
-      .map((tile, index) => ({
-        seq: index + 1,
-        text: tile.title ?? tile.kind,
-        tool: tile.kind === 'sql' ? 'query.run' : null,
-      }));
-    if (steps.length === 0) steps.push({ seq: 1, text: body.name, tool: null });
-    const version = await ok<Schemas['VersionView']>(
-      api.POST('/v1/skills/{id}/versions', {
-        params: { path: { id: skill.id } },
-        body: { params_schema: { type: 'object', properties: {} }, steps },
-      }),
-    );
-    return { skill_id: skill.id, version: version.version };
-  })();
+}): Promise<{ skill_id: string; version: number }> => {
+  const skill = await ok<Schemas['SkillView']>(
+    api.POST('/v1/skills', {
+      body: {
+        code:
+          body.name
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[đĐ]/g, 'd')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '')
+            .slice(0, 60) || 'session_skill',
+        name: body.name,
+        description: body.description || null,
+        category: 'custom',
+        scope: 'personal',
+        origin: 'from_session',
+        origin_ref: body.session_id,
+        params: body.params,
+        tile_ids: body.tile_ids,
+      },
+    }),
+  );
+  return { skill_id: skill.id, version: 1 };
+};
 
 /* ─── Biến phiên thành agent (UC-03-03, UC-13-01) ─────────────────────── */
 

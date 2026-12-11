@@ -58,6 +58,7 @@ def _source(
     source = catalog.Source(
         id=uuid.uuid4(),
         org_id=org,
+        name="Kho",
         kind="postgresql",
         host=warehouse["host"],
         port=warehouse["port"],
@@ -191,6 +192,32 @@ async def test_a_write_never_reaches_the_source(seed: Seed, warehouse: dict[str,
     )
 
 
+@pytest.mark.req("AC-01-01-08")
+async def test_a_result_over_ten_thousand_rows_is_cut_and_flagged(
+    seed: Seed, warehouse: dict[str, object]
+) -> None:
+    org, space, user, source, secrets = _source(seed, warehouse)
+    out = await run_query(
+        org_id=org,
+        data_space_id=space,
+        principal_id=user,
+        caller_kind="ad_hoc",
+        caller_id=user,
+        source=source,
+        secrets=secrets,
+        sql="SELECT n FROM generate_series(1, 12000) AS n",
+    )
+    # BR-03: 10 000 rows come back, the run says there were more.
+    assert out.ok and len(out.rows) == 10_000 and out.truncated
+    assert seed.one("SELECT row_count FROM query.query_run WHERE id = %s", out.query_run_id) == (
+        10_000
+    )
+    assert seed.one(
+        "SELECT truncated FROM query.query_result WHERE query_run_id = %s", out.query_run_id
+    )
+
+
+@pytest.mark.req("AC-01-01-03")
 async def test_a_slow_query_is_stopped_at_the_source_timeout(
     seed: Seed, warehouse: dict[str, object]
 ) -> None:
@@ -207,6 +234,7 @@ async def test_a_slow_query_is_stopped_at_the_source_timeout(
         sql="SELECT count(*) FROM generate_series(1, 200000000)",
     )
     assert out.status == "timeout"
+    assert "Kho" in (out.error or "")
     assert (
         seed.one("SELECT status FROM query.query_run WHERE id = %s", out.query_run_id) == "timeout"
     )

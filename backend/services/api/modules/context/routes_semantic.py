@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Path, Query, Response
@@ -58,6 +59,7 @@ from services.api.modules.context.schemas import (
     MetricPatch,
     MetricPreview,
     MetricTreeNode,
+    MetricTreeView,
     MetricUsage,
     MetricVersionCreate,
     MetricVersionPatch,
@@ -391,11 +393,11 @@ async def get_metric(
     )
 
 
-async def _tree(
-    session: AsyncSession, data_space: uuid.UUID, code: str
-) -> tuple[list[MetricIdentityView], list[MetricIdentityView]]:
-    """AN-07: the identities the expressions of the space's versions in force hold, for this
-    metric: what it is made of and what it is a part of (libs.metric_tree)."""
+async def _identities(
+    session: AsyncSession, data_space: uuid.UUID
+) -> tuple[list[metric_tree.Identity], Callable[[metric_tree.Identity], MetricIdentityView]]:
+    """AN-07: the identities the expressions of the space's versions in force hold
+    (libs.metric_tree), and how each reads with the metrics' names and ids."""
     rows = (
         await session.execute(
             select(context.Metric, context.MetricVersion)
@@ -428,10 +430,33 @@ async def _tree(
             parts=[nodes[p] for p in identity.parts],
         )
 
+    return found, view
+
+
+async def _tree(
+    session: AsyncSession, data_space: uuid.UUID, code: str
+) -> tuple[list[MetricIdentityView], list[MetricIdentityView]]:
+    """What this metric is made of and what it is a part of."""
+    found, view = await _identities(session, data_space)
     return (
         [view(i) for i in metric_tree.of_metric(found, code)],
         [view(i) for i in metric_tree.used_in(found, code)],
     )
+
+
+@router.get(
+    "/v1/metric-tree",
+    response_model=MetricTreeView,
+    **endpoint("GET", "/v1/metric-tree", operation_id="getMetricTree"),
+)
+async def get_metric_tree(
+    principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> MetricTreeView:
+    """The whole tree, for the catalog to set each outcome metric above the metrics it is made
+    of (Elton's inputs and outputs) without asking for every metric's detail."""
+    async with transaction(ROLE, principal) as session:
+        found, view = await _identities(session, data_space)
+    return MetricTreeView(identities=[view(i) for i in found])
 
 
 @router.patch(

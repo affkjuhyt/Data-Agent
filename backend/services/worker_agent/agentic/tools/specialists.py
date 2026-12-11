@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from services.worker_agent.agentic import specialists as sp
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 
 SPECIALIST_TOOL_NAMES = frozenset({"investigate_numbers", "investigate_documents"})
 
@@ -17,7 +17,7 @@ def _leaf_tools() -> dict[str, Tool]:
     return {n: t for n, t in TOOLS.items() if n not in SPECIALIST_TOOL_NAMES}
 
 
-class InvestigateArgs(BaseModel):
+class InvestigateArgs(ToolArgs):
     goal: str = Field(description="việc chuyên gia cần làm, một câu rõ ràng")
 
 

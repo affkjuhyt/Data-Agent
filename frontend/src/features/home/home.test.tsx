@@ -1,16 +1,14 @@
 /**
  * Trang chủ against the v1 mock: the guide link, and the mobile read with the newest digest
- * (both layouts are in the DOM; CSS picks one). A2 cannot read back the followed metrics, so
- * "Chỉ số của bạn" tells the person to ask in the bar.
+ * (both layouts are in the DOM; CSS picks one). Followed metrics render only when a monitor
+ * has a figure; that card is covered in MyMetrics.test.tsx.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHandlers } from '../../mocks/handlers';
-import type { MyMetric } from '../../lib/v1/home';
 import HomePage from './HomePage';
-import { MyMetrics } from './MyMetrics';
 
 const navigate = vi.fn();
 vi.mock('../../AppStateContext', () => ({
@@ -33,17 +31,6 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-const metric: MyMetric = {
-  metric_id: 'm1',
-  label: 'Doanh thu Internet',
-  short_label: 'Doanh thu',
-  value: '1,84 tỷ',
-  certified: true,
-  delta: { text: '−8% so với tháng trước', direction: 'down', good: false, warning: true },
-  note: 'Miền Bắc chiếm phần lớn',
-  series: [3, 4, 2],
-};
-
 function desktopWidth() {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query === '(min-width: 768px)',
@@ -61,9 +48,6 @@ describe('HomePage', () => {
   it('links the guide, and has no dashboard block (the design has no dashboards)', async () => {
     render(<HomePage />);
     await screen.findByText('Tóm tắt sáng nay');
-    expect(screen.getByRole('region', { name: 'Chỉ số của bạn' })).toHaveTextContent(
-      'Gõ một câu hỏi vào thanh phía trên để hỏi một số.',
-    );
     expect(screen.queryByRole('region', { name: 'Dashboard của bạn' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Mới dùng\?/ }));
     expect(navigate).toHaveBeenCalledWith('home', 'HOW_IT_WORKS');
@@ -124,44 +108,5 @@ describe('HomePage', () => {
     for (const field of screen.getAllByLabelText('Câu hỏi')) {
       expect(field).toHaveValue('');
     }
-  });
-});
-
-describe('MyMetrics', () => {
-  it('asks the metric for its number and keeps the definition as a text action', () => {
-    const onAsk = vi.fn();
-    const onOpen = vi.fn();
-    render(<MyMetrics metrics={[metric]} onAsk={onAsk} onOpen={onOpen} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' }));
-    expect(screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' })).toHaveTextContent(
-      'Hỏi chỉ số này',
-    );
-    expect(onAsk).toHaveBeenCalledTimes(1);
-    expect(onAsk).toHaveBeenCalledWith('Doanh thu Internet là bao nhiêu?');
-    expect(onAsk.mock.calls[0][0]).not.toMatch(/[{}@]|m1/);
-    expect(onOpen).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Xem định nghĩa Doanh thu Internet' }));
-    expect(onOpen).toHaveBeenCalledWith('m1');
-    expect(onAsk).toHaveBeenCalledTimes(1);
-  });
-
-  it('points at the bar when there is no metric, and does not invent a value', () => {
-    const onAsk = vi.fn();
-    const { rerender } = render(<MyMetrics metrics={[]} onAsk={onAsk} onOpen={() => {}} />);
-    expect(screen.getByRole('region', { name: 'Chỉ số của bạn' })).toHaveTextContent(
-      'Gõ một câu hỏi vào thanh phía trên để hỏi một số.',
-    );
-    rerender(<MyMetrics metrics={[{ ...metric, value: '  ' }]} onAsk={onAsk} onOpen={() => {}} />);
-    expect(screen.getByRole('region', { name: 'Chỉ số của bạn' })).toHaveTextContent(
-      'Gõ một câu hỏi vào thanh phía trên để hỏi một số.',
-    );
-    expect(screen.queryByRole('button', { name: /Hỏi chỉ số này/ })).toBeNull();
-    expect(onAsk).not.toHaveBeenCalled();
-  });
-
-  it('shows a followed metric that has a value and no series', () => {
-    render(<MyMetrics metrics={[{ ...metric, series: [] }]} onAsk={() => {}} onOpen={() => {}} />);
-    expect(screen.getByText('1,84 tỷ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' })).toBeInTheDocument();
   });
 });

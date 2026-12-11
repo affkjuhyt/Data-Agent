@@ -516,7 +516,7 @@ calibrate:  ## ECE, Brier, AURC and bars of a producer's confidence (CALIBRATE_P
 
 # Which model a LiteLLM role runs on for this deploy, {role: name in deploy/docker/litellm/models.yaml}
 # (e.g. LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'). Unset: the inventory's
-# litellm_role_models, empty by default (every role on today's Qwen3-14B). A switch made here
+# litellm_role_models, empty by default (every role on today's Qwen3.6-35B-A3B). A switch made here
 # lasts until the next deploy without it; to keep one, set litellm_role_models in the inventory.
 LLM_ROLE_MODELS ?=
 LLM_ROLE_MODELS_ARG = $(if $(LLM_ROLE_MODELS),-e '{"litellm_role_models":$(LLM_ROLE_MODELS)}')

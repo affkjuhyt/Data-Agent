@@ -180,13 +180,13 @@ describe('QualityQueuePage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Biên bản họp HĐTD 05/10 · trang 4' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Dữ liệu / Tài liệu / Hàng chờ chất lượng · 1/3')).toBeInTheDocument();
+    expect(screen.getByText('Hàng chờ chất lượng · 1/3')).toBeInTheDocument();
     expect(screen.getByText(/\[TÊN NGƯỜI\]/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và tiếp' }));
     expect(
       await screen.findByRole('heading', { name: 'Hợp đồng tín dụng LD2409-0187 · trang 3' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Dữ liệu / Tài liệu / Hàng chờ chất lượng · 1/2')).toBeInTheDocument();
+    expect(screen.getByText('Hàng chờ chất lượng · 1/2')).toBeInTheDocument();
   });
 
   it('asks for a reason before dropping a page', async () => {

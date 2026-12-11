@@ -151,3 +151,18 @@ def test_a_replan_with_nothing_to_run_and_nothing_read_is_asked_once_more() -> N
     )
     ws.add(title="t", columns=["v"], rows=[[1]], trust="certified")
     assert not engine._nothing_to_run(state, empty, [])
+
+
+def test_a_null_for_an_argument_with_a_default_is_that_argument_left_out() -> None:
+    """re7 (11/12/2026): Qwen3.6-35B writes "top_desc": null on every question that ranks
+    nothing; the schema refused every plan. A null for a defaulted argument takes the default; a
+    null for an argument that takes null stays null."""
+    from services.worker_agent.agentic.tools.query import QueryMetricArgs
+
+    args = QueryMetricArgs.model_validate(
+        {"metric": "DOANH_THU", "top_desc": None, "group_by": None, "filters": None, "grain": None}
+    )
+    assert args.top_desc is True and args.group_by == [] and args.filters == {}
+    assert args.grain is None
+    with pytest.raises(ValueError):
+        QueryMetricArgs.model_validate({"metric": None})

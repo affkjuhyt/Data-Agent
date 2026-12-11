@@ -4652,6 +4652,27 @@ export interface paths {
         patch: operations["patchMemory"];
         trace?: never;
     };
+    "/v1/metric-tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cây chỉ số của Data Space
+         * @description The whole tree, for the catalog to set each outcome metric above the metrics it is made
+         *     of (Elton's inputs and outputs) without asking for every metric's detail.
+         */
+        get: operations["getMetricTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/metric-versions/{id}": {
         parameters: {
             query?: never;
@@ -6030,11 +6051,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Tìm lai ghép vector và từ khoá
-         * @description Hybrid retrieval (UC-05-04 step 1): Qdrant neighbours and Postgres full-text matches,
-         *     fused by reciprocal rank, over ready documents the caller may read, in force at as_of.
-         */
+        /** Tìm lai ghép vector và từ khoá */
         post: operations["searchDocuments"];
         delete?: never;
         options?: never;
@@ -8079,6 +8096,11 @@ export interface components {
             text: string;
             trust: components["schemas"]["AnswerTrust"];
             trust_code: components["schemas"]["TrustCode"];
+            /**
+             * Under Review
+             * @default false
+             */
+            under_review: boolean;
         };
         /** ApiClientCreate */
         ApiClientCreate: {
@@ -9651,6 +9673,11 @@ export interface components {
             mentions?: string[];
             /** Parent Id */
             parent_id?: string | null;
+            /**
+             * Share Mentions
+             * @default false
+             */
+            share_mentions?: boolean;
         };
         /** CommentPatch */
         CommentPatch: {
@@ -9700,6 +9727,11 @@ export interface components {
             resolved_at: string | null;
             /** Status */
             status: string;
+            /**
+             * Tile Changed
+             * @default false
+             */
+            tile_changed: boolean;
             /** Tile Id */
             tile_id: string | null;
             /**
@@ -13163,6 +13195,8 @@ export interface components {
             } | null;
             /** Tolerance */
             tolerance?: number | string | null;
+            /** Tolerance Reason */
+            tolerance_reason?: string | null;
             /**
              * Verification Status
              * @default draft
@@ -13243,6 +13277,8 @@ export interface components {
             status: string;
             /** Tolerance */
             tolerance: number | string | null;
+            /** Tolerance Reason */
+            tolerance_reason?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -16372,6 +16408,8 @@ export interface components {
             /** Figure Key */
             figure_key: string | null;
             metric_version?: components["schemas"]["MetricVersionRef"] | null;
+            /** Newer Version */
+            newer_version?: number | null;
             query_run?: components["schemas"]["QueryRunRef"] | null;
             /** Receipt Figure */
             receipt_figure?: unknown | null;
@@ -16975,6 +17013,14 @@ export interface components {
             metric_id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * MetricTreeView
+         * @description Every identity of the space's metrics in force (GET /v1/metric-tree).
+         */
+        MetricTreeView: {
+            /** Identities */
+            identities: components["schemas"]["MetricIdentityView"][];
         };
         /**
          * MetricUsage
@@ -19349,6 +19395,8 @@ export interface components {
         };
         /** PlanPatch */
         PlanPatch: {
+            /** Base Version */
+            base_version?: number | null;
             /** Chips */
             chips: {
                 [key: string]: unknown;
@@ -21007,6 +21055,10 @@ export interface components {
             id: string;
             /** Published At */
             published_at: string | null;
+            /** Revision Of */
+            revision_of?: string | null;
+            /** Revision Reason */
+            revision_reason?: string | null;
             /** Status */
             status: string;
             /** Title */
@@ -22142,12 +22194,18 @@ export interface components {
             origin?: "manual" | "from_session" | "agent_suggested";
             /** Origin Ref */
             origin_ref?: string | null;
+            /** Params */
+            params?: {
+                [key: string]: string;
+            };
             /**
              * Scope
              * @default personal
              * @enum {string}
              */
             scope?: "personal" | "data_space" | "org";
+            /** Tile Ids */
+            tile_ids?: string[] | null;
         };
         /** SkillDetail */
         SkillDetail: {
@@ -22178,6 +22236,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Not Runnable Reason */
+            not_runnable_reason?: string | null;
             /** Origin */
             origin: string;
             /** Origin Ref */
@@ -22194,6 +22254,11 @@ export interface components {
             replaced_by_skill_id: string | null;
             /** Run Count 30D */
             run_count_30d: number;
+            /**
+             * Runnable
+             * @default true
+             */
+            runnable: boolean;
             /** Scope */
             scope: string;
             /**
@@ -22206,8 +22271,34 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Used By */
+            used_by?: components["schemas"]["SkillUse"][];
             /** Versions */
             versions?: components["schemas"]["VersionSummary"][];
+        };
+        /**
+         * SkillUse
+         * @description Where the published version is used (UC-03-06): an agent, a session, a report made from
+         *     that session.
+         */
+        SkillUse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agent" | "session" | "report_schedule";
+            /** Name */
+            name: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
         };
         /** SkillView */
         SkillView: {
@@ -22238,6 +22329,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Not Runnable Reason */
+            not_runnable_reason?: string | null;
             /** Origin */
             origin: string;
             /** Origin Ref */
@@ -22253,6 +22346,11 @@ export interface components {
             replaced_by_skill_id: string | null;
             /** Run Count 30D */
             run_count_30d: number;
+            /**
+             * Runnable
+             * @default true
+             */
+            runnable: boolean;
             /** Scope */
             scope: string;
             /**
@@ -23266,6 +23364,12 @@ export interface components {
         };
         /** TileView */
         TileView: {
+            /**
+             * Access
+             * @default ok
+             * @enum {string}
+             */
+            access: "ok" | "denied";
             /** Agent Suggestion State */
             agent_suggestion_state: string | null;
             /** Author Kind */
@@ -23275,8 +23379,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Definition Changed
+             * @default false
+             */
+            definition_changed: boolean;
             /** Depends On */
             depends_on: string[];
+            /** Editing By */
+            editing_by?: string | null;
+            /** Editing Until */
+            editing_until?: string | null;
             /**
              * Id
              * Format: uuid
@@ -23292,6 +23405,11 @@ export interface components {
             spec: unknown;
             /** Stale */
             stale: boolean;
+            /**
+             * Stale Data
+             * @default false
+             */
+            stale_data: boolean;
             /** Title */
             title: string | null;
             /**
@@ -25378,6 +25496,10 @@ export interface components {
         };
         /** ReportCreate */
         services__api__modules__workspace__schemas__ReportCreate: {
+            /** Revision Of */
+            revision_of?: string | null;
+            /** Revision Reason */
+            revision_reason?: string | null;
             /** Tile Ids */
             tile_ids?: string[] | null;
             /** Title */
@@ -60562,6 +60684,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemoryView"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    getMetricTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricTreeView"];
                 };
             };
             /** @description Invalid request */

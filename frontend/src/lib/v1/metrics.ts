@@ -34,6 +34,11 @@ export interface MetricVersion {
   /** PROPOSAL: allowed_dimensions are uuids; the screen needs their names. */
   dimension_labels: string[];
   change_note: string | null;
+  /** What the figure includes and leaves out ("không gồm thuế và phí vận chuyển"). */
+  description: string | null;
+  /** The default filters, in words: "nhom_hang in Bikes". */
+  filters_text: string[];
+  legal_basis: string | null;
   status: MetricVersionStatus;
   certified_at: string | null;
   /** PROPOSAL: the certifier's name for the line under the title. */
@@ -78,15 +83,26 @@ const UNKNOWN_DIMENSION = 'chiều không còn trong mô hình';
  * version's dimensions would be printed as UUIDs.
  */
 async function dimensionNames(): Promise<Map<string, string>> {
-  const entities = await ok(
-    api.GET('/v1/entities', { params: { query: { page_size: 500 } } }),
-  );
+  const entities = await ok(api.GET('/v1/entities', { params: { query: { page_size: 500 } } }));
   const details = await Promise.all(
     entities.items.map((e) =>
       ok(api.GET('/v1/entities/{key}', { params: { path: { key: e.key } } })).catch(() => null),
     ),
   );
   return new Map(details.flatMap((d) => (d?.dimensions ?? []).map((x) => [x.id, x.name] as const)));
+}
+
+/** A version's default filters as the compiler reads them ({dimension, op, values|value}). */
+function filtersText(filters: unknown): string[] {
+  if (!Array.isArray(filters)) return [];
+  return filters.flatMap((f) => {
+    if (!f || typeof f !== 'object') return [];
+    const { dimension, op, values, value } = f as Record<string, unknown>;
+    const shown = Array.isArray(values) ? values.join(', ') : (values ?? value);
+    return typeof dimension === 'string'
+      ? [`${dimension} ${typeof op === 'string' ? op : 'in'} ${String(shown ?? '')}`.trim()]
+      : [];
+  });
 }
 
 const readVersion = (
@@ -107,6 +123,9 @@ const readVersion = (
     raw.dimension_labels ??
     (raw.allowed_dimensions ?? []).map((id) => names.get(id) ?? UNKNOWN_DIMENSION),
   change_note: raw.change_note,
+  description: raw.description?.trim() || null,
+  filters_text: filtersText(raw.filters),
+  legal_basis: raw.legal_basis?.trim() || null,
   status: raw.status as MetricVersionStatus,
   certified_at: raw.certified_at,
   certified_by_name: raw.certified_by_name ?? null,
@@ -248,3 +267,7 @@ export const previewMetricVersion = async (versionId: string) =>
       body: { periods: 6 } satisfies Schemas['MetricPreview'],
     }),
   );
+
+/** AN-07: every identity of the space's metrics in force, for the catalog's tree. */
+export const getMetricTree = async (): Promise<MetricIdentity[]> =>
+  (await ok<Schemas['MetricTreeView']>(api.GET('/v1/metric-tree'))).identities;

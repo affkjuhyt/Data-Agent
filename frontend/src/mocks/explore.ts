@@ -395,6 +395,7 @@ function artifactAnswer(queryRunId: string): Schemas['AnswerView'] {
   });
   return {
     id: ARTIFACT_ANSWER,
+    under_review: false,
     question_id: ARTIFACT_QUESTION,
     plan_id: 'plan-npl-region',
     kind: 'data',

@@ -20,10 +20,10 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from libs import metric_tree
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, cut
+from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
 from services.worker_agent.agentic.tools.query import QueryMetric, QueryMetricArgs
 from services.worker_agent.agentic.workspace import Dataset, number
 from services.worker_agent.understand import analyst
@@ -42,7 +42,7 @@ RECONCILE = 0.005
 TOTAL = "Tổng thay đổi của"
 
 
-class ExplainChangeArgs(BaseModel):
+class ExplainChangeArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số")
     period: str = Field(description="kỳ ISO đang xét, ví dụ '2013-Q4'")
     compare_to: Literal["previous_period", "same_period_last_year"] = "previous_period"

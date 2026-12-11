@@ -20,11 +20,17 @@ import decimal
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from libs.dataagent_db import scoped_session
 from libs.tabular import profile as ingest_profile
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.documents import extracted_dataset as ed
 from services.worker_agent.failures import is_transient
 from services.worker_agent.query.executor import run_query
@@ -47,13 +53,13 @@ _MEASURE_LABEL = {
 }
 
 
-class Condition(BaseModel):
+class Condition(ToolArgs):
     field: str = Field(description="tên trường của lược đồ trích")
     op: Op = Field(description="phép so sánh; contains cho chữ; empty/not_empty không cần value")
     value: str | None = Field(default=None, description="giá trị như tài liệu viết, ví dụ 5%")
 
 
-class CountDocumentsArgs(BaseModel):
+class CountDocumentsArgs(ToolArgs):
     collection: str | None = Field(
         default=None, description="bộ sưu tập tài liệu (tên hoặc mã); bỏ trống khi chỉ có một"
     )

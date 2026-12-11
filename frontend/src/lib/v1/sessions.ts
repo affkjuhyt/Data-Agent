@@ -53,6 +53,13 @@ export interface WorkspaceTile {
    * proposed = an agent suggested it and it does not run until a person accepts it (UC-02-06).
    */
   state: 'ok' | 'stale' | 'proposed';
+  /** The result reads data a policy hides from the reader: "không có quyền" in its place
+   *  (AC-02-03-02). */
+  denied: boolean;
+  /** Its last refresh read its metric on a new definition (AC-02-02-02). */
+  definitionChanged: boolean;
+  /** Its last refresh read data past its product's freshness (AC-02-02-05). */
+  staleData: boolean;
   comment_count: number;
   task_count: number;
 }
@@ -117,6 +124,9 @@ function readTile(raw: TileWire): WorkspaceTile {
     answerId: answerIdOf(raw.spec),
     author: { kind: agent ? 'agent' : 'person', name: raw.author_name ?? (agent ? 'Agent' : '') },
     state: raw.agent_suggestion_state === 'suggested' ? 'proposed' : raw.stale ? 'stale' : 'ok',
+    denied: raw.access === 'denied',
+    definitionChanged: !!raw.definition_changed,
+    staleData: !!raw.stale_data,
     comment_count: raw.comment_count ?? 0,
     task_count: raw.task_count ?? 0,
   };
@@ -183,6 +193,8 @@ export interface TileComment {
   author: Author;
   body: string;
   created_at: Timestamp;
+  /** The tile has a newer result than the one the comment was written on (AC-02-05-06). */
+  tileChanged?: boolean;
 }
 
 /** PROPOSAL: a task given from a tile's comments; it shows in the assignee's Cần bạn. */
@@ -333,6 +345,7 @@ function readTileThread(raw: unknown): TileThread {
     author: { kind: 'person' as const, name: comment.author_name ?? 'Người dùng' },
     body: comment.body,
     created_at: comment.created_at,
+    tileChanged: comment.tile_changed,
   }));
   const tasks = (page.items ?? [])
     .filter((comment) => comment.assignee_id && comment.due_at)

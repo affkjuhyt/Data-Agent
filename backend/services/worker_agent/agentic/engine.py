@@ -31,7 +31,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -71,6 +71,7 @@ from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.graph import END, Node, Router, StateGraph
 from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools import TOOLS, Clarify, Tool, ToolContext, ToolResult
+from services.worker_agent.agentic.tools import query as query_tool
 from services.worker_agent.agentic.tools.coverage import for_planning
 from services.worker_agent.agentic.workspace import (
     TRUST_LABEL,
@@ -90,7 +91,7 @@ from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.semantic import uncertified
 from services.worker_agent.semantic.loader import load
 from services.worker_agent.sqlgen import verified as verified_queries
-from services.worker_agent.understand import analyst, slots
+from services.worker_agent.understand import analyst, resolver, slots
 from services.worker_agent.understand.packs import PACKS
 from services.worker_agent.understand.resolver import metric_words, names_metric, quantity_words
 from services.worker_agent.understand.text import find_period, norm
@@ -181,6 +182,9 @@ class State:
     # A model call of the turn found no model (an executor, a replan, the review, the reporter):
     # an answer left with nothing to stand on is then TOOL_UNAVAILABLE, not the space's fault.
     model_lost: bool = False
+    # Tools that said they are down this turn (the sandbox unreachable): a later step of one fails
+    # at once with the same reason instead of calling it again (_run_step).
+    down: dict[str, ToolResult] = field(default_factory=dict)
     numbers: int = 0
     started: datetime.datetime = field(default_factory=lambda: datetime.datetime.now(datetime.UTC))
     # What the person said in earlier conversations that bears on this question (memory.py).
@@ -208,6 +212,8 @@ class State:
     # Why compose would hand the question over (AGC-11): sent back to the replanner once first.
     feedback: str | None = None
     gate_retries: int = 0
+    # A step was refused because the asker may not read what it needed (failure "forbidden").
+    denied: bool = False
     # Clarify policy (OP-1): audience budget and how many prior clarification answers this thread
     # already has, so a second ask becomes an assumption instead of another pause.
     audience: clarify_policy.Audience = clarify_policy.DEFAULT_AUDIENCE
@@ -369,8 +375,11 @@ def _bind_clarify(s: State, plan: p.Plan) -> p.Plan:
             )
     if plan.mode == "ask":
         s.clarify = Clarify(
-            plan.clarification or "Bạn có thể nói rõ hơn câu hỏi?",
-            plan.options[: clarify_policy.limits_for(s.audience).max_options],
+            narrate.plain_words(plan.clarification or "Bạn có thể nói rõ hơn câu hỏi?", _vocab(s)),
+            [
+                narrate.plain_words(o, _vocab(s))
+                for o in plan.options[: clarify_policy.limits_for(s.audience).max_options]
+            ],
         )
     else:
         s.clarify = None
@@ -794,13 +803,311 @@ async def _check_args(s: State) -> None:
             logger.info("question %s: arguments of %s not checked (%s)", s.question_id, st.id, exc)
             continue
         fixed = checked.model_dump(mode="json")
-        if fixed != tool.Args.model_validate(st.args).model_dump(mode="json"):
+        before = tool.Args.model_validate(st.args).model_dump(mode="json")
+        fixed["filters"] = _known_filters(
+            s, before.get("filters") or {}, fixed.get("filters") or {}
+        )
+        if fixed != before:
             await turn_trace.record_step(
                 "check_args",
                 target=st.instruction[:160],
                 detail={"before": st.args, "after": fixed},
             )
             st.args = fixed
+
+
+def _known_filters(
+    s: State, before: dict[str, list[str]], after: dict[str, list[str]]
+) -> dict[str, list[str]]:
+    """The checker's filters, a value it added kept only when it is a member of that cut (its code
+    or label): reading "taxi xanh" in "Doanh thu taxi xanh tháng 2/2024", it filtered Kiểu gọi xe
+    on "taxi_xanh", no row held it, and the turn answered "Không có số liệu" (re7, 11/12/2026).
+    The plan's own filters stay as they were."""
+    vocab = getattr(getattr(s.ctx, "layer", None), "vocabulary", None)
+    members: dict[str, set[str]] = {}
+    for v in getattr(vocab, "values", None) or []:
+        members.setdefault(v.dimension_code, set()).update(
+            {str(v.value_code).casefold(), str(v.label).casefold()}
+        )
+    out: dict[str, list[str]] = {}
+    for dim, values in after.items():
+        kept = [
+            v
+            for v in values
+            if v in (before.get(dim) or []) or str(v).casefold() in members.get(dim, set())
+        ]
+        if kept:
+            out[dim] = kept
+    return out
+
+
+def _named_unread(s: State) -> list[str]:
+    """The certified metrics the question calls by name (resolver.names_metric, the longest name
+    wins) that the plan does not read, when it reads none it calls by name."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return []
+    reads = {
+        str(st.args.get("metric"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL and st.args.get("metric")
+    }
+    if not reads:
+        return []
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    question = s.ctx.question
+    if any(c in visible and names_metric(question, visible[c], layer.vocabulary) for c in reads):
+        return []
+    return [
+        c
+        for c, m in visible.items()
+        if c not in reads and names_metric(question, m, layer.vocabulary)
+    ]
+
+
+async def _replan_once(
+    s: State, kind: str, target: str, note: str, wrong: Callable[[State], bool]
+) -> None:
+    """The plan made again once, the planner told what the first one missed (`note`); the second
+    is kept only if `wrong` no longer holds of it. The model plans both times: a guard names what
+    it sees, it does not write the plan (the user's decision of 25/11)."""
+    await turn_trace.record_step(kind, target=target[:160], detail={"note": note})
+    try:
+        again = await _ask_plan(s, _planner_system(s), f"{_situation(s)}\n\n{note}")
+    except (ModelUnavailable, p.PlanInvalid) as exc:
+        logger.info("question %s: %s not replanned (%s)", s.question_id, kind, exc)
+        return
+    before = s.plan
+    s.plan = _bind_clarify(s, again)
+    if wrong(s):
+        s.plan = before
+
+
+def _unnamed_reads(s: State) -> list[str]:
+    """The metrics the plan reads beside one the question calls by name, that the question names
+    nowhere: "Tồn kho cuối tháng 12/2013" read the stock's value too, "Sự cố trên 100 cuộc gọi"
+    read the number of calls and recomputed the ratio (re6, 10/12/2026). A measure outside the
+    catalogue counts as unnamed."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return []
+    reads = list(
+        dict.fromkeys(
+            str(st.args.get("metric"))
+            for st in s.plan.steps
+            if st.tool == edits.QUERY_TOOL and st.status == "pending" and st.args.get("metric")
+        )
+    )
+    layer, question = s.ctx.layer, s.ctx.question
+    visible = analyst._visible(layer)
+
+    def named(code: str) -> bool:
+        return code in visible and names_metric(question, visible[code], layer.vocabulary)
+
+    if not any(named(c) for c in reads):
+        return []
+    return [c for c in reads if not named(c)]
+
+
+async def _check_named(s: State) -> None:
+    """A plan that computes what a certified metric the question names already measures:
+    "Sự cố trên 100 cuộc gọi tháng 5/2014" was planned as the incidents over the calls in Python,
+    read off an uncertified measure, while SU_CO_TREN_CUOC_GOI is the metric of that name (re5,
+    10/12/2026)."""
+    if s.ctx is None:
+        return
+    named = _named_unread(s)
+    if named:
+        visible = analyst._visible(s.ctx.layer)
+        said = ", ".join(f"{visible[c].name} ({c})" for c in named)
+        await _replan_once(
+            s,
+            "check_named",
+            said,
+            f"Câu hỏi gọi đúng tên chỉ số chuẩn {said}, mà kế hoạch trước không đọc nó. Đọc chỉ số "
+            "đó bằng query_metric, không tự tính lại từ các số khác.",
+            lambda st: bool(_named_unread(st)),
+        )
+    extra = _unnamed_reads(s)
+    if not extra:
+        return
+    visible = analyst._visible(s.ctx.layer)
+    said = ", ".join(f"{visible[c].name} ({c})" if c in visible else c for c in extra)
+    await _replan_once(
+        s,
+        "check_named",
+        said,
+        f"Kế hoạch trước đọc thêm {said}, mà câu hỏi không nhắc tới, bên cạnh chỉ số câu hỏi gọi "
+        "đúng tên (quy tắc 3a, 3c). Chỉ đọc chỉ số câu hỏi gọi tên; không đọc thêm chỉ số khác "
+        "để tính lại nó.",
+        lambda st: bool(_unnamed_reads(st)),
+    )
+
+
+def _unplaced_cut(s: State) -> str | None:
+    """A cut the question asks for that the Data Space has no dimension of ("theo ngày giao
+    hàng" where only the order date is kept), as the resolver finds it, while the plan reads."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return None
+    vocab = getattr(s.ctx.layer, "vocabulary", None)
+    if vocab is None:
+        return None
+    try:
+        cut = resolver.understand(s.ctx.question, vocab, today=s.ctx.today).unplaced_cut
+    except Exception:
+        logger.exception("question %s: cuts not read", s.question_id)
+        return None
+    words = _cut_words(cut)
+    # A grain is no dimension: "theo quý năm 2013" left "quy" unplaced, the planner was told the
+    # metric has no such cut, and it asked "quý tài chính hay dương lịch?" or read the source by
+    # fiscal quarter; "theo từng quý không", "quý từ 2010" too (re7, 11/12/2026). A grain with
+    # words of a role ("ngày giao hàng") still is a cut.
+    if not words:
+        return None
+    # A cut the plan reads by a dimension whose code or name holds the cut's words: "theo cách
+    # gọi xe" is cach_goi_xe ("Kiểu gọi xe"), which the resolver's names did not place (re7).
+    for code in _plan_cuts(s):
+        named = set(norm(code.replace("_", " ")).split())
+        named |= {w for d in vocab.dimensions if d.code == code for w in norm(d.name).split()}
+        if words <= named:
+            return None
+    return cut
+
+
+# Words of a cut that name nothing: a question's own ("theo từng quý không?", "từ 2010").
+_CUT_FILLER = frozenset({"khong", "tu", "den", "nao", "ra", "sao"})
+
+
+def _cut_words(cut: str | None) -> set[str]:
+    """The words of an unplaced cut that could name a dimension: no grain unit, filler or number."""
+    return {
+        w
+        for w in norm(cut or "").split()
+        if not any(ch.isdigit() for ch in w)
+        and w not in _CUT_FILLER
+        and not any(w in pack.grain_units or w in pack.filler for pack in PACKS)
+    }
+
+
+def _plan_cuts(s: State) -> list[str]:
+    """The dimension codes the plan's pending reads cut by."""
+    return [
+        str(c)
+        for st in (s.plan.steps if s.plan else [])
+        if st.tool == edits.QUERY_TOOL and st.status == "pending"
+        for c in (st.args.get("group_by") or [])
+    ]
+
+
+async def _check_cut(s: State) -> None:
+    """A plan that cuts by another dimension than the one asked: "Doanh thu theo ngày giao hàng
+    tháng 12/2013" was cut by the order date and answered as if by the ship date, which DS-AW does
+    not keep (re5, 10/12/2026); planner rule 9b says so and the 14B planner still did it."""
+    cut = _unplaced_cut(s)
+    if not cut or not _cuts_by_metric(s):
+        return
+    await _replan_once(
+        s,
+        "check_cut",
+        cut,
+        f'Câu hỏi chia "{cut}" mà chỉ số không có chiều đó (quy tắc 9b): không thay bằng một '
+        'chiều khác của chỉ số. Đọc bằng SQL thăm dò nếu bảng có cột ấy ("Doanh thu theo khu '
+        'trả khách": cột điểm trả khách), hoặc hỏi lại (mode ask) với các chiều có thật làm lựa '
+        "chọn, hoặc trả lời rằng dữ liệu không có chiều này.",
+        lambda st: _unplaced_cut(st) is not None and _cuts_by_metric(st),
+    )
+
+
+def _cuts_by_metric(s: State) -> bool:
+    """Whether the plan cuts a certified reading (a group_by or a grain of query_metric): what an
+    unplaced cut is read as when a dimension of the metric stands in for it."""
+    return s.plan is not None and any(
+        st.tool == edits.QUERY_TOOL
+        and st.status == "pending"
+        and bool(st.args.get("group_by") or st.args.get("grain"))
+        for st in s.plan.steps
+    )
+
+
+def _open_terms(s: State) -> list[space_glossary.Term]:
+    """The glossary terms the question uses that hold several meanings, none chosen by the asker
+    nor set as the default, while the plan reads."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return []
+    return [
+        t
+        for t in space_glossary.named(s.ctx.question, s.glossary)
+        if len(t.meanings) >= 2 and t.chosen is None and t.default is None
+    ]
+
+
+async def _check_glossary(s: State) -> None:
+    """A question using a term of several meanings that nobody chose: "Doanh thu ròng của taxi
+    vàng tháng 1/2024" was read as the total amount, where the glossary gives two meanings and no
+    default (re5, 10/12/2026); the planner's <glossary> paragraph says to ask."""
+    terms = _open_terms(s)
+    if not terms:
+        return
+    said = "; ".join(
+        f'"{t.term}": ' + " | ".join(f"{i}) {m}" for i, m in enumerate(t.meanings, 1))
+        for t in terms
+    )
+    await _replan_once(
+        s,
+        "check_glossary",
+        ", ".join(t.term for t in terms),
+        f"Câu hỏi dùng thuật ngữ nhiều nghĩa mà người hỏi chưa chọn và không có nghĩa mặc định "
+        f"({said}). Hỏi lại (mode ask), mỗi nghĩa một lựa chọn; không tự chọn một nghĩa.",
+        lambda st: bool(_open_terms(st)),
+    )
+
+
+def _open_family(s: State) -> list[str]:
+    """Two or more metrics whose names the question holds only in part, the same part ("Số tài
+    chính" of "Số tài chính thực tế" and "Số tài chính ngân sách"), none named whole, when the
+    plan reads some but not all of them and nothing earlier in the conversation chose."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze" or s.history:
+        return []
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    question = s.ctx.question
+    if any(names_metric(question, m, layer.vocabulary) for m in visible.values()):
+        return []
+    words = set(norm(question).split())
+    families: dict[frozenset[str], list[str]] = {}
+    for code, m in visible.items():
+        name = set(norm(m.name).split())
+        shared = frozenset(name & words)
+        if len(shared) >= 2 and 2 * len(shared) >= len(name) and name - words:
+            families.setdefault(shared, []).append(code)
+    reads = {
+        str(st.args.get("metric"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL and st.args.get("metric")
+    }
+    for shared in sorted(families, key=len, reverse=True):
+        family = families[shared]
+        if len(family) >= 2 and reads & set(family) and not set(family) <= reads:
+            return family
+    return []
+
+
+async def _check_family(s: State) -> None:
+    """A question that names a quantity kept as several metrics and reads one of them: "Số tài
+    chính năm 2013" read the actuals only, where the budget is a metric too (re5, 10/12/2026), and
+    the scope check's model said the scope was given."""
+    family = _open_family(s)
+    if not family or s.ctx is None:
+        return
+    visible = analyst._visible(s.ctx.layer)
+    names = ", ".join(visible[c].name for c in family)
+    await _replan_once(
+        s,
+        "check_family",
+        names,
+        f"Câu hỏi không nói đọc chỉ số nào trong: {names}. Hỏi lại (mode ask), mỗi chỉ số một "
+        "lựa chọn, hoặc đọc tất cả và nói rõ từng số là của chỉ số nào.",
+        lambda st: bool(_open_family(st)),
+    )
 
 
 async def _check_scope(s: State) -> None:
@@ -841,6 +1148,13 @@ async def _check_scope(s: State) -> None:
             s.ctx.question, visible[c], layer.vocabulary, member_named=filtered.get(c, False)
         )
         for c in reads
+    ):
+        return
+    # A follow-up reads what the conversation named: "Chỉ tính chuyến thanh toán bằng thẻ" after
+    # "Doanh thu taxi vàng tháng 2/2024" was asked "Bạn muốn xem chỉ số nào?" over eight metrics
+    # (re7, 11/12/2026).
+    if s.history and all(
+        c in visible and names_metric(s.history, visible[c], layer.vocabulary) for c in reads
     ):
         return
     synonyms: dict[str, list[str]] = {}
@@ -969,6 +1283,10 @@ async def plan(s: State) -> None:
             return
         if prepared is None:
             s.plan = _bind_clarify(s, s.plan)
+            await _check_glossary(s)
+            await _check_named(s)
+            await _check_cut(s)
+            await _check_family(s)
             await _check_scope(s)
             await _check_args(s)
         _declined(s)
@@ -1009,7 +1327,7 @@ def _declined(s: State) -> None:
     replan's reason was dropped, and what had been read was answered in its place."""
     assert s.plan is not None
     if s.plan.mode == "answer" and s.plan.decline and s.clarify is None:
-        s.refused = s.plan.decline.strip()
+        s.refused = narrate.plain_words(s.plan.decline.strip(), _vocab(s))
         s.refusal_code = ErrorCode.INSUFFICIENT_EVIDENCE
         s.composition = []
 
@@ -1108,6 +1426,8 @@ async def act(s: State) -> None:
         # way to the same data (invariant 13). Steps that depend on it are skipped.
         if not result.ok and s.failed is None and result.failure != "forbidden":
             s.failed = step
+        if result.failure == "forbidden":
+            s.denied = True
 
 
 async def _plan_holds(s: State) -> bool:
@@ -1146,6 +1466,8 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
     Its own context, so steps run together keep their own step id."""
     assert s.ctx is not None
     tool = TOOLS[step.tool]
+    if tool.name in s.down:
+        return s.down[tool.name]
     ctx = dataclasses.replace(s.ctx, step_id=step.id)
     result: ToolResult | None = None
     async with turn_trace.stepping(
@@ -1201,6 +1523,10 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
         }
         if not result.ok:
             handle.status, handle.summary = "failed", result.observation[:200]
+        # Only a tool that says it is down itself: "unavailable" also names one metric or one
+        # source the tool cannot read, and its other reads still work.
+        if result.failure == "unavailable" and result.detail.get("down"):
+            s.down[tool.name] = result
     return result
 
 
@@ -1632,6 +1958,7 @@ async def compose(s: State) -> None:
         unnamed=[],
         out_of_time=list(s.signals.out_of_time),
         plan_steps=p.view(s.plan),
+        denied=s.denied,
     )
     if hit is None:
         hit = present_gate.before_write(
@@ -1730,7 +2057,11 @@ async def compose(s: State) -> None:
         # The headline is the answer's text when no markdown is left, and its line in lists: it
         # was never filled nor checked (F0, 17/11), so a tag leaked ("{{F1}} USD") and a number the
         # model typed was shown untraced.
-        s.headline = verify.fill(s.headline, known, allowed).text.strip() if s.headline else ""
+        s.headline = (
+            narrate.plain_words(verify.fill(s.headline, known, allowed).text.strip(), _vocab(s))
+            if s.headline
+            else ""
+        )
         made = 0
         for d in drafts:
             block = _checked(s, d, known, allowed)
@@ -2062,6 +2393,11 @@ async def _reviewed(s: State, user: str, drafts: list[b.BlockDraft]) -> list[b.B
     return revised or drafts
 
 
+# What the reporter is told of a draft of tables with no sentence.
+NO_TEXT = (
+    "(bản nháp không có câu chữ nào: câu đầu phải trả lời thẳng câu hỏi bằng con số chính, rồi "
+    "mới đến bảng)"
+)
 # At most this many dropped sentences are quoted back to the reporter, each cut to this length.
 MAX_LOST_QUOTED = 8
 LOST_CHARS = 300
@@ -2078,8 +2414,13 @@ def _all_text_lost(
 ) -> list[str]:
     """The sentences dropped, with why, when the number check keeps none of the draft's text;
     empty when some text holds or the draft wrote none."""
+    texts = _draft_texts(drafts)
+    if not texts and any(d.type in _DATA_BLOCKS for d in drafts):
+        # Tables and no word: "Vì sao doanh thu taxi vàng tháng 3/2024 khác tháng 2/2024?" was
+        # answered with three tables of contributions and no sentence (re5, 10/12/2026).
+        return [NO_TEXT]
     lost: list[str] = []
-    for text in _draft_texts(drafts):
+    for text in texts:
         checked = verify.fill(text, known, allowed)
         if checked.text.strip():
             return []
@@ -2107,11 +2448,16 @@ async def _rewritten(
         reply = await s.model.json_chat(
             "responder",
             prompts.REPORTER,
-            f"{user}\n\nBản nháp trước:\n{draft[:6000]}\n\nMọi câu chữ của bản nháp này đều bị "
-            "bỏ vì có số không truy được về <facts>:\n- "
-            + "\n- ".join(quoted)
-            + "\nViết lại: mỗi số là một thẻ {{Fn}} có trong <facts>; một tỷ lệ viết theo phần "
-            'trăm dùng thẻ có nhãn "(theo %)"; số không có thẻ thì nói bằng lời, không gõ số.',
+            f"{user}\n\nBản nháp trước:\n{draft[:6000]}\n\n"
+            + (
+                "Bản nháp này chỉ có bảng, không có câu chữ nào."
+                if lost == [NO_TEXT]
+                else "Mọi câu chữ của bản nháp này đều bị bỏ vì có số không truy được về "
+                "<facts>:\n- " + "\n- ".join(quoted)
+            )
+            + "\nViết lại: câu đầu trả lời thẳng câu hỏi; mỗi số là một thẻ {{Fn}} có trong "
+            '<facts>; một tỷ lệ viết theo phần trăm dùng thẻ có nhãn "(theo %)"; số không có thẻ '
+            "thì nói bằng lời, không gõ số.",
             b.Composition,
             max_tokens=8192,
         )
@@ -2192,13 +2538,17 @@ def _checked(
         checked = verify.fill(backed(d.content), known, allowed)
         s.numbers += checked.numbers
         s.dropped_sentences += checked.dropped
-        text, repeated = verify.unsaid(_no_cause(s, checked.text), s.said)
+        text, repeated = verify.unsaid(
+            narrate.plain_words(_no_cause(s, checked.text), _vocab(s)), s.said
+        )
         s.dropped_sentences += repeated
         if not text.strip() or _label_only(text):
             return None
         d = d.model_copy(update={"content": text})
     if d.type == "follow_ups":
-        kept_questions = runnable_follow_ups(d.items, s.ctx.question, _vocab(s))
+        kept_questions = runnable_follow_ups(
+            [narrate.plain_words(i, _vocab(s)) for i in d.items], s.ctx.question, _vocab(s)
+        )
         if not kept_questions:
             return None
         d = d.model_copy(update={"items": kept_questions})
@@ -2208,7 +2558,9 @@ def _checked(
             checked = verify.fill(backed(item.text), known, allowed)
             s.numbers += checked.numbers
             s.dropped_sentences += checked.dropped
-            text, repeated = verify.unsaid(_no_cause(s, checked.text), s.said)
+            text, repeated = verify.unsaid(
+                narrate.plain_words(_no_cause(s, checked.text), _vocab(s)), s.said
+            )
             s.dropped_sentences += repeated
             if text.strip():
                 kept.append(item.model_copy(update={"text": text}))
@@ -2233,7 +2585,9 @@ def _checked(
                 checked = verify.fill(value, known, allowed)
                 s.numbers += checked.numbers
                 s.dropped_sentences += checked.dropped
-                fields[name] = _no_cause(s, checked.text).strip() or None
+                fields[name] = (
+                    narrate.plain_words(_no_cause(s, checked.text), _vocab(s)).strip() or None
+                )
             if fields["action"]:
                 recommendations.append(r.model_copy(update=fields))
         if not recommendations:
@@ -2447,8 +2801,8 @@ def _unit_shown(s: State, blk: Mapping[str, Any], column: str) -> str | None:
 
 def _figures(s: State) -> list[dict[str, Any]]:
     """The answer's figures, each traced to its query runs (the receipt, the trust label and the
-    eval read them): its KPIs; without one, the measure of the first table or chart it shows, row
-    by row in the order shown, with the row's other cells as the figure's dimensions."""
+    eval read them): its KPIs, unless they only pick rows out of the breakdown it shows; else the
+    measure of the first table or chart it shows (_shown_figures)."""
     out = []
     for blk in s.composition:
         if blk["type"] != "kpi":
@@ -2467,12 +2821,52 @@ def _figures(s: State) -> list[dict[str, Any]]:
                     _version_of(s, it),
                 )
             )
-    if out:
+    shown = _shown_figures(s)
+    if out and not _highlights(out, shown):
         return out
+    return shown
+
+
+# A question that asks for a part of a total: its share column is the answer, not a column beside it.
+_SHARE_ASKED = re.compile(r"tỷ trọng|tỉ trọng|cơ cấu|chiếm|phần trăm|%|\bshare\b", re.IGNORECASE)
+
+
+def _share_asked(s: State) -> bool:
+    return bool(_SHARE_ASKED.search(str(getattr(s.ctx, "question", "") or "")))
+
+
+def _analysis_column(column: str) -> bool:
+    """A share an analysis adds beside the measure ("Tỷ trọng", explain_change's "Tỷ trọng đóng
+    góp (%)"): "Vì sao doanh thu tháng 3 khác tháng 2" was scored on the contributions' shares
+    (re5, 10/12/2026). A running sum is not one: it is asked for ("luỹ kế theo quý"), and taken
+    out it left "Doanh thu đại lý luỹ kế theo quý năm 2012" scored on the quarters (re6)."""
+    return column == query_tool.SHARE_COLUMN or column.startswith("Tỷ trọng")
+
+
+def _highlights(kpis: list[dict[str, Any]], shown: list[dict[str, Any]]) -> bool:
+    """Whether the KPIs are a few rows picked out of the breakdown the answer shows (its first and
+    last month, its largest): "Số chuyến taxi vàng theo tháng trong quý 1/2024" showed the three
+    months and two KPIs, and its figures were the two (re5, 10/12/2026)."""
+    if len(shown) <= len(kpis):
+        return False
+    values = [float(f["value"]) for f in shown if f.get("value") is not None]
+    return all(
+        k.get("value") is not None
+        and any(abs(float(k["value"]) - v) <= 1e-9 * max(1.0, abs(v)) for v in values)
+        for k in kpis
+    )
+
+
+def _shown_figures(s: State) -> list[dict[str, Any]]:
+    """The measure of the first table or chart the answer shows, row by row in the order shown,
+    with the row's other cells as the figure's dimensions."""
+    out: list[dict[str, Any]] = []
     for blk in s.composition:
         if blk["type"] == "chart":
             spec = blk["spec"]
-            rows, measure = spec["data"], spec["y_keys"][0]
+            rows = spec["data"]
+            measures = [y for y in spec["y_keys"] if _share_asked(s) or not _analysis_column(y)]
+            measure = (measures or spec["y_keys"])[0]
             # Two periods are drawn the earlier first; the figure is the period asked's.
             if (pair := _pair_shown(s, blk)) is not None and pair[0] in spec["y_keys"]:
                 measure = pair[0]
@@ -2489,7 +2883,11 @@ def _figures(s: State) -> list[dict[str, Any]]:
             # comparison the last is the period compared, so this period is read first and, for
             # one row, both are the figures ("Doanh thu Internet năm 2013 so với cùng kỳ năm
             # trước" gave only last year's, 18/11).
-            measure = numeric[-1]
+            # A share or running sum beside the metric is not the figure: "Lãi gộp đại lý theo
+            # loại đại lý" was scored on its shares, the metric's values read as dimensions
+            # (re5, 10/12/2026).
+            measures = [c for c in numeric if _share_asked(s) or not _analysis_column(c)]
+            measure = (measures or numeric)[-1]
             pair = _pair_shown(s, blk)
             if pair is not None and pair[0] in numeric:
                 measure = pair[0]

@@ -181,12 +181,50 @@ def test_stray_rows_are_not_a_period_with_data() -> None:
     # Most of the year covered (the resellers' 2013 ends in November): answered, said to stop.
     to_nov = coverage.from_rows([(f"2013-{m:02d}", 100.0) for m in range(1, 12)], "month")
     most = coverage.describe(to_nov, "Lãi gộp đại lý", c.Period(D(2013, 1, 1), D(2014, 1, 1)))
-    assert "trả lời bằng số của phần có dữ liệu" in most and "hỏi lại" not in most
+    assert "một con số" in most and "hỏi lại" not in most
     assert "hỏi lại" in year
     # AdventureWorks' December 2013 (27 real adjusting entries, 7e-5 of a month) is still a
     # period, cut off, not stray.
     aw = coverage.from_rows(FINANCE, "month")
     assert not aw.stray and aw.partial_last
+    # Between two months with data, a sliver is a month too.
+    inside = coverage.from_rows([*FINANCE, ("2014-01", 1_200_000.0)], "month")
+    assert not inside.stray
+    # The green trips (re5, 10/12/2026): slivers at the edge of a run are stray, the one the data
+    # ends on is its cut-off last month.
+    green = coverage.from_rows(
+        [
+            ("2008-12", 3.0),
+            ("2009-01", 1.0),
+            ("2022-12", 2.0),
+            ("2023-01", 68_231.0),
+            ("2023-02", 64_792.0),
+            ("2023-03", 72_036.0),
+            ("2023-04", 1.0),
+            ("2023-12", 2.0),
+            ("2024-01", 56_555.0),
+            ("2024-02", 53_578.0),
+            ("2024-03", 57_447.0),
+            ("2024-04", 1.0),
+        ],
+        "month",
+    )
+    assert [at.isoformat()[:7] for at, _ in green.stray] == [
+        "2008-12",
+        "2009-01",
+        "2022-12",
+        "2023-04",
+        "2023-12",
+    ]
+    asked_2022 = c.Period(D(2022, 1, 1), D(2023, 1, 1))
+    assert "KHÔNG có dữ liệu" in coverage.describe(green, "Số chuyến taxi xanh", asked_2022)
+    # Its last month, one row of 04/2024, is cut off; a question about Q1 is not told so.
+    assert green.partial_last
+    q1 = coverage.describe(green, "Số chuyến taxi xanh", c.Period(D(2024, 1, 1), D(2024, 4, 1)))
+    assert "CÓ dữ liệu" in q1 and "dừng giữa kỳ" not in q1
+    april = coverage.describe(green, "Số chuyến taxi xanh", c.Period(D(2024, 4, 1), D(2024, 5, 1)))
+    assert "dừng giữa kỳ" in april
+    assert "dừng giữa kỳ" in coverage.describe(green, "Số chuyến taxi xanh")
 
 
 def test_a_fiscal_year_covered_for_seven_months_is_answered_with_them() -> None:
@@ -194,7 +232,7 @@ def test_a_fiscal_year_covered_for_seven_months_is_answered_with_them() -> None:
     months = [f"2013-{m:02d}" for m in range(1, 13)] + ["2014-01"]
     cov = coverage.from_rows([(m, 1_000_000.0) for m in months], "month")
     text = coverage.describe(cov, "Doanh thu Internet", c.Period(D(2013, 7, 1), D(2014, 7, 1)))
-    assert "trả lời bằng số của phần có dữ liệu" in text
+    assert "một con số" in text
 
 
 def test_the_verdict_on_the_asked_period_comes_first() -> None:
@@ -232,3 +270,26 @@ def test_a_drafts_coverage_reaches_the_planner(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(tool, "_coverage", probe)
     text = asyncio.run(tool.for_planning(ctx, ["SO_CHUYEN_VANG"]))  # type: ignore[arg-type]
     assert text.startswith("SO_CHUYEN_VANG: [Số chuyến taxi vàng, kỳ được hỏi 2024-04: KHÔNG")
+
+
+@pytest.mark.req("AC-01-01-08")
+def test_a_figure_over_all_the_data_says_its_latest_month(monkeypatch: pytest.MonkeyPatch) -> None:
+    from services.worker_agent.agentic.tools import coverage as tool
+
+    async def probe(_ctx, _version, grain, _filters=None):
+        assert grain == "month"
+        return coverage.from_rows(FINANCE, "month")
+
+    monkeypatch.setattr(tool, "_coverage", probe)
+    note = asyncio.run(tool.undated_note(types.SimpleNamespace(), types.SimpleNamespace()))  # type: ignore[arg-type]
+    assert note is not None
+    assert "không nêu kỳ" in note and "từ 2012-07 đến 2013-12" in note
+    # December 2013 holds 27 adjusting entries: the latest month is said to be cut off.
+    assert "dữ liệu mới nhất thuộc tháng 2013-12 (tháng này chưa đủ dữ liệu)" in note
+
+    async def nothing(*_a, **_k):
+        return None
+
+    # No time to cut along, or a source that cannot be probed: nothing is said.
+    monkeypatch.setattr(tool, "_coverage", nothing)
+    assert asyncio.run(tool.undated_note(types.SimpleNamespace(), types.SimpleNamespace())) is None  # type: ignore[arg-type]

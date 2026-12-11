@@ -7,16 +7,22 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.agentic.tools.query import QUERYABLE, _secrets, _source_for
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic import coverage
 from services.worker_agent.understand import analyst
 
 
-class DataCoverageArgs(BaseModel):
+class DataCoverageArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số")
     grain: Literal["month", "quarter", "year"] = Field(
         default="month", description="độ chi tiết của các kỳ cần xem"
@@ -96,6 +102,20 @@ async def _coverage(
         as_of=ctx.as_of,
         grain=grain,
         filters=filters,
+    )
+
+
+async def undated_note(ctx: ToolContext, version: c.MetricVersion) -> str | None:
+    """What a figure read over all the data covers, by month: from the first month with data to
+    the latest. None when the metric has no time or its source cannot be probed."""
+    found = await _coverage(ctx, version, "month")
+    if found is None or found.first is None or found.last is None:
+        return None
+    first, last = coverage.label(found.first, "month"), coverage.label(found.last, "month")
+    cut = " (tháng này chưa đủ dữ liệu)" if found.partial_last else ""
+    return (
+        f"Câu hỏi không nêu kỳ: số tính trên toàn bộ dữ liệu, từ {first} đến {last}; dữ liệu mới"
+        f" nhất thuộc tháng {last}{cut}."
     )
 
 

@@ -64,6 +64,9 @@ const tile = (
   agent_suggestion_state: t.suggested ? 'suggested' : null,
   latest_snapshot_id: null,
   stale: t.stale ?? false,
+  access: 'ok',
+  definition_changed: false,
+  stale_data: false,
   comment_count: t.comment_count ?? 0,
   task_count: t.task_count ?? 0,
   created_at: minutesFromNow(-120),
@@ -181,12 +184,14 @@ function threadsFixture(): { comments: TileComment[]; tasks: TileTask[] } {
     author: TileComment['author'],
     body: string,
     minutesAgo: number,
+    tileChanged = false,
   ): TileComment => ({
     id,
     tile_id: 'tile-npl-region',
     author,
     body,
     created_at: minutesFromNow(-minutesAgo),
+    tileChanged,
   });
   // Next Friday, for "hạn thứ Sáu".
   const due = new Date();
@@ -205,6 +210,7 @@ function threadsFixture(): { comments: TileComment[]; tasks: TileTask[] } {
         YEN,
         '@Agent Phân tích kiểm tra giúp, và giao Long xác nhận định nghĩa trước thứ Sáu.',
         82,
+        true,
       ),
       comment(
         'c-3',
@@ -612,6 +618,7 @@ export function createSessionHandlers() {
         agent_run_id: null,
         created_at: created.created_at,
         updated_at: created.created_at,
+        tile_changed: false,
       };
       return HttpResponse.json(view, { status: 201 });
     }),

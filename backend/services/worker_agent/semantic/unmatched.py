@@ -27,6 +27,9 @@ from services.worker_agent.semantic.compiler import Dimension, Layer, MetricVers
 
 # Below this share of the total (in %) an empty member is not worth a caveat.
 MIN_SHARE = 0.1
+# What an empty member of a cut is called in the table, the chart and what the model reads: left
+# as None it reached the answer as "Mã 'None' (không xác định)" (DS-TLC, 10/12).
+EMPTY = "(trống)"
 
 
 def _number(value: Any) -> float | None:
@@ -105,6 +108,21 @@ def note(
             continue
         said.append(
             f"{language.number(share, 1, locale)}% {metric.display_name} không gắn được"
-            f" {dim.name}{_why(metric, layer, dim)}; dòng trống trong bảng là phần này"
+            f" {dim.name}{_why(metric, layer, dim)}; dòng {EMPTY} trong bảng là phần này"
         )
     return ". ".join(said) + "." if said else None
+
+
+def label_empty(layer: Layer, columns: Sequence[str], rows: list[list[Any]]) -> list[list[Any]]:
+    """`rows` with the empty member of each non-time cut called EMPTY, in place. Both periods of a
+    comparison are labelled before they are set side by side, so the member keys still meet."""
+    cuts = [
+        i
+        for i, code in enumerate(columns)
+        if (dim := layer.dimensions.get(code)) is not None and not dim.is_time
+    ]
+    for row in rows:
+        for i in cuts:
+            if row[i] is None:
+                row[i] = EMPTY
+    return rows

@@ -119,9 +119,19 @@ semantic_models:
     description: Một ngày; năm tài chính bắt đầu ngày 1/7.
     model: public.dim_date
     primary_key: [date_key]
+    # The fiscal year and quarter are computed from the date, six months back: the warehouse's
+    # fiscal_year puts all of December 2010 in fiscal 2011 (397 days) and its fiscal_quarter runs
+    # 2010-07 to 2011-09, 1 461 days off the July start in all. "Doanh thu Internet năm tài chính
+    # 2011" read 6 586 209,31 against 6 542 788,28 for July 2011 - June 2012 (re7, 11/12/2026).
     dimensions:
-      - {name: nam_tai_chinh, label: Năm tài chính, type: categorical, expr: fiscal_year}
-      - {name: quy_tai_chinh, label: Quý tài chính, type: categorical, expr: fiscal_quarter}
+      - name: nam_tai_chinh
+        label: Năm tài chính
+        type: categorical
+        expr: "CAST(EXTRACT(YEAR FROM full_date_alternate_key - INTERVAL '6 months') AS INT)"
+      - name: quy_tai_chinh
+        label: Quý tài chính
+        type: categorical
+        expr: "CAST(EXTRACT(QUARTER FROM full_date_alternate_key - INTERVAL '6 months') AS INT)"
   - name: ton_kho
     label: Tồn kho
     description: Số tồn của một sản phẩm cuối một ngày.

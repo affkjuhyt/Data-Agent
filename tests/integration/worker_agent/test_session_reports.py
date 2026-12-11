@@ -146,6 +146,7 @@ async def _check(bank: Bank, report: uuid.UUID) -> tuple[str, dict[str, Any]]:
     return status, checks
 
 
+@pytest.mark.req("AC-02-07-01")
 async def test_a_report_is_drafted_from_the_tiles_and_passes_its_four_checks(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
@@ -214,6 +215,7 @@ async def test_a_report_never_drafted_fails_every_check(
     assert all(c["status"] == "fail" for c in checks.values()), checks
 
 
+@pytest.mark.req("AC-02-07-03")
 async def test_a_reader_with_a_narrower_policy_fails_the_rights_check(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
@@ -331,3 +333,44 @@ async def test_a_live_figure_of_a_filed_period_fails(
     assert status == "failed_checks"
     assert checks["filed"]["status"] == "fail"
     assert "kỳ 2026-09-30 đã nộp" in checks["filed"]["detail"]
+
+
+@pytest.mark.req("AC-02-07-03")
+async def test_a_figure_from_an_uncertified_consolidated_dataset_fails_the_filed_check(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    ws, tile = _workspace(bank)
+    await _refresh(bank, ws, tile)
+    # The tile's result read a consolidated dataset (P14) at a version nobody certified.
+    unified = seed.row(
+        "catalog.dataset",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        origin="consolidated",
+        schema_name="silver",
+        table_name="du_no_hop_nhat",
+        display_name="Dư nợ hợp nhất",
+    )
+    seed.row(
+        "catalog.dataset_version",
+        org_id=bank.org,
+        dataset_id=unified,
+        version=3,
+        schema_hash="h",
+        valid_from="2026-10-01T00:00:00Z",
+        created_by=bank.user,
+    )
+    seed.one(
+        "UPDATE workspace.tile_snapshot s SET summary = jsonb_set(s.summary, '{dataset_versions}',"
+        " s.summary->'dataset_versions' || %s::jsonb) FROM workspace.tile t"
+        " WHERE t.latest_snapshot_id = s.id AND t.id = %s RETURNING 1",
+        json.dumps([{"dataset_id": str(unified), "version": 3}]),
+        tile,
+    )
+    report = await _draft(bank, ws, [tile])
+    status, checks = await _check(bank, report)
+    assert status == "failed_checks"
+    assert checks["filed"]["status"] == "fail"
+    assert "Dư nợ hợp nhất phiên bản 3 chưa được chứng nhận" in checks["filed"]["detail"]

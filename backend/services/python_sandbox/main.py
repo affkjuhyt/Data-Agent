@@ -70,6 +70,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(names, list) or len(names) != len(parts):
                     raise ValueError("datasets and parts differ")
                 code = str(header["code"])
+                asked = header.get("limits")
                 datasets: dict[str, Any] = {}
                 for name, part in zip(names, parts, strict=True):
                     columns, rows = ipc.decode(part)
@@ -77,12 +78,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 payload = json.loads(raw)
                 code, datasets = str(payload["code"]), dict(payload.get("datasets") or {})
+                asked = payload.get("limits")
         except (ValueError, KeyError, TypeError):
             self._send(HTTPStatus.BAD_REQUEST, {"error": "bad request"})
             return
         with SLOTS:
             try:
-                done = asyncio.run(local.run(code, datasets))
+                # A caller may ask for a skill step's room, never more (local.limits_of caps it).
+                done = asyncio.run(local.run(code, datasets, local.limits_of(asked)))
             except local.CodeRejected as exc:
                 self._send(HTTPStatus.OK, {"ok": False, "error": f"code bị từ chối: {exc}"})
                 return

@@ -54,7 +54,9 @@ spec:
           periodSeconds: 30
         resources:
           requests: {cpu: 50m, memory: 128Mi}
-          limits: {cpu: "2", memory: 3Gi}
+          # BR-94: a skill's Python step gets 4 GiB; the server keeps 512 MiB beside it, and
+          # libs/code_sandbox/local.py never lets a step past this limit less that.
+          limits: {cpu: "2", memory: 4608Mi}
         securityContext:
           allowPrivilegeEscalation: false
           privileged: false

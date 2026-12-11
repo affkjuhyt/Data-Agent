@@ -515,7 +515,8 @@ def _same(got: list[float], want: list[Any]) -> bool:
 def _pairs_said(pairs: list[Any], answer: qa.Answer, near: Any) -> bool:
     """Each [member, number] is a figure of that member: a figure whose value is near the number
     and that names the member among its dimensions (a period's label may be its first day,
-    "2024-01" for "2024-01-01"), or is said in the answer's text. One figure answers one pair."""
+    "2024-01" for "2024-01-01"), or, cut by nothing, in its label or the answer's text. One
+    figure answers one pair."""
     text = (answer.text or "").casefold()
     figures = [
         f
@@ -533,7 +534,12 @@ def _pairs_said(pairs: list[Any], answer: qa.Answer, near: Any) -> bool:
             if i in used or value is None or not near(value, number):
                 continue
             cuts = [str(v).casefold() for v in (f.get("dimensions") or {}).values()]
-            if any(c == name or c.startswith(name) for c in cuts) or (not cuts and name in text):
+            # A figure with no cut may name its member in its label: "Số chuyến taxi xanh
+            # Q1/2023" beside "Q1/2024", the text saying "cùng kỳ năm trước" (re5, 10/12/2026).
+            label = str(f.get("label") or "").casefold()
+            if any(c == name or c.startswith(name) for c in cuts) or (
+                not cuts and (name in text or name in label)
+            ):
                 found = i
                 break
         if found is None:

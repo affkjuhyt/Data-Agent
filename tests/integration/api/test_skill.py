@@ -10,6 +10,7 @@ passed, a review decision) is written here as the admin.
 from __future__ import annotations
 
 import datetime
+import json
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -403,6 +404,7 @@ async def test_a_code_names_the_data_spaces_own_skill_before_an_org_wide_one(sk:
 # ---------------------------------------------------------------- versions
 
 
+@pytest.mark.req("AC-03-01-05")
 async def test_versions_are_numbered_and_only_a_draft_is_edited(sk: Org) -> None:
     async with client(sk) as api:
         made = await _skill(api, sk, scope="data_space")
@@ -427,6 +429,13 @@ async def test_versions_are_numbered_and_only_a_draft_is_edited(sk: Org) -> None
         assert events["skill_version.created"]["version"] == 1
         v2 = await _version(api, sk, made["id"])
         assert v2["version"] == 2
+        # AC-03-01-05: a version that names no limits reads the ones its steps run under.
+        assert v2["sandbox_limits"] == {
+            "cpu": 2,
+            "memory_mb": 4096,
+            "timeout_s": 120,
+            "network": False,
+        }
 
         url = f"/v1/skills/{made['id']}/versions"
         body = {"params_schema": SCHEMA, "steps": STEPS}
@@ -1037,3 +1046,293 @@ async def test_an_org_wide_skill_is_retired_from_its_own_data_space_only(sk: Org
         assert refused.status_code == 403, refused.text
         status = "SELECT status FROM skill.skill_version WHERE id = %s"
         assert sk.one(status, version.json()["id"]) == "published"
+
+
+@pytest.mark.req("AC-03-05-03")
+async def test_a_skill_reading_a_table_hidden_from_someone_is_not_runnable_for_them(
+    sk: Org,
+) -> None:
+    detail = sk.seed.row(
+        "catalog.dataset",
+        org_id=sk.org,
+        data_space_id=sk.space,
+        origin="derived",
+        schema_name="silver",
+        table_name="du_no_chi_tiet",
+    )
+    sk.run(
+        "UPDATE context.metric SET canonical_dataset_id = %s WHERE id ="
+        " (SELECT metric_id FROM context.metric_version WHERE id = %s)",
+        detail,
+        sk.metric_version,
+    )
+    # The detailed loans' customer columns are hidden from the analyst.
+    sk.seed.row(
+        "governance.access_policy",
+        org_id=sk.org,
+        data_space_id=sk.space,
+        dataset_id=detail,
+        name="Ẩn khách hàng",
+        kind="column",
+        columns=["customer_name"],
+        applies_to=Json({"user_ids": [str(sk.users["analyst"])]}),
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=sk.users["steward"],
+    )
+    async with client(sk) as api:
+        made = await _skill(api, sk, "no-xau-chi-tiet", scope="data_space")
+        version = await _version(api, sk, made["id"], metric_version_ids=[str(sk.metric_version)])
+        sk.approve(version["id"])
+        sk.run("UPDATE skill.skill SET current_version = 1 WHERE id = %s", made["id"])
+
+        def shown(body: dict[str, Any]) -> tuple[Any, Any]:
+            return body["runnable"], body["not_runnable_reason"]
+
+        theirs = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("analyst"))
+        assert theirs.status_code == 200, theirs.text
+        runnable, reason = shown(theirs.json())
+        assert runnable is False and "không có quyền" in reason
+        listed = await api.get("/v1/skills", headers=sk.headers("analyst"))
+        [item] = [i for i in listed.json()["items"] if i["id"] == made["id"]]
+        assert item["runnable"] is False
+        mine = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("author"))
+        assert shown(mine.json()) == (True, None)
+
+
+@pytest.mark.req("AC-03-06-01")
+async def test_a_skill_shows_where_it_is_used_and_a_new_version_takes_the_olds_place(
+    sk: Org,
+) -> None:
+    async with client(sk) as api:
+        made, v1 = await _published(api, sk, "dung-o-dau", scope="personal")
+        # Where version 1 is used: an agent listing the skill, a session tile, a report on it.
+        account = sk.seed.row(
+            "org.app_user",
+            org_id=sk.org,
+            external_id="kc-acc",
+            username="acc",
+            display_name="acc",
+        )
+        agent_id = sk.seed.row(
+            "agent.agent_def",
+            org_id=sk.org,
+            data_space_id=sk.space,
+            code="a-dung",
+            name="Agent Phân tích",
+            kind="analysis",
+            owner_user_id=sk.users["author"],
+            account_user_id=account,
+            current_config_version=1,
+        )
+        sk.seed.row(
+            "agent.agent_config",
+            org_id=sk.org,
+            agent_id=agent_id,
+            version=1,
+            goal="g",
+            skill_ids=[uuid.UUID(made["id"])],
+        )
+        ws = sk.seed.row(
+            "workspace.workspace",
+            org_id=sk.org,
+            data_space_id=sk.space,
+            owner_id=sk.users["author"],
+            title="Phân tích dư nợ",
+            tile_count=1,
+        )
+        sk.seed.row(
+            "workspace.tile",
+            org_id=sk.org,
+            workspace_id=ws,
+            position=0,
+            kind="skill_run",
+            spec=Json({"skill_version_id": v1["id"]}),
+        )
+        sk.seed.row(
+            "monitor.report_schedule",
+            org_id=sk.org,
+            data_space_id=sk.space,
+            workspace_id=ws,
+            owner_id=sk.users["author"],
+            title="Báo cáo dư nợ",
+            cron="0 8 * * *",
+            as_of_rule="end_of_previous_day",
+            status="active",
+        )
+        # Someone who may only run the skill does not learn where else it is used.
+        sk.run("UPDATE skill.skill SET scope = 'data_space' WHERE id = %s", made["id"])
+        other = await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("analyst"))
+        assert other.status_code == 200 and other.json()["used_by"] == [], other.text
+        sk.run("UPDATE skill.skill SET scope = 'personal' WHERE id = %s", made["id"])
+        detail = (await api.get(f"/v1/skills/{made['id']}", headers=sk.headers("author"))).json()
+        assert sorted((u["kind"], u["name"]) for u in detail["used_by"]) == [
+            ("agent", "Agent Phân tích"),
+            ("report_schedule", "Báo cáo dư nợ"),
+            ("session", "Phân tích dư nợ"),
+        ]
+        # Version 2, taking the same parameters, published: version 1 is retired naming it, for
+        # the sessions on it to move (worker_agent/skill_retire.py).
+        v2 = await _version(api, sk, made["id"])
+        tested = await api.post(f"/v1/skill-versions/{v2['id']}:test", headers=sk.headers("author"))
+        assert tested.status_code == 202, tested.text
+        sk.passed(v2["id"])
+        out = await api.post(f"/v1/skill-versions/{v2['id']}:publish", headers=sk.headers("author"))
+        assert out.status_code == 200, out.text
+    [retired] = [p for e, p in sk.events(v1["id"]) if e == "skill_version.retired"]
+    assert retired["replaced_by_version_id"] == v2["id"] and retired["replaced_by_version"] == 2
+
+
+# ---------------------------------------------------------------- from a session (UC-03-03)
+
+
+def _session(sk: Org, tiles: list[tuple[str, dict[str, Any], str, Any]]) -> uuid.UUID:
+    """A session of the author's with these tiles (kind, spec, author_kind, read): each but a
+    text tile has a successful run that read the dataset `read`."""
+    workspace = sk.seed.row(
+        "workspace.workspace",
+        org_id=sk.org,
+        data_space_id=sk.space,
+        owner_id=sk.users["author"],
+        title="Nợ xấu Miền Bắc T9",
+        params=json.dumps({"period": "2026-09"}),
+    )
+    for n, (kind, spec, author_kind, read) in enumerate(tiles):
+        tile = sk.seed.row(
+            "workspace.tile",
+            org_id=sk.org,
+            workspace_id=workspace,
+            position=n,
+            kind=kind,
+            title=f"Ô {n + 1}",
+            spec=json.dumps(spec),
+            author_kind=author_kind,
+        )
+        if kind == "text":
+            continue
+        summary = {"columns": ["vung", "ty_le"], "row_count": 3}
+        if read is not None:
+            summary["dataset_versions"] = [{"dataset_id": str(read), "version": 1}]
+        snapshot = sk.seed.row(
+            "workspace.tile_snapshot",
+            org_id=sk.org,
+            tile_id=tile,
+            query_run_ids="{}",
+            status="ok",
+            summary=json.dumps(summary),
+        )
+        sk.run("UPDATE workspace.tile SET latest_snapshot_id = %s WHERE id = %s", snapshot, tile)
+    return workspace
+
+
+def _dataset(sk: Org, scope: str) -> uuid.UUID:
+    return sk.seed.row(
+        "catalog.dataset",
+        org_id=sk.org,
+        data_space_id=sk.space,
+        origin="derived",
+        schema_name="silver",
+        table_name=f"no_xau_{scope}_{uuid.uuid4().hex[:6]}",
+        scope=scope,
+        created_by=sk.users["author"],
+    )
+
+
+SQL = "SELECT vung, ty_le FROM silver.no_xau WHERE ky = '2026-09' AND vung = 'Miền Bắc'"
+
+
+@pytest.mark.req("AC-03-03-01", "AC-03-03-02")
+async def test_a_session_saved_as_a_skill_is_a_draft_with_its_steps_and_one_case(sk: Org) -> None:
+    shared = _dataset(sk, "data_space")
+    workspace = _session(
+        sk,
+        [
+            ("sql", {"sql": SQL}, "user", shared),
+            ("agent_result", {"python": "result = d1[d1.vung == 'Miền Bắc']"}, "agent", shared),
+            ("chart", {"type": "line", "x": "vung", "y": ["ty_le"]}, "user", shared),
+            ("text", {"md": "Nợ xấu Miền Bắc kỳ 2026-09 tăng do {{nguyen_nhan}}."}, "user", None),
+        ],
+    )
+    body = {
+        "code": "no-xau-vung",
+        "name": "Nợ xấu theo vùng",
+        "category": "decomposition",
+        "origin": "from_session",
+        "origin_ref": str(workspace),
+        "params": {"period": "2026-09", "region": "Miền Bắc"},
+    }
+    async with client(sk) as api:
+        made = await api.post("/v1/skills", json=body, headers=sk.headers("author"))
+        assert made.status_code == 201, made.text
+        skill_id = made.json()["id"]
+        assert made.json()["origin"] == "from_session"
+        assert made.json()["origin_ref"] == str(workspace)
+        assert made.json()["scope"] == "personal"
+        versions = await api.get(f"/v1/skills/{skill_id}", headers=sk.headers("author"))
+    assert versions.status_code == 200, versions.text
+    status, schema, steps, template = (
+        sk.one("SELECT status FROM skill.skill_version WHERE skill_id = %s", skill_id),
+        sk.one("SELECT params_schema FROM skill.skill_version WHERE skill_id = %s", skill_id),
+        sk.one("SELECT steps FROM skill.skill_version WHERE skill_id = %s", skill_id),
+        sk.one("SELECT template_md FROM skill.skill_version WHERE skill_id = %s", skill_id),
+    )
+    assert status == "draft"
+    assert schema["required"] == ["period", "region"]
+    assert set(schema["properties"]) == {"period", "region"}
+    assert [s["kind"] for s in steps] == ["sql", "python", "chart"]
+    # The session's values became the parameters.
+    assert steps[0]["sql"] == (
+        "SELECT vung, ty_le FROM silver.no_xau WHERE ky = '{{period}}' AND vung = '{{region}}'"
+    )
+    assert steps[1]["code"] == "result = d1[d1.vung == '{{region}}']"
+    # AC-03-03-02: the hand-written SQL is kept as written, and says it does not follow a metric.
+    assert steps[0]["hand_written"] is True and "không tự theo định nghĩa" in steps[0]["warning"]
+    assert "hand_written" not in steps[1]
+    assert template == "Nợ xấu {{region}} kỳ {{period}} tăng do {{nguyen_nhan}}."
+    # One case of the skill's eval set, made from the session, its parameters the session's.
+    case = sk.one(
+        "SELECT i.input FROM eval.eval_item i JOIN eval.eval_set s ON s.id = i.eval_set_id"
+        " WHERE s.subject_type = 'skill' AND s.subject_id = %s AND i.origin = 'real_run'"
+        " AND i.origin_ref = %s",
+        skill_id,
+        workspace,
+    )
+    assert case == {"params": {"period": "2026-09", "region": "Miền Bắc"}}
+    assert (
+        sk.one(
+            "SELECT count(*) FROM eval.eval_item i JOIN eval.eval_set s ON s.id = i.eval_set_id"
+            " WHERE s.subject_id = %s",
+            skill_id,
+        )
+        == 1
+    )
+
+
+@pytest.mark.req("AC-03-03-03")
+async def test_a_session_reading_a_personal_table_is_shared_first(sk: Org) -> None:
+    own = _dataset(sk, "personal")
+    workspace = _session(sk, [("sql", {"sql": SQL}, "user", own)])
+    body = {
+        "code": "no-xau-ca-nhan",
+        "name": "Nợ xấu bảng riêng",
+        "category": "decomposition",
+        "origin": "from_session",
+        "origin_ref": str(workspace),
+        "params": {"period": "2026-09"},
+    }
+    async with client(sk) as api:
+        refused = await api.post("/v1/skills", json=body, headers=sk.headers("author"))
+        assert refused.status_code == 409, refused.text
+        assert "Chia sẻ bảng cá nhân" in refused.json()["detail"]
+        # Nothing was made: no skill, no case.
+        assert sk.one("SELECT count(*) FROM skill.skill WHERE code = 'no-xau-ca-nhan'") == 0
+        # Shared with the Data Space, it is saved.
+        sk.run("UPDATE catalog.dataset SET scope = 'data_space' WHERE id = %s", own)
+        made = await api.post("/v1/skills", json=body, headers=sk.headers("author"))
+        assert made.status_code == 201, made.text
+        # A session someone else may not view is not theirs to save.
+        other = await api.post(
+            "/v1/skills", json={**body, "code": "x-other"}, headers=sk.headers("author2")
+        )
+        assert other.status_code == 404, other.text

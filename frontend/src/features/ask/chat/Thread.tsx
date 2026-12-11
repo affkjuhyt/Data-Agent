@@ -32,7 +32,7 @@ export function Thread({
             key={m.id}
             message={m}
             busy={busy}
-            reported={!!(m.answerId && reported[m.answerId])}
+            reported={!!(m.answerId && reported[m.answerId]) || !!m.underReview}
             // A question back is answered by the next question of the conversation (E4).
             answeredWith={m.clarification ? messages.slice(i + 1).find((n) => n.role === 'user')?.content : undefined}
             {...handlers}

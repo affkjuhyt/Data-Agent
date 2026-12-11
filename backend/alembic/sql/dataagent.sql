@@ -3323,6 +3323,7 @@ CREATE TABLE eval.eval_item (
   as_of date,
   expected jsonb NOT NULL,
   tolerance numeric(10,6),
+  tolerance_reason text,
   origin text NOT NULL DEFAULT 'manual',
   origin_ref uuid,
   status text NOT NULL DEFAULT 'active',
@@ -3350,6 +3351,7 @@ COMMENT ON COLUMN eval.eval_item.eval_set_id IS 'FK eval_set';
 COMMENT ON COLUMN eval.eval_item.category IS 'correct_result, ask_at_right_time, respect_permission, correct_format, refusal';
 COMMENT ON COLUMN eval.eval_item.input IS 'Câu hỏi hoặc tham số đầu vào, đã che dữ liệu cá nhân (BR-74)';
 COMMENT ON COLUMN eval.eval_item.expected IS 'Cách hiểu, con số kèm dung sai, hành vi mong đợi';
+COMMENT ON COLUMN eval.eval_item.tolerance_reason IS 'Lý do đặt dung sai cho ca; bắt buộc khi đặt dung sai (UC-03-04, thêm 12/12/2026)';
 COMMENT ON COLUMN eval.eval_item.origin IS 'manual, feedback, real_run, hitl_rule, generated, error_book (ca hồi quy từ Error Book, origin_ref = eval.error_book_entry.id, UC-07-14)';
 COMMENT ON COLUMN eval.eval_item.origin_ref IS 'Ví dụ qa.feedback.id';
 COMMENT ON COLUMN eval.eval_item.status IS 'active, needs_update, retired';
@@ -3740,6 +3742,8 @@ CREATE TABLE workspace.tile (
   agent_suggestion_state text,
   latest_snapshot_id uuid,
   stale boolean NOT NULL DEFAULT false,
+  editing_by uuid,
+  editing_until timestamptz,
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -3759,6 +3763,8 @@ COMMENT ON COLUMN workspace.tile.author_kind IS 'user, agent';
 COMMENT ON COLUMN workspace.tile.agent_suggestion_state IS 'suggested, accepted, dismissed khi ô do agent đề xuất';
 COMMENT ON COLUMN workspace.tile.latest_snapshot_id IS 'FK tile_snapshot';
 COMMENT ON COLUMN workspace.tile.stale IS 'Có dữ liệu mới, cần chạy lại';
+COMMENT ON COLUMN workspace.tile.editing_by IS 'logic → org.app_user; người đang sửa ô, giữ ô 5 phút từ lần thao tác cuối (UC-02-06, thêm 11/12/2026)';
+COMMENT ON COLUMN workspace.tile.editing_until IS 'Hết giữ ô; sau mốc này người khác sửa được (UC-02-06, thêm 11/12/2026)';
 COMMENT ON COLUMN workspace.tile.deleted_at IS 'Xoá mềm';
 
 CREATE TABLE workspace.tile_snapshot (
@@ -3899,6 +3905,8 @@ CREATE TABLE workspace.session_report (
   approved_by uuid,
   published_at timestamptz,
   hitl_request_id uuid,
+  revision_of uuid,
+  revision_reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -3906,6 +3914,7 @@ CREATE TABLE workspace.session_report (
   CONSTRAINT session_report_pkey PRIMARY KEY (id),
   CHECK (status IN ('draft','checking','ready','pending_approval','published','failed_checks')),
   CHECK (status <> 'published' OR (approved_by IS NOT NULL AND published_at IS NOT NULL)),
+  CHECK (revision_of IS NULL OR revision_reason IS NOT NULL),
   UNIQUE (workspace_id, version)
 );
 COMMENT ON TABLE workspace.session_report IS 'Báo cáo sinh từ phiên và kết quả bốn kiểm tra trước khi phát hành (UC-02-07). Use case: UC-02-04, UC-02-07, UC-06-05, UC-08-03.';
@@ -3914,6 +3923,8 @@ COMMENT ON COLUMN workspace.session_report.body_ref IS 'Nội dung báo cáo tro
 COMMENT ON COLUMN workspace.session_report.checks IS 'Số có căn cứ, khớp số đã nộp, quyền người nhận, dữ liệu cá nhân; mỗi mục pass hoặc fail kèm chi tiết';
 COMMENT ON COLUMN workspace.session_report.status IS 'draft, checking, ready, pending_approval, published, failed_checks';
 COMMENT ON COLUMN workspace.session_report.hitl_request_id IS 'logic → inbox.hitl_request';
+COMMENT ON COLUMN workspace.session_report.revision_of IS 'Bản đã phát hành mà phiên bản này sửa; bản đó giữ nguyên (UC-02-07, thêm 11/12/2026)';
+COMMENT ON COLUMN workspace.session_report.revision_reason IS 'Lý do sửa bản đã phát hành; bắt buộc khi có revision_of (UC-02-07, thêm 11/12/2026)';
 
 CREATE TABLE workspace.outbox (
   id uuid NOT NULL,
@@ -10366,6 +10377,22 @@ END
 $fn$;
 ALTER FUNCTION public.da_swap_version(text, text, text) OWNER TO da_owner;
 GRANT EXECUTE ON FUNCTION public.da_swap_version(text, text, text) TO svc_ingest;
+
+
+-- AC-02-07-05 (UC-02-07): a published report is what its readers received; it is not changed
+-- or deleted, by the api or anyone with UPDATE on the table. A change is a new version that names
+-- it (revision_of) with its reason.
+CREATE OR REPLACE FUNCTION workspace.session_report_published_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'published' THEN
+    RAISE EXCEPTION 'Báo cáo đã phát hành không sửa hay xoá được; tạo phiên bản mới kèm lý do'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER session_report_published_guard BEFORE UPDATE OR DELETE ON workspace.session_report
+  FOR EACH ROW EXECUTE FUNCTION workspace.session_report_published_guard();
 
 -- ─── routines/skill.sql ───
 -- routines/skill.sql: what the skill schema enforces beyond its CHECKs (tab 3b D4, tab 8).

@@ -124,6 +124,16 @@ class Tile(Base):
     stale: Mapped[bool] = mapped_column(
         Boolean, server_default=sql_text("false"), comment="Có dữ liệu mới, cần chạy lại"
     )
+    editing_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="logic → org.app_user; người đang sửa ô, giữ ô 5 phút từ lần thao tác cuối (UC-02-06, thêm 11/12/2026)",
+    )
+    editing_until: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Hết giữ ô; sau mốc này người khác sửa được (UC-02-06, thêm 11/12/2026)",
+    )
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, comment="Xoá mềm"
     )
@@ -340,6 +350,16 @@ class SessionReport(Base):
     )
     hitl_request_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True, comment="logic → inbox.hitl_request"
+    )
+    revision_of: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="Bản đã phát hành mà phiên bản này sửa; bản đó giữ nguyên (UC-02-07, thêm 11/12/2026)",
+    )
+    revision_reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Lý do sửa bản đã phát hành; bắt buộc khi có revision_of (UC-02-07, thêm 11/12/2026)",
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")

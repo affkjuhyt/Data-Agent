@@ -9,6 +9,7 @@ routes record the request in workspace.outbox, in the same transaction (D1 rule 
 from __future__ import annotations
 
 import datetime
+import re
 import uuid
 from collections.abc import Collection, Sequence
 from typing import Annotated, Any, Literal
@@ -72,6 +73,16 @@ from services.api.modules.workspace.schemas import (
 
 router = APIRouter()
 ROLE = "svc_workspace"
+# The tiles a session's period cuts (a metric read along time), and how a period is written: as the
+# agent reads one (understand/packs/base.iso_answer).
+PERIOD_TILES = frozenset({"question"})
+# How long a refresh asked for is taken as running before another may be asked (AC-02-02-07).
+REFRESH_RUNNING = datetime.timedelta(minutes=15)
+# How long an edit holds a tile against other editors after the last change (AC-02-06-07).
+EDIT_HOLD = datetime.timedelta(minutes=5)
+ISO_PERIOD = re.compile(
+    r"\d{4}(?:-[Qq][1-4]|-\d{2}(?:-\d{2})?)?|\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}"
+)
 
 PathId = Annotated[uuid.UUID, Path(alias="id")]
 POLL_AFTER_MS = 1_000
@@ -400,14 +411,44 @@ async def get_workspace(
                 .order_by(ws.WsParticipant.joined_at, ws.WsParticipant.id)
             )
         ).all()
-        return WorkspaceDetail.model_validate(
-            {
-                **WorkspaceView.model_validate(item).model_dump(),
-                "tiles": [TileView.model_validate(t) for t in tiles],
-                "participants": [ParticipantView.model_validate(p) for p in participants],
-                "permission": permission,
+        latest = (
+            await session.scalars(
+                select(ws.TileSnapshot).where(
+                    ws.TileSnapshot.id.in_(
+                        [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
+                    )
+                )
+            )
+        ).all()
+        # UC-02-02, read off each tile's latest result (worker_agent/tiles.py).
+        flags = {
+            snap.tile_id: {
+                "definition_changed": bool((snap.summary or {}).get("definition_changed")),
+                "stale_data": bool((snap.summary or {}).get("stale_data")),
             }
-        )
+            for snap in latest
+        }
+        hidden = await _hidden_snapshots(session, principal, latest)
+        denied = {snap.tile_id for snap in latest if snap.id in hidden}
+        views = [TileView.model_validate(t) for t in tiles]
+        head = WorkspaceView.model_validate(item).model_dump()
+        people = [ParticipantView.model_validate(p) for p in participants]
+    return WorkspaceDetail.model_validate(
+        {
+            **head,
+            "tiles": [
+                v.model_copy(
+                    update={
+                        "access": "denied" if v.id in denied else "ok",
+                        **flags.get(v.id, {}),
+                    }
+                )
+                for v in views
+            ],
+            "participants": people,
+            "permission": permission,
+        }
+    )
 
 
 @router.patch(
@@ -425,20 +466,39 @@ async def patch_workspace(
     for field in ("title", "params", "status"):
         if field in changes and changes[field] is None:
             raise _invalid(field, f"{field} cannot be null.")
+    period = (changes.get("params") or {}).get("period")
+    if period is not None and not (isinstance(period, str) and ISO_PERIOD.fullmatch(period)):
+        raise _invalid("params.period", "A period is written 2026, 2026-Q3, 2026-08 or 2026-08-31.")
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "edit", lock=True)
         status = changes.pop("status", item.status)
         if changes and item.status != "active" and status != "active":
             raise Problem(409, "invalid_state", "An archived workspace cannot be edited.")
+        before = dict(item.params or {})
         for key, value in changes.items():
             setattr(item, key, value)
         if "params" in changes:
-            # UC-02-01 step 4: session parameters apply to every tile, so each needs a rerun.
-            await session.execute(
-                update(ws.Tile)
-                .where(ws.Tile.workspace_id == item.id, ws.Tile.deleted_at.is_(None))
-                .values(stale=True, updated_at=_now())
-            )
+            # UC-02-01 step 4 (AC-02-01-02): the period applies to the tiles that read a metric
+            # along time (question tiles, worker_agent/tiles.py); they and every tile built on
+            # them need a rerun. A tile the period does not cut keeps its result (AC-02-01-04).
+            tiles = await _tiles(session, item.id)
+            after = dict(changes["params"] or {})
+            moved = {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
+            # A parameter other than the period: which tiles it cuts is not known, so all rerun.
+            affected = {
+                t.id for t in tiles if moved - {"period"} or (moved and t.kind in PERIOD_TILES)
+            }
+            grew = True
+            while grew:
+                more = {t.id for t in tiles if set(t.depends_on or []) & affected} - affected
+                affected |= more
+                grew = bool(more)
+            if affected:
+                await session.execute(
+                    update(ws.Tile)
+                    .where(ws.Tile.id.in_(affected))
+                    .values(stale=True, updated_at=_now())
+                )
         if status != item.status:
             item.status = status
             _emit(
@@ -479,6 +539,34 @@ async def create_tile(
         # BR-06: a dependency outside this workspace (so outside its Data Space) is refused.
         if set(body.depends_on) - known:
             raise _invalid("depends_on", "depends_on names a tile that is not in this workspace.")
+        # UC-02-06 step 2: a question tile may be asked of an agent invited to the session.
+        asked_agent = (body.spec or {}).get("agent_id") if isinstance(body.spec, dict) else None
+        if asked_agent is not None:
+            try:
+                agent_ref = uuid.UUID(str(asked_agent))
+            except ValueError:
+                raise _invalid("spec.agent_id", "spec.agent_id is not an id.") from None
+            invited = await session.scalar(
+                select(ws.WsParticipant.id).where(
+                    ws.WsParticipant.workspace_id == item.id,
+                    ws.WsParticipant.principal_type == "agent",
+                    ws.WsParticipant.principal_id == agent_ref,
+                    ws.WsParticipant.role == "agent_helper",
+                )
+            )
+            # Imported here: the agent package imports this module through others.
+            from services.api.modules.agent.public import runnable_in_space
+
+            if (
+                body.kind != "question"
+                or invited is None
+                or not await runnable_in_space(principal, agent_ref, item.data_space_id)
+            ):
+                raise _invalid(
+                    "spec.agent_id",
+                    "Only a question tile can be asked of an agent of this Data Space invited to"
+                    " this session.",
+                )
         # Positions are unique over every row of the workspace, soft-deleted ones included
         # (tile_workspace_id_position_key), so the shifts below move all of them.
         if body.position is None:
@@ -512,6 +600,21 @@ async def create_tile(
         item.updated_at = _now()
         item.updated_by = principal.user_id
         await session.flush()
+        if asked_agent is not None:
+            # worker_agent/notebook_agent.py answers it with the asker's rights, within the
+            # agent's data_scope, and adds the agent's tiles.
+            _emit(
+                session,
+                principal,
+                "tile",
+                tile.id,
+                "tile.agent_requested",
+                tile_id=tile.id,
+                workspace_id=item.id,
+                data_space_id=item.data_space_id,
+                agent_id=agent_ref,
+                requested_by=principal.user_id,
+            )
         await session.refresh(tile)
         return TileView.model_validate(tile)
 
@@ -546,6 +649,24 @@ async def patch_tile(
                 "invalid_state",
                 "Only a tile the agent suggested can be accepted or dismissed.",
             )
+        if changes:
+            # AC-02-06-07: one person edits a tile at a time. Their hold lasts EDIT_HOLD from
+            # their last change; another editor is refused until it ends, then takes it.
+            held = (
+                tile.editing_by is not None
+                and tile.editing_by != principal.user_id
+                and tile.editing_until is not None
+                and tile.editing_until > now
+            )
+            if held:
+                raise Problem(
+                    409,
+                    "conflict",
+                    "Someone else is editing this tile; try again when their hold ends"
+                    f" ({tile.editing_until:%H:%M:%S} UTC).",
+                )
+            tile.editing_by = principal.user_id
+            tile.editing_until = now + EDIT_HOLD
         if "depends_on" in changes:
             wanted = list(dict.fromkeys(changes["depends_on"]))
             if set(wanted) - set(graph) - {tile.id}:
@@ -663,11 +784,27 @@ async def refresh_workspace(
 ) -> Accepted:
     as_of = body.as_of
     async with transaction(ROLE, principal) as session:
-        item, _ = await _open(session, principal, space, workspace_id, "view")
+        item, _ = await _open(session, principal, space, workspace_id, "view", lock=True)
         _writable(item)
         tiles = await _tiles(session, item.id)
         if not tiles:
             raise Problem(409, "invalid_state", "The workspace has no tile to refresh.")
+        # AC-02-02-07 (BR-88): one refresh of a session at a time. A refresh asked since the
+        # last one finished is still running; one older than REFRESH_RUNNING is taken as lost.
+        running = await session.scalar(
+            select(ws.Outbox.id).where(
+                ws.Outbox.aggregate_id == item.id,
+                ws.Outbox.event_type == "workspace.refresh_requested",
+                ws.Outbox.created_at > func.now() - REFRESH_RUNNING,
+                *(
+                    [ws.Outbox.created_at > item.last_refreshed_at]
+                    if item.last_refreshed_at is not None
+                    else []
+                ),
+            )
+        )
+        if running is not None:
+            raise Problem(409, "invalid_state", "This session is already being refreshed.")
         _emit(
             session,
             principal,
@@ -944,15 +1081,71 @@ async def _comment_views(
 ) -> list[CommentView]:
     people = {r.author_id for r in rows} | {r.assignee_id for r in rows if r.assignee_id}
     names = await _names(session, principal, people)
+    # AC-02-05-06: when each tile's current result was made; a comment older than it was
+    # written on an earlier version of the tile.
+    tiles = {r.tile_id for r in rows if r.tile_id}
+    results = (
+        dict(
+            (
+                await session.execute(
+                    select(ws.Tile.id, ws.TileSnapshot.created_at)
+                    .join(ws.TileSnapshot, ws.TileSnapshot.id == ws.Tile.latest_snapshot_id)
+                    .where(ws.Tile.id.in_(tiles))
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if tiles
+        else {}
+    )
     return [
         CommentView.model_validate(r).model_copy(
             update={
                 "author_name": names.get(("user", r.author_id)),
                 "assignee_name": names.get(("user", r.assignee_id)) if r.assignee_id else None,
+                "tile_changed": r.tile_id in results and results[r.tile_id] > r.created_at,
             }
         )
         for r in rows
     ]
+
+
+_QUOTE = re.compile(r"\{\{tile:([0-9a-fA-F-]{36})\}\}")
+
+
+async def _unshared(
+    session: AsyncSession, item: ws.Workspace, people: list[uuid.UUID]
+) -> list[uuid.UUID]:
+    """The people among `people` who cannot open the workspace (no live share, no seat)."""
+    out = []
+    for person in people:
+        if person == item.owner_id:
+            continue
+        share = await session.scalar(
+            select(ws.WorkspaceShare).where(
+                ws.WorkspaceShare.workspace_id == item.id,
+                ws.WorkspaceShare.principal_type == "user",
+                ws.WorkspaceShare.principal_id == person,
+            )
+        )
+        role = await session.scalar(
+            select(ws.WsParticipant.role).where(
+                ws.WsParticipant.workspace_id == item.id,
+                ws.WsParticipant.principal_type == "user",
+                ws.WsParticipant.principal_id == person,
+            )
+        )
+        level = rules.permission_of(
+            is_owner=False,
+            share_permission=share.permission if share else None,
+            share_expires_at=share.expires_at if share else None,
+            participant_role=role,
+            now=_now(),
+        )
+        if level is None:
+            out.append(person)
+    return out
 
 
 def _member_of(principal_type: str, principal_id: uuid.UUID) -> ColumnElement[bool]:
@@ -1144,6 +1337,13 @@ async def add_participant(
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "owner")
         _writable(item)
+        if body.principal_type == "agent":
+            # Imported here: the agent package imports this module through others.
+            from services.api.modules.agent.public import of_space
+
+            # Only an agent of the session's Data Space works in it (it reads that space's data).
+            if not await of_space(principal, body.principal_id, item.data_space_id):
+                raise _invalid("principal_id", "No agent of this Data Space has that id.")
         participant = ws.WsParticipant(
             id=uuid7(),
             org_id=principal.org_id,
@@ -1198,6 +1398,22 @@ async def create_comment(
             if parent is None:
                 raise _invalid("parent_id", "parent_id is not a comment of this workspace.")
         mentions = list(dict.fromkeys(body.mentions))
+        # AC-02-05-07: a quoted number is a link to a tile of this workspace, never its value.
+        quoted = {uuid.UUID(m) for m in _QUOTE.findall(body.body)}
+        if quoted:
+            known = set(
+                (
+                    await session.scalars(
+                        select(ws.Tile.id).where(
+                            ws.Tile.workspace_id == item.id,
+                            ws.Tile.id.in_(quoted),
+                            ws.Tile.deleted_at.is_(None),
+                        )
+                    )
+                ).all()
+            )
+            if quoted - known:
+                raise _invalid("body", "A quote names a tile that is not in this workspace.")
         agents = (
             (
                 await session.scalars(
@@ -1211,6 +1427,57 @@ async def create_comment(
             if mentions
             else []
         )
+        people = [m for m in mentions if m not in set(agents)]
+        unshared = await _unshared(session, item, people)
+        if unshared and not body.share_mentions:
+            # AC-02-05-05: asked before anyone is told of a session they cannot open.
+            raise Problem(
+                422,
+                "business_rule_violated",
+                "Some people mentioned cannot open this session; share it with them first.",
+                errors=[
+                    FieldError(field="mentions", code="not_shared", message=str(person))
+                    for person in unshared
+                ],
+            )
+        if unshared:
+            if item.owner_id != principal.user_id:
+                raise Problem(403, "forbidden", "Only the session's owner can share it with them.")
+            for person in unshared:
+                if not await session.scalar(
+                    select(func.count())
+                    .select_from(org.DataSpaceMember)
+                    .where(
+                        org.DataSpaceMember.data_space_id == item.data_space_id,
+                        _member_of("user", person),
+                    )
+                ):
+                    raise _invalid("mentions", f"{person} is not a member of this Data Space.")
+                granted = ws.WorkspaceShare(
+                    id=uuid7(),
+                    org_id=principal.org_id,
+                    workspace_id=item.id,
+                    principal_type="user",
+                    principal_id=person,
+                    permission="view",
+                    granted_by=principal.user_id,
+                    created_by=principal.user_id,
+                    updated_by=principal.user_id,
+                )
+                session.add(granted)
+                await _seat(session, principal, item, person, _SEAT_FOR["view"])
+                _emit(
+                    session,
+                    principal,
+                    "workspace_share",
+                    granted.id,
+                    "workspace_share.granted",
+                    workspace_id=item.id,
+                    principal_type="user",
+                    principal_id=person,
+                    permission="view",
+                    expires_at=None,
+                )
         comment = ws.WsComment(
             id=uuid7(),
             org_id=principal.org_id,
@@ -1249,9 +1516,79 @@ async def create_comment(
         return (await _comment_views(session, principal, [comment]))[0]
 
 
+def _snapshot_datasets(snap: ws.TileSnapshot) -> set[uuid.UUID]:
+    """The datasets a snapshot's result read, as the worker recorded them (dataset_versions of a
+    query, dataset_ids of a metric)."""
+    summary = snap.summary if isinstance(snap.summary, dict) else {}
+    ids = [str(i) for i in summary.get("dataset_ids") or []] + [
+        str(v.get("dataset_id"))
+        for v in summary.get("dataset_versions") or []
+        if isinstance(v, dict)
+    ]
+    found = set()
+    for raw in ids:
+        try:
+            found.add(uuid.UUID(raw))
+        except ValueError:
+            continue
+    return found
+
+
+async def _hidden_snapshots(
+    session: AsyncSession, principal: Principal, snaps: Sequence[ws.TileSnapshot]
+) -> set[uuid.UUID]:
+    """The snapshots whose result someone else ran on a dataset a policy limits for the caller.
+    A result the caller ran is theirs: it was read with their own rights."""
+    from services.api.modules.governance.public import hidden_datasets
+
+    runs = {r for snap in snaps for r in snap.query_run_ids or []}
+    runner = (
+        dict(
+            (
+                await session.execute(
+                    select(query_models.QueryRun.id, query_models.QueryRun.principal_id).where(
+                        query_models.QueryRun.id.in_(runs)
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if runs
+        else {}
+    )
+    theirs = {
+        snap.id
+        for snap in snaps
+        if snap.query_run_ids
+        and all(runner.get(r) == principal.user_id for r in snap.query_run_ids)
+    }
+    read = {snap.id: _snapshot_datasets(snap) for snap in snaps if snap.id not in theirs}
+    hidden = await hidden_datasets(principal, {d for ds in read.values() for d in ds})
+    return {sid for sid, ds in read.items() if ds & hidden}
+
+
 def _snapshot_view(
-    snap: ws.TileSnapshot, *, version: int, latest_id: uuid.UUID | None
+    snap: ws.TileSnapshot, *, version: int, latest_id: uuid.UUID | None, hidden: bool = False
 ) -> TileSnapshotView:
+    if hidden:
+        # AC-02-03-02: what the run found (its columns, counts, its runs, where it is kept) is
+        # not the caller's to see; that it ran, when and how it ended still is.
+        return TileSnapshotView(
+            id=snap.id,
+            tile_id=snap.tile_id,
+            version=version,
+            status=snap.status,
+            query_run_ids=[],
+            as_of=snap.as_of,
+            period_close_id=snap.period_close_id,
+            data_time=None,
+            result_ref=None,
+            summary=None,
+            error=snap.error,
+            created_at=snap.created_at,
+            is_latest=snap.id == latest_id,
+        )
     return TileSnapshotView(
         id=snap.id,
         tile_id=snap.tile_id,
@@ -1309,8 +1646,14 @@ async def list_tile_snapshots(
             else:
                 raise Problem(400, "invalid_request", "cursor is not in this tile's history.")
         window = rows[start : start + page.page_size]
+        hidden = await _hidden_snapshots(session, principal, window)
         items = [
-            _snapshot_view(row, version=start + i + 1, latest_id=tile.latest_snapshot_id)
+            _snapshot_view(
+                row,
+                version=start + i + 1,
+                latest_id=tile.latest_snapshot_id,
+                hidden=row.id in hidden,
+            )
             for i, row in enumerate(window)
         ]
         next_token = (
@@ -1352,7 +1695,13 @@ async def get_tile_snapshot(
                 ),
             )
         )
-        return _snapshot_view(snap, version=int(older or 0) + 1, latest_id=tile.latest_snapshot_id)
+        hidden = await _hidden_snapshots(session, principal, [snap])
+        return _snapshot_view(
+            snap,
+            version=int(older or 0) + 1,
+            latest_id=tile.latest_snapshot_id,
+            hidden=snap.id in hidden,
+        )
 
 
 @router.get(
@@ -1503,6 +1852,19 @@ async def create_report(
             tile_ids = list(dict.fromkeys(body.tile_ids))
             if set(tile_ids) - set(tiles):
                 raise _invalid("tile_ids", "tile_ids names a tile that is not in this workspace.")
+        if body.revision_of is not None:
+            revised = await session.scalar(
+                select(ws.SessionReport.status).where(
+                    ws.SessionReport.id == body.revision_of,
+                    ws.SessionReport.workspace_id == item.id,
+                )
+            )
+            if revised != "published":
+                raise _invalid(
+                    "revision_of", "revision_of names no published report of this session."
+                )
+            if not body.revision_reason:
+                raise _invalid("revision_reason", "A revision of a published report says why.")
         latest = await session.scalar(
             select(func.coalesce(func.max(ws.SessionReport.version), 0)).where(
                 ws.SessionReport.workspace_id == item.id
@@ -1518,6 +1880,8 @@ async def create_report(
             title=body.title,
             # Where the Report agent writes the draft (MinIO da-results).
             body_ref=f"session-reports/{item.id}/{report_id}/v{version}.md",
+            revision_of=body.revision_of,
+            revision_reason=body.revision_reason if body.revision_of is not None else None,
             created_by=principal.user_id,
             updated_by=principal.user_id,
         )
@@ -1612,6 +1976,37 @@ async def publish_report(
                 422,
                 "business_rule_violated",
                 f"Checks not passed: {', '.join(failed)}; every number needs grounding (UC-02-07).",
+            )
+        # The snapshots the report was drafted from, not the tiles' latest: a tile run again since
+        # is not what the report says. A report with no recorded source cannot be cleared.
+        from services.api.modules.pipeline.public import report_snapshots
+
+        drawn = await report_snapshots(principal, report.id)
+        if not drawn:
+            raise Problem(
+                409, "invalid_state", "The report's sources are not recorded; check it again."
+            )
+        runs = [
+            run
+            for snapshot in (
+                await session.scalars(
+                    select(ws.TileSnapshot).where(
+                        ws.TileSnapshot.id.in_([s for s in drawn if s is not None])
+                    )
+                )
+            ).all()
+            for run in snapshot.query_run_ids or []
+        ]
+        # AC-01-05-07: a report built on an answer under review ("đang kiểm tra") waits for it.
+        # Imported here: the qa package imports this module through agent.
+        from services.api.modules.qa.public import runs_under_review
+
+        reviewed = await runs_under_review(principal, runs)
+        if reviewed:
+            raise Problem(
+                422,
+                "business_rule_violated",
+                f"{reviewed} answer(s) the report is built on are under review (UC-01-05).",
             )
         now = _now()
         is_author = report.created_by == principal.user_id

@@ -72,3 +72,24 @@ async def alert_subject(
             split=split if isinstance(split, str) and split and split != "none" else None,
             summary=alert.summary,
         )
+
+
+async def schedules_on_workspaces(
+    principal: Principal, workspace_ids: set[uuid.UUID]
+) -> list[tuple[uuid.UUID, str, uuid.UUID]]:
+    """(schedule, title, owner) of the report schedules rendering one of these sessions
+    (UC-03-06: a skill used in a session reaches the reports made from it)."""
+    if not workspace_ids:
+        return []
+    r = monitor.ReportSchedule
+    async with transaction(ROLE, principal) as session:
+        rows = (
+            await session.execute(
+                select(r.id, r.title, r.owner_id).where(
+                    r.org_id == principal.org_id,
+                    r.workspace_id.in_(workspace_ids),
+                    r.deleted_at.is_(None),
+                )
+            )
+        ).all()
+    return [(row[0], row[1], row[2]) for row in rows]

@@ -71,11 +71,19 @@ class EvalItemCreate(BaseModel):
     as_of: datetime.date | None = None
     expected: dict[str, Any]
     tolerance: decimal.Decimal | None = Field(default=None, ge=0)
+    # AC-03-04-05: a tolerance of the case's own is a decision about what is right; it says why.
+    tolerance_reason: str | None = Field(default=None, min_length=1, max_length=2000)
     expected_action: ExpectedAction = "answer"
     failure_category: FailureCategory = "none"
     rubric: str = Field(default="exact", pattern=RUBRIC)
     verification_status: VerificationStatus = "draft"
     snapshot_ref: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def tolerance_says_why(self) -> EvalItemCreate:
+        if self.tolerance is not None and not (self.tolerance_reason or "").strip():
+            raise ValueError("tolerance_reason is required when the case sets a tolerance")
+        return self
 
 
 class EvalItemPatch(BaseModel):
@@ -98,6 +106,7 @@ class EvalItemView(BaseModel):
     eval_set_id: uuid.UUID
     category: str
     input: Any
+    tolerance_reason: str | None = None
     as_of: datetime.date | None
     expected: Any
     tolerance: decimal.Decimal | None

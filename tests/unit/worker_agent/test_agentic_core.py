@@ -674,6 +674,45 @@ def test_a_year_that_is_a_member_of_the_named_cut_is_that_member() -> None:
     assert '"value": "2013"' in found.observation and "period" not in found.observation
 
 
+def test_a_cut_whose_members_none_is_called_like_the_text_lists_them() -> None:
+    # re5 (10/12/2026): "thanh toán bằng thẻ" is "Credit card"; told only "không thấy", the
+    # planner filtered on every payment code and read an empty figure.
+    import datetime
+    import types
+
+    from libs import clock
+    from services.worker_agent.agentic.tools.catalog import SearchValues, SearchValuesArgs
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    ctx = types.SimpleNamespace(
+        today=datetime.date(2026, 12, 10),
+        layer=types.SimpleNamespace(
+            vocabulary=types.SimpleNamespace(
+                calendar=clock.DEFAULT,
+                values=[
+                    ValueEntry("thanh_toan", "Credit card", "Credit card"),
+                    ValueEntry("thanh_toan", "Cash", "Cash"),
+                    ValueEntry("quan_don", "Manhattan", "Manhattan"),
+                ],
+                synonyms={},
+            )
+        ),
+    )
+    found = asyncio.run(
+        SearchValues().run(
+            ctx,  # type: ignore[arg-type]
+            SearchValuesArgs(text="thanh toán bằng thẻ", dimension="thanh_toan"),
+        )
+    )
+    assert found.ok and "Credit card, Cash" in found.observation
+    assert "Manhattan" not in found.observation
+    # No cut named: nothing to list.
+    alone = asyncio.run(
+        SearchValues().run(ctx, SearchValuesArgs(text="thanh toán bằng thẻ"))  # type: ignore[arg-type]
+    )
+    assert not alone.ok
+
+
 def test_an_analysis_that_fetched_nothing_is_refused_after_its_replans() -> None:
     import types
     import uuid
@@ -992,6 +1031,15 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
     monkeypatch.setattr(q, "_secrets", lambda: None)
     monkeypatch.setattr(q.analysis, "additivity_of", lambda *_a: {})
     monkeypatch.setattr(q.unmatched, "note", lambda *_a: None)
+    monkeypatch.setattr(q.unmatched, "label_empty", lambda _layer, _cols, rows: rows)
+    from services.worker_agent.agentic.tools import coverage as coverage_tool
+    from services.worker_agent.semantic import coverage
+
+    async def probe(_ctx: Any, got: Any, grain: str, _filters: Any = None) -> Any:
+        assert got is version and grain == "month"
+        return coverage.from_rows([("2024-01", 5.0), ("2024-03", 7.0)], "month")
+
+    monkeypatch.setattr(coverage_tool, "_coverage", probe)
     done = asyncio.run(
         q.QueryMetric().run(ctx, q.QueryMetricArgs(metric="SO_CHUYEN", group_by=["vung"]))  # type: ignore[arg-type]
     )
@@ -999,6 +1047,8 @@ def test_query_metric_reads_a_draft_metric_as_exploratory_with_its_note(
     ds = ctx.ws.datasets[done.datasets[0]]
     assert ds.trust == "exploratory"
     assert ds.coverage and "chưa được chứng nhận" in ds.coverage
+    # No period asked: the figure is over all the data, and says how far it goes (AC-01-01-08).
+    assert "dữ liệu mới nhất thuộc tháng 2024-03" in ds.coverage
     assert "chưa được chứng nhận" in done.observation
 
 
@@ -3024,3 +3074,626 @@ def test_the_change_between_two_periods_is_a_fact_with_its_direction() -> None:
     assert shown["mức giảm Doanh thu từ 2013-Q2 đến 2013-Q3 (theo %)"] == "11,69"
     # Typed and rounded, it is traced.
     assert verify.fill("Giảm 12% so với quý trước.", known, set()).text
+
+
+def test_the_figure_of_a_shared_reading_is_the_metric_not_its_share() -> None:
+    """re5 (10/12/2026): "Lãi gộp đại lý theo loại đại lý năm 2013" was scored on its shares
+    ("Tỷ trọng"), the metric's own values read as the figures' dimensions."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=Workspace()),  # type: ignore[arg-type]
+    )
+    state.composition = [
+        {
+            "type": "table",
+            "id": "b1",
+            "columns": ["Loại đại lý", "Lãi gộp đại lý", "Tỷ trọng"],
+            "rows": [
+                {"Loại đại lý": "Warehouse", "Lãi gộp đại lý": -338675.31, "Tỷ trọng": 68.85},
+                {"Loại đại lý": "Specialty", "Lãi gộp đại lý": -57480.06, "Tỷ trọng": 11.69},
+            ],
+        }
+    ]
+    figures = engine._figures(state)
+    assert [(f["label"], float(f["value"])) for f in figures] == [
+        ("Lãi gộp đại lý", -338675.31),
+        ("Lãi gộp đại lý", -57480.06),
+    ]
+    assert figures[0]["dimensions"] == {"Loại đại lý": "Warehouse", "Tỷ trọng": 68.85}
+    # A question that asks for the shares is answered by them.
+    state.ctx = types.SimpleNamespace(ws=Workspace(), question="Tỷ trọng lãi gộp theo loại đại lý")
+    assert [f["label"] for f in engine._figures(state)] == ["Tỷ trọng", "Tỷ trọng"]
+
+
+def test_a_tool_that_is_down_is_not_called_again_in_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re5 (10/12/2026): the sandbox refused the eval pod's connection; read as wrong arguments,
+    the same code ran six times and the turn spent 150k tokens."""
+    from services.worker_agent.agentic.tools import ToolResult
+
+    down = ToolResult(False, "không dùng được", failure="unavailable", detail={"down": True})
+    w = _step_world(monkeypatch, [down, "ok"])
+    first = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
+    second = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[1]))
+    assert not first.ok and second is first and w.runs == [0]
+    # A tool that cannot read one thing ("unavailable" without "down") is called again.
+    w = _step_world(monkeypatch, [_failed("unavailable"), "ok"])
+    asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
+    assert asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[1])).ok
+
+
+def test_an_unreachable_sandbox_is_the_tool_down_not_the_code_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from libs.code_sandbox import client
+    from libs.code_sandbox.local import Execution
+    from services.worker_agent.agentic.tools.analyze import Analyze, AnalyzeArgs
+
+    from .test_sandbox_semantic import _ctx
+
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "service")
+    monkeypatch.setenv("AGENT_SANDBOX_URL", "http://sandbox:8140")
+
+    async def unreachable(*_a: Any, **_k: Any) -> Execution:
+        return client._unreached("sandbox không trả lời (ConnectError)")
+
+    monkeypatch.setattr(client, "run", unreachable)
+    result = asyncio.run(
+        Analyze().run(
+            _ctx(),
+            AnalyzeArgs(
+                code="result = d2.groupby('Vùng', as_index=False)['Doanh thu'].sum()",
+                inputs=["d2"],
+            ),
+        )
+    )
+    assert not result.ok and result.failure == "unavailable" and result.detail["down"]
+    assert "không lập lại bước analyze" in result.observation
+
+    async def crashed(*_a: Any, **_k: Any) -> Execution:
+        return client._failed("NameError: x")
+
+    monkeypatch.setattr(client, "run", crashed)
+    result = asyncio.run(
+        Analyze().run(
+            _ctx(),
+            AnalyzeArgs(
+                code="result = d2.groupby('Vùng', as_index=False)['Doanh thu'].sum()",
+                inputs=["d2"],
+            ),
+        )
+    )
+    assert result.failure == "arguments"
+
+
+def test_a_plan_that_misses_what_the_question_names_is_made_again_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re5 (10/12/2026): "Sự cố trên 100 cuộc gọi" computed what a certified metric of that name
+    measures; "Số tài chính năm 2013" read the actuals of actuals and budget; "Doanh thu theo
+    ngày giao hàng" was cut by the order date. The planner is told once; it plans again."""
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst, resolver
+
+    async def record(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(turn_trace, "record_step", record)
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
+    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    named: set[str] = set()
+    monkeypatch.setattr(
+        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
+    )
+    metrics = {
+        code: types.SimpleNamespace(name=name, metric_id=code)
+        for code, name in (
+            ("SU_CO_TREN_CUOC_GOI", "Sự cố trên 100 cuộc gọi"),
+            ("SO_CUOC_GOI", "Số cuộc gọi tổng đài"),
+            ("TAI_CHINH_THUC_TE", "Số tài chính thực tế"),
+            ("TAI_CHINH_NGAN_SACH", "Số tài chính ngân sách"),
+        )
+    }
+    monkeypatch.setattr(analyst, "_visible", lambda layer: metrics)
+    cut: list[str | None] = [None]
+    monkeypatch.setattr(
+        resolver, "understand", lambda *a, **k: types.SimpleNamespace(unplaced_cut=cut[0])
+    )
+    notes: list[str] = []
+    replies: list[p.Plan] = []
+
+    async def ask_plan(s: Any, system: str, user: str) -> p.Plan:
+        notes.append(user)
+        return replies.pop(0)
+
+    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+
+    def reads(*codes: str) -> p.Plan:
+        return _plan(
+            *(
+                {"id": f"s{i}", "tool": "query_metric", "instruction": "x", "args": {"metric": c}}
+                for i, c in enumerate(codes, 1)
+            )
+        )
+
+    def state(question: str, plan: p.Plan) -> Any:
+        return engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=types.SimpleNamespace(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                question=question,
+                today=None,
+                layer=types.SimpleNamespace(vocabulary=types.SimpleNamespace()),
+            ),
+            plan=plan,
+        )
+
+    ask = p.Plan(goal="g", mode="ask", clarification="Chỉ số nào?", options=["a", "b"])
+    # A metric the question names, not read: planned again, and the plan that reads it is kept.
+    named.add("Sự cố trên 100 cuộc gọi")
+    s = state("Sự cố trên 100 cuộc gọi tháng 5/2014", reads("SO_CUOC_GOI"))
+    replies.append(reads("SU_CO_TREN_CUOC_GOI"))
+    asyncio.run(engine._check_named(s))
+    assert [st.args["metric"] for st in s.plan.steps] == ["SU_CO_TREN_CUOC_GOI"]
+    assert "Sự cố trên 100 cuộc gọi (SU_CO_TREN_CUOC_GOI)" in notes[-1]
+    # A second plan no better is not used.
+    s = state("Sự cố trên 100 cuộc gọi tháng 5/2014", reads("SO_CUOC_GOI"))
+    replies.append(reads("SO_CUOC_GOI", "TAI_CHINH_THUC_TE"))
+    asyncio.run(engine._check_named(s))
+    assert [st.args["metric"] for st in s.plan.steps] == ["SO_CUOC_GOI"]
+    # Read as named: nothing asked.
+    calls = len(notes)
+    asyncio.run(engine._check_named(state("x", reads("SU_CO_TREN_CUOC_GOI"))))
+    named.clear()
+    # One metric of a family the question names only in part: planned again, the ask kept.
+    s = state("Số tài chính năm 2013", reads("TAI_CHINH_THUC_TE"))
+    assert engine._open_family(s) == ["TAI_CHINH_THUC_TE", "TAI_CHINH_NGAN_SACH"]
+    replies.append(ask)
+    asyncio.run(engine._check_family(s))
+    assert s.plan.mode == "ask" and "Số tài chính thực tế, Số tài chính ngân sách" in notes[-1]
+    # Every member read, an earlier turn, or one member named whole: no family left open.
+    assert (
+        engine._open_family(
+            state("Số tài chính năm 2013", reads("TAI_CHINH_THUC_TE", "TAI_CHINH_NGAN_SACH"))
+        )
+        == []
+    )
+    earlier = state("Số tài chính năm 2013", reads("TAI_CHINH_THUC_TE"))
+    earlier.history = "Người dùng chọn: Số tài chính thực tế"
+    assert engine._open_family(earlier) == []
+    named.add("Số tài chính thực tế")
+    assert engine._open_family(state("Số tài chính thực tế 2013", reads("TAI_CHINH_THUC_TE"))) == []
+    named.clear()
+    # A cut the space has no dimension of, read by another cut of the metric: planned again; a
+    # plan that still cuts the metric is not used, one that asks or reads by exploratory SQL is.
+    cut[0] = "theo ngày giao hàng"
+
+    def by_day() -> p.Plan:
+        return _plan(
+            {
+                "id": "s1",
+                "tool": "query_metric",
+                "instruction": "x",
+                "args": {"metric": "SO_CUOC_GOI", "grain": "day"},
+            }
+        )
+
+    s = state("Doanh thu theo ngày giao hàng tháng 12/2013", by_day())
+    replies.append(by_day())
+    asyncio.run(engine._check_cut(s))
+    assert s.plan.mode == "analyze" and '"theo ngày giao hàng"' in notes[-1]
+    replies.append(ask)
+    asyncio.run(engine._check_cut(s))
+    assert s.plan.mode == "ask"
+    s = state("Doanh thu theo ngày giao hàng tháng 12/2013", by_day())
+    replies.append(_plan({"id": "s1", "tool": "explore_sql", "instruction": "theo ngày giao"}))
+    asyncio.run(engine._check_cut(s))
+    assert [st.tool for st in s.plan.steps] == ["explore_sql"]
+    # Nothing cut by the metric (a total): nothing to say.
+    asyncio.run(engine._check_cut(state("Doanh thu theo ngày giao hàng", reads("SO_CUOC_GOI"))))
+    assert len(notes) == calls + 4
+
+
+def test_kpis_that_pick_rows_out_of_the_breakdown_shown_are_not_its_figures() -> None:
+    """re5 (10/12/2026): "Số chuyến taxi vàng theo tháng trong quý 1/2024" showed the three months
+    and two KPIs (the first and the last), and its figures were the two."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=Workspace()),  # type: ignore[arg-type]
+    )
+    months = [("2024-01", 2964617), ("2024-02", 3007533), ("2024-03", 3582607)]
+    table = {
+        "type": "table",
+        "id": "b1",
+        "columns": ["Tháng", "Số chuyến"],
+        "rows": [{"Tháng": m, "Số chuyến": v} for m, v in months],
+    }
+
+    def kpi(*values: float) -> dict[str, Any]:
+        return {
+            "type": "kpi",
+            "id": "b2",
+            "items": [{"label": f"k{i}", "value": v} for i, v in enumerate(values)],
+        }
+
+    state.composition = [table, kpi(2964617, 3582607)]
+    assert [float(f["value"]) for f in engine._figures(state)] == [2964617, 3007533, 3582607]
+    # A KPI the breakdown does not hold (a total, a change) is the answer's figure.
+    state.composition = [table, kpi(9554757)]
+    assert [float(f["value"]) for f in engine._figures(state)] == [9554757]
+    # One figure and its one row: the KPI.
+    state.composition = [{**table, "rows": table["rows"][:1]}, kpi(2964617)]
+    assert [f["label"] for f in engine._figures(state)] == ["k0"]
+
+
+def test_a_month_written_without_its_zero_is_the_labels_month() -> None:
+    ws = Workspace()
+    ws.add(
+        title="Số chuyến theo tháng",
+        columns=["Tháng", "Số chuyến"],
+        rows=[["2024-01", 2964617], ["2024-03", 3582607]],
+        trust="certified",
+    )
+    allowed = verify.allowed_numbers("Số chuyến theo tháng quý 1/2024", ws, [])
+    assert {"3", "03", "2024"} <= allowed and "0" not in allowed
+    # How many rows the dataset holds: "tăng đều qua 2 kỳ".
+    assert "2" in allowed
+    known = verify.facts(ws, "vi")
+    text = verify.fill("Tháng 3/2024 cao hơn tháng 1/2024.", known, allowed).text
+    assert text == "Tháng 3/2024 cao hơn tháng 1/2024."
+
+
+def test_a_term_of_several_meanings_nobody_chose_is_asked_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re5 (10/12/2026): "Doanh thu ròng" holds two meanings in DS-TLC's glossary and no default,
+    and was read as the total amount."""
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.agentic import glossary as space_glossary
+
+    async def record(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(turn_trace, "record_step", record)
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
+    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    notes: list[str] = []
+    replies: list[p.Plan] = []
+
+    async def ask_plan(s: Any, system: str, user: str) -> p.Plan:
+        notes.append(user)
+        return replies.pop(0)
+
+    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+
+    def term(**kw: Any) -> space_glossary.Term:
+        return space_glossary.Term(
+            term="doanh thu ròng",
+            term_norm="doanh thu rong",
+            definition="",
+            meanings=("Tổng tiền thu (total_amount)", "Tiền cước (fare_amount)"),
+            **kw,
+        )
+
+    def state(t: space_glossary.Term) -> Any:
+        s = engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=types.SimpleNamespace(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(question="Doanh thu ròng của taxi vàng tháng 1/2024"),  # type: ignore[arg-type]
+            plan=_plan(
+                {
+                    "id": "s1",
+                    "tool": "query_metric",
+                    "instruction": "x",
+                    "args": {"metric": "DOANH_THU_VANG"},
+                }
+            ),
+        )
+        s.glossary = [t]
+        return s
+
+    s = state(term())
+    replies.append(p.Plan(goal="g", mode="ask", clarification="Nghĩa nào?", options=["1", "2"]))
+    asyncio.run(engine._check_glossary(s))
+    assert s.plan.mode == "ask" and "2) Tiền cước (fare_amount)" in notes[-1]
+    # A meaning chosen by the asker, or a default: the plan stands, the model is not asked.
+    for kw in ({"chosen": 1}, {"default": 0}):
+        kept = state(term(**kw))
+        asyncio.run(engine._check_glossary(kept))
+        assert kept.plan.mode == "analyze"
+    assert len(notes) == 1
+
+
+def test_a_draft_of_tables_and_no_word_is_written_again() -> None:
+    """re5 (10/12/2026): "Vì sao doanh thu taxi vàng tháng 3/2024 khác tháng 2/2024?" was answered
+    with three tables of contributions and no sentence."""
+    from services.worker_agent.agentic import engine
+
+    tables = [b.BlockDraft(type="table", dataset="d1")]
+    assert engine._all_text_lost(tables, {}, set()) == [engine.NO_TEXT]
+    worded = [*tables, b.BlockDraft(type="markdown", content="Doanh thu tăng.")]
+    assert engine._all_text_lost(worded, {}, set()) == []
+    # Next questions alone are no answer to write again.
+    assert engine._all_text_lost([b.BlockDraft(type="follow_ups", items=["x"])], {}, set()) == []
+    # explain_change's shares are not the figure either.
+    assert engine._analysis_column("Tỷ trọng đóng góp (%)")
+    assert not engine._analysis_column("Thay đổi")
+    # A running sum is what "luỹ kế theo quý" asks (re6, 10/12/2026).
+    assert not engine._analysis_column("Luỹ kế")
+
+
+def test_a_metric_read_beside_the_one_the_question_names_is_planned_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re6 (10/12/2026): "Tồn kho cuối tháng 12/2013" read the stock's value beside it; "Sự cố
+    trên 100 cuộc gọi" read the calls and recomputed the ratio."""
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst
+
+    async def record(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(turn_trace, "record_step", record)
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
+    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    monkeypatch.setattr(
+        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name == "Tồn kho"
+    )
+    metrics = {
+        "TON_KHO": types.SimpleNamespace(name="Tồn kho", metric_id="m1"),
+        "GIA_TRI_TON_KHO": types.SimpleNamespace(name="Giá trị tồn kho", metric_id="m2"),
+    }
+    monkeypatch.setattr(analyst, "_visible", lambda layer: metrics)
+    notes: list[str] = []
+    replies: list[p.Plan] = []
+
+    async def ask_plan(s: Any, system: str, user: str) -> p.Plan:
+        notes.append(user)
+        return replies.pop(0)
+
+    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+
+    def reads(*codes: str) -> p.Plan:
+        return _plan(
+            *(
+                {"id": f"s{i}", "tool": "query_metric", "instruction": "x", "args": {"metric": c}}
+                for i, c in enumerate(codes, 1)
+            )
+        )
+
+    def state(plan: p.Plan) -> Any:
+        return engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=types.SimpleNamespace(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                question="Tồn kho cuối tháng 12/2013",
+                layer=types.SimpleNamespace(vocabulary=types.SimpleNamespace()),
+            ),
+            plan=plan,
+        )
+
+    s = state(reads("TON_KHO", "GIA_TRI_TON_KHO"))
+    replies.append(reads("TON_KHO"))
+    asyncio.run(engine._check_named(s))
+    assert [st.args["metric"] for st in s.plan.steps] == ["TON_KHO"]
+    assert "Giá trị tồn kho (GIA_TRI_TON_KHO)" in notes[-1]
+    # A second plan no better is not used; a plan of the named metric alone asks nothing.
+    s = state(reads("TON_KHO", "GIA_TRI_TON_KHO"))
+    replies.append(reads("TON_KHO", "GIA_TRI_TON_KHO"))
+    asyncio.run(engine._check_named(s))
+    assert len(s.plan.steps) == 2
+    asyncio.run(engine._check_named(state(reads("TON_KHO"))))
+    assert len(notes) == 2
+    # The named metric left out for the other: planned again to read it.
+    s = state(reads("GIA_TRI_TON_KHO"))
+    replies.append(reads("TON_KHO"))
+    asyncio.run(engine._check_named(s))
+    assert [st.args["metric"] for st in s.plan.steps] == ["TON_KHO"]
+    assert "chỉ số chuẩn Tồn kho (TON_KHO)" in notes[-1]
+
+
+def test_the_agents_plumbing_is_said_in_a_readers_words() -> None:
+    """80 of 1 897 answers of 10 days held "dataset", a metric code, "<coverage>" or "certified"
+    (11/12/2026)."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import narrate
+    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry
+
+    vocab = types.SimpleNamespace(
+        metrics=[MetricEntry(uuid.uuid4(), "TON_KHO", "Tồn kho", True)],
+        dimensions=[DimensionEntry(uuid.uuid4(), "tai_khoan_ke_toan", "Tài khoản kế toán")],
+    )
+    said = narrate.plain_words(
+        "Số liệu được trích từ chỉ số TON_KHO với độ tin cậy certified, lọc tai_khoan_ke_toan. "
+        "Dữ liệu chỉ có đến tháng 11/2013 (theo <coverage>). Đây là dataset 'exploratory'.",
+        vocab,  # type: ignore[arg-type]
+    )
+    assert said == (
+        "Số liệu được trích từ chỉ số Tồn kho với độ tin cậy chỉ số chuẩn, lọc Tài khoản kế toán. "
+        "Dữ liệu chỉ có đến tháng 11/2013 (theo phạm vi dữ liệu). Đây là bảng dữ liệu SQL thăm dò."
+    )
+    # A column of the source the reader is told of stays; a list keeps its indent.
+    kept = "Tổng tiền thu (total_amount):\n  - tháng 1"
+    assert narrate.plain_words(kept, vocab) == kept  # type: ignore[arg-type]
+    assert narrate.plain_words("Xem <foo> này", None) == "Xem này"
+
+
+def test_a_grain_is_not_a_cut_the_space_lacks() -> None:
+    """re7 (11/12/2026): "theo quý năm 2013" left "quý" unplaced; told the metric has no such cut,
+    the planner asked "quý tài chính hay dương lịch?" or read the source by fiscal quarter."""
+    import datetime
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
+
+    vocab = Vocabulary(
+        metrics=[MetricEntry(uuid.uuid4(), "DOANH_THU_INTERNET", "Doanh thu Internet", True)],
+        dimensions=[
+            DimensionEntry(uuid.uuid4(), "ngay_dat_internet", "Ngày đặt hàng", is_time=True),
+            DimensionEntry(uuid.uuid4(), "cach_goi_xe", "Kiểu gọi xe (taxi xanh)"),
+        ],
+    )
+
+    def unplaced(question: str, group_by: list[str] | None = None) -> str | None:
+        state = engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=types.SimpleNamespace(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+                question=question,
+                today=datetime.date(2026, 12, 11),
+                layer=types.SimpleNamespace(vocabulary=vocab),
+            ),
+            plan=_plan(
+                {
+                    "id": "s1",
+                    "tool": "query_metric",
+                    "instruction": "x",
+                    "args": {"metric": "DOANH_THU_INTERNET", "group_by": group_by or []},
+                }
+            ),
+        )
+        return engine._unplaced_cut(state)
+
+    for grain in (
+        "theo quý năm 2013",
+        "luỹ kế theo quý năm 2012",
+        "theo tháng trong quý 1/2024",
+        "có xu hướng thay đổi theo từng quý không?",
+        "theo từng quý từ 2010 đến 2013?",
+        "theo từng quý của năm 2012?",
+    ):
+        assert unplaced(f"Doanh thu Internet {grain}") is None, grain
+    assert unplaced("Doanh thu Internet theo ngày giao hàng tháng 12/2013")
+    # Read by the dimension whose code holds the cut's words: placed, though its name differs.
+    asked = "Số chuyến taxi xanh theo cách gọi xe, quý 1/2024"
+    assert unplaced(asked, ["cach_goi_xe"]) is None
+    assert unplaced(asked) is not None
+
+
+def test_a_filter_the_checker_adds_is_kept_only_on_a_member_of_the_cut() -> None:
+    """re7 (11/12/2026): reading "taxi xanh", the checker filtered Kiểu gọi xe on "taxi_xanh";
+    no row held it and "Doanh thu taxi xanh tháng 2/2024" was answered "Không có số liệu"."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand.resolver import ValueEntry
+
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+            layer=types.SimpleNamespace(
+                vocabulary=types.SimpleNamespace(
+                    values=[
+                        ValueEntry("cach_goi_xe", "Street-hail", "Street-hail"),
+                        ValueEntry("quan_don", "Manhattan", "Manhattan"),
+                    ]
+                )
+            )
+        ),
+    )
+    kept = engine._known_filters(
+        state,
+        {"thanh_toan": ["Credit card"]},
+        {
+            "thanh_toan": ["Credit card"],
+            "cach_goi_xe": ["taxi_xanh"],
+            "quan_don": ["manhattan", "Queens"],
+        },
+    )
+    # The plan's own filter stays; an invented value goes; a member is kept as written.
+    assert kept == {"thanh_toan": ["Credit card"], "quan_don": ["manhattan"]}
+
+
+def test_an_hour_said_as_its_span_is_that_hour() -> None:
+    # re7 (11/12/2026): "Giờ 18 (18h-19h) …" was dropped for its 19.
+    allowed = {"18"}
+    for sentence in (
+        "Giờ 18 (18h-19h) đông nhất.",
+        "Khung 18-19h đông nhất.",
+        "Từ 18 \u2013 19 giờ.",
+    ):
+        assert verify.fill(sentence, {}, allowed).text == sentence, sentence
+    assert verify.fill("Khung 18h-21h đông nhất.", {}, allowed).text == ""
+
+
+def test_a_follow_up_on_the_metric_the_conversation_named_is_not_asked_its_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re7 (11/12/2026): "Chỉ tính chuyến thanh toán bằng thẻ" after "Doanh thu taxi vàng tháng
+    2/2024" was asked "Bạn muốn xem chỉ số nào?" over eight metrics."""
+    import types
+    import uuid
+
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst
+
+    monkeypatch.setattr(
+        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in q
+    )
+    revenue = types.SimpleNamespace(name="doanh thu taxi vàng", metric_id="m1")
+    monkeypatch.setattr(analyst, "_visible", lambda layer: {"DOANH_THU_VANG": revenue})
+    asked: list[str] = []
+
+    class Model:
+        async def json_chat(self, *_a: Any, **_k: Any) -> Any:
+            asked.append("scope")
+            raise AssertionError("the scope is not asked")
+
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=Model(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(  # type: ignore[arg-type]
+            question="Chỉ tính chuyến thanh toán bằng thẻ",
+            layer=types.SimpleNamespace(vocabulary=types.SimpleNamespace(synonyms={})),
+        ),
+        plan=_plan(
+            {
+                "id": "s1",
+                "tool": "query_metric",
+                "instruction": "x",
+                "args": {"metric": "DOANH_THU_VANG", "period": "2024-02"},
+            }
+        ),
+    )
+    state.history = "Người hỏi: doanh thu taxi vàng tháng 2/2024"
+    asyncio.run(engine._check_scope(state))
+    assert asked == [] and state.plan.mode == "analyze"

@@ -23,7 +23,13 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.agentic import prompts
-from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, scope_refusal
+from services.worker_agent.agentic.tools.base import (
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    scope_refusal,
+)
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
@@ -78,9 +84,12 @@ _COLUMN_LABEL = {
     "share": "Tỷ trọng",
     "cumulative": "Luỹ kế",
 }
+# The part of the total an analysis adds beside the metric's own column: the answer's figure is
+# the metric, not it (engine._figures).
+SHARE_COLUMN = _COLUMN_LABEL["share"]
 
 
-class QueryMetricArgs(BaseModel):
+class QueryMetricArgs(ToolArgs):
     metric: str = Field(description="mã chỉ số (từ search_catalog)")
     group_by: list[str] = Field(
         default_factory=list, description="mã các chiều để chia, có thể rỗng"
@@ -390,6 +399,7 @@ class QueryMetric(Tool):
             if request.top_n is None and not outcome.truncated
             else None
         )
+        unmatched.label_empty(ctx.layer.layer, list(compiled.columns), rows)
         pair: list[str] = []
         if second is not None and period is not None:
             # Two periods the planner asked side by side: read once per period, set as one table.
@@ -427,7 +437,9 @@ class QueryMetric(Tool):
                 list(compiled.columns),
                 columns,
                 rows,
-                [list(r) for r in outcome_b.rows],
+                unmatched.label_empty(
+                    ctx.layer.layer, list(compiled.columns), [list(r) for r in outcome_b.rows]
+                ),
                 (f"{entry.name} {first_label}", f"{entry.name} {second[1]}"),
                 ranked=request.top_n is not None,
             )
@@ -446,9 +458,34 @@ class QueryMetric(Tool):
             # In the title the reporter reads: said in the observation only, "2 quốc gia thấp nhất"
             # was still written as "the data holds only 2 countries" (DS-AW, 02/12/2026).
             title = f"{title} ({request.top_n} {'cao' if args.top_desc else 'thấp'} nhất)"
+        undated = None
+        if period is None and not args.grain and not times & set(group_by):
+            # AC-01-01-08: a figure over all the data, the question naming no period, says how far
+            # the data goes; the reader would otherwise take it for this month's. Imported here:
+            # the coverage tool imports this module.
+            from services.worker_agent.agentic.tools.coverage import undated_note
+
+            undated = await undated_note(ctx, version)
+        if found is not None:
+            standing = uncertified.note_of(found)
+        elif not compiled.certified:
+            # AC-01-01-07: an active metric with no certified version is read on its current
+            # one (semantic/loader.py); the answer says it has no standard definition yet.
+            standing = (
+                f"Chỉ số “{entry.name}” chưa có định nghĩa chuẩn: số tính theo phiên bản chưa"
+                " được chứng nhận."
+            )
+        else:
+            standing = None
         note = (
             " ".join(
-                n for n in (uncertified.note_of(found) if found is not None else None, empty) if n
+                n
+                for n in (
+                    standing,
+                    empty,
+                    undated,
+                )
+                if n
             )
             or None
         )
@@ -549,7 +586,7 @@ async def _audit(
     return reply.content
 
 
-class ExploreSqlArgs(BaseModel):
+class ExploreSqlArgs(ToolArgs):
     question: str = Field(
         description="câu hỏi dữ liệu cụ thể mà SQL cần trả lời, bằng lời (không viết SQL ở đây)"
     )

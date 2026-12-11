@@ -51,6 +51,7 @@ from services.api.modules.skill.schemas import (
     ShareRequest,
     SkillCreate,
     SkillDetail,
+    SkillUse,
     SkillView,
     SuggestionStatus,
     SuggestionView,
@@ -253,7 +254,54 @@ async def list_skills(
         rows, token = next_page([row for row, _ in found], order=order, page=page)
         items = [SkillView.model_validate(r) for r in rows]
         await _version_facts(session, items)
+        read = await _datasets_read(session, items)
+    await _mark_runnable(principal, items, read)
     return Page(items=items, next_page_token=token)
+
+
+async def _datasets_read(
+    session: AsyncSession, items: list[SkillView]
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """The tables each skill's published version reads: its metrics' canonical datasets."""
+    v, mv, m = skill.SkillVersion, context.MetricVersion, context.Metric
+    rows = (
+        await session.execute(
+            select(v.skill_id, m.canonical_dataset_id)
+            .join(mv, mv.id == func.any(v.metric_version_ids))
+            .join(m, m.id == mv.metric_id)
+            .where(
+                v.skill_id.in_([i.id for i in items]),
+                v.status == "published",
+                m.canonical_dataset_id.is_not(None),
+            )
+        )
+    ).all()
+    read: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for skill_id, dataset_id in rows:
+        read.setdefault(skill_id, set()).add(dataset_id)
+    return read
+
+
+async def _mark_runnable(
+    principal: Principal, items: list[SkillView], read: dict[uuid.UUID, set[uuid.UUID]]
+) -> None:
+    """AC-03-05-03: a skill whose metrics read a table a column policy hides from the caller is
+    shown not runnable for them, saying why; the others are unchanged."""
+    if not read:
+        return
+    # Imported here: the governance package imports modules that import this one.
+    from services.api.modules.governance.public import hidden_datasets
+
+    hidden = await hidden_datasets(
+        principal, {d for ds in read.values() for d in ds}, kinds=("column",)
+    )
+    for item in items:
+        if read.get(item.id, set()) & hidden:
+            item.runnable = False
+            item.not_runnable_reason = (
+                "Kỹ năng đọc bảng bạn không có quyền xem; gửi yêu cầu quyền tới người phụ trách"
+                " Data Space để chạy được."
+            )
 
 
 def _runs_30d(s: Any) -> Any:
@@ -308,6 +356,17 @@ async def _version_facts(session: AsyncSession, items: list[SkillView]) -> None:
 async def create_skill(
     body: SkillCreate, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> SkillView:
+    if body.origin == "from_session":
+        return await _from_session(body, principal, data_space)
+    if body.params:
+        raise Problem(
+            422,
+            "validation_failed",
+            "Parameters are taken from a session only.",
+            errors=[
+                FieldError(field="params", code="invalid", message="origin is not from_session")
+            ],
+        )
     async with transaction(ROLE, principal) as session:
         row = skill.Skill(
             id=uuid7(),
@@ -331,6 +390,98 @@ async def create_skill(
         await session.flush()
         await session.refresh(row)
         return SkillView.model_validate(row)
+
+
+async def _from_session(
+    body: SkillCreate, principal: Principal, data_space: uuid.UUID
+) -> SkillView:
+    """UC-03-03: a personal skill drawn from an analysis session, with its first version a draft
+    (rules.session_skill) and one case of its eval set made from the session's run."""
+    from services.api.modules.catalog.public import personal_datasets
+    from services.api.modules.eval.public import add_skill_case
+    from services.api.modules.workspace.public import session_for_skill
+
+    if body.origin_ref is None:
+        raise Problem(
+            422,
+            "validation_failed",
+            "A skill from a session names the session.",
+            errors=[FieldError(field="origin_ref", code="missing", message="the workspace id")],
+        )
+    found = await session_for_skill(principal, data_space, body.origin_ref)
+    if found is None:
+        raise Problem(404, "not_found", "Session not found.")
+    kept = set(body.tile_ids or [])
+    tiles = [t for t in found.tiles if not kept or t.id in kept]
+    # E1 (AC-03-03-03): a skill runs for whoever runs it, so a table only its owner reads has to
+    # be shared with the Data Space first; nothing is made until it is.
+    own = await personal_datasets(principal, data_space, {d for t in tiles for d in t.datasets})
+    if own:
+        names = sorted(n.display_name or f"{n.schema_name}.{n.table_name}" for n in own.values())
+        raise Problem(
+            409,
+            "invalid_state",
+            "Chia sẻ bảng cá nhân lên Data Space trước khi lưu phiên thành kỹ năng: "
+            + ", ".join(names),
+        )
+    draft = rules.session_skill(tiles, dict(body.params))
+    if not draft["steps"]:
+        raise Problem(409, "invalid_state", "Phiên chưa có ô nào chạy thành công để làm bước.")
+    async with transaction(ROLE, principal) as session:
+        row = skill.Skill(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            code=body.code,
+            name=body.name.strip(),
+            description=body.description,
+            category=body.category,
+            # A skill is the author's own until it is tested and shared (UC-03-05).
+            scope="personal",
+            owner_id=principal.user_id,
+            origin="from_session",
+            origin_ref=body.origin_ref,
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+        )
+        session.add(row)
+        _emit_created(session, principal, row)
+        await session.flush()
+        version = skill.SkillVersion(
+            id=uuid7(),
+            org_id=principal.org_id,
+            skill_id=row.id,
+            version=1,
+            params_schema=draft["params_schema"],
+            steps=draft["steps"],
+            template_md=draft["template_md"],
+            status="draft",
+        )
+        session.add(version)
+        _emit(
+            session,
+            principal,
+            "skill_version",
+            version.id,
+            "skill_version.created",
+            skill_version_id=version.id,
+            skill_id=row.id,
+            version=1,
+            status="draft",
+        )
+        await session.flush()
+        await session.refresh(row)
+        view = SkillView.model_validate(row)
+    await add_skill_case(
+        principal,
+        data_space,
+        row.id,
+        row.name,
+        dict(body.params),
+        draft["expected"],
+        body.origin_ref,
+    )
+    return view
 
 
 def _emit_created(session: AsyncSession, principal: Principal, row: skill.Skill) -> None:
@@ -374,12 +525,46 @@ async def get_skill(
         view = SkillView.model_validate(row)
         view.run_count_30d = runs
         await _version_facts(session, [view])
+        read = await _datasets_read(session, [view])
+    await _mark_runnable(principal, [view], read)
     published = next((v for v in versions if v.status in RUNNABLE), None)
     return SkillDetail(
         **view.model_dump(),
         published_version=VersionView.model_validate(published) if published else None,
         versions=[VersionSummary.model_validate(v) for v in versions],
+        # Who and what use the skill is for whoever may retire it (its owner, an approver):
+        # other readers would learn sessions, agents and reports they cannot open.
+        used_by=await _used_by(principal, row.id, [v.id for v in versions if v.status in RUNNABLE])
+        if row.owner_id == principal.user_id or "approve" in principal.capabilities
+        else [],
     )
+
+
+async def _used_by(
+    principal: Principal, skill_id: uuid.UUID, versions: list[uuid.UUID]
+) -> list[SkillUse]:
+    """AC-03-06-01: the agents that list the skill, the sessions with a tile on one of its
+    published versions, and the reports made from those sessions, each module asked through
+    its public interface. Imported here: those packages import modules that import this one."""
+    from services.api.modules.agent.public import agents_using_skill
+    from services.api.modules.monitor.public import schedules_on_workspaces
+    from services.api.modules.workspace.public import tiles_running_skill_versions
+
+    uses = [
+        SkillUse(kind="agent", id=a, name=name, owner_id=owner)
+        for a, name, owner in await agents_using_skill(principal, skill_id)
+    ]
+    tiles = await tiles_running_skill_versions(principal, versions)
+    sessions = {ws: (title, owner) for _, ws, title, owner in tiles}
+    uses += [
+        SkillUse(kind="session", id=ws, name=title, owner_id=owner)
+        for ws, (title, owner) in sessions.items()
+    ]
+    uses += [
+        SkillUse(kind="report_schedule", id=r, name=title, owner_id=owner)
+        for r, title, owner in await schedules_on_workspaces(principal, set(sessions))
+    ]
+    return uses
 
 
 # ---------------------------------------------------------------- runs (UC-03-01, UC-03-02)
@@ -398,12 +583,26 @@ async def create_run(
     data_space: CurrentDataSpace,
     response: Response,
 ) -> Accepted:
+    run_id = await start_run(principal, data_space, ref, body.params, body.as_of)
+    response.headers["Location"] = f"/v1/skill-runs/{run_id}"
+    return Accepted(id=run_id, status="queued", poll_after_ms=POLL_AFTER_MS)
+
+
+async def start_run(
+    principal: Principal,
+    data_space: uuid.UUID,
+    ref: str,
+    params: dict[str, Any],
+    as_of: datetime.date | None = None,
+) -> uuid.UUID:
+    """Queue a run of the skill's runnable version with the caller's data rights (A1.2): the
+    route's and the MCP tool run_skill's (integration/mcp.py) one way of starting one."""
     async with transaction(ROLE, principal) as session:
         row = await _skill(session, ref, principal, data_space)
         version = await _runnable(session, row.id)
         if version is None:
             raise Problem(409, "invalid_state", "The skill has no published version to run.")
-        errors = rules.param_errors(version.params_schema, body.params)
+        errors = rules.param_errors(version.params_schema, params)
         if errors:
             raise Problem(
                 422,
@@ -418,8 +617,8 @@ async def create_run(
             data_space_id=data_space,
             caller_kind="user",
             principal_id=principal.user_id,
-            params=body.params,
-            as_of=body.as_of,
+            params=params,
+            as_of=as_of,
             status="queued",
         )
         session.add(run)
@@ -436,8 +635,25 @@ async def create_run(
             data_space_id=data_space,
             status=run.status,
         )
-    response.headers["Location"] = f"/v1/skill-runs/{run.id}"
-    return Accepted(id=run.id, status="queued", poll_after_ms=POLL_AFTER_MS)
+    return run.id
+
+
+async def run_outcome(
+    principal: Principal, data_space: uuid.UUID, run_id: uuid.UUID
+) -> tuple[str, Any, str | None]:
+    """(status, result, error) of one of the caller's own runs in this space; 404 otherwise."""
+    async with transaction(ROLE, principal) as session:
+        run = await session.scalar(
+            select(skill.SkillRun).where(
+                skill.SkillRun.id == run_id,
+                skill.SkillRun.org_id == principal.org_id,
+                skill.SkillRun.data_space_id == data_space,
+                skill.SkillRun.principal_id == principal.user_id,
+            )
+        )
+        if run is None:
+            raise Problem(404, "not_found", "Skill run not found.")
+        return run.status, run.result, run.error
 
 
 @router.get(
@@ -776,6 +992,7 @@ async def _retire_published(
             .with_for_update()
         )
     ).all()
+    published = await session.get(skill.SkillVersion, keep)
     for version in old:
         version.status, version.retire_at = "retired", now + TRANSITION
         _emit(
@@ -788,6 +1005,15 @@ async def _retire_published(
             skill_id=row.id,
             version=version.version,
             replaced_by_skill_id=None,
+            # AC-03-06-01: the version published in its place, when it takes the same parameters:
+            # the sessions on this one move to it (worker_agent/skill_retire.py).
+            replaced_by_version_id=keep
+            if published is not None
+            and rules.params_compatible(version.params_schema, published.params_schema)
+            else None,
+            replaced_by_version=published.version if published is not None else None,
+            skill_name=row.name,
+            retired_by=principal.user_id,
             retire_at=version.retire_at,
             status="retired",
         )
@@ -865,6 +1091,9 @@ async def publish_version(
                 approval_steps=steps,
                 eval_run_id=version.eval_run_id,
                 requested_by=principal.user_id,
+                # AC-03-05-06: the version's author may not approve it. Only the skill's owner
+                # writes its versions (_own), so the owner is the author.
+                authored_by=row.owner_id,
                 status="pending_review",
             )
         await session.flush()
@@ -936,6 +1165,8 @@ async def retire_version(
             skill_id=row.id,
             version=version.version,
             replaced_by_skill_id=row.replaced_by_skill_id,
+            skill_name=row.name,
+            retired_by=principal.user_id,
             retire_at=version.retire_at,
             status="retired",
         )

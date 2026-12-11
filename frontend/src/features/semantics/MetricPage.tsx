@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LinkButton } from '../../components/shell/AppLink';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -157,13 +158,21 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
           metric.usage_text,
         ].join(' · ')}
         actions={
-          <Button loading={busy === 'draft'} disabled={busy !== null} onClick={edit}>
-            {editingDraft && shown
-              ? `Sửa bản nháp v${shown.version}`
-              : draft
-                ? `Sửa → bản nháp v${draft.version}`
-                : 'Sửa → tạo bản nháp'}
-          </Button>
+          <>
+            {/* Following a metric is watching it (UC-08-01); Trang chủ shows what one follows. */}
+            {inUse && (
+              <LinkButton area="analysis" page="WATCH_NEW" id={metric.id} kind="ghost" icon="bell">
+                Theo dõi
+              </LinkButton>
+            )}
+            <Button loading={busy === 'draft'} disabled={busy !== null} onClick={edit}>
+              {editingDraft && shown
+                ? `Sửa bản nháp v${shown.version}`
+                : draft
+                  ? `Sửa → bản nháp v${draft.version}`
+                  : 'Sửa → tạo bản nháp'}
+            </Button>
+          </>
         }
       />
       {error && (
@@ -305,6 +314,16 @@ function Definition({
           </Button>
         )}
       </div>
+      {/* What the figure includes and leaves out is what ends "whose revenue is right" (Elton,
+          AN-07); a definition without it is said to be missing it, not left blank. */}
+      {version.description ? (
+        <p className="m-0 text-foreground da-body-small">{version.description}</p>
+      ) : (
+        <p className="m-0 text-muted-foreground da-caption">
+          Chưa có mô tả: nên nói chỉ số gồm gì và không gồm gì (thuế, phí, hàng trả lại, nội bộ) để
+          mọi người đọc cùng một con số.
+        </p>
+      )}
       <dl className="flex gap-da-lg">
         {fields.map(([label, value]) => (
           <Field key={label} label={label} value={value} />
@@ -323,6 +342,14 @@ function Definition({
         />
         <Field label="Chiều hợp lệ" value={version.dimension_labels.join(', ') || '—'} />
       </dl>
+      {(version.filters_text.length > 0 || version.legal_basis) && (
+        <dl className="flex gap-da-lg">
+          {version.filters_text.length > 0 && (
+            <Field label="Bộ lọc mặc định" value={version.filters_text.join('; ')} />
+          )}
+          {version.legal_basis && <Field label="Căn cứ" value={version.legal_basis} />}
+        </dl>
+      )}
     </section>
   );
 }
