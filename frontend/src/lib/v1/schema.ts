@@ -23286,6 +23286,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Definition Changed
+             * @default false
+             */
+            definition_changed: boolean;
             /** Depends On */
             depends_on: string[];
             /**
@@ -23303,6 +23308,11 @@ export interface components {
             spec: unknown;
             /** Stale */
             stale: boolean;
+            /**
+             * Stale Data
+             * @default false
+             */
+            stale_data: boolean;
             /** Title */
             title: string | null;
             /**

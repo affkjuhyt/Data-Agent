@@ -462,6 +462,31 @@ async def test_a_shared_tile_on_data_hidden_from_the_reader_says_so(team: Team, 
         assert access(seen.json()) == {hidden_tile["id"]: "denied", open_tile["id"]: "ok"}
         mine = (await api.get(f"/v1/workspaces/{workspace_id}", headers=owner)).json()
         assert set(access(mine).values()) == {"ok"}
+        # Nor does the snapshot say what the run found (its columns, counts) to the peer.
+        hidden_snap = next(t for t in seen.json()["tiles"] if t["id"] == hidden_tile["id"])
+        url = f"/v1/tile-snapshots/{hidden_snap['latest_snapshot_id']}"
+        theirs = (await api.get(url, headers=peer)).json()
+        assert theirs["summary"] is None and theirs["status"] == "ok"
+        listed = (await api.get(f"/v1/tiles/{hidden_tile['id']}/snapshots", headers=peer)).json()
+        assert [i["summary"] for i in listed["items"]] == [None]
+        assert (await api.get(url, headers=owner)).json()["summary"]["dataset_versions"]
+        # A row policy limits what the peer may see of the totals too.
+        seed.row(
+            "governance.access_policy",
+            org_id=team.org,
+            data_space_id=team.space,
+            dataset_id=totals,
+            name="Chỉ miền Bắc",
+            kind="row",
+            condition_expr="region = 'Bắc'",
+            applies_to=json.dumps({"user_ids": [str(team.peer)]}),
+            status="active",
+            simulated_at="2026-10-17T08:00:00Z",
+            activated_at="2026-10-17T09:00:00Z",
+            activated_by=team.owner,
+        )
+        again = (await api.get(f"/v1/workspaces/{workspace_id}", headers=peer)).json()
+        assert set(access(again).values()) == {"denied"}
 
 
 @pytest.mark.req("AC-02-03-01")

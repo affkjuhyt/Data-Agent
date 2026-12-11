@@ -236,38 +236,6 @@ async def _tile(
     return tile, item
 
 
-async def _datasets_read(
-    session: AsyncSession, tiles: list[ws.Tile]
-) -> dict[uuid.UUID, set[uuid.UUID]]:
-    """The datasets each tile's latest result read, as its snapshot recorded them
-    (worker_agent/tiles.py: dataset_versions of a query, dataset_ids of a metric)."""
-    snapshots = (
-        await session.scalars(
-            select(ws.TileSnapshot).where(
-                ws.TileSnapshot.id.in_(
-                    [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
-                )
-            )
-        )
-    ).all()
-    read: dict[uuid.UUID, set[uuid.UUID]] = {}
-    for snap in snapshots:
-        summary = snap.summary if isinstance(snap.summary, dict) else {}
-        ids = [str(i) for i in summary.get("dataset_ids") or []] + [
-            str(v.get("dataset_id"))
-            for v in summary.get("dataset_versions") or []
-            if isinstance(v, dict)
-        ]
-        found = set()
-        for raw in ids:
-            try:
-                found.add(uuid.UUID(raw))
-            except ValueError:
-                continue
-        read[snap.tile_id] = found
-    return read
-
-
 async def _tiles(session: AsyncSession, workspace_id: uuid.UUID) -> list[ws.Tile]:
     rows = await session.scalars(
         select(ws.Tile)
@@ -441,20 +409,37 @@ async def get_workspace(
                 .order_by(ws.WsParticipant.joined_at, ws.WsParticipant.id)
             )
         ).all()
-        read = await _datasets_read(session, tiles)
+        latest = (
+            await session.scalars(
+                select(ws.TileSnapshot).where(
+                    ws.TileSnapshot.id.in_(
+                        [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
+                    )
+                )
+            )
+        ).all()
+        # UC-02-02, read off each tile's latest result (worker_agent/tiles.py).
+        flags = {
+            snap.tile_id: {
+                "definition_changed": bool((snap.summary or {}).get("definition_changed")),
+                "stale_data": bool((snap.summary or {}).get("stale_data")),
+            }
+            for snap in latest
+        }
+        hidden = await _hidden_snapshots(session, principal, latest)
+        denied = {snap.tile_id for snap in latest if snap.id in hidden}
         views = [TileView.model_validate(t) for t in tiles]
         head = WorkspaceView.model_validate(item).model_dump()
         people = [ParticipantView.model_validate(p) for p in participants]
-    # Imported here: the governance package imports this module through others.
-    from services.api.modules.governance.public import hidden_datasets
-
-    hidden = await hidden_datasets(principal, {d for ds in read.values() for d in ds})
     return WorkspaceDetail.model_validate(
         {
             **head,
             "tiles": [
                 v.model_copy(
-                    update={"access": "denied" if read.get(v.id, set()) & hidden else "ok"}
+                    update={
+                        "access": "denied" if v.id in denied else "ok",
+                        **flags.get(v.id, {}),
+                    }
                 )
                 for v in views
             ],
@@ -1338,9 +1323,79 @@ async def create_comment(
         return (await _comment_views(session, principal, [comment]))[0]
 
 
+def _snapshot_datasets(snap: ws.TileSnapshot) -> set[uuid.UUID]:
+    """The datasets a snapshot's result read, as the worker recorded them (dataset_versions of a
+    query, dataset_ids of a metric)."""
+    summary = snap.summary if isinstance(snap.summary, dict) else {}
+    ids = [str(i) for i in summary.get("dataset_ids") or []] + [
+        str(v.get("dataset_id"))
+        for v in summary.get("dataset_versions") or []
+        if isinstance(v, dict)
+    ]
+    found = set()
+    for raw in ids:
+        try:
+            found.add(uuid.UUID(raw))
+        except ValueError:
+            continue
+    return found
+
+
+async def _hidden_snapshots(
+    session: AsyncSession, principal: Principal, snaps: Sequence[ws.TileSnapshot]
+) -> set[uuid.UUID]:
+    """The snapshots whose result someone else ran on a dataset a policy limits for the caller.
+    A result the caller ran is theirs: it was read with their own rights."""
+    from services.api.modules.governance.public import hidden_datasets
+
+    runs = {r for snap in snaps for r in snap.query_run_ids or []}
+    runner = (
+        dict(
+            (
+                await session.execute(
+                    select(query_models.QueryRun.id, query_models.QueryRun.principal_id).where(
+                        query_models.QueryRun.id.in_(runs)
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if runs
+        else {}
+    )
+    theirs = {
+        snap.id
+        for snap in snaps
+        if snap.query_run_ids
+        and all(runner.get(r) == principal.user_id for r in snap.query_run_ids)
+    }
+    read = {snap.id: _snapshot_datasets(snap) for snap in snaps if snap.id not in theirs}
+    hidden = await hidden_datasets(principal, {d for ds in read.values() for d in ds})
+    return {sid for sid, ds in read.items() if ds & hidden}
+
+
 def _snapshot_view(
-    snap: ws.TileSnapshot, *, version: int, latest_id: uuid.UUID | None
+    snap: ws.TileSnapshot, *, version: int, latest_id: uuid.UUID | None, hidden: bool = False
 ) -> TileSnapshotView:
+    if hidden:
+        # AC-02-03-02: what the run found (its columns, counts, its runs, where it is kept) is
+        # not the caller's to see; that it ran, when and how it ended still is.
+        return TileSnapshotView(
+            id=snap.id,
+            tile_id=snap.tile_id,
+            version=version,
+            status=snap.status,
+            query_run_ids=[],
+            as_of=snap.as_of,
+            period_close_id=snap.period_close_id,
+            data_time=None,
+            result_ref=None,
+            summary=None,
+            error=snap.error,
+            created_at=snap.created_at,
+            is_latest=snap.id == latest_id,
+        )
     return TileSnapshotView(
         id=snap.id,
         tile_id=snap.tile_id,
@@ -1398,8 +1453,14 @@ async def list_tile_snapshots(
             else:
                 raise Problem(400, "invalid_request", "cursor is not in this tile's history.")
         window = rows[start : start + page.page_size]
+        hidden = await _hidden_snapshots(session, principal, window)
         items = [
-            _snapshot_view(row, version=start + i + 1, latest_id=tile.latest_snapshot_id)
+            _snapshot_view(
+                row,
+                version=start + i + 1,
+                latest_id=tile.latest_snapshot_id,
+                hidden=row.id in hidden,
+            )
             for i, row in enumerate(window)
         ]
         next_token = (
@@ -1441,7 +1502,13 @@ async def get_tile_snapshot(
                 ),
             )
         )
-        return _snapshot_view(snap, version=int(older or 0) + 1, latest_id=tile.latest_snapshot_id)
+        hidden = await _hidden_snapshots(session, principal, [snap])
+        return _snapshot_view(
+            snap,
+            version=int(older or 0) + 1,
+            latest_id=tile.latest_snapshot_id,
+            hidden=snap.id in hidden,
+        )
 
 
 @router.get(

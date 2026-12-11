@@ -65,6 +65,8 @@ const tile = (
   latest_snapshot_id: null,
   stale: t.stale ?? false,
   access: 'ok',
+  definition_changed: false,
+  stale_data: false,
   comment_count: t.comment_count ?? 0,
   task_count: t.task_count ?? 0,
   created_at: minutesFromNow(-120),

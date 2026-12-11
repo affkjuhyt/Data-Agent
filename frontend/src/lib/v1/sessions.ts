@@ -56,6 +56,10 @@ export interface WorkspaceTile {
   /** The result reads data a policy hides from the reader: "không có quyền" in its place
    *  (AC-02-03-02). */
   denied: boolean;
+  /** Its last refresh read its metric on a new definition (AC-02-02-02). */
+  definitionChanged: boolean;
+  /** Its last refresh read data past its product's freshness (AC-02-02-05). */
+  staleData: boolean;
   comment_count: number;
   task_count: number;
 }
@@ -121,6 +125,8 @@ function readTile(raw: TileWire): WorkspaceTile {
     author: { kind: agent ? 'agent' : 'person', name: raw.author_name ?? (agent ? 'Agent' : '') },
     state: raw.agent_suggestion_state === 'suggested' ? 'proposed' : raw.stale ? 'stale' : 'ok',
     denied: raw.access === 'denied',
+    definitionChanged: !!raw.definition_changed,
+    staleData: !!raw.stale_data,
     comment_count: raw.comment_count ?? 0,
     task_count: raw.task_count ?? 0,
   };

@@ -713,10 +713,10 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-02-02-01 | Chính | Cho phiên 6 ô, ô B sinh từ ô A / Khi bấm Làm mới / Thì ô A chạy trước ô B, mỗi ô thành công có tile_snapshot mới và hết cờ needs_rerun | E2E, CSDL | todo | `tests/integration/api/test_workspace.py`, `tests/unit/api/test_workspace_routes.py` |
-| AC-02-02-02 | Chính | Cho ô dùng NPL_RATIO phiên bản 1 và phiên bản 2 đã hiệu lực / Khi làm mới / Thì ô được biên dịch lại theo phiên bản 2, được đánh dấu và có chênh lệch so với cách tính cũ | CSDL, E2E | todo | `tests/integration/worker_agent/test_tiles.py` |
+| AC-02-02-02 | Chính | Cho ô dùng NPL_RATIO phiên bản 1 và phiên bản 2 đã hiệu lực / Khi làm mới / Thì ô được biên dịch lại theo phiên bản 2, được đánh dấu và có chênh lệch so với cách tính cũ | CSDL, E2E | todo | `frontend/src/features/sessions/SessionsPage.test.tsx`, `tests/integration/worker_agent/test_tiles.py` |
 | AC-02-02-03 | Thay thế | Cho kỳ quý 2/2026 đã chốt / Khi làm mới với kỳ đó / Thì ô đọc từ bản chụp kỳ chốt và mang nhãn “số như đã nộp” | E2E | todo |  |
 | AC-02-02-04 | Ngoại lệ | Cho ô A lỗi, ô B phụ thuộc A, ô C độc lập / Khi làm mới / Thì A giữ bản chụp cũ kèm thời gian và lý do, B bị bỏ qua, C có bản chụp mới | API, CSDL | todo | `tests/integration/worker_agent/test_tiles.py` |
-| AC-02-02-05 | Ngoại lệ | Cho nguồn trễ quá SLA độ mới / Khi làm mới / Thì lượt vẫn chạy và mọi ô từ nguồn đó mang nhãn dữ liệu cũ | E2E | todo | `tests/integration/worker_agent/test_tiles.py` |
+| AC-02-02-05 | Ngoại lệ | Cho nguồn trễ quá SLA độ mới / Khi làm mới / Thì lượt vẫn chạy và mọi ô từ nguồn đó mang nhãn dữ liệu cũ | E2E | todo | `frontend/src/features/sessions/SessionsPage.test.tsx`, `tests/integration/worker_agent/test_tiles.py` |
 | AC-02-02-06 | Quy tắc | Cho AC02 được chia sẻ phiên của AC01 và chỉ có quyền miền Bắc / Khi AC02 làm mới / Thì query_run ghi người chạy là AC02 và kết quả chỉ có dòng miền Bắc | CSDL | todo | `tests/integration/worker_agent/test_tiles.py` |
 | AC-02-02-07 | Quy tắc | Cho phiên 20 ô / Khi làm mới toàn phiên và gửi thêm một lệnh làm mới / Thì tối đa 8 ô chạy cùng lúc và lệnh thứ hai bị từ chối hoặc xếp hàng, không chạy song song | API, Tải | todo | `tests/integration/api/test_workspace.py` |
 | — | Cần làm rõ | BR-88 không nói lệnh làm mới thứ hai bị từ chối hay xếp hàng. Cần chốt mã trả về để kiểm | | | |

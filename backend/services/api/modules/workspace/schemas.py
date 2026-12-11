@@ -85,6 +85,10 @@ class TileView(_View):
     # AC-02-03-02: "denied" when the tile's result reads a dataset a policy hides from the
     # caller; the screen shows "không có quyền" in its place.
     access: Literal["ok", "denied"] = "ok"
+    # UC-02-02, read off the tile's latest result: its metric was read on a new definition
+    # (AC-02-02-02), its data is past its product's freshness (AC-02-02-05).
+    definition_changed: bool = False
+    stale_data: bool = False
 
 
 class TileSnapshotView(_View):

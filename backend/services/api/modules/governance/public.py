@@ -34,9 +34,10 @@ async def dataset_has_access_policies(principal: Principal, dataset_id: uuid.UUI
 
 
 async def hidden_datasets(principal: Principal, dataset_ids: set[uuid.UUID]) -> set[uuid.UUID]:
-    """The datasets among `dataset_ids` an active column policy hides from the caller, as they
-    read data themselves (actor person): what they would see of them is not theirs to see.
-    A tile built on one shows "không có quyền" instead of its result (AC-02-03-02)."""
+    """The datasets among `dataset_ids` an active access policy (row, column or mask) limits for
+    the caller, as they read data themselves (actor person): a result someone else computed on
+    one is not theirs to see, whatever part of it the policy would have kept from them. A tile
+    built on one shows "không có quyền" instead of its result (AC-02-03-02)."""
     if not dataset_ids:
         return set()
     from services.api.modules.governance.policies import _applies, _subject
@@ -46,7 +47,7 @@ async def hidden_datasets(principal: Principal, dataset_ids: set[uuid.UUID]) -> 
         rows = (
             await session.execute(
                 select(ap.dataset_id, ap.applies_to).where(
-                    ap.dataset_id.in_(dataset_ids), ap.status == "active", ap.kind == "column"
+                    ap.dataset_id.in_(dataset_ids), ap.status == "active"
                 )
             )
         ).all()

@@ -765,8 +765,8 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/workspaces/{id}/shares | — | Danh sách WorkspaceShare | 404 not\_found |
 | POST /v1/workspaces/{id}/shares:preview | shares\* | Mỗi người nhận: ô thấy được, ô bị che và lý do (BR-89); không ghi gì | 404 not\_found |
 | GET /v1/tiles/{id}/comments | ?cursor | Danh sách Comment | 404 not\_found |
-| GET /v1/tiles/{id}/snapshots | ?cursor, ?page\_size | Danh sách TileSnapshot (version 1 = cũ nhất) | 404 not\_found |
-| GET /v1/tile-snapshots/{id} | — | TileSnapshot | 404 not\_found |
+| GET /v1/tiles/{id}/snapshots | ?cursor, ?page\_size | Danh sách TileSnapshot (version 1 = cũ nhất). Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query\_run\_ids, result\_ref, data\_time (AC-02-03-02) | 404 not\_found |
+| GET /v1/tile-snapshots/{id} | — | TileSnapshot. Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query\_run\_ids, result\_ref, data\_time (AC-02-03-02) | 404 not\_found |
 
 ### A3 · Kỹ năng
 

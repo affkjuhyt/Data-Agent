@@ -45398,6 +45398,11 @@
       "title": "Created At",
       "type": "string"
      },
+     "definition_changed": {
+      "default": false,
+      "title": "Definition Changed",
+      "type": "boolean"
+     },
      "depends_on": {
       "items": {
        "format": "uuid",
@@ -45436,6 +45441,11 @@
      },
      "stale": {
       "title": "Stale",
+      "type": "boolean"
+     },
+     "stale_data": {
+      "default": false,
+      "title": "Stale Data",
       "type": "boolean"
      },
      "title": {

@@ -900,7 +900,7 @@
     "cursor",
     "page_size"
    ],
-   "returns": "Danh sách TileSnapshot (version 1 = cũ nhất)",
+   "returns": "Danh sách TileSnapshot (version 1 = cũ nhất). Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query_run_ids, result_ref, data_time (AC-02-03-02)",
    "errors": [
     [
      404,
@@ -916,7 +916,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "TileSnapshot",
+   "returns": "TileSnapshot. Bản chụp người khác chạy trên dataset mà chính sách giới hạn với người gọi: không kèm summary, query_run_ids, result_ref, data_time (AC-02-03-02)",
    "errors": [
     [
      404,

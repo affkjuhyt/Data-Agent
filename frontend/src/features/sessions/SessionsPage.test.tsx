@@ -46,7 +46,11 @@ describe('SessionsPage', () => {
     renderWithToast(<SessionsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Notebook mới' }));
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('analysis', 'SESSIONS', expect.stringMatching(/^ws-new-/)),
+      expect(navigate).toHaveBeenCalledWith(
+        'analysis',
+        'SESSIONS',
+        expect.stringMatching(/^ws-new-/),
+      ),
     );
   });
 
@@ -176,7 +180,13 @@ describe('SessionsPage', () => {
           participants: [],
           permission: 'owner',
           tiles: [
-            tile('t-2', 2, { spec: { sql: 'select 2' }, stale: true, access: 'denied' }),
+            tile('t-2', 2, {
+              spec: { sql: 'select 2' },
+              stale: true,
+              access: 'denied',
+              stale_data: true,
+              definition_changed: true,
+            }),
             tile('t-1', 1, { title: 'Mở đầu', kind: 'text', spec: { md: '# Mở đầu' } }),
             tile('t-3', 3, { author_kind: 'agent', agent_suggestion_state: 'dismissed' }),
           ],
@@ -193,6 +203,9 @@ describe('SessionsPage', () => {
     // AC-02-03-02: the tile on data hidden from the reader says so; the other one does not.
     expect(within(tiles[1]).getByText('Không có quyền xem dữ liệu của ô này')).toBeInTheDocument();
     expect(within(tiles[0]).queryByText(/Không có quyền/)).toBeNull();
+    // AC-02-02-02, AC-02-02-05: what its last refresh found is said on the tile.
+    expect(within(tiles[1]).getByText('Đã tính theo định nghĩa mới')).toBeInTheDocument();
+    expect(within(tiles[1]).getByText('Dữ liệu cũ')).toBeInTheDocument();
   });
 
   it('keeps the page usable when the session fails to load', async () => {
