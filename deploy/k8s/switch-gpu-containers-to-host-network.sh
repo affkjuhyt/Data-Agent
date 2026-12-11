@@ -37,8 +37,10 @@ echo "=== starting vllm-main (was -p 8001:8000) on host network, port 8001 ==="
 docker run -d --name vllm-main --network host --gpus all --restart unless-stopped \
   -v "$MODELS_DIR:/root/.cache/huggingface" \
   vllm/vllm-openai:latest \
-  --model Qwen/Qwen3-14B-AWQ --served-model-name agent-main \
-  --max-model-len 16384 --gpu-memory-utilization 0.55 --port 8001
+  --model QuantTrio/Qwen3.6-35B-A3B-AWQ --served-model-name agent-main \
+  --max-model-len 32768 --gpu-memory-utilization 0.55 --port 8001
+# 11/12/2026: agent-main is Qwen3.6-35B-A3B-AWQ (Qwen3-14B-AWQ before), 32k since 02/12/2026. The
+# memory share above is the 14B's: check it against how the host runs the container today.
 
 echo "=== starting vllm-fast (was -p 8002:8000) on host network, port 8002 ==="
 docker run -d --name vllm-fast --network host --gpus all --restart unless-stopped \
