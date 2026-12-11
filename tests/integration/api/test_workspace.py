@@ -1142,3 +1142,31 @@ async def test_a_dismissed_suggestion_leaves_no_tile_and_an_accepted_one_stays(
             f"/v1/tiles/{other}", headers=owner, json={"agent_suggestion_state": "dismissed"}
         )
         assert again.status_code == 409
+
+
+@pytest.mark.req("AC-02-06-01")
+async def test_a_question_tile_is_asked_of_an_invited_agent_only(team: Team, seed: Seed) -> None:
+    owner = _as(team, "owner")
+    agent, stranger = str(uuid.uuid4()), str(uuid.uuid4())
+    async with _api(team) as api:
+        workspace_id = await _workspace(api, team)
+        invited = await api.post(
+            f"/v1/workspaces/{workspace_id}/participants",
+            headers=owner,
+            json={"principal_type": "agent", "principal_id": agent, "role": "agent_helper"},
+        )
+        assert invited.status_code == 201, invited.text
+        url = f"/v1/workspaces/{workspace_id}/tiles"
+        ask = {"kind": "question", "spec": {"question": "Phân rã NPL theo vùng và sản phẩm"}}
+        refused = await api.post(
+            url, headers=owner, json={**ask, "spec": {**ask["spec"], "agent_id": stranger}}
+        )
+        assert refused.status_code == 422, refused.text
+        asked = await api.post(
+            url, headers=owner, json={**ask, "spec": {**ask["spec"], "agent_id": agent}}
+        )
+        assert asked.status_code == 201, asked.text
+        [(event, _, payload)] = [
+            e for e in _events(seed, asked.json()["id"]) if e[0] == "tile.agent_requested"
+        ]
+        assert payload["agent_id"] == agent and payload["requested_by"] == str(team.owner)

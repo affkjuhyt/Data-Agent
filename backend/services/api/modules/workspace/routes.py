@@ -537,6 +537,26 @@ async def create_tile(
         # BR-06: a dependency outside this workspace (so outside its Data Space) is refused.
         if set(body.depends_on) - known:
             raise _invalid("depends_on", "depends_on names a tile that is not in this workspace.")
+        # UC-02-06 step 2: a question tile may be asked of an agent invited to the session.
+        asked_agent = (body.spec or {}).get("agent_id") if isinstance(body.spec, dict) else None
+        if asked_agent is not None:
+            try:
+                agent_ref = uuid.UUID(str(asked_agent))
+            except ValueError:
+                raise _invalid("spec.agent_id", "spec.agent_id is not an id.") from None
+            invited = await session.scalar(
+                select(ws.WsParticipant.id).where(
+                    ws.WsParticipant.workspace_id == item.id,
+                    ws.WsParticipant.principal_type == "agent",
+                    ws.WsParticipant.principal_id == agent_ref,
+                    ws.WsParticipant.role == "agent_helper",
+                )
+            )
+            if body.kind != "question" or invited is None:
+                raise _invalid(
+                    "spec.agent_id",
+                    "Only a question tile can be asked of an agent invited to this session.",
+                )
         # Positions are unique over every row of the workspace, soft-deleted ones included
         # (tile_workspace_id_position_key), so the shifts below move all of them.
         if body.position is None:
@@ -570,6 +590,21 @@ async def create_tile(
         item.updated_at = _now()
         item.updated_by = principal.user_id
         await session.flush()
+        if asked_agent is not None:
+            # worker_agent/notebook_agent.py answers it with the asker's rights, within the
+            # agent's data_scope, and adds the agent's tiles.
+            _emit(
+                session,
+                principal,
+                "tile",
+                tile.id,
+                "tile.agent_requested",
+                tile_id=tile.id,
+                workspace_id=item.id,
+                data_space_id=item.data_space_id,
+                agent_id=agent_ref,
+                requested_by=principal.user_id,
+            )
         await session.refresh(tile)
         return TileView.model_validate(tile)
 

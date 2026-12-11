@@ -45,6 +45,7 @@ from services.worker_agent import (
     marts,
     metric_changes,
     monitor_backtests,
+    notebook_agent,
     periods,
     pipelines,
     policy_backtests,
@@ -156,6 +157,7 @@ HANDLERS: dict[str, Handler] = {
     **proposals.HANDLERS,
     **exports.HANDLERS,
     **liked.HANDLERS,
+    **notebook_agent.HANDLERS,
     **feedback_reviews.HANDLERS,
     **runs.HANDLERS,
     **dead_letter.HANDLERS,
@@ -237,6 +239,8 @@ async def sources() -> list[EventSource]:
             # session_report.status_changed is claimed whatever its status (publish, approval):
             # nothing else consumes it yet, and session_reports acts on `checking` alone.
             types |= set(tiles.HANDLERS) | set(session_reports.HANDLERS)
+            # UC-02-06: an agent asked in a notebook tile (notebook_agent.py).
+            types |= set(notebook_agent.HANDLERS)
         if schema == "skill":
             types |= {proposals.PUBLISH, proposals.SHARE} | set(skill_runs.HANDLERS)
             # A version's :test (skill_evals.py, UC-03-04).

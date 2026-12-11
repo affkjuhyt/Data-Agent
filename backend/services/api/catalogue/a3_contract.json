@@ -598,11 +598,15 @@
     "position": false
    },
    "query": [],
-   "returns": "Tile",
+   "returns": "Tile. Ô question có spec.agent_id của agent đã mời vào phiên thì agent trả lời bằng quyền người hỏi trong data_scope của nó và thêm ô của agent (AC-02-06-01)",
    "errors": [
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
    "request_text": "kind*, title, spec*, depends_on, position"

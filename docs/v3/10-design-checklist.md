@@ -10,7 +10,7 @@
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 21 UC đủ tiêu chí bắt buộc | todo 13, partial 80, done 16, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 361 có test nhắc mã AC | todo 738, na 40 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 364 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 475 (A2 ghi 476 dòng; POST /v1/data-products ở hai nhóm) | 475 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 158 có mã nhắc tới | todo 188, na 7 |
@@ -56,7 +56,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-02-03 | Chia sẻ phiên | done | 1/1 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (11/12/2026: 02 ô có kết quả đọc dataset bị chính sách ẩn cột với người xem mang access=denied, notebook hiện “Không có quyền xem dữ liệu của ô này”) |
 | UC-02-04 | Chuyển phiên thành báo cáo định kỳ | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): 02 lượt theo lịch render, qua kiểm tra, lưu và báo từng người nhận; 05 dữ liệu kỳ thiếu/quá hạn → người nhận được báo “chưa đủ dữ liệu”, không gửi; 06 người nhận ngoài Data Space chờ duyệt report_publish trong Cần bạn, duyệt xong mới gửi (tính theo quyền chủ báo cáo); 07 người nhận quyền hẹp nhận bản theo quyền mình, bảng ghi phần không có quyền xem đã bỏ. Giờ chặn (cutoff_time) và hoãn chưa làm (tài liệu chưa chốt) |
 | UC-02-05 | Bình luận và giao việc | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (11/12/2026): 05 nhắc người chưa mở được phiên → 422 nêu họ, gửi lại với share_mentions thì chia sẻ quyền xem (chỉ chủ phiên); 06 bình luận mang tile_changed khi ô có kết quả mới, luồng bình luận hiện “Ô đã thay đổi”; 07 số trích dẫn là liên kết {{tile:<id>}}. Màn bình luận chưa gửi mentions, nên bước hỏi chia sẻ chưa có ở giao diện |
-| UC-02-06 | Làm notebook cùng người và agent | partial | 2/2 | 3/3 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (11/12/2026: 02 sửa ô gốc đánh dấu ô phụ thuộc; 03 bỏ đề xuất không để lại ô, nhận thì ô ở lại). Còn 01 (nhắc @agent trong ô tạo ô SQL/biểu đồ của agent: chưa có), 05, 06 (agent chạy theo quyền hẹp của người nhắc: theo 01), 07 (khoá sửa ô 5 phút: chưa có chỗ lưu khoá) |
+| UC-02-06 | Làm notebook cùng người và agent | partial | 2/2 | 3/3 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (11/12/2026): 01 ô question có spec.agent_id → agent đã mời trả lời như một lượt Hỏi, ghi agent_run của agent đó, thêm ô SQL và ô biểu đồ của agent trỏ ô gốc (worker_agent/notebook_agent.py); 05 data_scope của agent không gồm bảng → ô báo thiếu quyền, gợi ý yêu cầu quyền; 06 chạy bằng quyền người nhắc; 02, 03. Còn 07 khoá sửa ô 5 phút. Giao diện chưa có chỗ chọn agent cho ô |
 | UC-02-07 | Duyệt và phát hành báo cáo của phiên | partial | 2/2 | 2/2 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (11/12/2026: 01 soạn, 4 kiểm tra, duyệt, phát hành, lineage; 07 đoạn đang kiểm tra chặn phát hành). Còn 03 (số gửi cơ quan quản lý lấy từ dataset hợp nhất chưa chứng nhận), 05 (bản đã phát hành bất biến, sửa tạo phiên bản mới kèm lý do: cần cột lý do và trigger) |
 
 ### P03 Kỹ năng phân tích
@@ -266,7 +266,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-04 | UC-01-01 | todo |  |
 | BR-05 | UC-01-03 | todo |  |
 | BR-06 | UC-02-01 | todo | `backend/services/api/modules/workspace/routes.py` |
-| BR-07 | UC-02-02, UC-02-03 | todo | `backend/services/api/modules/qa/query.py`, `backend/services/api/modules/workspace/routes.py`, `backend/services/api/modules/workspace/schemas.py` +4 |
+| BR-07 | UC-02-02, UC-02-03 | todo | `backend/services/api/modules/qa/query.py`, `backend/services/api/modules/workspace/routes.py`, `backend/services/api/modules/workspace/schemas.py` +5 |
 | BR-08 | UC-03-01 | todo | `backend/services/api/modules/skill/schemas.py`, `frontend/src/lib/v1/openapi.json`, `frontend/src/lib/v1/schema.ts` |
 | BR-09 | UC-03-01 | todo |  |
 | BR-10 | UC-03-01 | todo |  |
@@ -765,16 +765,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-02-06 Làm notebook cùng người và agent · 2/7</summary>
+<details><summary>UC-02-06 Làm notebook cùng người và agent · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-02-06-01 | Chính | Cho Agent Phân tích đã được mời vào phiên / Khi AC01 thêm ô “@Agent Phân tích phân rã NPL theo vùng × sản phẩm” / Thì có agent_run gắn với ô, ô SQL và ô biểu đồ mới có author là agent và derived_from_tile_id trỏ ô gốc | E2E, CSDL | todo |  |
+| AC-02-06-01 | Chính | Cho Agent Phân tích đã được mời vào phiên / Khi AC01 thêm ô “@Agent Phân tích phân rã NPL theo vùng × sản phẩm” / Thì có agent_run gắn với ô, ô SQL và ô biểu đồ mới có author là agent và derived_from_tile_id trỏ ô gốc | E2E, CSDL | todo | `tests/integration/api/test_workspace.py`, `tests/integration/worker_agent/test_notebook_agent.py` |
 | AC-02-06-02 | Chính | Cho ô gốc có 2 ô phụ thuộc / Khi AC01 sửa ô gốc / Thì 2 ô phụ thuộc mang cờ needs_rerun | CSDL | todo | `tests/integration/api/test_workspace.py`, `tests/unit/api/test_workspace_routes.py` |
 | AC-02-06-03 | Chính | Cho agent đề xuất 1 ô kiểm tra số với báo cáo đã nộp / Khi AC01 bỏ đề xuất / Thì không có ô mới; nhận thì ô được thêm | E2E | todo | `tests/integration/api/test_workspace.py` |
 | AC-02-06-04 | Thay thế | Cho đề xuất cần ghi bản derived / Khi AC01 nhận / Thì tạo yêu cầu duyệt trong Cần bạn, chưa ghi bảng | CSDL | todo |  |
-| AC-02-06-05 | Ngoại lệ | Cho agent không có quyền trên bảng ô cần đọc / Khi chạy ô / Thì ô báo thiếu quyền và gợi ý gửi yêu cầu quyền | E2E | todo |  |
-| AC-02-06-06 | Quy tắc | Cho agent có quyền toàn quốc và AC01 nhắc nó chỉ có quyền miền Bắc / Khi agent chạy / Thì kết quả chỉ có dòng miền Bắc | CSDL | todo |  |
+| AC-02-06-05 | Ngoại lệ | Cho agent không có quyền trên bảng ô cần đọc / Khi chạy ô / Thì ô báo thiếu quyền và gợi ý gửi yêu cầu quyền | E2E | todo | `tests/integration/worker_agent/test_notebook_agent.py` |
+| AC-02-06-06 | Quy tắc | Cho agent có quyền toàn quốc và AC01 nhắc nó chỉ có quyền miền Bắc / Khi agent chạy / Thì kết quả chỉ có dòng miền Bắc | CSDL | todo | `tests/integration/worker_agent/test_notebook_agent.py` |
 | AC-02-06-07 | Quy tắc | Cho AC01 đang sửa ô / Khi người khác sửa cùng ô, và khi AC01 không thao tác 5 phút / Thì người khác bị chặn lúc đầu, sau 5 phút khoá tự hết và sửa được | E2E, API | todo |  |
 
 </details>

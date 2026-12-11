@@ -154,6 +154,9 @@ class Trace:
     # AE-18: the run written at the start of the turn, and the steps (by seq) already written.
     run_id: uuid.UUID | None = None
     written: set[int] = field(default_factory=set)
+    # UC-02-06: the agent a notebook tile mentioned, whose run this turn is, at its configuration
+    # in force; None for an Ask turn, which is the Data Space's built-in Ask agent's.
+    agent: tuple[uuid.UUID, int] | None = None
 
 
 _current: contextvars.ContextVar[Trace | None] = contextvars.ContextVar("turn_trace", default=None)
@@ -449,10 +452,14 @@ def outcome(error: BaseException | None, trace: Trace, question_status: str) -> 
 
 @asynccontextmanager
 async def turn(
-    org_id: uuid.UUID, question_id: uuid.UUID, user_id: uuid.UUID | None
+    org_id: uuid.UUID,
+    question_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    agent_run_of: tuple[uuid.UUID, int] | None = None,
 ) -> AsyncIterator[Trace]:
-    """Collect the turn while the block runs, then write it as one run."""
-    trace = Trace(org_id=org_id, question_id=question_id, user_id=user_id)
+    """Collect the turn while the block runs, then write it as one run (of `agent_run_of`, an
+    agent and its configuration version, when given)."""
+    trace = Trace(org_id=org_id, question_id=question_id, user_id=user_id, agent=agent_run_of)
     async with scoped_session(QA_ROLE, org_id, user_id) as session:
         at_start = await session.scalar(
             select(qa.Question.status).where(qa.Question.id == question_id)
@@ -509,7 +516,11 @@ async def _start(trace: Trace) -> None:
     _, space_id, as_of, steward = found
     run_id = uuid7()
     async with scoped_session(AGENT_ROLE, trace.org_id, trace.user_id) as session:
-        agent_id = await _qa_agent(session, trace.org_id, space_id, steward)
+        agent_id = (
+            trace.agent[0]
+            if trace.agent is not None
+            else await _qa_agent(session, trace.org_id, space_id, steward)
+        )
         if agent_id is None:
             return
         session.add(_run(trace, run_id, agent_id, space_id, as_of, status="running"))
@@ -529,7 +540,7 @@ def _run(
         id=run_id,
         org_id=trace.org_id,
         agent_id=agent_id,
-        config_version=CONFIG_VERSION,
+        config_version=trace.agent[1] if trace.agent is not None else CONFIG_VERSION,
         data_space_id=space_id,
         trigger_kind="manual",
         trigger_ref=f"question:{trace.question_id}",
@@ -558,7 +569,11 @@ async def _write(trace: Trace, error: BaseException | None) -> None:
         run = await session.get(agent.AgentRun, trace.run_id) if trace.run_id else None
         if run is None:
             # Not started (its write failed, or no steward then): the whole run is written now.
-            agent_id = await _qa_agent(session, trace.org_id, space_id, steward)
+            agent_id = (
+                trace.agent[0]
+                if trace.agent is not None
+                else await _qa_agent(session, trace.org_id, space_id, steward)
+            )
             if agent_id is None:
                 return
             trace.run_id, trace.written = uuid7(), set()
