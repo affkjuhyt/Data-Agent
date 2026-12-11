@@ -78,6 +78,12 @@ class RunFailed(Exception):
     """Ends the run `failed` with this message, in Vietnamese, for the person who ran it."""
 
 
+# How a run that found no data in any period it was asked for begins its error: the periods are
+# not in the source (any more), which an eval case reads as "cannot run", not "failed"
+# (AC-03-04-03, skill_evals.score).
+NO_DATA = "Không có dữ liệu"
+
+
 def _shift(day: datetime.date, months: int) -> datetime.date:
     index = day.year * 12 + day.month - 1 + months
     return datetime.date(index // 12, index % 12 + 1, 1)
@@ -339,7 +345,8 @@ async def _decompose(
         dimension, decomposed, values = next(
             entry for entry in found if entry[0].code == drivers[0]["dimension"]
         )
-        skipped += [f"kỳ {p.label}" for p in (base, current) if not values[p.label]]
+        missing = [p.label for p in (base, current) if not values[p.label]]
+        skipped += [f"kỳ {label}" for label in missing]
         result = result_of(
             decomposed,
             shape,
@@ -352,6 +359,10 @@ async def _decompose(
             skipped=skipped,
         )
         result["dimension"] = dimension.code
+        if missing:
+            # A period the source no longer holds: said in the summary, and named here for an
+            # eval case to tell from a wrong figure (AC-03-04-03).
+            result["missing_periods"] = missing
         if rank:
             top = drivers[0]
             result["drivers"] = drivers
@@ -362,7 +373,7 @@ async def _decompose(
             )
         return result
     raise RunFailed(
-        f"Không có dữ liệu {metric_name} theo {', '.join(d.name for d in dimensions)} trong hai kỳ."
+        f"{NO_DATA} {metric_name} theo {', '.join(d.name for d in dimensions)} trong hai kỳ."
     )
 
 

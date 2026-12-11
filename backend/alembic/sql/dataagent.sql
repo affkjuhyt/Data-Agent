@@ -3323,6 +3323,7 @@ CREATE TABLE eval.eval_item (
   as_of date,
   expected jsonb NOT NULL,
   tolerance numeric(10,6),
+  tolerance_reason text,
   origin text NOT NULL DEFAULT 'manual',
   origin_ref uuid,
   status text NOT NULL DEFAULT 'active',
@@ -3350,6 +3351,7 @@ COMMENT ON COLUMN eval.eval_item.eval_set_id IS 'FK eval_set';
 COMMENT ON COLUMN eval.eval_item.category IS 'correct_result, ask_at_right_time, respect_permission, correct_format, refusal';
 COMMENT ON COLUMN eval.eval_item.input IS 'Câu hỏi hoặc tham số đầu vào, đã che dữ liệu cá nhân (BR-74)';
 COMMENT ON COLUMN eval.eval_item.expected IS 'Cách hiểu, con số kèm dung sai, hành vi mong đợi';
+COMMENT ON COLUMN eval.eval_item.tolerance_reason IS 'Lý do đặt dung sai cho ca; bắt buộc khi đặt dung sai (UC-03-04, thêm 12/12/2026)';
 COMMENT ON COLUMN eval.eval_item.origin IS 'manual, feedback, real_run, hitl_rule, generated, error_book (ca hồi quy từ Error Book, origin_ref = eval.error_book_entry.id, UC-07-14)';
 COMMENT ON COLUMN eval.eval_item.origin_ref IS 'Ví dụ qa.feedback.id';
 COMMENT ON COLUMN eval.eval_item.status IS 'active, needs_update, retired';

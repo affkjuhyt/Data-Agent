@@ -13174,6 +13174,8 @@ export interface components {
             } | null;
             /** Tolerance */
             tolerance?: number | string | null;
+            /** Tolerance Reason */
+            tolerance_reason?: string | null;
             /**
              * Verification Status
              * @default draft
@@ -13254,6 +13256,8 @@ export interface components {
             status: string;
             /** Tolerance */
             tolerance: number | string | null;
+            /** Tolerance Reason */
+            tolerance_reason?: string | null;
             /**
              * Updated At
              * Format: date-time

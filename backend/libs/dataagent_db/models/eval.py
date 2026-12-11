@@ -89,6 +89,11 @@ class EvalItem(Base):
         JSONB, comment="Cách hiểu, con số kèm dung sai, hành vi mong đợi"
     )
     tolerance: Mapped[decimal.Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)
+    tolerance_reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Lý do đặt dung sai cho ca; bắt buộc khi đặt dung sai (UC-03-04, thêm 12/12/2026)",
+    )
     origin: Mapped[str] = mapped_column(
         Text,
         server_default=sql_text("'manual'"),

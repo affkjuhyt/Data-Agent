@@ -17923,6 +17923,19 @@
       ],
       "title": "Tolerance"
      },
+     "tolerance_reason": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tolerance Reason"
+     },
      "verification_status": {
       "default": "draft",
       "enum": [
@@ -18194,6 +18207,17 @@
        }
       ],
       "title": "Tolerance"
+     },
+     "tolerance_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tolerance Reason"
      },
      "updated_at": {
       "format": "date-time",

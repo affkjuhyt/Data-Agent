@@ -286,7 +286,7 @@ async def _score(event: Event, run_id: uuid.UUID, about: _Version) -> None:
             return
         passed = regressions = 0
         for item, result in scored:
-            changed = item.id in baseline and baseline[item.id] != result.passed
+            changed = result.runnable and item.id in baseline and baseline[item.id] != result.passed
             regressions += int(changed and baseline[item.id] and not result.passed)
             passed += int(result.passed)
             # The figures were computed with the owner's rights: the api shows them to the owner
@@ -307,11 +307,13 @@ async def _score(event: Event, run_id: uuid.UUID, about: _Version) -> None:
                     changed_from_baseline=changed,
                 )
             )
-        run.item_count, run.passed, run.failed = len(scored), passed, len(scored) - passed
+        # A case that cannot run counts neither way (AC-03-04-03): its result row says so.
+        counted = sum(1 for _, r in scored if r.runnable)
+        run.item_count, run.passed, run.failed = counted, passed, counted - passed
         run.correct_refusals = sum(
             1 for item, r in scored if r.passed and _wants_refusal(item.expected)
         )
-        run.pass_rate = decimal.Decimal(passed) / len(scored) if scored else decimal.Decimal(0)
+        run.pass_rate = decimal.Decimal(passed) / counted if counted else decimal.Decimal(0)
         run.regressions, run.status, run.finished_at = regressions, "completed", _now()
 
 
@@ -323,6 +325,12 @@ class Scored:
     passed: bool
     actual: dict[str, Any]
     cause: str | None
+    # AC-03-04-03: the case asks for a period the source no longer holds; it is marked and left
+    # out of the counts, neither passed nor failed.
+    runnable: bool = True
+
+
+NOT_RUNNABLE = "ca không chạy được: kỳ trong ca không còn trong nguồn"
 
 
 def _wants_refusal(expected: Any) -> bool:
@@ -359,6 +367,12 @@ def score(
     (anyone who may read the run reads the cause)."""
     expected = item.expected if isinstance(item.expected, dict) else {}
     actual: dict[str, Any] = {"skill_run_id": str(case_id), "status": status}
+    missing = result.get("missing_periods") if isinstance(result, dict) else None
+    if (status == "failed" and (error or "").startswith(skill_runs.NO_DATA)) or (
+        status == "succeeded" and missing
+    ):
+        actual["not_runnable"] = True
+        return Scored(None, None, None, False, actual, NOT_RUNNABLE, runnable=False)
     if _wants_refusal(expected):
         ok = status == "failed"
         actual["error"] = error

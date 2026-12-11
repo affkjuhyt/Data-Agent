@@ -4115,6 +4115,7 @@
     "as_of": false,
     "expected": true,
     "tolerance": false,
+    "tolerance_reason": false,
     "expected_action": false,
     "failure_category": false,
     "rubric": false,
@@ -4129,7 +4130,7 @@
      "validation_failed"
     ]
    ],
-   "request_text": "category, input*, as_of, expected*, tolerance, expected_action, failure_category, rubric, verification_status, snapshot_ref"
+   "request_text": "category, input*, as_of, expected*, tolerance, tolerance_reason, expected_action, failure_category, rubric, verification_status, snapshot_ref"
   },
   "PATCH /v1/eval-items/{id}": {
    "group": "Cần bạn và đánh giá",

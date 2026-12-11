@@ -1772,6 +1772,7 @@ Một mục đánh giá kèm đáp án: câu hỏi chuẩn, ca kiểm thử kỹ
 | as\_of | date |  |
 | expected | jsonb, bắt buộc | Cách hiểu, con số kèm dung sai, hành vi mong đợi |
 | tolerance | numeric(10,6) |  |
+| tolerance\_reason | text | Lý do đặt dung sai cho ca; bắt buộc khi đặt dung sai (UC-03-04, thêm 12/12/2026) |
 | origin | text, bắt buộc, mặc định 'manual' | manual, feedback, real\_run, hitl\_rule, generated, error\_book (ca hồi quy từ Error Book, origin\_ref = eval.error\_book\_entry.id, UC-07-14) |
 | origin\_ref | uuid | Ví dụ qa.feedback.id |
 | status | text, bắt buộc, mặc định 'active' | active, needs\_update, retired |

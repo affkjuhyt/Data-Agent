@@ -508,6 +508,7 @@ async def test_a_change_to_a_filed_report_waits_for_the_controller(team: Team) -
     ]
 
 
+@pytest.mark.req("AC-03-04-05")
 async def test_eval_items_and_runs(team: Team) -> None:
     eval_set = team.seed.row(
         "eval.eval_set",
@@ -525,17 +526,24 @@ async def test_eval_items_and_runs(team: Team) -> None:
         status="archived",
     )
     async with client(team) as api:
+        case = {
+            "input": {"q": "Giá RON95?"},
+            "expected": {"value": 24000},
+            "tolerance": 0.5,
+            "as_of": "2026-07-02",
+        }
+        # AC-03-04-05: a tolerance of the case's own is refused without its reason.
+        reasonless = await api.post(
+            f"/v1/eval-sets/{eval_set}/items", headers=team.headers("reviewer"), json=case
+        )
+        assert reasonless.status_code == 422, reasonless.text
         item = await api.post(
             f"/v1/eval-sets/{eval_set}/items",
             headers=team.headers("reviewer"),
-            json={
-                "input": {"q": "Giá RON95?"},
-                "expected": {"value": 24000},
-                "tolerance": 0.5,
-                "as_of": "2026-07-02",
-            },
+            json={**case, "tolerance_reason": "Giá niêm yết làm tròn tới 0,5 đồng"},
         )
         assert item.status_code == 201, item.text
+        assert item.json()["tolerance_reason"] == "Giá niêm yết làm tròn tới 0,5 đồng"
         assert item.json()["origin"] == "manual"
         assert item.json()["as_of"] == "2026-07-02"
 

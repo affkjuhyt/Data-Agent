@@ -366,6 +366,9 @@ async def update_eval_item(
             raise Problem(422, "validation_failed", "A reason is required when changing an answer.")
         for key, value in changes.items():
             setattr(item, key, value)
+        if "tolerance" in changes:
+            # AC-03-04-05: the reason the change gives is the tolerance's.
+            item.tolerance_reason = body.reason if changes["tolerance"] is not None else None
         item.updated_by = principal.user_id
         item.updated_at = _now()
         if answer_changed:

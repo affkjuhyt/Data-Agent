@@ -15444,6 +15444,17 @@
      "pii": false
     },
     {
+     "name": "tolerance_reason",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Lý do đặt dung sai cho ca; bắt buộc khi đặt dung sai (UC-03-04, thêm 12/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "origin",
      "type": "text",
      "not_null": true,

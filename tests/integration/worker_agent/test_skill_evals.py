@@ -317,3 +317,34 @@ async def test_a_needs_review_version_that_fails_keeps_running_with_its_label(
     assert version_state(seed, version) == before
     ((_, kind, _),) = told(seed, run)
     assert kind == "alert"
+
+
+@pytest.mark.req("AC-03-04-03")
+async def test_a_case_on_a_period_gone_from_the_source_is_marked_and_not_counted(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    skill, version = skill_version(bank)
+    made = eval_set(bank, skill, [RIGHT, RIGHT, RIGHT], min_items=3)
+    # A case written when the bank held 2024's loans; the source no longer has either month.
+    gone = seed.row(
+        "eval.eval_item",
+        org_id=bank.org,
+        eval_set_id=made,
+        input=json.dumps({"params": {**PARAMS, "period": "2024-02", "base_period": "2024-01"}}),
+        expected=json.dumps(RIGHT),
+        created_by=bank.user,
+        updated_by=bank.user,
+    )
+    run = request_test(bank, skill, version, "draft")
+    await drain()
+    # Three cases counted, all passing; the fourth is neither passed nor failed.
+    assert run_state(seed, run) == ("completed", 3, 3, 0)
+    assert version_state(seed, version) == ("testing", str(run))
+    passed, cause, actual = seed.one(
+        "SELECT passed, cause, actual FROM eval.eval_result WHERE eval_run_id = %s"
+        " AND eval_item_id = %s",
+        run,
+        gone,
+    )
+    assert passed is False and cause == skill_evals.NOT_RUNNABLE and actual["not_runnable"]
