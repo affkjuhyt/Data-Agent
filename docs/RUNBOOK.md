@@ -772,7 +772,9 @@ The code may write SQL over its datasets, `sql("SELECT … FROM d1 JOIN d2 …")
 the child, configured and locked before the code runs (`libs/code_sandbox/duck.py`: no external
 access, no local file system, no extension, 256 MB). Code that calls `sql()` runs with 8 GiB of
 address space, which DuckDB reserves and does not use (under 4 GiB it segfaults), and with
-`RLIMIT_DATA` at 1.5 GiB, which holds what the code allocates under the pod's 3 GiB.
+`RLIMIT_DATA` at 1.5 GiB, which holds what the code allocates under the pod's 4.5 GiB.
+A skill's Python step (UC-03-01) runs under its version's limits, at most 120 s, 2 vCPU and 4 GiB,
+and never above the pod's own memory limit less 512 MiB (`/sys/fs/cgroup/memory.max`).
 The code may run four statistical tests, `from scipy.stats import pearsonr` (or `spearmanr`,
 `ttest_ind`, `mannwhitneyu`; AL-06), scipy 1.18.1; `SCIPY_STATS=off` on worker-agent and the pod takes
 them away. A result of one is shown only as an `inference` block, never as a figure.

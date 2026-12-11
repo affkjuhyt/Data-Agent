@@ -165,7 +165,7 @@ MEMORY_BYTES = 1024 * 1024 * 1024
 # 3 GiB, and segfaulted 7 runs in 20 under 4 GiB; none in 40 under 6 or 8). Code that calls sql()
 # runs with this much address space, and with RLIMIT_DATA, which counts the writable memory a
 # process maps (the reservation is not), held to SQL_DATA_BYTES: whatever the code allocates, in
-# pandas or numpy, stays under the pod's 3 GiB, so naming sql() buys no memory (security review of
+# pandas or numpy, stays under the pod's limit, so naming sql() buys no memory (security review of
 # AL-05). Code that does not call sql() keeps the 1 GiB above and gets no DuckDB.
 SQL_ADDRESS_BYTES = 8 * 1024 * 1024 * 1024
 SQL_DATA_BYTES = 1536 * 1024 * 1024
@@ -194,6 +194,21 @@ class Limits:
 # A skill's Python step (UC-03-01, BR-94): 2 vCPU for 120 seconds, 4 GiB, no network. Also the most
 # any caller may ask of the sandbox: limits_of never grants more.
 SKILL_LIMITS = Limits(timeout_s=120, cpu_s=240, memory_bytes=4 * 1024**3)
+# What the server process itself keeps of the pod (python, pandas, the request it holds).
+POD_HEADROOM_BYTES = 512 * 1024**2
+CGROUP_MEMORY = "/sys/fs/cgroup/memory.max"
+
+
+def _pod_room() -> int | None:
+    """The memory a child may take inside this container's cgroup, or None outside one. An
+    address-space limit above the pod's own would let the OOM killer, not the step's limit, end a
+    run, and it may pick the server (security review of UC-03-01)."""
+    try:
+        with open(CGROUP_MEMORY) as f:
+            raw = f.read().strip()
+    except OSError:
+        return None
+    return max(int(raw) - POD_HEADROOM_BYTES, MEMORY_BYTES // 4) if raw.isdigit() else None
 
 
 def limits_of(raw: Any, default: Limits | None = None) -> Limits:
@@ -216,6 +231,9 @@ def limits_of(raw: Any, default: Limits | None = None) -> Limits:
     memory_bytes = (
         int(min(memory * 1024**2, SKILL_LIMITS.memory_bytes)) if memory else base.memory_bytes
     )
+    room = _pod_room()
+    if room is not None:
+        memory_bytes = min(memory_bytes, room)
     return Limits(timeout_s=timeout_s, cpu_s=cpu_s, memory_bytes=memory_bytes)
 
 
@@ -531,7 +549,8 @@ async def run(
             env={"PATH": "/usr/bin:/bin", "HOME": cwd, "OPENBLAS_NUM_THREADS": "1"},
             preexec_fn=functools.partial(_limits, SQL_ADDRESS_BYTES, SQL_DATA_BYTES, limits.cpu_s)
             if with_sql
-            else functools.partial(_limits, limits.memory_bytes, None, limits.cpu_s),
+            # RLIMIT_DATA too: the writable memory the code maps, whatever it reserves.
+            else functools.partial(_limits, limits.memory_bytes, limits.memory_bytes, limits.cpu_s),
         )
         try:
             out, err = await asyncio.wait_for(proc.communicate(payload.encode()), limits.timeout_s)
