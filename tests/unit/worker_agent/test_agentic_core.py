@@ -3640,6 +3640,11 @@ def test_a_filter_the_checker_adds_is_kept_only_on_a_member_of_the_cut() -> None
     )
     # The plan's own filter stays; an invented value goes; a member is kept as written.
     assert kept == {"thanh_toan": ["Credit card"], "quan_don": ["manhattan"]}
+    # A cut with no indexed member (DS-AW's fiscal year, computed from the date) cannot be
+    # checked, so the checker's value stays (re9, 12/12/2026: dropped, the read summed it all).
+    assert engine._known_filters(state, {}, {"nam_tai_chinh": ["2013"]}) == {
+        "nam_tai_chinh": ["2013"]
+    }
 
 
 def test_an_hour_said_as_its_span_is_that_hour() -> None:

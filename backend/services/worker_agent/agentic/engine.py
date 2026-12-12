@@ -804,9 +804,13 @@ async def _check_args(s: State) -> None:
             continue
         fixed = checked.model_dump(mode="json")
         before = tool.Args.model_validate(st.args).model_dump(mode="json")
-        fixed["filters"] = _known_filters(
-            s, before.get("filters") or {}, fixed.get("filters") or {}
-        )
+        added = fixed.get("filters") or {}
+        fixed["filters"] = _known_filters(s, before.get("filters") or {}, added)
+        if fixed["filters"] != added and before.get("period") and not fixed.get("period"):
+            # The period was moved into a filter the members did not hold: with both gone the
+            # read summed every row ("năm tài chính 2013" → 29.358.677, the whole history; re9,
+            # 12/12/2026). The plan's period stays.
+            fixed["period"] = before["period"]
         if fixed != before:
             await turn_trace.record_step(
                 "check_args",
@@ -831,6 +835,11 @@ def _known_filters(
         )
     out: dict[str, list[str]] = {}
     for dim, values in after.items():
+        if not members.get(dim):
+            # A cut with no indexed member (computed from a date, as DS-AW's fiscal year since
+            # de3284a0, or not scanned yet) cannot be checked: its value is kept.
+            out[dim] = list(values)
+            continue
         kept = [
             v
             for v in values
