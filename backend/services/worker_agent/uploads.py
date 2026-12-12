@@ -36,7 +36,7 @@ _NORMALIZED = {"text": "string", "numeric": "decimal", "boolean": "boolean", "da
 MAX_COLUMNS = 2_000
 
 
-def _store_config() -> tuple[str, str, str]:
+def store_config() -> tuple[str, str, str]:
     parsed = urlparse(os.environ.get("MINIO_URL", ""))
     if not parsed.hostname or not parsed.username or not parsed.password:
         raise RuntimeError("MINIO_URL is not configured")
@@ -45,7 +45,7 @@ def _store_config() -> tuple[str, str, str]:
 
 
 async def _read_object(key: str) -> bytes:
-    endpoint, access_key, secret_key = _store_config()
+    endpoint, access_key, secret_key = store_config()
     async with aioboto3.Session().client(
         "s3",
         endpoint_url=endpoint,

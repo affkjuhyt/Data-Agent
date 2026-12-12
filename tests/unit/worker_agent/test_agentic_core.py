@@ -2057,6 +2057,12 @@ def test_signals_turn_quality_freshness_and_moved_structure_into_caveats(
         yield Session()
 
     monkeypatch.setattr(signals, "scoped_session", scoped)
+
+    async def not_late(*_args: object) -> list[str]:
+        # Late sources are read from ingest jobs (integration test_housekeeping).
+        return []
+
+    monkeypatch.setattr(signals, "late_data", not_late)
     from services.worker_agent import quality_gate
 
     # DF-08: the one gate decides; a held-back table hands the turn to the governed path, which

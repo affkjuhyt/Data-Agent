@@ -21,6 +21,9 @@ Temporal Schedule per item. `fire` is what a Schedule runs when it comes due:
 - an enabled schedule trigger of a running agent: an agent run of its current configuration as
   the agent's own account (runs.py), not on its work calendar's days off, not on top of a run
   still going when no_overlap is set, nor sooner than min_interval after the last scheduled one;
+- an organisation's hourly housekeeping of ingested data (housekeeping.py): expired dead-letter
+  records, hand-uploaded tables reminded, hidden and deleted as they expire, sources past their
+  freshness SLA to needs_fix;
 - an organisation's nightly skill-suggestion scan (skill_suggestions.py, UC-03-07), at 01:30 Hà
   Nội time, when it has analysis sessions;
 - the nightly eval run of every active context eval set (nightly_evals.py), once for all
@@ -50,6 +53,7 @@ from libs.dataagent_db.models import acquire, agent, catalog, ingest, monitor, o
 from libs.dataagent_db.models import pipeline as pl
 from libs.dataagent_db.models import workspace as ws
 from services.worker_agent import (
+    housekeeping,
     monitor_runs,
     nightly_evals,
     quality,
@@ -63,6 +67,8 @@ QUALITY_EVERY = datetime.timedelta(hours=24)
 QUALITY_CRON = "0 * * * *"
 NIGHTLY_EVALS_CRON = "0 2 * * *"
 SKILL_SUGGESTIONS_CRON = "30 1 * * *"
+# Hourly: a one-hour freshness SLA is told within the hour (housekeeping.py).
+HOUSEKEEPING_CRON = "20 * * * *"
 UTC = "UTC"
 CRAWL_ROLE = "svc_acquire"
 AGENT_ROLE = "svc_agent"
@@ -102,6 +108,7 @@ KINDS = frozenset(
         "skill-suggestions",
         "scan",
         "profile",
+        "housekeeping",
     }
 )
 # The source's scans are read and written as svc_catalog; its calendar as svc_context (org_read).
@@ -228,6 +235,14 @@ async def wanted(org_id: uuid.UUID) -> list[Target]:
             for kind, expr in (("scan", scan_expr), ("profile", profile_expr)):
                 if (checked := _valid(expr)) is not None:
                     out.append(Target(kind, checked, zone, org_id, source_id))
+    async with scoped_session(housekeeping.INGEST_ROLE, org_id) as session:
+        ingests = await session.scalar(select(ingest.IngestionJob.id).limit(1))
+    async with scoped_session(housekeeping.CATALOG_ROLE, org_id) as session:
+        uploads = await session.scalar(
+            select(catalog.Dataset.id).where(catalog.Dataset.origin == "upload").limit(1)
+        )
+    if ingests is not None or uploads is not None:
+        out.append(Target("housekeeping", HOUSEKEEPING_CRON, UTC, org_id))
     async with scoped_session(skill_suggestions.WORKSPACE_ROLE, org_id) as session:
         has_sessions = await session.scalar(
             select(ws.Workspace.id).where(ws.Workspace.deleted_at.is_(None)).limit(1)
@@ -286,6 +301,9 @@ async def fire(
         raise ValueError(f"a {kind} schedule belongs to an organisation")
     if kind == "quality":
         return f"checked {await _quality(org_id)}"
+    if kind == "housekeeping":
+        done = await housekeeping.run(org_id, minute)
+        return ", ".join(f"{k} {v}" for k, v in done.items())
     if kind == "skill-suggestions":
         return f"suggested {await skill_suggestions.scan(org_id, minute)}"
     if entity_id is None:

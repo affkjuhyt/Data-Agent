@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 34 UC đủ tiêu chí bắt buộc | todo 9, partial 71, done 29, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 400 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 34 UC đủ tiêu chí bắt buộc | todo 8, partial 72, done 29, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 403 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -80,9 +80,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-04-03 | Phát hiện thay đổi schema | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (12/12/2026): 05 chỉ số chứng nhận đọc cột bị xoá không có cột thay → metric_version broken kèm broken_reason (v3_0070), lớp ngữ nghĩa giữ broken_metrics, query_metric báo chỉ số không chạy được và lý do; sửa lỗi quyền: đánh giá ảnh hưởng và đánh dấu hỏng chạy bằng svc_context (svc_catalog không có quyền schema context). Còn 06 (biên dịch theo kỳ dùng tên cột cũ qua ánh xạ valid_to) |
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
 | UC-04-05 | Cấu hình lịch quét | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 PUT scan-schedule đọc scan_window ({ngày: [bắt đầu, kết thúc]} hoặc {start, end}, HH:MM, có thể qua nửa đêm; sai dạng → 422); lần quét xong gần nhất dài hơn khung thì trả warnings và split_suggestion chia các bảng người gọi thấy được thành đủ nhóm, mỗi nhóm một lịch. Chưa có màn chỉnh lịch quét trên frontend |
-| UC-04-06 | Thiết lập job nạp dữ liệu | todo | 2/2 | 2/2 | 1/6 |  |
-| UC-04-07 | Xử lý bản ghi lỗi và nạp lại | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-04-08 | Tải tệp CSV, Excel | partial | 2/2 | 1/1 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-04-06 | Thiết lập job nạp dữ liệu | partial | 2/2 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (12/12/2026): 04 lỗi tạm thời thử lại sau 5, 15, 60 phút (outbox next_attempt_at), hết lượt thì job failing và báo chủ nguồn (job.failed, ingest_failures.py); 06 job quá hạn độ mới → nguồn needs_fix (housekeeping.py, hằng giờ), câu trả lời đọc bảng của job ghi dữ liệu tới lúc nào (agentic/signals.late_data). Còn 01 (đọc REST API theo updated_since), 03 (mặc định dừng ghi khi nguồn thêm cột: DLQ + HITL, quyết định 12/12), 05 (schema riêng mỗi Data Space, quyết định 12/12), 07 tải (chưa có công cụ tải) |
+| UC-04-07 | Xử lý bản ghi lỗi và nạp lại | partial | 2/2 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (12/12/2026): 04 bản ghi DLQ quá expires_at (30 ngày) bị xoá cùng payload, số bản ghi mất mỗi job ghi bằng sự kiện dlq.expired; bản 29 ngày còn nguyên (housekeeping.py). Còn 01 (nhận ánh xạ cột agent đề xuất rồi nạp lại DLQ) |
+| UC-04-08 | Tải tệp CSV, Excel | partial | 2/2 | 1/1 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (12/12/2026): 07 bảng tải tay: ngày 83 nhắc chủ một lần, ngày 90 tắt (ra khỏi ngữ cảnh và truy vấn), ngày 120 xoá như DELETE /v1/uploads (housekeeping.py). Còn 06 (báo cáo đã nộp chặn con số trỏ tới bảng tải tay) |
 | UC-04-09 | Giám sát job nạp | done | 2/2 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 lần lỗi liên tiếp thứ ba của job ghi job.failed (đúng một lần; hai lần thì không), worker_agent/ingest_failures.py chuyển nguồn sang needs_fix với status_reason nêu lỗi và cách sửa, gửi cảnh báo ưu tiên cao cho chủ nguồn (người đăng ký, không có thì steward), kênh Teams/email theo cài đặt thông báo của họ |
 
 ### P05 Tài liệu và dữ liệu phi cấu trúc
@@ -315,7 +315,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-53 | UC-02-04, UC-02-07 | todo | `backend/services/api/modules/workspace/routes.py` |
 | BR-54 | UC-02-07 | todo |  |
 | BR-55 | UC-04-06 | todo |  |
-| BR-56 | UC-04-06, UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/ingest.py` +4 |
+| BR-56 | UC-04-06, UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/ingest.py` +5 |
 | BR-57 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/libs/dataagent_db/models/ingest.py` +3 |
 | BR-58 | UC-04-08 | todo | `backend/services/api/modules/ingest/routes.py` |
 | BR-59 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
@@ -364,7 +364,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/cron/window.py`, `backend/libs/dataagent_db/models/catalog.py` +9 |
 | BR-104 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +4 |
-| BR-105 | UC-04-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/governance.py` +7 |
+| BR-105 | UC-04-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/governance.py` +8 |
 | BR-106 | UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-107 | UC-05-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-108 | UC-05-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
@@ -945,7 +945,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-06 Thiết lập job nạp dữ liệu · 2/7</summary>
+<details><summary>UC-04-06 Thiết lập job nạp dữ liệu · 3/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -954,24 +954,24 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-04-06-03 | Ngoại lệ | Cho job dùng cách xử lý mặc định / Khi nguồn thêm cột giữa lượt / Thì dừng ghi, bản ghi vào DLQ, có hitl_request cho chủ sở hữu nguồn | CSDL | todo |  |
 | AC-04-06-04 | Ngoại lệ | Cho lỗi tạm thời kéo dài / Khi job chạy / Thì có 3 lần thử lại cách nhau 5, 15, 60 phút rồi chủ sở hữu nhận báo qua Teams | API | todo | `tests/integration/worker_agent/test_ingest_failures.py`, `tests/integration/worker_ingest/test_failures.py` |
 | AC-04-06-05 | Quy tắc | Cho job nạp chạy xong / Khi kiểm tra tài khoản và đích ghi / Thì job dùng tài khoản chỉ đọc, dữ liệu nằm trong schema vùng dữ liệu của Data Space, không có lệnh ghi nào tới nguồn | CSDL | todo |  |
-| AC-04-06-06 | Quy tắc | Cho job có hạn độ mới 1 giờ / Khi trễ quá hạn / Thì nguồn chuyển “Cần sửa” và câu trả lời dùng nguồn đó ghi rõ thời điểm dữ liệu | CSDL, E2E | todo |  |
+| AC-04-06-06 | Quy tắc | Cho job có hạn độ mới 1 giờ / Khi trễ quá hạn / Thì nguồn chuyển “Cần sửa” và câu trả lời dùng nguồn đó ghi rõ thời điểm dữ liệu | CSDL, E2E | todo | `tests/integration/worker_agent/test_housekeeping.py` |
 | AC-04-06-07 | Phi chức năng | Cho job CDC trên nguồn PostgreSQL / Khi chạy tải ghi ở nguồn trong 1 giờ / Thì p95 da_ingest_lag_seconds ≤ 5 phút | Tải | todo |  |
 
 </details>
 
-<details><summary>UC-04-07 Xử lý bản ghi lỗi và nạp lại · 3/5</summary>
+<details><summary>UC-04-07 Xử lý bản ghi lỗi và nạp lại · 4/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-04-07-01 | Chính | Cho 120 bản ghi trong DLQ do đổi tên cột / Khi AC04 chấp nhận ánh xạ agent đề xuất và tiếp tục job / Thì bản ghi khớp được nạp lại, bản ghi còn lỗi ở lại DLQ, có dataset_version mới và bản cũ còn đọc được, con trỏ chạ… | E2E, CSDL | todo |  |
 | AC-04-07-02 | Thay thế | Cho bản ghi lỗi do dữ liệu nguồn sai / Khi AC04 bỏ bản ghi / Thì dlq_record có trạng thái bỏ kèm lý do; bỏ không lý do bị từ chối | API, CSDL | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-07-03 | Ngoại lệ | Cho bản ghi đã nạp lại lỗi 3 lần / Khi có lượt nạp lại tự động / Thì bản ghi bị khoá nạp lại tự động, chỉ :replay bằng tay được | API | todo | `tests/integration/api/test_ingest.py` |
-| AC-04-07-04 | Quy tắc | Cho dlq_record tạo 31 ngày trước chưa xử lý / Khi job dọn chạy / Thì bản ghi bị xoá và nhật ký ghi số bản ghi đã mất; bản ghi 29 ngày còn nguyên | CSDL | todo |  |
+| AC-04-07-04 | Quy tắc | Cho dlq_record tạo 31 ngày trước chưa xử lý / Khi job dọn chạy / Thì bản ghi bị xoá và nhật ký ghi số bản ghi đã mất; bản ghi 29 ngày còn nguyên | CSDL | todo | `tests/integration/worker_agent/test_housekeeping.py` |
 | AC-04-07-05 | Quy tắc | Cho lần chạy 10.000 bản ghi / Khi bỏ 150 bản ghi (1,5%) / Thì cần duyệt của người phụ trách Data Space; bỏ 80 bản ghi (0,8%) không cần | API, CSDL | todo | `tests/integration/api/test_ingest.py` |
 
 </details>
 
-<details><summary>UC-04-08 Tải tệp CSV, Excel · 5/7</summary>
+<details><summary>UC-04-08 Tải tệp CSV, Excel · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -981,7 +981,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-04-08-04 | Ngoại lệ | Cho tệp 1.000 dòng có 60 dòng lỗi (6%) / Khi gọi :commit / Thì bị từ chối và yêu cầu sửa tệp; 40 dòng lỗi (4%) thì ghi được | API | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-08-05 | Ngoại lệ | Cho tệp 210 MB / Khi tải / Thì bị từ chối với giới hạn 200 MB | API | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-08-06 | Quy tắc | Cho báo cáo đã nộp / Khi một con số của nó trỏ tới bảng tải tay / Thì kiểm tra chặn con số đó | API, CSDL | todo |  |
-| AC-04-08-07 | Quy tắc | Cho bảng tải tay hết hạn mặc định 90 ngày / Khi tới ngày 83, 90 và 120 / Thì chủ nhận nhắc ngày 83, bảng bị ẩn khỏi lớp ngữ cảnh ngày 90 và bị xoá ngày 120 | CSDL | todo |  |
+| AC-04-08-07 | Quy tắc | Cho bảng tải tay hết hạn mặc định 90 ngày / Khi tới ngày 83, 90 và 120 / Thì chủ nhận nhắc ngày 83, bảng bị ẩn khỏi lớp ngữ cảnh ngày 90 và bị xoá ngày 120 | CSDL | todo | `tests/integration/worker_agent/test_housekeeping.py` |
 
 </details>
 

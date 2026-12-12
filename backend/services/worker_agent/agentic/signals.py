@@ -9,6 +9,8 @@ governed figure was read from,
 * its freshness against the data product it belongs to (data_product_member.freshness_state):
   `overdue` or `missing` means the data is not in time, which BR-178 does not let an answer state
   a figure from;
+* whether the job that loads it reads a source past its freshness SLA (housekeeping.py put that
+  source in needs_fix): the answer says how far the data goes (AC-04-06-06);
 * whether its structure moved after the metric version was certified (the current
   dataset_version's valid_from later than the version's certified_at): the definition was checked
   against a table that is no longer quite the one read.
@@ -23,10 +25,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session
-from libs.dataagent_db.models import catalog, context
+from libs.dataagent_db.models import catalog, context, ingest
 from services.worker_agent import quality_gate
 from services.worker_agent.agentic.tools.base import ToolContext
 
@@ -96,7 +98,54 @@ async def read(ctx: ToolContext) -> Signals:
                     f"Bảng {names[v.dataset_id]} đã đổi cấu trúc sau khi chỉ số được chứng nhận"
                     f" (phiên bản bảng {v.version}): định nghĩa nên được người phụ trách xem lại."
                 )
+    found.caveats.extend(await late_data(ctx.org_id, list(sources), names))
     found.caveats = list(dict.fromkeys(found.caveats))
     found.out_of_time = list(dict.fromkeys(found.out_of_time))
     found.quality_warned = list(dict.fromkeys(found.quality_warned))
     return found
+
+
+async def late_data(
+    org_id: uuid.UUID, dataset_ids: list[uuid.UUID], names: dict[uuid.UUID, str]
+) -> list[str]:
+    """For each table an ingest job loads from a source past its freshness SLA, how far its data
+    goes: the end of the job's last successful load (AC-04-06-06)."""
+    from services.worker_agent.housekeeping import LATE
+
+    j, r = ingest.IngestionJob, ingest.JobRun
+    async with scoped_session("svc_ingest", org_id) as session:
+        jobs = (
+            await session.execute(
+                select(
+                    j.target_dataset_id,
+                    j.source_id,
+                    select(func.max(r.finished_at))
+                    .where(r.job_id == j.id, r.status == "succeeded")
+                    .scalar_subquery(),
+                ).where(j.target_dataset_id.in_(dataset_ids))
+            )
+        ).all()
+    if not jobs:
+        return []
+    async with scoped_session("svc_catalog", org_id) as session:
+        late = {
+            s.id: s.name
+            for s in (
+                await session.scalars(
+                    select(catalog.Source).where(
+                        catalog.Source.id.in_({row[1] for row in jobs}),
+                        catalog.Source.status == "needs_fix",
+                        catalog.Source.status_reason.startswith(LATE),
+                    )
+                )
+            ).all()
+        }
+    return [
+        f"Dữ liệu của bảng {names.get(dataset_id, str(dataset_id))} chỉ tới"
+        f" {last:%H:%M %d/%m/%Y} (UTC): nguồn {late[source_id]} đang quá hạn độ mới."
+        if last is not None
+        else f"Bảng {names.get(dataset_id, str(dataset_id))} chưa nạp được lần nào: nguồn"
+        f" {late[source_id]} đang quá hạn độ mới."
+        for dataset_id, source_id, last in jobs
+        if source_id in late
+    ]
