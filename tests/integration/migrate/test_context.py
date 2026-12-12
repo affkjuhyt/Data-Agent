@@ -292,6 +292,7 @@ def test_figure_binding_and_finding_checks(ctx):
 # ─── versions: immutable, numbered, reviewed (BR-161, BR-162, BR-164, BR-167) ──────────────────────
 
 
+@pytest.mark.req("AC-07-10-07")
 def test_handwritten_numbers_and_malformed_placeholders_are_refused(ctx):
     db, org, ds = ctx
     page = _page(db, org, ds, "lai-suat")
@@ -319,12 +320,22 @@ def test_handwritten_numbers_and_malformed_placeholders_are_refused(ctx):
         (str(org), str(version), str(source)),
         code="23514",
     )
+    # AC-07-10-07: a claim always has its source (the guard refuses before NOT NULL does).
+    assert "BR-161" in fails(
+        db,
+        "INSERT INTO context.knowledge_claim (id, org_id, page_version_id, anchor, statement, "
+        "source_link_id, valid_from) VALUES (gen_random_uuid(), %s, %s, 'c9', "
+        "'Không nguồn', NULL, '2026-10-01')",
+        (str(org), str(version)),
+        code="23514",
+    )
     _claim(db, org, version, source, statement="Tăng " + TOKEN + " điểm.")
     # The {{hyp:condition}} tag of a hypothesis page is exempt like a placeholder (BR-194).
     hyp = _page(db, org, ds, "gia-thuyet", "hypothesis", "exec_publication", str(new_id()))
     _version(db, org, hyp, body="Giả thuyết: {{hyp:condition}} {{claim:c1}}", origin="exec_publish")
 
 
+@pytest.mark.req("AC-07-10-09")
 def test_versions_are_numbered_hashed_and_immutable(ctx):
     db, org, ds = ctx
     page, v1, _ = _publish(db, org, ds)
@@ -381,6 +392,7 @@ def test_versions_are_numbered_hashed_and_immutable(ctx):
     fails(db, "DELETE FROM context.knowledge_page WHERE id = %s", (str(page),), code="42501")
 
 
+@pytest.mark.req("AC-07-10-09")
 def test_review_transitions_and_four_eyes(ctx):
     db, org, ds = ctx
     page = _page(db, org, ds, "lai-suat")
@@ -424,6 +436,7 @@ def test_review_transitions_and_four_eyes(ctx):
     assert "context.knowledge_page.certified" in _events(db, version)
 
 
+@pytest.mark.req("AC-07-10-07")
 def test_submit_checks_claims_figures_links_and_saveback(ctx):
     db, org, ds = ctx
     page = _page(db, org, ds, "lai-suat")
@@ -472,6 +485,26 @@ def test_submit_checks_claims_figures_links_and_saveback(ctx):
     a = _source(db, org, v, ds, kind="answer", ref=answer)
     assert a
     _status(db, v, "pending_review")
+
+
+@pytest.mark.req("AC-07-12-06")
+def test_whoever_saved_an_answer_as_a_page_does_not_review_it(ctx):
+    db, org, ds = ctx
+    page = _page(db, org, ds, "luu-tra-loi")
+    answer = new_id()
+    v = _version(db, org, page, origin="saveback", answer=answer)
+    _claim(db, org, v, _source(db, org, v, ds, kind="answer", ref=answer))
+    _figure(db, org, v, _source(db, org, v, ds))
+    _status(db, v, "pending_review")
+    # The author saved it (created_by): reviewing it themselves is refused, someone else may.
+    fails(
+        db,
+        "UPDATE context.knowledge_page_version SET status = 'reviewed', reviewed_by = %s,"
+        " reviewed_at = now() WHERE id = %s",
+        (str(AUTHOR), str(v)),
+        code="23514",
+    )
+    _status(db, v, "reviewed", reviewed_by=REVIEWER, reviewed_at="2026-10-11")
 
 
 def test_rows_of_a_version_belong_to_it_and_to_its_draft(ctx):
@@ -863,6 +896,7 @@ def test_lint_findings_act_on_pages_and_stay_quiet_once_dismissed(ctx):
     _x(db, ins, (new_id(), org, run, ds, page, "fp-2"))
 
 
+@pytest.mark.req("AC-07-10-09")
 def test_certification_needs_certified_external_dataset_and_revocation_suspends(ctx):
     db, org, ds = ctx
     dataset, dv = new_id(), new_id()
@@ -1007,6 +1041,7 @@ ACTIVATE = (
 )
 
 
+@pytest.mark.req("AC-07-13-06")
 def test_activation_needs_certified_metric_and_traceable_primary_dataset(ctx):
     db, org, ds = ctx
     product = _product(db, org, ds)
@@ -1033,6 +1068,13 @@ def test_activation_needs_certified_metric_and_traceable_primary_dataset(ctx):
     fails(
         db, ACTIVATE, (str(AUTHOR), str(product)), code="23514"
     )  # the author activates own product
+    # AC-07-13-06: the owner is not the steward either.
+    fails(
+        db,
+        "UPDATE context.data_product SET steward_id = owner_id WHERE id = %s",
+        (str(product),),
+        code="23514",
+    )
     _x(db, ACTIVATE, (REVIEWER, product))
     assert "context.data_product.changed" in _events(db, product)
 

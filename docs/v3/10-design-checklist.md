@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 47 UC đủ tiêu chí bắt buộc | todo 8, partial 59, done 42, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 424 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 47 UC đủ tiêu chí bắt buộc | todo 6, partial 61, done 42, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 431 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -112,7 +112,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-07-01 | Định nghĩa chỉ số | partial | 2/2 | 3/3 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-01 | Định nghĩa chỉ số | partial | 2/2 | 3/3 | 4/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 07-01-08 (13/12/2026): tỷ lệ toàn hàng tính lại từ tử và mẫu, test unit trên SQLite. |
 | UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | partial | 2/2 | 4/4 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-03 | Duyệt đề xuất | partial | 1/1 | 3/3 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -121,10 +121,10 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 3/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-08 | Biến quyết định thành quy tắc | todo | 2/2 | 2/2 | 0/4 |  |
 | UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | partial | 2/2 | 3/3 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 1/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-07-11 | Rà soát tri thức định kỳ | todo | 4/4 | 5/5 | 0/5 |  |
-| UC-07-12 | Lưu câu trả lời thành tri thức | todo | 2/2 | 6/6 | 0/4 |  |
-| UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 3/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 4/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
+| UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 1/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
+| UC-07-12 | Lưu câu trả lời thành tri thức | partial | 2/2 | 6/6 | 1/4 | claude · 13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn. |
+| UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 4/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối). |
 | UC-07-14 | Error Book | partial | 8/9 | 11/11 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
 ### P08 Theo dõi, cảnh báo, báo cáo và kênh ngoài
@@ -1159,7 +1159,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-01 Định nghĩa chỉ số · 4/8</summary>
+<details><summary>UC-07-01 Định nghĩa chỉ số · 5/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1170,7 +1170,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-01-05 | Ngoại lệ | Cho công thức nợ xấu / tổng dư nợ với chi nhánh có tổng dư nợ 0 / Khi chạy thử / Thì chi nhánh đó trả rỗng, không lỗi, và có cảnh báo mẫu số bằng 0 | API | todo |  |
 | AC-07-01-06 | Quy tắc | Cho NPL_RATIO đã phát hành / Khi PATCH mã chỉ số và khi đổi công thức / Thì đổi mã bị từ chối; đổi công thức tạo metric_version mới có valid_from, bản cũ không bị sửa | API, CSDL | todo | `tests/integration/api/test_context_reads.py` |
 | AC-07-01-07 | Quy tắc | Cho chỉ số có trong báo cáo đã nộp / Khi gọi xoá / Thì bị từ chối, chỉ ngừng dùng được | API, CSDL | todo | `tests/integration/api/test_context_reads.py` |
-| AC-07-01-08 | Quy tắc | Cho NPL_RATIO khai additivity = none / Khi hỏi tỷ lệ nợ xấu toàn hàng từ giá trị theo chi nhánh / Thì SQL biên dịch tính lại từ tử và mẫu, không cộng các tỷ lệ đã tính | API | todo |  |
+| AC-07-01-08 | Quy tắc | Cho NPL_RATIO khai additivity = none / Khi hỏi tỷ lệ nợ xấu toàn hàng từ giá trị theo chi nhánh / Thì SQL biên dịch tính lại từ tử và mẫu, không cộng các tỷ lệ đã tính | API | todo | `tests/unit/worker_agent/test_compiler_ratio_total.py` |
 | — | Cần làm rõ | 3a nói “chênh với số đã nộp vượt ngưỡng” nhưng chưa có giá trị ngưỡng mặc định | | | |
 
 </details>
@@ -1282,7 +1282,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-10 Biên soạn và cập nhật trang tri thức · 1/9</summary>
+<details><summary>UC-07-10 Biên soạn và cập nhật trang tri thức · 4/9</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1292,13 +1292,13 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-10-04 | Thay thế | Cho định nghĩa lãi suất huy động 12 tháng bình quân đã chứng nhận đổi / Khi lượt biên soạn chạy / Thì các trang liên quan có change_size = major và Cần bạn có mục hỏi viết lại trước khi có bản nháp nào | CSDL | todo |  |
 | AC-07-10-05 | Ngoại lệ | Cho nguồn là bản ghi thu thập thô chưa hợp nhất / Khi lượt biên soạn nhận nguồn / Thì nguồn bị từ chối; bản nháp có chỗ giữ số trỏ chỉ số đã ngừng thì :submit bị từ chối và có phát hiện cho UC-07-11 | API, CSDL | todo |  |
 | AC-07-10-06 | Ngoại lệ | Cho 26 trang bị ảnh hưởng và giới hạn mặc định / Khi lượt chạy / Thì 20 trang được xử lý, pages_deferred = 6, lượt kết thúc partial | CSDL | todo |  |
-| AC-07-10-07 | Quy tắc | Cho phiên bản trang / Khi thử ghi thân trang có “4,85%” viết tay, một {{claim:…}} không có khẳng định, hoặc khẳng định không có nguồn / Thì trigger CSDL từ chối cả ba | CSDL | todo |  |
-| AC-07-10-08 | Quy tắc | Cho trang có nguồn thuộc Data Space Thị trường / Khi AC01 không có quyền trên Data Space đó mở trang hoặc mục lục / Thì API trả 404 và mục lục không có dòng của trang | API | todo |  |
-| AC-07-10-09 | Quy tắc | Cho trang đã có 1 bản nháp mở và trang có nguồn ngoài chưa chứng nhận / Khi tạo bản nháp thứ hai, khi người duyệt cũng là người chứng nhận, và khi :certify trang nguồn ngoài / Thì cả ba bị từ chối | CSDL, API | todo |  |
+| AC-07-10-07 | Quy tắc | Cho phiên bản trang / Khi thử ghi thân trang có “4,85%” viết tay, một {{claim:…}} không có khẳng định, hoặc khẳng định không có nguồn / Thì trigger CSDL từ chối cả ba | CSDL | todo | `tests/integration/migrate/test_context.py` |
+| AC-07-10-08 | Quy tắc | Cho trang có nguồn thuộc Data Space Thị trường / Khi AC01 không có quyền trên Data Space đó mở trang hoặc mục lục / Thì API trả 404 và mục lục không có dòng của trang | API | todo | `tests/integration/api/test_context_knowledge.py` |
+| AC-07-10-09 | Quy tắc | Cho trang đã có 1 bản nháp mở và trang có nguồn ngoài chưa chứng nhận / Khi tạo bản nháp thứ hai, khi người duyệt cũng là người chứng nhận, và khi :certify trang nguồn ngoài / Thì cả ba bị từ chối | CSDL, API | todo | `tests/integration/api/test_context_knowledge.py`, `tests/integration/migrate/test_context.py` |
 
 </details>
 
-<details><summary>UC-07-11 Rà soát tri thức định kỳ · 0/7</summary>
+<details><summary>UC-07-11 Rà soát tri thức định kỳ · 1/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1308,11 +1308,11 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-11-04 | Thay thế | Cho phiên bản dataset tuần 41 của NH B bị thu hồi chứng nhận / Khi sự kiện certification_revoked tới / Thì lượt rà soát chạy ngay và trang dùng phiên bản đó tạm mất hiệu lực chứng nhận trước khi có người xử lý | CSDL | todo |  |
 | AC-07-11-05 | Thay thế | Cho phát hiện orphan_page mức thấp / Khi lượt kết thúc / Thì phát hiện chỉ hiện ở SCR-66, không tạo thẻ | CSDL | todo |  |
 | AC-07-11-06 | Ngoại lệ | Cho lượt rà soát chạy quá 30 phút / Khi chạm giới hạn / Thì lượt kết thúc partial, giữ phát hiện đã có và lượt sau bắt đầu từ trang chưa kiểm | CSDL | todo |  |
-| AC-07-11-07 | Ngoại lệ | Cho phát hiện đang mở và phát hiện đã xử lý / Khi dismiss không lý do và khi đổi hành động của phát hiện đã xử lý / Thì lần lượt nhận 422 validation_failed và 409 conflict; dismiss có lý do thì phát hiện ẩn 90 ngày | API | todo |  |
+| AC-07-11-07 | Ngoại lệ | Cho phát hiện đang mở và phát hiện đã xử lý / Khi dismiss không lý do và khi đổi hành động của phát hiện đã xử lý / Thì lần lượt nhận 422 validation_failed và 409 conflict; dismiss có lý do thì phát hiện ẩn 90 ngày | API | todo | `tests/integration/api/test_context_knowledge.py` |
 
 </details>
 
-<details><summary>UC-07-12 Lưu câu trả lời thành tri thức · 0/6</summary>
+<details><summary>UC-07-12 Lưu câu trả lời thành tri thức · 1/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1321,11 +1321,11 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-12-03 | Thay thế | Cho câu trả lời dùng biên bản ALCO của Data Space Khối Treasury / Khi mở hộp thoại / Thì hệ thống gợi ý tách trang riêng | E2E | todo |  |
 | AC-07-12-04 | Ngoại lệ | Cho câu trả lời có 1 câu bị bỏ vì số không truy được, hoặc chứa dữ liệu cá nhân, hoặc là dự báo từ mô hình chưa phát hành / Khi gọi :from-answer / Thì nhận 422 business_rule_violated kèm lý do | API | todo |  |
 | AC-07-12-05 | Ngoại lệ | Cho AC01 không có quyền trên trang đích / Khi lưu / Thì hệ thống đề xuất trang mới trong Data Space của AC01 | API, E2E | todo |  |
-| AC-07-12-06 | Quy tắc | Cho AC03 vừa lưu câu trả lời vừa phụ trách trang / Khi AC03 tự duyệt / Thì bị từ chối | API, CSDL | todo |  |
+| AC-07-12-06 | Quy tắc | Cho AC03 vừa lưu câu trả lời vừa phụ trách trang / Khi AC03 tự duyệt / Thì bị từ chối | API, CSDL | todo | `tests/integration/migrate/test_context.py` |
 
 </details>
 
-<details><summary>UC-07-13 Quản lý data product · 5/9</summary>
+<details><summary>UC-07-13 Quản lý data product · 6/9</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1334,7 +1334,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-13-03 | Thay thế | Cho data product active version 1 / Khi đổi cam kết độ tươi sang 17:00 / Thì có version 2 chờ duyệt và version 1 vẫn phục vụ tới khi duyệt | API, CSDL | todo | `tests/integration/api/test_context_products.py` |
 | AC-07-13-04 | Ngoại lệ | Cho chỉ số gia_tran_ban_le mất chứng nhận / Khi sự kiện tới / Thì data product chuyển suspended có lý do, câu hỏi lúc đó mang nhãn ngoài phạm vi kèm “data product đang tạm ngưng”, steward và owner nhận thông báo | CSDL, E2E | todo |  |
 | AC-07-13-05 | Ngoại lệ | Cho bộ đánh giá đạt 9/10 (90%) hoặc chỉ có 9 câu mẫu / Khi gọi :submit / Thì bị từ chối và màn hiện câu trượt cùng cách hiểu sai | API | todo | `tests/integration/api/test_context_products.py` |
-| AC-07-13-06 | Quy tắc | Cho owner trùng steward, hoặc người duyệt là người tạo / Khi kích hoạt / Thì CHECK hoặc trigger ở context.data_product từ chối | CSDL | todo |  |
+| AC-07-13-06 | Quy tắc | Cho owner trùng steward, hoặc người duyệt là người tạo / Khi kích hoạt / Thì CHECK hoặc trigger ở context.data_product từ chối | CSDL | todo | `tests/integration/migrate/test_context.py` |
 | AC-07-13-07 | Quy tắc | Cho câu hỏi có 1 chỉ số trong và 1 chỉ số ngoài data product / Khi trả lời / Thì qa.answer.product_scope = out_of_scope, có nhãn “Ngoài phạm vi data product, không có biên nhận” và nhãn theo số sang phiên, báo cáo, bả… | API, CSDL | todo |  |
 | AC-07-13-08 | Quy tắc | Cho dataset giá điều hành dừng ở kỳ 25/06 / Khi hỏi giá trần E5RON92 lúc 16:45 ngày 02/07/2026, và hỏi kỳ 09/07 vào ngày 06/07 / Thì câu đầu hiện “dữ liệu đến 25/06/2026, đã quá hạn cập nhật”, câu sau hiện “CHƯA CÓ”, … | Đánh giá agent, API | todo | `tests/integration/api/test_context_products.py` |
 | AC-07-13-09 | Phi chức năng | Cho data product vừa kích hoạt / Khi hỏi câu trong phạm vi / Thì Understander nhận phạm vi mới trong tối đa 60 giây kể từ lúc kích hoạt | API | todo |  |

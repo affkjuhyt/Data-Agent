@@ -32,7 +32,12 @@ class Wiki:
         return {"Authorization": f"Bearer kc-{who}", "X-Data-Space": str(self.space)}
 
     def reviewed_version(
-        self, author: str, reviewer: str, *, expired_claim: bool = False
+        self,
+        author: str,
+        reviewer: str,
+        *,
+        expired_claim: bool = False,
+        source_space: uuid.UUID | None = None,
     ) -> uuid.UUID:
         """A reviewed version of a new topic page, written by `author`, reviewed by `reviewer`."""
         page = self.seed.row(
@@ -62,7 +67,7 @@ class Wiki:
             source_ref=uuid.uuid4(),
             source_label="Nguồn",
             content_sha256="0" * 64,
-            data_space_id=self.space,
+            data_space_id=source_space or self.space,
         )
         self.seed.row(
             "context.knowledge_claim",
@@ -157,6 +162,7 @@ def client(wiki: Wiki) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://api")
 
 
+@pytest.mark.req("AC-07-10-09")
 async def test_the_author_and_the_reviewer_cannot_certify(wiki: Wiki) -> None:
     version = wiki.reviewed_version("author", "reviewer")
     async with client(wiki) as api:
@@ -233,3 +239,120 @@ async def test_a_knowledge_run_is_refused_until_the_page_composer_exists(wiki: W
             "SELECT count(*) FROM context.knowledge_run WHERE org_id = %s", (str(wiki.org),)
         )
         assert cur.fetchone()[0] == 0
+
+
+def _one(wiki: Wiki, sql: str, *params: object) -> Any:
+    with wiki.seed.conn.cursor() as cur:
+        cur.execute(sql, [str(p) if isinstance(p, uuid.UUID) else p for p in params])
+        row = cur.fetchone()
+        return row[0] if row else None
+
+
+def _reader(wiki: Wiki, name: str, *spaces: uuid.UUID) -> None:
+    """A user who may only ask, member of `spaces`."""
+    role = wiki.seed.row(
+        "org.role", org_id=wiki.org, code=f"ASK-{name}", name="Hỏi", capabilities=["ask"]
+    )
+    user = wiki.seed.row(
+        "org.app_user",
+        org_id=wiki.org,
+        external_id=f"kc-{name}",
+        username=name,
+        display_name=name,
+        status="active",
+    )
+    wiki.seed.row("org.user_role", org_id=wiki.org, user_id=user, role_id=role, source="manual")
+    for space in spaces:
+        wiki.seed.row(
+            "org.data_space_member",
+            org_id=wiki.org,
+            data_space_id=space,
+            principal_type="user",
+            principal_id=user,
+            role_id=role,
+        )
+    wiki.users[name] = user
+
+
+@pytest.mark.req("AC-07-10-08")
+async def test_a_page_whose_source_is_in_a_data_space_the_reader_lacks_is_not_found(
+    wiki: Wiki,
+) -> None:
+    keeper = _one(wiki, "SELECT steward_id FROM org.data_space WHERE id = %s", wiki.space)
+    market = wiki.seed.row(
+        "org.data_space", org_id=wiki.org, code="DS-TT", name="Thị trường", steward_id=keeper
+    )
+    version = wiki.reviewed_version("author", "reviewer", source_space=market)
+    _reader(wiki, "ac01", wiki.space)
+    _reader(wiki, "both", wiki.space, market)
+    async with client(wiki) as api:
+        certified = await api.post(
+            f"/v1/knowledge-page-versions/{version}:certify", headers=wiki.headers("certifier")
+        )
+        assert certified.status_code == 200, certified.text
+        page = _one(
+            wiki, "SELECT page_id FROM context.knowledge_page_version WHERE id = %s", version
+        )
+        # A reader of both Data Spaces sees the page and its line in the index.
+        seen = await api.get(f"/v1/knowledge-pages/{page}", headers=wiki.headers("both"))
+        assert seen.status_code == 200, seen.text
+        listed = await api.get("/v1/knowledge/index", headers=wiki.headers("both"))
+        assert listed.status_code == 200, listed.text
+        assert str(page) in listed.text
+        # AC01 lacks Thị trường, where the page's source is: not found, and not in the index.
+        hidden = await api.get(f"/v1/knowledge-pages/{page}", headers=wiki.headers("ac01"))
+        assert hidden.status_code == 404, hidden.text
+        index = await api.get("/v1/knowledge/index", headers=wiki.headers("ac01"))
+        assert index.status_code == 200, index.text
+        assert str(page) not in index.text
+
+
+@pytest.mark.req("AC-07-11-07")
+async def test_a_finding_is_dismissed_only_with_a_reason_and_keeps_the_action_it_was_handled_with(
+    wiki: Wiki,
+) -> None:
+    run = wiki.seed.row(
+        "context.knowledge_run",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        kind="lint",
+        trigger="schedule",
+        status="completed",
+        finished_at="2026-12-13T01:40:00Z",
+    )
+    finding = wiki.seed.row(
+        "context.knowledge_lint_finding",
+        org_id=wiki.org,
+        run_id=run,
+        data_space_id=wiki.space,
+        kind="undefined_term",
+        severity="medium",
+        fingerprint=f"undefined_term:{uuid.uuid4().hex}",
+        detail='{"term": "CASA"}',
+    )
+    url = f"/v1/knowledge-findings/{finding}:resolve"
+    async with client(wiki) as api:
+        no_reason = await api.post(url, json={"action": "dismiss"}, headers=wiki.headers("author"))
+        assert no_reason.status_code == 422, no_reason.text
+        assert no_reason.json()["code"] == "validation_failed"
+        dismissed = await api.post(
+            url,
+            json={"action": "dismiss", "reason": "CASA là thuật ngữ quen thuộc"},
+            headers=wiki.headers("author"),
+        )
+        assert dismissed.status_code == 200, dismissed.text
+        # Hidden for 90 days: not in the open list.
+        listed = await api.get("/v1/knowledge-findings", headers=wiki.headers("author"))
+        assert listed.status_code == 200, listed.text
+        assert str(finding) not in listed.text
+        # A handled finding keeps the action it was handled with.
+        again = await api.post(url, json={"action": "mark_stale"}, headers=wiki.headers("author"))
+        assert again.status_code == 409, again.text
+        assert again.json()["code"] == "conflict"
+    hidden_days = _one(
+        wiki,
+        "SELECT extract(day FROM suppressed_until - resolved_at) FROM"
+        " context.knowledge_lint_finding WHERE id = %s",
+        finding,
+    )
+    assert int(hidden_days) == 90
