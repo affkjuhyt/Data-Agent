@@ -10,7 +10,7 @@
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 31 UC đủ tiêu chí bắt buộc | todo 10, partial 73, done 26, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 393 có test nhắc mã AC | todo 738, na 40 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 395 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -76,9 +76,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-04-01 | Đăng ký kết nối nguồn | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): worker kiểm tra PostgreSQL theo từng mục (đăng nhập và độ trễ, TLS, danh mục, SELECT, không quyền ghi kể cả INSERT/UPDATE/DELETE/TRUNCATE trên bảng, phiên bản), lưu catalog.source.last_test (v3_0069), màn kết nối đọc từng mục; 01 đạt thì nguồn active và tạo scan_run đầu (trigger initial) một lần; 03 tài khoản INSERT được → needs_fix, mục quyền ghi hỏng kèm câu REVOKE |
-| UC-04-02 | Quét schema và lập hồ sơ dữ liệu | partial | 1/1 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (12/12/2026): 04 bảng có truy vấn thống kê quá thời gian bị bỏ kèm lý do trong scan_run.tables_skipped, bảng khác vẫn có hồ sơ; 05 mất kết nối giữa lượt lập hồ sơ thì scan_run.resume_from ghi bảng dở, lượt sau bắt đầu từ bảng đó. Còn 06 (giờ cao điểm, chưa có bộ lập lịch quét), 07 |
+| UC-04-02 | Quét schema và lập hồ sơ dữ liệu | partial | 1/1 | 3/3 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (12/12/2026): 04 bảng có truy vấn thống kê quá thời gian bị bỏ kèm lý do trong scan_run.tables_skipped; 05 mất kết nối giữa lượt lập hồ sơ thì scan_run.resume_from ghi bảng dở, lượt sau bắt đầu từ bảng đó; 07 quan hệ inferred chưa duyệt không được compiler dùng (NO_JOIN_PATH), mô tả bảng do agent viết hiện nhãn gợi ý trên màn nguồn. Còn 06 (giờ cao điểm: chưa có bộ lập lịch quét nào đọc scan_cron/profile_cron) |
 | UC-04-03 | Phát hiện thay đổi schema | todo | 1/1 | 2/2 | 3/5 |  |
-| UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
 | UC-04-05 | Cấu hình lịch quét | partial | 1/1 | 3/3 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-04-06 | Thiết lập job nạp dữ liệu | todo | 2/2 | 2/2 | 0/6 |  |
 | UC-04-07 | Xử lý bản ghi lỗi và nạp lại | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -359,9 +359,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-97 | UC-03-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0008_skill_version_keep_if_run.py`, `backend/libs/dataagent_db/models/skill.py` +12 |
 | BR-98 | UC-03-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-99 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +5 |
-| BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +12 |
+| BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +14 |
 | BR-101 | UC-04-03 | todo |  |
-| BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +6 |
+| BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-104 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-105 | UC-04-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/governance.py` +7 |
@@ -895,7 +895,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-02 Quét schema và lập hồ sơ dữ liệu · 4/7</summary>
+<details><summary>UC-04-02 Quét schema và lập hồ sơ dữ liệu · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -905,7 +905,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-04-02-04 | Ngoại lệ | Cho một bảng có truy vấn thống kê quá thời gian / Khi quét / Thì bảng đó bị bỏ kèm lý do và các bảng khác vẫn có hồ sơ | API, CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 | AC-04-02-05 | Ngoại lệ | Cho nguồn mất kết nối sau bảng thứ 7 / Khi lượt quét sau chạy / Thì lượt đó bắt đầu từ bảng thứ 8 | API | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 | AC-04-02-06 | Quy tắc | Cho bảng 25 triệu dòng và giờ cao điểm khai báo 8:00–17:00 / Khi đến lịch / Thì quét thống kê không chạy trong giờ cao điểm và truy vấn vào nguồn dùng lấy mẫu, không quét toàn bảng | API | todo |  |
-| AC-04-02-07 | Quy tắc | Cho quan hệ origin = inferred chưa duyệt / Khi hỏi câu cần nối hai bảng đó / Thì semantic compiler không dùng quan hệ này; mô tả do agent viết hiện nhãn “gợi ý” | API, E2E | todo |  |
+| AC-04-02-07 | Quy tắc | Cho quan hệ origin = inferred chưa duyệt / Khi hỏi câu cần nối hai bảng đó / Thì semantic compiler không dùng quan hệ này; mô tả do agent viết hiện nhãn “gợi ý” | API, E2E | todo | `frontend/src/features/data-sources/SourcesPage.test.tsx`, `tests/integration/worker_agent/test_inferred_relationships.py` |
 
 </details>
 
@@ -923,14 +923,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-04 Gán nguồn vào Data Space · 1/4</summary>
+<details><summary>UC-04-04 Gán nguồn vào Data Space · 2/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-04-04-01 | Chính | Cho nguồn đã quét 12 bảng / Khi AC03 bật 5 bảng, đặt người phụ trách và xác nhận cách che cột cá nhân / Thì 5 dataset có enabled = true và steward_id, xuất hiện trong lớp ngữ cảnh ở trạng thái chưa có mô tả duyệt | E2E, CSDL | todo | `tests/integration/api/test_catalog.py` |
 | AC-04-04-02 | Thay thế | Cho bảng đang dùng trong NPL_RATIO đã chứng nhận / Khi tắt bảng / Thì hệ thống liệt kê NPL_RATIO bị ảnh hưởng và chỉ tắt sau khi xác nhận | E2E | todo |  |
 | AC-04-04-03 | Ngoại lệ | Cho một nguồn dùng chung cho Data Space Tín dụng và Thị trường / Khi bật bảng và đặt che cột ở Tín dụng / Thì bảng và cách che không đổi ở Thị trường | CSDL | todo |  |
-| AC-04-04-04 | Quy tắc | Cho bảng chưa bật / Khi hỏi bằng lời hoặc chạy ô SQL viết tay đọc bảng đó / Thì bảng không có trong ngữ cảnh gửi mô hình và truy vấn bị từ chối | API, Đánh giá agent | todo |  |
+| AC-04-04-04 | Quy tắc | Cho bảng chưa bật / Khi hỏi bằng lời hoặc chạy ô SQL viết tay đọc bảng đó / Thì bảng không có trong ngữ cảnh gửi mô hình và truy vấn bị từ chối | API, Đánh giá agent | todo | `tests/integration/worker_agent/test_disabled_tables.py` |
 
 </details>
 

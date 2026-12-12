@@ -11,6 +11,7 @@ import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import CollectionPage from './CollectionPage';
 import JobsPage from './JobsPage';
+import SourceDetailPage from './SourceDetailPage';
 import SourcesPage from './SourcesPage';
 import TableProfilePage from './TableProfilePage';
 import UploadPage from './UploadPage';
@@ -94,6 +95,15 @@ describe('SourcesPage', () => {
 });
 
 describe('TableProfilePage', () => {
+  it('AC-04-02-07 labels a table description an agent wrote as a suggestion', async () => {
+    app.routeId = 'src-core';
+    renderPage(<SourceDetailPage />);
+    const cif = (await screen.findByText('CIF_CUSTOMERS')).closest('tr')!;
+    expect(within(cif).getByText('gợi ý')).toBeInTheDocument();
+    const loans = screen.getByText('LD_LOANS').closest('tr')!;
+    expect(within(loans).queryByText('gợi ý')).toBeNull();
+  });
+
   it('profiles each column and shows the agent remarks', async () => {
     app.routeId = 'tbl-ld-loans';
     renderPage(<TableProfilePage />);

@@ -67,6 +67,8 @@ export interface SourceTable {
   name: string;
   /** PROPOSAL: business description, row and column counts, last refresh. */
   description: string | null;
+  /** BR-100: the description an agent wrote and no person has approved yet. */
+  description_suggested?: boolean;
   row_count: number | null;
   column_count: number | null;
   refreshed_at: Timestamp | null;
@@ -242,6 +244,9 @@ const readTable = (raw: DatasetWire & Partial<SourceTable>, jobs: JobOfSource[])
     id: dataset.id,
     name: raw.name ?? `${dataset.schema_name}.${dataset.table_name}`,
     description: dataset.description,
+    description_suggested:
+      raw.description_suggested ??
+      (raw as { description_status?: string | null }).description_status === 'suggested',
     row_count: raw.row_count ?? dataset.row_estimate,
     column_count: raw.column_count ?? null,
     refreshed_at: raw.refreshed_at ?? loaded ?? null,

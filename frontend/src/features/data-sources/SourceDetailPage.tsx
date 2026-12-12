@@ -1,6 +1,7 @@
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
@@ -173,7 +174,8 @@ function SourceView({ source }: { source: SourceDetail }) {
                       <div className="flex flex-col gap-[2px]">
                         <span className="text-foreground da-mono">{table.name}</span>
                         {table.description && (
-                          <span className="text-muted-foreground da-caption">
+                          <span className="flex items-center gap-da-xs text-muted-foreground da-caption">
+                            {table.description_suggested && <Badge tone="info">gợi ý</Badge>}
                             {table.description}
                           </span>
                         )}

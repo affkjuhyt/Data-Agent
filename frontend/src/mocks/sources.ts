@@ -275,7 +275,8 @@ function tablesFixture(): Record<string, SourceTable[]> {
   return {
     'src-core': [
       t('tbl-ld-loans', 'LD_LOANS', 'Khoản vay', 1_284_562, 24),
-      t('tbl-cif', 'CIF_CUSTOMERS', 'Khách hàng', 612_408, 41),
+      // An agent wrote this description; no person has approved it yet (BR-100).
+      { ...t('tbl-cif', 'CIF_CUSTOMERS', 'Khách hàng', 612_408, 41), description_suggested: true },
       t('tbl-collateral', 'COLLATERAL', 'Tài sản bảo đảm', 402_115, 18),
     ],
     'src-gl': [t('tbl-gl-balances', 'GL_BALANCES', 'Số dư sổ cái theo ngày', 412_000, 12)],

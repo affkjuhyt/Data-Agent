@@ -1,0 +1,77 @@
+"""AC-04-04-04 (BR-102): a table not enabled in the Data Space is not in the context the model is
+given, and a query that reads it, a hand-written SQL tile's or a table tile's, is refused."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from libs.dataagent_db import scoped_session
+from libs.dataagent_db.models import catalog
+from services.worker_agent import query_runs
+from services.worker_agent.query.executor import ROLE as QUERY_ROLE
+from services.worker_agent.query.executor import run_query
+from services.worker_agent.questions import secrets
+from services.worker_agent.sqlgen.space import load_space
+
+from .conftest import Seed
+from .test_answers import build
+from .test_answers import warehouse as warehouse
+
+pytestmark = [pytest.mark.integration]
+
+
+async def _tables(bank: Any) -> set[str]:
+    async with scoped_session("svc_qa", bank.org, bank.user) as session:
+        space = await load_space(session, bank.space, bank.user)
+    return {t.name for t in space.schema.tables}
+
+
+async def _read_loans(bank: Any) -> Any:
+    async with scoped_session(QUERY_ROLE, bank.org, bank.user) as session:
+        dataset = await session.get(catalog.Dataset, bank.loans)
+        source = await session.get(catalog.Source, dataset.source_id)
+    return await run_query(
+        org_id=bank.org,
+        data_space_id=bank.space,
+        principal_id=bank.user,
+        caller_kind="ad_hoc",
+        caller_id=bank.user,
+        source=source,
+        sql="SELECT branch_code, balance FROM bank.loan",
+        secrets=secrets(),
+    )
+
+
+@pytest.mark.req("AC-04-04-04")
+async def test_a_table_not_enabled_is_neither_shown_to_the_model_nor_read(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    for ordinal, (name, kind) in enumerate((("branch_code", "string"), ("balance", "decimal"))):
+        seed.row(
+            "catalog.column_meta",
+            org_id=bank.org,
+            dataset_id=bank.loans,
+            dataset_version=1,
+            name=name,
+            ordinal=ordinal,
+            data_type=kind,
+            normalized_type=kind,
+        )
+    assert "loan" in await _tables(bank)
+    assert (await _read_loans(bank)).ok
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.dataset SET enabled = false WHERE id = %s", (str(bank.loans),))
+    # Not in the schema the model is given.
+    assert "loan" not in await _tables(bank)
+    # A hand-written SQL reading it is refused before the source.
+    refused = await _read_loans(bank)
+    assert not refused.ok and "not a dataset of this Data Space" in (refused.error or "")
+    # A table tile on it is not built.
+    async with scoped_session(QUERY_ROLE, bank.org, bank.user) as session:
+        with pytest.raises(query_runs.Unbuildable, match="chưa được bật"):
+            await query_runs.dataset_sql(session, bank.space, {"dataset_id": str(bank.loans)})

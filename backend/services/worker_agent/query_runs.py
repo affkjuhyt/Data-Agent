@@ -208,8 +208,11 @@ async def dataset_sql(
 ) -> tuple[catalog.Source, str]:
     """A dataset's rows under column filters ({dataset_id, filters}), as SQL on its source."""
     dataset = await session.get(catalog.Dataset, uuid.UUID(str(p["dataset_id"])))
-    if dataset is None or dataset.data_space_id != data_space_id:
+    if dataset is None or dataset.data_space_id != data_space_id or dataset.deleted_at is not None:
         raise Unbuildable("Bảng không còn trong Data Space.")
+    # BR-102: a table not enabled is not read, whichever path asks (AC-04-04-04).
+    if not dataset.enabled:
+        raise Unbuildable("Bảng chưa được bật trong Data Space nên chưa truy vấn được.")
     source = (
         _internal_source(data_space_id, dataset.org_id)
         if dataset.schema_name == "workspace" and dataset.source_id is None
