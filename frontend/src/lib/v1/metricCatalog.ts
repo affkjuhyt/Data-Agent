@@ -71,7 +71,14 @@ export interface MetricProfile {
   status: MetricStatus;
   meta_line: string;
   definition: { expression: string; note: string };
-  lineage: { kind: string; title: string; detail: string; current?: boolean }[];
+  lineage: {
+    kind: string;
+    title: string;
+    detail: string;
+    current?: boolean;
+    /** A warehouse source or a table the metric is built from, opened on its own screen. */
+    open?: { page: 'SOURCE' | 'TABLE'; id: string } | null;
+  }[];
   agents: { name: string; state: string; tone: 'success' | 'warning' | 'idle' }[];
   change_notice: { title: string; text: string; draft_version: number } | null;
   versions: {
@@ -139,6 +146,14 @@ function splitLineage(graph: LineageGraph) {
 }
 
 const nodeTitle = (n: LineageNode) => n.name ?? n.key;
+
+/** A source opens its connection; a dataset opens the table profile. Other nodes stay labels. */
+function openOf(n: LineageNode): MetricProfile['lineage'][number]['open'] {
+  if (!n.id) return null;
+  if (n.kind === 'source') return { page: 'SOURCE', id: n.id };
+  if (n.kind === 'dataset') return { page: 'TABLE', id: n.id };
+  return null;
+}
 
 async function readQuality(datasetId: string | null): Promise<MetricProfile['quality']> {
   if (!datasetId) return [];
@@ -213,6 +228,7 @@ export function readMetricProfile(
             kind: KIND_LABEL[n.kind] ?? n.kind,
             title: nodeTitle(n),
             detail: '',
+            open: openOf(n),
           })),
           {
             kind: KIND_LABEL.metric,

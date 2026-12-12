@@ -125,6 +125,7 @@ export default function SqlPage() {
   const [saving, setSaving] = useState(false);
   const [session, setSession] = useState(false);
   const [history, setHistory] = useState<SqlHistoryEntry[]>(readHistory);
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
   const editorRef = useRef<SqlEditorHandle>(null);
   const columnsRef = useRef(columns);
@@ -279,6 +280,10 @@ export default function SqlPage() {
         loading={catalog.loading}
         error={catalog.error?.message}
         onExpand={ensureColumns}
+        onPickTable={(id) => {
+          ensureColumns(id);
+          setPickedId(id);
+        }}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-da-md overflow-hidden px-da-xl py-da-lg">
         <div className="flex flex-wrap items-center gap-da-sm">
@@ -290,6 +295,29 @@ export default function SqlPage() {
               SQL đọc kho và bảng đã nạp. Văn bản ở Bộ sưu tập.
             </p>
           </div>
+          {pickedId && (
+            <Button
+              kind="secondary"
+              onClick={() => {
+                const table = tables.find((item) => item.id === pickedId);
+                if (!table) return;
+                const before = sql;
+                setSql(
+                  starterFor({ name: table.qualified, columns: columns[table.id] ?? [] }),
+                );
+                toast({
+                  tone: 'success',
+                  message: `Đã soạn câu đọc ${table.name}.`,
+                  ...(before.trim()
+                    ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } }
+                    : {}),
+                });
+              }}
+            >
+              Soạn từ{' '}
+              {tables.find((item) => item.id === pickedId)?.name ?? 'bảng'}
+            </Button>
+          )}
           <span className="flex-1" />
           <Button kind="ghost" onClick={format}>
             Định dạng

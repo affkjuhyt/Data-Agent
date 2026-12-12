@@ -1,11 +1,19 @@
+import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { formatNumber, formatTime } from '../../lib/formatVN';
-import { getSource, type SourceRow } from '../../lib/v1/sources';
+import { formatNumber, formatPercent, formatTime } from '../../lib/formatVN';
+import { cn } from '../../lib/utils';
+import {
+  getSource,
+  getTableProfile,
+  type ColumnProfile,
+  type SourceRow,
+  type SourceTable,
+} from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { dataSpacesText, freshnessText, modeLabel, sourceTone } from './sourceFormat';
 
@@ -26,8 +34,10 @@ export function SourceInspector({
   const { navigate } = useAppState();
   const detail = useV1(['getSource', source.id], () => getSource(source.id));
   const tone = sourceTone(source);
-  const ask = () => {
-    const question = `Nguồn ${source.name} đang có những bảng nào, và dữ liệu mới đến đâu?`;
+  const ask = (table?: SourceTable) => {
+    const question = table
+      ? `Bảng ${table.name} của nguồn ${source.name} có những cột nào, cột nào đang trống, và số mới đến đâu?`
+      : `Nguồn ${source.name} đang có những bảng nào, và dữ liệu mới đến đâu?`;
     window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
     navigate('analysis', 'ASK');
   };
@@ -54,7 +64,7 @@ export function SourceInspector({
         <Notice tone={tone}>{source.status_reason}</Notice>
       )}
       <div className="flex flex-wrap gap-da-sm">
-        <Button kind="primary" onClick={ask}>
+        <Button kind="primary" onClick={() => ask()}>
           Hỏi nguồn này
         </Button>
         <Button kind="secondary" onClick={onCheck} loading={checking}>
@@ -78,32 +88,113 @@ export function SourceInspector({
               description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
             />
           ) : (
-            <ul className="flex flex-col divide-y divide-border">
-              {data.tables.map((table) => (
-                <li key={table.id}>
-                  <button
-                    type="button"
-                    onClick={() => navigate('data', 'TABLE', table.id)}
-                    className="flex w-full flex-col items-start gap-[2px] py-da-sm text-left hover:bg-subtle"
-                  >
-                    <span className="text-foreground da-mono">{table.name}</span>
-                    <span className="text-muted-foreground da-caption">
-                      {[
-                        table.description,
-                        table.row_count === null ? null : `${formatNumber(table.row_count)} dòng`,
-                        table.column_count === null ? null : `${table.column_count} cột`,
-                        table.refreshed_at ? formatTime(table.refreshed_at) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <SourceTables
+              tables={data.tables}
+              onAsk={ask}
+              onOpen={(id) => navigate('data', 'TABLE', id)}
+            />
           )
         }
       </AsyncRegion>
     </aside>
+  );
+}
+
+function SourceTables({
+  tables,
+  onAsk,
+  onOpen,
+}: {
+  tables: SourceTable[];
+  onAsk: (table: SourceTable) => void;
+  onOpen: (id: string) => void;
+}) {
+  const [picked, setPicked] = useState(tables[0]?.id ?? null);
+  const table = tables.find((item) => item.id === picked) ?? tables[0];
+  const profile = useV1(
+    ['getTableProfile', table?.id],
+    table ? () => getTableProfile(table.id) : null,
+  );
+  return (
+    <div className="flex flex-col gap-da-lg">
+      <ul className="flex flex-col divide-y divide-border">
+        {tables.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              aria-pressed={item.id === table?.id}
+              onClick={() => setPicked(item.id)}
+              className={cn(
+                'flex w-full flex-col items-start gap-[2px] py-da-sm text-left',
+                item.id === table?.id && 'bg-subtle',
+              )}
+            >
+              <span className="text-foreground da-mono">{item.name}</span>
+              <span className="text-muted-foreground da-caption">
+                {[
+                  item.enabled ? null : 'Chưa bật — agent không đọc bảng này',
+                  item.description,
+                  item.row_count === null ? null : `${formatNumber(item.row_count)} dòng`,
+                  item.column_count === null ? null : `${item.column_count} cột`,
+                  item.refreshed_at ? formatTime(item.refreshed_at) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {table && (
+        <div className="flex flex-col gap-da-md">
+          <div className="flex flex-wrap gap-da-sm">
+            <Button kind="primary" onClick={() => onAsk(table)}>
+              Hỏi bảng này
+            </Button>
+            <Button kind="ghost" onClick={() => onOpen(table.id)}>
+              Mở hồ sơ bảng
+            </Button>
+          </div>
+          <AsyncRegion state={profile} what="cột của bảng" skeletonRows={3}>
+            {(data) =>
+              data.columns.length === 0 ? (
+                <p className="text-muted-foreground da-body-small">Bảng chưa có hồ sơ cột.</p>
+              ) : (
+                <ul aria-label={`Cột của ${table.name}`} className="flex flex-col divide-y divide-border">
+                  {data.columns.map((column) => (
+                    <ColumnRow key={column.name} column={column} />
+                  ))}
+                </ul>
+              )
+            }
+          </AsyncRegion>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ColumnRow({ column }: { column: ColumnProfile }) {
+  return (
+    <li className="flex flex-col gap-[2px] py-da-sm">
+      <span className="flex flex-wrap items-baseline gap-da-sm">
+        <span className="text-foreground da-mono">{column.name}</span>
+        <span className="text-muted-foreground da-caption">{column.data_type}</span>
+      </span>
+      <span className={cn('da-caption', column.warn ? 'text-warning' : 'text-muted-foreground')}>
+        {[
+          column.null_ratio === null ? null : `trống ${formatPercent(column.null_ratio)}`,
+          column.distinct === 'unique'
+            ? 'mỗi dòng một giá trị'
+            : column.distinct === null
+              ? null
+              : `${formatNumber(column.distinct)} giá trị`,
+          column.histogram_note,
+          column.note,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
+    </li>
   );
 }

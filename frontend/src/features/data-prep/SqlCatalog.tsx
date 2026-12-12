@@ -31,6 +31,8 @@ interface SqlCatalogProps {
   loading: boolean;
   error?: string;
   onExpand: (id: string) => void;
+  /** A table was chosen. The statement is not changed; the workbench drafts from it on request. */
+  onPickTable?: (id: string) => void;
 }
 
 const tableChildren = (
@@ -159,6 +161,7 @@ export function SqlCatalog({
   loading,
   error,
   onExpand,
+  onPickTable,
 }: SqlCatalogProps) {
   const [filter, setFilter] = useState('');
   const host = useRef<HTMLDivElement>(null);
@@ -233,6 +236,7 @@ export function SqlCatalog({
               );
             }}
             onActivate={(node) => {
+              if (node.data.kind === 'table') onPickTable?.(node.id.slice('table:'.length));
               if (node.isLeaf) return;
               node.toggle();
             }}

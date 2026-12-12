@@ -15,6 +15,7 @@ import {
   commitUpload,
   createUpload,
   listUploads,
+  openUpload,
   type UploadAnalysis,
   type UploadColumn,
   type UploadColumnType,
@@ -95,11 +96,20 @@ export default function UploadPage() {
     commit.reset();
     upload.run(file);
   };
+  const reopen = useV1Mutation(openUpload, {
+    onSuccess: (result) => {
+      setAnalysis(result);
+      setColumns(result.columns);
+    },
+  });
   const create = () => {
     if (analysis) commit.run(analysis.id);
   };
-  const busy = upload.pending || commit.pending;
-  const error = (upload.error ?? commit.error)?.message ?? null;
+  const busy = upload.pending || commit.pending || reopen.pending;
+  const error = (upload.error ?? commit.error ?? reopen.error)?.message ?? null;
+  const sealed = analysis !== null && ['committed', 'rejected', 'expired'].includes(
+    'status' in analysis && typeof analysis.status === 'string' ? analysis.status : '',
+  );
 
   // Another file replaces the one under review once it is chosen; cancelling the chooser keeps it.
   const readAnother = (file: File | undefined) => {
@@ -163,16 +173,22 @@ export default function UploadPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {recentView.rows.map((upload) => (
-                      <tr key={upload.id} className="border-b border-border last:border-0">
+                    {recentView.rows.map((item) => (
+                      <tr key={item.id} className="border-b border-border last:border-0">
                         <td className="px-da-lg py-da-md text-foreground da-body-small">
-                          {upload.file_name}
+                          <button
+                            type="button"
+                            className="text-left text-foreground underline-offset-2 hover:underline"
+                            onClick={() => reopen.run(item.id)}
+                          >
+                            {item.file_name}
+                          </button>
                         </td>
                         <td className="px-da-md py-da-md text-muted-foreground da-body-small">
-                          {uploadStatusLabel(upload.status)}
+                          {uploadStatusLabel(item.status)}
                         </td>
                         <td className="px-da-md py-da-md text-muted-foreground da-body-small">
-                          {new Date(upload.created_at).toLocaleString('vi-VN')}
+                          {new Date(item.created_at).toLocaleString('vi-VN')}
                         </td>
                       </tr>
                     ))}
@@ -207,6 +223,9 @@ export default function UploadPage() {
           .join(' · ')}
         actions={
           <>
+            <Button kind="ghost" onClick={() => setAnalysis(null)}>
+              Danh sách tệp
+            </Button>
             <FilePicker
               acceptedFileTypes={accepted}
               onFiles={(files) => readAnother(files[0])}
@@ -214,14 +233,20 @@ export default function UploadPage() {
             >
               Chọn tệp khác
             </FilePicker>
-            <Button
-              kind="primary"
-              loading={busy}
-              disabled={columns.some((c) => !c.name.trim())}
-              onClick={create}
-            >
-              Tạo bảng
-            </Button>
+            {sealed ? (
+              <Button kind="primary" disabled>
+                Đã tạo bảng
+              </Button>
+            ) : (
+              <Button
+                kind="primary"
+                loading={busy}
+                disabled={columns.some((c) => !c.name.trim())}
+                onClick={create}
+              >
+                Tạo bảng
+              </Button>
+            )}
           </>
         }
       />

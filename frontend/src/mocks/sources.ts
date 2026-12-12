@@ -271,6 +271,7 @@ function tablesFixture(): Record<string, SourceTable[]> {
     row_count: rows,
     column_count: cols,
     refreshed_at: at(10, 41),
+    enabled: true,
   });
   return {
     'src-core': [
@@ -1434,6 +1435,7 @@ export function createSourcesHandlers() {
           row_count: t.estimated_rows,
           column_count: null,
           refreshed_at: null,
+          enabled: true,
         };
       });
       return HttpResponse.json(
@@ -1515,6 +1517,7 @@ export function createSourcesHandlers() {
           row_count: null,
           column_count: null,
           refreshed_at: null,
+          enabled: true,
         }));
         const activated: SourceRow = {
           ...source,
@@ -1891,7 +1894,23 @@ export function createSourcesHandlers() {
       return HttpResponse.json(updated);
     }),
 
-    http.get('*/v1/uploads', () => page([])),
+    http.get('*/v1/uploads', () =>
+      page(
+        Object.values(uploads).map((upload) => ({
+          id: upload.id,
+          file_name: upload.file_name,
+          size_bytes: 0,
+          status: 'analyzed',
+          target_dataset_id: null,
+          created_at: new Date().toISOString(),
+        })),
+      ),
+    ),
+    http.get('*/v1/uploads/:id', ({ params }) => {
+      const upload = uploads[String(params.id)];
+      if (!upload) return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
+      return HttpResponse.json({ ...upload, status: 'analyzed' });
+    }),
     http.post('*/v1/uploads', async ({ request }) => {
       const fileName = request.headers.get('X-Upload-Filename') ?? '';
       if (!/\.(xlsx|xls|csv)$/i.test(fileName))
@@ -1942,9 +1961,10 @@ export function createSourcesHandlers() {
       };
       return HttpResponse.json({ ...collection, ...detail });
     }),
+    http.get('*/v1/document-sources', () => page([])),
     http.get('*/v1/documents', ({ request }) => {
       const collection = new URL(request.url).searchParams.get('collection_id');
-      if (!collection || !(collection in documents)) return undefined;
+      if (!collection) return undefined;
       return page((documents[collection] ?? []).map((doc) => documentApi(doc.id, doc.title, doc)));
     }),
     http.get('*/v1/collections/:id/documents', ({ params }) => {

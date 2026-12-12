@@ -149,6 +149,7 @@ describe('sources from the api', () => {
         row_count: 1200,
         column_count: null,
         refreshed_at: null,
+        enabled: true,
       },
     ]);
     await expect(getSource('s-missing')).rejects.toMatchObject({ status: 404 });

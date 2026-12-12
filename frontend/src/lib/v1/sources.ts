@@ -72,6 +72,8 @@ export interface SourceTable {
   row_count: number | null;
   column_count: number | null;
   refreshed_at: Timestamp | null;
+  /** False when the table is scanned but not enabled: the agent does not read it (BR-102). */
+  enabled: boolean;
 }
 
 /** A source's row plus its tables. */
@@ -250,6 +252,9 @@ const readTable = (raw: DatasetWire & Partial<SourceTable>, jobs: JobOfSource[])
     row_count: raw.row_count ?? dataset.row_estimate,
     column_count: raw.column_count ?? null,
     refreshed_at: raw.refreshed_at ?? loaded ?? null,
+    // A list row that omits the flag is treated as enabled; only an explicit false keeps the
+    // agent off the table.
+    enabled: raw.enabled !== false,
   };
 };
 
@@ -1040,6 +1045,23 @@ export const listUploads = async (): Promise<Page<RecentUpload>> => {
       created_at: row.created_at,
     })),
   };
+};
+
+/**
+ * GET /v1/uploads/{id} as the column review reads it. The mock returns that review already; the
+ * api returns the stored file, which is read the same way as a new upload.
+ */
+export const openUpload = async (
+  id: string,
+): Promise<UploadAnalysis & { status: string | null }> => {
+  const row = await ok<FileUploadWire | (UploadAnalysis & { status?: string })>(
+    api.GET('/v1/uploads/{id}', { params: { path: { id } } }),
+  );
+  if ('columns' in row && 'target' in row && Array.isArray(row.columns)) {
+    return { ...row, status: typeof row.status === 'string' ? row.status : null };
+  }
+  const stored = row as FileUploadWire;
+  return { ...(await readUpload(stored)), status: stored.status };
 };
 
 /** GET /v1/uploads/{id}: reopen the real upload state from the document library. */

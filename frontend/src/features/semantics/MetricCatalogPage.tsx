@@ -278,6 +278,7 @@ function ProfileView({ id }: { id: string }) {
 }
 
 function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: () => void }) {
+  const { navigate } = useAppState();
   return (
     <>
       <Card title="Định nghĩa">
@@ -292,22 +293,27 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
             {profile.lineage.map((l, i) => (
               <li key={`${i}-${l.title}`} className="flex items-center gap-da-xs">
                 {i > 0 && <Icon name="chevron-right" className="text-muted-foreground" />}
-                <span
-                  className={cn(
-                    'flex w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm',
-                    l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
-                  )}
-                >
-                  <span className="text-muted-foreground da-overline">{l.kind}</span>
-                  <span
-                    className={cn('da-body-small', l.current ? 'text-primary' : 'text-foreground')}
+                {l.open ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate('data', l.open!.page, l.open!.id)}
+                    className={cn(
+                      'flex w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
+                      l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
+                    )}
                   >
-                    {l.title}
+                    <LineageBody node={l} />
+                  </button>
+                ) : (
+                  <span
+                    className={cn(
+                      'flex w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm',
+                      l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
+                    )}
+                  >
+                    <LineageBody node={l} />
                   </span>
-                  {l.detail && (
-                    <span className="break-all text-muted-foreground da-mono">{l.detail}</span>
-                  )}
-                </span>
+                )}
               </li>
             ))}
           </ol>
@@ -342,6 +348,20 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
             Mở bản v{profile.change_notice.draft_version} nháp
           </Button>
         </section>
+      )}
+    </>
+  );
+}
+
+function LineageBody({ node }: { node: MetricProfile['lineage'][number] }) {
+  return (
+    <>
+      <span className="text-muted-foreground da-overline">{node.kind}</span>
+      <span className={cn('da-body-small', node.current ? 'text-primary' : 'text-foreground')}>
+        {node.title}
+      </span>
+      {node.detail && (
+        <span className="break-all text-muted-foreground da-mono">{node.detail}</span>
       )}
     </>
   );

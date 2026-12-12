@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import CollectionPage from './CollectionPage';
+import CollectionsPage from './CollectionsPage';
 import JobsPage from './JobsPage';
 import SourceDetailPage from './SourceDetailPage';
 import SourcesPage from './SourcesPage';
@@ -56,6 +57,8 @@ describe('SourcesPage', () => {
     const panel = await screen.findByRole('complementary', { name: 'Chi tiết nguồn' });
     expect(within(panel).getByRole('heading', { name: 'Core banking' })).toBeInTheDocument();
     expect(await within(panel).findByRole('button', { name: /LD_LOANS/ })).toBeInTheDocument();
+    expect(await within(panel).findByText('loan_id')).toBeInTheDocument();
+    expect(within(panel).getByText(/Khoá chính/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Đưa dữ liệu vào' }));
     const dialog = await screen.findByRole('dialog', { name: 'Đưa dữ liệu vào' });
@@ -160,6 +163,17 @@ describe('JobsPage', () => {
   });
 });
 
+describe('CollectionsPage', () => {
+  it('reads the documents of the collection that is selected', async () => {
+    renderPage(<CollectionsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Chọn Văn bản pháp quy' }));
+    const panel = screen.getByRole('complementary', { name: 'Chi tiết bộ sưu tập' });
+    expect(await within(panel).findByText('TT 31/2024/TT-NHNN · phân loại nợ')).toBeInTheDocument();
+    expect(await within(panel).findByText('Trích điều khoản')).toBeInTheDocument();
+    expect(within(panel).getByText(/Điều 10, khoản 2/)).toBeInTheDocument();
+  });
+});
+
 describe('CollectionPage', () => {
   it('lists documents and opens one on the side', async () => {
     app.routeId = 'col-regulation';
@@ -193,5 +207,22 @@ describe('UploadPage', () => {
     expect(screen.getByLabelText('Tên cột cho “Mã CN”')).toHaveValue('ma_cn');
     fireEvent.click(screen.getByRole('button', { name: 'Tạo bảng' }));
     await waitFor(() => expect(app.navigate).toHaveBeenCalledWith('data', 'JOBS'));
+  });
+
+  it('reopens a file already uploaded and shows the same columns', async () => {
+    renderPage(<UploadPage />);
+    const file = new File(['x'], 'chi_tieu_chi_nhanh_Q4.xlsx');
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [file] },
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'chi_tieu_chi_nhanh_Q4.xlsx' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Danh sách tệp' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'chi_tieu_chi_nhanh_Q4.xlsx' }));
+    expect(
+      await screen.findByRole('heading', { name: 'chi_tieu_chi_nhanh_Q4.xlsx' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Tên cột cho “Mã CN”')).toHaveValue('branch_code');
   });
 });

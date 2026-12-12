@@ -161,13 +161,10 @@ export const listPeriods = async () => {
  * own options (GET /v1/hitl-requests/{id}). Nothing is offered when the request is closed, has
  * no options or cannot be read.
  */
-async function issueOf(id: string): Promise<CloseStep['issue']> {
-  const rows = await ok<Page<Schemas['ReconciliationView']>>(
-    api.GET('/v1/periods/{id}/reconciliation', {
-      params: { path: { id }, query: { page_size: 500 } },
-    }),
-  ).catch(() => null);
-  const row = rows?.items.find((r) => r.status === 'mismatched' && r.hitl_request_id);
+async function issueOf(
+  rows: Schemas['ReconciliationView'][],
+): Promise<CloseStep['issue']> {
+  const row = rows.find((r) => r.status === 'mismatched' && r.hitl_request_id);
   if (!row?.hitl_request_id) return undefined;
   const hitl = await getHitl(row.hitl_request_id).catch(() => null);
   if (!hitl || hitl.resolved_at || hitl.options.length === 0) return undefined;
@@ -179,17 +176,44 @@ async function issueOf(id: string): Promise<CloseStep['issue']> {
   };
 }
 
+/** The snapshot figure of one reconciled item, with the delta when it does not match. */
+function figureOf(row: Schemas['ReconciliationView']): PeriodClose['frozen_figures'][number] {
+  const snapshot = number(row.snapshot_value);
+  return {
+    label: row.item_code,
+    value:
+      row.status === 'matched' ? snapshot : `${snapshot} · lệch ${number(row.delta)} (${row.status})`,
+  };
+}
+
+async function reconciliationRows(id: string) {
+  const rows = await ok<Page<Schemas['ReconciliationView']>>(
+    api.GET('/v1/periods/{id}/reconciliation', {
+      params: { path: { id }, query: { page_size: 500 } },
+    }),
+  ).catch(() => null);
+  return rows?.items ?? [];
+}
+
 export const getPeriod = async (id: string) => {
   const raw = await ok<PeriodDetailWire>(api.GET('/v1/periods/{id}', { params: { path: { id } } }));
   const close = readClose(raw);
   if (raw.display) return close;
-  const issue = await issueOf(id);
-  return issue
-    ? {
-        ...close,
-        steps: close.steps.map((s) => (s.title === 'Đối chiếu sổ cái' ? { ...s, issue } : s)),
-      }
-    : close;
+  const rows = await reconciliationRows(id);
+  const issue = await issueOf(rows);
+  const figures = rows.map(figureOf);
+  return {
+    ...close,
+    frozen_figures: figures.length > 0 ? figures : close.frozen_figures,
+    frozen_note:
+      close.frozen_note ||
+      (figures.length > 0
+        ? 'Số ảnh chụp của kỳ. Mục lệch chưa được khoá cho đến khi đối soát xong.'
+        : ''),
+    steps: issue
+      ? close.steps.map((s) => (s.title === 'Đối chiếu sổ cái' ? { ...s, issue } : s))
+      : close.steps,
+  };
 };
 
 /**

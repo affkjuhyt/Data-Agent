@@ -7,18 +7,24 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
+import { RunStep } from '../../design-system/RunStep';
 import { StatusDot } from '../../design-system/StatusDot';
+import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatPercent } from '../../lib/formatVN';
 import { folds } from '../../lib/fold';
 import { cn } from '../../lib/utils';
 import {
+  addDocument,
   getCollection,
+  getDocument,
   getCollectionsSummary,
   listCollections,
+  listDocuments,
   type Collection,
+  type CollectionDocument,
   type CollectionsSummary,
 } from '../../lib/v1/sources';
-import { useV1 } from '../../lib/v1/useV1';
+import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CreateCollectionDialog } from '../documents/CollectionDialogs';
 
 /*
@@ -168,7 +174,19 @@ function CollectionInspector({
   collection: Collection;
   onOpen: () => void;
 }) {
+  const toast = useToast();
   const detail = useV1(['getCollection', collection.id], () => getCollection(collection.id));
+  const documents = useV1(['listDocuments', collection.id], () => listDocuments(collection.id));
+  const [picked, setPicked] = useState<string | null>(null);
+  const items = documents.data?.items ?? [];
+  const current = items.find((doc) => doc.id === picked) ?? items[0] ?? null;
+  const upload = useV1Mutation((file: File) => addDocument(collection.id, file), {
+    invalidates: [['listDocuments', collection.id], ['getCollection', collection.id]],
+    onSuccess: (_, file) =>
+      toast({ tone: 'success', message: `Đã nhận ${file.name}. Agent đang đọc văn bản.` }),
+    onError: (error, file) =>
+      toast({ tone: 'error', message: `Không tải được ${file.name}. ${error.message}` }),
+  });
   return (
     <aside
       aria-label="Chi tiết bộ sưu tập"
@@ -197,12 +215,118 @@ function CollectionInspector({
             .join(' · ')}
         </p>
       )}
-      <div>
+      <div className="flex flex-wrap gap-da-sm">
         <Button kind="primary" onClick={onOpen}>
           Mở bộ sưu tập
         </Button>
+        <label className={cn(upload.pending && 'pointer-events-none opacity-60')}>
+          <input
+            type="file"
+            className="sr-only"
+            aria-label="Tải văn bản vào bộ sưu tập"
+            disabled={upload.pending}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) upload.run(file);
+              event.target.value = '';
+            }}
+          />
+          <span className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-da-md text-foreground da-body-small">
+            {upload.pending ? 'Đang tải…' : 'Tải văn bản'}
+          </span>
+        </label>
       </div>
+      <AsyncRegion state={documents} what="tài liệu" skeletonRows={4}>
+        {() =>
+          items.length === 0 ? (
+            <p className="text-muted-foreground da-body-small">
+              Bộ này chưa có văn bản. Tải một PDF hoặc Word. Tệp CSV hoặc Excel vào Tải tệp.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-da-lg">
+              <ul aria-label="Tài liệu trong bộ" className="flex max-h-[240px] flex-col overflow-auto divide-y divide-border">
+                {items.map((doc) => (
+                  <li key={doc.id}>
+                    <DocumentRow
+                      doc={doc}
+                      pressed={doc.id === current?.id}
+                      onSelect={() => setPicked(doc.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+              {current && <DocumentReading id={current.id} />}
+            </div>
+          )
+        }
+      </AsyncRegion>
     </aside>
+  );
+}
+
+function DocumentRow({
+  doc,
+  pressed,
+  onSelect,
+}: {
+  doc: CollectionDocument;
+  pressed: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onSelect}
+      className={cn(
+        'flex w-full flex-col items-start gap-[2px] py-da-sm text-left',
+        pressed && 'bg-subtle',
+      )}
+    >
+      <span className="text-foreground da-body-small">{doc.title}</span>
+      <span className={cn('da-caption', doc.validity?.warn ? 'text-warning' : 'text-muted-foreground')}>
+        {[doc.type_text, doc.validity?.text ?? 'Chưa ghi hiệu lực', doc.status.text]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
+    </button>
+  );
+}
+
+function DocumentReading({ id }: { id: string }) {
+  const doc = useV1(['getDocument', id], () => getDocument(id));
+  return (
+    <AsyncRegion state={doc} what="nội dung tài liệu" skeletonRows={3}>
+      {(data) => (
+        <section aria-label="Agent đã đọc" className="flex flex-col gap-da-md">
+          {data.processing.length === 0 ? (
+            <p className="text-muted-foreground da-body-small">Agent chưa đọc văn bản này.</p>
+          ) : (
+            data.processing.map((step) => (
+              <RunStep
+                key={step.title}
+                state={step.state}
+                title={step.title}
+                detail={step.detail}
+                duration={step.duration ?? undefined}
+              />
+            ))
+          )}
+          {data.excerpt && (
+            <blockquote className="flex flex-col gap-da-xs border-l-2 border-border-strong px-da-lg py-da-md">
+              <span className="text-muted-foreground da-label">{data.excerpt.label}</span>
+              <span className="text-foreground da-body-small">{data.excerpt.text}</span>
+            </blockquote>
+          )}
+          {data.effective_text && (
+            <p className="text-foreground da-body-small">Hiệu lực: {data.effective_text}</p>
+          )}
+          {data.impact_text && (
+            <p className="text-muted-foreground da-caption">Ảnh hưởng: {data.impact_text}</p>
+          )}
+        </section>
+      )}
+    </AsyncRegion>
   );
 }
 
