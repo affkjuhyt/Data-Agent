@@ -167,8 +167,11 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
     ...spec,
     data,
     chart_type: type,
+    // The server's series keep their axes (DA-01: a second unit on the right axis).
     ...(type === 'composed' && {
-      series: spec.y_keys.map((key, i) => ({ key, type: i === 0 ? ('bar' as const) : ('line' as const) })),
+      series:
+        spec.series ??
+        spec.y_keys.map((key, i) => ({ key, type: i === 0 ? ('bar' as const) : ('line' as const) })),
     }),
   };
   return (

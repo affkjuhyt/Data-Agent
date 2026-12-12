@@ -2,8 +2,8 @@
 
 Each case is a chart and its data (cases/charts.jsonl): a share of a distinct count, a measure
 that never moves, a pie of negative values, months asked by quarter, two series that are one, a
-crowd of categories, a time axis out of order, a stacked total of a ratio; charts drawn with a note
-(a hidden axis, a series that says no unit, a crowded pie); and charts that are right. The REAL
+crowd of categories, a time axis out of order, a stacked total of a ratio, two units on one axis
+(DA-01); charts drawn with a note (a hidden axis, a series that says no unit, a crowded pie); and charts that are right. The REAL
 validator (worker-agent answer/chart_check.py, with the agent's own time order) reads each, and two
 numbers come out:
 
@@ -44,6 +44,7 @@ def _chart(spec: dict[str, Any]) -> chart_check.Chart:
         stack=spec.get("stack"),
         axis_labels_visible=spec.get("axis_labels_visible", True),
         requested_grain=spec.get("requested_grain"),
+        right_axis=frozenset(spec.get("right_axis") or ()),
     )
 
 

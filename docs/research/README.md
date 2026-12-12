@@ -20,6 +20,7 @@ product; `licences.md` has the matrix and what each licence allows.
 | `openmetadata.md` | OpenMetadata's entity model (glossary, metric, data product, data contract, lineage, data quality), ingestion and governance workflows |
 | `hybrid-specialist-probe.md` | Checklist + DS-AW Ask questions to verify `investigate_numbers` ∥ `investigate_documents` after deploy; agent-eval follow-up |
 | `agent-ops-from-system-prompts.md` | Vận hành harness Ask (OP-1…8): clarify, blast-radius, present_gate, stream_contract, specialist cards, operator_view, deep_skill, correction_gate |
+| `llm-agent-as-data-analyst.md` | Survey arXiv 2509.23988 (LLM/Agent-as-Data-Analyst): core ideas, where the product deliberately differs (semantic operators label values not rows, no model-written table contents), backlog DA-01…06 |
 
 The clones are not committed. Paths in the notes are relative to a shallow clone of each repo
 (`git clone --depth 1 <url>`), made on 2026-11-02; WrenAI's `wren-ai-service` was read from a

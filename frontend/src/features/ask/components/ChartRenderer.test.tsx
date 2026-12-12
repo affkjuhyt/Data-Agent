@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChartRenderer } from './ChartRenderer';
+import { ChartRenderer, yAxisOf } from './ChartRenderer';
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -43,5 +43,29 @@ describe('ChartRenderer', () => {
     const frame = plot.closest('div.h-\\[220px\\]');
     expect(frame?.className).toContain('[&_:focus-visible]:shadow-[var(--focus-ring)]');
     expect(frame?.className).not.toContain('[&_*:focus]:outline-none');
+  });
+
+  it('DA-01: puts a second unit on its own axis on the right, and only then', () => {
+    const composed = {
+      chart_type: 'composed' as const,
+      title: '',
+      x_key: 'Tháng',
+      y_keys: ['Doanh thu', 'Biên lợi nhuận'],
+      data: [{ Tháng: '2013-01', 'Doanh thu': 900, 'Biên lợi nhuận': 4 }],
+    };
+    const dual = {
+      ...composed,
+      series: [
+        { key: 'Doanh thu', type: 'bar' as const },
+        { key: 'Biên lợi nhuận', type: 'line' as const, axis: 'right' as const },
+      ],
+    };
+    expect(yAxisOf(dual, 'Doanh thu')).toBe('left');
+    expect(yAxisOf(dual, 'Biên lợi nhuận')).toBe('right');
+    const one = { ...composed, series: dual.series.map(({ key, type }) => ({ key, type })) };
+    expect(yAxisOf(one, 'Biên lợi nhuận')).toBeUndefined();
+    expect(yAxisOf({ ...dual, chart_type: 'bar' }, 'Biên lợi nhuận')).toBeUndefined();
+    render(<ChartRenderer spec={dual} />);
+    expect(screen.getByRole('application')).toBeInTheDocument();
   });
 });

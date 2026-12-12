@@ -1,4 +1,4 @@
-"""AL-03: the chart validator (answer/chart_check.py): ten codes, a blocked chart drawn as its
+"""AL-03: the chart validator (answer/chart_check.py): eleven codes, a blocked chart drawn as its
 table with a callout, and a proposal only where a declaration is the cause."""
 
 from __future__ import annotations
@@ -168,13 +168,46 @@ def test_too_many_categories_warns_on_a_pie_and_blocks_a_bar() -> None:
     assert "TOO_MANY_CATEGORIES" not in _codes(line)
 
 
+def test_an_ambiguous_label_warns() -> None:
+    assert _codes(_chart([[1.0, 2.0, 3.0]], labels=["value"]))["AMBIGUOUS_LABEL"] == "warn"
+
+
+TWO = [[900.0, 1200.0, 1500.0], [4.0, 5.0, 7.0]]
+
+
+@pytest.mark.req("DA-01")
 @pytest.mark.parametrize(
-    ("labels", "units"),
-    [(["value"], [None]), (["Doanh thu", "Biên lợi nhuận"], ["tỷ đồng", "%"])],
+    ("units", "kw"),
+    [
+        # A margin in % on the axis of revenue in billions: a flat line at zero.
+        (["tỷ đồng", "%"], {}),
+        (["tỷ đồng", "%"], {"chart_type": "composed"}),
+        # Orders (no unit) beside revenue are another quantity too.
+        (["USD", None], {"chart_type": "line"}),
+        # Two units cannot be stacked into one total, right axis or not.
+        (["tỷ đồng", "%"], {"stack": "normal", "right_axis": frozenset({"Doanh thu 1"})}),
+    ],
 )
-def test_an_ambiguous_label_warns(labels: list[str], units: list[str | None]) -> None:
-    values = [[1.0, 2.0, 3.0], [4.0, 5.0, 7.0]][: len(labels)]
-    assert _codes(_chart(values, labels=labels, units=units))["AMBIGUOUS_LABEL"] == "warn"
+def test_two_units_on_one_axis_block(units: list[str | None], kw: dict[str, Any]) -> None:
+    assert _codes(_chart(TWO, units=units, **kw))["MIXED_SCALE"] == "block"
+
+
+@pytest.mark.req("DA-01")
+def test_the_second_unit_on_its_own_axis_and_one_unit_pass() -> None:
+    dual = _chart(
+        TWO, units=["tỷ đồng", "%"], chart_type="composed", right_axis=frozenset({"Doanh thu 1"})
+    )
+    assert "MIXED_SCALE" not in _codes(dual)
+    assert "MIXED_SCALE" not in _codes(_chart(TWO, units=["USD", "USD"]))
+    # Nothing known of either unit is not a mix.
+    assert "MIXED_SCALE" not in _codes(_chart(TWO))
+    three = _chart(
+        [*TWO, [1.0, 2.0, 4.0]],
+        units=["USD", "%", "đơn"],
+        chart_type="composed",
+        right_axis=frozenset({"Doanh thu 1", "Doanh thu 2"}),
+    )
+    assert _codes(three)["MIXED_SCALE"] == "block"
 
 
 @pytest.mark.parametrize(
@@ -197,6 +230,7 @@ def test_every_code_is_covered() -> None:
         "TOO_MANY_CATEGORIES",
         "AMBIGUOUS_LABEL",
         "NO_TIME_ORDER",
+        "MIXED_SCALE",
     }
 
 
@@ -287,4 +321,33 @@ def test_the_governed_chart_is_not_drawn_when_blocked_and_says_why() -> None:
             unit=None,
         )
         is not None
+    )
+
+
+@pytest.mark.req("DA-01")
+def test_a_chart_of_two_units_puts_the_second_on_a_right_axis() -> None:
+    ws = Workspace()
+    ds = ws.add(
+        title="Doanh thu và biên",
+        columns=["Tháng", "Doanh thu", "Biên lợi nhuận"],
+        rows=[["2013-01", 900, 4.0], ["2013-02", 1200, 5.0], ["2013-03", 1500, 7.0]],
+        trust="certified",
+        unit="USD",
+        units={"Biên lợi nhuận": "%"},
+    )
+    draft = b.BlockDraft(
+        type="chart", dataset=ds.id, chart_type="line", x="Tháng", y=["Doanh thu", "Biên lợi nhuận"]
+    )
+    block = b.materialize(draft, ws, "b1")
+    assert block["type"] == "chart", block.get("chart_blocked")
+    spec = block["spec"]
+    assert spec["chart_type"] == "composed"
+    assert spec["series"] == [
+        {"key": "Doanh thu", "type": "line"},
+        {"key": "Biên lợi nhuận", "type": "line", "axis": "right"},
+    ]
+    # A bar or a line of both would put them back on one axis.
+    assert block["alternatives"] == ["composed"]
+    assert not any(
+        i["code"] == "MIXED_SCALE" for i in block.get("chart_notes", {}).get("issues", [])
     )

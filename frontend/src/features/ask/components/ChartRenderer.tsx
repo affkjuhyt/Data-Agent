@@ -47,6 +47,15 @@ const tickFormatter = (v: unknown) =>
     : String(v ?? '');
 const valueFormatter = (v: unknown) => (typeof v === 'number' ? formatNumber(v) : String(v ?? ''));
 
+/** DA-01: the axis a series of a composed chart is drawn against when the server put a second unit
+ *  on the right (one shared axis flattened the smaller series: a margin in % beside revenue in
+ *  billions); undefined when the chart has one axis. */
+export function yAxisOf(spec: ChartSpec, key: string): 'left' | 'right' | undefined {
+  if (spec.chart_type !== 'composed' || !spec.series?.some((s) => s.axis === 'right'))
+    return undefined;
+  return spec.series.find((s) => s.key === key)?.axis === 'right' ? 'right' : 'left';
+}
+
 /** `onPick`: a point clicked — a bar, a point of a line or area, a slice — by its category on the
  *  x axis (the answer's "Đi sâu", UC-01-04, and the chat's point menu, E3). `selected` stays
  *  marked on the chart after the pointer leaves: a line, its dot, or the other bars dimmed. */
@@ -89,6 +98,9 @@ export function ChartRenderer({
     ? { onClick: pickAt, onMouseLeave: () => setLeft((n) => n + 1), style: { cursor: 'pointer' } }
     : {};
 
+  const axisOf = (key: string) => yAxisOf(spec, key);
+  const dual = axisOf(spec.y_keys[0] ?? '') !== undefined;
+
   const pickedIndex =
     selected == null
       ? -1
@@ -113,6 +125,7 @@ export function ChartRenderer({
             x={picked[spec.x_key] as string}
             y={picked[k] as number}
             r={5}
+            {...(dual && { yAxisId: axisOf(k) })}
             fill={colors[i % colors.length]}
             stroke="var(--card)"
             strokeWidth={2}
@@ -150,6 +163,7 @@ export function ChartRenderer({
         {...(!numericX && longNames && { angle: -25, textAnchor: 'end', height: 56 })}
       />
       <YAxis
+        {...(dual && { yAxisId: 'left' })}
         stroke={axis}
         fontSize={12}
         axisLine={false}
@@ -157,6 +171,18 @@ export function ChartRenderer({
         tickFormatter={tickFormatter}
         width={72}
       />
+      {dual && (
+        <YAxis
+          yAxisId="right"
+          orientation="right"
+          stroke={axis}
+          fontSize={12}
+          axisLine={false}
+          tickLine={false}
+          tickFormatter={tickFormatter}
+          width={56}
+        />
+      )}
       <Tooltip
         contentStyle={tooltipStyle}
         formatter={(v: unknown) => valueFormatter(v)}
@@ -294,9 +320,11 @@ export function ChartRenderer({
               {axes()}
               {spec.series.map((s, i) => {
                 const color = colors[i % colors.length];
+                const onAxis = dual ? { yAxisId: axisOf(s.key) } : {};
                 if (s.type === 'line')
                   return (
                     <Line
+                      {...onAxis}
                       key={s.key}
                       type="monotone"
                       dataKey={s.key}
@@ -308,6 +336,7 @@ export function ChartRenderer({
                 if (s.type === 'area')
                   return (
                     <Area
+                      {...onAxis}
                       key={s.key}
                       type="monotone"
                       dataKey={s.key}
@@ -317,7 +346,7 @@ export function ChartRenderer({
                     />
                   );
                 return (
-                  <Bar key={s.key} dataKey={s.key} fill={color} radius={[2, 2, 0, 0]}>
+                  <Bar {...onAxis} key={s.key} dataKey={s.key} fill={color} radius={[2, 2, 0, 0]}>
                     {barCells(i)}
                   </Bar>
                 );

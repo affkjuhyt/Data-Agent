@@ -38,6 +38,7 @@ Code = Literal[
     "TOO_MANY_CATEGORIES",
     "AMBIGUOUS_LABEL",
     "NO_TIME_ORDER",
+    "MIXED_SCALE",
 ]
 CODES: tuple[str, ...] = Code.__args__  # type: ignore[attr-defined]
 Severity = Literal["block", "warn"]
@@ -82,6 +83,9 @@ class Chart:
     axis_labels_visible: bool = True
     # The grain the question asked for ("month") and the one the x values have.
     requested_grain: str | None = None
+    # The keys of the series drawn against a second axis on the right (a composed chart of two
+    # units); every other series shares the left axis.
+    right_axis: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -241,7 +245,6 @@ def check(chart: Chart, *, time_order: Any = None) -> list[ChartIssue]:
     if not chart.axis_labels_visible or not chart.x_label.strip():
         issues.append(ChartIssue("HIDDEN_AXIS", "warn", "nhãn trục bị ẩn"))
 
-    units = {s.unit for s in chart.series if s.unit}
     generic = [s for s in chart.series if _normalized(s.label) in _GENERIC]
     if generic and not chart.series[0].unit:
         issues.append(
@@ -249,14 +252,7 @@ def check(chart: Chart, *, time_order: Any = None) -> list[ChartIssue]:
                 "AMBIGUOUS_LABEL", "warn", "chuỗi số không nói là số gì, cũng không có đơn vị"
             )
         )
-    if len(units) > 1 and chart.chart_type != "composed":
-        issues.append(
-            ChartIssue(
-                "AMBIGUOUS_LABEL",
-                "warn",
-                f"các chuỗi khác đơn vị ({', '.join(sorted(units))}) trên cùng một trục",
-            )
-        )
+    issues.extend(_scale_issues(chart))
 
     if chart.x_kind == "time" and time_order is not None and points > 1:
         keys = [time_order(v) for v in chart.x_values]
@@ -273,6 +269,36 @@ def check(chart: Chart, *, time_order: Any = None) -> list[ChartIssue]:
 
     issues.sort(key=lambda i: i.severity != "block")
     return issues
+
+
+def _scale_issues(chart: Chart) -> list[ChartIssue]:
+    """Series of different units on one axis (survey 2509.23988 §7.3, a chart that misleads by its
+    scale): a margin in % beside revenue in billions is a flat line at zero, whatever it does. A
+    series with no unit beside one that has one is another quantity too (orders beside revenue).
+    Two units are drawn honestly only with the second on its own axis; three cannot be."""
+    if len(chart.series) < 2 or not any(s.unit for s in chart.series):
+        return []
+    units = {s.unit or "" for s in chart.series}
+    if len(units) < 2:
+        return []
+    named = ", ".join(sorted(u or "không đơn vị" for u in units))
+    if chart.stack in ("normal", "percent"):
+        return [ChartIssue("MIXED_SCALE", "block", f"không chồng các chuỗi khác đơn vị ({named})")]
+    if len(units) > 2:
+        return [
+            ChartIssue("MIXED_SCALE", "block", f"{len(units)} đơn vị ({named}) không vẽ chung được")
+        ]
+    left = {s.unit or "" for s in chart.series if s.key not in chart.right_axis}
+    right = {s.unit or "" for s in chart.series if s.key in chart.right_axis}
+    if len(left) == 1 and len(right) == 1:
+        return []
+    return [
+        ChartIssue(
+            "MIXED_SCALE",
+            "block",
+            f"các chuỗi khác đơn vị ({named}) trên cùng một trục, chuỗi nhỏ sẽ bị dẹt",
+        )
+    ]
 
 
 def record(issues: Sequence[dict[str, Any]]) -> None:

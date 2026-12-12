@@ -22,7 +22,7 @@ export interface ChartSpec {
   y_keys: string[];
   data: Record<string, unknown>[];
   /** only for chart_type === 'composed' */
-  series?: Array<{ key: string; type: 'bar' | 'line' | 'area' }>;
+  series?: Array<{ key: string; type: 'bar' | 'line' | 'area'; axis?: 'left' | 'right' }>;
 }
 
 export type CitationType = 'mcp' | 'db' | 'web' | 'tool' | 'document';

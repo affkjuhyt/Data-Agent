@@ -354,6 +354,20 @@ Chốt từ rà soát Phiên/Notebook + Dự báo; chi tiết ở `05-ui-v3.md` 
 | IA-01 | — | CTA Hỏi mới vs Notebook mới; hub Dự báo (bỏ create-model khỏi rail); Dạng hội thoại khi workspace từ conversation; Dashboard trên rail là danh sách chỉ số đã chứng nhận, ghim result set vẫn là R2 | S | done: `SessionsPage`, `AnalysisPage`, `DashboardPage`, `ForecastPage` hub, `NotebookPage`, `constants.ts`, `05-ui-v3.md` |
 | IA-02 | R2 | Analyst Workspace D9: plan canvas + inspector + cây artifact trên Notebook (01 §5.3); không vá vào P02 hiện tại | L | todo — phụ thuộc R2-01…R2-10 / AN-11 |
 
+### 3l. Từ survey LLM/Agent-as-Data-Analyst (12/2026)
+
+Đọc phản biện ở [research/llm-agent-as-data-analyst.md](../research/llm-agent-as-data-analyst.md): lấy
+ý của bài nhưng giữ bất biến (model gán nhãn, code tính; model không chạm giá trị khi chuẩn hoá bảng).
+
+| ID | Mức | Việc | Công sức | TT |
+| --- | --- | --- | --- | --- |
+| DA-01 | P1 | Chart có hai đơn vị vẽ đơn vị thứ hai trên trục phải riêng (một trục chung làm phẳng chuỗi nhỏ: biên % cạnh doanh thu tỷ đồng); `chart_check` chặn `MIXED_SCALE` khi hai đơn vị chung một trục, ba đơn vị, hoặc chồng chuỗi khác đơn vị | S | done: `answer/chart_check._scale_issues`, `agentic/blocks._right_axis` (bar/line/area hai đơn vị → composed, chỉ còn lựa chọn "Kết hợp"), `ChartRenderer` `yAxisOf` vẽ trục phải; bẫy CH-38, CH-51…53 trong `cases/charts.jsonl`, CH-46 nay có trục phải. Gốc 0 của cột/vùng đã là mặc định của Recharts, không cần sửa |
+| DA-02 | P2 | Công cụ `group_by_meaning`: model gán nhóm cho giá trị phân biệt (≤ 300) của một cột chữ trong dataset, code cộng measure cộng được theo nhóm; ánh xạ hiện ra, nhãn Khám phá; cột cá nhân bị từ chối | M | todo |
+| DA-03 | P2 | Luật monitor `seasonal_anomaly`: so với cùng kỳ các mùa trước bằng robust z, backtest như luật khác | M | todo |
+| DA-04 | P2 | Preview dataset cho planner khi nhiều dòng hơn 12: đầu, cuối, dòng lớn/nhỏ nhất theo measure, số giá trị phân biệt của cột chữ | S | todo |
+| DA-05 | P2 | Đề xuất case eval từ chỉ số đã chứng nhận: đáp án do compiler tính trên kho, câu hỏi do model viết, ra YAML `verification_status: proposed` cho `make eval-cases-import` sau khi người duyệt | M | todo |
+| DA-06 | P3 | Tải Excel bố cục phức tạp: khối header nhiều dòng, ô gộp, dòng tổng, bảng ngang → chương trình DSL tất định, xem trước trước khi nạp | L | todo |
+
 ## 4. Quy tắc theo dõi
 
 - Thứ Sáu hằng tuần rà cột TT; việc trễ > 2 ngày thì cắt hoặc đổi người ngay trong tuần.

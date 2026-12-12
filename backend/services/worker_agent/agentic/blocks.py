@@ -413,6 +413,7 @@ def _chart_issues(
     x_values: list[Any],
     y: list[str],
     measures: list[list[float | None]],
+    right_axis: frozenset[str] = frozenset(),
 ) -> list[chart_check.ChartIssue]:
     """The validator's findings on a chart about to be drawn; none when it is turned off. A
     certified metric's reading says how its values add up; a dataset the model computed does not,
@@ -448,8 +449,21 @@ def _chart_issues(
             for c, v in zip(y, measures, strict=True)
         ],
         requested_grain=reading.get("grain"),
+        right_axis=right_axis,
     )
     return chart_check.check(chart, time_order=time_order)
+
+
+def _right_axis(ds: Dataset, y: list[str]) -> frozenset[str]:
+    """The series a second axis on the right carries: those of the second unit, when the series
+    have exactly two (a column with no unit beside one with a unit is another quantity). None when
+    they share one unit, or have three, which chart_check refuses."""
+    if len(y) < 2:
+        return frozenset()
+    units = [ds.unit_of(c) or "" for c in y]
+    if len(set(units)) != 2 or not any(units):
+        return frozenset()
+    return frozenset(c for c, u in zip(y, units, strict=True) if u != units[0])
 
 
 # AL-06: said under every inference, whatever the reporter writes.
@@ -850,10 +864,25 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
             "y_keys": y,
             "data": data,
         }
-        if chart_type == "composed":
+        # Two units on one axis flatten the smaller (a margin in % beside revenue): the second
+        # unit's series go on a right axis, which only a composed chart draws (DA-01).
+        right = _right_axis(ds, y)
+        if right and "composed" in fits and chart_type in ("bar", "line", "area", "composed"):
+            first = chart_type if chart_type != "composed" else "bar"
+            spec["chart_type"] = chart_type = "composed"
+            spec["series"] = [
+                {"key": c, "type": "line", "axis": "right"}
+                if c in right
+                else {"key": c, "type": first}
+                for c in y
+            ]
+        elif chart_type == "composed":
+            right = frozenset()
             spec["series"] = [
                 {"key": c, "type": "bar" if i == 0 else "line"} for i, c in enumerate(y)
             ]
+        else:
+            right = frozenset()
         x_kind = _x_kind(x, x_values)
         insight: str | None = None
         if len(y) == 1:
@@ -866,7 +895,7 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
             insight = comparison_insight(x_values, measures[0], measures[1], (y[0], y[1]))
         # AL-03: the chart is checked against its rows and what the metric's values do before it
         # is drawn; one that would mislead is shown as its table, with the reason beside it.
-        issues = _chart_issues(ds, chart_type, x, x_kind, x_values, y, measures)
+        issues = _chart_issues(ds, chart_type, x, x_kind, x_values, y, measures, right)
         if chart_check.blocking(issues):
             table = materialize(
                 draft.model_copy(update={"type": "table", "columns": [x, *y]}), ws, block_id
@@ -882,7 +911,8 @@ def materialize(draft: BlockDraft, ws: Workspace, block_id: str) -> dict[str, An
         return {
             **base,
             "spec": spec,
-            "alternatives": fits,
+            # A bar, line or area of these series would put both units back on one axis.
+            "alternatives": ["composed"] if right else fits,
             "unit": ds.unit_of(y[0]),
             **({"insight": insight} if insight else {}),
             **(
