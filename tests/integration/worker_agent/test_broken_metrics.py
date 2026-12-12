@@ -61,3 +61,25 @@ async def test_a_metric_broken_by_a_removed_column_says_it_cannot_run_and_why(
     result = await QueryMetric().run(ctx, QueryMetricArgs(metric="NPL_RATIO", period="2026-09"))
     assert not result.ok
     assert "đang không chạy được" in result.observation and "balance" in result.observation
+    # An asker a policy keeps from the loan table is not told the metric exists, nor which of its
+    # columns went: the broken metric reads to them as a metric they cannot see.
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Ẩn dư nợ thô",
+        kind="column",
+        columns=["balance"],
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=bank.user,
+    )
+    async with scoped_session("svc_qa", bank.org, bank.user) as session:
+        hidden = await load(session, bank.space)
+    assert "NPL_RATIO" not in hidden.broken_metrics
+    ctx.layer = hidden
+    result = await QueryMetric().run(ctx, QueryMetricArgs(metric="NPL_RATIO", period="2026-09"))
+    assert not result.ok and "balance" not in result.observation
+    assert "đang không chạy được" not in result.observation

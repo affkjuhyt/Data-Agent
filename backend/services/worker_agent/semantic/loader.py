@@ -158,7 +158,7 @@ async def load(
         )
     ).all()
     version_rows: dict[uuid.UUID, context.MetricVersion] = {}
-    broken: dict[str, tuple[str, str]] = {}
+    broken_rows: dict[uuid.UUID, context.MetricVersion] = {}
     for m in metrics:
         rows = (
             await session.scalars(
@@ -179,10 +179,7 @@ async def load(
         if chosen is not None and chosen.status != "broken":
             version_rows[m.id] = chosen
         elif chosen is not None:
-            broken[m.code] = (
-                chosen.display_name,
-                chosen.broken_reason or "một cột nó đọc không còn ở nguồn",
-            )
+            broken_rows[m.id] = chosen
     versions = {
         mid: c.MetricVersion(
             id=v.id,
@@ -205,37 +202,50 @@ async def load(
     # is compared as text (compiler._text_bounds). An expression is not a column, so it has none.
     entity_dataset = {e.id: e.primary_dataset_id for e in entities}
     measures_by_code = {m.code: m for m in measures}
-    blocked_metric_ids: set[uuid.UUID] = set()
-    for metric_id, version in version_rows.items():
+
+    def restricted(expression: str, *, unseen_too: bool = False) -> bool:
+        """Whether a metric reads a dataset or a column a policy keeps from the asker; with
+        `unseen_too`, also one of a dataset they do not see at all (a broken metric's reason
+        names its table, so it is told only to whoever could read it)."""
         columns: list[exp.Column]
         try:
-            columns = list(parse_one(version.expression).find_all(exp.Column))
+            columns = list(parse_one(expression).find_all(exp.Column))
         except ParseError:
-            columns = []
-        restricted = False
+            return unseen_too
         for column in columns:
             measure = measures_by_code.get(column.name)
             if measure is None:
                 continue
             dataset_id = entity_dataset.get(measure.entity_id)
-            if dataset_id in protected_dataset_ids:
-                restricted = True
-                break
+            if dataset_id in protected_dataset_ids or (unseen_too and dataset_id not in datasets):
+                return True
             if dataset_id not in restricted_columns:
                 continue
             try:
                 measure_columns = parse_one(measure.expression).find_all(exp.Column)
             except ParseError:
-                restricted = True
-                break
+                return True
             if any(
                 physical.name.lower() in restricted_columns[dataset_id]
                 for physical in measure_columns
             ):
-                restricted = True
-                break
-        if restricted:
-            blocked_metric_ids.add(metric_id)
+                return True
+        return False
+
+    blocked_metric_ids: set[uuid.UUID] = {
+        metric_id for metric_id, version in version_rows.items() if restricted(version.expression)
+    }
+    # A broken metric is named, with why, only to an asker who could have read it (the same
+    # checks), never to one it would have been withheld from.
+    code_of = {m.id: m.code for m in metrics}
+    broken = {
+        code_of[metric_id]: (
+            version.display_name,
+            version.broken_reason or "một cột nó đọc không còn ở nguồn",
+        )
+        for metric_id, version in broken_rows.items()
+        if not restricted(version.expression, unseen_too=True)
+    }
     column_types = {
         (col.dataset_id, col.name): col.normalized_type
         for col in (
@@ -421,9 +431,5 @@ async def load(
         table_names,
         tuple(n for n in column_names if n),
         {k: frozenset(v) for k, v in restricted_columns.items()},
-        {
-            code: why
-            for code, why in broken.items()
-            if next((m.id for m in metrics if m.code == code), None) not in blocked_metric_ids
-        },
+        broken,
     )
