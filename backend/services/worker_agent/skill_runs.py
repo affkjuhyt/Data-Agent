@@ -156,7 +156,9 @@ async def run_skill(event: Event) -> None:
             )
         else:
             run_steps = _anomaly if first == "anomaly" else _decompose
-            result = await run_steps(event.org_id, run_id, principal, space, params)
+            result = await run_steps(
+                event.org_id, run_id, principal, space, with_step_defaults(steps, params)
+            )
         stopped = await _python_steps(event.org_id, run_id, steps, sandbox, result)
         if stopped is not None:
             # AC-03-01-03: a Python step stopped (memory, time, a refused call); the run ends
@@ -193,6 +195,17 @@ def _kinds(steps: list[Any]) -> list[str]:
 
 
 PYTHON = "python"
+# What a data step may fix for every run of its skill; the caller's params still win.
+STEP_DEFAULTS = ("metric", "dimension", "base_period")
+
+
+def with_step_defaults(steps: list[Any], params: dict[str, Any]) -> dict[str, Any]:
+    """The run's params over what the skill's first step fixes. A skill written for one metric
+    ("Giải thích biên gộp Internet") names it in its step; asked only for a period, the run
+    looked for a metric called "" and failed (DS-AW, 12/12/2026)."""
+    first = steps[0] if steps and isinstance(steps[0], dict) else {}
+    fixed = {k: first[k] for k in STEP_DEFAULTS if first.get(k) not in (None, "")}
+    return {**fixed, **{k: v for k, v in params.items() if v not in (None, "")}}
 
 
 def unrunnable(category: str, steps: list[Any]) -> str | None:
