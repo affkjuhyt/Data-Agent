@@ -370,6 +370,12 @@ async def test_python_steps_run_only_in_a_test_run_after_the_sql_that_reads_the_
     assert rows == seed.one(
         "SELECT count(*) FROM bank.loan WHERE product_code <> 'NOI_BO' AND balance > 1000"
     )
+    # With no sandbox turned on, no Python step runs in the worker.
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "off")
+    off = request(bank, pipeline(bank, [SELECT, big]), pipelines.RUN, mode="preview")
+    await drain()
+    status, error, _ = outcome(off)
+    assert status == "failed" and "AGENT_PYTHON_SANDBOX" in error
 
 
 @pytest.mark.req("AC-06-01-05")

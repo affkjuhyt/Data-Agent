@@ -482,6 +482,13 @@ async def _python_steps(
     from libs.code_sandbox import client, local
     from services.worker_agent.agentic.tools import analyze
 
+    # A pipeline's steps may be the agent's (UC-06-01 by conversation): its code runs only where
+    # the install turned a sandbox on, never in the worker by default.
+    if analyze.mode() == "off":
+        return (
+            "Bước Python cần sandbox Python của nền tảng (AGENT_PYTHON_SANDBOX), đang tắt;"
+            " viết bước này bằng SQL."
+        )
     sql_steps = sql_ctx["steps"]
     out = await _query(sql_ctx, event, chain(sql_steps, len(sql_steps) - 1, sample), PYTHON_ROWS)
     if not out.ok:
