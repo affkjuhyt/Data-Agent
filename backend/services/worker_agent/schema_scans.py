@@ -960,74 +960,6 @@ async def _resume_point(session: Any, source_id: uuid.UUID) -> str | None:
     return last.resume_from if last is not None else None
 
 
-async def mirror_linked(session: Any, primary: catalog.Dataset) -> None:
-    """AC-04-04-03: the datasets other Data Spaces hold of this table follow its structure. A
-    column the table gained arrives with what its own Data Space knows of it (its personal-data
-    label included); one it lost is closed; a column both still have keeps what the other Data
-    Space said of it, its masking among it. Their enabling and policies stay their own."""
-    linked = (
-        await session.scalars(
-            select(catalog.Dataset).where(
-                catalog.Dataset.source_id == primary.source_id,
-                catalog.Dataset.schema_name == primary.schema_name,
-                catalog.Dataset.table_name == primary.table_name,
-                catalog.Dataset.id != primary.id,
-                catalog.Dataset.deleted_at.is_(None),
-            )
-        )
-    ).all()
-    if not linked:
-        return
-    live = catalog.ColumnMeta.removed_in_version.is_(None)
-    source_columns = {
-        c.name: c
-        for c in (
-            await session.scalars(
-                select(catalog.ColumnMeta).where(catalog.ColumnMeta.dataset_id == primary.id, live)
-            )
-        ).all()
-    }
-    version = int(primary.current_version or 1)
-    for other in linked:
-        theirs = {
-            c.name: c
-            for c in (
-                await session.scalars(
-                    select(catalog.ColumnMeta).where(
-                        catalog.ColumnMeta.dataset_id == other.id, live
-                    )
-                )
-            ).all()
-        }
-        for name, column in theirs.items():
-            if name not in source_columns:
-                column.removed_in_version = version
-        for name, column in source_columns.items():
-            if name in theirs:
-                theirs[name].ordinal = column.ordinal
-                continue
-            session.add(
-                catalog.ColumnMeta(
-                    id=uuid7(),
-                    org_id=primary.org_id,
-                    dataset_id=other.id,
-                    dataset_version=version,
-                    name=name,
-                    ordinal=column.ordinal,
-                    data_type=column.data_type,
-                    normalized_type=column.normalized_type,
-                    is_nullable=column.is_nullable,
-                    is_key=column.is_key,
-                    pii_label=column.pii_label,
-                    pii_confirmed=column.pii_confirmed,
-                    pii_evidence=column.pii_evidence,
-                    created_by=column.created_by,
-                )
-            )
-        other.current_version = version
-        other.row_estimate = primary.row_estimate
-
-
 async def scan_schema(event: Event) -> None:
     run_id = uuid.UUID(str(event.payload["scan_run_id"]))
     source_id = uuid.UUID(str(event.payload["source_id"]))
@@ -1197,8 +1129,6 @@ async def scan_schema(event: Event) -> None:
                                         created_by=event.payload.get("requested_by"),
                                     )
                                 )
-                        await session.flush()
-                        await mirror_linked(session, dataset)
                 except Exception as exc:  # noqa: BLE001 - one table must not fail the scan (RES-22)
                     logger.warning(
                         "schema scan of %s skipped (%s)", table_label, type(exc).__name__
@@ -1321,6 +1251,11 @@ async def scan_schema(event: Event) -> None:
                         ):
                             value_samples.append((profiled.id, column.name, category_values))
             scanned = len(found) - len({item["table"] for item in skipped})
+            # AC-04-04-03: the other Data Spaces' datasets of each table follow it, once its
+            # personal-data labels are set (security review of a309cef0).
+            await session.flush()
+            for dataset in datasets_by_name.values():
+                await schema_changes.mirror_linked(session, dataset)
             run.tables_total = len(found)
             run.tables_scanned = scanned
             run.tables_skipped = skipped

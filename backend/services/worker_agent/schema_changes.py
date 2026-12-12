@@ -509,6 +509,97 @@ async def propose(event: Event, pending: Sequence[Pending], proposed_by: uuid.UU
         )
 
 
+async def mirror_linked(
+    session: AsyncSession, primary: catalog.Dataset, renames: dict[str, str] | None = None
+) -> None:
+    """AC-04-04-03: the datasets other Data Spaces hold of this table follow its structure, and
+    never know less of its personal data than it does.
+
+    * A column the table gained arrives with the table's label, to be confirmed again there.
+    * A column both have keeps what the other Data Space said of it; one it never labelled takes
+      the table's label, to be confirmed.
+    * A column the table renamed ({old: new}) keeps the other Data Space's own label, name and
+      description under its new name, to be confirmed.
+    * A column the table lost is closed.
+
+    Their enabling and their policies stay their own."""
+    renames = renames or {}
+    linked = (
+        await session.scalars(
+            select(catalog.Dataset).where(
+                catalog.Dataset.source_id == primary.source_id,
+                catalog.Dataset.schema_name == primary.schema_name,
+                catalog.Dataset.table_name == primary.table_name,
+                catalog.Dataset.id != primary.id,
+                catalog.Dataset.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    if not linked:
+        return
+    live = catalog.ColumnMeta.removed_in_version.is_(None)
+    table_columns = {
+        c.name: c
+        for c in (
+            await session.scalars(
+                select(catalog.ColumnMeta).where(catalog.ColumnMeta.dataset_id == primary.id, live)
+            )
+        ).all()
+    }
+    version = int(primary.current_version or 1)
+    for other in linked:
+        theirs = {
+            c.name: c
+            for c in (
+                await session.scalars(
+                    select(catalog.ColumnMeta).where(
+                        catalog.ColumnMeta.dataset_id == other.id, live
+                    )
+                )
+            ).all()
+        }
+        carried: dict[str, catalog.ColumnMeta] = {}
+        for name, column in theirs.items():
+            if name in table_columns:
+                continue
+            column.removed_in_version = version
+            if renames.get(name) in table_columns and renames[name] not in theirs:
+                carried[renames[name]] = column
+        for name, column in table_columns.items():
+            mine = theirs.get(name)
+            if mine is not None:
+                mine.ordinal = column.ordinal
+                if mine.pii_label is None and column.pii_label is not None:
+                    mine.pii_label, mine.pii_evidence = column.pii_label, column.pii_evidence
+                    mine.pii_confirmed = False
+                continue
+            before = carried.get(name)
+            session.add(
+                catalog.ColumnMeta(
+                    id=uuid7(),
+                    org_id=primary.org_id,
+                    dataset_id=other.id,
+                    dataset_version=version,
+                    name=name,
+                    ordinal=column.ordinal,
+                    data_type=column.data_type,
+                    normalized_type=column.normalized_type,
+                    is_nullable=column.is_nullable,
+                    is_key=column.is_key,
+                    pii_label=(before.pii_label if before else None) or column.pii_label,
+                    pii_evidence=(before.pii_evidence if before else None) or column.pii_evidence,
+                    pii_confirmed=False,
+                    display_name=before.display_name if before else None,
+                    description=before.description if before else None,
+                    description_status=before.description_status if before else "none",
+                    unit=before.unit if before else None,
+                    created_by=column.created_by,
+                )
+            )
+        other.current_version = version
+        other.row_estimate = primary.row_estimate
+
+
 async def cover_renamed_columns(
     org_id: uuid.UUID, dataset_id: uuid.UUID, renames: dict[str, str], by: uuid.UUID
 ) -> None:
@@ -591,6 +682,8 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             now=datetime.datetime.now(datetime.UTC),
         )
         removals = unmapped_removals(d)
+        await session.flush()
+        await mirror_linked(session, dataset, {str(r["from"]): str(r["to"]) for r in d.renames})
     if removals:
         async with scoped_session(CONTEXT_ROLE, event.org_id, reviewer) as session:
             broken = await mark_versions_broken(session, dataset_id, removals)

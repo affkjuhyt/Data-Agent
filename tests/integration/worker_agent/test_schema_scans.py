@@ -11,7 +11,7 @@ import psycopg2
 import pytest
 from psycopg2.extras import Json
 
-from services.worker_agent import schema_scans
+from services.worker_agent import schema_changes, schema_scans
 from services.worker_agent.events import Event
 from services.worker_agent.query.secrets import StaticReader
 
@@ -901,21 +901,32 @@ async def test_another_data_spaces_dataset_of_the_table_follows_its_structure_an
     primary, linked = dataset(credit, 2), dataset(market, 1)
     column(primary, "ma_kh")
     column(primary, "so_tk", pii_label="account_no", pii_confirmed=True)
-    # The market said the customer code is a name to mask; it had a column the table lost.
+    column(primary, "ten_kh", pii_label="name", pii_confirmed=True)
+    column(primary, "ghi_chu_moi")
+    column(primary, "ty_gia")
+    # The market said the customer code is a name to mask; it never labelled the customer's
+    # name; it described a column the table has since renamed; it had one the table lost.
     column(linked, "ma_kh", pii_label="name", pii_confirmed=True)
-    column(linked, "ghi_chu")
+    column(linked, "ten_kh")
+    column(linked, "ghi_chu", description="Ghi chú của chuyên viên", pii_label="other")
+    column(linked, "cu")
     async with scoped_session(schema_scans.ROLE, org) as session:
         found = await session.get(schema_scans.catalog.Dataset, primary)
-        await schema_scans.mirror_linked(session, found)
+        await schema_changes.mirror_linked(session, found, {"ghi_chu": "ghi_chu_moi"})
     live = {
-        r[0]: (r[1], r[2])
+        r[0]: (r[1], r[2], r[3], r[4])
         for r in seed.all(
-            "SELECT name, pii_label, removed_in_version FROM catalog.column_meta"
-            " WHERE dataset_id = %s",
+            "SELECT name, pii_label, pii_confirmed, removed_in_version, description"
+            " FROM catalog.column_meta WHERE dataset_id = %s",
             linked,
         )
     }
-    assert live["ma_kh"] == ("name", None)  # what the market said stays
-    assert live["so_tk"] == ("account_no", None)  # a new column arrives labelled
-    assert live["ghi_chu"] == (None, 2)  # the table lost it
+    assert live["ma_kh"] == ("name", True, None, None)  # what the market said stays
+    # A new column arrives labelled, to be confirmed there.
+    assert live["so_tk"] == ("account_no", False, None, None)
+    # A column the market never labelled takes the table's label, to be confirmed.
+    assert live["ten_kh"] == ("name", False, None, None)
+    # A renamed column keeps the market's own label and description under its new name.
+    assert live["ghi_chu_moi"] == ("other", False, None, "Ghi chú của chuyên viên")
+    assert live["cu"][2] == 2  # the table lost it
     assert seed.one("SELECT current_version FROM catalog.dataset WHERE id = %s", linked) == 2
