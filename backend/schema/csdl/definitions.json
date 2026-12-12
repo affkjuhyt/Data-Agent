@@ -7149,6 +7149,17 @@
      "pii": false
     },
     {
+     "name": "broken_reason",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Vì sao phiên bản không chạy được khi status broken (cột bị xoá chưa có cột thay); câu trả lời nêu lại (UC-04-03, thêm 12/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "certified_by",
      "type": "uuid",
      "not_null": false,

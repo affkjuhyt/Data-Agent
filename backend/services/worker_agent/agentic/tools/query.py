@@ -181,6 +181,18 @@ class QueryMetric(Tool):
             # in the layer for this turn as the governed path admitted it.
             uncertified.admit(ctx.layer, found)
         entry = analyst._visible(ctx.layer).get(args.metric)
+        broken = getattr(ctx.layer, "broken_metrics", {}).get(args.metric)
+        if entry is None and broken is not None:
+            # AC-04-03-05: a metric a schema change broke is said to be broken and why; the
+            # answer reports it rather than computing something else under its name.
+            name, why = broken
+            return ToolResult(
+                False,
+                f"chỉ số {name} ({args.metric}) đang không chạy được: {why}. Hãy nói với người hỏi"
+                " lý do này và rằng người phụ trách chỉ số cần sửa định nghĩa; đừng tính thay bằng"
+                " cách khác",
+                failure="logic",
+            )
         if entry is None:
             # A metric the asker is denied reads exactly like one that does not exist, since the
             # observation reaches the timeline: naming it would tell the asker which denied

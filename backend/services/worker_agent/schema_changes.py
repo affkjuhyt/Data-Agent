@@ -47,6 +47,9 @@ from services.worker_agent.events import Event
 logger = logging.getLogger(__name__)
 
 ROLE = "svc_catalog"
+# The semantic layer is schema context's: svc_catalog has no grant on it, so what a change does to
+# metrics, dimensions and measures is read and written as svc_context (which reads catalog).
+CONTEXT_ROLE = "svc_context"
 NOTIFY_ROLE = "svc_notify"
 KIND = "schema_change"
 NAMESPACE = uuid.UUID("6f0c6a59-3b0f-4f55-9a52-1f2f6e1f0c3a")
@@ -419,6 +422,10 @@ async def mark_versions_broken(
 ) -> list[str]:
     """Certified versions that still name an unmapped removed column → status broken (AC-04-03-05)."""
     impact = await impact_for_removed(session, dataset_id, removed)
+    dataset = await session.get(catalog.Dataset, dataset_id)
+    table = (
+        f"{dataset.schema_name}.{dataset.table_name}" if dataset is not None else str(dataset_id)
+    )
     broken: list[str] = []
     for item in impact["metrics"]:
         version = await session.get(
@@ -427,6 +434,13 @@ async def mark_versions_broken(
         if version is None or version.status not in ("certified", "testing", "pending_review"):
             continue
         version.status = "broken"
+        # What an answer asking for it says (AC-04-03-05): which columns went, from which table.
+        named = [n for n in removed if references_column(version.expression or "", n)] or list(
+            removed
+        )
+        version.broken_reason = (
+            f"cột {', '.join(named)} của bảng {table} đã bị xoá khỏi nguồn và chưa có cột thay"
+        )
         broken.append(item["code"])
     return broken
 
@@ -469,7 +483,7 @@ async def propose(event: Event, pending: Sequence[Pending], proposed_by: uuid.UU
     for p in pending:
         pid = uuid.uuid5(NAMESPACE, f"{p.dataset_id}:{schema_hash(p.columns)}")
         keyed = dataclasses.replace(event, payload={**event.payload, "proposal_id": str(pid)})
-        async with scoped_session(ROLE, event.org_id, proposed_by) as session:
+        async with scoped_session(CONTEXT_ROLE, event.org_id, proposed_by) as session:
             impact = await impact_for_removed(
                 session, p.dataset_id, unmapped_removals(p.diff) or p.diff.removed
             )
@@ -525,7 +539,10 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             proposal_id=uuid.UUID(str(proposal["id"])),
             now=datetime.datetime.now(datetime.UTC),
         )
-        broken = await mark_versions_broken(session, dataset_id, unmapped_removals(d))
+        removals = unmapped_removals(d)
+    if removals:
+        async with scoped_session(CONTEXT_ROLE, event.org_id, reviewer) as session:
+            broken = await mark_versions_broken(session, dataset_id, removals)
         if broken:
             logger.info(
                 "schema_change %s: marked metrics broken after unmapped removals: %s",

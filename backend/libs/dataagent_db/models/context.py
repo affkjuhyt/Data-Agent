@@ -292,6 +292,11 @@ class MetricVersion(Base):
         server_default=sql_text("'draft'"),
         comment="draft, testing, pending_review, certified, superseded, broken",
     )
+    broken_reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Vì sao phiên bản không chạy được khi status broken (cột bị xoá chưa có cột thay); câu trả lời nêu lại (UC-04-03, thêm 12/12/2026)",
+    )
     certified_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )

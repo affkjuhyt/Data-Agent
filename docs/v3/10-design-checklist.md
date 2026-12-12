@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 31 UC đủ tiêu chí bắt buộc | todo 10, partial 73, done 26, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 395 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 31 UC đủ tiêu chí bắt buộc | todo 9, partial 74, done 26, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 396 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -77,7 +77,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-04-01 | Đăng ký kết nối nguồn | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): worker kiểm tra PostgreSQL theo từng mục (đăng nhập và độ trễ, TLS, danh mục, SELECT, không quyền ghi kể cả INSERT/UPDATE/DELETE/TRUNCATE trên bảng, phiên bản), lưu catalog.source.last_test (v3_0069), màn kết nối đọc từng mục; 01 đạt thì nguồn active và tạo scan_run đầu (trigger initial) một lần; 03 tài khoản INSERT được → needs_fix, mục quyền ghi hỏng kèm câu REVOKE |
 | UC-04-02 | Quét schema và lập hồ sơ dữ liệu | partial | 1/1 | 3/3 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (12/12/2026): 04 bảng có truy vấn thống kê quá thời gian bị bỏ kèm lý do trong scan_run.tables_skipped; 05 mất kết nối giữa lượt lập hồ sơ thì scan_run.resume_from ghi bảng dở, lượt sau bắt đầu từ bảng đó; 07 quan hệ inferred chưa duyệt không được compiler dùng (NO_JOIN_PATH), mô tả bảng do agent viết hiện nhãn gợi ý trên màn nguồn. Còn 06 (giờ cao điểm: chưa có bộ lập lịch quét nào đọc scan_cron/profile_cron) |
-| UC-04-03 | Phát hiện thay đổi schema | todo | 1/1 | 2/2 | 3/5 |  |
+| UC-04-03 | Phát hiện thay đổi schema | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (12/12/2026): 05 chỉ số chứng nhận đọc cột bị xoá không có cột thay → metric_version broken kèm broken_reason (v3_0070), lớp ngữ nghĩa giữ broken_metrics, query_metric báo chỉ số không chạy được và lý do; sửa lỗi quyền: đánh giá ảnh hưởng và đánh dấu hỏng chạy bằng svc_context (svc_catalog không có quyền schema context). Còn 06 (biên dịch theo kỳ dùng tên cột cũ qua ánh xạ valid_to) |
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
 | UC-04-05 | Cấu hình lịch quét | partial | 1/1 | 3/3 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-04-06 | Thiết lập job nạp dữ liệu | todo | 2/2 | 2/2 | 0/6 |  |
@@ -909,7 +909,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-03 Phát hiện thay đổi schema · 4/7</summary>
+<details><summary>UC-04-03 Phát hiện thay đổi schema · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -917,7 +917,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-04-03-02 | Chính | Cho đề xuất trên / Khi AC03 chấp nhận / Thì có dataset_version mới với valid_from và ánh xạ cũ được đóng valid_to | CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 | AC-04-03-03 | Thay thế | Cho chỉ thêm 1 cột không chỉ số nào dùng / Khi quét / Thì có dataset_version mới, không có proposal, chỉ có thông báo | CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 | AC-04-03-04 | Thay thế | Cho nguồn ở chế độ nạp về / Khi phát hiện thay đổi / Thì job dừng và bản ghi vào DLQ theo UC-04-07 | API, CSDL | todo |  |
-| AC-04-03-05 | Ngoại lệ | Cho cột bị xoá đang dùng trong chỉ số đã chứng nhận và không đoán được cột thay / Khi hỏi về chỉ số đó / Thì chỉ số ở trạng thái “không chạy được” và câu trả lời nêu lý do | E2E, CSDL | todo |  |
+| AC-04-03-05 | Ngoại lệ | Cho cột bị xoá đang dùng trong chỉ số đã chứng nhận và không đoán được cột thay / Khi hỏi về chỉ số đó / Thì chỉ số ở trạng thái “không chạy được” và câu trả lời nêu lý do | E2E, CSDL | todo | `tests/integration/worker_agent/test_broken_metrics.py` |
 | AC-04-03-06 | Quy tắc | Cho câu hỏi về tháng 8/2026 trước ngày đổi tên / Khi biên dịch / Thì SQL dùng cột cũ theo ánh xạ có valid_to; không có dòng ánh xạ nào bị xoá | CSDL | todo |  |
 | AC-04-03-07 | Quy tắc | Cho cột giữ tên nhưng đổi kiểu numeric sang varchar / Khi quét / Thì luôn có proposal chờ duyệt, không tự ghi phiên bản | CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 

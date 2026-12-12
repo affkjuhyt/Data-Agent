@@ -56,6 +56,9 @@ class SpaceLayer:
     # The columns masked for this asker, by dataset (lower case): a quantity reading one is
     # withheld from them (blocked_metric_ids for a metric, semantic/uncertified for a measure).
     restricted_columns: Mapping[uuid.UUID, frozenset[str]] = field(default_factory=dict)
+    # A metric whose version in force a schema change broke, by code: what it is called and why
+    # it cannot run (AC-04-03-05). The asker is told, never offered a guess in its place.
+    broken_metrics: Mapping[str, tuple[str, str]] = field(default_factory=dict)
 
 
 async def load(
@@ -155,6 +158,7 @@ async def load(
         )
     ).all()
     version_rows: dict[uuid.UUID, context.MetricVersion] = {}
+    broken: dict[str, tuple[str, str]] = {}
     for m in metrics:
         rows = (
             await session.scalars(
@@ -174,6 +178,11 @@ async def load(
             chosen = drafts[m.id]
         if chosen is not None and chosen.status != "broken":
             version_rows[m.id] = chosen
+        elif chosen is not None:
+            broken[m.code] = (
+                chosen.display_name,
+                chosen.broken_reason or "một cột nó đọc không còn ở nguồn",
+            )
     versions = {
         mid: c.MetricVersion(
             id=v.id,
@@ -412,4 +421,9 @@ async def load(
         table_names,
         tuple(n for n in column_names if n),
         {k: frozenset(v) for k, v in restricted_columns.items()},
+        {
+            code: why
+            for code, why in broken.items()
+            if next((m.id for m in metrics if m.code == code), None) not in blocked_metric_ids
+        },
     )

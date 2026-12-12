@@ -1643,6 +1643,7 @@ CREATE TABLE context.metric_version (
   legal_basis text,
   change_note text,
   status text NOT NULL DEFAULT 'draft',
+  broken_reason text,
   certified_by uuid,
   certified_at timestamptz,
   valid_from timestamptz,
@@ -1673,6 +1674,7 @@ COMMENT ON COLUMN context.metric_version.additivity IS 'full, semi, none (BR-117
 COMMENT ON COLUMN context.metric_version.legal_basis IS 'Căn cứ, ví dụ điều khoản văn bản';
 COMMENT ON COLUMN context.metric_version.change_note IS 'Ví dụ Loại vay nội bộ';
 COMMENT ON COLUMN context.metric_version.status IS 'draft, testing, pending_review, certified, superseded, broken';
+COMMENT ON COLUMN context.metric_version.broken_reason IS 'Vì sao phiên bản không chạy được khi status broken (cột bị xoá chưa có cột thay); câu trả lời nêu lại (UC-04-03, thêm 12/12/2026)';
 COMMENT ON COLUMN context.metric_version.proposal_id IS 'logic → inbox.proposal';
 
 CREATE TABLE context.relationship (
