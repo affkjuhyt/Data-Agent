@@ -26528,9 +26528,9 @@
      "name": "on_schema_change",
      "type": "text",
      "not_null": true,
-     "default": "'accept_new_columns'",
+     "default": "'pause_and_ask'",
      "unique": false,
-     "comment": "accept_new_columns, pause_and_ask, continue_and_notify",
+     "comment": "accept_new_columns, pause_and_ask, continue_and_notify; mặc định pause_and_ask: cột mới dừng ghi, bản ghi vào DLQ, hỏi chủ nguồn (AC-04-06-03, đổi 12/12/2026)",
      "fk": null,
      "logic_ref": null,
      "pii": false

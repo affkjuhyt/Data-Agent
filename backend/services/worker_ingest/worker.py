@@ -72,6 +72,16 @@ class SchemaDrift(ValueError):
     """The source retyped a column the workspace table already holds: appending would mix kinds."""
 
 
+class NewColumns(ValueError):
+    """The source gained columns and the job asks first (on_schema_change pause_and_ask, the
+    default since 12/12/2026): nothing of the run is written; its first batch waits in the DLQ
+    (AC-04-06-03)."""
+
+    def __init__(self, gained: list[str], columns: Columns, batch: list[Any]) -> None:
+        super().__init__("paused for schema change: " + ", ".join(gained))
+        self.gained, self.columns, self.batch = gained, columns, batch
+
+
 def _identifier(value: str) -> str:
     if not _IDENTIFIER.fullmatch(value):
         raise ValueError("source_object must be a table identifier")
@@ -734,15 +744,9 @@ async def handle(event: Event) -> None:
                     if on_schema == "pause_and_ask" and existing:
                         gained = [c["name"] for c in columns if c["name"] not in existing]
                         if gained:
-                            await session.execute(
-                                update(ingest.IngestionJob)
-                                .where(ingest.IngestionJob.id == job.id)
-                                .values(
-                                    status="paused",
-                                    paused_reason="schema change: new columns",
-                                )
-                            )
-                            raise ValueError("paused for schema change: " + ", ".join(gained))
+                            # The run's transaction rolls back: nothing is written, and
+                            # _paused_for_new_columns pauses the job in one of its own.
+                            raise NewColumns(gained, columns, list(batch))
                 read += len(batch)
                 if read > MAX_ROWS:
                     raise ValueError(
@@ -983,6 +987,9 @@ async def handle(event: Event) -> None:
                     )
                     for ordinal, column in enumerate(added)
                 )
+    except NewColumns as exc:
+        metrics.INGEST_RUN_SECONDS.labels(run_mode, "failed").observe(time.monotonic() - started)
+        await _paused_for_new_columns(event, job_id, run_id, exc)
     except (
         SecretUnavailable,
         ValueError,
@@ -1004,6 +1011,90 @@ async def handle(event: Event) -> None:
         # RES-19: re-queue a transient failure when the job asks for retries.
         if failure_kind(exc) == "transient" and not isinstance(exc, SchemaDrift):
             await _maybe_retry(event, job_id, principal_id)
+
+
+async def _paused_for_new_columns(
+    event: Event, job_id: uuid.UUID, run_id: uuid.UUID, exc: NewColumns
+) -> None:
+    """AC-04-06-03: the source added columns mid-run. Writing stops (the run rolled back), the job
+    is paused, the batch read waits in the DLQ as schema_mismatch, and the source's owner is asked
+    in Cần bạn (hitl kind schema_drift) whether to take the new columns."""
+    from services.worker_ingest import dlq as dlq_store
+
+    principal_id = event.payload.get("principal_id")
+    what = "nguồn thêm cột " + ", ".join(exc.gained)
+    async with scoped_session(ROLE, event.org_id, principal_id) as session:
+        job = await session.get(ingest.IngestionJob, job_id, with_for_update=True)
+        if job is None:
+            return
+        job.status, job.paused_reason = (
+            "paused",
+            f"schema change: new columns {', '.join(exc.gained)}",
+        )
+        job.paused_at = datetime.datetime.now(datetime.UTC)
+        await session.execute(
+            update(ingest.JobRun)
+            .where(ingest.JobRun.id == run_id)
+            .values(
+                status="schema_drift",
+                error=what,
+                failure_kind="config",
+                rows_dlq=len(exc.batch),
+                finished_at=datetime.datetime.now(datetime.UTC),
+            )
+        )
+        names = [c["name"] for c in exc.columns]
+        for row in exc.batch:
+            ref = await dlq_store.store_payload(
+                event.org_id, job.id, dict(zip(names, row, strict=True))
+            )
+            session.add(
+                ingest.DlqRecord(
+                    id=uuid.uuid4(),
+                    org_id=event.org_id,
+                    job_id=job.id,
+                    job_run_id=run_id,
+                    payload_ref=ref,
+                    error_kind="schema_mismatch",
+                    error=what,
+                )
+            )
+        async with scoped_session(CATALOG_ROLE, event.org_id) as catalog_session:
+            source = await catalog_session.get(catalog.Source, job.source_id)
+            owner = (source.created_by if source is not None else None) or job.created_by
+        session.add(
+            ingest.Outbox(
+                id=uuid.uuid4(),
+                org_id=event.org_id,
+                aggregate_type="ingestion_job",
+                aggregate_id=job.id,
+                event_type="hitl.requested",
+                payload={
+                    "hitl_request_id": str(uuid.uuid5(job.id, f"new-columns:{run_id}")),
+                    "data_space_id": str(job.data_space_id),
+                    "kind": "schema_drift",
+                    "risk": "medium",
+                    "title": f"Job “{job.name}”: {what}; nhận cột mới và nạp tiếp?",
+                    "context": {
+                        "job_id": str(job.id),
+                        "job_run_id": str(run_id),
+                        "new_columns": exc.gained,
+                        "records_held": len(exc.batch),
+                    },
+                    "options": [],
+                    "source_service": "ingest",
+                    "source_ref": str(job.id),
+                    "created_by": str(principal_id) if principal_id else None,
+                    "assignee_id": str(owner) if owner else None,
+                    "assignee_group": None,
+                    "assignee_capability": None if owner else "admin_data",
+                    "approval_steps": [],
+                    "excluded_approver_ids": [],
+                    "due_at": None,
+                    "parent_run_label": None,
+                },
+            )
+        )
 
 
 async def _filter_batch(

@@ -24127,7 +24127,7 @@
       "type": "string"
      },
      "on_schema_change": {
-      "default": "accept_new_columns",
+      "default": "pause_and_ask",
       "title": "On Schema Change",
       "type": "string"
      },
@@ -24316,7 +24316,7 @@
       "type": "string"
      },
      "on_schema_change": {
-      "default": "accept_new_columns",
+      "default": "pause_and_ask",
       "title": "On Schema Change",
       "type": "string"
      },

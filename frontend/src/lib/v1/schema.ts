@@ -15509,7 +15509,7 @@ export interface components {
             on_invalid_record: string;
             /**
              * On Schema Change
-             * @default accept_new_columns
+             * @default pause_and_ask
              */
             on_schema_change: string;
             /** Paused At */
@@ -15585,7 +15585,7 @@ export interface components {
             on_invalid_record: string;
             /**
              * On Schema Change
-             * @default accept_new_columns
+             * @default pause_and_ask
              */
             on_schema_change: string;
             /** Paused At */

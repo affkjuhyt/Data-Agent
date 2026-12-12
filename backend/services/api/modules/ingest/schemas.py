@@ -81,7 +81,7 @@ class IngestionJobView(BaseModel):
     freshness_sla: datetime.timedelta | None
     dlq_retention_days: int
     retry_policy: str = "backoff_3"
-    on_schema_change: str = "accept_new_columns"
+    on_schema_change: str = "pause_and_ask"
     on_invalid_record: str = "quarantine_30d"
     skip_today: bool = False
     merge_key_columns: list[str] | None = None

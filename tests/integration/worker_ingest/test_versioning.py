@@ -61,6 +61,8 @@ def _job(seed: Seed, dsn: str, monkeypatch: pytest.MonkeyPatch, mode: str = "ful
         name="Branches",
         mode=mode,
         source_object=source_table,
+        # These jobs take a source's new columns as they come (the default asks, AC-04-06-03).
+        on_schema_change="accept_new_columns",
         created_by=user,
         updated_by=user,
         **({"cursor_column": "n"} if mode == "incremental" else {}),

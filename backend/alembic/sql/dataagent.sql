@@ -5663,7 +5663,7 @@ CREATE TABLE ingest.ingestion_job (
   paused_at timestamptz,
   consecutive_failures smallint NOT NULL DEFAULT 0,
   retry_policy text NOT NULL DEFAULT 'backoff_3',
-  on_schema_change text NOT NULL DEFAULT 'accept_new_columns',
+  on_schema_change text NOT NULL DEFAULT 'pause_and_ask',
   on_invalid_record text NOT NULL DEFAULT 'quarantine_30d',
   skip_today boolean NOT NULL DEFAULT false,
   merge_key_columns text[],
@@ -5692,7 +5692,7 @@ COMMENT ON COLUMN ingest.ingestion_job.dlq_retention_days IS 'BR-57';
 COMMENT ON COLUMN ingest.ingestion_job.status IS 'draft, active, paused, failing, schema_drift';
 COMMENT ON COLUMN ingest.ingestion_job.paused_reason IS 'Bắt buộc khi tạm dừng (BR-106)';
 COMMENT ON COLUMN ingest.ingestion_job.retry_policy IS 'backoff_3, once, none (RES-19)';
-COMMENT ON COLUMN ingest.ingestion_job.on_schema_change IS 'accept_new_columns, pause_and_ask, continue_and_notify';
+COMMENT ON COLUMN ingest.ingestion_job.on_schema_change IS 'accept_new_columns, pause_and_ask, continue_and_notify; mặc định pause_and_ask: cột mới dừng ghi, bản ghi vào DLQ, hỏi chủ nguồn (AC-04-06-03, đổi 12/12/2026)';
 COMMENT ON COLUMN ingest.ingestion_job.on_invalid_record IS 'quarantine_30d, skip_and_log, stop';
 COMMENT ON COLUMN ingest.ingestion_job.skip_today IS 'RES-17: bỏ ngày UTC hiện tại';
 COMMENT ON COLUMN ingest.ingestion_job.merge_key_columns IS 'RES-17: khoá upsert khi incremental hoặc CDC';

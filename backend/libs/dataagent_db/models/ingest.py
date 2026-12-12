@@ -88,8 +88,8 @@ class IngestionJob(Base):
     )
     on_schema_change: Mapped[str] = mapped_column(
         Text,
-        server_default=sql_text("'accept_new_columns'"),
-        comment="accept_new_columns, pause_and_ask, continue_and_notify",
+        server_default=sql_text("'pause_and_ask'"),
+        comment="accept_new_columns, pause_and_ask, continue_and_notify; mặc định pause_and_ask: cột mới dừng ghi, bản ghi vào DLQ, hỏi chủ nguồn (AC-04-06-03, đổi 12/12/2026)",
     )
     on_invalid_record: Mapped[str] = mapped_column(
         Text,

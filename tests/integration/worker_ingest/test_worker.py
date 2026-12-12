@@ -269,6 +269,8 @@ async def test_an_incremental_job_takes_new_columns_and_stops_on_a_retyped_one(
             cursor_column=cursor,
             source_object=source_table,
             status="active",
+            # A job that chose to take new columns as they come (the default asks, AC-04-06-03).
+            on_schema_change="accept_new_columns",
             created_by=user,
             updated_by=user,
         )
@@ -329,3 +331,105 @@ async def test_an_incremental_job_takes_new_columns_and_stops_on_a_retyped_one(
         "SELECT error FROM ingest.job_run WHERE job_id = %s AND status = 'schema_drift'", job
     ) == ("source columns changed type: amount numeric → text")
     assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 3
+
+
+@pytest.mark.req("AC-04-06-03")
+async def test_by_default_a_new_source_column_stops_writing_holds_the_rows_and_asks_the_owner(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    from services.worker_ingest import dlq
+
+    source_table = f"rates_{uuid.uuid4().hex[:8]}"
+    parts = urlsplit(ddl_server["dataagent"])
+    with seed.conn.cursor() as cur:
+        cur.execute(f'CREATE TABLE public."{source_table}" (id int, rate numeric)')
+        cur.execute(f'INSERT INTO public."{source_table}" VALUES (1, 5.1), (2, 5.3)')
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Rates")
+    owner = seed.row(
+        "org.app_user", org_id=org, external_id="kc-own", username="own", display_name="Own"
+    )
+    space = seed.row("org.data_space", org_id=org, code="DS-RT", name="Rates", steward_id=owner)
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=space,
+        name="Lãi suất",
+        kind="postgresql",
+        host=parts.hostname,
+        port=parts.port,
+        database_name=parts.path.lstrip("/"),
+        conn_options=json.dumps({"schema": "public", "sslmode": "disable"}),
+        secret_ref=f"secret/tenants/{org}/sources/rates",
+        mode="ingest",
+        status="active",
+        created_by=owner,
+    )
+    # No on_schema_change: the default.
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=org,
+        data_space_id=space,
+        source_id=source,
+        name="Lãi suất ngày",
+        mode="incremental",
+        cursor_column="id",
+        source_object=source_table,
+        status="active",
+        created_by=owner,
+        updated_by=owner,
+    )
+    assert seed.one("SELECT on_schema_change FROM ingest.ingestion_job WHERE id = %s", job) == (
+        "pause_and_ask"
+    )
+
+    async def _read(_self: worker.Reader, _org: uuid.UUID, _ref: str) -> Credentials:
+        return Credentials(str(parts.username), str(parts.password))
+
+    held: list[dict[str, object]] = []
+
+    async def _stored(_org: uuid.UUID, _job: uuid.UUID, row: dict[str, object]) -> str:
+        held.append(row)
+        return f"dlq/{uuid.uuid4()}.json"
+
+    monkeypatch.setattr(worker.Reader, "read", _read)
+    monkeypatch.setattr(dlq, "store_payload", _stored)
+
+    async def run() -> None:
+        await worker.handle(
+            Event(
+                uuid.uuid4(),
+                org,
+                "ingestion_job.created",
+                "ingestion_job",
+                job,
+                {"job_id": str(job), "principal_id": str(owner)},
+            )
+        )
+
+    await run()
+    table = seed.one(
+        "SELECT d.table_name FROM catalog.dataset d JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = d.id WHERE j.id = %s",
+        job,
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute(f'ALTER TABLE public."{source_table}" ADD COLUMN tenor text')
+        cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES (3, 5.6, '12m')")
+    await run()
+    # Writing stopped: the table and the cursor are as they were.
+    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 2
+    assert seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job) == "2"
+    assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", job) == "paused"
+    # The rows read wait in the DLQ.
+    assert held == [{"id": 3, "rate": "5.6", "tenor": "12m"}]
+    assert (
+        seed.one("SELECT error_kind || ': ' || error FROM ingest.dlq_record WHERE job_id = %s", job)
+        == "schema_mismatch: nguồn thêm cột tenor"
+    )
+    # The source's owner is asked.
+    ask = seed.one(
+        "SELECT payload FROM ingest.outbox WHERE event_type = 'hitl.requested' AND aggregate_id = %s",
+        job,
+    )
+    assert ask["kind"] == "schema_drift" and ask["assignee_id"] == str(owner)  # type: ignore[index]
+    assert ask["context"]["new_columns"] == ["tenor"]  # type: ignore[index]

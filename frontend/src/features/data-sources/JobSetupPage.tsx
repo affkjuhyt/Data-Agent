@@ -55,12 +55,16 @@ const RETRIES: { value: NewJob['retry']; label: string }[] = [
   { value: 'none', label: 'Không thử lại' },
 ];
 
+// AC-04-06-03: asking first is the default; taking new columns as they come is a choice.
 const ON_SCHEMA: { value: NewJob['on_schema_change']; label: string }[] = [
+  {
+    value: 'pause_and_ask',
+    label: 'Dừng ghi với mọi thay đổi, giữ bản ghi lại và hỏi chủ nguồn',
+  },
   {
     value: 'accept_new_columns',
     label: 'Chấp nhận cột mới, tạm dừng nếu đổi kiểu hoặc xoá cột',
   },
-  { value: 'pause_and_ask', label: 'Tạm dừng với mọi thay đổi và hỏi người phụ trách' },
   { value: 'continue_and_notify', label: 'Nạp tiếp và báo người phụ trách' },
 ];
 
@@ -110,7 +114,7 @@ function draftFor(candidate: JobCandidate): NewJob {
     freshness_sla_hours: 4,
     retry: 'backoff_3',
     no_overlap: true,
-    on_schema_change: 'accept_new_columns',
+    on_schema_change: 'pause_and_ask',
     on_invalid_record: 'quarantine_30d',
   };
 }
