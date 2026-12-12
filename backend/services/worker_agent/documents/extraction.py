@@ -37,7 +37,7 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import document
 from libs.tabular import profile as ingest_profile
 from services.worker_agent.documents.claims import MAX_PASSAGE_CHARS, MAX_PASSAGES
-from services.worker_agent.documents.extracted_dataset import invalid_fields, is_list
+from services.worker_agent.documents.extracted_dataset import invalid_fields, is_list, list_items
 from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.llm import Gateway, ModelUnavailable
@@ -172,7 +172,7 @@ def _lines(
     "<field>[<line>].<item>" and the field's own as the lowest of them; True when the record goes
     to review (a required list with no row)."""
     name = str(f["name"])
-    items = [i for i in f["items"] if isinstance(i, dict) and i.get("name")]
+    items = list_items(f)
     lines: list[dict[str, Any]] = []
     lowest = 1.0
     for row in found.rows if found else []:

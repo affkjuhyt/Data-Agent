@@ -153,3 +153,79 @@ async def test_a_list_fields_lines_are_a_dataset_of_their_own(seed: Seed) -> Non
         )
     assert await ed.load(lib.org, lib.collection) == "disabled"
     assert seed.one("SELECT enabled FROM catalog.dataset WHERE id = %s", lines) is False
+
+
+async def test_a_pii_list_is_masked_cell_by_cell_and_a_dropped_list_takes_its_lines(
+    seed: Seed,
+) -> None:
+    """The security review of DA-09: items under a list marked pii were read in clear, and a list
+    field a new schema version dropped left its lines table enabled."""
+    lib = library(seed, purpose="kế toán")
+    personal = [FIELDS[0], {**FIELDS[1], "pii": True}]
+    first = seed.row(
+        "document.extraction_schema",
+        org_id=lib.org,
+        collection_id=lib.collection,
+        version=1,
+        fields=Json(personal),
+        sample_accuracy=Json({"invoice_no": 1.0}),
+        status="active",
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE document.collection SET extraction_schema_id = %s WHERE id = %s",
+            (str(first), str(lib.collection)),
+        )
+    document, _ = add_document(seed, lib, INVOICE, title="Hoá đơn HĐ-77", doc_no="HĐ-77")
+    await extraction.extract_document(Model(), lib.org, document)
+    values, spans = seed.one(  # type: ignore[misc]
+        "SELECT values, source_spans FROM document.extracted_record WHERE document_id = %s",
+        document,
+    )
+    assert (
+        values["lines"][0]["item"].startswith("•")
+        and values["lines"][0]["item"] != "Xe đạp Mountain"
+    )
+    assert all(s["quote"] is None for s in spans if s["field"].startswith("lines["))
+    assert await ed.load(lib.org, lib.collection) == "rebuilt"
+    target = seed.one(
+        "SELECT target_dataset_id FROM document.extraction_schema WHERE id = %s", first
+    )
+    lines = ed.lines_id(uuid.UUID(str(target)), "lines")
+    assert (
+        seed.one(
+            "SELECT bool_and(pii_confirmed) FROM catalog.column_meta WHERE dataset_id = %s"
+            " AND name IN ('item', 'qty', 'amount')",
+            lines,
+        )
+        is True
+    )
+
+    # Version 2 keeps the record's table and drops the list: its lines table is disabled.
+    second = seed.row(
+        "document.extraction_schema",
+        org_id=lib.org,
+        collection_id=lib.collection,
+        version=2,
+        fields=Json([FIELDS[0]]),
+        sample_accuracy=Json({"invoice_no": 1.0}),
+        status="draft",
+        target_dataset_id=target,
+    )
+    with seed.conn.cursor() as cur:
+        # One active schema per collection: the first steps down before the second is active.
+        cur.execute(
+            "UPDATE document.extraction_schema SET status = 'superseded' WHERE id = %s",
+            (str(first),),
+        )
+        cur.execute(
+            "UPDATE document.extraction_schema SET status = 'active' WHERE id = %s",
+            (str(second),),
+        )
+        cur.execute(
+            "UPDATE document.collection SET extraction_schema_id = %s WHERE id = %s",
+            (str(second), str(lib.collection)),
+        )
+    await ed.load(lib.org, lib.collection)
+    assert seed.one("SELECT enabled FROM catalog.dataset WHERE id = %s", lines) is False
+    assert seed.one("SELECT enabled FROM catalog.dataset WHERE id = %s", target) is True

@@ -111,6 +111,18 @@ def is_list(f: dict[str, Any]) -> bool:
     return str(f.get("type") or "").strip().lower() == "list" and isinstance(f.get("items"), list)
 
 
+def list_items(f: dict[str, Any]) -> list[dict[str, Any]]:
+    """A list field's items, each personal data when the list is: a list marked pii is masked
+    cell by cell, its quotes not kept (the security review of DA-09 found the items read in clear
+    under a pii list)."""
+    pii = bool(f.get("pii"))
+    return [
+        {**i, "pii": bool(i.get("pii")) or pii}
+        for i in f.get("items") or []
+        if isinstance(i, dict) and i.get("name")
+    ]
+
+
 def column_type(f: dict[str, Any]) -> str:
     """The column type of a schema field. A personal-data field is stored masked, so as text."""
     if f.get("pii"):
@@ -303,10 +315,8 @@ class Wanted:
     profile: ingest_profile.Profile | None = None
     # Other datasets this collection's earlier schemas wrote: no longer the collection's.
     stale_datasets: set[uuid.UUID] = field(default_factory=set)
-
-    @property
-    def list_names(self) -> list[str]:
-        return [str(f["name"]) for f in self.fields if is_list(f)]
+    # Lines tables (DA-09) of earlier schemas or of list fields the active schema dropped.
+    stale_lines: set[uuid.UUID] = field(default_factory=set)
 
 
 def in_force(day: datetime.date) -> Any:
@@ -409,16 +419,23 @@ async def wanted(
                 confirmed=frozenset(confirmed.get(rec.id, set())),
             )
         )
-    schemas = {
-        s.id: s.target_dataset_id
-        for s in (
-            await session.scalars(
-                select(doc.ExtractionSchema).where(
-                    doc.ExtractionSchema.collection_id == collection.id
-                )
-            )
-        ).all()
+    every_schema = (
+        await session.scalars(
+            select(doc.ExtractionSchema).where(doc.ExtractionSchema.collection_id == collection.id)
+        )
+    ).all()
+    schemas = {s.id: s.target_dataset_id for s in every_schema}
+    # The lines tables any schema of the collection wrote, by that schema's own list fields; those
+    # the active schema keeps stay (DA-09: a list field dropped, or a table no longer the
+    # collection's, takes its lines with it).
+    current_lines = {
+        lines_id(schema.target_dataset_id, str(f["name"]))
+        for f in schema.fields or []
+        if isinstance(f, dict) and is_list(f)
     }
+    stale_lines = {
+        d for s in every_schema for d in _lines_of(s.target_dataset_id, s.fields)
+    } - current_lines
     same_target = [sid for sid, target in schemas.items() if target == schema.target_dataset_id]
     loaded = {
         rid: (sid, loaded_at is not None and updated_at <= loaded_at)
@@ -452,6 +469,7 @@ async def wanted(
         stale_datasets={
             t for t in schemas.values() if t is not None and t != schema.target_dataset_id
         },
+        stale_lines=stale_lines,
     )
 
 
@@ -527,10 +545,7 @@ async def load(
         # No active schema, or the collection is gone: who may read the collection decided who
         # may read its rows, so the rows go with it.
         return "disabled" if await _disable(org_id, [t for t in targets if t]) else None
-    await _disable(
-        org_id,
-        {*w.stale_datasets, *(lines_id(t, n) for t in w.stale_datasets for n in w.list_names)},
-    )
+    await _disable(org_id, {*w.stale_datasets, *w.stale_lines})
     assert w.profile is not None
     scalar = [f for f in w.fields if not is_list(f)]
     columns = columns_of(scalar)
@@ -788,7 +803,7 @@ def lines_id(dataset_id: uuid.UUID, field_name: str) -> uuid.UUID:
 def line_columns(f: dict[str, Any]) -> list[Column]:
     out = [Column(n, t, label) for n, t, label in LINE_PROVENANCE]
     taken = {c.name for c in out} | {n for n, _, _ in LINE_TAIL}
-    for index, item in enumerate(i for i in f["items"] if isinstance(i, dict) and i.get("name")):
+    for index, item in enumerate(list_items(f)):
         base = tabular.physical_name(item["name"], f"cot_{index + 1}")
         name = base if base not in taken else f"f_{base}"[:63]
         taken.add(name)
@@ -813,7 +828,7 @@ def line_rows(
     """The rows of one record's list field: a cell is kept when its quote was found (confidence
     ≥ CHECKED) and it reads as its item's type; anything else is NULL, as for a record's field."""
     name = str(f["name"])
-    items = {str(i["name"]): i for i in f["items"] if isinstance(i, dict) and i.get("name")}
+    items = {str(i["name"]): i for i in list_items(f)}
     raw = source.values.get(name)
     out = []
     for n, line in enumerate(raw if isinstance(raw, list) else []):
