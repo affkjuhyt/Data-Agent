@@ -433,7 +433,7 @@ function LayoutReview({
 }) {
   const chosen = layout.apply;
   const preview = useV1(
-    ['previewUpload', uploadId, chosen.drop_totals, chosen.fill_down, chosen.unpivot],
+    ['previewUpload', uploadId, chosen.drop_totals, chosen.fill_down, chosen.unpivot, layout.table],
     () => previewUpload(uploadId, 8),
   );
   const groups = Object.entries(layout.periods);
@@ -446,11 +446,27 @@ function LayoutReview({
     >
       <h2 className="text-foreground da-heading-3">Bố cục bảng</h2>
       <ul className="m-0 flex list-none flex-col gap-da-sm p-0">
+        {layout.tables.length > 1 && (
+          <li className="flex flex-col gap-da-xs">
+            <span className="text-foreground da-body-small">
+              Sheet có {layout.tables.length} bảng; chọn bảng để tạo:
+            </span>
+            <Select<string>
+              label="Bảng trong sheet"
+              value={String(layout.table ?? 0)}
+              onChange={(value) => onChange({ table: Number(value) })}
+              options={layout.tables.map((t) => ({
+                value: String(t.index),
+                label: `${t.title || `Bảng ${t.index + 1}`} (dòng ${t.first_row}–${t.last_row})`,
+              }))}
+            />
+          </li>
+        )}
         {layout.title_rows > 0 && (
           <li className="text-foreground da-body-small">
             {layout.title_rows === 1
-              ? 'Dòng 1 là tiêu đề báo cáo, không phải dữ liệu.'
-              : `Dòng 1–${layout.title_rows} là tiêu đề báo cáo, không phải dữ liệu.`}
+              ? `Dòng ${layout.first_row} là tiêu đề báo cáo, không phải dữ liệu.`
+              : `Dòng ${layout.first_row}–${layout.first_row + layout.title_rows - 1} là tiêu đề báo cáo, không phải dữ liệu.`}
           </li>
         )}
         {layout.joined_header && (

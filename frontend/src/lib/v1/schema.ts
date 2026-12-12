@@ -23732,6 +23732,8 @@ export interface components {
             drop_totals?: boolean | null;
             /** Fill Down */
             fill_down?: boolean | null;
+            /** Table */
+            table?: number | null;
             /** Unpivot */
             unpivot?: boolean | null;
         };

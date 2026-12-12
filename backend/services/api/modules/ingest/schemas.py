@@ -247,6 +247,8 @@ class UploadLayout(BaseModel):
     drop_totals: bool | None = None
     fill_down: bool | None = None
     unpivot: bool | None = None
+    # DA-14: which table of a sheet holding several (0-based, as validation.layout.tables lists).
+    table: int | None = Field(default=None, ge=0, le=200)
 
 
 class UploadCommit(BaseModel):

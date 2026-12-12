@@ -897,6 +897,11 @@ export interface UploadLayout {
   periods: Record<string, string[]>;
   /** columns that are the sum of the periods, left out when the periods become rows */
   sum_columns: string[];
+  /** the sheet's row the table's first line is on (1-based) */
+  first_row: number;
+  /** DA-14: the tables of a sheet holding several, and the one read */
+  tables: { index: number; first_row: number; last_row: number; title: string }[];
+  table: number | null;
   apply: UploadLayoutChoice;
 }
 
@@ -904,6 +909,7 @@ export interface UploadLayoutChoice {
   drop_totals: boolean;
   fill_down: boolean;
   unpivot: boolean;
+  table?: number;
 }
 
 function uploadLayout(raw: unknown): UploadLayout | null {
@@ -926,6 +932,21 @@ function uploadLayout(raw: unknown): UploadLayout | null {
           )
         : {},
     sum_columns: list(value.sum_columns).map(String),
+    first_row: typeof value.first_row === 'number' ? value.first_row : 1,
+    tables: list(value.tables).flatMap((t) => {
+      const row = (t ?? {}) as Record<string, unknown>;
+      return typeof row.index === 'number'
+        ? [
+            {
+              index: row.index,
+              first_row: Number(row.first_row) || 1,
+              last_row: Number(row.last_row) || 1,
+              title: String(row.title ?? ''),
+            },
+          ]
+        : [];
+    }),
+    table: typeof value.table === 'number' ? value.table : null,
     apply: {
       drop_totals: chosen.drop_totals !== false,
       fill_down: chosen.fill_down !== false,

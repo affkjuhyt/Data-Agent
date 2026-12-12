@@ -291,6 +291,81 @@ describe('UploadPage', () => {
     expect(screen.getByText('Doanh thu - T1', { selector: 'td' })).toBeInTheDocument();
   });
 
+  it('DA-14: lists the tables of a sheet and reads the one chosen', async () => {
+    const wire = (table: number) => ({
+      id: '0190a000-0000-7000-8000-00000000da14',
+      data_space_id: '0190a000-0000-7000-8000-000000000001',
+      uploader_id: '0190a000-0000-7000-8000-000000000002',
+      file_name: 'hai_bang.xlsx',
+      object_key: 'k',
+      size_bytes: 10,
+      sheet: 'Sheet',
+      header_row: table === 1 ? 7 : 2,
+      encoding: null,
+      decimal_sep: null,
+      column_map: (table === 1 ? ['Kênh', 'Số đơn'] : ['Vùng', 'Doanh thu']).map((header) => ({
+        header,
+        name: header,
+        type: 'string',
+        example: '',
+      })),
+      validation: {
+        layout: {
+          title_rows: 1,
+          first_row: table === 1 ? 6 : 1,
+          joined_header: false,
+          totals: [],
+          fill_down: [],
+          periods: {},
+          sum_columns: [],
+          tables: [
+            { index: 0, first_row: 1, last_row: 4, title: 'DOANH THU THEO VÙNG' },
+            { index: 1, first_row: 6, last_row: 10, title: 'SỐ ĐƠN THEO KÊNH' },
+          ],
+          table,
+          apply: { drop_totals: true, fill_down: true, unpivot: true, table },
+        },
+      },
+      error_ratio: null,
+      target_dataset_id: null,
+      replace_mode: null,
+      expires_at: '2026-12-31T00:00:00Z',
+      status: 'analyzed',
+      created_at: '2026-12-13T00:00:00Z',
+      updated_at: '2026-12-13T00:00:00Z',
+    });
+    const patched: unknown[] = [];
+    server.use(
+      http.post('*/v1/uploads', () => HttpResponse.json(wire(1), { status: 201 })),
+      http.patch('*/v1/uploads/:id', async ({ request }) => {
+        patched.push(await request.json());
+        return HttpResponse.json(wire(0));
+      }),
+      http.get('*/v1/uploads/:id/preview', () =>
+        HttpResponse.json({
+          file_name: 'hai_bang.xlsx',
+          columns: ['Vùng'],
+          rows: [['Bắc']],
+          truncated: false,
+        }),
+      ),
+    );
+    renderPage(<UploadPage />);
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(['x'], 'hai_bang.xlsx')] },
+    });
+    const card = await screen.findByRole('region', { name: 'Bố cục bảng' });
+    expect(within(card).getByText('Sheet có 2 bảng; chọn bảng để tạo:')).toBeInTheDocument();
+    // Rows as the sheet numbers them: the chosen table's title is row 6.
+    expect(
+      within(card).getByText('Dòng 6 là tiêu đề báo cáo, không phải dữ liệu.'),
+    ).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: /Bảng trong sheet/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'DOANH THU THEO VÙNG (dòng 1–4)' }));
+    await waitFor(() => expect(patched).toEqual([{ layout: { table: 0 } }]));
+    expect(await screen.findByLabelText('Tên cột cho “Vùng”')).toBeInTheDocument();
+  });
+
   it('reopens a file already uploaded and shows the same columns', async () => {
     renderPage(<UploadPage />);
     const file = new File(['x'], 'chi_tieu_chi_nhanh_Q4.xlsx');

@@ -116,6 +116,10 @@ class Layout:
     # Figure columns that are the sum of a period group on every row ("Cả năm"): left out when
     # the periods become rows, or they would repeat on every period.
     sum_columns: list[int] = field(default_factory=list)
+    # DA-14: the 0-based row of the sheet the table starts at, when the sheet holds several.
+    offset: int = 0
+    tables: list[dict[str, Any]] = field(default_factory=list)
+    table: int | None = None
 
     @property
     def data_start(self) -> int:
@@ -125,7 +129,8 @@ class Layout:
     def plain(self) -> bool:
         """Row 1 is the header and there is nothing to do: read as before."""
         return (
-            self.header_start == 0
+            len(self.tables) <= 1
+            and self.header_start == 0
             and self.header_rows == 1
             and not self.totals
             and not self.fill_down
@@ -139,15 +144,18 @@ class Layout:
             "header_rows": self.header_rows,
             # 1-based, as the screen counts rows.
             "title_rows": self.header_start,
+            # The sheet's row the table's first line is on (1-based), its title rows' first.
+            "first_row": self.offset + 1,
             "header_columns": list(self.columns),
             "joined_header": self.header_rows > 1,
-            "totals": [r + 1 for r in self.totals],
+            "totals": [r + 1 + self.offset for r in self.totals],
             "fill_down": [self.columns[c] for c in self.fill_down],
             "periods": {
                 parent: [self.period_labels[c] for c in cols]
                 for parent, cols in self.periods.items()
             },
             "sum_columns": [self.columns[c] for c in self.sum_columns],
+            **({"tables": self.tables, "table": self.table} if len(self.tables) > 1 else {}),
         }
 
 
@@ -317,6 +325,54 @@ def _periods(
     return groups, {c: leaf[c] for cols in groups.values() for c in cols}
 
 
+def blocks(raw: Sequence[Sequence[Any]]) -> list[tuple[int, int]]:
+    """The tables of a sheet as row ranges [start, end) (DA-14; the survey's table identification
+    before a query, CoS): runs of rows split by empty rows. A run whose rows hold at most one cell
+    each is a title, kept with the table under it; a run that starts with a figure is the rest of
+    the table above it (an empty row inside a table), not a table of its own. One range when the
+    sheet holds one table."""
+    width = _width(raw)
+    rows = [_cells(r, width) for r in raw]
+    runs: list[list[int]] = []
+    for i, row in enumerate(rows):
+        if _filled(row):
+            if runs and runs[-1][-1] == i - 1:
+                runs[-1].append(i)
+            else:
+                runs.append([i])
+    out: list[tuple[int, int]] = []
+    pending: int | None = None  # the first row of title runs waiting for their table
+    for run in runs:
+        titles = all(_filled(rows[i]) <= 1 for i in run)
+        if titles:
+            pending = run[0] if pending is None else pending
+            continue
+        first = rows[run[0]]
+        starts_with_figure = any(number(v) is not None and not _year(v) for v in first)
+        if out and pending is None and starts_with_figure:
+            out[-1] = (out[-1][0], run[-1] + 1)
+            continue
+        out.append((pending if pending is not None else run[0], run[-1] + 1))
+        pending = None
+    if not out:
+        return [(0, len(rows))]
+    if pending is not None:
+        # A note under the last table belongs to it.
+        out[-1] = (out[-1][0], len(rows))
+    return out
+
+
+def _title(rows: Sequence[Sequence[Any]], start: int, end: int) -> str:
+    """What a table is called: its first title row, else its first header cells."""
+    for row in rows[start:end]:
+        cells = [_text(v) for v in row if not _empty(v)]
+        if len(cells) == 1:
+            return cells[0][:80]
+        if cells:
+            return ", ".join(cells[:3])[:80]
+    return ""
+
+
 def detect(raw: Sequence[Sequence[Any]]) -> Layout:
     width = _width(raw)
     rows = [_cells(r, width) for r in raw]
@@ -366,10 +422,30 @@ def apply(
     drop_totals: bool = True,
     fill_down: bool = True,
     unpivot: bool = True,
+    table: int | None = None,
 ) -> tuple[list[str], list[list[Any]], Layout]:
     """The sheet as (columns, rows) with the operations chosen; the layout found with them. The
-    detection is run again on the rows given, so a total past the first read's rows is found too."""
+    detection is run again on the rows given, so a total past the first read's rows is found too.
+    A sheet of several tables reads the one `table` names, the largest when it names none."""
+    found = blocks(raw)
+    chosen = 0
+    if len(found) > 1:
+        chosen = (
+            table
+            if table is not None and 0 <= table < len(found)
+            else max(range(len(found)), key=lambda k: found[k][1] - found[k][0])
+        )
+    start, end = found[chosen]
+    whole = raw
+    raw = list(raw[start:end])
     layout = detect(raw)
+    layout.offset = start
+    if len(found) > 1:
+        layout.table = chosen
+        layout.tables = [
+            {"index": k, "first_row": a + 1, "last_row": b, "title": _title(whole, a, b)}
+            for k, (a, b) in enumerate(found)
+        ]
     width = layout.width
     rows = [_cells(r, width) for r in raw]
     body = _data(rows, layout.data_start)

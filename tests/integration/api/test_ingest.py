@@ -879,7 +879,12 @@ async def test_a_report_sheet_is_read_as_its_table_and_its_operations_can_be_tur
         assert layout["totals"] == [8, 11, 12] and layout["fill_down"] == ["Vùng"]
         assert layout["periods"] == {"Doanh thu": ["T1", "T2", "T3"]}
         assert layout["sum_columns"] == ["Cả quý"]
-        assert layout["apply"] == {"drop_totals": True, "fill_down": True, "unpivot": True}
+        assert layout["apply"] == {
+            "drop_totals": True,
+            "fill_down": True,
+            "unpivot": True,
+            "table": None,
+        }
 
         url = f"/v1/uploads/{upload['id']}"
         preview = (await api.get(f"{url}/preview", headers=ds.headers("uploader"))).json()
@@ -913,6 +918,7 @@ async def test_a_report_sheet_is_read_as_its_table_and_its_operations_can_be_tur
             "drop_totals": True,
             "fill_down": True,
             "unpivot": False,
+            "table": None,
         }
         preview = (await api.get(f"{url}/preview", headers=ds.headers("uploader"))).json()
         assert preview["rows"][0] == ["Miền Bắc", "Xe đạp", 10, 20, 30, 60]
@@ -925,6 +931,48 @@ async def test_a_report_sheet_is_read_as_its_table_and_its_operations_can_be_tur
             headers=ds.headers("uploader"),
         )
         assert "layout" not in plain.json()["validation"] and plain.json()["header_row"] == 1
+
+
+@pytest.mark.req("DA-14")
+async def test_a_sheet_of_two_tables_lists_them_and_reads_the_one_chosen(ds: Space) -> None:
+    from openpyxl import Workbook
+
+    book = Workbook()
+    for row in [
+        ["DOANH THU THEO VÙNG"],
+        ["Vùng", "Doanh thu"],
+        ["Bắc", 10],
+        ["Nam", 20],
+        [],
+        ["SỐ ĐƠN THEO KÊNH"],
+        ["Kênh", "Số đơn", "Ghi chú"],
+        ["Online", 5, "web"],
+        ["Cửa hàng", 7, "HN"],
+        ["Đại lý", 9, "SG"],
+    ]:
+        book.active.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    async with client(ds) as api:
+        made = await api.post(
+            "/v1/uploads",
+            files={"file": ("hai_bang.xlsx", out.getvalue(), "application/octet-stream")},
+            headers=ds.headers("uploader"),
+        )
+        assert made.status_code == 201, made.text
+        upload = made.json()
+        layout = upload["validation"]["layout"]
+        assert [t["title"] for t in layout["tables"]] == ["DOANH THU THEO VÙNG", "SỐ ĐƠN THEO KÊNH"]
+        assert layout["table"] == 1 and layout["apply"]["table"] == 1
+        # The largest first; its header is row 7 of the sheet.
+        assert upload["header_row"] == 7
+        assert [c["header"] for c in upload["column_map"]] == ["Kênh", "Số đơn", "Ghi chú"]
+        url = f"/v1/uploads/{upload['id']}"
+        first = await api.patch(url, json={"layout": {"table": 0}}, headers=ds.headers("uploader"))
+        assert first.status_code == 200, first.text
+        assert [c["header"] for c in first.json()["column_map"]] == ["Vùng", "Doanh thu"]
+        preview = (await api.get(f"{url}/preview", headers=ds.headers("uploader"))).json()
+        assert preview["rows"] == [["Bắc", 10], ["Nam", 20]]
 
 
 def _cp1258(text: str) -> bytes:

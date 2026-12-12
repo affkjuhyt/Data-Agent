@@ -126,3 +126,44 @@ def test_period_names(label: str, period: bool) -> None:
 def test_csv_text_figures_read_as_numbers() -> None:
     sheet = [["Vùng", "A", "B"], ["X", "1.000,5", "2"], ["Y", "2.000,5", "3"], ["Z", "3.001", "5"]]
     assert lay.detect(sheet).totals == [3]
+
+
+TWO_TABLES: list[list[Any]] = [
+    ["DOANH THU THEO VÙNG"],
+    ["Vùng", "Doanh thu"],
+    ["Bắc", 10],
+    ["Nam", 20],
+    [],
+    ["SỐ ĐƠN THEO KÊNH"],
+    ["Kênh", "Số đơn", "Ghi chú"],
+    ["Online", 5, "web"],
+    ["Cửa hàng", 7, "HN"],
+    ["Đại lý", 9, "SG"],
+]
+
+
+@pytest.mark.req("DA-14")
+def test_a_sheet_of_two_tables_reads_one_at_a_time() -> None:
+    assert lay.blocks(TWO_TABLES) == [(0, 4), (5, 10)]
+    # The largest by default, with every table listed for the screen.
+    columns, rows, found = lay.apply(TWO_TABLES)
+    assert columns == ["Kênh", "Số đơn", "Ghi chú"] and len(rows) == 3
+    assert found.table == 1 and not found.plain
+    described = found.describe()
+    assert described["tables"] == [
+        {"index": 0, "first_row": 1, "last_row": 4, "title": "DOANH THU THEO VÙNG"},
+        {"index": 1, "first_row": 6, "last_row": 10, "title": "SỐ ĐƠN THEO KÊNH"},
+    ]
+    # Rows are said as the sheet numbers them: the second table's title is row 6.
+    assert described["first_row"] == 6 and described["title_rows"] == 1
+    columns, rows, found = lay.apply(TWO_TABLES, table=0)
+    assert columns == ["Vùng", "Doanh thu"] and rows == [["Bắc", 10], ["Nam", 20]]
+
+
+@pytest.mark.req("DA-14")
+def test_an_empty_row_inside_a_table_does_not_split_it() -> None:
+    sheet = [["Vùng", "Doanh thu"], ["Bắc", 10], [], ["Nam", 20], ["Trung", 30]]
+    assert lay.blocks(sheet) == [(0, 5)]
+    assert lay.apply(sheet)[1] == [["Bắc", 10], ["Nam", 20], ["Trung", 30]]
+    # One table: no list of tables for the screen to choose from.
+    assert lay.apply(sheet)[2].tables == []

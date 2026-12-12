@@ -80,8 +80,11 @@ def _rows(
         )
         raw = layout.get("apply")
         chosen: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        table = chosen.get("table")
         names, body, _ = tabular_layout.apply(
-            grid, **{k: bool(chosen.get(k, True)) for k in ("drop_totals", "fill_down", "unpivot")}
+            grid,
+            **{k: bool(chosen.get(k, True)) for k in ("drop_totals", "fill_down", "unpivot")},
+            table=table if isinstance(table, int) and not isinstance(table, bool) else None,
         )
         return [names, *body]
     if csv:

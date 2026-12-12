@@ -1085,8 +1085,9 @@ def _analyse_upload(
     else:
         header, data = names, body
         # The last header row, so a reader that knows no layout still starts at the table.
-        header_row = found.data_start
-        described = {**found.describe(), "apply": options}
+        header_row = found.offset + found.data_start
+        # The table read is kept by its index: the load reads that one, not the largest again.
+        described = {**found.describe(), "apply": {**options, "table": found.table}}
     columns = []
     for index, value in enumerate(header):
         name = str(value or "").strip() or f"column_{index + 1}"
@@ -1117,10 +1118,15 @@ def _analyse_upload(
     }
 
 
-def _layout_options(given: dict[str, Any] | None) -> dict[str, bool]:
-    """The layout operations to apply: each on unless the review screen turned it off."""
+def _layout_options(given: dict[str, Any] | None) -> dict[str, Any]:
+    """The layout operations to apply: each on unless the review screen turned it off; and the
+    table of a sheet holding several (DA-14), the largest unless the screen chose one."""
     given = given or {}
-    return {name: bool(given.get(name, True)) for name in ("drop_totals", "fill_down", "unpivot")}
+    table = given.get("table")
+    return {
+        **{name: bool(given.get(name, True)) for name in ("drop_totals", "fill_down", "unpivot")},
+        "table": table if isinstance(table, int) and not isinstance(table, bool) else None,
+    }
 
 
 @router.get(

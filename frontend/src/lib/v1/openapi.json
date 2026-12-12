@@ -46527,6 +46527,19 @@
       ],
       "title": "Fill Down"
      },
+     "table": {
+      "anyOf": [
+       {
+        "maximum": 200.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Table"
+     },
      "unpivot": {
       "anyOf": [
        {
