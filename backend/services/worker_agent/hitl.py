@@ -111,7 +111,11 @@ async def open_request(event: Event) -> None:
     shown = behavior_rules.rules_shown(verdict)
     if shown:
         context["rules"] = shown
-    by_rule = verdict.auto
+    by_rule = (
+        verdict.auto
+        if behavior_rules.answerable({**p, "excluded_approver_ids": excluded}, risk)
+        else None
+    )
     answer = behavior_rules.option_of(by_rule, p.get("options") or []) if by_rule else None
     if by_rule is not None and answer is not None:
         context["answered_by_rule"] = {"id": str(by_rule.id), "description": by_rule.description}

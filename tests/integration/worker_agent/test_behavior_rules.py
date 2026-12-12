@@ -39,7 +39,9 @@ def _context(**extra: Any) -> dict[str, Any]:
     return {"data_kind": "dư nợ", **extra}
 
 
-async def _open(w: dict[str, uuid.UUID], **context: Any) -> uuid.UUID:
+async def _open(
+    w: dict[str, uuid.UUID], kind: str = "conflict", risk: str | None = None, **context: Any
+) -> uuid.UUID:
     request_id = uuid.uuid4()
     await hitl.open_request(
         Event(
@@ -51,7 +53,8 @@ async def _open(w: dict[str, uuid.UUID], **context: Any) -> uuid.UUID:
             {
                 "hitl_request_id": str(request_id),
                 "data_space_id": str(w["space"]),
-                "kind": "conflict",
+                "kind": kind,
+                "risk": risk,
                 "title": "Dư nợ chi nhánh lệch giữa hai nguồn",
                 "context": _context(**context),
                 "options": OPTIONS,
@@ -225,3 +228,18 @@ async def test_the_second_correction_disables_a_rule_and_the_next_situation_asks
     assert (count, status) == (2, "disabled")
     asked = await _open(w)
     assert seed.one("SELECT status FROM inbox.hitl_request WHERE id = %s", asked) == "open"
+
+
+@pytest.mark.req("AC-07-08-03")
+async def test_a_rule_never_answers_an_approval_or_a_high_risk_request(seed: Seed) -> None:
+    w = _world(seed)
+    _rule(seed, w, "auto_handle", {"data_kind": "dư nợ"})
+    # The same words, but an export to approve or a high-risk conflict: a person decides.
+    export = await _open(w, kind="export")
+    risky = await _open(w, risk="high")
+    for request in (export, risky):
+        assert seed.one("SELECT status FROM inbox.hitl_request WHERE id = %s", request) == "open"
+    # The low-risk conflict is still the rule's.
+    assert seed.one("SELECT status FROM inbox.hitl_request WHERE id = %s", await _open(w)) == (
+        "answered"
+    )

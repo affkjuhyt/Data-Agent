@@ -117,6 +117,22 @@ async def active_rules(
     return list(rows)
 
 
+# What a rule may answer in a person's place: a choice between readings or sources, never an
+# approval. A request that is high risk, goes through approval steps or names people who may not
+# decide it is always asked, whatever rule matches (security review of d33183c0): an auto_handle
+# rule is not a way past four eyes.
+ANSWERABLE_KINDS = frozenset({"conflict", "clarification", "entity_match"})
+
+
+def answerable(p: Mapping[str, Any], risk: str) -> bool:
+    return (
+        p.get("kind") in ANSWERABLE_KINDS
+        and risk != "high"
+        and not p.get("approval_steps")
+        and not p.get("excluded_approver_ids")
+    )
+
+
 def option_of(rule: governance.BehaviorPolicy, options: Sequence[Any]) -> str | None:
     """The option the rule answers with, when the request offers it."""
     wanted = str((rule.action or {}).get("option") or "")
@@ -194,7 +210,8 @@ async def remember(org_id: uuid.UUID, payload: Mapping[str, Any]) -> uuid.UUID |
         return None
     async with scoped_session("svc_inbox", org_id) as session:
         request = await session.get(inbox.HitlRequest, request_id)
-        if request is None:
+        if request is None or request.kind not in ANSWERABLE_KINDS:
+            # Only a kind a rule may answer is remembered as one.
             return None
         seen = situation(request.kind, request.source_service, request.context)
         space, title, options = request.data_space_id, request.title, list(request.options or [])
