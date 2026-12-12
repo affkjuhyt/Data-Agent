@@ -18,7 +18,8 @@ import {
   type SourceRow,
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
-import { freshnessText, isRestConnector, sourceTone } from './sourceFormat';
+import { offerable, TABLE_INGEST_UNSUPPORTED, targetOf } from './sourceDoors';
+import { freshnessText, sourceTone } from './sourceFormat';
 
 /*
  * "v3.1 · Kết nối dữ liệu · Chưa có nguồn" (2165:17285, UC-04-01): step 1 of connecting, and
@@ -89,19 +90,7 @@ export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 4
   );
 }
 
-/** Connectors with no connect/upload screen for table or file ingest yet (Slice 6). */
-const TABLE_INGEST_UNSUPPORTED = new Set(['kafka_cdc', 'sftp', 'sharepoint', 'object_store']);
-
-/** Where a connector card leads, or null when it has no set-up screen yet. */
-export function targetOf(connector: Connector): { page: string; id?: string } | null {
-  // The live catalogue uses SourceCreate's canonical values (`file`, `rest_api`).
-  // Keep the old aliases so cached fixtures or an older gateway remain navigable.
-  if (TABLE_INGEST_UNSUPPORTED.has(connector.code)) return null;
-  if (connector.code === 'file' || connector.code === 'csv') return { page: 'UPLOAD' };
-  if (isRestConnector(connector.code)) return { page: 'CONNECT_API' };
-  if (connector.form) return { page: 'CONNECT', id: connector.code };
-  return null;
-}
+export { targetOf };
 
 export function ConnectorPicker() {
   const { navigate } = useAppState();
@@ -110,7 +99,10 @@ export function ConnectorPicker() {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
 
-  const all = connectors.data?.items ?? [];
+  const all = (connectors.data?.items ?? []).filter(offerable);
+  const categories = (Object.keys(CATEGORY) as ConnectorCategory[]).filter((category) =>
+    all.some((connector) => connector.category === category),
+  );
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return all
@@ -129,7 +121,7 @@ export function ConnectorPicker() {
           <Input
             className="w-[360px]"
             icon="search"
-            placeholder="Tìm nguồn: Oracle, SharePoint, API…"
+            placeholder="Tìm kho hoặc tệp: PostgreSQL, CSV, API"
             aria-label="Tìm connector"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -140,7 +132,7 @@ export function ConnectorPicker() {
             onChange={setFilter}
             items={[
               { value: 'all', label: `Tất cả · ${all.length}` },
-              ...(Object.keys(CATEGORY) as ConnectorCategory[]).map((c) => ({
+              ...categories.map((c) => ({
                 value: c,
                 label: CATEGORY[c],
               })),
@@ -244,7 +236,7 @@ function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
       </div>
       {sources && live.length === 0 && (
         <p className="text-muted-foreground da-body">
-          Chưa có nguồn nào. Chọn một connector bên trái để bắt đầu — thường mất khoảng 5 phút.
+          Chưa có nguồn. Gắn kho đang có, hoặc tải một tệp CSV hoặc Excel.
         </p>
       )}
       <ul className="flex flex-col gap-da-md">
