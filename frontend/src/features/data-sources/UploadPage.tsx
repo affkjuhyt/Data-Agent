@@ -117,7 +117,7 @@ export default function UploadPage() {
           bordered
           breadcrumb={['Dữ liệu', 'Tải tệp']}
           title="Tải tệp"
-          description="Tải CSV hoặc Excel để dùng như một bảng. Agent đọc tệp, nhận ra dòng tiêu đề và kiểu từng cột để bạn kiểm tra trước khi tạo bảng."
+          description="Một tệp CSV, XLSX hoặc XLS thành một bảng. Agent đọc dòng tiêu đề và kiểu từng cột trước khi tạo bảng. Văn bản còn hiệu lực vào Bộ sưu tập, kho vào Nguồn."
         />
         <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
           {error && <Notice tone="error">{error}</Notice>}

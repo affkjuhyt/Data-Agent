@@ -93,7 +93,7 @@ export default function DocumentsPage() {
         <PageHeader
           breadcrumb={['Dữ liệu & tri thức › Tài liệu']}
           title="Tài liệu"
-          description="Quy định, chính sách nội bộ, hợp đồng… Agent Tài liệu đọc, trích điều khoản, theo dõi hiệu lực và liên kết tới chỉ số liên quan."
+          description="Quy định và văn bản còn hiệu lực. Agent đọc, trích điều khoản và theo dõi hiệu lực. Tệp CSV hoặc Excel vào Tải tệp."
           actions={
             <Button kind="primary" onClick={() => setUploading(true)}>
               Nạp tài liệu
