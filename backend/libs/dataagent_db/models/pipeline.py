@@ -118,7 +118,7 @@ class PipelineRun(Base):
     status: Mapped[str] = mapped_column(
         Text,
         server_default=sql_text("'running'"),
-        comment="running, succeeded, failed, skipped_overlap",
+        comment="running, succeeded, failed, skipped_overlap, skipped_upstream (pipeline gốc cùng kỳ chưa thành công, BR-112)",
     )
     workflow_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime.datetime] = mapped_column(

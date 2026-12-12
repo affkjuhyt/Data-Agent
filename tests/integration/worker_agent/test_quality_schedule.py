@@ -401,3 +401,62 @@ async def test_new_expectations_mostly_and_row_condition_on_the_data(
     }
     assert got["scoped"][:2] == (True, 0)
     assert got["regex"][2]["expectation"] == "expect_column_values_to_match_regex"
+
+
+@pytest.mark.req("AC-06-03-04")
+async def test_a_pipeline_does_not_run_for_a_period_its_upstream_failed(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    a, b = uuid.uuid4(), uuid.uuid4()
+    with seed.conn.cursor() as cur:
+        for pid, name, deps in ((a, "A dư nợ", []), (b, "B báo cáo", [str(a)])):
+            cur.execute(
+                "INSERT INTO pipeline.pipeline (id, org_id, data_space_id, name, owner_id,"
+                " input_dataset_ids, steps, status, cron, depends_on_pipeline_ids) VALUES"
+                " (%s,%s,%s,%s,%s,%s::uuid[],'[]','active','* * * * *',%s::uuid[])",
+                (
+                    str(pid),
+                    str(bank.org),
+                    str(bank.space),
+                    name,
+                    str(bank.user),
+                    [str(bank.loans)],
+                    deps,
+                ),
+            )
+    now = datetime.datetime.now(datetime.UTC).replace(second=0, microsecond=0)
+    # A's run of this period failed.
+    seed.row(
+        "pipeline.pipeline_run",
+        org_id=bank.org,
+        pipeline_id=a,
+        mode="scheduled",
+        status="failed",
+        started_at=now,
+        finished_at=now,
+    )
+    fired = await targets.fire("pipeline", bank.org, b, now)
+    assert fired.endswith(" skipped_upstream")
+    status, error = seed.one(  # type: ignore[misc]
+        "SELECT status, error FROM pipeline.pipeline_run WHERE pipeline_id = %s", b
+    )
+    assert status == "skipped_upstream" and "“A dư nợ”" in error
+    assert (
+        seed.one("SELECT count(*) FROM pipeline.outbox WHERE payload->>'pipeline_id' = %s", str(b))
+        == 0
+    )
+    # A succeeds for the period: B's next firing runs.
+    later = now + datetime.timedelta(minutes=1)
+    seed.row(
+        "pipeline.pipeline_run",
+        org_id=bank.org,
+        pipeline_id=a,
+        mode="scheduled",
+        status="succeeded",
+        started_at=later,
+        finished_at=later,
+    )
+    assert (await targets.fire("pipeline", bank.org, b, later)).endswith(" running")

@@ -29,12 +29,12 @@ import re
 import uuid
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlglot import exp
 
 from libs import tabular
 from libs.dataagent_db import scoped_session, uuid7, versioning
-from libs.dataagent_db.models import catalog
+from libs.dataagent_db.models import catalog, notify
 from libs.dataagent_db.models import pipeline as pl
 from libs.sql_guard import dialect_of
 from services.worker_agent import column_edges
@@ -47,6 +47,8 @@ ROLE = "svc_pipeline"
 RUN = "pipeline_run.requested"
 MATERIALIZE = "pipeline.materialize_requested"
 MATERIALIZE_ROWS = 200_000
+# AC-06-03-03: retry_then_notify runs a failed scheduled run again after these pauses.
+RETRY_MINUTES = (5, 15, 60)
 DROPPING = ("filter", "dedupe")
 _PREVIOUS = re.compile(r"\b(from|join)\s+t\b(?!\s*\.)", re.IGNORECASE)
 _NUMERIC = {"numeric", "int2", "int4", "int8", "float4", "float8", "decimal", "money"}
@@ -176,11 +178,99 @@ async def _context(event: Event, *, need_run: bool = True) -> dict[str, Any] | N
 
 async def _fail(event: Event, run_id: uuid.UUID, message: str) -> None:
     async with scoped_session(ROLE, event.org_id) as session:
-        await session.execute(
+        mode = await session.scalar(
             update(pl.PipelineRun)
             .where(pl.PipelineRun.id == run_id, pl.PipelineRun.status == "running")
             .values(status="failed", error=message[:2000], finished_at=_now())
+            .returning(pl.PipelineRun.mode)
         )
+    if mode == "scheduled":
+        await _after_failure(event, run_id, message)
+
+
+async def _after_failure(event: Event, run_id: uuid.UUID, message: str) -> None:
+    """UC-06-03 E1, AC-06-03-03: a scheduled run that failed, by the pipeline's on_failure.
+    retry_then_notify runs again after RETRY_MINUTES (a new scheduled run, its event held by
+    next_attempt_at); notify, or retries spent, tells the owner; skip tells no one. The table is
+    never touched by a failed run: it keeps the last successful one's data, and an answer reading
+    it says so (agentic/signals.stale_pipeline_tables)."""
+    p = event.payload
+    attempt = int(p.get("attempt") or 0)
+    pipeline_id = uuid.UUID(str(p["pipeline_id"]))
+    async with scoped_session(ROLE, event.org_id) as session:
+        row = await session.get(pl.Pipeline, pipeline_id)
+        if row is None or row.deleted_at is not None or row.on_failure == "skip":
+            return
+        if row.on_failure == "retry_then_notify" and attempt < len(RETRY_MINUTES):
+            retry = pl.PipelineRun(
+                id=uuid7(), org_id=event.org_id, pipeline_id=row.id, mode="scheduled"
+            )
+            session.add(retry)
+            await session.flush()
+            session.add(
+                pl.Outbox(
+                    id=uuid7(),
+                    org_id=event.org_id,
+                    aggregate_type="pipeline_run",
+                    aggregate_id=retry.id,
+                    event_type=event.event_type,
+                    payload={**p, "pipeline_run_id": str(retry.id), "attempt": attempt + 1},
+                    next_attempt_at=_now() + datetime.timedelta(minutes=RETRY_MINUTES[attempt]),
+                )
+            )
+            return
+        owner, name, target, space = (
+            row.owner_id,
+            row.name,
+            row.target_dataset_id,
+            row.data_space_id,
+        )
+        last_ok = await session.scalar(
+            select(func.max(pl.PipelineRun.finished_at)).where(
+                pl.PipelineRun.pipeline_id == row.id,
+                pl.PipelineRun.mode != "preview",
+                pl.PipelineRun.status == "succeeded",
+            )
+        )
+    table = None
+    if target is not None:
+        async with scoped_session("svc_catalog", event.org_id) as session:
+            dataset = await session.get(catalog.Dataset, target)
+            table = (dataset.display_name or dataset.table_name) if dataset else None
+    what = (
+        f"Pipeline “{name}” lỗi sau {attempt} lần thử lại"
+        if attempt
+        else f"Pipeline “{name}” chạy theo lịch bị lỗi"
+    )
+    kept = (
+        f" Bảng {table} giữ dữ liệu lần chạy thành công cuối"
+        + (f" lúc {last_ok:%H:%M %d/%m/%Y} (UTC)" if last_ok else "")
+        + "; câu trả lời dùng bảng này ghi là dữ liệu cũ."
+        if table
+        else ""
+    )
+    async with scoped_session("svc_notify", event.org_id) as session:
+        told = await session.scalar(
+            select(notify.Notification.id).where(
+                notify.Notification.source_ref == run_id, notify.Notification.user_id == owner
+            )
+        )
+        if told is None:
+            session.add(
+                notify.Notification(
+                    id=uuid7(),
+                    org_id=event.org_id,
+                    user_id=owner,
+                    data_space_id=space,
+                    kind="alert",
+                    priority="high",
+                    title=what,
+                    body=f"Lỗi: {message[:300]}.{kept}",
+                    link=f"/data/pipelines/{pipeline_id}",
+                    source_ref=run_id,
+                )
+            )
+    logger.info("worker-agent | pipeline %s failed (attempt %d): owner told", pipeline_id, attempt)
 
 
 async def _query(ctx: dict[str, Any], event: Event, sql: str, limit: int) -> Any:

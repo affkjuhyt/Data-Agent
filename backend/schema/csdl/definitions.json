@@ -25566,7 +25566,7 @@
      "not_null": true,
      "default": "'running'",
      "unique": false,
-     "comment": "running, succeeded, failed, skipped_overlap",
+     "comment": "running, succeeded, failed, skipped_overlap, skipped_upstream (pipeline gốc cùng kỳ chưa thành công, BR-112)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -25628,7 +25628,7 @@
     },
     {
      "kind": "check",
-     "sql": "CHECK (status IN ('running','succeeded','failed','skipped_overlap'))"
+     "sql": "CHECK (status IN ('running','succeeded','failed','skipped_overlap','skipped_upstream'))"
     },
     {
      "kind": "fk",

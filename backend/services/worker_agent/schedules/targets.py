@@ -5,8 +5,9 @@ Temporal Schedule per item. `fire` is what a Schedule runs when it comes due:
 - an active ingestion job: a job_run and the job_run.backfill_requested event worker-ingest loads
   from (the same path as "Chạy lại ngay");
 - an active pipeline: a scheduled pipeline_run, skipped as skipped_overlap while a run of it is
-  still going and no_overlap is set (UC-06-03), and not run at all on a day its work calendar does
-  not work, the days the schedule preview leaves out;
+  still going and no_overlap is set (UC-06-03), as skipped_upstream while a pipeline it depends on
+  has not succeeded that day (BR-112), and not run at all on a day its work calendar does not
+  work, the days the schedule preview leaves out;
 - an active report schedule: a report_run dated by its as_of_rule and the report_run.requested
   event (report_runs.py);
 - an active monitor: its rule judged on the metric's last complete period, and an alert when it
@@ -402,6 +403,25 @@ async def _pipeline(org_id: uuid.UUID, pipeline_id: uuid.UUID, minute: datetime.
         )
         if served is not None:
             return "already served"
+        # BR-112, AC-06-03-04: a pipeline runs for a period only when every pipeline it depends
+        # on succeeded for that period (its working day, in its calendar's zone). Otherwise the
+        # run is recorded as skipped, naming what it waited for, and nothing runs.
+        waiting = await _upstream_waiting(session, row, local.date(), zone)
+        if waiting:
+            run = pl.PipelineRun(
+                id=uuid7(),
+                org_id=org_id,
+                pipeline_id=row.id,
+                mode="scheduled",
+                status="skipped_upstream",
+                finished_at=_now(),
+                error=(
+                    f"Pipeline gốc {', '.join(waiting)} chưa chạy thành công cho kỳ"
+                    f" {local.date():%d/%m/%Y}: lượt này không chạy."
+                )[:2000],
+            )
+            session.add(run)
+            return f"pipeline_run {run.id} skipped_upstream"
         running = await session.scalar(
             select(pl.PipelineRun.id).where(
                 pl.PipelineRun.pipeline_id == row.id,
@@ -420,23 +440,74 @@ async def _pipeline(org_id: uuid.UUID, pipeline_id: uuid.UUID, minute: datetime.
         )
         session.add(run)
         if not skipped:
+            # A pipeline saved as a table refreshes that table (its next version); one without a
+            # table is measured. A failure keeps the table as it was (pipelines._after_failure).
+            refresh = row.target_dataset_id is not None
             session.add(
                 pl.Outbox(
                     id=uuid7(),
                     org_id=org_id,
                     aggregate_type="pipeline_run",
                     aggregate_id=run.id,
-                    event_type="pipeline_run.requested",
+                    event_type=(
+                        "pipeline.materialize_requested" if refresh else "pipeline_run.requested"
+                    ),
                     payload={
                         "pipeline_run_id": str(run.id),
                         "pipeline_id": str(row.id),
                         "data_space_id": str(row.data_space_id),
                         "mode": "scheduled",
                         "requested_by": str(row.owner_id),
+                        **(
+                            {
+                                "overwrite_dataset_id": str(row.target_dataset_id),
+                                "table_name": row.name,
+                            }
+                            if refresh
+                            else {}
+                        ),
                     },
                 )
             )
         return f"pipeline_run {run.id} {run.status}"
+
+
+async def _upstream_waiting(
+    session: AsyncSession, row: pl.Pipeline, day: datetime.date, zone: ZoneInfo
+) -> list[str]:
+    """The names of the pipelines `row` depends on that have no succeeded run (not a preview)
+    started on `day` in `zone`: their period is not done, so `row`'s is not either."""
+    upstream = list(row.depends_on_pipeline_ids or [])
+    if not upstream:
+        return []
+    start = datetime.datetime.combine(day, datetime.time(), zone)
+    end = start + datetime.timedelta(days=1)
+    done = set(
+        (
+            await session.scalars(
+                select(pl.PipelineRun.pipeline_id).where(
+                    pl.PipelineRun.pipeline_id.in_(upstream),
+                    pl.PipelineRun.mode != "preview",
+                    pl.PipelineRun.status == "succeeded",
+                    pl.PipelineRun.started_at >= start,
+                    pl.PipelineRun.started_at < end,
+                )
+            )
+        ).all()
+    )
+    missing = [p for p in upstream if p not in done]
+    if not missing:
+        return []
+    names: dict[uuid.UUID, str] = dict(
+        (
+            await session.execute(
+                select(pl.Pipeline.id, pl.Pipeline.name).where(pl.Pipeline.id.in_(missing))
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return [f"“{names.get(p, str(p))}”" for p in missing]
 
 
 async def _report(org_id: uuid.UUID, schedule_id: uuid.UUID, minute: datetime.datetime) -> str:

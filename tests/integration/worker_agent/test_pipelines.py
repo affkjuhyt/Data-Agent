@@ -336,3 +336,65 @@ async def test_python_steps_fail_with_the_reason(
     await drain()
     status, error = seed.one("SELECT status, error FROM pipeline.pipeline_run WHERE id = %s", run)
     assert status == "failed" and "Python steps" in error
+
+
+@pytest.mark.req("AC-06-03-03")
+async def test_a_scheduled_run_failing_past_its_retries_tells_the_owner_and_keeps_the_table(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import datetime
+
+    from services.worker_agent.agentic import signals
+    from services.worker_agent.schedules import targets
+
+    bank = build(seed, warehouse, monkeypatch)
+    pid = pipeline(bank, [SELECT, DROP_INTERNAL])
+    request(bank, pid, pipelines.MATERIALIZE, table_name="khoan_vay_sach", scope="data_space")
+    await drain()
+    target = seed.one("SELECT target_dataset_id FROM pipeline.pipeline WHERE id = %s", pid)
+    table = seed.one("SELECT table_name FROM catalog.dataset WHERE id = %s", target)
+    # The source changes under it: its step now reads a column that is gone.
+    broken = {**SELECT, "code": "SELECT branch_code, da_bo_cot AS balance FROM loan"}
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE pipeline.pipeline SET steps = %s, cron = '* * * * *',"
+            " on_failure = 'retry_then_notify' WHERE id = %s",
+            (json.dumps([broken]), str(pid)),
+        )
+    fired = await targets.fire("pipeline", bank.org, pid, datetime.datetime.now(datetime.UTC))
+    assert fired.endswith(" running")
+    await drain()
+    # Each failure waits for its retry (5, 15, 60 minutes): made due here, one at a time.
+    for _ in pipelines.RETRY_MINUTES:
+        waiting = seed.one(
+            "SELECT count(*) FROM pipeline.outbox WHERE aggregate_type = 'pipeline_run'"
+            " AND published_at IS NULL AND next_attempt_at > now()"
+            " AND payload->>'pipeline_id' = %s",
+            str(pid),
+        )
+        assert waiting == 1
+        with seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE pipeline.outbox SET next_attempt_at = now() - interval '1 second'"
+                " WHERE published_at IS NULL AND payload->>'pipeline_id' = %s",
+                (str(pid),),
+            )
+        await drain()
+    assert seed.all(
+        "SELECT status, count(*) FROM pipeline.pipeline_run WHERE pipeline_id = %s"
+        " AND mode = 'scheduled' GROUP BY status",
+        pid,
+    ) == [("failed", 1 + len(pipelines.RETRY_MINUTES))]
+    # Retries spent: the owner is told, once, with what the table holds.
+    [(title, body, priority)] = seed.all(
+        "SELECT title, body, priority FROM notify.notification WHERE user_id = %s",
+        bank.user,
+    )
+    assert "lỗi sau 3 lần thử lại" in title and priority == "high"
+    assert "khoan_vay_sach giữ dữ liệu lần chạy thành công cuối" in body
+    # The table keeps the last successful run's data, and an answer reading it says it is old.
+    assert seed.one(f"SELECT count(*) FROM workspace.{table}") == 6
+    [caveat] = await signals.stale_pipeline_tables(bank.org, [target], {target: "khoan_vay_sach"})
+    assert caveat.startswith("Dữ liệu cũ: bảng khoan_vay_sach")

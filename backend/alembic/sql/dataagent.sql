@@ -5482,7 +5482,7 @@ CREATE TABLE pipeline.pipeline_run (
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT pipeline_run_pkey PRIMARY KEY (id),
   CHECK (mode IN ('preview','full','scheduled')),
-  CHECK (status IN ('running','succeeded','failed','skipped_overlap'))
+  CHECK (status IN ('running','succeeded','failed','skipped_overlap','skipped_upstream'))
 );
 COMMENT ON TABLE pipeline.pipeline_run IS 'Một lần chạy pipeline, kể cả chạy thử trên mẫu. Use case: UC-06-01, UC-06-02, UC-06-03, UC-06-07.';
 COMMENT ON COLUMN pipeline.pipeline_run.pipeline_id IS 'FK pipeline';
@@ -5490,7 +5490,7 @@ COMMENT ON COLUMN pipeline.pipeline_run.mode IS 'preview, full, scheduled';
 COMMENT ON COLUMN pipeline.pipeline_run.sample_rows IS 'Chạy thử trên 10.000 dòng';
 COMMENT ON COLUMN pipeline.pipeline_run.rows_dropped IS 'Theo từng bước';
 COMMENT ON COLUMN pipeline.pipeline_run.totals_check IS 'Tổng trước và sau của cột tiền; lệch thì không lưu (UC-06-01 E2)';
-COMMENT ON COLUMN pipeline.pipeline_run.status IS 'running, succeeded, failed, skipped_overlap';
+COMMENT ON COLUMN pipeline.pipeline_run.status IS 'running, succeeded, failed, skipped_overlap, skipped_upstream (pipeline gốc cùng kỳ chưa thành công, BR-112)';
 
 CREATE TABLE pipeline.lineage_edge (
   id uuid NOT NULL,

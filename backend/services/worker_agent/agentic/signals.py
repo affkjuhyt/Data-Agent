@@ -11,6 +11,8 @@ governed figure was read from,
   a figure from;
 * whether the job that loads it reads a source past its freshness SLA (housekeeping.py put that
   source in needs_fix): the answer says how far the data goes (AC-04-06-06);
+* whether the pipeline that writes it failed its last run: the table holds the last successful
+  run's data, and the answer says it is old data and from when (AC-06-03-03);
 * whether its structure moved after the metric version was certified (the current
   dataset_version's valid_from later than the version's certified_at): the definition was checked
   against a table that is no longer quite the one read.
@@ -99,6 +101,7 @@ async def read(ctx: ToolContext) -> Signals:
                     f" (phiên bản bảng {v.version}): định nghĩa nên được người phụ trách xem lại."
                 )
     found.caveats.extend(await late_data(ctx.org_id, list(sources), names))
+    found.caveats.extend(await stale_pipeline_tables(ctx.org_id, list(sources), names))
     found.caveats = list(dict.fromkeys(found.caveats))
     found.out_of_time = list(dict.fromkeys(found.out_of_time))
     found.quality_warned = list(dict.fromkeys(found.quality_warned))
@@ -149,3 +152,50 @@ async def late_data(
         for dataset_id, source_id, last in jobs
         if source_id in late
     ]
+
+
+async def stale_pipeline_tables(
+    org_id: uuid.UUID, dataset_ids: list[uuid.UUID], names: dict[uuid.UUID, str]
+) -> list[str]:
+    """For each table a pipeline writes whose last finished run (not a preview, not a skipped
+    one) failed: it holds the data of the last successful run, old data (AC-06-03-03)."""
+    from libs.dataagent_db.models import pipeline as pl
+
+    r = pl.PipelineRun
+    out: list[str] = []
+    async with scoped_session("svc_pipeline", org_id) as session:
+        writers = (
+            await session.execute(
+                select(pl.Pipeline.id, pl.Pipeline.name, pl.Pipeline.target_dataset_id).where(
+                    pl.Pipeline.target_dataset_id.in_(dataset_ids),
+                    pl.Pipeline.deleted_at.is_(None),
+                )
+            )
+        ).all()
+        for pipeline_id, name, dataset_id in writers:
+            last = (
+                await session.execute(
+                    select(r.status, r.finished_at)
+                    .where(
+                        r.pipeline_id == pipeline_id,
+                        r.mode != "preview",
+                        r.status.in_(("succeeded", "failed")),
+                    )
+                    .order_by(r.finished_at.desc().nulls_last(), r.started_at.desc())
+                    .limit(1)
+                )
+            ).first()
+            if last is None or last.status != "failed":
+                continue
+            ok = await session.scalar(
+                select(func.max(r.finished_at)).where(
+                    r.pipeline_id == pipeline_id, r.mode != "preview", r.status == "succeeded"
+                )
+            )
+            table = names.get(dataset_id, str(dataset_id))
+            out.append(
+                f"Dữ liệu cũ: bảng {table} giữ dữ liệu lần chạy thành công cuối"
+                + (f" lúc {ok:%H:%M %d/%m/%Y} (UTC)" if ok else "")
+                + f", pipeline “{name}” lần chạy gần nhất bị lỗi."
+            )
+    return out
