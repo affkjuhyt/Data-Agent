@@ -145,6 +145,7 @@ describe('sources from the api', () => {
         id: 'd-1',
         name: 'CORE.LOAN',
         description: 'Khoản vay',
+        description_suggested: false,
         row_count: 1200,
         column_count: null,
         refreshed_at: null,
