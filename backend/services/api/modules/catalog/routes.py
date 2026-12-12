@@ -1524,6 +1524,16 @@ async def create_derived_table(
     if body.data_space_id != space:
         raise Problem(404, "not_found", "Data Space not found.")
     schema_name, table_name = body.name.split(".", 1)
+    # The platform's own schemas are its workers' to name (derived.py puts the table there under
+    # a name of its own): a dataset registered as workspace.<a name> would read whatever table
+    # of that name stands there, another organisation's included (security review of 137c9dde).
+    if space_schema.on_platform(schema_name.lower()):
+        raise Problem(
+            422,
+            "validation_failed",
+            "name may not be in a schema the platform keeps for itself.",
+            errors=[FieldError(field="name", code="invalid", message=schema_name)],
+        )
     derived_id = uuid7()
     async with transaction(ROLE, principal) as session:
         row = catalog.Dataset(

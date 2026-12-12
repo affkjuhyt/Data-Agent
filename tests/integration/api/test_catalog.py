@@ -1194,6 +1194,30 @@ async def test_sql_derived_table_registers_worker_request(o: Org) -> None:
     assert event[-1][1]["refresh"] == "manual"
 
 
+async def test_a_derived_table_may_not_name_a_schema_the_platform_keeps(o: Org) -> None:
+    """Security review of 137c9dde: a dataset registered in the shared schema (or a Data Space's)
+    would read the table of that name standing there, another organisation's included."""
+    async with client(o) as api:
+        for name in (
+            "workspace.upload_luong_0a1b2c3d",
+            "WORKSPACE.x",
+            f"ws_{o.space.hex}.ingest_rates",
+        ):
+            refused = await api.post(
+                "/v1/derived-tables",
+                headers=o.headers("analyst"),
+                json={
+                    "name": name,
+                    "data_space_id": str(o.space),
+                    "write_mode": "replace",
+                    "refresh": "manual",
+                    "access": "inherit",
+                    "sql": "select 1",
+                },
+            )
+            assert refused.status_code == 422, (name, refused.text)
+
+
 async def test_dataset_versions_newest_first(o: Org) -> None:
     source = _source_row(o)
     dataset = _dataset(o, source)
