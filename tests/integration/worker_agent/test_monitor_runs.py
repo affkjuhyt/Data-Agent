@@ -178,14 +178,16 @@ async def test_a_new_alert_waits_out_the_cooldown(
     ).startswith("alert ")
 
 
-async def test_held_back_data_and_a_seasonal_rule_raise_nothing(
+@pytest.mark.req("DA-03")
+async def test_held_back_data_and_a_seasonal_rule_without_years_of_history_raise_nothing(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
     seasonal = watch(bank, "seasonal_anomaly", {"sensitivity": "medium"})
-    assert await monitor_runs.evaluate(bank.org, seasonal, AT) == "skipped unsupported"
+    # Two months of data have no same month a year before: read, and no period to judge.
+    assert await monitor_runs.evaluate(bank.org, seasonal, AT) == "no complete period"
     made = watch(bank, "threshold", {"direction": "above", "value": 5})
     _hold_back(bank)
     assert await monitor_runs.evaluate(bank.org, made, AT) == "skipped QUALITY_BLOCKED"

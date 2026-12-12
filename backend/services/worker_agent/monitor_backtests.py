@@ -11,8 +11,13 @@ filtered by its filters, and judges the rule on the last n complete periods that
   the early-warning band does not fire);
 - change_vs_previous: when a member moved more than `value` percent, the way `direction` says,
   from the period before it in the series (a period without a figure, or a zero, is not compared);
-- seasonal_anomaly needs a seasonal model the worker does not have: the result says so
-  ("unsupported") instead of a count it did not compute.
+- seasonal_anomaly (DA-03): a member's move from the period before (March over February) less
+  the same move a year before (last March over last February) is set against that difference in
+  every earlier period by robust z (median and MAD, the anomaly skill's measure); the period
+  fires when |z| is past the rule's sensitivity (low 4.5, medium 3.5, high 2.5). The season and
+  the trend are in both moves and cancel; a level shift fires in its period and is the base of
+  the next. Fewer than MIN_SEASONAL_HISTORY earlier differences, or none that vary, and the
+  period is not judged rather than judged quiet.
 
 The judge (figures_at: which members are past the rule in one period) is the one the monitor
 runtime fires alerts with (monitor_runs.py, AL-10), so a backtest counts what the schedule would
@@ -31,6 +36,7 @@ import datetime
 import decimal
 import itertools
 import logging
+import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -67,6 +73,17 @@ GRAINS = ("day", "week", "month", "quarter", "year")
 WHOLE = ""  # the member of an unsplit series
 
 Series = Mapping[str, Mapping[str, decimal.Decimal | None]]
+
+# seasonal_anomaly: the |robust z| past which a change from the same period last year fires, by
+# the sensitivity the watch screen offers, and how many earlier such changes it needs.
+SENSITIVITY_Z = {
+    "low": decimal.Decimal("4.5"),
+    "medium": decimal.Decimal("3.5"),
+    "high": decimal.Decimal("2.5"),
+}
+MIN_SEASONAL_HISTORY = 6
+# MAD to a standard deviation of a normal series (the anomaly skill's constant).
+_MAD_SCALE = decimal.Decimal("1.4826")
 
 
 class Unjudgeable(Exception):
@@ -140,6 +157,13 @@ def _change_rule(rule: Any) -> tuple[str, decimal.Decimal]:
     return str(direction), percent
 
 
+def _seasonal_rule(rule: Any) -> decimal.Decimal:
+    sensitivity = (rule if isinstance(rule, dict) else {}).get("sensitivity") or "medium"
+    if sensitivity not in SENSITIVITY_Z:
+        raise Unjudgeable("Luật bất thường theo mùa vụ có độ nhạy không hợp lệ (thấp/vừa/cao).")
+    return SENSITIVITY_Z[str(sensitivity)]
+
+
 def check_rule(rule_kind: str, rule: Any) -> None:
     """Refuses a rule that cannot be judged, or a kind this worker does not judge, before any
     query."""
@@ -147,10 +171,114 @@ def check_rule(rule_kind: str, rule: Any) -> None:
         _threshold(rule)
     elif rule_kind == "change_vs_previous":
         _change_rule(rule)
+    elif rule_kind == "seasonal_anomaly":
+        _seasonal_rule(rule)
     else:
-        raise Unsupported(
-            "Chưa chạy thử được luật bất thường theo mùa vụ: cần mô hình mùa vụ của chỉ số."
-        )
+        raise Unsupported(f"Chưa chạy thử được luật loại {rule_kind}.")
+
+
+_MONTH_LABEL = re.compile(r"^(\d{4})-(\d{2})$")
+_QUARTER_LABEL = re.compile(r"^(\d{4})-Q([1-4])$")
+_YEAR_LABEL = re.compile(r"^(\d{4})$")
+
+
+def year_before(label: str) -> str | None:
+    """The label of the same period a year before, as the compiler writes labels; None for a
+    label that is not a month, quarter or year (a day or a week has no year-ago label of its own
+    in a series read by month)."""
+    if m := _MONTH_LABEL.match(label):
+        return f"{int(m.group(1)) - 1:04d}-{m.group(2)}"
+    if m := _QUARTER_LABEL.match(label):
+        return f"{int(m.group(1)) - 1:04d}-Q{m.group(2)}"
+    if m := _YEAR_LABEL.match(label):
+        return f"{int(m.group(1)) - 1:04d}"
+    return None
+
+
+def _median(values: list[decimal.Decimal]) -> decimal.Decimal:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def _growth(series: Series, labels: list[str], label: str, member: str) -> decimal.Decimal | None:
+    """value / the value of the period before it in the series; None without both or a zero."""
+    at = labels.index(label) if label in series else -1
+    if at <= 0:
+        return None
+    now, then = series[label].get(member), series[labels[at - 1]].get(member)
+    if now is None or then is None or then == 0:
+        return None
+    return now / then
+
+
+def _seasonal_surprise(
+    series: Series, labels: list[str], label: str, member: str
+) -> tuple[decimal.Decimal, decimal.Decimal] | None:
+    """How far a period's move from the period before differs from the same move a year earlier
+    (March over February this year against March over February last year), and that year-ago
+    move; None when either cannot be read."""
+    lag = year_before(label)
+    if lag is None:
+        return None
+    now, then = _growth(series, labels, label, member), _growth(series, labels, lag, member)
+    if now is None or then is None:
+        return None
+    return now - then, then
+
+
+def _seasonal_z(
+    series: Series, labels: list[str], label: str, member: str
+) -> tuple[decimal.Decimal, decimal.Decimal, decimal.Decimal] | None:
+    """(robust z of the period's surprise against the surprises before it, the year-ago move,
+    the usual surprise); None when it cannot be read or there is too little to compare with."""
+    found = _seasonal_surprise(series, labels, label, member)
+    if found is None:
+        return None
+    surprise, year_ago = found
+    history = [
+        past[0]
+        for h in labels
+        if h < label and (past := _seasonal_surprise(series, labels, h, member)) is not None
+    ]
+    if len(history) < MIN_SEASONAL_HISTORY:
+        return None
+    median = _median(history)
+    mad = _median([abs(x - median) for x in history])
+    if mad == 0:
+        return None
+    return (surprise - median) / (_MAD_SCALE * mad), year_ago, median
+
+
+def _seasonal(rule: Any, series: Series, label: str) -> list[Figure] | None:
+    """The members whose move from the period before is unlike the move the same period made a
+    year before, measured against how far those two usually differ. A level shift fires once,
+    in the period it happens, and is the new normal from the next period on: a rule on the change
+    from a year before fired every month of the year after AdventureWorks' 2013 jump (DS-AW,
+    12/2026), the same event eleven times. A year after a period that fired, its move is no
+    season to expect again (the jump would echo as "the jump did not happen"): that period is not
+    judged. The figure compares the value with the normal (the period before, moved as the same
+    period moved a year before, plus the usual difference) and `change` is the percent off it."""
+    z_past = _seasonal_rule(rule)
+    labels = sorted(series)
+    lag = year_before(label)
+    out: list[Figure] = []
+    judged = False
+    for member, value in series[label].items():
+        found = _seasonal_z(series, labels, label, member)
+        if value is None or found is None or lag is None:
+            continue
+        echo = _seasonal_z(series, labels, lag, member)
+        if echo is not None and abs(echo[0]) > z_past:
+            continue
+        z, year_ago, median = found
+        judged = True
+        previous = series[labels[labels.index(label) - 1]][member]
+        assert previous is not None  # _growth read it
+        normal = previous * (year_ago + median)
+        if abs(z) > z_past and normal != 0:
+            out.append(Figure(member, value, normal, (value - normal) / abs(normal) * 100))
+    return out if judged else None
 
 
 def figures_at(
@@ -159,6 +287,8 @@ def figures_at(
     """The members past the rule in period `label` (`previous` is the period before it in the
     series), or None when the period cannot be judged: no figure, or nothing to compare with."""
     check_rule(rule_kind, rule)
+    if rule_kind == "seasonal_anomaly":
+        return _seasonal(rule, series, label)
     out: list[Figure] = []
     judged = False
     if rule_kind == "threshold":
@@ -347,7 +477,16 @@ async def backtest(event: Event) -> None:
             periods=periods,
             before=complete_before(_today(), read.grain),
         )
-        if not result["periods"]:
+        if not result["periods"] and row.rule_kind == "seasonal_anomaly":
+            result |= {
+                "status": "failed",
+                "reason": (
+                    f"Luật bất thường theo mùa vụ cần ít nhất {MIN_SEASONAL_HISTORY} kỳ có số của"
+                    " cùng kỳ năm trước (với chuỗi tháng: khoảng một năm rưỡi dữ liệu) và các thay"
+                    " đổi so với cùng kỳ không giống hệt nhau; chuỗi của chỉ số chưa đủ."
+                ),
+            }
+        elif not result["periods"]:
             result |= {"status": "failed", "reason": "Không có kỳ nào có số để chạy thử."}
     except Unsupported as exc:
         result |= {"status": "unsupported", "reason": str(exc)}

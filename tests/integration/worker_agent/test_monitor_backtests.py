@@ -123,18 +123,24 @@ async def test_a_change_backtest_compares_each_period_with_the_one_before(
     assert (result(seed, down)["periods"], result(seed, down)["fired"]) == (1, 0)
 
 
-async def test_a_seasonal_rule_says_it_is_not_backtested_and_a_bad_rule_fails(
+@pytest.mark.req("DA-03")
+async def test_a_seasonal_rule_is_backtested_and_a_bad_rule_fails(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
     seasonal = watch(bank, "seasonal_anomaly", {"sensitivity": "medium"})
+    unknown = watch(bank, "seasonal_anomaly", {"sensitivity": "extreme"})
     broken = watch(bank, "threshold", {"direction": "above"})
     await drain()
-    assert result(seed, seasonal)["status"] == "unsupported"
-    assert "mùa vụ" in result(seed, seasonal)["reason"]
-    assert "fired" not in result(seed, seasonal)
+    # Read like any rule; two months hold no same month a year before: none is judged, and the
+    # reason says what the rule needs.
+    out = result(seed, seasonal)
+    assert (out["status"], out["periods"], out["fired"]) == ("failed", 0, 0)
+    assert "cùng kỳ năm trước" in out["reason"]
+    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", seasonal) == 1
+    assert result(seed, unknown)["status"] == "failed"
     assert result(seed, broken)["status"] == "failed"
-    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", seasonal) == 0
+    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", unknown) == 0
 
 
 async def test_created_and_updated_run_a_pending_backtest_once(

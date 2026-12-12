@@ -123,6 +123,21 @@ def summary(row: monitor.Monitor, metric: str, period: str, figures: list[dict[s
         side = "trên" if rule.get("direction") == "above" else "dưới"
         why = f"Luật: {side} ngưỡng {rule.get('value')}."
         what = "" if split else f" = {figures[0]['value']}"
+    elif row.rule_kind == "seasonal_anomaly":
+        level = {"low": "thấp", "medium": "vừa", "high": "cao"}.get(
+            str(rule.get("sensitivity") or "medium"), "vừa"
+        )
+        why = (
+            f"Luật: lệch khỏi mức bình thường theo mùa vụ (độ nhạy {level}): biến động so với kỳ"
+            " trước khác hẳn biến động của cùng kỳ năm trước."
+        )
+        first = figures[0]
+        what = (
+            ""
+            if split
+            else f": {first['value']}, mức bình thường theo mùa vụ {first['compared_to']}"
+            f" ({first['change']}%)"
+        )
     else:
         side = "tăng" if rule.get("direction") == "up" else "giảm"
         why = f"Luật: {side} quá {rule.get('value')}% so với kỳ trước."

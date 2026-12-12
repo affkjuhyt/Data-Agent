@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import decimal
+import random
 
 import pytest
 
@@ -11,8 +12,10 @@ from services.worker_agent.monitor_backtests import (
     Unjudgeable,
     Unsupported,
     complete_before,
+    figures_at,
     grain_of,
     judge,
+    year_before,
 )
 
 pytestmark = [pytest.mark.unit]
@@ -117,9 +120,71 @@ def test_a_change_is_judged_member_by_member() -> None:
     ]
 
 
-def test_a_seasonal_anomaly_is_not_backtested() -> None:
+def _seasonal(last_march: int, *, members: tuple[str, ...] = ("",)) -> dict[str, dict[str, D]]:
+    """Four years of months that grow 10 a month and peak every December; March of the last year
+    is `last_march`."""
+    series: dict[str, dict[str, D]] = {}
+    for year in range(2022, 2026):
+        for month in range(1, 13):
+            if (year, month) > (2025, 3):
+                break
+            value = 100 + 10 * ((year - 2022) * 12 + month) + (60 if month == 12 else 0)
+            # A little noise, so the moves from month to month vary from year to year.
+            value += random.Random(year * 100 + month).randint(0, 8)
+            series[f"{year}-{month:02d}"] = {m: D(value) for m in members}
+    series["2025-03"] = {m: D(last_march) for m in members}
+    return series
+
+
+@pytest.mark.req("DA-03")
+def test_a_seasonal_anomaly_fires_on_a_change_unlike_the_years_before() -> None:
+    usual = _seasonal(last_march=490)
+    # 2025-03 sits where the trend and the season put it: quiet, and the December peaks of every
+    # year never fire, since each is a peak the year before had too.
+    result = judge(
+        "seasonal_anomaly", {"sensitivity": "medium"}, usual, periods=12, before="2025-04"
+    )
+    assert result["fired"] == 0 and result["periods"] == 12
+    odd = _seasonal(last_march=300)
+    assert judge("seasonal_anomaly", {"sensitivity": "medium"}, odd, periods=12, before="2025-04")[
+        "fired_at"
+    ] == ["2025-03"]
+    [figure] = figures_at("seasonal_anomaly", {}, odd, "2025-03", None) or []
+    # The normal: February moved as February → March moved a year before (about 490).
+    assert figure.value == 300 and 490 < figure.compared_to < 491 and figure.change < -38
+
+
+@pytest.mark.req("DA-03")
+def test_a_seasonal_anomaly_needs_years_of_history_and_a_known_sensitivity() -> None:
+    short = {k: v for k, v in _seasonal(last_march=300).items() if k >= "2024-01"}
+    # Two earlier moves with a year-ago move to compare (2024-02, 2024-03): fewer than needed.
+    assert figures_at("seasonal_anomaly", {}, short, "2025-03", None) is None
+    with pytest.raises(Unjudgeable):
+        judge("seasonal_anomaly", {"sensitivity": "extreme"}, whole(), periods=12, before="2026-10")
     with pytest.raises(Unsupported):
-        judge("seasonal_anomaly", {"sensitivity": "medium"}, whole(), periods=12, before="2026-10")
+        judge("forecast_band", {}, whole(), periods=12, before="2026-10")
+
+
+@pytest.mark.req("DA-03")
+def test_a_higher_sensitivity_fires_on_smaller_departures() -> None:
+    # Under the normal 490 by more than z 2.5 (high, below 455.9), not 3.5 (medium, 442.0).
+    mild = _seasonal(last_march=450)
+    fired = {
+        level: judge("seasonal_anomaly", {"sensitivity": level}, mild, periods=1, before="2025-04")[
+            "fired"
+        ]
+        for level in ("low", "medium", "high")
+    }
+    assert fired == {"low": 0, "medium": 0, "high": 1}
+
+
+@pytest.mark.req("DA-03")
+@pytest.mark.parametrize(
+    ("label", "before"),
+    [("2025-03", "2024-03"), ("2025-Q1", "2024-Q1"), ("2025", "2024"), ("2025-03-02", None)],
+)
+def test_the_same_period_a_year_before(label: str, before: str | None) -> None:
+    assert year_before(label) == before
 
 
 @pytest.mark.parametrize(
@@ -160,3 +225,37 @@ def test_a_period_is_the_change_base_or_a_month_or_the_metric_coarser_grain() ->
 )
 def test_the_first_label_of_a_period_not_yet_complete(grain: str, label: str) -> None:
     assert complete_before(datetime.date(2026, 11, 11), grain) == label
+
+
+@pytest.mark.req("DA-03")
+def test_a_level_shift_fires_once_and_is_the_new_normal_after() -> None:
+    """AdventureWorks' online revenue tripled from January 2013: a rule on the change from a year
+    before fired every month of 2013 for that one event; this fires in the month it happens."""
+    series = _seasonal(last_march=490)
+    shifted = {
+        label: {m: v * 3 if label >= "2024-02" else v for m, v in members.items()}
+        for label, members in series.items()
+    }
+    result = judge(
+        "seasonal_anomaly", {"sensitivity": "medium"}, shifted, periods=24, before="2025-04"
+    )
+    # Nor a year later, when the year-ago move is the jump itself: that move was no season.
+    assert result["fired_at"] == ["2024-02"]
+
+
+@pytest.mark.req("DA-03")
+def test_a_seasonal_alert_says_the_normal_it_left() -> None:
+    import types
+
+    from services.worker_agent import monitor_runs
+
+    row = types.SimpleNamespace(
+        rule_kind="seasonal_anomaly", rule={"sensitivity": "high"}, scope_filter={}
+    )
+    figures = [{"member": None, "value": "300", "compared_to": "490.47", "change": "-38.83"}]
+    text = monitor_runs.summary(row, "Doanh thu", "2025-03", figures)  # type: ignore[arg-type]
+    assert text.splitlines()[:2] == [
+        "Doanh thu kỳ 2025-03: 300, mức bình thường theo mùa vụ 490.47 (-38.83%).",
+        "Luật: lệch khỏi mức bình thường theo mùa vụ (độ nhạy cao): biến động so với kỳ trước"
+        " khác hẳn biến động của cùng kỳ năm trước.",
+    ]
