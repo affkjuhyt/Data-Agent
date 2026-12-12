@@ -33,6 +33,17 @@ BACKFILL = "job_run.backfill_requested"
 SAMPLE = "ingestion_job.sample_requested"
 REPLAY = "dlq_record.replay_requested"
 ROLE = "svc_ingest"
+# UC-04-09 E1 (AC-04-09-03): the third failure in a row tells the source's owner, once; the event
+# worker-agent's ingest_failures.py answers (an alert, the source to needs_fix).
+JOB_FAILED = "job.failed"
+ALERT_AFTER = 3
+# AC-04-06-04: retry_policy backoff_3 retries a transient failure three times, 5, 15 and 60
+# minutes after it (the outbox holds the retry until next_attempt_at), then stops and says so.
+RETRY_DELAYS = (
+    datetime.timedelta(minutes=5),
+    datetime.timedelta(minutes=15),
+    datetime.timedelta(minutes=60),
+)
 CATALOG_ROLE = "svc_catalog"
 SAMPLE_ROWS = 1_000
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -563,6 +574,26 @@ def failure_kind(exc: BaseException) -> str:
     return "system"
 
 
+def _job_failed(
+    event: Event, job: ingest.IngestionJob, failures: int, kind: str, *, exhausted: bool
+) -> ingest.Outbox:
+    return ingest.Outbox(
+        id=uuid.uuid4(),
+        org_id=event.org_id,
+        aggregate_type="ingestion_job",
+        aggregate_id=job.id,
+        event_type=JOB_FAILED,
+        payload={
+            "job_id": str(job.id),
+            "source_id": str(job.source_id),
+            "data_space_id": str(job.data_space_id),
+            "consecutive_failures": failures,
+            "failure_kind": kind,
+            "retries_exhausted": exhausted,
+        },
+    )
+
+
 async def _fail(
     event: Event, run_id: uuid.UUID, message: str, kind: str, *, drift: bool = False
 ) -> None:
@@ -586,6 +617,13 @@ async def _fail(
                 **({"status": "schema_drift"} if drift else {}),
             )
         )
+        job = await session.get(
+            ingest.IngestionJob, uuid.UUID(str(event.payload.get("job_id", event.aggregate_id)))
+        )
+        # Exactly the third in a row: two failures tell no one, and the fourth (when retries ran
+        # out) is told by _maybe_retry.
+        if job is not None and int(job.consecutive_failures or 0) == ALERT_AFTER:
+            session.add(_job_failed(event, job, ALERT_AFTER, kind, exhausted=False))
 
 
 async def handle(event: Event) -> None:
@@ -1031,16 +1069,23 @@ async def _maybe_retry(event: Event, job_id: uuid.UUID, principal_id: Any) -> No
         failures = int(job.consecutive_failures or 0)
         if policy == "once" and failures > 1:
             return
-        if policy == "backoff_3" and failures > 3:
+        if policy == "backoff_3" and failures > len(RETRY_DELAYS):
             await session.execute(
                 update(ingest.IngestionJob)
                 .where(ingest.IngestionJob.id == job.id)
                 .values(status="failing")
             )
+            # The retries ran out: the owner is told so (AC-04-06-04).
+            session.add(_job_failed(event, job, failures, "transient", exhausted=True))
             return
         run = ingest.JobRun(id=uuid.uuid4(), org_id=event.org_id, job_id=job.id)
         session.add(run)
         await session.flush()
+        delay = (
+            RETRY_DELAYS[failures - 1]
+            if policy == "backoff_3" and 1 <= failures <= len(RETRY_DELAYS)
+            else None
+        )
         session.add(
             ingest.Outbox(
                 id=uuid.uuid4(),
@@ -1054,6 +1099,8 @@ async def _maybe_retry(event: Event, job_id: uuid.UUID, principal_id: Any) -> No
                     "principal_id": str(principal_id),
                     "retry_of": str(event.event_id),
                 },
+                # Not claimed before then (outbox_relay.DUE).
+                next_attempt_at=datetime.datetime.now(datetime.UTC) + delay if delay else None,
             )
         )
 

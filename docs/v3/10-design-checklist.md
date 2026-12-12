@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 33 UC đủ tiêu chí bắt buộc | todo 9, partial 72, done 28, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 398 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 34 UC đủ tiêu chí bắt buộc | todo 9, partial 71, done 29, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 400 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -80,10 +80,10 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-04-03 | Phát hiện thay đổi schema | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (12/12/2026): 05 chỉ số chứng nhận đọc cột bị xoá không có cột thay → metric_version broken kèm broken_reason (v3_0070), lớp ngữ nghĩa giữ broken_metrics, query_metric báo chỉ số không chạy được và lý do; sửa lỗi quyền: đánh giá ảnh hưởng và đánh dấu hỏng chạy bằng svc_context (svc_catalog không có quyền schema context). Còn 06 (biên dịch theo kỳ dùng tên cột cũ qua ánh xạ valid_to) |
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
 | UC-04-05 | Cấu hình lịch quét | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 PUT scan-schedule đọc scan_window ({ngày: [bắt đầu, kết thúc]} hoặc {start, end}, HH:MM, có thể qua nửa đêm; sai dạng → 422); lần quét xong gần nhất dài hơn khung thì trả warnings và split_suggestion chia các bảng người gọi thấy được thành đủ nhóm, mỗi nhóm một lịch. Chưa có màn chỉnh lịch quét trên frontend |
-| UC-04-06 | Thiết lập job nạp dữ liệu | todo | 2/2 | 2/2 | 0/6 |  |
+| UC-04-06 | Thiết lập job nạp dữ liệu | todo | 2/2 | 2/2 | 1/6 |  |
 | UC-04-07 | Xử lý bản ghi lỗi và nạp lại | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-04-08 | Tải tệp CSV, Excel | partial | 2/2 | 1/1 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-04-09 | Giám sát job nạp | partial | 2/2 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-04-09 | Giám sát job nạp | done | 2/2 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 lần lỗi liên tiếp thứ ba của job ghi job.failed (đúng một lần; hai lần thì không), worker_agent/ingest_failures.py chuyển nguồn sang needs_fix với status_reason nêu lỗi và cách sửa, gửi cảnh báo ưu tiên cao cho chủ nguồn (người đăng ký, không có thì steward), kênh Teams/email theo cài đặt thông báo của họ |
 
 ### P05 Tài liệu và dữ liệu phi cấu trúc
 
@@ -945,14 +945,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-06 Thiết lập job nạp dữ liệu · 1/7</summary>
+<details><summary>UC-04-06 Thiết lập job nạp dữ liệu · 2/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-04-06-01 | Chính | Cho nguồn REST API lãi suất huy động ở chế độ nạp về / Khi AC04 chọn tăng dần theo updated_since, chạy thử và bật job / Thì chạy thử đọc 1.000 bản ghi và hiện số dòng đọc, ghi, lỗi; ingestion_job active; lần chạy đầu … | E2E, CSDL | todo |  |
 | AC-04-06-02 | Thay thế | Cho job đang chạy với con trỏ 10/10/2026 / Khi backfill 01/09–30/09/2026 / Thì dữ liệu khoảng đó được nạp và con trỏ vẫn là 10/10/2026 | API, CSDL | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-06-03 | Ngoại lệ | Cho job dùng cách xử lý mặc định / Khi nguồn thêm cột giữa lượt / Thì dừng ghi, bản ghi vào DLQ, có hitl_request cho chủ sở hữu nguồn | CSDL | todo |  |
-| AC-04-06-04 | Ngoại lệ | Cho lỗi tạm thời kéo dài / Khi job chạy / Thì có 3 lần thử lại cách nhau 5, 15, 60 phút rồi chủ sở hữu nhận báo qua Teams | API | todo |  |
+| AC-04-06-04 | Ngoại lệ | Cho lỗi tạm thời kéo dài / Khi job chạy / Thì có 3 lần thử lại cách nhau 5, 15, 60 phút rồi chủ sở hữu nhận báo qua Teams | API | todo | `tests/integration/worker_agent/test_ingest_failures.py`, `tests/integration/worker_ingest/test_failures.py` |
 | AC-04-06-05 | Quy tắc | Cho job nạp chạy xong / Khi kiểm tra tài khoản và đích ghi / Thì job dùng tài khoản chỉ đọc, dữ liệu nằm trong schema vùng dữ liệu của Data Space, không có lệnh ghi nào tới nguồn | CSDL | todo |  |
 | AC-04-06-06 | Quy tắc | Cho job có hạn độ mới 1 giờ / Khi trễ quá hạn / Thì nguồn chuyển “Cần sửa” và câu trả lời dùng nguồn đó ghi rõ thời điểm dữ liệu | CSDL, E2E | todo |  |
 | AC-04-06-07 | Phi chức năng | Cho job CDC trên nguồn PostgreSQL / Khi chạy tải ghi ở nguồn trong 1 giờ / Thì p95 da_ingest_lag_seconds ≤ 5 phút | Tải | todo |  |
@@ -985,13 +985,13 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-09 Giám sát job nạp · 2/4</summary>
+<details><summary>UC-04-09 Giám sát job nạp · 3/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-04-09-01 | Chính | Cho 6 job, 1 job lỗi kết nối / Khi AC04 mở SCR-40 và lọc “lỗi kết nối” / Thì còn 1 job; mở job đó thấy các lần chạy với số dòng đọc, ghi, vào DLQ và kết quả quy tắc chất lượng | E2E | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-09-02 | Thay thế | Cho job lệch schema / Khi mở job / Thì giao diện mở thẳng màn Lệch schema và bản ghi lỗi | E2E | todo |  |
-| AC-04-09-03 | Ngoại lệ | Cho job lỗi 3 lần liên tiếp / Khi lần lỗi thứ ba ghi xong / Thì chủ sở hữu nhận cảnh báo, có sự kiện job.failed và nguồn hiện “Cần sửa” kèm cách sửa; 2 lần lỗi thì chưa cảnh báo | API, E2E | todo |  |
+| AC-04-09-03 | Ngoại lệ | Cho job lỗi 3 lần liên tiếp / Khi lần lỗi thứ ba ghi xong / Thì chủ sở hữu nhận cảnh báo, có sự kiện job.failed và nguồn hiện “Cần sửa” kèm cách sửa; 2 lần lỗi thì chưa cảnh báo | API, E2E | todo | `tests/integration/worker_agent/test_ingest_failures.py`, `tests/integration/worker_ingest/test_failures.py` |
 | AC-04-09-04 | Quy tắc | Cho job đang chạy / Khi tạm dừng không ghi lý do / Thì bị từ chối; tạm dừng có lý do quá 7 ngày thì chủ sở hữu nhận nhắc | API, CSDL | todo | `tests/integration/api/test_ingest.py` |
 
 </details>

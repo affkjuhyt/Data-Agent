@@ -41,6 +41,7 @@ from services.worker_agent import (
     feedback_reviews,
     forecasting,
     hitl,
+    ingest_failures,
     liked,
     marts,
     metric_changes,
@@ -155,6 +156,7 @@ HANDLERS: dict[str, Handler] = {
     **tiles.HANDLERS,
     **session_reports.HANDLERS,
     **uploads.HANDLERS,
+    **ingest_failures.HANDLERS,
     **proposals.HANDLERS,
     **exports.HANDLERS,
     **liked.HANDLERS,
@@ -256,6 +258,8 @@ async def sources() -> list[EventSource]:
             types |= set(writeback_diffs.HANDLERS)
         if schema == "ingest":
             types |= set(uploads.HANDLERS)
+            # A job that keeps failing: its owner told, its source to needs_fix (AC-04-09-03).
+            types |= set(ingest_failures.HANDLERS)
         if schema == "context":
             # One handler per event: metric_changes previews a metric version (with the eval run
             # semantic_review's overlay makes), semantic_review the other drafts, reviews a

@@ -80,7 +80,7 @@ UC-04-04	partial	claude	2/3 tiêu chí bắt buộc có test (12/12/2026): 04 b�
 UC-04-05	done	claude	Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 PUT scan-schedule đọc scan_window ({ngày: [bắt đầu, kết thúc]} hoặc {start, end}, HH:MM, có thể qua nửa đêm; sai dạng → 422); lần quét xong gần nhất dài hơn khung thì trả warnings và split_suggestion chia các bảng người gọi thấy được thành đủ nhóm, mỗi nhóm một lịch. Chưa có màn chỉnh lịch quét trên frontend
 UC-04-07	partial	claude	2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-04-08	partial	claude	4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-04-09	partial	claude	2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
+UC-04-09	done	claude	Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 lần lỗi liên tiếp thứ ba của job ghi job.failed (đúng một lần; hai lần thì không), worker_agent/ingest_failures.py chuyển nguồn sang needs_fix với status_reason nêu lỗi và cách sửa, gửi cảnh báo ưu tiên cao cho chủ nguồn (người đăng ký, không có thì steward), kênh Teams/email theo cài đặt thông báo của họ
 UC-05-01	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1
 UC-05-02	partial	claude	6/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-05-03	done	claude	Đủ 3 tiêu chí bắt buộc có test; endpoint 1/1, bảng 2/2
