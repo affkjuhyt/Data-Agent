@@ -136,13 +136,13 @@ CONNECTORS: tuple[ConnectorView, ...] = (
     ),
     ConnectorView(
         code="file",
-        name="Tệp CSV / thư mục",
+        name="Tệp CSV / Excel",
         category="file",
-        subtitle="Tải tệp theo lịch",
+        subtitle="Một tệp CSV, XLSX hoặc XLS",
         connected_count=0,
         badge="upload",
         form=None,
-        prep_notes=["Chọn thư mục hoặc tải tệp ở bước tiếp theo."],
+        prep_notes=["Thả một tệp. Mỗi tệp thành một bảng và một job nạp."],
         sample_sql=None,
     ),
 )

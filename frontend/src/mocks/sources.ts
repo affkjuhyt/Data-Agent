@@ -433,7 +433,7 @@ function connectorsFixture(): Connector[] {
     c('snowflake', 'Snowflake', 'warehouse'),
     c('bigquery', 'BigQuery', 'warehouse'),
     c('databricks', 'Databricks', 'warehouse'),
-    c('clickhouse', 'ClickHouse', 'warehouse', { badge: 'new' }),
+    c('clickhouse', 'ClickHouse', 'warehouse', { badge: 'new', ...db('Tên CSDL', 8123) }),
     c('rest', 'REST API', 'app'),
     c('kafka', 'Kafka (CDC)', 'app'),
     c('csv', 'CSV / Excel', 'file', { badge: 'upload' }),
