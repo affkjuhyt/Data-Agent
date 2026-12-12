@@ -210,6 +210,14 @@ def plan(args: SumDocumentTablesArgs, cells: list[dict[str, Any]]) -> dict[str, 
         cells = [c for c in cells if c["column_label"] in columns]
     if not cells:
         return "không có ô số nào khớp"
+    kept = sorted({c["column_label"] for c in cells if c["column_label"]})
+    if not args.columns and "column" not in args.group_by and len(kept) > 1:
+        # Columns are added together only when named: "theo năm 2012" read with no column added
+        # 2012 and 2013 into one figure per region (DS-AW, 13/12/2026).
+        return (
+            f"bảng có nhiều cột số {kept[:SHOWN]}: nêu columns cần cộng (nêu đủ các cột nếu muốn"
+            " cộng nhiều cột) hoặc chia theo column"
+        )
     units = sorted({str(c["unit"]) for c in cells if c["unit"]})
     if len(units) > 1:
         return f"các ô chọn có đơn vị khác nhau ({', '.join(units)}): chọn bảng hay cột cùng đơn vị"
