@@ -1097,6 +1097,7 @@ def _analyse_upload(
         raise Problem(422, "validation_failed", "The file has no readable rows.")
     options = _layout_options(layout_options)
     names, body, found = tabular_layout.apply(rows[:1001], **options)
+    described: dict[str, Any] | None
     if extension in MARKUP:
         # A file's records have no title rows nor totals: no layout step runs on them (a record
         # equal to the sum of those before it is a record). Only the table is chosen.
@@ -1130,7 +1131,7 @@ def _analyse_upload(
     elif found.plain:
         header, data = rows[0], rows[1:1001]
         header_row = 1
-        described: dict[str, Any] | None = None
+        described = None
     else:
         header, data = names, body
         # The last header row, so a reader that knows no layout still starts at the table.
