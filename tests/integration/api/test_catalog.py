@@ -689,6 +689,79 @@ async def test_connection_test_is_202_through_the_connector_worker(o: Org) -> No
         assert o.events(archived) == []
 
 
+@pytest.mark.req("AC-04-05-03")
+async def test_a_last_scan_longer_than_the_window_warns_and_suggests_table_groups(o: Org) -> None:
+    source = _source_row(o)
+    for n, rows in enumerate((9_000_000, 8_000_000, 500_000, 400_000)):
+        o.seed.row(
+            "catalog.dataset",
+            org_id=o.org,
+            data_space_id=o.space,
+            source_id=source,
+            origin="source",
+            schema_name="core",
+            table_name=f"t{n}",
+            row_estimate=rows,
+        )
+    # Someone else's own table on the same source is never named to this caller (BR-111).
+    o.seed.row(
+        "catalog.dataset",
+        org_id=o.org,
+        data_space_id=o.space,
+        source_id=source,
+        origin="source",
+        schema_name="core",
+        table_name="rieng_cua_nguoi_khac",
+        row_estimate=1,
+        scope="personal",
+        created_by=uuid.uuid4(),
+    )
+    # The last schema scan took nine hours.
+    o.seed.row(
+        "catalog.scan_run",
+        org_id=o.org,
+        source_id=source,
+        kind="schema",
+        trigger="schedule",
+        status="succeeded",
+        started_at="2026-12-10T13:00:00Z",
+        finished_at="2026-12-10T22:00:00Z",
+    )
+    async with client(o) as api:
+        h = o.headers("admin")
+        url = f"/v1/sources/{source}/scan-schedule"
+        # Seven hours a night, 22:00 to 05:00.
+        put = await api.put(
+            url,
+            json={"scan_cron": "0 22 * * *", "scan_window": {"start": "22:00", "end": "05:00"}},
+            headers=h,
+        )
+        assert put.status_code == 200, put.text
+        view = put.json()
+        [warning] = view["warnings"]
+        assert "9 giờ" in warning and "7 giờ" in warning and "2 nhóm" in warning
+        # Two groups, the two largest tables apart.
+        groups = view["split_suggestion"]
+        assert len(groups) == 2 and sorted(t for g in groups for t in g) == [
+            "core.t0",
+            "core.t1",
+            "core.t2",
+            "core.t3",
+        ]
+        assert not any({"core.t0", "core.t1"} <= set(g) for g in groups)
+        # A window long enough: no warning.
+        wide = await api.put(
+            url,
+            json={"scan_window": {"mon": ["20:00", "08:00"], "tue": ["20:00", "08:00"]}},
+            headers=h,
+        )
+        assert wide.status_code == 200 and wide.json()["warnings"] == []
+        bad = await api.put(
+            url, json={"scan_window": {"start": "25:00", "end": "05:00"}}, headers=h
+        )
+        assert bad.status_code == 422
+
+
 # AC-04-05-01
 @pytest.mark.req("AC-04-05-01")
 async def test_scan_schedule_returns_the_next_five_runs_on_working_days(o: Org) -> None:

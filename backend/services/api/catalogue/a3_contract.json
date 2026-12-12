@@ -1458,8 +1458,13 @@
     "work_calendar_id": false
    },
    "query": [],
-   "returns": "Source. Trả kèm 5 lần quét kế tiếp",
-   "errors": [],
+   "returns": "Source. Trả kèm 5 lần quét kế tiếp; scan_window là {ngày: [bắt đầu, kết thúc]} (mon..sun) hoặc {start, end}, HH:MM; lần quét trước dài hơn khung thì kèm warnings và split_suggestion (nhóm bảng, mỗi nhóm một lịch)",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
    "request_text": "scan_cron, profile_cron, scan_window, work_calendar_id"
   },
   "POST /v1/sources/{id}/scans": {

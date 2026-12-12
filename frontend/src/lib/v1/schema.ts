@@ -22666,6 +22666,8 @@ export interface components {
             scan_schemas: string[];
             /** Scan Window */
             scan_window: unknown;
+            /** Split Suggestion */
+            split_suggestion?: string[][];
             /** Status */
             status: string;
             /** Status Reason */
@@ -22675,6 +22677,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Warnings */
+            warnings?: string[];
             /** Work Calendar Id */
             work_calendar_id: string | null;
             /** Writeback Tables */

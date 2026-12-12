@@ -43745,6 +43745,16 @@
      "scan_window": {
       "title": "Scan Window"
      },
+     "split_suggestion": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Split Suggestion",
+      "type": "array"
+     },
      "status": {
       "title": "Status",
       "type": "string"
@@ -43764,6 +43774,13 @@
       "format": "date-time",
       "title": "Updated At",
       "type": "string"
+     },
+     "warnings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
      },
      "work_calendar_id": {
       "anyOf": [

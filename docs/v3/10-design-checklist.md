@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 31 UC đủ tiêu chí bắt buộc | todo 9, partial 74, done 26, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 396 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 32 UC đủ tiêu chí bắt buộc | todo 9, partial 73, done 27, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 397 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -79,7 +79,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-04-02 | Quét schema và lập hồ sơ dữ liệu | partial | 1/1 | 3/3 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (12/12/2026): 04 bảng có truy vấn thống kê quá thời gian bị bỏ kèm lý do trong scan_run.tables_skipped; 05 mất kết nối giữa lượt lập hồ sơ thì scan_run.resume_from ghi bảng dở, lượt sau bắt đầu từ bảng đó; 07 quan hệ inferred chưa duyệt không được compiler dùng (NO_JOIN_PATH), mô tả bảng do agent viết hiện nhãn gợi ý trên màn nguồn. Còn 06 (giờ cao điểm: chưa có bộ lập lịch quét nào đọc scan_cron/profile_cron) |
 | UC-04-03 | Phát hiện thay đổi schema | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (12/12/2026): 05 chỉ số chứng nhận đọc cột bị xoá không có cột thay → metric_version broken kèm broken_reason (v3_0070), lớp ngữ nghĩa giữ broken_metrics, query_metric báo chỉ số không chạy được và lý do; sửa lỗi quyền: đánh giá ảnh hưởng và đánh dấu hỏng chạy bằng svc_context (svc_catalog không có quyền schema context). Còn 06 (biên dịch theo kỳ dùng tên cột cũ qua ánh xạ valid_to) |
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
-| UC-04-05 | Cấu hình lịch quét | partial | 1/1 | 3/3 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-04-05 | Cấu hình lịch quét | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 PUT scan-schedule đọc scan_window ({ngày: [bắt đầu, kết thúc]} hoặc {start, end}, HH:MM, có thể qua nửa đêm; sai dạng → 422); lần quét xong gần nhất dài hơn khung thì trả warnings và split_suggestion chia các bảng người gọi thấy được thành đủ nhóm, mỗi nhóm một lịch. Chưa có màn chỉnh lịch quét trên frontend |
 | UC-04-06 | Thiết lập job nạp dữ liệu | todo | 2/2 | 2/2 | 0/6 |  |
 | UC-04-07 | Xử lý bản ghi lỗi và nạp lại | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-04-08 | Tải tệp CSV, Excel | partial | 2/2 | 1/1 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -362,7 +362,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +14 |
 | BR-101 | UC-04-03 | todo |  |
 | BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +8 |
-| BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +6 |
+| BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-104 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-105 | UC-04-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/governance.py` +7 |
 | BR-106 | UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +6 |
@@ -370,7 +370,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-108 | UC-05-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-109 | UC-05-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-110 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +11 |
-| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +14 |
+| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +15 |
 | BR-112 | UC-06-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-113 | UC-06-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-114 | UC-06-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +1 |
@@ -934,13 +934,13 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-05 Cấu hình lịch quét · 2/4</summary>
+<details><summary>UC-04-05 Cấu hình lịch quét · 3/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-04-05-01 | Chính | Cho nguồn active / Khi AC04 đặt quét schema hằng ngày, quét thống kê hằng tuần, khung 22:00–05:00 và lịch ngày làm việc / Thì màn hiện các lần chạy tới kèm ước lượng thời gian; source.scan_cron, profile_cron, scan_win… | E2E, CSDL | todo | `tests/integration/api/test_catalog.py`, `tests/integration/worker_agent/test_quality_schedule.py` |
 | AC-04-05-02 | Thay thế | Cho nguồn CDC / Khi Debezium báo đổi cấu trúc ngoài lịch / Thì có một lượt kiểm tra schema, lịch quét thường vẫn giữ | API, CSDL | todo |  |
-| AC-04-05-03 | Ngoại lệ | Cho lần quét trước mất 9 giờ và khung cho phép 7 giờ / Khi lưu lịch / Thì có cảnh báo và gợi ý chia lịch theo nhóm bảng | E2E | todo |  |
+| AC-04-05-03 | Ngoại lệ | Cho lần quét trước mất 9 giờ và khung cho phép 7 giờ / Khi lưu lịch / Thì có cảnh báo và gợi ý chia lịch theo nhóm bảng | E2E | todo | `tests/integration/api/test_catalog.py` |
 | AC-04-05-04 | Quy tắc | Cho lượt quét chưa xong lúc 05:00 / Khi hết khung giờ và khi có lệnh quét thứ hai trên cùng nguồn / Thì lượt dừng sau bảng đang quét, tiếp tục ở khung kế tiếp; không có hai scan_run running cùng nguồn | CSDL, API | todo | `tests/integration/api/test_catalog.py` |
 
 </details>

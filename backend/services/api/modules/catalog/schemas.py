@@ -260,6 +260,10 @@ class SourceSchedule(SourceView):
 
     next_scans: list[datetime.datetime] = Field(default_factory=list)
     next_profiles: list[datetime.datetime] = Field(default_factory=list)
+    # AC-04-05-03: the last scan of a kind took longer than the window allows; what to do about
+    # it (split the schedule by table groups, each group's tables listed).
+    warnings: list[str] = Field(default_factory=list)
+    split_suggestion: list[list[str]] = Field(default_factory=list)
 
 
 class ScanRunView(BaseModel):

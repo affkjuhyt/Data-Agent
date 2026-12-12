@@ -917,6 +917,15 @@ async def set_scan_schedule(
 ) -> SourceSchedule:
     scan = _cron(body.scan_cron, "scan_cron")
     profile = _cron(body.profile_cron, "profile_cron")
+    try:
+        window = rules.window_minutes(body.scan_window)
+    except rules.WindowInvalid as exc:
+        raise Problem(
+            422,
+            "validation_failed",
+            "scan_window is not usable.",
+            errors=[FieldError(field="scan_window", code="invalid", message=str(exc))],
+        ) from exc
     async with transaction(ROLE, principal) as session:
         row = await _source(session, principal, space, source_id, lock=True)
         if row.status == "archived":
@@ -943,6 +952,7 @@ async def set_scan_schedule(
             )
         )
         zone, skip = await working_days(session, row.work_calendar_id)
+        warnings, split = await _window_fit(session, principal, space, row, window)
         await session.flush()
         await session.refresh(row)
         now = _now()
@@ -952,7 +962,56 @@ async def set_scan_schedule(
             next_profiles=cron.next_runs(profile, now, NEXT_RUNS, zone, skip_day=skip)
             if profile
             else [],
+            warnings=warnings,
+            split_suggestion=split,
         )
+
+
+async def _window_fit(
+    session: AsyncSession,
+    principal: Principal,
+    space: uuid.UUID,
+    source: catalog.Source,
+    window: int | None,
+) -> tuple[list[str], list[list[str]]]:
+    """AC-04-05-03: when the source's last finished scan of either kind took longer than the
+    allowed window, a warning and the source's tables dealt into as many groups as it takes for
+    each to fit, one schedule per group. Only tables the caller sees are named (no one else's
+    personal table, BR-111). Nothing when there is no window or no finished scan."""
+    if window is None:
+        return [], []
+    longest = 0.0
+    for kind in ("schema", "profile"):
+        last = await session.scalar(
+            select(catalog.ScanRun)
+            .where(
+                catalog.ScanRun.source_id == source.id,
+                catalog.ScanRun.kind == kind,
+                catalog.ScanRun.finished_at.is_not(None),
+            )
+            .order_by(catalog.ScanRun.finished_at.desc())
+            .limit(1)
+        )
+        if last is not None and last.finished_at is not None:
+            longest = max(longest, (last.finished_at - last.started_at).total_seconds() / 60)
+    if longest <= window:
+        return [], []
+    groups = -(-int(longest) // window)
+    tables = (
+        await session.execute(
+            select(
+                catalog.Dataset.schema_name,
+                catalog.Dataset.table_name,
+                catalog.Dataset.row_estimate,
+            ).where(catalog.Dataset.source_id == source.id, dataset_visible(principal, space))
+        )
+    ).all()
+    split = rules.split_tables([(f"{s}.{t}", int(r or 0)) for s, t, r in tables], groups)
+    hours = lambda m: f"{m / 60:g}"  # noqa: E731
+    return [
+        f"Lần quét trước mất {hours(round(longest / 6) * 6)} giờ, khung cho phép {hours(window)} giờ:"
+        f" nên chia lịch thành {groups} nhóm bảng, mỗi nhóm một lịch."
+    ], split
 
 
 @router.post(
