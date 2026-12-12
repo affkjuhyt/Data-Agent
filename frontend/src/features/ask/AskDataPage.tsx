@@ -271,6 +271,7 @@ export default function AskDataPage() {
       <ReceiptDrawer answerId={receiptFor} onClose={() => setReceiptFor(null)} />
       {sessionFor?.answerId && (
         <SaveToSessionDialog
+          newTitle={(sessionFor.questionText || sessionFor.content).slice(0, 80)}
           onClose={() => setSessionFor(null)}
           onSave={(workspaceId) =>
             saveAnswerToSession(workspaceId, {
