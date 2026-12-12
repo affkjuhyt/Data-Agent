@@ -391,6 +391,11 @@ class AgentRun(Base):
         comment="queued, planning, running, waiting_human, paused, succeeded, failed, cancelled",
     )
     current_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    executor_epoch: Mapped[int] = mapped_column(
+        Integer,
+        server_default=sql_text("0"),
+        comment="Số lần lượt được nhận để chạy; executor mang số cũ dừng ở ranh giới bước, nên một lượt chỉ có một executor và một lượt bỏ dở được nhận lại (C1, C2, thêm 13/12/2026)",
+    )
     narrative: Mapped[Any] = mapped_column(
         JSONB, server_default=sql_text("'[]'"), comment="Diễn biến kể thành câu cho màn Đang làm gì"
     )

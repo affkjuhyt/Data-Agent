@@ -9,9 +9,10 @@ import uuid
 from typing import Any
 
 import pytest
+from sqlalchemy.exc import DBAPIError
 
 from services.worker_agent import hitl, resolutions, runs
-from services.worker_agent.events import OutboxTableSource
+from services.worker_agent.events import Event, OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed
@@ -246,6 +247,95 @@ async def test_a_pause_between_steps_holds_the_run_and_a_resume_finishes_it(
     assert run_row(seed, run)[:2] == ("succeeded", "completed")
     # The plan is not made twice: the run goes on from where it stopped.
     assert [s[1] for s in steps(seed, run)] == ["plan", "query"]
+
+
+async def test_a_run_its_executor_left_is_taken_up_again_when_its_event_comes_back(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C1 (13/12/2026): the database went away while the run was being planned. The claim had
+    committed queued → planning; the retried queued event found it planning and did nothing, so
+    the run stayed planning forever and held a no_overlap schedule shut."""
+    bank = build(seed, credit, monkeypatch)
+    run = agent_run(bank)
+    real = runs._plan_step
+    tries: list[int] = []
+
+    async def connection_lost_once(*args: Any, **kwargs: Any) -> Any:
+        tries.append(1)
+        if len(tries) == 1:
+            raise DBAPIError("SELECT 1", {}, Exception("server closed the connection"))
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(runs, "_plan_step", connection_lost_once)
+    await drain()
+    assert run_row(seed, run)[0] == "planning" and steps(seed, run) == []
+    # The relay's backoff comes due.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE agent.outbox SET next_attempt_at = now()"
+            " WHERE aggregate_id = %s AND published_at IS NULL",
+            (str(run),),
+        )
+    await drain()
+    assert run_row(seed, run)[:2] == ("succeeded", "completed")
+    assert [s[1] for s in steps(seed, run)] == ["plan", "query"]
+
+
+async def test_a_resume_while_the_run_is_inside_a_step_leaves_it_one_executor(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """C2 (13/12/2026): the person paused and resumed while the first executor was still writing
+    the plan. The resume's event started a second executor; the first, finding the run running
+    again, went on too, and the steps after it ran twice (a notify.internal sent twice)."""
+    bank = build(seed, credit, monkeypatch)
+    run = agent_run(bank)
+    real = runs._plan_step
+    resumed: list[int] = []
+
+    async def paused_and_resumed_meanwhile(*args: Any, **kwargs: Any) -> Any:
+        planned = await real(*args, **kwargs)
+        if not resumed:
+            resumed.append(1)
+            with seed.conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE agent.agent_run SET status = 'running' WHERE id = %s", (str(run),)
+                )
+            # The resume's event, handled by another replica while this executor is in its step.
+            await runs.execute(
+                Event(
+                    event_id=uuid.uuid4(),
+                    org_id=bank.org,
+                    event_type=runs.EVENT_TYPE,
+                    aggregate_type="agent_run",
+                    aggregate_id=run,
+                    payload={"status": "running", "previous_status": "paused"},
+                )
+            )
+        return planned
+
+    monkeypatch.setattr(runs, "_plan_step", paused_and_resumed_meanwhile)
+    await drain()
+    assert run_row(seed, run)[:2] == ("succeeded", "completed")
+    # The second executor ran the run; the first stopped at its boundary and wrote nothing.
+    assert [s[1] for s in steps(seed, run)] == ["plan", "query"]
+    assert (
+        seed.one(
+            "SELECT count(*) FROM query.query_run WHERE caller_kind = 'agent_run' AND caller_id = %s",
+            run,
+        )
+        == 1
+    )
+    assert seed.one("SELECT executor_epoch FROM agent.agent_run WHERE id = %s", run) == 2
+    # It stopped, not failed: one plan of the run, and no event left to retry.
+    assert seed.one("SELECT count(*) FROM qa.plan WHERE agent_run_id = %s", run) == 1
+    assert (
+        seed.one("SELECT count(*) FROM agent.outbox WHERE aggregate_id = %s AND attempts > 0", run)
+        == 0
+    )
 
 
 @pytest.mark.req("AC-13-02-10")

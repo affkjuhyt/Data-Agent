@@ -13,9 +13,10 @@ path's Plan IR and run in place. A goal of several lines is a report: one questi
 notify.internal then tells the result in
 the app, after its checkpoint was approved in Cần bạn when it has one. A wait is reminded and
 times out, and a passing failure is retried, on durable timers (TIMER). Deferred: the +50%
-budget request and the monthly budget alerts, no_progress, plan edits, plans the LLM Planner
-writes itself (steps that depend on one another), and recovering runs orphaned by a crash. Runs execute inline, so a long run holds this worker's poll loop for at most its BR-170
-duration.
+budget request and the monthly budget alerts, no_progress, plan edits, and plans the LLM Planner
+writes itself (steps that depend on one another). A run whose executor died is taken up again when
+its queued event comes back, and one run has one executor at a time (agent_run.executor_epoch).
+Runs execute inline, so a long run holds this worker's poll loop for at most its BR-170 duration.
 """
 
 from __future__ import annotations
@@ -328,6 +329,12 @@ class RunFailed(Exception):
         }
 
 
+class Superseded(Exception):
+    """Another executor took the run up (Run.claim raised executor_epoch past this one's): this
+    one stops at the step boundary it reached, writing nothing more, and the newer one carries on
+    from the last recorded step."""
+
+
 @dataclass
 class Planned:
     """The goal read and compiled, ready to run; nothing is written while it is made."""
@@ -580,12 +587,34 @@ class Run:
         self.principal: uuid.UUID = org_id
         self.owner: uuid.UUID = org_id
         self.agent_name = ""
+        # agent_run.executor_epoch as this executor's claim set it; a step boundary that finds
+        # another number stops it (Superseded).
+        self.epoch: int | None = None
 
     def _session(self, principal: uuid.UUID | None = None) -> Any:
         return scoped_session(ROLE, self.org_id, principal)
 
-    async def claim(self, previous: str | None) -> agent.AgentRun | None:
-        """queued → planning, or a resumed run carrying on; anything else is not ours to run."""
+    def _still_mine(self, run: agent.AgentRun) -> None:
+        if run.executor_epoch != self.epoch:
+            logger.info(
+                "agent run %s: taken up by executor %s, this one (%s) stops",
+                self.id,
+                run.executor_epoch,
+                self.epoch,
+            )
+            raise Superseded
+
+    async def still_mine(self) -> None:
+        """A boundary before a write that is not a step (the run's qa.plan): a newer executor has
+        written its own, and a second one breaks qa.plan's (agent_run_id, version) key."""
+        async with self._session() as session:
+            run = await session.get(agent.AgentRun, self.id)
+            if run is not None:
+                self._still_mine(run)
+
+    async def claim(self, previous: str | None, status: str | None = None) -> agent.AgentRun | None:
+        """queued → planning, a resumed run carrying on, or a run whose executor is gone taken up
+        again; anything else is not ours to run. `status`/`previous`: the event's transition."""
         async with self._session() as session:
             run: agent.AgentRun | None = await session.get(
                 agent.AgentRun, self.id, with_for_update=True
@@ -607,8 +636,20 @@ class Run:
                 run.status = "planning"
                 run.started_at = run.started_at or _now()
                 session.add(_emit(run, "queued"))
-            elif not (run.status == "running" and previous in ("paused", "waiting_human", "retry")):
+            elif run.status == "running" and previous in ("paused", "waiting_human", "retry"):
+                pass
+            elif run.status in ("planning", "running") and status == "queued":
+                # The queued event comes back only once the handler that claimed it is gone
+                # (it raised, the pod died, its claim's connection was lost): the run was left
+                # planning or running with no one at it, and stayed so, holding a no_overlap
+                # schedule shut (C1, 13/12/2026). It goes on from its last recorded step.
+                logger.info("agent run %s: taken up again from step %s", run.id, run.current_step)
+            else:
                 return None
+            # Whoever ran it before stops at its next step boundary (C2: a resume while the
+            # first executor was inside a step ran the remaining steps twice).
+            run.executor_epoch = (run.executor_epoch or 0) + 1
+            self.epoch = run.executor_epoch
             await session.flush()
             session.expunge(run)
             return run
@@ -648,6 +689,7 @@ class Run:
         async with self._session() as session:
             run = await session.get(agent.AgentRun, self.id, with_for_update=True)
             assert run is not None
+            self._still_mine(run)
             seq = (
                 int(
                     await session.scalar(
@@ -787,6 +829,8 @@ class Run:
     async def wait_again(self) -> None:
         async with self._session() as session:
             run = await session.get(agent.AgentRun, self.id, with_for_update=True)
+            if run is not None:
+                self._still_mine(run)
             if run is not None and run.status == "running":
                 run.status, run.waiting_since = "waiting_human", _now()
                 session.add(_emit(run, "running"))
@@ -804,6 +848,7 @@ class Run:
             run = await session.get(agent.AgentRun, self.id, with_for_update=True)
             if run is None or run.status in TERMINAL or run.status == "paused":
                 return
+            self._still_mine(run)
             previous = run.status
             run.status, run.stop_reason, run.error = status, stop_reason, error
             run.finished_at = _now()
@@ -864,14 +909,24 @@ async def execute(event: Event) -> None:
     if not wants_execution(event.payload):
         return
     work = Run(event.aggregate_id, event.org_id)
-    run = await work.claim(event.payload.get("previous_status"))
+    run = await work.claim(event.payload.get("previous_status"), event.payload.get("status"))
     if run is not None:
         await _go_on(work, run)
 
 
 async def _go_on(work: Run, run: agent.AgentRun) -> None:
     try:
+        await _carry_on(work, run)
+    except Superseded:
+        # Raised at a boundary, before this executor wrote anything there; the newer one runs.
+        return
+
+
+async def _carry_on(work: Run, run: agent.AgentRun) -> None:
+    try:
         await _execute(work, run)
+    except Superseded:
+        raise
     except RunFailed as exc:
         await work.end(
             "failed", exc.stop_reason, told=str(exc), error=str(exc), detail=exc.detail()
@@ -955,6 +1010,7 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
         steps = [{**ir["steps"][0], "id": f"s{i}"} for i, ir in enumerate(irs, start=1)]
         chips = [chip for ir in irs for chip in ir["chips"]]
         summary = "; ".join(p.summary for p in planned)
+        await work.still_mine()
         async with scoped_session(QA_ROLE, run.org_id, work.principal) as session:
             session.add(
                 qa.Plan(

@@ -3106,6 +3106,7 @@ CREATE TABLE agent.agent_run (
   as_of date,
   status text NOT NULL DEFAULT 'queued',
   current_step integer,
+  executor_epoch integer NOT NULL DEFAULT 0,
   narrative jsonb NOT NULL DEFAULT '[]',
   cost numeric(14,2) NOT NULL DEFAULT 0,
   tokens integer NOT NULL DEFAULT 0,
@@ -3137,6 +3138,7 @@ COMMENT ON COLUMN agent.agent_run.depth IS 'Tối đa 3 (BR-77)';
 COMMENT ON COLUMN agent.agent_run.is_test IS 'Chạy thử: công cụ ghi và gửi ở chế độ giả lập';
 COMMENT ON COLUMN agent.agent_run.workflow_id IS 'Temporal';
 COMMENT ON COLUMN agent.agent_run.status IS 'queued, planning, running, waiting_human, paused, succeeded, failed, cancelled';
+COMMENT ON COLUMN agent.agent_run.executor_epoch IS 'Số lần lượt được nhận để chạy; executor mang số cũ dừng ở ranh giới bước, nên một lượt chỉ có một executor và một lượt bỏ dở được nhận lại (C1, C2, thêm 13/12/2026)';
 COMMENT ON COLUMN agent.agent_run.narrative IS 'Diễn biến kể thành câu cho màn Đang làm gì';
 COMMENT ON COLUMN agent.agent_run.cost IS 'Chi phí đã tốn';
 COMMENT ON COLUMN agent.agent_run.waiting_since IS 'Chờ người quá 7 ngày thì tự huỷ (UC-13-06 E2)';

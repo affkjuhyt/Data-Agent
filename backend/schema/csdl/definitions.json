@@ -14467,6 +14467,17 @@
      "pii": false
     },
     {
+     "name": "executor_epoch",
+     "type": "integer",
+     "not_null": true,
+     "default": "0",
+     "unique": false,
+     "comment": "Số lần lượt được nhận để chạy; executor mang số cũ dừng ở ranh giới bước, nên một lượt chỉ có một executor và một lượt bỏ dở được nhận lại (C1, C2, thêm 13/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "narrative",
      "type": "jsonb",
      "not_null": true,
