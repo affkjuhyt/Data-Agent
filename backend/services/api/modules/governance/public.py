@@ -86,7 +86,13 @@ async def cover_renamed_columns(
         changed = 0
         for policy in policies:
             columns = list(policy.columns or [])
-            added = [new for old, new in renames.items() if old in columns and new not in columns]
+            # Names compared as the policies are applied: without regard to case.
+            named = {c.lower() for c in columns}
+            added = [
+                new
+                for old, new in renames.items()
+                if old.lower() in named and new.lower() not in named
+            ]
             if added:
                 policy.columns = [*columns, *added]
                 changed += 1

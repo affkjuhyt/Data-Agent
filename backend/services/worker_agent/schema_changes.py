@@ -529,9 +529,18 @@ async def cover_renamed_columns(
             )
         ).all():
             columns = list(policy.columns or [])
-            added = [new for old, new in renames.items() if old in columns and new not in columns]
+            added = covered(columns, renames)
             if added:
                 policy.columns = [*columns, *added]
+
+
+def covered(columns: list[str], renames: dict[str, str]) -> list[str]:
+    """The new names a policy on `columns` must add: names compared as the policies are applied,
+    without regard to case."""
+    named = {c.lower() for c in columns}
+    return [
+        new for old, new in renames.items() if old.lower() in named and new.lower() not in named
+    ]
 
 
 async def apply(event: Event, proposal: dict[str, Any]) -> bool:
@@ -544,6 +553,21 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
     evidence = proposal.get("evidence") or [{}]
     change = (evidence[0] if isinstance(evidence[0], dict) else {}).get("requested") or {}
     dataset_id = uuid.UUID(str(proposal["target_ref"]))
+    # The policies on a renamed column cover its new name before the version that names it is
+    # written: never a moment when the new name is read unmasked. If this fails nothing is
+    # written, and a redelivery covers them again (idempotent) before writing.
+    async with scoped_session(ROLE, event.org_id, reviewer) as session:
+        found = await session.get(catalog.Dataset, dataset_id)
+        if found is None:
+            return False
+        early = diff(await current_columns(session, found), list(change.get("columns") or []))
+    if early.renames:
+        await cover_renamed_columns(
+            event.org_id,
+            dataset_id,
+            {str(r["from"]): str(r["to"]) for r in early.renames},
+            reviewer,
+        )
     async with scoped_session(ROLE, event.org_id, reviewer) as session:
         dataset = await session.get(catalog.Dataset, dataset_id, with_for_update=True)
         if dataset is None or int(dataset.current_version or 1) != int(
@@ -567,9 +591,6 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             now=datetime.datetime.now(datetime.UTC),
         )
         removals = unmapped_removals(d)
-        renames = {str(r["from"]): str(r["to"]) for r in d.renames}
-    if renames:
-        await cover_renamed_columns(event.org_id, dataset_id, renames, reviewer)
     if removals:
         async with scoped_session(CONTEXT_ROLE, event.org_id, reviewer) as session:
             broken = await mark_versions_broken(session, dataset_id, removals)

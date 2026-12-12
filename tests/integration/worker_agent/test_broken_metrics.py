@@ -156,3 +156,12 @@ async def test_a_column_a_scan_finds_renamed_keeps_its_label_and_its_masks(
         "branch_code",
         "branch_code_v2",
     ]
+
+
+def test_a_policy_names_columns_without_regard_to_case() -> None:
+    """Security review of 5786a1f7: policies are applied without regard to case, so they are
+    covered the same way."""
+    renames = {"branch_code": "branch_code_v2"}
+    assert schema_changes.covered(["BRANCH_CODE"], renames) == ["branch_code_v2"]
+    assert schema_changes.covered(["branch_code", "Branch_Code_V2"], renames) == []
+    assert schema_changes.covered(["balance"], renames) == []
