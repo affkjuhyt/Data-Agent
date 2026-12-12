@@ -74,6 +74,7 @@ from services.worker_agent import (
     tiles,
     uploads,
     writeback_diffs,
+    writeback_exec,
 )
 from services.worker_agent.channels import gateway as channels
 from services.worker_agent.documents import extracted_dataset, extraction, indexed
@@ -189,6 +190,7 @@ HANDLERS: dict[str, Handler] = {
     **audit_exports.HANDLERS,
     **skill_evals.HANDLERS,
     **writeback_diffs.HANDLERS,
+    **writeback_exec.HANDLERS,
     **crawl_schemas.HANDLERS,
 }
 AUDIT_RELAY = "svc_outbox_relay_audit"
@@ -254,8 +256,9 @@ async def sources() -> list[EventSource]:
         if schema == "pipeline":
             types |= {proposals.WRITEBACK} | set(pipelines.HANDLERS) | set(prep.HANDLERS)
             types |= set(marts.HANDLERS)
-            # A writeback's preview diff (writeback_diffs.py, UC-06-04 step 2).
-            types |= set(writeback_diffs.HANDLERS)
+            # A writeback's preview diff (writeback_diffs.py, UC-06-04 step 2), and its execution
+            # once approved, in its window (writeback_exec.py).
+            types |= set(writeback_diffs.HANDLERS) | set(writeback_exec.HANDLERS)
         if schema == "ingest":
             types |= set(uploads.HANDLERS)
             # A job that keeps failing: its owner told, its source to needs_fix (AC-04-09-03).

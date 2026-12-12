@@ -22,8 +22,8 @@ table in the Data Space workspace as the executor reads it (svc_query as the req
 ONLY). Each read is capped at MAX_ROWS and the source's query timeout: a larger table fails the
 preview rather than diffing part of it.
 
-Executing the writeback (staging, totals check, the swap into the target, the snapshot for undo)
-is not done anywhere yet: an approved request stays `approved`.
+The diff keeps a fingerprint of both tables as they were read; the approved write is executed
+by writeback_exec.py, which reads them again first.
 """
 
 from __future__ import annotations
@@ -122,7 +122,50 @@ async def preview(event: Event) -> None:
     logger.info("writeback %s: %s", request_id, status)
 
 
+@dataclass
+class Read:
+    """Both tables of a request as its requester may read them (read_both)."""
+
+    key: list[str]
+    columns: list[str]  # the target's spelling of each column the derived table writes
+    numeric: set[str]
+    hidden: set[str]
+    new_rows: list[list[Any]]
+    old_rows: list[list[Any]]
+    target: Table
+
+
 async def _diff(org_id: uuid.UUID, requester: uuid.UUID, request_id: uuid.UUID) -> dict[str, Any]:
+    read = await read_both(org_id, requester, request_id)
+    diff = compare(
+        read.key,
+        read.columns,
+        [dict(zip(read.columns, r, strict=True)) for r in read.new_rows],
+        [dict(zip(read.columns, r, strict=True)) for r in read.old_rows],
+        numeric=read.numeric,
+        hidden=read.hidden,
+    )
+    return {
+        "inserts": diff.inserts,
+        "updates": diff.updates,
+        "deletes": diff.deletes,
+        "unchanged": diff.unchanged,
+        "key": [k for k in read.key if k.lower() not in read.hidden],
+        "sample": diff.sample,
+        # AC-06-04-04: what both tables held when the diff was approved; the write checks them
+        # again in its window and does not run on anything else (writeback_exec.py).
+        "fingerprint": fingerprints(read),
+    }
+
+
+def fingerprints(read: Read) -> dict[str, str]:
+    return {
+        "target": fingerprint(read.columns, read.old_rows, read.numeric),
+        "derived": fingerprint(read.columns, read.new_rows, read.numeric),
+    }
+
+
+async def read_both(org_id: uuid.UUID, requester: uuid.UUID, request_id: uuid.UUID) -> Read:
     async with scoped_session(ROLE, org_id, requester) as session:
         row = await session.get(pl.WritebackRequest, request_id)
         assert row is not None
@@ -184,22 +227,24 @@ async def _diff(org_id: uuid.UUID, requester: uuid.UUID, request_id: uuid.UUID) 
     compared = [by_lower[name.lower()].name for name in new[0]]
     old = await _read(org_id, requester, old_table, compared)
     numeric = {c.name for c in target_columns if c.normalized_type in _NUMERIC}
-    diff = compare(
-        key,
-        compared,
-        [dict(zip(compared, r, strict=True)) for r in new[1]],
-        [dict(zip(compared, r, strict=True)) for r in old[1]],
-        numeric=numeric,
-        hidden=hidden,
+    return Read(key, compared, numeric, hidden, list(new[1]), list(old[1]), old_table)
+
+
+def fingerprint(columns: Sequence[str], rows: Sequence[Sequence[Any]], numeric: set[str]) -> str:
+    """One hash of the rows, in no particular order, each value as compare() reads it."""
+    import hashlib
+    import json
+
+    def plain(value: Any, is_number: bool) -> Any:
+        read = _norm(value, is_number)
+        # 1500.00 and 1500 are one value: written without trailing zeros or an exponent.
+        return format(read.normalize(), "f") if isinstance(read, decimal.Decimal) else read
+
+    flags = [c in numeric for c in columns]
+    lines = sorted(
+        json.dumps([plain(v, n) for v, n in zip(row, flags, strict=True)]) for row in rows
     )
-    return {
-        "inserts": diff.inserts,
-        "updates": diff.updates,
-        "deletes": diff.deletes,
-        "unchanged": diff.unchanged,
-        "key": [k for k in key if k.lower() not in hidden],
-        "sample": diff.sample,
-    }
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
 def materialised_here(dataset: catalog.Dataset, space: uuid.UUID) -> bool:

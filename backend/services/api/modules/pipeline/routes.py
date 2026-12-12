@@ -1846,6 +1846,9 @@ async def undo_writeback(
             raise Problem(
                 409, "invalid_state", "The 30-day undo window of this writeback has passed."
             )
-    # UC-06-04 5a restores from the snapshot, but nothing executes a writeback yet, so an undo
-    # would wait on a worker that does not exist: refused, the status stays executed.
-    raise not_available("Chưa có bộ thực thi ghi ngược, nên chưa hoàn tác được lần ghi ngược này.")
+    # UC-06-04 5a restores from the snapshot the execution kept (worker_agent/writeback_exec.py),
+    # but nothing restores one yet, so an undo would wait on a worker that does not exist:
+    # refused, the status stays executed.
+    raise not_available(
+        "Chưa có bộ hoàn tác từ ảnh chụp, nên chưa hoàn tác được lần ghi ngược này."
+    )

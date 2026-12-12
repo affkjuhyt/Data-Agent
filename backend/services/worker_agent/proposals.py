@@ -452,6 +452,11 @@ async def _apply_writeback(event: Event, proposal: dict[str, Any]) -> bool:
         row.status = next_status
         row.approved_by = reviewer if next_status == "approved" else None
         row.updated_by, row.updated_at = reviewer, _now()
+        if next_status == "approved":
+            # Approved, it is scheduled for its write window (writeback_exec.py).
+            from services.worker_agent import writeback_exec
+
+            writeback_exec.schedule(row, session)
         return True
 
 

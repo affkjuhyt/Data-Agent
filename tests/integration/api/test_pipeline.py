@@ -1488,8 +1488,8 @@ async def test_an_undo_is_checked_for_thirty_days_then_refused(pp: Space) -> Non
         assert no_reason.status_code == 422
         no_writeback = await api.post(url, json={"reason": "x"}, headers=pp.headers("analyst"))
         assert no_writeback.status_code == 403
-        # Nothing executes a writeback yet, so nothing would restore it: the undo is refused and
-        # the write stays executed, with no event asked.
+        # Nothing restores a writeback from its snapshot yet: the undo is refused and the write
+        # stays executed, with no event asked.
         undo = await api.post(url, json={"reason": "  ghi nhầm kỳ  "}, headers=pp.headers("eng"))
         assert undo.status_code == 501, undo.text
         assert undo.json()["code"] == "not_available" and undo.json()["detail"]

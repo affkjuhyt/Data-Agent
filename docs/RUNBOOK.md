@@ -545,6 +545,17 @@ committed. A crash between the two delays an event instead of losing it; handler
 worker-agent handles `question.received` (qa), `hitl.resolved` (inbox), `writeback.submitted`
 (pipeline) and `hitl.requested` from every schema's outbox, the audit database's included.
 
+An approved writeback is executed by worker-agent (`writeback_exec.py`,
+`writeback.execute_requested`, due when its write window opens). To let a source take one:
+PostgreSQL only; the table listed in the source's `writeback_tables`; `writeback_secret_ref`
+pointing at an OpenBao secret (under the organisation's `secret/tenants/<org>/` path) for a login
+with `SELECT, INSERT, UPDATE` on those tables and nothing else (no `DELETE`: BR-113; it needs
+`TEMP` on the database for its staging table). The target's rows are kept before the write in
+MinIO bucket `WRITEBACK_SNAPSHOT_BUCKET` (default `da-results`) under `writeback/<org>/<id>/`. A
+request ends `executed`, `cancelled_mismatch` (staging totals differed; the target is untouched),
+`failed` (window passed, table not allowed, source kind), or back in `draft` when a table moved
+since its approved diff.
+
 ```sql
 -- what is waiting in one schema (should be ~0 and drain within seconds)
 SELECT event_type, count(*), min(created_at) FROM qa.outbox

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 46 UC đủ tiêu chí bắt buộc | todo 8, partial 60, done 41, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 421 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 47 UC đủ tiêu chí bắt buộc | todo 8, partial 59, done 42, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 424 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -103,7 +103,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-06-01 | Làm sạch và chuẩn hoá bằng hội thoại | done | 2/2 | 1/1 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 02: mỗi bước lọc ghi tổng tiền của các dòng nó loại (rows_dropped.totals) và totals_check ghi total_in, total_dropped, total_out cho từng cột tiền; total_out khác total_in trừ total_dropped thì không khớp và không lưu. 05: bước Python chạy trong chạy thử, sau các bước SQL đọc dữ liệu (kết quả là DataFrame t, tối đa 10.000 dòng), trong sandbox của skill (không mạng, 20 giây, 1 GiB); vượt giới hạn thì dừng và gợi ý viết bằng SQL hoặc chạy thử trên mẫu nhỏ hơn. Lưu thành bảng và chạy theo lịch vẫn chỉ nhận SQL. |
 | UC-06-02 | Tạo bảng dẫn xuất | done | 1/1 | 4/4 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 04: bảng phạm vi cá nhân chặn chứng nhận chỉ số (xem trước ghi break definition, duyệt thì apply_failed, phiên bản về draft) và chặn phát hành báo cáo (bước kiểm shared_tables "Bảng dùng chung" của báo cáo phiên và báo cáo theo lịch) cho tới khi bảng được nâng lên phạm vi Data Space qua duyệt. |
 | UC-06-03 | Lên lịch pipeline | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: lượt theo lịch của pipeline đã lưu thành bảng làm mới bảng (pipeline.materialize_requested); lỗi thì theo on_failure: retry_then_notify thử lại sau 5, 15, 60 phút (lượt mới, sự kiện giữ bằng next_attempt_at), hết lượt hoặc notify thì chủ pipeline nhận cảnh báo cao; bảng giữ dữ liệu lần thành công cuối và câu trả lời đọc bảng đó có caveat "Dữ liệu cũ" (signals.stale_pipeline_tables). 04: pipeline phụ thuộc chỉ chạy khi mọi pipeline gốc có lượt thành công cùng ngày làm việc (theo múi lịch của nó); không thì lượt ghi skipped_upstream nêu tên pipeline gốc (v3_0074). Thay thế 02 (chồng lượt) đã có từ trước. |
-| UC-06-04 | Ghi ngược về hệ thống nguồn | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-06-04 | Ghi ngược về hệ thống nguồn | done | 2/2 | 2/2 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 01, 02, 04: lần ghi được duyệt chuyển scheduled và chạy khi cửa sổ ghi mở (writeback_exec.py, chỉ nguồn PostgreSQL, chỉ bảng trong writeback_tables, qua tài khoản writeback_secret_ref): đọc lại hai bảng như lúc xem trước và so mốc; bảng đích hoặc bảng dẫn xuất đã đổi thì huỷ, về draft và tính lại diff (04); ảnh chụp bảng đích lưu MinIO; một giao dịch: staging tạm theo lô 5.000 dòng, số dòng và tổng từng cột số phải khớp bảng dẫn xuất, lệch thì rollback, bảng đích không đổi, cancelled_mismatch (02); rồi cập nhật theo khoá và thêm dòng mới, không xoá, kiểm lại trước commit; cửa sổ ghi kiểm cả trước khi ghi và trước commit, statement_timeout không vượt cửa sổ. Thay thế 03 (hoàn tác) vẫn trả 501: ảnh chụp đã có nhưng chưa có bộ khôi phục. |
 | UC-06-05 | Xem dòng dữ liệu | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 04: mỗi đối tượng có cạnh lineage tới đầu vào: bảng (pipeline, bảng dẫn xuất), chỉ số khi chứng nhận (dataset -> metric, via semantic), ô khi làm mới thành công (metric và dataset -> tile, via query), báo cáo (tile -> report), kỹ năng khi phát hành (metric -> skill) (worker_agent/lineage.py); test kịch bản tạo đủ năm loại. |
 | UC-06-06 | Xây data mart và phát hành sản phẩm dữ liệu | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 05: Data Space nằm trong consumers của data product P06 đã phát hành (hoặc deprecated, còn phục vụ) truy vấn được bảng của sản phẩm (query/scope.consumed_products, svc_query có pipeline_read, v3_0075); chính sách che của bên cung cấp gắn trên dataset nên vẫn áp cho bên dùng (CCCD chỉ còn 4 số cuối); đường truy vấn chỉ đọc nên UPDATE, DELETE, INSERT bị từ chối; sản phẩm thôi phát hành thì không đọc được nữa. Các đường ghi khác (lưu pipeline đè, ghi ngược, tải lên) vốn chỉ nhận bảng của chính Data Space. |
 | UC-06-07 | Đặt quy tắc chất lượng dữ liệu | done | 2/2 | 2/2 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
@@ -372,7 +372,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-110 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +12 |
 | BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +19 |
 | BR-112 | UC-06-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0074_pipeline_run_skipped_upstream.py`, `backend/libs/dataagent_db/models/pipeline.py` +5 |
-| BR-113 | UC-06-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +8 |
+| BR-113 | UC-06-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-114 | UC-06-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-115 | UC-06-06 | todo |  |
 | BR-116 | UC-06-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0009_design_decisions_1210.py`, `backend/libs/dataagent_db/models/catalog.py` +12 |
@@ -1110,14 +1110,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-06-04 Ghi ngược về hệ thống nguồn · 4/7</summary>
+<details><summary>UC-06-04 Ghi ngược về hệ thống nguồn · 7/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-06-04-01 | Chính | Cho bảng dẫn xuất 12.000 dòng và bảng đích được phép ghi ngược / Khi AC04 gửi, AC03 duyệt và tới cửa sổ ghi / Thì bảng đích được chụp lại, staging ghi 3 lô (5.000, 5.000, 2.000), tổng và số dòng khớp, chuyển sang bảng… | API, CSDL | todo |  |
-| AC-06-04-02 | Chính | Cho tổng staging lệch tổng bảng dẫn xuất / Khi kiểm tra / Thì staging bị huỷ, bảng đích không đổi và trạng thái cancelled_mismatch | CSDL | todo |  |
+| AC-06-04-01 | Chính | Cho bảng dẫn xuất 12.000 dòng và bảng đích được phép ghi ngược / Khi AC04 gửi, AC03 duyệt và tới cửa sổ ghi / Thì bảng đích được chụp lại, staging ghi 3 lô (5.000, 5.000, 2.000), tổng và số dòng khớp, chuyển sang bảng… | API, CSDL | todo | `tests/integration/worker_agent/test_writeback_exec.py` |
+| AC-06-04-02 | Chính | Cho tổng staging lệch tổng bảng dẫn xuất / Khi kiểm tra / Thì staging bị huỷ, bảng đích không đổi và trạng thái cancelled_mismatch | CSDL | todo | `tests/integration/worker_agent/test_writeback_exec.py` |
 | AC-06-04-03 | Thay thế | Cho lần ghi đã executed 10 ngày trước / Khi yêu cầu hoàn tác và được duyệt / Thì bảng đích khôi phục từ ảnh chụp và trạng thái rolled_back; sau 30 ngày :undo bị từ chối | API, CSDL | todo | `tests/integration/api/test_pipeline.py` |
-| AC-06-04-04 | Ngoại lệ | Cho bảng đích bị sửa sau lúc xem trước / Khi tới cửa sổ ghi / Thì lần ghi bị huỷ và yêu cầu tính lại diff | API | todo |  |
+| AC-06-04-04 | Ngoại lệ | Cho bảng đích bị sửa sau lúc xem trước / Khi tới cửa sổ ghi / Thì lần ghi bị huỷ và yêu cầu tính lại diff | API | todo | `tests/integration/worker_agent/test_writeback_exec.py` |
 | AC-06-04-05 | Ngoại lệ | Cho diff có 1 dòng xoá / Khi gọi :submit / Thì bị chặn; bản xem trước không chứa cột nhạy cảm | API | todo | `tests/integration/api/test_pipeline.py`, `tests/integration/worker_agent/test_writeback_diffs.py` |
 | AC-06-04-06 | Quy tắc | Cho AC04 là người yêu cầu / Khi AC04 tự duyệt / Thì bị từ chối | API, CSDL | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-04-07 | Quy tắc | Cho agent đang chạy có công cụ ghi bản derived / Khi agent gọi POST /v1/writebacks / Thì bị từ chối; chỉ phiên người dùng gửi được | API | todo | `tests/integration/api/test_pipeline.py` |

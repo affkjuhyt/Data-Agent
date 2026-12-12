@@ -298,9 +298,18 @@ async def test_uc_06_04_writeback_opens_and_applies_a_real_proposal(world: World
     assert _opened(w, writeback)[:3] == (proposal, "writeback", "pending_review")
     _decide(w, proposal, "accept")
     await _drain("inbox")
+    # Approved, it is scheduled for its write window (writeback_exec.py).
     assert w.seed.one(
         "SELECT status, approved_by::text FROM pipeline.writeback_request WHERE id = %s", writeback
-    ) == ("approved", str(w.steward))
+    ) == ("scheduled", str(w.steward))
+    assert (
+        w.seed.one(
+            "SELECT count(*) FROM pipeline.outbox WHERE aggregate_id = %s AND event_type = %s",
+            writeback,
+            "writeback.execute_requested",
+        )
+        == 1
+    )
     assert w.seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal) == "applied"
 
 
