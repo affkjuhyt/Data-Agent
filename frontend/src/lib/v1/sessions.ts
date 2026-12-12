@@ -1,3 +1,4 @@
+import { getAllQueryRows } from './explore';
 import { pathId, v1Send, V1Error, type Page, api, ok } from './client';
 import { personNames } from './me';
 import type { components } from './schema';
@@ -60,6 +61,8 @@ export interface WorkspaceTile {
   definitionChanged: boolean;
   /** Its last refresh read data past its product's freshness (AC-02-02-05). */
   staleData: boolean;
+  /** It has run at least once: a snapshot to draw (latest_snapshot_id). */
+  hasResult: boolean;
   comment_count: number;
   task_count: number;
 }
@@ -127,6 +130,7 @@ function readTile(raw: TileWire): WorkspaceTile {
     denied: raw.access === 'denied',
     definitionChanged: !!raw.definition_changed,
     staleData: !!raw.stale_data,
+    hasResult: !!raw.latest_snapshot_id,
     comment_count: raw.comment_count ?? 0,
     task_count: raw.task_count ?? 0,
   };
@@ -757,4 +761,40 @@ export const requestReportChanges = async (report: SessionReport, note: string) 
     note,
   } satisfies Pick<components['schemas']['HitlResolve'], 'decision' | 'note'>);
   return getSessionReport(report.id);
+};
+
+/**
+ * What a query tile's latest snapshot drew (AN-11, a board's tiles drawn): its rows, read through
+ * GET /v1/query-runs/{id}/rows, which serves them only to whoever ran the query (tiles.py, BR-07).
+ * `readable: false` is a result someone else ran: the reader refreshes to see it with their own
+ * rights. `drawable` is the worker's chart check (AL-03); a blocked chart is shown as its table.
+ */
+export interface TileData {
+  readable: boolean;
+  columns: string[];
+  rows: unknown[][];
+  drawable: boolean;
+}
+
+export const getTileData = async (tileId: string): Promise<TileData | null> => {
+  const page = await ok<Page<components['schemas']['TileSnapshotView']>>(
+    api.GET('/v1/tiles/{id}/snapshots', {
+      params: { path: { id: tileId }, query: { page_size: 5 } },
+    }),
+  );
+  const latest = page.items.find((s) => s.is_latest) ?? page.items[0];
+  const run = latest?.status === 'ok' ? latest.query_run_ids?.[0] : undefined;
+  if (!latest || !run) return null;
+  const chart = (latest.summary as { chart?: { drawable?: boolean } } | null)?.chart;
+  try {
+    const data = await getAllQueryRows(run);
+    return {
+      readable: true,
+      columns: data.columns.map((c) => c.name),
+      rows: data.rows,
+      drawable: chart?.drawable !== false,
+    };
+  } catch {
+    return { readable: false, columns: [], rows: [], drawable: false };
+  }
 };

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { TileResult } from './TileResult';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -388,6 +389,13 @@ function TileRow({
         >
           {tile.body}
         </p>
+        {/* AN-11: a board's query tiles drawn, not only named. */}
+        {!proposed &&
+          !tile.denied &&
+          tile.hasResult &&
+          (tile.kind === 'chart' || tile.kind === 'sql') && (
+            <TileResult tileId={tile.id} title={tile.title} />
+          )}
         {tile.denied && <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>}
         {activity.length > 0 && (
           <button type="button" onClick={onSelect} className="self-start hover:underline">
