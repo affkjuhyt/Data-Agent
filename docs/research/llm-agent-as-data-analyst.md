@@ -1,86 +1,88 @@
-# LLM/Agent-as-Data-Analyst (arXiv 2509.23988v3): đọc phản biện và việc đưa vào sản phẩm
+# LLM/Agent-as-Data-Analyst (arXiv 2509.23988v3): điểm hay và những gì lấy vào sản phẩm
 
 Nguồn: Tang, Wang, Zhou et al., *LLM/Agent-as-Data-Analyst: A Survey*, arXiv 2509.23988v3 (27/10/2025),
 SJTU, Tsinghua, Microsoft Research, MIT CSAIL và các nơi khác. Đây là một bài survey, không có mã. Ghi chú
 viết lại bằng lời của mình, không trích nguyên văn. Đọc ngày 12/12/2026.
 
-## 1. Cốt lõi của bài
+## 1. Bài nói gì
 
-Bài chia kỹ thuật theo hai trục: **dạng dữ liệu** (có cấu trúc: quan hệ, đồ thị, chuỗi thời gian; bán
-cấu trúc: markup, bảng bán cấu trúc; phi cấu trúc: chart, video, tài liệu, 3D; dữ liệu hỗn hợp) và **cách
-tương tác** (mã → DSL → ngôn ngữ tự nhiên).
+Bài chia kỹ thuật theo hai trục: **dạng dữ liệu** và **cách tương tác** (mã → DSL → ngôn ngữ tự nhiên).
+Các dạng dữ liệu gồm: có cấu trúc (quan hệ, đồ thị, chuỗi thời gian), bán cấu trúc (markup, bảng bán
+cấu trúc), phi cấu trúc (chart, video, tài liệu, 3D) và dữ liệu hỗn hợp. Bài rút ra bốn giới hạn của
+phân tích truyền thống, ứng với bốn hướng phát triển:
 
-Bốn giới hạn của phân tích truyền thống, ứng với bốn cơ hội:
+| Giới hạn hôm nay | Hướng phát triển |
+| --- | --- |
+| Mỗi hệ thống chỉ đọc một loại dữ liệu | Một agent đọc được nhiều loại (open world) |
+| Công cụ gắn cứng vào hệ thống | Công cụ tách rời, gọi bằng ngôn ngữ tự nhiên |
+| Chỉ lọc, gộp theo chữ (literal) | Toán tử ngữ nghĩa: lọc, gộp, nối theo nghĩa |
+| Quy trình phân tích viết tay | Agent tự dựng quy trình, rồi tự cải tiến |
 
-| Giới hạn | Cơ hội | Mục tiêu thiết kế của "agent phân tích" |
-| --- | --- | --- |
-| L1 thế giới đóng: mỗi hệ một loại dữ liệu | O1 dữ liệu đa dạng | open-world, modality hybrid |
-| L2 công cụ gắn cứng | O2 giao diện ngôn ngữ, không phụ thuộc công cụ | tool-assisted, tách công cụ |
-| L3 chỉ phân tích literal (lọc, gộp theo chữ) | O3 toán tử ngữ nghĩa (lọc, gộp, nối theo nghĩa) | semantic-aware |
-| L4 pipeline viết tay | O4 tự dàn dựng và tự tiến hoá pipeline | autonomous pipeline |
+## 2. Điểm hay của bài
 
-Những kỹ thuật cụ thể đáng giữ:
+1. **Một tấm bản đồ để tự định vị.** Hai trục (loại dữ liệu × cách tương tác) cộng bốn hướng phát triển
+   cho thấy sản phẩm đang ở đâu. Sản phẩm của ta đã mạnh ở dữ liệu có cấu trúc (lớp ngữ nghĩa, SQL nhiều
+   cách viết), khá ở tài liệu (truy hồi có trích dẫn, trích trường thành bảng), còn yếu ở bảng bán cấu
+   trúc (Excel bố cục phức tạp) và ở phân tích theo nghĩa.
+2. **Toán tử ngữ nghĩa là năng lực mới thật sự.** Đó là lọc, gộp, nối theo nghĩa chứ không theo chữ.
+   Ví dụ nối "Type II Diabetes" với "adult-onset diabetes" như cùng một khoá. SQL không làm được việc
+   này, còn khách doanh nghiệp gặp nó hằng ngày: tên sản phẩm, lý do khiếu nại, tên khách hàng viết
+   khác nhau giữa hai hệ thống.
+3. **Bảng bán cấu trúc được mô tả đúng bệnh.** Bài nêu năm đặc trưng: chỉ mục sai, nội dung phân cấp,
+   ô gộp, header nằm ngang hay dọc, nội dung lẫn kiểu. Ba cách xử lý tương ứng là dựng cây (HO-Tree),
+   chuẩn hoá bằng toán tử DSL (Auto-Tables: melt, transpose) và nén bảng cho prompt (SheetCompressor).
+   Đây đúng là file Excel báo cáo mà khách Việt Nam hay gửi.
+4. **Kiểm hai chiều (ST-Raptor).** Ràng buộc xuôi giữ các bước trung gian nhất quán. Suy ngược dựng lại
+   câu hỏi từ phép truy vấn rồi so với câu đã hỏi. Đây là một tín hiệu kiểm khác hẳn việc bỏ phiếu
+   giữa nhiều câu SQL.
+5. **Biến tài liệu thành bảng.** EVAPORATE để model đề xuất schema từ tài liệu mẫu rồi trích. ZenDB
+   tận dụng việc nhiều tài liệu dùng chung một mẫu. QUEST và UQE truy vấn văn bản bằng câu kiểu SQL.
+   DocETL khai báo pipeline rồi tối ưu nó. Câu hỏi đếm hay tổng trên cả kho tài liệu chỉ đúng khi đi
+   theo đường này, không đi bằng top-k đoạn văn.
+6. **Kiểm chart, không chỉ đọc chart.** Hướng mở của bài là bắt trục bị cắt, thang đo không nhất quán,
+   xu hướng bịa. Đó là "đọc hiểu chart có phê phán".
+7. **Sinh dữ liệu đánh giá hai chiều (CodeS).** Từ câu hỏi sinh SQL, và từ SQL sinh câu hỏi. Cách này
+   làm bộ đánh giá phủ được các chỉ số chưa ai viết case.
+8. **Chuỗi thời gian kèm ngữ cảnh.** CABINET cho agent chọn tin tức làm ngữ cảnh dự báo, một agent khác
+   chấm lại lựa chọn đó. TimeXL sinh lời giải thích cho dự báo rồi kiểm lời giải thích với dữ liệu thật.
+9. **Bài học từ sản phẩm thật (§6).** Dữ liệu có cấu trúc vướng ở độ đúng 100% cho câu hỏi quan trọng.
+   Bán cấu trúc vướng ở bố cục thay đổi. RAG vướng ở chất lượng truy hồi khi lớn lên và ở phân quyền.
+   Ba điểm này trùng đúng với những gì đội đã gặp.
 
-- **NL2SQL**: schema linking, truy hồi giá trị, sinh nhiều bước, nhiều cách sinh và bỏ phiếu. Phân tích
-  nhiều bước gồm tách tĩnh (retrieve → select → reason) và tách lặp (planner → reasoner → cập nhật kế
-  hoạch: TAPERA, ReAcTable, Chain-of-Table).
-- **Bảng bán cấu trúc**: năm đặc trưng (chỉ mục sai, nội dung phân cấp, ô gộp, header nằm ngang hay dọc,
-  nội dung lẫn kiểu). Cách xử lý: mô hình cây (TUTA, HO-Tree của ST-Raptor), chuẩn hoá bằng model
-  (TabFormer viết SQL INSERT, Auto-Tables dùng toán tử DSL melt/transpose), nén bảng cho prompt
-  (SheetCompressor: anchor cấu trúc, inverted index, gom ô cùng định dạng). ST-Raptor kiểm hai chiều:
-  ràng buộc xuôi cho bước trung gian và suy ngược lại câu hỏi từ phép truy vấn.
-- **Chart**: caption, QA, chart-to-code. Hướng mở bài nhấn mạnh: hệ thống phải *kiểm* được chart, không
-  chỉ đọc (trục bị cắt, thang đo không nhất quán, xu hướng bịa).
-- **Tài liệu**: RAG văn bản/ảnh; biến tài liệu thành bảng quan hệ (EVAPORATE, ZenDB, QUEST, DocETL với
-  toán tử ngữ nghĩa và tối ưu kế hoạch).
-- **Dữ liệu hỗn hợp**: XMODE tách câu hỏi thành SQL + phân tích ảnh; AgenticData có plan validator,
-  optimizer, executor, cả toán tử quan hệ và ngữ nghĩa; LOTUS có toán tử ngữ nghĩa khai báo.
-- **Dữ liệu cho eval/huấn luyện**: tăng cường hai chiều của CodeS (câu → SQL và SQL → câu), sinh dữ liệu
-  có kiểm của ChartLlama/EvoChart.
-- **Công nghiệp**: "dặm cuối" là độ đúng 100% cho câu hỏi quan trọng; RAG vướng ở chất lượng truy hồi và
-  quyền; bán cấu trúc vướng ở bố cục thay đổi.
+## 3. Lấy vào được
 
-## 2. Phản biện: chỗ nào không theo bài
+Đối chiếu với mã hiện có (12/12/2026):
 
-Bài là survey học thuật, đo bằng benchmark; sản phẩm của ta là BI có quản trị với 17 bất biến
-([00 §5](../v3/00-product-strategy.md)). Năm chỗ ta cố ý đi khác:
-
-1. **"Open world" không phải mục tiêu tự thân.** Video, 3D, đồ thị tri thức chiếm nửa bài nhưng không
-   phải việc của khách doanh nghiệp đang hỏi số. Giá trị nằm ở ba dạng: kho (SQL), tài liệu, và *Excel do
-   người gửi*. Neo4j đã bỏ; không mở lại.
-2. **"Công cụ tuỳ ý" đi ngược bất biến 7 và 13.** Ta giữ bộ công cụ có đăng ký, có kiểu, kiểm quyền trong
-   công cụ; mở rộng bằng skill có duyệt và MCP, không bằng việc để model gọi API tự do.
-3. **Toán tử ngữ nghĩa kiểu LOTUS gọi LLM trên từng dòng**: tốn kém, không lặp lại được, và đưa dữ liệu
-   dòng vào prompt. Ta làm khác: model **chỉ gán nhãn các giá trị phân biệt** của một cột (vài chục đến
-   vài trăm giá trị, như `value_index` vẫn làm), còn cộng gộp là của code và chỉ trên measure cộng được.
-   Ánh xạ giá trị → nhóm hiện ra như bằng chứng, nhãn Khám phá. Như vậy giữ bất biến 6 (LLM không tính
-   số) và 3 (không đưa bảng kho qua chunk/prompt).
-4. **Chuẩn hoá bảng bằng model viết lại nội dung (TabFormer INSERT) bị loại**: model chép số là vi phạm
-   bất biến 6. Chỉ nhận cách Auto-Tables: chương trình gồm toán tử DSL (dòng header, điền ô gộp, bỏ dòng
-   tổng, unpivot), thực thi tất định, người xem trước rồi mới nạp.
-5. **"Tự thiết kế pipeline hoàn toàn" va bất biến 12.** Tự chủ dừng ở đề xuất; thứ ta đầu tư là *kiểm*
-   (bỏ phiếu SQL, audit, present_gate, trust label), đúng với "dặm cuối 100%" mà chính bài thừa nhận.
-   Fine-tune model bảng (TableGPT2, Table-LLaVA) không làm: ta chạy model mở chung, đòn bẩy là lớp ngữ
-   nghĩa và eval.
-
-Hai ý của bài đã có sẵn trong sản phẩm, không làm lại: N-version SQL + bỏ phiếu + audit (01 §3.4),
-trích trường tài liệu thành bảng có coverage (`count_documents`, DI-17), bất thường theo robust z
-(`insights`, `skills/anomaly.py`), dự báo (`forecast_metric`).
-
-Ý bị gác lại có lý do: **back-translation SQL → câu hỏi** (ST-Raptor kiểm ngược). Đường SQL đã có sáu
-ứng viên bỏ phiếu và một lượt LLM soát kết quả theo câu hỏi; một lượt dịch ngược nữa thêm một ý kiến
-cùng model, khó tách tác dụng. Chỉ làm khi `make sqlgen-ablation` chỉ ra lỗi sai-ý-định còn lọt qua
-audit.
-
-## 3. Đưa vào sản phẩm
-
-Ghi ở backlog [04 §3l](../v3/04-backlog.md). Tóm tắt:
-
-| ID | Ý của bài | Làm gì trong sản phẩm | Khác bài ở đâu |
+| Ý của bài | Sản phẩm đã có | Lấy thêm gì | ID |
 | --- | --- | --- | --- |
-| DA-01 | Kiểm chart gây hiểu nhầm (§7.3) | Chart kết hợp hai đơn vị vẽ trên một trục làm phẳng một chuỗi: trục phải riêng cho chuỗi khác đơn vị; cột/vùng luôn có gốc 0 | Kiểm bằng code, không bằng VLM |
-| DA-02 | Toán tử ngữ nghĩa (O3, LOTUS, AOP) | Công cụ `group_by_meaning`: model gán nhóm cho giá trị phân biệt của một cột trong dataset, code cộng lại | Gán nhãn giá trị, không gán nhãn dòng; chỉ cộng measure cộng được |
-| DA-03 | Bất thường chuỗi thời gian (§2.1) | Luật monitor `seasonal_anomaly` (đã khai báo, đang trả "unsupported") | Thống kê tất định, LLM chỉ giải thích sau khi báo |
-| DA-04 | Nén bảng cho prompt (SheetCompressor) | Preview dataset cho planner: đầu + cuối + dòng cực trị, đếm giá trị phân biệt của cột chữ | Trên kết quả truy vấn, không trên sheet |
-| DA-05 | Tăng cường SQL → câu hỏi (CodeS) | Sinh đề xuất case eval từ chỉ số đã chứng nhận: đáp án do compiler tính, câu do model viết, người duyệt trước khi vào eval set | Dùng cho eval, không cho huấn luyện |
-| DA-06 | Bảng bán cấu trúc (Auto-Tables) | Tải Excel: nhận khối header nhiều dòng, ô gộp, dòng tổng, bảng ngang → chương trình DSL, xem trước, người nạp | Model không chạm vào giá trị |
+| Gộp theo nghĩa | Chưa có | Công cụ `group_by_meaning`: model gán nhóm cho giá trị phân biệt, code cộng | DA-02 done |
+| Lọc theo nghĩa | Chưa có; chỉ có LIKE và từ khoá | Cùng cơ chế với DA-02, giữ các giá trị thuộc một nhóm rồi truy vấn lại với bộ lọc đó | DA-07 |
+| Nối theo nghĩa | `semantic/unmatched.py` nêu phần không khớp khoá, chưa đề xuất cách khớp | Đề xuất ánh xạ thành viên giữa hai bảng hoặc hai nguồn viết khác nhau, người duyệt rồi mới dùng | DA-08 |
+| Kiểm chart | `chart_check`: 9 lỗi | Lỗi hai đơn vị trên một trục (`MIXED_SCALE`) | DA-01 done |
+| Bảng bán cấu trúc | Tải lên luôn coi dòng 1 là header | Nhận bố cục (tiêu đề, header nhiều tầng, ô gộp, dòng tổng, cột theo kỳ) thành chương trình DSL tất định, xem trước rồi nạp | DA-06 |
+| Nén bảng cho prompt | 12 dòng đầu + min/max | Ai giữ cực trị, số giá trị phân biệt, dòng cuối | DA-04 done |
+| Kiểm ngược câu hỏi | Bỏ phiếu 6 câu SQL + LLM soát kết quả | Dựng lại câu hỏi từ SQL thăm dò, so với câu đã hỏi, dùng làm thêm một tín hiệu tin cậy; đo bằng `make sqlgen-ablation` | DA-10 |
+| Tài liệu thành bảng | Trích trường theo schema người viết, mỗi tài liệu một dòng (DI-17) | Model đề xuất schema trích từ tài liệu mẫu (EVAPORATE), người duyệt; trích dòng chi tiết (nhiều dòng một tài liệu, như dòng hoá đơn) | DA-09 |
+| Sinh dữ liệu đánh giá | Case viết tay | Case nháp từ chỉ số đã chứng nhận: đáp án do compiler tính, câu do model viết | DA-05 done |
+| Bất thường chuỗi thời gian | Robust z theo kỳ; luật "bất thường mùa vụ" khai báo mà không chạy | Luật mùa vụ chạy thật | DA-03 done |
+| Tóm tắt bảng bằng lời để tìm (Symphony) | Từ điển dữ liệu do model soạn (`dictionary.py`), tìm trên metadata | Đã đủ ý chính; không thêm | — |
+| Planner tách bước lặp (TAPERA, ReAcTable) | Graph plan → act → replan → review | Đã có | — |
+| Plan validator/optimizer (AgenticData) | Kiểm tĩnh DAG (bất biến 17) | Đã có | — |
+| Agent phối hợp SQL + tài liệu (XMODE) | `investigate_numbers` ∥ `investigate_documents` | Đã có | — |
+| Ngữ cảnh ngoài cho dự báo (CABINET) | Dự báo có kịch bản, yếu tố ngoài trên màn skill | Có thể nối thêm sự kiện vào dự báo; chưa ưu tiên | — |
+
+## 4. Không lấy được, và vì sao
+
+| Ý của bài | Vì sao không |
+| --- | --- |
+| Fine-tune model bảng (TableGPT2, Table-LLaVA, PACHINCO), model chuỗi thời gian (TIME-LLM, CALF) | Cần dữ liệu huấn luyện, GPU và vòng đời model riêng. Sản phẩm chạy model mở dùng chung; chất lượng lấy từ lớp ngữ nghĩa và eval. Dự báo thống kê (statsforecast) đã phải thắng seasonal naive mới được dùng |
+| Model trả lời thẳng con số từ bảng (end-to-end QA) | Bất biến 6: mọi số phải đến từ truy vấn hay mã đã chạy, để truy được nguồn |
+| Đọc bảng dưới dạng ảnh | Bảng của khách nằm trong kho dữ liệu; chuyển thành ảnh mất độ chính xác mà không được gì |
+| Video, 3D, protein | Không phải dữ liệu khách của sản phẩm đang hỏi |
+| NL2GQL, phân tích đồ thị | Đã bỏ Neo4j (quyết định 01/11/2026) |
+| Kiến trúc model tài liệu (LayoutLM, DocOwl) | Là phần bên trong model; sản phẩm dùng Docling và đã có bake-off riêng |
+| Agent tự thiết kế lại hệ thống | Bất biến 12: thay đổi production phải qua eval và người duyệt. Phần làm được là đề xuất (skill nháp, case nháp) |
+
+## 5. Backlog
+
+Ở [04 §3l](../v3/04-backlog.md): DA-01…05 đã xong, DA-06…10 còn làm.
