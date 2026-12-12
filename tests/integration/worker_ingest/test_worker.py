@@ -10,11 +10,12 @@ from services.worker_ingest import worker
 from services.worker_ingest.events import Event
 from services.worker_ingest.secrets import Credentials
 
-from .conftest import Seed
+from .conftest import Seed, located
 
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.req("AC-04-06-05")
 async def test_created_job_materializes_rows_and_registers_a_local_dataset(
     seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
 ) -> None:
@@ -99,12 +100,24 @@ async def test_created_job_materializes_rows_and_registers_a_local_dataset(
         source,
     )
     assert dataset is not None
-    assert seed.one(f'SELECT count(*) FROM workspace."{dataset}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, dataset)}") == 2
+    # AC-04-06-05: the copy is in its Data Space's schema, not in the schema every organisation
+    # shares, and the catalog says so; the source is only read.
+    schema = f"ws_{space.hex}"
+    assert located(seed, dataset) == f'"{schema}"."{dataset}"'
+    assert (
+        seed.one("SELECT schema_name FROM catalog.dataset WHERE table_name = %s", dataset) == schema
+    )
+    assert seed.one("SELECT to_regclass(%s)", f'workspace."{dataset}"') is None
+    assert seed.all(f'SELECT branch, balance FROM public."{source_table}" ORDER BY 1') == [
+        ("HN", 10),
+        ("SG", 20),
+    ]
     # The source's types are kept where the workspace can hold them, and every column is in the
     # catalog: the semantic compiler reads a text month as text, a date as a date.
     assert seed.all(
         "SELECT column_name, data_type FROM information_schema.columns "
-        "WHERE table_schema = 'workspace' AND table_name = %s ORDER BY ordinal_position",
+        "WHERE table_schema LIKE 'ws\\_%%' AND table_name = %s ORDER BY ordinal_position",
         dataset,
     ) == [
         ("branch", "text"),
@@ -200,14 +213,14 @@ async def test_an_incremental_job_reads_only_what_is_above_its_cursor(
 
     await run()
     table = seed.one("SELECT table_name FROM catalog.dataset WHERE org_id = %s", org)
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 3
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 3
     first = seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job)
     assert first is not None and first.startswith("2026-10-03")
 
     with seed.conn.cursor() as cur:
         cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES (4, 40, '2026-10-04 08:00+07')")
     await run()
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 4
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 4
     assert (
         seed.one(
             "SELECT rows_read FROM ingest.job_run WHERE job_id = %s AND cursor_from = %s",
@@ -218,7 +231,7 @@ async def test_an_incremental_job_reads_only_what_is_above_its_cursor(
     )
 
     await run()
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 4
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 4
     assert (
         seed.one(
             "SELECT count(*) FROM ingest.job_run WHERE job_id = %s AND status = 'succeeded'", job
@@ -310,8 +323,8 @@ async def test_an_incremental_job_takes_new_columns_and_stops_on_a_retyped_one(
         cur.execute(f'ALTER TABLE public."{source_table}" ADD COLUMN note text')
         cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES (3, 30, 'late')")
     await run(job)
-    assert seed.one(f'SELECT note FROM workspace."{table}" WHERE id = 3') == "late"
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}" WHERE note IS NULL') == 2
+    assert seed.one(f"SELECT note FROM {located(seed, table)} WHERE id = 3") == "late"
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)} WHERE note IS NULL") == 2
     assert (
         seed.one(
             "SELECT string_agg(c.name, ',' ORDER BY c.ordinal) FROM catalog.column_meta c"
@@ -330,7 +343,7 @@ async def test_an_incremental_job_takes_new_columns_and_stops_on_a_retyped_one(
     assert seed.one(
         "SELECT error FROM ingest.job_run WHERE job_id = %s AND status = 'schema_drift'", job
     ) == ("source columns changed type: amount numeric → text")
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 3
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 3
 
 
 @pytest.mark.req("AC-04-06-03")
@@ -417,7 +430,7 @@ async def test_by_default_a_new_source_column_stops_writing_holds_the_rows_and_a
         cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES (3, 5.6, '12m')")
     await run()
     # Writing stopped: the table and the cursor are as they were.
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 2
     assert seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job) == "2"
     assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", job) == "paused"
     # The rows read wait in the DLQ.
@@ -566,8 +579,8 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
         )
     )
     # The held row that matches is loaded under the new name; the other stays held.
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 3
-    assert seed.one(f'SELECT du_no_goc FROM workspace."{table}" WHERE id = 3') == 30
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 3
+    assert seed.one(f"SELECT du_no_goc FROM {located(seed, table)} WHERE id = 3") == 30
     assert seed.all(
         "SELECT status FROM ingest.dlq_record WHERE job_id = %s ORDER BY status", job
     ) == [("pending",), ("replayed",)]
@@ -595,7 +608,7 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
         job,
         old_version,
     )
-    assert seed.one(f'SELECT sum(du_no) FROM workspace."{before or table}"') == 30
+    assert seed.one(f"SELECT sum(du_no) FROM {located(seed, before or table)}") == 30
     # The job goes on from where the run that stopped left its cursor.
     assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", job) == "active"
     # The cursor is past the rows the DLQ held: the next run reads on, nothing twice.
@@ -603,5 +616,10 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
     with seed.conn.cursor() as cur:
         cur.execute(f'INSERT INTO public."{source_table}" VALUES (4, 40)')
     await run()
-    assert seed.all(f'SELECT id FROM workspace."{table}" ORDER BY id') == [(1,), (2,), (3,), (4,)]
+    assert seed.all(f"SELECT id FROM {located(seed, table)} ORDER BY id") == [
+        (1,),
+        (2,),
+        (3,),
+        (4,),
+    ]
     assert physical

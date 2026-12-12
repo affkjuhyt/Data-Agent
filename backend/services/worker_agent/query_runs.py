@@ -28,7 +28,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlglot import exp
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import query as q
 from libs.sql_guard import SqlRejected, check_read_only, dialect_of, tables_of
@@ -215,7 +215,7 @@ async def dataset_sql(
         raise Unbuildable("Bảng chưa được bật trong Data Space nên chưa truy vấn được.")
     source = (
         _internal_source(data_space_id, dataset.org_id)
-        if dataset.schema_name == "workspace" and dataset.source_id is None
+        if space_schema.on_platform(dataset.schema_name)
         else _queryable(await session.get(catalog.Source, dataset.source_id))
     )
     query = exp.select(exp.Star()).from_(
@@ -238,7 +238,7 @@ async def sql_source(session: Any, data_space_id: uuid.UUID, sql: str) -> catalo
             )
         )
     ).all()
-    local_datasets = [d for d in datasets if d.schema_name == "workspace" and d.source_id is None]
+    local_datasets = [d for d in datasets if space_schema.on_platform(d.schema_name)]
     sources = {
         s.id: s
         for s in (

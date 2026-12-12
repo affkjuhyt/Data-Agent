@@ -687,6 +687,10 @@ answers `SERVING`.
 
 ## 10e2. Source-table ingestion (worker-ingest)
 
+A job's tables are in the schema of its Data Space, `ws_<the space's id as hex>` (AC-04-06-05,
+`libs/dataagent_db/space_schema.py`), made on first write by `public.da_checked_schema`, the gate
+every `da_*` writer goes through; uploads, pipelines and derived tables are still in the shared
+`workspace`. Below, `workspace.` stands for whichever of the two a table is in.
 A full ingestion job copies a source table into the workspace a batch at a time (RES-16): PostgreSQL
 through an asyncpg server-side cursor in a read-only transaction, MySQL through a server-side cursor,
 SQL Server through `fetchmany`, ClickHouse as one JSON row per line (`libs/source_drivers.stream`).

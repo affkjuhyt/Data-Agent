@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import cron, quality_vocab
 from libs.cron import window as scan_window
-from libs.dataagent_db import uuid7
+from libs.dataagent_db import space_schema, uuid7
 from libs.dataagent_db.models import catalog, org
 from libs.source_drivers import registry
 from services.api.catalogue import endpoint
@@ -1347,8 +1347,13 @@ async def _detail(session: AsyncSession, row: catalog.Dataset) -> DatasetDetail:
             CursorCandidateView(**asdict(c))
             for c in registry.cursor_candidates([v.model_dump() for v in views])
         ]
-        # A source's own table: an ingest job's workspace copy is not read with a cursor.
-        if row.source_id is not None and row.origin == "source" and row.schema_name != "workspace"
+        # A source's own table: an ingest job's copy (in the platform's schemas) is not read
+        # with a cursor.
+        if (
+            row.source_id is not None
+            and row.origin == "source"
+            and not space_schema.on_platform(row.schema_name)
+        )
         else []
     )
     return DatasetDetail(

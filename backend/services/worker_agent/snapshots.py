@@ -64,6 +64,14 @@ async def version_created(event: Event) -> None:
                 catalog.DatasetSnapshot.version == version,
             )
         )
+        # The version's table is in its dataset's schema: the shared one, or its Data Space's
+        # for a loaded copy (AC-04-06-05).
+        schema = (
+            await session.scalar(
+                select(catalog.Dataset.schema_name).where(catalog.Dataset.id == dataset_id)
+            )
+            or "workspace"
+        )
     if done is not None or not writer.ENABLED:
         return
     try:
@@ -75,7 +83,7 @@ async def version_created(event: Event) -> None:
             raw = await (await session.connection()).get_raw_connection()
             outcome = await writer.write(
                 raw.driver_connection,
-                schema="workspace",
+                schema=schema,
                 table=physical,
                 org_id=event.org_id,
                 dataset_id=dataset_id,

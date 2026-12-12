@@ -38,7 +38,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 
 from libs import clock, language
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import agent, catalog, notify, qa
 from libs.sql_guard import SqlRejected
 from services.worker_agent import failures
@@ -428,7 +428,7 @@ async def _plan_step(
             dataset = layer.datasets[compiled.dataset_ids[0]]
             source = (
                 _internal_workspace_source(run.data_space_id, run.org_id)
-                if dataset.schema_name == "workspace" and dataset.source_id is None
+                if space_schema.on_platform(dataset.schema_name)
                 else await session.get(catalog.Source, dataset.source_id)
             )
             if source is None or source.mode != "federated" or source.status not in QUERYABLE:

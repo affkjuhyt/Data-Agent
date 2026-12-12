@@ -54,7 +54,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlglot import exp, parse_one
 
 from libs import source_drivers
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, governance, org
 from libs.dataagent_db.models import query as q
 from libs.sql_guard import (
@@ -154,7 +154,7 @@ def at_versions(executed: str, versions: Mapping[str, VersionRead], *, files: bo
     ctes = {cte.alias for cte in tree.find_all(exp.CTE)}
     for table in tree.find_all(exp.Table):
         db = table.args.get("db")
-        if table.args.get("catalog") or (db is not None and db.name != "workspace"):
+        if table.args.get("catalog") or (db is not None and not space_schema.on_platform(db.name)):
             continue
         if db is None and table.name in ctes:
             continue
@@ -171,7 +171,7 @@ def at_versions(executed: str, versions: Mapping[str, VersionRead], *, files: bo
             table.set("this", exp.to_identifier(found.table, quoted=True))
         else:
             table.set("this", exp.to_identifier(found.physical, quoted=True))
-            table.set("db", exp.to_identifier("workspace"))
+            table.set("db", exp.to_identifier(db.name if db is not None else space_schema.SHARED))
     return tree.sql(dialect="duckdb" if files else "postgres")
 
 

@@ -17,7 +17,7 @@ from services.worker_ingest import worker
 from services.worker_ingest.events import Event
 from services.worker_ingest.secrets import Credentials
 
-from .conftest import Seed
+from .conftest import Seed, located
 
 pytestmark = pytest.mark.integration
 
@@ -98,7 +98,7 @@ def _dataset(seed: Seed, job: Job) -> tuple[str, int]:
 def _relkind(seed: Seed, name: str) -> Any:
     return seed.one(
         "SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
-        " WHERE n.nspname = 'workspace' AND c.relname = %s",
+        " WHERE c.relname = %s",
         name,
     )
 
@@ -120,15 +120,15 @@ async def test_two_full_runs_leave_two_versions_and_the_view_on_the_second(
     name, current = _dataset(seed, job)
     v1, v2 = versioning.physical_name(name, 1), versioning.physical_name(name, 2)
     assert current == 1 and _relkind(seed, name) == "v"
-    assert seed.one(f'SELECT count(*) FROM workspace."{name}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 2
 
     with seed.conn.cursor() as cur:
         cur.execute(f"INSERT INTO public.\"{job.source_table}\" VALUES ('DN', 3)")
     await _run(job)
     assert _dataset(seed, job) == (name, 2)
-    assert seed.one(f'SELECT count(*) FROM workspace."{name}"') == 3
+    assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 3
     # The version before is still there, as it was.
-    assert seed.one(f'SELECT count(*) FROM workspace."{v1}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, v1)}") == 2
     assert _versions(seed, job) == [(1, "initial", v1, True), (2, "reload", v2, False)]
     # DF-05: each version is announced for its snapshot, with the run that wrote it.
     announced = seed.all(
@@ -144,7 +144,7 @@ async def test_two_full_runs_leave_two_versions_and_the_view_on_the_second(
         (2, v2, "job_run"),
     ]
     # Readers of the workspace read the view as they read the table.
-    assert seed.one("SELECT has_table_privilege('svc_query', %s, 'SELECT')", f"workspace.{name}")
+    assert seed.one("SELECT has_table_privilege('svc_query', %s, 'SELECT')", located(seed, name))
 
 
 async def test_a_run_that_fails_changes_nothing_a_reader_sees(
@@ -174,7 +174,7 @@ async def test_a_run_that_fails_changes_nothing_a_reader_sees(
         == "failed"
     )
     assert _dataset(seed, job) == (name, 1)
-    assert seed.one(f'SELECT count(*) FROM workspace."{name}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 2
     assert _relkind(seed, versioning.physical_name(name, 2)) is None
     assert [v[:2] for v in _versions(seed, job)] == [(1, "initial")]
 
@@ -193,7 +193,7 @@ async def test_a_table_written_before_versioning_becomes_its_version(
     await _run(job)
     v1 = versioning.physical_name(name, 1)
     assert _relkind(seed, name) == "v" and _relkind(seed, v1) == "r"
-    assert seed.one(f'SELECT count(*) FROM workspace."{v1}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, v1)}") == 2
     assert _versions(seed, job) == [
         (1, "initial", v1, True),
         (2, "reload", versioning.physical_name(name, 2), False),
@@ -216,8 +216,8 @@ async def test_an_incremental_run_appends_to_the_current_version_and_shows_new_c
         cur.execute(f'ALTER TABLE public."{job.source_table}" ADD COLUMN region text')
         cur.execute(f"INSERT INTO public.\"{job.source_table}\" VALUES ('DN', 3, 'Trung')")
     await _run(job)
-    assert seed.one(f'SELECT count(*) FROM workspace."{v1}"') == 3
-    assert seed.one(f'SELECT region FROM workspace."{name}" WHERE n = 3') == "Trung"
+    assert seed.one(f"SELECT count(*) FROM {located(seed, v1)}") == 3
+    assert seed.one(f"SELECT region FROM {located(seed, name)} WHERE n = 3") == "Trung"
     versions = _versions(seed, job)
     assert versions[-1][:3] == (2, "additive", v1)
     assert _dataset(seed, job) == (name, 2)
@@ -258,21 +258,37 @@ def test_long_names_alike_in_55_characters_keep_their_own_versions(seed: Seed) -
 async def test_only_the_organisation_of_a_dataset_swaps_its_view(
     seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
 ) -> None:
-    # The workspace schema is every organisation's: another one cannot point a dataset's view at
-    # a table of its own, nor rename the dataset's table as a legacy version.
+    # A loaded table is in its Data Space's schema (AC-04-06-05): another organisation reaches
+    # neither that schema nor the dataset's view in it.
     job = _job(seed, ddl_server["dataagent"], monkeypatch)
     await _run(job)
     name, _ = _dataset(seed, job)
+    schema = seed.one(
+        "SELECT schema_name FROM catalog.dataset WHERE org_id = %s AND table_name = %s",
+        job.org,
+        name,
+    )
+    assert str(schema).startswith("ws_")
     with seed.conn.cursor() as cur:
         cur.execute("SET ROLE da_owner")
-        cur.execute(f'CREATE TABLE workspace."{versioning.physical_name(name, 9)}" (n int)')
+        cur.execute(f'CREATE TABLE "{schema}"."{versioning.physical_name(name, 9)}" (n int)')
         cur.execute("RESET ROLE")
         cur.execute("SELECT set_config('app.org_id', %s, false)", (str(uuid.uuid4()),))
-    with pytest.raises(Exception, match="another organisation"), seed.conn.cursor() as cur:
+    with (
+        pytest.raises(Exception, match="no Data Space of this organisation"),
+        seed.conn.cursor() as cur,
+    ):
         cur.execute(
-            "SELECT public.da_swap_version(%s, %s)", (name, versioning.physical_name(name, 9))
+            "SELECT public.da_swap_version(%s, %s, NULL, %s)",
+            (name, versioning.physical_name(name, 9), schema),
         )
-    assert seed.one(f'SELECT count(*) FROM workspace."{name}"') == 2
+    # Nor any schema but the shared one and a Data Space's.
+    with pytest.raises(Exception, match="invalid data schema"), seed.conn.cursor() as cur:
+        cur.execute(
+            'SELECT public.da_materialize_upload(\'t\', \'[{"name": "a", "type": "text"}]\', \'[]\','
+            " false, 'workspace_other')"
+        )
+    assert seed.one(f"SELECT count(*) FROM {located(seed, name)}") == 2
 
 
 @pytest.mark.req("DF-13")
@@ -292,9 +308,9 @@ async def test_a_postgres_timestamp_and_json_keep_their_types(
     assert seed.all(
         "SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a"
         " WHERE a.attrelid = %s::regclass AND a.attname IN ('at', 'meta') ORDER BY a.attnum",
-        f'workspace."{name}"',
+        located(seed, name),
     ) == [("at", "timestamp with time zone"), ("meta", "jsonb")]
-    assert seed.one(f"SELECT meta->>'k' FROM workspace.\"{name}\" LIMIT 1") == "1"
+    assert seed.one(f"SELECT meta->>'k' FROM {located(seed, name)} LIMIT 1") == "1"
 
 
 @pytest.mark.req("DF-14")

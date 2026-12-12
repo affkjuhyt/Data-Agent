@@ -878,7 +878,9 @@ def test_a_migrated_cluster_swaps_versions_and_takes_a_reload(admin):
     conn = psycopg2.connect(db)
     conn.autocommit = True
     with conn.cursor() as cur:
-        cur.execute("DROP FUNCTION public.da_swap_version(text, text, text)")
+        # The generated DDL has the function as v3_0073 left it (with a schema argument).
+        cur.execute("DROP FUNCTION IF EXISTS public.da_swap_version(text, text, text)")
+        cur.execute("DROP FUNCTION IF EXISTS public.da_swap_version(text, text, text, text)")
         cur.execute(
             "ALTER TABLE catalog.dataset_version DROP CONSTRAINT dataset_version_change_kind_check"
         )
@@ -1203,3 +1205,67 @@ def test_a_migrated_cluster_searches_passages_without_diacritics(admin):
     _alembic(db, "upgrade", "head")
     assert _one(db, "SELECT public.da_fold('Lãi Suất Đồng')") == "lai suat dong"
     assert _one(db, "SELECT to_regclass('document.chunk_text_folded_idx')") is not None
+
+
+@pytest.mark.req("AC-04-06-05")
+def test_ingested_tables_move_to_their_data_spaces_schema(admin):
+    """v3_0073: an ingested dataset's view and version tables, written in the shared schema
+    before, move to the schema of its Data Space, and the dataset says where it is; the
+    downgrade puts them back."""
+    import uuid
+
+    _fresh(admin, "chain_spaces", "chain_spaces_audit")
+    db = _db(admin, "chain_spaces")
+    _alembic(db, "upgrade", "head")
+    org, space, source, dataset = (uuid.uuid4() for _ in range(4))
+    schema = f"ws_{space.hex}"
+    conn = psycopg2.connect(db)
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO org.organization (id, code, name) VALUES (%s, 'o', 'O')", (str(org),)
+        )
+        steward = uuid.uuid4()
+        cur.execute(
+            "INSERT INTO org.app_user (id, org_id, external_id, username, display_name)"
+            " VALUES (%s, %s, 'kc-s', 's', 'S')",
+            (str(steward), str(org)),
+        )
+        cur.execute(
+            "INSERT INTO org.data_space (id, org_id, code, name, steward_id)"
+            " VALUES (%s, %s, 'DS', 'DS', %s)",
+            (str(space), str(org), str(steward)),
+        )
+        cur.execute(
+            "INSERT INTO catalog.source (id, org_id, data_space_id, name, kind, secret_ref, mode)"
+            " VALUES (%s, %s, %s, 'Core', 'postgresql', 'secret/x', 'ingest')",
+            (str(source), str(org), str(space)),
+        )
+        cur.execute(
+            "INSERT INTO catalog.dataset (id, org_id, data_space_id, source_id, origin,"
+            " schema_name, table_name) VALUES (%s, %s, %s, %s, 'source', 'workspace',"
+            " 'ingest_rates_0a1b2c3d')",
+            (str(dataset), str(org), str(space), str(source)),
+        )
+        cur.execute("SET ROLE da_owner")
+        cur.execute("CREATE TABLE workspace.ingest_rates_0a1b2c3d__v1 (n int)")
+        cur.execute("INSERT INTO workspace.ingest_rates_0a1b2c3d__v1 VALUES (1), (2)")
+        cur.execute(
+            "CREATE VIEW workspace.ingest_rates_0a1b2c3d AS"
+            " SELECT * FROM workspace.ingest_rates_0a1b2c3d__v1"
+        )
+        cur.execute("RESET ROLE")
+    conn.close()
+    # The cluster as v3_0072 left it, then the move.
+    _alembic(db, "downgrade", "v3_0072")
+    _alembic(db, "upgrade", "head")
+    assert _one(db, f"SELECT schema_name FROM catalog.dataset WHERE id = '{dataset}'") == schema
+    assert _one(db, f'SELECT count(*) FROM "{schema}".ingest_rates_0a1b2c3d') == 2
+    assert _one(db, f'SELECT count(*) FROM "{schema}".ingest_rates_0a1b2c3d__v1') == 2
+    assert _one(db, "SELECT to_regclass('workspace.ingest_rates_0a1b2c3d')") is None
+    assert _one(db, f"SELECT has_schema_privilege('svc_query', '{schema}', 'USAGE')")
+    _alembic(db, "downgrade", "v3_0072")
+    assert _one(db, f"SELECT schema_name FROM catalog.dataset WHERE id = '{dataset}'") == (
+        "workspace"
+    )
+    assert _one(db, "SELECT count(*) FROM workspace.ingest_rates_0a1b2c3d") == 2

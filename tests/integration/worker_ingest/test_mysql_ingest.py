@@ -14,7 +14,7 @@ from services.worker_ingest import worker
 from services.worker_ingest.events import Event
 from services.worker_ingest.secrets import Credentials
 
-from .conftest import Seed
+from .conftest import Seed, located
 
 pytestmark = pytest.mark.integration
 
@@ -112,10 +112,10 @@ async def test_a_mysql_table_is_loaded_and_catalogued(
         org,
         source,
     )
-    assert seed.all(f'SELECT chi_nhanh, amount FROM workspace."{dataset}" ORDER BY 1') == [
+    assert seed.all(f"SELECT chi_nhanh, amount FROM {located(seed, dataset)} ORDER BY 1") == [
         ("HN", 10.5),
         ("SG", 20),
-    ] or seed.all(f'SELECT chi_nhanh, amount::text FROM workspace."{dataset}" ORDER BY 1') == [
+    ] or seed.all(f"SELECT chi_nhanh, amount::text FROM {located(seed, dataset)} ORDER BY 1") == [
         ("HN", "10.50"),
         ("SG", "20.00"),
     ]
@@ -139,10 +139,10 @@ async def test_a_mysql_table_is_loaded_and_catalogued(
         "SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a"
         " WHERE a.attrelid = %s::regclass AND a.attname IN ('sold_at', 'meta', 'paid')"
         " ORDER BY a.attnum",
-        f'workspace."{dataset}"',
+        located(seed, dataset),
     ) == [("paid", "boolean"), ("sold_at", "timestamp with time zone"), ("meta", "jsonb")]
     assert (
-        seed.one(f"SELECT meta->>'kenh' FROM workspace.\"{dataset}\" WHERE chi_nhanh = 'HN'")
+        seed.one(f"SELECT meta->>'kenh' FROM {located(seed, dataset)} WHERE chi_nhanh = 'HN'")
         == "web"
     )
 
@@ -264,7 +264,7 @@ async def test_a_mysql_incremental_job_keeps_its_cursor(
         seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job) == "2026-09-30"
     )
     table = seed.one("SELECT table_name FROM catalog.dataset WHERE org_id = %s", org)
-    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 2
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 2
     assert seed.all(
         "SELECT rows_read FROM ingest.job_run WHERE job_id = %s ORDER BY started_at", job
     ) == [(2,), (0,)]

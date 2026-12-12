@@ -11,17 +11,66 @@ ALTER TABLE workspace.tile ADD CONSTRAINT tile_workspace_id_position_key
 -- privileges on workspace. Explicit JSON element aliases avoid collisions with PL/pgSQL variables
 -- when an uploaded header is named `value`.
 GRANT USAGE ON SCHEMA workspace TO svc_query;
+-- AC-04-06-05: what is loaded lands in a schema of its Data Space, ws_<the space's id as hex>, not
+-- in the schema workspace every organisation shares. da_checked_schema is the one gate every
+-- writer below goes through: 'workspace' (uploads, pipelines and the tables written before), or the
+-- schema of a Data Space of the caller's organisation, made here on first use (owned by da_owner,
+-- USAGE to svc_query, which reads it). Any other name is refused, so a writer never reaches a
+-- schema that is not one of these.
+CREATE OR REPLACE FUNCTION public.da_space_schema(p_space uuid) RETURNS text
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog, public
+AS $fn$
+BEGIN
+  RETURN 'ws_' || replace(p_space::text, '-', '');
+END
+$fn$;
+GRANT EXECUTE ON FUNCTION public.da_space_schema(uuid) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.da_checked_schema(p_schema text) RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $fn$
+DECLARE
+  org uuid;
+  space uuid;
+BEGIN
+  IF p_schema = 'workspace' THEN
+    RETURN p_schema;
+  END IF;
+  IF p_schema !~ '^ws_[0-9a-f]{32}$' THEN
+    RAISE EXCEPTION 'invalid data schema %', p_schema;
+  END IF;
+  org := NULLIF(current_setting('app.org_id', true), '')::uuid;
+  IF org IS NULL THEN
+    RAISE EXCEPTION 'no organisation set for this session';
+  END IF;
+  space := substr(p_schema, 4)::uuid;
+  IF NOT EXISTS (SELECT 1 FROM org.data_space s WHERE s.id = space AND s.org_id = org) THEN
+    RAISE EXCEPTION 'schema % is no Data Space of this organisation', p_schema;
+  END IF;
+  EXECUTE format('CREATE SCHEMA IF NOT EXISTS %I AUTHORIZATION da_owner', p_schema);
+  EXECUTE format('GRANT USAGE ON SCHEMA %I TO svc_query', p_schema);
+  RETURN p_schema;
+END
+$fn$;
+ALTER FUNCTION public.da_checked_schema(text) OWNER TO da_owner;
+REVOKE ALL ON FUNCTION public.da_checked_schema(text) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION public.da_materialize_upload(
   p_table_name text,
   p_columns jsonb,
   p_rows jsonb,
-  p_replace boolean DEFAULT false
+  p_replace boolean DEFAULT false,
+  p_schema text DEFAULT 'workspace'
 ) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $fn$
 DECLARE
+  sch text;
   column_def text := '';
   column_names text := '';
   values_sql text;
@@ -30,6 +79,7 @@ DECLARE
   row_index integer;
   first_column boolean := true;
 BEGIN
+  sch := public.da_checked_schema(p_schema);
   IF p_table_name !~ '^[a-z][a-z0-9_]{0,62}$' THEN
     RAISE EXCEPTION 'invalid upload table name';
   END IF;
@@ -52,10 +102,10 @@ BEGIN
     column_def := column_def || format('%I %s', item->>'name', item->>'type');
     column_names := column_names || format('%I', item->>'name');
   END LOOP;
-  IF p_replace OR to_regclass(format('workspace.%I', p_table_name)) IS NULL THEN
-    EXECUTE format('DROP TABLE IF EXISTS workspace.%I', p_table_name);
-    EXECUTE format('CREATE TABLE workspace.%I (%s)', p_table_name, column_def);
-    EXECUTE format('GRANT SELECT ON TABLE workspace.%I TO svc_query', p_table_name);
+  IF p_replace OR to_regclass(format('%I.%I', sch, p_table_name)) IS NULL THEN
+    EXECUTE format('DROP TABLE IF EXISTS %I.%I', sch, p_table_name);
+    EXECUTE format('CREATE TABLE %I.%I (%s)', sch, p_table_name, column_def);
+    EXECUTE format('GRANT SELECT ON TABLE %I.%I TO svc_query', sch, p_table_name);
   ELSE
     -- RES-18: an append whose source gained a column adds it (earlier rows hold NULL); a column
     -- the source dropped stays and is NULL from now on. A retyped column is refused by the caller.
@@ -63,11 +113,11 @@ BEGIN
     LOOP
       IF NOT EXISTS (
         SELECT 1 FROM pg_attribute
-        WHERE attrelid = to_regclass(format('workspace.%I', p_table_name))
+        WHERE attrelid = to_regclass(format('%I.%I', sch, p_table_name))
           AND attname = item->>'name' AND attnum > 0 AND NOT attisdropped
       ) THEN
-        EXECUTE format('ALTER TABLE workspace.%I ADD COLUMN %I %s',
-                       p_table_name, item->>'name', item->>'type');
+        EXECUTE format('ALTER TABLE %I.%I ADD COLUMN %I %s',
+                       sch, p_table_name, item->>'name', item->>'type');
       END IF;
     END LOOP;
   END IF;
@@ -86,13 +136,13 @@ BEGIN
       END;
       row_index := row_index + 1;
     END LOOP;
-    EXECUTE format('INSERT INTO workspace.%I (%s) VALUES (%s)', p_table_name, column_names, values_sql);
+    EXECUTE format('INSERT INTO %I.%I (%s) VALUES (%s)', sch, p_table_name, column_names, values_sql);
     row_index := 0;
   END LOOP;
 END
 $fn$;
-ALTER FUNCTION public.da_materialize_upload(text, jsonb, jsonb, boolean) OWNER TO da_owner;
-GRANT EXECUTE ON FUNCTION public.da_materialize_upload(text, jsonb, jsonb, boolean) TO svc_ingest;
+ALTER FUNCTION public.da_materialize_upload(text, jsonb, jsonb, boolean, text) OWNER TO da_owner;
+GRANT EXECUTE ON FUNCTION public.da_materialize_upload(text, jsonb, jsonb, boolean, text) TO svc_ingest;
 
 -- RES-17 (v3_0035): incremental and CDC jobs upsert on the job's merge_key_columns instead of
 -- appending, through the same SECURITY DEFINER boundary as da_materialize_upload. The function
@@ -102,13 +152,15 @@ CREATE OR REPLACE FUNCTION public.da_materialize_upsert(
   p_table_name text,
   p_columns jsonb,
   p_rows jsonb,
-  p_keys text[]
+  p_keys text[],
+  p_schema text DEFAULT 'workspace'
 ) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $fn$
 DECLARE
+  sch text;
   column_def text := '';
   column_names text := '';
   key_list text := '';
@@ -122,6 +174,7 @@ DECLARE
   names text[] := '{}';
   key text;
 BEGIN
+  sch := public.da_checked_schema(p_schema);
   IF p_table_name !~ '^[a-z][a-z0-9_]{0,62}$' THEN
     RAISE EXCEPTION 'invalid upload table name';
   END IF;
@@ -162,13 +215,13 @@ BEGIN
     IF set_list <> '' THEN set_list := set_list || ', '; END IF;
     set_list := set_list || format('%I = EXCLUDED.%I', item->>'name', item->>'name');
   END LOOP;
-  IF to_regclass(format('workspace.%I', p_table_name)) IS NULL THEN
-    EXECUTE format('CREATE TABLE workspace.%I (%s)', p_table_name, column_def);
-    EXECUTE format('GRANT SELECT ON TABLE workspace.%I TO svc_query', p_table_name);
+  IF to_regclass(format('%I.%I', sch, p_table_name)) IS NULL THEN
+    EXECUTE format('CREATE TABLE %I.%I (%s)', sch, p_table_name, column_def);
+    EXECUTE format('GRANT SELECT ON TABLE %I.%I TO svc_query', sch, p_table_name);
   END IF;
   EXECUTE format(
-    'CREATE UNIQUE INDEX IF NOT EXISTS %I ON workspace.%I (%s)',
-    'ux_' || p_table_name || '_merge', p_table_name, key_list
+    'CREATE UNIQUE INDEX IF NOT EXISTS %I ON %I.%I (%s)',
+    'ux_' || p_table_name || '_merge', sch, p_table_name, key_list
   );
   FOR row_item IN SELECT element FROM jsonb_array_elements(p_rows) AS elements(element)
   LOOP
@@ -185,20 +238,20 @@ BEGIN
     END LOOP;
     IF set_list = '' THEN
       EXECUTE format(
-        'INSERT INTO workspace.%I (%s) VALUES (%s) ON CONFLICT (%s) DO NOTHING',
-        p_table_name, column_names, values_sql, key_list
+        'INSERT INTO %I.%I (%s) VALUES (%s) ON CONFLICT (%s) DO NOTHING',
+        sch, p_table_name, column_names, values_sql, key_list
       );
     ELSE
       EXECUTE format(
-        'INSERT INTO workspace.%I (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s',
-        p_table_name, column_names, values_sql, key_list, set_list
+        'INSERT INTO %I.%I (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s',
+        sch, p_table_name, column_names, values_sql, key_list, set_list
       );
     END IF;
   END LOOP;
 END
 $fn$;
-ALTER FUNCTION public.da_materialize_upsert(text, jsonb, jsonb, text[]) OWNER TO da_owner;
-GRANT EXECUTE ON FUNCTION public.da_materialize_upsert(text, jsonb, jsonb, text[]) TO svc_ingest;
+ALTER FUNCTION public.da_materialize_upsert(text, jsonb, jsonb, text[], text) OWNER TO da_owner;
+GRANT EXECUTE ON FUNCTION public.da_materialize_upsert(text, jsonb, jsonb, text[], text) TO svc_ingest;
 -- DF-02 (F-01): a full ingest run writes a new table workspace.<name>__v<n> and this points the
 -- view workspace.<name>, which every reader names, at it, in the run's transaction: a run that
 -- fails leaves the view and the version it shows as they were, and no version is dropped. A table
@@ -216,19 +269,22 @@ GRANT EXECUTE ON FUNCTION public.da_materialize_upsert(text, jsonb, jsonb, text[
 CREATE OR REPLACE FUNCTION public.da_swap_version(
   p_name text,
   p_physical text,
-  p_legacy text DEFAULT NULL
+  p_legacy text DEFAULT NULL,
+  p_schema text DEFAULT 'workspace'
 ) RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $fn$
 DECLARE
+  sch text;
   kind "char";
   org uuid;
   base text;
   version_name text;
   renamed boolean := false;
 BEGIN
+  sch := public.da_checked_schema(p_schema);
   IF p_name !~ '^[a-z][a-z0-9_]{0,62}$' OR p_name ~ '__v[0-9]+$' THEN
     RAISE EXCEPTION 'invalid workspace name';
   END IF;
@@ -236,7 +292,7 @@ BEGIN
   IF org IS NULL THEN
     RAISE EXCEPTION 'no organisation set for this session';
   END IF;
-  IF EXISTS (SELECT 1 FROM catalog.dataset d WHERE d.schema_name = 'workspace'
+  IF EXISTS (SELECT 1 FROM catalog.dataset d WHERE d.schema_name = sch
              AND d.table_name = p_name AND d.org_id <> org) THEN
     RAISE EXCEPTION 'workspace.% belongs to another organisation', p_name;
   END IF;
@@ -248,34 +304,34 @@ BEGIN
   IF p_physical !~ version_name THEN
     RAISE EXCEPTION 'invalid version table name';
   END IF;
-  IF to_regclass(format('workspace.%I', p_physical)) IS NULL THEN
+  IF to_regclass(format('%I.%I', sch, p_physical)) IS NULL THEN
     RAISE EXCEPTION 'no version table %', p_physical;
   END IF;
   SELECT c.relkind INTO kind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-  WHERE n.nspname = 'workspace' AND c.relname = p_name;
+  WHERE n.nspname = sch AND c.relname = p_name;
   IF kind = 'r' THEN
     IF p_legacy IS NULL OR p_legacy !~ version_name OR p_legacy = p_physical THEN
       RAISE EXCEPTION 'a table stands where the view goes: name the version it becomes';
     END IF;
-    EXECUTE format('ALTER TABLE workspace.%I RENAME TO %I', p_name, p_legacy);
+    EXECUTE format('ALTER TABLE %I.%I RENAME TO %I', sch, p_name, p_legacy);
     renamed := true;
   ELSIF kind IS NOT NULL AND kind <> 'v' THEN
     RAISE EXCEPTION 'workspace.% is neither a table nor a view', p_name;
   END IF;
   BEGIN
-    EXECUTE format('CREATE OR REPLACE VIEW workspace.%I AS SELECT * FROM workspace.%I', p_name, p_physical);
+    EXECUTE format('CREATE OR REPLACE VIEW %I.%I AS SELECT * FROM %I.%I', sch, p_name, sch, p_physical);
   EXCEPTION WHEN invalid_table_definition THEN
     -- A version that lost or retyped a column cannot replace the view in place. Dropping it fails,
     -- and the run with it, when something depends on the view: nothing is dropped behind a reader.
-    EXECUTE format('DROP VIEW workspace.%I', p_name);
-    EXECUTE format('CREATE VIEW workspace.%I AS SELECT * FROM workspace.%I', p_name, p_physical);
+    EXECUTE format('DROP VIEW %I.%I', sch, p_name);
+    EXECUTE format('CREATE VIEW %I.%I AS SELECT * FROM %I.%I', sch, p_name, sch, p_physical);
   END;
-  EXECUTE format('GRANT SELECT ON TABLE workspace.%I TO svc_query', p_name);
+  EXECUTE format('GRANT SELECT ON TABLE %I.%I TO svc_query', sch, p_name);
   RETURN renamed;
 END
 $fn$;
-ALTER FUNCTION public.da_swap_version(text, text, text) OWNER TO da_owner;
-GRANT EXECUTE ON FUNCTION public.da_swap_version(text, text, text) TO svc_ingest;
+ALTER FUNCTION public.da_swap_version(text, text, text, text) OWNER TO da_owner;
+GRANT EXECUTE ON FUNCTION public.da_swap_version(text, text, text, text) TO svc_ingest;
 
 
 -- AC-04-07-01 (UC-04-07): the source renamed columns and its owner accepted the mapping; the job's
@@ -288,19 +344,22 @@ CREATE OR REPLACE FUNCTION public.da_copy_version_renamed(
   p_name text,
   p_from text,
   p_to text,
-  p_renames jsonb
+  p_renames jsonb,
+  p_schema text DEFAULT 'workspace'
 ) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $fn$
 DECLARE
+  sch text;
   org uuid;
   base text;
   version_name text;
   old_name text;
   new_name text;
 BEGIN
+  sch := public.da_checked_schema(p_schema);
   IF p_name !~ '^[a-z][a-z0-9_]{0,62}$' OR p_name ~ '__v[0-9]+$' THEN
     RAISE EXCEPTION 'invalid workspace name';
   END IF;
@@ -308,7 +367,7 @@ BEGIN
   IF org IS NULL THEN
     RAISE EXCEPTION 'no organisation set for this session';
   END IF;
-  IF EXISTS (SELECT 1 FROM catalog.dataset d WHERE d.schema_name = 'workspace'
+  IF EXISTS (SELECT 1 FROM catalog.dataset d WHERE d.schema_name = sch
              AND d.table_name = p_name AND d.org_id <> org) THEN
     RAISE EXCEPTION 'workspace.% belongs to another organisation', p_name;
   END IF;
@@ -316,29 +375,29 @@ BEGIN
                ELSE left(p_name, 38) || '_' || left(encode(sha256(convert_to(p_name, 'UTF8')), 'hex'), 16)
           END;
   version_name := '^' || base || '__v[0-9]{1,5}$';
-  IF p_to !~ version_name OR to_regclass(format('workspace.%I', p_to)) IS NOT NULL THEN
+  IF p_to !~ version_name OR to_regclass(format('%I.%I', sch, p_to)) IS NOT NULL THEN
     RAISE EXCEPTION 'invalid new version table name';
   END IF;
   IF (p_from <> p_name AND p_from !~ version_name)
-     OR to_regclass(format('workspace.%I', p_from)) IS NULL THEN
+     OR to_regclass(format('%I.%I', sch, p_from)) IS NULL THEN
     RAISE EXCEPTION 'invalid source version table';
   END IF;
   IF jsonb_typeof(p_renames) <> 'object' OR p_renames = '{}'::jsonb THEN
     RAISE EXCEPTION 'no columns to rename';
   END IF;
-  EXECUTE format('CREATE TABLE workspace.%I AS SELECT * FROM workspace.%I', p_to, p_from);
+  EXECUTE format('CREATE TABLE %I.%I AS SELECT * FROM %I.%I', sch, p_to, sch, p_from);
   FOR old_name, new_name IN SELECT key, value #>> '{}' FROM jsonb_each(p_renames)
   LOOP
     IF old_name !~ '^[a-z][a-z0-9_]{0,62}$' OR new_name !~ '^[a-z][a-z0-9_]{0,62}$' THEN
       RAISE EXCEPTION 'invalid column name';
     END IF;
-    EXECUTE format('ALTER TABLE workspace.%I RENAME COLUMN %I TO %I', p_to, old_name, new_name);
+    EXECUTE format('ALTER TABLE %I.%I RENAME COLUMN %I TO %I', sch, p_to, old_name, new_name);
   END LOOP;
-  EXECUTE format('GRANT SELECT ON TABLE workspace.%I TO svc_query', p_to);
+  EXECUTE format('GRANT SELECT ON TABLE %I.%I TO svc_query', sch, p_to);
 END
 $fn$;
-ALTER FUNCTION public.da_copy_version_renamed(text, text, text, jsonb) OWNER TO da_owner;
-GRANT EXECUTE ON FUNCTION public.da_copy_version_renamed(text, text, text, jsonb) TO svc_ingest;
+ALTER FUNCTION public.da_copy_version_renamed(text, text, text, jsonb, text) OWNER TO da_owner;
+GRANT EXECUTE ON FUNCTION public.da_copy_version_renamed(text, text, text, jsonb, text) TO svc_ingest;
 
 -- AC-02-07-05 (UC-02-07): a published report is what its readers received; it is not changed
 -- or deleted, by the api or anyone with UPDATE on the table. A change is a new version that names

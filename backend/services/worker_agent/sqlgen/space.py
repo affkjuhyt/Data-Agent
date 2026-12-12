@@ -17,6 +17,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import clock
+from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog, context, governance
 from services.worker_agent.documents import extracted_dataset
 from services.worker_agent.sqlgen.schema import Col, Definition, Fk, Schema, Tbl, readable
@@ -219,7 +220,8 @@ async def load_space(
                 definitions,
             )
         ),
-        {d.id: d.source_id for d in datasets},
+        # A loaded copy is read where it was loaded, on the platform (AC-04-06-05).
+        {d.id: None if space_schema.on_platform(d.schema_name) else d.source_id for d in datasets},
     )
 
 

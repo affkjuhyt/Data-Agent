@@ -81,3 +81,14 @@ def seed(worker_database: str) -> Iterator[Seed]:
     value = Seed(worker_database)
     yield value
     value.conn.close()
+
+
+def located(seed: Seed, name: str) -> str:
+    """A platform table or view by its name, qualified with the schema it is in: the schema of its
+    Data Space for a loaded table (AC-04-06-05), else the shared workspace."""
+    schema = seed.one(
+        "SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE c.relname = %s AND (n.nspname = 'workspace' OR n.nspname LIKE 'ws\\_%%')",
+        name,
+    )
+    return f'"{schema}"."{name}"'

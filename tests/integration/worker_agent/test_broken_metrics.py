@@ -39,6 +39,8 @@ async def test_a_metric_broken_by_a_removed_column_says_it_cannot_run_and_why(
     status, reason = seed.one(  # type: ignore[misc]
         "SELECT v.status, v.broken_reason FROM context.metric_version v"
         " JOIN context.metric m ON m.id = v.metric_id WHERE m.code = 'NPL_RATIO'"
+        " AND m.org_id = %s",
+        bank.org,
     )
     assert status == "broken" and "balance" in reason and "bank.loan" in reason
     async with scoped_session("svc_qa", bank.org, bank.user) as session:

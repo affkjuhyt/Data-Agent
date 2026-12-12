@@ -32,7 +32,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import eval as ev
 from libs.sql_guard import SqlRejected
@@ -160,7 +160,7 @@ async def ask(
         dataset = layer.datasets[compiled.dataset_ids[0]]
         source = (
             _internal_workspace_source(space_id, org_id)
-            if dataset.schema_name == "workspace" and dataset.source_id is None
+            if space_schema.on_platform(dataset.schema_name)
             else await session.get(catalog.Source, dataset.source_id)
         )
         if source is None or source.mode != "federated" or source.status not in QUERYABLE:

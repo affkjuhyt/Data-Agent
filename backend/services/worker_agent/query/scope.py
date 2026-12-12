@@ -21,6 +21,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp, parse_one
 
+from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog, governance
 from libs.dataagent_db.models import org as org_models
 from libs.sql_guard import SqlRejected
@@ -658,8 +659,15 @@ async def datasets_read(
         await session.scalars(
             select(ds).where(
                 ds.data_space_id == data_space_id,
-                ds.source_id.is_(None) if local else ds.source_id == source.id,
-                (ds.schema_name == "workspace") if local else (ds.origin != "upload"),
+                # The platform's own tables: the shared schema, and this Data Space's, where its
+                # loaded copies are (AC-04-06-05) whatever source they were loaded from.
+                ds.schema_name.in_((space_schema.SHARED, space_schema.schema_for(data_space_id)))
+                if local
+                else and_(
+                    ds.source_id == source.id,
+                    ds.origin != "upload",
+                    ds.schema_name != space_schema.schema_for(data_space_id),
+                ),
                 ds.deleted_at.is_(None),
                 ds.enabled.is_(True),
                 or_(ds.scope != "personal", ds.created_by == principal_id),

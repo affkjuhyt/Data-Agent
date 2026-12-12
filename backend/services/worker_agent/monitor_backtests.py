@@ -44,7 +44,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, monitor
 from libs.sql_guard import SqlRejected
 from services.worker_agent import quality_gate
@@ -395,7 +395,7 @@ async def read_series(row: monitor.Monitor, *, gate: bool = False) -> Read:
             # as questions.py does.
             source = (
                 _internal_workspace_source(space, row.org_id)
-                if dataset.schema_name == "workspace" and dataset.source_id is None
+                if space_schema.on_platform(dataset.schema_name)
                 else await session.get(catalog.Source, dataset.source_id)
             )
             if source is None or source.mode != "federated" or source.status not in QUERYABLE:

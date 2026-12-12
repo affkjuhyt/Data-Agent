@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp
 
+from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog
 from services.worker_agent.audit.findings import CATEGORICAL_MAX, Aggregates, Column, is_category
 from services.worker_agent.query.executor import QueryOutcome, run_query
@@ -175,7 +176,7 @@ async def load_target(
         )
     source = (
         _internal_workspace_source(space_id, org_id)
-        if dataset.schema_name == "workspace" and dataset.source_id is None
+        if space_schema.on_platform(dataset.schema_name)
         else await session.get(catalog.Source, dataset.source_id)
     )
     if source is None or source.mode != "federated" or source.status not in QUERYABLE:

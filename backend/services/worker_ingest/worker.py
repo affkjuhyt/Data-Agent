@@ -23,7 +23,7 @@ import asyncpg
 from sqlalchemy import func, select, text, update
 
 from libs import metrics, source_drivers, tabular
-from libs.dataagent_db import scoped_session, versioning
+from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
 from libs.source_drivers import registry
 from services.worker_ingest.events import Event, Handler
@@ -487,8 +487,10 @@ def _table_name(job: ingest.IngestionJob) -> str:
     return f"ingest_{stem}_{job.id.hex[:8]}"
 
 
-async def _workspace_columns(session: Any, table_name: str) -> dict[str, str]:
-    """The workspace table's columns and their types; empty when the table is not there yet."""
+async def _workspace_columns(
+    session: Any, table_name: str, schema: str = space_schema.SHARED
+) -> dict[str, str]:
+    """The table's columns and their types; empty when the table is not there yet."""
     rows = await session.execute(
         text(
             # By name through the catalogue: svc_ingest has no USAGE on the workspace schema,
@@ -496,10 +498,10 @@ async def _workspace_columns(session: Any, table_name: str) -> dict[str, str]:
             "SELECT a.attname, format_type(a.atttypid, a.atttypmod) FROM pg_attribute a"
             " JOIN pg_class c ON c.oid = a.attrelid"
             " JOIN pg_namespace n ON n.oid = c.relnamespace"
-            " WHERE n.nspname = 'workspace' AND c.relname = :t"
+            " WHERE n.nspname = :schema AND c.relname = :t"
             " AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
         ),
-        {"t": table_name},
+        {"t": table_name, "schema": schema},
     )
     return {str(name): _SHORT.get(str(kind), str(kind)) for name, kind in rows}
 
@@ -534,15 +536,17 @@ async def _materialize(
     *,
     replace: bool,
     merge_keys: list[str] | None = None,
+    schema: str = space_schema.SHARED,
 ) -> None:
     typed = [{"name": column["name"], "type": column["type"]} for column in columns]
     if merge_keys and not replace:
         await session.execute(
             text(
                 "SELECT public.da_materialize_upsert(:table_name, CAST(:columns AS jsonb),"
-                " CAST(:rows AS jsonb), CAST(:keys AS text[]))"
+                " CAST(:rows AS jsonb), CAST(:keys AS text[]), :schema)"
             ),
             {
+                "schema": schema,
                 "table_name": table_name,
                 "columns": json.dumps(typed),
                 "rows": json.dumps(rows),
@@ -553,9 +557,10 @@ async def _materialize(
     await session.execute(
         text(
             "SELECT public.da_materialize_upload(:table_name, CAST(:columns AS jsonb),"
-            " CAST(:rows AS jsonb), :replace)"
+            " CAST(:rows AS jsonb), :replace, :schema)"
         ),
         {
+            "schema": schema,
             "table_name": table_name,
             "columns": json.dumps(typed),
             "rows": json.dumps(rows),
@@ -709,6 +714,8 @@ async def handle(event: Event) -> None:
                 run_mode = str(job.mode)
             dataset_id = job.target_dataset_id or uuid.uuid4()
             table_name = _table_name(job)
+            # AC-04-06-05: the job's tables are in its Data Space's schema.
+            schema = space_schema.schema_for(job.data_space_id)
             window: Window | None = None
             cursor_type = "text"
             advance_cursor = False
@@ -753,7 +760,7 @@ async def handle(event: Event) -> None:
             new_version: int | None = None
             write_to = table_name
             if start is not None and mode_full:
-                new_version = await versioning.next_version(session, table_name, start)
+                new_version = await versioning.next_version(session, table_name, start, schema)
                 write_to = versioning.physical_name(table_name, new_version)
             elif start is not None and start.physical:
                 write_to = start.physical
@@ -765,7 +772,7 @@ async def handle(event: Event) -> None:
             )
             async for columns, batch in batches:
                 if existing is None and cursor_mode:
-                    existing = await _workspace_columns(session, table_name)
+                    existing = await _workspace_columns(session, table_name, schema)
                     keep_legacy_text(existing, columns)
                     # Retype always stops as schema_drift; additive columns follow on_schema_change.
                     check_drift(existing, columns)
@@ -805,11 +812,12 @@ async def handle(event: Event) -> None:
                             good,
                             replace=mode_full and read == len(batch),
                             merge_keys=None if mode_full else merge_keys,
+                            schema=schema,
                         )
             if columns and start is not None and write_to != table_name:
                 # A table written before versioning becomes the version it held.
                 legacy = versioning.physical_name(table_name, start.version or max(start.latest, 1))
-                if not await versioning.swap(session, table_name, write_to, legacy):
+                if not await versioning.swap(session, table_name, write_to, legacy, schema):
                     legacy = None
             if advance_cursor and window is not None:
                 await session.execute(
@@ -863,7 +871,8 @@ async def handle(event: Event) -> None:
                         source_id=job.source_id,
                         data_space_id=job.data_space_id,
                         origin="source",
-                        schema_name="workspace",
+                        # AC-04-06-05: the schema of its Data Space, not the shared one.
+                        schema_name=schema,
                         table_name=table_name,
                         display_name=job.name,
                         row_estimate=read,
@@ -1306,6 +1315,7 @@ async def handle_replay(event: Event) -> None:
                 [row],
                 replace=False,
                 merge_keys=list(job.merge_key_columns or []) or None,
+                schema=space_schema.schema_for(job.data_space_id),
             )
             record.status = "replayed"
             record.replay_count = int(record.replay_count or 0) + 1
@@ -1344,23 +1354,25 @@ async def handle_mapping(event: Event) -> None:
             return
         dataset_id = job.target_dataset_id
         table_name = _table_name(job)
+        schema = space_schema.schema_for(job.data_space_id)
         start = await versioning.current(session, dataset_id)
         source_table = start.physical or table_name
-        before = await _workspace_columns(session, source_table)
+        before = await _workspace_columns(session, source_table, schema)
         renames = {old: new for old, new in renames.items() if old in before and new not in before}
         if not renames:
             return
-        new_version = await versioning.next_version(session, table_name, start)
+        new_version = await versioning.next_version(session, table_name, start, schema)
         write_to = versioning.physical_name(table_name, new_version)
         await session.execute(
             text(
-                "SELECT public.da_copy_version_renamed(:name, :src, :dst, CAST(:renames AS jsonb))"
+                "SELECT public.da_copy_version_renamed(:name, :src, :dst, CAST(:renames AS jsonb), :schema)"
             ),
             {
                 "name": table_name,
                 "src": source_table,
                 "dst": write_to,
                 "renames": json.dumps(renames),
+                "schema": schema,
             },
         )
         legacy = (
@@ -1368,9 +1380,9 @@ async def handle_mapping(event: Event) -> None:
             if start.physical is None
             else None
         )
-        if not await versioning.swap(session, table_name, write_to, legacy):
+        if not await versioning.swap(session, table_name, write_to, legacy, schema):
             legacy = None
-        after = await _workspace_columns(session, write_to)
+        after = await _workspace_columns(session, write_to, schema)
         held = (
             await session.scalars(
                 select(ingest.DlqRecord).where(
@@ -1386,7 +1398,7 @@ async def handle_mapping(event: Event) -> None:
             columns, row = await load_payload(record.payload_ref)
             if not {c["name"] for c in columns} <= set(after):
                 continue  # still not a row of the table: it stays held
-            await _materialize(session, write_to, columns, [row], replace=False)
+            await _materialize(session, write_to, columns, [row], replace=False, schema=schema)
             record.status = "replayed"
             record.replay_count = int(record.replay_count or 0) + 1
             loaded += 1

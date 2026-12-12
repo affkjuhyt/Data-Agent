@@ -47,7 +47,7 @@ from dateutil.relativedelta import relativedelta
 from sqlalchemy import String, cast, func, literal, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import (
     agent,
     catalog,
@@ -408,7 +408,7 @@ async def _by_month(
             return {}, f"Bảng của {version.display_name} không có trong danh mục.", None
         source = (
             questions._internal_workspace_source(space_id, event.org_id)
-            if dataset.schema_name == "workspace" and dataset.source_id is None
+            if space_schema.on_platform(dataset.schema_name)
             else await session.get(catalog.Source, dataset.source_id)
         )
         if source is None or source.mode != "federated" or source.status not in questions.QUERYABLE:

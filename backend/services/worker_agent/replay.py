@@ -31,9 +31,9 @@ import re
 import uuid
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, qa
 from libs.dataagent_db.models import query as q
 from services.worker_agent import compute_runs
@@ -78,7 +78,12 @@ async def versions_at(
         datasets = (
             await session.scalars(
                 select(catalog.Dataset).where(
-                    catalog.Dataset.id.in_(wanted), catalog.Dataset.schema_name == "workspace"
+                    catalog.Dataset.id.in_(wanted),
+                    # The platform's own tables (libs/dataagent_db/space_schema.on_platform).
+                    or_(
+                        catalog.Dataset.schema_name == space_schema.SHARED,
+                        catalog.Dataset.schema_name.like(space_schema.LIKE),
+                    ),
                 )
             )
         ).all()
@@ -95,8 +100,11 @@ async def versions_at(
             if physical is None and version == d.current_version:
                 physical = d.table_name
             if physical is not None and not await session.scalar(
-                text("SELECT to_regclass(format('workspace.%I', CAST(:t AS text))) IS NOT NULL"),
-                {"t": physical},
+                text(
+                    "SELECT to_regclass(format('%I.%I', CAST(:s AS text), CAST(:t AS text)))"
+                    " IS NOT NULL"
+                ),
+                {"s": d.schema_name, "t": physical},
             ):
                 physical = None
             snapshot = (

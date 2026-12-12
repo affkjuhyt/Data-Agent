@@ -35,7 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.code_sandbox import client, local
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, notify, skill
 from libs.sql_guard import SqlRejected
 from services.worker_agent.agentic.tools import analyze
@@ -873,7 +873,7 @@ async def _source(
     dataset = layer.datasets[probe.dataset_ids[0]]
     # A table materialised in the Data Space's workspace schema is queried in place on the
     # platform database, as questions.py does (the credit demo's loan snapshot is one).
-    if dataset.schema_name == "workspace" and dataset.source_id is None:
+    if space_schema.on_platform(dataset.schema_name):
         return _internal_workspace_source(space, org_id)
     source = await session.get(catalog.Source, dataset.source_id) if dataset.source_id else None
     if source is None or source.mode != "federated" or source.status not in QUERYABLE:

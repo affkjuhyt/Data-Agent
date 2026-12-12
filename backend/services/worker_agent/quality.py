@@ -41,7 +41,7 @@ from sqlalchemy import select, update
 from sqlglot import exp
 
 from libs import quality_vocab
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, ingest, org
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.events import Event, Handler
@@ -243,7 +243,7 @@ async def _source(
 ) -> catalog.Source | None:
     from services.worker_agent.questions import _internal_workspace_source
 
-    if dataset.source_id is None:
+    if dataset.source_id is None or space_schema.on_platform(dataset.schema_name):
         return _internal_workspace_source(dataset.data_space_id, org_id)
     found: catalog.Source | None = await session.get(catalog.Source, dataset.source_id)
     return found

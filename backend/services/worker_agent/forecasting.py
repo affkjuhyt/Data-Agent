@@ -55,7 +55,7 @@ from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError
 
 from libs import forecast_release as release
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import forecast as fc
 from libs.forecast_fit import Candidate, FitResult, Point
@@ -381,7 +381,7 @@ async def read_series(job: _Job, model: fc.ForecastModel) -> Series:
             dataset = layer.datasets[compiled.dataset_ids[0]]
             source = (
                 questions._internal_workspace_source(space, org)
-                if dataset.schema_name == "workspace" and dataset.source_id is None
+                if space_schema.on_platform(dataset.schema_name)
                 else await session.get(catalog.Source, dataset.source_id)
             )
             if source is None or source.status not in questions.QUERYABLE:

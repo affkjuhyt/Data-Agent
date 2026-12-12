@@ -44,7 +44,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, org
 from libs.sql_guard import SqlRejected
 from services.worker_agent.answer import chart_check
@@ -313,7 +313,7 @@ class Reader:
             async with scoped_session(ROLE, self.org_id, self.user) as session:
                 source = (
                     _internal_workspace_source(self.space, self.org_id)
-                    if dataset.schema_name == "workspace" and dataset.source_id is None
+                    if space_schema.on_platform(dataset.schema_name)
                     else await session.get(catalog.Source, dataset.source_id)
                 )
                 if source is not None:

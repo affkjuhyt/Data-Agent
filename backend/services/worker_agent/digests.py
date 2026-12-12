@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 
 from libs import language
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog, inbox, monitor, org
 from services.worker_agent import questions
 from services.worker_agent.query.executor import run_query
@@ -141,7 +141,7 @@ async def kpis(
                 dataset = layer.datasets[compiled.dataset_ids[0]]
                 source = (
                     questions._internal_workspace_source(space, org)
-                    if dataset.schema_name == "workspace" and dataset.source_id is None
+                    if space_schema.on_platform(dataset.schema_name)
                     else await session.get(catalog.Source, dataset.source_id)
                 )
                 if source is None or source.status not in questions.QUERYABLE:

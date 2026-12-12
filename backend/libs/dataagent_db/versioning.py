@@ -109,7 +109,9 @@ async def current(session: Any, dataset_id: uuid.UUID) -> Current:
     return Current(version=row[0], physical=row[1], latest=int(row[2] or 0))
 
 
-async def next_version(session: Any, table_name: str, start: Current) -> int:
+async def next_version(
+    session: Any, table_name: str, start: Current, schema: str = "workspace"
+) -> int:
     """The number of the version a write makes: past every version the catalog knows, the current
     one (a dataset made before versioning counted them without rows) and every version table that
     exists. The data and the catalog are written in two transactions: when the second failed, the
@@ -118,20 +120,26 @@ async def next_version(session: Any, table_name: str, start: Current) -> int:
         text(
             "SELECT max(substring(c.relname FROM '__v([0-9]+)$')::int) FROM pg_class c"
             " JOIN pg_namespace n ON n.oid = c.relnamespace"
-            " WHERE n.nspname = 'workspace' AND c.relname ~ ('^' || :base || '__v[0-9]+$')"
+            " WHERE n.nspname = :schema AND c.relname ~ ('^' || :base || '__v[0-9]+$')"
         ),
         # A base is [a-z0-9_] only, so it is safe inside the pattern.
-        {"base": version_base(table_name)},
+        {"base": version_base(table_name), "schema": schema},
     )
     return max(start.latest, start.version or 0, int(standing or 0)) + 1
 
 
-async def swap(session: Any, table_name: str, physical: str, legacy: str | None = None) -> bool:
-    """Point workspace.<table_name> at `physical`; True when a table stood there and became
+async def swap(
+    session: Any,
+    table_name: str,
+    physical: str,
+    legacy: str | None = None,
+    schema: str = "workspace",
+) -> bool:
+    """Point <schema>.<table_name> at `physical`; True when a table stood there and became
     `legacy`, the version it was."""
     renamed = await session.scalar(
-        text("SELECT public.da_swap_version(:name, :physical, :legacy)"),
-        {"name": table_name, "physical": physical, "legacy": legacy},
+        text("SELECT public.da_swap_version(:name, :physical, :legacy, :schema)"),
+        {"name": table_name, "physical": physical, "legacy": legacy, "schema": schema},
     )
     return bool(renamed)
 

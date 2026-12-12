@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog, context
 from libs.sql_guard import SqlRejected, check_read_only, tables_of
 from services.worker_agent.understand.text import FoundPeriod
@@ -104,6 +105,7 @@ async def origin_of(
         ]
         if not found:
             return Origin(False)
-        sources |= {d.source_id for d in found}
+        # A loaded copy runs where it was loaded, on the platform (AC-04-06-05).
+        sources |= {None if space_schema.on_platform(d.schema_name) else d.source_id for d in found}
         read += [d.id for d in found]
     return Origin(True, sources.pop(), tuple(read)) if len(sources) == 1 else Origin(False)

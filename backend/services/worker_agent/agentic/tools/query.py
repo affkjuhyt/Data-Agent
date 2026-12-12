@@ -19,7 +19,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from libs.contracts.v1.provider import ProviderRequest
-from libs.dataagent_db import scoped_session
+from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.agentic import prompts
@@ -146,7 +146,7 @@ async def _source_for(ctx: ToolContext, dataset_id: uuid.UUID) -> catalog.Source
     from services.worker_agent import questions  # the internal workspace source lives there
 
     dataset = ctx.layer.datasets[dataset_id]
-    if dataset.schema_name == "workspace" and dataset.source_id is None:
+    if space_schema.on_platform(dataset.schema_name):
         return questions._internal_workspace_source(ctx.space_id, ctx.org_id)
     async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
         source = await session.get(catalog.Source, dataset.source_id)
