@@ -188,6 +188,9 @@ async def authority_drafted(event: Event) -> None:
         if row is None or row.status != "draft":
             return
         ranking, kind, space = [str(x) for x in row.ranking], row.data_kind, row.data_space_id
+    # AC-07-05-03: a ranking over sources a filed report read from changes how filed figures
+    # would be chosen; it takes effect only once the controller (AC06) approves it too.
+    filed = await _read_for_a_filed_report(event.org_id, actor, space, row.ranking)
     await _open(
         event,
         data_space_id=space,
@@ -195,10 +198,42 @@ async def authority_drafted(event: Event) -> None:
         target_service="conflict",
         target_ref=row_id,
         title=f"Thứ tự thẩm quyền nguồn cho {kind}",
-        diff={"data_kind": kind, "ranking": ranking, "active_id": p.get("active_id")},
+        diff={
+            "data_kind": kind,
+            "ranking": ranking,
+            "active_id": p.get("active_id"),
+            "used_in_filed_report": filed,
+        },
         proposed_by=actor,
         eval_run_id=None,
+        second_step="compliance" if filed else None,
     )
+
+
+async def _read_for_a_filed_report(
+    org_id: uuid.UUID, actor: uuid.UUID, space: uuid.UUID, sources: list[uuid.UUID]
+) -> bool:
+    """Whether a figure of a filed period close of the Data Space was read from one of `sources`
+    (a query run on that close's snapshot)."""
+    from libs.dataagent_db.models import period
+    from libs.dataagent_db.models import query as q
+    from services.worker_agent.metric_changes import FILED
+
+    if not sources:
+        return False
+    async with scoped_session("svc_query", org_id, actor) as session:
+        found = await session.scalar(
+            select(q.QueryRun.id)
+            .join(period.PeriodClose, period.PeriodClose.id == q.QueryRun.period_close_id)
+            .where(
+                q.QueryRun.org_id == org_id,
+                q.QueryRun.source_id.in_(list(sources)),
+                period.PeriodClose.data_space_id == space,
+                period.PeriodClose.status.in_(FILED),
+            )
+            .limit(1)
+        )
+    return found is not None
 
 
 async def validity_proposed(event: Event) -> None:

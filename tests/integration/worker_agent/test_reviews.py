@@ -498,3 +498,86 @@ async def test_a_product_whose_dataset_has_no_active_contract_stays_pending(
         seed.one("SELECT status FROM context.data_product WHERE id = %s", pid_product)
         == "pending_review"
     )
+
+
+@pytest.mark.req("AC-07-05-03")
+async def test_a_ranking_over_a_source_a_filed_report_read_waits_for_the_controller(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one(
+        "SELECT id FROM catalog.source WHERE data_space_id = %s AND name = 'Kho tín dụng'",
+        bank.space,
+    )
+    # September 2026 was filed, its figures read from that source.
+    close = seed.row(
+        "period.period_close",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        period_label="2026-09",
+        business_date="2026-09-30",
+        status="filed",
+        snapshot_hash="ab" * 32,
+        closed_at="2026-10-05T00:00:00Z",
+    )
+    seed.row(
+        "query.query_run",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        caller_kind="period",
+        caller_id=close,
+        principal_id=bank.user,
+        source_id=source,
+        period_close_id=close,
+        route="live",
+        sql_generated="SELECT 1",
+        sql_executed="SELECT 1",
+        status="succeeded",
+    )
+
+    def drafted(ranking: list[uuid.UUID], kind: str) -> uuid.UUID:
+        draft = seed.row(
+            "conflict.source_authority",
+            org_id=bank.org,
+            data_space_id=bank.space,
+            data_kind=kind,
+            ranking=ranking,
+            status="draft",
+            created_by=bank.user,
+        )
+        seed.row(
+            "conflict.outbox",
+            org_id=bank.org,
+            aggregate_type="source_authority",
+            aggregate_id=draft,
+            event_type="source_authority.drafted",
+            payload=json.dumps(
+                {
+                    "source_authority_id": str(draft),
+                    "data_space_id": str(bank.space),
+                    "drafted_by": str(bank.user),
+                }
+            ),
+        )
+        return draft
+
+    filed = drafted([source, uuid.uuid4()], "balance")
+    other = drafted([uuid.uuid4(), uuid.uuid4()], "số khách")
+    await drain_all()
+    needs, second, used = seed.one(  # type: ignore[misc]
+        "SELECT requires_compliance, evidence->0->>'second_step', diff->>'used_in_filed_report'"
+        " FROM inbox.proposal WHERE target_ref = %s",
+        filed,
+    )
+    assert (needs, second, used) == (True, "compliance", "true")
+    # A ranking over sources no filed figure came from needs one reviewer as before.
+    assert (
+        seed.one("SELECT requires_compliance FROM inbox.proposal WHERE target_ref = %s", other)
+        is False
+    )
+    # Until the inbox's chain ends (the controller's acceptance), the ranking is not in force.
+    assert seed.one("SELECT status FROM conflict.source_authority WHERE id = %s", filed) == (
+        "draft"
+    )

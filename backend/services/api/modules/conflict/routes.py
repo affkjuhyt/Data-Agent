@@ -237,6 +237,19 @@ async def get_conflict(
             )
         ).all()
         view = ConflictView.model_validate(row, from_attributes=True)
+    # AC-07-04-07: material by the threshold of the data kind's approved ranking, else BR-120's
+    # default; a conflict whose difference is not known keeps what was recorded.
+    counted = any((c.unit or "").strip().lower() in rules.COUNT_UNITS for c, _ in claims)
+    judged = rules.is_material(
+        row.delta,
+        row.delta_pct,
+        authority.materiality if authority and authority.status == "active" else None,
+        counted=counted,
+    )
+    facts = _facts(row)
+    if judged is not None:
+        facts["material"] = judged
+        view = view.model_copy(update={"material": judged})
     sources = await sources_in_data_space(
         principal, space, (c.source_id for c, _ in claims if c.source_id is not None)
     )
@@ -266,7 +279,7 @@ async def get_conflict(
             )
         )
     suggestion = rules.suggest(
-        _facts(row),
+        facts,
         [rules.Candidate(claim.id, claim.source_id) for claim, _ in claims],
         [(r.condition, r.action) for r in active_rules],
         ranking,

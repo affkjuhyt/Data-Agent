@@ -225,3 +225,58 @@ async def test_a_proposal_waiting_31_days_expires_and_its_lead_is_told_one_of_29
     )
     assert "hết hạn" in title and "31 ngày" in title
     assert await housekeeping.expire_proposals(o["org"], NOW) == 0
+
+
+@pytest.mark.req("AC-07-07-05")
+async def test_an_overdue_request_reminds_then_goes_to_the_backup_and_nothing_answers_it(
+    seed: Seed,
+) -> None:
+    o = _org(seed)
+    backup = seed.row(
+        "org.app_user", org_id=o["org"], external_id="kc-b", username="b", display_name="B"
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE org.data_space SET backup_steward_id = %s WHERE id = %s",
+            (str(backup), str(o["space"])),
+        )
+    due = NOW - dt.timedelta(minutes=10)
+    request = seed.row(
+        "inbox.hitl_request",
+        org_id=o["org"],
+        data_space_id=o["space"],
+        kind="clarification",
+        risk="low",
+        title="Làm rõ kỳ báo cáo",
+        source_service="agent",
+        source_ref=uuid.uuid4(),
+        assignee_id=o["owner"],
+        due_at=due,
+    )
+    # Past due: its assignee is reminded; it stays theirs.
+    assert await housekeeping.overdue_requests(o["org"], NOW) == {
+        "requests_reminded": 1,
+        "requests_handed_over": 0,
+    }
+    assert (
+        seed.one("SELECT assignee_id FROM inbox.hitl_request WHERE id = %s", request) == o["owner"]
+    )
+    assert "quá hạn" in seed.one(
+        "SELECT title FROM notify.notification WHERE user_id = %s", o["owner"]
+    )
+    # An hour on, still unanswered: handed to the backup steward.
+    later = due + housekeeping.HAND_OVER_AFTER + dt.timedelta(minutes=1)
+    assert await housekeeping.overdue_requests(o["org"], later) == {
+        "requests_reminded": 0,
+        "requests_handed_over": 1,
+    }
+    status, assignee, response = seed.one(  # type: ignore[misc]
+        "SELECT status, assignee_id, response FROM inbox.hitl_request WHERE id = %s", request
+    )
+    # Nobody chose for them: the request waits, now for the backup.
+    assert (status, assignee, response) == ("reassigned", backup, None)
+    assert seed.one(
+        "SELECT payload->>'assignee_id' FROM inbox.outbox WHERE aggregate_id = %s"
+        " AND event_type = 'hitl.reassigned'",
+        request,
+    ) == str(backup)

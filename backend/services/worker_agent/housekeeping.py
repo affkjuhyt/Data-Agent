@@ -13,6 +13,10 @@ housekeeping): what expires, and what is late.
   active again (BR-56, AC-04-06-06).
 * A proposal still waiting past its expires_at (30 days, BR-29) is expired, its approval card
   closed, and the Data Space's steward (the team lead) told (AC-07-03-07).
+* A request in Cần bạn past its due time is reminded to its assignee; still waiting an hour on,
+  it goes to the Data Space's backup steward (hitl.reassigned). Nothing answers it in their
+  place: what waits on it keeps waiting (AC-07-07-05). An agent's checkpoint keeps its own
+  reminders and timeout (runs.py).
 
 Every step runs again safely: a told owner is not told twice, a deleted record is gone.
 """
@@ -46,6 +50,8 @@ DELETE_AFTER = datetime.timedelta(days=30)
 # when the data is fresh again, never one a person or a connection test wrote.
 LATE = "Quá hạn độ mới"
 REMIND = uuid.UUID("6f3c1a52-0d6e-4c7a-9a43-5e1b2c3d4e5f")
+OVERDUE = uuid.UUID("0b1f6c39-6d1e-4d7e-8f62-1c3b9a7e2d40")
+HAND_OVER_AFTER = datetime.timedelta(hours=1)
 
 
 async def run(org_id: uuid.UUID, now: datetime.datetime | None = None) -> dict[str, int]:
@@ -55,6 +61,7 @@ async def run(org_id: uuid.UUID, now: datetime.datetime | None = None) -> dict[s
         **await expire_uploads(org_id, now),
         "late_sources": await check_freshness(org_id, now),
         "proposals_expired": await expire_proposals(org_id, now),
+        **await overdue_requests(org_id, now),
     }
 
 
@@ -313,6 +320,83 @@ async def expire_proposals(org_id: uuid.UUID, now: datetime.datetime) -> int:
             )
     logger.info("housekeeping | %d proposals expired", len(gone))
     return len(gone)
+
+
+async def overdue_requests(org_id: uuid.UUID, now: datetime.datetime) -> dict[str, int]:
+    """Requests past their due time: their assignee reminded once, then, an hour on, the request
+    handed to the Data Space's backup steward. Never answered in anyone's place."""
+    h = inbox.HitlRequest
+    async with scoped_session(INBOX_ROLE, org_id) as session:
+        rows = (
+            await session.scalars(
+                select(h).where(
+                    h.org_id == org_id,
+                    h.status.in_(("open", "reassigned")),
+                    h.due_at <= now,
+                    h.kind != "checkpoint",
+                    h.assignee_id.is_not(None),
+                )
+            )
+        ).all()
+        due = [(r.id, r.title, r.assignee_id, r.data_space_id, r.due_at) for r in rows]
+    reminded = handed = 0
+    for request_id, title, assignee, space, due_at in due:
+        assert assignee is not None and due_at is not None  # the query asked for both
+        if await _tell_once(
+            org_id,
+            assignee,
+            space,
+            uuid.uuid5(OVERDUE, str(request_id)),
+            f"Nhắc: “{title}” đã quá hạn trả lời",
+            "Yêu cầu trong Cần bạn đã quá hạn; nếu chưa trả lời sau 1 giờ, yêu cầu được chuyển"
+            " cho người phụ trách dự phòng.",
+        ):
+            reminded += 1
+            continue
+        if now < due_at + HAND_OVER_AFTER or space is None:
+            continue
+        async with scoped_session("svc_context", org_id) as session:
+            backup = await session.scalar(
+                select(org.DataSpace.backup_steward_id).where(org.DataSpace.id == space)
+            )
+        if backup is None or backup == assignee:
+            continue
+        async with scoped_session(INBOX_ROLE, org_id) as session:
+            row = await session.get(h, request_id, with_for_update=True)
+            if (
+                row is None
+                or row.status not in ("open", "reassigned")
+                or row.assignee_id != assignee
+            ):
+                continue
+            context = dict(row.context or {})
+            if str(backup) in {str(x) for x in context.get("excluded_approver_ids") or []}:
+                continue
+            context["handed_over_from"] = str(assignee)
+            row.status, row.assignee_id, row.context, row.updated_at = (
+                "reassigned",
+                backup,
+                context,
+                now,
+            )
+            session.add(
+                inbox.Outbox(
+                    id=uuid7(),
+                    org_id=org_id,
+                    aggregate_type="hitl_request",
+                    aggregate_id=request_id,
+                    event_type="hitl.reassigned",
+                    payload={
+                        "hitl_request_id": str(request_id),
+                        "data_space_id": str(space),
+                        "status": "reassigned",
+                        "assignee_id": str(backup),
+                        "reason": "overdue",
+                    },
+                )
+            )
+        handed += 1
+    return {"requests_reminded": reminded, "requests_handed_over": handed}
 
 
 def _hours(sla: datetime.timedelta) -> str:

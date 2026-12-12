@@ -2129,3 +2129,30 @@ async def test_accepting_waits_while_another_proposal_changed_the_same_object(te
             json={"decision": "reject", "note": "Đã có thay đổi mới hơn"},
         )
         assert rejected.status_code == 200, rejected.text
+
+
+@pytest.mark.req("AC-07-05-03")
+async def test_a_source_ranking_used_by_a_filed_report_waits_for_the_controller(
+    team: Team,
+) -> None:
+    proposal = _proposal(
+        team, kind="source_authority", target_service="conflict", requires_compliance=True
+    )
+    async with client(team) as api:
+        first = await api.post(
+            f"/v1/proposals/{proposal}:decide",
+            headers=team.headers("reviewer"),
+            json={"decision": "accept"},
+        )
+        assert first.status_code == 200, first.text
+        # Not decided yet: no proposal.decided, so the worker does not put the ranking in force.
+        assert first.json()["status"] == "pending_review"
+        assert "proposal.decided" not in [e for e, _ in team.events("inbox", proposal)]
+        second = await api.post(
+            f"/v1/proposals/{proposal}:decide",
+            headers=team.headers("controller"),
+            json={"decision": "accept"},
+        )
+        assert second.status_code == 200, second.text
+        assert second.json()["status"] == "accepted"
+    assert [e for e, _ in team.events("inbox", proposal)][-1] == "proposal.decided"

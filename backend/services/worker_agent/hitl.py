@@ -30,10 +30,73 @@ def _uuid(value: Any) -> uuid.UUID | None:
     return uuid.UUID(str(value)) if value else None
 
 
+# AC-07-07-09: what a request of a kind is when its producer did not say otherwise. A
+# clarification is low and due in 2 hours; a write to a filed period's data is high and due in
+# one working day, whatever its producer said.
+CLARIFICATION_DUE = datetime.timedelta(hours=2)
+FILED_WRITE_KINDS = frozenset({"retro_change"})
+WEEKEND = frozenset({6, 7})
+
+
+def _filed_write(p: dict[str, Any]) -> bool:
+    raw = p.get("context")
+    context: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    return p["kind"] in FILED_WRITE_KINDS or (
+        p["kind"] == "writeback" and bool(context.get("filed_period"))
+    )
+
+
+def one_working_day(now: datetime.datetime) -> datetime.datetime:
+    """The same time on the next working day (Saturday and Sunday off)."""
+    due = now + datetime.timedelta(days=1)
+    while due.isoweekday() in WEEKEND:
+        due += datetime.timedelta(days=1)
+    return due
+
+
+def defaults(p: dict[str, Any], now: datetime.datetime) -> tuple[str, datetime.datetime | None]:
+    """The request's risk and due time, by its kind (AC-07-07-09)."""
+    due = datetime.datetime.fromisoformat(p["due_at"]) if p.get("due_at") else None
+    if _filed_write(p):
+        return "high", due or one_working_day(now)
+    if p["kind"] == "clarification":
+        return p.get("risk") or "low", due or now + CLARIFICATION_DUE
+    return p.get("risk") or "medium", due
+
+
+async def _agent_owner(org_id: uuid.UUID, p: dict[str, Any]) -> uuid.UUID | None:
+    """The owner of the agent a request comes from, when it comes from one."""
+    from libs.dataagent_db.models import agent
+
+    raw = p.get("context")
+    context: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    agent_id = _uuid(context.get("agent_id"))
+    if p.get("source_service") != "agent" or agent_id is None:
+        return None
+    async with scoped_session("svc_agent", org_id) as session:
+        found: uuid.UUID | None = await session.scalar(
+            select(agent.AgentDef.owner_user_id).where(agent.AgentDef.id == agent_id)
+        )
+    return found
+
+
 async def open_request(event: Event) -> None:
     p = event.payload
     request_id = uuid.UUID(str(p["hitl_request_id"]))
     created_by = _uuid(p.get("created_by"))
+    risk, due_at = defaults(p, datetime.datetime.now(datetime.UTC))
+    excluded = [str(x) for x in p.get("excluded_approver_ids") or []]
+    assignee_id = _uuid(p.get("assignee_id"))
+    assignee_capability = p.get("assignee_capability")
+    if risk == "high":
+        # AC-07-07-08: a high-risk request an agent made is not its owner's to approve: the owner
+        # is excluded, and a request assigned to them goes to whoever holds approve instead.
+        owner = await _agent_owner(event.org_id, p)
+        if owner is not None:
+            if str(owner) not in excluded:
+                excluded.append(str(owner))
+            if assignee_id == owner:
+                assignee_id, assignee_capability = None, assignee_capability or "approve"
     async with scoped_session(ROLE, event.org_id, created_by) as session:
         if await session.scalar(
             select(inbox.HitlRequest.id).where(inbox.HitlRequest.id == request_id)
@@ -45,21 +108,21 @@ async def open_request(event: Event) -> None:
                 org_id=event.org_id,
                 data_space_id=_uuid(p.get("data_space_id")),
                 kind=p["kind"],
-                risk=p.get("risk") or "medium",
+                risk=risk,
                 title=p["title"],
                 # Who may not decide travels with the request; inbox's :resolve enforces it.
                 context={
                     **(p.get("context") or {}),
-                    "excluded_approver_ids": p.get("excluded_approver_ids") or [],
+                    "excluded_approver_ids": excluded,
                 },
                 options=p.get("options") or [],
                 source_service=p["source_service"],
                 source_ref=_uuid(p.get("source_ref")),
                 parent_run_label=p.get("parent_run_label"),
-                assignee_id=_uuid(p.get("assignee_id")),
+                assignee_id=assignee_id,
                 assignee_group=p.get("assignee_group"),
-                assignee_capability=p.get("assignee_capability"),
-                due_at=datetime.datetime.fromisoformat(p["due_at"]) if p.get("due_at") else None,
+                assignee_capability=assignee_capability,
+                due_at=due_at,
                 created_by=created_by,
                 updated_by=created_by,
             )
@@ -87,7 +150,7 @@ async def open_request(event: Event) -> None:
                     "hitl_request_id": str(request_id),
                     "data_space_id": p.get("data_space_id"),
                     "kind": p["kind"],
-                    "risk": p.get("risk") or "medium",
+                    "risk": risk,
                     "source_service": p["source_service"],
                 },
             )

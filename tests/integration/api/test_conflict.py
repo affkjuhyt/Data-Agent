@@ -215,8 +215,9 @@ def _conflict(
         "detected_at_stage": "answer",
         "subject_key": "Chi nhánh Hà Nội T9",
         "attribute": KIND,
-        "delta": 2000,
-        "delta_pct": 0.002,
+        # Percent, as the worker writes it: 0.2 % is over BR-120's 0.05 %, 0.03 % is under.
+        "delta": 2000 if material else 300,
+        "delta_pct": 0.2 if material else 0.03,
         "material": material,
         "status": status,
         "hitl_request_id": hitl,
@@ -759,3 +760,28 @@ async def test_materiality_must_be_a_threshold(s: Space) -> None:
             headers=s.headers("steward"),
         )
     assert refused.status_code == 422
+
+
+@pytest.mark.req("AC-07-04-07")
+async def test_a_conflict_is_material_by_the_rankings_own_threshold_over_the_default(
+    s: Space,
+) -> None:
+    conflict, _ = _conflict(s, ["dwh", "core"])
+    # 0.06 %: over the default 0.05 %.
+    s.execute("UPDATE conflict.conflict SET delta = 600, delta_pct = 0.06 WHERE id = %s", conflict)
+    async with client(s) as api:
+        h = s.headers("analyst")
+        assert (await api.get(f"/v1/conflicts/{conflict}", headers=h)).json()["material"] is True
+        # The data kind's approved ranking sets its own threshold, 0.1 %: under it.
+        authority = _authority(s, ["core", "dwh"], status="draft")
+        s.execute(
+            "UPDATE conflict.source_authority SET status = 'active', approved_by = %s,"
+            ' approved_at = now(), materiality = \'{"amount_pct": 0.001, "count": 0}\''
+            " WHERE id = %s",
+            s.users["steward"],
+            authority,
+        )
+        view = (await api.get(f"/v1/conflicts/{conflict}", headers=h)).json()
+    assert view["material"] is False
+    # Below its threshold the higher-ranked source is used and the conflict only noted.
+    assert view["suggestion"]["outcome"] == "noted"

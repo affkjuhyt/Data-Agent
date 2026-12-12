@@ -3,6 +3,7 @@ and the 90-day backtest of a ranking (UC-07-05 step 4)."""
 
 from __future__ import annotations
 
+import decimal
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -14,6 +15,37 @@ _NEVER_ABOVE_LEVEL_1 = frozenset({"level_3", "reference"})
 # Conflict columns a resolution rule's condition may test by equality. A condition naming any
 # other key does not match: a rule is applied only when it is understood (BR-30, deterministic).
 CONDITION_KEYS = frozenset({"kind", "subject_key", "attribute", "detected_at_stage", "material"})
+
+
+# BR-120 defaults: an amount differing by more than 0.05 % of the base, a count by more than 0.
+DEFAULT_AMOUNT_PCT = decimal.Decimal("0.0005")
+DEFAULT_COUNT = 0
+# The units of a figure that counts (khách hàng, khoản vay…), judged on the count threshold.
+COUNT_UNITS = frozenset({"count", "cái", "khoản", "khách hàng", "hồ sơ", "giao dịch", "người"})
+
+
+def is_material(
+    delta: decimal.Decimal | float | int | None,
+    delta_pct: decimal.Decimal | float | int | None,
+    materiality: Mapping[str, Any] | None = None,
+    *,
+    counted: bool = False,
+) -> bool | None:
+    """AC-07-04-07: whether a difference crosses the materiality threshold, the source
+    authority's own (materiality) over the default; None when the difference is not known.
+    `delta_pct` is in percent, as conflict.delta_pct is written (0.04 is 0.04 %); the threshold's
+    amount_pct is a share (0.0005 is 0.05 %)."""
+    rules = materiality if isinstance(materiality, Mapping) else {}
+    if counted:
+        if delta is None:
+            return None
+        return abs(decimal.Decimal(str(delta))) > decimal.Decimal(
+            str(rules.get("count", DEFAULT_COUNT))
+        )
+    if delta_pct is None:
+        return None
+    share = decimal.Decimal(str(rules.get("amount_pct", DEFAULT_AMOUNT_PCT)))
+    return abs(decimal.Decimal(str(delta_pct))) > share * 100
 
 
 def ranking_violation(ranking: Sequence[uuid.UUID], levels: Mapping[uuid.UUID, str]) -> str | None:
