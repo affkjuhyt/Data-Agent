@@ -902,6 +902,8 @@ export interface UploadLayout {
   /** DA-14: the tables of a sheet holding several, and the one read */
   tables: { index: number; first_row: number; last_row: number; title: string }[];
   table: number | null;
+  /** DA-13: a JSON/XML file, its tables the records and their nested lists */
+  markup: boolean;
   apply: UploadLayoutChoice;
 }
 
@@ -947,6 +949,7 @@ function uploadLayout(raw: unknown): UploadLayout | null {
         : [];
     }),
     table: typeof value.table === 'number' ? value.table : null,
+    markup: value.markup === true,
     apply: {
       drop_totals: chosen.drop_totals !== false,
       fill_down: chosen.fill_down !== false,

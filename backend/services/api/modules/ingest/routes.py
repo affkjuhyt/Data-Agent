@@ -30,6 +30,7 @@ from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, ingest
 from libs.source_drivers import registry
 from libs.tabular import layout as tabular_layout
+from libs.tabular import markup as tabular_markup
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -83,7 +84,15 @@ POLL_AFTER_MS = 2_000
 # UC-04-08 precondition and file_upload CHECK: at most 200 MB.
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 # UC-04-08 E1: macros and external links are dropped by the reader, so .xlsm is accepted.
-UPLOAD_EXTENSIONS = {".csv": "text/csv", ".xlsx": "", ".xlsm": "", ".xls": ""}
+UPLOAD_EXTENSIONS = {
+    ".csv": "text/csv",
+    ".xlsx": "",
+    ".xlsm": "",
+    ".xls": "",
+    # DA-13: records exported as JSON or XML (libs/tabular/markup).
+    ".json": "application/json",
+    ".xml": "application/xml",
+}
 # BR-104: discarding more than 1% of a run's records needs the Data Space owner's approval.
 DISCARD_APPROVAL_RATIO = 0.01
 # BR-105: a manual table expires after 90 days.
@@ -1072,13 +1081,53 @@ def _analyse_upload(
             raise Problem(422, "validation_failed", "The file encoding is not readable.") from exc
         rows = tabular.csv_rows(text)
         row_count = max(0, len(rows) - 1)
+    elif extension in MARKUP:
+        encoding = None
+        found_tables = _markup_tables(content, extension)
+        options = _layout_options(layout_options)
+        table = options["table"] if options["table"] is not None else 0
+        table = table if 0 <= table < len(found_tables) else 0
+        rows = found_tables[table].grid
+        row_count = len(rows) - 1
     else:
-        raise Problem(422, "validation_failed", "Only CSV and Excel analysis is supported.")
+        raise Problem(
+            422, "validation_failed", "Only CSV, Excel, JSON and XML analysis is supported."
+        )
     if not rows:
         raise Problem(422, "validation_failed", "The file has no readable rows.")
     options = _layout_options(layout_options)
     names, body, found = tabular_layout.apply(rows[:1001], **options)
-    if found.plain:
+    if extension in MARKUP:
+        # A file's records have no title rows nor totals: no layout step runs on them (a record
+        # equal to the sum of those before it is a record). Only the table is chosen.
+        header, data = rows[0], rows[1:1001]
+        header_row = 1
+        described = (
+            {
+                "title_rows": 0,
+                "first_row": 1,
+                "joined_header": False,
+                "totals": [],
+                "fill_down": [],
+                "periods": {},
+                "sum_columns": [],
+                "markup": True,
+                "tables": [
+                    {
+                        "index": k,
+                        "first_row": 1,
+                        "last_row": len(t.rows) + 1,
+                        "title": t.path or "bản ghi",
+                    }
+                    for k, t in enumerate(found_tables)
+                ],
+                "table": table,
+                "apply": {**options, "table": table},
+            }
+            if len(found_tables) > 1
+            else None
+        )
+    elif found.plain:
         header, data = rows[0], rows[1:1001]
         header_row = 1
         described: dict[str, Any] | None = None
@@ -1116,6 +1165,18 @@ def _analyse_upload(
             **({"layout": described} if described else {}),
         },
     }
+
+
+MARKUP = (".json", ".xml")
+
+
+def _markup_tables(content: bytes, extension: str) -> list[tabular_markup.Table]:
+    try:
+        return tabular_markup.tables(content, extension)
+    except tabular_markup.MarkupError as exc:
+        raise Problem(
+            422, "validation_failed", f"The file is not readable as records: {exc}"
+        ) from exc
 
 
 def _layout_options(given: dict[str, Any] | None) -> dict[str, Any]:
@@ -1175,7 +1236,9 @@ async def upload_file(
     name = os.path.basename(file.filename or "").strip()
     ext = os.path.splitext(name)[1].lower()
     if not name or ext not in UPLOAD_EXTENSIONS:
-        raise Problem(422, "validation_failed", "Only CSV and Excel files can be uploaded.")
+        raise Problem(
+            422, "validation_failed", "Only CSV, Excel, JSON and XML files can be uploaded."
+        )
     size = await _measure(file)
     if size == 0:
         raise Problem(422, "validation_failed", "The file is empty.")
@@ -1262,6 +1325,18 @@ async def preview_upload(
         row = await _upload(session, upload_id, principal, data_space)
     content = await store.get(BUCKET, row.object_key)
     extension = os.path.splitext(row.file_name)[1].lower()
+    if extension in MARKUP:
+        # DA-13: the table of the file the review chose, its records as they are.
+        found_tables = _markup_tables(content, extension)
+        layout = row.validation.get("layout") if isinstance(row.validation, dict) else None
+        table = _layout_options(layout.get("apply") if isinstance(layout, dict) else None)["table"]
+        grid = found_tables[table if table is not None and table < len(found_tables) else 0].grid
+        return UploadPreview(
+            file_name=row.file_name,
+            columns=[str(c) for c in grid[0]],
+            rows=[list(r) for r in grid[1 : 1 + limit]],
+            truncated=len(grid) - 1 > limit,
+        )
     if extension in {".xlsx", ".xlsm"}:
         try:
             from openpyxl import load_workbook

@@ -423,3 +423,61 @@ async def test_a_report_sheet_loads_as_the_table_its_review_showed(
     ]
     # Nothing counted twice: the rows add up to the sheet's grand total.
     assert sum(int(r[3]) for r in rows) == 231
+
+
+@pytest.mark.req("DA-13")
+async def test_a_json_files_child_list_loads_as_the_table_chosen(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Upload json")
+    user = seed.row("org.app_user", org_id=org, external_id="kc-j", username="j", display_name="J")
+    space = seed.row("org.data_space", org_id=org, code="DS-JS", name="JS", steward_id=user)
+    content = (
+        b'{"data": [{"so_don": "DH-1", "dong_hang": [{"sp": "Xe", "sl": 2}, {"sp": "Mu", "sl": 1}]},'
+        b' {"so_don": "DH-2", "dong_hang": [{"sp": "Binh", "sl": 5}]}]}'
+    )
+    upload = seed.row(
+        "ingest.file_upload",
+        org_id=org,
+        data_space_id=space,
+        uploader_id=user,
+        file_name="don_hang.json",
+        object_key="k",
+        size_bytes=1,
+        header_row=1,
+        column_map=json.dumps(
+            [
+                {"header": "dong_cha", "name": "dong_cha", "type": "number"},
+                {"header": "sp", "name": "san_pham", "type": "string"},
+                {"header": "sl", "name": "so_luong", "type": "number"},
+            ]
+        ),
+        validation=json.dumps({"layout": {"markup": True, "apply": {"table": 1}}}),
+        target_dataset_id=uuid.uuid4(),
+        error_ratio=0,
+        status="committed",
+    )
+
+    async def _read(_key: str) -> bytes:
+        return content
+
+    monkeypatch.setattr(uploads, "_read_object", _read)
+    await uploads.handle(
+        Event(
+            uuid.uuid4(), org, uploads.COMMITTED, "file_upload", upload, {"uploader_id": str(user)}
+        )
+    )
+    table = seed.one(
+        "SELECT validation->>'table_name' FROM ingest.file_upload WHERE id = %s", upload
+    )
+    schema = seed.one(
+        "SELECT table_schema FROM information_schema.tables WHERE table_name = %s", table
+    )
+    rows = seed.all(
+        f'SELECT dong_cha, san_pham, so_luong FROM "{schema}"."{table}" ORDER BY san_pham'
+    )
+    assert [(int(r[0]), r[1], int(r[2])) for r in rows] == [
+        (2, "Binh", 5),
+        (1, "Mu", 1),
+        (1, "Xe", 2),
+    ]

@@ -135,7 +135,7 @@ export default function UploadPage() {
     upload.reset();
     read(file);
   };
-  const accepted = ['.csv', '.xlsx', '.xls'];
+  const accepted = ['.csv', '.xlsx', '.xls', '.json', '.xml'];
 
   if (!analysis)
     return (
@@ -144,7 +144,7 @@ export default function UploadPage() {
           bordered
           breadcrumb={['Dữ liệu', 'Tải tệp']}
           title="Tải tệp"
-          description="Một tệp CSV, XLSX hoặc XLS thành một bảng. Agent đọc dòng tiêu đề và kiểu từng cột trước khi tạo bảng. Văn bản còn hiệu lực vào Bộ sưu tập, kho vào Nguồn."
+          description="Một tệp CSV, XLSX, XLS, JSON hoặc XML thành một bảng. Agent đọc dòng tiêu đề và kiểu từng cột trước khi tạo bảng. Văn bản còn hiệu lực vào Bộ sưu tập, kho vào Nguồn."
         />
         <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
           {error && <Notice tone="error">{error}</Notice>}
@@ -160,7 +160,7 @@ export default function UploadPage() {
           >
             <Icon name="upload" className="text-primary" />
             <p className="text-foreground da-body">Kéo tệp vào đây, hoặc chọn từ máy.</p>
-            <p className="text-muted-foreground da-caption">CSV, XLSX, XLS</p>
+            <p className="text-muted-foreground da-caption">CSV, XLSX, XLS, JSON, XML</p>
             <FilePicker
               acceptedFileTypes={accepted}
               onFiles={(files) => read(files[0])}
@@ -449,10 +449,12 @@ function LayoutReview({
         {layout.tables.length > 1 && (
           <li className="flex flex-col gap-da-xs">
             <span className="text-foreground da-body-small">
-              Sheet có {layout.tables.length} bảng; chọn bảng để tạo:
+              {layout.markup
+                ? `Tệp có ${layout.tables.length} bảng (bản ghi và danh sách lồng bên trong, nối qua cột “dong_cha”); chọn bảng để tạo:`
+                : `Sheet có ${layout.tables.length} bảng; chọn bảng để tạo:`}
             </span>
             <Select<string>
-              label="Bảng trong sheet"
+              label={layout.markup ? 'Bảng trong tệp' : 'Bảng trong sheet'}
               value={String(layout.table ?? 0)}
               onChange={(value) => onChange({ table: Number(value) })}
               options={layout.tables.map((t) => ({

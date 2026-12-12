@@ -19,6 +19,7 @@ from libs import tabular
 from libs.dataagent_db import scoped_session, versioning
 from libs.dataagent_db.models import catalog, ingest
 from libs.tabular import layout as tabular_layout
+from libs.tabular import markup as tabular_markup
 from libs.tabular import profile as ingest_profile
 from services.worker_agent.events import Event, Handler
 
@@ -71,7 +72,15 @@ def _rows(
     """The sheet's rows from its header row on (1-based, as the review screen counts them). A
     sheet whose layout the review read (validation.layout, DA-06) is its table instead, header
     first, made by the operations the review kept: the rows the preview showed."""
-    csv = os.path.splitext(file_name)[1].lower() == ".csv"
+    suffix = os.path.splitext(file_name)[1].lower()
+    csv = suffix == ".csv"
+    if suffix in (".json", ".xml"):
+        # DA-13: the file's records as the review read them, the table it chose; no layout step.
+        chosen_layout = layout.get("apply") if isinstance(layout, dict) else None
+        index = chosen_layout.get("table") if isinstance(chosen_layout, dict) else None
+        found = tabular_markup.tables(content, suffix)
+        pick = index if isinstance(index, int) and 0 <= index < len(found) else 0
+        return found[pick].grid
     if isinstance(layout, dict):
         grid = (
             tabular.csv_rows(tabular.decode_text(content, encoding)[0], from_header=False)

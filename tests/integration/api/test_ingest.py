@@ -975,6 +975,44 @@ async def test_a_sheet_of_two_tables_lists_them_and_reads_the_one_chosen(ds: Spa
         assert preview["rows"] == [["Bắc", 10], ["Nam", 20]]
 
 
+ORDERS_JSON = (
+    b'{"data": [{"so_don": "DH-1", "khach_hang": {"ten": "Cty A"},'
+    b' "dong_hang": [{"sp": "Xe", "sl": 2}, {"sp": "Mu", "sl": 1}]},'
+    b' {"so_don": "DH-2", "khach_hang": {"ten": "Cty B"}, "dong_hang": [{"sp": "Binh", "sl": 5}]}]}'
+)
+
+
+@pytest.mark.req("DA-13")
+async def test_a_json_file_is_read_as_its_records_and_a_child_list_can_be_chosen(ds: Space) -> None:
+    async with client(ds) as api:
+        made = await api.post(
+            "/v1/uploads",
+            files={"file": ("don_hang.json", ORDERS_JSON, "application/json")},
+            headers=ds.headers("uploader"),
+        )
+        assert made.status_code == 201, made.text
+        upload = made.json()
+        assert [c["header"] for c in upload["column_map"]] == ["dong", "so_don", "khach_hang.ten"]
+        layout = upload["validation"]["layout"]
+        assert [t["title"] for t in layout["tables"]] == ["data", "dong_hang"]
+        assert layout["markup"] is True and layout["totals"] == []
+        url = f"/v1/uploads/{upload['id']}"
+        lines = await api.patch(url, json={"layout": {"table": 1}}, headers=ds.headers("uploader"))
+        assert lines.status_code == 200, lines.text
+        assert [c["header"] for c in lines.json()["column_map"]] == ["dong_cha", "sp", "sl"]
+        preview = (await api.get(f"{url}/preview", headers=ds.headers("uploader"))).json()
+        assert preview["rows"] == [[1, "Xe", 2], [1, "Mu", 1], [2, "Binh", 5]]
+
+        bomb = await api.post(
+            "/v1/uploads",
+            files={
+                "file": ("x.xml", b'<!DOCTYPE x [<!ENTITY a "a">]><x>&a;</x>', "application/xml")
+            },
+            headers=ds.headers("uploader"),
+        )
+        assert bomb.status_code == 422 and "DOCTYPE" in bomb.text
+
+
 def _cp1258(text: str) -> bytes:
     """Text as Windows-1258 writes it: â ă ê ô ơ ư đ precomposed, the tone marks combining."""
     out: list[str] = []
