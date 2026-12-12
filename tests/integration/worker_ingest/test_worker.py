@@ -433,3 +433,157 @@ async def test_by_default_a_new_source_column_stops_writing_holds_the_rows_and_a
     )
     assert ask["kind"] == "schema_drift" and ask["assignee_id"] == str(owner)  # type: ignore[index]
     assert ask["context"]["new_columns"] == ["tenor"]  # type: ignore[index]
+
+
+@pytest.mark.req("AC-04-07-01")
+async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    from services.worker_ingest import dlq
+
+    source_table = f"loans_{uuid.uuid4().hex[:8]}"
+    parts = urlsplit(ddl_server["dataagent"])
+    with seed.conn.cursor() as cur:
+        cur.execute(f'CREATE TABLE public."{source_table}" (id int, du_no numeric)')
+        cur.execute(f'INSERT INTO public."{source_table}" VALUES (1, 10), (2, 20)')
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Loans")
+    owner = seed.row(
+        "org.app_user", org_id=org, external_id="kc-ln", username="ln", display_name="Ln"
+    )
+    space = seed.row("org.data_space", org_id=org, code="DS-LN", name="Loans", steward_id=owner)
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=space,
+        name="Core",
+        kind="postgresql",
+        host=parts.hostname,
+        port=parts.port,
+        database_name=parts.path.lstrip("/"),
+        conn_options=json.dumps({"schema": "public", "sslmode": "disable"}),
+        secret_ref=f"secret/tenants/{org}/sources/core",
+        mode="ingest",
+        status="active",
+        created_by=owner,
+    )
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=org,
+        data_space_id=space,
+        source_id=source,
+        name="Dư nợ",
+        mode="incremental",
+        cursor_column="id",
+        source_object=source_table,
+        status="active",
+        created_by=owner,
+        updated_by=owner,
+    )
+
+    async def _read(_self: worker.Reader, _org: uuid.UUID, _ref: str) -> Credentials:
+        return Credentials(str(parts.username), str(parts.password))
+
+    store: dict[str, dict[str, object]] = {}
+
+    async def _stored(_org: uuid.UUID, _job: uuid.UUID, row: dict[str, object]) -> str:
+        ref = f"dlq/{uuid.uuid4()}.json"
+        store[ref] = row
+        return ref
+
+    async def _loaded(ref: str) -> tuple[list[dict[str, str]], list[object]]:
+        row = store[ref]
+        return [{"name": n, "label": n, "type": "text"} for n in row], list(row.values())
+
+    monkeypatch.setattr(worker.Reader, "read", _read)
+    monkeypatch.setattr(dlq, "store_payload", _stored)
+    monkeypatch.setattr(dlq, "load_payload", _loaded)
+
+    async def run() -> None:
+        await worker.handle(
+            Event(
+                uuid.uuid4(),
+                org,
+                "ingestion_job.created",
+                "ingestion_job",
+                job,
+                {"job_id": str(job), "principal_id": str(owner)},
+            )
+        )
+
+    await run()
+    table = seed.one(
+        "SELECT d.table_name FROM catalog.dataset d JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = d.id WHERE j.id = %s",
+        job,
+    )
+    # The source renames du_no to du_no_goc; its next rows wait in the DLQ.
+    with seed.conn.cursor() as cur:
+        cur.execute(f'ALTER TABLE public."{source_table}" RENAME COLUMN du_no TO du_no_goc')
+        cur.execute(f'INSERT INTO public."{source_table}" VALUES (3, 30)')
+    await run()
+    assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", job) == "paused"
+    ask = seed.one(
+        "SELECT payload FROM ingest.outbox WHERE event_type = 'hitl.requested' AND aggregate_id = %s",
+        job,
+    )
+    # The agent's proposal: the column that went and the one that came, of one type.
+    mapping = ask["context"]["suggested_mapping"]  # type: ignore[index]
+    assert mapping == {"du_no": "du_no_goc"}
+    # A row held for another reason, whose columns are still not the table's.
+    run_id = seed.one("SELECT id FROM ingest.job_run WHERE job_id = %s LIMIT 1", job)
+    other = await _stored(org, job, {"id": 99, "ma_khac": "x"})
+    seed.row(
+        "ingest.dlq_record",
+        org_id=org,
+        job_id=job,
+        job_run_id=run_id,
+        payload_ref=other,
+        error_kind="schema_mismatch",
+        error="nguồn thêm cột ma_khac",
+    )
+    old_version = seed.one(
+        "SELECT max(version) FROM catalog.dataset_version d JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = d.dataset_id WHERE j.id = %s",
+        job,
+    )
+    # The owner accepts it.
+    await worker.handle_mapping(
+        Event(
+            uuid.uuid4(),
+            org,
+            worker.MAPPING_ACCEPTED,
+            "ingestion_job",
+            job,
+            {"job_id": str(job), "mapping": mapping, "principal_id": str(owner)},
+        )
+    )
+    # The held row that matches is loaded under the new name; the other stays held.
+    assert seed.one(f'SELECT count(*) FROM workspace."{table}"') == 3
+    assert seed.one(f'SELECT du_no_goc FROM workspace."{table}" WHERE id = 3') == 30
+    assert seed.all(
+        "SELECT status FROM ingest.dlq_record WHERE job_id = %s ORDER BY status", job
+    ) == [("pending",), ("replayed",)]
+    # A new version, the one before still readable where it is kept.
+    version, physical, diff = seed.one(  # type: ignore[misc]
+        "SELECT d.version, d.physical_table, d.diff FROM catalog.dataset_version d"
+        " JOIN ingest.ingestion_job j ON j.target_dataset_id = d.dataset_id"
+        " WHERE j.id = %s AND d.valid_to IS NULL",
+        job,
+    )
+    assert version == old_version + 1 and diff["renamed"] == {"du_no": "du_no_goc"}
+    before = seed.one(
+        "SELECT physical_table FROM catalog.dataset_version d JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = d.dataset_id WHERE j.id = %s AND d.version = %s",
+        job,
+        old_version,
+    )
+    assert seed.one(f'SELECT sum(du_no) FROM workspace."{before or table}"') == 30
+    # The job goes on from where the run that stopped left its cursor.
+    assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", job) == "active"
+    # The cursor is past the rows the DLQ held: the next run reads on, nothing twice.
+    assert seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job) == "3"
+    with seed.conn.cursor() as cur:
+        cur.execute(f'INSERT INTO public."{source_table}" VALUES (4, 40)')
+    await run()
+    assert seed.all(f'SELECT id FROM workspace."{table}" ORDER BY id') == [(1,), (2,), (3,), (4,)]
+    assert physical

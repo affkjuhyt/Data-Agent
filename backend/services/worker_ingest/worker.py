@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import decimal
 import json
+import logging
 import os
 import re
 import time
@@ -32,6 +33,9 @@ CREATED = "ingestion_job.created"
 BACKFILL = "job_run.backfill_requested"
 SAMPLE = "ingestion_job.sample_requested"
 REPLAY = "dlq_record.replay_requested"
+MAPPING_ACCEPTED = "ingestion_job.mapping_accepted"
+logger = logging.getLogger(__name__)
+
 ROLE = "svc_ingest"
 # UC-04-09 E1 (AC-04-09-03): the third failure in a row tells the source's owner, once; the event
 # worker-agent's ingest_failures.py answers (an alert, the source to needs_fix).
@@ -77,9 +81,33 @@ class NewColumns(ValueError):
     default since 12/12/2026): nothing of the run is written; its first batch waits in the DLQ
     (AC-04-06-03)."""
 
-    def __init__(self, gained: list[str], columns: Columns, batch: list[Any]) -> None:
+    def __init__(
+        self,
+        gained: list[str],
+        columns: Columns,
+        batch: list[Any],
+        existing: dict[str, str] | None = None,
+    ) -> None:
         super().__init__("paused for schema change: " + ", ".join(gained))
         self.gained, self.columns, self.batch = gained, columns, batch
+        self.existing = existing or {}
+
+
+def suggested_renames(existing: dict[str, str], columns: Columns) -> dict[str, str]:
+    """The columns the source most likely renamed, {old: new}: a column the table has and the
+    source no longer sends, paired with one the source now sends and the table lacks, of the same
+    type, when that type leaves one such pair (AC-04-07-01: the agent's proposal, which a person
+    accepts or corrects)."""
+    sent = {c["name"]: c["type"] for c in columns}
+    gone = {n: t for n, t in existing.items() if n not in sent}
+    new = {n: t for n, t in sent.items() if n not in existing}
+    out: dict[str, str] = {}
+    for kind in set(gone.values()):
+        olds = [n for n, t in gone.items() if t == kind]
+        news = [n for n, t in new.items() if t == kind]
+        if len(olds) == 1 and len(news) == 1:
+            out[olds[0]] = news[0]
+    return out
 
 
 def _identifier(value: str) -> str:
@@ -746,7 +774,7 @@ async def handle(event: Event) -> None:
                         if gained:
                             # The run's transaction rolls back: nothing is written, and
                             # _paused_for_new_columns pauses the job in one of its own.
-                            raise NewColumns(gained, columns, list(batch))
+                            raise NewColumns(gained, columns, list(batch), existing)
                 read += len(batch)
                 if read > MAX_ROWS:
                     raise ValueError(
@@ -1080,6 +1108,9 @@ async def _paused_for_new_columns(
                         "job_run_id": str(run_id),
                         "new_columns": exc.gained,
                         "records_held": len(exc.batch),
+                        # {old: new}: accepted through POST /v1/jobs/{id}:resolve-drift
+                        # (accept_mapping), the held rows load under the new names.
+                        "suggested_mapping": suggested_renames(exc.existing, exc.columns),
                     },
                     "options": [],
                     "source_service": "ingest",
@@ -1285,9 +1316,171 @@ async def handle_replay(event: Event) -> None:
                 record.status = "locked"
 
 
+def _cursor_key(value: str) -> tuple[int, Any]:
+    """A cursor value as its column orders it: a number by its value, a date or time as ISO text
+    (which orders the same)."""
+    try:
+        return (0, decimal.Decimal(value))
+    except (decimal.InvalidOperation, ValueError):
+        return (1, value)
+
+
+async def handle_mapping(event: Event) -> None:
+    """AC-04-07-01: the source's owner accepted how its columns were renamed ({old: new}). The
+    job's next version is the current one with those columns renamed (the version before stays
+    readable), the rows the DLQ holds for the job load into it when every column they carry is
+    one it has (the others stay held), and the job is active again: its cursor is where the run
+    that stopped left it, so the next run reads on from there."""
+    principal_id = event.payload.get("principal_id")
+    job_id = uuid.UUID(str(event.payload["job_id"]))
+    renames = {str(k): str(v) for k, v in (event.payload.get("mapping") or {}).items()}
+    if principal_id is None or not renames:
+        return
+    from services.worker_ingest.dlq import load_payload
+
+    async with scoped_session(ROLE, event.org_id, principal_id) as session:
+        job = await session.get(ingest.IngestionJob, job_id, with_for_update=True)
+        if job is None or job.target_dataset_id is None or job.status != "paused":
+            return
+        dataset_id = job.target_dataset_id
+        table_name = _table_name(job)
+        start = await versioning.current(session, dataset_id)
+        source_table = start.physical or table_name
+        before = await _workspace_columns(session, source_table)
+        renames = {old: new for old, new in renames.items() if old in before and new not in before}
+        if not renames:
+            return
+        new_version = await versioning.next_version(session, table_name, start)
+        write_to = versioning.physical_name(table_name, new_version)
+        await session.execute(
+            text(
+                "SELECT public.da_copy_version_renamed(:name, :src, :dst, CAST(:renames AS jsonb))"
+            ),
+            {
+                "name": table_name,
+                "src": source_table,
+                "dst": write_to,
+                "renames": json.dumps(renames),
+            },
+        )
+        legacy = (
+            versioning.physical_name(table_name, start.version or max(start.latest, 1))
+            if start.physical is None
+            else None
+        )
+        if not await versioning.swap(session, table_name, write_to, legacy):
+            legacy = None
+        after = await _workspace_columns(session, write_to)
+        held = (
+            await session.scalars(
+                select(ingest.DlqRecord).where(
+                    ingest.DlqRecord.job_id == job.id,
+                    ingest.DlqRecord.status == "pending",
+                    ingest.DlqRecord.error_kind == "schema_mismatch",
+                )
+            )
+        ).all()
+        loaded = 0
+        reached: list[str] = []
+        for record in held:
+            columns, row = await load_payload(record.payload_ref)
+            if not {c["name"] for c in columns} <= set(after):
+                continue  # still not a row of the table: it stays held
+            await _materialize(session, write_to, columns, [row], replace=False)
+            record.status = "replayed"
+            record.replay_count = int(record.replay_count or 0) + 1
+            loaded += 1
+            names = [c["name"] for c in columns]
+            if job.cursor_column in names and row[names.index(job.cursor_column)] is not None:
+                reached.append(str(row[names.index(job.cursor_column)]))
+        # The cursor moves past the rows just loaded, so the next run reads from where the one
+        # that stopped would have gone on, and never loads them twice.
+        if reached:
+            job.cursor_value = max(
+                [*reached, *([job.cursor_value] if job.cursor_value else [])], key=_cursor_key
+            )
+        job.status, job.paused_reason, job.paused_at = "active", None, None
+        job.consecutive_failures = 0
+    async with scoped_session(CATALOG_ROLE, event.org_id, principal_id) as session:
+        now = versioning.now()
+        if legacy is not None:
+            await session.execute(
+                update(catalog.DatasetVersion)
+                .where(
+                    catalog.DatasetVersion.dataset_id == dataset_id,
+                    catalog.DatasetVersion.version == (start.version or max(start.latest, 1)),
+                )
+                .values(physical_table=legacy)
+            )
+        await session.execute(
+            update(catalog.DatasetVersion)
+            .where(
+                catalog.DatasetVersion.dataset_id == dataset_id,
+                catalog.DatasetVersion.valid_to.is_(None),
+            )
+            .values(valid_to=now)
+        )
+        session.add(
+            catalog.DatasetVersion(
+                id=uuid.uuid4(),
+                org_id=event.org_id,
+                dataset_id=dataset_id,
+                version=new_version,
+                schema_hash=_schema_hash([{"name": n, "type": t} for n, t in after.items()]),
+                diff={"renamed": renames, "replayed": loaded},
+                change_kind="reload",
+                valid_from=now,
+                physical_table=write_to,
+                created_by=principal_id,
+            )
+        )
+        metas = (
+            await session.scalars(
+                select(catalog.ColumnMeta).where(
+                    catalog.ColumnMeta.dataset_id == dataset_id,
+                    catalog.ColumnMeta.name.in_(list(renames)),
+                    catalog.ColumnMeta.removed_in_version.is_(None),
+                )
+            )
+        ).all()
+        for meta in metas:
+            meta.removed_in_version = new_version
+            session.add(
+                catalog.ColumnMeta(
+                    id=uuid.uuid4(),
+                    org_id=event.org_id,
+                    dataset_id=dataset_id,
+                    dataset_version=new_version,
+                    name=renames[meta.name],
+                    ordinal=meta.ordinal,
+                    data_type=meta.data_type,
+                    normalized_type=meta.normalized_type,
+                    created_by=principal_id,
+                    updated_by=principal_id,
+                )
+            )
+        dataset = await session.get(catalog.Dataset, dataset_id)
+        if dataset is not None:
+            dataset.current_version = new_version
+        await session.flush()
+        await versioning.mark_retention(session, dataset_id, new_version)
+        versioning.announce(
+            session,
+            org_id=event.org_id,
+            dataset_id=dataset_id,
+            version=new_version,
+            physical=write_to,
+            kind="job_run",
+            run_id=uuid.uuid4(),
+            at=now,
+        )
+    logger.info("job %s: renamed %s, %d held rows loaded", job_id, renames, loaded)
+
+
 HANDLERS: dict[str, Handler] = {
     CREATED: handle,
     BACKFILL: handle,
     SAMPLE: handle_sample,
     REPLAY: handle_replay,
+    MAPPING_ACCEPTED: handle_mapping,
 }

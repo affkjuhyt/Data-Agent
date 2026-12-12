@@ -478,6 +478,40 @@ async def test_a_drifted_job_resumes_only_once_the_drift_is_resolved(ds: Space) 
         assert paused.status_code == 200
 
 
+@pytest.mark.req("AC-04-07-01")
+async def test_a_rename_mapping_is_accepted_for_a_job_held_by_new_columns(ds: Space) -> None:
+    held = ds.job(status="paused", paused_reason="schema change: new columns du_no_goc")
+    running = ds.job(status="active")
+    async with client(ds) as api:
+        url = f"/v1/jobs/{held}:resolve-drift"
+        missing = await api.post(
+            url, json={"action": "accept_mapping"}, headers=ds.headers("engineer")
+        )
+        assert missing.status_code == 422
+        bad = await api.post(
+            url,
+            json={"action": "accept_mapping", "mapping": {"du_no": "Dư nợ"}},
+            headers=ds.headers("engineer"),
+        )
+        assert bad.status_code == 422
+        not_held = await api.post(
+            f"/v1/jobs/{running}:resolve-drift",
+            json={"action": "accept_mapping", "mapping": {"du_no": "du_no_goc"}},
+            headers=ds.headers("engineer"),
+        )
+        assert not_held.status_code == 409
+        ok = await api.post(
+            url,
+            json={"action": "accept_mapping", "mapping": {"du_no": "du_no_goc"}},
+            headers=ds.headers("engineer"),
+        )
+        assert ok.status_code == 200, ok.text
+        # worker-ingest makes the version and loads the rows; until then the job stays held.
+        assert ok.json()["status"] == "paused"
+        event = dict(ds.events(held))["ingestion_job.mapping_accepted"]
+        assert event["mapping"] == {"du_no": "du_no_goc"} and event["job_id"] == str(held)
+
+
 # AC-04-06-02
 async def test_backfill_runs_a_range_without_moving_the_cursor(ds: Space) -> None:
     job = ds.job(mode="incremental", cursor_column="updated_since", cursor_value="2026-10-10")

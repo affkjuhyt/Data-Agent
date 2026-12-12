@@ -9,6 +9,7 @@ from __future__ import annotations
 import codecs
 import datetime
 import decimal
+import re
 import uuid
 from typing import Any, Literal
 
@@ -160,7 +161,19 @@ class JobPatch(BaseModel):
 # Not "DriftResolve": acquire's body of /v1/schema-drifts/{id}:resolve has that name, and OpenAPI
 # keys schemas by class name, so the two overwrote each other in the frontend's generated types.
 class JobDriftResolve(BaseModel):
-    action: Literal["rebuild_full", "accept_additive", "pause"]
+    action: Literal["rebuild_full", "accept_additive", "pause", "accept_mapping"]
+    # accept_mapping (AC-04-07-01): the columns the source renamed, {old: new}, as the job's
+    # schema_drift request suggests them or as the person corrects them.
+    mapping: dict[str, str] | None = Field(default=None, max_length=200)
+
+    @field_validator("mapping")
+    @classmethod
+    def _names(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        for old, new in (value or {}).items():
+            for name in (old, new):
+                if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name):
+                    raise ValueError(f"{name!r} is not a column name")
+        return value
 
 
 class Reason(BaseModel):

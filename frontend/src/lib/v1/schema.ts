@@ -15724,7 +15724,11 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "rebuild_full" | "accept_additive" | "pause";
+            action: "rebuild_full" | "accept_additive" | "pause" | "accept_mapping";
+            /** Mapping */
+            mapping?: {
+                [key: string]: string;
+            } | null;
         };
         /** JobPatch */
         JobPatch: {

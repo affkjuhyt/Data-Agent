@@ -834,7 +834,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/job-runs | ?job\_id, ?status, ?from, ?to | Danh sách JobRun | — |
 | GET /v1/jobs/{id}/dlq | ?status, ?error\_kind | Danh sách DlqRecord | — |
 | GET /v1/job-samples/{id} | — | IngestionJobDryRun: mẫu và lỗi của lần chạy thử do worker-ingest điền (thêm 12/11/2026) | 404 not\_found |
-| POST /v1/jobs/{id}:resolve-drift | action\* (accept\_additive, pause, rebuild\_full) | IngestionJob (thêm 12/11/2026) | 409 invalid\_state (job không ở schema\_drift) |
+| POST /v1/jobs/{id}:resolve-drift | action\* (accept\_additive, pause, rebuild\_full, accept\_mapping), mapping | IngestionJob (thêm 12/11/2026). accept\_mapping: mapping {cột cũ: cột mới} đổi tên cột, worker tạo phiên bản mới, nạp lại bản ghi DLQ khớp, job chạy tiếp từ con trỏ (12/12/2026) | 409 invalid\_state (job không ở schema\_drift, hay không tạm dừng vì đổi cấu trúc với accept\_mapping); 422 validation\_failed (accept\_mapping thiếu mapping) |
 | POST /v1/dlq/{id}:replay | — | 202, Location tới dlq\_record | 409 invalid\_state (đã khoá sau 3 lần lỗi) |
 | POST /v1/dlq/{id}:discard | reason\* | DlqRecord. BR-104 | — |
 | POST /v1/uploads | file\*, sheet | FileUpload. multipart/form-data; trả kết quả nhận dạng cấu trúc và kiểm tra | 413 payload\_too\_large; 422 validation\_failed (định dạng không hỗ trợ) |

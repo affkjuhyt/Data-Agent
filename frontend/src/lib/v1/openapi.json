@@ -24718,10 +24718,26 @@
       "enum": [
        "rebuild_full",
        "accept_additive",
-       "pause"
+       "pause",
+       "accept_mapping"
       ],
       "title": "Action",
       "type": "string"
+     },
+     "mapping": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "maxProperties": 200,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mapping"
      }
     },
     "required": [

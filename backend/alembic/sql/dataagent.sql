@@ -10383,6 +10383,68 @@ ALTER FUNCTION public.da_swap_version(text, text, text) OWNER TO da_owner;
 GRANT EXECUTE ON FUNCTION public.da_swap_version(text, text, text) TO svc_ingest;
 
 
+-- AC-04-07-01 (UC-04-07): the source renamed columns and its owner accepted the mapping; the job's
+-- next version is the current one copied with those columns renamed, so the rows held in the DLQ
+-- can be loaded under the new names while the version before stays readable. Same boundary and
+-- checks as da_swap_version: the caller's organisation must hold the name, the copy goes to a
+-- version table of that name, and the source is the name's current version or its table. The
+-- caller then points the view at the copy with da_swap_version.
+CREATE OR REPLACE FUNCTION public.da_copy_version_renamed(
+  p_name text,
+  p_from text,
+  p_to text,
+  p_renames jsonb
+) RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $fn$
+DECLARE
+  org uuid;
+  base text;
+  version_name text;
+  old_name text;
+  new_name text;
+BEGIN
+  IF p_name !~ '^[a-z][a-z0-9_]{0,62}$' OR p_name ~ '__v[0-9]+$' THEN
+    RAISE EXCEPTION 'invalid workspace name';
+  END IF;
+  org := NULLIF(current_setting('app.org_id', true), '')::uuid;
+  IF org IS NULL THEN
+    RAISE EXCEPTION 'no organisation set for this session';
+  END IF;
+  IF EXISTS (SELECT 1 FROM catalog.dataset d WHERE d.schema_name = 'workspace'
+             AND d.table_name = p_name AND d.org_id <> org) THEN
+    RAISE EXCEPTION 'workspace.% belongs to another organisation', p_name;
+  END IF;
+  base := CASE WHEN length(p_name) <= 54 THEN p_name
+               ELSE left(p_name, 38) || '_' || left(encode(sha256(convert_to(p_name, 'UTF8')), 'hex'), 16)
+          END;
+  version_name := '^' || base || '__v[0-9]{1,5}$';
+  IF p_to !~ version_name OR to_regclass(format('workspace.%I', p_to)) IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid new version table name';
+  END IF;
+  IF (p_from <> p_name AND p_from !~ version_name)
+     OR to_regclass(format('workspace.%I', p_from)) IS NULL THEN
+    RAISE EXCEPTION 'invalid source version table';
+  END IF;
+  IF jsonb_typeof(p_renames) <> 'object' OR p_renames = '{}'::jsonb THEN
+    RAISE EXCEPTION 'no columns to rename';
+  END IF;
+  EXECUTE format('CREATE TABLE workspace.%I AS SELECT * FROM workspace.%I', p_to, p_from);
+  FOR old_name, new_name IN SELECT key, value #>> '{}' FROM jsonb_each(p_renames)
+  LOOP
+    IF old_name !~ '^[a-z][a-z0-9_]{0,62}$' OR new_name !~ '^[a-z][a-z0-9_]{0,62}$' THEN
+      RAISE EXCEPTION 'invalid column name';
+    END IF;
+    EXECUTE format('ALTER TABLE workspace.%I RENAME COLUMN %I TO %I', p_to, old_name, new_name);
+  END LOOP;
+  EXECUTE format('GRANT SELECT ON TABLE workspace.%I TO svc_query', p_to);
+END
+$fn$;
+ALTER FUNCTION public.da_copy_version_renamed(text, text, text, jsonb) OWNER TO da_owner;
+GRANT EXECUTE ON FUNCTION public.da_copy_version_renamed(text, text, text, jsonb) TO svc_ingest;
+
 -- AC-02-07-05 (UC-02-07): a published report is what its readers received; it is not changed
 -- or deleted, by the api or anyone with UPDATE on the table. A change is a new version that names
 -- it (revision_of) with its reason.

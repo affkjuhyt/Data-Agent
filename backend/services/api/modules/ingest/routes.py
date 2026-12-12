@@ -578,11 +578,42 @@ async def resolve_job_drift(
     data_space: CurrentDataSpace,
 ) -> IngestionJobView:
     """Clear schema_drift after the person accepts additive change, pauses, or asks a full rebuild."""
+    if body.action == "accept_mapping" and not body.mapping:
+        raise Problem(
+            422,
+            "validation_failed",
+            "accept_mapping names the renamed columns.",
+            errors=[FieldError(field="mapping", code="missing", message="{old: new}")],
+        )
     async with transaction(ROLE, principal) as session:
         row = await _job(session, job_id, principal, data_space, lock=True)
-        if row.status != "schema_drift":
+        held_for_columns = row.status == "paused" and (row.paused_reason or "").startswith(
+            "schema change"
+        )
+        if row.status != "schema_drift" and not (
+            body.action == "accept_mapping" and held_for_columns
+        ):
             raise Problem(409, "invalid_state", f"The job is {row.status}.")
         now = _now()
+        if body.action == "accept_mapping":
+            # AC-04-07-01: worker-ingest makes the renamed version, loads the held rows and makes
+            # the job active again (worker.handle_mapping); until then it stays as it is.
+            row.updated_by, row.updated_at = principal.user_id, now
+            session.add(
+                _event(
+                    principal,
+                    "ingestion_job",
+                    row.id,
+                    "ingestion_job.mapping_accepted",
+                    job_id=row.id,
+                    data_space_id=data_space,
+                    mapping=body.mapping,
+                    principal_id=principal.user_id,
+                )
+            )
+            await session.flush()
+            await session.refresh(row)
+            return _job_view(row)
         if body.action == "pause":
             row.status = "paused"
             row.paused_reason = "schema drift resolved: paused"

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 35 UC đủ tiêu chí bắt buộc | todo 8, partial 71, done 30, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 405 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 36 UC đủ tiêu chí bắt buộc | todo 8, partial 70, done 31, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 406 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -81,7 +81,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
 | UC-04-05 | Cấu hình lịch quét | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 PUT scan-schedule đọc scan_window ({ngày: [bắt đầu, kết thúc]} hoặc {start, end}, HH:MM, có thể qua nửa đêm; sai dạng → 422); lần quét xong gần nhất dài hơn khung thì trả warnings và split_suggestion chia các bảng người gọi thấy được thành đủ nhóm, mỗi nhóm một lịch. Chưa có màn chỉnh lịch quét trên frontend |
 | UC-04-06 | Thiết lập job nạp dữ liệu | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (12/12/2026): 03 mặc định on_schema_change là pause_and_ask (v3_0071, màn thiết lập job): nguồn thêm cột thì dừng ghi, job paused, bản ghi vào DLQ (schema_mismatch), hitl schema_drift cho chủ nguồn; job chọn accept_new_columns giữ hành vi cũ; 04 thử lại sau 5, 15, 60 phút rồi báo chủ nguồn; 06 quá hạn độ mới → nguồn needs_fix, câu trả lời ghi dữ liệu tới lúc nào. Còn 01 (đọc REST API theo updated_since), 05 (schema riêng mỗi Data Space, quyết định 12/12), 07 tải (chưa có công cụ tải) |
-| UC-04-07 | Xử lý bản ghi lỗi và nạp lại | partial | 2/2 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (12/12/2026): 04 bản ghi DLQ quá expires_at (30 ngày) bị xoá cùng payload, số bản ghi mất mỗi job ghi bằng sự kiện dlq.expired; bản 29 ngày còn nguyên (housekeeping.py). Còn 01 (nhận ánh xạ cột agent đề xuất rồi nạp lại DLQ) |
+| UC-04-07 | Xử lý bản ghi lỗi và nạp lại | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (12/12/2026): 01 nguồn đổi tên cột → job dừng, bản ghi vào DLQ, yêu cầu schema_drift kèm suggested_mapping {cũ: mới} (cột mất và cột mới cùng kiểu); POST /v1/jobs/{id}:resolve-drift action accept_mapping → worker-ingest chép phiên bản hiện tại thành phiên bản mới đổi tên cột (public.da_copy_version_renamed, v3_0072), bản cũ vẫn đọc được, nạp lại bản ghi DLQ khớp, bản không khớp ở lại, con trỏ qua các dòng đã nạp; 04 dọn DLQ quá 30 ngày. Màn Lệch cấu trúc chưa có ô sửa ánh xạ: chấp nhận qua API |
 | UC-04-08 | Tải tệp CSV, Excel | done | 2/2 | 1/1 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (12/12/2026): 06 kiểm tra 'số đã nộp' của báo cáo chặn con số đọc từ dataset origin upload, nêu tên bảng (session_reports._uploaded); 07 bảng tải tay: ngày 83 nhắc chủ, ngày 90 tắt, ngày 120 xoá (housekeeping.py) |
 | UC-04-09 | Giám sát job nạp | done | 2/2 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 lần lỗi liên tiếp thứ ba của job ghi job.failed (đúng một lần; hai lần thì không), worker_agent/ingest_failures.py chuyển nguồn sang needs_fix với status_reason nêu lỗi và cách sửa, gửi cảnh báo ưu tiên cao cho chủ nguồn (người đăng ký, không có thì steward), kênh Teams/email theo cài đặt thông báo của họ |
 
@@ -959,11 +959,11 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-07 Xử lý bản ghi lỗi và nạp lại · 4/5</summary>
+<details><summary>UC-04-07 Xử lý bản ghi lỗi và nạp lại · 5/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-04-07-01 | Chính | Cho 120 bản ghi trong DLQ do đổi tên cột / Khi AC04 chấp nhận ánh xạ agent đề xuất và tiếp tục job / Thì bản ghi khớp được nạp lại, bản ghi còn lỗi ở lại DLQ, có dataset_version mới và bản cũ còn đọc được, con trỏ chạ… | E2E, CSDL | todo |  |
+| AC-04-07-01 | Chính | Cho 120 bản ghi trong DLQ do đổi tên cột / Khi AC04 chấp nhận ánh xạ agent đề xuất và tiếp tục job / Thì bản ghi khớp được nạp lại, bản ghi còn lỗi ở lại DLQ, có dataset_version mới và bản cũ còn đọc được, con trỏ chạ… | E2E, CSDL | todo | `tests/integration/api/test_ingest.py`, `tests/integration/worker_ingest/test_worker.py` |
 | AC-04-07-02 | Thay thế | Cho bản ghi lỗi do dữ liệu nguồn sai / Khi AC04 bỏ bản ghi / Thì dlq_record có trạng thái bỏ kèm lý do; bỏ không lý do bị từ chối | API, CSDL | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-07-03 | Ngoại lệ | Cho bản ghi đã nạp lại lỗi 3 lần / Khi có lượt nạp lại tự động / Thì bản ghi bị khoá nạp lại tự động, chỉ :replay bằng tay được | API | todo | `tests/integration/api/test_ingest.py` |
 | AC-04-07-04 | Quy tắc | Cho dlq_record tạo 31 ngày trước chưa xử lý / Khi job dọn chạy / Thì bản ghi bị xoá và nhật ký ghi số bản ghi đã mất; bản ghi 29 ngày còn nguyên | CSDL | todo | `tests/integration/worker_agent/test_housekeeping.py` |

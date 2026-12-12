@@ -1905,17 +1905,22 @@
     "Nạp dữ liệu"
    ],
    "body": {
-    "action": true
+    "action": true,
+    "mapping": false
    },
    "query": [],
-   "returns": "IngestionJob (thêm 12/11/2026)",
+   "returns": "IngestionJob (thêm 12/11/2026). accept_mapping: mapping {cột cũ: cột mới} đổi tên cột, worker tạo phiên bản mới, nạp lại bản ghi DLQ khớp, job chạy tiếp từ con trỏ (12/12/2026)",
    "errors": [
     [
      409,
      "invalid_state"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
-   "request_text": "action* (accept_additive, pause, rebuild_full)"
+   "request_text": "action* (accept_additive, pause, rebuild_full, accept_mapping), mapping"
   },
   "POST /v1/dlq/{id}:replay": {
    "group": "Nạp dữ liệu",
