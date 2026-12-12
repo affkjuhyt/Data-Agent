@@ -65,12 +65,7 @@ export interface ReportSchedule {
 type ReportDisplay = Partial<
   Pick<
     ReportSchedule,
-    | 'summary_text'
-    | 'params'
-    | 'delivery'
-    | 'publish_check_text'
-    | 'test_to_me'
-    | 'recent_runs'
+    'summary_text' | 'params' | 'delivery' | 'publish_check_text' | 'test_to_me' | 'recent_runs'
   > & { sections: ReportSection[] }
 >;
 
@@ -113,7 +108,8 @@ export function cronText(cron: string): string {
   if (month !== '*') return cron;
   if (day === '*' && weekday === '*') return `Hằng ngày, ${at}`;
   if (day === '*' && weekday === '1-5') return `Ngày làm việc, ${at}`;
-  if (day === '*' && /^[0-7]$/.test(weekday)) return `${WEEKDAY[Number(weekday) % 7]} hằng tuần, ${at}`;
+  if (day === '*' && /^[0-7]$/.test(weekday))
+    return `${WEEKDAY[Number(weekday) % 7]} hằng tuần, ${at}`;
   if (/^\d+$/.test(day) && weekday === '*') return `Ngày ${day} hằng tháng, ${at}`;
   return cron;
 }
@@ -330,4 +326,38 @@ function readReportRun(raw: ReportRunWire): ReportRun {
 export const getReportRun = async (id: string) =>
   readReportRun(
     await ok<ReportRunWire>(api.GET('/v1/report-runs/{id}', { params: { path: { id } } })),
+  );
+
+/**
+ * AN-11: a board refreshed on a schedule is its session's scheduled report (P08): each run runs
+ * the session's query tiles again and renders them (report_runs.py). The schedule starts with no
+ * recipient; its setup page (REPORTS) adds them and sends a test.
+ */
+export type Cadence = 'daily' | 'weekly' | 'monthly';
+
+export const CADENCE: Record<Cadence, { label: string; cron: string; as_of_rule: string }> = {
+  daily: { label: 'Hằng ngày, 7:00', cron: '0 7 * * *', as_of_rule: 'end_of_previous_day' },
+  weekly: {
+    label: 'Sáng thứ Hai hằng tuần, 7:00',
+    cron: '0 7 * * 1',
+    as_of_rule: 'end_of_previous_day',
+  },
+  monthly: {
+    label: 'Ngày 1 hằng tháng, 7:00',
+    cron: '0 7 1 * *',
+    as_of_rule: 'end_of_previous_month',
+  },
+};
+
+export const scheduleSession = async (workspaceId: string, title: string, cadence: Cadence) =>
+  ok<ReportScheduleWire>(
+    api.POST('/v1/reports', {
+      body: {
+        kind: 'report',
+        workspace_id: workspaceId,
+        title,
+        cron: CADENCE[cadence].cron,
+        as_of_rule: CADENCE[cadence].as_of_rule,
+      },
+    }),
   );

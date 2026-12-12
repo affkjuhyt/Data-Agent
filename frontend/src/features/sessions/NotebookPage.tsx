@@ -26,6 +26,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { loadAnswerMessage } from '../ask/answerMessage';
 import { EvidencePanel } from '../ask/components/EvidencePanel';
 import { SessionToAgentDialog } from '../skill-authoring/SessionToAgentDialog';
+import { ScheduleBoardDialog } from './ScheduleBoardDialog';
 import { ShareDialog } from './ShareDialog';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import type { AskMessage } from '../ask/types';
@@ -85,6 +86,8 @@ export function NotebookPage({ workspaceId }: { workspaceId: string }) {
 function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: () => void }) {
   const { navigate } = useAppState();
   const toast = useToast();
+  // AN-11: the board refreshed and sent on a schedule (its session's scheduled report).
+  const [scheduling, setScheduling] = useState(false);
   // Actions answer with the whole workspace, so it is kept here rather than reloaded.
   const [ws, setWs] = useState(loaded);
   useEffect(() => setWs(loaded), [loaded]);
@@ -151,6 +154,9 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
             <Button kind="ghost" icon="agent" onClick={() => setToAgent(true)}>
               Biến thành agent
             </Button>
+            <Button kind="ghost" icon="clock" onClick={() => setScheduling(true)}>
+              Lên lịch gửi
+            </Button>
             <Button onClick={() => setSharing(true)}>Chia sẻ</Button>
             <Button kind="primary" loading={busy === 'report'} onClick={openReport}>
               Tạo báo cáo
@@ -159,6 +165,18 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
         }
       />
 
+      {scheduling && (
+        <ScheduleBoardDialog
+          workspaceId={ws.id}
+          title={ws.title}
+          onClose={() => setScheduling(false)}
+          onScheduled={(reportId) => {
+            setScheduling(false);
+            toast({ tone: 'success', message: `Đã lên lịch gửi ${ws.title}` });
+            navigate('analysis', 'REPORTS', reportId);
+          }}
+        />
+      )}
       {stale.length > 0 && (
         <div className="flex items-center gap-[10px] border-b border-border bg-background px-da-3xl py-da-md">
           <StatusDot tone="warning" />
