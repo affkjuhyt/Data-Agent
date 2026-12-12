@@ -5,6 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
+import { BuildBoard, YourBoards } from './DashboardBoards';
 import { StatusDot } from '../../design-system/StatusDot';
 import { folds } from '../../lib/fold';
 import { formatCompact, formatPercent } from '../../lib/formatVN';
@@ -89,6 +90,8 @@ export default function DashboardPage() {
         title="Dashboard"
         description="Các chỉ số đã chứng nhận của Data Space này, với số tháng gần nhất. Hỏi một chỉ số để xem chi tiết."
       />
+      <BuildBoard onAsk={handOver} />
+      <YourBoards onOpen={(id) => navigate('analysis', 'SESSIONS', id)} />
       <AsyncRegion state={metrics} what="chỉ số">
         {(page) => {
           const certified = page.items.filter((metric) => metric.status === 'certified');
