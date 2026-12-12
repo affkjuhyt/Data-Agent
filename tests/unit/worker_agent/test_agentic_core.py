@@ -2063,6 +2063,8 @@ def test_signals_turn_quality_freshness_and_moved_structure_into_caveats(
         return []
 
     monkeypatch.setattr(signals, "late_data", not_late)
+    # A table whose pipeline last failed is read from pipeline runs (integration test_pipelines).
+    monkeypatch.setattr(signals, "stale_pipeline_tables", not_late)
     from services.worker_agent import quality_gate
 
     # DF-08: the one gate decides; a held-back table hands the turn to the governed path, which

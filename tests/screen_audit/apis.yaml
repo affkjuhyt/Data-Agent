@@ -99,6 +99,9 @@ screens:
     primary_gets: ["/v1/forecast-models/{id}"]
   analysis/FORECAST_LEDGER:
     primary_gets: ["/v1/forecast-ledger"]
+  analysis/DASHBOARD:
+    # The certified metrics; each tile's figure is a POST /v1/explore/queries, not a GET.
+    primary_gets: ["/v1/metrics"]
   analysis/RECEIPT:
     needs_id: true
     primary_gets: ["/v1/answers/{id}"]
@@ -282,6 +285,9 @@ screens:
     primary_gets: ["/v1/admin/clients"]
   admin/MONITORING:
     primary_gets: ["/v1/admin/system/health"]
+  admin/SYSTEM:
+    # A static page: it reads no api.
+    primary_gets: []
   admin/AUDIT:
     primary_gets: ["/v1/audit"]
   admin/PRIVACY:
