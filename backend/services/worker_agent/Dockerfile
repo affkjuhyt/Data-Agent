@@ -23,6 +23,7 @@ COPY backend/libs/tabular/ ./libs/tabular/
 COPY backend/libs/source_drivers/ ./libs/source_drivers/
 COPY backend/libs/code_sandbox/ ./libs/code_sandbox/
 COPY backend/libs/pii/ ./libs/pii/
+COPY backend/libs/rest_source/ ./libs/rest_source/
 # Only the client and the shapes are imported here; statsforecast stays in the ml-forecast image.
 COPY backend/libs/forecast_fit/ ./libs/forecast_fit/
 COPY backend/libs/contracts/ ./libs/contracts/

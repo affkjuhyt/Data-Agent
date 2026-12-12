@@ -10,6 +10,7 @@ Uploads go to an in-memory object store injected over the module's port.
 from __future__ import annotations
 
 import datetime
+import json
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
@@ -52,7 +53,7 @@ class Space:
     source: uuid.UUID
     federated: uuid.UUID
     other_source: uuid.UUID
-    # An ingest-mode source of a kind worker-ingest does not read as tables (a REST API).
+    # An ingest-mode REST API source, its request and mapping not saved yet.
     rest_source: uuid.UUID
     dataset: uuid.UUID
     upload_dataset: uuid.UUID
@@ -306,7 +307,7 @@ async def test_job_creation_refusals(ds: Space) -> None:
         )
         assert federated.status_code == 422
         assert federated.json()["code"] == "business_rule_violated"
-        # Worker-ingest reads tables over SQL: an ingest-mode REST source is not a table job.
+        # A REST source whose request and field mapping were never saved has nothing to load.
         rest = await api.post(
             f"/v1/sources/{ds.rest_source}/jobs", json=JOB, headers=ds.headers("engineer")
         )
@@ -331,6 +332,53 @@ async def test_job_creation_refusals(ds: Space) -> None:
         not_member = await api.post(url, json=JOB, headers=ds.headers("analyst", ds.other))
         assert not_member.status_code == 404
     assert ds.one("SELECT count(*) FROM ingest.ingestion_job WHERE org_id = %s", ds.org) == 0
+
+
+@pytest.mark.req("AC-04-06-01")
+async def test_a_rest_source_with_its_request_and_mapping_takes_an_incremental_job(
+    ds: Space,
+) -> None:
+    def configure(query: str) -> None:
+        api = {
+            "request": {
+                "url": "https://api.nganhang.example/v1/lai-suat",
+                "query": query,
+                "auth": "bearer",
+                "secret_ref": f"secret/tenants/{ds.org}/rest/{ds.space}/lai_suat",
+                "records_path": "data",
+            },
+            "mapping": [{"path": "data[].lai_suat", "column": "lai_suat", "type": "number"}],
+        }
+        with ds.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.source SET conn_options = %s WHERE id = %s",
+                (json.dumps({"api": api}), str(ds.rest_source)),
+            )
+
+    url = f"/v1/sources/{ds.rest_source}/jobs"
+    job = {
+        **JOB,
+        "source_object": "lai-suat",
+        "mode": "incremental",
+        "cursor_column": "updated_since",
+    }
+    async with client(ds) as api:
+        # Incremental without {{last_run}} in the request would read everything every time.
+        configure("loai=tiet_kiem")
+        everything = await api.post(url, json=job, headers=ds.headers("engineer"))
+        assert everything.status_code == 422, everything.text
+        assert "{{last_run}}" in everything.json()["detail"]
+        assert (
+            await api.post(
+                url, json={**JOB, "source_object": "lai-suat"}, headers=ds.headers("engineer")
+            )
+        ).status_code == 201
+        configure("loai=tiet_kiem&updated_since={{last_run}}")
+        made = await api.post(url, json=job, headers=ds.headers("engineer"))
+        assert made.status_code == 201, made.text
+        assert made.json()["status"] == "active" and made.json()["cursor_column"] == "updated_since"
+        [(kind, _)] = ds.events(made.json()["id"])
+        assert kind == "ingestion_job.created"
 
 
 # AC-04-09-01

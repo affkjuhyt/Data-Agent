@@ -193,6 +193,28 @@ async def _dataset(
     return found
 
 
+def _check_rest_job(source: catalog.Source, mode: str) -> None:
+    """AC-04-06-01: a REST API source is loaded with the request and the field mapping its owner
+    saved (PUT /v1/sources/{id}/api-config); an incremental job reads what changed since its last
+    run, so its request says where that goes ({{last_run}}, worker-ingest's updated_since)."""
+    api = (source.conn_options or {}).get("api") if isinstance(source.conn_options, dict) else None
+    request = (api or {}).get("request") or {}
+    if not request.get("url") or not (api or {}).get("mapping"):
+        raise Problem(
+            422,
+            "business_rule_violated",
+            "Save the source's API request and field mapping before making a job on it.",
+        )
+    asked = f"{request.get('url', '')}?{request.get('query') or ''}"
+    if mode in ("incremental", "cdc") and "{{last_run}}" not in asked:
+        raise Problem(
+            422,
+            "business_rule_violated",
+            "An incremental REST job reads what changed since its last run: put {{last_run}} in"
+            " the request's query (for example updated_since={{last_run}}).",
+        )
+
+
 def _job_view(row: ingest.IngestionJob) -> IngestionJobView:
     return IngestionJobView.model_validate(row, from_attributes=True)
 
@@ -246,12 +268,14 @@ async def create_job(
             raise Problem(
                 422, "business_rule_violated", "The source is queried in place, not ingested."
             )
-        if source.kind not in INGESTABLE_KINDS:
+        if source.kind not in INGESTABLE_KINDS and source.kind != "rest_api":
             raise Problem(
                 422,
                 "business_rule_violated",
                 f"Source kind {source.kind} cannot be loaded as a table job.",
             )
+        if source.kind == "rest_api":
+            _check_rest_job(source, body.mode)
         if body.target_dataset_id is not None and not await _dataset(
             session, body.target_dataset_id, principal, data_space
         ):

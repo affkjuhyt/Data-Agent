@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime
 import decimal
+import functools
 import json
 import logging
 import os
@@ -22,7 +23,7 @@ from typing import Any
 import asyncpg
 from sqlalchemy import func, select, text, update
 
-from libs import metrics, source_drivers, tabular
+from libs import metrics, rest_source, source_drivers, tabular
 from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
 from libs.source_drivers import registry
@@ -50,6 +51,8 @@ RETRY_DELAYS = (
 )
 CATALOG_ROLE = "svc_catalog"
 SAMPLE_ROWS = 1_000
+# What a dry run keeps to show: the rows and errors it read beyond are counted, not kept.
+SAMPLE_PREVIEW = 50
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # How the catalog names a workspace column type (catalog.column_meta.normalized_type). DF-13: a
 # column is typed from the source's catalogue through the driver registry (registry.workspace_type),
@@ -204,6 +207,12 @@ def _fits_plain(kind: str, value: Any) -> bool:
             return decimal.Decimal(value).is_finite()
         except decimal.InvalidOperation:
             return False
+    if isinstance(value, str) and kind == "timestamptz":
+        try:
+            datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        return True
     if isinstance(value, str) and kind == "date":
         if not _ISO_DATE.match(value):
             return False
@@ -365,6 +374,9 @@ async def _max_cursor(
 ) -> tuple[str | None, str]:
     """The cursor column's maximum now, as text, and its type: the upper bound of this run, fixed
     before reading so rows written meanwhile wait for the next run instead of being half read."""
+    if source.kind == REST:
+        # A REST source's cursor is updated_since: this run reads what changed up to now.
+        return datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"), "timestamptz"
     schema, table = _table_of(source, object_name)
     column = _identifier(column)
     if _capabilities(source.kind).cursor == "pg_catalog":
@@ -414,6 +426,120 @@ async def _max_cursor(
     return upto, "text"
 
 
+# UC-04-06 (AC-04-06-01): a REST API source, read with the request its owner saved
+# (catalog.source.conn_options.api: request, mapping) and libs/rest_source's guarded calls.
+REST = "rest_api"
+REST_SINCE_EPOCH = "1970-01-01T00:00:00+00:00"
+REST_TIMEOUT_SECONDS = 30.0
+REST_MAX_BYTES = 20 * 1024 * 1024
+REST_MAX_PAGES = 200
+# The mapping's types (worker_agent/rest_tries._type) as the workspace's.
+_REST_TYPES = {"number": "numeric", "date": "timestamptz", "boolean": "boolean", "text": "text"}
+
+
+def _rest_transport() -> Any:
+    """httpx's own transport; the tests answer through a MockTransport instead."""
+    return None
+
+
+async def _rest_resolve(host: str, port: int) -> list[str]:
+    return await rest_source.resolve(host, port)
+
+
+def _rest_columns(mapping: list[dict[str, Any]]) -> tuple[Columns, list[list[str]]]:
+    """The table's columns from the saved mapping, and where each value is in a record: the path
+    after the records' own ("data[].card_id" → card_id; "data[].owner.name" → owner, name)."""
+    columns: Columns = []
+    paths: list[list[str]] = []
+    seen: set[str] = set()
+    for item in mapping:
+        name = str(item.get("column") or "")
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name) or name in seen:
+            continue
+        seen.add(name)
+        path = str(item.get("path") or name).split("[].")[-1]
+        kind = (
+            "jsonb"
+            if item.get("note") == "Giá trị lồng nhau, lưu dạng JSON"
+            else (_REST_TYPES.get(str(item.get("type")), "text"))
+        )
+        columns.append({"name": name, "label": path, "type": kind})
+        paths.append([p for p in path.split(".") if p])
+    if not columns:
+        raise ValueError("the REST source has no field mapping; save one on its API screen")
+    return columns, paths
+
+
+def _rest_value(record: dict[str, Any], path: list[str]) -> Any:
+    node: Any = record
+    for part in path:
+        node = node.get(part) if isinstance(node, dict) else None
+    return _plain(node)
+
+
+async def _rest_batches(
+    source: catalog.Source, org_id: uuid.UUID, window: Window | None
+) -> AsyncIterator[tuple[Columns, list[list[Any]]]]:
+    """The REST source's records a page at a time, as rows of its mapping's columns. An
+    incremental run's `{{last_run}}` is the end of the last run that loaded (the window's lower
+    bound), so it reads what changed since; a first run, or a full one, since the beginning.
+    With page_param the request walks its pages (from page_start, default 1) until one is empty
+    or holds no new record, at most REST_MAX_PAGES."""
+    config = (
+        (source.conn_options or {}).get("api") if isinstance(source.conn_options, dict) else None
+    )
+    request = dict((config or {}).get("request") or {})
+    columns, paths = _rest_columns(list((config or {}).get("mapping") or []))
+    if not request.get("url"):
+        raise ValueError("the REST source has no request; save one on its API screen")
+    ref = str(request.get("secret_ref") or "")
+    sender = functools.partial(
+        rest_source.send,
+        time_limit=REST_TIMEOUT_SECONDS,
+        max_bytes=REST_MAX_BYTES,
+        resolver=_rest_resolve,
+        transport=_rest_transport,
+    )
+    try:
+        rest_source.check_rest_key(ref, org_id, source.data_space_id)
+        fields = await Reader().fields(org_id, ref)
+        headers = {
+            **rest_source.form_headers(request),
+            **await rest_source.auth_headers(fields, str(request.get("auth")), sender),
+        }
+    except rest_source.Refused as exc:
+        raise ValueError(str(exc)) from exc
+    since = (window.after if window is not None else None) or REST_SINCE_EPOCH
+    base = rest_source.with_query(str(request["url"]), str(request.get("query") or ""), since)
+    page_param = str(request.get("page_param") or "")
+    page = int(request.get("page_start") or 1)
+    sent_any = False
+    last: list[list[Any]] | None = None
+    for _ in range(REST_MAX_PAGES if page_param else 1):
+        url = rest_source.with_query(base, f"{page_param}={page}", since) if page_param else base
+        try:
+            status, body, cut = await sender("GET", url, headers)
+        except rest_source.Refused as exc:
+            raise ValueError(str(exc)) from exc
+        if status >= 400:
+            raise ValueError(f"the API answered HTTP {status}")
+        if cut:
+            raise ValueError(f"the API's page is over {REST_MAX_BYTES // 1024 // 1024} MB")
+        try:
+            data = json.loads(body)
+        except ValueError as exc:
+            raise ValueError("the API did not answer JSON") from exc
+        found = rest_source.records(data, request.get("records_path"))
+        rows = [[_rest_value(r, p) for p in paths] for r in found]
+        if not rows or rows == last:
+            break
+        sent_any, last = True, rows
+        yield columns, rows
+        page += 1
+    if not sent_any:
+        yield columns, []
+
+
 async def _source_batches(
     source: catalog.Source,
     object_name: str,
@@ -423,6 +549,10 @@ async def _source_batches(
 ) -> AsyncIterator[tuple[Columns, list[list[Any]]]]:
     """The source table a batch at a time, with its columns (the same in every batch); an empty
     table is one empty batch. With a window, only the rows of that slice of the cursor."""
+    if source.kind == REST:
+        async for item in _rest_batches(source, org_id, window):
+            yield item
+        return
     schema, table = _table_of(source, object_name)
     if _capabilities(source.kind).stream != "asyncpg":
         async for item in _driver_batches(source, schema, table, org_id, window):
@@ -1266,13 +1396,30 @@ async def handle_sample(event: Event) -> None:
                     read += 1
                     if read > SAMPLE_ROWS:
                         break
+                    # AC-04-06-01: a row a run would not write (a value that does not fit its
+                    # column) is counted as an error, saying which column.
+                    bad = next(
+                        (
+                            c["label"]
+                            for c, v in zip(columns, row, strict=True)
+                            if not _fits_plain(c["type"], v)
+                        ),
+                        None,
+                    )
+                    if bad is not None:
+                        errors.append({"row": read, "column": bad, "reason": "sai kiểu dữ liệu"})
+                        continue
                     rows_out.append(dict(zip(names, row, strict=True)))
                 if read >= SAMPLE_ROWS:
                     break
-            sample.sample = rows_out
-            sample.errors = errors
+            read = min(read, SAMPLE_ROWS)
+            sample.sample = rows_out[:SAMPLE_PREVIEW]
+            sample.errors = errors[:SAMPLE_PREVIEW]
             sample.status = "succeeded"
-            sample.note = f"Sampled {len(rows_out)} rows from the source (cap {SAMPLE_ROWS})."
+            sample.note = (
+                f"Đọc {read} bản ghi, ghi được {len(rows_out)}, lỗi {len(errors)}"
+                f" (chạy thử đọc tối đa {SAMPLE_ROWS})."
+            )
             sample.finished_at = datetime.datetime.now(datetime.UTC)
         except Exception as exc:  # noqa: BLE001 — surface any sample failure to the poller
             sample.status = "failed"

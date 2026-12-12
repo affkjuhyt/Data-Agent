@@ -21,7 +21,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime
-import ipaddress
 import json
 import logging
 import re
@@ -30,11 +29,10 @@ import time
 import unicodedata
 import uuid
 from typing import Any
-from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
 
-from libs import pii
+from libs import pii, rest_source
 from services.worker_agent import questions
 from services.worker_agent.query.secrets import SecretUnavailable
 
@@ -49,32 +47,10 @@ PREVIEW_CHARS = 4_000
 MAX_FIELDS = 100
 NESTED = "Giá trị lồng nhau, lưu dạng JSON"
 EMPTY = "Bản ghi mẫu để trống trường này"
-# Names that resolve inside the cluster or the host (crawler/fetch.py keeps the same list).
-INTERNAL_SUFFIXES = (".localhost", ".local", ".internal", ".svc", ".cluster.local")
-# Never sent from the form's headers: the key is the secret_ref's (the api refuses them first).
-CREDENTIAL_HEADERS = frozenset(
-    {
-        "authorization",
-        "proxy-authorization",
-        "cookie",
-        "x-api-key",
-        "api-key",
-        "apikey",
-        "x-auth-token",
-        "x-access-token",
-        "host",
-        "connection",
-        "content-length",
-        "transfer-encoding",
-    }
-)
-_KEY_SEGMENT = re.compile(r"[A-Za-z0-9_-]+")
-_HEADER_NAME = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?")
 
 
-class Refused(Exception):
-    """The request may not be made; the message is the reason the screen shows."""
+Refused = rest_source.Refused
 
 
 def _transport() -> httpx.AsyncBaseTransport | None:
@@ -90,47 +66,17 @@ async def _resolve(host: str, port: int) -> list[str]:
     return [str(info[4][0]) for info in infos]
 
 
-def _public(address: str) -> bool:
-    ip = ipaddress.ip_address(address)
-    return ip.is_global and not (ip.is_multicast or ip.is_reserved or ip.is_unspecified)
-
-
 async def checked_address(url: str) -> str:
-    """The address to connect to for `url`, or Refused: not https, credentials in the URL, a host
-    inside the platform by name, or one of its addresses not public. IPv4 first."""
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower().rstrip(".")
-    if parts.scheme != "https" or not host:
-        raise Refused("Chỉ gọi được địa chỉ https.")
-    if parts.username or parts.password:
-        raise Refused("Không ghi tài khoản trong URL; dùng secret_ref.")
-    if host == "localhost" or host.endswith(INTERNAL_SUFFIXES):
-        raise Refused("Không gọi được địa chỉ nội bộ; chỉ địa chỉ công khai.")
-    try:
-        literal: str | None = str(ipaddress.ip_address(host))
-    except ValueError:
-        literal = None
-    addresses = [literal] if literal else await _resolve(host, parts.port or 443)
-    if not addresses:
-        raise Refused("Không phân giải được tên máy chủ của API.")
-    if not all(_public(a) for a in addresses):
-        raise Refused("Không gọi được địa chỉ nội bộ; chỉ địa chỉ công khai.")
-    v4 = [a for a in addresses if ":" not in a]
-    return (v4 or addresses)[0]
+    return await rest_source.checked_address(url, _resolve)
 
 
 def _with_query(url: str, query: str) -> str:
     """The URL with the form's query appended. A `{{last_run}}` placeholder (the incremental
     load's) is a day ago for a try."""
-    if not query:
-        return url
     since = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1)).isoformat(
         timespec="seconds"
     )
-    query = query.lstrip("?&").replace("{{last_run}}", quote(since, safe=""))
-    parts = urlsplit(url)
-    joined = f"{parts.query}&{query}" if parts.query else query
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, joined, ""))
+    return rest_source.with_query(url, query, since)
 
 
 async def _send(
@@ -141,70 +87,20 @@ async def _send(
     data: dict[str, str] | None = None,
 ) -> tuple[int, bytes, bool]:
     """One request to the checked address of `url`'s host: (status, body up to MAX_BYTES, cut)."""
-    address = await checked_address(url)
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    pinned_host = f"[{address}]" if ":" in address else address
-    netloc = f"{pinned_host}:{parts.port}" if parts.port else pinned_host
-    pinned = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
-    sent = {**headers, "Host": f"{host}:{parts.port}" if parts.port else host}
-    async with httpx.AsyncClient(
-        timeout=TIMEOUT_SECONDS,
-        follow_redirects=False,
-        trust_env=False,
-        transport=_transport(),
-    ) as client:
-        request = client.build_request(
-            method, pinned, headers=sent, data=data, extensions={"sni_hostname": host}
-        )
-        response = await client.send(request, stream=True)
-        try:
-            body = bytearray()
-            async for chunk in response.aiter_bytes():
-                body += chunk
-                if len(body) > MAX_BYTES:
-                    return response.status_code, bytes(body[:MAX_BYTES]), True
-            return response.status_code, bytes(body), False
-        finally:
-            await response.aclose()
-
-
-async def _oauth_token(fields: dict[str, str]) -> str:
-    token_url = fields.get("token_url", "")
-    # Its own fields only: a source account's user and password are not a client's credentials.
-    client_id, client_secret = fields.get("client_id"), fields.get("client_secret")
-    if not token_url or not client_id or not client_secret:
-        raise Refused("Bí mật OAuth cần token_url, client_id và client_secret.")
-    form = {"grant_type": "client_credentials"}
-    if fields.get("scope"):
-        form["scope"] = fields["scope"]
-    status, body, _ = await _send(
-        "POST",
-        token_url,
-        {"Accept": "application/json"},
-        data={**form, "client_id": client_id, "client_secret": client_secret},
+    return await rest_source.send(
+        method,
+        url,
+        headers,
+        data=data,
+        time_limit=TIMEOUT_SECONDS,
+        max_bytes=MAX_BYTES,
+        resolver=_resolve,
+        transport=_transport,
     )
-    try:
-        token = json.loads(body).get("access_token") if status == 200 else None
-    except (ValueError, AttributeError):
-        token = None
-    if not isinstance(token, str) or not token:
-        # The token endpoint's body is not repeated: it may echo the client secret.
-        raise Refused(f"Máy chủ OAuth không cấp token (HTTP {status}).")
-    return token
 
 
 def check_rest_key(ref: str, org_id: Any, data_space_id: Any) -> None:
-    """The api's allowlist again (catalog/rest_try.py check_rest_key): this worker's AppRole
-    reads every secret of the organisation, so a job naming a database account or a model
-    provider's key must not reach OpenBao, whatever put it on the queue."""
-    try:
-        prefix = f"secret/tenants/{uuid.UUID(str(org_id))}/rest/{uuid.UUID(str(data_space_id))}/"
-    except ValueError as exc:
-        raise Refused("Yêu cầu gọi thử không nêu Data Space.") from exc
-    rest = ref[len(prefix) :] if ref.startswith(prefix) else ""
-    if not rest or not all(_KEY_SEGMENT.fullmatch(s) for s in rest.split("/")):
-        raise Refused(f"secret_ref phải là khoá REST của Data Space này, dưới {prefix}.")
+    rest_source.check_rest_key(ref, org_id, data_space_id)
 
 
 async def _auth_headers(
@@ -215,21 +111,7 @@ async def _auth_headers(
         fields = await questions.secrets().fields(org_id, secret_ref)
     except SecretUnavailable as exc:
         raise Refused("Không đọc được bí mật của secret_ref trong OpenBao.") from exc
-    if auth == "bearer":
-        # Never `password`: a source account's password would leave as a bearer token.
-        token = fields.get("token") or fields.get("api_key")
-        if not token:
-            raise Refused("Bí mật không có token.")
-        return {"Authorization": f"Bearer {token}"}
-    if auth == "api_key":
-        key = fields.get("api_key") or fields.get("token")
-        header = fields.get("header") or "X-API-Key"
-        if not key or not _HEADER_NAME.fullmatch(header):
-            raise Refused("Bí mật không có api_key (và header hợp lệ nếu có).")
-        return {header: key}
-    if auth == "oauth2_client":
-        return {"Authorization": f"Bearer {await _oauth_token(fields)}"}
-    raise Refused("Kiểu xác thực phải là bearer, api_key hoặc oauth2_client.")
+    return await rest_source.auth_headers(fields, auth, _send)
 
 
 def _column(name: str) -> str:
@@ -309,15 +191,7 @@ async def try_request(job: dict[str, Any]) -> dict[str, Any]:
     try:
         url = _with_query(str(request.get("url") or ""), str(request.get("query") or ""))
         await checked_address(url)
-        headers = {
-            str(h["name"]).strip(): str(h["value"])
-            for h in request.get("headers") or []
-            if isinstance(h, dict)
-            and _HEADER_NAME.fullmatch(str(h.get("name", "")).strip())
-            and str(h.get("name", "")).strip().lower() not in CREDENTIAL_HEADERS
-            and "\r" not in str(h.get("value", ""))
-            and "\n" not in str(h.get("value", ""))
-        }
+        headers = rest_source.form_headers(request)
         started = time.monotonic()
         async with asyncio.timeout(TIMEOUT_SECONDS):
             auth = await _auth_headers(
