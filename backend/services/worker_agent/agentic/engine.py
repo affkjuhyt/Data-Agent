@@ -1028,6 +1028,65 @@ def _cuts_by_metric(s: State) -> bool:
     )
 
 
+def _combined_unread(s: State) -> str | None:
+    """A certified metric that is the sum of the metrics the plan reads and adds in analyze:
+    "Tổng số chuyến taxi (vàng và xanh) tháng 2/2024" read yellow and green and added them in
+    Python, where SO_CHUYEN is so_chuyen_vang + so_chuyen_xanh (re7, 11/12/2026)."""
+    if s.plan is None or s.ctx is None or s.plan.mode != "analyze":
+        return None
+    if not any(st.tool == "analyze" for st in s.plan.steps):
+        return None
+    reads = {
+        str(st.args.get("metric"))
+        for st in s.plan.steps
+        if st.tool == edits.QUERY_TOOL and st.args.get("metric")
+    }
+    if len(reads) < 2:
+        return None
+    layer = s.ctx.layer
+    visible = analyst._visible(layer)
+    versions = getattr(layer, "versions", {}) or {}
+
+    def terms(code: str) -> frozenset[str] | None:
+        """A metric's expression as the measures it adds: "a + b" → {a, b}; None otherwise."""
+        entry = visible.get(code)
+        version = versions.get(entry.metric_id) if entry is not None else None
+        text = getattr(version, "expression", None)
+        if not isinstance(text, str):
+            return None
+        parts = [t.strip() for t in text.split("+")]
+        return frozenset(parts) if all(re.fullmatch(r"\w+", t) for t in parts) else None
+
+    read_terms: set[str] = set()
+    for code in reads:
+        found = terms(code)
+        if found is None or len(found) != 1:
+            return None
+        read_terms |= found
+    for code in visible:
+        if code in reads:
+            continue
+        found = terms(code)
+        if found is not None and len(found) >= 2 and found == read_terms:
+            return code
+    return None
+
+
+async def _check_combined(s: State) -> None:
+    combined = _combined_unread(s)
+    if combined is None or s.ctx is None:
+        return
+    name = analyst._visible(s.ctx.layer)[combined].name
+    await _replan_once(
+        s,
+        "check_combined",
+        name,
+        f"Chỉ số chuẩn {name} ({combined}) đã là tổng của các chỉ số kế hoạch trước đọc rồi cộng "
+        "(quy tắc 3a): đọc nó bằng một query_metric, không cộng từng phạm vi bằng analyze.",
+        lambda st: _combined_unread(st) is not None,
+    )
+
+
 def _open_terms(s: State) -> list[space_glossary.Term]:
     """The glossary terms the question uses that hold several meanings, none chosen by the asker
     nor set as the default, while the plan reads."""
@@ -1285,6 +1344,7 @@ async def plan(s: State) -> None:
             s.plan = _bind_clarify(s, s.plan)
             await _check_glossary(s)
             await _check_named(s)
+            await _check_combined(s)
             await _check_cut(s)
             await _check_family(s)
             await _check_scope(s)

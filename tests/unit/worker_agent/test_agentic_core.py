@@ -3719,3 +3719,73 @@ def test_an_exploratory_question_carries_its_steps_instruction() -> None:
     assert (
         engine._with_instruction(step.model_copy(update={"tool": "query_metric"}), metric) is metric
     )
+
+
+def test_a_plan_that_adds_what_a_certified_metric_sums_is_made_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """re7 (11/12/2026): "Tổng số chuyến taxi (vàng và xanh)" read yellow and green and added
+    them in Python, where SO_CHUYEN is so_chuyen_vang + so_chuyen_xanh."""
+    import types
+    import uuid
+
+    from services.worker_agent import turn_trace
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.understand import analyst
+
+    async def nothing(*_a: Any, **_k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(turn_trace, "record_step", nothing)
+    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
+    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    exprs = {
+        "SO_CHUYEN": "so_chuyen_vang + so_chuyen_xanh",
+        "SO_CHUYEN_VANG": "so_chuyen_vang",
+        "SO_CHUYEN_XANH": "so_chuyen_xanh",
+        "TY_LE": "tip / cuoc",
+    }
+    visible = {c: types.SimpleNamespace(name=c.lower(), metric_id=c) for c in exprs}
+    monkeypatch.setattr(analyst, "_visible", lambda layer: visible)
+    layer = types.SimpleNamespace(
+        versions={c: types.SimpleNamespace(expression=e) for c, e in exprs.items()}
+    )
+    replies: list[p.Plan] = []
+    notes: list[str] = []
+
+    async def ask_plan(s: Any, system: str, user: str) -> p.Plan:
+        notes.append(user)
+        return replies.pop(0)
+
+    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+
+    def plan(*codes: str, analyze: bool = True) -> p.Plan:
+        steps = [
+            {"id": f"s{i}", "tool": "query_metric", "instruction": "x", "args": {"metric": c}}
+            for i, c in enumerate(codes, 1)
+        ]
+        if analyze:
+            steps.append({"id": "s9", "tool": "analyze", "instruction": "cộng"})
+        return _plan(*steps)
+
+    def state(pl: p.Plan) -> Any:
+        return engine.State(
+            event=types.SimpleNamespace(),  # type: ignore[arg-type]
+            question_id=uuid.uuid4(),
+            model=types.SimpleNamespace(),  # type: ignore[arg-type]
+            ctx=types.SimpleNamespace(question="q", layer=layer),  # type: ignore[arg-type]
+            plan=pl,
+        )
+
+    s = state(plan("SO_CHUYEN_VANG", "SO_CHUYEN_XANH"))
+    assert engine._combined_unread(s) == "SO_CHUYEN"
+    replies.append(plan("SO_CHUYEN", analyze=False))
+    asyncio.run(engine._check_combined(s))
+    assert [st.args.get("metric") for st in s.plan.steps] == ["SO_CHUYEN"]
+    assert "so_chuyen (SO_CHUYEN)" in notes[-1]
+    # Read without adding them, or reading what no metric sums: nothing to say.
+    assert (
+        engine._combined_unread(state(plan("SO_CHUYEN_VANG", "SO_CHUYEN_XANH", analyze=False)))
+        is None
+    )
+    assert engine._combined_unread(state(plan("SO_CHUYEN_VANG", "TY_LE"))) is None
