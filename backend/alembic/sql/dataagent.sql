@@ -1690,6 +1690,7 @@ CREATE TABLE context.relationship (
   origin text NOT NULL DEFAULT 'declared',
   overlap_ratio numeric(5,4),
   status text NOT NULL DEFAULT 'pending_review',
+  check_result jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -1706,6 +1707,7 @@ COMMENT ON COLUMN context.relationship.cardinality IS 'one_to_one, many_to_one, 
 COMMENT ON COLUMN context.relationship.origin IS 'declared, inferred, manual';
 COMMENT ON COLUMN context.relationship.overlap_ratio IS 'Độ trùng giá trị khi suy ra';
 COMMENT ON COLUMN context.relationship.status IS 'pending_review, active, rejected';
+COMMENT ON COLUMN context.relationship.check_result IS 'Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked_at; trượt thì không mở đề xuất (AC-07-02-02)';
 
 CREATE TABLE context.synonym (
   id uuid NOT NULL,
@@ -1763,6 +1765,7 @@ CREATE TABLE context.example_query (
   last_verified_at timestamptz,
   status text NOT NULL DEFAULT 'draft',
   sql_changed_by uuid,
+  check_result jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -1776,6 +1779,7 @@ COMMENT ON COLUMN context.example_query.qdrant_point_id IS 'Điểm vector trong
 COMMENT ON COLUMN context.example_query.origin IS 'manual, agent_suggested, feedback';
 COMMENT ON COLUMN context.example_query.status IS 'draft, pending_review, active, stale, rejected';
 COMMENT ON COLUMN context.example_query.sql_changed_by IS 'logic → org.app_user; người đặt hoặc sửa SQL gần nhất (khi tạo là created_by); người xác nhận ví dụ phải khác created_by và sql_changed_by trừ khi tổ chức bật tự duyệt. Khác updated_by, vốn đổi ở mọi lần sửa';
+COMMENT ON COLUMN context.example_query.check_result IS 'Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked_at; trượt thì không mở đề xuất (AC-07-02-02)';
 
 CREATE TABLE context.glossary_term (
   id uuid NOT NULL,

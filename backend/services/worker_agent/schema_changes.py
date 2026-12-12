@@ -447,6 +447,42 @@ async def mark_versions_broken(
     return broken
 
 
+async def mark_examples_stale(
+    session: AsyncSession, dataset_id: uuid.UUID, removed: Sequence[str]
+) -> int:
+    """AC-07-02-05: an active example whose SQL reads the table and a column it lost no longer
+    runs: it goes stale, out of the context the model is given (only active examples are read,
+    sqlgen/verified.py), until someone fixes it and it is reviewed again."""
+    names = [n for n in removed if n]
+    dataset = await session.get(catalog.Dataset, dataset_id)
+    if not names or dataset is None:
+        return 0
+    entities = (
+        await session.scalars(
+            select(context.SemanticEntity.data_space_id).where(
+                context.SemanticEntity.primary_dataset_id == dataset_id
+            )
+        )
+    ).all()
+    spaces = {dataset.data_space_id, *entities}
+    table = dataset.table_name.lower()
+    rows = (
+        await session.scalars(
+            select(context.ExampleQuery).where(
+                context.ExampleQuery.data_space_id.in_(spaces),
+                context.ExampleQuery.status == "active",
+            )
+        )
+    ).all()
+    stale = 0
+    for row in rows:
+        if table in row.sql.lower() and any(references_column(row.sql, n) for n in names):
+            row.status = "stale"
+            row.updated_at = datetime.datetime.now(datetime.UTC)
+            stale += 1
+    return stale
+
+
 async def notify_additive(
     *,
     org_id: uuid.UUID,
@@ -687,6 +723,13 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
     if removals:
         async with scoped_session(CONTEXT_ROLE, event.org_id, reviewer) as session:
             broken = await mark_versions_broken(session, dataset_id, removals)
+            stale = await mark_examples_stale(session, dataset_id, removals)
+        if stale:
+            logger.info(
+                "schema_change %s: %d example questions stale after unmapped removals",
+                proposal["id"],
+                stale,
+            )
         if broken:
             logger.info(
                 "schema_change %s: marked metrics broken after unmapped removals: %s",

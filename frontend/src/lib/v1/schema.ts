@@ -13703,6 +13703,10 @@ export interface components {
         };
         /** ExampleView */
         ExampleView: {
+            /** Check Result */
+            check_result?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Created At
              * Format: date-time
@@ -20765,6 +20769,10 @@ export interface components {
         RelationshipView: {
             /** Cardinality */
             cardinality: string;
+            /** Check Result */
+            check_result?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Created At
              * Format: date-time

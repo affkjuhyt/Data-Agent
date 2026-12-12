@@ -167,3 +167,39 @@ def test_a_policy_names_columns_without_regard_to_case() -> None:
     assert schema_changes.covered(["BRANCH_CODE"], renames) == ["branch_code_v2"]
     assert schema_changes.covered(["branch_code", "Branch_Code_V2"], renames) == []
     assert schema_changes.covered(["balance"], renames) == []
+
+
+@pytest.mark.req("AC-07-02-05")
+async def test_an_active_example_reading_a_removed_column_goes_stale_and_leaves_the_context(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.worker_agent.sqlgen.verified import active_examples
+
+    bank = build(seed, warehouse, monkeypatch)
+
+    def example(sql: str, status: str = "active") -> uuid.UUID:
+        return seed.row(
+            "context.example_query",
+            org_id=bank.org,
+            data_space_id=bank.space,
+            question="Dư nợ theo chi nhánh",
+            sql=sql,
+            status=status,
+            created_by=bank.user,
+        )
+
+    reads_balance = example("SELECT branch_code, sum(balance) FROM bank.loan GROUP BY 1")
+    keeps = example("SELECT branch_code, count(*) FROM bank.loan GROUP BY 1")
+    draft = example("SELECT count(*) FROM bank.loan", status="draft")
+    async with scoped_session(schema_changes.CONTEXT_ROLE, bank.org, bank.user) as session:
+        assert await schema_changes.mark_examples_stale(session, bank.loans, ["balance"]) == 1
+    assert seed.one("SELECT status FROM context.example_query WHERE id = %s", reads_balance) == (
+        "stale"
+    )
+    assert seed.one("SELECT status FROM context.example_query WHERE id = %s", keeps) == "active"
+    # What the model is given: only active examples; the stale one and the draft are not there.
+    async with scoped_session("svc_qa", bank.org, bank.user) as session:
+        given = {row[0] for row in await active_examples(session, bank.space)}
+    assert keeps in given and reads_balance not in given and draft not in given

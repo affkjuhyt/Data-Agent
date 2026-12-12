@@ -350,6 +350,11 @@ class Relationship(Base):
         server_default=sql_text("'pending_review'"),
         comment="pending_review, active, rejected",
     )
+    check_result: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked_at; trượt thì không mở đề xuất (AC-07-02-02)",
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )
@@ -471,6 +476,11 @@ class ExampleQuery(Base):
         UUID(as_uuid=True),
         nullable=True,
         comment="logic → org.app_user; người đặt hoặc sửa SQL gần nhất (khi tạo là created_by); người xác nhận ví dụ phải khác created_by và sql_changed_by trừ khi tổ chức bật tự duyệt. Khác updated_by, vốn đổi ở mọi lần sửa",
+    )
+    check_result: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked_at; trượt thì không mở đề xuất (AC-07-02-02)",
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")

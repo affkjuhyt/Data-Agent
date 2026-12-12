@@ -279,6 +279,8 @@ class RelationshipView(View):
     origin: str
     overlap_ratio: decimal.Decimal | None
     status: str
+    # AC-07-02-02: the deterministic check before review (passed, reason, checked_at).
+    check_result: dict[str, Any] | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -338,6 +340,8 @@ class ExampleView(View):
     origin: str
     last_verified_at: datetime.datetime | None
     status: str
+    # AC-07-02-02: the deterministic check before review (passed, reason, checked_at).
+    check_result: dict[str, Any] | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

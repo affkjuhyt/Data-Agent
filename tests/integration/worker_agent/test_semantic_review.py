@@ -385,6 +385,13 @@ async def test_an_accepted_synonym_becomes_active(
     assert seed.one("SELECT status FROM context.synonym WHERE id = %s", synonym) == "active"
 
 
+def _branches(bank: Bank) -> uuid.UUID:
+    return bank.seed.one(
+        "SELECT id FROM catalog.dataset WHERE data_space_id = %s AND table_name = 'branch'",
+        bank.space,
+    )
+
+
 async def test_a_relationship_a_scheduled_scan_inferred_reaches_the_stewards_review(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
@@ -394,14 +401,15 @@ async def test_a_relationship_a_scheduled_scan_inferred_reaches_the_stewards_rev
     # such a relationship, so it stayed pending_review for good and no metric could join on it.
     bank = build(seed, warehouse, monkeypatch)
     loans = seed.one("SELECT id FROM catalog.dataset WHERE id = %s", bank.loans)
+    branches = _branches(bank)
     relationship = seed.row(
         "context.relationship",
         org_id=bank.org,
         data_space_id=bank.space,
         from_dataset_id=loans,
         from_columns="{branch_code}",
-        to_dataset_id=loans,
-        to_columns="{loan_id}",
+        to_dataset_id=branches,
+        to_columns="{code}",
         cardinality="many_to_one",
         origin="inferred",
         status="pending_review",
@@ -426,8 +434,15 @@ async def test_a_relationship_a_scheduled_scan_inferred_reaches_the_stewards_rev
     # Its standard set has run: it waits for a reviewer, which is what the review page decides.
     assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", pid) == "pending_review"
     table = seed.one("SELECT table_name FROM catalog.dataset WHERE id = %s", loans)
+    other = seed.one("SELECT table_name FROM catalog.dataset WHERE id = %s", branches)
     assert seed.one("SELECT title FROM inbox.proposal WHERE id = %s", pid) == (
-        f"Quan hệ {table}(branch_code) → {table}(loan_id)"
+        f"Quan hệ {table}(branch_code) → {other}(code)"
+    )
+    assert (
+        seed.one(
+            "SELECT check_result->>'passed' FROM context.relationship WHERE id = %s", relationship
+        )
+        == "true"
     )
     # And it reaches Cần bạn: an approve_proposal request for whoever holds approve, the steward
     # who proposed it excluded.
@@ -513,3 +528,97 @@ async def test_retiring_an_active_relationship_is_a_proposal_someone_else_decide
     await drain_all()
     assert seed.one("SELECT status FROM context.relationship WHERE id = %s", relationship) == after
     assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", pid) == ends
+
+
+@pytest.mark.req("AC-07-02-02")
+async def test_a_join_that_multiplies_rows_fails_its_check_and_is_not_proposed(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    # Declared many-to-one onto the loans themselves: a branch has several loans, so the join
+    # would repeat every row once per loan of its branch.
+    relationship = seed.row(
+        "context.relationship",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        from_dataset_id=_branches(bank),
+        from_columns="{code}",
+        to_dataset_id=bank.loans,
+        to_columns="{branch_code}",
+        cardinality="many_to_one",
+        origin="declared",
+        status="pending_review",
+        created_by=bank.user,
+    )
+    seed.row(
+        "context.outbox",
+        org_id=bank.org,
+        aggregate_type="relationship",
+        aggregate_id=relationship,
+        event_type="relationship.created",
+        payload=json.dumps(
+            {"relationship_id": str(relationship), "data_space_id": str(bank.space)}
+        ),
+    )
+    await drain_all()
+    check = seed.one("SELECT check_result FROM context.relationship WHERE id = %s", relationship)
+    assert check["passed"] is False and "giá trị lặp" in check["reason"], check
+    assert "nhân dòng" in check["reason"]
+    assert seed.one("SELECT count(*) FROM inbox.proposal WHERE target_ref = %s", relationship) == 0
+
+
+def _example(bank: Bank, sql: str) -> uuid.UUID:
+    metric = bank.seed.one(
+        "SELECT id FROM context.metric WHERE org_id = %s AND code = 'DU_NO'", bank.org
+    )
+    example = bank.seed.row(
+        "context.example_query",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        question="Dư nợ toàn hàng tháng 9/2026",
+        sql=sql,
+        metric_ids=[metric],
+        origin="manual",
+        status="draft",
+        created_by=bank.user,
+        sql_changed_by=bank.user,
+    )
+    bank.seed.row(
+        "context.outbox",
+        org_id=bank.org,
+        aggregate_type="example_query",
+        aggregate_id=example,
+        event_type="example_query.created",
+        payload=json.dumps({"example_id": str(example)}),
+    )
+    return example
+
+
+@pytest.mark.req("AC-07-02-02")
+async def test_an_example_whose_figure_differs_from_its_metric_fails_and_stays_a_draft(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    # Summing every loan of 30/09 counts internal lending, which DU_NO's own filter leaves out.
+    wrong = _example(bank, "SELECT sum(balance) FROM bank.loan WHERE as_of_date = '2026-09-30'")
+    right = _example(
+        bank,
+        "SELECT sum(balance) FROM bank.loan WHERE as_of_date = '2026-09-30'"
+        " AND product_code <> 'NOI_BO'",
+    )
+    await drain_all()
+    status, check = seed.one(  # type: ignore[misc]
+        "SELECT status, check_result FROM context.example_query WHERE id = %s", wrong
+    )
+    assert status == "draft" and check["passed"] is False, check
+    assert "lệch chỉ số" in check["reason"]
+    assert seed.one("SELECT count(*) FROM inbox.proposal WHERE target_ref = %s", wrong) == 0
+    status, check = seed.one(  # type: ignore[misc]
+        "SELECT status, check_result FROM context.example_query WHERE id = %s", right
+    )
+    assert (status, check["passed"]) == ("pending_review", True), check
+    assert seed.one("SELECT count(*) FROM inbox.proposal WHERE target_ref = %s", right) == 1

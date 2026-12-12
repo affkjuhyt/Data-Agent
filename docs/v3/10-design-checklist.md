@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 48 UC đủ tiêu chí bắt buộc | todo 6, partial 60, done 43, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 433 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 49 UC đủ tiêu chí bắt buộc | todo 6, partial 59, done 44, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 435 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -113,7 +113,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-07-01 | Định nghĩa chỉ số | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04 (người dùng chọn 13/12): công thức đọc cột mà chính sách cột hoặc che áp cho người chạy thử thì là break "không biên dịch được: cột X ngoài quyền", không chứng nhận được; bảng chỉ có chính sách hàng vẫn giữ lại số. 05: tháng có mẫu số bằng 0 thì để trống, không lỗi, xem trước có cảnh báo "Mẫu số (…) bằng 0". 08: tỷ lệ toàn hàng tính lại từ tử và mẫu. |
-| UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | partial | 2/2 | 4/4 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | done | 2/2 | 4/4 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 02: trước khi mở đề xuất, quan hệ được kiểm khoá theo cardinality (khoá có giá trị lặp thì nối sẽ nhân dòng) và ví dụ gắn một chỉ số trả một số được so với chỉ số cùng kỳ; trượt thì ghi check_result (passed false, lý do) và không gửi duyệt; SQL ví dụ không chạy cũng ghi trượt (v3_0077, API trả check_result). 05: ví dụ active đọc cột đã bị xoá thành stale khi áp thay đổi schema, chỉ ví dụ active vào ngữ cảnh mô hình. |
 | UC-07-03 | Duyệt đề xuất | partial | 1/1 | 3/3 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-05 | Khai báo thẩm quyền nguồn | partial | 1/1 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -1175,15 +1175,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-02 Khai báo quan hệ, từ đồng nghĩa, ví dụ · 2/5</summary>
+<details><summary>UC-07-02 Khai báo quan hệ, từ đồng nghĩa, ví dụ · 4/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-02-01 | Chính | Cho từ đồng nghĩa “NPL” → NPL_RATIO và một ví dụ câu hỏi kèm SQL đúng / Khi AC03 gửi và được duyệt / Thì synonym và example_query chuyển active, value_index làm mới, bộ câu hỏi chuẩn đã chạy trước khi duyệt | API, CSDL | todo | `tests/integration/worker_agent/test_semantic_review.py` |
-| AC-07-02-02 | Chính | Cho quan hệ khai báo làm nhân dòng, hoặc ví dụ có SQL cho kết quả lệch chỉ số / Khi kiểm tra / Thì kết quả kiểm tra ghi trượt và mục không được gửi duyệt | API | todo |  |
+| AC-07-02-02 | Chính | Cho quan hệ khai báo làm nhân dòng, hoặc ví dụ có SQL cho kết quả lệch chỉ số / Khi kiểm tra / Thì kết quả kiểm tra ghi trượt và mục không được gửi duyệt | API | todo | `tests/integration/worker_agent/test_semantic_review.py` |
 | AC-07-02-03 | Thay thế | Cho cụm từ “nợ nhóm 3” chưa ánh xạ bị hỏi nhiều lần / Khi agent chạy đề xuất / Thì Cần bạn có đề xuất từ đồng nghĩa kèm số lần và câu ví dụ | CSDL | todo |  |
 | AC-07-02-04 | Ngoại lệ | Cho “nợ xấu” đã trỏ nhóm 3–5 / Khi thêm từ đồng nghĩa “nợ xấu” trỏ nhóm 2–5 / Thì không ghi đè, glossary_term chuyển thành thuật ngữ nhiều nghĩa | CSDL | todo | `tests/integration/api/test_context_reads.py` |
-| AC-07-02-05 | Quy tắc | Cho ví dụ active / Khi đổi schema làm SQL của ví dụ lỗi / Thì example_query tự chuyển stale và không còn trong ngữ cảnh gửi mô hình; ví dụ chưa duyệt cũng không có trong ngữ cảnh | CSDL, API | todo |  |
+| AC-07-02-05 | Quy tắc | Cho ví dụ active / Khi đổi schema làm SQL của ví dụ lỗi / Thì example_query tự chuyển stale và không còn trong ngữ cảnh gửi mô hình; ví dụ chưa duyệt cũng không có trong ngữ cảnh | CSDL, API | todo | `tests/integration/worker_agent/test_broken_metrics.py`, `tests/integration/worker_agent/test_verified_queries.py` |
 
 </details>
 

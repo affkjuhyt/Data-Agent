@@ -40,6 +40,7 @@ def example(bank: Bank, *, status: str = "active", question: str | None = None) 
     )
 
 
+@pytest.mark.req("AC-07-02-05")
 async def test_an_example_not_yet_approved_is_not_used(
     seed: Seed,
     credit: dict[str, Any],  # noqa: F811  (the fixture)

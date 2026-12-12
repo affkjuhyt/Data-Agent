@@ -19415,6 +19415,18 @@
    },
    "ExampleView": {
     "properties": {
+     "check_result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Check Result"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -38540,6 +38552,18 @@
      "cardinality": {
       "title": "Cardinality",
       "type": "string"
+     },
+     "check_result": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Check Result"
      },
      "created_at": {
       "format": "date-time",

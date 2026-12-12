@@ -7376,6 +7376,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "check_result",
+     "type": "jsonb",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked_at; trượt thì không mở đề xuất (AC-07-02-02)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -7764,6 +7775,17 @@
      "comment": "logic → org.app_user; người đặt hoặc sửa SQL gần nhất (khi tạo là created_by); người xác nhận ví dụ phải khác created_by và sql_changed_by trừ khi tổ chức bật tự duyệt. Khác updated_by, vốn đổi ở mọi lần sửa",
      "fk": null,
      "logic_ref": "org.app_user",
+     "pii": false
+    },
+    {
+     "name": "check_result",
+     "type": "jsonb",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Kết quả kiểm tra tất định trước khi gửi duyệt: passed, reason, checked_at; trượt thì không mở đề xuất (AC-07-02-02)",
+     "fk": null,
+     "logic_ref": null,
      "pii": false
     }
    ],

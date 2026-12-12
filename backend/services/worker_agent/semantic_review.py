@@ -19,6 +19,7 @@ rejected, it goes back to draft or rejected.
 from __future__ import annotations
 
 import datetime
+import decimal
 import logging
 import uuid
 from typing import Any
@@ -195,7 +196,21 @@ async def relationship_created(event: Event) -> None:
             "cardinality": row.cardinality,
         }
         title = await _relationship_title(session, row)
+        sides = [
+            (row.to_dataset_id, list(row.to_columns))
+            if row.cardinality in ("many_to_one", "one_to_one")
+            else None,
+            (row.from_dataset_id, list(row.from_columns))
+            if row.cardinality in ("one_to_many", "one_to_one")
+            else None,
+        ]
     if actor is None:
+        return
+    # AC-07-02-02: a declared join that would multiply rows fails its check and is not proposed.
+    check = await _unique_keys(event, space_id, actor, [s for s in sides if s is not None])
+    await _record_check(event, context.Relationship, rel_id, check)
+    if not check["passed"]:
+        logger.info("worker-agent | relationship %s fails its check: %s", rel_id, check["reason"])
         return
     run, impact = await evaluate_overlay(
         event,
@@ -265,6 +280,7 @@ async def example_changed(event: Event) -> None:
             return
         actor = row.created_by or row.updated_by
         space_id, question, stored_sql = row.data_space_id, row.question, row.sql
+        metric_ids = list(row.metric_ids or [])
         # Run as it will answer (sqlgen/verified.py): its period placeholders bound to its own
         # question's period, on the source its tables are datasets of.
         today = clock.today(await clock.space_zone(session, space_id))
@@ -302,6 +318,21 @@ async def example_changed(event: Event) -> None:
     )
     if not outcome.ok:
         logger.info("worker-agent | example %s SQL failed: %s", example_id, outcome.error)
+        await _record_check(
+            event,
+            context.ExampleQuery,
+            example_id,
+            _failed("SQL của ví dụ không chạy được trên dữ liệu của Data Space."),
+        )
+        return
+    # AC-07-02-02: an example about one metric whose figure differs from the metric's own fails
+    # its check, and stays a draft.
+    check = await _agrees_with_metric(
+        event, space_id, actor, metric_ids, question, today, cal, outcome.rows
+    )
+    await _record_check(event, context.ExampleQuery, example_id, check)
+    if not check["passed"]:
+        logger.info("worker-agent | example %s fails its check: %s", example_id, check["reason"])
         return
     async with scoped_session(ROLE, event.org_id, actor) as session:
         await session.execute(
@@ -324,6 +355,165 @@ async def example_changed(event: Event) -> None:
         proposed_by=actor,
         eval_run_id=None,
     )
+
+
+def _failed(reason: str) -> dict[str, Any]:
+    return {"passed": False, "reason": reason, "checked_at": _now().isoformat()}
+
+
+def _passed() -> dict[str, Any]:
+    return {"passed": True, "reason": None, "checked_at": _now().isoformat()}
+
+
+async def _record_check(
+    event: Event, model: Any, item_id: uuid.UUID, check: dict[str, Any]
+) -> None:
+    async with scoped_session(ROLE, event.org_id) as session:
+        await session.execute(update(model).where(model.id == item_id).values(check_result=check))
+
+
+async def _unique_keys(
+    event: Event,
+    space_id: uuid.UUID,
+    actor: uuid.UUID,
+    sides: list[tuple[uuid.UUID, list[str]]],
+) -> dict[str, Any]:
+    """Each side the cardinality says is a key holds every value once; a duplicated key value
+    would multiply the rows a join reads (fan-out). A side that cannot be read fails."""
+    from sqlglot import exp
+
+    from libs.sql_guard import dialect_of
+    from services.worker_agent.quality import _source
+    from services.worker_agent.questions import secrets
+
+    for dataset_id, columns in sides:
+        async with scoped_session("svc_catalog", event.org_id, actor) as session:
+            dataset = await session.get(catalog.Dataset, dataset_id)
+            source = await _source(session, dataset, event.org_id) if dataset else None
+            if source is not None:
+                session.expunge(source)
+        if dataset is None or source is None or not columns:
+            return _failed("Không đọc được bảng của quan hệ để kiểm khoá.")
+        keys = [exp.column(c, quoted=True) for c in columns]
+        grouped = (
+            exp.select(*keys)
+            .from_(exp.table_(dataset.table_name, db=dataset.schema_name, quoted=True))
+            .group_by(*keys)
+            .having(exp.GT(this=exp.Count(this=exp.Star()), expression=exp.Literal.number(1)))
+        )
+        sql = (
+            exp.select(exp.Count(this=exp.Star()))
+            .from_(grouped.subquery("d"))
+            .sql(dialect=dialect_of(source.kind))
+        )
+        outcome = await run_query(
+            org_id=event.org_id,
+            data_space_id=space_id,
+            principal_id=actor,
+            caller_kind="eval",
+            caller_id=dataset_id,
+            source=source,
+            sql=sql,
+            secrets=secrets(),
+            limit=1,
+        )
+        if not outcome.ok or not outcome.rows:
+            return _failed(f"Không kiểm được khoá {dataset.table_name}({', '.join(columns)}).")
+        duplicated = int(outcome.rows[0][0] or 0)
+        if duplicated:
+            return _failed(
+                f"Khoá {dataset.display_name or dataset.table_name}({', '.join(columns)}) có"
+                f" {duplicated} giá trị lặp: nối theo quan hệ này sẽ nhân dòng."
+            )
+    return _passed()
+
+
+def _single_number(rows: list[list[Any]]) -> decimal.Decimal | None:
+    """The figure of a one-row result: its last value that reads as a number."""
+    if len(rows) != 1:
+        return None
+    for value in reversed(rows[0]):
+        if value is None or isinstance(value, bool):
+            continue
+        try:
+            return decimal.Decimal(str(value))
+        except decimal.InvalidOperation:
+            continue
+    return None
+
+
+async def _agrees_with_metric(
+    event: Event,
+    space_id: uuid.UUID,
+    actor: uuid.UUID,
+    metric_ids: list[uuid.UUID],
+    question: str,
+    today: datetime.date,
+    cal: Any,
+    rows: list[list[Any]],
+) -> dict[str, Any]:
+    """An example about one metric that answers with one figure must give the metric's own
+    figure for its period. Any other shape is not compared (its SQL ran: that is its check)."""
+    from services.worker_agent import questions
+    from services.worker_agent.semantic import compiler as c
+    from services.worker_agent.semantic.loader import load
+
+    figure = _single_number(rows)
+    if len(metric_ids) != 1 or figure is None:
+        return _passed()
+    period = find_period(question, today, cal)
+    async with scoped_session("svc_qa", event.org_id, actor) as session:
+        space = await load(session, space_id)
+        version = space.versions.get(metric_ids[0])
+        if version is None:
+            return _passed()
+        try:
+            compiled = c.compile_metric(
+                c.Request(version, period=c.Period(period.start, period.end) if period else None),
+                space.layer,
+                dialect="postgres",
+            )
+        except c.CompileError:
+            return _passed()
+        dataset = space.datasets.get(compiled.dataset_ids[0]) if compiled.dataset_ids else None
+        if dataset is None:
+            return _passed()
+        from libs.dataagent_db import space_schema
+
+        source = (
+            questions._internal_workspace_source(space_id, event.org_id)
+            if space_schema.platform_dataset(dataset)
+            else await session.get(catalog.Source, dataset.source_id)
+        )
+        if source is None:
+            return _passed()
+        compiled = c.compile_metric(
+            c.Request(version, period=c.Period(period.start, period.end) if period else None),
+            space.layer,
+            dialect=questions.dialect_for_source(source.kind),
+        )
+    outcome = await run_query(
+        org_id=event.org_id,
+        data_space_id=space_id,
+        principal_id=actor,
+        caller_kind="eval",
+        caller_id=version.id,
+        source=source,
+        sql=compiled.sql,
+        secrets=questions.secrets(),
+        limit=2,
+    )
+    expected = _single_number(list(outcome.rows)) if outcome.ok else None
+    if expected is None:
+        return _passed()
+    tolerance = max(abs(expected) * decimal.Decimal("0.0001"), decimal.Decimal("0.000001"))
+    if abs(figure - expected) > tolerance:
+        return _failed(
+            f"Số của ví dụ ({figure}) lệch chỉ số {version.display_name} ({expected})"
+            + (f" kỳ {period.start:%d/%m/%Y} đến {period.end:%d/%m/%Y}" if period else "")
+            + "."
+        )
+    return _passed()
 
 
 async def term_created(event: Event) -> None:
