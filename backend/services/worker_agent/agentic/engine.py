@@ -1459,6 +1459,20 @@ async def _plan_holds(s: State) -> bool:
     return False
 
 
+def _with_instruction(step: p.PlanStep, args: Any) -> Any:
+    """An exploratory SQL step's question with the plan's instruction beside it: the executor
+    wrote "Tổng tiền thu taxi vàng theo khu trả khách" of a step that said to join the zones on
+    do_location_id, the SQL joined the pickup zone, its audit refused it twice for that, and the
+    answer was read by another cut (re7, 11/12/2026)."""
+    question = getattr(args, "question", None)
+    instruction = (step.instruction or "").strip()
+    if step.tool != "explore_sql" or not isinstance(question, str) or not instruction:
+        return args
+    if instruction in question:
+        return args
+    return args.model_copy(update={"question": f"{question}\nYêu cầu của bước: {instruction}"})
+
+
 async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
     """One step: its arguments, its tool, and the tries in place its failure allows (DataAgent
     retries SQL and Python in place): wrong arguments are written again with the error, a
@@ -1478,7 +1492,7 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
         for _ in range(STEP_ATTEMPTS):
             if args is None or error:
                 try:
-                    args = await _arguments(s, step, error)
+                    args = _with_instruction(step, await _arguments(s, step, error))
                 except ModelUnavailable as exc:
                     s.model_lost = True
                     result = ToolResult(

@@ -3697,3 +3697,25 @@ def test_a_follow_up_on_the_metric_the_conversation_named_is_not_asked_its_scope
     state.history = "Người hỏi: doanh thu taxi vàng tháng 2/2024"
     asyncio.run(engine._check_scope(state))
     assert asked == [] and state.plan.mode == "analyze"
+
+
+def test_an_exploratory_question_carries_its_steps_instruction() -> None:
+    # re7 (11/12/2026): the step said to join on do_location_id, the question the executor wrote
+    # did not, and the SQL joined the pickup zone twice.
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.agentic.tools.query import ExploreSqlArgs, QueryMetricArgs
+
+    step = p.PlanStep(
+        id="s1",
+        tool="explore_sql",
+        instruction="Doanh thu theo khu trả khách: join taxi_zone qua do_location_id",
+    )
+    args = engine._with_instruction(step, ExploreSqlArgs(question="Doanh thu theo khu trả khách"))
+    assert args.question.endswith("Yêu cầu của bước: " + step.instruction)
+    # Said already, or another tool: as it was.
+    whole = ExploreSqlArgs(question=f"Hỏi: {step.instruction}")
+    assert engine._with_instruction(step, whole) is whole
+    metric = QueryMetricArgs(metric="DOANH_THU_VANG")
+    assert (
+        engine._with_instruction(step.model_copy(update={"tool": "query_metric"}), metric) is metric
+    )
