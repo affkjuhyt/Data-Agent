@@ -25,8 +25,13 @@ import json
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Any
+from xml.parsers import expat
 
 MAX_DEPTH = 6
+# A table's columns and rows at most (Postgres stops at 1 600 columns): a file of a thousand
+# records each with new keys grew a table quadratically (the security review of 91caa904).
+MAX_COLUMNS = 1_000
+MAX_RECORDS = 500_000
 SEP = "."
 ROW = "dong"
 PARENT_ROW = "dong_cha"
@@ -41,6 +46,8 @@ class Table:
     path: str  # where in the file: "" for the main records, "dong_hang" for a child list
     columns: list[str] = field(default_factory=list)
     rows: list[list[Any]] = field(default_factory=list)
+    # How many rows the table has, when only its first ones were built.
+    total: int = 0
 
     @property
     def grid(self) -> list[list[Any]]:
@@ -93,11 +100,22 @@ def _flat(
     return out, children
 
 
-def _table(path: str, records: list[dict[str, Any]]) -> tuple[Table, dict[str, Table]]:
-    """The records as a table, and their child lists as tables keyed by path."""
+def _capped(columns: list[str], rows: int, path: str) -> None:
+    if len(columns) > MAX_COLUMNS:
+        raise MarkupError(f"{path or 'the records'} has more than {MAX_COLUMNS} fields")
+    if rows > MAX_RECORDS:
+        raise MarkupError(f"{path or 'the records'} has more than {MAX_RECORDS} rows")
+
+
+def _table(
+    path: str, records: list[dict[str, Any]], max_rows: int | None = None
+) -> tuple[Table, dict[str, Table]]:
+    """The records as a table, and their child lists as tables keyed by path; only the first
+    `max_rows` rows of each are built when it is given (the upload's first read and preview)."""
     lists = frozenset(path for r in records for path in _flat(r)[1])
     flats = [_flat(r, lists=lists) for r in records]
     columns = list(dict.fromkeys(k for scalars, _ in flats for k in scalars))
+    _capped(columns, len(flats), path)
     kids: dict[str, Table] = {}
     for n, (_, nested) in enumerate(flats, start=1):
         for child_path, items in nested.items():
@@ -107,21 +125,37 @@ def _table(path: str, records: list[dict[str, Any]]) -> tuple[Table, dict[str, T
                 child.rows.append([n, scalars])  # columns settled below
     for child in kids.values():
         names = list(dict.fromkeys(k for _, scalars in child.rows for k in scalars))
+        _capped(names, len(child.rows), child.path)
+        child.total = len(child.rows)
         child.columns = [PARENT_ROW, *names]
-        child.rows = [[n, *(scalars.get(k) for k in names)] for n, scalars in child.rows]
-    main = Table(path, columns, [[scalars.get(k) for k in columns] for scalars, _ in flats])
+        child.rows = [[n, *(scalars.get(k) for k in names)] for n, scalars in child.rows[:max_rows]]
+    main = Table(
+        path,
+        columns,
+        [[scalars.get(k) for k in columns] for scalars, _ in flats[:max_rows]],
+        total=len(flats),
+    )
     if kids:
         main.columns = [ROW, *main.columns]
         main.rows = [[n, *row] for n, row in enumerate(main.rows, start=1)]
     return main, kids
 
 
+def _refuse_dtd(*_: Any) -> None:
+    raise MarkupError("an XML file with a DOCTYPE or an ENTITY is not read")
+
+
 def _xml(content: bytes) -> Any:
-    # Anywhere in the file: a DOCTYPE may come after a long comment. Without one, no entity can
-    # be declared, so neither expansion nor an external entity reaches the parser.
-    lowered = content.lower()
-    if b"<!doctype" in lowered or b"<!entity" in lowered:
-        raise MarkupError("an XML file with a DOCTYPE or an ENTITY is not read")
+    # A DOCTYPE is refused by the parser itself, which reads the file's own encoding: a byte scan
+    # for "<!doctype" missed one written in UTF-16 (the security review of 91caa904). Without a
+    # DTD no entity is declared, so neither expansion nor an external entity reaches ElementTree.
+    guard = expat.ParserCreate()
+    guard.StartDoctypeDeclHandler = _refuse_dtd
+    guard.EntityDeclHandler = _refuse_dtd
+    try:
+        guard.Parse(content, True)
+    except expat.ExpatError as exc:
+        raise MarkupError(f"the XML does not parse: {exc}") from exc
     try:
         root = ET.fromstring(content)
     except ET.ParseError as exc:
@@ -155,8 +189,9 @@ def _tag_name(name: str) -> str:
     return name.rsplit("}", 1)[-1]
 
 
-def tables(content: bytes, suffix: str) -> list[Table]:
-    """The file's tables, the main records first, then their child lists."""
+def tables(content: bytes, suffix: str, max_rows: int | None = None) -> list[Table]:
+    """The file's tables, the main records first, then their child lists; each built to its first
+    `max_rows` rows when given."""
     if suffix == ".json":
         try:
             data = json.loads(content.decode("utf-8-sig"))
@@ -176,5 +211,5 @@ def tables(content: bytes, suffix: str) -> list[Table]:
         else:
             raise MarkupError("the file holds no records (no list of objects)")
     path, records = max(found, key=lambda f: len(f[1]))
-    main, kids = _table(path, records)
+    main, kids = _table(path, records, max_rows)
     return [main, *kids.values()]

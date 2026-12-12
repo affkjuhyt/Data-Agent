@@ -81,3 +81,24 @@ def test_a_file_that_is_no_records_is_refused() -> None:
         markup.tables(b"[1, 2, 3]", ".json")
     with pytest.raises(markup.MarkupError):
         markup.tables(b"{not json", ".json")
+
+
+def test_a_utf16_doctype_is_refused_by_the_parser() -> None:
+    """A byte scan for "<!doctype" missed one in UTF-16 (the security review of 91caa904)."""
+    xml = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "aa">]><x>&a;</x>'
+    with pytest.raises(markup.MarkupError, match="DOCTYPE"):
+        markup.tables(xml.encode("utf-16"), ".xml")
+
+
+def test_wide_or_long_files_are_capped_and_a_first_read_builds_few_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wide = json.dumps([{f"k{i}": i} for i in range(markup.MAX_COLUMNS + 1)]).encode()
+    with pytest.raises(markup.MarkupError, match="fields"):
+        markup.tables(wide, ".json")
+    monkeypatch.setattr(markup, "MAX_RECORDS", 10)
+    with pytest.raises(markup.MarkupError, match="rows"):
+        markup.tables(json.dumps([{"a": i} for i in range(11)]).encode(), ".json")
+    monkeypatch.setattr(markup, "MAX_RECORDS", 500_000)
+    [first] = markup.tables(json.dumps([{"a": i} for i in range(50)]).encode(), ".json", max_rows=5)
+    assert len(first.rows) == 5 and first.total == 50

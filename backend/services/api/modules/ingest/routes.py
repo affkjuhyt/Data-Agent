@@ -1088,7 +1088,7 @@ def _analyse_upload(
         table = options["table"] if options["table"] is not None else 0
         table = table if 0 <= table < len(found_tables) else 0
         rows = found_tables[table].grid
-        row_count = len(rows) - 1
+        row_count = found_tables[table].total
     else:
         raise Problem(
             422, "validation_failed", "Only CSV, Excel, JSON and XML analysis is supported."
@@ -1117,7 +1117,7 @@ def _analyse_upload(
                     {
                         "index": k,
                         "first_row": 1,
-                        "last_row": len(t.rows) + 1,
+                        "last_row": t.total + 1,
                         "title": t.path or "bản ghi",
                     }
                     for k, t in enumerate(found_tables)
@@ -1172,8 +1172,9 @@ MARKUP = (".json", ".xml")
 
 
 def _markup_tables(content: bytes, extension: str) -> list[tabular_markup.Table]:
+    """The file's tables, built to the rows a first read and a preview show (the load reads all)."""
     try:
-        return tabular_markup.tables(content, extension)
+        return tabular_markup.tables(content, extension, max_rows=1_001)
     except tabular_markup.MarkupError as exc:
         raise Problem(
             422, "validation_failed", f"The file is not readable as records: {exc}"
@@ -1336,7 +1337,10 @@ async def preview_upload(
             file_name=row.file_name,
             columns=[str(c) for c in grid[0]],
             rows=[list(r) for r in grid[1 : 1 + limit]],
-            truncated=len(grid) - 1 > limit,
+            truncated=found_tables[
+                table if table is not None and table < len(found_tables) else 0
+            ].total
+            > limit,
         )
     if extension in {".xlsx", ".xlsm"}:
         try:
