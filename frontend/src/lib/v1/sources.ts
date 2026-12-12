@@ -50,6 +50,15 @@ export interface SourceRow extends Source {
   held_records: number | null;
   /** PROPOSAL: the Data Spaces that use its tables. */
   data_spaces: DataSpaceRef[];
+  /** UC-04-01: the last connection test check by check (catalog.source.last_test). */
+  last_test: SourceLastTest | null;
+}
+
+/** What worker-agent's source_tests.py wrote: each check, and the fix of a failed read-only one. */
+export interface SourceLastTest {
+  checks: { key: string; title: string; ok: boolean; detail: string; blocking?: boolean }[];
+  fix: { reason: string; sql: string } | null;
+  latency_ms: number | null;
 }
 
 /** A table of a source (catalog.dataset of that source). */
@@ -193,6 +202,7 @@ function readSourceRow(
     lag_seconds: raw.lag_seconds ?? live?.lag_seconds ?? null,
     held_records: raw.held_records ?? live?.held_records ?? null,
     data_spaces: raw.data_spaces ?? (space ? [space] : []),
+    last_test: (raw as { last_test?: SourceLastTest | null }).last_test ?? null,
   };
 }
 
@@ -536,7 +546,7 @@ export const updateSource = async (id: string, body: Partial<NewSource>) => {
 };
 
 export interface ConnectionCheck {
-  key: 'network' | 'login' | 'catalog' | 'read_only' | 'version';
+  key: 'network' | 'login' | 'tls' | 'catalog' | 'select' | 'read_only' | 'version';
   title: string;
   ok: boolean;
   detail: string;
@@ -574,19 +584,41 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * api reports (the connection as a whole, not network, login and grants one by one), and its
  * tables appear after the first scan. Without a fix the "Vì sao" block stays hidden.
  */
+const CHECK_KEYS: ConnectionCheck['key'][] = [
+  'network',
+  'login',
+  'tls',
+  'catalog',
+  'select',
+  'read_only',
+  'version',
+];
+
 function testFromSource(row: SourceRow): ConnectionTest {
   const ok = row.status !== 'needs_fix';
+  const tested = row.last_test?.checks ?? [];
   return {
     checked_at: row.last_checked_at ?? new Date().toISOString(),
-    checks: [
-      {
-        key: 'login',
-        title: 'Kết nối tới nguồn',
-        ok,
-        detail: row.status_reason ?? (ok ? 'Kết nối được.' : 'Không kết nối được.'),
-      },
-    ],
-    fix: null,
+    // The worker's checks one by one (UC-04-01); a source tested before them shows its status.
+    checks:
+      tested.length > 0
+        ? tested.map((c) => ({
+            key: CHECK_KEYS.includes(c.key as ConnectionCheck['key'])
+              ? (c.key as ConnectionCheck['key'])
+              : 'catalog',
+            title: c.title,
+            ok: c.ok,
+            detail: c.detail,
+          }))
+        : [
+            {
+              key: 'login',
+              title: 'Kết nối tới nguồn',
+              ok,
+              detail: row.status_reason ?? (ok ? 'Kết nối được.' : 'Không kết nối được.'),
+            },
+          ],
+    fix: row.last_test?.fix ?? null,
     schema: '',
     table_count: 0,
     tables: [],

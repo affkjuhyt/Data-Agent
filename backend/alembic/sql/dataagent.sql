@@ -1165,6 +1165,7 @@ CREATE TABLE catalog.source (
   status_reason text,
   last_checked_at timestamptz,
   db_version text,
+  last_test jsonb,
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -1200,6 +1201,7 @@ COMMENT ON COLUMN catalog.source.work_calendar_id IS 'logic → org.work_calenda
 COMMENT ON COLUMN catalog.source.status IS 'draft, testing, active, needs_fix, paused, archived';
 COMMENT ON COLUMN catalog.source.status_reason IS 'Ví dụ trễ quá hạn độ mới, lỗi kết nối';
 COMMENT ON COLUMN catalog.source.db_version IS 'Phiên bản CSDL nguồn đọc được khi kiểm tra';
+COMMENT ON COLUMN catalog.source.last_test IS 'Kết quả lần kiểm tra kết nối gần nhất theo từng mục {checks: [{key, title, ok, detail}], fix: {reason, sql}, latency_ms}; không có thông báo của driver (UC-04-01, thêm 12/12/2026)';
 COMMENT ON COLUMN catalog.source.deleted_at IS 'Xoá mềm';
 
 CREATE TABLE catalog.scan_run (

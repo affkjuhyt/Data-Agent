@@ -43664,6 +43664,9 @@
       ],
       "title": "Last Checked At"
      },
+     "last_test": {
+      "title": "Last Test"
+     },
      "max_concurrency": {
       "title": "Max Concurrency",
       "type": "integer"
@@ -48716,6 +48719,9 @@
        }
       ],
       "title": "Last Checked At"
+     },
+     "last_test": {
+      "title": "Last Test"
      },
      "max_concurrency": {
       "title": "Max Concurrency",

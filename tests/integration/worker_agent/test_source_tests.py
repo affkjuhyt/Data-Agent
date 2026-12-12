@@ -1,0 +1,151 @@
+"""UC-04-01: a PostgreSQL source's connection test, check by check, against a real database
+(worker_agent/source_tests.py): a read-only account passes and its first scan is queued; an
+account that may INSERT is refused, naming the check and the statement that revokes it."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any
+
+import psycopg2
+import pytest
+
+from libs.dataagent_db import uuid7
+from services.worker_agent import questions, source_tests
+from services.worker_agent.events import Event
+from services.worker_agent.query.secrets import StaticReader
+
+from .conftest import Seed
+from .test_answers import PASSWORD
+from .test_answers import warehouse as warehouse
+
+pytestmark = [pytest.mark.integration]
+
+WRITER = "loans_writer"
+
+
+def _writer(dsn: str) -> None:
+    conn = psycopg2.connect(dsn)
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'loans_writer') THEN "
+            "CREATE ROLE loans_writer LOGIN; END IF; END $$"
+        )
+        cur.execute("ALTER ROLE loans_writer PASSWORD %s", (PASSWORD,))
+        cur.execute("GRANT USAGE ON SCHEMA bank TO loans_writer")
+        cur.execute("GRANT SELECT, INSERT ON bank.loan TO loans_writer")
+    conn.close()
+
+
+def _source(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    user: str,
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Ngân hàng")
+    admin = seed.row(
+        "org.app_user", org_id=org, external_id="kc-ad", username="ad", display_name="Ad"
+    )
+    space = seed.row("org.data_space", org_id=org, code="DS-TD", name="Tín dụng", steward_id=admin)
+    ref = f"secret/tenants/{org}/sources/core"
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=space,
+        name="Core banking",
+        kind="postgresql",
+        host=warehouse["host"],
+        port=warehouse["port"],
+        database_name=warehouse["database"],
+        conn_options=json.dumps({"schema": "bank", "sslmode": "disable"}),
+        secret_ref=ref,
+        mode="federated",
+        authority_level="level_1",
+        freshness_sla="1 day",
+        status="testing",
+    )
+    monkeypatch.setattr(
+        questions, "_secrets", StaticReader({ref: {"user": user, "password": PASSWORD}})
+    )
+    return org, admin, source
+
+
+async def _test(org: uuid.UUID, admin: uuid.UUID, source: uuid.UUID) -> None:
+    await source_tests.test_source(
+        Event(
+            uuid7(),
+            org,
+            source_tests.EVENT_TYPE,
+            "source",
+            source,
+            {"source_id": str(source), "requested_by": str(admin)},
+        )
+    )
+
+
+def _row(seed: Seed, source: uuid.UUID) -> tuple[Any, ...]:
+    return seed.one(  # type: ignore[return-value]
+        "SELECT status, mode, authority_level, freshness_sla, last_test, db_version"
+        " FROM catalog.source WHERE id = %s",
+        source,
+    )
+
+
+@pytest.mark.req("AC-04-01-01")
+async def test_a_read_only_account_passes_each_check_and_queues_the_first_scan(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    org, admin, source = _source(seed, warehouse, monkeypatch, "loans_reader")
+    await _test(org, admin, source)
+    status, mode, authority, sla, last_test, version = _row(seed, source)
+    assert (status, mode, authority) == ("active", "federated", "level_1") and sla is not None
+    checks = {c["key"]: c for c in last_test["checks"]}
+    assert set(checks) == {"login", "tls", "catalog", "select", "read_only", "version"}
+    assert all(checks[k]["ok"] for k in ("login", "catalog", "select", "read_only", "version"))
+    # The test database has no TLS: shown, not blocking (the source declared sslmode disable).
+    assert checks["tls"]["blocking"] is False
+    assert last_test["fix"] is None and last_test["latency_ms"] >= 0
+    assert version and checks["version"]["detail"].startswith("PostgreSQL")
+    # The first scan is queued, once.
+    assert seed.one(
+        "SELECT kind, trigger, status FROM catalog.scan_run WHERE source_id = %s", source
+    ) == ("schema", "initial", "running")
+    assert (
+        seed.one(
+            "SELECT count(*) FROM catalog.outbox WHERE event_type = 'scan_run.created'"
+            " AND payload->>'source_id' = %s",
+            str(source),
+        )
+        == 1
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET status = 'testing' WHERE id = %s", (str(source),))
+    await _test(org, admin, source)
+    assert seed.one("SELECT count(*) FROM catalog.scan_run WHERE source_id = %s", source) == 1
+
+
+@pytest.mark.req("AC-04-01-03")
+async def test_an_account_that_may_insert_is_refused_with_the_revoke_statement(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    ddl_server: dict[str, str],
+) -> None:
+    _writer(ddl_server["dataagent"])
+    org, admin, source = _source(seed, warehouse, monkeypatch, WRITER)
+    await _test(org, admin, source)
+    status, _, _, _, last_test, _ = _row(seed, source)
+    assert status == "needs_fix"
+    read_only = next(c for c in last_test["checks"] if c["key"] == "read_only")
+    assert read_only["ok"] is False and "bank.loan" in read_only["detail"]
+    assert (
+        'REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA "bank" FROM "loans_writer";'
+        in (last_test["fix"]["sql"])
+    )
+    # Not usable, so not scanned.
+    assert seed.one("SELECT count(*) FROM catalog.scan_run WHERE source_id = %s", source) == 0

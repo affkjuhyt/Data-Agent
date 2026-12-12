@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 30 UC đủ tiêu chí bắt buộc | todo 10, partial 74, done 25, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 389 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 31 UC đủ tiêu chí bắt buộc | todo 10, partial 73, done 26, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 393 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -75,8 +75,8 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-04-01 | Đăng ký kết nối nguồn | partial | 2/2 | 1/1 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-04-02 | Quét schema và lập hồ sơ dữ liệu | partial | 1/1 | 3/3 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-04-01 | Đăng ký kết nối nguồn | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): worker kiểm tra PostgreSQL theo từng mục (đăng nhập và độ trễ, TLS, danh mục, SELECT, không quyền ghi kể cả INSERT/UPDATE/DELETE/TRUNCATE trên bảng, phiên bản), lưu catalog.source.last_test (v3_0069), màn kết nối đọc từng mục; 01 đạt thì nguồn active và tạo scan_run đầu (trigger initial) một lần; 03 tài khoản INSERT được → needs_fix, mục quyền ghi hỏng kèm câu REVOKE |
+| UC-04-02 | Quét schema và lập hồ sơ dữ liệu | partial | 1/1 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (12/12/2026): 04 bảng có truy vấn thống kê quá thời gian bị bỏ kèm lý do trong scan_run.tables_skipped, bảng khác vẫn có hồ sơ; 05 mất kết nối giữa lượt lập hồ sơ thì scan_run.resume_from ghi bảng dở, lượt sau bắt đầu từ bảng đó. Còn 06 (giờ cao điểm, chưa có bộ lập lịch quét), 07 |
 | UC-04-03 | Phát hiện thay đổi schema | todo | 1/1 | 2/2 | 3/5 |  |
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-04-05 | Cấu hình lịch quét | partial | 1/1 | 3/3 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -273,7 +273,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-11 | UC-03-02 | todo | `backend/services/worker_agent/skill_runs.py`, `backend/services/worker_agent/skills/external_factors.py` |
 | BR-12 | UC-03-05 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/eval/public.py`, `backend/services/api/modules/skill/routes.py` +5 |
 | BR-13 | UC-03-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +2 |
-| BR-14 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +12 |
+| BR-14 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-15 | UC-04-02 | todo |  |
 | BR-16 | UC-04-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-17 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +1 |
@@ -881,13 +881,13 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-01 Đăng ký kết nối nguồn · 4/6</summary>
+<details><summary>UC-04-01 Đăng ký kết nối nguồn · 6/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-04-01-01 | Chính | Cho tài khoản PostgreSQL chỉ đọc và đường dẫn bí mật đúng trong OpenBao / Khi AC04 khai báo, kiểm tra và lưu / Thì màn hiện đạt cho kết nối, TLS, SELECT, không có quyền ghi, độ trễ, phiên bản; source active có mode, a… | E2E, CSDL | todo |  |
+| AC-04-01-01 | Chính | Cho tài khoản PostgreSQL chỉ đọc và đường dẫn bí mật đúng trong OpenBao / Khi AC04 khai báo, kiểm tra và lưu / Thì màn hiện đạt cho kết nối, TLS, SELECT, không có quyền ghi, độ trễ, phiên bản; source active có mode, a… | E2E, CSDL | todo | `tests/integration/worker_agent/test_source_tests.py` |
 | AC-04-01-02 | Thay thế | Cho nguồn REST API / Khi chọn chế độ / Thì chỉ có chế độ nạp về, và sau khi lưu giao diện chuyển sang thiết lập job nạp | E2E | todo | `tests/integration/api/test_catalog.py` |
-| AC-04-01-03 | Ngoại lệ | Cho tài khoản có quyền INSERT / Khi kiểm tra / Thì không lưu được nguồn, màn nêu mục lỗi quyền ghi và câu lệnh thu hồi | E2E, API | todo |  |
+| AC-04-01-03 | Ngoại lệ | Cho tài khoản có quyền INSERT / Khi kiểm tra / Thì không lưu được nguồn, màn nêu mục lỗi quyền ghi và câu lệnh thu hồi | E2E, API | todo | `tests/integration/worker_agent/test_source_tests.py` |
 | AC-04-01-04 | Ngoại lệ | Cho đường dẫn bí mật sai / Khi kiểm tra / Thì báo đường dẫn sai hoặc dịch vụ không có quyền đọc và không có dòng source mới | API, CSDL | todo | `tests/integration/api/test_catalog.py` |
 | AC-04-01-05 | Quy tắc | Cho nguồn đã lưu / Khi quét mọi bảng và cột của CSDL hệ thống / Thì không có giá trị mật khẩu, chỉ có đường dẫn bí mật | CSDL | todo | `tests/integration/api/test_catalog.py` |
 | AC-04-01-06 | Quy tắc | Cho nguồn dùng giới hạn mặc định / Khi gửi 10 truy vấn cùng lúc / Thì tối đa 4 truy vấn chạy trên nguồn, 6 truy vấn xếp hàng; truy vấn quá 60 giây bị dừng | Tải | todo | `tests/integration/api/test_catalog.py` |
@@ -895,15 +895,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-02 Quét schema và lập hồ sơ dữ liệu · 2/7</summary>
+<details><summary>UC-04-02 Quét schema và lập hồ sơ dữ liệu · 4/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-04-02-01 | Chính | Cho nguồn active với schema credit có 12 bảng / Khi quét lần đầu / Thì có 12 dataset kèm dataset_version, column_meta, column_profile (tỷ lệ null, số giá trị khác nhau, min, max), scan_run hoàn tất và sự kiện scan.com… | CSDL, API | todo | `tests/integration/worker_agent/test_audit.py` |
 | AC-04-02-02 | Chính | Cho cột so_cccd và cột điện thoại / Khi lập hồ sơ / Thì hai cột mang nhãn dữ liệu cá nhân và giá trị phổ biến lưu trong column_profile đã bị che | CSDL | todo | `tests/integration/api/test_catalog.py` |
 | AC-04-02-03 | Thay thế | Cho bảng SCD2 có cột ngày hiệu lực / Khi quét / Thì dataset ghi history_kind và business_date_col | CSDL | todo |  |
-| AC-04-02-04 | Ngoại lệ | Cho một bảng có truy vấn thống kê quá thời gian / Khi quét / Thì bảng đó bị bỏ kèm lý do và các bảng khác vẫn có hồ sơ | API, CSDL | todo |  |
-| AC-04-02-05 | Ngoại lệ | Cho nguồn mất kết nối sau bảng thứ 7 / Khi lượt quét sau chạy / Thì lượt đó bắt đầu từ bảng thứ 8 | API | todo |  |
+| AC-04-02-04 | Ngoại lệ | Cho một bảng có truy vấn thống kê quá thời gian / Khi quét / Thì bảng đó bị bỏ kèm lý do và các bảng khác vẫn có hồ sơ | API, CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
+| AC-04-02-05 | Ngoại lệ | Cho nguồn mất kết nối sau bảng thứ 7 / Khi lượt quét sau chạy / Thì lượt đó bắt đầu từ bảng thứ 8 | API | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 | AC-04-02-06 | Quy tắc | Cho bảng 25 triệu dòng và giờ cao điểm khai báo 8:00–17:00 / Khi đến lịch / Thì quét thống kê không chạy trong giờ cao điểm và truy vấn vào nguồn dùng lấy mẫu, không quét toàn bảng | API | todo |  |
 | AC-04-02-07 | Quy tắc | Cho quan hệ origin = inferred chưa duyệt / Khi hỏi câu cần nối hai bảng đó / Thì semantic compiler không dùng quan hệ này; mô tả do agent viết hiện nhãn “gợi ý” | API, E2E | todo |  |
 

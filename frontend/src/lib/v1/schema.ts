@@ -22640,6 +22640,8 @@ export interface components {
             kind: string;
             /** Last Checked At */
             last_checked_at: string | null;
+            /** Last Test */
+            last_test?: unknown;
             /** Max Concurrency */
             max_concurrency: number;
             /** Mode */
@@ -24584,6 +24586,8 @@ export interface components {
             kind: string;
             /** Last Checked At */
             last_checked_at: string | null;
+            /** Last Test */
+            last_test?: unknown;
             /** Max Concurrency */
             max_concurrency: number;
             /** Mode */

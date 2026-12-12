@@ -664,3 +664,136 @@ async def test_a_profile_proposes_draft_rules_once_and_keeps_the_pii_evidence(
     assert seed.one("SELECT count(*) FROM ingest.quality_rule WHERE dataset_id = %s", sales) == len(
         rules
     )
+
+
+@pytest.mark.req("AC-04-02-04")
+async def test_a_table_whose_statistics_time_out_is_skipped_saying_why_and_others_are_profiled(
+    ddl_server: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dsn = ddl_server["dataagent"]
+    parts = urlsplit(dsn)
+    with psycopg2.connect(dsn) as conn:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("CREATE SCHEMA IF NOT EXISTS scan_slow")
+            cur.execute("CREATE TABLE IF NOT EXISTS scan_slow.fast (n integer)")
+            cur.execute("TRUNCATE scan_slow.fast")
+            cur.execute("INSERT INTO scan_slow.fast VALUES (1), (2), (3)")
+            # Every row read waits 1.5 s: the statistics query outlasts the source's 1 s timeout.
+            cur.execute(
+                "CREATE OR REPLACE VIEW scan_slow.slow AS SELECT g AS n"
+                " FROM generate_series(1, 3) g WHERE pg_sleep(1.5) IS NOT NULL"
+            )
+            cur.execute(
+                "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dw_reader') "
+                "THEN CREATE ROLE dw_reader LOGIN; END IF; END $$"
+            )
+            cur.execute("ALTER ROLE dw_reader PASSWORD 'warehouse-reader'")
+            cur.execute("GRANT USAGE ON SCHEMA scan_slow TO dw_reader")
+            cur.execute("GRANT SELECT ON ALL TABLES IN SCHEMA scan_slow TO dw_reader")
+    org = uuid.uuid4()
+    source = schema_scans.catalog.Source(
+        org_id=org,
+        kind="postgresql",
+        host=parts.hostname,
+        port=parts.port,
+        database_name=parts.path.lstrip("/"),
+        conn_options={"sslmode": "disable"},
+        secret_ref=f"secret/tenants/{org}/sources/slow",
+        query_timeout_s=1,
+    )
+    reader = StaticReader(
+        {
+            f"secret/tenants/{org}/sources/slow": {
+                "user": "dw_reader",
+                "password": "warehouse-reader",
+            }
+        }
+    )
+    monkeypatch.setattr(schema_scans, "secrets", lambda: reader)
+
+    def table(name: str) -> dict[str, object]:
+        return {
+            "schema_name": "scan_slow",
+            "table_name": name,
+            "columns": [{"name": "n", "data_type": "integer"}],
+        }
+
+    skipped: list[dict[str, str]] = []
+    profiles = await schema_scans._profile_source(source, [table("slow"), table("fast")], skipped)
+    assert skipped == [
+        {
+            "table": "scan_slow.slow",
+            "reason": "Truy vấn thống kê quá 1 giây, bỏ qua hồ sơ bảng này.",
+        }
+    ]
+    assert profiles[("scan_slow", "fast", "n")]["max_value"] == "3"
+    assert ("scan_slow", "slow", "n") not in profiles
+
+
+@pytest.mark.req("AC-04-02-05")
+async def test_a_profile_cut_off_after_the_seventh_table_resumes_at_the_eighth(
+    ddl_server: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dsn = ddl_server["dataagent"]
+    parts = urlsplit(dsn)
+    names = [f"t{n:02d}" for n in range(1, 11)]
+    with psycopg2.connect(dsn) as conn:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("CREATE SCHEMA IF NOT EXISTS scan_resume")
+            for name in names:
+                cur.execute(f"CREATE TABLE IF NOT EXISTS scan_resume.{name} (n integer)")
+            cur.execute(
+                "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dw_reader') "
+                "THEN CREATE ROLE dw_reader LOGIN; END IF; END $$"
+            )
+            cur.execute("ALTER ROLE dw_reader PASSWORD 'warehouse-reader'")
+            cur.execute("GRANT USAGE ON SCHEMA scan_resume TO dw_reader")
+            cur.execute("GRANT SELECT ON ALL TABLES IN SCHEMA scan_resume TO dw_reader")
+    org = uuid.uuid4()
+    source = schema_scans.catalog.Source(
+        org_id=org,
+        kind="postgresql",
+        host=parts.hostname,
+        port=parts.port,
+        database_name=parts.path.lstrip("/"),
+        conn_options={"sslmode": "disable"},
+        secret_ref=f"secret/tenants/{org}/sources/r",
+        query_timeout_s=30,
+    )
+    reader = StaticReader(
+        {f"secret/tenants/{org}/sources/r": {"user": "dw_reader", "password": "warehouse-reader"}}
+    )
+    monkeypatch.setattr(schema_scans, "secrets", lambda: reader)
+    tables = [
+        {
+            "schema_name": "scan_resume",
+            "table_name": name,
+            "columns": [{"name": "n", "data_type": "integer"}],
+        }
+        for name in reversed(names)
+    ]
+    real = schema_scans._profile_pg_table
+    seen: list[str] = []
+
+    async def cut_at_eighth(conn: object, table: dict[str, object]) -> object:
+        seen.append(str(table["table_name"]))
+        if table["table_name"] == "t08":
+            raise ConnectionResetError("the source went away")
+        return await real(conn, table)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(schema_scans, "_profile_pg_table", cut_at_eighth)
+    progress: dict[str, object] = {}
+    profiles = await schema_scans._profile_source(source, tables, [], progress)
+    assert progress == {"resume_from": "scan_resume.t08"}
+    assert sorted({key[1] for key in profiles}) == names[:7]
+    # The next run starts at the eighth table.
+    monkeypatch.setattr(schema_scans, "_profile_pg_table", real)
+    again = schema_scans.resumed(tables, "scan_resume.t08")
+    assert [t["table_name"] for t in again] == names[7:]
+    progress = {}
+    profiles = await schema_scans._profile_source(source, again, [], progress)
+    assert progress == {} and sorted({key[1] for key in profiles}) == names[7:]
+    # Nothing to resume: every table.
+    assert len(schema_scans.resumed(tables, None)) == 10

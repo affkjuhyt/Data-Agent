@@ -4854,6 +4854,17 @@
      "pii": false
     },
     {
+     "name": "last_test",
+     "type": "jsonb",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Kết quả lần kiểm tra kết nối gần nhất theo từng mục {checks: [{key, title, ok, detail}], fix: {reason, sql}, latency_ms}; không có thông báo của driver (UC-04-01, thêm 12/12/2026)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "deleted_at",
      "type": "timestamptz",
      "not_null": false,

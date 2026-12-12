@@ -129,6 +129,11 @@ class Source(Base):
     db_version: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Phiên bản CSDL nguồn đọc được khi kiểm tra"
     )
+    last_test: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Kết quả lần kiểm tra kết nối gần nhất theo từng mục {checks: [{key, title, ok, detail}], fix: {reason, sql}, latency_ms}; không có thông báo của driver (UC-04-01, thêm 12/12/2026)",
+    )
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, comment="Xoá mềm"
     )

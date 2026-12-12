@@ -8,6 +8,7 @@ connection test uses, because it does not speak the PostgreSQL wire protocol.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import decimal
 import itertools
@@ -842,10 +843,43 @@ async def _read_activity(conn: Any, tables: list[dict[str, Any]]) -> None:
         }
 
 
+# The connection itself is gone: what is left of the run cannot be read now (UC-04-02 E2).
+CONNECTION_LOST = (
+    asyncpg.InterfaceError,
+    asyncpg.exceptions.ConnectionDoesNotExistError,
+    asyncpg.exceptions.AdminShutdownError,
+    asyncpg.exceptions.CannotConnectNowError,
+    ConnectionError,
+    OSError,
+)
+
+
+def _label(table: dict[str, Any]) -> str:
+    return f"{table['schema_name']}.{table['table_name']}"
+
+
+def resumed(tables: list[dict[str, Any]], resume_from: str | None) -> list[dict[str, Any]]:
+    """The tables from `resume_from` on, in the scan's order (schema, then table name); all of
+    them when there is nothing to resume or the table is gone."""
+    if not resume_from:
+        return tables
+    ordered = sorted(tables, key=_label)
+    labels = [_label(t) for t in ordered]
+    if resume_from not in labels:
+        return [t for t in ordered if _label(t) > resume_from] or tables
+    return ordered[labels.index(resume_from) :]
+
+
 async def _profile_source(
-    source: catalog.Source, tables: list[dict[str, Any]]
+    source: catalog.Source,
+    tables: list[dict[str, Any]],
+    skipped: list[dict[str, str]] | None = None,
+    progress: dict[str, Any] | None = None,
 ) -> dict[tuple[str, str, str], dict[str, Any]]:
-    """Profile current source tables with bounded aggregates, never returning raw rows."""
+    """Profile current source tables with bounded aggregates, never returning raw rows. A table
+    whose profile fails is appended to `skipped` with why (AC-04-02-04). When the connection is
+    lost, the tables profiled so far are kept and progress["resume_from"] names the table the next
+    run starts from (AC-04-02-05)."""
     credentials = await secrets().read(source.org_id, source.secret_ref)
     if registry.driver(source.kind).capabilities.profile == "clickhouse_http":
         async with httpx.AsyncClient(
@@ -879,21 +913,51 @@ async def _profile_source(
     try:
         await conn.execute(f"SET statement_timeout = {timeout_ms}")
         await _read_activity(conn, tables)
-        for table in tables:
+        for table in sorted(tables, key=_label):
             try:
                 profiles.update(await _profile_pg_table(conn, table))
+            except CONNECTION_LOST as exc:
+                logger.warning("profile stopped at %s (%s)", _label(table), type(exc).__name__)
+                if progress is not None:
+                    progress["resume_from"] = _label(table)
+                break
             except asyncpg.PostgresError as exc:
                 # One table that cannot be read (rights, a timeout, a type it cannot compare)
-                # does not cost the scan the others.
+                # does not cost the scan the others; the run says which and why (UC-04-02 E1).
                 logger.warning(
                     "profile of %s.%s skipped (%s)",
                     table["schema_name"],
                     table["table_name"],
                     type(exc).__name__,
                 )
+                if skipped is not None:
+                    reason = (
+                        f"Truy vấn thống kê quá {timeout_ms // 1000} giây, bỏ qua hồ sơ bảng này."
+                        if isinstance(exc, asyncpg.QueryCanceledError)
+                        else f"Không lập được hồ sơ ({type(exc).__name__})."
+                    )
+                    skipped.append(
+                        {"table": f"{table['schema_name']}.{table['table_name']}", "reason": reason}
+                    )
     finally:
-        await conn.close()
+        with contextlib.suppress(*CONNECTION_LOST):
+            await conn.close()
     return profiles
+
+
+async def _resume_point(session: Any, source_id: uuid.UUID) -> str | None:
+    """Where the source's last profile run stopped, when it stopped short (resume_from)."""
+    last = await session.scalar(
+        select(catalog.ScanRun)
+        .where(
+            catalog.ScanRun.source_id == source_id,
+            catalog.ScanRun.kind == "profile",
+            catalog.ScanRun.status.in_(("succeeded", "partial", "failed")),
+        )
+        .order_by(catalog.ScanRun.started_at.desc())
+        .limit(1)
+    )
+    return last.resume_from if last is not None else None
 
 
 async def scan_schema(event: Event) -> None:
@@ -918,9 +982,21 @@ async def scan_schema(event: Event) -> None:
         )
         if run is None or source is None or run.kind not in ("schema", "profile"):
             return
+        # A profile run of the whole source picks up where the last one lost its connection.
+        resume_from = (
+            await _resume_point(session, source_id)
+            if run.kind == "profile" and not requested
+            else None
+        )
     try:
         found = await _scan_source(source, requested if isinstance(requested, list) else None)
-        profiles = await _profile_source(source, found) if run.kind == "profile" else {}
+        skipped: list[dict[str, str]] = []
+        progress: dict[str, Any] = {}
+        profiles = (
+            await _profile_source(source, resumed(found, resume_from), skipped, progress)
+            if run.kind == "profile"
+            else {}
+        )
         if profiles:
             async with scoped_session(ROLE, event.org_id) as session:
                 packs = (await ingest_profile.load(session, source.data_space_id)).pii_packs
@@ -928,7 +1004,6 @@ async def scan_schema(event: Event) -> None:
         relationship_proposals: list[dict[str, Any]] = []
         breaking: list[schema_changes.Pending] = []
         additive_notices: list[dict[str, Any]] = []
-        skipped: list[dict[str, str]] = []
         value_samples: list[tuple[uuid.UUID, str, object]] = []
         rule_proposals: list[proposed_rules.Proposal] = []
         now = datetime.datetime.now(datetime.UTC)
@@ -1172,11 +1247,12 @@ async def scan_schema(event: Event) -> None:
                             and category_values
                         ):
                             value_samples.append((profiled.id, column.name, category_values))
-            scanned = len(found) - len(skipped)
+            scanned = len(found) - len({item["table"] for item in skipped})
             run.tables_total = len(found)
             run.tables_scanned = scanned
             run.tables_skipped = skipped
-            run.status = "partial" if skipped else "succeeded"
+            run.resume_from = progress.get("resume_from")
+            run.status = "partial" if skipped or run.resume_from else "succeeded"
             run.finished_at = now
             session.add(
                 catalog.Outbox(

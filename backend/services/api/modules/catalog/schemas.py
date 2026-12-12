@@ -191,6 +191,9 @@ class SourceView(BaseModel):
     status_reason: str | None
     last_checked_at: datetime.datetime | None
     db_version: str | None
+    # UC-04-01: the last connection test check by check, and the statement that fixes a failed
+    # read-only check (worker_agent/source_tests.py); never a driver message.
+    last_test: Any = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

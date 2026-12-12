@@ -110,6 +110,7 @@ function row(
     lag_seconds: null,
     held_records: null,
     data_spaces: [],
+    last_test: null,
     ...partial,
   };
 }
