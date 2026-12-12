@@ -848,3 +848,74 @@ async def test_a_large_table_is_profiled_on_a_sample_not_read_whole(
             assert sampled is (estimate > schema_scans.PROFILE_SAMPLE_ABOVE), (estimate, seen)
     finally:
         await conn.close()
+
+
+@pytest.mark.req("AC-04-04-03")
+async def test_another_data_spaces_dataset_of_the_table_follows_its_structure_and_keeps_its_own(
+    seed: Seed,
+) -> None:
+    from libs.dataagent_db import scoped_session
+
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Ngân hàng")
+    user = seed.row("org.app_user", org_id=org, external_id="kc-m", username="m", display_name="M")
+    credit = seed.row("org.data_space", org_id=org, code="DS-TD", name="Tín dụng", steward_id=user)
+    market = seed.row(
+        "org.data_space", org_id=org, code="DS-TT", name="Thị trường", steward_id=user
+    )
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=credit,
+        name="Core",
+        kind="postgresql",
+        secret_ref=f"secret/tenants/{org}/sources/core",
+        mode="federated",
+        status="active",
+    )
+
+    def dataset(space: uuid.UUID, version: int) -> uuid.UUID:
+        return seed.row(
+            "catalog.dataset",
+            org_id=org,
+            data_space_id=space,
+            source_id=source,
+            origin="source",
+            schema_name="core",
+            table_name="khoan_vay",
+            current_version=version,
+        )
+
+    def column(ds: uuid.UUID, name: str, **v: Any) -> None:
+        seed.row(
+            "catalog.column_meta",
+            org_id=org,
+            dataset_id=ds,
+            dataset_version=1,
+            name=name,
+            ordinal=1,
+            data_type="text",
+            normalized_type="string",
+            **v,
+        )
+
+    primary, linked = dataset(credit, 2), dataset(market, 1)
+    column(primary, "ma_kh")
+    column(primary, "so_tk", pii_label="account_no", pii_confirmed=True)
+    # The market said the customer code is a name to mask; it had a column the table lost.
+    column(linked, "ma_kh", pii_label="name", pii_confirmed=True)
+    column(linked, "ghi_chu")
+    async with scoped_session(schema_scans.ROLE, org) as session:
+        found = await session.get(schema_scans.catalog.Dataset, primary)
+        await schema_scans.mirror_linked(session, found)
+    live = {
+        r[0]: (r[1], r[2])
+        for r in seed.all(
+            "SELECT name, pii_label, removed_in_version FROM catalog.column_meta"
+            " WHERE dataset_id = %s",
+            linked,
+        )
+    }
+    assert live["ma_kh"] == ("name", None)  # what the market said stays
+    assert live["so_tk"] == ("account_no", None)  # a new column arrives labelled
+    assert live["ghi_chu"] == (None, 2)  # the table lost it
+    assert seed.one("SELECT current_version FROM catalog.dataset WHERE id = %s", linked) == 2

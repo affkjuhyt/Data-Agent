@@ -1477,11 +1477,72 @@ async def test_activation_assigns_tables_only_where_the_caller_administers_data(
         assert o.one("SELECT data_space_id FROM catalog.dataset WHERE id = %s", plain) == str(
             o.space
         )
+        # AC-04-04-03: the other Data Space gets a dataset of its own for the table; the source's
+        # own stays where it is, as it was.
         assert o.one("SELECT data_space_id FROM catalog.dataset WHERE id = %s", shared) == str(
-            o.other
+            o.space
         )
+        theirs = o.one(
+            "SELECT id FROM catalog.dataset WHERE data_space_id = %s AND table_name = 'ty_gia'",
+            o.other,
+        )
+        assert theirs is not None and theirs != str(shared)
+        assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", theirs) is True
         denied = await api.post(url, json={"tables": []}, headers=o.headers("analyst"))
         assert denied.status_code == 403
+
+
+@pytest.mark.req("AC-04-04-03")
+async def test_one_source_table_enabled_and_masked_in_one_data_space_is_unchanged_in_another(
+    o: Org,
+) -> None:
+    source = _source_row(o)
+    loans = _dataset(o, source, table_name="khoan_vay")
+    _column(o, loans, "ma_kh", 1, pii_label="account_no", pii_confirmed=True)
+    url = f"/v1/sources/{source}:activate"
+    tables = [
+        {
+            "name": "credit.khoan_vay",
+            "data_space_id": str(o.other),
+            "owner_id": str(o.users["steward"]),
+        }
+    ]
+    async with client(o) as api:
+        h = o.headers("admin")
+        # The market Data Space (o.other) takes the table: a dataset of its own, its column
+        # labelled as the source's is.
+        done = await api.post(url, json={"tables": tables}, headers=h)
+        assert done.status_code == 200, done.text
+    market = o.one(
+        "SELECT id FROM catalog.dataset WHERE data_space_id = %s AND table_name = 'khoan_vay'",
+        o.other,
+    )
+    assert (
+        o.one(
+            "SELECT pii_label FROM catalog.column_meta WHERE dataset_id = %s AND name = 'ma_kh'",
+            market,
+        )
+        == "account_no"
+    )
+    # The credit Data Space (o.space) enables its own and masks the column there.
+    with o.seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.dataset SET enabled = true WHERE id = %s", (str(loans),))
+    o.seed.row(
+        "governance.access_policy",
+        org_id=o.org,
+        data_space_id=o.space,
+        dataset_id=loans,
+        name="Che mã khách hàng",
+        kind="mask",
+        columns=["ma_kh"],
+        mask_method="last4",
+        status="active",
+        simulated_at="2026-12-01T00:00:00Z",
+    )
+    # The market's table and its masking are as they were: enabled, no policy of credit's.
+    assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", market) is True
+    assert o.one("SELECT count(*) FROM governance.access_policy WHERE dataset_id = %s", market) == 0
+    assert o.one("SELECT data_space_id FROM catalog.dataset WHERE id = %s", loans) == str(o.space)
 
 
 async def test_activate_tables_puts_a_seeded_sources_tables_in_through_the_route(o: Org) -> None:

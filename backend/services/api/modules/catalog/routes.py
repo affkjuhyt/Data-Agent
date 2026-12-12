@@ -869,9 +869,13 @@ async def activate_source(
                 ),
                 None,
             )
+            if selected and assignment is not None and assignment.data_space_id != space:
+                # AC-04-04-03: another Data Space gets a dataset of its own for the table, which
+                # it enables, masks and describes on its own; this one is left as it is.
+                await _share_table(session, principal, dataset, assignment)
+                continue
             dataset.enabled = selected
             if selected and assignment is not None:
-                dataset.data_space_id = assignment.data_space_id
                 dataset.steward_id = assignment.owner_id
                 dataset.updated_by = principal.user_id
         # An empty schedule is none, as PUT /v1/sources/{id}/scan-schedule stores it.
@@ -892,6 +896,74 @@ async def activate_source(
         await session.flush()
         await session.refresh(source)
         return SourceView.of(source)
+
+
+async def _share_table(
+    session: AsyncSession, principal: Principal, dataset: catalog.Dataset, assignment: Any
+) -> None:
+    """The table, as a dataset of the Data Space it is assigned to: found or made, enabled, with
+    the columns the scan found and what is known of them, personal-data labels included (a masked
+    column never arrives unmasked). Nothing of the source's own dataset changes."""
+    target = assignment.data_space_id
+    mine = await session.scalar(
+        select(catalog.Dataset)
+        .where(
+            catalog.Dataset.org_id == principal.org_id,
+            catalog.Dataset.data_space_id == target,
+            catalog.Dataset.source_id == dataset.source_id,
+            catalog.Dataset.schema_name == dataset.schema_name,
+            catalog.Dataset.table_name == dataset.table_name,
+        )
+        .with_for_update()
+    )
+    if mine is None:
+        mine = catalog.Dataset(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=target,
+            source_id=dataset.source_id,
+            origin=dataset.origin,
+            schema_name=dataset.schema_name,
+            table_name=dataset.table_name,
+            object_kind=dataset.object_kind,
+            display_name=dataset.display_name,
+            description=dataset.description,
+            description_status=dataset.description_status,
+            row_estimate=dataset.row_estimate,
+            history_kind=dataset.history_kind,
+            knowledge_time_col=dataset.knowledge_time_col,
+            current_version=dataset.current_version,
+            created_by=principal.user_id,
+        )
+        session.add(mine)
+        await session.flush()
+        for column in await _columns(session, dataset.id):
+            session.add(
+                catalog.ColumnMeta(
+                    id=uuid7(),
+                    org_id=principal.org_id,
+                    dataset_id=mine.id,
+                    dataset_version=column.dataset_version,
+                    name=column.name,
+                    ordinal=column.ordinal,
+                    data_type=column.data_type,
+                    normalized_type=column.normalized_type,
+                    is_nullable=column.is_nullable,
+                    is_key=column.is_key,
+                    display_name=column.display_name,
+                    description=column.description,
+                    description_status=column.description_status,
+                    unit=column.unit,
+                    pii_label=column.pii_label,
+                    pii_confirmed=column.pii_confirmed,
+                    pii_evidence=column.pii_evidence,
+                    created_by=principal.user_id,
+                )
+            )
+    mine.deleted_at = None
+    mine.enabled = True
+    mine.steward_id = assignment.owner_id
+    mine.updated_by = principal.user_id
 
 
 def _cron(expression: str | None, field: str) -> str | None:
