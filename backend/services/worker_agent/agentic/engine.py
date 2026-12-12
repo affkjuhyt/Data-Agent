@@ -2175,6 +2175,20 @@ async def compose(s: State) -> None:
             await _gate(s, contract_hit)
             return
         _drop_empty_shown(s)
+        # A series read with a shown one and still left out after the writer's revision is shown
+        # as its table: the text announced it (b.sibling_series_left_out).
+        shown_ids = {_shown_dataset(blk) for blk in s.composition if blk["type"] in _DATA_BLOCKS}
+        for ds in b.sibling_series_left_out(shown_ids, ws):
+            try:
+                block = b.materialize(
+                    b.BlockDraft(type="table", dataset=ds.id), ws, f"b{len(s.composition) + 1}"
+                )
+            except b.BlockError:
+                continue
+            s.composition.append(block)
+            await publish(
+                str(s.question_id), "block", {"question_id": str(s.question_id), "block": block}
+            )
         if made and not any(blk["type"] in _DATA_BLOCKS for blk in s.composition):
             # Numbers were read and only words were kept (a callout, sentences dropped for a
             # typed number): "Doanh thu năm 2013" was answered with a note and no figure (F0).
@@ -2427,6 +2441,8 @@ def _draft_errors(drafts: list[b.BlockDraft], ws: Workspace, question: str) -> l
         errors.append(f"kpi: {why}")
     if why := b.asked_left_out(drafts, ws, question):
         errors.append(f"kpi: {why}")
+    if why := b.series_left_out(drafts, ws):
+        errors.append(f"table: {why}")
     return errors
 
 

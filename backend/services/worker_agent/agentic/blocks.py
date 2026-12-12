@@ -602,6 +602,56 @@ def asked_left_out(drafts: list[BlockDraft], ws: Workspace, question: str) -> st
     return "; ".join(items)
 
 
+def _cut_of(ds: Dataset) -> tuple[str, str, str] | None:
+    """How a reading of a metric is cut: its splits, its period and its grain."""
+    r = ds.reading or {}
+    if not r.get("metric") or len(ds.rows) < 2:
+        return None
+    return (
+        ",".join(sorted(map(str, r.get("group_by") or []))),
+        str(r.get("period")),
+        str(r.get("grain")),
+    )
+
+
+def sibling_series_left_out(shown: set[str], ws: Workspace) -> list[Dataset]:
+    """The series read alongside a shown one, cut the same way over the same period, that no block
+    shows. "Doanh thu, số đơn và giá trị đơn bình quân Internet theo tháng năm 2013" read the three
+    by month and the writer drew the order value alone, while its text announced a table of all
+    three (DS-AW, 12/12/2026): a board asked for in words is each of its series."""
+    # Only a metric's own reading shown sets the cut: explain_change's contribution tables carry
+    # the reading of the cuts it tried, and those raw cuts are not the answer's series.
+    cuts = {
+        c
+        for x in shown
+        if (ds := ws.get(x)) is not None and ds.tool == "query_metric" and (c := _cut_of(ds))
+    }
+    return [
+        ds
+        for ds in ws.datasets.values()
+        if ds.id not in shown
+        and ds.tool == "query_metric"
+        and (c := _cut_of(ds)) is not None
+        and c in cuts
+        and any(number(v) is not None for row in ds.rows for v in row)
+    ]
+
+
+def series_left_out(drafts: list[BlockDraft], ws: Workspace) -> str | None:
+    """Why the writer's tables and charts miss a series read with them (sibling_series_left_out)."""
+    shown = {d.dataset for d in drafts if d.dataset} | {
+        k.dataset for d in drafts if d.type == "kpi" for k in d.kpis
+    }
+    left = sibling_series_left_out(shown, ws)
+    if not left:
+        return None
+    return "; ".join(
+        f"{ds.id} ({ds.title}) cùng cách chia và kỳ với bảng đã có mà chưa có block: thêm block"
+        f' table hoặc chart {{"dataset": "{ds.id}"}}'
+        for ds in left
+    )
+
+
 def _close(a: float, b: float) -> bool:
     return abs(a - b) <= 1e-4 * max(abs(a), abs(b), 1e-9)
 
