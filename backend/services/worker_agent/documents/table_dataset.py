@@ -6,7 +6,7 @@ DI-12). A question across tables and documents ("tổng chi phí các dự án t
 groups and compares them as it does any table. The survey reads a document's tables into a
 relational form for that (§3.2, table extraction then SQL); here the tables worker-document
 already reads (document.doc_table, document.table_cell, with each cell's figure parsed and scaled)
-become one long table per collection, workspace.<table>, a derived dataset of the Data Space:
+become one long table per collection, workspace.bang_<code>_<id>, a derived dataset of the Data Space:
 
 - one row per figure: a body cell holding a number, named by its row label (the row's first text
   cell) and its column's header path ("Năm 2024 > Thực hiện"), as table_query reads it; a table
@@ -20,7 +20,7 @@ become one long table per collection, workspace.<table>, a derived dataset of th
 Only documents in scope (ready, not deleted, in force today, not replaced) are read. Cells are
 stored masked by worker-document (BR-46, `_masker`), so nothing here is unmasked. Who may read the
 table is who may read the collection (BR-59): `extracted_dataset.hidden` leaves it out of a
-question of another purpose. The table is rebuilt whole when a document with tables arrives or
+question of another purpose. The table is rebuilt whole when a document of the collection arrives or
 leaves, a new version each time (versioning), the one before kept.
 """
 
@@ -32,9 +32,10 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs import tabular
 from libs.dataagent_db import scoped_session, versioning
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import document as doc
@@ -218,13 +219,29 @@ async def _rows(
 # --- writing -------------------------------------------------------------------------------------
 
 
-async def has_tables(org_id: uuid.UUID, document_id: uuid.UUID) -> bool:
-    """Whether a document has tables: one without changes nothing here, so no load is run."""
-    async with scoped_session(ed.DOCUMENT_ROLE, org_id) as session:
-        found = await session.scalar(
-            select(doc.DocTable.id).where(doc.DocTable.document_id == document_id).limit(1)
-        )
-        return found is not None
+PREFIX = "bang_"
+
+
+def table_name(collection_code: str, target: uuid.UUID) -> str:
+    """Not an extraction table's `trich_` name: extracted_dataset.made_here refuses this one, so an
+    extraction schema pointed (through the api) at another collection's tables cannot write rows
+    of its own purpose into a table read under that collection's (security review of 31b551aa)."""
+    stem = tabular.physical_name(collection_code, "bo_suu_tap")[:30].rstrip("_")
+    return f"{PREFIX}{stem}_{target.hex[-8:]}"
+
+
+def made_here(dataset: catalog.Dataset, collection_id: uuid.UUID, space_id: uuid.UUID) -> bool:
+    """The collection's own table dataset, made by this module: its id, derived, in the workspace,
+    named for that id."""
+    return (
+        dataset.id == ed.tables_id(collection_id)
+        and dataset.origin == "derived"
+        and dataset.schema_name == "workspace"
+        and dataset.source_id is None
+        and dataset.data_space_id == space_id
+        and dataset.table_name.startswith(PREFIX)
+        and dataset.table_name.endswith(f"_{dataset.id.hex[-8:]}")
+    )
 
 
 async def load(
@@ -251,15 +268,25 @@ async def load(
             )
     if gone:
         # Who may read the collection decided who may read its tables: they go with it.
-        return "disabled" if await ed.disable(org_id, [target]) else None
+        async with scoped_session(ed.CATALOG_ROLE, org_id) as session:
+            done = await session.execute(
+                update(catalog.Dataset)
+                .where(
+                    catalog.Dataset.id == target,
+                    catalog.Dataset.enabled.is_(True),
+                    catalog.Dataset.table_name.startswith(PREFIX),
+                )
+                .values(enabled=False, updated_at=datetime.datetime.now(datetime.UTC))
+            )
+            return "disabled" if getattr(done, "rowcount", 0) else None
     async with scoped_session(ed.CATALOG_ROLE, org_id) as session:
         dataset = await session.get(catalog.Dataset, target)
-        if dataset is not None and not ed.made_here(dataset, space_id):
+        if dataset is not None and not made_here(dataset, collection_id, space_id):
             log.warning("table_dataset | dataset %s is not a document table dataset", target)
             return None
         if dataset is None and not rows:
             return None
-        name = dataset.table_name if dataset is not None else ed.table_name(f"{code}_bang", target)
+        name = dataset.table_name if dataset is not None else table_name(code, target)
     payload_columns = [{"name": c.name, "type": c.type} for c in COLUMNS]
     start: versioning.Current | None = None
     version: int | None = None

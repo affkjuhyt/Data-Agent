@@ -1195,9 +1195,9 @@ async def collection_changed(event: Event) -> None:
         collection_id = await collection_of(event.org_id, document_id)
     if collection_id is not None:
         await load(event.org_id, collection_id)
-        # DA-12: a document's tables leave with it (or come back with a changed validity).
-        if await table_dataset.has_tables(event.org_id, document_id):
-            await table_dataset.load(event.org_id, collection_id)
+        # DA-12: a document's tables leave with it (or come back with a changed validity). Not
+        # gated on the document still having tables: a revocation must never be skipped.
+        await table_dataset.load(event.org_id, collection_id)
 
 
 HANDLERS: dict[str, Handler] = {

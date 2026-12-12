@@ -38,10 +38,11 @@ async def document_indexed(event: Event) -> None:
         if collection_id is not None:
             await extracted_dataset.load(event.org_id, collection_id)
     # DA-12: the document's tables reach the collection's table dataset (no model: rows of cells).
-    if await table_dataset.has_tables(event.org_id, document_id):
-        collection_id = await extracted_dataset.collection_of(event.org_id, document_id)
-        if collection_id is not None:
-            await table_dataset.load(event.org_id, collection_id)
+    # Run whatever the document holds now: a document read again may have lost a table, whose
+    # figures must leave; with no table and no dataset the load writes nothing.
+    collection_id = await extracted_dataset.collection_of(event.org_id, document_id)
+    if collection_id is not None:
+        await table_dataset.load(event.org_id, collection_id)
     await claims.read_document(gateway, event.org_id, document_id)
     # DA-09: a collection no one wrote an extraction schema for gets a draft one, proposed from its
     # own documents, for a person to test and activate.

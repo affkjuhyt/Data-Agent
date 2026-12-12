@@ -9,6 +9,7 @@ import json
 import uuid
 
 import pytest
+from psycopg2.extras import Json
 
 from libs.dataagent_db import scoped_session
 from services.worker_agent.documents import extracted_dataset as ed
@@ -136,7 +137,7 @@ async def test_a_collections_tables_become_rows_of_figures(seed: Seed) -> None:
     assert await table_dataset.load(lib.org, lib.collection) == "rebuilt"
     table, enabled, estimate, quality = _dataset(seed, lib)
     assert (enabled, estimate, quality) == (True, 8, "ok")
-    assert table.startswith("trich_") and table.endswith(ed.tables_id(lib.collection).hex[-8:])
+    assert table.startswith("bang_") and table.endswith(ed.tables_id(lib.collection).hex[-8:])
     rows = seed.all(
         f"SELECT row_no, row_label, column_label, value, unit, is_total, page, document_title,"
         f' table_no, caption, cell_text FROM workspace."{table}" ORDER BY row_no, column_label'
@@ -204,6 +205,47 @@ async def test_a_collections_tables_become_rows_of_figures(seed: Seed) -> None:
         )
     assert await table_dataset.load(lib.org, lib.collection) == "disabled"
     assert _dataset(seed, lib)[1] is False
+
+
+async def test_an_extraction_schema_pointed_at_a_collections_tables_writes_nothing(
+    seed: Seed,
+) -> None:
+    """Through the api a schema's target_dataset_id can name any dataset: pointed at another
+    collection's tables it would have written its rows into a table read under that collection's
+    purpose (security review of 31b551aa). The two kinds of table are told apart by name."""
+    tables = library(seed, purpose=PURPOSE)
+    _report(seed, tables, "Báo cáo", [_branch(2, "Hà Nội", 1, 2)])
+    assert await table_dataset.load(tables.org, tables.collection) == "rebuilt"
+    before = _dataset(seed, tables)
+    other = seed.row(
+        "document.collection",
+        org_id=tables.org,
+        data_space_id=tables.space,
+        code="hop-dong",
+        name="Hợp đồng",
+        purpose="marketing",
+        qdrant_collection=f"doc_{uuid.uuid4().hex}",
+        embed_model="bge-m3",
+    )
+    schema = seed.row(
+        "document.extraction_schema",
+        org_id=tables.org,
+        collection_id=other,
+        version=1,
+        fields=Json([{"name": "so_hop_dong", "type": "text"}]),
+        sample_accuracy=Json({"so_hop_dong": 1.0}),
+        status="active",
+        target_dataset_id=ed.tables_id(tables.collection),
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE document.collection SET extraction_schema_id = %s WHERE id = %s",
+            (str(schema), str(other)),
+        )
+    assert await ed.load(tables.org, other) is None
+    assert _dataset(seed, tables) == before
+    # And the reverse: the tables of the other collection never take an extraction table.
+    assert await table_dataset.load(tables.org, other) is None
 
 
 async def test_a_dataset_of_another_kind_under_its_id_is_never_written(seed: Seed) -> None:
