@@ -188,9 +188,20 @@ async def authority_drafted(event: Event) -> None:
         if row is None or row.status != "draft":
             return
         ranking, kind, space = [str(x) for x in row.ranking], row.data_kind, row.data_space_id
-    # AC-07-05-03: a ranking over sources a filed report read from changes how filed figures
-    # would be chosen; it takes effect only once the controller (AC06) approves it too.
-    filed = await _read_for_a_filed_report(event.org_id, actor, space, row.ranking)
+        # The ranking it replaces: a draft that drops a source still changes how that source's
+        # figures are chosen (security review of a591735e).
+        in_force = await session.scalar(
+            select(conflict.SourceAuthority.ranking).where(
+                conflict.SourceAuthority.data_space_id == space,
+                conflict.SourceAuthority.data_kind == kind,
+                conflict.SourceAuthority.status == "active",
+            )
+        )
+        touched = {*row.ranking, *(in_force or [])}
+    # AC-07-05-03: a ranking over sources a filed report read from, or one replacing such a
+    # ranking, changes how filed figures would be chosen; it takes effect only once the
+    # controller (AC06) approves it too.
+    filed = await _read_for_a_filed_report(event.org_id, actor, space, list(touched))
     await _open(
         event,
         data_space_id=space,

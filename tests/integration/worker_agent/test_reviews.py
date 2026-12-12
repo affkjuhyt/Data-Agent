@@ -581,3 +581,16 @@ async def test_a_ranking_over_a_source_a_filed_report_read_waits_for_the_control
     assert seed.one("SELECT status FROM conflict.source_authority WHERE id = %s", filed) == (
         "draft"
     )
+    # A ranking that drops that source, replacing one that had it, waits for the controller too.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE conflict.source_authority SET status = 'active', approved_by = %s,"
+            " approved_at = now() WHERE id = %s",
+            (str(bank.user), str(filed)),
+        )
+    dropped = drafted([uuid.uuid4()], "balance")
+    await drain_all()
+    assert (
+        seed.one("SELECT requires_compliance FROM inbox.proposal WHERE target_ref = %s", dropped)
+        is True
+    )
