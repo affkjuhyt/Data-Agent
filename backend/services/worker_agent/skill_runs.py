@@ -832,8 +832,20 @@ def _metric_and_dimensions(
     codes = list(dict.fromkeys(codes))
     if len(codes) > MAX_DIMENSIONS:
         raise RunFailed(f"Phân rã thử tối đa {MAX_DIMENSIONS} chiều, nhận được {len(codes)}.")
+    if not codes:
+        # Which cut explains a metric is the skill author's choice, not this worker's: say what
+        # may be asked instead of looking for a dimension called "" (DS-AW, 12/12/2026).
+        allowed = sorted(
+            d.code
+            for d in layer.layer.dimensions.values()
+            if d.id in version.allowed_dimension_ids and not d.is_time
+        )
+        raise RunFailed(
+            f"Kỹ năng chưa nói chia {metric_name} theo chiều nào: truyền tham số dimension"
+            f" (được phép: {', '.join(allowed) or 'không chiều nào'})."
+        )
     dimensions: list[c.Dimension] = []
-    for code in codes or [""]:
+    for code in codes:
         dimension = layer.layer.dimensions.get(code)
         if dimension is None or dimension.id not in version.allowed_dimension_ids:
             raise RunFailed(f"{metric_name} không được phép chia theo “{code}”.")

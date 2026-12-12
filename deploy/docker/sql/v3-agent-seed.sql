@@ -279,7 +279,7 @@ INSERT INTO skill.skill_version (
 VALUES
     ('a0000000-0000-0000-0000-000000aa0d02', :org::uuid, 'a0000000-0000-0000-0000-000000aa0d01', 1,
      '{"type": "object", "properties": {"period": {"title": "Kỳ"}}}',
-     '[{"kind": "decompose", "name": "Phân rã biên gộp Internet", "metric": "BIEN_GOP_INTERNET"}]',
+     '[{"kind": "decompose", "name": "Phân rã biên gộp Internet", "metric": "BIEN_GOP_INTERNET", "dimension": "nhom_hang"}]',
      'published', 'a0000000-0000-0000-0000-000000aa0c98', :engineer::uuid, now() - interval '3 days'),
     ('a0000000-0000-0000-0000-000000aa0d04', :org::uuid, 'a0000000-0000-0000-0000-000000aa0d03', 1,
      '{"type": "object", "properties": {"fiscal_year": {"title": "Năm tài chính"}}}',
