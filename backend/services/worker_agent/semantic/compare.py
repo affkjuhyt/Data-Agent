@@ -45,6 +45,15 @@ def _add_months(day: datetime.date, months: int) -> datetime.date:
     return shifted
 
 
+def _a_year_back(day: datetime.date) -> datetime.date:
+    """The same date a year back, a month's last day to that month's last day: 28/02/2025 is
+    29/02/2024, so February 2025 compares with the whole of February 2024. Never decreasing."""
+    back = _add_months(day, -12)
+    if (day + datetime.timedelta(days=1)).day == 1:
+        return _add_months(back.replace(day=1), 1) - datetime.timedelta(days=1)
+    return back
+
+
 def _months_between(period: Period) -> int | None:
     """The period's length in whole months when it runs from a 1st to a 1st, else None."""
     if period.start.day != 1 or period.end.day != 1:
@@ -57,10 +66,14 @@ def base_period(period: Period, compare_to: str) -> Period:
 
     previous_period: the same length right before, in months when the period is whole months (a
     quarter's previous is the quarter before, February's is January), in days otherwise.
-    same_period_last_year: the same dates a year back.
+    same_period_last_year: the same dates a year back, a month's last day to its last day.
     """
     if compare_to == SAME_PERIOD_LAST_YEAR:
-        return Period(_add_months(period.start, -12), _add_months(period.end, -12))
+        # The inclusive last day moves, not the exclusive end: [28/02/2024, 29/02/2024) moved by
+        # its end read [28/02/2023, 28/02/2023), nothing, and the comparison had no base (C5,
+        # 13/12/2026).
+        last = period.end - datetime.timedelta(days=1)
+        return Period(_a_year_back(period.start), _a_year_back(last) + datetime.timedelta(days=1))
     if compare_to == PREVIOUS_PERIOD:
         months = _months_between(period)
         if months:
