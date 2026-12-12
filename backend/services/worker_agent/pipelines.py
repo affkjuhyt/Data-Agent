@@ -25,6 +25,7 @@ import datetime
 import decimal
 import json
 import logging
+import os
 import re
 import uuid
 from typing import Any
@@ -49,6 +50,8 @@ MATERIALIZE = "pipeline.materialize_requested"
 MATERIALIZE_ROWS = 200_000
 # AC-06-03-03: retry_then_notify runs a failed scheduled run again after these pauses.
 RETRY_MINUTES = (5, 15, 60)
+# The rows a test run's Python steps read (the SQL steps' result, as `t`).
+PYTHON_ROWS = 10_000
 DROPPING = ("filter", "dedupe")
 _PREVIOUS = re.compile(r"\b(from|join)\s+t\b(?!\s*\.)", re.IGNORECASE)
 _NUMERIC = {"numeric", "int2", "int4", "int8", "float4", "float8", "decimal", "money"}
@@ -347,12 +350,19 @@ async def _measure(ctx: dict[str, Any], event: Event, sample: str | None) -> dic
         # Only a step that keeps the columns as they are and does not add rows is a filter;
         # a step labelled filter that does anything else is held to the totals like any other.
         if kind in DROPPING and shapes[i] == shapes[i - 1] and counts[i] <= counts[i - 1]:
+            # What the rows it drops held, per money column: AC-06-01-02 accounts for it.
+            dropped_totals: dict[str, str] = {}
+            for m in money:
+                held, kept = totals[i - 1].get(m), totals[i].get(m)
+                if held is not None and kept is not None:
+                    dropped_totals[m] = str(held - kept)
             dropped.append(
                 {
                     "step": i + 1,
                     "kind": kind,
                     "rows": counts[i - 1] - counts[i],
                     "condition": steps[i].get("drop_condition"),
+                    "totals": dropped_totals,
                 }
             )
             continue
@@ -366,6 +376,21 @@ async def _measure(ctx: dict[str, Any], event: Event, sample: str | None) -> dic
                     "before": str(before),
                     "after": str(after),
                 }
+    # AC-06-01-02: each money column's total out is its total in less what the filters dropped
+    # on purpose; anything else moved it, and the result is not saved.
+    for m in money:
+        first_total, last_total = totals[0].get(m), totals[-1].get(m)
+        if first_total is None or last_total is None:
+            continue
+        removed = sum(
+            (decimal.Decimal(d["totals"][m]) for d in dropped if m in d["totals"]),
+            decimal.Decimal(0),
+        )
+        checks[m].update(
+            total_in=str(first_total), total_dropped=str(removed), total_out=str(last_total)
+        )
+        if first_total - removed != last_total:
+            checks[m]["matched"] = False
     columns = list(checks.values())
     return {
         "rows_in": rows_in,
@@ -415,6 +440,85 @@ async def step_preview_sql(
     return ctx["source"], chain(steps, seq - 1)
 
 
+def _is_python(step: dict[str, Any]) -> bool:
+    return str(step.get("language", "sql")) == "python"
+
+
+def _python_refused(steps: list[dict[str, Any]], python_at: list[int], mode: str) -> str | None:
+    """Why the Python steps cannot run here, or None. They run in a test run, after the SQL steps
+    that read the data in (their result is the DataFrame `t`); a saved or scheduled run is SQL."""
+    if not python_at:
+        return None
+    if mode != "preview":
+        return "Bước Python chỉ chạy trong chạy thử; viết lại bằng SQL để lưu hoặc chạy theo lịch."
+    if python_at[0] == 0:
+        return "Bước đầu tiên phải là SQL đọc dữ liệu vào; bước Python đọc kết quả của nó là t."
+    if any(not _is_python(s) for s in steps[python_at[0] :]):
+        return "Một bước SQL sau bước Python chưa chạy được; đặt các bước Python ở cuối."
+    return None
+
+
+def _over_limits(error: str | None) -> bool:
+    """A sandbox stop for its time, memory or CPU (libs/code_sandbox/local.run), not the code's
+    own error: a wall-clock stop says "quá N giây", memory raises MemoryError (numpy's
+    _ArrayMemoryError too), a CPU or memory kill ends the child with nothing on stderr."""
+    text = error or ""
+    return (
+        text.startswith("quá ") or "MemoryError" in text or text in ("lỗi không rõ", "Killed", "")
+    )
+
+
+async def _python_steps(
+    sql_ctx: dict[str, Any],
+    event: Event,
+    sample: str | None,
+    steps: list[dict[str, Any]],
+    python_at: list[int],
+    result: dict[str, Any],
+) -> str | None:
+    """AC-06-01-05: each Python step over the rows before it as `t`, in the sandbox (the skill
+    steps' own, never the network, its default limits). Past those limits it stops and says what
+    to do instead: write it in SQL, which runs on the source, or test it on a smaller sample."""
+    from libs.code_sandbox import client, local
+    from services.worker_agent.agentic.tools import analyze
+
+    sql_steps = sql_ctx["steps"]
+    out = await _query(sql_ctx, event, chain(sql_steps, len(sql_steps) - 1, sample), PYTHON_ROWS)
+    if not out.ok:
+        return f"step {len(sql_steps)}: {out.error or out.status}"
+    columns: list[str] = [str(c["name"]) for c in out.columns]
+    rows: list[list[Any]] = [list(row) for row in out.rows]
+    limits = local.Limits()
+    for index in python_at:
+        n = index + 1
+        code = str(steps[index].get("code") or "")
+        try:
+            if analyze.mode() == "service":
+                done = await client.run(
+                    os.environ["AGENT_SANDBOX_URL"],
+                    code,
+                    {"t": {"columns": columns, "rows": rows}},
+                    limits.view(),
+                )
+            else:
+                done = await local.run(code, {"t": {"columns": columns, "rows": rows}}, limits)
+        except local.CodeRejected as exc:
+            return f"Bước {n} (Python) bị chặn: {exc}"
+        if not done.ok:
+            if _over_limits(done.error):
+                return (
+                    f"Bước {n} (Python) dừng vì vượt giới hạn sandbox"
+                    f" ({done.error or 'hết bộ nhớ hoặc CPU'}; {limits.timeout_s} giây,"
+                    f" {limits.memory_bytes // 1024**2} MiB). Gợi ý: viết bước này bằng SQL để chạy"
+                    " trên nguồn, hoặc chạy thử trên mẫu nhỏ hơn."
+                )
+            return f"Bước {n} (Python) dừng: {done.error}"
+        columns, rows = list(done.columns), list(done.rows)
+        result["totals_check"].setdefault("step_rows", []).append(len(rows))
+    result["rows_out"] = len(rows)
+    return None
+
+
 async def run_requested(event: Event) -> None:
     ctx = await _context(event)
     if ctx is None:
@@ -426,8 +530,10 @@ async def run_requested(event: Event) -> None:
     if not ctx["steps"]:
         await _fail(event, run.id, "The pipeline has no step.")
         return
-    if any(s.get("language", "sql") != "sql" for s in ctx["steps"]):
-        await _fail(event, run.id, "Python steps are not run yet; only SQL steps are.")
+    python_at = [i for i, s in enumerate(ctx["steps"]) if _is_python(s)]
+    refused = _python_refused(ctx["steps"], python_at, run.mode)
+    if refused:
+        await _fail(event, run.id, refused)
         return
     sample = None
     if run.mode == "preview" and ctx["datasets"] and run.sample_rows is not None:
@@ -435,10 +541,16 @@ async def run_requested(event: Event) -> None:
         limit = int(run.sample_rows)
         rows = sample_of(first.schema_name, first.table_name, limit, dialect_of(ctx["source"].kind))
         sample = f"{first.table_name}|{rows}"
-    result = await _measure(ctx, event, sample)
+    sql_ctx = {**ctx, "steps": ctx["steps"][: python_at[0]]} if python_at else ctx
+    result = await _measure(sql_ctx, event, sample)
     if isinstance(result, str):
         await _fail(event, run.id, result)
         return
+    if python_at:
+        stopped = await _python_steps(sql_ctx, event, sample, ctx["steps"], python_at, result)
+        if stopped:
+            await _fail(event, run.id, stopped)
+            return
     async with scoped_session(ROLE, event.org_id) as session:
         await session.execute(
             update(pl.PipelineRun)
@@ -460,6 +572,12 @@ async def materialize_requested(event: Event) -> None:
     run, p = ctx["run"], event.payload
     if ctx["source"] is None or not ctx["steps"]:
         await _fail(event, run.id, "The pipeline cannot run: no step or no single source.")
+        return
+    refused = _python_refused(
+        ctx["steps"], [i for i, s in enumerate(ctx["steps"]) if _is_python(s)], "full"
+    )
+    if refused:
+        await _fail(event, run.id, refused)
         return
     result = await _measure(ctx, event, None)
     if isinstance(result, str):

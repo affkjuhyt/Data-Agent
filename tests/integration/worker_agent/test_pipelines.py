@@ -4,6 +4,7 @@ saved as a workspace table registered in the catalogue and in lineage."""
 
 from __future__ import annotations
 
+import decimal
 import json
 import uuid
 from typing import Any
@@ -102,7 +103,13 @@ async def test_a_run_counts_rows_and_records_what_a_filter_drops(
     )
     assert (status, rows_in, rows_out) == ("succeeded", 7, 6)
     assert dropped == [
-        {"step": 2, "kind": "filter", "rows": 1, "condition": "product_code = 'NOI_BO'"}
+        {
+            "step": 2,
+            "kind": "filter",
+            "rows": 1,
+            "condition": "product_code = 'NOI_BO'",
+            "totals": {"balance": "5000.00", "group_code": "5"},
+        }
     ]
     assert totals["matched"] is True
     # The rows after each step, for the pipeline page's in and out columns.
@@ -147,7 +154,16 @@ async def test_a_step_that_moves_a_money_total_is_caught(
     assert status == "succeeded" and totals["matched"] is False
     moved = [c for c in totals["columns"] if not c["matched"]]
     assert moved == [
-        {"column": "balance", "matched": False, "step": 3, "before": "3500.00", "after": "7000.00"}
+        {
+            "column": "balance",
+            "matched": False,
+            "step": 3,
+            "before": "3500.00",
+            "after": "7000.00",
+            "total_in": "8500.00",
+            "total_dropped": "5000.00",
+            "total_out": "7000.00",
+        }
     ]
 
 
@@ -325,17 +341,57 @@ async def test_a_filter_that_changes_columns_is_held_to_the_totals(
     assert totals["matched"] is False
 
 
-async def test_python_steps_fail_with_the_reason(
+async def test_python_steps_run_only_in_a_test_run_after_the_sql_that_reads_the_data(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "local")
     bank = build(seed, warehouse, monkeypatch)
-    step = {**SELECT, "language": "python", "code": "df = df"}
-    run = request(bank, pipeline(bank, [step]), pipelines.RUN)
+    big = {"kind": "compute", "language": "python", "code": "result = t[t.balance > 1000]"}
+    saved = request(bank, pipeline(bank, [SELECT, big]), pipelines.RUN)
+    first = request(bank, pipeline(bank, [big]), pipelines.RUN, mode="preview")
+    tried = request(
+        bank, pipeline(bank, [SELECT, DROP_INTERNAL, big]), pipelines.RUN, mode="preview"
+    )
+    await drain()
+
+    def outcome(run: uuid.UUID) -> tuple[Any, ...]:
+        return seed.one(  # type: ignore[return-value]
+            "SELECT status, error, rows_out FROM pipeline.pipeline_run WHERE id = %s", run
+        )
+
+    status, error, _ = outcome(saved)
+    assert status == "failed" and "chỉ chạy trong chạy thử" in error
+    status, error, _ = outcome(first)
+    assert status == "failed" and "Bước đầu tiên phải là SQL" in error
+    status, error, rows = outcome(tried)
+    assert (status, error) == ("succeeded", None)
+    assert rows == seed.one(
+        "SELECT count(*) FROM bank.loan WHERE product_code <> 'NOI_BO' AND balance > 1000"
+    )
+
+
+@pytest.mark.req("AC-06-01-05")
+async def test_a_python_step_past_the_sandbox_limits_stops_and_says_what_to_do_instead(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AGENT_PYTHON_SANDBOX", "local")
+    bank = build(seed, warehouse, monkeypatch)
+    # 2 GiB in one array: past the 1 GiB a test run's step gets.
+    hog = {
+        "kind": "compute",
+        "language": "python",
+        "code": "import numpy\nresult = numpy.ones(2 * 1024**3 // 8).sum()",
+    }
+    run = request(bank, pipeline(bank, [SELECT, hog]), pipelines.RUN, mode="preview")
     await drain()
     status, error = seed.one("SELECT status, error FROM pipeline.pipeline_run WHERE id = %s", run)
-    assert status == "failed" and "Python steps" in error
+    assert status == "failed"
+    assert error.startswith("Bước 2 (Python) dừng vì vượt giới hạn sandbox"), error
+    assert "viết bước này bằng SQL" in error and "mẫu nhỏ hơn" in error
 
 
 @pytest.mark.req("AC-06-03-03")
@@ -398,3 +454,28 @@ async def test_a_scheduled_run_failing_past_its_retries_tells_the_owner_and_keep
     assert seed.one(f"SELECT count(*) FROM workspace.{table}") == 6
     [caveat] = await signals.stale_pipeline_tables(bank.org, [target], {target: "khoan_vay_sach"})
     assert caveat.startswith("Dữ liệu cũ: bảng khoan_vay_sach")
+
+
+@pytest.mark.req("AC-06-01-02")
+async def test_a_full_run_accounts_for_the_balance_its_filters_drop(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    run = request(bank, pipeline(bank, [SELECT, DROP_INTERNAL]), pipelines.RUN)
+    await drain()
+    totals = seed.one("SELECT totals_check FROM pipeline.pipeline_run WHERE id = %s", run)
+    [balance] = [c for c in totals["columns"] if c["column"] == "balance"]
+    before = seed.one("SELECT sum(balance) FROM bank.loan")
+    internal = seed.one("SELECT sum(balance) FROM bank.loan WHERE product_code = 'NOI_BO'")
+    # Total out = total in - what the filter dropped on purpose, and the run says so.
+    assert decimal.Decimal(balance["total_in"]) == before
+    assert decimal.Decimal(balance["total_dropped"]) == internal
+    assert decimal.Decimal(balance["total_out"]) == before - internal
+    assert balance["matched"] is True and totals["matched"] is True
+    # A step that is not a filter and moves the balance breaks the account.
+    wrong = request(bank, pipeline(bank, [SELECT, DROP_INTERNAL, DOUBLE]), pipelines.RUN)
+    await drain()
+    broken = seed.one("SELECT totals_check FROM pipeline.pipeline_run WHERE id = %s", wrong)
+    assert broken["matched"] is False

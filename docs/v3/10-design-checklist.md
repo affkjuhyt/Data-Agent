@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 42 UC đủ tiêu chí bắt buộc | todo 8, partial 64, done 37, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 416 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 43 UC đủ tiêu chí bắt buộc | todo 8, partial 63, done 38, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 418 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -100,7 +100,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-06-01 | Làm sạch và chuẩn hoá bằng hội thoại | partial | 2/2 | 1/1 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-06-01 | Làm sạch và chuẩn hoá bằng hội thoại | done | 2/2 | 1/1 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 02: mỗi bước lọc ghi tổng tiền của các dòng nó loại (rows_dropped.totals) và totals_check ghi total_in, total_dropped, total_out cho từng cột tiền; total_out khác total_in trừ total_dropped thì không khớp và không lưu. 05: bước Python chạy trong chạy thử, sau các bước SQL đọc dữ liệu (kết quả là DataFrame t, tối đa 10.000 dòng), trong sandbox của skill (không mạng, 20 giây, 1 GiB); vượt giới hạn thì dừng và gợi ý viết bằng SQL hoặc chạy thử trên mẫu nhỏ hơn. Lưu thành bảng và chạy theo lịch vẫn chỉ nhận SQL. |
 | UC-06-02 | Tạo bảng dẫn xuất | partial | 1/1 | 4/4 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-06-03 | Lên lịch pipeline | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: lượt theo lịch của pipeline đã lưu thành bảng làm mới bảng (pipeline.materialize_requested); lỗi thì theo on_failure: retry_then_notify thử lại sau 5, 15, 60 phút (lượt mới, sự kiện giữ bằng next_attempt_at), hết lượt hoặc notify thì chủ pipeline nhận cảnh báo cao; bảng giữ dữ liệu lần thành công cuối và câu trả lời đọc bảng đó có caveat "Dữ liệu cũ" (signals.stale_pipeline_tables). 04: pipeline phụ thuộc chỉ chạy khi mọi pipeline gốc có lượt thành công cùng ngày làm việc (theo múi lịch của nó); không thì lượt ghi skipped_upstream nêu tên pipeline gốc (v3_0074). Thay thế 02 (chồng lượt) đã có từ trước. |
 | UC-06-04 | Ghi ngược về hệ thống nguồn | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -1073,15 +1073,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-06-01 Làm sạch và chuẩn hoá bằng hội thoại · 5/8</summary>
+<details><summary>UC-06-01 Làm sạch và chuẩn hoá bằng hội thoại · 7/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-06-01-01 | Chính | Cho bảng tải tay dư nợ chi nhánh 50.000 dòng / Khi AC01 gõ “bỏ dòng tổng, đổi ‘1.234,5’ thành số” / Thì agent đề xuất các bước có loại, mô tả và mã; chạy thử trên mẫu 10.000 dòng hiện trước và sau từng bước, ô bị đổi … | E2E, CSDL | todo | `tests/integration/api/test_pipeline.py`, `tests/integration/worker_agent/test_pipelines.py` +2 |
-| AC-06-01-02 | Chính | Cho pipeline đã giữ các bước / Khi chạy toàn bộ / Thì tổng cột dư nợ sau bằng tổng trước trừ tổng của các dòng bị loại có chủ đích | API, CSDL | todo |  |
+| AC-06-01-02 | Chính | Cho pipeline đã giữ các bước / Khi chạy toàn bộ / Thì tổng cột dư nợ sau bằng tổng trước trừ tổng của các dòng bị loại có chủ đích | API, CSDL | todo | `tests/integration/worker_agent/test_pipelines.py` |
 | AC-06-01-03 | Thay thế | Cho yêu cầu “bỏ dòng sai” / Khi gửi / Thì agent hỏi lại tiêu chí bằng lựa chọn cụ thể, chưa thêm bước nào | Đánh giá agent | todo |  |
 | AC-06-01-04 | Thay thế | Cho bước join với bảng ở nguồn khác / Khi xem trước / Thì có cảnh báo khác thời điểm dữ liệu kèm thời điểm của từng bên | E2E | todo | `tests/integration/worker_agent/test_pipelines.py` |
-| AC-06-01-05 | Ngoại lệ | Cho bước Python vượt giới hạn sandbox / Khi chạy thử / Thì bước dừng và có gợi ý chuyển sang SQL hoặc chạy trên mẫu nhỏ hơn | API, E2E | todo |  |
+| AC-06-01-05 | Ngoại lệ | Cho bước Python vượt giới hạn sandbox / Khi chạy thử / Thì bước dừng và có gợi ý chuyển sang SQL hoặc chạy trên mẫu nhỏ hơn | API, E2E | todo | `tests/integration/worker_agent/test_pipelines.py` |
 | AC-06-01-06 | Ngoại lệ | Cho một bước join làm nhân dòng và tổng lệch / Khi chạy toàn bộ / Thì kết quả không được lưu và giao diện chỉ ra bước làm lệch | API, CSDL | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-01-07 | Quy tắc | Cho pipeline P06 chạy xong / Khi đối chiếu nhật ký truy vấn của nguồn / Thì không có lệnh ghi nào tới nguồn, mọi lệnh ghi nằm trong schema vùng làm việc hoặc sandbox | CSDL | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-01-08 | Quy tắc | Cho bước lọc loại 312 dòng / Khi lưu pipeline_run / Thì bước đó ghi số dòng 312 và điều kiện loại | CSDL | todo | `tests/integration/api/test_pipeline.py` |
