@@ -134,3 +134,27 @@ def test_a_label_keeps_the_evidence_it_rests_on() -> None:
     }
     # Counts only: no value of the column is in its evidence.
     assert not any(v in str(evidence) for v in ids)
+
+
+@pytest.mark.parametrize(
+    ("column", "table", "personal"),
+    [
+        # DS-TLC's lookups (11/12/2026): a bare "name" labels a code, and its cut needs the values.
+        ("name", "payment_type_code", False),
+        ("name", "rate_code", False),
+        ("name", "vendor", False),
+        ("name", "trip_type_code", False),
+        # A person's table, or one whose name says nothing, keeps a bare "name" personal.
+        ("name", "customer", True),
+        ("name", "employee_type", True),
+        ("name", "contacts", True),
+        ("name", "", True),
+        ("name", "t1", True),
+        # A lookup word counts in the table's name only: a tax code says nothing of whose.
+        ("tax_code", "invoice", True),
+        ("tax_code", "vendor", False),
+        ("email", "vendor", True),
+    ],
+)
+def test_a_bare_name_is_read_with_its_tables_name(column: str, table: str, personal: bool) -> None:
+    assert _is_sensitive_column(column, table) is personal

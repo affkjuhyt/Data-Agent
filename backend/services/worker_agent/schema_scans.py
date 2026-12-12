@@ -123,6 +123,12 @@ _NOT_PERSONAL_PARTS = frozenset(
         "description",
     }
 )
+# Words of a table's name that make it a lookup of codes and their labels (payment_type_code,
+# rate_code, vendor, trip_type_code): read in the table's name only, so a "tax_code" column stays
+# personal wherever its table says nothing.
+_LOOKUP_TABLE_PARTS = frozenset(
+    {"code", "codes", "vendor", "type", "types", "rate", "status", "kind"}
+)
 # Words that make an ambiguous one a person's even beside one above ("customer_type_name").
 _PERSON_PARTS = frozenset(
     {
@@ -149,22 +155,34 @@ def _quote_identifier(schema: str, table: str) -> str:
     return ".".join(f'"{part.replace(chr(34), chr(34) * 2)}"' for part in (schema, table))
 
 
-def _profile_value(column_name: str, value: Any) -> str:
+def _profile_value(column_name: str, value: Any, table_name: str = "") -> str:
     """Return a safe JSON text value; likely personal columns are never sampled into the catalog."""
-    if _is_sensitive_column(column_name):
+    if _is_sensitive_column(column_name, table_name):
         return "***"
     return str(value)
 
 
-def _is_sensitive_column(column_name: str) -> bool:
-    parts = re.sub(r"([a-z])([A-Z])", r"\1_\2", column_name).lower().replace("-", "_").split("_")
+def _name_parts(name: str) -> list[str]:
+    return re.sub(r"([a-z])([A-Z])", r"\1_\2", name).lower().replace("-", "_").split("_")
+
+
+def _is_sensitive_column(column_name: str, table_name: str = "") -> bool:
+    """Whether a column's name says it may hold personal data. An ambiguous name ("name", "ten")
+    is read with its table's: a bare "name" of payment_type_code, vendor or rate_code names a
+    code's label, and DS-TLC's four lookup cuts had no value index for it (11/12/2026, the
+    user's decision); customer.name or employee.name stays personal, and so does a bare "name"
+    of a table whose name says nothing."""
+    parts = _name_parts(column_name)
     if any(part in _PII_NAME_PARTS for part in parts):
         return True
     if not any(part in _AMBIGUOUS_PARTS for part in parts):
         return False
-    if any(part in _PERSON_PARTS for part in parts):
+    table = _name_parts(table_name) if table_name else []
+    if any(part in _PERSON_PARTS for part in [*parts, *table]):
         return True
-    return not any(part in _NOT_PERSONAL_PARTS for part in parts)
+    if any(part in _NOT_PERSONAL_PARTS for part in parts):
+        return False
+    return not any(part in _NOT_PERSONAL_PARTS | _LOOKUP_TABLE_PARTS for part in table)
 
 
 # Share of a column's sampled values that, holding personal data, masks the column.
@@ -639,7 +657,7 @@ async def _profile_pg_table(
         exprs.append((name, column_sql, data_type in _BINARY))
         normalized = str(column.get("normalized_type") or _normalized_type(data_type))
         # A personal column by its name is not read past its counts; nor are its quantiles.
-        if not _is_sensitive_column(name) and data_type not in _BINARY:
+        if not _is_sensitive_column(name, table_name) and data_type not in _BINARY:
             kinds[name] = normalized
     stats: dict[str, Any] = {}
     sample_rows = 0
@@ -746,7 +764,7 @@ async def _profile_pg_table(
             else:
                 # One value only: a single bin holds every row that has it.
                 histogram = {"lo": lo, "hi": hi, "bins": [sample_rows - s["nulls"]]}
-        if not _is_sensitive_column(name) and not binary:
+        if not _is_sensitive_column(name, table_name) and not binary:
             top = await conn.fetch(
                 f"""
                 SELECT {column_sql}::text AS value, count(*)::bigint AS value_count
@@ -758,7 +776,10 @@ async def _profile_pg_table(
                 """
             )
             values = [
-                {"value": _profile_value(name, r["value"]), "count": int(r["value_count"])}
+                {
+                    "value": _profile_value(name, r["value"], table_name),
+                    "count": int(r["value_count"]),
+                }
                 for r in top
             ]
         patterns = value_patterns(values) if kinds.get(name) == "string" else []
@@ -769,8 +790,8 @@ async def _profile_pg_table(
             else decimal.Decimal("0"),
             # On a sampled table the distinct count is the sample's: a lower bound.
             "distinct_est": s["distinct"],
-            "min_value": None if _is_sensitive_column(name) else s["lo"],
-            "max_value": None if _is_sensitive_column(name) else s["hi"],
+            "min_value": None if _is_sensitive_column(name, table_name) else s["lo"],
+            "max_value": None if _is_sensitive_column(name, table_name) else s["hi"],
             "top_values": values[:TOP_VALUES],
             # Every value of a category column, for the value index (GEN-23).
             "category_values": values if category else [],
@@ -1124,7 +1145,7 @@ async def scan_schema(event: Event) -> None:
                                 # A masked value ("***") never reaches a rule either way.
                                 personal=profile.get("pii_label") is not None
                                 or column.pii_label is not None
-                                or _is_sensitive_column(column.name),
+                                or _is_sensitive_column(column.name, str(item["table_name"])),
                                 profile=profile,
                             )
                         )
