@@ -14015,6 +14015,7 @@ export interface components {
         };
         /** ExtractionField */
         ExtractionField: {
+            check?: components["schemas"]["FieldCheck"] | null;
             /** Description */
             description?: string | null;
             /** Items */
@@ -14053,6 +14054,22 @@ export interface components {
             /** Type */
             type: string;
         };
+        /**
+         * ExtractionJoin
+         * @description How the schema's documents join a table of the Data Space: its key column, and the field
+         *     of the record that holds the key (a contract's number and the loan system's contract code).
+         */
+        ExtractionJoin: {
+            /** Column */
+            column: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Field */
+            field: string;
+        };
         /** ExtractionSchemaCreate */
         ExtractionSchemaCreate: {
             /**
@@ -14062,10 +14079,7 @@ export interface components {
             collection_id: string;
             /** Fields */
             fields: components["schemas"]["ExtractionField"][];
-            /** Join Key */
-            join_key?: {
-                [key: string]: unknown;
-            } | null;
+            join_key?: components["schemas"]["ExtractionJoin"] | null;
             /** Target Dataset Id */
             target_dataset_id?: string | null;
         };
@@ -14188,6 +14202,20 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /**
+         * FieldCheck
+         * @description AC-05-06-03: the column of the schema's join table (join_key) this number must match,
+         *     and how far it may differ from it, in the field's unit; further, the record waits for review.
+         */
+        FieldCheck: {
+            /** Column */
+            column: string;
+            /**
+             * Tolerance
+             * @default 0
+             */
+            tolerance?: number | string;
         };
         /** FieldError */
         FieldError: {

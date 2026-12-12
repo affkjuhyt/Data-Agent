@@ -528,9 +528,18 @@ tiếng Việt (`validity.py:24-28`); không diff phiên bản; RG-08 chưa có.
   khối coverage `{documents_in_scope, extracted, needs_review, not_extracted}` luôn vào caveats của câu trả lời; tổng
   kèm số tài liệu có giá trị; tối đa 5 tài liệu được trích dẫn (trang, câu trích). Planner: câu đếm/cộng trên toàn kho
   → `count_documents`; chuyên gia tài liệu có tool này. `explore_sql` đọc được bảng nhưng giữ nhãn exploratory.
+- **Đối chiếu với dữ liệu có cấu trúc (AC-05-06-03, 13/12/2026):** `join_key` của lược đồ là
+  `{dataset_id, column, field}` (bảng của chính Data Space, cột khoá, trường giữ khoá); một trường số khai
+  `check: {column, tolerance}`. Khi trích (`documents/cross_check.py`), dòng có khoá đó được đọc qua executor với
+  quyền của người tạo và người sửa cuối lược đồ (cả hai phải đọc được, như quy tắc chất lượng); giá trị đã kiểm câu
+  trích lệch hơn `tolerance` → issue `field_mismatch` (`reason: differs_from_source`, giá trị trích; không ghi giá
+  trị nguồn hay độ lệch, vì người xem hàng chờ có thể không được đọc bảng đó) đang mở
+  và bản ghi `needs_review`, nên không vào bảng đích tới khi người duyệt. Không khoá, không dòng, hai dòng một khoá,
+  nguồn không trả lời → không coi là lệch, chỉ ghi log. Trường dữ liệu cá nhân và trường danh sách không được đối
+  chiếu hay làm khoá; cột nguồn gắn nhãn dữ liệu cá nhân không được đối chiếu.
 - **Chưa làm:** đề xuất inbox `extraction_review` (bản ghi chờ duyệt đi hàng chờ chất lượng của DI-13); ô bảng
-  (`table_cell`) làm nguồn trích; `join_key` (nối với dữ liệu có cấu trúc); quét hết hiệu lực theo lịch; một lượt
-  agent tính `as_of` quá khứ chỉ thấy tài liệu đang hiệu lực hôm nay.
+  (`table_cell`) làm nguồn trích; quét hết hiệu lực theo lịch; một lượt agent tính `as_of` quá khứ chỉ thấy tài
+  liệu đang hiệu lực hôm nay.
 
 ## 9. Stage 6: Chất lượng và bất định
 

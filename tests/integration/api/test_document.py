@@ -923,7 +923,8 @@ async def test_a_reader_of_another_purpose_gets_purpose_mismatch(ds: Space) -> N
         assert mismatch.json()["code"] == "purpose_mismatch"
 
 
-# BR-110, UC-05-03 E1: personal data the collection keeps unmasked is for view_detail only.
+# BR-110, UC-05-03 E1, AC-05-06-05: personal data the collection keeps unmasked is for view_detail
+# only.
 async def test_unmasked_personal_data_reaches_only_view_detail(ds: Space) -> None:
     document = ds.document(ds.contracts, status="ready")
     ds.page(document, 1, text="Bên vay Nguyễn Văn A, CCCD 001099000123")
@@ -1374,13 +1375,89 @@ FIELDS = [
 ]
 
 
+@pytest.mark.req("AC-05-06-03")
+async def test_a_checked_field_needs_a_join_to_a_table_of_the_data_space(ds: Space) -> None:
+    checked = [
+        FIELDS[0],
+        {**FIELDS[1], "check": {"column": "so_tien_vay", "tolerance": 1000000}},
+        FIELDS[2],
+    ]
+    join = {"dataset_id": str(ds.dataset), "column": "ma_khoan_vay", "field": "so_hop_dong"}
+    body = {"collection_id": str(ds.contracts), "fields": checked, "join_key": join}
+    url = "/v1/extraction-schemas"
+    async with client(ds) as api:
+        made = await api.post(url, json=body, headers=ds.headers("admin"))
+        assert made.status_code == 201, made.text
+        assert made.json()["fields"][1]["check"] == {
+            "column": "so_tien_vay",
+            "tolerance": "1000000",
+        }
+        assert made.json()["join_key"] == join
+        no_join = await api.post(url, json={**body, "join_key": None}, headers=ds.headers("admin"))
+        assert no_join.status_code == 422
+        # A personal-data field is neither checked nor a key: its value is stored masked.
+        personal = await api.post(
+            url,
+            json={**body, "fields": [*checked[:2], {**FIELDS[2], "check": {"column": "cccd"}}]},
+            headers=ds.headers("admin"),
+        )
+        assert personal.status_code == 422
+        by_personal_key = await api.post(
+            url,
+            json={**body, "join_key": {**join, "field": "so_cccd"}},
+            headers=ds.headers("admin"),
+        )
+        assert by_personal_key.status_code == 422
+        foreign = await api.post(
+            url,
+            json={**body, "join_key": {**join, "dataset_id": str(ds.other_dataset)}},
+            headers=ds.headers("admin"),
+        )
+        assert foreign.status_code == 422
+        injected = await api.post(
+            url,
+            json={**body, "join_key": {**join, "column": 'ma"; DROP TABLE x; --'}},
+            headers=ds.headers("admin"),
+        )
+        assert injected.status_code == 422
+        # A column the catalogue labels personal data is never read to be compared.
+        ds.seed.row(
+            "catalog.column_meta",
+            org_id=ds.org,
+            dataset_id=ds.dataset,
+            dataset_version=1,
+            name="cccd_khach",
+            ordinal=1,
+            data_type="text",
+            normalized_type="string",
+            pii_label="national_id",
+        )
+        on_personal = await api.post(
+            url,
+            json={
+                **body,
+                "fields": [
+                    checked[0],
+                    {**FIELDS[1], "check": {"column": "cccd_khach"}},
+                    FIELDS[2],
+                ],
+            },
+            headers=ds.headers("admin"),
+        )
+        assert on_personal.status_code == 422, on_personal.text
+
+
 # AC-05-06-02
 async def test_each_schema_change_is_a_new_version(ds: Space) -> None:
     body = {
         "collection_id": str(ds.contracts),
         "fields": FIELDS,
         "target_dataset_id": str(ds.dataset),
-        "join_key": {"so_hop_dong": "ma_khoan_vay"},
+        "join_key": {
+            "dataset_id": str(ds.dataset),
+            "column": "ma_khoan_vay",
+            "field": "so_hop_dong",
+        },
     }
     async with client(ds) as api:
         first = await api.post("/v1/extraction-schemas", json=body, headers=ds.headers("admin"))

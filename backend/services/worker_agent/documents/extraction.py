@@ -36,6 +36,7 @@ from sqlalchemy import exists, func, select, update
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import document
 from libs.tabular import profile as ingest_profile
+from services.worker_agent.documents import cross_check
 from services.worker_agent.documents.claims import MAX_PASSAGE_CHARS, MAX_PASSAGES
 from services.worker_agent.documents.extracted_dataset import invalid_fields, is_list, list_items
 from services.worker_agent.documents.quotes import QUOTE_MATCH, quote_match
@@ -397,6 +398,22 @@ async def extract_document(
         ]
         if any(name in reading.required for name in mistyped):
             reading.status = "needs_review"
+        # AC-05-06-03: a value that disagrees with the table it must match waits for a person.
+        differs = (
+            await cross_check.check(
+                org_id,
+                reading.schema_id,
+                collection.data_space_id,
+                reading.fields,
+                reading.values,
+                reading.confidence,
+                profile,
+            )
+            if collection is not None
+            else []
+        )
+        if differs:
+            reading.status = "needs_review"
         session.add(
             document.ExtractedRecord(
                 id=record_id,
@@ -444,6 +461,18 @@ async def extract_document(
                         "value": str(reading.values.get(name))[:200],
                         "reason": "not_of_type",
                     },
+                )
+            )
+        for mismatch in differs:
+            session.add(
+                document.QualityIssue(
+                    id=uuid7(),
+                    org_id=org_id,
+                    document_id=reading.document_id,
+                    extracted_record_id=record_id,
+                    kind="field_mismatch",
+                    severity="warning",
+                    detail=mismatch.detail(),
                 )
             )
     return reading.status

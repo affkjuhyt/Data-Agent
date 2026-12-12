@@ -20155,6 +20155,16 @@
    },
    "ExtractionField": {
     "properties": {
+     "check": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FieldCheck"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "description": {
       "anyOf": [
        {
@@ -20267,6 +20277,37 @@
     "title": "ExtractionItem",
     "type": "object"
    },
+   "ExtractionJoin": {
+    "description": "How the schema's documents join a table of the Data Space: its key column, and the field\nof the record that holds the key (a contract's number and the loan system's contract code).",
+    "properties": {
+     "column": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "title": "Column",
+      "type": "string"
+     },
+     "dataset_id": {
+      "format": "uuid",
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "field": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "title": "Field",
+      "type": "string"
+     }
+    },
+    "required": [
+     "dataset_id",
+     "column",
+     "field"
+    ],
+    "title": "ExtractionJoin",
+    "type": "object"
+   },
    "ExtractionSchemaCreate": {
     "properties": {
      "collection_id": {
@@ -20286,14 +20327,12 @@
      "join_key": {
       "anyOf": [
        {
-        "additionalProperties": true,
-        "type": "object"
+        "$ref": "#/components/schemas/ExtractionJoin"
        },
        {
         "type": "null"
        }
-      ],
-      "title": "Join Key"
+      ]
      },
      "target_dataset_id": {
       "anyOf": [
@@ -20659,6 +20698,37 @@
      "updated_at"
     ],
     "title": "FeedbackView",
+    "type": "object"
+   },
+   "FieldCheck": {
+    "description": "AC-05-06-03: the column of the schema's join table (join_key) this number must match,\nand how far it may differ from it, in the field's unit; further, the record waits for review.",
+    "properties": {
+     "column": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "title": "Column",
+      "type": "string"
+     },
+     "tolerance": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+        "type": "string"
+       }
+      ],
+      "default": "0",
+      "title": "Tolerance"
+     }
+    },
+    "required": [
+     "column"
+    ],
+    "title": "FieldCheck",
     "type": "object"
    },
    "FieldError": {

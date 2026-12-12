@@ -401,8 +401,28 @@ class ExtractionItem(BaseModel):
     description: str | None = Field(default=None, max_length=1_000)
 
 
+_COLUMN = r"^[A-Za-z_][A-Za-z0-9_]*$"
+
+
+class FieldCheck(BaseModel):
+    """AC-05-06-03: the column of the schema's join table (join_key) this number must match,
+    and how far it may differ from it, in the field's unit; further, the record waits for review."""
+
+    column: str = Field(min_length=1, max_length=100, pattern=_COLUMN)
+    tolerance: decimal.Decimal = Field(default=decimal.Decimal(0), ge=0)
+
+
+class ExtractionJoin(BaseModel):
+    """How the schema's documents join a table of the Data Space: its key column, and the field
+    of the record that holds the key (a contract's number and the loan system's contract code)."""
+
+    dataset_id: uuid.UUID
+    column: str = Field(min_length=1, max_length=100, pattern=_COLUMN)
+    field: str = Field(min_length=1, max_length=100, pattern=_COLUMN)
+
+
 class ExtractionField(BaseModel):
-    name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    name: str = Field(min_length=1, max_length=100, pattern=_COLUMN)
     type: str = Field(min_length=1, max_length=50)
     required: bool = False
     pii: bool = False
@@ -410,6 +430,7 @@ class ExtractionField(BaseModel):
     description: str | None = Field(default=None, max_length=1_000)
     # type "list": the columns of its rows, a table of their own (DA-09).
     items: list[ExtractionItem] | None = Field(default=None, min_length=1, max_length=30)
+    check: FieldCheck | None = None
 
     @model_validator(mode="after")
     def _items_of_a_list(self) -> ExtractionField:
@@ -417,6 +438,8 @@ class ExtractionField(BaseModel):
             raise ValueError("a field of type list names its items, and only a list does")
         if self.items is not None and len({i.name for i in self.items}) != len(self.items):
             raise ValueError("item names must be unique")
+        if self.check is not None and (self.pii or self.items is not None):
+            raise ValueError("only a field that is neither personal data nor a list is checked")
         return self
 
 
@@ -437,7 +460,7 @@ class ExtractionSchemaCreate(BaseModel):
     collection_id: uuid.UUID
     fields: list[ExtractionField] = Field(min_length=1, max_length=200)
     target_dataset_id: uuid.UUID | None = None
-    join_key: dict[str, Any] | None = None
+    join_key: ExtractionJoin | None = None
 
     @field_validator("fields")
     @classmethod
@@ -446,6 +469,16 @@ class ExtractionSchemaCreate(BaseModel):
         if len(set(names)) != len(names):
             raise ValueError("field names must be unique")
         return value
+
+    @model_validator(mode="after")
+    def _checks_need_a_join(self) -> ExtractionSchemaCreate:
+        if any(f.check is not None for f in self.fields) and self.join_key is None:
+            raise ValueError("a checked field needs the schema's join_key")
+        if self.join_key is not None:
+            key = next((f for f in self.fields if f.name == self.join_key.field), None)
+            if key is None or key.pii or key.items is not None:
+                raise ValueError("join_key.field is a field of the schema, not personal data")
+        return self
 
 
 class ExtractionTest(BaseModel):

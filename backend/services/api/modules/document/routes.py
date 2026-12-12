@@ -1859,6 +1859,35 @@ async def create_extraction_schema(
             )
             if dataset is None:
                 raise Problem(422, "validation_failed", "target_dataset_id is not a dataset here.")
+        if body.join_key is not None:
+            # AC-05-06-03: the table the checked fields are compared with is one of this space.
+            joined = await session.scalar(
+                select(catalog.Dataset.id).where(
+                    catalog.Dataset.id == body.join_key.dataset_id,
+                    catalog.Dataset.org_id == principal.org_id,
+                    catalog.Dataset.data_space_id == data_space,
+                    catalog.Dataset.deleted_at.is_(None),
+                )
+            )
+            if joined is None:
+                raise Problem(
+                    422, "validation_failed", "join_key.dataset_id is not a dataset here."
+                )
+            # A personal-data column is never read to be compared (documents/cross_check.py).
+            checked = {f.check.column.lower() for f in body.fields if f.check is not None}
+            personal = (
+                await session.scalars(
+                    select(catalog.ColumnMeta.name).where(
+                        catalog.ColumnMeta.dataset_id == joined,
+                        catalog.ColumnMeta.removed_in_version.is_(None),
+                        catalog.ColumnMeta.pii_label.is_not(None),
+                    )
+                )
+            ).all()
+            if checked & {str(n).lower() for n in personal}:
+                raise Problem(
+                    422, "validation_failed", "A personal-data column cannot be a field's check."
+                )
         latest = await session.scalar(
             select(func.max(doc.ExtractionSchema.version)).where(
                 doc.ExtractionSchema.collection_id == collection.id
@@ -1870,9 +1899,9 @@ async def create_extraction_schema(
             collection_id=collection.id,
             # UC-05-06 5a: a change is a new version; records keep the version they came from.
             version=(latest or 0) + 1,
-            fields=[f.model_dump(exclude_none=True) for f in body.fields],
+            fields=[f.model_dump(mode="json", exclude_none=True) for f in body.fields],
             target_dataset_id=body.target_dataset_id,
-            join_key=body.join_key,
+            join_key=body.join_key.model_dump(mode="json") if body.join_key else None,
             created_by=principal.user_id,
             updated_by=principal.user_id,
         )

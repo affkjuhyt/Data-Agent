@@ -9,6 +9,7 @@ read the rows, and a count that says what it stands on."""
 from __future__ import annotations
 
 import datetime
+import decimal
 import json
 import types
 import uuid
@@ -438,3 +439,163 @@ async def test_an_activated_schema_runs_over_every_ready_document_once(
     await ed.schema_activated(event)
     assert model.calls == 2
     assert _dataset(seed, schema)[4] == 1
+
+
+@pytest.mark.req("AC-05-06-05")
+async def test_a_personal_data_field_reaches_the_table_masked_and_the_sql_path_never_reads_it(
+    seed: Seed,
+) -> None:
+    """The model reads masked passages only, and a field marked pii is stored masked: no reader
+    of the table, the analyst without view_detail nor the agent, sees the citizen ID. The person
+    with view_detail reads it in the document itself (a keep_for_authorized collection's
+    unmasked passages, tests/integration/api/test_document.py
+    test_unmasked_personal_data_reaches_only_view_detail)."""
+    from libs.dataagent_db import scoped_session
+
+    lib = library(seed, purpose=PURPOSE)
+    fields = [
+        {"name": "contract_no", "type": "text", "required": True},
+        {"name": "so_cccd", "type": "text", "pii": True, "description": "Số CCCD bên vay"},
+    ]
+    schema = seed.row(
+        "document.extraction_schema",
+        org_id=lib.org,
+        collection_id=lib.collection,
+        version=1,
+        fields=Json(fields),
+        sample_accuracy=Json({"contract_no": 1.0, "so_cccd": 1.0}),
+        status="active",
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE document.collection SET extraction_schema_id = %s WHERE id = %s",
+            (str(schema), str(lib.collection)),
+        )
+    text = "Hợp đồng số HD-09. Bên vay Nguyễn Văn A, CCCD 001099000123."
+    document, _ = add_document(seed, lib, text, title="Hợp đồng HD-09", doc_no="HD-09")
+
+    class Reader:
+        async def json_chat(
+            self, role: str, system: str, user: str, output: type[Any], **_: Any
+        ) -> Any:
+            values = [
+                {
+                    "field": "contract_no",
+                    "value": "HD-09",
+                    "passage": 1,
+                    "quote": "Hợp đồng số HD-09",
+                },
+                {
+                    "field": "so_cccd",
+                    "value": "001099000123",
+                    "passage": 1,
+                    "quote": "CCCD 001099000123",
+                },
+            ]
+            return Reply(output.model_validate({"values": values}), "responder", 40, 3)
+
+    await extraction.extract_document(Reader(), lib.org, document)
+    stored = seed.one(
+        "SELECT values->>'so_cccd' FROM document.extracted_record WHERE document_id = %s", document
+    )
+    assert stored == extraction.mask("001099000123") and "0010990" not in stored
+    assert await ed.load(lib.org, lib.collection) == "rebuilt"
+    dataset, table = _dataset(seed, schema)[:2]
+    row = _rows(seed, table)["HD-09"]
+    assert row["so_cccd"] == extraction.mask("001099000123")
+    assert all("001099000123" not in json.dumps(s, default=str) for s in row["source_spans"])
+    # The column is personal data, confirmed: the catalogue shows no value of it.
+    assert seed.one(
+        "SELECT pii_label IS NOT NULL AND pii_confirmed FROM catalog.column_meta"
+        " WHERE dataset_id = %s AND name = 'so_cccd'",
+        dataset,
+    )
+    # The exploratory SQL path (and its model) does not even see the column.
+    async with scoped_session("svc_qa", lib.org, lib.user) as session:
+        shown = await load_space(session, lib.space, lib.user, purpose=PURPOSE)
+    [listed] = [t for t in shown.schema.tables if t.dataset_id == dataset]
+    assert "so_cccd" not in {c.name for c in listed.columns}
+    assert "contract_no" in {c.name for c in listed.columns}
+
+
+@pytest.mark.req("AC-05-06-03")
+async def test_an_amount_that_differs_from_core_banking_sends_the_record_to_review(
+    seed: Seed,
+) -> None:
+    lib = library(seed, purpose=PURPOSE)
+    # Core banking's loans, a table of the Data Space: HD-01 lent 550 million, not the 500 the
+    # contract says; HD-02 agrees.
+    core_id = uuid.uuid4()
+    core = f"core_khoan_vay_{core_id.hex[:8]}"
+    with seed.conn.cursor() as cur:
+        cur.execute(f'CREATE TABLE workspace."{core}" (ma_hd text, so_tien_vay numeric(18,2))')
+        cur.execute(f'GRANT SELECT ON workspace."{core}" TO svc_query')
+        cur.execute(
+            f"INSERT INTO workspace.\"{core}\" VALUES ('HD-01', 550000000), ('HD-02', 200000000)"
+        )
+    seed.row(
+        "catalog.dataset",
+        id=core_id,
+        org_id=lib.org,
+        data_space_id=lib.space,
+        origin="derived",
+        schema_name="workspace",
+        table_name=core,
+        enabled=True,
+    )
+    fields = [
+        {**f, "check": {"column": "so_tien_vay", "tolerance": 1000}} if f["name"] == "amount" else f
+        for f in FIELDS
+    ]
+    schema = seed.row(
+        "document.extraction_schema",
+        org_id=lib.org,
+        collection_id=lib.collection,
+        version=1,
+        fields=Json(fields),
+        join_key=Json({"dataset_id": str(core_id), "column": "ma_hd", "field": "contract_no"}),
+        sample_accuracy=Json({"contract_no": 1.0, "amount": 0.97}),
+        status="active",
+        created_by=lib.user,
+        updated_by=lib.user,
+    )
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE document.collection SET extraction_schema_id = %s WHERE id = %s",
+            (str(schema), str(lib.collection)),
+        )
+    made = await _extracted(seed, lib, Model(), "HD-01", "HD-02")
+    assert (
+        seed.one(
+            "SELECT status FROM document.extracted_record WHERE document_id = %s", made["HD-01"]
+        )
+        == "needs_review"
+    )
+    status, detail = seed.one(  # type: ignore[misc]
+        "SELECT status, detail FROM document.quality_issue WHERE document_id = %s"
+        " AND kind = 'field_mismatch'",
+        made["HD-01"],
+    )
+    assert status == "open"
+    assert detail["field"] == "amount" and detail["reason"] == "differs_from_source"
+    assert decimal.Decimal(detail["value"]) == 500_000_000
+    # Core banking's value was read with the schema author's rights: the queue never shows it,
+    # nor the difference that would give it back.
+    assert set(detail) == {"field", "reason", "value", "tolerance", "dataset_id"}
+    assert "550" not in json.dumps({k: v for k, v in detail.items() if k != "dataset_id"})
+    # The one that agrees is extracted, with no issue.
+    assert (
+        seed.one(
+            "SELECT status FROM document.extracted_record WHERE document_id = %s", made["HD-02"]
+        )
+        == "extracted"
+    )
+    assert (
+        seed.one(
+            "SELECT count(*) FROM document.quality_issue WHERE document_id = %s", made["HD-02"]
+        )
+        == 0
+    )
+    # The table holds what agrees; HD-01 waits for a person.
+    assert await ed.load(lib.org, lib.collection) == "rebuilt"
+    assert set(_rows(seed, _dataset(seed, schema)[1])) == {"HD-02"}

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 40 UC đủ tiêu chí bắt buộc | todo 8, partial 66, done 35, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 412 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 41 UC đủ tiêu chí bắt buộc | todo 8, partial 65, done 36, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 414 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -94,7 +94,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-05-03 | Xử lý hàng chờ chất lượng | done | 1/1 | 2/2 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test; endpoint 1/1, bảng 2/2 |
 | UC-05-04 | Tìm và trích dẫn tài liệu | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 1/1 |
 | UC-05-05 | Quản lý hiệu lực văn bản | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026). 03: văn bản thứ hai tự nhận thay thế cùng một văn bản thì không mở đề xuất thứ hai: đề xuất đang mở bị rút, một xung đột validity (conflict.conflict, hai claim) và một yêu cầu Cần bạn loại conflict giao người phụ trách Data Space; supersedes_id chỉ được ghi khi người đó chọn (resolutions ("document","conflict")); văn bản thứ ba hay sự kiện gửi lại không mở xung đột thứ hai. Thay thế 02 (sửa từng Điều) chưa làm. |
-| UC-05-06 | Tạo bộ sưu tập và lược đồ trích xuất | partial | 2/2 | 3/3 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-05-06 | Tạo bộ sưu tập và lược đồ trích xuất | done | 2/2 | 3/3 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (13/12/2026). 03: join_key {dataset_id, column, field} và check {column, tolerance} trên trường số; khi trích, giá trị lệch dòng cùng khoá của bảng Data Space (đọc qua executor với quyền người tạo và người sửa lược đồ) quá ngưỡng thì field_mismatch differs_from_source đang mở và bản ghi needs_review (documents/cross_check.py). 05, lệch thiết kế có chủ đích (người dùng chọn 12/12): trường CCCD vào bảng đích ở dạng đã che với mọi người, cột gắn nhãn dữ liệu cá nhân và đường SQL không thấy cột; người có view_detail đọc giá trị thật trong chính tài liệu (bộ sưu tập keep_for_authorized), không trong bảng, vì bước trích chỉ đọc đoạn đã che (rà soát bảo mật 25/11) để model không bao giờ thấy CCCD. |
 
 ### P06 Chuẩn bị và biến đổi dữ liệu
 
@@ -1060,15 +1060,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-05-06 Tạo bộ sưu tập và lược đồ trích xuất · 4/6</summary>
+<details><summary>UC-05-06 Tạo bộ sưu tập và lược đồ trích xuất · 6/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-05-06-01 | Chính | Cho bộ sưu tập Hợp đồng tín dụng và 20 tệp mẫu / Khi AC04 chỉnh lược đồ agent đề xuất, gán giá trị đúng, chạy thử và kích hoạt / Thì collection active, extraction_schema active, bảng đích đăng ký catalog và tệp sau có… | E2E, CSDL | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_extracted_dataset.py` |
 | AC-05-06-02 | Thay thế | Cho lược đồ đã chạy / Khi tạo phiên bản mới / Thì bản ghi cũ giữ schema_version cũ và chỉ chạy lại tệp cũ khi có yêu cầu | CSDL | todo | `tests/integration/api/test_document.py` |
-| AC-05-06-03 | Ngoại lệ | Cho trường số tiền vay lệch 50 triệu đồng so với Core banking / Khi trích xuất / Thì bản ghi vào Hàng đợi xem lại với quality_issue open | CSDL | todo |  |
+| AC-05-06-03 | Ngoại lệ | Cho trường số tiền vay lệch 50 triệu đồng so với Core banking / Khi trích xuất / Thì bản ghi vào Hàng đợi xem lại với quality_issue open | CSDL | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_extracted_dataset.py` |
 | AC-05-06-04 | Quy tắc | Cho trường bắt buộc đạt 94% trên mẫu / Khi gọi :activate / Thì bị từ chối; mọi trường bắt buộc ≥ 95% thì kích hoạt được | API | todo | `tests/integration/api/test_document.py` |
-| AC-05-06-05 | Quy tắc | Cho trường số CCCD trong bảng đích / Khi AC01 không có quyền xem chi tiết truy vấn bảng / Thì giá trị bị che; người có quyền xem chi tiết thấy giá trị | API | todo |  |
+| AC-05-06-05 | Quy tắc | Cho trường số CCCD trong bảng đích / Khi AC01 không có quyền xem chi tiết truy vấn bảng / Thì giá trị bị che; người có quyền xem chi tiết thấy giá trị | API | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_extracted_dataset.py` |
 | AC-05-06-06 | Quy tắc | Cho bộ sưu tập mục đích “thẩm định tín dụng” / Khi một lượt agent có mục đích “marketing” truy hồi / Thì không có đoạn nào của bộ sưu tập đó trong kết quả | API | todo | `tests/integration/api/test_document.py`, `tests/integration/worker_agent/test_document_answers.py` +1 |
 
 </details>
