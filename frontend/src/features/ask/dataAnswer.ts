@@ -213,6 +213,8 @@ const CHIP_LABEL: Record<string, string> = {
   analysis: 'Phép tính',
   // GEN-22: "giá trị trên 1 tỷ", a condition on a number dimension; it changes the figure.
   condition: 'Điều kiện',
+  // AC-07-09-01: the meaning a several-meaning term of the glossary was read with.
+  term: 'Thuật ngữ',
 };
 
 interface PlanWire {

@@ -8,6 +8,7 @@ a person may pick their own reading of a term (PUT /v1/me/term-preferences, BR-1
 own questions only.
 
 * load: the space's active terms, and the asker's own choice of meaning for each.
+* readings: the chips that tell the asker which meaning their question was read with.
 * render: the block the planner reads, the terms the question names first. The planner decides
   what follows (prompts.PLANNER rule 9): a defined term is read as defined, an ambiguous one with
   the asker's choice or a default is read that way and said, one with neither is asked back with
@@ -62,7 +63,12 @@ def meaning_text(meaning: Any) -> str:
     return " — ".join(dict.fromkeys(p for p in parts if p))
 
 
-async def load(session: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID) -> list[Term]:
+async def load(
+    session: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID, *, personal: bool = True
+) -> list[Term]:
+    """The space's active terms; with `personal`, the asker's own choice of meaning for each.
+    Without it (a period close, a shared session, a report: AC-07-09-05) every term reads as the
+    Data Space defines it."""
     rows = (
         await session.scalars(
             select(context.GlossaryTerm)
@@ -75,17 +81,21 @@ async def load(session: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID) -
     ).all()
     if not rows:
         return []
-    prefs = {
-        p.glossary_term_id: p.meaning_index
-        for p in (
-            await session.scalars(
-                select(context.UserTermPref).where(
-                    context.UserTermPref.data_space_id == space_id,
-                    context.UserTermPref.user_id == user_id,
+    prefs = (
+        {
+            p.glossary_term_id: p.meaning_index
+            for p in (
+                await session.scalars(
+                    select(context.UserTermPref).where(
+                        context.UserTermPref.data_space_id == space_id,
+                        context.UserTermPref.user_id == user_id,
+                    )
                 )
-            )
-        ).all()
-    }
+            ).all()
+        }
+        if personal
+        else {}
+    )
     terms = []
     for row in rows:
         meanings = tuple(m for m in (meaning_text(x) for x in (row.meanings or [])) if m)
@@ -132,3 +142,24 @@ def render(question: str, terms: Sequence[Term]) -> str:
             reading = "không có nghĩa mặc định"
         lines.append(f"{head}: {definition} — nhiều nghĩa: {listed} [{reading}]")
     return "<glossary>\n" + "\n".join(lines) + "\n</glossary>"
+
+
+def readings(question: str, terms: Sequence[Term]) -> list[dict[str, Any]]:
+    """AC-07-09-01: the chips that say which meaning a several-meaning term of the question is
+    read with: the asker's choice, else the default. A term with neither is asked back instead."""
+    chips = []
+    for t in named(question, terms):
+        if len(t.meanings) < 2:
+            continue
+        index = t.chosen if t.chosen is not None else t.default
+        if index is None:
+            continue
+        chips.append(
+            {
+                "kind": "term",
+                "label": f"{t.term}: {t.meanings[index][:MAX_TEXT]}",
+                "value": t.meanings[index][:MAX_TEXT],
+                "source": "chosen" if t.chosen is not None else "default",
+            }
+        )
+    return chips

@@ -261,6 +261,7 @@ async def _plan_row(
     question_id: uuid.UUID,
     edited_plan_id: uuid.UUID | None,
     steps: dict[str, Any],
+    chips: list[dict[str, Any]] | None = None,
 ) -> uuid.UUID:
     """The plan the answer is stored under: the edited version, its steps written now; else a new
     version with the turn's steps."""
@@ -283,7 +284,7 @@ async def _plan_row(
             org_id=org_id,
             question_id=question_id,
             version=version,
-            chips=[],
+            chips=chips or [],
             steps=steps,
         )
     )
@@ -523,7 +524,15 @@ async def prepare(s: State) -> None:
         logger.exception("question %s: business notes not read", s.question_id)
     try:
         async with scoped_session(ROLE, event.org_id, user_id) as session:
-            s.glossary = await space_glossary.load(session, space_id, user_id)
+            # AC-07-09-05: a reading the asker chose for themselves stays in their own
+            # questions; a period close or a session others share reads the Data Space's.
+            s.glossary = await space_glossary.load(
+                session,
+                space_id,
+                user_id,
+                personal=conversation.workspace_id is None
+                and question.knowledge_mode != "period_close",
+            )
     except Exception:
         # The glossary helps read a word the business defines; a turn never fails for it.
         logger.exception("question %s: glossary not read", s.question_id)
@@ -3206,6 +3215,7 @@ async def persist(s: State) -> None:
             question_id=s.question_id,
             edited_plan_id=s.edited_plan_id,
             steps=plan_steps,
+            chips=space_glossary.readings(s.ctx.question, s.glossary),
         )
         await session.flush()
         number_check: dict[str, Any] = {

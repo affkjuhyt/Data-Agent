@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 52 UC đủ tiêu chí bắt buộc | todo 5, partial 57, done 47, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 447 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 53 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 449 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -120,7 +120,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-06 | Đánh giá lớp ngữ cảnh | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 | UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 6/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. Còn 10 (p95 giao thẻ kênh ngoài): chưa có metric da_hitl_channel_delivery_seconds và chưa đo tải. |
 | UC-07-08 | Biến quyết định thành quy tắc | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026), worker_agent/behavior_rules.py. 01: quyết định có "Ghi nhớ thành quy tắc" thành quy tắc auto_handle nháp origin hitl (điều kiện từ tình huống, hành động là phương án đã chọn, review_at +90 ngày), chạy thử 30 ngày (số lần tự xử lý, số lần vẫn hỏi người, agent ảnh hưởng) và báo người phụ trách Data Space; chỉ người phụ trách hoặc người dự phòng kích hoạt. 03: lúc mở yêu cầu HITL, quy tắc auto_handle khớp thì trả lời thay (hitl.resolved by_rule), nhưng require_approval khớp thì thắng và màn hiện cả hai (context.rules). 04: nhắc trước 7 ngày, hết hiệu lực tại review_at. 05: người sửa câu trả lời của quy tắc qua :resolve với phương án khác đếm vào override_count; lần thứ hai quy tắc disabled, tình huống sau hỏi người. |
-| UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | partial | 2/2 | 3/3 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | done | 2/2 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 01: thuật ngữ nhiều nghĩa có mặc định thì planner đọc theo mặc định (glossary render) và plan ghi chip "Thuật ngữ" nêu nghĩa đã dùng, nguồn default hay chosen (glossary.readings); không mặc định, không chọn thì hỏi lại, không có chip. 05: cách hiểu riêng của người hỏi (user_term_pref) chỉ dùng trong hội thoại riêng; hội thoại trong phiên chung (báo cáo, chia sẻ) và câu hỏi kỳ chốt (knowledge_mode period_close) đọc nghĩa của Data Space. |
 | UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 4/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
 | UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 1/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
 | UC-07-12 | Lưu câu trả lời thành tri thức | partial | 2/2 | 6/6 | 1/4 | claude · 13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn. |
@@ -1270,15 +1270,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-09 Quản lý thuật ngữ và cách hiểu câu hỏi · 1/5</summary>
+<details><summary>UC-07-09 Quản lý thuật ngữ và cách hiểu câu hỏi · 3/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-07-09-01 | Chính | Cho “nợ xấu” là thuật ngữ nhiều nghĩa với mặc định nhóm 3–5 / Khi hỏi “nợ xấu tháng 9/2026” không rơi vào điều kiện phải hỏi / Thì plan dùng nhóm 3–5 và chip hiện nghĩa đó | Đánh giá agent, E2E | todo |  |
+| AC-07-09-01 | Chính | Cho “nợ xấu” là thuật ngữ nhiều nghĩa với mặc định nhóm 3–5 / Khi hỏi “nợ xấu tháng 9/2026” không rơi vào điều kiện phải hỏi / Thì plan dùng nhóm 3–5 và chip hiện nghĩa đó | Đánh giá agent, E2E | todo | `tests/unit/worker_agent/test_glossary.py` |
 | AC-07-09-02 | Chính | Cho 1 cụm từ chưa ánh xạ bị hỏi 6 lần / Khi AC03 mở danh sách / Thì cụm từ có số lần 6, câu ví dụ và gợi ý ánh xạ; ánh xạ xong thì đi qua duyệt như UC-07-02 | E2E, CSDL | todo | `tests/integration/api/test_context_reads.py` |
 | AC-07-09-03 | Thay thế | Cho cách hiểu có độ tin 0,7 / Khi hỏi / Thì có yêu cầu làm rõ trong Cần bạn và không có query_run trước khi người chọn | CSDL | todo |  |
 | AC-07-09-04 | Thay thế | Cho AC01 chọn “miền Bắc” theo địa lý / Khi AC01 và AC02 cùng hỏi “nợ xấu miền Bắc” / Thì chỉ câu của AC01 dùng user_term_pref và hiện chip “theo cách hiểu của bạn” | E2E, CSDL | todo |  |
-| AC-07-09-05 | Quy tắc | Cho AC01 có cách hiểu riêng “miền Bắc” / Khi dùng trong báo cáo phát hành, kỳ chốt hoặc câu trả lời chia sẻ cho AC02 / Thì plan dùng nghĩa của Data Space, không dùng user_term_pref | API, CSDL | todo |  |
+| AC-07-09-05 | Quy tắc | Cho AC01 có cách hiểu riêng “miền Bắc” / Khi dùng trong báo cáo phát hành, kỳ chốt hoặc câu trả lời chia sẻ cho AC02 / Thì plan dùng nghĩa của Data Space, không dùng user_term_pref | API, CSDL | todo | `tests/integration/worker_agent/test_glossary_preferences.py` |
 
 </details>
 

@@ -54,3 +54,33 @@ def test_a_meaning_reads_whichever_keys_its_route_wrote() -> None:
         == "USA — value"
     )
     assert glossary.meaning_text(None) == ""
+
+
+NPL = Term(
+    term="nợ xấu",
+    term_norm="no xau",
+    definition="Nợ có khả năng mất vốn.",
+    meanings=("Nhóm 3 đến 5 — group_code >= 3", "Nhóm 2 đến 5 — group_code >= 2"),
+    default=0,
+)
+
+
+@pytest.mark.req("AC-07-09-01")
+def test_the_default_meaning_of_a_term_is_read_and_shown_as_a_chip() -> None:
+    # The planner is told to read it with the default (rule 9)...
+    assert "[mặc định nghĩa 1]" in glossary.render("Nợ xấu tháng 9/2026?", [NPL])
+    # ...and the plan says so: one chip naming the meaning used.
+    assert glossary.readings("Nợ xấu tháng 9/2026?", [NPL]) == [
+        {
+            "kind": "term",
+            "label": "nợ xấu: Nhóm 3 đến 5 — group_code >= 3",
+            "value": "Nhóm 3 đến 5 — group_code >= 3",
+            "source": "default",
+        }
+    ]
+    # The asker's own choice is the chip's, said as theirs; no default and no choice: no chip
+    # (the planner asks back instead).
+    chosen = Term(**{**NPL.__dict__, "chosen": 1})
+    assert glossary.readings("nợ xấu", [chosen])[0]["source"] == "chosen"
+    assert glossary.readings("chuyến hợp lệ", [VALID]) == []
+    assert glossary.readings("dư nợ", [NPL]) == []
