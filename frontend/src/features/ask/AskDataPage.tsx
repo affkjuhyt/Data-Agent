@@ -16,7 +16,7 @@ import { useToast } from '../../design-system/Toast';
 import type { Feedback } from '../../lib/v1/answerReports';
 import { getExploreModel } from '../../lib/v1/explore';
 import { inUse, listBusinessNotes } from '../../lib/v1/businessNotes';
-import { saveAnswerToSession } from '../../lib/v1/questions';
+import { saveAnswerAsBoard, saveAnswerToSession } from '../../lib/v1/questions';
 import { listCollections, listDocuments } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { documentStarterQuestions, starterQuestions } from '../../lib/sampleQuestion';
@@ -272,6 +272,13 @@ export default function AskDataPage() {
       {sessionFor?.answerId && (
         <SaveToSessionDialog
           newTitle={(sessionFor.questionText || sessionFor.content).slice(0, 80)}
+          onSaveNew={(workspaceId) =>
+            saveAnswerAsBoard(workspaceId, {
+              answerId: sessionFor.answerId!,
+              title: sessionFor.questionText || sessionFor.content.slice(0, 80),
+              blocks: sessionFor.blocks,
+            })
+          }
           onClose={() => setSessionFor(null)}
           onSave={(workspaceId) =>
             saveAnswerToSession(workspaceId, {

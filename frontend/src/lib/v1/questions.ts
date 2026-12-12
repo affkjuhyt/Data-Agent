@@ -1,3 +1,4 @@
+import { getQuerySql } from './explore';
 import { pathId, v1Events, type Page, api, ok, okAs } from './client';
 import type { components } from './schema';
 
@@ -81,11 +82,16 @@ export const getAnswerLineage = async (id: string) =>
 
 /** "Đã có định nghĩa mới": the metrics of an answer whose definition was certified anew since
  *  (AC-01-02-05), each once, with the version now in force. */
-export function newerDefinitions(lineage: AnswerLineage | null | undefined): { name: string; version: number }[] {
+export function newerDefinitions(
+  lineage: AnswerLineage | null | undefined,
+): { name: string; version: number }[] {
   const seen = new Map<string, { name: string; version: number }>();
   for (const f of lineage?.figures ?? []) {
     if (f.newer_version == null || !f.metric_version) continue;
-    seen.set(f.metric_version.metric_id, { name: f.metric_version.display_name, version: f.newer_version });
+    seen.set(f.metric_version.metric_id, {
+      name: f.metric_version.display_name,
+      version: f.newer_version,
+    });
   }
   return [...seen.values()];
 }
@@ -134,3 +140,43 @@ export const saveAnswerToSession = (
       },
     }),
   );
+
+/**
+ * "Phiên mới" from an answer (AN-11, a board the agent's answer builds): the answer as its first
+ * tile, then one tile per chart or table the agent drew from a single query, holding that query's
+ * SQL as compiled (sql_generated, before the asker's policies: a refresh runs it again under the
+ * refresher's, tiles.py), so each refreshes on its own and a session report renders it. A block
+ * computed from several runs (a component split) has no one query to re-run and stays in the
+ * answer tile. Returns how many query tiles were made.
+ */
+export const saveAnswerAsBoard = async (
+  workspaceId: string,
+  answer: { answerId: string; title: string; blocks?: readonly unknown[] },
+) => {
+  await saveAnswerToSession(workspaceId, answer);
+  let made = 0;
+  for (const raw of answer.blocks ?? []) {
+    const block = raw as {
+      type?: string;
+      title?: string;
+      spec?: { title?: string };
+      query_run_ids?: string[];
+    };
+    const runs = block.query_run_ids ?? [];
+    if ((block.type !== 'chart' && block.type !== 'table') || runs.length !== 1) continue;
+    const sql = (await getQuerySql(runs[0]).catch(() => null))?.sql_generated;
+    if (!sql) continue;
+    await ok(
+      api.POST('/v1/workspaces/{id}/tiles', {
+        params: { path: { id: workspaceId } },
+        body: {
+          kind: block.type === 'chart' ? 'chart' : 'sql',
+          title: block.title ?? block.spec?.title ?? answer.title,
+          spec: { sql },
+        },
+      }),
+    );
+    made += 1;
+  }
+  return made;
+};

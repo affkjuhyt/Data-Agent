@@ -20,12 +20,15 @@ export function SaveToSessionDialog({
   onSave,
   onSaved,
   newTitle,
+  onSaveNew,
 }: {
   onClose: () => void;
   onSave: (workspaceId: string) => Promise<unknown>;
   onSaved: (workspaceId: string, title: string) => void;
   /** The name of a new session to offer; none, only existing sessions are listed. */
   newTitle?: string;
+  /** How a new session is filled when it differs from adding to one (an answer as a board). */
+  onSaveNew?: (workspaceId: string) => Promise<unknown>;
 }) {
   const sessions = useV1(['listWorkspaces'], listWorkspaces);
   const [target, setTarget] = useState<string | null>(null);
@@ -36,7 +39,7 @@ export function SaveToSessionDialog({
         return { id: chosen, title: sessions.data?.items.find((w) => w.id === chosen)?.title };
       }
       const made = await createBlankWorkspace(newTitle);
-      await onSave(made.id);
+      await (onSaveNew ?? onSave)(made.id);
       return { id: made.id, title: made.title };
     },
     { onSuccess: (saved) => onSaved(saved.id, saved.title ?? 'phiên') },
