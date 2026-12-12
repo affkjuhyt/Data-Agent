@@ -208,6 +208,23 @@ function Body({ step }: { step: TurnStep }) {
           </ul>
         </div>
       );
+    case 'group_by_meaning':
+      return (
+        <Pairs
+          rows={[
+            ['Cột', str(d.column)],
+            ['Giá trị', str(d.values)],
+            [
+              'Nhóm',
+              Object.entries(rec(d.groups))
+                .filter(([, n]) => Number(n) > 0)
+                .map(([g, n]) => `${g} ${str(n)}`)
+                .join(' · '),
+            ],
+            ['Cách xếp', 'mô hình gán nhóm theo nghĩa của tên, máy cộng số'],
+          ]}
+        />
+      );
     case 'forecast_metric':
       return (
         <Pairs

@@ -65,6 +65,7 @@ NUMBERS = Specialist(
             "explain_change",
             "explore_sql",
             "insights",
+            "group_by_meaning",
             "analyze",
             "forecast_metric",
         }

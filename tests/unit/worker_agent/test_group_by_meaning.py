@@ -1,0 +1,225 @@
+"""DA-02: group_by_meaning labels the distinct values of a text column, never rows, into the groups
+asked or "Khác"; code sums only what adds up; the mapping is shown; both are exploratory."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import types
+import uuid
+from typing import Any
+
+import pytest
+
+from services.worker_agent.agentic import specialists
+from services.worker_agent.agentic.tools import TOOLS
+from services.worker_agent.agentic.tools.base import ToolContext
+from services.worker_agent.agentic.tools.meaning import (
+    MAX_VALUES,
+    OTHER,
+    GroupByMeaning,
+    GroupByMeaningArgs,
+)
+from services.worker_agent.agentic.workspace import Workspace
+from services.worker_agent.llm import ModelUnavailable, Reply
+
+pytestmark = [pytest.mark.unit, pytest.mark.req("DA-02")]
+
+
+class Model:
+    """Answers each call with `labels(values)`; records the values each call was shown."""
+
+    def __init__(self, labels: Any) -> None:
+        self.labels = labels
+        self.shown: list[list[str]] = []
+
+    async def json_chat(self, role: str, system: str, user: str, output: Any, **_: Any) -> Any:
+        values = json.loads(user.split("<values>\n", 1)[1].split("\n</values>", 1)[0])
+        self.shown.append(values)
+        return Reply(output.model_validate({"labels": self.labels(values)}), "planner", 10, 5)
+
+
+def _ctx(ws: Workspace, model: Any) -> ToolContext:
+    return ToolContext(
+        org_id=uuid.uuid4(),
+        space_id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        question_id=uuid.uuid4(),
+        question="Doanh thu món chay so với món có thịt",
+        today=datetime.date(2026, 12, 12),
+        as_of=None,
+        purpose=None,
+        layer=types.SimpleNamespace(),  # type: ignore[arg-type]
+        model=model,
+        ws=ws,
+    )
+
+
+MEAT = {"Phở bò tái", "Bún chả"}
+VEG = {"Đậu sốt cà", "Rau muống xào"}
+
+
+def _by_name(values: list[str]) -> list[dict[str, str]]:
+    return [
+        {"value": v, "group": "Món có thịt" if v in MEAT else "Món chay" if v in VEG else OTHER}
+        for v in values
+    ]
+
+
+def _menu(ws: Workspace, **kw: Any) -> str:
+    return ws.add(
+        title="Doanh thu và tỷ lệ huỷ theo tháng và món",
+        columns=["Tháng", "Món", "Doanh thu", "Tỷ lệ huỷ"],
+        rows=[
+            ["2026-01", "Phở bò tái", 100, 2.0],
+            ["2026-01", "Đậu sốt cà", 40, 1.0],
+            ["2026-01", "Bún chả", 60, 3.0],
+            ["2026-02", "Phở bò tái", 120, 2.5],
+            ["2026-02", "Rau muống xào", 30, 0.5],
+            ["2026-02", "Trà đá", 5, 0.0],
+        ],
+        trust="certified",
+        unit="nghìn đồng",
+        units={"Tỷ lệ huỷ": "%"},
+        **kw,
+    ).id
+
+
+async def test_values_are_labelled_once_each_and_only_additive_columns_are_summed() -> None:
+    ws = Workspace()
+    d = _menu(ws)
+    model = Model(_by_name)
+    result = await GroupByMeaning().run(
+        _ctx(ws, model),
+        GroupByMeaningArgs(dataset=d, column="Món", groups=["Món chay", "Món có thịt"]),
+    )
+    assert result.ok, result.observation
+    # The model saw each distinct name once, not the six rows.
+    assert sorted(model.shown[0]) == sorted(
+        {"Phở bò tái", "Đậu sốt cà", "Bún chả", "Rau muống xào", "Trà đá"}
+    )
+    mapping, totals = (ws.get(i) for i in result.datasets)
+    assert mapping is not None and totals is not None
+    assert dict(mapping.rows) == {
+        "Phở bò tái": "Món có thịt",
+        "Đậu sốt cà": "Món chay",
+        "Bún chả": "Món có thịt",
+        "Rau muống xào": "Món chay",
+        "Trà đá": OTHER,
+    }
+    # The month cut is kept; a rate is not summed across dishes, and the observation says so.
+    assert totals.columns == ["Tháng", "Nhóm", "Doanh thu"]
+    assert totals.rows == [
+        ["2026-01", "Món chay", 40.0],
+        ["2026-01", "Món có thịt", 160.0],
+        ["2026-02", "Món chay", 30.0],
+        ["2026-02", "Món có thịt", 120.0],
+        ["2026-02", OTHER, 5.0],
+    ]
+    assert "Tỷ lệ huỷ" in result.observation and "không cộng được" in result.observation
+    assert {mapping.trust, totals.trust} == {"exploratory"}
+    assert totals.unit_of("Doanh thu") == "nghìn đồng"
+
+
+async def test_an_invented_value_a_group_not_asked_and_a_value_given_two_groups_are_other() -> None:
+    ws = Workspace()
+    d = _menu(ws)
+
+    def sloppy(values: list[str]) -> list[dict[str, str]]:
+        return [
+            {"value": "Cơm tấm", "group": "Món có thịt"},  # not in the column
+            {"value": "Phở bò tái", "group": "món có thịt"},  # case differs: still the group
+            {"value": "Bún chả", "group": "Món nướng"},  # not a group asked
+            {"value": "Đậu sốt cà", "group": "Món chay"},
+            {"value": "Đậu sốt cà", "group": "Món có thịt"},  # two answers: none
+            # "Rau muống xào" and "Trà đá" left out
+        ]
+
+    result = await GroupByMeaning().run(
+        _ctx(ws, Model(sloppy)),
+        GroupByMeaningArgs(dataset=d, column="Món", groups=["Món chay", "Món có thịt"]),
+    )
+    mapping = ws.get(result.datasets[0])
+    assert mapping is not None
+    assert dict(mapping.rows) == {
+        "Phở bò tái": "Món có thịt",
+        "Đậu sốt cà": OTHER,
+        "Bún chả": OTHER,
+        "Rau muống xào": OTHER,
+        "Trà đá": OTHER,
+    }
+
+
+@pytest.mark.parametrize(
+    ("args", "failure"),
+    [
+        ({"dataset": "d9", "column": "Món", "groups": ["a", "b"]}, "arguments"),
+        ({"dataset": "d1", "column": "Doanh thu", "groups": ["a", "b"]}, "arguments"),
+        ({"dataset": "d1", "column": "Món", "groups": ["a", OTHER]}, "arguments"),
+    ],
+)
+async def test_wrong_arguments_are_said(args: dict[str, Any], failure: str) -> None:
+    ws = Workspace()
+    _menu(ws)
+    result = await GroupByMeaning().run(_ctx(ws, Model(_by_name)), GroupByMeaningArgs(**args))
+    assert not result.ok and result.failure == failure
+
+
+async def test_too_many_values_are_refused_before_the_model_and_a_silent_model_is_transient() -> (
+    None
+):
+    ws = Workspace()
+    many = ws.add(
+        title="t",
+        columns=["Tên", "Số"],
+        rows=[[f"Món {i}", i] for i in range(MAX_VALUES + 1)],
+        trust="exploratory",
+    ).id
+    model = Model(_by_name)
+    result = await GroupByMeaning().run(
+        _ctx(ws, model), GroupByMeaningArgs(dataset=many, column="Tên", groups=["a", "b"])
+    )
+    assert not result.ok and result.failure == "logic" and model.shown == []
+
+    class Down:
+        async def json_chat(self, *_a: Any, **_k: Any) -> Any:
+            raise ModelUnavailable("down")
+
+    d = _menu(ws)
+    result = await GroupByMeaning().run(
+        _ctx(ws, Down()), GroupByMeaningArgs(dataset=d, column="Món", groups=["a", "b"])
+    )
+    assert not result.ok and result.failure == "transient"
+
+
+def test_it_is_offered_to_the_planner_and_the_numbers_specialist() -> None:
+    assert "group_by_meaning" in TOOLS
+    assert "group_by_meaning" in specialists.NUMBERS.tool_names
+
+
+async def test_an_answer_that_uses_the_groups_says_a_model_made_them() -> None:
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.agentic import plan as p
+
+    ws = Workspace()
+    d = _menu(ws)
+    result = await GroupByMeaning().run(
+        _ctx(ws, Model(_by_name)),
+        GroupByMeaningArgs(dataset=d, column="Món", groups=["Món chay", "Món có thịt"]),
+    )
+    mapping, totals = result.datasets
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
+        plan=p.Plan(
+            goal="g",
+            steps=[p.PlanStep(id="s1", tool="group_by_meaning", instruction="a", status="done")],
+        ),
+    )
+    state.composition = [{"type": "chart", "id": "b1", "dataset": totals}]
+    engine._append_caveats(state)
+    [caveat] = state.composition[-1]["items"]
+    assert "nhóm do mô hình xếp theo nghĩa" in caveat
+    assert ws.get(mapping).title in caveat  # type: ignore[union-attr]

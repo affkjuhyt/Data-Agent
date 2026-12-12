@@ -2761,6 +2761,13 @@ def _append_caveats(s: State) -> None:
                     else " Nên kiểm lại trước khi dùng: các cách viết" " chưa đồng thuận rõ."
                 )
             )
+        elif ds.id in used and ds.tool == "group_by_meaning":
+            # DA-02: the groups are a model's reading of names; the answer always says so.
+            mapping = ws.get(str((ds.reading or {}).get("mapping") or ds.id))
+            items.append(
+                f"{ds.title}: nhóm do mô hình xếp theo nghĩa của tên (Khám phá), số do máy cộng"
+                + (f"; giá trị nào vào nhóm nào xem ở “{mapping.title}”." if mapping else ".")
+            )
         elif ds.id in used and ds.tool == "forecast_metric":
             reading = ds.reading or {}
             algo = reading.get("algorithm") or "chưa rõ"

@@ -20,6 +20,7 @@ from services.worker_agent.agentic.tools.explain import ExplainChange
 from services.worker_agent.agentic.tools.extracted import CountDocuments
 from services.worker_agent.agentic.tools.forecast import ForecastMetric
 from services.worker_agent.agentic.tools.insights import Insights
+from services.worker_agent.agentic.tools.meaning import GroupByMeaning
 from services.worker_agent.agentic.tools.query import ExploreSql, QueryMetric
 from services.worker_agent.agentic.tools.space import DescribeSpace, ListMembers
 from services.worker_agent.agentic.tools.specialists import InvestigateDocuments, InvestigateNumbers
@@ -73,6 +74,8 @@ TOOLS: dict[str, Tool] = {
         ExploreSql(),
         # AL-02: trend, streak, concentration, outliers by arithmetic, not by model-written pandas.
         Insights(),
+        # DA-02: groups no column holds, read from the meaning of names; code sums.
+        GroupByMeaning(),
         *([Analyze()] if python_enabled() else []),
         SearchDocuments(),
         # DI-17: a count across a whole collection, from its extracted rows, not from passages.
