@@ -474,7 +474,7 @@ async def update_metric(
 ) -> MetricView:
     async with transaction(ROLE, principal) as session:
         row = await _metric(session, metric_id, principal, data_space, lock=True)
-        await still_current(request)
+        still_current(request, row.updated_at)
         if body.code is not None and body.code != row.code:
             raise Problem(409, "immutable", "A metric code cannot change after creation.")
         if body.consumer_group is not None:

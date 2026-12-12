@@ -15,15 +15,17 @@ blind. The frontend sends the ETag of its last GET of the resource (lib/v1/clien
 
 The comparison is not a lock: two writers that both read the same ETag can still both pass the
 check within milliseconds of each other. Tables where that matters keep their own OCC (D5.3,
-invariant "OCC thay cho last-write-wins"), or call still_current once their row is locked: the
-lock orders the two writers, and the second reads the resource again after the first committed
+invariant "OCC thay cho last-write-wins"), or call still_current with their row's updated_at
+once it is locked: the lock orders the two writers, and the second finds the first's updated_at
 (C6, 13/12/2026: two PATCHes of a data product with the same ETag both wrote). This gives every
 other resource the lost-update guard A1 asks for without a version column on each table.
 """
 
 from __future__ import annotations
 
+import datetime
 import hashlib
+import json
 import re
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -64,6 +66,19 @@ def _matches(if_match: str, current: str) -> bool:
 
 async def _current_etag(request: Request, resource: str) -> str | None:
     """The ETag a GET of `resource` would carry for this caller, read through the app itself."""
+    return (await _current(request, resource))[0]
+
+
+def _updated_at(body: bytes) -> str | None:
+    try:
+        value = json.loads(body).get("updated_at")
+    except (ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) else None
+
+
+async def _current(request: Request, resource: str) -> tuple[str | None, str | None]:
+    """The ETag and the `updated_at` of `resource` as a GET by this caller reads it now."""
     scope: dict[str, Any] = {
         **request.scope,
         "method": "GET",
@@ -78,6 +93,7 @@ async def _current_etag(request: Request, resource: str) -> str | None:
         scope.pop(key, None)
     status = 0
     etag: str | None = None
+    body = bytearray()
 
     async def receive() -> dict[str, Any]:
         return {"type": "http.request", "body": b"", "more_body": False}
@@ -89,25 +105,34 @@ async def _current_etag(request: Request, resource: str) -> str | None:
             for key, value in message.get("headers", []):
                 if key.decode().lower() == "etag":
                     etag = value.decode()
+        elif message["type"] == "http.response.body":
+            body.extend(message.get("body", b""))
 
     await request.app(scope, receive, send)
-    return etag if status == 200 else None
+    if status != 200:
+        return None, None
+    return etag, _updated_at(bytes(body))
 
 
 STALE = "The resource changed since you read it; read it again before writing."
 
 
-async def still_current(request: Request) -> None:
-    """In the write's transaction, once its row is locked FOR UPDATE: the If-Match it sent must
-    still be the ETag of the resource read now. The read is the in-process GET, on its own
-    connection, so it sees what an earlier writer committed and nothing of this transaction's.
-    No If-Match, or no GET of the resource: nothing to compare, as in the middleware."""
-    if_match = request.headers.get("If-Match")
-    resource = _resource_of(request) if if_match else None
-    if not if_match or resource is None:
+def still_current(request: Request, updated_at: datetime.datetime) -> None:
+    """In the write's transaction, once its row is locked FOR UPDATE: the row's updated_at must
+    still be the one of the representation whose ETag the If-Match matched in the middleware. The
+    lock orders two writers that read the same ETag; the second finds the first's updated_at and
+    gets 412. Compared on the locked row, not by reading the resource again: that read took a
+    second pooled connection while the lock and the first were held, and concurrent PATCHes could
+    starve the pool every route shares. No If-Match, or a representation without updated_at:
+    nothing to compare, as in the middleware."""
+    seen = getattr(request.state, "if_match_updated_at", None)
+    if seen is None:
         return
-    current = await _current_etag(request, resource)
-    if current is not None and not _matches(if_match, current):
+    try:
+        read = datetime.datetime.fromisoformat(seen)
+    except ValueError:
+        return
+    if read != updated_at:
         raise Problem(412, "precondition_failed", STALE)
 
 
@@ -132,9 +157,11 @@ async def etag_middleware(
         )
     resource = _resource_of(request) if if_match else None
     if if_match and resource:
-        current = await _current_etag(request, resource)
+        current, updated_at = await _current(request, resource)
         if current is not None and not _matches(if_match, current):
             return problem_response(Problem(412, "precondition_failed", STALE))
+        # What the handler compares its locked row with (still_current).
+        request.state.if_match_updated_at = updated_at
     response = await call_next(request)
     if (
         request.method != "GET"

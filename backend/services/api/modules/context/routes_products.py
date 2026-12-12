@@ -668,7 +668,7 @@ async def update_data_product(
         raise field_error("body", "Nothing to change.")
     async with transaction(ROLE, principal) as session:
         row = await _product(session, product_id, principal, data_space, lock=True)
-        await still_current(request)
+        still_current(request, row.updated_at)
         owner = changes.get("owner_id", row.owner_id)
         steward = changes.get("steward_id", row.steward_id)
         owner_changed = "owner_id" in changes and owner != row.owner_id

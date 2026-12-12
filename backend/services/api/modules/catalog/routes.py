@@ -1600,7 +1600,7 @@ async def update_dataset(
             raise Problem(422, "validation_failed", f"{name} cannot be null.")
     async with transaction(ROLE, principal) as session:
         row = await _dataset(session, principal, space, dataset_id, lock=True)
-        await still_current(request)
+        still_current(request, row.updated_at)
         columns = await _columns(session, row.id)
         by_id = {c.id: c for c in columns}
         names = {c.name for c in columns}

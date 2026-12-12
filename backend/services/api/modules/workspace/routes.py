@@ -473,7 +473,7 @@ async def patch_workspace(
         raise _invalid("params.period", "A period is written 2026, 2026-Q3, 2026-08 or 2026-08-31.")
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "edit", lock=True)
-        await still_current(request)
+        still_current(request, item.updated_at)
         status = changes.pop("status", item.status)
         if changes and item.status != "active" and status != "active":
             raise Problem(409, "invalid_state", "An archived workspace cannot be edited.")
