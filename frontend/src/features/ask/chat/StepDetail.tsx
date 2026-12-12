@@ -225,6 +225,17 @@ function Body({ step }: { step: TurnStep }) {
           ]}
         />
       );
+    case 'filter_by_meaning':
+      return (
+        <Pairs
+          rows={[
+            ['Cột', str(d.column)],
+            ['Giữ', str(d.keep)],
+            ['Giá trị giữ lại', `${str(d.kept)}/${str(d.values)}`],
+            ['Cách chọn', 'mô hình chọn theo nghĩa của tên, dòng giữ nguyên'],
+          ]}
+        />
+      );
     case 'forecast_metric':
       return (
         <Pairs

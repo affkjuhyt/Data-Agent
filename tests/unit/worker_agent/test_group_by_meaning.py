@@ -223,3 +223,71 @@ async def test_an_answer_that_uses_the_groups_says_a_model_made_them() -> None:
     [caveat] = state.composition[-1]["items"]
     assert "nhóm do mô hình xếp theo nghĩa" in caveat
     assert ws.get(mapping).title in caveat  # type: ignore[union-attr]
+
+
+@pytest.mark.req("DA-07")
+async def test_filter_by_meaning_keeps_rows_sums_nothing_and_names_what_it_kept() -> None:
+    from services.worker_agent.agentic.tools.meaning import FilterByMeaning, FilterByMeaningArgs
+
+    ws = Workspace()
+    d = _menu(ws)
+    model = Model(
+        lambda values: [{"value": v, "group": "món chay" if v in VEG else OTHER} for v in values]
+    )
+    result = await FilterByMeaning().run(
+        _ctx(ws, model), FilterByMeaningArgs(dataset=d, column="Món", keep="món chay")
+    )
+    assert result.ok, result.observation
+    chosen, filtered = (ws.get(i) for i in result.datasets)
+    assert chosen is not None and filtered is not None
+    # Every column kept, a rate too: rows are kept or dropped, nothing is added up.
+    assert filtered.columns == ["Tháng", "Món", "Doanh thu", "Tỷ lệ huỷ"]
+    assert filtered.rows == [
+        ["2026-01", "Đậu sốt cà", 40, 1.0],
+        ["2026-02", "Rau muống xào", 30, 0.5],
+    ]
+    assert filtered.trust == "exploratory" and filtered.unit_of("Tỷ lệ huỷ") == "%"
+    # The members, for query_metric's filters at another cut.
+    assert '["Đậu sốt cà", "Rau muống xào"]' in result.observation
+    assert result.detail["kept"] == 2 and result.detail["values"] == 5
+
+
+@pytest.mark.req("DA-07")
+async def test_filter_by_meaning_with_nothing_kept_says_so_and_an_answer_names_the_pick() -> None:
+    from services.worker_agent.agentic import engine
+    from services.worker_agent.agentic import plan as p
+    from services.worker_agent.agentic.tools.meaning import FilterByMeaning, FilterByMeaningArgs
+
+    ws = Workspace()
+    d = _menu(ws)
+    none = await FilterByMeaning().run(
+        _ctx(ws, Model(lambda values: [])),
+        FilterByMeaningArgs(dataset=d, column="Món", keep="hải sản"),
+    )
+    assert none.ok and none.detail["kept"] == 0 and "Không giá trị nào" in none.observation
+    kept = await FilterByMeaning().run(
+        _ctx(ws, Model(_by_name)), FilterByMeaningArgs(dataset=d, column="Món", keep="Món chay")
+    )
+    # A certified read filtered on the kept members afterwards: the pick is still the model's.
+    read = ws.add(
+        title="Doanh thu theo tháng",
+        columns=["Tháng", "Doanh thu"],
+        rows=[["2026-01", 40]],
+        trust="certified",
+    )
+    state = engine.State(
+        event=types.SimpleNamespace(),  # type: ignore[arg-type]
+        question_id=uuid.uuid4(),
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
+        plan=p.Plan(
+            goal="g", steps=[p.PlanStep(id="s1", tool="filter_by_meaning", instruction="a")]
+        ),
+    )
+    state.composition = [{"type": "chart", "id": "b1", "dataset": read.id}]
+    engine._append_caveats(state)
+    caveats = state.composition[-1]["items"]
+    mapping = ws.get(kept.datasets[0])
+    assert mapping is not None
+    assert any("Món chay" in c and mapping.title in c and "do mô hình chọn" in c for c in caveats)
+    assert "filter_by_meaning" in TOOLS and "filter_by_meaning" in specialists.NUMBERS.tool_names

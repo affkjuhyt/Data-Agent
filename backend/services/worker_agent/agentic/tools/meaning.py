@@ -1,4 +1,5 @@
-"""Group the members of a text column by meaning (DA-02, the survey's semantic operators).
+"""Group or filter the members of a text column by meaning (DA-02, DA-07: the survey's semantic
+operators).
 
 "Revenue of mountain bikes against road bikes" over product names, "promotions that are seasonal
 against volume discounts" over promotion names: the groups are not in any column, and a LIKE
@@ -67,7 +68,11 @@ def _text_column(ds: Dataset, column: str) -> int | str:
 
 
 async def _label(
-    ctx: ToolContext, values: list[str], groups: list[str], meaning: str
+    ctx: ToolContext,
+    values: list[str],
+    groups: list[str],
+    meaning: str,
+    task: str = "group_by_meaning",
 ) -> dict[str, str] | None:
     """value → group for every value, OTHER where the model gave none or two; None when the model
     is not there."""
@@ -88,9 +93,7 @@ async def _label(
             )
         except ModelUnavailable:
             return None
-        ctx.models.append(
-            {"task": "group_by_meaning", "model_name": reply.model, "tokens": reply.tokens}
-        )
+        ctx.models.append({"task": task, "model_name": reply.model, "tokens": reply.tokens})
         asked = set(part)
         for label in reply.content.labels:
             group = allowed.get(label.group.strip().casefold())
@@ -235,3 +238,110 @@ class GroupByMeaning(Tool):
             },
         )
         return out, dropped
+
+
+class FilterByMeaningArgs(ToolArgs):
+    dataset: str = Field(description="mã dataset đã có (d1, d2…) có cột chữ cần lọc")
+    column: str = Field(description="cột chữ cần lọc theo nghĩa (tên sản phẩm, lý do, tiêu đề…)")
+    keep: str = Field(description="giữ các giá trị nào, vài chữ theo câu hỏi (ví dụ: món chay)")
+    meaning: str = Field(default="", description="giữ nghĩa là gì, một câu, nếu cần nói rõ")
+
+
+class FilterByMeaning(Tool):
+    """DA-07: the rows of a dataset whose member is of a meaning the question names, and the
+    members themselves, for the planner to read the metric again filtered on them (by month, by
+    region…). Rows are kept or dropped, nothing is summed: it holds for any measure."""
+
+    name = "filter_by_meaning"
+    title = "Lọc theo nghĩa"
+    description = (
+        "giữ các dòng của dataset có giá trị một cột chữ mang NGHĨA câu hỏi nêu (toán tử ngữ nghĩa),"
+        " khi không cột nào có sẵn điều kiện đó và từ khoá không đủ: các món chay trong tên món,"
+        f" các khiếu nại về giao hàng trong tiêu đề phiếu. Tối đa {MAX_VALUES} giá trị phân biệt."
+        " Ra dataset đã lọc (không cộng gì) và danh sách giá trị giữ lại: đưa danh sách ấy vào"
+        " filters của query_metric để đọc chỉ số ở cách chia khác. Model chỉ chọn giá trị (Khám phá)"
+    )
+    Args = FilterByMeaningArgs
+
+    async def run(self, ctx: ToolContext, args: FilterByMeaningArgs) -> ToolResult:  # type: ignore[override]
+        ds = ctx.ws.get(args.dataset)
+        if ds is None:
+            return ToolResult(False, f"không có dataset {args.dataset}", failure="arguments")
+        at = _text_column(ds, args.column)
+        if isinstance(at, str):
+            return ToolResult(False, at, failure="arguments")
+        keep = " ".join(args.keep.split())
+        if not keep or keep.casefold() == OTHER.casefold():
+            return ToolResult(False, "cần nói giữ các giá trị nào", failure="arguments")
+        values = list(dict.fromkeys(str(plain(r[at])) for r in ds.rows if r[at] is not None))
+        if not values:
+            return ToolResult(False, f"cột {args.column} không có giá trị", failure="logic")
+        if len(values) > MAX_VALUES:
+            return ToolResult(
+                False,
+                f"cột {args.column} có {len(values)} giá trị phân biệt, quá {MAX_VALUES}: lọc hoặc"
+                " chọn cột ít giá trị hơn trước",
+                failure="logic",
+            )
+        mapping = await _label(ctx, values, [keep], args.meaning, task=self.name)
+        if mapping is None:
+            return ToolResult(False, "mô hình không phản hồi", failure="transient")
+        kept = [v for v in values if mapping[v] == keep]
+        chosen = ctx.ws.add(
+            title=f"{args.column} thuộc “{keep}”: {len(kept)}/{len(values)} giá trị",
+            columns=[args.column, "Giữ"],
+            rows=[[v, "có" if v in kept else "không"] for v in values],
+            trust="exploratory",
+            query_run_ids=list(ds.query_run_ids),
+            metric_version_ids=list(ds.metric_version_ids),
+            step_id=ctx.step_id,
+            tool=self.name,
+            reading={"filtered_from": ds.id, "column": args.column, "keep": keep},
+        )
+        if not kept:
+            return ToolResult(
+                True,
+                f"Không giá trị nào của {args.column} mang nghĩa “{keep}” (mô hình xét"
+                f" {len(values)} giá trị).\n{chosen.preview()}",
+                [chosen.id],
+                detail={"input": ds.id, "column": args.column, "values": len(values), "kept": 0},
+            )
+        wanted = set(kept)
+        filtered = ctx.ws.add(
+            title=f"{ds.title}, chỉ {args.column} thuộc “{keep}”",
+            columns=list(ds.columns),
+            rows=[r for r in ds.rows if r[at] is not None and str(plain(r[at])) in wanted],
+            trust="exploratory",
+            query_run_ids=list(ds.query_run_ids),
+            metric_version_ids=list(ds.metric_version_ids),
+            step_id=ctx.step_id,
+            tool=self.name,
+            unit=ds.unit,
+            units=dict(ds.units),
+            truncated=ds.truncated,
+            summable=ds.summable,
+            reading={**(ds.reading or {}), "filtered_from": ds.id, "mapping": chosen.id},
+        )
+        said = (
+            f"Mô hình chọn {len(kept)}/{len(values)} giá trị của {args.column} mang nghĩa “{keep}”"
+            " (Khám phá); dòng được giữ nguyên, không cộng. Giá trị giữ lại (dùng làm filters của"
+            f" query_metric): {json.dumps(kept[:60], ensure_ascii=False)}"
+            + (f" và {len(kept) - 60} giá trị nữa" if len(kept) > 60 else "")
+            + "."
+        )
+        if ds.truncated:
+            said += f" {ds.id} bị cắt bớt dòng: chỉ xét các dòng đã đọc."
+        return ToolResult(
+            True,
+            f"{said}\n{filtered.preview()}",
+            [chosen.id, filtered.id],
+            detail={
+                "input": ds.id,
+                "column": args.column,
+                "keep": keep,
+                "values": len(values),
+                "kept": len(kept),
+                "dataset": filtered.id,
+                "mapping": chosen.id,
+            },
+        )

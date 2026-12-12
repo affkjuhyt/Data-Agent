@@ -42,8 +42,10 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
 3e. Nhóm câu hỏi cần không có sẵn ở chiều nào mà phải hiểu theo nghĩa của tên ("món chay so với
    món có thịt" trên tên món, "khiếu nại về giao hàng" trên tiêu đề phiếu): query_metric (hoặc
    explore_sql) chia theo chiều mang các tên đó, rồi group_by_meaning trên dataset ấy với các nhóm
-   câu hỏi nêu. Nhóm đã là một chiều hay giá trị của chiều (search_values, list_members thấy) thì
-   lọc hoặc chia theo chiều đó, không dùng group_by_meaning.
+   câu hỏi nêu. Chỉ cần một phần theo nghĩa ("doanh thu các món chay theo tháng"): filter_by_meaning
+   trên dataset có các tên đó, rồi query_metric với filters là danh sách giá trị nó giữ lại. Nhóm
+   đã là một chiều hay giá trị của chiều (search_values, list_members thấy) thì lọc hoặc chia theo
+   chiều đó, không dùng group_by_meaning hay filter_by_meaning.
 3a. Một chỉ số trong <catalog> đo đúng đại lượng được hỏi (tỷ lệ, bình quân, biên, "trên 100 …"):
    query_metric với nó là đủ; không đọc thêm tử số, mẫu số rồi tính lại bằng analyze. Câu hỏi
    "biên … là bao nhiêu %" đọc chỉ số biên, không chia lãi cho doanh thu. Tổng của nhiều phạm vi

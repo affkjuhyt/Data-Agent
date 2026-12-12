@@ -2784,6 +2784,15 @@ def _append_caveats(s: State) -> None:
                 f"{ds.title}: nhóm do mô hình xếp theo nghĩa của tên (Khám phá), số do máy cộng"
                 + (f"; giá trị nào vào nhóm nào xem ở “{mapping.title}”." if mapping else ".")
             )
+        elif used and ds.tool == "filter_by_meaning" and (ds.reading or {}).get("keep"):
+            # DA-07: once the model picked the members, every figure read on them stands on that
+            # pick, also a certified metric read again with them as filters; said once, by the
+            # list of what was kept.
+            reading = ds.reading or {}
+            items.append(
+                f"Các {reading.get('column')} thuộc “{reading.get('keep')}” do mô hình chọn theo"
+                f" nghĩa của tên (Khám phá); danh sách ở “{ds.title}”."
+            )
         elif ds.id in used and ds.tool == "forecast_metric":
             reading = ds.reading or {}
             algo = reading.get("algorithm") or "chưa rõ"
