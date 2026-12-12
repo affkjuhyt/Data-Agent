@@ -2090,3 +2090,42 @@ async def test_an_org_wide_skill_waits_for_the_administrator_and_not_for_its_aut
         second = await api.post(url, headers=team.headers("admin"), json={"decision": "accept"})
         assert second.status_code == 200, second.text
         assert second.json()["status"] == "accepted"
+
+
+@pytest.mark.req("AC-07-03-05")
+async def test_accepting_waits_while_another_proposal_changed_the_same_object(team: Team) -> None:
+    target = uuid.uuid4()
+    pending = _proposal(team, target_ref=target, title="Thêm từ đồng nghĩa “dư nợ”")
+    with team.seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE inbox.proposal SET created_at = now() - interval '2 days' WHERE id = %s",
+            (str(pending),),
+        )
+    url = f"/v1/proposals/{pending}"
+    async with client(team) as api:
+        fresh = await api.get(url, headers=team.headers("reviewer"))
+        assert fresh.status_code == 200, fresh.text
+        assert fresh.json()["diff_stale"] is False
+        # Meanwhile another proposal on the same object was applied.
+        _proposal(
+            team,
+            target_ref=target,
+            title="Sửa từ đồng nghĩa “dư nợ”",
+            status="applied",
+            applied_at="now()",
+        )
+        stale = await api.get(url, headers=team.headers("reviewer"))
+        assert stale.json()["diff_stale"] is True
+        assert "Sửa từ đồng nghĩa" in stale.json()["stale_reason"]
+        locked = await api.post(
+            f"{url}:decide", headers=team.headers("reviewer"), json={"decision": "accept"}
+        )
+        assert locked.status_code == 409, locked.text
+        assert locked.json()["code"] == "conflict"
+        # Rejecting it is still possible.
+        rejected = await api.post(
+            f"{url}:decide",
+            headers=team.headers("reviewer"),
+            json={"decision": "reject", "note": "Đã có thay đổi mới hơn"},
+        )
+        assert rejected.status_code == 200, rejected.text

@@ -156,6 +156,10 @@ class ProposalDetail(ProposalView):
     eval_run: EvalRunSummary | None = None
     changed_results: list[ChangedResult] = Field(default_factory=list)
     reviews: list[ProposalReviewView] = Field(default_factory=list)
+    # AC-07-03-05: another proposal changed the same object after this one was made; its diff
+    # compares against what is no longer in use, so accepting waits for it to be computed again.
+    diff_stale: bool = False
+    stale_reason: str | None = None
 
 
 class ProposalDecision(BaseModel):

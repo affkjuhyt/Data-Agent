@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 49 UC đủ tiêu chí bắt buộc | todo 6, partial 59, done 44, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 435 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 50 UC đủ tiêu chí bắt buộc | todo 6, partial 58, done 45, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 438 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -114,7 +114,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-07-01 | Định nghĩa chỉ số | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04 (người dùng chọn 13/12): công thức đọc cột mà chính sách cột hoặc che áp cho người chạy thử thì là break "không biên dịch được: cột X ngoài quyền", không chứng nhận được; bảng chỉ có chính sách hàng vẫn giữ lại số. 05: tháng có mẫu số bằng 0 thì để trống, không lỗi, xem trước có cảnh báo "Mẫu số (…) bằng 0". 08: tỷ lệ toàn hàng tính lại từ tử và mẫu. |
 | UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | done | 2/2 | 4/4 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 02: trước khi mở đề xuất, quan hệ được kiểm khoá theo cardinality (khoá có giá trị lặp thì nối sẽ nhân dòng) và ví dụ gắn một chỉ số trả một số được so với chỉ số cùng kỳ; trượt thì ghi check_result (passed false, lý do) và không gửi duyệt; SQL ví dụ không chạy cũng ghi trượt (v3_0077, API trả check_result). 05: ví dụ active đọc cột đã bị xoá thành stale khi áp thay đổi schema, chỉ ví dụ active vào ngữ cảnh mô hình. |
-| UC-07-03 | Duyệt đề xuất | partial | 1/1 | 3/3 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-03 | Duyệt đề xuất | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04: dịch vụ sở hữu không áp dụng được (trả false hay ném lỗi) thì đề xuất apply_failed và người duyệt nhận cảnh báo cao một lần. 05: đề xuất khác trên cùng đối tượng (chỉ số với metric_change) đã áp dụng sau khi đề xuất này tạo thì GET trả diff_stale và lý do, chấp nhận bị 409 conflict, nút Chấp nhận khoá; từ chối vẫn được. 07: housekeeping hằng giờ chuyển đề xuất chờ quá expires_at (30 ngày) sang expired, đóng thẻ duyệt, báo người phụ trách Data Space; 29 ngày giữ nguyên. |
 | UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-05 | Khai báo thẩm quyền nguồn | partial | 1/1 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-06 | Đánh giá lớp ngữ cảnh | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
@@ -288,7 +288,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-26 | UC-07-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-27 | UC-07-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-28 | UC-07-03, UC-07-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/libs/dataagent_db/models/inbox.py` +11 |
-| BR-29 | UC-07-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/inbox.py`, `backend/schema/csdl/definitions.json` +1 |
+| BR-29 | UC-07-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/inbox.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-30 | UC-07-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/conflict.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-31 | UC-07-04 | todo | `backend/services/api/modules/conflict/routes.py`, `tests/integration/api/test_conflict.py` |
 | BR-32 | UC-08-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/schema/csdl/definitions.json` +13 |
@@ -1187,17 +1187,17 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-03 Duyệt đề xuất · 5/8</summary>
+<details><summary>UC-07-03 Duyệt đề xuất · 8/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-03-01 | Chính | Cho đề xuất thêm từ đồng nghĩa đổi lớp ngữ cảnh / Khi AC03 mở Chi tiết duyệt và chấp nhận / Thì màn có diff, lý do, bằng chứng, số câu đúng trước và sau, phiên và báo cáo ảnh hưởng; có proposal_review, sự kiện proposa… | E2E, CSDL | todo | `tests/integration/api/test_inbox_eval.py`, `tests/integration/worker_agent/test_semantic_review.py` |
 | AC-07-03-02 | Thay thế | Cho đề xuất / Khi từ chối không ghi lý do / Thì bị từ chối; có lý do thì đề xuất rejected và lý do được lưu | API | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-03-03 | Thay thế | Cho đề xuất đổi NPL_RATIO đang dùng trong báo cáo đã nộp / Khi AC03 chấp nhận / Thì đề xuất chưa phát hành cho tới khi AC06 duyệt bước sau | API, CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
-| AC-07-03-04 | Ngoại lệ | Cho dịch vụ sở hữu lỗi khi phát hành / Khi chấp nhận / Thì đề xuất chuyển Lỗi áp dụng và người duyệt nhận thông báo | API, CSDL | todo |  |
-| AC-07-03-05 | Ngoại lệ | Cho đối tượng đã bị đề xuất khác đổi khi đang chờ / Khi mở duyệt / Thì nút chấp nhận bị khoá cho tới khi tính lại diff | API, E2E | todo |  |
+| AC-07-03-04 | Ngoại lệ | Cho dịch vụ sở hữu lỗi khi phát hành / Khi chấp nhận / Thì đề xuất chuyển Lỗi áp dụng và người duyệt nhận thông báo | API, CSDL | todo | `tests/integration/worker_agent/test_metric_changes.py` |
+| AC-07-03-05 | Ngoại lệ | Cho đối tượng đã bị đề xuất khác đổi khi đang chờ / Khi mở duyệt / Thì nút chấp nhận bị khoá cho tới khi tính lại diff | API, E2E | todo | `frontend/src/features/needs-you/details.test.tsx`, `tests/integration/api/test_inbox_eval.py` |
 | AC-07-03-06 | Quy tắc | Cho bản nháp làm số câu đúng giảm từ 92 xuống 90 / Khi chấp nhận mà chưa mở 2 câu bị đổi kết quả / Thì bị từ chối; đã xem cả 2 thì chấp nhận được | API, E2E | todo | `tests/integration/api/test_inbox_eval.py` |
-| AC-07-03-07 | Quy tắc | Cho đề xuất chờ 31 ngày / Khi job hết hạn chạy / Thì đề xuất chuyển Hết hạn và trưởng nhóm nhận báo; 29 ngày thì giữ nguyên | CSDL | todo |  |
+| AC-07-03-07 | Quy tắc | Cho đề xuất chờ 31 ngày / Khi job hết hạn chạy / Thì đề xuất chuyển Hết hạn và trưởng nhóm nhận báo; 29 ngày thì giữ nguyên | CSDL | todo | `tests/integration/worker_agent/test_housekeeping.py` |
 | AC-07-03-08 | Quy tắc | Cho AC03 là người đề xuất / Khi AC03 gọi :decide / Thì bị từ chối | API | todo | `tests/integration/api/test_inbox_eval.py` |
 
 </details>

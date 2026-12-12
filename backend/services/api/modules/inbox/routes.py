@@ -579,8 +579,11 @@ async def _proposal_detail(
             .order_by(inbox.ProposalReview.step, inbox.ProposalReview.decided_at)
         )
     ).all()
+    newer = await _changed_since(session, row)
     return ProposalDetail(
         **ProposalView.model_validate(row, from_attributes=True).model_dump(),
+        diff_stale=newer is not None,
+        stale_reason=_stale_reason(newer),
         summary=await describe(
             session, row, principal, run=run, changed=None if changed is None else len(changed)
         ),
@@ -589,6 +592,48 @@ async def _proposal_detail(
             ChangedResult.model_validate(r, from_attributes=True) for r in changed or []
         ],
         reviews=[ProposalReviewView.model_validate(r, from_attributes=True) for r in reviews],
+    )
+
+
+def _object_key(row: inbox.Proposal) -> str | None:
+    """What a proposal changes: its target, or for a metric version the metric (two versions of one
+    metric change the same thing)."""
+    diff = row.diff if isinstance(row.diff, dict) else {}
+    if row.kind == "metric_change" and diff.get("metric_id"):
+        return f"metric:{diff['metric_id']}"
+    return f"{row.target_service}:{row.target_ref}" if row.target_ref else None
+
+
+async def _changed_since(session: AsyncSession, row: inbox.Proposal) -> inbox.Proposal | None:
+    """Another proposal on the same object applied after this one was made (AC-07-03-05)."""
+    key = _object_key(row)
+    if key is None or row.status not in DECIDABLE_PROPOSAL:
+        return None
+    p = inbox.Proposal
+    query = select(p).where(
+        p.org_id == row.org_id,
+        p.id != row.id,
+        p.status == "applied",
+        p.applied_at > row.created_at,
+    )
+    if key.startswith("metric:"):
+        query = query.where(
+            p.kind == "metric_change", p.diff["metric_id"].astext == key.removeprefix("metric:")
+        )
+    else:
+        query = query.where(p.target_service == row.target_service, p.target_ref == row.target_ref)
+    found: inbox.Proposal | None = await session.scalar(
+        query.order_by(p.applied_at.desc()).limit(1)
+    )
+    return found
+
+
+def _stale_reason(newer: inbox.Proposal | None) -> str | None:
+    if newer is None:
+        return None
+    return (
+        f"Đối tượng đã được đổi bởi đề xuất “{newer.title}” sau khi đề xuất này được tạo:"
+        " tính lại diff (gửi xem trước lại) trước khi chấp nhận."
     )
 
 
@@ -628,6 +673,8 @@ async def decide_proposal(
                 409, "invalid_state", f"The proposal is {row.status} and cannot be decided."
             )
         _require_decider(principal, row)
+        if accepting and (newer := await _changed_since(session, row)) is not None:
+            raise Problem(409, "conflict", _stale_reason(newer))
         # Each step the caller takes on their own work writes its own audit row.
         self_steps: list[str] = []
         if two_people(

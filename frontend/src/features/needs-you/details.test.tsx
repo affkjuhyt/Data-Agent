@@ -70,6 +70,8 @@ describe('ProposalPage', () => {
 /** A proposal as the api sends it: no PROPOSAL display fields, jsonb the producer chose. */
 const fromApi = (eval_run: ProposalWire['eval_run']): ProposalWire => ({
   id: '0192f0aa-0000-7000-8000-000000000001',
+  diff_stale: false,
+  stale_reason: null,
   data_space_id: '0192f0aa-0000-7000-8000-0000000000d5',
   kind: 'metric_change',
   target_service: 'semantic',
@@ -223,6 +225,23 @@ describe('ProposalPage on the api', () => {
       screen.getByText('Chưa có số liệu trong 6 kỳ gần nhất để xem trước.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/"metric_code"/)).not.toBeInTheDocument();
+  });
+
+  it('AC-07-03-05: locks accepting while another proposal changed the same object', async () => {
+    const stale = {
+      ...fromApi(null),
+      diff_stale: true,
+      stale_reason: 'Đối tượng đã được đổi bởi đề xuất “Sửa từ đồng nghĩa”: tính lại diff.',
+    };
+    routeId = stale.id;
+    server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(stale)));
+    wrap(<ProposalPage />);
+    expect(await screen.findByText(/đã được đổi bởi đề xuất/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chấp nhận' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Từ chối' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('says when the proposal has not been evaluated', async () => {

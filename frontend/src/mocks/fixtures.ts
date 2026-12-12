@@ -978,6 +978,8 @@ export function proposalsFixture(): ProposalWire[] {
   return [
     {
       id: 'pr-0318',
+      diff_stale: false,
+      stale_reason: null,
       code: 'PR-0318',
       kind: 'metric_change',
       title: 'NPL_RATIO v5 · tính khoản cơ cấu lần 2 vào nhóm 3',
@@ -1035,6 +1037,8 @@ export function proposalsFixture(): ProposalWire[] {
     },
     {
       id: 'proposal-214',
+      diff_stale: false,
+      stale_reason: null,
       code: 'PR-0321',
       kind: 'writeback',
       title: 'Điều chỉnh nợ quá hạn của 214 khoản vay',

@@ -35656,6 +35656,11 @@
      "diff": {
       "title": "Diff"
      },
+     "diff_stale": {
+      "default": false,
+      "title": "Diff Stale",
+      "type": "boolean"
+     },
      "eval_run": {
       "anyOf": [
        {
@@ -35728,6 +35733,17 @@
       },
       "title": "Reviews",
       "type": "array"
+     },
+     "stale_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stale Reason"
      },
      "status": {
       "title": "Status",

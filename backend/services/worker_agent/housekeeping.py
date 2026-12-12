@@ -11,6 +11,8 @@ housekeeping): what expires, and what is late.
 * An ingest job past its freshness SLA (the job's, else its source's) puts its source in
   needs_fix saying since when the data has not been refreshed; back within it, the source is
   active again (BR-56, AC-04-06-06).
+* A proposal still waiting past its expires_at (30 days, BR-29) is expired, its approval card
+  closed, and the Data Space's steward (the team lead) told (AC-07-03-07).
 
 Every step runs again safely: a told owner is not told twice, a deleted record is gone.
 """
@@ -27,12 +29,14 @@ import aioboto3
 from sqlalchemy import delete, func, select
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, ingest, notify
+from libs.dataagent_db.models import catalog, inbox, ingest, notify, org
 from services.worker_agent.uploads import store_config
 
 logger = logging.getLogger(__name__)
 
 INGEST_ROLE = "svc_ingest"
+INBOX_ROLE = "svc_inbox"
+WAITING = ("open", "evaluating", "pending_review")
 CATALOG_ROLE = "svc_catalog"
 NOTIFY_ROLE = "svc_notify"
 DLQ_BUCKET = os.environ.get("INGEST_DLQ_BUCKET", "da-ingest")
@@ -50,6 +54,7 @@ async def run(org_id: uuid.UUID, now: datetime.datetime | None = None) -> dict[s
         "dlq_deleted": await expire_dlq(org_id, now),
         **await expire_uploads(org_id, now),
         "late_sources": await check_freshness(org_id, now),
+        "proposals_expired": await expire_proposals(org_id, now),
     }
 
 
@@ -252,6 +257,62 @@ async def check_freshness(org_id: uuid.UUID, now: datetime.datetime) -> int:
             ):
                 source.status, source.status_reason, source.updated_at = "active", None, now
     return len(late)
+
+
+async def expire_proposals(org_id: uuid.UUID, now: datetime.datetime) -> int:
+    """Proposals still waiting at their expires_at: expired, with the approval card that asked
+    for them; each Data Space's steward is told, once per proposal."""
+    p = inbox.Proposal
+    async with scoped_session(INBOX_ROLE, org_id) as session:
+        rows = (
+            await session.scalars(
+                select(p)
+                .where(p.org_id == org_id, p.status.in_(WAITING), p.expires_at <= now)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+        if not rows:
+            return 0
+        gone = [(row.id, row.title, row.data_space_id) for row in rows]
+        for row in rows:
+            row.status, row.updated_at = "expired", now
+        for card in (
+            await session.scalars(
+                select(inbox.HitlRequest).where(
+                    inbox.HitlRequest.kind == "approve_proposal",
+                    inbox.HitlRequest.source_ref.in_([g[0] for g in gone]),
+                    inbox.HitlRequest.status.in_(("open", "reassigned")),
+                )
+            )
+        ).all():
+            card.status, card.resolved_at, card.updated_at = "expired", now, now
+    spaces = {space for _, _, space in gone if space is not None}
+    async with scoped_session("svc_context", org_id) as session:
+        stewards = dict(
+            (
+                await session.execute(
+                    select(org.DataSpace.id, org.DataSpace.steward_id).where(
+                        org.DataSpace.id.in_(spaces)
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+    for proposal_id, title, space in gone:
+        lead = stewards.get(space) if space is not None else None
+        if lead is not None:
+            await _tell_once(
+                org_id,
+                lead,
+                space,
+                proposal_id,
+                f"Đề xuất “{title}” đã hết hạn sau 30 ngày chưa được duyệt",
+                "Không ai quyết định trong 30 ngày nên đề xuất không còn hiệu lực; người đề xuất"
+                " tạo lại nếu thay đổi vẫn cần.",
+            )
+    logger.info("housekeeping | %d proposals expired", len(gone))
+    return len(gone)
 
 
 def _hours(sla: datetime.timedelta) -> str:

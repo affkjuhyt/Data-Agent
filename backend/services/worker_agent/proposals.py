@@ -525,6 +525,7 @@ async def _proposal(event: Event) -> dict[str, Any] | None:
             "diff": row.diff,
             "data_space_id": row.data_space_id,
             "eval_run_id": row.eval_run_id,
+            "title": row.title,
         }
 
 
@@ -564,44 +565,92 @@ async def decided(event: Event) -> None:
         return
     if proposal["status"] not in ("accepted", "open", "rejected"):
         return  # already applied, or no longer waiting
-    outcome: bool
+    try:
+        outcome = await _apply(event, proposal)
+    except Exception:
+        # AC-07-03-04: the owning service failing is an apply that failed, never a proposal left
+        # accepted for good.
+        logger.exception("proposal %s: its owning service failed to apply it", proposal["id"])
+        outcome = False
+    accepted = event.payload.get("status") == "accepted"
+    if accepted:
+        await _finish(event, proposal["id"], "applied" if outcome else "apply_failed")
+        if not outcome:
+            await _tell_apply_failed(event, proposal)
+    elif proposal["status"] == "open" and outcome:
+        # Changes asked for: the version is a draft again and a resubmission opens a new proposal.
+        await _finish(event, proposal["id"], "withdrawn")
+
+
+async def _apply(event: Event, proposal: dict[str, Any]) -> bool:
+    """The decision handed to the service that owns the proposal's object."""
+    from services.worker_agent import reviews, semantic_review
+
     if proposal["kind"] == "metric_change":
         # metric_changes checks again what the version would break before it certifies it;
         # imported here because it opens its proposals through this module.
         from services.worker_agent import metric_changes
 
-        outcome = await metric_changes.apply(event, proposal)
+        return await metric_changes.apply(event, proposal)
     elif proposal["kind"] in semantic_review.KINDS:
-        outcome = await semantic_review.apply(event, proposal)
+        return await semantic_review.apply(event, proposal)
     elif proposal["kind"] in reviews.KINDS:
-        outcome = await reviews.apply(event, proposal)
+        return await reviews.apply(event, proposal)
     elif proposal["kind"] == "skill_publish":
-        outcome = await _apply_skill(event, proposal)
+        return await _apply_skill(event, proposal)
     elif proposal["kind"] == "knowledge_page":
-        outcome = await _apply_knowledge(event, proposal)
+        return await _apply_knowledge(event, proposal)
     elif proposal["kind"] == "schema_change":
         from services.worker_agent import schema_changes
 
-        outcome = await schema_changes.apply(event, proposal)
+        return await schema_changes.apply(event, proposal)
     elif proposal["kind"] == "feedback_fix":
         # Memory stays personal recall; synonym/metric/example stay for a separate proposal.
-        outcome = True
+        return True
     elif proposal["kind"] == "forecast_model":
         from services.worker_agent import forecasting
 
-        outcome = await forecasting.apply(event, proposal)
+        return await forecasting.apply(event, proposal)
     elif proposal["kind"] == "data_dictionary":
         from services.worker_agent import dictionary
 
-        outcome = await dictionary.apply(event, proposal)
+        return await dictionary.apply(event, proposal)
     else:
-        outcome = await _apply_writeback(event, proposal)
-    accepted = event.payload.get("status") == "accepted"
-    if accepted:
-        await _finish(event, proposal["id"], "applied" if outcome else "apply_failed")
-    elif proposal["status"] == "open" and outcome:
-        # Changes asked for: the version is a draft again and a resubmission opens a new proposal.
-        await _finish(event, proposal["id"], "withdrawn")
+        return await _apply_writeback(event, proposal)
+
+
+async def _tell_apply_failed(event: Event, proposal: dict[str, Any]) -> None:
+    """AC-07-03-04: the reviewer who accepted is told the change did not take effect."""
+    from libs.dataagent_db.models import notify
+
+    reviewer = event.payload.get("reviewer_id")
+    if not reviewer:
+        return
+    reviewer_id = uuid.UUID(str(reviewer))
+    async with scoped_session("svc_notify", event.org_id, reviewer_id) as session:
+        told = await session.scalar(
+            select(notify.Notification.id).where(
+                notify.Notification.source_ref == proposal["id"],
+                notify.Notification.user_id == reviewer_id,
+            )
+        )
+        if told is not None:
+            return
+        session.add(
+            notify.Notification(
+                id=uuid7(),
+                org_id=event.org_id,
+                user_id=reviewer_id,
+                data_space_id=proposal.get("data_space_id"),
+                kind="alert",
+                priority="high",
+                title=f"Đề xuất “{proposal.get('title') or proposal['kind']}” không áp dụng được",
+                body="Bạn đã chấp nhận nhưng dịch vụ sở hữu không áp dụng được thay đổi; đề xuất"
+                " chuyển Lỗi áp dụng. Xem lại đối tượng rồi tạo đề xuất mới nếu cần.",
+                link=f"/needs-you/proposal/{proposal['id']}",
+                source_ref=proposal["id"],
+            )
+        )
 
 
 HANDLERS: dict[str, Handler] = {

@@ -292,6 +292,8 @@ const PROPOSAL_ID = 'proposal-skv-segment-3';
 function publishProposalFixture(): Schemas['ProposalDetail'] {
   return {
     id: PROPOSAL_ID,
+    diff_stale: false,
+    stale_reason: null,
     data_space_id: 'ds-rui-ro-tin-dung',
     kind: 'skill_publish',
     target_service: 'skill',

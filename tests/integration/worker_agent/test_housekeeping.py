@@ -175,3 +175,53 @@ async def test_a_job_past_its_one_hour_freshness_puts_its_source_in_needs_fix_un
     assert await signals.late_data(o["org"], [table], {}) == []
     # The organisation's schedules include the hourly housekeeping.
     assert any(t.kind == "housekeeping" for t in await targets.wanted(o["org"]))
+
+
+@pytest.mark.req("AC-07-03-07")
+async def test_a_proposal_waiting_31_days_expires_and_its_lead_is_told_one_of_29_stays(
+    seed: Seed,
+) -> None:
+    import json
+
+    o = _org(seed)
+
+    def proposal(days: int) -> uuid.UUID:
+        opened = NOW - dt.timedelta(days=days)
+        return seed.row(
+            "inbox.proposal",
+            org_id=o["org"],
+            data_space_id=o["space"],
+            kind="synonym",
+            target_service="context",
+            target_ref=uuid.uuid4(),
+            title=f"Từ đồng nghĩa {days} ngày",
+            diff=json.dumps({}),
+            proposed_by=o["owner"],
+            status="pending_review",
+            created_at=opened,
+            expires_at=opened + dt.timedelta(days=30),
+        )
+
+    old, young = proposal(31), proposal(29)
+    card = seed.row(
+        "inbox.hitl_request",
+        org_id=o["org"],
+        data_space_id=o["space"],
+        kind="approve_proposal",
+        title="Duyệt đề xuất",
+        source_service="inbox",
+        source_ref=old,
+        assignee_capability="approve",
+    )
+    assert await housekeeping.expire_proposals(o["org"], NOW) == 1
+    assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", old) == "expired"
+    assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", young) == "pending_review"
+    assert seed.one("SELECT status FROM inbox.hitl_request WHERE id = %s", card) == "expired"
+    # The Data Space's steward (its lead) is told, once.
+    [(title,)] = seed.all(
+        "SELECT title FROM notify.notification WHERE source_ref = %s AND user_id = %s",
+        old,
+        o["owner"],
+    )
+    assert "hết hạn" in title and "31 ngày" in title
+    assert await housekeeping.expire_proposals(o["org"], NOW) == 0

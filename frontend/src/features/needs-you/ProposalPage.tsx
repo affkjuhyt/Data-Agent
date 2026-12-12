@@ -141,11 +141,13 @@ export default function ProposalPage() {
                         <Button
                           kind="primary"
                           loading={sending && !dialog}
-                          disabled={regressions > 0 && !reviewedRegressions}
+                          disabled={p.diff_stale || (regressions > 0 && !reviewedRegressions)}
                           title={
-                            regressions > 0 && !reviewedRegressions
-                              ? 'Xem các câu đổi kết quả trước khi chấp nhận'
-                              : undefined
+                            p.diff_stale
+                              ? (p.stale_reason ?? 'Đối tượng đã đổi: tính lại diff trước')
+                              : regressions > 0 && !reviewedRegressions
+                                ? 'Xem các câu đổi kết quả trước khi chấp nhận'
+                                : undefined
                           }
                           onClick={() =>
                             decide(p, {
@@ -163,6 +165,14 @@ export default function ProposalPage() {
                 {!open && (
                   <div className="px-da-3xl pt-da-xl">
                     <Notice tone="info">Đề xuất này đã được xử lý.</Notice>
+                  </div>
+                )}
+                {open && p.diff_stale && (
+                  // AC-07-03-05: another proposal changed this object since; the diff is stale.
+                  <div className="px-da-3xl pt-da-xl">
+                    <Notice tone="warning">
+                      {p.stale_reason ?? 'Đối tượng đã đổi sau khi đề xuất được tạo.'}
+                    </Notice>
                   </div>
                 )}
                 {error && (

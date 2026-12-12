@@ -486,3 +486,30 @@ async def test_a_month_whose_denominator_is_zero_is_empty_with_a_warning_not_an_
     assert [b for b in impact["breaks"] if b["kind"] == "definition"] == []
     assert "Mẫu số (du_no) bằng 0 ở 2026-07" in (diff["preview_note"] or "")
     assert impact["warnings"] == ["Mẫu số (du_no) bằng 0 ở 2026-07: Dư nợ để trống, không lỗi."]
+
+
+@pytest.mark.req("AC-07-03-04")
+async def test_an_accepted_proposal_its_service_cannot_apply_fails_and_tells_the_reviewer(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    metric, _ = du_no(bank)
+    proposal = await preview(bank, new_version(bank, metric, dims=["vung"]))
+
+    async def down(*_args: Any) -> bool:
+        raise RuntimeError("context service unavailable")
+
+    monkeypatch.setattr(metric_changes, "apply", down)
+    await decide(bank, proposal, "accepted")
+    assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal) == "apply_failed"
+    [(title, priority, link)] = seed.all(
+        "SELECT title, priority, link FROM notify.notification WHERE user_id = %s"
+        " AND source_ref = %s",
+        reviewer(bank),
+        proposal,
+    )
+    assert "không áp dụng được" in title and priority == "high"
+    assert link == f"/needs-you/proposal/{proposal}"
+    # Told once, even when the decision comes again.
+    await decide(bank, proposal, "accepted")
+    assert seed.one("SELECT count(*) FROM notify.notification WHERE source_ref = %s", proposal) == 1

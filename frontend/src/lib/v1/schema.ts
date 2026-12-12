@@ -19750,6 +19750,11 @@ export interface components {
             data_space_id: string;
             /** Diff */
             diff: unknown;
+            /**
+             * Diff Stale
+             * @default false
+             */
+            diff_stale: boolean;
             eval_run?: components["schemas"]["EvalRunSummary"] | null;
             /** Eval Run Id */
             eval_run_id: string | null;
@@ -19782,6 +19787,8 @@ export interface components {
             requires_compliance: boolean;
             /** Reviews */
             reviews?: components["schemas"]["ProposalReviewView"][];
+            /** Stale Reason */
+            stale_reason?: string | null;
             /** Status */
             status: string;
             summary: components["schemas"]["ProposalSummary"];
