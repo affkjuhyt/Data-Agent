@@ -142,6 +142,20 @@ class Layer:
     joins: tuple[Join, ...] = ()
     # Where the Data Space's weeks and fiscal years start (its work calendar).
     calendar: clock.Calendar = clock.DEFAULT
+    # The earlier versions of a dataset kept in a table of their own, by dataset (AC-04-03-06).
+    history: Mapping[uuid.UUID, tuple[TableVersion, ...]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class TableVersion:
+    """A version of a table before the current one, in force from valid_from to valid_to
+    (catalog.dataset_version, closed with valid_to, never deleted, BR-16), kept in its own
+    physical table, and what its columns were called then: {name now: name then}."""
+
+    valid_from: datetime.datetime
+    valid_to: datetime.datetime
+    physical: str
+    renamed: Mapping[str, str] = field(default_factory=dict)
 
 
 FILTER_OPS = (
@@ -804,6 +818,50 @@ def _ordered(select: exp.Select, request: Request, dims: Sequence[exp.Expr]) -> 
     return select.order_by(*[d.copy() for d in dims])
 
 
+def version_at(versions: Sequence[TableVersion], at: datetime.datetime) -> TableVersion | None:
+    """The earlier version in force at `at`, if `at` falls before the current one."""
+    return next((v for v in versions if v.valid_from < at <= v.valid_to), None)
+
+
+def _as_of(select: exp.Expr, request: Request, layer: Layer) -> exp.Expr:
+    """AC-04-03-06: a question about a period that ended before a table's current version reads
+    the version then in force, from the table that keeps it, under the names its columns had then
+    (a column renamed since is read by its old name). The definitions name the columns as they are
+    now; only the table and those names change. A period at or after the current version, or a
+    table with no earlier version kept apart, is read as it is."""
+    if request.period is None or not layer.history:
+        return select
+    end = datetime.datetime.combine(request.period.end, datetime.time(), datetime.UTC)
+    by_name = {(t.schema or "", t.name): t.dataset_id for t in layer.entity_tables.values()}
+    then_of: dict[str, Mapping[str, str]] = {}
+
+    def table(node: exp.Expr) -> exp.Expr:
+        if not isinstance(node, exp.Table):
+            return node
+        dataset_id = by_name.get((node.db or "", node.name))
+        then = version_at(layer.history.get(dataset_id, ()), end) if dataset_id else None
+        if then is None:
+            return node
+        node = node.copy()
+        node.set("this", exp.to_identifier(then.physical, quoted=True))
+        if node.alias:
+            then_of[node.alias] = then.renamed
+        return node
+
+    select = select.transform(table)
+    if not then_of:
+        return select
+
+    def column(node: exp.Expr) -> exp.Expr:
+        renamed = then_of.get(node.table) if isinstance(node, exp.Column) else None
+        if renamed and node.name in renamed:
+            node = node.copy()
+            node.set("this", exp.to_identifier(renamed[node.name], quoted=True))
+        return node
+
+    return select.transform(column)
+
+
 def compile_metric(request: Request, layer: Layer, *, dialect: str) -> Compiled:
     metric = request.metric
     tree, measures, by_entity = _measures(metric, layer)
@@ -918,7 +976,7 @@ def compile_metric(request: Request, layer: Layer, *, dialect: str) -> Compiled:
         if dims:
             select = _ordered(select.group_by(*[d.copy() for d in dims]), request, dims)
 
-    sql = select.sql(dialect=dialect)
+    sql = _as_of(select, request, layer).sql(dialect=dialect)
     dataset_ids = list(dict.fromkeys(d for side in sides for d in side.dataset_ids))
     return Compiled(
         sql=sql,

@@ -128,6 +128,7 @@ async def load(
         for e in entities
         if e.primary_dataset_id in datasets
     }
+    history = await _history(session, [t.dataset_id for t in tables.values()])
     measures = (
         await session.scalars(
             select(ctx.SemanticMeasure).where(ctx.SemanticMeasure.data_space_id == space_id)
@@ -401,6 +402,7 @@ async def load(
             for j in joins
         ),
         calendar=calendar,
+        history=history,
     )
     table_names = tuple(
         dict.fromkeys(
@@ -433,3 +435,45 @@ async def load(
         {k: frozenset(v) for k, v in restricted_columns.items()},
         broken,
     )
+
+
+def renames_of(diff: object) -> dict[str, str]:
+    """The columns a version renamed, {old: new}: an accepted mapping (ingest, `renamed`) or a
+    scan's accepted rename guesses (schema_changes, `renames`)."""
+    if not isinstance(diff, dict):
+        return {}
+    out = {str(k): str(v) for k, v in (diff.get("renamed") or {}).items()}
+    for r in diff.get("renames") or []:
+        if isinstance(r, dict) and r.get("from") and r.get("to"):
+            out[str(r["from"])] = str(r["to"])
+    return out
+
+
+async def _history(
+    session: AsyncSession, dataset_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[c.TableVersion, ...]]:
+    """The earlier versions of each dataset kept in a table of their own (AC-04-03-06): when each
+    was in force and what its columns were called then, read back through every rename since.
+    The versions are never deleted, only closed with valid_to (BR-16)."""
+    if not dataset_ids:
+        return {}
+    rows = (
+        await session.scalars(
+            select(catalog.DatasetVersion)
+            .where(catalog.DatasetVersion.dataset_id.in_(dataset_ids))
+            .order_by(catalog.DatasetVersion.dataset_id, catalog.DatasetVersion.version.desc())
+        )
+    ).all()
+    out: dict[uuid.UUID, list[c.TableVersion]] = {}
+    then: dict[uuid.UUID, dict[str, str]] = {}  # dataset → {name now: name then}, newest first
+    for v in rows:
+        names = then.setdefault(v.dataset_id, {})
+        if v.valid_to is not None and v.physical_table:
+            out.setdefault(v.dataset_id, []).append(
+                c.TableVersion(v.valid_from, v.valid_to, v.physical_table, dict(names))
+            )
+        # Going back past this version: a column it renamed had its old name before it.
+        for old, new in renames_of(v.diff).items():
+            now = next((k for k, n in names.items() if n == new), new)
+            names[now] = old
+    return {k: tuple(v) for k, v in out.items()}

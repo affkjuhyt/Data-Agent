@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 36 UC đủ tiêu chí bắt buộc | todo 8, partial 70, done 31, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 406 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 37 UC đủ tiêu chí bắt buộc | todo 8, partial 69, done 32, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 407 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -77,7 +77,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-04-01 | Đăng ký kết nối nguồn | done | 2/2 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): worker kiểm tra PostgreSQL theo từng mục (đăng nhập và độ trễ, TLS, danh mục, SELECT, không quyền ghi kể cả INSERT/UPDATE/DELETE/TRUNCATE trên bảng, phiên bản), lưu catalog.source.last_test (v3_0069), màn kết nối đọc từng mục; 01 đạt thì nguồn active và tạo scan_run đầu (trigger initial) một lần; 03 tài khoản INSERT được → needs_fix, mục quyền ghi hỏng kèm câu REVOKE |
 | UC-04-02 | Quét schema và lập hồ sơ dữ liệu | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (12/12/2026): 04 bảng có truy vấn thống kê quá thời gian bị bỏ kèm lý do trong scan_run.tables_skipped; 05 mất kết nối giữa lượt lập hồ sơ thì scan_run.resume_from ghi bảng dở, lượt sau bắt đầu từ bảng đó; 06 lịch Temporal scan/profile của nguồn (schedules/targets.py) không chạy ngoài scan_window (giờ cao điểm), bảng lớn hơn PROFILE_SAMPLE_ABOVE được lập hồ sơ bằng TABLESAMPLE; 07 quan hệ inferred chưa duyệt không được compiler dùng, mô tả do agent viết hiện nhãn gợi ý |
-| UC-04-03 | Phát hiện thay đổi schema | partial | 1/1 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (12/12/2026): 05 chỉ số chứng nhận đọc cột bị xoá không có cột thay → metric_version broken kèm broken_reason (v3_0070), lớp ngữ nghĩa giữ broken_metrics, query_metric báo chỉ số không chạy được và lý do; sửa lỗi quyền: đánh giá ảnh hưởng và đánh dấu hỏng chạy bằng svc_context (svc_catalog không có quyền schema context). Còn 06 (biên dịch theo kỳ dùng tên cột cũ qua ánh xạ valid_to) |
+| UC-04-03 | Phát hiện thay đổi schema | done | 1/1 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test (12/12/2026): 05 chỉ số chứng nhận đọc cột bị xoá không có cột thay → broken kèm broken_reason, query_metric nêu lý do; 06 câu hỏi về kỳ kết thúc trước phiên bản hiện tại của bảng được biên dịch trên bảng vật lý của phiên bản khi đó, cột đổi tên dùng tên cũ (semantic/loader._history đọc dataset_version đã đóng valid_to và diff renamed/renames, compiler._as_of); dòng dataset_version không bao giờ bị xoá. Phiên bản không giữ bảng vật lý riêng (nguồn truy vấn tại chỗ) thì đọc như hiện tại |
 | UC-04-04 | Gán nguồn vào Data Space | partial | 2/2 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (12/12/2026): 04 bảng chưa bật không vào ngữ cảnh gửi mô hình, SQL viết tay đọc nó bị từ chối, ô bảng trên nó không dựng được (query_runs.dataset_sql kiểm enabled). Còn 03: mỗi dataset thuộc đúng một Data Space nên cùng một bảng không bật song song ở hai Data Space |
 | UC-04-05 | Cấu hình lịch quét | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (12/12/2026): 03 PUT scan-schedule đọc scan_window ({ngày: [bắt đầu, kết thúc]} hoặc {start, end}, HH:MM, có thể qua nửa đêm; sai dạng → 422); lần quét xong gần nhất dài hơn khung thì trả warnings và split_suggestion chia các bảng người gọi thấy được thành đủ nhóm, mỗi nhóm một lịch. Chưa có màn chỉnh lịch quét trên frontend |
 | UC-04-06 | Thiết lập job nạp dữ liệu | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (12/12/2026): 03 mặc định on_schema_change là pause_and_ask (v3_0071, màn thiết lập job): nguồn thêm cột thì dừng ghi, job paused, bản ghi vào DLQ (schema_mismatch), hitl schema_drift cho chủ nguồn; job chọn accept_new_columns giữ hành vi cũ; 04 thử lại sau 5, 15, 60 phút rồi báo chủ nguồn; 06 quá hạn độ mới → nguồn needs_fix, câu trả lời ghi dữ liệu tới lúc nào. Còn 01 (đọc REST API theo updated_since), 05 (schema riêng mỗi Data Space, quyết định 12/12), 07 tải (chưa có công cụ tải) |
@@ -275,7 +275,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-13 | UC-03-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/skill.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-14 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-15 | UC-04-02 | todo |  |
-| BR-16 | UC-04-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +2 |
+| BR-16 | UC-04-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-17 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-18 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/vectors/__init__.py` +8 |
 | BR-19 | UC-05-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +8 |
@@ -361,7 +361,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-99 | UC-04-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-100 | UC-04-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/context.py` +14 |
 | BR-101 | UC-04-03 | todo |  |
-| BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +8 |
+| BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/cron/window.py`, `backend/libs/dataagent_db/models/catalog.py` +9 |
 | BR-104 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-105 | UC-04-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/governance.py` +9 |
@@ -909,7 +909,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-04-03 Phát hiện thay đổi schema · 5/7</summary>
+<details><summary>UC-04-03 Phát hiện thay đổi schema · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -918,7 +918,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-04-03-03 | Thay thế | Cho chỉ thêm 1 cột không chỉ số nào dùng / Khi quét / Thì có dataset_version mới, không có proposal, chỉ có thông báo | CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 | AC-04-03-04 | Thay thế | Cho nguồn ở chế độ nạp về / Khi phát hiện thay đổi / Thì job dừng và bản ghi vào DLQ theo UC-04-07 | API, CSDL | todo |  |
 | AC-04-03-05 | Ngoại lệ | Cho cột bị xoá đang dùng trong chỉ số đã chứng nhận và không đoán được cột thay / Khi hỏi về chỉ số đó / Thì chỉ số ở trạng thái “không chạy được” và câu trả lời nêu lý do | E2E, CSDL | todo | `tests/integration/worker_agent/test_broken_metrics.py` |
-| AC-04-03-06 | Quy tắc | Cho câu hỏi về tháng 8/2026 trước ngày đổi tên / Khi biên dịch / Thì SQL dùng cột cũ theo ánh xạ có valid_to; không có dòng ánh xạ nào bị xoá | CSDL | todo |  |
+| AC-04-03-06 | Quy tắc | Cho câu hỏi về tháng 8/2026 trước ngày đổi tên / Khi biên dịch / Thì SQL dùng cột cũ theo ánh xạ có valid_to; không có dòng ánh xạ nào bị xoá | CSDL | todo | `tests/integration/worker_agent/test_as_of_columns.py` |
 | AC-04-03-07 | Quy tắc | Cho cột giữ tên nhưng đổi kiểu numeric sang varchar / Khi quét / Thì luôn có proposal chờ duyệt, không tự ghi phiên bản | CSDL | todo | `tests/integration/worker_agent/test_schema_scans.py` |
 
 </details>
