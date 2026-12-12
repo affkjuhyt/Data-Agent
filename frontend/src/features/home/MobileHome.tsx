@@ -65,7 +65,10 @@ export function MobileHome({
             <button
               type="button"
               key={m.metric_id}
-              onClick={() => onAsk(`${m.label || m.short_label} kỳ này thay đổi thế nào, vì sao?`)}
+              // The months the card shows, as the Dashboard and the desktop cards ask (AN-11).
+              onClick={() =>
+                onAsk(m.why ?? `${m.label || m.short_label} kỳ này thay đổi thế nào, vì sao?`)
+              }
               aria-label={`Hỏi vì sao ${m.short_label} thay đổi`}
               className="flex flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md text-left"
             >

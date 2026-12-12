@@ -41,4 +41,23 @@ describe('MobileHome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi vì sao Doanh thu thay đổi' }));
     expect(onAsk).toHaveBeenLastCalledWith('Doanh thu Internet kỳ này thay đổi thế nào, vì sao?');
   });
+
+  it('asks about the months the card shows when it knows them', () => {
+    const onAsk = vi.fn();
+    const why = 'Vì sao Doanh thu Internet tháng 12/2013 tăng so với tháng 11/2013?';
+    render(
+      <MobileHome
+        name="Yến"
+        home={{ ...home, metrics: [{ ...home.metrics[0], why }] }}
+        inbox={[]}
+        runs={[]}
+        onNeedsYou={() => {}}
+        onRuns={() => {}}
+        onAsk={onAsk}
+        suggestions={[]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Hỏi vì sao Doanh thu thay đổi' }));
+    expect(onAsk).toHaveBeenLastCalledWith(why);
+  });
 });
