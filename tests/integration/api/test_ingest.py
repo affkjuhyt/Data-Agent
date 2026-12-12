@@ -10,6 +10,7 @@ Uploads go to an in-memory object store injected over the module's port.
 from __future__ import annotations
 
 import datetime
+import io
 import json
 import unicodedata
 import uuid
@@ -42,6 +43,9 @@ class FakeStore:
         body = data.read()
         assert len(body) == size
         self.objects[(bucket, key)] = (body, content_type)
+
+    async def get(self, bucket: str, key: str) -> bytes:
+        return self.objects[(bucket, key)][0]
 
 
 @dataclass
@@ -819,6 +823,108 @@ async def test_upload_keeps_the_original_and_asks_the_worker_to_analyse(ds: Spac
         )
         assert macro.status_code == 201, macro.text
         assert len(ds.store.objects) == 2
+
+
+def _report_xlsx() -> bytes:
+    """A report sheet as people make them: a title, a header on two rows under a merged
+    "Doanh thu", a region written once per group, subtotals, a grand total, a note."""
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    for row in [
+        ["BÁO CÁO DOANH THU QUÝ 1/2024"],
+        ["Đơn vị: triệu đồng"],
+        [],
+        ["Vùng", "Sản phẩm", "Doanh thu", None, None, "Cả quý"],
+        [None, None, "T1", "T2", "T3"],
+        ["Miền Bắc", "Xe đạp", 10, 20, 30, 60],
+        [None, "Phụ kiện", 1, 2, 3, 6],
+        ["Cộng Miền Bắc", None, 11, 22, 33, 66],
+        ["Miền Nam", "Xe đạp", 40, 50, 60, 150],
+        [None, "Phụ kiện", 4, 5, 6, 15],
+        ["Cộng Miền Nam", None, 44, 55, 66, 165],
+        ["TỔNG CỘNG", None, 55, 77, 99, 231],
+        ["Nguồn: phòng kinh doanh"],
+    ]:
+        sheet.append(row)
+    sheet.merge_cells("C4:E4")
+    sheet.merge_cells("A1:F1")
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+@pytest.mark.req("DA-06")
+async def test_a_report_sheet_is_read_as_its_table_and_its_operations_can_be_turned_off(
+    ds: Space,
+) -> None:
+    async with client(ds) as api:
+        made = await api.post(
+            "/v1/uploads",
+            files={"file": ("doanh_thu_q1.xlsx", _report_xlsx(), "application/octet-stream")},
+            headers=ds.headers("uploader"),
+        )
+        assert made.status_code == 201, made.text
+        upload = made.json()
+        # The table's header is row 5 (rows 1-3 a title, 4-5 a header on two rows).
+        assert upload["header_row"] == 5
+        assert [c["header"] for c in upload["column_map"]] == [
+            "Vùng",
+            "Sản phẩm",
+            "Kỳ",
+            "Doanh thu",
+        ]
+        layout = upload["validation"]["layout"]
+        assert layout["totals"] == [8, 11, 12] and layout["fill_down"] == ["Vùng"]
+        assert layout["periods"] == {"Doanh thu": ["T1", "T2", "T3"]}
+        assert layout["sum_columns"] == ["Cả quý"]
+        assert layout["apply"] == {"drop_totals": True, "fill_down": True, "unpivot": True}
+
+        url = f"/v1/uploads/{upload['id']}"
+        preview = (await api.get(f"{url}/preview", headers=ds.headers("uploader"))).json()
+        assert preview["columns"] == ["Vùng", "Sản phẩm", "Kỳ", "Doanh thu"]
+        assert preview["rows"][:2] == [
+            ["Miền Bắc", "Xe đạp", "T1", 10],
+            ["Miền Bắc", "Xe đạp", "T2", 20],
+        ]
+        assert len(preview["rows"]) == 12
+
+        # A column the person renamed keeps its name when the layout is chosen again.
+        columns = upload["column_map"]
+        columns[0]["name"] = "vung_ban_hang"
+        renamed = await api.patch(url, json={"column_map": columns}, headers=ds.headers("uploader"))
+        assert renamed.status_code == 200, renamed.text
+        wide = await api.patch(
+            url, json={"layout": {"unpivot": False}}, headers=ds.headers("uploader")
+        )
+        assert wide.status_code == 200, wide.text
+        body = wide.json()
+        assert [c["header"] for c in body["column_map"]] == [
+            "Vùng",
+            "Sản phẩm",
+            "Doanh thu - T1",
+            "Doanh thu - T2",
+            "Doanh thu - T3",
+            "Cả quý",
+        ]
+        assert body["column_map"][0]["name"] == "vung_ban_hang"
+        assert body["validation"]["layout"]["apply"] == {
+            "drop_totals": True,
+            "fill_down": True,
+            "unpivot": False,
+        }
+        preview = (await api.get(f"{url}/preview", headers=ds.headers("uploader"))).json()
+        assert preview["rows"][0] == ["Miền Bắc", "Xe đạp", 10, 20, 30, 60]
+        assert len(preview["rows"]) == 4
+
+        # A plain CSV has no layout to show.
+        plain = await api.post(
+            "/v1/uploads",
+            files={"file": ("du_no.csv", CSV, "text/csv")},
+            headers=ds.headers("uploader"),
+        )
+        assert "layout" not in plain.json()["validation"] and plain.json()["header_row"] == 1
 
 
 def _cp1258(text: str) -> bytes:

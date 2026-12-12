@@ -46273,6 +46273,148 @@
     "title": "UnmappedPhraseView",
     "type": "object"
    },
+   "UploadCommit": {
+    "description": "The fields :commit takes with it (A3); a PATCH takes these and the layout.",
+    "properties": {
+     "column_map": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "maxItems": 2000,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Column Map"
+     },
+     "decimal_sep": {
+      "anyOf": [
+       {
+        "enum": [
+         ".",
+         ","
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decimal Sep"
+     },
+     "encoding": {
+      "anyOf": [
+       {
+        "maxLength": 50,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Encoding"
+     },
+     "header_row": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Header Row"
+     },
+     "replace_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "replace",
+         "keep"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replace Mode"
+     },
+     "sheet": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sheet"
+     },
+     "target_dataset_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Dataset Id"
+     }
+    },
+    "title": "UploadCommit",
+    "type": "object"
+   },
+   "UploadLayout": {
+    "description": "DA-06: the layout operations the review keeps; one left out stays as it was.",
+    "properties": {
+     "drop_totals": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drop Totals"
+     },
+     "fill_down": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fill Down"
+     },
+     "unpivot": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unpivot"
+     }
+    },
+    "title": "UploadLayout",
+    "type": "object"
+   },
    "UploadPatch": {
     "properties": {
      "column_map": {
@@ -46330,6 +46472,16 @@
        }
       ],
       "title": "Header Row"
+     },
+     "layout": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UploadLayout"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "replace_mode": {
       "anyOf": [
@@ -126438,7 +126590,7 @@
        "schema": {
         "anyOf": [
          {
-          "$ref": "#/components/schemas/UploadPatch"
+          "$ref": "#/components/schemas/UploadCommit"
          },
          {
           "type": "null"

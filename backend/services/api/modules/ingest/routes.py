@@ -29,6 +29,7 @@ from libs import quality_vocab, tabular
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, ingest
 from libs.source_drivers import registry
+from libs.tabular import layout as tabular_layout
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -65,6 +66,7 @@ from services.api.modules.ingest.schemas import (
     QualityRuleView,
     Reason,
     Severity,
+    UploadCommit,
     UploadPatch,
     UploadPreview,
 )
@@ -393,7 +395,7 @@ async def commit_upload(
     upload_id: IdPath,
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
-    body: UploadPatch | None = None,
+    body: UploadCommit | None = None,
 ) -> DatasetView:
     return await _commit_upload_impl(upload_id, principal, data_space, body)
 
@@ -1002,8 +1004,17 @@ def _masked_example(value: Any, personal: bool) -> str:
     return f"{text[:8]}… (đã che)"
 
 
-def _analyse_upload(content: bytes, file_name: str, requested_sheet: str | None) -> dict[str, Any]:
-    """Derive the deterministic first read shown by P04 before the worker enriches it."""
+def _analyse_upload(
+    content: bytes,
+    file_name: str,
+    requested_sheet: str | None,
+    layout_options: dict[str, bool] | None = None,
+) -> dict[str, Any]:
+    """Derive the deterministic first read shown by P04 before the worker enriches it. A sheet
+    laid out for reading (title rows, a header under merged cells, totals, periods across) is read
+    as its table (DA-06, libs/tabular/layout.py) with `layout_options`, every operation on by
+    default; what was found is kept in validation.layout for the screen, the preview and the
+    worker's load, which read it the same way."""
     extension = os.path.splitext(file_name)[1].lower()
     sheet_name: str | None = requested_sheet
     if extension in {".xlsx", ".xlsm"}:
@@ -1065,7 +1076,17 @@ def _analyse_upload(content: bytes, file_name: str, requested_sheet: str | None)
         raise Problem(422, "validation_failed", "Only CSV and Excel analysis is supported.")
     if not rows:
         raise Problem(422, "validation_failed", "The file has no readable rows.")
-    header, data = rows[0], rows[1:1001]
+    options = _layout_options(layout_options)
+    names, body, found = tabular_layout.apply(rows[:1001], **options)
+    if found.plain:
+        header, data = rows[0], rows[1:1001]
+        header_row = 1
+        described: dict[str, Any] | None = None
+    else:
+        header, data = names, body
+        # The last header row, so a reader that knows no layout still starts at the table.
+        header_row = found.data_start
+        described = {**found.describe(), "apply": options}
     columns = []
     for index, value in enumerate(header):
         name = str(value or "").strip() or f"column_{index + 1}"
@@ -1085,11 +1106,21 @@ def _analyse_upload(content: bytes, file_name: str, requested_sheet: str | None)
         )
     return {
         "sheet": sheet_name,
-        "header_row": 1,
+        "header_row": header_row,
         "encoding": encoding,
         "column_map": columns,
-        "validation": {"row_count": row_count, "sample_rows": len(data)},
+        "validation": {
+            "row_count": row_count,
+            "sample_rows": len(data),
+            **({"layout": described} if described else {}),
+        },
     }
+
+
+def _layout_options(given: dict[str, Any] | None) -> dict[str, bool]:
+    """The layout operations to apply: each on unless the review screen turned it off."""
+    given = given or {}
+    return {name: bool(given.get(name, True)) for name in ("drop_totals", "fill_down", "unpivot")}
 
 
 @router.get(
@@ -1263,6 +1294,16 @@ async def preview_upload(
         raise Problem(422, "validation_failed", "Only CSV and Excel previews are supported.")
     if not rows:
         return UploadPreview(file_name=row.file_name, columns=[], rows=[], truncated=False)
+    found = row.validation.get("layout") if isinstance(row.validation, dict) else None
+    if isinstance(found, dict):
+        # DA-06: the table the load will make, with the operations the review chose.
+        names, body, _ = tabular_layout.apply(rows, **_layout_options(found.get("apply")))
+        return UploadPreview(
+            file_name=row.file_name,
+            columns=names,
+            rows=[list(item) for item in body[:limit]],
+            truncated=len(body) > limit,
+        )
     header_index = max((row.header_row or 1) - 1, 0)
     if header_index >= len(rows):
         raise Problem(422, "validation_failed", "The configured header row is outside the file.")
@@ -1304,13 +1345,22 @@ async def _upload(
     **endpoint("PATCH", "/v1/uploads/{id}", operation_id="updateUpload"),
 )
 async def update_upload(
-    body: UploadPatch, upload_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
+    body: UploadPatch,
+    upload_id: IdPath,
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    store: Annotated[ObjectStore, Depends(object_store)],
 ) -> FileUploadView:
     changes = body.model_dump(exclude_unset=True)
+    layout = changes.pop("layout", None)
     async with transaction(ROLE, principal) as session:
         row = await _upload(session, upload_id, principal, data_space)
         if row.status not in EDITABLE_UPLOAD:
             raise Problem(409, "invalid_state", f"The upload is {row.status}.")
+        if layout is not None:
+            # DA-06: other operations make other columns; the file is read again with them.
+            await _relayout(row, layout, await store.get(BUCKET, row.object_key))
+            changes.setdefault("column_map", row.column_map)
         target = changes.get("target_dataset_id")
         if target is not None:
             dataset = await _dataset(session, target, principal, data_space)
@@ -1339,6 +1389,37 @@ async def update_upload(
         )
         await session.flush()
         return FileUploadView.model_validate(row, from_attributes=True)
+
+
+async def _relayout(row: ingest.FileUpload, chosen: dict[str, Any], content: bytes) -> None:
+    """The upload read again with the layout operations chosen (those not named keep their
+    current choice); a column the person already edited keeps the edit when its header stays."""
+    validation = dict(row.validation) if isinstance(row.validation, dict) else {}
+    current = validation.get("layout") if isinstance(validation.get("layout"), dict) else {}
+    kept = _layout_options(current.get("apply") if isinstance(current, dict) else None)
+    options = {**kept, **{k: v for k, v in chosen.items() if v is not None}}
+    analysis = _analyse_upload(content, row.file_name, row.sheet, options)
+    edited = {
+        c.get("header"): c
+        for c in (row.column_map if isinstance(row.column_map, list) else [])
+        if isinstance(c, dict)
+    }
+    row.column_map = [
+        {
+            **c,
+            **{
+                k: edited[c["header"]][k]
+                for k in ("name", "type", "unit", "personal")
+                if k in edited[c["header"]]
+            },
+        }
+        if c["header"] in edited
+        else c
+        for c in analysis["column_map"]
+    ]
+    row.header_row = analysis["header_row"]
+    validation.pop("layout", None)
+    row.validation = {**validation, **analysis["validation"]}
 
 
 @router.delete(
@@ -1377,9 +1458,9 @@ async def _commit_upload_impl(
     upload_id: IdPath,
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
-    body: UploadPatch | None = None,
+    body: UploadCommit | None = None,
 ) -> DatasetView:
-    body = body or UploadPatch()
+    body = body or UploadCommit()
     async with transaction(ROLE, principal) as session:
         row = await _upload(session, upload_id, principal, data_space)
         if row.status not in COMMITTABLE_UPLOAD:

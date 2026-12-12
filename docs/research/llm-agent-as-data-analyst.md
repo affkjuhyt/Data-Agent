@@ -59,7 +59,7 @@ phân tích truyền thống, ứng với bốn hướng phát triển:
 | Lọc theo nghĩa | Chưa có; chỉ có LIKE và từ khoá | Cùng cơ chế với DA-02, giữ các giá trị thuộc một nhóm rồi truy vấn lại với bộ lọc đó | DA-07 |
 | Nối theo nghĩa | `semantic/unmatched.py` nêu phần không khớp khoá, chưa đề xuất cách khớp | Đề xuất ánh xạ thành viên giữa hai bảng hoặc hai nguồn viết khác nhau, người duyệt rồi mới dùng | DA-08 |
 | Kiểm chart | `chart_check`: 9 lỗi | Lỗi hai đơn vị trên một trục (`MIXED_SCALE`) | DA-01 done |
-| Bảng bán cấu trúc | Tải lên luôn coi dòng 1 là header | Nhận bố cục (tiêu đề, header nhiều tầng, ô gộp, dòng tổng, cột theo kỳ) thành chương trình DSL tất định, xem trước rồi nạp | DA-06 |
+| Bảng bán cấu trúc | Tải lên luôn coi dòng 1 là header | Nhận bố cục (tiêu đề, header nhiều tầng, ô gộp, dòng tổng, cột theo kỳ) bằng code, xem trước rồi nạp | DA-06 done |
 | Nén bảng cho prompt | 12 dòng đầu + min/max | Ai giữ cực trị, số giá trị phân biệt, dòng cuối | DA-04 done |
 | Kiểm ngược câu hỏi | Bỏ phiếu 6 câu SQL + LLM soát kết quả | Dựng lại câu hỏi từ SQL thăm dò, so với câu đã hỏi, dùng làm thêm một tín hiệu tin cậy; đo bằng `make sqlgen-ablation` | DA-10 |
 | Tài liệu thành bảng | Trích trường theo schema người viết, mỗi tài liệu một dòng (DI-17) | Model đề xuất schema trích từ tài liệu mẫu (EVAPORATE), người duyệt; trích dòng chi tiết (nhiều dòng một tài liệu, như dòng hoá đơn) | DA-09 |

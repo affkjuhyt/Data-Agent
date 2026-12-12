@@ -241,7 +241,17 @@ class UploadPreview(BaseModel):
     truncated: bool
 
 
-class UploadPatch(BaseModel):
+class UploadLayout(BaseModel):
+    """DA-06: the layout operations the review keeps; one left out stays as it was."""
+
+    drop_totals: bool | None = None
+    fill_down: bool | None = None
+    unpivot: bool | None = None
+
+
+class UploadCommit(BaseModel):
+    """The fields :commit takes with it (A3); a PATCH takes these and the layout."""
+
     sheet: str | None = Field(default=None, max_length=200)
     header_row: int | None = Field(default=None, ge=0, le=1_000)
     encoding: str | None = Field(default=None, max_length=50)
@@ -261,6 +271,10 @@ class UploadPatch(BaseModel):
     column_map: list[dict[str, Any]] | None = Field(default=None, max_length=2_000)
     target_dataset_id: uuid.UUID | None = None
     replace_mode: Literal["replace", "keep"] | None = None
+
+
+class UploadPatch(UploadCommit):
+    layout: UploadLayout | None = None
 
 
 class DatasetView(BaseModel):

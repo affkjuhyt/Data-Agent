@@ -23654,6 +23654,40 @@ export interface components {
             /** Suggested Target */
             suggested_target: unknown;
         };
+        /**
+         * UploadCommit
+         * @description The fields :commit takes with it (A3); a PATCH takes these and the layout.
+         */
+        UploadCommit: {
+            /** Column Map */
+            column_map?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Decimal Sep */
+            decimal_sep?: ("." | ",") | null;
+            /** Encoding */
+            encoding?: string | null;
+            /** Header Row */
+            header_row?: number | null;
+            /** Replace Mode */
+            replace_mode?: ("replace" | "keep") | null;
+            /** Sheet */
+            sheet?: string | null;
+            /** Target Dataset Id */
+            target_dataset_id?: string | null;
+        };
+        /**
+         * UploadLayout
+         * @description DA-06: the layout operations the review keeps; one left out stays as it was.
+         */
+        UploadLayout: {
+            /** Drop Totals */
+            drop_totals?: boolean | null;
+            /** Fill Down */
+            fill_down?: boolean | null;
+            /** Unpivot */
+            unpivot?: boolean | null;
+        };
         /** UploadPatch */
         UploadPatch: {
             /** Column Map */
@@ -23666,6 +23700,7 @@ export interface components {
             encoding?: string | null;
             /** Header Row */
             header_row?: number | null;
+            layout?: components["schemas"]["UploadLayout"] | null;
             /** Replace Mode */
             replace_mode?: ("replace" | "keep") | null;
             /** Sheet */
@@ -77952,7 +77987,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["UploadPatch"] | null;
+                "application/json": components["schemas"]["UploadCommit"] | null;
             };
         };
         responses: {

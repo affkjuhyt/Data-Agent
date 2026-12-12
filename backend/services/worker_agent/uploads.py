@@ -18,6 +18,7 @@ from sqlalchemy import select, text
 from libs import tabular
 from libs.dataagent_db import scoped_session, versioning
 from libs.dataagent_db.models import catalog, ingest
+from libs.tabular import layout as tabular_layout
 from libs.tabular import profile as ingest_profile
 from services.worker_agent.events import Event, Handler
 
@@ -65,12 +66,32 @@ def _rows(
     *,
     encoding: str | None = None,
     header_row: int | None = None,
+    layout: Any = None,
 ) -> list[list[Any]]:
-    """The sheet's rows from its header row on (1-based, as the review screen counts them)."""
-    if os.path.splitext(file_name)[1].lower() == ".csv":
+    """The sheet's rows from its header row on (1-based, as the review screen counts them). A
+    sheet whose layout the review read (validation.layout, DA-06) is its table instead, header
+    first, made by the operations the review kept: the rows the preview showed."""
+    csv = os.path.splitext(file_name)[1].lower() == ".csv"
+    if isinstance(layout, dict):
+        grid = (
+            tabular.csv_rows(tabular.decode_text(content, encoding)[0], from_header=False)
+            if csv
+            else _sheet_rows(content, file_name, sheet)
+        )
+        raw = layout.get("apply")
+        chosen: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        names, body, _ = tabular_layout.apply(
+            grid, **{k: bool(chosen.get(k, True)) for k in ("drop_totals", "fill_down", "unpivot")}
+        )
+        return [names, *body]
+    if csv:
         return tabular.csv_rows(tabular.decode_text(content, encoding)[0], header_row)
     rows = _sheet_rows(content, file_name, sheet)
     return rows[max((header_row or 1) - 1, 0) :]
+
+
+def _layout(validation: Any) -> Any:
+    return validation.get("layout") if isinstance(validation, dict) else None
 
 
 def _sheet_rows(content: bytes, file_name: str, sheet: str | None) -> list[list[Any]]:
@@ -287,12 +308,15 @@ async def _validate_upload(event: Event) -> None:
                 row.sheet,
                 encoding=row.encoding,
                 header_row=row.header_row,
+                layout=_layout(row.validation),
             ),
             row.column_map or [],
             row.decimal_sep,
             await ingest_profile.load(session, row.data_space_id),
         )
-        row.validation = validation
+        # The layout the review chose stays: the load reads the file with it.
+        layout = _layout(row.validation)
+        row.validation = {**validation, **({"layout": layout} if layout else {})}
         row.error_ratio = decimal.Decimal(str(ratio))
         if row.status != "committed":
             row.status = "mapped" if event.event_type == MAPPED else "analyzed"
@@ -335,7 +359,12 @@ async def _register_dataset(event: Event) -> None:
         quality_state = "ok" if (row.error_ratio or 0) == 0 else "warning"
         content = await _read_object(row.object_key)
         upload_rows = _rows(
-            content, row.file_name, row.sheet, encoding=row.encoding, header_row=row.header_row
+            content,
+            row.file_name,
+            row.sheet,
+            encoding=row.encoding,
+            header_row=row.header_row,
+            layout=_layout(row.validation),
         )
         columns = await _materialize(
             session,

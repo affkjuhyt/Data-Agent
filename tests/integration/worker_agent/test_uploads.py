@@ -341,3 +341,85 @@ async def test_a_commit_retried_after_the_delete_registers_nothing(
         cur.execute("UPDATE ingest.file_upload SET deleted_at = now() WHERE id = %s", (str(made),))
     await _commit(org, made, user)
     assert seed.one("SELECT count(*) FROM catalog.dataset WHERE id = %s", dataset) == 0
+
+
+@pytest.mark.req("DA-06")
+async def test_a_report_sheet_loads_as_the_table_its_review_showed(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The layout the review kept (validation.layout) is the load's: the title, the totals and
+    the note are not rows, the region is filled down, the months are rows."""
+    import io
+
+    from openpyxl import Workbook
+
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Upload layout")
+    user = seed.row("org.app_user", org_id=org, external_id="kc-l", username="l", display_name="L")
+    space = seed.row("org.data_space", org_id=org, code="DS-LY", name="LY", steward_id=user)
+    book = Workbook()
+    for row in [
+        ["BÁO CÁO DOANH THU QUÝ 1/2024"],
+        [],
+        ["Vùng", "Sản phẩm", "Doanh thu", None, None, "Cả quý"],
+        [None, None, "T1", "T2", "T3"],
+        ["Miền Bắc", "Xe đạp", 10, 20, 30, 60],
+        [None, "Phụ kiện", 1, 2, 3, 6],
+        ["Miền Nam", "Xe đạp", 40, 50, 60, 150],
+        [None, "Phụ kiện", 4, 5, 6, 15],
+        ["TỔNG CỘNG", None, 55, 77, 99, 231],
+    ]:
+        book.active.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    content = out.getvalue()
+    upload = seed.row(
+        "ingest.file_upload",
+        org_id=org,
+        data_space_id=space,
+        uploader_id=user,
+        file_name="doanh_thu_q1.xlsx",
+        object_key="k",
+        size_bytes=1,
+        header_row=4,
+        column_map=json.dumps(
+            [
+                {"header": "Vùng", "name": "vung", "type": "string"},
+                {"header": "Sản phẩm", "name": "san_pham", "type": "string"},
+                {"header": "Kỳ", "name": "ky", "type": "string"},
+                {"header": "Doanh thu", "name": "doanh_thu", "type": "number"},
+            ]
+        ),
+        validation=json.dumps(
+            {"layout": {"apply": {"drop_totals": True, "fill_down": True, "unpivot": True}}}
+        ),
+        target_dataset_id=uuid.uuid4(),
+        error_ratio=0,
+        status="committed",
+    )
+
+    async def _read(_key: str) -> bytes:
+        return content
+
+    monkeypatch.setattr(uploads, "_read_object", _read)
+    await uploads.handle(
+        Event(
+            uuid.uuid4(), org, uploads.COMMITTED, "file_upload", upload, {"uploader_id": str(user)}
+        )
+    )
+    table = seed.one(
+        "SELECT validation->>'table_name' FROM ingest.file_upload WHERE id = %s", upload
+    )
+    schema = seed.one(
+        "SELECT table_schema FROM information_schema.tables WHERE table_name = %s", table
+    )
+    rows = seed.all(
+        f'SELECT vung, san_pham, ky, doanh_thu FROM "{schema}"."{table}" ORDER BY vung, san_pham, ky'
+    )
+    assert len(rows) == 12
+    assert [(r[0], r[1], r[2], int(r[3])) for r in rows[:3]] == [
+        ("Miền Bắc", "Phụ kiện", "T1", 1),
+        ("Miền Bắc", "Phụ kiện", "T2", 2),
+        ("Miền Bắc", "Phụ kiện", "T3", 3),
+    ]
+    # Nothing counted twice: the rows add up to the sheet's grand total.
+    assert sum(int(r[3]) for r in rows) == 231

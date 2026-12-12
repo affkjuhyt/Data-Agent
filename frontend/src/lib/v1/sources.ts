@@ -883,9 +883,62 @@ export type UploadColumn = {
  * PROPOSAL: POST /v1/uploads registers a file and returns the agent's reading of it. The bytes
  * go to the presigned `upload_url` it returns; the mock skips that step.
  */
+/** DA-06: what the first read found of a sheet laid out for reading, and what it applies. */
+export interface UploadLayout {
+  /** rows above the table (a title, units) */
+  title_rows: number;
+  /** a header on several rows, its names joined ("Doanh thu - T1") */
+  joined_header: boolean;
+  /** 1-based rows that are sums of the rows above them, checked by addition */
+  totals: number[];
+  /** label columns written once per group, filled down */
+  fill_down: string[];
+  /** period columns by what heads them ("" when nothing does): {"Doanh thu": ["T1", "T2"]} */
+  periods: Record<string, string[]>;
+  /** columns that are the sum of the periods, left out when the periods become rows */
+  sum_columns: string[];
+  apply: UploadLayoutChoice;
+}
+
+export interface UploadLayoutChoice {
+  drop_totals: boolean;
+  fill_down: boolean;
+  unpivot: boolean;
+}
+
+function uploadLayout(raw: unknown): UploadLayout | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  const chosen = (value.apply ?? {}) as Partial<UploadLayoutChoice>;
+  return {
+    title_rows: typeof value.title_rows === 'number' ? value.title_rows : 0,
+    joined_header: value.joined_header === true,
+    totals: list(value.totals).filter((n): n is number => typeof n === 'number'),
+    fill_down: list(value.fill_down).map(String),
+    periods:
+      value.periods && typeof value.periods === 'object'
+        ? Object.fromEntries(
+            Object.entries(value.periods as Record<string, unknown>).map(([k, v]) => [
+              k,
+              list(v).map(String),
+            ]),
+          )
+        : {},
+    sum_columns: list(value.sum_columns).map(String),
+    apply: {
+      drop_totals: chosen.drop_totals !== false,
+      fill_down: chosen.fill_down !== false,
+      unpivot: chosen.unpivot !== false,
+    },
+  };
+}
+
 export interface UploadAnalysis {
   id: Uuid;
   file_name: string;
+  /** DA-06: the sheet's layout as read; null for a plain table (row 1 its header). */
+  layout?: UploadLayout | null;
   /** What the upload has not read yet (no sheet, no counted rows, no header) is null. */
   sheet: string | null;
   row_count: number | null;
@@ -1008,6 +1061,7 @@ async function readUpload(row: FileUploadWire): Promise<UploadAnalysis> {
     sheet: row.sheet || null,
     row_count: typeof validation.row_count === 'number' ? validation.row_count : null,
     header_row: row.header_row ?? null,
+    layout: uploadLayout(validation.layout),
     columns: uploadColumns(row.column_map),
     issue_note: ratio > 0 ? `Tỷ lệ dòng cần kiểm tra: ${ratio * 100}%` : null,
     target: {
@@ -1090,6 +1144,15 @@ export const getUpload = async (id: string): Promise<UploadDetail> => {
 export const previewUpload = (id: string, limit = 25) =>
   ok<UploadPreview>(
     api.GET('/v1/uploads/{id}/preview', { params: { path: { id }, query: { limit } } }),
+  );
+
+/** PATCH /v1/uploads/{id} {layout}: the sheet read again with the layout operations chosen
+ *  (DA-06); its columns come back as the new read gives them. */
+export const setUploadLayout = async (id: string, choice: Partial<UploadLayoutChoice>) =>
+  readUpload(
+    await ok<FileUploadWire>(
+      api.PATCH('/v1/uploads/{id}', { params: { path: { id } }, body: { layout: choice } }),
+    ),
   );
 
 /** DELETE /v1/uploads/{id}: removes the object and its upload record. */

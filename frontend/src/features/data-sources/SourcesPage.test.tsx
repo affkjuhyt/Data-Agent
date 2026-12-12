@@ -209,6 +209,88 @@ describe('UploadPage', () => {
     await waitFor(() => expect(app.navigate).toHaveBeenCalledWith('data', 'JOBS'));
   });
 
+  it('DA-06: shows the layout it read, turns an operation off and previews the rows', async () => {
+    const wire = (unpivot: boolean) => ({
+      id: '0190a000-0000-7000-8000-00000000da06',
+      data_space_id: '0190a000-0000-7000-8000-000000000001',
+      uploader_id: '0190a000-0000-7000-8000-000000000002',
+      file_name: 'doanh_thu_q1.xlsx',
+      object_key: 'k',
+      size_bytes: 10,
+      sheet: 'Sheet',
+      header_row: 5,
+      encoding: null,
+      decimal_sep: null,
+      column_map: (unpivot
+        ? ['Vùng', 'Sản phẩm', 'Kỳ', 'Doanh thu']
+        : ['Vùng', 'Sản phẩm', 'Doanh thu - T1', 'Doanh thu - T2', 'Doanh thu - T3', 'Cả quý']
+      ).map((header) => ({ header, name: header, type: 'string', example: '' })),
+      validation: {
+        row_count: 12,
+        layout: {
+          title_rows: 3,
+          joined_header: true,
+          totals: [8, 11, 12],
+          fill_down: ['Vùng'],
+          periods: { 'Doanh thu': ['T1', 'T2', 'T3'] },
+          sum_columns: ['Cả quý'],
+          apply: { drop_totals: true, fill_down: true, unpivot },
+        },
+      },
+      error_ratio: null,
+      target_dataset_id: null,
+      replace_mode: null,
+      expires_at: '2026-12-31T00:00:00Z',
+      status: 'analyzed',
+      created_at: '2026-12-12T00:00:00Z',
+      updated_at: '2026-12-12T00:00:00Z',
+    });
+    let unpivot = true;
+    const patched: unknown[] = [];
+    server.use(
+      http.post('*/v1/uploads', () => HttpResponse.json(wire(true), { status: 201 })),
+      http.patch('*/v1/uploads/:id', async ({ request }) => {
+        patched.push(await request.json());
+        unpivot = false;
+        return HttpResponse.json(wire(false));
+      }),
+      http.get('*/v1/uploads/:id/preview', () =>
+        HttpResponse.json(
+          unpivot
+            ? {
+                file_name: 'doanh_thu_q1.xlsx',
+                columns: ['Vùng', 'Sản phẩm', 'Kỳ', 'Doanh thu'],
+                rows: [['Miền Bắc', 'Xe đạp', 'T1', 10]],
+                truncated: true,
+              }
+            : {
+                file_name: 'doanh_thu_q1.xlsx',
+                columns: ['Vùng', 'Sản phẩm', 'Doanh thu - T1', 'Cả quý'],
+                rows: [['Miền Bắc', 'Xe đạp', 10, 60]],
+                truncated: true,
+              },
+        ),
+      ),
+    );
+    renderPage(<UploadPage />);
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(['x'], 'doanh_thu_q1.xlsx')] },
+    });
+    const card = await screen.findByRole('region', { name: 'Bố cục bảng' });
+    expect(
+      within(card).getByText('Dòng 1–3 là tiêu đề báo cáo, không phải dữ liệu.'),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('Bỏ 3 dòng tổng (dòng 8, 11, 12)')).toBeInTheDocument();
+    expect(within(card).getByText('Điền xuống ô trống của cột “Vùng”')).toBeInTheDocument();
+    const turn = within(card).getByRole('switch', { name: /Chuyển 3 cột kỳ \(T1…T3\)/ });
+    expect(turn).toHaveAttribute('aria-checked', 'true');
+    expect(await within(card).findByRole('cell', { name: 'T1' })).toBeInTheDocument();
+    fireEvent.click(turn);
+    await waitFor(() => expect(patched).toEqual([{ layout: { unpivot: false } }]));
+    expect(await within(card).findByRole('columnheader', { name: 'Cả quý' })).toBeInTheDocument();
+    expect(screen.getByText('Doanh thu - T1', { selector: 'td' })).toBeInTheDocument();
+  });
+
   it('reopens a file already uploaded and shows the same columns', async () => {
     renderPage(<UploadPage />);
     const file = new File(['x'], 'chi_tieu_chi_nhanh_Q4.xlsx');

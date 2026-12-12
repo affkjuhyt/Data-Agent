@@ -2013,12 +2013,13 @@
     "decimal_sep": false,
     "column_map": false,
     "target_dataset_id": false,
-    "replace_mode": false
+    "replace_mode": false,
+    "layout": false
    },
    "query": [],
    "returns": "FileUpload",
    "errors": [],
-   "request_text": "sheet, header_row, encoding, decimal_sep, column_map, target_dataset_id, replace_mode"
+   "request_text": "sheet, header_row, encoding, decimal_sep, column_map, target_dataset_id, replace_mode, layout"
   },
   "POST /v1/uploads/{id}:commit": {
    "group": "Nạp dữ liệu",
