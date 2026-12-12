@@ -12,6 +12,10 @@ Temporal Schedule per item. `fire` is what a Schedule runs when it comes due:
 - an active monitor: its rule judged on the metric's last complete period, and an alert when it
   fires (monitor_runs.py, AL-10), its cron read where the organisation is;
 - an organisation's quality pass, hourly: every active rule not checked in the last 24 hours;
+- an active connected source's scan_cron and profile_cron: a scan_run (trigger schedule) of that
+  kind and its scan_run.created event, as "Quét ngay" makes, not outside the source's scan window
+  (peak hours, BR-103, AC-04-02-06), not on its work calendar's days off, not on top of a scan of
+  that kind still running;
 - an active crawl source: a crawl_run (trigger schedule) and the acquire.run.queued event the
   crawler claims, as the source screen's "Thu ngay" makes, read in Hà Nội time;
 - an enabled schedule trigger of a running agent: an agent run of its current configuration as
@@ -36,12 +40,13 @@ import uuid
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import clock, cron
+from libs.cron import window as scan_window
 from libs.dataagent_db import scoped_session, unscoped_session, uuid7
-from libs.dataagent_db.models import acquire, agent, ingest, monitor, org
+from libs.dataagent_db.models import acquire, agent, catalog, ingest, monitor, org
 from libs.dataagent_db.models import pipeline as pl
 from libs.dataagent_db.models import workspace as ws
 from services.worker_agent import (
@@ -95,8 +100,14 @@ KINDS = frozenset(
         "agent",
         "nightly-evals",
         "skill-suggestions",
+        "scan",
+        "profile",
     }
 )
+# The source's scans are read and written as svc_catalog; its calendar as svc_context (org_read).
+CATALOG_ROLE = "svc_catalog"
+CALENDAR_ROLE = "svc_context"
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 def _now() -> datetime.datetime:
@@ -122,7 +133,7 @@ async def organisations() -> list[uuid.UUID]:
             text(
                 "SELECT org_id FROM ingest.outbox UNION SELECT org_id FROM pipeline.outbox"
                 " UNION SELECT org_id FROM monitor.outbox UNION SELECT org_id FROM acquire.outbox"
-                " UNION SELECT org_id FROM agent.outbox"
+                " UNION SELECT org_id FROM agent.outbox UNION SELECT org_id FROM catalog.outbox"
             )
         )
         return [r[0] for r in rows]
@@ -198,6 +209,25 @@ async def wanted(org_id: uuid.UUID) -> list[Target]:
             # In UTC, as the trigger's preview reads it (api agent/routes.py, UC-13-03).
             if (checked := _valid(expr)) is not None:
                 out.append(Target("agent", checked, UTC, org_id, trigger_id))
+    async with scoped_session(CALENDAR_ROLE, org_id) as session:
+        for source_id, scan_expr, profile_expr, calendar_id in await session.execute(
+            select(
+                catalog.Source.id,
+                catalog.Source.scan_cron,
+                catalog.Source.profile_cron,
+                catalog.Source.work_calendar_id,
+            ).where(
+                catalog.Source.status == "active",
+                catalog.Source.deleted_at.is_(None),
+                or_(
+                    catalog.Source.scan_cron.is_not(None), catalog.Source.profile_cron.is_not(None)
+                ),
+            )
+        ):
+            zone = await _calendar_zone(session, calendar_id)
+            for kind, expr in (("scan", scan_expr), ("profile", profile_expr)):
+                if (checked := _valid(expr)) is not None:
+                    out.append(Target(kind, checked, zone, org_id, source_id))
     async with scoped_session(skill_suggestions.WORKSPACE_ROLE, org_id) as session:
         has_sessions = await session.scalar(
             select(ws.Workspace.id).where(ws.Workspace.deleted_at.is_(None)).limit(1)
@@ -260,6 +290,8 @@ async def fire(
         return f"suggested {await skill_suggestions.scan(org_id, minute)}"
     if entity_id is None:
         raise ValueError(f"a {kind} schedule names its row")
+    if kind in ("scan", "profile"):
+        return await _scan(org_id, entity_id, minute, kind)
     if kind == "job":
         return await _job(org_id, entity_id, minute)
     if kind == "pipeline":
@@ -447,6 +479,86 @@ async def _report(org_id: uuid.UUID, schedule_id: uuid.UUID, minute: datetime.da
                 )
             )
         return f"report_run {run.id} {run.status}"
+
+
+async def _scan(
+    org_id: uuid.UUID, source_id: uuid.UUID, minute: datetime.datetime, kind: str
+) -> str:
+    """A scheduled scan of a source (UC-04-05): a schema scan on scan_cron, a profile on
+    profile_cron. Not outside the source's scan window, its peak hours (AC-04-02-06), nor on a
+    day off of its calendar; a profile reads a large table by sampling it (schema_scans)."""
+    kind_of_run = "schema" if kind == "scan" else "profile"
+    async with scoped_session(CALENDAR_ROLE, org_id) as session:
+        row = await session.scalar(
+            select(catalog.Source).where(
+                catalog.Source.id == source_id,
+                catalog.Source.status == "active",
+                catalog.Source.deleted_at.is_(None),
+            )
+        )
+        if row is None:
+            return "not due"
+        local = minute.astimezone(ZoneInfo(await _calendar_zone(session, row.work_calendar_id)))
+        local = local.replace(tzinfo=None)
+        if not _due(row.scan_cron if kind == "scan" else row.profile_cron, local):
+            return "not due"
+        if row.work_calendar_id is not None and not await _working(
+            session, row.work_calendar_id, local.date()
+        ):
+            return "not a working day"
+        try:
+            allowed = scan_window.in_window(
+                row.scan_window, WEEKDAYS[local.weekday()], local.hour * 60 + local.minute
+            )
+        except scan_window.WindowInvalid:
+            allowed = False
+        if not allowed:
+            return "outside the scan window"
+    async with scoped_session(CATALOG_ROLE, org_id) as session:
+        source = await session.scalar(
+            select(catalog.Source).where(catalog.Source.id == source_id).with_for_update()
+        )
+        if source is None:
+            return "not due"
+        served = await session.scalar(
+            select(catalog.ScanRun.id).where(
+                catalog.ScanRun.source_id == source_id,
+                catalog.ScanRun.kind == kind_of_run,
+                or_(
+                    catalog.ScanRun.status == "running",
+                    and_(
+                        catalog.ScanRun.trigger == "schedule",
+                        catalog.ScanRun.started_at >= minute,
+                    ),
+                ),
+            )
+        )
+        if served is not None:
+            return "a scan of this kind is running or this minute was served"
+        run = catalog.ScanRun(
+            id=uuid7(), org_id=org_id, source_id=source_id, kind=kind_of_run, trigger="schedule"
+        )
+        session.add(run)
+        await session.flush()
+        session.add(
+            catalog.Outbox(
+                id=uuid7(),
+                org_id=org_id,
+                aggregate_type="scan_run",
+                aggregate_id=run.id,
+                event_type="scan_run.created",
+                payload={
+                    "scan_run_id": str(run.id),
+                    "source_id": str(source_id),
+                    "data_space_id": str(source.data_space_id),
+                    "kind": kind_of_run,
+                    "trigger": "schedule",
+                    "tables": None,
+                    "requested_by": None,
+                },
+            )
+        )
+        return f"scan_run {run.id}"
 
 
 async def _crawl(org_id: uuid.UUID, source_id: uuid.UUID, minute: datetime.datetime) -> str:

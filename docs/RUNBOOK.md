@@ -654,6 +654,7 @@ Every schedule is a Temporal Schedule (ADR-33); Kafka stays the path of events. 
 | `pipeline:<org>:<pipeline>` | an active pipeline's `cron`, skipped on its work calendar's days off | the calendar's, else UTC |
 | `report:<org>:<schedule>` | an active report schedule's `cron` | Asia/Ho_Chi_Minh |
 | `quality:<org>` | hourly: every active quality rule not checked in 24 h | UTC |
+| `scan:<org>:<source>`, `profile:<org>:<source>` | an active source's `scan_cron` / `profile_cron`: a scan_run (trigger `schedule`) of that kind, not outside the source's `scan_window` (its peak hours), not on its calendar's days off, not while one of that kind runs | the calendar's, else UTC |
 | `crawl:<org>:<source>` | an active crawl source's `schedule_cron`: a run (trigger `schedule`) unless one is still going or its legal review lapsed | Asia/Ho_Chi_Minh |
 | `agent:<org>:<trigger>` | an enabled schedule trigger of a `running` agent: a run as the agent's account, held by `no_overlap`, `min_interval` and its work calendar | UTC |
 | `skill-suggestions:<org>` | 01:30, an organisation with analysis sessions: the skill-suggestion scan (`skill_suggestions.py`, UC-03-07), a step chain seen in 3 sessions of 2 people in 30 days; by hand `python -m services.worker_agent.skill_suggestions <org_id>` | Asia/Ho_Chi_Minh |

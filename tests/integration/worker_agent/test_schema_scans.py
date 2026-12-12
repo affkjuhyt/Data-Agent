@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 from urllib.parse import urlsplit
 
+import asyncpg
 import psycopg2
 import pytest
 from psycopg2.extras import Json
@@ -797,3 +799,52 @@ async def test_a_profile_cut_off_after_the_seventh_table_resumes_at_the_eighth(
     assert progress == {} and sorted({key[1] for key in profiles}) == names[7:]
     # Nothing to resume: every table.
     assert len(schema_scans.resumed(tables, None)) == 10
+
+
+@pytest.mark.req("AC-04-02-06")
+async def test_a_large_table_is_profiled_on_a_sample_not_read_whole(
+    ddl_server: dict[str, str],
+) -> None:
+    dsn = ddl_server["dataagent"]
+    with psycopg2.connect(dsn) as conn:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("CREATE SCHEMA IF NOT EXISTS scan_big")
+            cur.execute("CREATE TABLE IF NOT EXISTS scan_big.loan (n integer)")
+            cur.execute("TRUNCATE scan_big.loan")
+            cur.execute("INSERT INTO scan_big.loan SELECT g FROM generate_series(1, 1000) g")
+    seen: list[str] = []
+
+    class Recording:
+        """The connection, every statement the profile sends kept."""
+
+        def __init__(self, inner: Any) -> None:
+            self.inner = inner
+
+        def __getattr__(self, name: str) -> Any:
+            method = getattr(self.inner, name)
+
+            async def recorded(sql: str, *args: Any, **kw: Any) -> Any:
+                seen.append(sql)
+                return await method(sql, *args, **kw)
+
+            return recorded
+
+    conn = await asyncpg.connect(dsn)
+    try:
+        for estimate in (25_000_000, 1_000):
+            seen.clear()
+            await schema_scans._profile_pg_table(
+                Recording(conn),
+                {
+                    "schema_name": "scan_big",
+                    "table_name": "loan",
+                    "row_estimate": estimate,
+                    "columns": [{"name": "n", "data_type": "integer"}],
+                },
+            )
+            sampled = any("TABLESAMPLE SYSTEM" in sql for sql in seen)
+            # 25 million rows: read on a sample; a thousand: read whole.
+            assert sampled is (estimate > schema_scans.PROFILE_SAMPLE_ABOVE), (estimate, seen)
+    finally:
+        await conn.close()

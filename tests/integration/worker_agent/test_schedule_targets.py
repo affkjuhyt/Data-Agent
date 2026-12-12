@@ -258,3 +258,37 @@ async def test_a_trigger_keeps_its_min_interval(
     )
     assert await targets.fire("agent", bank.org, trigger_id, later) == "within min_interval"
     assert seed.one("SELECT count(*) FROM agent.agent_run WHERE agent_id = %s", agent_id) == 1
+
+
+@pytest.mark.req("AC-04-02-06")
+async def test_a_profile_schedule_does_not_run_in_peak_hours(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one("SELECT source_id FROM catalog.dataset WHERE id = %s", bank.loans)
+    # Peak hours 08:00 to 17:00: scans are allowed from 17:00 to 08:00 the next morning (UTC,
+    # the source has no work calendar). Profiles hourly.
+    execute(
+        seed,
+        "UPDATE catalog.source SET profile_cron = '0 * * * *', scan_window = %s WHERE id = %s",
+        json.dumps({"start": "17:00", "end": "08:00"}),
+        source,
+    )
+    wanted = [t for t in await targets.wanted(bank.org) if t.entity_id == uuid.UUID(str(source))]
+    assert [(t.kind, t.cron) for t in wanted] == [("profile", "0 * * * *")]
+    peak = datetime.datetime(2026, 10, 22, 10, 0, tzinfo=datetime.UTC)
+    assert await targets.fire("profile", bank.org, uuid.UUID(str(source)), peak) == (
+        "outside the scan window"
+    )
+    assert seed.one("SELECT count(*) FROM catalog.scan_run WHERE source_id = %s", source) == 0
+    evening = datetime.datetime(2026, 10, 22, 20, 0, tzinfo=datetime.UTC)
+    fired = await targets.fire("profile", bank.org, uuid.UUID(str(source)), evening)
+    assert fired.startswith("scan_run ")
+    assert seed.one(
+        "SELECT kind, trigger, status FROM catalog.scan_run WHERE source_id = %s", source
+    ) == ("profile", "schedule", "running")
+    # The same minute again, or with that scan still going: nothing more.
+    again = await targets.fire("profile", bank.org, uuid.UUID(str(source)), evening)
+    assert not again.startswith("scan_run ")

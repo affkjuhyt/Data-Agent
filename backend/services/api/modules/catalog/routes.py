@@ -22,6 +22,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import cron, quality_vocab
+from libs.cron import window as scan_window
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog, org
 from libs.source_drivers import registry
@@ -918,8 +919,8 @@ async def set_scan_schedule(
     scan = _cron(body.scan_cron, "scan_cron")
     profile = _cron(body.profile_cron, "profile_cron")
     try:
-        window = rules.window_minutes(body.scan_window)
-    except rules.WindowInvalid as exc:
+        window = scan_window.window_minutes(body.scan_window)
+    except scan_window.WindowInvalid as exc:
         raise Problem(
             422,
             "validation_failed",
