@@ -20,6 +20,8 @@ pytestmark = [pytest.mark.integration]
 
 class FakeMinio:
     uploads: ClassVar[list[str]] = []
+    downloads: ClassVar[list[str]] = []
+    original: ClassVar[bytes] = b"%PDF"
 
     def set_url(self, url: str) -> None: ...
 
@@ -28,7 +30,8 @@ class FakeMinio:
     async def close(self) -> None: ...
 
     async def download(self, bucket: str, key: str) -> bytes:
-        return b"%PDF"
+        FakeMinio.downloads.append(key)
+        return FakeMinio.original
 
     async def upload(self, bucket: str, key: str, data: bytes, content_type: str) -> None:
         FakeMinio.uploads.append(key)
@@ -438,3 +441,93 @@ async def test_di_13_a_value_across_the_excerpt_cut_is_masked_too(seed: Seed, pa
         ),
     )
     assert "nguyen" not in start and "example" not in start
+
+
+def _scan() -> bytes:
+    """A one-page PDF with no text layer: a scan, read by OCR."""
+    import io
+
+    import pypdfium2
+
+    pdf = pypdfium2.PdfDocument.new()
+    pdf.new_page(595, 842)
+    out = io.BytesIO()
+    pdf.save(out)
+    pdf.close()
+    return out.getvalue()
+
+
+@pytest.mark.req("AC-05-02-03")
+async def test_an_overloaded_ocr_engine_is_retried_in_its_step_and_the_scan_reaches_ready(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    from services.worker_document import processing
+
+    u = upload(seed)
+    monkeypatch.setattr(handler, "MinIOClient", FakeMinio)
+    monkeypatch.setattr(FakeMinio, "original", _scan())
+    monkeypatch.setattr(FakeMinio, "downloads", [])
+    tsv = (
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight"
+        "\tconf\ttext\n"
+        + "".join(
+            f"5\t1\t1\t1\t1\t{i}\t0\t0\t10\t10\t96\t{w}\n"
+            for i, w in enumerate("Điều 5. Lãi suất kỳ hạn 12 tháng 5,8%".split(), start=1)
+        )
+    )
+    tries: list[int] = []
+
+    def tesseract(*_args: object, **_kwargs: object) -> object:
+        tries.append(1)
+        if len(tries) == 1:
+            raise subprocess.TimeoutExpired("tesseract", processing.OCR_TIMEOUT_S)
+        return SimpleNamespace(stdout=tsv.encode())
+
+    paused: list[float] = []
+    monkeypatch.setattr(processing.subprocess, "run", tesseract)
+    monkeypatch.setattr(processing, "ocr_language_arg", lambda _langs: "vie+eng")
+    monkeypatch.setattr(processing, "_pause", paused.append)
+    await handler.process_document(event(u))
+    # Tried again within the step: the original was read once, the document is ready.
+    assert len(tries) == 2 and paused == [processing.OCR_RETRY_SECONDS[0]]
+    assert FakeMinio.downloads == ["k"]
+    assert seed.one("SELECT status FROM document.document WHERE id = %s", u.document) == "ready"
+    text, conf = seed.one(  # type: ignore[misc]
+        "SELECT text, ocr_conf::float FROM document.document_page WHERE document_id = %s",
+        u.document,
+    )
+    assert "Lãi suất" in text and conf == pytest.approx(0.96)
+
+
+@pytest.mark.req("AC-05-02-03")
+async def test_an_engine_overloaded_past_its_retries_leaves_the_document_processing(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    from services.worker_document import processing
+
+    u = upload(seed)
+    monkeypatch.setattr(handler, "MinIOClient", FakeMinio)
+    monkeypatch.setattr(FakeMinio, "original", _scan())
+
+    def busy(*_args: object, **_kwargs: object) -> object:
+        raise subprocess.TimeoutExpired("tesseract", processing.OCR_TIMEOUT_S)
+
+    monkeypatch.setattr(processing.subprocess, "run", busy)
+
+    monkeypatch.setattr(processing, "ocr_language_arg", lambda _langs: "vie+eng")
+    monkeypatch.setattr(processing, "_pause", lambda _s: None)
+    # The event fails, so the relay runs it again later; the document is neither failed nor
+    # holding an unreadable page.
+    with pytest.raises(processing.OcrBusy):
+        await handler.process_document(event(u))
+    assert seed.one("SELECT status FROM document.document WHERE id = %s", u.document) == (
+        "processing"
+    )
+    assert (
+        seed.one("SELECT count(*) FROM document.document_page WHERE document_id = %s", u.document)
+        == 0
+    )

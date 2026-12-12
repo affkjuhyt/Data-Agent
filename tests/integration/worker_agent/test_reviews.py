@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from services.worker_agent import eval_runs, proposals, reviews
+from services.worker_agent import eval_runs, hitl, proposals, resolutions, reviews
 from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
@@ -310,6 +310,151 @@ async def test_an_accepted_supersession_ends_the_old_document(
         str(seed.one("SELECT effective_to FROM document.document WHERE id = %s", old))
         == "2026-03-31"
     )
+
+
+@pytest.mark.req("AC-05-05-03")
+async def test_two_documents_replacing_one_open_one_conflict_and_write_nothing_until_answered(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    collection = seed.row(
+        "document.collection",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        code="vb",
+        name="Văn bản",
+        purpose="tra cứu",
+        qdrant_collection="doc_x",
+        embed_model="bge-m3",
+    )
+
+    def doc(no: str, start: str) -> uuid.UUID:
+        return seed.row(
+            "document.document",
+            org_id=bank.org,
+            collection_id=collection,
+            sha256=uuid.uuid4().hex,
+            media="pdf",
+            file_name=f"{no}.pdf",
+            object_key="k",
+            size_bytes=1,
+            doc_no=no,
+            status="ready",
+            effective_from=start,
+        )
+
+    def claims(new: uuid.UUID, start: str) -> None:
+        seed.row(
+            "document.outbox",
+            org_id=bank.org,
+            aggregate_type="document",
+            aggregate_id=new,
+            event_type="document.validity_proposed",
+            payload=json.dumps(
+                {
+                    "document_id": str(new),
+                    "data_space_id": str(bank.space),
+                    "supersedes_id": str(old),
+                    "effective_from": start,
+                    "proposed_by": str(bank.user),
+                    "detected": True,
+                    "excerpt": "Quyết định này thay thế Quyết định số 10/QĐ-NH",
+                }
+            ),
+        )
+
+    async def drain() -> None:
+        await drain_all()
+        for schema, handlers in (
+            ("conflict", hitl.HANDLERS),
+            ("inbox", resolutions.HANDLERS),
+        ):
+            source = OutboxTableSource(schema=schema, event_types=frozenset(handlers))
+            while await run_once(source, handlers, batch=50):
+                pass
+
+    old = doc("10/QĐ-NH", "2025-01-01")
+    first, second = doc("123/QĐ-NH", "2026-04-01"), doc("124/QĐ-NH", "2026-05-01")
+    claims(first, "2026-04-01")
+    await drain()
+    assert seed.one("SELECT status FROM inbox.proposal WHERE target_ref = %s", first) == (
+        "pending_review"
+    )
+    # The second claim: no proposal of its own, the first withdrawn, one conflict in Cần bạn.
+    claims(second, "2026-05-01")
+    await drain()
+    assert seed.one("SELECT status FROM inbox.proposal WHERE target_ref = %s", first) == "withdrawn"
+    assert seed.one("SELECT count(*) FROM inbox.proposal WHERE target_ref = %s", second) == 0
+    [(conflict_id, request_id)] = seed.all(
+        "SELECT id, hitl_request_id FROM conflict.conflict WHERE data_space_id = %s"
+        " AND kind = 'validity' AND status = 'open'",
+        bank.space,
+    )
+    kind, options, source = seed.one(  # type: ignore[misc]
+        "SELECT kind, options, source_ref FROM inbox.hitl_request WHERE id = %s", request_id
+    )
+    assert kind == "conflict" and str(source) == str(conflict_id)
+    assert [o["id"] for o in options] == [str(second), str(first), "none"]
+    assert (
+        seed.one("SELECT count(*) FROM conflict.conflict_claim WHERE conflict_id = %s", conflict_id)
+        == 2
+    )
+    # Nothing was written to any document.
+    assert (
+        seed.all(
+            "SELECT id FROM document.document WHERE supersedes_id IS NOT NULL AND collection_id = %s",
+            collection,
+        )
+        == []
+    )
+    assert seed.one("SELECT effective_to FROM document.document WHERE id = %s", old) is None
+    # A third claim, or the event delivered again, opens no second conflict.
+    claims(doc("125/QĐ-NH", "2026-06-01"), "2026-06-01")
+    await drain()
+    assert (
+        seed.one(
+            "SELECT count(*) FROM conflict.conflict WHERE data_space_id = %s AND kind = 'validity'",
+            bank.space,
+        )
+        == 1
+    )
+    # The steward picks the second: it alone replaces the old document.
+    steward = person(seed, bank.org, "steward")
+    seed.row(
+        "inbox.outbox",
+        org_id=bank.org,
+        aggregate_type="hitl_request",
+        aggregate_id=request_id,
+        event_type="hitl.resolved",
+        payload=json.dumps(
+            {
+                "hitl_request_id": str(request_id),
+                "kind": "conflict",
+                "status": "answered",
+                "decision": "answer",
+                "option": str(second),
+                "source_service": "document",
+                "source_ref": str(conflict_id),
+                "resolved_by": str(steward),
+            }
+        ),
+    )
+    await drain()
+    assert str(seed.one("SELECT supersedes_id FROM document.document WHERE id = %s", second)) == (
+        str(old)
+    )
+    assert seed.one("SELECT supersedes_id FROM document.document WHERE id = %s", first) is None
+    assert str(seed.one("SELECT effective_to FROM document.document WHERE id = %s", old)) == (
+        "2026-04-30"
+    )
+    status, outcome, chosen = seed.one(  # type: ignore[misc]
+        "SELECT c.status, c.outcome, cl.source_ref FROM conflict.conflict c"
+        " JOIN conflict.claim cl ON cl.id = c.chosen_claim_id WHERE c.id = %s",
+        conflict_id,
+    )
+    assert (status, outcome, str(chosen)) == ("resolved", "resolved_by_human", str(second))
 
 
 @pytest.mark.req("DF-09")

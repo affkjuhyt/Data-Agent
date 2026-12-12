@@ -11,7 +11,11 @@ opens one inbox proposal, proposal.decided applies it with the owning role.
   database supersedes the ranking it replaces (routines/conflict.sql).
 - document.validity_proposed: a document_validity proposal with the change and, when the worker
   found it, the passage that says so; accepted, the document takes the validity, and the
-  document it supersedes ends the day before the new one starts (AC-05-05-01).
+  document it supersedes ends the day before the new one starts (AC-05-05-01). When another
+  document already claims to replace the same one (its proposal still open, or accepted), no
+  second proposal is opened: the open one is withdrawn and a single `validity` conflict asks the
+  Data Space's steward in Cần bạn which of them replaces it, if either; supersedes_id is written
+  only by that answer (AC-05-05-03).
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, conflict, context, document
+from libs.dataagent_db.models import catalog, conflict, context, document, inbox, org
 from libs.dataagent_db.models import eval as ev
 from libs.dataagent_db.models import pipeline as pl
 from services.worker_agent import evaluation, prep, quality_gate, self_approval
@@ -201,6 +205,7 @@ async def validity_proposed(event: Event) -> None:
     p = event.payload
     document_id = uuid.UUID(str(p["document_id"]))
     actor = uuid.UUID(str(p["proposed_by"]))
+    space = uuid.UUID(str(p["data_space_id"]))
     change = {k: p.get(k) for k in ("effective_from", "effective_to", "supersedes_id") if k in p}
     async with scoped_session("svc_document", event.org_id, actor) as session:
         row = await session.get(document.Document, document_id)
@@ -211,9 +216,13 @@ async def validity_proposed(event: Event) -> None:
         if change.get("supersedes_id"):
             old = await session.get(document.Document, uuid.UUID(str(change["supersedes_id"])))
             replaced = (old.title or old.file_name) if old else None
+    if change.get("supersedes_id") and await _rival_claim(
+        event, space, document_id, uuid.UUID(str(change["supersedes_id"])), actor
+    ):
+        return
     await _open(
         event,
-        data_space_id=uuid.UUID(str(p["data_space_id"])),
+        data_space_id=space,
         kind="document_validity",
         target_service="document",
         target_ref=document_id,
@@ -221,6 +230,312 @@ async def validity_proposed(event: Event) -> None:
         diff={**change, "excerpt": p.get("excerpt"), "detected": bool(p.get("detected"))},
         proposed_by=actor,
         eval_run_id=None,
+    )
+
+
+# AC-05-05-03: the conflict two documents replacing one open; its subject is the replaced one.
+SUPERSEDES = "supersedes"
+NO_REPLACEMENT = "none"
+
+
+def _subject(old_id: uuid.UUID) -> str:
+    return f"document:{old_id}"
+
+
+async def _rival_claim(
+    event: Event,
+    space: uuid.UUID,
+    document_id: uuid.UUID,
+    old_id: uuid.UUID,
+    actor: uuid.UUID,
+) -> bool:
+    """True when another document already claims to replace old_id: then the open proposal of
+    that claim is withdrawn and one conflict between the claims is opened instead (or, one being
+    open already, left as it is), so nobody can accept either alone."""
+    p = event.payload
+    async with scoped_session("svc_inbox", event.org_id) as session:
+        pending = (
+            await session.execute(
+                select(inbox.Proposal.id, inbox.Proposal.target_ref, inbox.Proposal.diff).where(
+                    inbox.Proposal.org_id == event.org_id,
+                    inbox.Proposal.data_space_id == space,
+                    inbox.Proposal.kind == "document_validity",
+                    inbox.Proposal.status.in_(("open", "evaluating", "pending_review")),
+                    inbox.Proposal.target_ref != document_id,
+                    inbox.Proposal.diff["supersedes_id"].astext == str(old_id),
+                )
+            )
+        ).all()
+    async with scoped_session("svc_document", event.org_id, actor) as session:
+        accepted = (
+            await session.scalars(
+                select(document.Document.id).where(
+                    document.Document.supersedes_id == old_id,
+                    document.Document.id != document_id,
+                    document.Document.deleted_at.is_(None),
+                )
+            )
+        ).all()
+        rivals = {r.target_ref: dict(r.diff or {}) for r in pending if r.target_ref}
+        for doc_id in accepted:
+            rivals.setdefault(doc_id, {})
+        if not rivals:
+            return False
+        claimants = {
+            document_id: {
+                "effective_from": p.get("effective_from"),
+                "excerpt": p.get("excerpt"),
+            },
+            **rivals,
+        }
+        rows = {
+            d.id: d
+            for d in (
+                await session.scalars(
+                    select(document.Document).where(document.Document.id.in_([old_id, *claimants]))
+                )
+            ).all()
+        }
+    old_row = rows.get(old_id)
+    if old_row is None:
+        return False
+    if pending:
+        async with scoped_session("svc_inbox", event.org_id) as session:
+            await session.execute(
+                update(inbox.Proposal)
+                .where(inbox.Proposal.id.in_([r.id for r in pending]))
+                .values(status="withdrawn", updated_at=_now())
+            )
+    async with scoped_session("svc_context", event.org_id) as session:
+        steward = await session.scalar(
+            select(org.DataSpace.steward_id).where(org.DataSpace.id == space)
+        )
+    await _open_validity_conflict(event, space, old_row, claimants, rows, actor, steward)
+    return True
+
+
+def _name(row: document.Document | None) -> str:
+    if row is None:
+        return "văn bản đã xoá"
+    return row.title or row.doc_no or row.file_name
+
+
+async def _open_validity_conflict(
+    event: Event,
+    space: uuid.UUID,
+    old_row: document.Document,
+    claimants: dict[uuid.UUID, dict[str, Any]],
+    rows: dict[uuid.UUID, document.Document],
+    actor: uuid.UUID,
+    steward: uuid.UUID | None,
+) -> None:
+    subject = _subject(old_row.id)
+    async with scoped_session("svc_conflict", event.org_id, actor) as session:
+        # One conflict per replaced document: a third claim, or a redelivered event, finds it.
+        if await session.scalar(
+            select(conflict.Conflict.id).where(
+                conflict.Conflict.org_id == event.org_id,
+                conflict.Conflict.data_space_id == space,
+                conflict.Conflict.kind == "validity",
+                conflict.Conflict.subject_key == subject,
+                conflict.Conflict.status == "open",
+            )
+        ):
+            logger.info("worker-agent | %s: its validity conflict is already open", subject)
+            return
+        request_id = uuid.uuid5(event.event_id, "validity-conflict")
+        row = conflict.Conflict(
+            id=uuid7(),
+            org_id=event.org_id,
+            data_space_id=space,
+            kind="validity",
+            detected_at_stage="ingest",
+            subject_key=subject,
+            attribute=SUPERSEDES,
+            material=True,
+            affected_answer_ids=[],
+            status="open",
+            hitl_request_id=request_id,
+            created_by=actor,
+        )
+        session.add(row)
+        await session.flush()
+        claim_ids: list[str] = []
+        for i, (doc_id, said) in enumerate(claimants.items()):
+            start = said.get("effective_from")
+            claim = conflict.Claim(
+                id=uuid7(),
+                org_id=event.org_id,
+                data_space_id=space,
+                subject_key=subject,
+                attribute=SUPERSEDES,
+                value_text=_name(rows.get(doc_id)),
+                valid_from=(
+                    datetime.date.fromisoformat(str(start))
+                    if start
+                    else getattr(rows.get(doc_id), "effective_from", None)
+                ),
+                source_kind="document",
+                source_ref=doc_id,
+            )
+            session.add(claim)
+            await session.flush()
+            claim_ids.append(str(claim.id))
+            session.add(
+                conflict.ConflictClaim(
+                    id=uuid7(),
+                    org_id=event.org_id,
+                    conflict_id=row.id,
+                    claim_id=claim.id,
+                    role="primary" if i == 0 else "competing",
+                )
+            )
+        old_name = _name(old_row)
+        sources = [
+            {
+                "name": _name(rows.get(doc_id)),
+                "authority": "Văn bản",
+                "authority_tone": "info",
+                "detail": " · ".join(
+                    x
+                    for x in (
+                        getattr(rows.get(doc_id), "doc_no", None),
+                        f"hiệu lực từ {said['effective_from']}"
+                        if said.get("effective_from")
+                        else None,
+                    )
+                    if x
+                ),
+                "value": f"Thay thế {old_name}",
+                "value_label": "theo văn bản" if said.get("excerpt") else "",
+                "query": str(said.get("excerpt") or ""),
+            }
+            for doc_id, said in claimants.items()
+        ]
+        options = [
+            {"id": str(doc_id), "label": f"{_name(rows.get(doc_id))} thay thế {old_name}"}
+            for doc_id in claimants
+        ] + [{"id": NO_REPLACEMENT, "label": f"Không văn bản nào thay thế {old_name}"}]
+        session.add_all(
+            [
+                conflict.Outbox(
+                    id=uuid7(),
+                    org_id=event.org_id,
+                    aggregate_type="conflict",
+                    aggregate_id=row.id,
+                    event_type="conflict.detected",
+                    payload={
+                        "conflict_id": str(row.id),
+                        "data_space_id": str(space),
+                        "kind": "validity",
+                        "stage": "ingest",
+                        "subject_key": subject,
+                        "attribute": SUPERSEDES,
+                        "claim_ids": claim_ids,
+                    },
+                ),
+                conflict.Outbox(
+                    id=uuid7(),
+                    org_id=event.org_id,
+                    aggregate_type="conflict",
+                    aggregate_id=row.id,
+                    event_type="hitl.requested",
+                    payload={
+                        "hitl_request_id": str(request_id),
+                        "data_space_id": str(space),
+                        "kind": "conflict",
+                        "risk": "high",
+                        "title": f"{len(claimants)} văn bản cùng thay thế {old_name}",
+                        "context": {
+                            "conflict_id": str(row.id),
+                            "subtitle": "Chọn văn bản thay thế; chưa văn bản nào được ghi là"
+                            " thay thế cho tới khi bạn chọn.",
+                            "sources": sources,
+                        },
+                        "options": options,
+                        "source_service": "document",
+                        "source_ref": str(row.id),
+                        "created_by": str(actor),
+                        "assignee_id": str(steward) if steward else None,
+                        "assignee_group": None,
+                        "assignee_capability": None,
+                        "approval_steps": [],
+                        "excluded_approver_ids": [],
+                        "due_at": None,
+                        "parent_run_label": None,
+                    },
+                ),
+            ]
+        )
+
+
+async def validity_conflict_decided(event: Event) -> None:
+    """hitl.resolved of a validity conflict (resolutions.ROUTES): the chosen document replaces the
+    old one as an accepted proposal would; the others, and every one when none is chosen, do not.
+    The old document's own effective_to is left as it is when none is chosen."""
+    p = event.payload
+    conflict_id = uuid.UUID(str(p["source_ref"]))
+    reviewer = uuid.UUID(str(p["resolved_by"])) if p.get("resolved_by") else None
+    option = str(p.get("option") or "")
+    answered = p.get("status") in ("answered", "approved")
+    now = _now()
+    async with scoped_session("svc_conflict", event.org_id, reviewer) as session:
+        row = await session.get(conflict.Conflict, conflict_id, with_for_update=True)
+        if row is None or row.kind != "validity" or row.status != "open":
+            return
+        claims = (
+            await session.scalars(
+                select(conflict.Claim)
+                .join(conflict.ConflictClaim, conflict.ConflictClaim.claim_id == conflict.Claim.id)
+                .where(conflict.ConflictClaim.conflict_id == conflict_id)
+            )
+        ).all()
+        chosen = next((c for c in claims if answered and str(c.source_ref) == option), None)
+        old_id = uuid.UUID(row.subject_key.split(":", 1)[1])
+        row.status, row.outcome = "resolved", "resolved_by_human"
+        row.chosen_claim_id = chosen.id if chosen else None
+        row.decision_note = None if chosen else "Không văn bản nào được ghi là thay thế."
+        row.updated_by, row.updated_at = reviewer, now
+    async with scoped_session("svc_document", event.org_id, reviewer) as session:
+        for claim in claims:
+            doc_row = await session.get(document.Document, claim.source_ref, with_for_update=True)
+            if doc_row is None or doc_row.deleted_at is not None:
+                continue
+            if chosen is not None and claim.id == chosen.id:
+                if doc_row.effective_from is None and claim.valid_from is not None:
+                    doc_row.effective_from = claim.valid_from
+                await _supersede(session, doc_row, old_id, reviewer, now, reset=True)
+            elif doc_row.supersedes_id == old_id:
+                doc_row.supersedes_id = None
+                doc_row.updated_by, doc_row.updated_at = reviewer, now
+
+
+async def _supersede(
+    session: Any,
+    doc_row: document.Document,
+    old_id: uuid.UUID,
+    reviewer: uuid.UUID | None,
+    now: datetime.datetime,
+    *,
+    reset: bool = False,
+) -> None:
+    """doc_row replaces old_id: the old document ends the day before doc_row starts (kept when it
+    already ends, unless reset: a conflict's answer moves it to the chosen document's start)."""
+    doc_row.supersedes_id = old_id
+    old = await session.get(document.Document, old_id, with_for_update=True)
+    if (
+        old is not None
+        and (old.effective_to is None or reset)
+        and doc_row.effective_from is not None
+    ):
+        old.effective_to = doc_row.effective_from - datetime.timedelta(days=1)
+        old.updated_by, old.updated_at = reviewer, now
+    doc_row.updated_by, doc_row.updated_at = reviewer, now
+    # DI-17: a replaced or expired document's row leaves the extracted dataset.
+    session.add(
+        extracted_dataset.outbox(
+            doc_row.org_id, doc_row.id, doc_row.collection_id, extracted_dataset.LOAD_REQUESTED
+        )
     )
 
 
@@ -382,12 +697,10 @@ async def _apply(event: Event, proposal: dict[str, Any]) -> bool:
             if requested.get(name):
                 setattr(doc_row, name, datetime.date.fromisoformat(str(requested[name])))
         if requested.get("supersedes_id"):
-            old_id = uuid.UUID(str(requested["supersedes_id"]))
-            doc_row.supersedes_id = old_id
-            old = await session.get(document.Document, old_id, with_for_update=True)
-            if old is not None and old.effective_to is None and doc_row.effective_from is not None:
-                old.effective_to = doc_row.effective_from - datetime.timedelta(days=1)
-                old.updated_by, old.updated_at = reviewer, now
+            await _supersede(
+                session, doc_row, uuid.UUID(str(requested["supersedes_id"])), reviewer, now
+            )
+            return True
         doc_row.updated_by, doc_row.updated_at = reviewer, now
         # DI-17: a replaced or expired document's row leaves the extracted dataset.
         session.add(

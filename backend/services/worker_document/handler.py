@@ -58,6 +58,7 @@ from services.worker_document.processing import (
     OCR_THRESHOLD,
     ChunkDraft,
     ExtractedPage,
+    OcrBusy,
     context_header,
     document_chunks,
     extract_pages,
@@ -490,10 +491,20 @@ async def process_document(event: Any, *, again: bool = False) -> None:
             pages = (
                 extraction.pages
                 if extraction is not None
-                else extract_pages(content, meta.media, meta.file_name, meta.ocr_languages)
+                # In a thread: an overloaded OCR engine is waited for and tried again inside
+                # this step (processing.OCR_RETRY_SECONDS), without holding the event loop.
+                else await asyncio.to_thread(
+                    extract_pages, content, meta.media, meta.file_name, meta.ocr_languages
+                )
             )
             if not pages:
                 raise ValueError("The document has no readable pages")
+        except OcrBusy:
+            # AC-05-02-03: still overloaded after the step's own retries. The document stays in
+            # processing and the event fails, so the relay runs it again later (PL-02); an
+            # overloaded engine never makes a document failed nor a page unreadable.
+            log.warning("document %s: OCR overloaded, the event will be retried", document_id)
+            raise
         except Exception as exc:  # any extraction failure ends in `failed`, said
             await _fail(org_id, document_id, str(exc))
             log.exception("document processing failed id=%s", document_id)

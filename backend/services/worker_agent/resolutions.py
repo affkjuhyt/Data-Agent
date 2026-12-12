@@ -26,6 +26,7 @@ from services.worker_agent import (
     feedback_reviews,
     periods,
     report_runs,
+    reviews,
     runs,
     self_approval,
 )
@@ -122,6 +123,8 @@ ROUTES = {
     ("qa", "data_review"): feedback_reviews.decided,
     # AC-02-04-06: a scheduled report's recipients outside its Data Space, approved.
     ("monitor", "report_publish"): report_runs.publish_decided,
+    # AC-05-05-03: which of two documents replaces a third, decided in Cần bạn.
+    ("document", "conflict"): reviews.validity_conflict_decided,
 }
 
 

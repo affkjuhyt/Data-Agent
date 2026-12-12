@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import functools
 import hashlib
 import io
@@ -8,6 +9,7 @@ import logging
 import math
 import re
 import subprocess
+import time
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -30,6 +32,12 @@ MAX_RENDER_PIXELS = 40_000_000
 # Pages of one document (PDF pages, TIFF frames): each is rendered and may be OCR'd.
 MAX_PAGES = 2_000
 OCR_TIMEOUT_S = 120
+# AC-05-02-03: an OCR engine that is overloaded (a page past OCR_TIMEOUT_S, or no process to
+# start it in) is asked again after these pauses, within the extraction step, as a Temporal
+# activity is retried: the original already read and the pages already read are not read again.
+# Past them the step fails as overloaded (OcrBusy), never as an unreadable page.
+OCR_RETRY_SECONDS = (5.0, 30.0, 120.0)
+_BUSY_ERRNOS = {errno.EAGAIN, errno.ENOMEM}
 # The languages read when no ingest profile names any (libs/tabular.profile resolves one).
 DEFAULT_OCR_LANGUAGES = ("vie", "eng")
 
@@ -330,6 +338,21 @@ def ocr_language_arg(languages: Sequence[str]) -> str:
     return "+".join(usable or ["eng"])
 
 
+class OcrBusy(RuntimeError):
+    """The OCR engine stayed overloaded through every retry: the step failed, the page is not
+    unreadable."""
+
+
+def _busy(error: BaseException) -> bool:
+    return isinstance(error, subprocess.TimeoutExpired) or (
+        isinstance(error, OSError) and error.errno in _BUSY_ERRNOS
+    )
+
+
+# A test hook: the pause between two tries.
+_pause = time.sleep
+
+
 def ocr_page(png: bytes, languages: Sequence[str] = DEFAULT_OCR_LANGUAGES) -> tuple[str, float]:
     """Text and confidence (0..1) of a scanned page, from tesseract's TSV output, in the
     collection's OCR languages (its ingest profile, GEN-11).
@@ -337,29 +360,40 @@ def ocr_page(png: bytes, languages: Sequence[str] = DEFAULT_OCR_LANGUAGES) -> tu
     The confidence is the mean of the word confidences weighted by word length, so a page of
     long words read well is not dragged down by stray marks. A page tesseract cannot read at
     all comes back empty with confidence 0: it is then a low_ocr quality issue, never a page
-    that silently indexes nothing.
+    that silently indexes nothing. An overloaded engine is tried again (OCR_RETRY_SECONDS).
     """
-    try:
-        done = subprocess.run(
-            [
-                "tesseract",
-                "stdin",
-                "stdout",
-                "-l",
-                ocr_language_arg(languages),
-                "--psm",
-                "3",
-                "tsv",
-            ],
-            input=png,
-            capture_output=True,
-            timeout=OCR_TIMEOUT_S,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        log.exception("tesseract failed on a scanned page")
-        return "", 0.0
-    return parse_tsv(done.stdout.decode("utf-8", errors="replace"))
+    pauses = list(OCR_RETRY_SECONDS)
+    while True:
+        try:
+            done = subprocess.run(
+                [
+                    "tesseract",
+                    "stdin",
+                    "stdout",
+                    "-l",
+                    ocr_language_arg(languages),
+                    "--psm",
+                    "3",
+                    "tsv",
+                ],
+                input=png,
+                capture_output=True,
+                timeout=OCR_TIMEOUT_S,
+                check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            if not _busy(error):
+                log.exception("tesseract failed on a scanned page")
+                return "", 0.0
+            if not pauses:
+                raise OcrBusy(
+                    f"OCR quá tải sau {len(OCR_RETRY_SECONDS) + 1} lần thử: {type(error).__name__}"
+                ) from error
+            pause = pauses.pop(0)
+            log.warning("OCR overloaded (%s); trying the page again in %.0fs", error, pause)
+            _pause(pause)
+            continue
+        return parse_tsv(done.stdout.decode("utf-8", errors="replace"))
 
 
 def parse_tsv(tsv: str) -> tuple[str, float]:
