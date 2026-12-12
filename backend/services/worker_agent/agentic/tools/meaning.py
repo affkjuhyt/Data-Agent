@@ -345,3 +345,200 @@ class FilterByMeaning(Tool):
                 "mapping": chosen.id,
             },
         )
+
+
+# match_by_meaning: rows a join may give at most; past it the join is refused, not cut.
+MAX_JOINED = 10_000
+
+
+class MatchByMeaningArgs(ToolArgs):
+    left: str = Field(description="mã dataset thứ nhất (d1…)")
+    left_column: str = Field(description="cột chữ của dataset thứ nhất dùng để ghép")
+    right: str = Field(description="mã dataset thứ hai (d2…)")
+    right_column: str = Field(description="cột chữ của dataset thứ hai, cùng đối tượng, viết khác")
+    meaning: str = Field(default="", description="hai cột là gì, một câu, nếu cần nói rõ")
+
+
+class Pairs(BaseModel):
+    class Pair(BaseModel):
+        left: str
+        right: str = ""
+
+    pairs: list[Pair] = Field(default_factory=list)
+
+
+def _folded(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+class MatchByMeaning(Tool):
+    """DA-08: join two workspace datasets on members two systems write differently ("Miền Bắc"
+    in a target sheet, "North" in the warehouse). A member written the same (case and spaces
+    aside) is matched by code; the model matches only the rest, each to a member the right side
+    has or to none; code joins (left join: an unmatched left row stays, with empty right columns)
+    and says what did not match. Exploratory: the pairs are shown as a dataset of their own."""
+
+    name = "match_by_meaning"
+    title = "Ghép theo nghĩa"
+    description = (
+        "nối hai dataset theo một cột chữ khi hai bên viết cùng đối tượng khác nhau (toán tử nối theo"
+        " nghĩa: “Miền Bắc” và “North”, tên công ty viết tắt và đầy đủ). Giá trị trùng chữ máy ghép,"
+        f" phần còn lại model ghép với giá trị có thật bên kia; mỗi bên tối đa {MAX_VALUES} giá trị."
+        " Ra dataset đã nối (giữ mọi dòng bên thứ nhất) và bảng các cặp đã ghép (Khám phá)"
+    )
+    Args = MatchByMeaningArgs
+
+    async def run(self, ctx: ToolContext, args: MatchByMeaningArgs) -> ToolResult:  # type: ignore[override]
+        left, right = ctx.ws.get(args.left), ctx.ws.get(args.right)
+        if left is None or right is None:
+            missing = args.left if left is None else args.right
+            return ToolResult(False, f"không có dataset {missing}", failure="arguments")
+        li = _text_column(left, args.left_column)
+        ri = _text_column(right, args.right_column)
+        for found in (li, ri):
+            if isinstance(found, str):
+                return ToolResult(False, found, failure="arguments")
+        assert isinstance(li, int) and isinstance(ri, int)
+        lefts = list(dict.fromkeys(str(plain(r[li])) for r in left.rows if r[li] is not None))
+        rights = list(dict.fromkeys(str(plain(r[ri])) for r in right.rows if r[ri] is not None))
+        if len(lefts) > MAX_VALUES or len(rights) > MAX_VALUES:
+            return ToolResult(
+                False,
+                f"quá {MAX_VALUES} giá trị phân biệt ở một bên ({len(lefts)}, {len(rights)}): lọc"
+                " trước",
+                failure="logic",
+            )
+        by_fold = {_folded(v): v for v in rights}
+        pairs: dict[str, tuple[str | None, str]] = {}
+        for v in lefts:
+            same = by_fold.get(_folded(v))
+            if same is not None:
+                pairs[v] = (same, "trùng chữ")
+        rest = [v for v in lefts if v not in pairs]
+        if rest:
+            matched = await self._ask(ctx, rest, rights, args.meaning)
+            if matched is None:
+                return ToolResult(False, "mô hình không phản hồi", failure="transient")
+            for v in rest:
+                pairs[v] = (matched[v], "mô hình") if matched.get(v) else (None, "không khớp")
+        rows_by_key: dict[str, list[list[Any]]] = defaultdict(list)
+        for r in right.rows:
+            if r[ri] is not None:
+                rows_by_key[str(plain(r[ri]))].append(r)
+        width = len(right.columns) - 1
+        taken = set(left.columns)
+        right_columns = []
+        for j, col in enumerate(right.columns):
+            if j == ri:
+                continue
+            name = col if col not in taken else f"{col} ({right.title[:40]})"
+            taken.add(name)
+            right_columns.append((j, name))
+        joined: list[list[Any]] = []
+        for r in left.rows:
+            key = str(plain(r[li])) if r[li] is not None else None
+            target = pairs.get(key or "", (None, ""))[0] if key is not None else None
+            others = rows_by_key.get(target or "", []) if target else []
+            if not others:
+                joined.append([*r, *([None] * width)])
+            for o in others:
+                joined.append([*r, *(o[j] for j, _ in right_columns)])
+            if len(joined) > MAX_JOINED:
+                return ToolResult(
+                    False,
+                    f"phép nối ra hơn {MAX_JOINED} dòng: một giá trị khớp nhiều dòng bên kia; gộp"
+                    " bên thứ hai theo cột ghép trước",
+                    failure="logic",
+                )
+        mapped = ctx.ws.add(
+            title=f"Ghép {args.left_column} với {args.right_column}",
+            columns=[args.left_column, args.right_column, "Cách ghép"],
+            rows=[[v, pairs[v][0], pairs[v][1]] for v in lefts],
+            trust="exploratory",
+            step_id=ctx.step_id,
+            tool=self.name,
+            reading={
+                "matched": [left.id, right.id],
+                "left_column": args.left_column,
+                "right_column": args.right_column,
+            },
+        )
+        units = {c: left.unit_of(c) for c in left.columns} | {
+            name: right.unit_of(right.columns[j]) for j, name in right_columns
+        }
+        out = ctx.ws.add(
+            title=f"{left.title} ghép với {right.title}",
+            columns=[*left.columns, *(name for _, name in right_columns)],
+            rows=joined,
+            trust="exploratory",
+            query_run_ids=[*left.query_run_ids, *right.query_run_ids],
+            metric_version_ids=[*left.metric_version_ids, *right.metric_version_ids],
+            step_id=ctx.step_id,
+            tool=self.name,
+            unit=left.unit,
+            units=units,
+            truncated=left.truncated or right.truncated,
+            # A join may repeat a row of either side: its columns are not summed down the rows.
+            summable=False,
+            reading={"matched": [left.id, right.id], "mapping": mapped.id},
+        )
+        counts: dict[str, int] = defaultdict(int)
+        for _, how in pairs.values():
+            counts[how] += 1
+        unmatched = [v for v in lefts if pairs[v][0] is None]
+        said = (
+            f"Ghép {len(lefts)} giá trị {args.left_column}: {counts['trùng chữ']} trùng chữ,"
+            f" {counts['mô hình']} do mô hình ghép theo nghĩa (Khám phá), {len(unmatched)} không"
+            " khớp"
+            + (f" ({json.dumps(unmatched[:20], ensure_ascii=False)})" if unmatched else "")
+            + ". Dòng không khớp vẫn giữ, cột bên kia để trống."
+        )
+        return ToolResult(
+            True,
+            f"{said}\n{out.preview()}\n{mapped.preview()}",
+            [mapped.id, out.id],
+            detail={
+                "left": left.id,
+                "right": right.id,
+                "values": len(lefts),
+                "exact": counts["trùng chữ"],
+                "by_model": counts["mô hình"],
+                "unmatched": len(unmatched),
+                "dataset": out.id,
+                "mapping": mapped.id,
+            },
+        )
+
+    async def _ask(
+        self, ctx: ToolContext, values: list[str], rights: list[str], meaning: str
+    ) -> dict[str, str] | None:
+        """left value → a right value or "" for each value; a right value not in the list, or two
+        different answers for one value, is no match."""
+        allowed = set(rights)
+        found: dict[str, set[str]] = defaultdict(set)
+        for start in range(0, len(values), BATCH):
+            part = values[start : start + BATCH]
+            user = (
+                f"<question>\n{ctx.question}\n</question>\n"
+                + (f"<meaning>\n{meaning}\n</meaning>\n" if meaning else "")
+                + f"<left>\n{json.dumps(part, ensure_ascii=False)}\n</left>\n"
+                f"<right>\n{json.dumps(rights, ensure_ascii=False)}\n</right>"
+            )
+            try:
+                reply = await ctx.model.json_chat(
+                    "planner",
+                    prompts.MATCH_BY_MEANING,
+                    user,
+                    Pairs,
+                    max_tokens=60 * len(part) + 200,
+                )
+            except ModelUnavailable:
+                return None
+            ctx.models.append(
+                {"task": self.name, "model_name": reply.model, "tokens": reply.tokens}
+            )
+            asked = set(part)
+            for pair in reply.content.pairs:
+                if pair.left in asked:
+                    found[pair.left].add(pair.right if pair.right in allowed else "")
+        return {v: next(iter(found[v])) if len(found.get(v, ())) == 1 else "" for v in values}

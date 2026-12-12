@@ -7,7 +7,7 @@ import datetime
 import json
 import types
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -291,3 +291,67 @@ async def test_filter_by_meaning_with_nothing_kept_says_so_and_an_answer_names_t
     assert mapping is not None
     assert any("Món chay" in c and mapping.title in c and "do mô hình chọn" in c for c in caveats)
     assert "filter_by_meaning" in TOOLS and "filter_by_meaning" in specialists.NUMBERS.tool_names
+
+
+@pytest.mark.req("DA-08")
+async def test_match_by_meaning_joins_on_exact_and_model_pairs_and_keeps_the_unmatched() -> None:
+    from services.worker_agent.agentic.tools.meaning import MatchByMeaning, MatchByMeaningArgs
+
+    ws = Workspace()
+    targets = ws.add(
+        title="Chỉ tiêu",
+        columns=["Vùng", "Chỉ tiêu"],
+        rows=[["Miền Bắc", 100], ["miền nam ", 80], ["Tây Nguyên", 10], ["Hải ngoại", 5]],
+        trust="exploratory",
+        unit="tỷ đồng",
+    ).id
+    actual = ws.add(
+        title="Doanh thu",
+        columns=["Vùng", "Doanh thu"],
+        rows=[["North", 90], ["Miền Nam", 85], ["Central Highlands", 12]],
+        trust="certified",
+        unit="tỷ đồng",
+    ).id
+
+    class Matcher:
+        shown: ClassVar[list[str]] = []
+
+        async def json_chat(self, role: str, system: str, user: str, output: Any, **_: Any) -> Any:
+            left = json.loads(user.split("<left>\n", 1)[1].split("\n</left>", 1)[0])
+            Matcher.shown = left
+            pairs = [
+                {"left": "Miền Bắc", "right": "North"},
+                {"left": "Tây Nguyên", "right": "Central Highlands"},
+                {"left": "Hải ngoại", "right": "Overseas"},  # not on the right: no match
+            ]
+            return Reply(output.model_validate({"pairs": pairs}), "planner", 10, 5)
+
+    result = await MatchByMeaning().run(
+        _ctx(ws, Matcher()),
+        MatchByMeaningArgs(left=targets, left_column="Vùng", right=actual, right_column="Vùng"),
+    )
+    assert result.ok, result.observation
+    # "miền nam " matched by code (case and spaces aside); the model saw only the rest.
+    assert sorted(Matcher.shown) == ["Hải ngoại", "Miền Bắc", "Tây Nguyên"]
+    mapping, joined = (ws.get(i) for i in result.datasets)
+    assert mapping is not None and joined is not None
+    assert mapping.rows == [
+        ["Miền Bắc", "North", "mô hình"],
+        ["miền nam ", "Miền Nam", "trùng chữ"],
+        ["Tây Nguyên", "Central Highlands", "mô hình"],
+        ["Hải ngoại", None, "không khớp"],
+    ]
+    assert joined.columns == ["Vùng", "Chỉ tiêu", "Doanh thu"]
+    assert joined.rows == [
+        ["Miền Bắc", 100, 90],
+        ["miền nam ", 80, 85],
+        ["Tây Nguyên", 10, 12],
+        ["Hải ngoại", 5, None],
+    ]
+    assert joined.trust == "exploratory" and not joined.adds_up("Chỉ tiêu")
+    assert (result.detail["exact"], result.detail["by_model"], result.detail["unmatched"]) == (
+        1,
+        2,
+        1,
+    )
+    assert "match_by_meaning" in TOOLS and "match_by_meaning" in specialists.NUMBERS.tool_names

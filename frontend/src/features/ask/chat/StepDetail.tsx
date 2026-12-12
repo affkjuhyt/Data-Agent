@@ -236,6 +236,17 @@ function Body({ step }: { step: TurnStep }) {
           ]}
         />
       );
+    case 'match_by_meaning':
+      return (
+        <Pairs
+          rows={[
+            ['Giá trị', str(d.values)],
+            ['Trùng chữ', str(d.exact)],
+            ['Mô hình ghép', str(d.by_model)],
+            ['Không khớp', str(d.unmatched)],
+          ]}
+        />
+      );
     case 'forecast_metric':
       return (
         <Pairs

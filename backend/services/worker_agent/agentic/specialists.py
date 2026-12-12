@@ -67,6 +67,7 @@ NUMBERS = Specialist(
             "insights",
             "group_by_meaning",
             "filter_by_meaning",
+            "match_by_meaning",
             "analyze",
             "forecast_metric",
         }
