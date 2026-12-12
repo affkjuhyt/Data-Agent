@@ -4,14 +4,20 @@ Two model readings of the same passages, each idempotent on its own rows so a re
 harmless: the fields of the collection's extraction schema (extraction.py, KB-07; then loaded into
 the collection's extracted dataset, extracted_dataset.py, DI-17) and the claims
 that may contradict other documents (claims.py, KB-05). Neither is needed to search or cite the
-document; without a gateway both are skipped.
+document; without a gateway both are skipped. Then, for a collection with no extraction schema, a
+draft one proposed from its documents (schema_proposals.py, DA-09).
 """
 
 from __future__ import annotations
 
 import uuid
 
-from services.worker_agent.documents import claims, extracted_dataset, extraction
+from services.worker_agent.documents import (
+    claims,
+    extracted_dataset,
+    extraction,
+    schema_proposals,
+)
 from services.worker_agent.events import Event, Handler
 
 INDEXED = "document.indexed"
@@ -30,6 +36,9 @@ async def document_indexed(event: Event) -> None:
         if collection_id is not None:
             await extracted_dataset.load(event.org_id, collection_id)
     await claims.read_document(gateway, event.org_id, document_id)
+    # DA-09: a collection no one wrote an extraction schema for gets a draft one, proposed from its
+    # own documents, for a person to test and activate.
+    await schema_proposals.propose(gateway, event.org_id, document_id)
 
 
 HANDLERS: dict[str, Handler] = {INDEXED: document_indexed}
