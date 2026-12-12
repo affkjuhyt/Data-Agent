@@ -23,7 +23,11 @@ from collections import defaultdict
 from typing import Any
 
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
+from libs import language
+from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db.models import context
 from services.worker_agent.agentic import prompts
 from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 from services.worker_agent.agentic.workspace import Dataset, number, plain
@@ -431,6 +435,8 @@ def _kept_totals(
 
 # match_by_meaning: rows a join may give at most; past it the join is refused, not cut.
 MAX_JOINED = 10_000
+# Value synonyms one call proposes at most.
+MAX_PROPOSED = 5
 
 
 class MatchByMeaningArgs(ToolArgs):
@@ -496,6 +502,15 @@ class MatchByMeaning(Tool):
             same = by_fold.get(_folded(v))
             if same is not None:
                 pairs[v] = (same, "trùng chữ")
+        # DA-08: when the second side is a dimension of the semantic layer, the pairs a steward
+        # approved before (active value synonyms) are used as they are, before any model.
+        dimension = _dimension_of(ctx, right, args.right_column)
+        if dimension is not None:
+            approved = await _approved(ctx, dimension)
+            for v in lefts:
+                target = approved.get(language.norm(v))
+                if v not in pairs and target in by_fold.values():
+                    pairs[v] = (target, "đã duyệt")
         rest = [v for v in lefts if v not in pairs]
         if rest:
             matched = await self._ask(ctx, rest, rights, args.meaning)
@@ -503,6 +518,13 @@ class MatchByMeaning(Tool):
                 return ToolResult(False, "mô hình không phản hồi", failure="transient")
             for v in rest:
                 pairs[v] = (matched[v], "mô hình") if matched.get(v) else (None, "không khớp")
+        proposed = (
+            await _propose(
+                ctx, dimension, [(v, t) for v, (t, how) in pairs.items() if how == "mô hình" and t]
+            )
+            if dimension is not None
+            else 0
+        )
         rows_by_key: dict[str, list[list[Any]]] = defaultdict(list)
         for r in right.rows:
             if r[ri] is not None:
@@ -570,10 +592,17 @@ class MatchByMeaning(Tool):
         unmatched = [v for v in lefts if pairs[v][0] is None]
         said = (
             f"Ghép {len(lefts)} giá trị {args.left_column}: {counts['trùng chữ']} trùng chữ,"
-            f" {counts['mô hình']} do mô hình ghép theo nghĩa (Khám phá), {len(unmatched)} không"
+            + (f" {counts['đã duyệt']} theo cặp đã duyệt," if counts["đã duyệt"] else "")
+            + f" {counts['mô hình']} do mô hình ghép theo nghĩa (Khám phá), {len(unmatched)} không"
             " khớp"
             + (f" ({json.dumps(unmatched[:20], ensure_ascii=False)})" if unmatched else "")
             + ". Dòng không khớp vẫn giữ, cột bên kia để trống."
+            + (
+                f" {proposed} cặp do mô hình ghép đã được đề xuất làm từ đồng nghĩa, chờ người"
+                " phụ trách duyệt."
+                if proposed
+                else ""
+            )
         )
         return ToolResult(
             True,
@@ -584,7 +613,9 @@ class MatchByMeaning(Tool):
                 "right": right.id,
                 "values": len(lefts),
                 "exact": counts["trùng chữ"],
+                "approved": counts["đã duyệt"],
                 "by_model": counts["mô hình"],
+                "proposed": proposed,
                 "unmatched": len(unmatched),
                 "dataset": out.id,
                 "mapping": mapped.id,
@@ -624,3 +655,93 @@ class MatchByMeaning(Tool):
                 if pair.left in asked:
                     found[pair.left].add(pair.right if pair.right in allowed else "")
         return {v: next(iter(found[v])) if len(found.get(v, ())) == 1 else "" for v in values}
+
+
+def _dimension_of(ctx: ToolContext, ds: Dataset, column: str) -> Any:
+    """The semantic layer's dimension a dataset's column was cut by (query_metric's reading
+    names it), or None for a column no dimension is behind."""
+    code = ((ds.reading or {}).get("cuts") or {}).get(column)
+    layer = getattr(getattr(ctx, "layer", None), "layer", None)
+    dimensions = getattr(layer, "dimensions", None) or {}
+    return dimensions.get(code) if code else None
+
+
+async def _approved(ctx: ToolContext, dimension: Any) -> dict[str, str]:
+    """phrase_norm → member of the dimension's active value synonyms in this Data Space."""
+    async with scoped_session("svc_qa", ctx.org_id, ctx.user_id) as session:
+        rows = (
+            await session.execute(
+                select(context.Synonym.phrase_norm, context.Synonym.target_value).where(
+                    context.Synonym.data_space_id == ctx.space_id,
+                    context.Synonym.target_kind == "value",
+                    context.Synonym.target_id == dimension.id,
+                    context.Synonym.status == "active",
+                )
+            )
+        ).all()
+    return {norm: value for norm, value in rows if value}
+
+
+async def _propose(ctx: ToolContext, dimension: Any, pairs: list[tuple[str, str]]) -> int:
+    """The model's pairs as value synonyms waiting for review (origin agent_suggested), the asker
+    their maker: semantic_review opens the proposal a second person decides, and once active the
+    pair is used here without a model and read in questions (semantic/loader). A phrase already
+    proposed, active or rejected for the dimension is not proposed again."""
+    if not pairs:
+        return 0
+    made = 0
+    # Each synonym proposed runs the Data Space's standard eval set once (semantic_review): a
+    # long list of pairs is proposed a few at a time, over the questions that meet them.
+    pairs = pairs[:MAX_PROPOSED]
+    async with scoped_session("svc_context", ctx.org_id) as session:
+        known = set(
+            (
+                await session.scalars(
+                    select(context.Synonym.phrase_norm).where(
+                        context.Synonym.data_space_id == ctx.space_id,
+                        context.Synonym.target_kind == "value",
+                        context.Synonym.target_id == dimension.id,
+                    )
+                )
+            ).all()
+        )
+        for phrase, member in pairs:
+            norm = language.norm(phrase)
+            if not norm or norm in known or norm == language.norm(member):
+                continue
+            known.add(norm)
+            synonym_id = uuid7()
+            session.add(
+                context.Synonym(
+                    id=synonym_id,
+                    org_id=ctx.org_id,
+                    data_space_id=ctx.space_id,
+                    phrase=phrase,
+                    phrase_norm=norm,
+                    target_kind="value",
+                    target_id=dimension.id,
+                    target_value=member,
+                    origin="agent_suggested",
+                    status="pending_review",
+                    created_by=ctx.user_id,
+                    updated_by=ctx.user_id,
+                )
+            )
+            await session.flush()
+            session.add(
+                context.Outbox(
+                    id=uuid7(),
+                    org_id=ctx.org_id,
+                    aggregate_type="synonym",
+                    aggregate_id=synonym_id,
+                    event_type="synonym.created",
+                    payload={
+                        "synonym_id": str(synonym_id),
+                        "data_space_id": str(ctx.space_id),
+                        "status": "pending_review",
+                        "origin": "agent_suggested",
+                    },
+                )
+            )
+            made += 1
+    return made

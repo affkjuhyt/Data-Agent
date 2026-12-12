@@ -2785,11 +2785,18 @@ def _append_caveats(s: State) -> None:
                 + (f"; giá trị nào vào nhóm nào xem ở “{mapping.title}”." if mapping else ".")
             )
         elif ds.id in used and ds.tool == "match_by_meaning":
-            # DA-08: rows of two tables put side by side on pairs a model chose.
+            # DA-08: rows of two tables put side by side on pairs; a pair a steward approved is
+            # no model's, so the model is named only when it made some.
             mapping = ws.get(str((ds.reading or {}).get("mapping") or ds.id))
+            by_model = mapping is not None and any(r[-1] == "mô hình" for r in mapping.rows)
             items.append(
-                f"{ds.title}: hai bảng nối theo cặp tên, phần không trùng chữ do mô hình ghép theo"
-                " nghĩa (Khám phá)" + (f"; các cặp ở “{mapping.title}”." if mapping else ".")
+                f"{ds.title}: hai bảng nối theo cặp tên"
+                + (
+                    ", phần không trùng chữ do mô hình ghép theo nghĩa (Khám phá)"
+                    if by_model
+                    else " trùng chữ hoặc đã được duyệt"
+                )
+                + (f"; các cặp ở “{mapping.title}”." if mapping else ".")
             )
         elif used and ds.tool == "filter_by_meaning" and (ds.reading or {}).get("keep"):
             # DA-07: once the model picked the members, every figure read on them stands on that
