@@ -223,7 +223,8 @@
    "context",
    "governance",
    "org",
-   "period"
+   "period",
+   "pipeline"
   ],
   "svc_agent": [
    "context",

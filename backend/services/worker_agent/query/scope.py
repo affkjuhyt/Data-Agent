@@ -17,13 +17,14 @@ import uuid
 from collections.abc import Iterable, Mapping
 from hashlib import sha256
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp, parse_one
 
 from libs.dataagent_db import space_schema
 from libs.dataagent_db.models import catalog, governance
 from libs.dataagent_db.models import org as org_models
+from libs.dataagent_db.models import pipeline as pl
 from libs.sql_guard import SqlRejected
 
 
@@ -641,6 +642,35 @@ def _same(a: str, b: str, source: catalog.Source) -> bool:
     return a == b if source.kind == "postgresql" else a.lower() == b.lower()
 
 
+async def consumed_products(
+    session: AsyncSession, data_space_id: uuid.UUID
+) -> list[catalog.Dataset]:
+    """UC-06-06, AC-06-06-05: the datasets of the published (or deprecated, still served) data
+    products of other Data Spaces that list this one among their consumers. They are read as the
+    providing Data Space keeps them: its column and mask policies are on the dataset, so they
+    apply to this reader too (active_policies), and nothing here writes (every write path checks
+    the table is its own Data Space's). Only platform tables qualify, never a source's."""
+    product = pl.DataProduct
+    ds = catalog.Dataset
+    rows = (
+        await session.scalars(
+            select(ds).where(
+                ds.id.in_(
+                    select(product.dataset_id).where(
+                        product.status.in_(("published", "deprecated")),
+                        product.data_space_id != data_space_id,
+                        literal(data_space_id) == func.any(product.consumers),
+                    )
+                ),
+                ds.deleted_at.is_(None),
+                ds.enabled.is_(True),
+                ds.scope != "personal",
+            )
+        )
+    ).all()
+    return [d for d in rows if space_schema.platform_dataset(d)]
+
+
 async def datasets_read(
     session: AsyncSession,
     *,
@@ -677,6 +707,8 @@ async def datasets_read(
             )
         )
     ).all()
+    if local:
+        candidates = [*candidates, *await consumed_products(session, data_space_id)]
     found: list[catalog.Dataset] = []
     for schema, name in sorted(wanted):
         match = [

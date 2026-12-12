@@ -68,6 +68,7 @@ GRANT context_read TO svc_query;
 GRANT governance_read TO svc_query;
 GRANT org_read TO svc_query;
 GRANT period_read TO svc_query;
+GRANT pipeline_read TO svc_query;
 GRANT context_read TO svc_agent;
 GRANT catalog_read TO svc_agent;
 GRANT skill_read TO svc_agent;

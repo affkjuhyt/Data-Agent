@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 45 UC đủ tiêu chí bắt buộc | todo 8, partial 61, done 40, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 420 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 46 UC đủ tiêu chí bắt buộc | todo 8, partial 60, done 41, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 421 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -105,7 +105,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-06-03 | Lên lịch pipeline | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: lượt theo lịch của pipeline đã lưu thành bảng làm mới bảng (pipeline.materialize_requested); lỗi thì theo on_failure: retry_then_notify thử lại sau 5, 15, 60 phút (lượt mới, sự kiện giữ bằng next_attempt_at), hết lượt hoặc notify thì chủ pipeline nhận cảnh báo cao; bảng giữ dữ liệu lần thành công cuối và câu trả lời đọc bảng đó có caveat "Dữ liệu cũ" (signals.stale_pipeline_tables). 04: pipeline phụ thuộc chỉ chạy khi mọi pipeline gốc có lượt thành công cùng ngày làm việc (theo múi lịch của nó); không thì lượt ghi skipped_upstream nêu tên pipeline gốc (v3_0074). Thay thế 02 (chồng lượt) đã có từ trước. |
 | UC-06-04 | Ghi ngược về hệ thống nguồn | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-06-05 | Xem dòng dữ liệu | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 04: mỗi đối tượng có cạnh lineage tới đầu vào: bảng (pipeline, bảng dẫn xuất), chỉ số khi chứng nhận (dataset -> metric, via semantic), ô khi làm mới thành công (metric và dataset -> tile, via query), báo cáo (tile -> report), kỹ năng khi phát hành (metric -> skill) (worker_agent/lineage.py); test kịch bản tạo đủ năm loại. |
-| UC-06-06 | Xây data mart và phát hành sản phẩm dữ liệu | partial | 2/2 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-06-06 | Xây data mart và phát hành sản phẩm dữ liệu | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 05: Data Space nằm trong consumers của data product P06 đã phát hành (hoặc deprecated, còn phục vụ) truy vấn được bảng của sản phẩm (query/scope.consumed_products, svc_query có pipeline_read, v3_0075); chính sách che của bên cung cấp gắn trên dataset nên vẫn áp cho bên dùng (CCCD chỉ còn 4 số cuối); đường truy vấn chỉ đọc nên UPDATE, DELETE, INSERT bị từ chối; sản phẩm thôi phát hành thì không đọc được nữa. Các đường ghi khác (lưu pipeline đè, ghi ngược, tải lên) vốn chỉ nhận bảng của chính Data Space. |
 | UC-06-07 | Đặt quy tắc chất lượng dữ liệu | done | 2/2 | 2/2 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 
 ### P07 Lớp ngữ cảnh, Cần bạn và xung đột
@@ -1136,7 +1136,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-06-06 Xây data mart và phát hành sản phẩm dữ liệu · 4/5</summary>
+<details><summary>UC-06-06 Xây data mart và phát hành sản phẩm dữ liệu · 5/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1144,7 +1144,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-06-06-02 | Thay thế | Cho sản phẩm có 2 bên dùng / Khi đổi kiểu một cột trong hợp đồng / Thì có phiên bản mới với breaking_notice_at và 2 bên dùng nhận báo | API, CSDL | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-06-03 | Ngoại lệ | Cho chiều chi nhánh có khoá trùng / Khi kiểm tra quan hệ / Thì không phát hành được và giao diện chỉ ra khoá trùng | API, E2E | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-06-04 | Quy tắc | Cho thay đổi phá vỡ hợp đồng phát hành ngày 11/10/2026 / Khi kiểm trạng thái bản cũ / Thì breaking_notice_at cách ngày ngừng bản cũ ≥ 30 ngày và bản cũ chỉ chuyển ngừng dùng khi hết hạn | CSDL | todo | `tests/integration/api/test_pipeline.py` |
-| AC-06-06-05 | Quy tắc | Cho Data Space cung cấp có chính sách che cột CCCD / Khi Data Space dùng đọc sản phẩm / Thì cột vẫn bị che và mọi lệnh ghi vào sản phẩm bị từ chối | API | todo |  |
+| AC-06-06-05 | Quy tắc | Cho Data Space cung cấp có chính sách che cột CCCD / Khi Data Space dùng đọc sản phẩm / Thì cột vẫn bị che và mọi lệnh ghi vào sản phẩm bị từ chối | API | todo | `tests/integration/worker_agent/test_product_reads.py` |
 
 </details>
 
