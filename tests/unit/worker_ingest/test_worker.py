@@ -31,6 +31,8 @@ def test_worker_consumes_only_events_it_can_materialize() -> None:
         "job_run.backfill_requested",
         "ingestion_job.sample_requested",
         "dlq_record.replay_requested",
+        # AC-04-07-01: the renamed columns a person accepted, the held rows loaded.
+        "ingestion_job.mapping_accepted",
     }
 
 
