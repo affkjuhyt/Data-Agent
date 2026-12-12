@@ -374,3 +374,36 @@ async def test_a_figure_from_an_uncertified_consolidated_dataset_fails_the_filed
     assert status == "failed_checks"
     assert checks["filed"]["status"] == "fail"
     assert "Dư nợ hợp nhất phiên bản 3 chưa được chứng nhận" in checks["filed"]["detail"]
+
+
+@pytest.mark.req("AC-04-08-06")
+async def test_a_figure_from_an_uploaded_table_fails_the_filed_check(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    ws, tile = _workspace(bank)
+    await _refresh(bank, ws, tile)
+    # The tile's result read a table someone uploaded by hand.
+    uploaded = seed.row(
+        "catalog.dataset",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        origin="upload",
+        schema_name="workspace",
+        table_name="du_no_tai_tay",
+        display_name="du-no-thang-9.xlsx",
+        expires_at="2027-01-01T00:00:00Z",
+    )
+    seed.one(
+        "UPDATE workspace.tile_snapshot s SET summary = jsonb_set(s.summary, '{dataset_versions}',"
+        " s.summary->'dataset_versions' || %s::jsonb) FROM workspace.tile t"
+        " WHERE t.latest_snapshot_id = s.id AND t.id = %s RETURNING 1",
+        json.dumps([{"dataset_id": str(uploaded), "version": 1}]),
+        tile,
+    )
+    report = await _draft(bank, ws, [tile])
+    status, checks = await _check(bank, report)
+    assert status == "failed_checks"
+    assert checks["filed"]["status"] == "fail"
+    assert "bảng tải tay du-no-thang-9.xlsx" in checks["filed"]["detail"]

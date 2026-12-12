@@ -297,7 +297,42 @@ async def _filed(session: Any, space: uuid.UUID, drawn: list[Drawn]) -> dict[str
                     " không lấy từ bản đã nộp"
                 )
     failures += await _uncertified_consolidated(session, drawn)
+    failures += await _uploaded(session, drawn)
     return _verdict(failures, "Không số nào lệch nguồn với số đã nộp")
+
+
+async def _uploaded(session: Any, drawn: list[Drawn]) -> list[str]:
+    """AC-04-08-06 (BR-105): a figure read from a table someone uploaded by hand is no number
+    to submit; it has no source system behind it and expires. The table is the one the tile's
+    snapshot read."""
+    read: dict[uuid.UUID, list[str]] = {}
+    for d in drawn:
+        summary = d.snapshot.summary if d.snapshot is not None else None
+        ids = [str(i) for i in (summary or {}).get("dataset_ids") or []] + [
+            str(v.get("dataset_id"))
+            for v in (summary or {}).get("dataset_versions") or []
+            if isinstance(v, dict) and v.get("dataset_id")
+        ]
+        for raw in ids:
+            try:
+                read.setdefault(uuid.UUID(raw), []).append(d.title)
+            except ValueError:
+                continue
+    if not read:
+        return []
+    rows = (
+        await session.execute(
+            select(
+                catalog.Dataset.id, catalog.Dataset.display_name, catalog.Dataset.table_name
+            ).where(catalog.Dataset.origin == "upload", catalog.Dataset.id.in_(list(read)))
+        )
+    ).all()
+    return [
+        f"{title}: số lấy từ bảng tải tay {shown or table}, không dùng trong báo cáo nộp;"
+        " đưa dữ liệu vào một nguồn chính thức"
+        for dataset_id, shown, table in rows
+        for title in dict.fromkeys(read[dataset_id])
+    ]
 
 
 async def _uncertified_consolidated(session: Any, drawn: list[Drawn]) -> list[str]:
