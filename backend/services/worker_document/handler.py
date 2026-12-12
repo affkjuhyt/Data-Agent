@@ -53,6 +53,7 @@ from services.worker_document import (
     xlsx_path,
 )
 from services.worker_document.indexing import Point, VectorIndex
+from services.worker_document.ingest_steps import OcrOverloaded, run_doc_ingest
 from services.worker_document.processing import (
     DEFAULT_OCR_LANGUAGES,
     OCR_THRESHOLD,
@@ -417,6 +418,62 @@ async def reprocess_document(event: Any) -> None:
     await process_document(event, again=True)
 
 
+async def _ingest_read(
+    minio: MinIOClient,
+    meta: Meta,
+    document_id: uuid.UUID,
+    checkpoint: dict[Any, Any],
+) -> tuple[bytes, docling_path.Extraction | None, list[ExtractedPage], str | None]:
+    """Step 1 downloads the original; step 2 reads its pages (OCR included).
+
+    `run_doc_ingest` records step 1 before step 2. An `OcrOverloaded` from step 2 leaves the
+    download in `checkpoint`, so the caller's retry does not fetch the file again.
+    """
+
+    async def step1() -> bytes:
+        return await minio.download(RAW_BUCKET, meta.object_key)
+
+    async def step2(
+        content: bytes,
+    ) -> tuple[bytes, docling_path.Extraction | None, list[ExtractedPage], str | None]:
+        extraction: docling_path.Extraction | None = None
+        docling_error: str | None = None
+        if meta.media == "xlsx":
+            # DI-10: a workbook is its tables, read by type; no other path reads it.
+            extraction = await asyncio.to_thread(
+                xlsx_path.extract,
+                content,
+                mask=_masker(meta),
+                title=meta.title,
+                doc_no=meta.doc_no,
+            )
+        elif docling_adapter.extractor() == "docling" and docling_path.handles(meta.media):
+            try:
+                extraction = await asyncio.to_thread(_docling, meta, content)
+            except Exception as exc:  # §3.4: the legacy pipeline reads it, and says why
+                # An overloaded OCR step is retried by the caller; it is not a Docling failure.
+                if isinstance(exc, OcrOverloaded):
+                    raise
+                docling_error = f"{type(exc).__name__}: {exc}"[:500]
+                log.exception("docling failed id=%s; legacy pipeline", document_id)
+        pages = (
+            extraction.pages
+            if extraction is not None
+            else extract_pages(content, meta.media, meta.file_name, meta.ocr_languages)
+        )
+        if not pages:
+            raise ValueError("The document has no readable pages")
+        return content, extraction, pages, docling_error
+
+    async def later(
+        read: tuple[bytes, docling_path.Extraction | None, list[ExtractedPage], str | None],
+    ) -> tuple[bytes, docling_path.Extraction | None, list[ExtractedPage], str | None]:
+        # Reaching here is the read succeeding. The handler then finishes the document at ready.
+        return read
+
+    return await run_doc_ingest(step1, step2, later, checkpoint)
+
+
 async def process_document(event: Any, *, again: bool = False) -> None:
     document_id = uuid.UUID(str(event.aggregate_id))
     org_id = event.org_id
@@ -468,32 +525,19 @@ async def process_document(event: Any, *, again: bool = False) -> None:
     minio.set_url(os.environ["MINIO_URL"])
     await minio.open()
     try:
-        extraction: docling_path.Extraction | None = None
-        docling_error: str | None = None
+        # Step 1 is the download. Step 2 reads pages, and OCR lives there: an overloaded OCR
+        # service raises OcrOverloaded after step 1 is recorded, and the retry does not download
+        # again (AC-05-02-03). A second refusal fails the document, as any other read error does.
+        checkpoint: dict[Any, Any] = {}
         try:
-            content = await minio.download(RAW_BUCKET, meta.object_key)
-            if meta.media == "xlsx":
-                # DI-10: a workbook is its tables, read by type; no other path reads it.
-                extraction = await asyncio.to_thread(
-                    xlsx_path.extract,
-                    content,
-                    mask=_masker(meta),
-                    title=meta.title,
-                    doc_no=meta.doc_no,
+            try:
+                _content, extraction, pages, docling_error = await _ingest_read(
+                    minio, meta, document_id, checkpoint
                 )
-            elif docling_adapter.extractor() == "docling" and docling_path.handles(meta.media):
-                try:
-                    extraction = await asyncio.to_thread(_docling, meta, content)
-                except Exception as exc:  # §3.4: the legacy pipeline reads it, and says why
-                    docling_error = f"{type(exc).__name__}: {exc}"[:500]
-                    log.exception("docling failed id=%s; legacy pipeline", document_id)
-            pages = (
-                extraction.pages
-                if extraction is not None
-                else extract_pages(content, meta.media, meta.file_name, meta.ocr_languages)
-            )
-            if not pages:
-                raise ValueError("The document has no readable pages")
+            except OcrOverloaded:
+                _content, extraction, pages, docling_error = await _ingest_read(
+                    minio, meta, document_id, checkpoint
+                )
         except Exception as exc:  # any extraction failure ends in `failed`, said
             await _fail(org_id, document_id, str(exc))
             log.exception("document processing failed id=%s", document_id)

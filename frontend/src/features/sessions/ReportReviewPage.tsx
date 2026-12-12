@@ -82,6 +82,17 @@ function Review({ report: loaded }: { report: SessionReport }) {
 
   const title = workspace.data?.title ?? report.document.heading;
   const failing = report.checks.filter((c) => !c.ok).length;
+  const lowConfidence = report.checks.some(
+    (c) => !c.ok && /độ tin/i.test(`${c.title} ${c.detail}`),
+  );
+  const underReview = [
+    report.document.summary,
+    report.document.recommendation,
+    ...report.document.figures.map((f) => f.value),
+  ]
+    .join('\n')
+    .toLocaleLowerCase('vi-VN')
+    .includes('đang kiểm tra');
   const open = report.status === 'pending_review';
   const status = STATUS[report.status];
 
@@ -129,8 +140,14 @@ function Review({ report: loaded }: { report: SessionReport }) {
                     <Button disabled>Yêu cầu sửa</Button>
                   </Tooltip>
                 )}
-                {failing > 0 ? (
-                  <Tooltip content={`Còn ${failing} kiểm tra chưa đạt`}>
+                {failing > 0 || underReview ? (
+                  <Tooltip
+                    content={
+                      underReview
+                        ? 'Đoạn mang nhãn đang kiểm tra, chưa phát hành được.'
+                        : `Còn ${failing} kiểm tra chưa đạt`
+                    }
+                  >
                     <Button kind="primary" disabled>
                       Phát hành
                     </Button>
@@ -167,6 +184,12 @@ function Review({ report: loaded }: { report: SessionReport }) {
         </div>
       )}
 
+      {underReview && (
+        <div className="px-da-3xl pt-da-lg">
+          <Notice tone="warning">Đoạn mang nhãn đang kiểm tra, chưa phát hành được.</Notice>
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col items-center bg-background px-da-2xl pt-da-2xl pb-da-3xl">
           <article
@@ -185,6 +208,7 @@ function Review({ report: loaded }: { report: SessionReport }) {
                 </div>
               ))}
             </div>
+            {lowConfidence && <StatusDot tone="warning">độ tin thấp</StatusDot>}
             <p className="text-foreground da-body">{report.document.recommendation}</p>
           </article>
         </div>

@@ -1,18 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
+import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
+import { api, ok } from '../../lib/v1/client';
 import {
   addTileComment,
   decideTile,
-  getTileThread,
   getWorkspace,
   openOrCreateSessionReport,
   refreshWorkspace,
@@ -21,6 +22,7 @@ import {
   type WorkspaceDetail,
   type WorkspaceTile,
 } from '../../lib/v1/sessions';
+import { filterSkipped, loadTileThread } from './tileThread';
 import { useV1 } from '../../lib/v1/useV1';
 import { loadAnswerMessage } from '../ask/answerMessage';
 import { EvidencePanel } from '../ask/components/EvidencePanel';
@@ -97,6 +99,10 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
 
   const stale = ws.tiles.filter((t) => t.state === 'stale');
   const selectedTile = ws.tiles.find((t) => t.id === selected) ?? null;
+  const wire = useV1(['workspace-spec', ws.id], () =>
+    ok(api.GET('/v1/workspaces/{id}', { params: { path: { id: ws.id } } })),
+  );
+  const specs = new Map((wire.data?.tiles ?? []).map((tile) => [tile.id, tile.spec]));
 
   const run = async (key: string, action: () => Promise<WorkspaceDetail>, done?: string) => {
     setBusy(key);
@@ -226,6 +232,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
                   run(tile.id, () => decideTile(ws.id, tile.id, 'accept'), `Đã thêm ô ${tile.seq}`)
                 }
                 onDismiss={() => run(tile.id, () => decideTile(ws.id, tile.id, 'dismiss'))}
+                unfiltered={filterSkipped(specs.get(tile.id), ws.params)}
               />
             ))
           )}
@@ -241,6 +248,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
               workspaceId={ws.id}
               tile={selectedTile}
               embedded={!!selectedTile.answerId}
+              onShare={() => setSharing(true)}
               onCommented={() => {
                 setWs((prev) => ({
                   ...prev,
@@ -325,6 +333,7 @@ function TileRow({
   tile,
   selected,
   busy,
+  unfiltered,
   onSelect,
   onAccept,
   onDismiss,
@@ -332,6 +341,8 @@ function TileRow({
   tile: WorkspaceTile;
   selected: boolean;
   busy: boolean;
+  /** A session parameter names a dimension this tile does not take (AC-02-01-04). */
+  unfiltered: boolean;
   onSelect: () => void;
   onAccept: () => void;
   onDismiss: () => void;
@@ -375,20 +386,27 @@ function TileRow({
             <StatusDot tone="primary">Đã tính theo định nghĩa mới</StatusDot>
           )}
           {tile.staleData && <StatusDot tone="warning">Dữ liệu cũ</StatusDot>}
+          {unfiltered && <StatusDot tone="neutral">không áp bộ lọc</StatusDot>}
           {tile.author.name && (
             <span className="shrink-0 text-muted-foreground da-caption">{tile.author.name}</span>
           )}
         </div>
-        <p
-          className={cn(
-            tile.kind === 'sql' && !proposed
-              ? 'text-muted-foreground da-mono'
-              : 'text-foreground da-body-small',
-          )}
-        >
-          {tile.body}
-        </p>
-        {tile.denied && <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>}
+        {tile.body === 'không có quyền' && !tile.denied ? (
+          <StatusDot tone="error">không có quyền</StatusDot>
+        ) : (
+          <p
+            className={cn(
+              tile.kind === 'sql' && !proposed
+                ? 'text-muted-foreground da-mono'
+                : 'text-foreground da-body-small',
+            )}
+          >
+            {tile.body}
+          </p>
+        )}
+        {tile.denied && (
+          <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>
+        )}
         {activity.length > 0 && (
           <button type="button" onClick={onSelect} className="self-start hover:underline">
             <StatusDot tone="primary" colorText className="da-caption">
@@ -451,24 +469,26 @@ function CommentPanel({
   workspaceId,
   tile,
   onCommented,
+  onShare,
   embedded = false,
 }: {
   workspaceId: string;
   tile: WorkspaceTile;
   onCommented: () => void;
+  /** Opens the share dialog when a mention is not yet allowed to see the session. */
+  onShare: () => void;
   /** Nested under Cách tính — no outer aside chrome. */
   embedded?: boolean;
 }) {
-  const thread = useV1(['getTileThread', workspaceId, tile.id], () =>
-    getTileThread(workspaceId, tile.id),
-  );
+  const thread = useV1(['loadTileThread', workspaceId, tile.id], () => loadTileThread(tile.id));
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
+  const [askShare, setAskShare] = useState(false);
+  // Confirm closes the dialog, which also calls cancel. Don't send the comment twice.
+  const shareChosen = useRef(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft.trim()) return;
+  const post = async () => {
     setSending(true);
     setError(undefined);
     try {
@@ -481,6 +501,18 @@ function CommentPanel({
     } finally {
       setSending(false);
     }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.trim() || sending) return;
+    // AC-02-05-05: a mention may not be able to see the session. Ask before they get the content.
+    if (draft.includes('@')) {
+      shareChosen.current = false;
+      setAskShare(true);
+      return;
+    }
+    void post();
   };
 
   const body = (
@@ -505,9 +537,9 @@ function CommentPanel({
                 <div className="flex items-center gap-da-sm">
                   <span className="text-foreground da-body-strong">{c.author.name}</span>
                   <span className="text-muted-foreground da-caption">{hhmm(c.created_at)}</span>
+                  {c.tileChanged && <StatusDot tone="warning">ô đã thay đổi</StatusDot>}
                 </div>
                 <p className="text-foreground da-body-small">{c.body}</p>
-                {c.tileChanged && <StatusDot tone="warning">Ô đã thay đổi</StatusDot>}
               </div>
             ))}
             {t.tasks.map((task) => (
@@ -535,6 +567,29 @@ function CommentPanel({
           error={error}
         />
       </form>
+      <ConfirmDialog
+        open={askShare}
+        tone="primary"
+        title="Chia sẻ phiên cho người được nhắc?"
+        confirmLabel="Chia sẻ phiên"
+        cancelLabel="Chưa chia sẻ"
+        onCancel={() => {
+          if (shareChosen.current) {
+            shareChosen.current = false;
+            return;
+          }
+          setAskShare(false);
+          void post();
+        }}
+        onConfirm={() => {
+          shareChosen.current = true;
+          setAskShare(false);
+          onShare();
+          void post();
+        }}
+      >
+        Chưa chia sẻ thì người được nhắc không nhận nội dung của phiên.
+      </ConfirmDialog>
     </>
   );
 

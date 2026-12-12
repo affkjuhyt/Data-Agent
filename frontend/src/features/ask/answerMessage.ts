@@ -87,6 +87,16 @@ export function readVerification(numberCheck: unknown): VerificationFrame | unde
 
 const NEXT_ACTIONS = new Set(['retry', 'rephrase', 'contact_steward']);
 
+/** A rights refusal names no table and no column (AC-01-01-04). */
+export const DENIED_DATA = 'Bạn không có quyền xem dữ liệu này.';
+
+export function publicRefusalMessage(code: string, text: string): string {
+  if (code === 'ACCESS_DENIED' || /không có quyền|access_denied|policy_denied/i.test(text)) {
+    return DENIED_DATA;
+  }
+  return text;
+}
+
 /** The code and what the person can do about it, as the worker keeps them with a refusal
  *  (number_check.refusal, R0-7), so the card offers retry or rephrase on reload too. An answer
  *  from before that, or anything not of that shape, is the server's message alone. */
@@ -100,7 +110,7 @@ export function readRefusal(answer: Pick<Answer, 'text' | 'number_check'>): Refu
   >;
   return {
     code: typeof code === 'string' && code ? code : 'REFUSED',
-    message: answer.text,
+    message: publicRefusalMessage(typeof code === 'string' ? code : '', answer.text),
     next_action:
       typeof next_action === 'string' && NEXT_ACTIONS.has(next_action) ? next_action : '',
   };

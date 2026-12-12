@@ -10,6 +10,7 @@ import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
 import {
+  activatePolicy,
   backtestPolicy,
   getAccessPolicy,
   listAdminUsers,
@@ -25,18 +26,21 @@ import { POLICY_KIND, POLICY_STATUS } from './policyLabels';
  * would see with and without it (POST :simulate, which takes a person, not a question), and on the right the
  * backtest on the last 7 days of queries (POST :backtest).
  *
- * The rule is read-only: the api changes a policy only by :activate and :disable, and POST
- * /v1/policies makes a separate draft (version 1, nothing linking it to this one), so a "save"
- * would leave two policies on the same data. Editing waits for a versioned write.
+ * The rule text is read-only: a new version is a new draft (POST /v1/policies). A draft that
+ * has been simulated is switched on here (:activate). Until simulated_at is set the api refuses.
  */
 export default function PolicyDetail({ id }: { id: string }) {
   const toast = useToast();
   const policy = useV1(['getAccessPolicy', id], () => getAccessPolicy(id));
   const [backtest, setBacktest] = useState<Backtest | null>(null);
+  // Simulate writes simulated_at as a side effect. The screen treats a finished simulation
+  // as that write, so "Bật chính sách" appears without waiting for a reload.
+  const [simulated, setSimulated] = useState(false);
 
   useEffect(() => {
     if (!policy.data) return;
     setBacktest(policy.data.last_backtest);
+    setSimulated(Boolean(policy.data.simulated_at));
   }, [policy.data]);
 
   const rerun = useV1Mutation((p: AccessPolicy) => backtestPolicy(p.id), {
@@ -45,102 +49,138 @@ export default function PolicyDetail({ id }: { id: string }) {
       else toast({ tone: 'success', message: 'Đang chạy thử lại; kết quả hiện khi xong' });
     },
   });
+  const activate = useV1Mutation((p: AccessPolicy) => activatePolicy(p.id), {
+    invalidates: [['getAccessPolicy', id], ['listAccessPolicies']],
+    onSuccess: () =>
+      toast({
+        tone: 'success',
+        message: 'Đã bật chính sách. Câu hỏi mới chịu điều kiện này.',
+      }),
+  });
 
   return (
     <div className="flex min-h-full flex-col">
       <AsyncRegion state={policy} what="chính sách" skeletonRows={5}>
-        {(p) => (
-          <>
-            <PageHeader
-              bordered
-              breadcrumb={['Quản trị', 'Chính sách dữ liệu', p.code || p.name]}
-              title={
-                <span className="flex items-center gap-[10px]">
-                  {p.name}
-                  <StatusDot tone={POLICY_STATUS[p.status].tone}>
-                    {POLICY_STATUS[p.status].label}
-                  </StatusDot>
-                </span>
-              }
-              description={[
-                POLICY_KIND[p.kind],
-                p.data_space_name && `Data Space ${p.data_space_name}`,
-                POLICY_STATUS[p.status].label.toLowerCase(),
-                `phiên bản ${p.version}`,
-                p.owner_name && `chủ sở hữu ${p.owner_name}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              actions={
-                <Button loading={rerun.pending} onClick={() => rerun.run(p)}>
-                  Chạy thử lại
-                </Button>
-              }
-            />
-            {rerun.error && (
-              <div className="px-da-3xl pt-da-xl">
-                <Notice tone="error">{rerun.error.message}</Notice>
-              </div>
-            )}
-            <div className="flex min-h-0 flex-1">
-              <div className="flex min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
-                <h2 className="text-foreground da-heading-3">Quy tắc</h2>
-                <Textarea
-                  aria-label="Quy tắc"
-                  value={p.rule_text}
-                  readOnly
-                  rows={Math.max(4, p.rule_text.split('\n').length)}
-                  spellCheck={false}
-                  className="w-full"
-                  mono
-                />
-                <Notice tone="info">
-                  Chưa sửa được quy tắc tại đây: hệ thống chưa hỗ trợ lưu phiên bản mới của một
-                  chính sách. Bạn vẫn mô phỏng và chạy thử được quy tắc hiện tại.
-                </Notice>
-                <h2 className="text-foreground da-heading-3">Mô phỏng: một người sẽ thấy gì</h2>
-                <Simulation policy={p} />
-              </div>
-              <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
-                <h2 className="text-foreground da-heading-3">
-                  Chạy thử trên {backtest?.window_days ?? 7} ngày truy vấn
-                </h2>
-                {backtest ? (
-                  <dl className="flex flex-col gap-[10px]">
-                    {[
-                      [
-                        'Truy vấn bị ảnh hưởng',
-                        `${formatNumber(backtest.affected_queries)} / ${formatNumber(backtest.total_queries)}`,
-                      ],
-                      ['Người bị ảnh hưởng', backtest.affected_users_text],
-                      ['Truy vấn sẽ trả rỗng', backtest.empty_queries_text],
-                    ].map(([label, value]) => (
-                      <div key={label} className="flex flex-col gap-[2px] pb-da-sm">
-                        <dt className="text-muted-foreground da-caption">{label}</dt>
-                        <dd className="text-foreground da-body-small">{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : (
-                  <p className="text-muted-foreground da-body-small">
-                    Chưa chạy thử. Bấm “Chạy thử lại” để xem ảnh hưởng trên truy vấn gần đây.
+        {(p) => {
+          const canActivate = p.status !== 'active' && simulated;
+          return (
+            <>
+              <PageHeader
+                bordered
+                breadcrumb={['Quản trị', 'Chính sách dữ liệu', p.code || p.name]}
+                title={
+                  <span className="flex items-center gap-[10px]">
+                    {p.name}
+                    <StatusDot tone={POLICY_STATUS[p.status].tone}>
+                      {POLICY_STATUS[p.status].label}
+                    </StatusDot>
+                  </span>
+                }
+                description={[
+                  POLICY_KIND[p.kind],
+                  p.data_space_name && `Data Space ${p.data_space_name}`,
+                  POLICY_STATUS[p.status].label.toLowerCase(),
+                  `phiên bản ${p.version}`,
+                  p.owner_name && `chủ sở hữu ${p.owner_name}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                actions={
+                  <>
+                    {canActivate && (
+                      <Button
+                        kind="primary"
+                        loading={activate.pending}
+                        onClick={() => activate.run(p)}
+                      >
+                        Bật chính sách
+                      </Button>
+                    )}
+                    <Button
+                      kind={canActivate ? 'secondary' : 'primary'}
+                      loading={rerun.pending}
+                      onClick={() => rerun.run(p)}
+                    >
+                      Chạy thử lại
+                    </Button>
+                  </>
+                }
+              />
+              {activate.error && (
+                <div className="px-da-3xl pt-da-xl">
+                  <Notice tone="error">{activate.error.message}</Notice>
+                </div>
+              )}
+              {p.status !== 'active' && !canActivate && (
+                <div className="px-da-3xl pt-da-xl">
+                  <Notice tone="info">Mô phỏng chính sách trước khi bật.</Notice>
+                </div>
+              )}
+              {rerun.error && (
+                <div className="px-da-3xl pt-da-xl">
+                  <Notice tone="error">{rerun.error.message}</Notice>
+                </div>
+              )}
+              <div className="flex min-h-0 flex-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-[14px] pl-da-3xl pr-da-2xl pt-da-xl pb-da-xl">
+                  <h2 className="text-foreground da-heading-3">Quy tắc</h2>
+                  <Textarea
+                    aria-label="Quy tắc"
+                    value={p.rule_text}
+                    readOnly
+                    rows={Math.max(4, p.rule_text.split('\n').length)}
+                    spellCheck={false}
+                    className="w-full"
+                    mono
+                  />
+                  <Notice tone="info">
+                    Chưa sửa được quy tắc tại đây: hệ thống chưa hỗ trợ lưu phiên bản mới của một
+                    chính sách. Bạn vẫn mô phỏng và chạy thử được quy tắc hiện tại.
+                  </Notice>
+                  <h2 className="text-foreground da-heading-3">Mô phỏng: một người sẽ thấy gì</h2>
+                  <Simulation policy={p} onSimulated={() => setSimulated(true)} />
+                </div>
+                <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
+                  <h2 className="text-foreground da-heading-3">
+                    Chạy thử trên {backtest?.window_days ?? 7} ngày truy vấn
+                  </h2>
+                  {backtest ? (
+                    <dl className="flex flex-col gap-[10px]">
+                      {[
+                        [
+                          'Truy vấn bị ảnh hưởng',
+                          `${formatNumber(backtest.affected_queries)} / ${formatNumber(backtest.total_queries)}`,
+                        ],
+                        ['Người bị ảnh hưởng', backtest.affected_users_text],
+                        ['Truy vấn sẽ trả rỗng', backtest.empty_queries_text],
+                      ].map(([label, value]) => (
+                        <div key={label} className="flex flex-col gap-[2px] pb-da-sm">
+                          <dt className="text-muted-foreground da-caption">{label}</dt>
+                          <dd className="text-foreground da-body-small">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="text-muted-foreground da-body-small">
+                      Chưa chạy thử. Bấm “Chạy thử lại” để xem ảnh hưởng trên truy vấn gần đây.
+                    </p>
+                  )}
+                  <p className="text-foreground da-body-small">
+                    Chính sách áp ở tầng truy vấn: agent và mọi kênh (MCP, API, Teams) đều chịu cùng
+                    chính sách.
                   </p>
-                )}
-                <p className="text-foreground da-body-small">
-                  Chính sách áp ở tầng truy vấn: agent và mọi kênh (MCP, API, Teams) đều chịu cùng
-                  chính sách.
-                </p>
-                <p className="text-muted-foreground da-caption">UC-11-02</p>
-              </aside>
-            </div>
-          </>
-        )}
+                  <p className="text-muted-foreground da-caption">UC-11-02</p>
+                </aside>
+              </div>
+            </>
+          );
+        }}
       </AsyncRegion>
     </div>
   );
 }
 
-function Simulation({ policy }: { policy: AccessPolicy }) {
+function Simulation({ policy, onSimulated }: { policy: AccessPolicy; onSimulated: () => void }) {
   const users = useV1(['listAdminUsers'], listAdminUsers);
   const people = (users.data?.items ?? []).filter((u) => u.kind === 'person');
   // Start with someone the policy narrows, since that is the case worth checking.
@@ -150,6 +190,9 @@ function Simulation({ policy }: { policy: AccessPolicy }) {
     ['simulatePolicy', policy.id, chosen],
     chosen ? () => simulatePolicy(policy.id, { user_id: chosen }) : null,
   );
+  useEffect(() => {
+    if (result.data) onSimulated();
+  }, [result.data, onSimulated]);
 
   return (
     <>

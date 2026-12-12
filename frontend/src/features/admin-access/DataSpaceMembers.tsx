@@ -28,7 +28,7 @@ import {
   type PermissionMatrix,
 } from '../../lib/v1/adminAccess';
 import { useV1 } from '../../lib/v1/useV1';
-import { count, dayMonth } from './format';
+import { accessGrantNotice, count, dayMonth } from './format';
 import { MemberAddDialog } from './MemberAddDialog';
 import { LinkButton } from '../../components/shell/AppLink';
 
@@ -122,7 +122,18 @@ export default function DataSpaceMembers({ id }: { id: string }) {
               Thành viên
               {space.data?.member_count != null ? ` · ${count(space.data.member_count)}` : ''}
             </h2>
-            <AsyncRegion state={members} what="thành viên">
+            <AsyncRegion
+              state={members}
+              what="thành viên"
+              isEmpty={(p) => p.items.length === 0}
+              empty={
+                <EmptyState
+                  icon="users"
+                  title="Chưa có thành viên"
+                  description="Bấm “Thêm thành viên” để gán vai trò trong Data Space này."
+                />
+              }
+            >
               {(p) => (
                 <ul className="flex flex-col gap-da-md">
                   {p.items.map((m) => (
@@ -253,13 +264,16 @@ function MatrixTable({ matrix }: { matrix: PermissionMatrix }) {
 
 function MemberRow({ member }: { member: DataSpaceMember }) {
   const [open, setOpen] = useState(false);
-  // A temporary grant shows its expiry where a permanent one shows its row scope.
+  // An access-request grant reminds the person a week before it ends, then says the
+  // grant is gone and a new question is refused (AC-11-07-07). Other grants keep the date.
+  const grant = accessGrantNotice(member.valid_until, member.source);
   const detail = [
     member.role_name,
-    member.valid_until
-      ? // A past date is a membership that grants nothing any more, not one about to end.
-        `${new Date(member.valid_until) < new Date() ? 'Đã hết hạn' : 'Hết hạn'} ${dayMonth(member.valid_until)}`
-      : (member.row_scope_text ?? 'Toàn bộ'),
+    grant
+      ? grant.text
+      : member.valid_until
+        ? `${new Date(member.valid_until) < new Date() ? 'Đã hết hạn' : 'Hết hạn'} ${dayMonth(member.valid_until)}`
+        : (member.row_scope_text ?? 'Toàn bộ'),
     member.access_note,
   ]
     .filter(Boolean)

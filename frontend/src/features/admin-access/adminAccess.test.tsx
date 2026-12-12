@@ -8,6 +8,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
+import { queryClient } from '../../lib/v1/queryClient';
 import { createHandlers } from '../../mocks/handlers';
 import AccessRequestsPage from './AccessRequestsPage';
 import AuditPage from './AuditPage';
@@ -18,6 +19,7 @@ import PoliciesPage from './PoliciesPage';
 import PrivacyPage from './PrivacyPage';
 import { CreateDsrDialog } from './CreateDsrDialog';
 import UsersPage from './UsersPage';
+import { accessGrantNotice, dayMonth } from './format';
 
 const navigate = vi.fn();
 let routeId: string | undefined;
@@ -169,6 +171,73 @@ describe('DataSpacesPage', () => {
       null,
       { region: ['Bắc', 'Trung'] },
     ]);
+  });
+
+  it('AC-11-07-07 reminds a week before an access-request grant ends, then says it is revoked', async () => {
+    // 24/10 for a grant that ends 31/10, and the day after that date.
+    expect(
+      accessGrantNotice(
+        '2026-10-31T16:59:00+07:00',
+        'access_request',
+        new Date('2026-10-24T08:00:00+07:00'),
+      ),
+    ).toEqual({ kind: 'renew', text: 'Nhắc gia hạn · hết hạn 31/10' });
+    expect(
+      accessGrantNotice(
+        '2026-10-31T16:59:00+07:00',
+        'access_request',
+        new Date('2026-11-01T08:00:00+07:00'),
+      ),
+    ).toEqual({
+      kind: 'revoked',
+      text: 'Đã hết hạn 31/10 · quyền đã thu hồi, câu hỏi mới bị từ chối',
+    });
+
+    const on = (days: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() + days);
+      date.setHours(12, 0, 0, 0);
+      return date.toISOString();
+    };
+    const member = (validUntil: string) => ({
+      id: 'm-grant',
+      data_space_id: 'ds-rui-ro-tin-dung',
+      principal_type: 'user',
+      principal_id: 'u-minh-tam',
+      principal_name: 'Lê Minh Tâm',
+      role_id: 'role-viewer',
+      role_code: 'AC01',
+      role_name: 'Người xem',
+      row_scope: null,
+      source: 'access_request',
+      source_ref: null,
+      valid_until: validUntil,
+      created_at: '2026-10-05T00:00:00+07:00',
+      updated_at: '2026-10-05T00:00:00+07:00',
+    });
+    routeId = 'ds-rui-ro-tin-dung';
+    const soon = on(7);
+    queryClient.clear();
+    server.use(
+      http.get('*/v1/data-spaces/:id/members', () =>
+        HttpResponse.json({ items: [member(soon)], next_page_token: '' }),
+      ),
+    );
+    const view = wrap(<DataSpacesPage />);
+    expect(
+      await screen.findByText(`Người xem · Nhắc gia hạn · hết hạn ${dayMonth(soon)}`),
+    ).toBeInTheDocument();
+    view.unmount();
+
+    const past = on(-1);
+    queryClient.clear();
+    server.use(
+      http.get('*/v1/data-spaces/:id/members', () =>
+        HttpResponse.json({ items: [member(past)], next_page_token: '' }),
+      ),
+    );
+    wrap(<DataSpacesPage />);
+    expect(await screen.findByText(/câu hỏi mới bị từ chối/)).toBeInTheDocument();
   });
 
   it('refuses an id that is not a plain id before calling the API', async () => {
@@ -395,6 +464,76 @@ describe('PoliciesPage', () => {
     expect(rule).toHaveAttribute('readonly');
     expect(screen.queryByRole('button', { name: 'Lưu thay đổi' })).toBeNull();
     expect(screen.getByText(/Chưa sửa được quy tắc tại đây/)).toBeInTheDocument();
+  });
+
+  it('AC-11-02-05 names the directory attribute that is not there and does not save', async () => {
+    wrap(<PoliciesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo chính sách' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tạo chính sách' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Data Space' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Rủi ro tín dụng' }));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên chính sách' }), {
+      target: { value: 'Theo trung tâm chi phí' },
+    });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Điều kiện dòng' }), {
+      target: { value: 'cost_center = :user.cost_center' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo chính sách' }));
+    expect(
+      await within(dialog).findByText(
+        'Thuộc tính cost_center không có trong danh tính. Chính sách không được lưu.',
+      ),
+    ).toBeInTheDocument();
+    expect(sent.map((s) => s.path)).not.toContain('/policies/pol-draft');
+    expect(screen.queryByText('Theo trung tâm chi phí')).toBeNull();
+  });
+
+  it('AC-11-02-01 writes branch_code = :user.branch, simulates, backtests and switches on', async () => {
+    const view = wrap(<PoliciesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo chính sách' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tạo chính sách' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Data Space' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Rủi ro tín dụng' }));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên chính sách' }), {
+      target: { value: 'Chi nhánh Hà Nội' },
+    });
+    expect(within(dialog).getByRole('textbox', { name: 'Điều kiện dòng' })).toHaveValue(
+      'branch_code = :user.branch',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo chính sách' }));
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        path: '/policies',
+        body: {
+          type: 'access',
+          definition: expect.objectContaining({
+            name: 'Chi nhánh Hà Nội',
+            kind: 'row',
+            condition_expr: 'branch_code = :user.branch',
+          }),
+        },
+      }),
+    );
+
+    routeId = 'pol-draft';
+    view.rerender(
+      <ToastProvider>
+        <PoliciesPage />
+      </ToastProvider>,
+    );
+    const rule = (await screen.findByRole('textbox', { name: 'Quy tắc' })) as HTMLTextAreaElement;
+    expect(rule.value).toContain('branch_code = :user.branch');
+    // A person limited to their branches sees fewer rows than the unscoped count.
+    expect(await screen.findByText('18.420')).toBeInTheDocument();
+    expect(screen.getByText('1.102.311')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy thử lại' }));
+    expect(await screen.findByText('0 / 18.302')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Bật chính sách' }));
+    expect(
+      await screen.findByText('Đã bật chính sách. Câu hỏi mới chịu điều kiện này.'),
+    ).toBeInTheDocument();
+    expect(sent.map((s) => s.path)).toContain('/policies/pol-draft:activate');
+    expect(await screen.findByText('Đang bật')).toBeInTheDocument();
   });
 });
 

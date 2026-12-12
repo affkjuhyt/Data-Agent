@@ -393,6 +393,63 @@ async def _from_alert(
     return {**values, "params": params, "description": values["description"] or subject.summary}
 
 
+def _tile_view(tile: ws.Tile, hidden: set[uuid.UUID]) -> TileView:
+    view = TileView.model_validate(tile)
+    if tile.id not in hidden:
+        return view
+    # The stored spec stays; only this response hides the number (AC-02-03-02).
+    return view.model_copy(update={"spec": rules.REDACTED_TILE_SPEC})
+
+
+async def _tile_other_spaces(
+    session: AsyncSession,
+    principal: Principal,
+    space: uuid.UUID,
+    tiles: Sequence[ws.Tile],
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Data Spaces other than the workspace's that each tile's last result read."""
+    snapshots = {
+        s.tile_id: list(s.query_run_ids or [])
+        for s in (
+            await session.scalars(
+                select(ws.TileSnapshot).where(
+                    ws.TileSnapshot.id.in_(
+                        [t.latest_snapshot_id for t in tiles if t.latest_snapshot_id]
+                    )
+                )
+            )
+        ).all()
+    }
+    run_ids = {r for runs in snapshots.values() for r in runs}
+    run_space: dict[uuid.UUID, uuid.UUID] = {}
+    if run_ids:
+        qr = query_models.QueryRun
+        found = await session.execute(
+            select(qr.id, qr.data_space_id).where(qr.id.in_(run_ids), qr.org_id == principal.org_id)
+        )
+        run_space = {row.id: row.data_space_id for row in found}
+    return {
+        t.id: {run_space[r] for r in snapshots.get(t.id, []) if r in run_space} - {space}
+        for t in tiles
+    }
+
+
+async def _hidden_tiles(
+    session: AsyncSession,
+    principal: Principal,
+    space: uuid.UUID,
+    tiles: Sequence[ws.Tile],
+) -> set[uuid.UUID]:
+    reads = await _tile_other_spaces(session, principal, space, tiles)
+    others = set().union(*reads.values()) if reads else set()
+    readable = {
+        other
+        for other in others
+        if await capabilities_of(principal.org_id, principal.user_id, other) is not None
+    }
+    return rules.hidden_for_reader(reads, readable)
+
+
 @router.get(
     "/v1/workspaces/{id}",
     response_model=WorkspaceDetail,
@@ -404,6 +461,7 @@ async def get_workspace(
     async with transaction(ROLE, principal) as session:
         item, permission = await _open(session, principal, space, workspace_id, "view")
         tiles = await _tiles(session, item.id)
+        hidden_spaces = await _hidden_tiles(session, principal, space, tiles)
         participants = (
             await session.scalars(
                 select(ws.WsParticipant)
@@ -430,7 +488,9 @@ async def get_workspace(
         }
         hidden = await _hidden_snapshots(session, principal, latest)
         denied = {snap.tile_id for snap in latest if snap.id in hidden}
-        views = [TileView.model_validate(t) for t in tiles]
+        # AC-02-03-02: a tile whose last result read another Data Space the reader is not in
+        # loses its number. The definition-changed and stale flags stay on the same view.
+        views = [_tile_view(t, hidden_spaces) for t in tiles]
         head = WorkspaceView.model_validate(item).model_dump()
         people = [ParticipantView.model_validate(p) for p in participants]
     return WorkspaceDetail.model_validate(
@@ -496,7 +556,7 @@ async def patch_workspace(
             if affected:
                 await session.execute(
                     update(ws.Tile)
-                    .where(ws.Tile.id.in_(affected))
+                    .where(ws.Tile.id.in_(affected), ws.Tile.deleted_at.is_(None))
                     .values(stale=True, updated_at=_now())
                 )
         if status != item.status:
@@ -643,6 +703,15 @@ async def patch_tile(
         tiles = await _tiles(session, item.id)
         graph = {t.id: list(t.depends_on) for t in tiles}
         now = _now()
+        content_edit = bool({"title", "spec", "depends_on", "position"} & changes.keys())
+        if content_edit and rules.edit_locked(
+            tile.updated_by, tile.updated_at, principal.user_id, now
+        ):
+            raise Problem(
+                409,
+                "invalid_state",
+                "Ô đang được người khác sửa. Khoá tự hết sau 5 phút không thao tác.",
+            )
         if decision is not None and tile.agent_suggestion_state != "suggested":
             raise Problem(
                 409,
@@ -706,7 +775,7 @@ async def patch_tile(
                 )
         if decision is not None:
             tile.agent_suggestion_state = decision
-            if decision == "dismissed":
+            if rules.dismissed_suggestion(decision):
                 # AC-02-06-03: a dismissed suggestion leaves no tile behind.
                 tile.deleted_at = now
                 item.tile_count = item.tile_count - 1
@@ -885,6 +954,11 @@ async def share_workspace(
             raise _invalid(f"shares.{index}.expires_at", "expires_at must be in the future.")
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "owner", lock=True)
+        for grant in body.shares:
+            reason, _, _ = await _recipient(session, principal, grant, space, set())
+            blocked = rules.share_block_message(reason)
+            if blocked is not None:
+                raise Problem(422, "business_rule_violated", blocked)
         for index, grant in enumerate(body.shares):
             if grant.principal_type == "user" and grant.principal_id == item.owner_id:
                 raise _invalid(
@@ -1478,6 +1552,8 @@ async def create_comment(
                     permission="view",
                     expires_at=None,
                 )
+        # AC-02-05-07: a quoted figure is not stored; the row's tile_id is the citation.
+        stored_body = rules.stored_comment_body(body.body)
         comment = ws.WsComment(
             id=uuid7(),
             org_id=principal.org_id,
@@ -1485,7 +1561,7 @@ async def create_comment(
             tile_id=tile.id,
             parent_id=body.parent_id,
             author_id=principal.user_id,
-            body=body.body,
+            body=stored_body,
             mentions=mentions,
             assignee_id=body.assignee_id,
             due_at=body.due_at,
@@ -1731,7 +1807,10 @@ async def list_tile_comments(
             page=page,
         )
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
-        return Page(items=await _comment_views(session, principal, rows), next_page_token=token)
+        views = await _comment_views(session, principal, rows)
+        for view in views:
+            view.tile_changed = rules.comment_on_changed_tile(tile.updated_at, view.created_at)
+        return Page(items=views, next_page_token=token)
 
 
 @router.patch(
@@ -1943,6 +2022,15 @@ async def check_report(
     )
 
 
+async def _report_markdown(store: ReportStore, body_ref: str | None) -> str | None:
+    if not body_ref:
+        return None
+    try:
+        return (await store.download(REPORT_BUCKET, body_ref)).decode("utf-8")
+    except (FileNotFoundError, UnicodeDecodeError, Problem):
+        return None
+
+
 @router.post(
     "/v1/session-reports/{id}:publish",
     response_model=ReportView,
@@ -1952,6 +2040,7 @@ async def publish_report(
     report_id: PathId,
     principal: CurrentPrincipal,
     space: CurrentDataSpace,
+    store: Annotated[ReportStore, Depends(report_store)],
     body: PublishRequest = PublishRequest(),
 ) -> ReportView:
     recipients = body.recipients
@@ -2007,6 +2096,14 @@ async def publish_report(
                 422,
                 "business_rule_violated",
                 f"{reviewed} answer(s) the report is built on are under review (UC-01-05).",
+            )
+        # AC-02-07-07: a section still labelled đang kiểm tra cannot be published.
+        markdown = await _report_markdown(store, report.body_ref)
+        if rules.under_review(report.checks, markdown):
+            raise Problem(
+                409,
+                "invalid_state",
+                "Đoạn báo cáo mang nhãn đang kiểm tra, chưa phát hành được.",
             )
         now = _now()
         is_author = report.created_by == principal.user_id

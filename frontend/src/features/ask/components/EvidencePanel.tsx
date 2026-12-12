@@ -16,7 +16,7 @@ import { CITATION_TAGS, FRESHNESS_LABELS, GENERATED_BY_LABELS, TRUNCATION_LABELS
 import { resultSetToEvidenceRun } from '../resultSets';
 import { runTrust, trustLabel } from '../trust';
 import type { AskMessage, EvidenceRun } from '../types';
-import { splitMetricRef } from './evidenceSummary';
+import { hasNewerDefinition, NEWER_DEFINITION, splitMetricRef, UNCERTIFIED_DEFINITION } from './evidenceSummary';
 import { CopyButton, SqlBlock } from './EvidenceStrip';
 
 function KV({ k, children, mono }: { k: string; children: ReactNode; mono?: boolean }) {
@@ -69,9 +69,15 @@ function RunDetail({ run, index, total }: { run: EvidenceRun; index: number; tot
       {governed ? (
         <>
           <KV k="Chỉ số">
-            {key}{version ? ` v${version}` : ''} · đã duyệt{metric.owner ? `, người phụ trách ${metric.owner}` : ''}
+            {key}{version ? ` v${version}` : ''} · {metric.certified === false ? UNCERTIFIED_DEFINITION : 'đã duyệt'}
+            {metric.owner ? `, người phụ trách ${metric.owner}` : ''}
             {metric.matched_term ? <span className="text-muted-foreground"> · khớp qua “{metric.matched_term}”</span> : null}
           </KV>
+          {hasNewerDefinition(metric) && (
+            <KV k="Phiên bản">
+              <StatusDot tone="warning">{NEWER_DEFINITION}</StatusDot>
+            </KV>
+          )}
           <KV k="Công thức" mono>{formula || null}</KV>
           <KV k="Chiều">{metric.dimensions?.length ? metric.dimensions.join(', ') : null}</KV>
           <KV k="Độ chi tiết">{metric.grain}</KV>

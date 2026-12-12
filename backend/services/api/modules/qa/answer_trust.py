@@ -13,6 +13,7 @@ from typing import Any
 from libs.contracts.v1 import TrustCode
 from libs.contracts.v1 import trust as answer_trust
 from services.api.modules.qa.answer_blocks import blocks_of
+from services.api.modules.qa.public_error import public_message
 from services.api.modules.qa.schemas import AnswerTrust, AnswerView
 
 _SET_HERE = ("trust_code", "trust", "blocks")
@@ -40,6 +41,9 @@ def answer_view(answer: Any, *, with_blocks: bool = False) -> AnswerView:
         for name in AnswerView.model_fields
         if name not in _SET_HERE and hasattr(answer, name)
     }
+    text = fields.get("text")
+    if isinstance(text, str):
+        fields["text"] = public_message(text)
     return AnswerView.model_validate(
         {
             **fields,

@@ -1001,6 +1001,47 @@ export function createAdminAccessHandlers() {
       // AccessPolicyView with the screen's display fields alongside.
       return HttpResponse.json(policies.map(({ last_backtest: _, ...p }) => accessView(p)));
     }),
+    // A draft row policy. :user.<attr> must be one the directory has written (UC-11-02).
+    http.post('*/v1/policies', async ({ request }) => {
+      const body = (await request.json()) as {
+        type?: string;
+        definition?: { data_space_id?: string; name?: string; condition_expr?: string };
+      };
+      if (body.type !== 'access') return undefined;
+      const expr = body.definition?.condition_expr ?? '';
+      const named = [...expr.matchAll(/:user\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]);
+      const known = new Set(['id', 'username', 'department', 'branch', 'branches']);
+      const unknown = [...new Set(named.filter((name) => !known.has(name)))].sort();
+      if (unknown.length) {
+        const shown = `[${unknown.map((name) => `'${name}'`).join(', ')}]`;
+        return problem(
+          422,
+          'validation_failed',
+          `No user has the attribute(s) ${shown} from the directory.`,
+        );
+      }
+      const spaceId = body.definition?.data_space_id ?? '';
+      const created: AccessPolicy = {
+        id: 'pol-draft',
+        code: 'POL-DRAFT',
+        data_space_id: spaceId,
+        data_space_name: spaces.find((s) => s.id === spaceId)?.name ?? '',
+        name: body.definition?.name?.trim() || 'Chính sách mới',
+        kind: 'row',
+        condition_expr: expr,
+        columns: null,
+        version: 1,
+        status: 'draft',
+        simulated_at: null,
+        activated_at: null,
+        owner_name: '',
+        rule_text: `Chỉ cho thấy dòng: ${expr}`,
+        applied_this_week: null,
+        last_backtest: null,
+      };
+      policies = [created, ...policies.filter((p) => p.id !== created.id)];
+      return HttpResponse.json(accessView(created), { status: 201 });
+    }),
     // AccessPolicyDetail; a behaviour policy's id falls through to the rules mock.
     http.get('*/v1/policies/:id', ({ params }) => {
       const item = policies.find((p) => p.id === params.id);
@@ -1013,6 +1054,10 @@ export function createAdminAccessHandlers() {
       if (verb === 'simulate') {
         const body = (await request.json()) as { as_user_id: string };
         const scoped = users.find((u) => u.id === body.as_user_id)?.row_scope_limited ?? false;
+        // The api records simulated_at as a side effect of a successful simulation.
+        policies = policies.map((p) =>
+          p.id === id ? { ...p, simulated_at: p.simulated_at ?? new Date().toISOString() } : p,
+        );
         // SimulationView, with the screen's comparison table under display.
         return HttpResponse.json({
           policy_id: item.id,
@@ -1049,6 +1094,21 @@ export function createAdminAccessHandlers() {
         };
         policies = policies.map((p) => (p.id === id ? { ...p, last_backtest: result } : p));
         return HttpResponse.json(result);
+      }
+      if (verb === 'activate') {
+        if (item.status !== 'draft' && item.status !== 'disabled')
+          return problem(409, 'invalid_state', 'Chính sách không ở trạng thái bật được.');
+        // simulate writes simulated_at before this request, the same order as the api.
+        if (!policies.find((p) => p.id === id)?.simulated_at)
+          return problem(422, 'business_rule_violated', 'Mô phỏng chính sách trước khi bật.');
+        const activated = {
+          ...item,
+          status: 'active' as const,
+          simulated_at: item.simulated_at ?? new Date().toISOString(),
+          activated_at: new Date().toISOString(),
+        };
+        policies = policies.map((p) => (p.id === id ? activated : p));
+        return HttpResponse.json(accessView(activated));
       }
       if (verb === 'disable') {
         const body = (await request.json().catch(() => null)) as { reason?: string } | null;

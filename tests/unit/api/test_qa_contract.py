@@ -135,6 +135,18 @@ def test_to_eval_requires_an_eval_set(api: TestClient) -> None:
     assert "eval_set_id" in fields(response)
 
 
+@pytest.mark.req("AC-01-03-06")
+def test_plan_edit_refuses_sql_in_a_chip(api: TestClient) -> None:
+    response = api.patch(
+        f"/v1/questions/{SOME_ID}/plan",
+        headers=headers(),
+        json={"chips": [{"kind": "filter", "value": "SELECT region FROM npl"}]},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_failed"
+    assert "chips" in fields(response)
+
+
 def test_plan_edit_requires_chips(api: TestClient) -> None:
     response = api.patch(f"/v1/questions/{SOME_ID}/plan", headers=headers(), json={"chips": []})
     assert response.status_code == 422

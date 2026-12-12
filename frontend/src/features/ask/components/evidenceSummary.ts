@@ -18,6 +18,21 @@ interface Chip {
   title?: string;
 }
 
+export const UNCERTIFIED_DEFINITION = 'chưa có định nghĩa chuẩn';
+export const NEWER_DEFINITION = 'Đã có định nghĩa mới';
+
+/** The answer used a metric version older than the one in force. */
+export function hasNewerDefinition(metric: {
+  metric: string;
+  current_version?: number | null;
+  newer_definition?: boolean | null;
+}): boolean {
+  if (metric.newer_definition) return true;
+  const { version } = splitMetricRef(metric.metric);
+  const used = version == null ? Number.NaN : Number(version);
+  return metric.current_version != null && Number.isFinite(used) && metric.current_version > used;
+}
+
 /** "net_revenue@3" → { key: "net_revenue", version: "3" } */
 export function splitMetricRef(ref: string | undefined | null): { key: string; version: string | null } {
   if (!ref) return { key: '', version: null };

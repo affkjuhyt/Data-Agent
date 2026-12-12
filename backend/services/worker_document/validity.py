@@ -13,7 +13,9 @@ from __future__ import annotations
 import datetime
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 
@@ -38,6 +40,99 @@ def _norm(doc_no: str) -> str:
     return re.sub(r"\s+", "", doc_no).upper().rstrip(".,;:")
 
 
+ClaimDecision = Literal["propose", "conflict", "skip"]
+
+
+def decide_claim(
+    *,
+    document_id: uuid.UUID,
+    other_claimants: Sequence[uuid.UUID],
+    conflict_open: bool,
+) -> ClaimDecision:
+    """Two documents claiming the same one are one Needs-you conflict, not two proposals.
+
+    A proposal is what a person accepts before supersedes_id is written (AC-05-05-01). A second
+    claimant must not open another one: nothing here writes supersedes_id, and while a conflict
+    is already open a further claimant adds nothing (AC-05-05-03).
+    """
+    others = [claimant for claimant in other_claimants if claimant != document_id]
+    if not others:
+        return "propose"
+    return "skip" if conflict_open else "conflict"
+
+
+def claim_events(
+    *,
+    document_id: uuid.UUID,
+    data_space_id: uuid.UUID,
+    supersedes_id: uuid.UUID,
+    other_claimants: Sequence[uuid.UUID],
+    conflict_open: bool,
+    proposed_by: uuid.UUID,
+    effective_from: datetime.date | None,
+    excerpt: str,
+    hitl_request_id: uuid.UUID,
+) -> list[tuple[str, dict[str, Any]]]:
+    """Outbox events for one replacement. Never an instruction to set supersedes_id.
+
+    `document.validity_proposed` is the single-claimant proposal. `hitl.requested` with kind
+    `conflict` is the one Cần bạn item when another document already claims the same target.
+    """
+    decision = decide_claim(
+        document_id=document_id,
+        other_claimants=other_claimants,
+        conflict_open=conflict_open,
+    )
+    if decision == "skip":
+        return []
+    if decision == "conflict":
+        others = [str(claimant) for claimant in other_claimants if claimant != document_id]
+        return [
+            (
+                "hitl.requested",
+                {
+                    "hitl_request_id": str(hitl_request_id),
+                    "data_space_id": str(data_space_id),
+                    "kind": "conflict",
+                    "risk": "medium",
+                    "title": "Xung đột hiệu lực: hai văn bản cùng nhận thay thế một văn bản",
+                    "context": {
+                        "supersedes_id": str(supersedes_id),
+                        "document_ids": [str(document_id), *others],
+                        "excerpt": excerpt,
+                        # The column stays unset until a person decides. This event does not set it.
+                        "apply_supersedes": False,
+                    },
+                    "options": [{"id": "hold", "label": "Chưa ghi văn bản thay thế"}],
+                    "source_service": "document",
+                    "source_ref": str(supersedes_id),
+                    "created_by": str(proposed_by),
+                    "assignee_id": None,
+                    "assignee_group": None,
+                    "assignee_capability": "steward",
+                    "approval_steps": [],
+                    "excluded_approver_ids": [],
+                    "due_at": None,
+                    "parent_run_label": None,
+                },
+            )
+        ]
+    return [
+        (
+            "document.validity_proposed",
+            {
+                "document_id": str(document_id),
+                "data_space_id": str(data_space_id),
+                "supersedes_id": str(supersedes_id),
+                "effective_from": effective_from.isoformat() if effective_from else None,
+                "proposed_by": str(proposed_by),
+                "detected": True,
+                "excerpt": excerpt,
+            },
+        )
+    ]
+
+
 def find_replacements(texts: list[str]) -> list[Replacement]:
     seen: dict[str, Replacement] = {}
     for text in texts:
@@ -50,7 +145,7 @@ def find_replacements(texts: list[str]) -> list[Replacement]:
 
 
 async def propose(
-    session,
+    session: Any,
     *,
     org_id: uuid.UUID,
     data_space_id: uuid.UUID,
@@ -80,23 +175,51 @@ async def propose(
         )
         if old is None:
             continue
-        session.add(
-            document.Outbox(
-                id=uuid7(),
-                org_id=org_id,
-                aggregate_type="document",
-                aggregate_id=document_id,
-                event_type="document.validity_proposed",
-                payload={
-                    "document_id": str(document_id),
-                    "data_space_id": str(data_space_id),
-                    "supersedes_id": str(old),
-                    "effective_from": effective_from.isoformat() if effective_from else None,
-                    "proposed_by": str(proposed_by),
-                    "detected": True,
-                    "excerpt": r.excerpt,
-                },
-            )
+        # Other documents that already proposed replacing this one. A second claimant opens one
+        # conflict in Cần bạn and does not write supersedes_id (AC-05-05-03).
+        other_claimants = list(
+            (
+                await session.scalars(
+                    select(document.Outbox.aggregate_id).where(
+                        document.Outbox.event_type == "document.validity_proposed",
+                        document.Outbox.payload["supersedes_id"].astext == str(old),
+                    )
+                )
+            ).all()
         )
-        queued += 1
+        conflict_open = (
+            await session.scalar(
+                select(document.Outbox.id)
+                .where(
+                    document.Outbox.event_type == "hitl.requested",
+                    document.Outbox.payload["kind"].astext == "conflict",
+                    document.Outbox.payload["context"]["supersedes_id"].astext == str(old),
+                )
+                .limit(1)
+            )
+            is not None
+        )
+        events = claim_events(
+            document_id=document_id,
+            data_space_id=data_space_id,
+            supersedes_id=old,
+            other_claimants=other_claimants,
+            conflict_open=conflict_open,
+            proposed_by=proposed_by,
+            effective_from=effective_from,
+            excerpt=r.excerpt,
+            hitl_request_id=uuid7(),
+        )
+        for event_type, payload in events:
+            session.add(
+                document.Outbox(
+                    id=uuid7(),
+                    org_id=org_id,
+                    aggregate_type="document",
+                    aggregate_id=document_id,
+                    event_type=event_type,
+                    payload=payload,
+                )
+            )
+        queued += sum(name == "document.validity_proposed" for name, _ in events)
     return queued

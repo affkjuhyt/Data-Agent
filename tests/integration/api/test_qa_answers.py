@@ -661,3 +661,30 @@ async def test_ae_06_an_answer_says_how_far_it_can_be_trusted(world: World, seed
         got = (await api.get(f"/v1/answers/{old}", headers=as_(world, "asker"))).json()
         assert got["trust_code"] == "EXPLORATORY" and got["trust"]["path"] is None
         assert got["trust"]["figures"] == {"F1": "GOVERNED", "F2": "EXPLORATORY"}
+
+
+@pytest.mark.req("AC-01-07-07")
+async def test_a_sealed_receipt_rejects_a_later_write(world: World, seed: Seed) -> None:
+    """Sealing writes the hash in the same statement. A later change is refused and the answer stays."""
+    async with api_for(world) as api:
+        answer, plan = await answered(api, seed, world, in_scope=True)
+    receipt_id, _number = receipt(seed, world, answer, plan)
+    [[sealed, digest]] = sql(
+        seed, "SELECT sealed_at, receipt_sha256 FROM qa.answer_receipt WHERE id = %s", receipt_id
+    )
+    assert sealed is not None and digest
+    with pytest.raises(Exception, match="Biên nhận chỉ ghi thêm"):
+        sql(
+            seed,
+            "UPDATE qa.answer_receipt SET compiler_version = %s WHERE id = %s",
+            "semcomp 9",
+            receipt_id,
+        )
+    [[still, digest_after, compiler]] = sql(
+        seed,
+        "SELECT sealed_at, receipt_sha256, compiler_version FROM qa.answer_receipt WHERE id = %s",
+        receipt_id,
+    )
+    assert still is not None and digest_after == digest and compiler == "semcomp 1.8.2"
+    [[kept]] = sql(seed, "SELECT id FROM qa.answer WHERE id = %s", answer)
+    assert kept == answer

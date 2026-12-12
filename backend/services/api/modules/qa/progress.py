@@ -8,6 +8,7 @@ import os
 from typing import Any
 
 from services.api.kernel.sse import Event
+from services.api.modules.qa.public_error import redact_payload
 
 logger = logging.getLogger(__name__)
 _CANCEL_TTL_SECONDS = 900
@@ -46,7 +47,7 @@ async def read(question_id: str, last_id: str | None = None) -> list[Event]:
                     logger.warning("api | invalid Redis progress payload question=%s", question_id)
                     continue
                 if isinstance(data, dict):
-                    events.append(Event(_text(entry_id), event_name, data))
+                    events.append(Event(_text(entry_id), event_name, redact_payload(data)))
         return events
     except Exception:  # noqa: BLE001 - Redis outage falls back to the database stream
         logger.warning("api | progress read failed question=%s", question_id, exc_info=True)

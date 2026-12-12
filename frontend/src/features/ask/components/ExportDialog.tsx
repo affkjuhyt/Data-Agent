@@ -11,7 +11,10 @@ import { Dialog } from '../../../design-system/Dialog';
 import { Radio } from '../../../design-system/Radio';
 import { formatNumber } from '../../../lib/formatVN';
 import { cn } from '../../../lib/utils';
+import { routePath } from '../../../routePath';
 import type { EvidenceRun } from '../types';
+
+const PDF_REQUEST = routePath('admin', 'ACCESS_REQUESTS');
 
 type Format = 'xlsx' | 'csv';
 
@@ -21,12 +24,15 @@ export function ExportDialog({
   onClose,
   onExportCsv,
   onExportXlsx,
+  canExportPdf = false,
 }: {
   open: boolean;
   run: EvidenceRun | null;
   onClose: () => void;
   onExportCsv?: () => void;
   onExportXlsx?: () => Promise<unknown>;
+  /** A role without PDF export sees why, and where to ask for it (AC-01-06-06). */
+  canExportPdf?: boolean;
 }) {
   const options: Array<{ value: Format; title: string; detail: string }> = [];
   if (run && onExportXlsx) {
@@ -114,6 +120,14 @@ export function ExportDialog({
         </fieldset>
       ) : (
         <p className="m-0 text-muted-foreground da-body-small">Câu trả lời này không có bảng dữ liệu để xuất.</p>
+      )}
+      {!canExportPdf && (
+        <p className="m-0 mt-da-md text-muted-foreground da-caption">
+          PDF câu trả lời — Vai trò này không có quyền xuất PDF.{' '}
+          <a href={PDF_REQUEST} className="text-primary hover:underline">
+            Yêu cầu quyền
+          </a>
+        </p>
       )}
     </Dialog>
   );

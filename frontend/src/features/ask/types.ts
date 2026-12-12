@@ -57,6 +57,11 @@ export interface MetricProvenance {
   filters?: unknown[];
   business_date_column?: string | null;
   owner?: string | null;
+  /** false: the metric has no approved definition (AC-01-01-07) */
+  certified?: boolean | null;
+  /** the version in force now, when the answer used an older one (AC-01-02-05) */
+  current_version?: number | null;
+  newer_definition?: boolean | null;
 }
 
 /** A table's governance as V2's libs/shared/freshness wrote it (TableGovernance.to_dict). */

@@ -16,7 +16,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from sqlalchemy import func, select, text
 
 from libs.dataagent_db import uuid7
@@ -46,6 +46,7 @@ from services.api.modules.inbox.public import hitl_requested
 from services.api.modules.qa import progress, review, scope
 from services.api.modules.qa.answer_trust import answer_view
 from services.api.modules.qa.export_storage import export_links
+from services.api.modules.qa.plan_edit import chip_problem, layer_terms, plan_version
 from services.api.modules.qa.questions import insert_question
 from services.api.modules.qa.schemas import (
     AnswerView,
@@ -553,11 +554,16 @@ async def edit_question_plan(
     data_space: CurrentDataSpace,
     request: Request,
     response: Response,
+    if_match: Annotated[str | None, Header()] = None,
 ) -> PlanAccepted:
     # An edited plan is answered again, at the cost of a question: it counts against the same quota.
     await within_quota(
         request, "questions", f"{principal.org_id}:{principal.user_id}", questions_per_minute()
     )
+    # SQL in a chip is refused before any row is read: the plan that is already stored stays.
+    problem = chip_problem(body.chips)
+    if problem:
+        raise _invalid("chips", problem)
     async with transaction(ROLE, principal) as session:
         question = await session.scalar(
             scope.questions_in(principal, data_space)
@@ -581,7 +587,23 @@ async def edit_question_plan(
                 "conflict",
                 f"The plan is at version {current.version}, not {body.base_version}; read it again.",
             )
+        # The same refusal when the client sends the version it read as If-Match.
+        sent = plan_version(if_match)
+        if sent is not None and sent != current.version:
+            raise Problem(
+                409,
+                "conflict",
+                f"Người khác vừa sửa cách hiểu (phiên bản {current.version}). Hãy tải plan mới nhất.",
+                errors=[
+                    FieldError(field="version", code="conflict", message=str(current.version))
+                ],
+            )
         await _check_chips(session, data_space, body.chips)
+        outside = chip_problem(
+            body.chips, await layer_terms(session, principal.org_id, data_space)
+        )
+        if outside:
+            raise _invalid("chips", outside)
         # A new version; the worker re-plans its steps from the edited chips (UC-01-03 step 4).
         plan = qa.Plan(
             id=uuid7(),

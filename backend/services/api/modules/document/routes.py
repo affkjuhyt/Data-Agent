@@ -102,6 +102,7 @@ from services.api.modules.document.schemas import (
     TableCellView,
     ValidityChange,
 )
+from services.api.modules.document.target_view import present_target_row
 
 logger = logging.getLogger(__name__)
 
@@ -1397,6 +1398,19 @@ def _blocking_first() -> ColumnElement[int]:
     return case((doc.QualityIssue.severity == "blocking", 0), else_=1)
 
 
+def _issue_view(row: doc.QualityIssue, *, view_detail: bool) -> QualityIssueView:
+    """A target-table row carried on the issue is shown under AC-05-06-05: CCCD stays masked
+    unless the caller has view-detail."""
+    view = QualityIssueView.model_validate(row, from_attributes=True)
+    detail = view.detail
+    if isinstance(detail, dict) and isinstance(detail.get("row"), dict):
+        view.detail = {
+            **detail,
+            "row": present_target_row(detail["row"], view_detail=view_detail),
+        }
+    return view
+
+
 @router.get(
     "/v1/quality-issues",
     response_model=Page[QualityIssueView],
@@ -1448,7 +1462,7 @@ async def list_quality_issues(
             },
         )
     return Page(
-        items=[QualityIssueView.model_validate(r, from_attributes=True) for r in rows],
+        items=[_issue_view(r, view_detail=_sees_personal_data(principal)) for r in rows],
         next_page_token=token,
     )
 
@@ -1748,7 +1762,7 @@ async def resolve_quality_issue(
                 status=row.status,
             )
         )
-        return QualityIssueView.model_validate(row, from_attributes=True)
+        return _issue_view(row, view_detail=_sees_personal_data(principal))
 
 
 # --- extraction schemas -------------------------------------------------------------------------

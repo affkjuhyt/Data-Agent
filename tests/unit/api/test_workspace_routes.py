@@ -246,6 +246,97 @@ def test_creates_cycle() -> None:
     assert not rules.creates_cycle(graph, c, [a])
 
 
+@pytest.mark.req("AC-02-01-02")
+def test_a_period_parameter_reruns_tiles_that_take_it_and_their_dependents() -> None:
+    period, child, other = _ids(3)
+    touched = rules.tiles_to_rerun(
+        [
+            (period, [], {"dimensions": ["kỳ"], "sql": "select 1"}),
+            (child, [period], {"dimensions": ["kỳ"]}),
+            (other, [], {"dimensions": ["vùng"]}),
+        ],
+        {"kỳ": "2026-08"},
+    )
+    assert touched == {period, child}
+
+
+@pytest.mark.req("AC-02-01-04")
+def test_a_tile_without_the_parameter_dimension_keeps_its_result() -> None:
+    company, branch = _ids(2)
+    touched = rules.tiles_to_rerun(
+        [
+            (company, [], {"dimensions": [], "sql": "select total"}),
+            (branch, [], {"dimensions": ["chi nhánh"]}),
+        ],
+        {"chi nhánh": "Hà Nội"},
+    )
+    assert company not in touched
+    assert branch in touched
+
+
+@pytest.mark.req("AC-02-03-02")
+def test_a_tile_that_read_another_space_is_hidden() -> None:
+    detail, visible, market = _ids(3)
+    hidden = rules.hidden_for_reader({detail: [market], visible: []}, set())
+    assert hidden == {detail}
+    assert rules.hidden_for_reader({detail: [market], visible: []}, {market}) == set()
+    assert rules.REDACTED_TILE_SPEC == {"summary": "không có quyền"}
+
+
+@pytest.mark.req("AC-02-03-03")
+def test_a_share_is_refused_when_the_person_is_not_in_the_data_space() -> None:
+    message = rules.share_block_message("not_data_space_member")
+    assert message is not None
+    assert "cấp quyền" in message
+    assert rules.share_block_message("other_data_space") is None
+    assert rules.share_block_message(None) is None
+
+
+@pytest.mark.req("AC-02-05-05")
+def test_a_mention_without_access_is_not_told_the_content() -> None:
+    viewer, outsider, agent = _ids(3)
+    assert rules.visible_mentions([viewer, outsider, agent], {viewer}, {agent}) == [viewer, agent]
+
+
+@pytest.mark.req("AC-02-05-06")
+def test_a_comment_on_an_older_tile_version_is_marked_changed() -> None:
+    assert rules.comment_on_changed_tile(NOW, NOW - datetime.timedelta(seconds=1))
+    assert not rules.comment_on_changed_tile(NOW, NOW)
+
+
+@pytest.mark.req("AC-02-05-07")
+def test_a_quoted_figure_is_not_stored_on_the_comment() -> None:
+    quoted = rules.stored_comment_body("«0,22»")
+    assert "0,22" not in quoted
+    assert rules.stored_comment_body("0,22") == "Trích ô"
+    assert "0" not in rules.stored_comment_body("0,22")
+    kept = rules.stored_comment_body("Xem lại định nghĩa nợ xấu")
+    assert kept == "Xem lại định nghĩa nợ xấu"
+
+
+@pytest.mark.req("AC-02-06-03")
+def test_dismissing_a_suggestion_removes_the_tile_and_accepting_keeps_it() -> None:
+    assert rules.dismissed_suggestion("dismissed")
+    assert not rules.dismissed_suggestion("accepted")
+
+
+@pytest.mark.req("AC-02-06-07")
+def test_another_editor_is_locked_out_for_five_minutes() -> None:
+    me, other = _ids(2)
+    recent = NOW - datetime.timedelta(minutes=4)
+    expired = NOW - datetime.timedelta(minutes=5)
+    assert rules.edit_locked(other, recent, me, NOW)
+    assert not rules.edit_locked(other, expired, me, NOW)
+    assert not rules.edit_locked(me, recent, me, NOW)
+
+
+@pytest.mark.req("AC-02-07-07")
+def test_a_section_under_review_cannot_be_published() -> None:
+    assert rules.under_review({"grounded": {"status": "pass"}}, "Đoạn đang kiểm tra lại số.")
+    assert rules.under_review({"note": {"detail": "đang kiểm tra"}}, None)
+    assert not rules.under_review({"grounded": "pass"}, "Đã đối chiếu xong")
+
+
 @pytest.mark.req("AC-02-07-02")
 def test_failed_checks() -> None:
     assert rules.failed_checks({}) == []

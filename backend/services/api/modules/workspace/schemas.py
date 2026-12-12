@@ -261,7 +261,7 @@ class CommentView(_View):
     # Names of the author and the assignee for the thread; null for one no longer in org.
     author_name: str | None = None
     assignee_name: str | None = None
-    # AC-02-05-06: the tile has a newer result than the one the comment was written on.
+    # AC-02-05-06: the tile was saved again after this comment.
     tile_changed: bool = False
 
 

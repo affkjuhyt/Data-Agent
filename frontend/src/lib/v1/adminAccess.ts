@@ -839,6 +839,38 @@ export const backtestPolicy = async (id: string): Promise<Backtest | null> => {
   );
   return 'total_queries' in raw ? raw : null;
 };
+/** The loan table a new row policy is written against (branch_code = :user.branch). */
+export const LOAN_DATASET_ID = '01900000-0000-7000-8000-0000000000b1';
+
+/** POST /v1/policies — a draft row policy. Unknown :user attributes are refused (UC-11-02). */
+export const createAccessPolicy = (body: {
+  data_space_id: string;
+  name: string;
+  condition_expr: string;
+}) =>
+  ok(
+    api.POST('/v1/policies', {
+      body: {
+        type: 'access',
+        definition: {
+          data_space_id: body.data_space_id,
+          dataset_id: LOAN_DATASET_ID,
+          name: body.name,
+          kind: 'row',
+          condition_expr: body.condition_expr,
+        },
+      } satisfies Schemas['PolicyCreate'],
+    }),
+  );
+
+/** POST /v1/policies/{id}:activate — only after a simulation (simulated_at). */
+export const activatePolicy = (id: string) =>
+  ok(
+    api.POST('/v1/policies/{id}:activate', {
+      params: { path: { id: pathId(id) } },
+    }),
+  );
+
 /** :disable takes the reason, which the audit keeps. */
 export const disablePolicy = async (id: string, reason: string) =>
   okAs<AccessPolicy>(

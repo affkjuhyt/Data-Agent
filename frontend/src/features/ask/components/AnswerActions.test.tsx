@@ -112,6 +112,19 @@ describe('ExportDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('AC-01-06-06 a role without PDF export sees why and a link to ask for it', () => {
+    render(
+      <ExportDialog open run={run} onClose={vi.fn()} onExportCsv={vi.fn()} onExportXlsx={vi.fn()} />,
+    );
+    expect(screen.getByText(/Vai trò này không có quyền xuất PDF/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Yêu cầu quyền' })).toHaveAttribute(
+      'href',
+      '/admin/access_requests',
+    );
+    expect(screen.queryByRole('radio', { name: /PDF/ })).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
   it('closes on Esc', () => {
     const onClose = vi.fn();
     render(<ExportDialog open run={run} onClose={onClose} onExportCsv={vi.fn()} />);

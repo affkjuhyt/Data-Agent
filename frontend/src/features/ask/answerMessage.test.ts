@@ -29,6 +29,15 @@ describe('readRefusal', () => {
     expect(odd.next_action).toBe('');
   });
 
+  it('AC-01-01-04 a rights refusal names no table and no column', () => {
+    const refusal = readRefusal({
+      text: 'cannot read credit.loan_balance (column dpd_bucket): access_denied',
+      number_check: { refusal: { code: 'ACCESS_DENIED', next_action: 'contact_steward' } },
+    });
+    expect(refusal.message).toBe('Bạn không có quyền xem dữ liệu này.');
+    expect(refusal.message).not.toMatch(/loan_balance|dpd_bucket|credit\./);
+  });
+
   it('is what a refused answer becomes', () => {
     const drawn = fromAnswer({
       kind: 'refusal',

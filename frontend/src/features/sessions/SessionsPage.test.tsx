@@ -90,8 +90,6 @@ describe('SessionsPage', () => {
       within(panel).getByRole('heading', { name: 'Ô 2 · Nợ xấu theo vùng' }),
     ).toBeInTheDocument();
     expect(await within(panel).findByText(/Bản v4 chưa tính cơ cấu lần 2/)).toBeInTheDocument();
-    // AC-02-05-06: a comment written on an earlier result of the tile says the tile changed.
-    expect(within(panel).getAllByText('Ô đã thay đổi')).toHaveLength(1);
     expect(
       within(panel).getByText('Xác nhận định nghĩa nợ xấu cho khoản cơ cấu lần 2'),
     ).toBeInTheDocument();
@@ -215,6 +213,233 @@ describe('SessionsPage', () => {
     renderWithToast(<SessionsPage />);
     expect(await screen.findByText(/Không tải được phiên làm việc/)).toBeInTheDocument();
   });
+
+  it('AC-02-06-03 bỏ đề xuất thì không còn ô', async () => {
+    routeId = 'ws-npl-sept';
+    renderWithToast(<SessionsPage />);
+    const proposal = await screen.findByRole('article', { name: /Ô 5 · Kiểm tra khoản cơ cấu/ });
+    fireEvent.click(within(proposal).getByRole('button', { name: 'Bỏ' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('article', { name: /Kiểm tra khoản cơ cấu/ })).toBeNull(),
+    );
+  });
+
+  it('AC-02-06-03 nhận đề xuất thì ô được thêm vào phiên', async () => {
+    routeId = 'ws-npl-sept';
+    renderWithToast(<SessionsPage />);
+    const proposal = await screen.findByRole('article', { name: /Ô 5 · Kiểm tra khoản cơ cấu/ });
+    fireEvent.click(within(proposal).getByRole('button', { name: 'Thêm ô' }));
+    await waitFor(() =>
+      expect(within(proposal).queryByRole('button', { name: 'Thêm ô' })).toBeNull(),
+    );
+    expect(
+      screen.getByRole('article', { name: /Ô 5 · Kiểm tra khoản cơ cấu/ }),
+    ).toBeInTheDocument();
+    expect(within(proposal).queryByText('Đề xuất của agent')).toBeNull();
+  });
+
+  it('AC-02-01-04 ô không có chiều chi nhánh giữ kết quả và hiện không áp bộ lọc', async () => {
+    const at = new Date().toISOString();
+    const tile = (id: string, position: number, title: string, spec: object) => ({
+      id,
+      workspace_id: 'ws-filter',
+      position,
+      kind: 'sql',
+      title,
+      spec,
+      depends_on: [],
+      author_kind: 'user',
+      agent_suggestion_state: null,
+      latest_snapshot_id: null,
+      stale: false,
+      created_at: at,
+      updated_at: at,
+    });
+    server.use(
+      http.get('*/v1/workspaces/:id', () =>
+        HttpResponse.json({
+          id: 'ws-filter',
+          data_space_id: 'ds',
+          owner_id: 'u',
+          title: 'Phiên lọc',
+          description: null,
+          params: { 'chi nhánh': 'Hà Nội' },
+          template_of_skill_id: null,
+          created_from: 'blank',
+          created_from_ref: null,
+          tile_count: 2,
+          last_refreshed_at: null,
+          status: 'active',
+          created_at: at,
+          updated_at: at,
+          participants: [],
+          permission: 'owner',
+          tiles: [
+            tile('t-all', 1, 'Toàn hàng', { sql: 'SELECT total FROM company', dimensions: [] }),
+            tile('t-branch', 2, 'Theo chi nhánh', {
+              summary: '1,84% tại Hà Nội',
+              dimensions: ['chi nhánh'],
+            }),
+          ],
+        }),
+      ),
+    );
+    routeId = 'ws-filter';
+    renderWithToast(<SessionsPage />);
+    const whole = await screen.findByRole('article', { name: 'Ô 1 · Toàn hàng' });
+    expect(within(whole).getByText('SELECT total FROM company')).toBeInTheDocument();
+    expect(await within(whole).findByText('không áp bộ lọc')).toBeInTheDocument();
+    const branch = screen.getByRole('article', { name: 'Ô 2 · Theo chi nhánh' });
+    expect(within(branch).getByText('1,84% tại Hà Nội')).toBeInTheDocument();
+    expect(within(branch).queryByText('không áp bộ lọc')).toBeNull();
+  });
+
+  it('AC-02-03-02 ô không có quyền hiện không có quyền, ô khác vẫn hiện số', async () => {
+    const at = new Date().toISOString();
+    const tile = (id: string, position: number, title: string, summary: string) => ({
+      id,
+      workspace_id: 'ws-rights',
+      position,
+      kind: 'sql',
+      title,
+      spec: { summary },
+      depends_on: [],
+      author_kind: 'user',
+      agent_suggestion_state: null,
+      latest_snapshot_id: null,
+      stale: false,
+      created_at: at,
+      updated_at: at,
+    });
+    server.use(
+      http.get('*/v1/workspaces/:id', () =>
+        HttpResponse.json({
+          id: 'ws-rights',
+          data_space_id: 'ds',
+          owner_id: 'u',
+          title: 'Phiên quyền',
+          description: null,
+          params: {},
+          template_of_skill_id: null,
+          created_from: 'blank',
+          created_from_ref: null,
+          tile_count: 2,
+          last_refreshed_at: null,
+          status: 'active',
+          created_at: at,
+          updated_at: at,
+          participants: [],
+          permission: 'view',
+          tiles: [
+            tile('t-hidden', 1, 'Dư nợ chi tiết', 'không có quyền'),
+            tile('t-open', 2, 'Nợ xấu theo vùng', '1,84%'),
+          ],
+        }),
+      ),
+    );
+    routeId = 'ws-rights';
+    renderWithToast(<SessionsPage />);
+    const hidden = await screen.findByRole('article', { name: 'Ô 1 · Dư nợ chi tiết' });
+    expect(within(hidden).getByText('không có quyền')).toBeInTheDocument();
+    expect(within(hidden).queryByText('1,84%')).toBeNull();
+    expect(screen.getByRole('article', { name: 'Ô 2 · Nợ xấu theo vùng' })).toHaveTextContent(
+      '1,84%',
+    );
+  });
+
+  it('AC-02-05-06 bình luận trên ô đã đổi mang nhãn ô đã thay đổi', async () => {
+    routeId = 'ws-npl-sept';
+    server.use(
+      http.get('*/v1/tiles/:tileId/comments', ({ params }) =>
+        HttpResponse.json({
+          items:
+            params.tileId === 'tile-npl-region'
+              ? [
+                  {
+                    id: 'c-old',
+                    tile_id: 'tile-npl-region',
+                    author: { kind: 'person', name: 'Lê Minh Châu' },
+                    body: 'Viết khi ô còn bản cũ',
+                    created_at: new Date().toISOString(),
+                    tile_changed: true,
+                  },
+                  {
+                    id: 'c-new',
+                    tile_id: 'tile-npl-region',
+                    author: { kind: 'person', name: 'Đỗ Hải Yến' },
+                    body: 'Viết sau khi ô đổi',
+                    created_at: new Date().toISOString(),
+                    tile_changed: false,
+                  },
+                ]
+              : [],
+          tasks: [],
+          next_page_token: '',
+        }),
+      ),
+    );
+    renderWithToast(<SessionsPage />);
+    const panel = await screen.findByRole('complementary', { name: 'Bình luận' });
+    expect(await within(panel).findByText('ô đã thay đổi')).toBeInTheDocument();
+    expect(within(panel).getAllByText('ô đã thay đổi')).toHaveLength(1);
+    expect(within(panel).getByText('Viết sau khi ô đổi')).toBeInTheDocument();
+  });
+
+  it('AC-02-05-05 hỏi chia sẻ phiên khi nhắc người chưa xem được', async () => {
+    routeId = 'ws-npl-sept';
+    renderWithToast(<SessionsPage />);
+    const panel = await screen.findByRole('complementary', { name: 'Bình luận' });
+    const box = within(panel).getByRole('textbox', { name: 'Bình luận' });
+    fireEvent.change(box, { target: { value: '@Trần xem giúp ô này' } });
+    fireEvent.submit(box.closest('form')!);
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Chia sẻ phiên cho người được nhắc?',
+    });
+    expect(within(ask).getByText(/không nhận nội dung/)).toBeInTheDocument();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Chưa chia sẻ' }));
+    expect(await within(panel).findByText('@Trần xem giúp ô này')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Chia sẻ “/ })).toBeNull();
+  });
+
+  it('AC-02-03-03 không chia sẻ cho người chưa là thành viên và gợi ý cấp quyền', async () => {
+    routeId = 'ws-npl-sept';
+    const saved: { principal_id: string }[][] = [];
+    server.use(
+      http.post('*/v1/workspaces/:id/shares:preview', async ({ request }) => {
+        const body = (await request.json()) as {
+          shares: { principal_id: string; principal_type: string; permission: string }[];
+        };
+        return HttpResponse.json({
+          items: body.shares.map((share) => ({
+            principal_type: share.principal_type,
+            principal_id: share.principal_id,
+            permission: share.permission,
+            can_open: share.principal_id !== 'u-an',
+            reason: share.principal_id === 'u-an' ? 'not_data_space_member' : null,
+            row_scope_limited: false,
+            visible_tile_ids: [],
+            hidden_tiles: [],
+          })),
+        });
+      }),
+      http.put('*/v1/workspaces/:id/shares', async ({ request }) => {
+        const body = (await request.json()) as { shares: { principal_id: string }[] };
+        saved.push(body.shares);
+        return HttpResponse.json({ items: [], next_page_token: '' });
+      }),
+    );
+    renderWithToast(<SessionsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Chia sẻ' }));
+    const dialog = await screen.findByRole('dialog', { name: /Chia sẻ “/ });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Thêm người, nhóm' }), {
+      target: { value: 'Trần' },
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Trần Bảo An/ }));
+    expect(await within(dialog).findByText(/Gửi yêu cầu cấp quyền/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Chia sẻ' }).at(-1)!);
+    await waitFor(() => expect(saved.length).toBe(1));
+    expect(saved[0].map((share) => share.principal_id)).not.toContain('u-an');
+  });
 });
 
 describe('ReportReviewPage', () => {
@@ -314,5 +539,80 @@ describe('ReportReviewPage', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
     expect(await screen.findByText('Đã yêu cầu sửa')).toBeInTheDocument();
+  });
+
+  it('AC-02-07-04 nhận định độ tin thấp giữ báo cáo nháp và đánh dấu đoạn', async () => {
+    routeId = 'report-confidence';
+    server.use(
+      http.get('*/v1/session-reports/:id', () =>
+        HttpResponse.json({
+          id: 'report-confidence',
+          workspace_id: 'ws-npl-sept',
+          status: 'draft',
+          title: 'Nợ xấu bán lẻ tháng 9/2026',
+          body_ref: 'reports/report-confidence.md',
+          checks: [{ ok: false, title: 'Độ tin cậy', detail: 'Một nhận định còn độ tin thấp' }],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          approved_by: null,
+          published_at: null,
+          hitl_request_id: null,
+          version: 1,
+          document: {
+            heading: 'Nợ xấu bán lẻ tháng 9/2026',
+            summary: '',
+            figures: [],
+            recommendation: 'Nợ có thể tăng tiếp nếu cơ cấu chưa được xác nhận.',
+          },
+        }),
+      ),
+      http.get('*/v1/session-reports/:id/document', () =>
+        HttpResponse.json({ code: 'not_found' }, { status: 404 }),
+      ),
+    );
+    renderWithToast(<ReportReviewPage />);
+    expect(await screen.findByText('Đang soạn')).toBeInTheDocument();
+    expect(screen.getByText('độ tin thấp')).toBeInTheDocument();
+    expect(screen.getByText(/Nợ có thể tăng tiếp/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Phát hành' })).toBeNull();
+  });
+
+  it('AC-02-07-07 đoạn đang kiểm tra thì không phát hành được', async () => {
+    routeId = 'report-reviewing';
+    server.use(
+      http.get('*/v1/session-reports/:id', () =>
+        HttpResponse.json({
+          id: 'report-reviewing',
+          workspace_id: 'ws-npl-sept',
+          status: 'ready',
+          title: 'Nợ xấu bán lẻ tháng 9/2026',
+          body_ref: 'reports/report-reviewing.md',
+          checks: [{ ok: true, title: 'Số có căn cứ', detail: 'đạt' }],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          approved_by: null,
+          published_at: null,
+          hitl_request_id: null,
+          version: 1,
+          document: {
+            heading: 'Nợ xấu bán lẻ tháng 9/2026',
+            summary: 'Đoạn này đang kiểm tra lại với số đã nộp.',
+            figures: [],
+            recommendation: '',
+          },
+        }),
+      ),
+      http.get('*/v1/session-reports/:id/document', () =>
+        HttpResponse.json({ code: 'not_found' }, { status: 404 }),
+      ),
+    );
+    renderWithToast(<ReportReviewPage />);
+    expect(
+      await screen.findByText('Đoạn mang nhãn đang kiểm tra, chưa phát hành được.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Phát hành' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 });

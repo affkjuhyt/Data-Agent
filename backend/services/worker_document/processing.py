@@ -17,6 +17,8 @@ import pypdfium2
 from pdfminer.high_level import extract_pages as pdfminer_pages
 from pdfminer.layout import LAParams, LTChar, LTPage, LTTextBox, LTTextLine
 
+from services.worker_document.ingest_steps import OcrOverloaded
+
 MAX_CHUNK_CHARS = 4_000
 # BR-19: a page read by OCR below this confidence is not used until a person reviews it.
 OCR_THRESHOLD = 0.85
@@ -30,6 +32,14 @@ MAX_RENDER_PIXELS = 40_000_000
 # Pages of one document (PDF pages, TIFF frames): each is rendered and may be OCR'd.
 MAX_PAGES = 2_000
 OCR_TIMEOUT_S = 120
+# What the OCR process says when it will not take the page. A retry of step 2 is the answer
+# (AC-05-02-03); an ordinary tesseract failure stays a low-confidence page.
+_OCR_OVERLOAD = (
+    "too many requests",
+    "resource exhausted",
+    "overloaded",
+    "temporarily unavailable",
+)
 # The languages read when no ingest profile names any (libs/tabular.profile resolves one).
 DEFAULT_OCR_LANGUAGES = ("vie", "eng")
 
@@ -330,6 +340,12 @@ def ocr_language_arg(languages: Sequence[str]) -> str:
     return "+".join(usable or ["eng"])
 
 
+def ocr_service_overloaded(message: str) -> bool:
+    """Whether the OCR service asked us to try step 2 again rather than keep an empty page."""
+    low = message.lower()
+    return any(marker in low for marker in _OCR_OVERLOAD)
+
+
 def ocr_page(png: bytes, languages: Sequence[str] = DEFAULT_OCR_LANGUAGES) -> tuple[str, float]:
     """Text and confidence (0..1) of a scanned page, from tesseract's TSV output, in the
     collection's OCR languages (its ingest profile, GEN-11).
@@ -356,6 +372,13 @@ def ocr_page(png: bytes, languages: Sequence[str] = DEFAULT_OCR_LANGUAGES) -> tu
             timeout=OCR_TIMEOUT_S,
             check=True,
         )
+    except subprocess.CalledProcessError as exc:
+        err = exc.stderr or b""
+        text = err.decode("utf-8", errors="replace") if isinstance(err, bytes) else str(err)
+        if ocr_service_overloaded(text) or ocr_service_overloaded(str(exc)):
+            raise OcrOverloaded("OCR service overloaded") from exc
+        log.exception("tesseract failed on a scanned page")
+        return "", 0.0
     except (OSError, subprocess.SubprocessError):
         log.exception("tesseract failed on a scanned page")
         return "", 0.0

@@ -4,10 +4,10 @@ import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
 import { useToast } from '../../design-system/Toast';
+import { api, ok } from '../../lib/v1/client';
 import { cn } from '../../lib/utils';
 import {
   getSharing,
-  previewSharing,
   saveSharing,
   searchPrincipals,
   type MemberRole,
@@ -32,6 +32,50 @@ const ROLES: { value: MemberRole; label: string }[] = [
 const toInput = (members: WorkspaceMember[]) =>
   members.map((m) => ({ principal_id: m.principal_id, kind: m.kind, role: m.role }));
 
+type SharingInput = ReturnType<typeof toInput>;
+
+type PreviewItem = {
+  principal_id: string;
+  can_open?: boolean;
+  reason?: string | null;
+};
+
+/**
+ * The mock answers with a ready-made sentence. The api answers with one row per recipient.
+ * A person who is not in the Data Space is not shared; the dialog asks for an access request
+ * (AC-02-03-03).
+ */
+async function readSharePreview(
+  id: string,
+  members: SharingInput,
+): Promise<{ text: string; askAccess: string[] }> {
+  const raw = (await ok(
+    api.POST('/v1/workspaces/{id}/shares:preview', {
+      params: { path: { id } },
+      body: {
+        shares: members.map((member) => ({
+          principal_type: member.kind,
+          principal_id: member.principal_id,
+          permission: member.role === 'editor' ? ('edit' as const) : ('view' as const),
+        })),
+      },
+    }),
+  )) as { preview?: string; items?: PreviewItem[] };
+  if (typeof raw.preview === 'string' && !raw.items) return { text: raw.preview, askAccess: [] };
+  const items = raw.items ?? [];
+  const askAccess = items
+    .filter(
+      (item) => item.reason === 'not_data_space_member' || item.reason === 'not_in_organisation',
+    )
+    .map((item) => item.principal_id);
+  const blocked = items.filter((item) => item.can_open === false).length;
+  const text =
+    blocked === 0
+      ? 'Mỗi người nhận đều có thể mở phiên trong phạm vi quyền của mình.'
+      : `${blocked} người nhận không thể mở toàn bộ phiên theo quyền hiện có.`;
+  return { text, askAccess };
+}
+
 export function ShareDialog({
   open,
   workspace,
@@ -50,6 +94,7 @@ export function ShareDialog({
   const toast = useToast();
   const [members, setMembers] = useState<WorkspaceMember[] | null>(null);
   const [preview, setPreview] = useState('');
+  const [askAccess, setAskAccess] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<Principal[]>([]);
   const [saving, setSaving] = useState(false);
@@ -59,6 +104,7 @@ export function ShareDialog({
     if (!sharing.data) return;
     setMembers(sharing.data.members);
     setPreview(sharing.data.preview);
+    setAskAccess([]);
   }, [sharing.data]);
 
   useEffect(() => {
@@ -86,9 +132,15 @@ export function ShareDialog({
 
   const changeMembers = (next: WorkspaceMember[]) => {
     setMembers(next);
-    previewSharing(workspace.id, toInput(next))
-      .then((r) => setPreview(r.preview))
-      .catch(() => setPreview(''));
+    readSharePreview(workspace.id, toInput(next))
+      .then((r) => {
+        setPreview(r.text);
+        setAskAccess(r.askAccess);
+      })
+      .catch(() => {
+        setPreview('');
+        setAskAccess([]);
+      });
   };
 
   const add = (p: Principal) => {
@@ -112,7 +164,8 @@ export function ShareDialog({
     setSaving(true);
     setError(undefined);
     try {
-      await saveSharing(workspace.id, toInput(members));
+      const allowed = members.filter((member) => !askAccess.includes(member.principal_id));
+      await saveSharing(workspace.id, toInput(allowed));
       toast({ tone: 'success', message: `Đã chia sẻ “${workspace.title}”` });
       onShared();
     } catch (e) {
@@ -224,6 +277,12 @@ export function ShareDialog({
             </li>
           ))}
         </ul>
+      )}
+
+      {askAccess.length > 0 && (
+        <Notice tone="warning">
+          Người nhận chưa là thành viên Data Space. Gửi yêu cầu cấp quyền. Chưa chia sẻ cho họ.
+        </Notice>
       )}
 
       {preview && (
