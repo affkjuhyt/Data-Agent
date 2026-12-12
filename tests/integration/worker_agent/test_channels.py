@@ -154,6 +154,45 @@ async def test_the_same_event_twice_tells_once(seed: Seed, monkeypatch: pytest.M
     assert len(email.sent) == 1 and len(deliveries(seed, user)) == 1
 
 
+class DiesOnce(Recorder):
+    """The worker dies while the card is on its way: not a refused send (SendFailed), the handler
+    itself ends in an error and the relay keeps the event for a later try."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.died = False
+
+    async def send(self, address: str, m: Message) -> None:
+        if not self.died:
+            self.died = True
+            raise ConnectionResetError("worker-agent stopped")
+        await super().send(address, m)
+
+
+async def test_a_card_the_worker_died_sending_is_sent_when_the_event_comes_back(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C7 (13/12/2026): the in-app notice was committed before the channels were tried, and the
+    redelivery took that notice for "already told": the card never left the app."""
+    org, user = person(seed, ["in_app", "email"])
+    email = DiesOnce()
+    senders(monkeypatch, teams=Recorder(), email=email)
+    request = opened(seed, org, user)
+    await drain()
+    assert email.sent == [] and deliveries(seed, user) == []
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE inbox.outbox SET next_attempt_at = now()"
+            " WHERE aggregate_id = %s AND published_at IS NULL",
+            (str(request),),
+        )
+    await drain()
+    assert [a for a, _ in email.sent] == [EMAIL]
+    assert deliveries(seed, user) == [("email", "sent", None)]
+    # One notice in the app, the one written before the worker died.
+    assert seed.one("SELECT count(*) FROM notify.notification WHERE source_ref = %s", request) == 1
+
+
 async def test_a_test_goes_on_the_channel_asked_and_a_code_to_the_address_being_bound(
     seed: Seed, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -145,13 +145,25 @@ async def on_hitl_opened(event: Event) -> None:
         if request is None or request.assignee_id is None:
             return
         user = request.assignee_id
-        # Redelivered: the request was already told to its assignee.
-        if await session.scalar(
+        told = await session.scalar(
             select(notify.Notification.id).where(
                 notify.Notification.source_ref == request_id,
                 notify.Notification.user_id == user,
                 notify.Notification.kind == "hitl",
             )
+        )
+        # Redelivered: done once a channel took the card. The in-app notice alone is not done:
+        # it is committed before the channels are tried, and a worker that died between the two
+        # left a card no channel ever got, the redelivery seeing the notice and stopping there
+        # (C7, 13/12/2026). A channel may then get the card twice; never is worse.
+        if told is not None and await session.scalar(
+            select(notify.ChannelDelivery.id)
+            .where(
+                notify.ChannelDelivery.hitl_request_id == request_id,
+                notify.ChannelDelivery.user_id == user,
+                notify.ChannelDelivery.status == "sent",
+            )
+            .limit(1)
         ):
             return
         pref = await session.scalar(
@@ -160,22 +172,23 @@ async def on_hitl_opened(event: Event) -> None:
             )
         )
         wanted = list(pref.channels) if pref else ["in_app"]
-        notification_id = uuid7()
         risk = request.risk or "medium"
-        session.add(
-            notify.Notification(
-                id=notification_id,
-                org_id=event.org_id,
-                user_id=user,
-                data_space_id=request.data_space_id,
-                kind="hitl",
-                title=request.title,
-                body=f"Mức rủi ro: {RISK_TEXT.get(risk, risk)}.",
-                link="/needs-you",
-                source_ref=request_id,
-                priority="high" if risk == "high" else "normal",
+        notification_id = told or uuid7()
+        if told is None:
+            session.add(
+                notify.Notification(
+                    id=notification_id,
+                    org_id=event.org_id,
+                    user_id=user,
+                    data_space_id=request.data_space_id,
+                    kind="hitl",
+                    title=request.title,
+                    body=f"Mức rủi ro: {RISK_TEXT.get(risk, risk)}.",
+                    link="/needs-you",
+                    source_ref=request_id,
+                    priority="high" if risk == "high" else "normal",
+                )
             )
-        )
         title, kind = request.title, request.kind
     card = hitl_card(title=title, kind=kind, risk=risk, app_url=app_url())
     sent = await deliver(
