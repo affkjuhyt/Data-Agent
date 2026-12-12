@@ -29,6 +29,8 @@ FORECAST_LABEL = "Dự báo thử nghiệm, chưa phải số liệu thực"
 
 # What the model is shown of a dataset: enough rows to reason about its shape, not to read it all.
 PREVIEW_ROWS = 12
+# The last rows a longer dataset shows after its first PREVIEW_ROWS (DA-04).
+TAIL_ROWS = 3
 # What a table block carries at most; the rest is in the query run.
 MAX_BLOCK_ROWS = 200
 
@@ -158,15 +160,39 @@ class Dataset:
             "columns": self.columns,
             "rows": self.records(PREVIEW_ROWS),
         }
+        longer = len(self.rows) > PREVIEW_ROWS
+        # DA-04 (the survey's table compression, SheetCompressor): past the first rows the model
+        # saw only min/max, not whose; a ranking of 80 products named its top in the head and
+        # never its last. A longer dataset also says which member holds each extreme, how many
+        # distinct values each text column has, and its last rows.
+        label_at = next(
+            (
+                i
+                for i in range(len(self.columns))
+                if any(r[i] is not None for r in self.rows)
+                and all(number(r[i]) is None for r in self.rows if r[i] is not None)
+            ),
+            None,
+        )
         stats: dict[str, Any] = {}
+        distinct: dict[str, int] = {}
         for i, col in enumerate(self.columns):
             nums = [n for n in (number(r[i]) for r in self.rows if i < len(r)) if n is not None]
             if nums and len(nums) == len(self.rows) and len(self.rows) > 1:
                 stats[col] = {"min": min(nums), "max": max(nums)}
                 if self.adds_up(col):
                     stats[col]["sum"] = round(sum(nums), 4)
+                if longer and label_at is not None:
+                    stats[col]["min_at"] = plain(self.rows[nums.index(min(nums))][label_at])
+                    stats[col]["max_at"] = plain(self.rows[nums.index(max(nums))][label_at])
+            elif longer and not nums:
+                distinct[col] = len({str(plain(r[i])) for r in self.rows if r[i] is not None})
         if stats:
             head["stats"] = stats
+        if distinct:
+            head["distinct"] = distinct
+        if longer:
+            head["last_rows"] = self.records()[max(PREVIEW_ROWS, len(self.rows) - TAIL_ROWS) :]
         text = json.dumps(head, ensure_ascii=False, default=str)
         return text if len(text) <= 4000 else text[:4000] + "…"
 
