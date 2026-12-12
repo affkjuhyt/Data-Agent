@@ -240,10 +240,17 @@ class GroupByMeaning(Tool):
         return out, dropped
 
 
+# filter_by_meaning's one group: the values to keep.
+KEEP = "Giữ"
+
+
 class FilterByMeaningArgs(ToolArgs):
     dataset: str = Field(description="mã dataset đã có (d1, d2…) có cột chữ cần lọc")
     column: str = Field(description="cột chữ cần lọc theo nghĩa (tên sản phẩm, lý do, tiêu đề…)")
-    keep: str = Field(description="giữ các giá trị nào, vài chữ theo câu hỏi (ví dụ: món chay)")
+    keep: str = Field(
+        description="giữ các giá trị nào, MÔ TẢ bằng lời theo câu hỏi (ví dụ: món người ăn chay ăn"
+        " được), không phải danh sách từ khoá"
+    )
     meaning: str = Field(default="", description="giữ nghĩa là gì, một câu, nếu cần nói rõ")
 
 
@@ -258,8 +265,9 @@ class FilterByMeaning(Tool):
         "giữ các dòng của dataset có giá trị một cột chữ mang NGHĨA câu hỏi nêu (toán tử ngữ nghĩa),"
         " khi không cột nào có sẵn điều kiện đó và từ khoá không đủ: các món chay trong tên món,"
         f" các khiếu nại về giao hàng trong tiêu đề phiếu. Tối đa {MAX_VALUES} giá trị phân biệt."
-        " Ra dataset đã lọc (không cộng gì) và danh sách giá trị giữ lại: đưa danh sách ấy vào"
-        " filters của query_metric để đọc chỉ số ở cách chia khác. Model chỉ chọn giá trị (Khám phá)"
+        " Đọc dataset chia theo cột ấy VÀ theo cách chia câu hỏi cần (quý, vùng) trước: công cụ ra"
+        " tổng của các giá trị giữ lại theo cách chia đó (máy cộng cột cộng được), dòng đã lọc và"
+        " danh sách giá trị. Model chỉ chọn giá trị (Khám phá)"
     )
     Args = FilterByMeaningArgs
 
@@ -283,10 +291,14 @@ class FilterByMeaning(Tool):
                 " chọn cột ít giá trị hơn trước",
                 failure="logic",
             )
-        mapping = await _label(ctx, values, [keep], args.meaning, task=self.name)
+        # The label is fixed and what to keep is said as its meaning: a `keep` written as a list
+        # of words ("Jersey, Shorts, Gloves") was answered word by word, no answer matched the
+        # whole string, and nothing was kept (DS-AW, 12/12/2026).
+        meaning = f"{KEEP} = {keep}" + (f". {args.meaning}" if args.meaning.strip() else "")
+        mapping = await _label(ctx, values, [KEEP], meaning, task=self.name)
         if mapping is None:
             return ToolResult(False, "mô hình không phản hồi", failure="transient")
-        kept = [v for v in values if mapping[v] == keep]
+        kept = [v for v in values if mapping[v] == KEEP]
         chosen = ctx.ws.add(
             title=f"{args.column} thuộc “{keep}”: {len(kept)}/{len(values)} giá trị",
             columns=[args.column, "Giữ"],
@@ -322,29 +334,99 @@ class FilterByMeaning(Tool):
             summable=ds.summable,
             reading={**(ds.reading or {}), "filtered_from": ds.id, "mapping": chosen.id},
         )
+        totals = _kept_totals(ctx, ds, at, filtered, keep, chosen.id, self.name)
         said = (
             f"Mô hình chọn {len(kept)}/{len(values)} giá trị của {args.column} mang nghĩa “{keep}”"
-            " (Khám phá); dòng được giữ nguyên, không cộng. Giá trị giữ lại (dùng làm filters của"
-            f" query_metric): {json.dumps(kept[:60], ensure_ascii=False)}"
+            " (Khám phá)."
+            + (
+                f" Tổng của các giá trị giữ lại theo {', '.join((totals.reading or {})['group_by']) or 'toàn bộ'}"
+                f" là {totals.id} (máy cộng các cột cộng được): dùng {totals.id} để trả lời."
+                if totals is not None
+                else " Không cột nào cộng được: dòng được giữ nguyên."
+            )
+            + f" Giá trị giữ lại: {json.dumps(kept[:60], ensure_ascii=False)}"
             + (f" và {len(kept) - 60} giá trị nữa" if len(kept) > 60 else "")
             + "."
         )
         if ds.truncated:
             said += f" {ds.id} bị cắt bớt dòng: chỉ xét các dòng đã đọc."
+        shown = totals.preview() if totals is not None else filtered.preview()
         return ToolResult(
             True,
-            f"{said}\n{filtered.preview()}",
-            [chosen.id, filtered.id],
+            f"{said}\n{shown}",
+            [chosen.id, filtered.id] + ([totals.id] if totals is not None else []),
             detail={
                 "input": ds.id,
                 "column": args.column,
                 "keep": keep,
                 "values": len(values),
                 "kept": len(kept),
-                "dataset": filtered.id,
+                "dataset": totals.id if totals is not None else filtered.id,
                 "mapping": chosen.id,
             },
         )
+
+
+def _sums(ds: Dataset, at: int) -> list[int]:
+    """The columns of `ds` (other than `at`) that are numbers on every row and add up."""
+    return [
+        i
+        for i, c in enumerate(ds.columns)
+        if i != at
+        and ds.rows
+        and all(number(r[i]) is not None for r in ds.rows if r[i] is not None)
+        and any(r[i] is not None for r in ds.rows)
+        and ds.adds_up(c)
+    ]
+
+
+def _kept_totals(
+    ctx: ToolContext,
+    ds: Dataset,
+    at: int,
+    filtered: Dataset,
+    keep: str,
+    mapping_id: str,
+    tool: str,
+) -> Dataset | None:
+    """The kept members' columns that add up, summed by the dataset's other cuts (a quarter, a
+    region), so "revenue by quarter of the vegetarian dishes" is read from one dataset cut by dish
+    and quarter: the planner never copies the kept members into another query's filters, which
+    it wrote as invented names ("Áo", "Quần") on DS-AW (12/12/2026). None when nothing adds up."""
+    summed = _sums(ds, at)
+    if not summed or not filtered.rows:
+        return None
+    numeric = {
+        i
+        for i in range(len(ds.columns))
+        if i != at and all(number(r[i]) is not None for r in ds.rows if r[i] is not None)
+    }
+    cuts = [i for i in range(len(ds.columns)) if i != at and i not in numeric]
+    sums: dict[tuple[Any, ...], list[float]] = {}
+    for r in filtered.rows:
+        key = tuple(plain(r[i]) for i in cuts)
+        acc = sums.setdefault(key, [0.0] * len(summed))
+        for n, i in enumerate(summed):
+            acc[n] += number(r[i]) or 0.0
+    return ctx.ws.add(
+        title=f"{ds.title}, tổng của {ds.columns[at]} thuộc “{keep}”",
+        columns=[*(ds.columns[i] for i in cuts), *(ds.columns[i] for i in summed)],
+        rows=[[*k, *(round(v, 6) for v in sums[k])] for k in sorted(sums, key=str)],
+        trust="exploratory",
+        query_run_ids=list(ds.query_run_ids),
+        metric_version_ids=list(ds.metric_version_ids),
+        step_id=ctx.step_id,
+        tool=tool,
+        unit=ds.unit,
+        units={ds.columns[i]: ds.unit_of(ds.columns[i]) for i in summed},
+        truncated=ds.truncated,
+        reading={
+            **(ds.reading or {}),
+            "filtered_from": ds.id,
+            "mapping": mapping_id,
+            "group_by": [ds.columns[i] for i in cuts],
+        },
+    )
 
 
 # match_by_meaning: rows a join may give at most; past it the join is refused, not cut.

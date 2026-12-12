@@ -66,6 +66,10 @@ def _by_name(values: list[str]) -> list[dict[str, str]]:
     ]
 
 
+def _kept_veg(values: list[str]) -> list[dict[str, str]]:
+    return [{"value": v, "group": "Giữ" if v in VEG else OTHER} for v in values]
+
+
 def _menu(ws: Workspace, **kw: Any) -> str:
     return ws.add(
         title="Doanh thu và tỷ lệ huỷ theo tháng và món",
@@ -226,28 +230,27 @@ async def test_an_answer_that_uses_the_groups_says_a_model_made_them() -> None:
 
 
 @pytest.mark.req("DA-07")
-async def test_filter_by_meaning_keeps_rows_sums_nothing_and_names_what_it_kept() -> None:
+async def test_filter_by_meaning_keeps_rows_and_names_what_it_kept() -> None:
     from services.worker_agent.agentic.tools.meaning import FilterByMeaning, FilterByMeaningArgs
 
     ws = Workspace()
     d = _menu(ws)
     model = Model(
-        lambda values: [{"value": v, "group": "món chay" if v in VEG else OTHER} for v in values]
+        lambda values: [{"value": v, "group": "giữ" if v in VEG else OTHER} for v in values]
     )
     result = await FilterByMeaning().run(
         _ctx(ws, model), FilterByMeaningArgs(dataset=d, column="Món", keep="món chay")
     )
     assert result.ok, result.observation
-    chosen, filtered = (ws.get(i) for i in result.datasets)
+    chosen, filtered, _totals = (ws.get(i) for i in result.datasets)
     assert chosen is not None and filtered is not None
-    # Every column kept, a rate too: rows are kept or dropped, nothing is added up.
+    # Every column kept, a rate too: the filtered rows are kept or dropped, not added up.
     assert filtered.columns == ["Tháng", "Món", "Doanh thu", "Tỷ lệ huỷ"]
     assert filtered.rows == [
         ["2026-01", "Đậu sốt cà", 40, 1.0],
         ["2026-02", "Rau muống xào", 30, 0.5],
     ]
     assert filtered.trust == "exploratory" and filtered.unit_of("Tỷ lệ huỷ") == "%"
-    # The members, for query_metric's filters at another cut.
     assert '["Đậu sốt cà", "Rau muống xào"]' in result.observation
     assert result.detail["kept"] == 2 and result.detail["values"] == 5
 
@@ -266,7 +269,9 @@ async def test_filter_by_meaning_with_nothing_kept_says_so_and_an_answer_names_t
     )
     assert none.ok and none.detail["kept"] == 0 and "Không giá trị nào" in none.observation
     kept = await FilterByMeaning().run(
-        _ctx(ws, Model(_by_name)), FilterByMeaningArgs(dataset=d, column="Món", keep="Món chay")
+        _ctx(ws, Model(_kept_veg)),
+        # Written as a list of words, as the planner did on DS-AW: still one meaning to keep.
+        FilterByMeaningArgs(dataset=d, column="Món", keep="Đậu, Rau, chay"),
     )
     # A certified read filtered on the kept members afterwards: the pick is still the model's.
     read = ws.add(
@@ -289,7 +294,10 @@ async def test_filter_by_meaning_with_nothing_kept_says_so_and_an_answer_names_t
     caveats = state.composition[-1]["items"]
     mapping = ws.get(kept.datasets[0])
     assert mapping is not None
-    assert any("Món chay" in c and mapping.title in c and "do mô hình chọn" in c for c in caveats)
+    assert any(
+        "Đậu, Rau, chay" in c and mapping.title in c and "do mô hình chọn" in c for c in caveats
+    )
+    assert kept.detail["kept"] == 2
     assert "filter_by_meaning" in TOOLS and "filter_by_meaning" in specialists.NUMBERS.tool_names
 
 
@@ -355,3 +363,22 @@ async def test_match_by_meaning_joins_on_exact_and_model_pairs_and_keeps_the_unm
         1,
     )
     assert "match_by_meaning" in TOOLS and "match_by_meaning" in specialists.NUMBERS.tool_names
+
+
+@pytest.mark.req("DA-07")
+async def test_filter_by_meaning_sums_the_kept_members_by_the_other_cuts() -> None:
+    """Revenue by month of the vegetarian dishes from one dataset cut by dish and month: no list of
+    members to copy into another query (the planner invented them on DS-AW)."""
+    from services.worker_agent.agentic.tools.meaning import FilterByMeaning, FilterByMeaningArgs
+
+    ws = Workspace()
+    d = _menu(ws)
+    result = await FilterByMeaning().run(
+        _ctx(ws, Model(_kept_veg)), FilterByMeaningArgs(dataset=d, column="Món", keep="món chay")
+    )
+    totals = ws.get(result.detail["dataset"])
+    assert totals is not None and totals.id == result.datasets[-1]
+    # The rate is not summed across dishes; the month cut is kept.
+    assert totals.columns == ["Tháng", "Doanh thu"]
+    assert totals.rows == [["2026-01", 40.0], ["2026-02", 30.0]]
+    assert f"dùng {totals.id} để trả lời" in result.observation
