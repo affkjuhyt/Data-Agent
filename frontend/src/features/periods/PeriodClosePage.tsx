@@ -100,7 +100,12 @@ function PeriodBody({
             <StatusDot tone={PERIOD_STATUS[period.status].tone}>{status}</StatusDot>
           </span>
         }
-        description={period.context_text}
+        description={[
+          period.context_text,
+          'Kỳ chốt khoá số đã có trong kho. Văn bản không chốt ở đây.',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           period.can_start_close && (
             <Button kind="primary" loading={start.pending} onClick={() => start.run()}>

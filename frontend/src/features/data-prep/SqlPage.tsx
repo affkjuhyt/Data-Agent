@@ -282,9 +282,14 @@ export default function SqlPage() {
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-da-md overflow-hidden px-da-xl py-da-lg">
         <div className="flex flex-wrap items-center gap-da-sm">
-          <p className="text-foreground da-body-strong">
-            Truy vấn chưa lưu{result?.permission_scope ? ` · ${result.permission_scope}` : ''}
-          </p>
+          <div className="flex min-w-0 flex-col">
+            <p className="text-foreground da-body-strong">
+              Truy vấn chưa lưu{result?.permission_scope ? ` · ${result.permission_scope}` : ''}
+            </p>
+            <p className="text-muted-foreground da-caption">
+              SQL đọc kho và bảng đã nạp. Văn bản ở Bộ sưu tập.
+            </p>
+          </div>
           <span className="flex-1" />
           <Button kind="ghost" onClick={format}>
             Định dạng

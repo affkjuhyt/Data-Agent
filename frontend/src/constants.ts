@@ -59,11 +59,20 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
   ],
   data: [
     {
-      label: 'Dữ liệu',
+      label: 'Cơ sở dữ liệu',
+      items: [{ id: 'SOURCES', label: 'Nguồn', requires: 'admin_data' }],
+    },
+    {
+      label: 'Tệp số',
+      items: [{ id: 'UPLOAD', label: 'Tải tệp' }],
+    },
+    {
+      label: 'Tài liệu',
+      items: [{ id: 'COLLECTIONS', label: 'Bộ sưu tập' }],
+    },
+    {
+      label: 'Trên dữ liệu đã có',
       items: [
-        { id: 'SOURCES', label: 'Nguồn', requires: 'admin_data' },
-        { id: 'UPLOAD', label: 'Tải tệp' },
-        { id: 'COLLECTIONS', label: 'Bộ sưu tập' },
         { id: 'SQL', label: 'SQL' },
         { id: 'METRIC_CATALOG', label: 'Chỉ số' },
         { id: 'PERIOD', label: 'Kỳ chốt' },

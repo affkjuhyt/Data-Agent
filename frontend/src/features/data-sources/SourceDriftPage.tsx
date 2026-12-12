@@ -50,7 +50,12 @@ function FirstOpenDrift() {
       isEmpty={(page) => page.items.length === 0}
       empty={
         <div className="flex flex-col">
-          <PageHeader bordered breadcrumb={['Dữ liệu']} title="Lệch cấu trúc" />
+          <PageHeader
+            bordered
+            breadcrumb={['Dữ liệu']}
+            title="Lệch cấu trúc"
+            description="Kho hoặc tệp số đổi cột. Văn bản không vào hàng này."
+          />
           <EmptyState
             className="m-da-3xl"
             icon="layers"

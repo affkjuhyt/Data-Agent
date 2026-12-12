@@ -67,6 +67,9 @@ export default function MetricCatalogPage() {
   return (
     <div className="flex min-h-full max-[1023px]:flex-col">
       <div className="flex w-[360px] shrink-0 flex-col gap-da-sm border-r border-border px-da-md pt-da-md max-[1023px]:w-full">
+        <p className="text-muted-foreground da-caption">
+          Chỉ số trên bảng của kho đã nối. Văn bản không thành chỉ số ở màn này.
+        </p>
         <Button kind="primary" icon="plus" onClick={() => setCreating(true)}>
           Tạo chỉ số
         </Button>

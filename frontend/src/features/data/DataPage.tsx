@@ -61,9 +61,10 @@ export default function DataPage() {
     <div className="flex flex-col gap-da-xl px-da-3xl py-da-xl">
       <PageHeader
         title="Dữ liệu"
-        description="Nguồn, tệp, bộ sưu tập, SQL, chỉ số và kỳ chốt của Data Space này."
+        description="Ba cửa đưa dữ liệu vào: kho, tệp số, tài liệu. SQL, chỉ số và kỳ chốt làm việc trên dữ liệu đã có."
         actions={
           <>
+            <Button onClick={() => navigate('data', 'COLLECTIONS')}>Bộ sưu tập</Button>
             <Button onClick={() => navigate('data', 'UPLOAD')}>Tải tệp</Button>
             <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
               Kết nối nguồn
@@ -76,9 +77,10 @@ export default function DataPage() {
         <EmptyState
           icon="database"
           title="Chưa có dữ liệu trong Data Space này"
-          description="Kết nối một cơ sở dữ liệu hoặc tải một tệp lên."
+          description="Nối một kho, tải một tệp CSV hoặc Excel, hoặc tạo bộ sưu tập cho văn bản."
           action={
             <div className="flex flex-wrap items-center justify-center gap-da-md">
+              <Button onClick={() => navigate('data', 'COLLECTIONS')}>Bộ sưu tập</Button>
               <Button onClick={() => navigate('data', 'UPLOAD')}>Tải tệp</Button>
               <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
                 Kết nối nguồn

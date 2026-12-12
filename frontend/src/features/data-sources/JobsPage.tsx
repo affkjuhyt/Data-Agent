@@ -132,7 +132,11 @@ export default function JobsPage() {
         bordered
         breadcrumb={['Dữ liệu', 'Job nạp']}
         title="Job nạp"
-        description={jobs.data ? jobsSummary(items) : undefined}
+        description={
+          jobs.data
+            ? `${jobsSummary(items)} · nạp từ kho hoặc tệp số, không nạp văn bản`
+            : 'Nạp từ kho hoặc tệp số. Văn bản đi qua Bộ sưu tập.'
+        }
         actions={
           <>
             <Tooltip content="Nạp lại một khoảng ngày; không đẩy con trỏ job.">

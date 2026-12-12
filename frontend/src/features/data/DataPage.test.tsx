@@ -65,7 +65,9 @@ describe('DataPage', () => {
       await screen.findByRole('heading', { name: 'Chưa có dữ liệu trong Data Space này' })
     ).parentElement!;
     expect(
-      within(empty).getByText('Kết nối một cơ sở dữ liệu hoặc tải một tệp lên.'),
+      within(empty).getByText(
+        'Nối một kho, tải một tệp CSV hoặc Excel, hoặc tạo bộ sưu tập cho văn bản.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dữ liệu' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Nguồn' })).toBeNull();
