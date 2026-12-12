@@ -34,6 +34,7 @@ from libs.dataagent_db.models import catalog, context, document, org
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import Page
 from services.api.kernel.problems import FieldError, Problem
 from services.api.modules.audit import record_self_approval
@@ -657,6 +658,7 @@ async def update_data_product(
     body: DataProductPatch,
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
+    request: Request,
 ) -> DataProductView:
     changes = body.model_dump(exclude_unset=True)
     for name in ("name", "description", "period_from", "owner_id", "steward_id"):
@@ -666,6 +668,7 @@ async def update_data_product(
         raise field_error("body", "Nothing to change.")
     async with transaction(ROLE, principal) as session:
         row = await _product(session, product_id, principal, data_space, lock=True)
+        await still_current(request)
         owner = changes.get("owner_id", row.owner_id)
         steward = changes.get("steward_id", row.steward_id)
         owner_changed = "owner_id" in changes and owner != row.owner_id

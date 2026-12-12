@@ -15,8 +15,10 @@ blind. The frontend sends the ETag of its last GET of the resource (lib/v1/clien
 
 The comparison is not a lock: two writers that both read the same ETag can still both pass the
 check within milliseconds of each other. Tables where that matters keep their own OCC (D5.3,
-invariant "OCC thay cho last-write-wins"); this gives every other resource the lost-update guard
-A1 asks for without a version column on each table.
+invariant "OCC thay cho last-write-wins"), or call still_current once their row is locked: the
+lock orders the two writers, and the second reads the resource again after the first committed
+(C6, 13/12/2026: two PATCHes of a data product with the same ETag both wrote). This gives every
+other resource the lost-update guard A1 asks for without a version column on each table.
 """
 
 from __future__ import annotations
@@ -92,6 +94,23 @@ async def _current_etag(request: Request, resource: str) -> str | None:
     return etag if status == 200 else None
 
 
+STALE = "The resource changed since you read it; read it again before writing."
+
+
+async def still_current(request: Request) -> None:
+    """In the write's transaction, once its row is locked FOR UPDATE: the If-Match it sent must
+    still be the ETag of the resource read now. The read is the in-process GET, on its own
+    connection, so it sees what an earlier writer committed and nothing of this transaction's.
+    No If-Match, or no GET of the resource: nothing to compare, as in the middleware."""
+    if_match = request.headers.get("If-Match")
+    resource = _resource_of(request) if if_match else None
+    if not if_match or resource is None:
+        return
+    current = await _current_etag(request, resource)
+    if current is not None and not _matches(if_match, current):
+        raise Problem(412, "precondition_failed", STALE)
+
+
 async def etag_middleware(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
@@ -115,13 +134,7 @@ async def etag_middleware(
     if if_match and resource:
         current = await _current_etag(request, resource)
         if current is not None and not _matches(if_match, current):
-            return problem_response(
-                Problem(
-                    412,
-                    "precondition_failed",
-                    "The resource changed since you read it; read it again before writing.",
-                )
-            )
+            return problem_response(Problem(412, "precondition_failed", STALE))
     response = await call_next(request)
     if (
         request.method != "GET"

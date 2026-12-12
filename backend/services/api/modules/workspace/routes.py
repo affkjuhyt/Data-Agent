@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Collection, Sequence
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import ColumnElement, and_, any_, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,7 @@ from libs.dataagent_db.models import workspace as ws
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -461,6 +462,7 @@ async def patch_workspace(
     workspace_id: PathId,
     principal: CurrentPrincipal,
     space: CurrentDataSpace,
+    request: Request,
 ) -> WorkspaceView:
     changes = body.model_dump(exclude_unset=True)
     for field in ("title", "params", "status"):
@@ -471,6 +473,7 @@ async def patch_workspace(
         raise _invalid("params.period", "A period is written 2026, 2026-Q3, 2026-08 or 2026-08-31.")
     async with transaction(ROLE, principal) as session:
         item, _ = await _open(session, principal, space, workspace_id, "edit", lock=True)
+        await still_current(request)
         status = changes.pop("status", item.status)
         if changes and item.status != "active" and status != "active":
             raise Problem(409, "invalid_state", "An archived workspace cannot be edited.")

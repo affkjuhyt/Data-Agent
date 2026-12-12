@@ -30,6 +30,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -1587,7 +1588,11 @@ async def create_derived_table(
     **endpoint("PATCH", "/v1/datasets/{id}", operation_id="updateDataset"),
 )
 async def update_dataset(
-    body: DatasetPatch, dataset_id: PathId, principal: CurrentPrincipal, space: CurrentDataSpace
+    body: DatasetPatch,
+    dataset_id: PathId,
+    principal: CurrentPrincipal,
+    space: CurrentDataSpace,
+    request: Request,
 ) -> DatasetDetail:
     sent = body.model_fields_set
     for name in ("enabled", "description_status"):
@@ -1595,6 +1600,7 @@ async def update_dataset(
             raise Problem(422, "validation_failed", f"{name} cannot be null.")
     async with transaction(ROLE, principal) as session:
         row = await _dataset(session, principal, space, dataset_id, lock=True)
+        await still_current(request)
         columns = await _columns(session, row.id)
         by_id = {c.id: c for c in columns}
         names = {c.name for c in columns}

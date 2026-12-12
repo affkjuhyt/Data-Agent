@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Path, Query, Response
+from fastapi import APIRouter, Body, Path, Query, Request, Response
 from sqlalchemy import delete, exists, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import Page, encode_page_token, invalid_page_token
 from services.api.kernel.problems import Problem
 from services.api.modules.audit import record_self_approval
@@ -469,9 +470,11 @@ async def update_metric(
     metric_id: Annotated[uuid.UUID, Path(alias="id")],
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
+    request: Request,
 ) -> MetricView:
     async with transaction(ROLE, principal) as session:
         row = await _metric(session, metric_id, principal, data_space, lock=True)
+        await still_current(request)
         if body.code is not None and body.code != row.code:
             raise Problem(409, "immutable", "A metric code cannot change after creation.")
         if body.consumer_group is not None:

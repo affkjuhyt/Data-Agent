@@ -976,3 +976,35 @@ async def test_personal_data_raises_the_product_classification(ds: Space) -> Non
         assert added.json()["classification"] == "confidential"
         fetched = await api.get(f"/v1/data-products/{product}", headers=ds.headers("analyst"))
         assert fetched.json()["classification"] == "confidential"
+
+
+async def test_two_editors_of_one_etag_do_not_overwrite_each_other(
+    ds: Space, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C6 (13/12/2026): If-Match was compared before the handler's transaction, so two PATCHes
+    that read the same ETag both passed it, and the second overwrote the first. Compared again
+    once the row is locked, the second reads what the first committed and gets 412."""
+    from services.api.modules.context import routes_products
+
+    async with client(ds) as api:
+        product = (await _create(api, ds))["id"]
+        url = f"/v1/data-products/{product}"
+        seen = (await api.get(url, headers=ds.headers("steward"))).headers["etag"]
+        sent = {**ds.headers("steward"), "If-Match": seen}
+        real = routes_products._product
+        raced: list[int] = []
+
+        async def other_editor_meanwhile(*args: Any, **kwargs: Any) -> Any:
+            if kwargs.get("lock") and not raced:
+                raced.append(1)
+                # The other editor read the same ETag; their PATCH commits first.
+                other = await api.patch(url, json={"name": "Tên người kia đặt"}, headers=sent)
+                assert other.status_code == 200, other.text
+            return await real(*args, **kwargs)
+
+        monkeypatch.setattr(routes_products, "_product", other_editor_meanwhile)
+        mine = await api.patch(url, json={"name": "Tên tôi đặt"}, headers=sent)
+        assert mine.status_code == 412, mine.text
+        assert mine.json()["code"] == "precondition_failed"
+        kept = await api.get(url, headers=ds.headers("steward"))
+        assert kept.json()["name"] == "Tên người kia đặt"
