@@ -15,6 +15,7 @@ from services.worker_agent.agentic.tools.base import (
 )
 from services.worker_agent.agentic.tools.catalog import DescribeMetric, SearchCatalog, SearchValues
 from services.worker_agent.agentic.tools.coverage import DataCoverage
+from services.worker_agent.agentic.tools.doc_tables import SumDocumentTables
 from services.worker_agent.agentic.tools.documents import SearchDocuments
 from services.worker_agent.agentic.tools.explain import ExplainChange
 from services.worker_agent.agentic.tools.extracted import CountDocuments
@@ -89,6 +90,8 @@ TOOLS: dict[str, Tool] = {
         SearchDocuments(),
         # DI-17: a count across a whole collection, from its extracted rows, not from passages.
         CountDocuments(),
+        # DA-12: add up and compare the figures of the documents' tables, by rule.
+        SumDocumentTables(),
         ForecastMetric(),
         InvestigateNumbers(),
         InvestigateDocuments(),

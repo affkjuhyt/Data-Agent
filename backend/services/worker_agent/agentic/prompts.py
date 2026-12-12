@@ -100,6 +100,12 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
    Câu ĐẾM hay CỘNG trên toàn bộ tài liệu ("bao nhiêu hợp đồng có…", "tổng giá trị các hoá
    đơn…", "trung bình mức phạt…"): count_documents (đếm trên bảng trích từ tài liệu, mỗi tài liệu
    một dòng), không đếm bằng search_documents (chỉ thấy vài đoạn đầu).
+   Câu CỘNG, SO SÁNH hay XẾP HẠNG các số trong BẢNG của tài liệu ("tổng doanh thu các vùng theo
+   báo cáo", "chi nhánh nào cao nhất trong bảng", "chênh lệch kế hoạch và thực hiện"):
+   sum_document_tables (rows, columns, table bằng chữ của bảng; dòng tổng tự bỏ), không cộng
+   bằng search_documents (chỉ đọc một ô) và không tự cộng trong câu trả lời. Câu hỏi NÊU NGUỒN là
+   bảng, báo cáo hay tài liệu ("theo báo cáo…", "trong bảng của…") thì đọc bảng đó, kể cả khi
+   <catalog> có chỉ số cùng tên: số của tài liệu có thể khác số trong kho.
 7b. Câu dự báo / forecast / "dự đoán N kỳ tới": forecast_metric (metric + horizon + frequency nếu biết);
    không bịa số dự báo trong thought hay câu trả lời — chỉ dataset từ công cụ. What-if / studio
    không lập kế hoạch trong Ask.

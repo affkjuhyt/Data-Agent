@@ -4,14 +4,20 @@ addition; only documents in force; read as the collection is; on the V3 DDL."""
 
 from __future__ import annotations
 
+import datetime
 import decimal
 import json
+import types
 import uuid
+from typing import Any
 
 import pytest
 from psycopg2.extras import Json
 
 from libs.dataagent_db import scoped_session
+from services.worker_agent.agentic.tools.base import ToolContext
+from services.worker_agent.agentic.tools.doc_tables import SumDocumentTables, SumDocumentTablesArgs
+from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.documents import extracted_dataset as ed
 from services.worker_agent.documents import table_dataset
 from services.worker_agent.events import Event
@@ -137,6 +143,11 @@ async def test_a_collections_tables_become_rows_of_figures(seed: Seed) -> None:
     assert await table_dataset.load(lib.org, lib.collection) == "rebuilt"
     table, enabled, estimate, quality = _dataset(seed, lib)
     assert (enabled, estimate, quality) == (True, 8, "ok")
+    # The tables are named in the description the planner reads: the old report is not.
+    description = seed.one(
+        "SELECT description FROM catalog.dataset WHERE id = %s", ed.tables_id(lib.collection)
+    )
+    assert "Gồm 1 bảng: “Báo cáo quý: Bảng 3. Dư nợ theo chi nhánh”." in str(description)
     assert table.startswith("bang_") and table.endswith(ed.tables_id(lib.collection).hex[-8:])
     rows = seed.all(
         f"SELECT row_no, row_label, column_label, value, unit, is_total, page, document_title,"
@@ -262,3 +273,72 @@ async def test_a_dataset_of_another_kind_under_its_id_is_never_written(seed: See
         object_kind="table",
     )
     assert await table_dataset.load(lib.org, lib.collection) is None
+
+
+async def _sum(lib: Library, args: SumDocumentTablesArgs, *, purpose: str | None) -> Any:
+    ws = Workspace()
+    ctx = ToolContext(
+        org_id=lib.org,
+        space_id=lib.space,
+        user_id=lib.user,
+        question_id=uuid.uuid4(),
+        question="tổng dư nợ thực hiện các chi nhánh",
+        today=datetime.date.today(),
+        as_of=None,
+        purpose=purpose,
+        layer=types.SimpleNamespace(),  # type: ignore[arg-type]
+        model=types.SimpleNamespace(),  # type: ignore[arg-type]
+        ws=ws,
+    )
+    return await SumDocumentTables().run(ctx, args), ws
+
+
+async def test_the_agent_adds_up_a_documents_table_without_its_total(seed: Seed) -> None:
+    lib = library(seed, purpose=PURPOSE)
+    _report(
+        seed,
+        lib,
+        "Báo cáo quý",
+        [
+            _branch(2, "Hà Nội", 1200, 1300) + _branch(3, "Đà Nẵng", 400, 420),
+            _branch(2, "TP.HCM", 800, 900) + _branch(3, "Tổng", 2400, 2620),
+        ],
+    )
+    assert await table_dataset.load(lib.org, lib.collection) == "rebuilt"
+
+    # By branch, the actual column only, highest first; the total row left out.
+    result, ws = await _sum(lib, SumDocumentTablesArgs(columns=["thuc hien 2024"]), purpose=PURPOSE)
+    assert result.ok, result.observation
+    ds = ws.get(result.datasets[0])
+    assert ds is not None and ds.trust == "document" and ds.tool == "sum_document_tables"
+    assert ds.columns == ["Dòng", "Tổng", "Số ô"]
+    assert [(r[0], int(float(r[1]))) for r in ds.rows] == [
+        ("Hà Nội", 1300),
+        ("TP.HCM", 900),
+        ("Đà Nẵng", 420),
+    ]
+    assert result.detail["left_totals"] == 1 and "bỏ 1 dòng tổng" in result.observation
+    assert [c["source"] for c in ws.citations] == ["Báo cáo quý"]
+    assert ws.citations[0]["page"] == 2
+
+    # One number: the details add up to the table's own total.
+    one, ws = await _sum(
+        lib, SumDocumentTablesArgs(columns=["Thực hiện"], group_by=[]), purpose=PURPOSE
+    )
+    assert int(float(ws.get(one.datasets[0]).rows[0][0])) == 2620  # type: ignore[union-attr]
+
+    # A row asked by name is read, a total too; a year the table does not hold is said, with
+    # the columns it has.
+    named, ws = await _sum(
+        lib,
+        SumDocumentTablesArgs(rows=["Tổng"], columns=["Kế hoạch"], group_by=["row"]),
+        purpose=PURPOSE,
+    )
+    assert [int(float(r[1])) for r in ws.get(named.datasets[0]).rows] == [2400]  # type: ignore[union-attr]
+    missing, _ = await _sum(lib, SumDocumentTablesArgs(columns=["Năm 2025"]), purpose=PURPOSE)
+    assert not missing.ok and missing.failure == "arguments"
+    assert "Năm 2024 > Thực hiện" in missing.observation
+
+    # Another purpose does not read the collection's tables.
+    refused, _ = await _sum(lib, SumDocumentTablesArgs(), purpose="marketing")
+    assert not refused.ok and refused.failure == "unavailable"

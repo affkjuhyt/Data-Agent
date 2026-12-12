@@ -30,6 +30,7 @@ import datetime
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select, update
@@ -181,8 +182,9 @@ def rows_of(grid: Grid, table_no: int, document: Any) -> list[list[Any]]:
 
 async def _rows(
     session: AsyncSession, collection_id: uuid.UUID, day: datetime.date
-) -> tuple[list[list[Any]], int, bool]:
-    """The collection's figures today, how many tables they come from, and whether the cap cut it."""
+) -> tuple[list[list[Any]], list[str], bool]:
+    """The collection's figures today, the tables they come from by name (document: caption), and
+    whether the cap cut it."""
     d, t = doc.Document, doc.DocTable
     found = (
         await session.execute(
@@ -208,12 +210,17 @@ async def _rows(
             )
         ).all()
     rows: list[list[Any]] = []
+    names: list[str] = []
     numbered: dict[uuid.UUID, int] = {}
-    grids = assemble(tables, cells)
-    for grid in grids:
+    for grid in assemble(tables, cells):
         numbered[grid.document_id] = numbered.get(grid.document_id, 0) + 1
-        rows += rows_of(grid, numbered[grid.document_id], documents[grid.document_id])
-    return rows, len(grids), cut
+        document = documents[grid.document_id]
+        figures = rows_of(grid, numbered[grid.document_id], document)
+        if figures:
+            rows += figures
+            title = document.title or document.file_name
+            names.append(f"{title}: {grid.caption}" if grid.caption else title)
+    return rows, names, cut
 
 
 # --- writing -------------------------------------------------------------------------------------
@@ -260,7 +267,7 @@ async def load(
         gone = collection is None or collection.deleted_at is not None
         if not gone:
             assert collection is not None
-            rows, n_tables, cut = await _rows(session, collection_id, day)
+            rows, names, cut = await _rows(session, collection_id, day)
             space_id, code, title = (
                 collection.data_space_id,
                 collection.code,
@@ -301,7 +308,9 @@ async def load(
         if start is not None and write_to != name:
             legacy = await versioning.publish(session, name, write_to, start)
     async with scoped_session(ed.CATALOG_ROLE, org_id, actor) as session:
-        await _catalogue(session, org_id, space_id, target, name, title, len(rows), cut, actor)
+        await _catalogue(
+            session, org_id, space_id, target, name, title, names, len(rows), cut, actor
+        )
         if version is not None and start is not None:
             await versioning.record(
                 session,
@@ -321,10 +330,22 @@ async def load(
         "table_dataset | collection %s: %d figures from %d tables%s",
         collection_id,
         len(rows),
-        n_tables,
+        len(names),
         " (cut)" if cut else "",
     )
     return "rebuilt"
+
+
+# Tables named in the dataset's description, at most.
+LISTED = 12
+
+
+def _listed(names: list[str]) -> str:
+    if not names:
+        return ""
+    shown = "; ".join(f"“{n[:100]}”" for n in names[:LISTED])
+    more = f" và {len(names) - LISTED} bảng khác" if len(names) > LISTED else ""
+    return f" Gồm {len(names)} bảng: {shown}{more}."
 
 
 async def _catalogue(
@@ -334,6 +355,7 @@ async def _catalogue(
     target: uuid.UUID,
     name: str,
     title: str,
+    names: list[str],
     row_count: int,
     cut: bool,
     actor: uuid.UUID | None,
@@ -365,9 +387,54 @@ async def _catalogue(
         " ở value (đơn vị ở unit). Các bảng khác nhau đo những thứ khác nhau: lọc theo caption,"
         " table_id hoặc document_title trước khi cộng; is_total = true là dòng tổng, bỏ đi khi"
         " cộng các dòng chi tiết. Chỉ gồm tài liệu đang hiệu lực; trang và khung ô để dẫn nguồn."
+        " Cộng, so sánh, xếp hạng bằng công cụ sum_document_tables." + _listed(names)
+        # The tables by name: what the planner reads (<corpus>) to know a report holds the
+        # figures asked, not only that a collection has tables (DS-AW, 13/12/2026).
     )
     dataset.enabled = True
     # Past the cap the table holds the first documents' tables only: known to be partial.
     dataset.quality_state = "warning" if cut else "ok"
     dataset.updated_by, dataset.updated_at = actor, now
     await session.flush()
+
+
+# --- reading -------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Target:
+    """A collection's table dataset a question may read."""
+
+    dataset_id: uuid.UUID
+    table: str
+    collection_id: uuid.UUID
+    collection_code: str
+    collection_name: str
+
+
+async def readable(session: AsyncSession, space_id: uuid.UUID, purpose: str | None) -> list[Target]:
+    """The table datasets of the collections a question of `purpose` may read (BR-59), as
+    extracted_dataset.readable for the extracted rows."""
+    query = select(doc.Collection).where(
+        doc.Collection.data_space_id == space_id, doc.Collection.deleted_at.is_(None)
+    )
+    if purpose is not None:
+        query = query.where(doc.Collection.purpose == purpose)
+    collections = {ed.tables_id(c.id): c for c in (await session.scalars(query)).all()}
+    if not collections:
+        return []
+    datasets = (
+        await session.scalars(
+            select(catalog.Dataset).where(
+                catalog.Dataset.id.in_(list(collections)),
+                catalog.Dataset.enabled.is_(True),
+                catalog.Dataset.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    out = []
+    for d in datasets:
+        c = collections[d.id]
+        if made_here(d, c.id, space_id):
+            out.append(Target(d.id, d.table_name, c.id, c.code, c.name))
+    return sorted(out, key=lambda t: t.collection_name)

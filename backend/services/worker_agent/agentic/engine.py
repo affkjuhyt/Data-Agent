@@ -2764,6 +2764,7 @@ FETCHING = frozenset(
         "search_documents",
         "forecast_metric",
         "count_documents",
+        "sum_document_tables",
     }
 )
 
