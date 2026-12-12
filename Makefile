@@ -490,6 +490,25 @@ golden-eval:  ## EV-09 golden tier: the golden cases through POST /v1/questions 
 	  dataagent-test/worker_agent:latest python -m model.eval.run --tier golden --golden $(GOLDEN_SET) \
 	  --agent-url $(E2E_KONG_URL) --keycloak-url $(E2E_KEYCLOAK_URL) --out $(GOLDEN_OUT) $(GOLDEN_ARGS)
 
+# DA-05: eval cases proposed from a Data Space's certified metrics (worker_agent/eval_proposals.py),
+# answers by the compiler read as EVAL_PROPOSE_AS, questions worded by the model and checked; every
+# case a draft. The worker writes JSON, the dev-tools image the YAML a person reviews and then loads
+# with `make eval-cases-import`. EVAL_PROPOSE_ARGS: --per-metric N, --metrics A,B, --seed N,
+# --no-model. Writes only query runs.
+EVAL_PROPOSE_ORG ?=
+EVAL_PROPOSE_SPACE ?= DS-AW
+EVAL_PROPOSE_AS ?=
+EVAL_PROPOSE_OUT ?= eval-proposals.yaml
+.PHONY: eval-propose
+eval-propose:  ## propose draft eval cases from certified metrics into EVAL_PROPOSE_OUT (EVAL_PROPOSE_ORG, EVAL_PROPOSE_AS)
+	@set -o pipefail; kubectl -n dataagent-service exec -i deploy/worker-agent -c worker-agent -- \
+		python -m services.worker_agent.eval_proposals --org "$(EVAL_PROPOSE_ORG)" \
+		--space "$(EVAL_PROPOSE_SPACE)" --as "$(EVAL_PROPOSE_AS)" $(EVAL_PROPOSE_ARGS) \
+	| docker run --rm -i $(DEV_TOOLS_IMAGE) python -c "import json, sys, yaml; \
+		yaml.safe_dump(json.load(sys.stdin), sys.stdout, allow_unicode=True, sort_keys=False, width=100)" \
+	> "$(EVAL_PROPOSE_OUT)"
+	@echo "wrote $(EVAL_PROPOSE_OUT): review each case, then make eval-cases-import EVAL_CASES_FILE=$(EVAL_PROPOSE_OUT)"
+
 agent-eval:  ## the dynamic agent on a Data Space's eval set (AGENT_EVAL_ORG, AGENT_EVAL_AS; AGENT_EVAL_ARGS)
 	@kubectl -n dataagent-service exec -i deploy/worker-agent -c worker-agent -- \
 		python -m services.worker_agent.agentic.evaluate --org "$(AGENT_EVAL_ORG)" \
