@@ -62,7 +62,15 @@ async def run(org_id: uuid.UUID, now: datetime.datetime | None = None) -> dict[s
         "late_sources": await check_freshness(org_id, now),
         "proposals_expired": await expire_proposals(org_id, now),
         **await overdue_requests(org_id, now),
+        **await _expire_rules(org_id, now),
     }
+
+
+async def _expire_rules(org_id: uuid.UUID, now: datetime.datetime) -> dict[str, int]:
+    # UC-07-08 (AC-07-08-04): rules from decisions live 90 days (behavior_rules.expire).
+    from services.worker_agent import behavior_rules
+
+    return await behavior_rules.expire(org_id, now)
 
 
 async def expire_dlq(org_id: uuid.UUID, now: datetime.datetime) -> int:

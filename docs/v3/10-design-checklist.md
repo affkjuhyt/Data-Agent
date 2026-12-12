@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 51 UC đủ tiêu chí bắt buộc | todo 6, partial 57, done 46, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 443 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 52 UC đủ tiêu chí bắt buộc | todo 5, partial 57, done 47, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 447 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -119,7 +119,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-05 | Khai báo thẩm quyền nguồn | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: thứ tự thẩm quyền trên nguồn mà số của một kỳ đã nộp đã đọc (query run trên snapshot của kỳ chốt filed) cần bước hai của AC06 (second_step compliance); chưa có hiệu lực cho tới khi chuỗi duyệt xong. |
 | UC-07-06 | Đánh giá lớp ngữ cảnh | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 | UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 6/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. Còn 10 (p95 giao thẻ kênh ngoài): chưa có metric da_hitl_channel_delivery_seconds và chưa đo tải. |
-| UC-07-08 | Biến quyết định thành quy tắc | todo | 2/2 | 2/2 | 0/4 |  |
+| UC-07-08 | Biến quyết định thành quy tắc | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026), worker_agent/behavior_rules.py. 01: quyết định có "Ghi nhớ thành quy tắc" thành quy tắc auto_handle nháp origin hitl (điều kiện từ tình huống, hành động là phương án đã chọn, review_at +90 ngày), chạy thử 30 ngày (số lần tự xử lý, số lần vẫn hỏi người, agent ảnh hưởng) và báo người phụ trách Data Space; chỉ người phụ trách hoặc người dự phòng kích hoạt. 03: lúc mở yêu cầu HITL, quy tắc auto_handle khớp thì trả lời thay (hitl.resolved by_rule), nhưng require_approval khớp thì thắng và màn hiện cả hai (context.rules). 04: nhắc trước 7 ngày, hết hiệu lực tại review_at. 05: người sửa câu trả lời của quy tắc qua :resolve với phương án khác đếm vào override_count; lần thứ hai quy tắc disabled, tình huống sau hỏi người. |
 | UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | partial | 2/2 | 3/3 | 1/3 | claude · 1/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 4/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
 | UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 1/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
@@ -324,7 +324,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-62 | UC-07-07 | todo | `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py`, `backend/services/api/modules/qa/routes.py` +1 |
 | BR-63 | UC-07-07 | todo |  |
 | BR-64 | UC-07-07 | todo |  |
-| BR-65 | UC-07-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +2 |
+| BR-65 | UC-07-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-66 | UC-07-08 | todo |  |
 | BR-67 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +4 |
 | BR-68 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +2 |
@@ -1257,15 +1257,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-08 Biến quyết định thành quy tắc · 0/5</summary>
+<details><summary>UC-07-08 Biến quyết định thành quy tắc · 4/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-07-08-01 | Chính | Cho quyết định dùng Core banking khi lệch dưới 0,05% ngày chốt kỳ / Khi bật “Ghi nhớ thành quy tắc”, chạy thử và chủ sở hữu Data Space duyệt / Thì chạy thử báo số lần tự xử lý, số lần chặn, agent ảnh hưởng trên 30 ngà… | E2E, CSDL | todo |  |
+| AC-07-08-01 | Chính | Cho quyết định dùng Core banking khi lệch dưới 0,05% ngày chốt kỳ / Khi bật “Ghi nhớ thành quy tắc”, chạy thử và chủ sở hữu Data Space duyệt / Thì chạy thử báo số lần tự xử lý, số lần chặn, agent ảnh hưởng trên 30 ngà… | E2E, CSDL | todo | `tests/integration/api/test_governance_admin.py`, `tests/integration/worker_agent/test_behavior_rules.py` |
 | AC-07-08-02 | Thay thế | Cho quy tắc áp cho việc rủi ro cao / Khi chỉ có duyệt của chủ sở hữu / Thì chưa active cho tới khi AC06 duyệt; quy tắc tự duyệt ghi kỳ đã nộp bị từ chối | API, CSDL | todo |  |
-| AC-07-08-03 | Ngoại lệ | Cho quy tắc mới “tự xử lý” mâu thuẫn quy tắc đang có “cần duyệt” / Khi cùng tình huống xảy ra / Thì màn hiện cả hai và “cần duyệt” được áp | API, E2E | todo |  |
-| AC-07-08-04 | Quy tắc | Cho quy tắc từ HITL tạo ngày 11/10/2026 / Khi tới ngày 02/01/2027 và 09/01/2027 / Thì chủ sở hữu nhận nhắc ngày 02/01 và quy tắc hết hiệu lực ngày 09/01 (90 ngày) | CSDL | todo |  |
-| AC-07-08-05 | Quy tắc | Cho quy tắc đang active / Khi người dùng sửa kết quả nó lần thứ hai / Thì quy tắc tự vô hiệu và tình huống sau đó tạo hitl_request hỏi người | CSDL | todo |  |
+| AC-07-08-03 | Ngoại lệ | Cho quy tắc mới “tự xử lý” mâu thuẫn quy tắc đang có “cần duyệt” / Khi cùng tình huống xảy ra / Thì màn hiện cả hai và “cần duyệt” được áp | API, E2E | todo | `tests/integration/worker_agent/test_behavior_rules.py` |
+| AC-07-08-04 | Quy tắc | Cho quy tắc từ HITL tạo ngày 11/10/2026 / Khi tới ngày 02/01/2027 và 09/01/2027 / Thì chủ sở hữu nhận nhắc ngày 02/01 và quy tắc hết hiệu lực ngày 09/01 (90 ngày) | CSDL | todo | `tests/integration/worker_agent/test_behavior_rules.py` |
+| AC-07-08-05 | Quy tắc | Cho quy tắc đang active / Khi người dùng sửa kết quả nó lần thứ hai / Thì quy tắc tự vô hiệu và tình huống sau đó tạo hitl_request hỏi người | CSDL | todo | `tests/integration/api/test_inbox_eval.py`, `tests/integration/worker_agent/test_behavior_rules.py` |
 | — | Cần làm rõ | BR-65 không nêu cửa sổ thời gian đếm “bị sửa kết quả 2 lần” (toàn vòng đời hay trong một khoảng) | | | |
 
 </details>

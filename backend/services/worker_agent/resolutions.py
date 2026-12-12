@@ -129,6 +129,15 @@ ROUTES = {
 
 
 async def act_on_decision(event: Event) -> None:
+    from services.worker_agent import behavior_rules
+
+    p = event.payload
+    # UC-07-08: a decision to remember becomes a draft rule; a person correcting what a rule
+    # answered counts against that rule.
+    if p.get("remember_as_rule") and p.get("resolved_by"):
+        await behavior_rules.remember(event.org_id, p)
+    if p.get("corrects_rule"):
+        await behavior_rules.corrected(event.org_id, uuid.UUID(str(p["corrects_rule"])))
     route = ROUTES.get((str(event.payload.get("source_service")), str(event.payload.get("kind"))))
     if route is None:
         logger.debug(

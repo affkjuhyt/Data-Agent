@@ -741,3 +741,32 @@ async def test_an_agent_only_policy_is_simulated_as_the_agent_answers(gov: Org) 
             headers=gov.headers("admin"),
         )
         assert wrong.status_code == 422
+
+
+@pytest.mark.req("AC-07-08-01")
+async def test_a_rule_remembered_from_a_decision_is_the_data_space_stewards_to_activate(
+    gov: Org,
+) -> None:
+    rule = gov.seed.row(
+        "governance.behavior_policy",
+        org_id=gov.org,
+        scope="data_space",
+        data_space_id=gov.space,
+        kind="auto_handle",
+        description="Tự xử lý “Dư nợ lệch”: chọn Core banking",
+        condition='{"kind": "conflict", "data_kind": "dư nợ"}',
+        action='{"option": "core"}',
+        origin="hitl",
+        origin_ref=uuid.uuid4(),
+        status="draft",
+        review_at="2027-03-13",
+        created_by=gov.users["teller"],
+    )
+    async with client(gov) as api:
+        # Another administrator is not the Data Space's owner.
+        other = await api.post(f"/v1/policies/{rule}:activate", headers=gov.headers("admin2"))
+        assert other.status_code == 403, other.text
+        # The steward (admin, the space's steward_id) is.
+        on = await api.post(f"/v1/policies/{rule}:activate", headers=gov.headers("admin"))
+        assert on.status_code == 200, on.text
+        assert on.json()["status"] == "active"

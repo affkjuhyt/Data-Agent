@@ -435,8 +435,21 @@ async def resolve_hitl(
     note = (body.note or "").strip() or None
     async with transaction(ROLE, principal) as session:
         row = await _hitl(session, request_id, principal, data_space, org_caps, lock=True)
-        if row.status not in PENDING:
+        # AC-07-08-05: what a behaviour rule answered a person may correct, with another option;
+        # the correction counts against the rule (worker behavior_rules.corrected).
+        by_rule = (row.response or {}).get("by_rule") if row.status == "answered" else None
+        if row.status not in PENDING and not by_rule:
             raise Problem(409, "invalid_state", f"The request is already {row.status}.")
+        if by_rule and (
+            body.decision != "answer"
+            or body.option is None
+            or body.option == (row.response or {}).get("option")
+        ):
+            raise Problem(
+                409,
+                "invalid_state",
+                "A rule answered this request: correct it by answering another option.",
+            )
         if row.kind == "approve_proposal":
             # Resolving it here would close it with the proposal still undecided, hidden from
             # every reviewer: the proposal's own decision closes it.
@@ -507,7 +520,12 @@ async def resolve_hitl(
             await _record_self_steps(principal, row.id, self_steps)
             return _detail(row, steps)
         row.status = HITL_STATUS[body.decision]
-        row.response = {"decision": body.decision, "option": body.option, "note": note}
+        row.response = {
+            "decision": body.decision,
+            "option": body.option,
+            "note": note,
+            **({"corrects_rule": by_rule} if by_rule else {}),
+        }
         row.remember_as_rule = body.remember_as_rule
         row.resolved_by, row.resolved_at = principal.user_id, now
         # The agent runtime resumes the run; with remember_as_rule the governance service drafts
@@ -528,6 +546,7 @@ async def resolve_hitl(
                 source_service=row.source_service,
                 source_ref=row.source_ref,
                 resolved_by=principal.user_id,
+                **({"corrects_rule": by_rule} if by_rule else {}),
             )
         )
         await session.flush()

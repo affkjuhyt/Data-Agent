@@ -805,6 +805,24 @@ async def activate_policy(policy_id: PolicyId, principal: CurrentPrincipal) -> P
             message="The creator of the policy does not activate it unless the organisation"
             " allows self-approval.",
         )
+        if (
+            isinstance(row, governance.BehaviorPolicy)
+            and row.origin == "hitl"
+            and row.data_space_id is not None
+        ):
+            # AC-07-08-01: a rule remembered from a decision is the Data Space owner's to switch on.
+            # Its backup too: when the steward remembered the rule, four eyes need another owner.
+            owners = (
+                await session.execute(
+                    select(org.DataSpace.steward_id, org.DataSpace.backup_steward_id).where(
+                        org.DataSpace.id == row.data_space_id
+                    )
+                )
+            ).first()
+            if owners is None or principal.user_id not in tuple(owners):
+                raise Problem(
+                    403, "forbidden", "Only the Data Space's steward activates a remembered rule."
+                )
         if isinstance(row, governance.AccessPolicy):
             if row.simulated_at is None:
                 raise Problem(

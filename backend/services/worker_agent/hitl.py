@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import inbox
+from services.worker_agent import behavior_rules
 from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,23 @@ async def open_request(event: Event) -> None:
                 excluded.append(str(owner))
             if assignee_id == owner:
                 assignee_id, assignee_capability = None, assignee_capability or "approve"
+    # UC-07-08: an active rule may answer the situation (auto_handle), unless a require_approval
+    # rule matches it too; the rules that matched travel with the request either way.
+    context: dict[str, Any] = dict(p.get("context") or {})
+    seen = behavior_rules.situation(p["kind"], p["source_service"], context)
+    verdict = behavior_rules.judge(
+        await behavior_rules.active_rules(
+            event.org_id, _uuid(p.get("data_space_id")), context.get("agent_id")
+        ),
+        seen,
+    )
+    shown = behavior_rules.rules_shown(verdict)
+    if shown:
+        context["rules"] = shown
+    by_rule = verdict.auto
+    answer = behavior_rules.option_of(by_rule, p.get("options") or []) if by_rule else None
+    if by_rule is not None and answer is not None:
+        context["answered_by_rule"] = {"id": str(by_rule.id), "description": by_rule.description}
     async with scoped_session(ROLE, event.org_id, created_by) as session:
         if await session.scalar(
             select(inbox.HitlRequest.id).where(inbox.HitlRequest.id == request_id)
@@ -111,10 +129,7 @@ async def open_request(event: Event) -> None:
                 risk=risk,
                 title=p["title"],
                 # Who may not decide travels with the request; inbox's :resolve enforces it.
-                context={
-                    **(p.get("context") or {}),
-                    "excluded_approver_ids": excluded,
-                },
+                context={**context, "excluded_approver_ids": excluded},
                 options=p.get("options") or [],
                 source_service=p["source_service"],
                 source_ref=_uuid(p.get("source_ref")),
@@ -125,6 +140,19 @@ async def open_request(event: Event) -> None:
                 due_at=due_at,
                 created_by=created_by,
                 updated_by=created_by,
+                **(
+                    {
+                        "status": "answered",
+                        "response": {
+                            "decision": "answer",
+                            "option": answer,
+                            "by_rule": str(by_rule.id),
+                        },
+                        "resolved_at": datetime.datetime.now(datetime.UTC),
+                    }
+                    if by_rule is not None and answer is not None
+                    else {}
+                ),
             )
         )
         await session.flush()
@@ -138,6 +166,34 @@ async def open_request(event: Event) -> None:
                     approver_role=capability,
                 )
             )
+        if by_rule is not None and answer is not None:
+            # Answered by the rule: the module that asked acts on it as on a person's answer.
+            session.add(
+                inbox.Outbox(
+                    id=uuid7(),
+                    org_id=event.org_id,
+                    aggregate_type="hitl_request",
+                    aggregate_id=request_id,
+                    event_type="hitl.resolved",
+                    payload={
+                        "hitl_request_id": str(request_id),
+                        "data_space_id": p.get("data_space_id"),
+                        "kind": p["kind"],
+                        "status": "answered",
+                        "decision": "answer",
+                        "option": answer,
+                        "remember_as_rule": False,
+                        "source_service": p["source_service"],
+                        "source_ref": p.get("source_ref"),
+                        "resolved_by": None,
+                        "by_rule": str(by_rule.id),
+                    },
+                )
+            )
+            logger.info(
+                "worker-agent | hitl_request %s answered by rule %s", request_id, by_rule.id
+            )
+            return
         session.add(
             inbox.Outbox(
                 id=uuid7(),

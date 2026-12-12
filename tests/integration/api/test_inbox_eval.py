@@ -2156,3 +2156,33 @@ async def test_a_source_ranking_used_by_a_filed_report_waits_for_the_controller(
         assert second.status_code == 200, second.text
         assert second.json()["status"] == "accepted"
     assert [e for e, _ in team.events("inbox", proposal)][-1] == "proposal.decided"
+
+
+@pytest.mark.req("AC-07-08-05")
+async def test_what_a_rule_answered_is_corrected_with_another_option(team: Team) -> None:
+    rule = uuid.uuid4()
+    answered = _hitl(
+        team,
+        kind="conflict",
+        assignee_id=team.users["reviewer"],
+        options=[{"id": "core", "label": "Core"}, {"id": "dwh", "label": "Kho"}],
+        status="answered",
+        response=Json({"decision": "answer", "option": "core", "by_rule": str(rule)}),
+        resolved_at="2026-12-12T08:00:00Z",
+    )
+    url = f"/v1/hitl-requests/{answered}:resolve"
+    async with client(team) as api:
+        same = await api.post(
+            url,
+            json={"decision": "answer", "option": "core"},
+            headers=team.headers("reviewer"),
+        )
+        assert same.status_code == 409, same.text
+        fixed = await api.post(
+            url,
+            json={"decision": "answer", "option": "dwh"},
+            headers=team.headers("reviewer"),
+        )
+        assert fixed.status_code == 200, fixed.text
+    [(_, payload)] = [e for e in team.events("inbox", answered) if e[0] == "hitl.resolved"]
+    assert payload["corrects_rule"] == str(rule) and payload["option"] == "dwh"
