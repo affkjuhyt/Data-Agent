@@ -330,7 +330,11 @@ async def test_the_rows_are_read_as_the_collection_is(seed: Seed) -> None:
 
     async with scoped_session("svc_qa", lib.org, lib.user) as session:
         assert {t.dataset_id for t in await ed.readable(session, lib.space, PURPOSE)} == {dataset}
-        assert await ed.hidden(session, lib.space, "marketing") == {dataset}
+        # The collection's document tables (DA-12) are hidden with its extracted rows.
+        assert await ed.hidden(session, lib.space, "marketing") == {
+            dataset,
+            ed.tables_id(lib.collection),
+        }
         shown = await load_space(session, lib.space, lib.user, purpose=PURPOSE)
         assert dataset in {t.dataset_id for t in shown.schema.tables}
         other = await load_space(session, lib.space, lib.user, purpose="marketing")

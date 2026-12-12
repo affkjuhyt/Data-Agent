@@ -4,7 +4,8 @@ Two model readings of the same passages, each idempotent on its own rows so a re
 harmless: the fields of the collection's extraction schema (extraction.py, KB-07; then loaded into
 the collection's extracted dataset, extracted_dataset.py, DI-17) and the claims
 that may contradict other documents (claims.py, KB-05). Neither is needed to search or cite the
-document; without a gateway both are skipped. Then, for a collection with no extraction schema, a
+document; without a gateway both are skipped. The document's tables, read by rule, reach the
+collection's table dataset (table_dataset.py, DA-12). Then, for a collection with no extraction schema, a
 draft one proposed from its documents (schema_proposals.py, DA-09).
 """
 
@@ -17,6 +18,7 @@ from services.worker_agent.documents import (
     extracted_dataset,
     extraction,
     schema_proposals,
+    table_dataset,
 )
 from services.worker_agent.events import Event, Handler
 
@@ -35,6 +37,11 @@ async def document_indexed(event: Event) -> None:
         collection_id = await extracted_dataset.collection_of(event.org_id, document_id)
         if collection_id is not None:
             await extracted_dataset.load(event.org_id, collection_id)
+    # DA-12: the document's tables reach the collection's table dataset (no model: rows of cells).
+    if await table_dataset.has_tables(event.org_id, document_id):
+        collection_id = await extracted_dataset.collection_of(event.org_id, document_id)
+        if collection_id is not None:
+            await table_dataset.load(event.org_id, collection_id)
     await claims.read_document(gateway, event.org_id, document_id)
     # DA-09: a collection no one wrote an extraction schema for gets a draft one, proposed from its
     # own documents, for a person to test and activate.

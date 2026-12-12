@@ -283,6 +283,12 @@ def _totals(nums: Numbers, body: list[int], figures: list[int]) -> list[int]:
     return totals
 
 
+def totals(nums: Numbers, body: list[int], figures: list[int]) -> list[int]:
+    """The rows of `body` that are sums of the rows above them, by addition: a sheet's, or a table
+    read from a document (DA-12), whose total rows a sum over its cells must leave out."""
+    return _totals(nums, body, figures)
+
+
 def _fill_down(
     rows: list[list[Any]], nums: Numbers, body: list[int], figures: list[int], totals: list[int]
 ) -> list[int]:

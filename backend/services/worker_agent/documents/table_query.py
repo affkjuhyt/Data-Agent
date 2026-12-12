@@ -104,7 +104,7 @@ def _path_score(path: str, question: str) -> float:
     return sum(_score(level, question) for level in levels) / len(levels)
 
 
-def _row_labels(grid: Grid) -> dict[int, str]:
+def row_labels(grid: Grid) -> dict[int, str]:
     """Each body row's label: its first non-numeric cell from the left (the row header)."""
     labels: dict[int, str] = {}
     for cell in sorted(grid.cells, key=lambda c: (c.row, c.col)):
@@ -115,7 +115,7 @@ def _row_labels(grid: Grid) -> dict[int, str]:
     return labels
 
 
-def _column_labels(grid: Grid) -> dict[int, str]:
+def column_labels(grid: Grid) -> dict[int, str]:
     """Each column's header path: the header cells that cover it, top to bottom (§4.3.2)."""
     paths: dict[int, list[str]] = {}
     for cell in sorted(grid.cells, key=lambda c: (c.row, c.col)):
@@ -130,7 +130,7 @@ def answer_from_grids(question: str, grids: Sequence[Grid]) -> Found | Ambiguous
     asked = _folded(question)
     candidates: list[Found] = []
     for grid in grids:
-        rows, cols = _row_labels(grid), _column_labels(grid)
+        rows, cols = row_labels(grid), column_labels(grid)
         row_scores = {r: s for r, label in rows.items() if (s := _score(label, asked)) > 0}
         # A table with one value column needs no column named: "doanh thu Hà Nội" in a two-
         # column table (label, value) is the row alone.

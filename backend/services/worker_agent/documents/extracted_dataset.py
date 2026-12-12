@@ -168,7 +168,7 @@ def invalid_fields(
     return bad
 
 
-def _plain(value: Any) -> Any:
+def plain(value: Any) -> Any:
     if isinstance(value, decimal.Decimal):
         return str(value)
     if isinstance(value, datetime.date):
@@ -270,8 +270,7 @@ def row_of(
         "effective_to": source.effective_to,
     }
     return [
-        _plain(provenance[c.name]) if c.field is None else _plain(kept.get(c.field))
-        for c in columns
+        plain(provenance[c.name]) if c.field is None else plain(kept.get(c.field)) for c in columns
     ]
 
 
@@ -486,7 +485,7 @@ def plan(w: Wanted, exists_now: bool) -> tuple[str, list[Source]]:
 # --- writing -------------------------------------------------------------------------------------
 
 
-async def _disable(org_id: uuid.UUID, dataset_ids: Iterable[uuid.UUID]) -> int:
+async def disable(org_id: uuid.UUID, dataset_ids: Iterable[uuid.UUID]) -> int:
     ids = [i for i in dataset_ids if i is not None]
     if not ids:
         return 0
@@ -544,8 +543,8 @@ async def load(
     if w is None:
         # No active schema, or the collection is gone: who may read the collection decided who
         # may read its rows, so the rows go with it.
-        return "disabled" if await _disable(org_id, [t for t in targets if t]) else None
-    await _disable(org_id, {*w.stale_datasets, *w.stale_lines})
+        return "disabled" if await disable(org_id, [t for t in targets if t]) else None
+    await disable(org_id, {*w.stale_datasets, *w.stale_lines})
     assert w.profile is not None
     scalar = [f for f in w.fields if not is_list(f)]
     columns = columns_of(scalar)
@@ -584,13 +583,13 @@ async def load(
         if mode == "upsert":
             current = await versioning.current(session, w.dataset_id)
             # Into the version the view shows: a new document is no new version (F-01 appends).
-            await _write(session, current.physical or name, payload_columns, rows, upsert=True)
+            await write(session, current.physical or name, payload_columns, rows, upsert=True)
         else:
             if versioning.ENABLED:
                 start = await versioning.current(session, w.dataset_id)
                 version = await versioning.next_version(session, name, start)
                 write_to = versioning.physical_name(name, version)
-            await _write(session, write_to, payload_columns, rows, upsert=False)
+            await write(session, write_to, payload_columns, rows, upsert=False)
             if start is not None and write_to != name:
                 legacy = await versioning.publish(session, name, write_to, start)
     async with scoped_session(CATALOG_ROLE, org_id, actor) as session:
@@ -609,7 +608,7 @@ async def load(
                 kind="derive",
                 run_id=w.schema_id,
             )
-        await _columns(session, w, columns, actor)
+        await catalogue_columns(session, w.org_id, w.dataset_id, columns, actor)
     now = datetime.datetime.now(datetime.UTC)
     async with scoped_session(DOCUMENT_ROLE, org_id, actor) as session:
         r = doc.ExtractedRecord
@@ -626,7 +625,7 @@ async def load(
     return "rebuilt" if mode == "rebuild" else "upserted"
 
 
-async def _write(
+async def write(
     session: AsyncSession,
     table: str,
     columns: list[dict[str, str]],
@@ -715,16 +714,18 @@ async def _catalogue(
     await session.flush()
 
 
-async def _columns(
+async def catalogue_columns(
     session: AsyncSession,
-    w: Wanted,
-    columns: list[Column],
+    org_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    columns: Sequence[Column],
     actor: uuid.UUID | None,
-    dataset_id: uuid.UUID | None = None,
+    *,
+    keyed: bool = True,
 ) -> None:
     """The columns as written: new ones catalogued at the dataset's version, a field the schema
-    no longer has marked removed, so no reader is shown a column the table lost."""
-    dataset_id = dataset_id or w.dataset_id
+    no longer has marked removed, so no reader is shown a column the table lost. `keyed`: one row
+    per document, document_id its key (not a list's lines, DA-09, nor a table's cells, DA-12)."""
     dataset = await session.get(catalog.Dataset, dataset_id)
     assert dataset is not None
     version = dataset.current_version or 1
@@ -756,15 +757,14 @@ async def _columns(
     session.add_all(
         catalog.ColumnMeta(
             id=uuid.uuid4(),
-            org_id=w.org_id,
+            org_id=org_id,
             dataset_id=dataset_id,
             dataset_version=version,
             name=c.name,
             ordinal=ordinal,
             data_type=c.type,
             normalized_type=_NORMALIZED[c.type],
-            # A record's table has one row per document; a list's lines several (DA-09).
-            is_key=c.name == "document_id" and dataset_id == w.dataset_id,
+            is_key=c.name == "document_id" and keyed,
             display_name=c.label,
             pii_label="other" if c.pii else None,
             pii_confirmed=c.pii,
@@ -868,7 +868,7 @@ def line_rows(
         }
         out.append(
             [
-                _plain(provenance[c.name]) if c.field is None else _plain(kept.get(c.field))
+                plain(provenance[c.name]) if c.field is None else plain(kept.get(c.field))
                 for c in columns
             ]
         )
@@ -904,7 +904,7 @@ async def _load_lines(
             start = await versioning.current(session, dataset_id)
             version = await versioning.next_version(session, name, start)
             write_to = versioning.physical_name(name, version)
-        await _write(session, write_to, payload_columns, rows, upsert=False)
+        await write(session, write_to, payload_columns, rows, upsert=False)
         if start is not None and write_to != name:
             legacy = await versioning.publish(session, name, write_to, start)
     async with scoped_session(CATALOG_ROLE, w.org_id, actor) as session:
@@ -950,7 +950,18 @@ async def _load_lines(
                 kind="derive",
                 run_id=w.schema_id,
             )
-        await _columns(session, w, columns, actor, dataset_id)
+        await catalogue_columns(session, w.org_id, dataset_id, columns, actor, keyed=False)
+
+
+# --- a collection's document tables (DA-12, table_dataset.py) -----------------------------------
+
+TABLES_NAMESPACE = uuid.UUID("d7e8479e-3ad1-4474-a9db-456bc79d144a")
+
+
+def tables_id(collection_id: uuid.UUID) -> uuid.UUID:
+    """The collection's table dataset: derived from the collection, so every load (and `hidden`)
+    finds it without a column pointing at it."""
+    return uuid.uuid5(TABLES_NAMESPACE, f"{collection_id}:doc-tables")
 
 
 async def active_columns(session: AsyncSession, dataset_id: uuid.UUID) -> set[str]:
@@ -1057,12 +1068,25 @@ async def hidden(session: AsyncSession, space_id: uuid.UUID, purpose: str | None
     ).all()
     # A list field's lines (DA-09) are read by whoever may read its record's table, no one else.
     every = {t for t, fields in found for t in [t, *_lines_of(t, fields)] if t is not None}
+    # A collection's tables (DA-12) by whoever may read the collection.
+    collections = (
+        await session.execute(
+            select(doc.Collection.id, doc.Collection.purpose, doc.Collection.deleted_at).where(
+                doc.Collection.data_space_id == space_id
+            )
+        )
+    ).all()
+    every |= {tables_id(c) for c, _, _ in collections}
     if not every:
         return set()
     allowed = {
         d
         for target in await readable(session, space_id, purpose)
         for d in [target.dataset_id, *_lines_of(target.dataset_id, target.fields)]
+    } | {
+        tables_id(c)
+        for c, p, deleted in collections
+        if deleted is None and (purpose is None or p == purpose)
     }
     return every - allowed
 
@@ -1163,12 +1187,17 @@ async def schema_activated(event: Event) -> None:
 
 async def collection_changed(event: Event) -> None:
     """A document left (deleted, replaced, its validity changed) or a value was fixed."""
+    from services.worker_agent.documents import table_dataset
+
+    document_id = _id(event.payload.get("document_id")) or event.aggregate_id
     collection_id = _id(event.payload.get("collection_id"))
     if collection_id is None:
-        document_id = _id(event.payload.get("document_id")) or event.aggregate_id
         collection_id = await collection_of(event.org_id, document_id)
     if collection_id is not None:
         await load(event.org_id, collection_id)
+        # DA-12: a document's tables leave with it (or come back with a changed validity).
+        if await table_dataset.has_tables(event.org_id, document_id):
+            await table_dataset.load(event.org_id, collection_id)
 
 
 HANDLERS: dict[str, Handler] = {
