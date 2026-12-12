@@ -147,7 +147,7 @@ async def _check(bank: Bank, report: uuid.UUID) -> tuple[str, dict[str, Any]]:
 
 
 @pytest.mark.req("AC-02-07-01")
-async def test_a_report_is_drafted_from_the_tiles_and_passes_its_four_checks(
+async def test_a_report_is_drafted_from_the_tiles_and_passes_its_checks(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
@@ -176,6 +176,7 @@ async def test_a_report_is_drafted_from_the_tiles_and_passes_its_four_checks(
         "filed": "pass",
         "rights": "pass",
         "personal_data": "pass",
+        "shared_tables": "pass",
     }
     assert checks["grounded"]["title"] == "Số có nguồn"
     # The worker tells the move, as the api does for its own.
@@ -407,3 +408,32 @@ async def test_a_figure_from_an_uploaded_table_fails_the_filed_check(
     assert status == "failed_checks"
     assert checks["filed"]["status"] == "fail"
     assert "bảng tải tay du-no-thang-9.xlsx" in checks["filed"]["detail"]
+
+
+@pytest.mark.req("AC-06-02-04")
+async def test_a_figure_from_a_personal_table_fails_until_the_table_is_shared(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    # The loans table is the author's own (a personal derived table, BR-111).
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.dataset SET scope = 'personal', created_by = %s,"
+            " display_name = 'Dư nợ của tôi' WHERE id = %s",
+            (str(bank.user), str(bank.loans)),
+        )
+    ws, tile = _workspace(bank)
+    await _refresh(bank, ws, tile)
+    report = await _draft(bank, ws, [tile])
+    status, checks = await _check(bank, report)
+    assert status == "failed_checks"
+    assert checks["shared_tables"]["status"] == "fail"
+    assert "Dư nợ của tôi" in checks["shared_tables"]["detail"], checks
+    assert checks["shared_tables"]["title"] == "Bảng dùng chung"
+    # Raised to the Data Space's scope, the same report passes.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.dataset SET scope = 'data_space' WHERE id = %s", (str(bank.loans),)
+        )
+    status, checks = await _check(bank, report)
+    assert checks["shared_tables"]["status"] == "pass", checks

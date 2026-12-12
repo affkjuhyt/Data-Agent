@@ -408,3 +408,26 @@ async def test_a_version_without_a_recorded_author_is_not_certified_even_when_th
     await decide(bank, proposal, "accepted")
     assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal) == "apply_failed"
     assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v1) == "certified"
+
+
+@pytest.mark.req("AC-06-02-04")
+async def test_a_definition_on_a_personal_table_is_not_certified_until_the_table_is_shared(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    metric, v1 = du_no(bank)
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.dataset SET scope = 'personal', display_name = 'Dư nợ của tôi'"
+            " WHERE id = %s",
+            (str(bank.loans),),
+        )
+    v2 = new_version(bank, metric, dims=["vung"])
+    proposal = await preview(bank, v2)
+    impact = seed.one("SELECT impact FROM inbox.proposal WHERE id = %s", proposal)
+    [problem] = [b for b in impact["breaks"] if b["kind"] == "definition"]
+    assert "bảng phạm vi cá nhân Dư nợ của tôi" in problem["text"]
+    await decide(bank, proposal, "accepted")
+    assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal) == "apply_failed"
+    assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v1) == "certified"
+    assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v2) == "draft"

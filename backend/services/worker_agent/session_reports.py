@@ -1,4 +1,4 @@
-"""Session reports (UC-02-07): the draft drawn from a workspace's tiles, and its four checks.
+"""Session reports (UC-02-07): the draft drawn from a workspace's tiles, and its checks.
 
 `session_report.created` (POST /v1/workspaces/{id}/reports) writes the draft from the latest
 snapshot of each tile named, as the markdown the review screen reads (frontend
@@ -10,7 +10,7 @@ becomes a lineage edge tile -> report whose via_ref is the snapshot used (none w
 usable one), so the checks read the very runs the draft was written from.
 
 `session_report.status_changed` with status `checking` (POST /v1/session-reports/{id}:check) runs
-the four checks and sets the report `ready` or `failed_checks`. A check that cannot be judged
+the checks and sets the report `ready` or `failed_checks`. A check that cannot be judged
 fails; it never passes by default:
 - grounded: every tile drawn had an ok snapshot whose runs the author ran, succeeded, and whose
   rows are still kept;
@@ -22,7 +22,9 @@ fails; it never passes by default:
   and the organisation's approvers) would run each of its queries as the same SQL as the author
   (executor.bound_sql), so reads the same rows and nothing more;
 - personal_data: no figure's query reads a column the catalogue labels personal data (pii_label),
-  anywhere in it (projection, filter, join, inside a function) or through a whole-row read.
+  anywhere in it (projection, filter, join, inside a function) or through a whole-row read;
+- shared_tables: no figure reads a table of personal scope (BR-111, AC-06-02-04): someone's own
+  table is raised to data_space scope through its review before a report is published on it.
 
 The draft is written before the checks, so the api serves its document to the author alone until
 the report is ready (workspace/routes.py, get_session_report_document).
@@ -66,6 +68,7 @@ CHECK_TITLES = {
     "filed": "Khớp số đã nộp",
     "rights": "Quyền người nhận",
     "personal_data": "Dữ liệu cá nhân",
+    "shared_tables": "Bảng dùng chung",
 }
 
 
@@ -529,6 +532,56 @@ async def _personal_data(
     return _verdict(failures, "Không số nào lấy từ cột dữ liệu cá nhân")
 
 
+async def _shared_tables(
+    session: Any,
+    author: uuid.UUID,
+    drawn: list[Drawn],
+    sources: dict[uuid.UUID, catalog.Source],
+) -> dict[str, str]:
+    failures = []
+    for d in drawn:
+        for run in d.runs:
+            source = sources.get(run.source_id) if run.source_id else None
+            if source is None or not run.sql_generated:
+                failures.append(f"{d.title}: không xác định được bảng của số")
+                continue
+            try:
+                own = sorted(
+                    await personal_tables(
+                        session, author, run.sql_generated, source, run.data_space_id
+                    )
+                )
+            except SqlRejected:
+                failures.append(f"{d.title}: không xác định được bảng của số")
+                continue
+            if own:
+                failures.append(
+                    f"{d.title}: đọc bảng phạm vi cá nhân {', '.join(own)}; nâng lên phạm vi"
+                    " Data Space qua duyệt trước khi phát hành"
+                )
+    return _verdict(failures, "Mọi bảng của số đều dùng chung trong Data Space")
+
+
+async def personal_tables(
+    session: Any,
+    reader: uuid.UUID,
+    sql: str,
+    source: catalog.Source,
+    data_space_id: uuid.UUID,
+) -> set[str]:
+    """The tables of personal scope (BR-111) that `sql` reads, by name; a session report's check
+    and a scheduled report's (report_runs.py) both ask it. Raises SqlRejected when the tables
+    cannot be told."""
+    datasets = await datasets_read(
+        session,
+        data_space_id=data_space_id,
+        principal_id=reader,
+        source=source,
+        tables=tables_of_sql(sql, source),
+    )
+    return {ds.display_name or ds.table_name for ds in datasets if ds.scope == "personal"}
+
+
 async def personal_columns(
     session: Any,
     reader: uuid.UUID,
@@ -568,7 +621,7 @@ def tables_of_sql(sql: str, source: catalog.Source) -> set[tuple[str | None, str
 
 
 async def check_report(org: uuid.UUID, report_id: uuid.UUID) -> dict[str, dict[str, str]] | None:
-    """The four checks of a report in `checking`, or None when it is not (anymore)."""
+    """The checks of a report in `checking`, or None when it is not (anymore)."""
     async with scoped_session(ROLE, org) as session:
         report = await session.get(w.SessionReport, report_id)
         if report is None or report.status != "checking" or report.created_by is None:
@@ -630,15 +683,17 @@ async def check_report(org: uuid.UUID, report_id: uuid.UUID) -> dict[str, dict[s
         )
         filed = await _filed(session, item.data_space_id, drawn)
         personal = await _personal_data(session, author, drawn, sources)
+        shared = await _shared_tables(session, author, drawn, sources)
     checks = {
         "grounded": _grounded(drawn, author),
         "filed": filed,
         "rights": await _rights(org, author, readers, names, drawn, sources),
         "personal_data": personal,
+        "shared_tables": shared,
     }
     if not drawn:
         # Nothing was drafted, so nothing could be judged: every check says so, none passes.
-        for name in ("filed", "rights", "personal_data"):
+        for name in ("filed", "rights", "personal_data", "shared_tables"):
             checks[name] = _verdict(["Chưa có số để kiểm"], "")
     return {name: {**value, "title": CHECK_TITLES[name]} for name, value in checks.items()}
 

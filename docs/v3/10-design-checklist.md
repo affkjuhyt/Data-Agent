@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 43 UC đủ tiêu chí bắt buộc | todo 8, partial 63, done 38, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 418 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 44 UC đủ tiêu chí bắt buộc | todo 8, partial 62, done 39, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 419 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -101,7 +101,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-06-01 | Làm sạch và chuẩn hoá bằng hội thoại | done | 2/2 | 1/1 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 02: mỗi bước lọc ghi tổng tiền của các dòng nó loại (rows_dropped.totals) và totals_check ghi total_in, total_dropped, total_out cho từng cột tiền; total_out khác total_in trừ total_dropped thì không khớp và không lưu. 05: bước Python chạy trong chạy thử, sau các bước SQL đọc dữ liệu (kết quả là DataFrame t, tối đa 10.000 dòng), trong sandbox của skill (không mạng, 20 giây, 1 GiB); vượt giới hạn thì dừng và gợi ý viết bằng SQL hoặc chạy thử trên mẫu nhỏ hơn. Lưu thành bảng và chạy theo lịch vẫn chỉ nhận SQL. |
-| UC-06-02 | Tạo bảng dẫn xuất | partial | 1/1 | 4/4 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-06-02 | Tạo bảng dẫn xuất | done | 1/1 | 4/4 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 04: bảng phạm vi cá nhân chặn chứng nhận chỉ số (xem trước ghi break definition, duyệt thì apply_failed, phiên bản về draft) và chặn phát hành báo cáo (bước kiểm shared_tables "Bảng dùng chung" của báo cáo phiên và báo cáo theo lịch) cho tới khi bảng được nâng lên phạm vi Data Space qua duyệt. |
 | UC-06-03 | Lên lịch pipeline | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: lượt theo lịch của pipeline đã lưu thành bảng làm mới bảng (pipeline.materialize_requested); lỗi thì theo on_failure: retry_then_notify thử lại sau 5, 15, 60 phút (lượt mới, sự kiện giữ bằng next_attempt_at), hết lượt hoặc notify thì chủ pipeline nhận cảnh báo cao; bảng giữ dữ liệu lần thành công cuối và câu trả lời đọc bảng đó có caveat "Dữ liệu cũ" (signals.stale_pipeline_tables). 04: pipeline phụ thuộc chỉ chạy khi mọi pipeline gốc có lượt thành công cùng ngày làm việc (theo múi lịch của nó); không thì lượt ghi skipped_upstream nêu tên pipeline gốc (v3_0074). Thay thế 02 (chồng lượt) đã có từ trước. |
 | UC-06-04 | Ghi ngược về hệ thống nguồn | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-06-05 | Xem dòng dữ liệu | partial | 1/1 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -370,7 +370,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-108 | UC-05-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-109 | UC-05-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-110 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +12 |
-| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +15 |
+| BR-111 | UC-06-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/pipeline.py` +19 |
 | BR-112 | UC-06-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0074_pipeline_run_skipped_upstream.py`, `backend/libs/dataagent_db/models/pipeline.py` +5 |
 | BR-113 | UC-06-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-114 | UC-06-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +1 |
@@ -1088,14 +1088,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-06-02 Tạo bảng dẫn xuất · 2/4</summary>
+<details><summary>UC-06-02 Tạo bảng dẫn xuất · 3/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-06-02-01 | Chính | Cho pipeline đã chạy toàn bộ thành công / Khi lưu thành bảng du_no_sach phạm vi Data Space / Thì bảng ws_{data_space}.du_no_sach có dữ liệu, dataset nội bộ trong catalog, lineage_edge từ bảng gốc, quy tắc chất lượng đ… | E2E, CSDL | todo | `tests/integration/worker_agent/test_derived.py`, `tests/integration/worker_agent/test_pipelines.py` |
 | AC-06-02-02 | Thay thế | Cho bảng đã có / Khi chọn ghi đè / Thì có phiên bản mới và bản trước còn đọc được tới ngày thứ 7, bị dọn sau đó | CSDL | todo |  |
 | AC-06-02-03 | Ngoại lệ | Cho tên bảng trùng / Khi lưu không chọn ghi đè / Thì bị từ chối và giao diện yêu cầu tên khác hoặc chọn ghi đè | API | todo | `tests/integration/api/test_pipeline.py` |
-| AC-06-02-04 | Quy tắc | Cho bảng dẫn xuất phạm vi cá nhân / Khi dùng trong chỉ số đã chứng nhận hoặc báo cáo phát hành / Thì bị chặn cho tới khi nâng lên phạm vi Data Space qua duyệt | API | todo |  |
+| AC-06-02-04 | Quy tắc | Cho bảng dẫn xuất phạm vi cá nhân / Khi dùng trong chỉ số đã chứng nhận hoặc báo cáo phát hành / Thì bị chặn cho tới khi nâng lên phạm vi Data Space qua duyệt | API | todo | `tests/integration/worker_agent/test_metric_changes.py`, `tests/integration/worker_agent/test_session_reports.py` |
 
 </details>
 

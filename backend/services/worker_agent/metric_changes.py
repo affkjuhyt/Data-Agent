@@ -384,6 +384,26 @@ async def _by_month(
             compiled = c.compile_metric(request, space.layer, dialect="postgres")
         except c.CompileError as exc:
             return {}, f"Không biên dịch được {version.display_name}: {exc}", None
+        # BR-111, AC-06-02-04: a personal table is its owner's own; a certified definition
+        # reads only what the Data Space shares, so it is raised to data_space scope (through
+        # its review) before the metric is certified on it.
+        personal = (
+            await session.scalars(
+                select(
+                    func.coalesce(catalog.Dataset.display_name, catalog.Dataset.table_name)
+                ).where(
+                    catalog.Dataset.id.in_(list(compiled.dataset_ids)),
+                    catalog.Dataset.scope == "personal",
+                )
+            )
+        ).all()
+        if personal:
+            return (
+                {},
+                f"{version.display_name} đọc bảng phạm vi cá nhân {', '.join(sorted(str(p) for p in personal))}:"
+                " nâng bảng lên phạm vi Data Space (qua duyệt) trước khi chứng nhận.",
+                None,
+            )
         covered = await session.scalar(
             select(func.count()).where(
                 governance.AccessPolicy.dataset_id.in_(list(compiled.dataset_ids)),

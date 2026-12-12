@@ -52,7 +52,7 @@ from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.executor import QueryOutcome, bound_sql, run_query
 from services.worker_agent.query_runs import Unbuildable, dataset_sql, datasets_read, sql_source
 from services.worker_agent.questions import secrets
-from services.worker_agent.session_reports import personal_columns
+from services.worker_agent.session_reports import personal_columns, personal_tables
 
 logger = logging.getLogger(__name__)
 
@@ -300,18 +300,23 @@ async def _checks(
     org: uuid.UUID, owner: uuid.UUID, space: uuid.UUID, renderings: dict[str, list[Rendered]]
 ) -> dict[str, dict[str, str]]:
     """The pre-send checks of a report (require_publish_check): every tile of every rendering
-    ran, and none reads a column the catalogue labels personal data (BR-35)."""
+    ran, none reads a column the catalogue labels personal data (BR-35), and none reads a table
+    of personal scope (BR-111, AC-06-02-04)."""
     failed_tiles = sorted({t.title for tiles in renderings.values() for t in tiles if not t.ok})
     pii: set[str] = set()
+    own: set[str] = set()
     async with scoped_session(QUERY_ROLE, org, owner) as session:
         for tiles in renderings.values():
             for t in tiles:
                 if t.sql and t.source:
                     try:
                         found = await personal_columns(session, owner, t.sql, t.source, space)
+                        tables = await personal_tables(session, owner, t.sql, t.source, space)
                     except SqlRejected:
                         found = {"không xác định được cột"}
+                        tables = {"không xác định được bảng"}
                     pii |= {f"{t.title}: {c}" for c in found}
+                    own |= {f"{t.title}: {name}" for name in tables}
     return {
         "grounded": {
             "status": "fail",
@@ -330,6 +335,18 @@ async def _checks(
             "status": "pass",
             "title": "Dữ liệu cá nhân",
             "detail": "Không ô nào đọc cột dữ liệu cá nhân",
+        },
+        "shared_tables": {
+            "status": "fail",
+            "title": "Bảng dùng chung",
+            "detail": "Bảng phạm vi cá nhân, nâng lên phạm vi Data Space qua duyệt trước khi"
+            " gửi: " + "; ".join(sorted(own)),
+        }
+        if own
+        else {
+            "status": "pass",
+            "title": "Bảng dùng chung",
+            "detail": "Mọi bảng của các ô đều dùng chung trong Data Space",
         },
     }
 

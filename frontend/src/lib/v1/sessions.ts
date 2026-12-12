@@ -630,7 +630,7 @@ export const createSessionReport = async (workspaceId: string, title: string) =>
     ),
   );
 
-/** Runs the four publish checks; the worker sets ready or failed_checks. */
+/** Runs the publish checks; the worker sets ready or failed_checks. */
 export const checkSessionReport = async (id: string) =>
   ok(
     api.POST('/v1/session-reports/{id}:check', {
@@ -693,7 +693,7 @@ async function _waitReport(
 async function _finishDraft(report: SessionReport): Promise<SessionReport> {
   if (report.status === 'pending_review' || report.status === 'changes_requested') return report;
   if (report.status === 'published') return report;
-  // failed_checks stays "drafting" on the wire adapter but already carries the four verdicts.
+  // failed_checks stays "drafting" on the wire adapter but already carries the verdicts.
   if (report.checks.length > 0) return report;
   try {
     await checkSessionReport(report.id);
