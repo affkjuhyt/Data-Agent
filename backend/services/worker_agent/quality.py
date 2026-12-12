@@ -243,7 +243,7 @@ async def _source(
 ) -> catalog.Source | None:
     from services.worker_agent.questions import _internal_workspace_source
 
-    if dataset.source_id is None or space_schema.on_platform(dataset.schema_name):
+    if dataset.source_id is None or space_schema.platform_dataset(dataset):
         return _internal_workspace_source(dataset.data_space_id, org_id)
     found: catalog.Source | None = await session.get(catalog.Source, dataset.source_id)
     return found

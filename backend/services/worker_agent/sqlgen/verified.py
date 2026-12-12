@@ -106,6 +106,6 @@ async def origin_of(
         if not found:
             return Origin(False)
         # A loaded copy runs where it was loaded, on the platform (AC-04-06-05).
-        sources |= {None if space_schema.on_platform(d.schema_name) else d.source_id for d in found}
+        sources |= {None if space_schema.platform_dataset(d) else d.source_id for d in found}
         read += [d.id for d in found]
     return Origin(True, sources.pop(), tuple(read)) if len(sources) == 1 else Origin(False)

@@ -1352,7 +1352,7 @@ async def _detail(session: AsyncSession, row: catalog.Dataset) -> DatasetDetail:
         if (
             row.source_id is not None
             and row.origin == "source"
-            and not space_schema.on_platform(row.schema_name)
+            and not space_schema.platform_dataset(row)
         )
         else []
     )

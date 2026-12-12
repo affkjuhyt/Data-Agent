@@ -395,7 +395,7 @@ async def read_series(row: monitor.Monitor, *, gate: bool = False) -> Read:
             # as questions.py does.
             source = (
                 _internal_workspace_source(space, row.org_id)
-                if space_schema.on_platform(dataset.schema_name)
+                if space_schema.platform_dataset(dataset)
                 else await session.get(catalog.Source, dataset.source_id)
             )
             if source is None or source.mode != "federated" or source.status not in QUERYABLE:

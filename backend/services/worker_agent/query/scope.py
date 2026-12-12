@@ -661,7 +661,10 @@ async def datasets_read(
                 ds.data_space_id == data_space_id,
                 # The platform's own tables: the shared schema, and this Data Space's, where its
                 # loaded copies are (AC-04-06-05) whatever source they were loaded from.
-                ds.schema_name.in_((space_schema.SHARED, space_schema.schema_for(data_space_id)))
+                or_(
+                    and_(ds.schema_name == space_schema.SHARED, ds.source_id.is_(None)),
+                    ds.schema_name == space_schema.schema_for(data_space_id),
+                )
                 if local
                 else and_(
                     ds.source_id == source.id,

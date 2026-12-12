@@ -215,7 +215,7 @@ async def dataset_sql(
         raise Unbuildable("Bảng chưa được bật trong Data Space nên chưa truy vấn được.")
     source = (
         _internal_source(data_space_id, dataset.org_id)
-        if space_schema.on_platform(dataset.schema_name)
+        if space_schema.platform_dataset(dataset)
         else _queryable(await session.get(catalog.Source, dataset.source_id))
     )
     query = exp.select(exp.Star()).from_(
@@ -238,7 +238,7 @@ async def sql_source(session: Any, data_space_id: uuid.UUID, sql: str) -> catalo
             )
         )
     ).all()
-    local_datasets = [d for d in datasets if space_schema.on_platform(d.schema_name)]
+    local_datasets = [d for d in datasets if space_schema.platform_dataset(d)]
     sources = {
         s.id: s
         for s in (

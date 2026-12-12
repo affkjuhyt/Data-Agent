@@ -146,7 +146,7 @@ async def _source_for(ctx: ToolContext, dataset_id: uuid.UUID) -> catalog.Source
     from services.worker_agent import questions  # the internal workspace source lives there
 
     dataset = ctx.layer.datasets[dataset_id]
-    if space_schema.on_platform(dataset.schema_name):
+    if space_schema.platform_dataset(dataset):
         return questions._internal_workspace_source(ctx.space_id, ctx.org_id)
     async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
         source = await session.get(catalog.Source, dataset.source_id)

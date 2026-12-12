@@ -873,7 +873,7 @@ async def _source(
     dataset = layer.datasets[probe.dataset_ids[0]]
     # A table materialised in the Data Space's workspace schema is queried in place on the
     # platform database, as questions.py does (the credit demo's loan snapshot is one).
-    if space_schema.on_platform(dataset.schema_name):
+    if space_schema.platform_dataset(dataset):
         return _internal_workspace_source(space, org_id)
     source = await session.get(catalog.Source, dataset.source_id) if dataset.source_id else None
     if source is None or source.mode != "federated" or source.status not in QUERYABLE:

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import Any
 
 SHARED = "workspace"
 # The Data Spaces' schemas, as a SQL LIKE pattern (an underscore escaped).
@@ -26,3 +27,14 @@ def schema_for(space_id: uuid.UUID) -> str:
 def on_platform(schema_name: str | None) -> bool:
     """Whether a dataset in this schema is a table the platform wrote, read on its database."""
     return schema_name == SHARED or bool(schema_name and _SPACE.fullmatch(schema_name))
+
+
+def platform_dataset(dataset: Any) -> bool:
+    """Whether a catalog dataset is a table the platform wrote, read on its database: one in the
+    shared schema with no source behind it (an upload, a pipeline's), or one in its own Data
+    Space's schema (a loaded copy). Never one a scan found on a source, whatever its schema is
+    called there: a remote schema named workspace or ws_... is the source's, not the platform's
+    (security review of 57f42317)."""
+    if dataset.schema_name == SHARED:
+        return dataset.source_id is None
+    return bool(dataset.data_space_id) and dataset.schema_name == schema_for(dataset.data_space_id)

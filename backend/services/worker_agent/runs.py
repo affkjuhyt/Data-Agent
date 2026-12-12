@@ -428,7 +428,7 @@ async def _plan_step(
             dataset = layer.datasets[compiled.dataset_ids[0]]
             source = (
                 _internal_workspace_source(run.data_space_id, run.org_id)
-                if space_schema.on_platform(dataset.schema_name)
+                if space_schema.platform_dataset(dataset)
                 else await session.get(catalog.Source, dataset.source_id)
             )
             if source is None or source.mode != "federated" or source.status not in QUERYABLE:

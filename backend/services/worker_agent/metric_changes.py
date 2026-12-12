@@ -408,7 +408,7 @@ async def _by_month(
             return {}, f"Bảng của {version.display_name} không có trong danh mục.", None
         source = (
             questions._internal_workspace_source(space_id, event.org_id)
-            if space_schema.on_platform(dataset.schema_name)
+            if space_schema.platform_dataset(dataset)
             else await session.get(catalog.Source, dataset.source_id)
         )
         if source is None or source.mode != "federated" or source.status not in questions.QUERYABLE:

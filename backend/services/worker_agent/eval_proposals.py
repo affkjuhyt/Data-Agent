@@ -313,7 +313,7 @@ class Reader:
             async with scoped_session(ROLE, self.org_id, self.user) as session:
                 source = (
                     _internal_workspace_source(self.space, self.org_id)
-                    if space_schema.on_platform(dataset.schema_name)
+                    if space_schema.platform_dataset(dataset)
                     else await session.get(catalog.Source, dataset.source_id)
                 )
                 if source is not None:

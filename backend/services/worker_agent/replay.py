@@ -87,6 +87,8 @@ async def versions_at(
                 )
             )
         ).all()
+        # Only the platform's own tables, not a source's schema of the same name.
+        datasets = [d for d in datasets if space_schema.platform_dataset(d)]
         if not any(d.current_version != wanted[d.id] for d in datasets):
             return []
         dv, ds = catalog.DatasetVersion, catalog.DatasetSnapshot

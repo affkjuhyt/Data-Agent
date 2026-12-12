@@ -381,7 +381,7 @@ async def read_series(job: _Job, model: fc.ForecastModel) -> Series:
             dataset = layer.datasets[compiled.dataset_ids[0]]
             source = (
                 questions._internal_workspace_source(space, org)
-                if space_schema.on_platform(dataset.schema_name)
+                if space_schema.platform_dataset(dataset)
                 else await session.get(catalog.Source, dataset.source_id)
             )
             if source is None or source.status not in questions.QUERYABLE:

@@ -24,7 +24,7 @@ import httpx
 from sqlalchemy import null, select
 
 from libs import pii
-from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, context
 from libs.source_drivers import registry
 from libs.tabular import profile as ingest_profile
@@ -960,6 +960,26 @@ async def _resume_point(session: Any, source_id: uuid.UUID) -> str | None:
     return last.resume_from if last is not None else None
 
 
+def not_platform_named(
+    found: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """The tables a scan may catalogue, and the ones it leaves out saying why: a source's schema
+    named as the platform's own (workspace, ws_...) is not catalogued, or a dataset there would
+    read as a platform table (security review of 57f42317)."""
+    kept, refused = [], []
+    for item in found:
+        if space_schema.on_platform(str(item["schema_name"])):
+            refused.append(
+                {
+                    "table": f"{item['schema_name']}.{item['table_name']}",
+                    "reason": "Schema trùng tên schema của nền tảng, không đưa vào danh mục.",
+                }
+            )
+        else:
+            kept.append(item)
+    return kept, refused
+
+
 async def scan_schema(event: Event) -> None:
     run_id = uuid.UUID(str(event.payload["scan_run_id"]))
     source_id = uuid.UUID(str(event.payload["source_id"]))
@@ -991,6 +1011,8 @@ async def scan_schema(event: Event) -> None:
     try:
         found = await _scan_source(source, requested if isinstance(requested, list) else None)
         skipped: list[dict[str, str]] = []
+        found, refused = not_platform_named(found)
+        skipped += refused
         progress: dict[str, Any] = {}
         profiles = (
             await _profile_source(source, resumed(found, resume_from), skipped, progress)
@@ -1250,7 +1272,8 @@ async def scan_schema(event: Event) -> None:
                             and category_values
                         ):
                             value_samples.append((profiled.id, column.name, category_values))
-            scanned = len(found) - len({item["table"] for item in skipped})
+            labels = {f"{i['schema_name']}.{i['table_name']}" for i in found}
+            scanned = len(found) - len({item["table"] for item in skipped} & labels)
             # AC-04-04-03: the other Data Spaces' datasets of each table follow it, once its
             # personal-data labels are set (security review of a309cef0).
             await session.flush()

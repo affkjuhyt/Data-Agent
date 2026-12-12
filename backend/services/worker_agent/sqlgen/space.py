@@ -221,7 +221,7 @@ async def load_space(
             )
         ),
         # A loaded copy is read where it was loaded, on the platform (AC-04-06-05).
-        {d.id: None if space_schema.on_platform(d.schema_name) else d.source_id for d in datasets},
+        {d.id: None if space_schema.platform_dataset(d) else d.source_id for d in datasets},
     )
 
 
