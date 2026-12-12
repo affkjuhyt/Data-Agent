@@ -351,6 +351,37 @@ async def impact_of(org: uuid.UUID, actor: uuid.UUID, v: _Versions) -> Impact:
     return impact
 
 
+async def _columns_out_of_reach(session: Any, actor: uuid.UUID, compiled: c.Compiled) -> list[str]:
+    """The columns the compiled definition reads that an active column or mask policy, applying
+    to `actor`, keeps from them; sorted, by name."""
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import ParseError
+
+    from services.worker_agent.query.scope import active_policies
+
+    datasets = (
+        await session.scalars(
+            select(catalog.Dataset).where(catalog.Dataset.id.in_(list(compiled.dataset_ids)))
+        )
+    ).all()
+    policies = [
+        p
+        for p in await active_policies(session, principal_id=actor, datasets=datasets)
+        if p.kind in ("column", "mask")
+    ]
+    if not policies:
+        return []
+    try:
+        read = {
+            col.name.lower()
+            for col in parse_one(compiled.sql, read=compiled.dialect).find_all(exp.Column)
+        }
+    except ParseError:
+        return []
+    kept = {str(col).lower(): str(col) for p in policies for col in (p.columns or [])}
+    return sorted(name for key, name in kept.items() if key in read)
+
+
 async def _by_month(
     event: Event,
     actor: uuid.UUID,
@@ -402,6 +433,16 @@ async def _by_month(
                 {},
                 f"{version.display_name} đọc bảng phạm vi cá nhân {', '.join(sorted(str(p) for p in personal))}:"
                 " nâng bảng lên phạm vi Data Space (qua duyệt) trước khi chứng nhận.",
+                None,
+            )
+        # AC-07-01-04: a column the definition reads that a column or mask policy keeps from
+        # the person running the preview: the definition does not compile for them, said by name.
+        hidden = await _columns_out_of_reach(session, actor, compiled)
+        if hidden:
+            return (
+                {},
+                f"Không biên dịch được {version.display_name}: cột {', '.join(hidden)} ngoài"
+                " quyền của người chạy thử.",
                 None,
             )
         covered = await session.scalar(
@@ -535,6 +576,11 @@ async def preview_figures(
             filed = await _filed(event.org_id, actor, v.certified.id)
         else:
             new = {}
+    # AC-07-01-05: a month whose ratio is empty because its denominator is 0 is not an error;
+    # the reviewer is told it is the denominator.
+    warnings = await _zero_denominators(event, actor, compiled_new, window, space_id, new)
+    if warnings:
+        note = "; ".join([*([note] if note else []), *warnings])
     rows: list[dict[str, str | None]] = []
     mismatches = 0
     for label in _month_labels(window):
@@ -569,8 +615,49 @@ async def preview_figures(
             for row in rows
         ],
         "summary": withheld or "",
+        "warnings": warnings,
     }
     return rows, withheld, note
+
+
+def denominator_of(expression: str) -> str | None:
+    """The divisor of a definition that is a division at its top (no_xau / du_no → du_no)."""
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import ParseError
+
+    try:
+        tree = parse_one(expression)
+    except ParseError:
+        return None
+    while isinstance(tree, exp.Paren):
+        tree = tree.this
+    return tree.expression.sql() if isinstance(tree, exp.Div) else None
+
+
+async def _zero_denominators(
+    event: Event,
+    actor: uuid.UUID,
+    version: c.MetricVersion,
+    window: c.Period,
+    space_id: uuid.UUID,
+    values: dict[str, decimal.Decimal | None],
+) -> list[str]:
+    import dataclasses
+
+    divisor = denominator_of(version.expression)
+    empty = [label for label in _month_labels(window) if values.get(label) is None]
+    if divisor is None or not empty or not values:
+        return []
+    below, _, withheld = await _by_month(
+        event, actor, dataclasses.replace(version, expression=divisor), window, space_id
+    )
+    if withheld is not None:
+        return []
+    return [
+        f"Mẫu số ({divisor}) bằng 0 ở {label}: {version.display_name} để trống, không lỗi."
+        for label in empty
+        if below.get(label) == 0
+    ]
 
 
 async def _author(org: uuid.UUID, actor: uuid.UUID, version_id: uuid.UUID) -> uuid.UUID | None:

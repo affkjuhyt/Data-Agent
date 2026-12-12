@@ -354,11 +354,12 @@ async def test_an_edited_proposal_is_not_certified_as_the_version(
     assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v1) == "certified"
 
 
-async def test_figures_over_a_masked_table_are_withheld_not_broken(
+@pytest.mark.req("AC-07-01-04")
+async def test_a_definition_reading_a_masked_column_does_not_compile_and_names_it(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bank = build(seed, warehouse, monkeypatch)
-    metric, _ = du_no(bank)
+    metric, v1 = du_no(bank)
     seed.row(
         "governance.access_policy",
         org_id=bank.org,
@@ -369,6 +370,37 @@ async def test_figures_over_a_masked_table_are_withheld_not_broken(
         applies_to=json.dumps({}),
         columns=["balance"],
         mask_method="null",
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+        activated_at="2026-10-17T09:00:00Z",
+        activated_by=bank.user,
+    )
+    v2 = new_version(bank, metric, dims=["vung", "san_pham"])
+    proposal = await preview(bank, v2)
+    impact = seed.one("SELECT impact FROM inbox.proposal WHERE id = %s", proposal)
+    [problem] = [b for b in impact["breaks"] if b["kind"] == "definition"]
+    assert (
+        "Không biên dịch được" in problem["text"] and "cột balance ngoài quyền" in problem["text"]
+    )
+    await decide(bank, proposal, "accepted")
+    assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal) == "apply_failed"
+    assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v1) == "certified"
+
+
+async def test_figures_over_a_row_policy_are_withheld_not_broken(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    metric, _ = du_no(bank)
+    seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Chỉ miền Bắc",
+        kind="row",
+        applies_to=json.dumps({}),
+        condition_expr="branch_code = 'HN1'",
         status="active",
         simulated_at="2026-10-17T08:00:00Z",
         activated_at="2026-10-17T09:00:00Z",
@@ -431,3 +463,26 @@ async def test_a_definition_on_a_personal_table_is_not_certified_until_the_table
     assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", proposal) == "apply_failed"
     assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v1) == "certified"
     assert seed.one("SELECT status FROM context.metric_version WHERE id = %s", v2) == "draft"
+
+
+@pytest.mark.req("AC-07-01-05")
+async def test_a_month_whose_denominator_is_zero_is_empty_with_a_warning_not_an_error(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    metric, _ = du_no(bank)
+    # July 2026: every loan of the bank at 0 on the month's last day.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO bank.loan (branch_code, group_code, balance, product_code, as_of_date)"
+            " VALUES ('HN1', 1, 0, 'TIEU_DUNG', '2026-07-31'), ('SG1', 3, 0, 'TIEU_DUNG',"
+            " '2026-07-31')"
+        )
+    v2 = new_version(bank, metric, dims=["vung"], expression="no_xau / du_no", unit="%")
+    proposal = await preview(bank, v2)
+    diff, impact = seed.one("SELECT diff, impact FROM inbox.proposal WHERE id = %s", proposal)
+    july = next(row for row in diff["preview"] if row["period"] == "2026-07")
+    assert july["new"] is None
+    assert [b for b in impact["breaks"] if b["kind"] == "definition"] == []
+    assert "Mẫu số (du_no) bằng 0 ở 2026-07" in (diff["preview_note"] or "")
+    assert impact["warnings"] == ["Mẫu số (du_no) bằng 0 ở 2026-07: Dư nợ để trống, không lỗi."]

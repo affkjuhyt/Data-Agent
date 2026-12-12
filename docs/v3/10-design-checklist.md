@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 47 UC đủ tiêu chí bắt buộc | todo 6, partial 61, done 42, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 431 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 48 UC đủ tiêu chí bắt buộc | todo 6, partial 60, done 43, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 433 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -112,7 +112,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-07-01 | Định nghĩa chỉ số | partial | 2/2 | 3/3 | 4/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 07-01-08 (13/12/2026): tỷ lệ toàn hàng tính lại từ tử và mẫu, test unit trên SQLite. |
+| UC-07-01 | Định nghĩa chỉ số | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04 (người dùng chọn 13/12): công thức đọc cột mà chính sách cột hoặc che áp cho người chạy thử thì là break "không biên dịch được: cột X ngoài quyền", không chứng nhận được; bảng chỉ có chính sách hàng vẫn giữ lại số. 05: tháng có mẫu số bằng 0 thì để trống, không lỗi, xem trước có cảnh báo "Mẫu số (…) bằng 0". 08: tỷ lệ toàn hàng tính lại từ tử và mẫu. |
 | UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | partial | 2/2 | 4/4 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-03 | Duyệt đề xuất | partial | 1/1 | 3/3 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -1159,15 +1159,15 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-01 Định nghĩa chỉ số · 5/8</summary>
+<details><summary>UC-07-01 Định nghĩa chỉ số · 7/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-01-01 | Chính | Cho AC03 phụ trách Data Space Tín dụng / Khi tạo NPL_RATIO, nhận công thức agent gợi ý, chạy thử và gửi duyệt / Thì kết quả kỳ gần nhất hiện cạnh bản đang dùng và số đã nộp, màn nêu số agent, ô, báo cáo, kỹ năng bị ản… | E2E, CSDL | todo | `tests/integration/worker_agent/test_semantic_review.py` |
 | AC-07-01-02 | Thay thế | Cho chỉ số đến từ gói ngành / Khi sửa công thức chuẩn / Thì ô công thức bị khoá và chỉ tạo được hiệu chỉnh riêng | E2E, API | na |  |
 | AC-07-01-03 | Thay thế | Cho chênh với số đã nộp vượt ngưỡng / Khi gửi duyệt không có lý do / Thì bị từ chối cho tới khi ghi lý do | API | todo |  |
-| AC-07-01-04 | Ngoại lệ | Cho công thức tham chiếu cột ngoài quyền của AC03 / Khi :preview / Thì không biên dịch được và thông báo nêu tên cột | API | todo |  |
-| AC-07-01-05 | Ngoại lệ | Cho công thức nợ xấu / tổng dư nợ với chi nhánh có tổng dư nợ 0 / Khi chạy thử / Thì chi nhánh đó trả rỗng, không lỗi, và có cảnh báo mẫu số bằng 0 | API | todo |  |
+| AC-07-01-04 | Ngoại lệ | Cho công thức tham chiếu cột ngoài quyền của AC03 / Khi :preview / Thì không biên dịch được và thông báo nêu tên cột | API | todo | `tests/integration/worker_agent/test_metric_changes.py` |
+| AC-07-01-05 | Ngoại lệ | Cho công thức nợ xấu / tổng dư nợ với chi nhánh có tổng dư nợ 0 / Khi chạy thử / Thì chi nhánh đó trả rỗng, không lỗi, và có cảnh báo mẫu số bằng 0 | API | todo | `tests/integration/worker_agent/test_metric_changes.py` |
 | AC-07-01-06 | Quy tắc | Cho NPL_RATIO đã phát hành / Khi PATCH mã chỉ số và khi đổi công thức / Thì đổi mã bị từ chối; đổi công thức tạo metric_version mới có valid_from, bản cũ không bị sửa | API, CSDL | todo | `tests/integration/api/test_context_reads.py` |
 | AC-07-01-07 | Quy tắc | Cho chỉ số có trong báo cáo đã nộp / Khi gọi xoá / Thì bị từ chối, chỉ ngừng dùng được | API, CSDL | todo | `tests/integration/api/test_context_reads.py` |
 | AC-07-01-08 | Quy tắc | Cho NPL_RATIO khai additivity = none / Khi hỏi tỷ lệ nợ xấu toàn hàng từ giá trị theo chi nhánh / Thì SQL biên dịch tính lại từ tử và mẫu, không cộng các tỷ lệ đã tính | API | todo | `tests/unit/worker_agent/test_compiler_ratio_total.py` |
