@@ -201,46 +201,35 @@ def _median(values: list[decimal.Decimal]) -> decimal.Decimal:
     return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
 
 
-def _growth(series: Series, labels: list[str], label: str, member: str) -> decimal.Decimal | None:
-    """value / the value of the period before it in the series; None without both or a zero."""
-    at = labels.index(label) if label in series else -1
-    if at <= 0:
-        return None
-    now, then = series[label].get(member), series[labels[at - 1]].get(member)
-    if now is None or then is None or then == 0:
-        return None
-    return now / then
-
-
-def _seasonal_surprise(
-    series: Series, labels: list[str], label: str, member: str
-) -> tuple[decimal.Decimal, decimal.Decimal] | None:
-    """How far a period's move from the period before differs from the same move a year earlier
-    (March over February this year against March over February last year), and that year-ago
-    move; None when either cannot be read."""
-    lag = year_before(label)
-    if lag is None:
-        return None
-    now, then = _growth(series, labels, label, member), _growth(series, labels, lag, member)
-    if now is None or then is None:
-        return None
-    return now - then, then
+def _surprises(
+    series: Series, labels: list[str], member: str
+) -> dict[str, tuple[decimal.Decimal, decimal.Decimal]]:
+    """For each period of a member that can be read: how far its move from the period before
+    differs from the same move a year earlier (March over February this year against March over
+    February last year), and that year-ago move. One pass over the series: the judge asks for
+    every period, and a split series has up to 10 000 rows."""
+    growth: dict[str, decimal.Decimal] = {}
+    for before, label in itertools.pairwise(labels):
+        now, then = series[label].get(member), series[before].get(member)
+        if now is not None and then is not None and then != 0:
+            growth[label] = now / then
+    out: dict[str, tuple[decimal.Decimal, decimal.Decimal]] = {}
+    for label, move in growth.items():
+        lag = year_before(label)
+        if lag is not None and lag in growth:
+            out[label] = (move - growth[lag], growth[lag])
+    return out
 
 
 def _seasonal_z(
-    series: Series, labels: list[str], label: str, member: str
+    surprises: dict[str, tuple[decimal.Decimal, decimal.Decimal]], label: str
 ) -> tuple[decimal.Decimal, decimal.Decimal, decimal.Decimal] | None:
     """(robust z of the period's surprise against the surprises before it, the year-ago move,
     the usual surprise); None when it cannot be read or there is too little to compare with."""
-    found = _seasonal_surprise(series, labels, label, member)
-    if found is None:
+    if label not in surprises:
         return None
-    surprise, year_ago = found
-    history = [
-        past[0]
-        for h in labels
-        if h < label and (past := _seasonal_surprise(series, labels, h, member)) is not None
-    ]
+    surprise, year_ago = surprises[label]
+    history = [x for h, (x, _) in surprises.items() if h < label]
     if len(history) < MIN_SEASONAL_HISTORY:
         return None
     median = _median(history)
@@ -261,20 +250,24 @@ def _seasonal(rule: Any, series: Series, label: str) -> list[Figure] | None:
     period moved a year before, plus the usual difference) and `change` is the percent off it."""
     z_past = _seasonal_rule(rule)
     labels = sorted(series)
+    at = labels.index(label)
     lag = year_before(label)
     out: list[Figure] = []
     judged = False
     for member, value in series[label].items():
-        found = _seasonal_z(series, labels, label, member)
-        if value is None or found is None or lag is None:
+        if value is None or lag is None or at == 0:
             continue
-        echo = _seasonal_z(series, labels, lag, member)
+        surprises = _surprises(series, labels, member)
+        found = _seasonal_z(surprises, label)
+        if found is None:
+            continue
+        echo = _seasonal_z(surprises, lag)
         if echo is not None and abs(echo[0]) > z_past:
             continue
         z, year_ago, median = found
         judged = True
-        previous = series[labels[labels.index(label) - 1]][member]
-        assert previous is not None  # _growth read it
+        previous = series[labels[at - 1]][member]
+        assert previous is not None  # its move was read
         normal = previous * (year_ago + median)
         if abs(z) > z_past and normal != 0:
             out.append(Figure(member, value, normal, (value - normal) / abs(normal) * 100))
