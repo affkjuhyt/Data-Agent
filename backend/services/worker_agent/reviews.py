@@ -250,9 +250,13 @@ async def _rival_claim(
     actor: uuid.UUID,
 ) -> bool:
     """True when another document already claims to replace old_id: then the open proposal of
-    that claim is withdrawn and one conflict between the claims is opened instead (or, one being
-    open already, left as it is), so nobody can accept either alone."""
+    that claim is withdrawn and one conflict between the claims is opened instead, so nobody can
+    accept either alone. While that conflict is open, every later claim joins it (and is offered
+    in its request) instead of opening a proposal of its own, which would bypass it."""
     p = event.payload
+    said = {"effective_from": p.get("effective_from"), "excerpt": p.get("excerpt")}
+    if await _join_open_conflict(event, space, document_id, old_id, said, actor):
+        return True
     async with scoped_session("svc_inbox", event.org_id) as session:
         pending = (
             await session.execute(
@@ -281,13 +285,7 @@ async def _rival_claim(
             rivals.setdefault(doc_id, {})
         if not rivals:
             return False
-        claimants = {
-            document_id: {
-                "effective_from": p.get("effective_from"),
-                "excerpt": p.get("excerpt"),
-            },
-            **rivals,
-        }
+        claimants = {document_id: said, **rivals}
         rows = {
             d.id: d
             for d in (
@@ -311,6 +309,139 @@ async def _rival_claim(
             select(org.DataSpace.steward_id).where(org.DataSpace.id == space)
         )
     await _open_validity_conflict(event, space, old_row, claimants, rows, actor, steward)
+    return True
+
+
+def _claim(
+    org_id: uuid.UUID,
+    space: uuid.UUID,
+    old_id: uuid.UUID,
+    doc_id: uuid.UUID,
+    row: document.Document | None,
+    said: dict[str, Any],
+) -> conflict.Claim:
+    start = said.get("effective_from")
+    return conflict.Claim(
+        id=uuid7(),
+        org_id=org_id,
+        data_space_id=space,
+        subject_key=_subject(old_id),
+        attribute=SUPERSEDES,
+        value_text=_name(row),
+        valid_from=(
+            datetime.date.fromisoformat(str(start))
+            if start
+            else getattr(row, "effective_from", None)
+        ),
+        source_kind="document",
+        source_ref=doc_id,
+    )
+
+
+def _source_card(
+    row: document.Document | None, old_name: str, said: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "name": _name(row),
+        "authority": "Văn bản",
+        "authority_tone": "info",
+        "detail": " · ".join(
+            x
+            for x in (
+                getattr(row, "doc_no", None),
+                f"hiệu lực từ {said['effective_from']}" if said.get("effective_from") else None,
+            )
+            if x
+        ),
+        "value": f"Thay thế {old_name}",
+        "value_label": "theo văn bản" if said.get("excerpt") else "",
+        "query": str(said.get("excerpt") or ""),
+    }
+
+
+async def _join_open_conflict(
+    event: Event,
+    space: uuid.UUID,
+    document_id: uuid.UUID,
+    old_id: uuid.UUID,
+    said: dict[str, Any],
+    actor: uuid.UUID,
+) -> bool:
+    """A claim on a document whose validity conflict is open joins that conflict: its claim is
+    added and its request offers it, still open. True when such a conflict exists, whatever was
+    added (a redelivered claim is already there)."""
+    async with scoped_session("svc_document", event.org_id, actor) as session:
+        rows = {
+            d.id: d
+            for d in (
+                await session.scalars(
+                    select(document.Document).where(document.Document.id.in_([old_id, document_id]))
+                )
+            ).all()
+        }
+    async with scoped_session("svc_conflict", event.org_id, actor) as session:
+        row = await session.scalar(
+            select(conflict.Conflict)
+            .where(
+                conflict.Conflict.org_id == event.org_id,
+                conflict.Conflict.data_space_id == space,
+                conflict.Conflict.kind == "validity",
+                conflict.Conflict.subject_key == _subject(old_id),
+                conflict.Conflict.status == "open",
+            )
+            .with_for_update()
+        )
+        if row is None:
+            return False
+        already = await session.scalar(
+            select(conflict.Claim.id)
+            .join(conflict.ConflictClaim, conflict.ConflictClaim.claim_id == conflict.Claim.id)
+            .where(
+                conflict.ConflictClaim.conflict_id == row.id,
+                conflict.Claim.source_ref == document_id,
+            )
+        )
+        if already is not None:
+            return True
+        claim = _claim(event.org_id, space, old_id, document_id, rows.get(document_id), said)
+        session.add(claim)
+        await session.flush()
+        session.add(
+            conflict.ConflictClaim(
+                id=uuid7(),
+                org_id=event.org_id,
+                conflict_id=row.id,
+                claim_id=claim.id,
+                role="competing",
+            )
+        )
+        request_id = row.hitl_request_id
+    if request_id is None:
+        return True
+    old_name = _name(rows.get(old_id))
+    async with scoped_session("svc_inbox", event.org_id) as session:
+        request = await session.get(inbox.HitlRequest, request_id, with_for_update=True)
+        # Not opened yet (its event not relayed) or already answered: the claim is on the
+        # conflict either way, and nothing is written for it unless a person picks it.
+        if request is None or request.status not in ("open", "reassigned"):
+            return True
+        options = [o for o in (request.options or []) if isinstance(o, dict)]
+        choice = {
+            "id": str(document_id),
+            "label": f"{_name(rows.get(document_id))} thay thế {old_name}",
+        }
+        cut = next(
+            (i for i, o in enumerate(options) if o.get("id") == NO_REPLACEMENT), len(options)
+        )
+        request.options = [*options[:cut], choice, *options[cut:]]
+        context_now = dict(request.context or {})
+        context_now["sources"] = [
+            *(context_now.get("sources") or []),
+            _source_card(rows.get(document_id), old_name, said),
+        ]
+        request.context = context_now
+        request.title = f"{len(request.options) - 1} văn bản cùng thay thế {old_name}"
+        request.updated_at = _now()
     return True
 
 
@@ -362,22 +493,7 @@ async def _open_validity_conflict(
         await session.flush()
         claim_ids: list[str] = []
         for i, (doc_id, said) in enumerate(claimants.items()):
-            start = said.get("effective_from")
-            claim = conflict.Claim(
-                id=uuid7(),
-                org_id=event.org_id,
-                data_space_id=space,
-                subject_key=subject,
-                attribute=SUPERSEDES,
-                value_text=_name(rows.get(doc_id)),
-                valid_from=(
-                    datetime.date.fromisoformat(str(start))
-                    if start
-                    else getattr(rows.get(doc_id), "effective_from", None)
-                ),
-                source_kind="document",
-                source_ref=doc_id,
-            )
+            claim = _claim(event.org_id, space, old_row.id, doc_id, rows.get(doc_id), said)
             session.add(claim)
             await session.flush()
             claim_ids.append(str(claim.id))
@@ -392,25 +508,7 @@ async def _open_validity_conflict(
             )
         old_name = _name(old_row)
         sources = [
-            {
-                "name": _name(rows.get(doc_id)),
-                "authority": "Văn bản",
-                "authority_tone": "info",
-                "detail": " · ".join(
-                    x
-                    for x in (
-                        getattr(rows.get(doc_id), "doc_no", None),
-                        f"hiệu lực từ {said['effective_from']}"
-                        if said.get("effective_from")
-                        else None,
-                    )
-                    if x
-                ),
-                "value": f"Thay thế {old_name}",
-                "value_label": "theo văn bản" if said.get("excerpt") else "",
-                "query": str(said.get("excerpt") or ""),
-            }
-            for doc_id, said in claimants.items()
+            _source_card(rows.get(doc_id), old_name, said) for doc_id, said in claimants.items()
         ]
         options = [
             {"id": str(doc_id), "label": f"{_name(rows.get(doc_id))} thay thế {old_name}"}

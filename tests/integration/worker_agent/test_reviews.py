@@ -410,15 +410,34 @@ async def test_two_documents_replacing_one_open_one_conflict_and_write_nothing_u
         == []
     )
     assert seed.one("SELECT effective_to FROM document.document WHERE id = %s", old) is None
-    # A third claim, or the event delivered again, opens no second conflict.
-    claims(doc("125/QĐ-NH", "2026-06-01"), "2026-06-01")
+    # A third claim while the conflict is open joins it: no proposal of its own (which a person
+    # could accept past the conflict), no second conflict, and the request offers it.
+    third = doc("125/QĐ-NH", "2026-06-01")
+    claims(third, "2026-06-01")
     await drain()
+    assert seed.one("SELECT count(*) FROM inbox.proposal WHERE target_ref = %s", third) == 0
     assert (
         seed.one(
             "SELECT count(*) FROM conflict.conflict WHERE data_space_id = %s AND kind = 'validity'",
             bank.space,
         )
         == 1
+    )
+    assert (
+        seed.one("SELECT count(*) FROM conflict.conflict_claim WHERE conflict_id = %s", conflict_id)
+        == 3
+    )
+    options, title = seed.one(  # type: ignore[misc]
+        "SELECT options, title FROM inbox.hitl_request WHERE id = %s", request_id
+    )
+    assert [o["id"] for o in options] == [str(second), str(first), str(third), "none"]
+    assert title.startswith("3 văn bản")
+    # Delivered again, it is not added twice.
+    claims(third, "2026-06-01")
+    await drain()
+    assert (
+        seed.one("SELECT count(*) FROM conflict.conflict_claim WHERE conflict_id = %s", conflict_id)
+        == 3
     )
     # The steward picks the second: it alone replaces the old document.
     steward = person(seed, bank.org, "steward")
@@ -446,6 +465,7 @@ async def test_two_documents_replacing_one_open_one_conflict_and_write_nothing_u
         str(old)
     )
     assert seed.one("SELECT supersedes_id FROM document.document WHERE id = %s", first) is None
+    assert seed.one("SELECT supersedes_id FROM document.document WHERE id = %s", third) is None
     assert str(seed.one("SELECT effective_to FROM document.document WHERE id = %s", old)) == (
         "2026-04-30"
     )
