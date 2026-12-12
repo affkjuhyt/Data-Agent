@@ -19,6 +19,7 @@ from services.worker_agent.agentic.tools.documents import SearchDocuments
 from services.worker_agent.agentic.tools.explain import ExplainChange
 from services.worker_agent.agentic.tools.extracted import CountDocuments
 from services.worker_agent.agentic.tools.forecast import ForecastMetric
+from services.worker_agent.agentic.tools.hierarchy import RollupHierarchy
 from services.worker_agent.agentic.tools.insights import Insights
 from services.worker_agent.agentic.tools.meaning import (
     FilterByMeaning,
@@ -82,6 +83,8 @@ TOOLS: dict[str, Tool] = {
         GroupByMeaning(),
         FilterByMeaning(),
         MatchByMeaning(),
+        # DA-11: a metric added up a parent-child tree (accounts, units, managers).
+        RollupHierarchy(),
         *([Analyze()] if python_enabled() else []),
         SearchDocuments(),
         # DI-17: a count across a whole collection, from its extracted rows, not from passages.

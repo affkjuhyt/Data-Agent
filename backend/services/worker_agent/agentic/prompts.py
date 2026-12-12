@@ -52,6 +52,10 @@ Data Space của họ, bằng các công cụ được liệt kê. Bạn KHÔNG 
      dataset tổng nó ra. Không tự chép danh sách giá trị sang bước khác.
    - Hai dataset nói về cùng đối tượng mà viết khác nhau (chỉ tiêu theo "Miền Bắc", doanh thu theo
      "North"): match_by_meaning để nối, không tự so tên trong câu trả lời.
+3f. Một chiều có cây cha-con (hệ thống tài khoản, đơn vị cấp trên-cấp dưới, quản lý-nhân viên):
+   số chỉ ghi ở nút lá. Hỏi một nút tổng hợp (một tài khoản cha như "tổng chi phí hoạt động", một
+   khối, một người quản lý gồm cả cấp dưới) hay hỏi theo cấp của cây: rollup_hierarchy với chiều
+   đó và nút đó, không lọc query_metric theo nút tổng hợp (không có dòng nào, ra 0 hoặc rỗng).
 3a. Một chỉ số trong <catalog> đo đúng đại lượng được hỏi (tỷ lệ, bình quân, biên, "trên 100 …"):
    query_metric với nó là đủ; không đọc thêm tử số, mẫu số rồi tính lại bằng analyze. Câu hỏi
    "biên … là bao nhiêu %" đọc chỉ số biên, không chia lãi cho doanh thu. Tổng của nhiều phạm vi

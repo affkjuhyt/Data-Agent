@@ -30,6 +30,8 @@ from services.worker_agent.agentic.tools.base import (
     ToolResult,
     scope_refusal,
 )
+from services.worker_agent.agentic.tools.trees import trees
+from services.worker_agent.agentic.workspace import number
 from services.worker_agent.failures import is_transient
 from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.query.executor import QueryOutcome, run_query
@@ -556,6 +558,28 @@ class QueryMetric(Tool):
             said += (
                 f"Đây là {request.top_n} dòng {'cao' if args.top_desc else 'thấp'} nhất theo"
                 " top_n, không phải toàn bộ các giá trị của chiều.\n"
+            )
+        # DA-11: a filter on a dimension whose table is a tree finds nothing when the member is a
+        # node above the leaves (an account like "Net Income"): figures sit on the leaves. Said,
+        # the planner decides; filtered on the node three times, Net Income was refused (DS-AW).
+        nothing = not rows or all(
+            all(number(v) in (None, 0) for v in r[len(group_by) :]) for r in rows
+        )
+        tree = [
+            trees_of[g][0].name for g in args.filters if g in (trees_of := trees(ctx.layer.layer))
+        ]
+        if nothing and tree:
+            # A failure the planner reads, not an empty answer the recheck reads as "no data".
+            return ToolResult(
+                False,
+                f"lọc theo {', '.join(tree)} không ra số: đó là chiều có cây cha-con và số chỉ ghi"
+                " ở nút lá, nên giá trị lọc nhiều khả năng là một nút tổng hợp. Dùng"
+                f" rollup_hierarchy với chỉ số {args.metric}, chiều"
+                f" {', '.join(g for g in args.filters if g in trees_of)} và node là giá trị đó"
+                " (giữ kỳ và các bộ lọc khác)",
+                [ds.id],
+                detail,
+                failure="logic",
             )
         if not rows:
             return ToolResult(
