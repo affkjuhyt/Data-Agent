@@ -310,7 +310,21 @@ def _requested(proposal: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _apply_skill(event: Event, proposal: dict[str, Any]) -> bool:
-    """True when the decision changed the skill, False when its object had moved on."""
+    """True when the decision changed the skill, False when its object had moved on. A version
+    it published is linked to the metrics it names (AC-06-05-04)."""
+    changed = await _change_skill(event, proposal)
+    if changed:
+        from services.worker_agent import lineage
+
+        await lineage.skill_published(
+            event.org_id,
+            uuid.UUID(str(event.payload["reviewer_id"])),
+            uuid.UUID(str(proposal["target_ref"])),
+        )
+    return changed
+
+
+async def _change_skill(event: Event, proposal: dict[str, Any]) -> bool:
     org, reviewer = event.org_id, uuid.UUID(str(event.payload["reviewer_id"]))
     version_id = uuid.UUID(str(proposal["target_ref"]))
     diff = _requested(proposal)

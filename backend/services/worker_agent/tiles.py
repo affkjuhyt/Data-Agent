@@ -52,7 +52,7 @@ from libs.dataagent_db.models import context
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
 from libs.sql_guard import SqlRejected
-from services.worker_agent import private
+from services.worker_agent import lineage, private
 from services.worker_agent.agentic.blocks import time_order
 from services.worker_agent.answer import chart_check
 from services.worker_agent.events import Event, Handler
@@ -466,6 +466,13 @@ async def _record(
             return
         current.latest_snapshot_id = row.id
         current.stale = False
+        snapshot_id = row.id
+        space = await session.scalar(
+            select(w.Workspace.data_space_id).where(w.Workspace.id == current.workspace_id)
+        )
+    # AC-06-05-04: the tile's edges to the metrics and tables its runs read.
+    if snap.status == "ok" and space is not None:
+        await lineage.tile_refreshed(org, asker, space, tile.id, snapshot_id, snap.query_run_ids)
 
 
 def _ids(payload: dict[str, Any]) -> list[uuid.UUID]:

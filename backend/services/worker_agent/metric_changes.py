@@ -59,7 +59,7 @@ from libs.dataagent_db.models import (
     skill,
 )
 from libs.dataagent_db.models import org as org_models
-from services.worker_agent import proposals, questions, self_approval, semantic_review
+from services.worker_agent import lineage, proposals, questions, self_approval, semantic_review
 from services.worker_agent.answer.narrate import vn_number
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
@@ -764,6 +764,8 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
                 },
             )
         )
+    # AC-06-05-04: the metric's edges to the tables its definition reads.
+    await lineage.metric_certified(event.org_id, reviewer, version_id, v.metric.id)
     return True
 
 

@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 44 UC đủ tiêu chí bắt buộc | todo 8, partial 62, done 39, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 419 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 45 UC đủ tiêu chí bắt buộc | todo 8, partial 61, done 40, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 420 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -104,7 +104,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-06-02 | Tạo bảng dẫn xuất | done | 1/1 | 4/4 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 04: bảng phạm vi cá nhân chặn chứng nhận chỉ số (xem trước ghi break definition, duyệt thì apply_failed, phiên bản về draft) và chặn phát hành báo cáo (bước kiểm shared_tables "Bảng dùng chung" của báo cáo phiên và báo cáo theo lịch) cho tới khi bảng được nâng lên phạm vi Data Space qua duyệt. |
 | UC-06-03 | Lên lịch pipeline | done | 1/1 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: lượt theo lịch của pipeline đã lưu thành bảng làm mới bảng (pipeline.materialize_requested); lỗi thì theo on_failure: retry_then_notify thử lại sau 5, 15, 60 phút (lượt mới, sự kiện giữ bằng next_attempt_at), hết lượt hoặc notify thì chủ pipeline nhận cảnh báo cao; bảng giữ dữ liệu lần thành công cuối và câu trả lời đọc bảng đó có caveat "Dữ liệu cũ" (signals.stale_pipeline_tables). 04: pipeline phụ thuộc chỉ chạy khi mọi pipeline gốc có lượt thành công cùng ngày làm việc (theo múi lịch của nó); không thì lượt ghi skipped_upstream nêu tên pipeline gốc (v3_0074). Thay thế 02 (chồng lượt) đã có từ trước. |
 | UC-06-04 | Ghi ngược về hệ thống nguồn | partial | 2/2 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-06-05 | Xem dòng dữ liệu | partial | 1/1 | 1/1 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-06-05 | Xem dòng dữ liệu | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 04: mỗi đối tượng có cạnh lineage tới đầu vào: bảng (pipeline, bảng dẫn xuất), chỉ số khi chứng nhận (dataset -> metric, via semantic), ô khi làm mới thành công (metric và dataset -> tile, via query), báo cáo (tile -> report), kỹ năng khi phát hành (metric -> skill) (worker_agent/lineage.py); test kịch bản tạo đủ năm loại. |
 | UC-06-06 | Xây data mart và phát hành sản phẩm dữ liệu | partial | 2/2 | 2/2 | 3/4 | claude · 3/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-06-07 | Đặt quy tắc chất lượng dữ liệu | done | 2/2 | 2/2 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 
@@ -1125,14 +1125,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-06-05 Xem dòng dữ liệu · 3/4</summary>
+<details><summary>UC-06-05 Xem dòng dữ liệu · 4/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-06-05-01 | Chính | Cho NPL_RATIO dựng từ mart fact_loan_daily / Khi AC01 mở Dòng dữ liệu hướng lên nguồn / Thì đồ thị sâu 3 mức, mỗi nút có loại, chủ sở hữu, thời điểm cập nhật, trạng thái chất lượng; nút AC01 không có quyền hiện “đối t… | E2E, API | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-05-02 | Thay thế | Cho bảng du_no_sach / Khi chọn “Nếu đổi đối tượng này” / Thì danh sách gồm mọi chỉ số, báo cáo, agent có cạnh xuống từ bảng | API | todo | `tests/integration/api/test_pipeline.py` |
 | AC-06-05-03 | Ngoại lệ | Cho đồ thị 620 nút / Khi mở / Thì nút được gom theo loại và mở rộng được từng nhóm | E2E | todo | `tests/integration/api/test_pipeline.py` |
-| AC-06-05-04 | Quy tắc | Cho kịch bản kiểm thử tạo 1 bảng, 1 chỉ số, 1 ô, 1 báo cáo, 1 kỹ năng / Khi chạy xong / Thì mỗi đối tượng có ít nhất 1 lineage_edge tới đầu vào của nó | CSDL | todo |  |
+| AC-06-05-04 | Quy tắc | Cho kịch bản kiểm thử tạo 1 bảng, 1 chỉ số, 1 ô, 1 báo cáo, 1 kỹ năng / Khi chạy xong / Thì mỗi đối tượng có ít nhất 1 lineage_edge tới đầu vào của nó | CSDL | todo | `tests/integration/worker_agent/test_lineage.py` |
 
 </details>
 
