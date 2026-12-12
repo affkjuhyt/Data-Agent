@@ -546,6 +546,14 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
         " ON j.target_dataset_id = d.dataset_id WHERE j.id = %s",
         job,
     )
+    # The balance column carries a confirmed personal-data label.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.column_meta c SET pii_label = 'account_no', pii_confirmed = true"
+            " FROM ingest.ingestion_job j WHERE j.target_dataset_id = c.dataset_id"
+            " AND j.id = %s AND c.name = 'du_no'",
+            (str(job),),
+        )
     # The owner accepts it.
     await worker.handle_mapping(
         Event(
@@ -571,6 +579,16 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
         job,
     )
     assert version == old_version + 1 and diff["renamed"] == {"du_no": "du_no_goc"}
+    # The renamed column keeps its label: a masked column never comes back unmasked.
+    assert (
+        seed.one(
+            "SELECT pii_label || ' ' || pii_confirmed FROM catalog.column_meta c"
+            " JOIN ingest.ingestion_job j ON j.target_dataset_id = c.dataset_id"
+            " WHERE j.id = %s AND c.name = 'du_no_goc' AND c.removed_in_version IS NULL",
+            job,
+        )
+        == "account_no true"
+    )
     before = seed.one(
         "SELECT physical_table FROM catalog.dataset_version d JOIN ingest.ingestion_job j"
         " ON j.target_dataset_id = d.dataset_id WHERE j.id = %s AND d.version = %s",

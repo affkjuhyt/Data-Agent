@@ -597,7 +597,13 @@ async def resolve_job_drift(
         now = _now()
         if body.action == "accept_mapping":
             # AC-04-07-01: worker-ingest makes the renamed version, loads the held rows and makes
-            # the job active again (worker.handle_mapping); until then it stays as it is.
+            # the job active again (worker.handle_mapping); until then it stays as it is. The
+            # policies on the old names cover the new ones first, so the renamed version is
+            # never read unmasked.
+            if row.target_dataset_id is not None:
+                from services.api.modules.governance.public import cover_renamed_columns
+
+                await cover_renamed_columns(principal, row.target_dataset_id, body.mapping or {})
             row.updated_by, row.updated_at = principal.user_id, now
             session.add(
                 _event(

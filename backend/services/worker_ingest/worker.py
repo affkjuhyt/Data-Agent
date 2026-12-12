@@ -1445,6 +1445,8 @@ async def handle_mapping(event: Event) -> None:
         ).all()
         for meta in metas:
             meta.removed_in_version = new_version
+            # The same column under a new name: everything said of it stays, its personal-data
+            # label and evidence above all, or a masked column would come back unmasked.
             session.add(
                 catalog.ColumnMeta(
                     id=uuid.uuid4(),
@@ -1455,6 +1457,15 @@ async def handle_mapping(event: Event) -> None:
                     ordinal=meta.ordinal,
                     data_type=meta.data_type,
                     normalized_type=meta.normalized_type,
+                    is_nullable=meta.is_nullable,
+                    is_key=meta.is_key,
+                    display_name=meta.display_name,
+                    description=meta.description,
+                    description_status=meta.description_status,
+                    unit=meta.unit,
+                    pii_label=meta.pii_label,
+                    pii_confirmed=meta.pii_confirmed,
+                    pii_evidence=meta.pii_evidence,
                     created_by=principal_id,
                     updated_by=principal_id,
                 )

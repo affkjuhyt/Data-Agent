@@ -480,8 +480,26 @@ async def test_a_drifted_job_resumes_only_once_the_drift_is_resolved(ds: Space) 
 
 @pytest.mark.req("AC-04-07-01")
 async def test_a_rename_mapping_is_accepted_for_a_job_held_by_new_columns(ds: Space) -> None:
-    held = ds.job(status="paused", paused_reason="schema change: new columns du_no_goc")
+    table = _dataset(ds.seed, ds.org, ds.space, "ingest_du_no")
+    held = ds.job(
+        status="paused",
+        paused_reason="schema change: new columns du_no_goc",
+        target_dataset_id=table,
+    )
     running = ds.job(status="active")
+    # A mask on the column the source renamed.
+    policy = ds.seed.row(
+        "governance.access_policy",
+        org_id=ds.org,
+        data_space_id=ds.space,
+        dataset_id=table,
+        name="Che dư nợ",
+        kind="mask",
+        columns=["du_no"],
+        mask_method="last4",
+        status="active",
+        simulated_at="2026-12-01T00:00:00Z",
+    )
     async with client(ds) as api:
         url = f"/v1/jobs/{held}:resolve-drift"
         missing = await api.post(
@@ -510,6 +528,11 @@ async def test_a_rename_mapping_is_accepted_for_a_job_held_by_new_columns(ds: Sp
         assert ok.json()["status"] == "paused"
         event = dict(ds.events(held))["ingestion_job.mapping_accepted"]
         assert event["mapping"] == {"du_no": "du_no_goc"} and event["job_id"] == str(held)
+        # The mask covers the new name before any row is read under it; the old one stays.
+        assert ds.one("SELECT columns FROM governance.access_policy WHERE id = %s", policy) == [
+            "du_no",
+            "du_no_goc",
+        ]
 
 
 # AC-04-06-02

@@ -59,3 +59,35 @@ async def hidden_datasets(
             return set()
         user, roles, groups = await _subject(session, principal, principal.user_id)
     return {d for d, applies_to in rows if _applies(applies_to, user.id, roles, groups, "person")}
+
+
+async def cover_renamed_columns(
+    principal: Principal, dataset_id: uuid.UUID, renames: dict[str, str]
+) -> int:
+    """A source renamed columns of a dataset ({old: new}, AC-04-07-01): every column or mask
+    policy on an old name covers the new one too, before the renamed version is read (the old
+    name stays, the version before still has it). A row policy's condition is left as it is: one
+    naming the old column fails the query, it never lets rows through. Returns how many policies
+    now name a new column."""
+    p = governance.AccessPolicy
+    async with transaction(ROLE, principal) as session:
+        policies = (
+            await session.scalars(
+                select(p)
+                .where(
+                    p.org_id == principal.org_id,
+                    p.dataset_id == dataset_id,
+                    p.kind.in_(("column", "mask")),
+                    p.status != "disabled",
+                )
+                .with_for_update()
+            )
+        ).all()
+        changed = 0
+        for policy in policies:
+            columns = list(policy.columns or [])
+            added = [new for old, new in renames.items() if old in columns and new not in columns]
+            if added:
+                policy.columns = [*columns, *added]
+                changed += 1
+    return changed

@@ -83,3 +83,76 @@ async def test_a_metric_broken_by_a_removed_column_says_it_cannot_run_and_why(
     result = await QueryMetric().run(ctx, QueryMetricArgs(metric="NPL_RATIO", period="2026-09"))
     assert not result.ok and "balance" not in result.observation
     assert "đang không chạy được" not in result.observation
+
+
+async def test_a_column_a_scan_finds_renamed_keeps_its_label_and_its_masks(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review of 87c3619d: a renamed column is the same column; its personal-data label
+    and the policies on it follow it to its new name."""
+    import datetime
+
+    from libs.dataagent_db.models import catalog
+
+    bank = build(seed, warehouse, monkeypatch)
+    for ordinal, (name, label) in enumerate((("branch_code", "account_no"), ("balance", None))):
+        seed.row(
+            "catalog.column_meta",
+            org_id=bank.org,
+            dataset_id=bank.loans,
+            dataset_version=1,
+            name=name,
+            ordinal=ordinal,
+            data_type="text" if name == "branch_code" else "numeric",
+            normalized_type="string" if name == "branch_code" else "decimal",
+            pii_label=label,
+            pii_confirmed=label is not None,
+        )
+    policy = seed.row(
+        "governance.access_policy",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        dataset_id=bank.loans,
+        name="Che mã chi nhánh",
+        kind="mask",
+        columns=["branch_code"],
+        mask_method="last4",
+        status="active",
+        simulated_at="2026-10-17T08:00:00Z",
+    )
+    async with scoped_session(schema_changes.ROLE, bank.org, bank.user) as session:
+        dataset = await session.get(catalog.Dataset, bank.loans)
+        before = await schema_changes.current_columns(session, dataset)
+        after = [
+            {**c, "name": "branch_code_v2"} if c["name"] == "branch_code" else c for c in before
+        ]
+        d = schema_changes.diff(before, after)
+        assert [(r["from"], r["to"]) for r in d.renames] == [("branch_code", "branch_code_v2")]
+        await schema_changes.write_version(
+            session,
+            dataset,
+            after,
+            d,
+            org_id=bank.org,
+            by=bank.user,
+            scan_run_id=None,
+            proposal_id=uuid.uuid4(),
+            now=datetime.datetime.now(datetime.UTC),
+        )
+    await schema_changes.cover_renamed_columns(
+        bank.org, bank.loans, {"branch_code": "branch_code_v2"}, bank.user
+    )
+    assert (
+        seed.one(
+            "SELECT pii_label FROM catalog.column_meta WHERE dataset_id = %s"
+            " AND name = 'branch_code_v2'",
+            bank.loans,
+        )
+        == "account_no"
+    )
+    assert seed.one("SELECT columns FROM governance.access_policy WHERE id = %s", policy) == [
+        "branch_code",
+        "branch_code_v2",
+    ]

@@ -41,7 +41,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import catalog, context
+from libs.dataagent_db.models import catalog, context, governance
 from services.worker_agent.events import Event
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,7 @@ ROLE = "svc_catalog"
 # The semantic layer is schema context's: svc_catalog has no grant on it, so what a change does to
 # metrics, dimensions and measures is read and written as svc_context (which reads catalog).
 CONTEXT_ROLE = "svc_context"
+GOVERNANCE_ROLE = "svc_governance"
 NOTIFY_ROLE = "svc_notify"
 KIND = "schema_change"
 NAMESPACE = uuid.UUID("6f0c6a59-3b0f-4f55-9a52-1f2f6e1f0c3a")
@@ -260,11 +261,12 @@ async def write_version(
             found = by_name[column.name]
             column.is_nullable = bool(found["is_nullable"])
             column.ordinal = int(found["ordinal"])
+    renamed_from = {str(r["to"]): str(r["from"]) for r in d.renames}
     for c in [*d.added, *(by_name[r["name"]] for r in d.retyped)]:
-        # A retyped column is the same column read differently: it keeps what people said of it.
-        # Its personal-data label above all, or a masked column would come back unmasked; the
-        # masking is to be confirmed again, as the type it is read as changed.
-        before = closed.get(str(c["name"]))
+        # A retyped column is the same column read differently, and a renamed one the same column
+        # under another name: either keeps what people said of it. Its personal-data label above
+        # all, or a masked column would come back unmasked; the masking is to be confirmed again.
+        before = closed.get(str(c["name"])) or closed.get(renamed_from.get(str(c["name"]), ""))
         session.add(
             catalog.ColumnMeta(
                 id=uuid7(),
@@ -507,6 +509,31 @@ async def propose(event: Event, pending: Sequence[Pending], proposed_by: uuid.UU
         )
 
 
+async def cover_renamed_columns(
+    org_id: uuid.UUID, dataset_id: uuid.UUID, renames: dict[str, str], by: uuid.UUID
+) -> None:
+    """Every column or mask policy on a renamed column covers its new name too (the old name
+    stays); a row policy naming the old column fails its queries, it never lets rows through
+    (services/api/modules/governance/public.cover_renamed_columns, the same rule)."""
+    p = governance.AccessPolicy
+    async with scoped_session(GOVERNANCE_ROLE, org_id, by) as session:
+        for policy in (
+            await session.scalars(
+                select(p)
+                .where(
+                    p.dataset_id == dataset_id,
+                    p.kind.in_(("column", "mask")),
+                    p.status != "disabled",
+                )
+                .with_for_update()
+            )
+        ).all():
+            columns = list(policy.columns or [])
+            added = [new for old, new in renames.items() if old in columns and new not in columns]
+            if added:
+                policy.columns = [*columns, *added]
+
+
 async def apply(event: Event, proposal: dict[str, Any]) -> bool:
     """An accepted schema_change: the version written as the proposal describes it, if the table
     is still where it was proposed from."""
@@ -540,6 +567,9 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
             now=datetime.datetime.now(datetime.UTC),
         )
         removals = unmapped_removals(d)
+        renames = {str(r["from"]): str(r["to"]) for r in d.renames}
+    if renames:
+        await cover_renamed_columns(event.org_id, dataset_id, renames, reviewer)
     if removals:
         async with scoped_session(CONTEXT_ROLE, event.org_id, reviewer) as session:
             broken = await mark_versions_broken(session, dataset_id, removals)
