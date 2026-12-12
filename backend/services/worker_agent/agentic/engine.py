@@ -1501,11 +1501,21 @@ async def act(s: State) -> None:
 
 async def _plan_holds(s: State) -> bool:
     """AE-20 (AUD-11): no step runs from a plan that does not validate, wherever the plan came from
-    (the planner, a replan, the review's added steps). A failure is a structured PLANNER_ERROR on
-    the trace; it goes back to the planner while replans last, after that the steps not run are
-    skipped and the turn composes from what it has."""
+    (the planner, a replan, the review's added steps), nor from a plan that is not an analysis.
+    A failure is a structured PLANNER_ERROR on the trace; it goes back to the planner while
+    replans last, after that the steps not run are skipped and the turn composes from what it
+    has."""
     assert s.plan is not None
     try:
+        if s.plan.mode != "analyze" and any(st.status == "pending" for st in s.plan.steps):
+            # validate() passes any plan that is not an analysis, and only an analysis has its
+            # figures held by present_gate. A replan that kept "answer" with fresh steps ran a
+            # tool not in the registry (KeyError) or a cycle of steps until the graph's 64 steps;
+            # the relay ran the turn again and the question stayed received (C3, 13/12/2026).
+            raise p.PlanInvalid(
+                f"kế hoạch ở chế độ {s.plan.mode} không chạy bước nào: "
+                "cần chạy bước thì viết mode analyze"
+            )
         _validated(s, s.plan)
         return True
     except p.PlanInvalid as exc:
@@ -1766,8 +1776,12 @@ async def replan(s: State) -> None:
         rebuilt = p.Plan(
             goal=new.goal or s.plan.goal,
             thought=new.thought,
-            # "Answer from what was read" is still an analysis: the gates hold its figures.
-            mode="analyze" if new.mode == "answer" and not new.decline and read else new.mode,
+            # "Answer from what was read" is still an analysis: the gates hold its figures. So is
+            # an "answer" that writes steps to run: kept as "answer", validate() passed it
+            # unchecked and present_gate let its figures through (C3, 13/12/2026).
+            mode="analyze"
+            if new.mode == "answer" and not new.decline and (read or fresh)
+            else new.mode,
             clarification=new.clarification,
             options=new.options,
             decline=new.decline,
