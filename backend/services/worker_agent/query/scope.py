@@ -17,8 +17,9 @@ import uuid
 from collections.abc import Iterable, Mapping
 from hashlib import sha256
 
-from sqlalchemy import and_, func, literal, or_, select
+from sqlalchemy import and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlglot import exp, parse_one
 
 from libs.dataagent_db import space_schema
@@ -645,21 +646,42 @@ def _same(a: str, b: str, source: catalog.Source) -> bool:
 async def consumed_products(
     session: AsyncSession, data_space_id: uuid.UUID
 ) -> list[catalog.Dataset]:
-    """UC-06-06, AC-06-06-05: the datasets of the published (or deprecated, still served) data
-    products of other Data Spaces that list this one among their consumers. They are read as the
+    """UC-06-06, AC-06-06-05: the datasets of the published data products of other Data Spaces
+    that list this one among their consumers (a deprecated version too, until it retires, while the
+    version published in its place still lists it). They are read as the
     providing Data Space keeps them: its column and mask policies are on the dataset, so they
     apply to this reader too (active_policies), and nothing here writes (every write path checks
     the table is its own Data Space's). Only platform tables qualify, never a source's."""
     product = pl.DataProduct
+    current = aliased(pl.DataProduct)
     ds = catalog.Dataset
+    consumes = literal(data_space_id) == func.any(product.consumers)
     rows = (
         await session.scalars(
             select(ds).where(
                 ds.id.in_(
                     select(product.dataset_id).where(
-                        product.status.in_(("published", "deprecated")),
                         product.data_space_id != data_space_id,
-                        literal(data_space_id) == func.any(product.consumers),
+                        consumes,
+                        or_(
+                            product.status == "published",
+                            # A deprecated version serves only until it retires, and only a
+                            # consumer still named on the version published in its place.
+                            and_(
+                                product.status == "deprecated",
+                                or_(
+                                    product.retire_after.is_(None),
+                                    product.retire_after > func.now(),
+                                ),
+                                exists().where(
+                                    current.org_id == product.org_id,
+                                    current.data_space_id == product.data_space_id,
+                                    current.code == product.code,
+                                    current.status == "published",
+                                    literal(data_space_id) == func.any(current.consumers),
+                                ),
+                            ),
+                        ),
                     )
                 ),
                 ds.deleted_at.is_(None),

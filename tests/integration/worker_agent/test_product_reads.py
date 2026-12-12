@@ -137,10 +137,59 @@ async def test_a_consumer_reads_a_product_under_the_providers_mask_and_cannot_wr
         assert not out.ok, statement
     assert seed.one(f'SELECT sum(du_no) FROM workspace."{table}"') == 30
 
+    # A deprecated version is read only while the version published in its place still names
+    # the consumer, and only until it retires.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE pipeline.data_product SET status = 'deprecated',"
+            " retire_after = now() + interval '30 days' WHERE id = %s",
+            (str(product),),
+        )
+    # Version 2 is published over another table; while it does not name the consumer, the old
+    # version is not the consumer's to read.
+    other = seed.row(
+        "catalog.dataset",
+        org_id=org,
+        data_space_id=provider,
+        origin="derived",
+        schema_name="workspace",
+        table_name=f"khach_hang_v2_{uuid.uuid4().hex[:8]}",
+        enabled=True,
+    )
+    newer = seed.row(
+        "pipeline.data_product",
+        org_id=org,
+        data_space_id=provider,
+        code="khach_hang",
+        name="Khách hàng",
+        version=2,
+        dataset_id=other,
+        contract=json.dumps({"columns": []}),
+        consumers=[],
+        owner_id=user,
+        approved_by=user,
+        status="published",
+    )
+    assert not (await run(sql)).ok
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE pipeline.data_product SET consumers = %s::uuid[] WHERE id = %s",
+            ([str(consumer)], str(newer)),
+        )
+    assert (await run(sql)).ok
+    # Past its retire date, the old version is not served.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE pipeline.data_product SET retire_after = now() - interval '1 day',"
+            " breaking_notice_at = now() - interval '40 days' WHERE id = %s",
+            (str(product),),
+        )
+    assert not (await run(sql)).ok
     # A product no longer published is not read.
     with seed.conn.cursor() as cur:
         cur.execute(
-            "UPDATE pipeline.data_product SET status = 'retired' WHERE id = %s", (str(product),)
+            "UPDATE pipeline.data_product SET status = 'retired' WHERE id IN (%s, %s)",
+            (str(product), str(newer)),
         )
     gone = await run(sql)
     assert not gone.ok
