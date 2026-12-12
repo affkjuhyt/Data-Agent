@@ -1011,6 +1011,8 @@ type ExtractionFieldWire = {
   pii?: unknown;
   target_column?: unknown;
   description?: unknown;
+  /** type "list": the columns of its rows, a table of their own (DA-09). */
+  items?: unknown;
 };
 
 /** BR-110: a required field is activated at 95% sample accuracy or more. */
@@ -1068,9 +1070,14 @@ function readSchema(
       const name = String(f.name ?? '');
       const type = String(f.type ?? '');
       const accuracy = accuracyOf(measured, name);
+      const items = Array.isArray(f.items)
+        ? (f.items as { name?: unknown }[]).map((i) => String(i?.name ?? '')).filter(Boolean)
+        : [];
       return {
         name,
-        type_label: `${TYPE_LABEL[type] ?? type}${f.pii ? ' · PII' : ''}`,
+        type_label: items.length
+          ? `danh sách: ${items.join(', ')}`
+          : `${TYPE_LABEL[type] ?? type}${f.pii ? ' · PII' : ''}`,
         description: typeof f.description === 'string' ? f.description : '',
         required: f.required === true,
         accuracy,

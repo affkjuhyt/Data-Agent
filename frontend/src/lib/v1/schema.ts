@@ -14017,6 +14017,8 @@ export interface components {
         ExtractionField: {
             /** Description */
             description?: string | null;
+            /** Items */
+            items?: components["schemas"]["ExtractionItem"][] | null;
             /** Name */
             name: string;
             /**
@@ -14031,6 +14033,23 @@ export interface components {
             required?: boolean;
             /** Target Column */
             target_column?: string | null;
+            /** Type */
+            type: string;
+        };
+        /**
+         * ExtractionItem
+         * @description One column of a list field's rows (DA-09: an invoice's lines, a contract's parties).
+         */
+        ExtractionItem: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Pii
+             * @default false
+             */
+            pii?: boolean;
             /** Type */
             type: string;
         };

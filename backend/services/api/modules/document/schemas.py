@@ -392,6 +392,15 @@ class ResolveIssue(BaseModel):
         return self
 
 
+class ExtractionItem(BaseModel):
+    """One column of a list field's rows (DA-09: an invoice's lines, a contract's parties)."""
+
+    name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    type: str = Field(min_length=1, max_length=50)
+    pii: bool = False
+    description: str | None = Field(default=None, max_length=1_000)
+
+
 class ExtractionField(BaseModel):
     name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     type: str = Field(min_length=1, max_length=50)
@@ -399,6 +408,16 @@ class ExtractionField(BaseModel):
     pii: bool = False
     target_column: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=1_000)
+    # type "list": the columns of its rows, a table of their own (DA-09).
+    items: list[ExtractionItem] | None = Field(default=None, min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def _items_of_a_list(self) -> ExtractionField:
+        if (self.type.strip().lower() == "list") != (self.items is not None):
+            raise ValueError("a field of type list names its items, and only a list does")
+        if self.items is not None and len({i.name for i in self.items}) != len(self.items):
+            raise ValueError("item names must be unique")
+        return self
 
 
 class ExtractionSchemaView(BaseModel):

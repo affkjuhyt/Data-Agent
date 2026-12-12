@@ -640,6 +640,32 @@ describe('extraction schemas from the api (UC-05-06)', () => {
     });
   });
 
+  it('DA-09: names a list field by the columns of its lines', async () => {
+    server.use(
+      http.get('*/v1/extraction-schemas/:id', () =>
+        HttpResponse.json(
+          view({
+            target_dataset_id: null,
+            fields: [
+              {
+                name: 'lines',
+                type: 'list',
+                required: false,
+                pii: false,
+                items: [
+                  { name: 'item', type: 'text', pii: false },
+                  { name: 'amount', type: 'number', pii: false },
+                ],
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    const schema = await getSchema('xs-1');
+    expect(schema.fields[0].type_label).toBe('danh sách: item, amount');
+  });
+
   it('has no output before a target dataset is set', async () => {
     server.use(
       http.get('*/v1/extraction-schemas/:id', () =>

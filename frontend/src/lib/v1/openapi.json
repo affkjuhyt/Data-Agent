@@ -20167,6 +20167,22 @@
       ],
       "title": "Description"
      },
+     "items": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ExtractionItem"
+        },
+        "maxItems": 30,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Items"
+     },
      "name": {
       "maxLength": 100,
       "minLength": 1,
@@ -20208,6 +20224,47 @@
      "type"
     ],
     "title": "ExtractionField",
+    "type": "object"
+   },
+   "ExtractionItem": {
+    "description": "One column of a list field's rows (DA-09: an invoice's lines, a contract's parties).",
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "title": "Name",
+      "type": "string"
+     },
+     "pii": {
+      "default": false,
+      "title": "Pii",
+      "type": "boolean"
+     },
+     "type": {
+      "maxLength": 50,
+      "minLength": 1,
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "type"
+    ],
+    "title": "ExtractionItem",
     "type": "object"
    },
    "ExtractionSchemaCreate": {

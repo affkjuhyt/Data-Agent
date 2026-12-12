@@ -1421,6 +1421,35 @@ async def test_each_schema_change_is_a_new_version(ds: Space) -> None:
         assert forbidden.status_code == 403
 
 
+@pytest.mark.req("DA-09")
+async def test_a_list_field_names_its_items_and_only_a_list_does(ds: Space) -> None:
+    lines = {
+        "name": "dong_hang",
+        "type": "list",
+        "description": "Dòng hàng",
+        "items": [{"name": "mat_hang", "type": "text"}, {"name": "thanh_tien", "type": "number"}],
+    }
+    body = {"collection_id": str(ds.contracts), "fields": [FIELDS[0], lines]}
+    async with client(ds) as api:
+        made = await api.post("/v1/extraction-schemas", json=body, headers=ds.headers("admin"))
+        assert made.status_code == 201, made.text
+        assert made.json()["fields"][1]["items"] == [
+            {"name": "mat_hang", "type": "text", "pii": False},
+            {"name": "thanh_tien", "type": "number", "pii": False},
+        ]
+        for wrong in (
+            {**lines, "items": None},  # a list with no items
+            {**FIELDS[1], "items": lines["items"]},  # items on a number
+            {**lines, "items": [lines["items"][0], lines["items"][0]]},  # an item twice
+        ):
+            refused = await api.post(
+                "/v1/extraction-schemas",
+                json={**body, "fields": [FIELDS[0], wrong]},
+                headers=ds.headers("admin"),
+            )
+            assert refused.status_code == 422, refused.text
+
+
 def _schema(ds: Space, collection: uuid.UUID, version: int, **values: Any) -> uuid.UUID:
     return ds.seed.row(
         "document.extraction_schema",

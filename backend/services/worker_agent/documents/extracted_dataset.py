@@ -106,6 +106,11 @@ _NORMALIZED = {
 # --- typing --------------------------------------------------------------------------------------
 
 
+def is_list(f: dict[str, Any]) -> bool:
+    """A list field (DA-09): its rows are a table of their own, not a column of the record's."""
+    return str(f.get("type") or "").strip().lower() == "list" and isinstance(f.get("items"), list)
+
+
 def column_type(f: dict[str, Any]) -> str:
     """The column type of a schema field. A personal-data field is stored masked, so as text."""
     if f.get("pii"):
@@ -298,6 +303,10 @@ class Wanted:
     profile: ingest_profile.Profile | None = None
     # Other datasets this collection's earlier schemas wrote: no longer the collection's.
     stale_datasets: set[uuid.UUID] = field(default_factory=set)
+
+    @property
+    def list_names(self) -> list[str]:
+        return [str(f["name"]) for f in self.fields if is_list(f)]
 
 
 def in_force(day: datetime.date) -> Any:
@@ -495,23 +504,36 @@ async def load(
     async with scoped_session(DOCUMENT_ROLE, org_id) as session:
         w = await wanted(session, collection_id, day)
         if w is None:
-            targets = (
-                await session.scalars(
-                    select(doc.ExtractionSchema.target_dataset_id).where(
+            found_schemas = (
+                await session.execute(
+                    select(
+                        doc.ExtractionSchema.target_dataset_id, doc.ExtractionSchema.fields
+                    ).where(
                         doc.ExtractionSchema.collection_id == collection_id,
                         doc.ExtractionSchema.target_dataset_id.is_not(None),
                     )
                 )
             ).all()
+            # A list field's lines go with the record's table (DA-09).
+            targets = [t for t, _ in found_schemas] + [
+                lines_id(t, str(f["name"]))
+                for t, fields in found_schemas
+                for f in (fields if isinstance(fields, list) else [])
+                if isinstance(f, dict) and is_list(f)
+            ]
         else:
             targets = []
     if w is None:
         # No active schema, or the collection is gone: who may read the collection decided who
         # may read its rows, so the rows go with it.
         return "disabled" if await _disable(org_id, [t for t in targets if t]) else None
-    await _disable(org_id, w.stale_datasets)
+    await _disable(
+        org_id,
+        {*w.stale_datasets, *(lines_id(t, n) for t in w.stale_datasets for n in w.list_names)},
+    )
     assert w.profile is not None
-    columns = columns_of(w.fields)
+    scalar = [f for f in w.fields if not is_list(f)]
+    columns = columns_of(scalar)
     async with scoped_session(CATALOG_ROLE, org_id) as session:
         dataset = await session.get(catalog.Dataset, w.dataset_id)
         if dataset is not None and not made_here(dataset, w.data_space_id):
@@ -538,7 +560,7 @@ async def load(
             await _enable(org_id, w.dataset_id)
         return mode
     payload_columns = [{"name": c.name, "type": c.type} for c in columns]
-    rows = [row_of(s, columns, w.fields, w.schema_version, w.profile) for s in sources]
+    rows = [row_of(s, columns, scalar, w.schema_version, w.profile) for s in sources]
     start: versioning.Current | None = None
     version: int | None = None
     write_to = name
@@ -583,6 +605,9 @@ async def load(
             gone = [rid for rid in w.loaded if rid not in set(written)]
             if gone:
                 await session.execute(update(r).where(r.id.in_(gone)).values(loaded_at=None))
+    for f in w.fields:
+        if is_list(f):
+            await _load_lines(w, f, name, actor)
     return "rebuilt" if mode == "rebuild" else "upserted"
 
 
@@ -676,18 +701,23 @@ async def _catalogue(
 
 
 async def _columns(
-    session: AsyncSession, w: Wanted, columns: list[Column], actor: uuid.UUID | None
+    session: AsyncSession,
+    w: Wanted,
+    columns: list[Column],
+    actor: uuid.UUID | None,
+    dataset_id: uuid.UUID | None = None,
 ) -> None:
     """The columns as written: new ones catalogued at the dataset's version, a field the schema
     no longer has marked removed, so no reader is shown a column the table lost."""
-    dataset = await session.get(catalog.Dataset, w.dataset_id)
+    dataset_id = dataset_id or w.dataset_id
+    dataset = await session.get(catalog.Dataset, dataset_id)
     assert dataset is not None
     version = dataset.current_version or 1
     metas = list(
         (
             await session.scalars(
                 select(catalog.ColumnMeta).where(
-                    catalog.ColumnMeta.dataset_id == w.dataset_id,
+                    catalog.ColumnMeta.dataset_id == dataset_id,
                     catalog.ColumnMeta.removed_in_version.is_(None),
                 )
             )
@@ -702,7 +732,7 @@ async def _columns(
         (
             await session.scalars(
                 select(catalog.ColumnMeta.name).where(
-                    catalog.ColumnMeta.dataset_id == w.dataset_id,
+                    catalog.ColumnMeta.dataset_id == dataset_id,
                     catalog.ColumnMeta.dataset_version == version,
                 )
             )
@@ -712,13 +742,14 @@ async def _columns(
         catalog.ColumnMeta(
             id=uuid.uuid4(),
             org_id=w.org_id,
-            dataset_id=w.dataset_id,
+            dataset_id=dataset_id,
             dataset_version=version,
             name=c.name,
             ordinal=ordinal,
             data_type=c.type,
             normalized_type=_NORMALIZED[c.type],
-            is_key=c.name == "document_id",
+            # A record's table has one row per document; a list's lines several (DA-09).
+            is_key=c.name == "document_id" and dataset_id == w.dataset_id,
             display_name=c.label,
             pii_label="other" if c.pii else None,
             pii_confirmed=c.pii,
@@ -728,6 +759,183 @@ async def _columns(
         for ordinal, c in enumerate(columns)
         if c.name not in known and c.name not in taken
     )
+
+
+# --- a list field's lines (DA-09) ----------------------------------------------------------------
+
+LINES_NAMESPACE = uuid.UUID("6d3e8f0a-2b71-4c59-9a1e-5f07c2d4b813")
+LINE_PROVENANCE: tuple[tuple[str, str, str], ...] = (
+    ("document_id", "text", "Mã tài liệu"),
+    ("doc_no", "text", "Số hiệu tài liệu"),
+    ("document_title", "text", "Tên tài liệu"),
+    ("record_id", "text", "Mã bản ghi trích"),
+    ("line_no", "numeric", "Số thứ tự dòng trong tài liệu"),
+)
+LINE_TAIL: tuple[tuple[str, str, str], ...] = (
+    ("confidence", "numeric", "Độ tin thấp nhất trong các ô đã nạp"),
+    ("source_spans", "jsonb", "Nguồn từng ô: trang, đoạn, phần tử, khung, câu trích"),
+    ("effective_from", "date", "Hiệu lực từ"),
+    ("effective_to", "date", "Hiệu lực đến"),
+)
+
+
+def lines_id(dataset_id: uuid.UUID, field_name: str) -> uuid.UUID:
+    """The lines dataset of a list field: derived from the record's table and the field, so every
+    load (and the disabling of the record's table) finds the same one."""
+    return uuid.uuid5(LINES_NAMESPACE, f"{dataset_id}:{field_name}")
+
+
+def line_columns(f: dict[str, Any]) -> list[Column]:
+    out = [Column(n, t, label) for n, t, label in LINE_PROVENANCE]
+    taken = {c.name for c in out} | {n for n, _, _ in LINE_TAIL}
+    for index, item in enumerate(i for i in f["items"] if isinstance(i, dict) and i.get("name")):
+        base = tabular.physical_name(item["name"], f"cot_{index + 1}")
+        name = base if base not in taken else f"f_{base}"[:63]
+        taken.add(name)
+        out.append(
+            Column(
+                name,
+                column_type(item),
+                str(item.get("description") or item["name"])[:200],
+                str(item["name"]),
+                bool(item.get("pii")),
+            )
+        )
+    return out + [Column(n, t, label) for n, t, label in LINE_TAIL]
+
+
+def line_rows(
+    source: Source,
+    f: dict[str, Any],
+    columns: Sequence[Column],
+    profile: ingest_profile.Profile,
+) -> list[list[Any]]:
+    """The rows of one record's list field: a cell is kept when its quote was found (confidence
+    ≥ CHECKED) and it reads as its item's type; anything else is NULL, as for a record's field."""
+    name = str(f["name"])
+    items = {str(i["name"]): i for i in f["items"] if isinstance(i, dict) and i.get("name")}
+    raw = source.values.get(name)
+    out = []
+    for n, line in enumerate(raw if isinstance(raw, list) else []):
+        if not isinstance(line, dict):
+            continue
+        kept: dict[str, Any] = {}
+        confidences: list[float] = []
+        for item_name, item in items.items():
+            conf = float(source.confidence.get(f"{name}[{n}].{item_name}") or 0.0)
+            if conf < CHECKED:
+                continue
+            try:
+                value = typed(item, line.get(item_name), profile)
+            except (ValueError, decimal.InvalidOperation, ArithmeticError):
+                continue
+            if value is not None:
+                kept[item_name] = value
+                confidences.append(conf)
+        prefix = f"{name}[{n}]."
+        spans = [
+            {k: v for k, v in s.items() if v is not None}
+            for s in source.spans
+            if isinstance(s, dict)
+            and str(s.get("field") or "").startswith(prefix)
+            and str(s["field"])[len(prefix) :] in kept
+        ]
+        provenance = {
+            "document_id": str(source.document_id),
+            "doc_no": source.doc_no,
+            "document_title": source.title,
+            "record_id": str(source.record_id),
+            "line_no": n + 1,
+            "confidence": min(confidences) if confidences else None,
+            "source_spans": spans,
+            "effective_from": source.effective_from,
+            "effective_to": source.effective_to,
+        }
+        out.append(
+            [
+                _plain(provenance[c.name]) if c.field is None else _plain(kept.get(c.field))
+                for c in columns
+            ]
+        )
+    return out
+
+
+async def _load_lines(
+    w: Wanted, f: dict[str, Any], record_table: str, actor: uuid.UUID | None
+) -> None:
+    """The list field's lines as a dataset of their own, rebuilt whole from the records: a
+    document has several lines, so there is no key to upsert on."""
+    assert w.profile is not None
+    dataset_id = lines_id(w.dataset_id, str(f["name"]))
+    columns = line_columns(f)
+    rows = [row for s in w.sources for row in line_rows(s, f, columns, w.profile)]
+    payload_columns = [{"name": c.name, "type": c.type} for c in columns]
+    label = str(f.get("description") or f["name"])
+    async with scoped_session(CATALOG_ROLE, w.org_id) as session:
+        dataset = await session.get(catalog.Dataset, dataset_id)
+        if dataset is not None and not made_here(dataset, w.data_space_id):
+            return
+        name = (
+            dataset.table_name
+            if dataset is not None
+            else table_name(f"{w.collection_code}_{f['name']}", dataset_id)
+        )
+    start: versioning.Current | None = None
+    version: int | None = None
+    write_to = name
+    legacy: str | None = None
+    async with scoped_session(INGEST_ROLE, w.org_id, actor) as session:
+        if versioning.ENABLED:
+            start = await versioning.current(session, dataset_id)
+            version = await versioning.next_version(session, name, start)
+            write_to = versioning.physical_name(name, version)
+        await _write(session, write_to, payload_columns, rows, upsert=False)
+        if start is not None and write_to != name:
+            legacy = await versioning.publish(session, name, write_to, start)
+    async with scoped_session(CATALOG_ROLE, w.org_id, actor) as session:
+        now = datetime.datetime.now(datetime.UTC)
+        found = await session.get(catalog.Dataset, dataset_id)
+        if found is None:
+            found = catalog.Dataset(
+                id=dataset_id,
+                org_id=w.org_id,
+                source_id=None,
+                data_space_id=w.data_space_id,
+                origin="derived",
+                schema_name="workspace",
+                table_name=name,
+                object_kind="table",
+                display_name=f"Trích từ tài liệu: {w.collection_name}, {label}"[:200],
+                scope="data_space",
+                current_version=1,
+                created_by=actor,
+            )
+            session.add(found)
+        found.row_estimate = len(rows)
+        found.description = (
+            f"Các dòng “{label}” trích từ tài liệu của bộ sưu tập “{w.collection_name}” (lược đồ"
+            f" phiên bản {w.schema_version}): mỗi dòng một dòng của tài liệu, nối với bảng"
+            f" {record_table} qua document_id; ô đã kiểm câu trích, ô không kiểm được để trống."
+        )
+        found.enabled = True
+        found.quality_state = "warning" if w.needs_review else "ok"
+        found.updated_by, found.updated_at = actor, now
+        await session.flush()
+        if version is not None and start is not None:
+            await versioning.record(
+                session,
+                org_id=w.org_id,
+                dataset_id=dataset_id,
+                version=version,
+                physical=write_to,
+                columns=payload_columns,
+                start=start,
+                legacy=legacy,
+                actor=actor,
+                kind="derive",
+                run_id=w.schema_id,
+            )
+        await _columns(session, w, columns, actor, dataset_id)
 
 
 async def active_columns(session: AsyncSession, dataset_id: uuid.UUID) -> set[str]:
@@ -822,22 +1030,34 @@ async def hidden(session: AsyncSession, space_id: uuid.UUID, purpose: str | None
     """The extracted datasets of the Data Space a question of `purpose` may not read: of a deleted
     collection, of a schema no longer active, or of a collection of another purpose. The SQL path
     (sqlgen/space.load_space) leaves them out as it leaves out a personal table."""
-    every = set(
-        (
-            await session.scalars(
-                select(doc.ExtractionSchema.target_dataset_id)
-                .join(doc.Collection, doc.Collection.id == doc.ExtractionSchema.collection_id)
-                .where(
-                    doc.Collection.data_space_id == space_id,
-                    doc.ExtractionSchema.target_dataset_id.is_not(None),
-                )
+    found = (
+        await session.execute(
+            select(doc.ExtractionSchema.target_dataset_id, doc.ExtractionSchema.fields)
+            .join(doc.Collection, doc.Collection.id == doc.ExtractionSchema.collection_id)
+            .where(
+                doc.Collection.data_space_id == space_id,
+                doc.ExtractionSchema.target_dataset_id.is_not(None),
             )
-        ).all()
-    )
+        )
+    ).all()
+    # A list field's lines (DA-09) are read by whoever may read its record's table, no one else.
+    every = {t for t, fields in found for t in [t, *_lines_of(t, fields)] if t is not None}
     if not every:
         return set()
-    allowed = {t.dataset_id for t in await readable(session, space_id, purpose)}
-    return {d for d in every if d is not None and d not in allowed}
+    allowed = {
+        d
+        for target in await readable(session, space_id, purpose)
+        for d in [target.dataset_id, *_lines_of(target.dataset_id, target.fields)]
+    }
+    return every - allowed
+
+
+def _lines_of(dataset_id: uuid.UUID | None, fields: Any) -> list[uuid.UUID]:
+    if dataset_id is None or not isinstance(fields, list | tuple):
+        return []
+    return [
+        lines_id(dataset_id, str(f["name"])) for f in fields if isinstance(f, dict) and is_list(f)
+    ]
 
 
 async def coverage(session: AsyncSession, target: Target, day: datetime.date) -> dict[str, int]:
