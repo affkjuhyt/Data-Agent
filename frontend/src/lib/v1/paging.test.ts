@@ -15,10 +15,7 @@ import { getSource, listJobs, listSourceRows } from './sources';
 
 const at = '2026-10-12T08:00:00Z';
 
-const pageSize = fc.oneof(
-  fc.constantFrom(0, 1, 499, 500),
-  fc.integer({ min: 0, max: 500 }),
-);
+const pageSize = fc.oneof(fc.constantFrom(0, 1, 499, 500), fc.integer({ min: 0, max: 500 }));
 /** Page sizes of one list: every page but the last carries a token. */
 const plan = fc.array(pageSize, { minLength: 1, maxLength: 4 });
 

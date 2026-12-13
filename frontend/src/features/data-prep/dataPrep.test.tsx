@@ -230,7 +230,12 @@ describe('PipelinesPage', () => {
       http.get('*/v1/pipelines', () =>
         HttpResponse.json({
           items: [
-            pipelineView({ id: 'pl-a', name: 'Ghi bảng', input_dataset_ids: ['d-in'], target_dataset_id: 'd-out' }),
+            pipelineView({
+              id: 'pl-a',
+              name: 'Ghi bảng',
+              input_dataset_ids: ['d-in'],
+              target_dataset_id: 'd-out',
+            }),
             pipelineView({ id: 'pl-b', name: 'Bản nháp', status: 'draft' }),
           ],
           next_page_token: '',
@@ -458,13 +463,15 @@ describe('LineagePage', () => {
     const downloads: string[] = [];
     URL.createObjectURL = vi.fn(() => 'blob:lineage');
     URL.revokeObjectURL = vi.fn();
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        downloads.push(this.download);
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push(this.download);
+    });
     wrap(<LineagePage />);
-    expect(await screen.findByRole('heading', { name: 'fact_sales đi từ đâu' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'fact_sales đi từ đâu' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xuất sơ đồ' }));
     expect(downloads).toEqual(['dong-du-lieu-d-1.svg']);
     click.mockRestore();

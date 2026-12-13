@@ -1806,7 +1806,9 @@ export function createSourcesHandlers() {
             payload_ref: `dlq/${group.id}-${index + 1}.json`,
             replay_count: 0,
             discard_reason: null,
-            expires_at: new Date(new Date(group.batch_at).getTime() + 30 * 86_400_000).toISOString(),
+            expires_at: new Date(
+              new Date(group.batch_at).getTime() + 30 * 86_400_000,
+            ).toISOString(),
             created_at: new Date(new Date(group.batch_at).getTime() + index).toISOString(),
             status: 'pending',
           })),
@@ -2133,6 +2135,5 @@ export function createSourcesHandlers() {
       jobs = [created, ...jobs];
       return HttpResponse.json(created, { status: 201 });
     }),
-
   ];
 }

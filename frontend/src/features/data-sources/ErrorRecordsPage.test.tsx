@@ -147,14 +147,16 @@ describe('ErrorRecordsPage', () => {
         '12.000 bản ghi từ 1 job · giữ 30 ngày · bản ghi đã che dữ liệu cá nhân',
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Đang hiện 500 trong 12\.000 bản ghi chờ/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Đang hiện 500 trong 12\.000 bản ghi chờ/)).toBeInTheDocument();
   });
 
   it('says how many records a partly failed reload queued, and reads the list again', async () => {
     let lists = 0;
-    oneJob(3, [0, 1, 2].map((i) => wireRecord(i)), () => (lists += 1));
+    oneJob(
+      3,
+      [0, 1, 2].map((i) => wireRecord(i)),
+      () => (lists += 1),
+    );
     server.use(
       http.post('*/v1/dlq/:id', ({ params }) =>
         String(params.id).startsWith('r-1')
@@ -192,7 +194,10 @@ describe('ErrorRecordsPage', () => {
     server.use(
       http.post('*/v1/dlq/:id', () => {
         posted += 1;
-        return HttpResponse.json({ id: 'r-0', status: 'pending', poll_after_ms: 1000 }, { status: 202 });
+        return HttpResponse.json(
+          { id: 'r-0', status: 'pending', poll_after_ms: 1000 },
+          { status: 202 },
+        );
       }),
     );
     renderPage();

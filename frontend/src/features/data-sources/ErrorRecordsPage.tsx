@@ -223,8 +223,8 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
           <h2 className="text-foreground da-heading-3">Trước khi nạp lại</h2>
           {shownCount < pending && (
             <p className="text-foreground da-body-small">
-              · Đang hiện {formatNumber(shownCount)} trong {formatNumber(pending)} bản ghi chờ;
-              nạp lại hoặc bỏ chỉ tác động lên các bản ghi đang hiện.
+              · Đang hiện {formatNumber(shownCount)} trong {formatNumber(pending)} bản ghi chờ; nạp
+              lại hoặc bỏ chỉ tác động lên các bản ghi đang hiện.
             </p>
           )}
           <p className="text-foreground da-body-small">
