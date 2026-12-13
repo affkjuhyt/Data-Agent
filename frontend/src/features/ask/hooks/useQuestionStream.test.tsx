@@ -243,6 +243,28 @@ describe('useQuestionStream', () => {
     expect(polls).toEqual(after);
   });
 
+  it('a running turn of a reopened conversation whose stream fails is shown failed, not running forever', async () => {
+    server.use(
+      http.get('*/v1/conversations/conv-broken', () =>
+        HttpResponse.json({
+          id: 'conv-broken', data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
+          workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
+          turns: [{ question_id: 'q-broken', seq: 1, text: 'Doanh thu?', status: 'running', answer_id: null, received_at: '2026-11-02T10:00:00Z', answered_at: null }],
+        }),
+      ),
+      http.get('*/v1/questions/q-broken/stream', () =>
+        HttpResponse.json({ type: 'about:blank', title: 'Forbidden', status: 403, detail: 'Bạn không còn quyền đọc câu hỏi này.' }, { status: 403 }),
+      ),
+    );
+    setDataSpace('ds-rr');
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.hydrate('conv-broken');
+    });
+    await waitFor(() => expect(result.current.messages[1].status).toBe('error'));
+    expect(result.current.messages[1].content).toBeTruthy();
+  });
+
   it('asks the same question again as a new turn', async () => {
     setDataSpace('ds-rr');
     const { result } = renderHook(() => useQuestionStream());

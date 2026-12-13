@@ -501,7 +501,10 @@ export function useQuestionStream() {
         const controller = new AbortController();
         followersRef.current.add(controller);
         void follow(turn.assistantId, turn.questionId, controller.signal)
-          .catch(() => undefined)
+          .catch((err: unknown) => {
+            // Aborted: the screen left this conversation, nothing of it is shown any more.
+            if (!controller.signal.aborted) failTurn(turn.assistantId, err, false);
+          })
           .finally(() => followersRef.current.delete(controller));
       }
     } catch (err) {
@@ -525,7 +528,7 @@ export function useQuestionStream() {
     } finally {
       if (live()) setHydrating(false);
     }
-  }, [follow, leaveConversation]);
+  }, [follow, failTurn, leaveConversation]);
 
   const resetConversation = useCallback(() => {
     leaveConversation();
