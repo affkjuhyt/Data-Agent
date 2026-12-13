@@ -1,9 +1,11 @@
 /**
  * Information architecture guards for the v3.1 navigation (Figma "Điều hướng v3.1").
  */
+import fc from 'fast-check';
+import type { AreaId } from '../components/shell/areas';
 import { describe, expect, it } from 'vitest';
 import { AREA_LANDING, AREA_RAILS, AREAS, firstPageOf, isRailPage, railItemOf } from '../constants';
-import { ROUTE_MAP, SINGLE_SCREEN } from '../routes';
+import { ROUTE_MAP, screenOf, SINGLE_SCREEN } from '../routes';
 import { landingFor } from '../AppStateContext';
 
 describe('navigation', () => {
@@ -105,5 +107,22 @@ describe('navigation', () => {
     expect(railItemOf('admin', 'MODELS')).toBe('SYSTEM');
     expect(isRailPage('data', 'LINEAGE')).toBe(true);
     expect(ROUTE_MAP.data?.LINEAGE).toBeDefined();
+  });
+});
+
+describe('screenOf', () => {
+  it('opens every route of the map and nothing else', () => {
+    // An unknown page used to fall back to the area's landing, so /data/foo or an old bookmark
+    // (/analysis/vault) silently showed Dữ liệu or Phân tích as if the link had worked.
+    const areas = Object.keys(ROUTE_MAP) as AreaId[];
+    fc.assert(
+      fc.property(fc.constantFrom(...areas), fc.string({ minLength: 1 }), (area, page) => {
+        expect(screenOf(area, page) !== undefined).toBe(Object.hasOwn(ROUTE_MAP[area], page));
+      }),
+    );
+    for (const area of areas)
+      for (const page of Object.keys(ROUTE_MAP[area])) expect(screenOf(area, page)).toBeDefined();
+    expect(screenOf('data', 'FOO')).toBeUndefined();
+    expect(screenOf('analysis', 'VAULT')).toBeUndefined();
   });
 });

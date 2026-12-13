@@ -8,7 +8,7 @@ import { EmptyState } from './design-system/EmptyState';
 import { ToastProvider } from './design-system/Toast';
 import { SkeletonRows } from './design-system/SkeletonRow';
 import { useDelayedFlag } from './design-system/useDelayedFlag';
-import { ROUTE_MAP, SINGLE_SCREEN } from './routes';
+import { screenOf, SINGLE_SCREEN } from './routes';
 import { PageBoundary } from './design-system/ErrorBoundaries';
 import { firstPageOf } from './constants';
 
@@ -36,9 +36,8 @@ function AppContent() {
   // injects the authoritative X-* identity headers the backend trusts.
 
   const renderView = () => {
-    const routes = ROUTE_MAP[area];
     const page = subTab[area] ?? firstPageOf(area) ?? SINGLE_SCREEN;
-    const entry = routes ? (routes[page] ?? routes[SINGLE_SCREEN]) : undefined;
+    const entry = screenOf(area, page);
 
     if (!entry) {
       return (

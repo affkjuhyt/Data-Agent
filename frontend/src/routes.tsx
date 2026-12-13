@@ -295,3 +295,13 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     SHORTCUTS: { render: () => <ShortcutsPage /> },
   },
 };
+
+/**
+ * The screen of /<area>/<page>, or undefined when there is none. No fallback to the area's
+ * landing: an unknown page (a typo, a bookmark of a removed screen) showed the landing as if
+ * the link had worked; App shows "Không có màn hình này" instead.
+ */
+export function screenOf(area: AreaId, page: string): RouteEntry | undefined {
+  const routes = ROUTE_MAP[area];
+  return routes && Object.hasOwn(routes, page) ? routes[page] : undefined;
+}
