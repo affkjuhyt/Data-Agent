@@ -542,6 +542,8 @@ async def requested(event: Event) -> None:
             )
         return
     pages = (await _affected(event.org_id, source)).get(space_id, [])
+    # The api checked the source; read again here, a run only writes pages that cite the
+    # dataset, of its own Data Space (_affected), so a source no page of it cites writes nothing.
     async with scoped_session(ROLE, event.org_id) as session:
         created_by = await session.scalar(
             select(context.KnowledgeRun.created_by).where(context.KnowledgeRun.id == run_id)

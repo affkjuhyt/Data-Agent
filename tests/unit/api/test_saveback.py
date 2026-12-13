@@ -77,6 +77,13 @@ def test_a_month_mention_leaves_with_the_figure_it_dates() -> None:
             [figure("4.85", 2, khach_hang="079088000456")],
             "dữ liệu cá nhân",
         ),
+        # A placeholder or a link already in the text: it would pass for a traced number.
+        (
+            "Lãi suất là 4,85%, thị trường {{metric:ls_huy_dong_12t|period=2026-W41}}%.",
+            [figure("4.85", 2)],
+            "tự viết",
+        ),
+        ("Lãi suất là 4,85%, xem [[ngan-hang-b]].", [figure("4.85", 2)], "tự viết"),
         # A figure with no period to pin it to.
         (
             "Lãi suất là 4,85%.",

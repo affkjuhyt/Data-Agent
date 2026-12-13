@@ -1290,6 +1290,8 @@ async def create_knowledge_run(
     if body.kind == "ingest" and body.source_kind != "dataset_version":
         raise field_error("source_kind", "An ingest run reads a dataset_version.")
     async with _session(principal, reader=False) as session:
+        if body.kind == "ingest" and body.source_ref is not None:
+            await _ingest_source(session, principal, data_space, body.source_ref)
         run = context.KnowledgeRun(
             id=uuid7(),
             org_id=principal.org_id,
@@ -1317,6 +1319,44 @@ async def create_knowledge_run(
             page_limit=run.page_limit,
         )
     return accepted(response, f"/v1/knowledge-runs/{run.id}", run.id, "queued")
+
+
+async def _ingest_source(
+    session: AsyncSession, principal: Principal, data_space: uuid.UUID, version_id: uuid.UUID
+) -> None:
+    """An ingest run reads the latest version of a dataset of this Data Space, or of a dataset its
+    served pages already cite; anything else is not this Data Space's to read (404)."""
+    dv, ds = catalog.DatasetVersion, catalog.Dataset
+    found = (
+        await session.execute(
+            select(dv.dataset_id, dv.version, ds.data_space_id)
+            .join(ds, ds.id == dv.dataset_id)
+            .where(dv.id == version_id, dv.org_id == principal.org_id)
+        )
+    ).first()
+    cited = False
+    if found is not None and found.data_space_id != data_space:
+        link, page = context.KnowledgeSourceLink, context.KnowledgePage
+        cited = (
+            await session.scalar(
+                select(link.id)
+                .join(page, page.current_version_id == link.page_version_id)
+                .join(dv, dv.id == link.dataset_version_id)
+                .where(page.data_space_id == data_space, dv.dataset_id == found.dataset_id)
+                .limit(1)
+            )
+        ) is not None
+    if found is None or (found.data_space_id != data_space and not cited):
+        raise Problem(404, "not_found", "Dataset version not found.")
+    latest = await session.scalar(
+        select(func.max(dv.version)).where(dv.dataset_id == found.dataset_id)
+    )
+    if found.version != latest:
+        raise Problem(
+            422,
+            "business_rule_violated",
+            "Biên soạn từ phiên bản mới nhất của dataset; phiên bản này đã có bản sau.",
+        )
 
 
 @router.get(

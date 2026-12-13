@@ -132,6 +132,11 @@ def compose(
     if any(pii.scan(part, None, packs).get("total") for part in read):
         out.reasons.append("câu trả lời có dữ liệu cá nhân (BR-167)")
         return out
+    # Placeholders, claim and page references are written here, never taken from the text: one
+    # already in the answer would pass for a traced number or a link (BR-162, BR-167).
+    if "{{" in text or "}}" in text or "[[" in text or "]]" in text:
+        out.reasons.append("câu trả lời có chỗ giữ số hoặc liên kết tự viết (BR-162)")
+        return out
     body = text
     mentions: list[re.Pattern[str]] = []
     for figure in figures:
@@ -161,11 +166,16 @@ def compose(
         mentions += _period_mentions(period)
     if out.reasons:
         return out
+    made = {p.token for p in out.placeholders}
     for sentence in _SENTENCE.split(body):
         line = _LIST_MARK.sub("", sentence).strip()
         if not line:
             continue
         held = _TOKEN.findall(line)
+        # Only what this function put in the body (the guard above keeps the text's own out).
+        if any(token not in made for token in held):
+            out.reasons.append(f"câu «{line[:80]}» có chỗ giữ số không do câu trả lời sinh ra")
+            continue
         rest = _TOKEN.sub("\x00", line)
         for pattern in mentions:
             rest = pattern.sub("", rest)

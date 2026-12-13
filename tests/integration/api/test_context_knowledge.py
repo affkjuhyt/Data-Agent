@@ -841,3 +841,60 @@ async def test_a_saved_answer_over_personal_data_is_confidential_and_a_personal_
             (saved.json()["version_id"],),
         )
         assert cur.fetchone() == ("confidential", ["ws.tien_gui.so_cccd"])
+
+
+async def test_an_ingest_run_reads_only_the_latest_version_of_a_dataset_of_its_data_space(
+    wiki: Wiki,
+) -> None:
+    def dataset(space: uuid.UUID) -> uuid.UUID:
+        return wiki.seed.row(
+            "catalog.dataset",
+            org_id=wiki.org,
+            data_space_id=space,
+            origin="derived",
+            schema_name="ws",
+            table_name=f"t_{uuid.uuid4().hex[:6]}",
+            enabled=True,
+        )
+
+    def version(of: uuid.UUID, number: int) -> uuid.UUID:
+        return wiki.seed.row(
+            "catalog.dataset_version",
+            org_id=wiki.org,
+            dataset_id=of,
+            version=number,
+            schema_hash="a" * 64,
+            valid_from=f"2026-10-0{number}T00:00:00Z",
+        )
+
+    own = dataset(wiki.space)
+    old, latest = version(own, 1), version(own, 2)
+    other_space = wiki.seed.row(
+        "org.data_space",
+        org_id=wiki.org,
+        code="DS-KH",
+        name="Khách hàng",
+        steward_id=wiki.users["certifier"],
+    )
+    theirs = version(dataset(other_space), 1)
+
+    async def run(source: uuid.UUID) -> Any:
+        async with client(wiki) as api:
+            return await api.post(
+                "/v1/knowledge-runs",
+                json={
+                    "kind": "ingest",
+                    "data_space_id": str(wiki.space),
+                    "source_kind": "dataset_version",
+                    "source_ref": str(source),
+                },
+                headers=wiki.headers("author"),
+            )
+
+    # Not this Data Space's, and no page of it cites the dataset; or no such version.
+    assert (await run(theirs)).status_code == 404
+    assert (await run(uuid.uuid4())).status_code == 404
+    # An older version of its own dataset.
+    stale = await run(old)
+    assert stale.status_code == 422 and stale.json()["code"] == "business_rule_violated"
+    assert (await run(latest)).status_code == 202
