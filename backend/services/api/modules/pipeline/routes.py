@@ -1188,6 +1188,8 @@ async def list_lineage_targets(
                 dataset.display_name.icontains(term, autoescape=True),
                 dataset.schema_name.icontains(term, autoescape=True),
                 dataset.table_name.icontains(term, autoescape=True),
+                # The label shown for a dataset with no display name is schema.table.
+                (dataset.schema_name + "." + dataset.table_name).icontains(term, autoescape=True),
             )
         )
     query = keyset(

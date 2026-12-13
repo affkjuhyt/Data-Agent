@@ -862,6 +862,12 @@ async def test_lineage_targets_page_by_label_and_search_by_name(pp: Space) -> No
         by_table = await api.get(
             "/v1/lineage/targets", params={"q": "khong_ten"}, headers=pp.headers("analyst")
         )
+        # The label the picker shows for a dataset with no display name finds it.
+        by_label = await api.get(
+            "/v1/lineage/targets",
+            params={"q": "ws_tin_dung.zz_khong"},
+            headers=pp.headers("analyst"),
+        )
         bad = await api.get(
             "/v1/lineage/targets", params={"page_token": "x"}, headers=pp.headers("analyst")
         )
@@ -871,6 +877,7 @@ async def test_lineage_targets_page_by_label_and_search_by_name(pp: Space) -> No
     labels = [i["label"] for i in seen]
     assert labels == sorted(labels)
     assert {"label": "ws_tin_dung.zz_khong_ten", "id": str(unnamed)} in seen
+    assert [i["id"] for i in by_label.json()["items"]] == [str(unnamed)]
     assert found.status_code == 200, found.text
     assert [i["id"] for i in found.json()["items"]] == [str(i) for i in named]
     assert [i["id"] for i in by_table.json()["items"]] == [str(unnamed)]
