@@ -41730,6 +41730,18 @@
       "title": "Assumptions",
       "type": "array"
      },
+     "model_version_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model Version Id"
+     },
      "name": {
       "maxLength": 200,
       "minLength": 1,

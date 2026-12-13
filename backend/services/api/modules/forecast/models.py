@@ -693,9 +693,14 @@ async def create_scenario(
     assumptions = [a.model_dump(mode="json") for a in body.assumptions]
     async with transaction(ROLE, principal) as session:
         owner = await store.model(session, model_id, principal, data_space)
-        serving = await _serving_version(session, owner)
+        serving = await _serving_version(session, owner, body.model_version_id)
         if serving is None:
             raise Problem(409, "invalid_state", "The model has no version to run a scenario on.")
+        if serving.status == "rejected":
+            # The owner refused it (BR-158): nothing is forecast on it, so nothing is compared.
+            raise Problem(
+                409, "invalid_state", "The version was rejected; a scenario does not run on it."
+            )
         unknown = {a["feature"] for a in assumptions} - rules.feature_names(serving.features)
         if unknown:
             # UC-15-05 E1: a scenario on a variable the model does not use does not apply.

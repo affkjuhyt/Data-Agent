@@ -533,8 +533,6 @@ export interface Forecast {
   scenario_variables: string[];
   /** The scenario the screen ran; readers leave it null. */
   scenario: ForecastScenario | null;
-  /** Why no scenario can be run against this forecast; null when one can. */
-  scenario_blocked: string | null;
   /** The session it was asked from, for "Thêm vào phiên"; the job does not name it. */
   session_id: string | null;
 }
@@ -625,7 +623,6 @@ function readForecast(
     assumptions_text: assumptionText(raw.assumptions),
     scenario_variables: version ? variablesOf(version.features).map((v) => v.name) : [],
     scenario: null,
-    scenario_blocked: null,
     session_id: null,
     ...raw.display?.result,
   };
@@ -745,24 +742,6 @@ export async function getModelForecast(modelId: string): Promise<Forecast> {
   return withActuals(raw, readForecast(raw, version, backtest));
 }
 
-/*
- * POST /v1/forecast-models/{id}/scenarios names no version: the api runs a scenario on the
- * model's released version. A job made by an older version would then be compared ("Chênh") with
- * another version's numbers, so the screen does not offer the scenario there and says why.
- */
-async function scenarioBlocked(version: VersionView): Promise<string | null> {
-  const model = await ok<Schemas['ForecastModelDetail']>(
-    api.GET('/v1/forecast-models/{id}', { params: { path: { id: version.model_id } } }),
-  ).catch(() => null);
-  const released = model?.current_version;
-  if (!released || released.id === version.id) return null;
-  return (
-    `Kịch bản chạy trên phiên bản đang dùng v${released.version}, còn dự báo này của ` +
-    `v${version.version}, nên kết quả không so được với dự báo này. Mở dự báo mới nhất của mô ` +
-    `hình để chạy kịch bản.`
-  );
-}
-
 /** A2: GET /v1/forecasts/{id}, its model version and that version's backtest. */
 export async function getForecast(id: string): Promise<Forecast> {
   const raw = await getDetail(id);
@@ -770,9 +749,7 @@ export async function getForecast(id: string): Promise<Forecast> {
   const [version, backtest] = versionId
     ? await Promise.all([getVersion(versionId), getBacktest(versionId).catch(() => null)])
     : [null, null];
-  const blocked = version ? await scenarioBlocked(version) : null;
-  const forecast = await withActuals(raw, readForecast(raw, version, backtest));
-  return blocked ? { ...forecast, scenario_blocked: blocked } : forecast;
+  return withActuals(raw, readForecast(raw, version, backtest));
 }
 
 interface ScenarioInput {
@@ -824,10 +801,11 @@ function scenarioSummary(forecast: Forecast, points: { period: string; value: nu
 /**
  * A2: POST /v1/forecast-models/{id}/scenarios queues the trained model with one assumption fixed
  * (202, saved under its name) and its predictions are read with ?scenario_id once ml-forecast has
- * written them. A variable the model does not use is refused with 422 (UC-15-05 E1).
+ * written them. A variable the model does not use is refused with 422 (UC-15-05 E1). The scenario
+ * runs on the forecast's own version (model_version_id), so "Chênh" compares one version's
+ * numbers even after a newer version is released.
  */
 export async function runScenario(forecast: Forecast, input: ScenarioInput) {
-  if (forecast.scenario_blocked) throw new Error(forecast.scenario_blocked);
   const accepted = await ok<Schemas['ScenarioAccepted']>(
     api.POST('/v1/forecast-models/{id}/scenarios', {
       params: { path: { id: forecast.model.id } },
@@ -841,15 +819,10 @@ export async function runScenario(forecast: Forecast, input: ScenarioInput) {
             from_period: input.from_period,
           },
         ],
+        ...(forecast.model.version_id ? { model_version_id: forecast.model.version_id } : {}),
       } satisfies Schemas['ScenarioCreate'],
     }),
   );
-  // Without a released version the api picks its newest one, which only the answer names.
-  if (forecast.model.version_id && accepted.model_version_id !== forecast.model.version_id)
-    throw new Error(
-      `Kịch bản "${accepted.name}" đã chạy trên phiên bản khác của mô hình, không phải ` +
-        `${forecast.model.version_label} của dự báo này, nên không so được với dự báo này.`,
-    );
   const scenario: ForecastScenario = {
     id: accepted.id,
     text: accepted.name,

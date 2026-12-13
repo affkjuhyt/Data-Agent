@@ -151,7 +151,6 @@ function forecast(): Forecast {
       'Lãi suất điều hành giữ 4,50% (kịch bản gốc) · lãi suất 12T thị trường theo dự báo ETS riêng · CPI theo công bố gần nhất · Tết 17/02/2027.',
     scenario_variables: SCENARIO_VARIABLES,
     scenario: scenario('Lãi suất điều hành +0,5 điểm từ T12/2026'),
-    scenario_blocked: null,
     session_id: 'ws-huy-dong-q4',
     added_to_session: false,
   };

@@ -7549,17 +7549,26 @@
    ],
    "body": {
     "name": true,
-    "assumptions": true
+    "assumptions": true,
+    "model_version_id": false
    },
    "query": [],
-   "returns": "Scenario kèm Prediction theo kịch bản và chênh lệch so với kịch bản gốc",
+   "returns": "Scenario kèm Prediction theo kịch bản và chênh lệch so với kịch bản gốc. model_version_id: phiên bản chạy lại, là phiên bản của dự báo đem so; không gửi thì phiên bản đang phát hành, không có thì phiên bản mới nhất (sửa 13/12/2026)",
    "errors": [
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     409,
+     "invalid_state"
     ]
    ],
-   "request_text": "name*, assumptions*"
+   "request_text": "name*, assumptions*, model_version_id"
   },
   "GET /v1/forecast-models/{id}/predictions": {
    "group": "Dự báo",

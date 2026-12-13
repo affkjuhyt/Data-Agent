@@ -22028,6 +22028,8 @@ export interface components {
         ScenarioCreate: {
             /** Assumptions */
             assumptions: components["schemas"]["Assumption"][];
+            /** Model Version Id */
+            model_version_id?: string | null;
             /** Name */
             name: string;
         };

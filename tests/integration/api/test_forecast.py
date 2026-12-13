@@ -1112,6 +1112,50 @@ async def test_a_scenario_on_a_variable_the_model_does_not_use_does_not_apply(fx
         assert fx.one("SELECT count(*) FROM forecast.scenario WHERE model_id = %s", fx.model) == 0
 
 
+async def test_a_scenario_runs_on_the_version_it_names(fx: Fx) -> None:
+    # A forecast made by v2 compared with a scenario of the released v1 would mix two versions'
+    # numbers: the screen names the forecast's version and the scenario runs on it.
+    def body(name: str, version: uuid.UUID) -> dict[str, Any]:
+        return {
+            "name": name,
+            "assumptions": [
+                {"feature": FEATURE, "from_period": "2026-12-01", "change_kind": "tăng"}
+            ],
+            "model_version_id": str(version),
+        }
+
+    rejected = fx.version(fx.model, 3)
+    fx.run("UPDATE forecast.model_version SET status = 'pending_approval' WHERE id = %s", rejected)
+    fx.run("UPDATE forecast.model_version SET status = 'rejected' WHERE id = %s", rejected)
+    async with client(fx) as api:
+        made = await api.post(
+            f"/v1/forecast-models/{fx.model}/scenarios",
+            json=body("Trên v2", fx.draft),
+            headers=fx.headers("analyst"),
+        )
+        assert made.status_code == 202, made.text
+        assert made.json()["model_version_id"] == str(fx.draft)
+        scenario = uuid.UUID(made.json()["id"])
+        event = dict(fx.events(scenario))["forecast.scenario.created"]
+        assert event["model_version_id"] == str(fx.draft)
+
+        foreign = await api.post(
+            f"/v1/forecast-models/{fx.model}/scenarios",
+            json=body("Phiên bản mô hình khác", fx.other_version),
+            headers=fx.headers("analyst"),
+        )
+        assert foreign.status_code == 422, foreign.text
+        assert foreign.json()["errors"][0]["field"] == "model_version_id"
+        refused = await api.post(
+            f"/v1/forecast-models/{fx.model}/scenarios",
+            json=body("Trên bản bị từ chối", rejected),
+            headers=fx.headers("analyst"),
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "invalid_state"
+    assert fx.one("SELECT count(*) FROM forecast.scenario WHERE model_id = %s", fx.model) == 1
+
+
 async def test_predictions_are_read_point_in_time(fx: Fx) -> None:
     early = NOW - datetime.timedelta(days=10)
     late = NOW - datetime.timedelta(days=2)
