@@ -76,6 +76,14 @@ AGENT_TOOL_RUNS = Counter(
     " transient, unavailable, forbidden, logic).",
     ["tool", "outcome"],
 )
+HITL_CHANNEL_DELIVERY_SECONDS = Histogram(
+    # The name NFR-28 states (AC-07-07-10: p95 at most 10 seconds for 200 cards an hour).
+    "da_hitl_channel_delivery_seconds",
+    "Time from a Cần bạn request opened to its card taken by an external channel (Teams, email),"
+    " by channel and status (sent, failed).",
+    ["channel", "status"],
+    buckets=BUCKETS,
+)
 AGENT_TOOL_SECONDS = Histogram(
     "dataagent_agent_tool_seconds",
     "Time one run of an agent tool took, by tool.",

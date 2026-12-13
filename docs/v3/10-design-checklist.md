@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 59 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 465 có test nhắc mã AC | todo 737, na 41 |
+| Use case (tab 8) | 115 | 60 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 466 có test nhắc mã AC | todo 737, na 41 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -118,7 +118,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 6/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07: ngưỡng trọng yếu BR-120 là hàm thuần (conflict/rules.is_material: số tiền lệch quá 0,05% hoặc số đếm lệch quá 0 là trọng yếu; materiality của thứ tự thẩm quyền đang hiệu lực ghi đè), API tính material của xung đột từ độ lệch (delta_pct theo phần trăm như worker ghi) và gợi ý theo đó. Còn 04 (nguồn mất kết nối khi đang so thì chờ dữ liệu): chưa có bộ phát hiện xung đột giữa hai nguồn dữ liệu lúc trả lời, chỉ có xung đột giữa tài liệu. |
 | UC-07-05 | Khai báo thẩm quyền nguồn | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: thứ tự thẩm quyền trên nguồn mà số của một kỳ đã nộp đã đọc (query run trên snapshot của kỳ chốt filed) cần bước hai của AC06 (second_step compliance); chưa có hiệu lực cho tới khi chuỗi duyệt xong. |
 | UC-07-06 | Đánh giá lớp ngữ cảnh | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
-| UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 6/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. Còn 10 (p95 giao thẻ kênh ngoài): chưa có metric da_hitl_channel_delivery_seconds và chưa đo tải. |
+| UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 7/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. 10: metric da_hitl_channel_delivery_seconds (mở yêu cầu → kênh nhận thẻ), đo tải trong test tích hợp 200 thẻ theo đợt 10, kênh Teams giả trễ 200 ms; p95 cộng chu kỳ relay ≤ 10 giây. Đo trên kênh Teams thật của cụm chưa làm. |
 | UC-07-08 | Biến quyết định thành quy tắc | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026), worker_agent/behavior_rules.py. 01: quyết định có "Ghi nhớ thành quy tắc" thành quy tắc auto_handle nháp origin hitl (điều kiện từ tình huống, hành động là phương án đã chọn, review_at +90 ngày), chạy thử 30 ngày (số lần tự xử lý, số lần vẫn hỏi người, agent ảnh hưởng) và báo người phụ trách Data Space; chỉ người phụ trách hoặc người dự phòng kích hoạt. 03: lúc mở yêu cầu HITL, quy tắc auto_handle khớp thì trả lời thay (hitl.resolved by_rule), nhưng require_approval khớp thì thắng và màn hiện cả hai (context.rules). 04: nhắc trước 7 ngày, hết hiệu lực tại review_at. 05: người sửa câu trả lời của quy tắc qua :resolve với phương án khác đếm vào override_count; lần thứ hai quy tắc disabled, tình huống sau hỏi người. |
 | UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | done | 2/2 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 01: thuật ngữ nhiều nghĩa có mặc định thì planner đọc theo mặc định (glossary render) và plan ghi chip "Thuật ngữ" nêu nghĩa đã dùng, nguồn default hay chosen (glossary.readings); không mặc định, không chọn thì hỏi lại, không có chip. 05: cách hiểu riêng của người hỏi (user_term_pref) chỉ dùng trong hội thoại riêng; hội thoại trong phiên chung (báo cáo, chia sẻ) và câu hỏi kỳ chốt (knowledge_mode period_close) đọc nghĩa của Data Space. |
 | UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 7/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
@@ -1240,7 +1240,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-07 Trả lời yêu cầu của agent · 7/10</summary>
+<details><summary>UC-07-07 Trả lời yêu cầu của agent · 8/10</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1253,7 +1253,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-07-07 | Ngoại lệ | Cho lượt chạy bị huỷ khi thẻ đang chờ / Khi bấm phương án / Thì yêu cầu ở trạng thái huỷ và :resolve bị từ chối | API | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-07-08 | Quy tắc | Cho yêu cầu rủi ro cao do agent của AC03 đề xuất / Khi AC03 là người duyệt duy nhất / Thì bị từ chối | API | todo | `tests/integration/worker_agent/test_hitl_requests.py` |
 | AC-07-07-09 | Quy tắc | Cho yêu cầu ghi bản derived kỳ đã nộp và yêu cầu làm rõ / Khi tạo / Thì yêu cầu đầu mức cao, hạn 1 ngày làm việc; yêu cầu sau mức thấp, hạn 2 giờ | CSDL | todo | `tests/integration/worker_agent/test_hitl_requests.py` |
-| AC-07-07-10 | Phi chức năng | Cho 200 thẻ HITL gửi tới kênh ngoài trong 1 giờ / Khi đo / Thì p95 da_hitl_channel_delivery_seconds ≤ 10 giây | Tải | todo |  |
+| AC-07-07-10 | Phi chức năng | Cho 200 thẻ HITL gửi tới kênh ngoài trong 1 giờ / Khi đo / Thì p95 da_hitl_channel_delivery_seconds ≤ 10 giây | Tải | todo | `tests/integration/worker_agent/test_channels.py` |
 
 </details>
 

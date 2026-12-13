@@ -261,3 +261,45 @@ async def test_a_test_requested_twice_is_sent_once(
         )
     await drain()
     assert len(teams.sent) == 1
+
+
+class SlowTeams(Recorder):
+    """A Teams webhook that takes as long as a real one: a fifth of a second a card."""
+
+    async def send(self, address: str, m: Message) -> None:
+        import asyncio
+
+        await asyncio.sleep(0.2)
+        await super().send(address, m)
+
+
+@pytest.mark.req("AC-07-07-10")
+async def test_two_hundred_cards_reach_teams_with_a_p95_under_ten_seconds(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from libs import metrics
+    from services.worker_agent.main import POLL_SECONDS
+
+    org, user = person(seed, ["in_app", "teams"])
+    teams = SlowTeams()
+    senders(monkeypatch, teams=teams)
+    observed: list[float] = []
+    histogram = metrics.HITL_CHANNEL_DELIVERY_SECONDS.labels("teams", "sent")
+    real = type(histogram).observe
+
+    def observe(self: Any, value: float, *args: Any, **kwargs: Any) -> None:
+        if self is histogram:
+            observed.append(value)
+        real(self, value, *args, **kwargs)
+
+    monkeypatch.setattr(type(histogram), "observe", observe)
+    # 200 cards an hour is one every 18 seconds; they come here ten at once, twenty times, so
+    # each card waits behind nine others: a harder load than the hour asks for.
+    for _ in range(20):
+        for _ in range(10):
+            opened(seed, org, user)
+        await drain()
+    assert len(teams.sent) == 200 and len(observed) == 200
+    # On the cluster a card also waits for the relay to poll its outbox (POLL_SECONDS).
+    p95 = sorted(observed)[int(len(observed) * 0.95) - 1] + POLL_SECONDS
+    assert p95 <= 10, f"p95 {p95:.2f} s"

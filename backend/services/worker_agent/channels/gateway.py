@@ -26,6 +26,7 @@ from typing import Any, Protocol
 
 from sqlalchemy import select
 
+from libs import metrics
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import inbox, notify
 from services.worker_agent.channels.cards import (
@@ -95,9 +96,11 @@ async def deliver(
     *,
     notification_id: uuid.UUID | None,
     hitl_request_id: uuid.UUID | None,
+    opened_at: datetime.datetime | None = None,
 ) -> list[tuple[str, str]]:
     """Send on each wanted channel; a failed one hands over to the next bound channel not tried
-    yet. Returns (channel, status) per attempt; each is a channel_delivery row."""
+    yet. Returns (channel, status) per attempt; each is a channel_delivery row. With `opened_at`
+    (a request's), each attempt is timed from it (da_hitl_channel_delivery_seconds, NFR-28)."""
     out: list[tuple[str, str]] = []
     available = senders()
     tried: set[str] = set()
@@ -116,6 +119,9 @@ async def deliver(
             status = "sent"
         except SendFailed as exc:
             status, error = "failed", str(exc)
+        if opened_at is not None:
+            waited = (datetime.datetime.now(datetime.UTC) - opened_at).total_seconds()
+            metrics.HITL_CHANNEL_DELIVERY_SECONDS.labels(channel, status).observe(max(waited, 0))
         async with scoped_session(ROLE, org_id, user_id) as session:
             session.add(
                 notify.ChannelDelivery(
@@ -189,7 +195,7 @@ async def on_hitl_opened(event: Event) -> None:
                     priority="high" if risk == "high" else "normal",
                 )
             )
-        title, kind = request.title, request.kind
+        title, kind, opened_at = request.title, request.kind, request.created_at
     card = hitl_card(title=title, kind=kind, risk=risk, app_url=app_url())
     sent = await deliver(
         event.org_id,
@@ -199,6 +205,7 @@ async def on_hitl_opened(event: Event) -> None:
         card,
         notification_id=notification_id,
         hitl_request_id=request_id,
+        opened_at=opened_at,
     )
     logger.info("hitl %s told to its assignee: %s", request_id, sent or "in app only")
 
