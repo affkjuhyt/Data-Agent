@@ -1977,7 +1977,9 @@ export const resolveJobDrift = (
 
 /**
  * Records a job could not load (A2 GET /v1/jobs/{id}/dlq), grouped here by job and error kind
- * as the screen draws them.
+ * as the screen draws them. Only what DlqRecordView carries: the api keeps a reference to the
+ * payload (payload_ref) and serves no read of it, no suggested fix and no link to a structure
+ * change, so the screen draws none of them.
  */
 export interface ErrorRecordGroup {
   /** job id and error kind. */
@@ -1986,15 +1988,6 @@ export interface ErrorRecordGroup {
   job_id: Uuid;
   table_name: string;
   count: number;
-  /** PROPOSAL: the fix the agent suggests; null without it. */
-  suggestion: string | null;
-  /** PROPOSAL: set when the records can only load after this structure change is accepted. */
-  blocked_by_drift_id: Uuid | null;
-  /**
-   * PROPOSAL: the first record's payload, personal data masked. The api keeps only a reference
-   * to it (payload_ref) and serves no read of the payload, so it is null on the api.
-   */
-  sample: string | null;
   /** How long the records stay in the dead-letter queue (DLQ). */
   retention_days: number;
   /** When the oldest record of the group failed. */
@@ -2003,91 +1996,96 @@ export interface ErrorRecordGroup {
   target_table: string;
   /** The ingest.dlq_record rows of the group; reload and discard act on each. */
   record_ids?: Uuid[];
-  impact_text?: string | null;
 }
 
-type DlqRecordWire = components['schemas']['DlqRecordView'] &
-  Partial<
-    Pick<
-      ErrorRecordGroup,
-      'suggestion' | 'blocked_by_drift_id' | 'target_table' | 'impact_text' | 'sample'
-    >
-  > & { display_count?: number };
+type DlqRecordWire = components['schemas']['DlqRecordView'];
 
 /*
  * The jobs that hold records in the DLQ (dlq_pending on GET /v1/jobs), each one's pending
- * records, grouped by error kind.
+ * records, grouped by error kind. `pending` is the jobs' own count: the records read back may be
+ * fewer (allPages stops at 10,000), and the totals must not shrink to what was read.
  */
-export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup>> => {
-  const jobs = await ok<Page<IngestionJobWire>>(api.GET('/v1/jobs', { params: { query: ALL } }));
-  const groups = await Promise.all(
-    jobs.items
-      .filter((job) => (job.dlq_pending ?? 0) > 0)
-      .map(async (job) => {
-        const dlq = await ok<Page<DlqRecordWire>>(
-          api.GET('/v1/jobs/{id}/dlq', {
-            params: {
-              path: { id: job.id },
-              query: {
-                ...ALL,
-                status: 'pending',
-              },
-            },
-          }),
-        );
-        const byKind = new Map<string, DlqRecordWire[]>();
-        for (const record of dlq.items)
-          byKind.set(record.error_kind, [...(byKind.get(record.error_kind) ?? []), record]);
-        return [...byKind].map(([kind, records]): ErrorRecordGroup => {
-          const oldest = [...records].sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-          return {
-            id: `${job.id}|${kind}`,
-            // The kind is a code; the oldest record's own message says the cause in words.
-            cause: oldest.error || kind,
-            job_id: job.id,
-            table_name: job.source_object,
-            count: oldest.display_count ?? records.length,
-            suggestion: oldest.suggestion ?? null,
-            blocked_by_drift_id: oldest.blocked_by_drift_id ?? null,
-            // payload_ref names where the payload is stored, not the payload: never shown.
-            sample: oldest.sample ?? null,
-            retention_days: job.dlq_retention_days ?? 30,
-            batch_at: oldest.created_at,
-            target_table: oldest.target_table ?? job.source_object,
-            record_ids: records.map((r) => r.id),
-            impact_text: oldest.impact_text ?? null,
-          };
-        });
-      }),
+export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup> & { pending: number }> => {
+  const jobs = await allPages((page) =>
+    ok<Page<IngestionJobWire>>(api.GET('/v1/jobs', { params: { query: page } })),
   );
-  return { next_page_token: '', items: groups.flat() };
+  const holding = jobs.items.filter((job) => (job.dlq_pending ?? 0) > 0);
+  const groups = await Promise.all(
+    holding.map(async (job) => {
+      const dlq = await allPages((page) =>
+        ok<Page<DlqRecordWire>>(
+          api.GET('/v1/jobs/{id}/dlq', {
+            params: { path: { id: job.id }, query: { ...page, status: 'pending' } },
+          }),
+        ),
+      );
+      const byKind = new Map<string, DlqRecordWire[]>();
+      for (const record of dlq.items)
+        byKind.set(record.error_kind, [...(byKind.get(record.error_kind) ?? []), record]);
+      return [...byKind].map(([kind, records]): ErrorRecordGroup => {
+        const oldest = [...records].sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+        return {
+          id: `${job.id}|${kind}`,
+          // The kind is a code; the oldest record's own message says the cause in words.
+          cause: oldest.error || kind,
+          job_id: job.id,
+          table_name: job.source_object,
+          count: records.length,
+          retention_days: job.dlq_retention_days ?? 30,
+          batch_at: oldest.created_at,
+          target_table: job.source_object,
+          record_ids: records.map((r) => r.id),
+        };
+      });
+    }),
+  );
+  return {
+    next_page_token: '',
+    items: groups.flat(),
+    pending: holding.reduce((n, job) => n + (job.dlq_pending ?? 0), 0),
+  };
 };
 
-/** POST /v1/dlq/{id}:replay for each record of the groups; the job loads them in time order. */
+/**
+ * One POST per record, each settled on its own: a failure of some records must not hide that
+ * the others went through, or the screen would offer them again. Every record failing rejects
+ * with the first error, as one call would.
+ */
+async function eachRecord(
+  ids: string[],
+  post: (id: string) => Promise<unknown>,
+): Promise<{ done: number; failed: number; error?: string }> {
+  const settled = await Promise.allSettled(ids.map(post));
+  const failures = settled.filter((s): s is PromiseRejectedResult => s.status === 'rejected');
+  if (ids.length > 0 && failures.length === ids.length) throw failures[0].reason;
+  const first = failures[0]?.reason;
+  return {
+    done: ids.length - failures.length,
+    failed: failures.length,
+    ...(first ? { error: first instanceof Error ? first.message : String(first) } : {}),
+  };
+}
+
+/*
+ * POST /v1/dlq/{id}:replay for each record of the groups; the job loads them in time order. The
+ * api answers 202 and the record stays pending until worker-ingest loads it, so `reloaded` is
+ * what was queued. The api decides what may reload (a locked record answers 409).
+ */
 export const reloadErrorGroups = async (groups: ErrorRecordGroup[]) => {
-  const blocked = groups.find((group) => group.blocked_by_drift_id && group.count > 0);
-  if (blocked)
-    throw new V1Error(
-      409,
-      'blocked_by_schema_drift',
-      `“${blocked.cause}” chỉ nạp lại được sau khi thay đổi cấu trúc được chấp nhận.`,
-    );
-  const ids = groups.flatMap((g) => g.record_ids ?? []);
-  await Promise.all(
-    ids.map((id) => ok(api.POST('/v1/dlq/{id}:replay', { params: { path: { id } } }))),
+  const { done, ...rest } = await eachRecord(
+    groups.flatMap((g) => g.record_ids ?? []),
+    (id) => ok(api.POST('/v1/dlq/{id}:replay', { params: { path: { id } } })),
   );
-  return { reloaded: ids.length };
+  return { reloaded: done, ...rest };
 };
 
 /** POST /v1/dlq/{id}:discard {reason} for each record; the reason goes to the audit log. */
 export const discardErrorGroups = async (groups: ErrorRecordGroup[], reason: string) => {
-  const ids = groups.flatMap((g) => g.record_ids ?? []);
-  await Promise.all(
-    ids.map((id) =>
-      ok(api.POST('/v1/dlq/{id}:discard', { params: { path: { id } }, body: { reason } })),
-    ),
+  const { done, ...rest } = await eachRecord(
+    groups.flatMap((g) => g.record_ids ?? []),
+    (id) => ok(api.POST('/v1/dlq/{id}:discard', { params: { path: { id } }, body: { reason } })),
   );
-  return { discarded: ids.length };
+  return { discarded: done, ...rest };
 };
 
 /* ─── Khám phá bảng (UC-04-02, UC-06-02) ──────────────────────────────── */

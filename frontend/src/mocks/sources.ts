@@ -1016,14 +1016,9 @@ function errorGroupsFixture(): ErrorRecordGroup[] {
       job_id: 'job-card-transactions',
       table_name: 'card_transactions',
       count: 1399,
-      suggestion: 'Chấp nhận thay đổi cấu trúc rồi nạp lại',
-      blocked_by_drift_id: CARD_DRIFT_ID,
-      sample:
-        '{ "txn_id": "T26100800412", "amount": 1250000, "channel_code": "QR_DYN",\n  "card_no": "4111 •••• •••• 1093", "txn_time": "2026-10-08T07:58:12" }',
       retention_days: 30,
       batch_at: new Date(2026, 9, 8, 8, 0).toISOString(),
       target_table: 'raw.card_transactions',
-      impact_text: 'Agent Theo dõi thẻ sẽ thiếu dữ liệu giao dịch thẻ hôm nay.',
     },
     {
       id: 'err-customer-id',
@@ -1031,28 +1026,19 @@ function errorGroupsFixture(): ErrorRecordGroup[] {
       job_id: 'job-card-transactions',
       table_name: 'card_transactions',
       count: 3,
-      suggestion: 'Bỏ: nguồn đã xác nhận là giao dịch thử',
-      blocked_by_drift_id: null,
-      sample:
-        '{ "txn_id": "T26100800977", "amount": 10000, "channel_code": "PO",\n  "customer_id": null, "txn_time": "2026-10-08T07:41:03" }',
       retention_days: 30,
       batch_at: new Date(2026, 9, 8, 7, 45).toISOString(),
       target_table: 'raw.card_transactions',
-      impact_text: null,
     },
     {
       id: 'err-date-range',
       cause: 'Ngày ngoài khoảng hợp lệ',
       job_id: 'job-branch-targets',
       table_name: 'branch_targets',
-      count: 0,
-      suggestion: null,
-      blocked_by_drift_id: null,
-      sample: null,
+      count: 2,
       retention_days: 30,
       batch_at: new Date(2026, 9, 8, 6, 0).toISOString(),
       target_table: 'raw.branch_targets',
-      impact_text: null,
     },
   ];
 }
@@ -1757,7 +1743,7 @@ export function createSourcesHandlers() {
             job.id === 'job-ld-loans' ? 'src-core' : job.id === 'job-gl-balances' ? 'src-gl' : null,
           dlq_pending: errorGroups
             .filter((group) => group.job_id === job.id)
-            .reduce((total, group) => total + Math.max(group.count, 1), 0),
+            .reduce((total, group) => total + group.count, 0),
           dlq_retention_days: 30,
           // The api's vocabulary (ingest/schemas.py JobStatus, job_run.status): no "late" or
           // "running" job, lateness is lag beyond the freshness SLA.
@@ -1811,18 +1797,16 @@ export function createSourcesHandlers() {
       const records = errorGroups
         .filter((group) => group.job_id === params.id)
         .flatMap((group) =>
-          Array.from({ length: Math.max(group.count, 1) }, (_, index) => ({
+          Array.from({ length: group.count }, (_, index) => ({
             id: `${group.id}-${index + 1}`,
             job_id: group.job_id,
+            job_run_id: `${group.job_id}-run`,
             error_kind: group.id,
             error: group.cause,
             payload_ref: `dlq/${group.id}-${index + 1}.json`,
-            sample: group.sample,
-            display_count: group.count,
-            suggestion: group.suggestion,
-            blocked_by_drift_id: group.blocked_by_drift_id,
-            target_table: group.target_table,
-            impact_text: group.impact_text,
+            replay_count: 0,
+            discard_reason: null,
+            expires_at: new Date(new Date(group.batch_at).getTime() + 30 * 86_400_000).toISOString(),
             created_at: new Date(new Date(group.batch_at).getTime() + index).toISOString(),
             status: 'pending',
           })),
@@ -1833,12 +1817,6 @@ export function createSourcesHandlers() {
       const recordId = String(params.id);
       const group = errorGroups.find((candidate) => recordId.startsWith(`${candidate.id}-`));
       if (!group) return problem(404, 'not_found', 'Không tìm thấy bản ghi lỗi.');
-      if (group.blocked_by_drift_id)
-        return problem(
-          409,
-          'blocked_by_schema_drift',
-          `“${group.cause}” chỉ nạp lại được sau khi thay đổi cấu trúc được chấp nhận.`,
-        );
       errorGroups = errorGroups.map((candidate) =>
         candidate.id === group.id
           ? { ...candidate, count: Math.max(0, candidate.count - 1) }
@@ -2063,16 +2041,6 @@ export function createSourcesHandlers() {
         jobs = jobs.map((j) =>
           j.id === drift.job_id ? { ...j, status: 'running', status_reason: null } : j,
         );
-        errorGroups = errorGroups.map((g) =>
-          g.blocked_by_drift_id === drift.id
-            ? {
-                ...g,
-                blocked_by_drift_id: null,
-                suggestion:
-                  drift.status === 'accepted' ? 'Nạp lại' : 'Bỏ, hoặc sửa ánh xạ rồi nạp lại',
-              }
-            : g,
-        );
       }
       return HttpResponse.json(driftWire(drift));
     }),
@@ -2166,43 +2134,5 @@ export function createSourcesHandlers() {
       return HttpResponse.json(created, { status: 201 });
     }),
 
-    http.get('*/v1/error-record-groups', () => page(errorGroups)),
-    http.post('*/v1/error-record-groups\\:reload', async ({ request }) => {
-      const { ids } = (await request.json()) as { ids: string[] };
-      const chosen = errorGroups.filter((g) => ids?.includes(g.id));
-      if (chosen.length === 0) return problem(422, 'validation_failed', 'Chọn ít nhất một nhóm.');
-      const blocked = chosen.find((g) => g.blocked_by_drift_id);
-      if (blocked)
-        return problem(
-          409,
-          'blocked_by_schema_drift',
-          `“${blocked.cause}” chỉ nạp lại được sau khi thay đổi cấu trúc được chấp nhận.`,
-        );
-      const reloaded = chosen.reduce((n, g) => n + g.count, 0);
-      errorGroups = errorGroups.map((g) =>
-        ids.includes(g.id) ? { ...g, count: 0, suggestion: null, sample: null } : g,
-      );
-      return HttpResponse.json({ reloaded });
-    }),
-    http.post('*/v1/error-record-groups\\:discard', async ({ request }) => {
-      const { ids, reason } = (await request.json()) as { ids: string[]; reason: string };
-      if (!reason?.trim()) return problem(422, 'validation_failed', 'Cần lý do để bỏ bản ghi.');
-      const chosen = errorGroups.filter((g) => ids?.includes(g.id));
-      if (chosen.length === 0) return problem(422, 'validation_failed', 'Chọn ít nhất một nhóm.');
-      const discarded = chosen.reduce((n, g) => n + g.count, 0);
-      errorGroups = errorGroups.map((g) =>
-        ids.includes(g.id) ? { ...g, count: 0, suggestion: null, sample: null } : g,
-      );
-      return HttpResponse.json({ discarded });
-    }),
-    // Skipped records leave the reload queue but stay in the DLQ until retention runs out.
-    http.post('*/v1/error-record-groups/:action', ({ params }) => {
-      const [id, verb] = String(params.action).split(':');
-      const found = errorGroups.find((g) => g.id === id);
-      if (!found || verb !== 'skip') return problem(404, 'not_found', 'Không tìm thấy lô lỗi.');
-      const skipped = { ...found, count: 0, suggestion: null, sample: null };
-      errorGroups = errorGroups.map((g) => (g.id === id ? skipped : g));
-      return HttpResponse.json(skipped);
-    }),
   ];
 }

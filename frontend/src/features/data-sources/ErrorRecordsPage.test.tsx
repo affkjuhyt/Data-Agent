@@ -1,6 +1,7 @@
 /**
- * Bản ghi lỗi against the v1 mock: a group held by a structure change cannot reload; another
- * group is dropped with a reason; one batch is skipped after a confirm.
+ * Bản ghi lỗi against the v1 mock and DlqRecordView as the api sends it: records grouped by
+ * cause, totals from the jobs' dlq_pending, a group dropped with a reason, and a bulk reload that
+ * says what it queued.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -29,34 +30,58 @@ const renderPage = () =>
     </ToastProvider>,
   );
 
+/** DlqRecordView as the api sends it, for one job's records of one kind. */
+const wireRecord = (i: number, extra: object = {}) => ({
+  id: `r-${i}`,
+  job_id: 'j-1',
+  job_run_id: 'run-1',
+  error_kind: 'missing_key',
+  error: 'Thiếu customer_id',
+  payload_ref: `dlq/r-${i}.json`,
+  replay_count: 0,
+  discard_reason: null,
+  expires_at: '2026-12-01T00:00:00Z',
+  created_at: '2026-11-01T00:00:00Z',
+  status: 'pending',
+  ...extra,
+});
+
+/** One job holding `pending` records, of which the DLQ list serves `records`. */
+function oneJob(pending: number, records: object[], onList: () => void = () => {}) {
+  server.use(
+    http.get('*/v1/jobs', () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: 'j-1',
+            name: 'Nạp thẻ',
+            source_object: 'dbo.CARD',
+            status: 'active',
+            dlq_pending: pending,
+            dlq_retention_days: 30,
+          },
+        ],
+        next_page_token: '',
+      }),
+    ),
+    http.get('*/v1/jobs/:id/dlq', () => {
+      onList();
+      return HttpResponse.json({ items: records, next_page_token: '' });
+    }),
+  );
+}
+
 describe('ErrorRecordsPage', () => {
-  it('groups records by cause and links the structure change holding them', async () => {
+  it('groups records by cause and counts them per job', async () => {
     renderPage();
     expect(
       await screen.findByText(
-        '1.402 bản ghi từ 2 job · giữ 30 ngày · bản ghi đã che dữ liệu cá nhân',
+        '1.404 bản ghi từ 2 job · giữ 30 ngày · bản ghi đã che dữ liệu cá nhân',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Ngày ngoài khoảng hợp lệ' })).toBeDisabled();
-    expect(
-      screen.getByText(/1\.399 bản ghi chỉ nạp được sau khi thay đổi cấu trúc được chấp nhận/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Mẫu bản ghi · channel_code dài hơn 2 ký tự' }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Mở thay đổi cấu trúc' }));
-    expect(app.navigate).toHaveBeenCalledWith('data', 'DRIFT', 'drift-card-0810');
-  });
-
-  it('refuses to reload a group blocked by a structure change', async () => {
-    renderPage();
-    const reload = await screen.findByRole('button', { name: 'Nạp lại đã chọn' });
-    expect(reload).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'channel_code dài hơn 2 ký tự' }));
-    fireEvent.click(reload);
-    expect(
-      await screen.findByText(/chỉ nạp lại được sau khi thay đổi cấu trúc được chấp nhận/),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'channel_code dài hơn 2 ký tự' })).toBeEnabled();
+    expect(screen.getByText('1.399')).toBeInTheDocument();
+    expect(screen.queryByText(/Đang hiện/)).toBeNull();
   });
 
   it('drops a group only with a reason', async () => {
@@ -75,15 +100,8 @@ describe('ErrorRecordsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ bản ghi' }));
     expect(await screen.findByText('Đã bỏ 3 bản ghi.')).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: 'Thiếu customer_id' })).toBeDisabled(),
+      expect(screen.queryByRole('checkbox', { name: 'Thiếu customer_id' })).toBeNull(),
     );
-  });
-
-  it('keeps an empty DLQ group visible but unavailable', async () => {
-    renderPage();
-    const emptyGroup = await screen.findByRole('checkbox', { name: 'Ngày ngoài khoảng hợp lệ' });
-    expect(emptyGroup).toBeDisabled();
-    expect(screen.getByText('0')).toBeInTheDocument();
   });
 
   it('shows neither a suggestion column nor a sample the api does not send', async () => {
@@ -117,5 +135,74 @@ describe('ErrorRecordsPage', () => {
     expect(screen.queryByText('Cách xử lý gợi ý')).toBeNull();
     expect(screen.queryByRole('heading', { name: /Mẫu bản ghi/ })).toBeNull();
     expect(screen.queryByText('dlq/r-1.json')).toBeNull();
+  });
+  it('counts the pending records of the jobs, not the records one read brought back', async () => {
+    oneJob(
+      12_000,
+      Array.from({ length: 500 }, (_, i) => wireRecord(i)),
+    );
+    renderPage();
+    expect(
+      await screen.findByText(
+        '12.000 bản ghi từ 1 job · giữ 30 ngày · bản ghi đã che dữ liệu cá nhân',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Đang hiện 500 trong 12\.000 bản ghi chờ/),
+    ).toBeInTheDocument();
+  });
+
+  it('says how many records a partly failed reload queued, and reads the list again', async () => {
+    let lists = 0;
+    oneJob(3, [0, 1, 2].map((i) => wireRecord(i)), () => (lists += 1));
+    server.use(
+      http.post('*/v1/dlq/:id', ({ params }) =>
+        String(params.id).startsWith('r-1')
+          ? HttpResponse.json(
+              { status: 409, code: 'invalid_state', detail: 'Bản ghi đã khoá sau ba lần nạp lỗi.' },
+              { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+            )
+          : HttpResponse.json({ id: 'r', status: 'pending', poll_after_ms: 1000 }, { status: 202 }),
+      ),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Thiếu customer_id' }));
+    const before = lists;
+    fireEvent.click(screen.getByRole('button', { name: 'Nạp lại đã chọn' }));
+    expect(
+      await screen.findByText(
+        'Đã đưa 2 bản ghi vào hàng nạp lại; 1 bản ghi không nạp lại được: Bản ghi đã khoá sau ba lần nạp lỗi.',
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(lists).toBeGreaterThan(before));
+  });
+
+  it('draws only what DlqRecordView carries and leaves the reload to the api', async () => {
+    // Fields an older mock sent and the api never does: no drift link, sample or fix is drawn
+    // from them, and no client-side guard stops the reload before the api answers.
+    let posted = 0;
+    oneJob(1, [
+      wireRecord(0, {
+        blocked_by_drift_id: 'drift-1',
+        sample: '{ "txn_id": "T1" }',
+        suggestion: 'Chấp nhận thay đổi cấu trúc rồi nạp lại',
+        impact_text: 'Agent thiếu dữ liệu',
+      }),
+    ]);
+    server.use(
+      http.post('*/v1/dlq/:id', () => {
+        posted += 1;
+        return HttpResponse.json({ id: 'r-0', status: 'pending', poll_after_ms: 1000 }, { status: 202 });
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Thiếu customer_id' }));
+    expect(screen.queryByRole('button', { name: 'Mở thay đổi cấu trúc' })).toBeNull();
+    expect(screen.queryByText(/thay đổi cấu trúc được chấp nhận/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Mẫu bản ghi/ })).toBeNull();
+    expect(screen.queryByText('Cách xử lý gợi ý')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Nạp lại đã chọn' }));
+    expect(await screen.findByText('Đã đưa 1 bản ghi vào hàng nạp lại.')).toBeInTheDocument();
+    expect(posted).toBe(1);
   });
 });

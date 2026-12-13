@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
@@ -17,15 +16,16 @@ import {
   reloadErrorGroups,
   type ErrorRecordGroup,
 } from '../../lib/v1/sources';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 /*
- * "P04 · Bản ghi lỗi" (2281:17467, UC-04-07): records a job could not load, grouped by cause,
- * with the suggested fix. Selected groups are loaded again (in time order, without duplicates)
- * or dropped with a reason that goes to the audit log. A group whose cause is a structure change
- * loads only after that change is accepted; the right panel links to it. Figma's "Bỏ qua lô"
- * (skipBatch) is not drawn: skipping a batch is doing nothing, its records stay in the DLQ until
- * retention removes them (BR-57).
+ * "P04 · Bản ghi lỗi" (2281:17467, UC-04-07): records a job could not load, grouped by cause.
+ * Selected groups are loaded again (in time order, without duplicates) or dropped with a reason
+ * that goes to the audit log. Figma's suggested fix, record sample and link to the structure
+ * change holding a group are not drawn: DlqRecordView carries none of them, and the api, not
+ * this screen, refuses a record that cannot reload. Figma's "Bỏ qua lô" (skipBatch) is not
+ * drawn either: skipping a batch is doing nothing, its records stay in the DLQ until retention
+ * removes them (BR-57).
  */
 export default function ErrorRecordsPage() {
   const groups = useV1(['listErrorGroups'], listErrorGroups);
@@ -46,13 +46,12 @@ export default function ErrorRecordsPage() {
         </div>
       }
     >
-      {(page) => <ErrorGroups groups={page.items} />}
+      {(page) => <ErrorGroups groups={page.items} pending={page.pending} />}
     </AsyncRegion>
   );
 }
 
-function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
-  const { navigate } = useAppState();
+function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending: number }) {
   const toast = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [discarding, setDiscarding] = useState(false);
@@ -63,24 +62,17 @@ function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
   // Groups emptied by a reload or discard cannot be chosen again.
   const chosen = groups.filter((g) => selected.has(g.id) && g.count > 0);
   const chosenCount = chosen.reduce((n, g) => n + g.count, 0);
-  const total = groups.reduce((n, g) => n + g.count, 0);
+  // The records read back; the header counts the jobs' dlq_pending, which may be more.
+  const shownCount = groups.reduce((n, g) => n + g.count, 0);
   const jobs = new Set(groups.map((g) => g.job_id)).size;
   const retention = groups[0]?.retention_days ?? 30;
-  const blocked = groups.filter((g) => g.blocked_by_drift_id && g.count > 0);
-  const blockedCount = blocked.reduce((n, g) => n + g.count, 0);
-  const sampleGroup =
-    chosen.find((g) => g.sample) ?? groups.find((g) => g.sample && g.count > 0) ?? null;
-  // The api sends no suggested fix; the column shows only when a reader fills one.
-  const hasSuggestion = groups.some((g) => g.suggestion);
   const view = useTableView(groups, {
-    search: (group) =>
-      `${group.cause} ${group.table_name} ${formatNumber(group.count)} ${group.suggestion ?? ''}`,
+    search: (group) => `${group.cause} ${group.table_name} ${formatNumber(group.count)}`,
     filters: [{ id: 'job', label: 'Job', value: (group) => group.table_name }],
     sorts: [
       { id: 'cause', value: (group) => group.cause },
       { id: 'job', value: (group) => group.table_name },
       { id: 'count', value: (group) => group.count },
-      { id: 'suggestion', value: (group) => group.suggestion },
     ],
     pageSize: 50,
   });
@@ -93,22 +85,44 @@ function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
       return next;
     });
 
+  // A partial failure resolves with its counts and a total one rejects; either way records may
+  // have moved, so the list is read again — or the ones already queued stay selectable.
   const reload = useV1Mutation(() => reloadErrorGroups(chosen), {
     invalidates: [['listErrorGroups']],
-    onSuccess: ({ reloaded }) => {
-      toast({ tone: 'success', message: `Đã nạp lại ${formatNumber(reloaded)} bản ghi.` });
+    onSuccess: ({ reloaded, failed, error }) => {
+      const queued = `Đã đưa ${formatNumber(reloaded)} bản ghi vào hàng nạp lại`;
+      toast(
+        failed
+          ? {
+              tone: 'error',
+              message: `${queued}; ${formatNumber(failed)} bản ghi không nạp lại được: ${error}`,
+            }
+          : { tone: 'success', message: `${queued}.` },
+      );
       setSelected(new Set());
     },
-    onError: (e) => toast({ tone: 'error', message: `Không nạp lại được. ${e.message}` }),
+    onError: (e) => {
+      invalidateV1([['listErrorGroups']]);
+      toast({ tone: 'error', message: `Không nạp lại được. ${e.message}` });
+    },
   });
 
   const discardGroups = useV1Mutation((why: string) => discardErrorGroups(chosen, why), {
     invalidates: [['listErrorGroups']],
-    onSuccess: ({ discarded }) => {
-      toast({ tone: 'success', message: `Đã bỏ ${formatNumber(discarded)} bản ghi.` });
+    onSuccess: ({ discarded, failed, error }) => {
+      const dropped = `Đã bỏ ${formatNumber(discarded)} bản ghi`;
+      toast(
+        failed
+          ? {
+              tone: 'error',
+              message: `${dropped}; ${formatNumber(failed)} bản ghi không bỏ được: ${error}`,
+            }
+          : { tone: 'success', message: `${dropped}.` },
+      );
       setDiscarding(false);
       setSelected(new Set());
     },
+    onError: () => invalidateV1([['listErrorGroups']]),
   });
   const busy = reload.pending ? 'reload' : discardGroups.pending ? 'discard' : null;
   const discardError = invalid ?? discardGroups.error?.message;
@@ -128,7 +142,7 @@ function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
         bordered
         breadcrumb={['Dữ liệu', 'Bản ghi lỗi']}
         title="Bản ghi lỗi"
-        description={`${formatNumber(total)} bản ghi từ ${jobs} job · giữ ${retention} ngày · bản ghi đã che dữ liệu cá nhân`}
+        description={`${formatNumber(pending)} bản ghi từ ${jobs} job · giữ ${retention} ngày · bản ghi đã che dữ liệu cá nhân`}
         actions={
           <>
             <Button
@@ -173,15 +187,6 @@ function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
                 <SortableTh view={view} column="count" className="w-[116px] px-da-md py-da-md font-normal">
                   Số bản ghi
                 </SortableTh>
-                {hasSuggestion && (
-                  <SortableTh
-                    view={view}
-                    column="suggestion"
-                    className="w-[276px] px-da-md py-da-md font-normal max-[1279px]:hidden"
-                  >
-                    Cách xử lý gợi ý
-                  </SortableTh>
-                )}
               </tr>
             </thead>
             <tbody>
@@ -205,34 +210,21 @@ function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
                   <td className="px-da-md py-[9px] text-foreground da-mono">
                     {formatNumber(group.count)}
                   </td>
-                  {hasSuggestion && (
-                    <td className="px-da-md py-[9px] text-foreground da-body-small max-[1279px]:hidden">
-                      {group.suggestion ?? '—'}
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>
           </table>
           <TablePager view={view} />
-          {sampleGroup && (
-            <>
-              <h2 className="text-foreground da-heading-3">Mẫu bản ghi · {sampleGroup.cause}</h2>
-              <pre className="overflow-x-auto whitespace-pre-wrap rounded-md border border-border bg-background px-da-lg py-[10px] text-foreground da-mono">
-                {sampleGroup.sample}
-              </pre>
-            </>
-          )}
         </div>
         <aside
           aria-label="Trước khi nạp lại"
           className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1023px]:w-full max-[1023px]:border-l-0 max-[1023px]:border-t max-[1023px]:pb-da-xl"
         >
           <h2 className="text-foreground da-heading-3">Trước khi nạp lại</h2>
-          {blockedCount > 0 && (
+          {shownCount < pending && (
             <p className="text-foreground da-body-small">
-              · {formatNumber(blockedCount)} bản ghi chỉ nạp được sau khi thay đổi cấu trúc được
-              chấp nhận.
+              · Đang hiện {formatNumber(shownCount)} trong {formatNumber(pending)} bản ghi chờ;
+              nạp lại hoặc bỏ chỉ tác động lên các bản ghi đang hiện.
             </p>
           )}
           <p className="text-foreground da-body-small">
@@ -241,15 +233,6 @@ function ErrorGroups({ groups }: { groups: ErrorRecordGroup[] }) {
           <p className="text-foreground da-body-small">
             · Bản ghi bị bỏ được ghi kiểm toán kèm lý do.
           </p>
-          {blocked[0]?.blocked_by_drift_id && (
-            <button
-              type="button"
-              className="self-start text-primary da-body-strong hover:underline"
-              onClick={() => navigate('data', 'DRIFT', blocked[0].blocked_by_drift_id!)}
-            >
-              Mở thay đổi cấu trúc
-            </button>
-          )}
           <p className="text-muted-foreground da-caption">
             UC-04-07 · bản ghi lỗi giữ {retention} ngày rồi tự xoá
           </p>
