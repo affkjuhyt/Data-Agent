@@ -672,34 +672,25 @@ async function withActuals(raw: DetailWire, forecast: Forecast): Promise<Forecas
   };
 }
 
-/** Pages of 500 read before the latest forecast is drawn from what was read. */
-const PREDICTION_PAGES = 20;
-
 /*
- * The predictions endpoint answers every period ever forecast (the latest cut-off of each),
- * oldest period first, and has no "latest run" filter: its first page is the oldest forecast.
- * Every page is read and only the newest cut-off's rows are kept, which is one run's forecast.
+ * ?latest_run=true: only the newest cut-off's rows, one run's forecast; without it the endpoint
+ * answers every period ever forecast. A horizon may pass a page of 500 (up to 1000 periods), so
+ * the run's pages are followed.
  */
 async function latestPredictions(modelId: string): Promise<Schemas['PredictionPage']> {
-  let page = await ok<Schemas['PredictionPage']>(
-    api.GET('/v1/forecast-models/{id}/predictions', {
-      params: { path: { id: modelId }, query: { page_size: 500 } },
-    }),
-  );
-  const items = [...page.items];
-  for (let read = 1; page.next_page_token && read < PREDICTION_PAGES; read++) {
-    page = await ok<Schemas['PredictionPage']>(
+  const read = (page_token?: string) =>
+    ok<Schemas['PredictionPage']>(
       api.GET('/v1/forecast-models/{id}/predictions', {
-        params: {
-          path: { id: modelId },
-          query: { page_size: 500, page_token: page.next_page_token },
-        },
+        params: { path: { id: modelId }, query: { latest_run: true, page_size: 500, page_token } },
       }),
     );
+  let page = await read();
+  const items = [...page.items];
+  while (page.next_page_token) {
+    page = await read(page.next_page_token);
     items.push(...page.items);
   }
-  const newest = Math.max(...items.map((p) => Date.parse(p.cutoff_at)));
-  return { ...page, items: items.filter((p) => Date.parse(p.cutoff_at) === newest) };
+  return { ...page, items };
 }
 
 /** A model and its latest predictions, the forecast the rail opens when no job is addressed. */
@@ -1086,13 +1077,8 @@ function readModel(
                 tone: 'default',
               },
             ],
-            // The log holds every version's errors; the table is the monitored version's.
-            rows: accuracyRows(
-              (extras?.accuracy ?? [])
-                .filter((row) => row.model_version_id === (inUse ?? version)?.id)
-                .slice(0, ACCURACY_ROWS),
-              raw.frequency,
-            ),
+            // The api reads the monitored version's log alone (?model_version_id).
+            rows: accuracyRows(extras?.accuracy ?? [], raw.frequency),
             note: '',
           }
         : null,
@@ -1246,13 +1232,19 @@ export const getForecastModel = async (id: string) => {
     (raw.current_version_id ? await getVersion(raw.current_version_id).catch(() => null) : null);
   // The version to decide comes first: a v2 submitted beside the published v1.
   const version = ('pending_version' in raw ? raw.pending_version : null) ?? current;
+  // Monitoring is the version in use's accuracy log, else the candidate's.
+  const monitored = current ?? version;
   const [accuracy, backtest] = await Promise.all([
-    ok<Schemas['AccuracyPage']>(
-      api.GET('/v1/forecast-models/{id}/accuracy', {
-        // Other versions' rows are read and dropped: the route has no version filter.
-        params: { path: { id }, query: { page_size: 100 } },
-      }),
-    ).catch(() => null),
+    monitored
+      ? ok<Schemas['AccuracyPage']>(
+          api.GET('/v1/forecast-models/{id}/accuracy', {
+            params: {
+              path: { id },
+              query: { model_version_id: monitored.id, page_size: ACCURACY_ROWS },
+            },
+          }),
+        ).catch(() => null)
+      : Promise.resolve(null),
     version ? getBacktest(version.id).catch(() => null) : Promise.resolve(null),
   ]);
   return readModel(raw, { version, current, accuracy: accuracy?.items ?? [], backtest });

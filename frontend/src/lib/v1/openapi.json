@@ -91188,6 +91188,25 @@
       }
      },
      {
+      "description": "One version's errors; its MASE figures replace the released one's",
+      "in": "query",
+      "name": "model_version_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "One version's errors; its MASE figures replace the released one's",
+       "title": "Model Version Id"
+      }
+     },
+     {
       "in": "query",
       "name": "page_size",
       "required": false,
@@ -91647,6 +91666,18 @@
        ],
        "description": "Only forecasts cut by this moment, the latest per period (BR-157)",
        "title": "As Of"
+      }
+     },
+     {
+      "description": "Only the newest cut-off's forecast (one run), not every period ever",
+      "in": "query",
+      "name": "latest_run",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Only the newest cut-off's forecast (one run), not every period ever",
+       "title": "Latest Run",
+       "type": "boolean"
       }
      },
      {

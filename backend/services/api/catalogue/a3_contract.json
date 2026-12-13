@@ -7580,11 +7580,12 @@
     "scenario_id",
     "model_version_id",
     "from",
-    "to"
+    "to",
+    "latest_run"
    ],
-   "returns": "Danh sách Prediction (point, lo80, hi80, lo95, hi95, contributions). Luôn kèm giả định và nhãn mô hình (BR-158, BR-160)",
+   "returns": "Danh sách Prediction (point, lo80, hi80, lo95, hi95, contributions). Luôn kèm giả định và nhãn mô hình (BR-158, BR-160). Mặc định mỗi kỳ từng dự báo một dòng (lần cắt mới nhất của kỳ); ?latest_run=true chỉ giữ lần chạy có cutoff_at mới nhất (thêm 13/12/2026)",
    "errors": [],
-   "request_text": "?scenario_id, ?model_version_id, ?from, ?to"
+   "request_text": "?scenario_id, ?model_version_id, ?from, ?to, ?latest_run"
   },
   "GET /v1/forecast-models/{id}/accuracy": {
    "group": "Dự báo",
@@ -7594,11 +7595,17 @@
    "body": {},
    "query": [
     "from",
-    "to"
+    "to",
+    "model_version_id"
    ],
-   "returns": "Danh sách AccuracyLog. Kèm rolling_mase, tỷ lệ nằm trong khoảng 80% và 95%; chỉ đọc, không ghi gì: suy giảm do worker chấm điểm phát forecast.model.degraded (BR-160, sửa 12/10/2026)",
-   "errors": [],
-   "request_text": "?from, ?to"
+   "returns": "Danh sách AccuracyLog; ?model_version_id chỉ đọc sai số của một phiên bản, rolling_mase và backtest_mase khi đó là của phiên bản ấy (thêm 13/12/2026). Kèm rolling_mase, tỷ lệ nằm trong khoảng 80% và 95%; chỉ đọc, không ghi gì: suy giảm do worker chấm điểm phát forecast.model.degraded (BR-160, sửa 12/10/2026)",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "?from, ?to, ?model_version_id"
   },
   "GET /v1/formula-models": {
    "group": "Dự báo",

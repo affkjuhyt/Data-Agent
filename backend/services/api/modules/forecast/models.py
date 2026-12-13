@@ -16,7 +16,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError
@@ -767,6 +767,10 @@ async def list_predictions(
         datetime.datetime | None,
         Query(description="Only forecasts cut by this moment, the latest per period (BR-157)"),
     ] = None,
+    latest_run: Annotated[
+        bool,
+        Query(description="Only the newest cut-off's forecast (one run), not every period ever"),
+    ] = False,
 ) -> PredictionPage:
     p = fc.Prediction
     async with transaction(ROLE, principal) as session:
@@ -784,13 +788,17 @@ async def list_predictions(
             if scenario is None:
                 raise Problem(404, "not_found", "Scenario not found.")
         # Point in time: for each period, the latest forecast cut by as_of.
-        query = (
-            select(p)
-            .where(p.model_version_id == serving.id, p.cutoff_at <= (as_of or store.now()))
-            .where(p.scenario_id == scenario_id if scenario_id else p.scenario_id.is_(None))
-            .distinct(p.period)
-            .order_by(p.period, p.cutoff_at.desc())
+        known = (
+            p.model_version_id == serving.id,
+            p.cutoff_at <= (as_of or store.now()),
+            p.scenario_id == scenario_id if scenario_id else p.scenario_id.is_(None),
         )
+        query = select(p).where(*known).distinct(p.period).order_by(p.period, p.cutoff_at.desc())
+        if latest_run:
+            # One run is one cut-off: without this, every period ever forecast comes back, the
+            # oldest first, and the newest run is spread over the last pages.
+            newest = select(func.max(p.cutoff_at)).where(*known).scalar_subquery()
+            query = query.where(p.cutoff_at == newest)
         if period_from:
             query = query.where(p.period >= period_from)
         if period_to:
@@ -834,12 +842,22 @@ async def list_accuracy(
     as_of: Annotated[
         datetime.datetime | None, Query(description="Only errors recorded by this moment")
     ] = None,
+    model_version_id: Annotated[
+        uuid.UUID | None,
+        Query(description="One version's errors; its MASE figures replace the released one's"),
+    ] = None,
 ) -> AccuracyPage:
     a = fc.AccuracyLog
     async with transaction(ROLE, principal) as session:
         owner = await store.model(session, model_id, principal, data_space)
         versions = select(fc.ModelVersion.id).where(fc.ModelVersion.model_id == owner.id)
         query = select(a).where(a.model_version_id.in_(versions))
+        figured = owner.current_version_id
+        if model_version_id is not None:
+            # 422 on model_version_id when it is not a version of this model.
+            await _serving_version(session, owner, model_version_id)
+            query = query.where(a.model_version_id == model_version_id)
+            figured = model_version_id
         if as_of:
             query = query.where(a.recorded_at <= as_of)
         if period_from:
@@ -854,14 +872,8 @@ async def list_accuracy(
             page=page,
         )
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
-        figures = await _figures(
-            session, [owner.current_version_id] if owner.current_version_id else []
-        )
-    backtest_mase, rolling_mase = (
-        figures.get(owner.current_version_id, (None, None))
-        if owner.current_version_id
-        else (None, None)
-    )
+        figures = await _figures(session, [figured] if figured else [])
+    backtest_mase, rolling_mase = figures.get(figured, (None, None)) if figured else (None, None)
     return AccuracyPage(
         items=[AccuracyView.model_validate(r) for r in rows],
         next_page_token=token,

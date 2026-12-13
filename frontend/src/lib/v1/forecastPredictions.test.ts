@@ -1,7 +1,7 @@
 /**
  * The forecast a model opens on, read from GET /v1/forecast-models/{id}/predictions as the api
- * answers it: one row per period ever forecast (the latest cut-off of each), oldest period first,
- * in pages of at most 500 with a next_page_token.
+ * answers it: one row per period (the latest cut-off of each), oldest period first, in pages of at
+ * most 500 with a next_page_token; ?latest_run=true keeps the newest cut-off's run alone.
  */
 import fc from 'fast-check';
 import { http, HttpResponse } from 'msw';
@@ -53,7 +53,10 @@ let scenarioAsked: string | undefined;
 /** The api's query: DISTINCT ON (period) the latest cut-off, ordered by period, keyset paged. */
 function predictionsPage(url: URL) {
   const latest = new Map<string, Run>();
-  for (const run of runs)
+  // ?latest_run=true: the newest cut-off's run alone.
+  const newest = [...runs].sort((a, b) => b.cutoff.localeCompare(a.cutoff))[0];
+  const read = url.searchParams.get('latest_run') === 'true' && newest ? [newest] : runs;
+  for (const run of read)
     for (const period of run.periods) {
       const seen = latest.get(period);
       if (!seen || seen.cutoff < run.cutoff) latest.set(period, run);

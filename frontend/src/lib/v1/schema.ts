@@ -53163,6 +53163,8 @@ export interface operations {
                 to?: string | null;
                 /** @description Only errors recorded by this moment */
                 as_of?: string | null;
+                /** @description One version's errors; its MASE figures replace the released one's */
+                model_version_id?: string | null;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */
@@ -53402,6 +53404,8 @@ export interface operations {
                 to?: string | null;
                 /** @description Only forecasts cut by this moment, the latest per period (BR-157) */
                 as_of?: string | null;
+                /** @description Only the newest cut-off's forecast (one run), not every period ever */
+                latest_run?: boolean;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */
