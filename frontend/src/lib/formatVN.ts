@@ -263,19 +263,22 @@ export function formatElapsed(seconds: Numeric): string {
   return `${Math.floor(hours / 24)} ngày`;
 }
 
-/** "2h ago", "just now" — for timestamps in lists. */
+/**
+ * "3 giờ trước", "vừa xong" — for timestamps in lists. Vietnamese like every other formatter here:
+ * it is put into sentences ("làm mới 3 giờ trước"), where the old English "3h ago" read as a slip.
+ */
 export function formatRelative(value: DateInput, now: Date = new Date()): string {
   const d = toDate(value);
   if (!d) return DASH;
   const diff = Math.max(0, now.getTime() - d.getTime());
   const s = Math.floor(diff / 1000);
-  if (s < 45) return 'just now';
+  if (s < 45) return 'vừa xong';
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return `${m} phút trước`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return `${h} giờ trước`;
   const days = Math.floor(h / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return `${days} ngày trước`;
   return formatDate(d);
 }
 
@@ -288,7 +291,7 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?
  */
 export function formatCell(value: unknown): string {
   if (value === null || value === undefined) return DASH;
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
   if (typeof value === 'number' || typeof value === 'bigint') return formatNumber(value);
   if (value instanceof Date) return formatDateTime(value);
   if (typeof value === 'string') {

@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   formatCell,
@@ -143,14 +144,28 @@ describe('dates', () => {
     expect(WEEK_STARTS_ON).toBe(1);
   });
 
-  it('describes relative time in English', () => {
+  it('describes relative time in Vietnamese, as the sentences it is put in', () => {
     const now = new Date(2026, 5, 30, 12, 0, 0);
-    expect(formatRelative(new Date(2026, 5, 30, 11, 59, 40), now)).toBe('just now');
-    expect(formatRelative(new Date(2026, 5, 30, 11, 45), now)).toBe('15m ago');
-    expect(formatRelative(new Date(2026, 5, 30, 9, 0), now)).toBe('3h ago');
-    expect(formatRelative(new Date(2026, 5, 28, 9, 0), now)).toBe('2d ago');
+    expect(formatRelative(new Date(2026, 5, 30, 11, 59, 40), now)).toBe('vừa xong');
+    expect(formatRelative(new Date(2026, 5, 30, 11, 45), now)).toBe('15 phút trước');
+    expect(formatRelative(new Date(2026, 5, 30, 9, 0), now)).toBe('3 giờ trước');
+    expect(formatRelative(new Date(2026, 5, 28, 9, 0), now)).toBe('2 ngày trước');
     expect(formatRelative(new Date(2026, 5, 1), now)).toBe('01/06/2026');
     expect(formatRelative(null, now)).toBe('—');
+  });
+
+  it('never answers in English, whatever the gap (a later clock included)', () => {
+    const now = new Date(2026, 5, 30, 12, 0, 0);
+    const week = 7 * 24 * 3600 * 1000;
+    // Biased to the bucket edges (45 s, 1 h, 1 day, 7 days) where the wording changes.
+    const edges = [0, 44_999, 45_000, 3_599_999, 3_600_000, 86_399_999, 86_400_000, week - 1, week];
+    const gap = fc.oneof(fc.constantFrom(...edges), fc.integer({ min: -week, max: 2 * week }));
+    fc.assert(
+      fc.property(gap, (ms) => {
+        const text = formatRelative(new Date(now.getTime() - ms), now);
+        expect(text).toMatch(/^(vừa xong|\d+ (phút|giờ|ngày) trước|\d{2}\/\d{2}\/\d{4})$/);
+      }),
+    );
   });
 });
 
@@ -169,8 +184,8 @@ describe('formatCell', () => {
   it('formats by runtime type', () => {
     expect(formatCell(null)).toBe('—');
     expect(formatCell(undefined)).toBe('—');
-    expect(formatCell(true)).toBe('Yes');
-    expect(formatCell(false)).toBe('No');
+    expect(formatCell(true)).toBe('Có');
+    expect(formatCell(false)).toBe('Không');
     expect(formatCell(1284560000)).toBe('1.284.560.000');
     expect(formatCell('1284560000.00')).toBe('1.284.560.000');
     expect(formatCell('2026-06-30')).toBe('30/06/2026');
