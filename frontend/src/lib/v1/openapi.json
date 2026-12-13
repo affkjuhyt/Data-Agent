@@ -32737,6 +32737,27 @@
     "title": "Page[KnowledgeVersionView]",
     "type": "object"
    },
+   "Page_LineageTarget_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/LineageTarget"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_page_token": {
+      "default": "",
+      "title": "Next Page Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "Page[LineageTarget]",
+    "type": "object"
+   },
    "Page_MemberDetail_": {
     "properties": {
      "items": {
@@ -99778,18 +99799,75 @@
   },
   "/v1/lineage/targets": {
    "get": {
-    "description": "Return selectable catalogue objects for the lineage target picker.",
+    "description": "The datasets the lineage picker offers, by label, every one reachable page by page; ?q\nfinds one by its display name, schema or table.",
     "operationId": "listLineageTargets",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_token",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2048,
+       "title": "Page Token",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A3's name for page_token",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 2048,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A3's name for page_token",
+       "title": "Cursor"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "items": {
-          "$ref": "#/components/schemas/LineageTarget"
-         },
-         "title": "Response Listlineagetargets",
-         "type": "array"
+         "$ref": "#/components/schemas/Page_LineageTarget_"
         }
        }
       },

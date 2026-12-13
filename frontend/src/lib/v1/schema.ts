@@ -4376,7 +4376,8 @@ export interface paths {
         };
         /**
          * Danh sách đối tượng có thể chọn cho dòng dữ liệu
-         * @description Return selectable catalogue objects for the lineage target picker.
+         * @description The datasets the lineage picker offers, by label, every one reachable page by page; ?q
+         *     finds one by its display name, schema or table.
          */
         get: operations["listLineageTargets"];
         put?: never;
@@ -18631,6 +18632,16 @@ export interface components {
         Page_KnowledgeVersionView_: {
             /** Items */
             items: components["schemas"]["KnowledgeVersionView"][];
+            /**
+             * Next Page Token
+             * @default
+             */
+            next_page_token: string;
+        };
+        /** Page[LineageTarget] */
+        Page_LineageTarget_: {
+            /** Items */
+            items: components["schemas"]["LineageTarget"][];
             /**
              * Next Page Token
              * @default
@@ -58815,7 +58826,13 @@ export interface operations {
     };
     listLineageTargets: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string | null;
+                page_size?: number;
+                page_token?: string;
+                /** @description A3's name for page_token */
+                cursor?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -58828,7 +58845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LineageTarget"][];
+                    "application/json": components["schemas"]["Page_LineageTarget_"];
                 };
             };
             /** @description Invalid request */

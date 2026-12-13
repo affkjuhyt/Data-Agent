@@ -18,7 +18,7 @@ from collections import Counter
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Response
-from sqlalchemy import and_, func, literal, or_, select, tuple_
+from sqlalchemy import Text, and_, func, literal, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1152,37 +1152,59 @@ async def get_lineage(
     )
 
 
+# The picker's order: a dataset's label is its display name, or schema.table without one.
+LINEAGE_TARGET_ORDER = Order("label", descending=False)
+
+
 @router.get(
     "/v1/lineage/targets",
-    response_model=list[LineageTarget],
+    response_model=Page[LineageTarget],
     **endpoint("GET", "/v1/lineage/targets", operation_id="listLineageTargets"),
 )
 async def list_lineage_targets(
-    principal: CurrentPrincipal, data_space: CurrentDataSpace
-) -> list[LineageTarget]:
-    """Return selectable catalogue objects for the lineage target picker."""
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    page: Annotated[PageRequest, Depends(page_request)],
+    q: Annotated[str | None, Query(max_length=200)] = None,
+) -> Page[LineageTarget]:
+    """The datasets the lineage picker offers, by label, every one reachable page by page; ?q
+    finds one by its display name, schema or table."""
+    dataset = catalog.Dataset
+    # Typed: the page token decodes the label by the column's type (kernel/pagination.py).
+    label = func.coalesce(
+        func.nullif(dataset.display_name, ""),
+        dataset.schema_name + "." + dataset.table_name,
+        type_=Text,
+    )
+    query = select(dataset.id, label.label("label")).where(
+        dataset.org_id == principal.org_id,
+        dataset.data_space_id == data_space,
+        dataset.deleted_at.is_(None),
+    )
+    if q and q.strip():
+        term = q.strip()
+        query = query.where(
+            or_(
+                dataset.display_name.icontains(term, autoescape=True),
+                dataset.schema_name.icontains(term, autoescape=True),
+                dataset.table_name.icontains(term, autoescape=True),
+            )
+        )
+    query = keyset(
+        query,
+        columns={"label": label},
+        tiebreak=dataset.id,
+        order=LINEAGE_TARGET_ORDER,
+        page=page,
+    )
     async with transaction(ROLE, principal) as session:
-        rows = list(
-            (
-                await session.scalars(
-                    select(catalog.Dataset)
-                    .where(
-                        catalog.Dataset.org_id == principal.org_id,
-                        catalog.Dataset.data_space_id == data_space,
-                        catalog.Dataset.deleted_at.is_(None),
-                    )
-                    .order_by(catalog.Dataset.display_name, catalog.Dataset.table_name)
-                    .limit(500)
-                )
-            ).all()
+        rows, token = next_page(
+            list((await session.execute(query)).all()), order=LINEAGE_TARGET_ORDER, page=page
         )
-    return [
-        LineageTarget(
-            id=row.id,
-            label=row.display_name or f"{row.schema_name}.{row.table_name}",
-        )
-        for row in rows
-    ]
+    return Page(
+        items=[LineageTarget(id=row.id, label=row.label) for row in rows],
+        next_page_token=token,
+    )
 
 
 # --- data marts and shared data products ---------------------------------------------------------

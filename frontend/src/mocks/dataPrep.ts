@@ -870,12 +870,17 @@ export function createDataPrepHandlers() {
     }),
 
     /* Dòng dữ liệu */
-    http.get('*/v1/lineage/targets', () =>
-      HttpResponse.json([
-        { id: 'metric-npl', label: 'NPL_RATIO v4 · chỉ số' },
-        { id: 'prep-loans', label: 'prep.loans_retail · bảng' },
-      ]),
-    ),
+    // Page[LineageTarget]; ?q searches the labels as the api does.
+    http.get('*/v1/lineage/targets', ({ request }) => {
+      const q = (new URL(request.url).searchParams.get('q') ?? '').toLowerCase();
+      return HttpResponse.json({
+        items: [
+          { id: 'metric-npl', label: 'NPL_RATIO v4 · chỉ số' },
+          { id: 'prep-loans', label: 'prep.loans_retail · bảng' },
+        ].filter((t) => t.label.toLowerCase().includes(q)),
+        next_page_token: '',
+      });
+    }),
     http.get('*/v1/lineage', ({ request }) => {
       const target = new URL(request.url).searchParams.get('object_id');
       if (target === 'metric-npl') return HttpResponse.json(lineageWire(lineageFixture()));

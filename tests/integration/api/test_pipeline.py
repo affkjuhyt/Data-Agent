@@ -825,10 +825,56 @@ async def test_lineage_targets_lists_visible_datasets(pp: Space) -> None:
     async with client(pp) as api:
         response = await api.get("/v1/lineage/targets", headers=pp.headers("analyst"))
     assert response.status_code == 200, response.text
-    ids = {item["id"] for item in response.json()}
+    assert response.json()["next_page_token"] == ""
+    ids = {item["id"] for item in response.json()["items"]}
     assert str(pp.raw) in ids
     assert str(pp.derived) in ids
     assert str(pp.other_dataset) not in ids
+
+
+async def test_lineage_targets_page_by_label_and_search_by_name(pp: Space) -> None:
+    """A1.4: every dataset of the space is reachable page by page in label order (no cap), and
+    ?q finds one by its name or table without reading the list."""
+    named = [_dataset(pp.seed, pp.org, pp.space, f"bang_{i:02d}") for i in range(5)]
+    # No display name: labelled schema.table, and still in label order.
+    unnamed = _dataset(pp.seed, pp.org, pp.space, "zz_khong_ten")
+    pp.run("UPDATE catalog.dataset SET display_name = NULL WHERE id = %s", unnamed)
+    gone = _dataset(pp.seed, pp.org, pp.space, "bang_da_xoa")
+    pp.run("UPDATE catalog.dataset SET deleted_at = now() WHERE id = %s", gone)
+    seen: list[dict[str, str]] = []
+    token = ""
+    async with client(pp) as api:
+        for _ in range(10):
+            page = await api.get(
+                "/v1/lineage/targets",
+                params={"page_size": 2, "page_token": token},
+                headers=pp.headers("analyst"),
+            )
+            assert page.status_code == 200, page.text
+            assert len(page.json()["items"]) <= 2
+            seen += page.json()["items"]
+            token = page.json()["next_page_token"]
+            if not token:
+                break
+        found = await api.get(
+            "/v1/lineage/targets", params={"q": "BANG_0"}, headers=pp.headers("analyst")
+        )
+        by_table = await api.get(
+            "/v1/lineage/targets", params={"q": "khong_ten"}, headers=pp.headers("analyst")
+        )
+        bad = await api.get(
+            "/v1/lineage/targets", params={"page_token": "x"}, headers=pp.headers("analyst")
+        )
+    assert token == ""
+    expected = {pp.raw, pp.derived, unnamed, *named}
+    assert sorted(i["id"] for i in seen) == sorted(str(i) for i in expected)
+    labels = [i["label"] for i in seen]
+    assert labels == sorted(labels)
+    assert {"label": "ws_tin_dung.zz_khong_ten", "id": str(unnamed)} in seen
+    assert found.status_code == 200, found.text
+    assert [i["id"] for i in found.json()["items"]] == [str(i) for i in named]
+    assert [i["id"] for i in by_table.json()["items"]] == [str(unnamed)]
+    assert bad.status_code == 400
 
 
 def _edge(
