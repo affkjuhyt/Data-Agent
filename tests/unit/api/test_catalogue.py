@@ -29,8 +29,9 @@ def test_snapshot_holds_all_of_a2() -> None:
     # 23/11/2026), plus a document's elements, tables and table cells (DI-16, 23/11/2026), plus
     # the document corpus's health (DI-21, 24/11/2026), plus the Data Space's business notes
     # listed and written, and what the agent remembers of the caller, read and forgotten (AN-07,
-    # 03/12/2026), plus the Data Space's metric tree (AN-07, 12/12/2026).
-    assert len(data["endpoints"]) == 477
+    # 03/12/2026), plus the Data Space's metric tree (AN-07, 12/12/2026), plus a job's DLQ
+    # records replayed and discarded in one call (13/12/2026).
+    assert len(data["endpoints"]) == 479
     assert len(data["groups"]) == 21
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 

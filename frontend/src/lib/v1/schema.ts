@@ -3965,6 +3965,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/jobs/{id}/dlq:discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bỏ nhiều bản ghi lỗi của một job kèm lý do trong một lời gọi (thêm 13/12/2026)
+         * @description 200: discarding is done in this transaction. BR-104 is judged per run on what this call
+         *     would bring it to: past 1% the run's records are all left for the Data Space owner, as
+         *     discarding them one by one would have stopped at the line.
+         */
+        post: operations["discardJobDlq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/jobs/{id}/dlq:replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nạp lại nhiều bản ghi lỗi của một job trong một lời gọi (thêm 13/12/2026)
+         * @description 202 as a single record's :replay: queuing is done here, loading is worker-ingest's, and
+         *     the job's DLQ list (Location) shows each record leave pending as it is loaded.
+         */
+        post: operations["replayJobDlq"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/jobs/{id}:backfill": {
         parameters: {
             query?: never;
@@ -11982,6 +12025,58 @@ export interface components {
              */
             job_id: string;
         };
+        /**
+         * DlqBulk
+         * @description The records of one job a bulk replay acts on, as the list showed them.
+         */
+        DlqBulk: {
+            /** Record Ids */
+            record_ids: string[];
+        };
+        /** DlqBulkDiscard */
+        DlqBulkDiscard: {
+            /** Reason */
+            reason: string;
+            /** Record Ids */
+            record_ids: string[];
+        };
+        /**
+         * DlqBulkDiscarded
+         * @description `skipped` were already discarded.
+         */
+        DlqBulkDiscarded: {
+            /** Discarded */
+            discarded: number;
+            /** Refused */
+            refused: components["schemas"]["DlqRefusal"][];
+            /** Skipped */
+            skipped: number;
+        };
+        /**
+         * DlqBulkReplay
+         * @description 202 of a bulk replay: `id` is the job, whose DLQ list (Location) shows each record leave
+         *     pending as worker-ingest loads it. `skipped` were already on their way or loaded.
+         */
+        DlqBulkReplay: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Poll After Ms
+             * @default 1000
+             */
+            poll_after_ms: number;
+            /** Queued */
+            queued: number;
+            /** Refused */
+            refused: components["schemas"]["DlqRefusal"][];
+            /** Skipped */
+            skipped: number;
+            /** Status */
+            status: string;
+        };
         /** DlqRecordView */
         DlqRecordView: {
             /**
@@ -12019,8 +12114,26 @@ export interface components {
             payload_ref: string;
             /** Replay Count */
             replay_count: number;
+            /**
+             * Replay Queued
+             * @default false
+             */
+            replay_queued: boolean;
             /** Status */
             status: string;
+        };
+        /**
+         * DlqRefusal
+         * @description Records a bulk action did not touch, for one reason: the code a single record's route
+         *     would have answered (invalid_state, not_found, business_rule_violated).
+         */
+        DlqRefusal: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /** Record Ids */
+            record_ids: string[];
         };
         /**
          * DocTableView
@@ -13060,6 +13173,8 @@ export interface components {
             assignee_id?: string | null;
             /** Error Kind */
             error_kind?: ("definition" | "synonym" | "data" | "freshness" | "model" | "formula" | "retrieval") | null;
+            /** Fix Kind */
+            fix_kind?: ("metric_version" | "synonym" | "example" | "knowledge_page" | "source_data" | "model_config" | "prompt" | "code" | "none") | null;
             /** Root Cause */
             root_cause?: string | null;
             /** Severity */
@@ -55705,6 +55820,7 @@ export interface operations {
             query?: {
                 status?: string | null;
                 error_kind?: string | null;
+                replay_queued?: boolean | null;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */
@@ -55726,6 +55842,238 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_DlqRecordView_"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    discardJobDlq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DlqBulkDiscard"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DlqBulkDiscarded"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Precondition failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    replayJobDlq: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DlqBulk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DlqBulkReplay"];
                 };
             };
             /** @description Invalid request */

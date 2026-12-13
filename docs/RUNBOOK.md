@@ -756,6 +756,21 @@ UTC when create omits `schedule_cron`); it is not log-based CDC and still needs 
 instead of inventing an empty sample in the api. A dated backfill sets `job_run.cursor_from/to`
 and does not advance `ingestion_job.cursor_value`. DLQ rows are written on type-fit failures when
 `on_invalid_record = quarantine_30d`; `POST /v1/dlq/{id}:replay` emits `dlq_record.replay_requested`.
+Dữ liệu › Bản ghi lỗi acts on a job's records in one call: `POST /v1/jobs/{id}/dlq:replay`
+(202, `{queued, skipped, refused}`) and `POST /v1/jobs/{id}/dlq:discard` (`reason`, 200,
+`{discarded, skipped, refused}`), up to 10,000 `record_ids`. A record stays `pending` until
+worker-ingest loads it; while its `replay_requested` sits unhandled in `ingest.outbox`
+(`published_at` and `dead_at` null) it is "queued": the list shows `replay_queued` (filter
+`?replay_queued=false`) and asking again queues nothing. A replay that died in the outbox frees
+the record to be asked again. worker-ingest reads the record under `FOR UPDATE`, so two events of
+one record load it once.
+
+```sql
+-- records of a job queued for replay and not handled yet
+SELECT d.id, d.replay_count, o.attempts, o.last_error FROM ingest.dlq_record d
+JOIN ingest.outbox o ON o.aggregate_id = d.id AND o.event_type = 'dlq_record.replay_requested'
+WHERE d.job_id = '<job id>' AND o.published_at IS NULL AND o.dead_at IS NULL;
+```
 
 Before reading, the cursor is checked (RES-18): on PostgreSQL it must be a column of the table and
 a number, a date or a timestamp; on the other drivers its maximum must be a number or an ISO moment.

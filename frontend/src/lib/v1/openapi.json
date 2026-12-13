@@ -14351,6 +14351,122 @@
     "title": "DistributionView",
     "type": "object"
    },
+   "DlqBulk": {
+    "description": "The records of one job a bulk replay acts on, as the list showed them.",
+    "properties": {
+     "record_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "title": "Record Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "record_ids"
+    ],
+    "title": "DlqBulk",
+    "type": "object"
+   },
+   "DlqBulkDiscard": {
+    "properties": {
+     "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     },
+     "record_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "title": "Record Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "record_ids",
+     "reason"
+    ],
+    "title": "DlqBulkDiscard",
+    "type": "object"
+   },
+   "DlqBulkDiscarded": {
+    "description": "`skipped` were already discarded.",
+    "properties": {
+     "discarded": {
+      "title": "Discarded",
+      "type": "integer"
+     },
+     "refused": {
+      "items": {
+       "$ref": "#/components/schemas/DlqRefusal"
+      },
+      "title": "Refused",
+      "type": "array"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "discarded",
+     "skipped",
+     "refused"
+    ],
+    "title": "DlqBulkDiscarded",
+    "type": "object"
+   },
+   "DlqBulkReplay": {
+    "description": "202 of a bulk replay: `id` is the job, whose DLQ list (Location) shows each record leave\npending as worker-ingest loads it. `skipped` were already on their way or loaded.",
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "poll_after_ms": {
+      "default": 1000,
+      "title": "Poll After Ms",
+      "type": "integer"
+     },
+     "queued": {
+      "title": "Queued",
+      "type": "integer"
+     },
+     "refused": {
+      "items": {
+       "$ref": "#/components/schemas/DlqRefusal"
+      },
+      "title": "Refused",
+      "type": "array"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "queued",
+     "skipped",
+     "refused"
+    ],
+    "title": "DlqBulkReplay",
+    "type": "object"
+   },
    "DlqRecordView": {
     "properties": {
      "created_at": {
@@ -14405,6 +14521,11 @@
       "title": "Replay Count",
       "type": "integer"
      },
+     "replay_queued": {
+      "default": false,
+      "title": "Replay Queued",
+      "type": "boolean"
+     },
      "status": {
       "title": "Status",
       "type": "string"
@@ -14424,6 +14545,34 @@
      "created_at"
     ],
     "title": "DlqRecordView",
+    "type": "object"
+   },
+   "DlqRefusal": {
+    "description": "Records a bulk action did not touch, for one reason: the code a single record's route\nwould have answered (invalid_state, not_found, business_rule_violated).",
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "record_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Record Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "code",
+     "detail",
+     "record_ids"
+    ],
+    "title": "DlqRefusal",
     "type": "object"
    },
    "DocTableView": {
@@ -17494,6 +17643,28 @@
        }
       ],
       "title": "Error Kind"
+     },
+     "fix_kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "metric_version",
+         "synonym",
+         "example",
+         "knowledge_page",
+         "source_data",
+         "model_config",
+         "prompt",
+         "code",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fix Kind"
      },
      "root_cause": {
       "anyOf": [
@@ -95164,6 +95335,22 @@
      },
      {
       "in": "query",
+      "name": "replay_queued",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Replay Queued"
+      }
+     },
+     {
+      "in": "query",
       "name": "page_size",
       "required": false,
       "schema": {
@@ -95340,6 +95527,314 @@
      }
     ],
     "summary": "Bản ghi lỗi",
+    "tags": [
+     "Nạp dữ liệu"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-07"
+    ]
+   }
+  },
+  "/v1/jobs/{id}/dlq:discard": {
+   "post": {
+    "description": "200: discarding is done in this transaction. BR-104 is judged per run on what this call\nwould bring it to: past 1% the run's records are all left for the Data Space owner, as\ndiscarding them one by one would have stopped at the line.",
+    "operationId": "discardJobDlq",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DlqBulkDiscard"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DlqBulkDiscarded"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Bỏ nhiều bản ghi lỗi của một job kèm lý do trong một lời gọi (thêm 13/12/2026)",
+    "tags": [
+     "Nạp dữ liệu"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-07"
+    ]
+   }
+  },
+  "/v1/jobs/{id}/dlq:replay": {
+   "post": {
+    "description": "202 as a single record's :replay: queuing is done here, loading is worker-ingest's, and\nthe job's DLQ list (Location) shows each record leave pending as it is loaded.",
+    "operationId": "replayJobDlq",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DlqBulk"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DlqBulkReplay"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Nạp lại nhiều bản ghi lỗi của một job trong một lời gọi (thêm 13/12/2026)",
     "tags": [
      "Nạp dữ liệu"
     ],

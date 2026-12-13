@@ -206,7 +206,7 @@ Dịch vụ: Connector service (catalog). 20 endpoint. Hai endpoint chứng nh�
 
 ### Nạp dữ liệu
 
-Dịch vụ: Ingestion service (ingest). 20 endpoint.
+Dịch vụ: Ingestion service (ingest). 22 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -222,6 +222,8 @@ Dịch vụ: Ingestion service (ingest). 20 endpoint.
 | POST | /v1/jobs/{id}:resolve-drift | Xử lý thay đổi cấu trúc: nhận cột mới, tạm dừng hoặc nạp lại toàn bộ | 04-09 | admin\_data |
 | POST | /v1/dlq/{id}:replay | Nạp lại bản ghi lỗi | 04-07 | admin\_data |
 | POST | /v1/dlq/{id}:discard | Bỏ bản ghi kèm lý do | 04-07 | admin\_data |
+| POST | /v1/jobs/{id}/dlq:replay | Nạp lại nhiều bản ghi lỗi của một job trong một lời gọi (thêm 13/12/2026) | 04-07 | admin\_data |
+| POST | /v1/jobs/{id}/dlq:discard | Bỏ nhiều bản ghi lỗi của một job kèm lý do trong một lời gọi (thêm 13/12/2026) | 04-07 | admin\_data |
 | POST | /v1/uploads | Tải tệp CSV, Excel (multipart) | 04-08 | upload |
 | GET | /v1/uploads | Danh sách tệp đã tải | 04-08 | upload |
 | GET | /v1/uploads/{id} | Chi tiết tệp đã tải | 04-08 | upload |
@@ -832,11 +834,13 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/jobs/{id}:resume | — | IngestionJob | 409 invalid\_state (đang schema\_drift chưa duyệt) |
 | POST /v1/jobs/{id}:backfill | from\*, to\* | 202, Location tới job\_run | 422 business\_rule\_violated (khoảng quá giới hạn của nguồn) |
 | GET /v1/job-runs | ?job\_id, ?status, ?from, ?to | Danh sách JobRun | — |
-| GET /v1/jobs/{id}/dlq | ?status, ?error\_kind | Danh sách DlqRecord | — |
+| GET /v1/jobs/{id}/dlq | ?status, ?error\_kind, ?replay\_queued | Danh sách DlqRecord; replay\_queued: đã xin nạp lại, worker-ingest chưa xử lý (bản ghi vẫn pending) (13/12/2026) | — |
 | GET /v1/job-samples/{id} | — | IngestionJobDryRun: mẫu và lỗi của lần chạy thử do worker-ingest điền (thêm 12/11/2026) | 404 not\_found |
 | POST /v1/jobs/{id}:resolve-drift | action\* (accept\_additive, pause, rebuild\_full, accept\_mapping), mapping | IngestionJob (thêm 12/11/2026). accept\_mapping: mapping {cột cũ: cột mới} đổi tên cột, worker tạo phiên bản mới, nạp lại bản ghi DLQ khớp, job chạy tiếp từ con trỏ (12/12/2026) | 409 invalid\_state (job không ở schema\_drift, hay không tạm dừng vì đổi cấu trúc với accept\_mapping); 422 validation\_failed (accept\_mapping thiếu mapping) |
-| POST /v1/dlq/{id}:replay | — | 202, Location tới dlq\_record | 409 invalid\_state (đã khoá sau 3 lần lỗi) |
+| POST /v1/dlq/{id}:replay | — | 202, Location tới dlq\_record. Đã xin nạp lại và chưa xử lý thì trả 202, không xin lần hai | 409 invalid\_state (đã khoá sau 3 lần lỗi) |
 | POST /v1/dlq/{id}:discard | reason\* | DlqRecord. BR-104 | — |
+| POST /v1/jobs/{id}/dlq:replay | record\_ids\* (tối đa 10.000) | 202, Location tới GET /v1/jobs/{id}/dlq; {id (job), status, poll\_after\_ms, queued, skipped (đã xin nạp lại hoặc đã nạp), refused [{code, detail, record\_ids}]}. Mỗi bản ghi xin nạp lại một lần dù gọi trùng (13/12/2026) | 404 not\_found (job); 422 validation\_failed |
+| POST /v1/jobs/{id}/dlq:discard | record\_ids\* (tối đa 10.000), reason\* | {discarded, skipped (đã bỏ), refused [{code, detail, record\_ids}]}. BR-104 xét theo lượt chạy: quá 1% thì cả lượt đó chờ người phụ trách Data Space (13/12/2026) | 404 not\_found (job); 422 validation\_failed |
 | POST /v1/uploads | file\*, sheet | FileUpload. multipart/form-data; trả kết quả nhận dạng cấu trúc và kiểm tra | 413 payload\_too\_large; 422 validation\_failed (định dạng không hỗ trợ) |
 | GET /v1/uploads | — | Page<FileUpload> | — |
 | GET /v1/uploads/{id} | — | FileUpload | 404 not_found |

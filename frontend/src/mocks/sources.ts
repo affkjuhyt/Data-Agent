@@ -1815,6 +1815,47 @@ export function createSourcesHandlers() {
         );
       return page(records);
     }),
+    // A job's records in one call (POST /v1/jobs/{id}/dlq:replay|:discard): each id of a group
+    // leaves it; an id of no group is refused as the api refuses it.
+    ...(['replay', 'discard'] as const).map((verb) =>
+      http.post(`*/v1/jobs/:id/dlq\\:${verb}`, async ({ params, request }) => {
+        const body = (await request.json()) as { record_ids?: string[]; reason?: string };
+        if (verb === 'discard' && !body.reason?.trim())
+          return problem(422, 'validation_failed', 'Cần lý do để bỏ bản ghi.');
+        const unknown: string[] = [];
+        let done = 0;
+        for (const recordId of body.record_ids ?? []) {
+          const group = errorGroups.find(
+            (candidate) =>
+              candidate.job_id === params.id && recordId.startsWith(`${candidate.id}-`),
+          );
+          if (!group || group.count === 0) {
+            unknown.push(recordId);
+            continue;
+          }
+          done += 1;
+          errorGroups = errorGroups.map((candidate) =>
+            candidate.id === group.id ? { ...candidate, count: candidate.count - 1 } : candidate,
+          );
+        }
+        const refused = unknown.length
+          ? [{ code: 'not_found', detail: 'Not a DLQ record of this job.', record_ids: unknown }]
+          : [];
+        return verb === 'replay'
+          ? HttpResponse.json(
+              {
+                id: params.id,
+                status: 'pending',
+                poll_after_ms: 2000,
+                queued: done,
+                skipped: 0,
+                refused,
+              },
+              { status: 202 },
+            )
+          : HttpResponse.json({ discarded: done, skipped: 0, refused });
+      }),
+    ),
     http.post('*/v1/dlq/:id\\:replay', ({ params }) => {
       const recordId = String(params.id);
       const group = errorGroups.find((candidate) => recordId.startsWith(`${candidate.id}-`));

@@ -623,3 +623,108 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
         (4,),
     ]
     assert physical
+
+
+async def test_concurrent_replays_of_one_record_load_it_once(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    """Two replay events of one record handled at once (a second click before the first was
+    handled, or a relay retry) must not both load it: the record is read under its row lock, so
+    the second waits and finds it replayed."""
+    import asyncio
+
+    from services.worker_ingest import dlq
+
+    source_table = f"cards_{uuid.uuid4().hex[:8]}"
+    parts = urlsplit(ddl_server["dataagent"])
+    with seed.conn.cursor() as cur:
+        # Text columns: the held row's payload is loaded as text, the workspace table's types.
+        cur.execute(f'CREATE TABLE public."{source_table}" (id text, so_du text)')
+        cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES ('1', '10')")
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Cards")
+    owner = seed.row(
+        "org.app_user", org_id=org, external_id="kc-cd", username="cd", display_name="Cd"
+    )
+    space = seed.row("org.data_space", org_id=org, code="DS-CD", name="Cards", steward_id=owner)
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=space,
+        name="Core",
+        kind="postgresql",
+        host=parts.hostname,
+        port=parts.port,
+        database_name=parts.path.lstrip("/"),
+        conn_options=json.dumps({"schema": "public", "sslmode": "disable"}),
+        secret_ref=f"secret/tenants/{org}/sources/core",
+        mode="ingest",
+        status="active",
+        created_by=owner,
+    )
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=org,
+        data_space_id=space,
+        source_id=source,
+        name="Thẻ",
+        mode="full",
+        source_object=source_table,
+        status="active",
+        created_by=owner,
+        updated_by=owner,
+    )
+
+    async def _read(_self: worker.Reader, _org: uuid.UUID, _ref: str) -> Credentials:
+        return Credentials(str(parts.username), str(parts.password))
+
+    async def _loaded(_ref: str) -> tuple[list[dict[str, str]], list[object]]:
+        # Long enough for the other handler to read the record before this one writes it.
+        await asyncio.sleep(0.3)
+        return [{"name": n, "label": n, "type": "text"} for n in ("id", "so_du")], ["2", "20"]
+
+    monkeypatch.setattr(worker.Reader, "read", _read)
+    monkeypatch.setattr(dlq, "load_payload", _loaded)
+    await worker.handle(
+        Event(
+            uuid.uuid4(),
+            org,
+            "ingestion_job.created",
+            "ingestion_job",
+            job,
+            {"job_id": str(job), "principal_id": str(owner)},
+        )
+    )
+    table = seed.one(
+        "SELECT d.table_name FROM catalog.dataset d JOIN ingest.ingestion_job j"
+        " ON j.target_dataset_id = d.id WHERE j.id = %s",
+        job,
+    )
+    run_id = seed.one("SELECT id FROM ingest.job_run WHERE job_id = %s LIMIT 1", job)
+    record = seed.row(
+        "ingest.dlq_record",
+        org_id=org,
+        job_id=job,
+        job_run_id=run_id,
+        payload_ref="dlq/held.json",
+        error_kind="type_error",
+        error="so_du sai kiểu",
+    )
+
+    def replay() -> Event:
+        return Event(
+            uuid.uuid4(),
+            org,
+            worker.REPLAY,
+            "dlq_record",
+            record,
+            {"dlq_record_id": str(record), "job_id": str(job), "principal_id": str(owner)},
+        )
+
+    await asyncio.gather(worker.handle_replay(replay()), worker.handle_replay(replay()))
+    assert seed.one(f"SELECT count(*) FROM {located(seed, table)} WHERE id = '2'") == 1
+    assert (
+        seed.one(
+            "SELECT status || ' ' || replay_count FROM ingest.dlq_record WHERE id = %s", record
+        )
+        == "replayed 1"
+    )

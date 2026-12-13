@@ -207,6 +207,52 @@ class DlqRecordView(BaseModel):
     discard_reason: str | None
     expires_at: datetime.datetime
     created_at: datetime.datetime
+    # A replay is on its way (its dlq_record.replay_requested not handled yet by worker-ingest):
+    # the record is still pending, and asking again queues nothing.
+    replay_queued: bool = False
+
+
+# A job holds up to 10,000 pending records at once that the screen reads (allPages); one bulk
+# call takes them all.
+DLQ_BULK_MAX = 10_000
+
+
+class DlqBulk(BaseModel):
+    """The records of one job a bulk replay acts on, as the list showed them."""
+
+    record_ids: list[uuid.UUID] = Field(min_length=1, max_length=DLQ_BULK_MAX)
+
+
+class DlqBulkDiscard(DlqBulk):
+    reason: str = Field(min_length=1, max_length=2_000)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class DlqRefusal(BaseModel):
+    """Records a bulk action did not touch, for one reason: the code a single record's route
+    would have answered (invalid_state, not_found, business_rule_violated)."""
+
+    code: str
+    detail: str
+    record_ids: list[uuid.UUID]
+
+
+class DlqBulkReplay(Accepted):
+    """202 of a bulk replay: `id` is the job, whose DLQ list (Location) shows each record leave
+    pending as worker-ingest loads it. `skipped` were already on their way or loaded."""
+
+    queued: int
+    skipped: int
+    refused: list[DlqRefusal]
+
+
+class DlqBulkDiscarded(BaseModel):
+    """`skipped` were already discarded."""
+
+    discarded: int
+    skipped: int
+    refused: list[DlqRefusal]
 
 
 # --- uploads ------------------------------------------------------------------------------------

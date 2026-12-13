@@ -1,11 +1,11 @@
 /**
  * Bản ghi lỗi against DlqRecordView as the api sends it: the totals are the jobs' dlq_pending,
- * not one page of records, and a bulk reload or discard is one POST per record whose outcome is
- * counted record by record: a partial failure says how many went through instead of hiding them
- * behind the first error.
+ * not one page of records, records already queued for reload are not offered, and a bulk reload
+ * or discard is one POST per job whose counts are the api's: what it did, what needed nothing,
+ * what it refused and why. A job whose call fails does not hide what the others did.
  */
 import fc from 'fast-check';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -89,108 +89,129 @@ describe('the DLQ as the api pages it', () => {
     expect(list.items[0].record_ids).toHaveLength(1200);
   });
 
-  it('counts each record of a bulk reload as queued or failed, posting each once', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(fc.oneof(fc.constant(true), fc.constant(false)), { minLength: 1, maxLength: 40 }),
-        async (outcomes) => {
-          const posted: string[] = [];
-          server.resetHandlers(
-            http.post('*/v1/dlq/:id', ({ params }) => {
-              const id = String(params.id).replace(/:replay$/, '');
-              posted.push(id);
-              return outcomes[Number(id.slice(2))]
-                ? HttpResponse.json({ id, status: 'pending', poll_after_ms: 1000 }, { status: 202 })
-                : problem(409, 'The record is locked after three failed replays.');
-            }),
-          );
-          const ids = outcomes.map((_, i) => `r-${i}`);
-          const ok = outcomes.filter(Boolean).length;
-          const run = reloadErrorGroups([group(ids)]);
-          if (ok === 0) {
-            await expect(run).rejects.toMatchObject({ status: 409 });
-          } else {
-            const done = await run;
-            expect(done.reloaded).toBe(ok);
-            expect(done.failed).toBe(outcomes.length - ok);
-            expect(done.error ?? null).toBe(
-              ok < outcomes.length ? 'The record is locked after three failed replays.' : null,
-            );
-          }
-          expect([...posted].sort()).toEqual([...ids].sort());
-        },
-      ),
-      { numRuns: 40 },
-    );
-  });
-
-  it('sends a bulk reload a few at a time and stops at the rate limit', async () => {
-    // A job may hold 10,000 pending records and the api allows a person 120 calls a minute: all
-    // at once, most would answer 429 and lock the person out of every other call for a minute.
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(fc.constantFrom('ok', 'fail', 'limit'), { minLength: 1, maxLength: 30 }),
-        async (outcomes) => {
-          let inFlight = 0;
-          let most = 0;
-          const posted: number[] = [];
-          server.resetHandlers(
-            http.post('*/v1/dlq/:id', async ({ params }) => {
-              const i = Number(
-                String(params.id)
-                  .replace(/:replay$/, '')
-                  .slice(2),
-              );
-              posted.push(i);
-              inFlight += 1;
-              most = Math.max(most, inFlight);
-              await delay(1);
-              inFlight -= 1;
-              if (outcomes[i] === 'ok')
-                return HttpResponse.json({ status: 'pending' }, { status: 202 });
-              return outcomes[i] === 'limit'
-                ? problem(429, 'Too many requests.')
-                : problem(409, 'The record is locked after three failed replays.');
-            }),
-          );
-          const ids = outcomes.map((_, i) => `r-${i}`);
-          const result = await reloadErrorGroups([group(ids)]).catch(() => null);
-          expect(most).toBeLessThanOrEqual(4);
-          const firstLimit = outcomes.indexOf('limit');
-          // Nothing new is sent once a 429 came back: at most the ones already in flight.
-          if (firstLimit >= 0) expect(posted.length).toBeLessThanOrEqual(firstLimit + 4);
-          else expect(posted.length).toBe(outcomes.length);
-          const answered = (o: string) => posted.filter((i) => outcomes[i] === o).length;
-          if (result) {
-            expect(result.reloaded).toBe(answered('ok'));
-            expect(result.failed).toBe(answered('fail'));
-            // A 429 was not processed: it counts with the records never sent.
-            expect(result.skipped).toBe(outcomes.length - posted.length + answered('limit'));
-          } else {
-            // Rejecting is for a batch the api refused whole: nothing went, nothing was skipped.
-            expect(answered('ok') + answered('limit')).toBe(0);
-            expect(posted.length).toBe(outcomes.length);
-          }
-        },
-      ),
-      { numRuns: 40 },
-    );
-  });
-
-  it('counts a bulk discard the same way', async () => {
+  it('asks only for the records whose reload is not already on its way', async () => {
+    const asked: (string | null)[] = [];
     server.use(
-      http.post('*/v1/dlq/:id', ({ params }) =>
-        String(params.id).startsWith('r-1')
-          ? problem(422, 'Bỏ quá 1% lần chạy cần chủ Data Space duyệt.')
-          : HttpResponse.json({}),
+      http.get('*/v1/jobs', () =>
+        HttpResponse.json({
+          items: [{ id: 'j-1', source_object: 'dbo.T', status: 'active', dlq_pending: 2 }],
+          next_page_token: '',
+        }),
+      ),
+      http.get('*/v1/jobs/:id/dlq', ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('replay_queued'));
+        return HttpResponse.json({ items: [record(0)], next_page_token: '' });
+      }),
+    );
+    const list = await listErrorGroups();
+    expect(asked).toEqual(['false']);
+    expect(list.items[0].record_ids).toEqual(['r-0']);
+  });
+
+  it('posts each job once with its records and sums what the api answered', async () => {
+    type Outcome = 'queued' | 'skipped' | 'invalid_state' | 'not_found';
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.record({
+            job: fc.constantFrom('j-1', 'j-2', 'j-3'),
+            outcomes: fc.array(
+              fc.constantFrom<Outcome>('queued', 'skipped', 'invalid_state', 'not_found'),
+              {
+                minLength: 1,
+                maxLength: 12,
+              },
+            ),
+          }),
+          { minLength: 1, maxLength: 5 },
+        ),
+        async (spec) => {
+          const outcome = new Map<string, Outcome>();
+          const groups = spec.map(({ job, outcomes }, g) => {
+            const ids = outcomes.map((o, i) => {
+              outcome.set(`${job}-g${g}-r${i}`, o);
+              return `${job}-g${g}-r${i}`;
+            });
+            return { ...group(ids), id: `${job}|g${g}`, job_id: job };
+          });
+          const posts: { job: string; ids: string[] }[] = [];
+          server.resetHandlers(
+            http.post('*/v1/jobs/:id/dlq\\:replay', async ({ params, request }) => {
+              const { record_ids } = (await request.json()) as { record_ids: string[] };
+              posts.push({ job: String(params.id), ids: record_ids });
+              const of = (o: Outcome) => record_ids.filter((id) => outcome.get(id) === o);
+              const refused = (['invalid_state', 'not_found'] as const)
+                .filter((code) => of(code).length > 0)
+                .map((code) => ({ code, detail: `${code}.`, record_ids: of(code) }));
+              return HttpResponse.json(
+                {
+                  id: params.id,
+                  status: 'pending',
+                  poll_after_ms: 2000,
+                  queued: of('queued').length,
+                  skipped: of('skipped').length,
+                  refused,
+                },
+                { status: 202 },
+              );
+            }),
+          );
+          const done = await reloadErrorGroups(groups);
+          // One call per job, carrying exactly that job's records.
+          const jobs = [...new Set(spec.map((s) => s.job))];
+          expect(posts.map((p) => p.job).sort()).toEqual([...jobs].sort());
+          for (const post of posts)
+            expect([...post.ids].sort()).toEqual(
+              groups
+                .filter((g) => g.job_id === post.job)
+                .flatMap((g) => g.record_ids ?? [])
+                .sort(),
+            );
+          const count = (o: Outcome) => [...outcome.values()].filter((v) => v === o).length;
+          expect(done.done).toBe(count('queued'));
+          expect(done.skipped).toBe(count('skipped'));
+          for (const code of ['invalid_state', 'not_found'] as const)
+            expect(done.refused.find((r) => r.code === code)?.count ?? 0).toBe(count(code));
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
+  it("counts a failed job's records as refused with its error, and rejects only when all fail", async () => {
+    server.use(
+      http.post('*/v1/jobs/:id/dlq\\:discard', ({ params }) =>
+        params.id === 'j-2'
+          ? problem(404, 'Ingestion job not found.')
+          : HttpResponse.json({ discarded: 2, skipped: 1, refused: [] }),
       ),
     );
-    const done = await discardErrorGroups([group(['r-0', 'r-1', 'r-2'])], 'Giao dịch thử');
+    const done = await discardErrorGroups(
+      [
+        { ...group(['r-0', 'r-1', 'r-2']), job_id: 'j-1' },
+        { ...group(['r-3', 'r-4']), id: 'j-2|missing_key', job_id: 'j-2' },
+      ],
+      'Giao dịch thử',
+    );
     expect(done).toEqual({
-      discarded: 2,
-      failed: 1,
-      skipped: 0,
-      error: 'Bỏ quá 1% lần chạy cần chủ Data Space duyệt.',
+      done: 2,
+      skipped: 1,
+      refused: [{ code: 'invalid_state', detail: 'Ingestion job not found.', count: 2 }],
     });
+    await expect(
+      discardErrorGroups([{ ...group(['r-3']), job_id: 'j-2' }], 'Giao dịch thử'),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('sends the reason with the records to discard', async () => {
+    let sent: unknown;
+    server.use(
+      http.post('*/v1/jobs/:id/dlq\\:discard', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ discarded: 3, skipped: 0, refused: [] });
+      }),
+    );
+    await discardErrorGroups([group(['r-0', 'r-1', 'r-2'])], 'Giao dịch thử');
+    expect(sent).toEqual({ record_ids: ['r-0', 'r-1', 'r-2'], reason: 'Giao dịch thử' });
   });
 });

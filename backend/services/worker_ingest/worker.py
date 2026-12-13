@@ -1434,8 +1434,11 @@ async def handle_replay(event: Event) -> None:
     if principal_id is None:
         raise ValueError("replay event has no principal_id")
     async with scoped_session(ROLE, event.org_id, principal_id) as session:
+        # Under the record's lock: two replay events of one record handled at once (a relay
+        # retry, a replay queued before the api checked for one on its way) would both find it
+        # pending and both load it. The second waits here and finds it replayed.
         record = await session.scalar(
-            select(ingest.DlqRecord).where(ingest.DlqRecord.id == record_id)
+            select(ingest.DlqRecord).where(ingest.DlqRecord.id == record_id).with_for_update()
         )
         job = (
             await session.scalar(

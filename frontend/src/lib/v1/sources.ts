@@ -1988,7 +1988,7 @@ export interface ErrorRecordGroup {
   batch_at: Timestamp;
   /** The table the job loads, as the source names it. */
   target_table: string;
-  /** The ingest.dlq_record rows of the group; reload and discard act on each. */
+  /** The ingest.dlq_record rows of the group, none already queued; reload and discard send them. */
   record_ids?: Uuid[];
 }
 
@@ -2009,7 +2009,12 @@ export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup> & { pend
       const dlq = await allPages((page) =>
         ok<Page<DlqRecordWire>>(
           api.GET('/v1/jobs/{id}/dlq', {
-            params: { path: { id: job.id }, query: { ...page, status: 'pending' } },
+            // A record whose replay is on its way stays pending until worker-ingest loads it;
+            // offered again, a click would do nothing.
+            params: {
+              path: { id: job.id },
+              query: { ...page, status: 'pending', replay_queued: false },
+            },
           }),
         ),
       );
@@ -2040,72 +2045,97 @@ export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup> & { pend
   };
 };
 
-/** Records posted at once by a bulk action. */
-const BULK_POOL = 4;
+/** Records one bulk call takes (DLQ_BULK_MAX, api ingest/schemas.py). */
+const BULK_MAX = 10_000;
 
-/**
- * One POST per record, each settled on its own: a failure of some records must not hide that
- * the others went through, or the screen would offer them again. They go BULK_POOL at a time and
- * stop at the first 429: a job may hold 10,000 pending records and the api allows a person 120
- * calls a minute (kernel/ratelimit.py), so sending them all at once got most refused and locked
- * the person out of every other call for that minute. What was not sent is `skipped`, to retry
- * later. Every record failing (none skipped) rejects with the first error, as one call would.
+/** Records the api left alone for one reason: the code a single record's route would answer. */
+interface BulkRefusal {
+  code: string;
+  detail: string;
+  count: number;
+}
+
+/** What a bulk reload or discard did, summed over the jobs it touched. */
+export interface BulkOutcome {
+  /** Queued for reload, or discarded. */
+  done: number;
+  /** Needed nothing: already on its way or reloaded (reload), already discarded (discard). */
+  skipped: number;
+  /** Refused, by reason. */
+  refused: BulkRefusal[];
+}
+
+type BulkAnswer = { skipped: number; refused: components['schemas']['DlqRefusal'][] };
+
+/*
+ * One POST per job (per BULK_MAX records of it): the api decides each record as its own route
+ * would, under the records' locks, and answers what it did, so a double click or a second tab
+ * queues nothing twice. A job whose call fails counts its records refused with that error, so
+ * what the other jobs did still shows; every call failing rejects with the first error.
  */
-async function eachRecord(
-  ids: string[],
-  post: (id: string) => Promise<unknown>,
-): Promise<{ done: number; failed: number; skipped: number; error?: string }> {
-  let next = 0;
-  let limited = 0;
-  let done = 0;
-  const failures: unknown[] = [];
-  const worker = async () => {
-    while (limited === 0 && next < ids.length) {
-      const id = ids[next];
-      next += 1;
-      try {
-        await post(id);
-        done += 1;
-      } catch (error) {
-        // A 429 was not processed: it is skipped with the rest, not refused.
-        if (error instanceof V1Error && error.status === 429) limited += 1;
-        else failures.push(error);
-      }
+async function eachJob(
+  groups: ErrorRecordGroup[],
+  post: (job: string, ids: string[]) => Promise<BulkAnswer & { done: number }>,
+): Promise<BulkOutcome> {
+  const byJob = new Map<string, string[]>();
+  for (const g of groups)
+    byJob.set(g.job_id, [...(byJob.get(g.job_id) ?? []), ...(g.record_ids ?? [])]);
+  const calls = [...byJob].flatMap(([job, ids]) =>
+    Array.from({ length: Math.ceil(ids.length / BULK_MAX) }, (_, i) => ({
+      job,
+      ids: ids.slice(i * BULK_MAX, (i + 1) * BULK_MAX),
+    })),
+  );
+  const settled = await Promise.allSettled(calls.map(({ job, ids }) => post(job, ids)));
+  const failed = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+  if (failed && settled.every((s) => s.status === 'rejected')) throw failed.reason;
+  const outcome: BulkOutcome = { done: 0, skipped: 0, refused: [] };
+  const refuse = (code: string, detail: string, count: number) => {
+    const same = outcome.refused.find((r) => r.code === code && r.detail === detail);
+    if (same) same.count += count;
+    else outcome.refused.push({ code, detail, count });
+  };
+  settled.forEach((s, i) => {
+    if (s.status === 'fulfilled') {
+      outcome.done += s.value.done;
+      outcome.skipped += s.value.skipped;
+      for (const r of s.value.refused) refuse(r.code, r.detail, r.record_ids.length);
+    } else {
+      const error = s.reason;
+      refuse(
+        error instanceof V1Error ? error.code : 'error',
+        error instanceof Error ? error.message : String(error),
+        calls[i].ids.length,
+      );
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(BULK_POOL, ids.length) }, worker));
-  const skipped = ids.length - next + limited;
-  if (ids.length > 0 && done === 0 && skipped === 0) throw failures[0];
-  const first = failures[0];
-  return {
-    done,
-    failed: failures.length,
-    skipped,
-    ...(first ? { error: first instanceof Error ? first.message : String(first) } : {}),
-  };
+  });
+  return outcome;
 }
 
 /*
- * POST /v1/dlq/{id}:replay for each record of the groups; the job loads them in time order. The
- * api answers 202 and the record stays pending until worker-ingest loads it, so `reloaded` is
- * what was queued. The api decides what may reload (a locked record answers 409).
+ * POST /v1/jobs/{id}/dlq:replay with the job's records; the job loads them in time order. The
+ * api answers 202 and the records stay pending until worker-ingest loads them, so `done` is
+ * what was queued; the list leaves queued records out (replay_queued=false).
  */
-export const reloadErrorGroups = async (groups: ErrorRecordGroup[]) => {
-  const { done, ...rest } = await eachRecord(
-    groups.flatMap((g) => g.record_ids ?? []),
-    (id) => ok(api.POST('/v1/dlq/{id}:replay', { params: { path: { id } } })),
-  );
-  return { reloaded: done, ...rest };
-};
+export const reloadErrorGroups = (groups: ErrorRecordGroup[]) =>
+  eachJob(groups, async (id, ids) => {
+    const answer = await ok(
+      api.POST('/v1/jobs/{id}/dlq:replay', { params: { path: { id } }, body: { record_ids: ids } }),
+    );
+    return { ...answer, done: answer.queued };
+  });
 
-/** POST /v1/dlq/{id}:discard {reason} for each record; the reason goes to the audit log. */
-export const discardErrorGroups = async (groups: ErrorRecordGroup[], reason: string) => {
-  const { done, ...rest } = await eachRecord(
-    groups.flatMap((g) => g.record_ids ?? []),
-    (id) => ok(api.POST('/v1/dlq/{id}:discard', { params: { path: { id } }, body: { reason } })),
-  );
-  return { discarded: done, ...rest };
-};
+/** POST /v1/jobs/{id}/dlq:discard {record_ids, reason}; the reason goes to the audit log. */
+export const discardErrorGroups = (groups: ErrorRecordGroup[], reason: string) =>
+  eachJob(groups, async (id, ids) => {
+    const answer = await ok(
+      api.POST('/v1/jobs/{id}/dlq:discard', {
+        params: { path: { id } },
+        body: { record_ids: ids, reason },
+      }),
+    );
+    return { ...answer, done: answer.discarded };
+  });
 
 /* ─── Khám phá bảng (UC-04-02, UC-06-02) ──────────────────────────────── */
 

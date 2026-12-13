@@ -1878,11 +1878,12 @@
    "body": {},
    "query": [
     "status",
-    "error_kind"
+    "error_kind",
+    "replay_queued"
    ],
-   "returns": "Danh sách DlqRecord",
+   "returns": "Danh sách DlqRecord; replay_queued: đã xin nạp lại, worker-ingest chưa xử lý (bản ghi vẫn pending) (13/12/2026)",
    "errors": [],
-   "request_text": "?status, ?error_kind"
+   "request_text": "?status, ?error_kind, ?replay_queued"
   },
   "GET /v1/job-samples/{id}": {
    "group": "Nạp dữ liệu",
@@ -1930,7 +1931,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "202, Location tới dlq_record",
+   "returns": "202, Location tới dlq_record. Đã xin nạp lại và chưa xử lý thì trả 202, không xin lần hai",
    "errors": [
     [
      409,
@@ -1951,6 +1952,51 @@
    "returns": "DlqRecord. BR-104",
    "errors": [],
    "request_text": "reason*"
+  },
+  "POST /v1/jobs/{id}/dlq:replay": {
+   "group": "Nạp dữ liệu",
+   "groups": [
+    "Nạp dữ liệu"
+   ],
+   "body": {
+    "record_ids": true
+   },
+   "query": [],
+   "returns": "202, Location tới GET /v1/jobs/{id}/dlq; {id (job), status, poll_after_ms, queued, skipped (đã xin nạp lại hoặc đã nạp), refused [{code, detail, record_ids}]}. Mỗi bản ghi xin nạp lại một lần dù gọi trùng (13/12/2026)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "record_ids* (tối đa 10.000)"
+  },
+  "POST /v1/jobs/{id}/dlq:discard": {
+   "group": "Nạp dữ liệu",
+   "groups": [
+    "Nạp dữ liệu"
+   ],
+   "body": {
+    "record_ids": true,
+    "reason": true
+   },
+   "query": [],
+   "returns": "{discarded, skipped (đã bỏ), refused [{code, detail, record_ids}]}. BR-104 xét theo lượt chạy: quá 1% thì cả lượt đó chờ người phụ trách Data Space (13/12/2026)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "record_ids* (tối đa 10.000), reason*"
   },
   "POST /v1/uploads": {
    "group": "Nạp dữ liệu",
