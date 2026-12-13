@@ -15279,6 +15279,30 @@
       ],
       "title": "Issued On"
      },
+     "page_no": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page No"
+     },
+     "page_text": {
+      "anyOf": [
+       {
+        "maxLength": 100000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Text"
+     },
      "supersedes_id": {
       "anyOf": [
        {

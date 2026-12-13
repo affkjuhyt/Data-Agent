@@ -10,6 +10,7 @@ from qdrant_client import AsyncQdrantClient
 
 from libs import vectors
 from libs.vectors import ChunkPoint, Target
+from libs.vectors.sparse import Sparse
 
 pytestmark = [
     pytest.mark.unit,
@@ -67,6 +68,29 @@ async def test_removed_chunks_lose_their_points(qdrant: AsyncQdrantClient) -> No
     await vectors.delete_chunks(qdrant, "doc_a", [drop.chunk_id])
     hits = await vectors.nearest(qdrant, [Target("doc_a", "bge-m3")], [0.0, 1.0, 0.0], 5)
     assert [chunk for chunk, _ in hits] == [keep.chunk_id]
+
+
+async def test_dense_and_sparse_fuse_and_a_lexical_hit_is_kept(
+    qdrant: AsyncQdrantClient,
+) -> None:
+    await vectors.ensure_collection(qdrant, "doc_a", 3)
+    lexical = ChunkPoint(
+        uuid.uuid4(),
+        [0.0, 1.0, 0.0],
+        {"document_id": DOC, "embed_model": "bge-m3"},
+        sparse=Sparse((7,), (1.0,)),
+    )
+    other = ChunkPoint(
+        uuid.uuid4(),
+        [1.0, 0.0, 0.0],
+        {"document_id": DOC, "embed_model": "bge-m3"},
+        sparse=Sparse((1,), (0.2,)),
+    )
+    await vectors.upsert_chunks(qdrant, "doc_a", [lexical, other])
+    hits = await vectors.fused(
+        qdrant, [Target("doc_a", "bge-m3")], [0.0, 0.0, 1.0], Sparse((7,), (1.0,)), 2
+    )
+    assert lexical.chunk_id in [chunk for chunk, _ in hits]
 
 
 async def test_across_collections_the_limit_keeps_the_best(qdrant: AsyncQdrantClient) -> None:

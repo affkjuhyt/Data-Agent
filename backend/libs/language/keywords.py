@@ -102,3 +102,66 @@ def overlap(question: str, text: str) -> float:
     if not asked:
         return 0.0
     return len(asked & set(subject_words(text, folded))) / len(asked)
+
+
+def expand_phrases(
+    question: str,
+    synonyms: list[tuple[str, tuple[str, str, str | None]]],
+    *,
+    limit: int = 5,
+) -> list[str]:
+    """The other phrases of each target a phrase of the question names, at most `limit`.
+
+    `synonyms` are (phrase, target) pairs. A phrase matches folded, on word boundaries, so
+    "nợ" alone does not name "nợ xấu". The worker and `/v1/search/documents` both call this,
+    so a synonym the agent searches with is one the API searches with."""
+    asked = f" {' '.join(WORD.findall(fold(question)))} "
+    named = {
+        target
+        for phrase, target in synonyms
+        if (norm := " ".join(WORD.findall(fold(phrase)))) and f" {norm} " in asked
+    }
+    out: list[str] = []
+    for phrase, target in synonyms:
+        norm = " ".join(WORD.findall(fold(phrase)))
+        if target in named and f" {norm} " not in asked and phrase not in out:
+            out.append(phrase)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def weighted_coverage(question: str, text: str, title: str = "", header: str = "") -> float:
+    """Share of the question's subject words a passage covers. A word in the title or the
+    section header weighs twice one that is only in the text."""
+    folded = typed_without_marks(question)
+    asked = set(subject_words(question, folded))
+    if not asked:
+        return 0.0
+    in_text = set(subject_words(text, folded))
+    in_heads = set(subject_words(f"{title} {header}", folded))
+    weight = sum(2.0 if w in in_heads else 1.0 if w in in_text else 0.0 for w in asked)
+    return min(weight / len(asked), 2.0) / 2.0
+
+
+def blend_rerank(
+    scores: list[float],
+    coverages: list[float],
+    *,
+    weight: float,
+    minimum: float,
+) -> list[tuple[int, float]]:
+    """Indices of passages the reranker keeps, best first.
+
+    The bar is the reranker's own score. The order blends that score, scaled by the best one
+    in the pool, with how much of the question the passage covers."""
+    if not scores:
+        return []
+    top = max(scores) or 1.0
+    kept = [
+        (i, weight * (score / top) + (1.0 - weight) * cover)
+        for i, (score, cover) in enumerate(zip(scores, coverages, strict=True))
+        if score >= minimum
+    ]
+    kept.sort(key=lambda item: -item[1])
+    return kept

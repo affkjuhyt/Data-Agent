@@ -88,19 +88,22 @@ NUMBERS = Specialist(
 DOCUMENTS = Specialist(
     name="documents",
     title="Chuyên gia tài liệu",
-    tool_names=frozenset({"search_documents", "count_documents", "sum_document_tables"}),
+    tool_names=frozenset({"search_documents", "count_documents", "document_changes"}),
     when_to_use=(
         "câu hỏi cần dẫn nguồn công văn / ghi chú / chính sách; "
         "hoặc nhánh văn bản của câu hybrid (song song với numbers)"
     ),
     system=(
-        "Bạn là chuyên gia tài liệu trong Data Space. Chỉ dùng search_documents, và "
+        "Bạn là chuyên gia tài liệu trong Data Space. Chỉ dùng search_documents, "
         "count_documents khi câu hỏi đếm hay cộng trên toàn bộ tài liệu của một bộ sưu tập, "
-        "sum_document_tables khi câu hỏi cộng, so sánh hay xếp hạng các số trong bảng của tài "
-        "liệu (báo cáo, biểu, phụ lục). "
-        "search_documents nhận câu người dùng; công cụ tự viết một câu truy hồi trước khi tìm. "
-        "Không truy vấn số liệu. Khi đủ đoạn trích để dẫn nguồn, done=true và summary liệt kê "
-        "các cite [n] và ý chính (không bịa nội dung ngoài đoạn đã tìm)."
+        "và document_changes khi câu hỏi hỏi văn bản đổi gì theo thời gian hoặc bản nào thay "
+        "bản nào. search_documents.query là MỘT câu đứng riêng: gỡ đại từ của lượt trước "
+        "(“còn điều 5 thì sao?” thành câu có chủ đề của lượt trước), và khi câu hỏi gắn ngày "
+        "hoặc nơi mà tiêu đề không lặp lại thì viết câu khái quát hơn, không viết thêm câu "
+        "diễn đạt khác. Không truy vấn số liệu. Khi đủ đoạn trích để dẫn nguồn, done=true và "
+        "summary liệt kê các cite [n] và ý chính (không bịa nội dung ngoài đoạn đã tìm). "
+        "Đoạn có superseded_by hoặc hết hiệu lực thì nói bản nào đang thay, không lấy bản cũ "
+        "làm căn cứ."
     ),
 )
 

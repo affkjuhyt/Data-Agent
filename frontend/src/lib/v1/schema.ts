@@ -12295,6 +12295,10 @@ export interface components {
             effective_to?: string | null;
             /** Issued On */
             issued_on?: string | null;
+            /** Page No */
+            page_no?: number | null;
+            /** Page Text */
+            page_text?: string | null;
             /** Supersedes Id */
             supersedes_id?: string | null;
             /** Title */

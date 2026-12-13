@@ -104,13 +104,9 @@ class ToolContext:
     # A question asked as the data was known then (knowledge_mode "at", AC-10-01-03): a metric
     # is compiled to read only the rows recorded by this time (invariant: point in time).
     knowledge_at: datetime.datetime | None = None
-    # Earlier turns and the slots they settled. search_documents rewrites a follow-up into one
-    # retrieval sentence from these (RG-07); a number tool does not read them.
+    # Earlier turns of this conversation, oldest first ("Người dùng:" / "Trả lời:"). A document
+    # follow-up is rewritten against it before retrieval (RG-07). Empty on the first turn.
     history: str = ""
-    slots: str = ""
-    # The question's knowledge_mode; knowledge_at is set exactly when it is "at". Which tools may
-    # run under it is Tool.knowledge_modes (C4).
-    knowledge_mode: str = "latest"
 
 
 @dataclass

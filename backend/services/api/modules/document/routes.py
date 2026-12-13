@@ -61,6 +61,7 @@ from services.api.kernel.pagination import (
     page_request,
 )
 from services.api.kernel.problems import Problem, not_available
+from services.api.modules.document.rank import RERANK_WINDOW, expansions, order_reranked, rerank
 from services.api.modules.document.ports import (
     DERIVED_BUCKET,
     RAW_BUCKET,
@@ -1038,10 +1039,47 @@ async def update_document(
     data_space: CurrentDataSpace,
 ) -> DocumentUpdated:
     changes = body.model_dump(exclude_unset=True)
+    page_no = changes.pop("page_no", None)
+    page_text = changes.pop("page_text", None)
+    if (page_no is None) != (page_text is None):
+        raise Problem(422, "validation_failed", "page_no and page_text are set together.")
+    if isinstance(page_text, str) and not page_text.strip():
+        raise Problem(422, "validation_failed", "page_text is empty.")
     async with transaction(ROLE, principal) as session:
         row, _ = await _document(session, document_id, principal, data_space, lock=True)
         if row.status == "removed":
             raise Problem(409, "invalid_state", "The document is removed.")
+        if page_no is not None:
+            if row.status not in {"ready", "waiting_review"}:
+                raise Problem(409, "invalid_state", f"The document is {row.status}.")
+            page = await session.scalar(
+                select(doc.DocumentPage)
+                .where(
+                    doc.DocumentPage.document_id == row.id,
+                    doc.DocumentPage.page_no == page_no,
+                )
+                .with_for_update()
+            )
+            if page is None:
+                raise Problem(404, "not_found", "Page not found.")
+            page.text = str(page_text).strip()
+            page.human_corrected = True
+            page.usable = True
+            page.updated_by, page.updated_at = principal.user_id, _now()
+            row.updated_by, row.updated_at = principal.user_id, _now()
+            # The worker re-chunks from the stored pages. Reprocessing the original file
+            # would put the old text back.
+            session.add(
+                _event(
+                    principal,
+                    "document",
+                    row.id,
+                    "document.text_revised",
+                    document_id=row.id,
+                    page_no=page_no,
+                    data_space_id=data_space,
+                )
+            )
         validity = {
             k: v for k, v in changes.items() if k in VALIDITY_FIELDS and getattr(row, k) != v
         }
@@ -1304,6 +1342,8 @@ async def search_passages(
             or_(ends.is_(None), ends >= as_of),
             # BR-19: a page below the OCR threshold is not used until reviewed.
             ~unusable_page,
+            # Same bar as the agent: a passage flagged injection_suspected is not returned.
+            c.injection_suspected.is_(False),
         ]
         if not _sees_personal_data(principal):
             allowed.append(c.pii_masked.is_(True))
@@ -1316,29 +1356,11 @@ async def search_passages(
                 allowed.append(d.doc_no == body.filters.doc_no)
         base = select(c, d.title, d.doc_no).join(d, d.id == c.document_id).where(*allowed)
         pool = body.top_k * 3
-        # The same widening as the agent's retrieve: a phrase of the Data Space brings the other
-        # phrases of its target, then the subject words are OR'd, as written and folded.
-        synonym_rows = (
-            await session.execute(
-                select(
-                    sem.Synonym.phrase,
-                    sem.Synonym.target_kind,
-                    sem.Synonym.target_id,
-                    sem.Synonym.target_value,
-                )
-                .where(sem.Synonym.data_space_id == data_space, sem.Synonym.status == "active")
-                .order_by(sem.Synonym.phrase)
-            )
-        ).all()
-        expanded = keywords.expand(
-            body.query,
-            [
-                (row.phrase, (row.target_kind, str(row.target_id), row.target_value))
-                for row in synonym_rows
-            ],
-        )
-        terms = keywords.or_tsquery(body.query, expanded)
-        folded_terms = keywords.folded_or_tsquery(body.query, expanded)
+        # The subject words OR'd, as written and folded, widened by the Data Space's synonyms
+        # the same way the agent's retrieve expands them.
+        extra = await expansions(session, data_space, body.query)
+        terms = keywords.or_tsquery(body.query, extra)
+        folded_terms = keywords.folded_or_tsquery(body.query, extra)
         keyword: Sequence[Any] = []
         if terms or folded_terms:
             simple: ColumnClause[Any] = literal_column("'simple'")
@@ -1377,44 +1399,42 @@ async def search_passages(
             }
             semantic = [by_point[p] for p, _ in neighbours if p in by_point]
             dense = {by_point[p][0].id: score for p, score in neighbours if p in by_point}
-    rows = {r[0].id: r for ranked in (keyword, semantic) for r in ranked}
-    fused = merge([[r[0].id for r in keyword], [r[0].id for r in semantic]])
-    pool_ids = sorted(fused, key=lambda i: (-fused[i], str(i)))
-    if not pool_ids:
-        return []
+    scores: dict[uuid.UUID, float] = {}
+    rows: dict[uuid.UUID, Any] = {}
+    for ranked in (keyword, semantic):
+        for position, r in enumerate(ranked):
+            rows[r[0].id] = r
+            scores[r[0].id] = scores.get(r[0].id, 0.0) + 1.0 / (RRF_K + position + 1)
 
-    def text_of(i: uuid.UUID) -> str:
-        # Without a relevance bar the route filled top_k with whatever ranked, "Quy định cách
-        # tính chỉ tiêu" first for "khuyến mại mùa đông" (DS-AW, 11/12), and a client's model
-        # read the filler as an answer. The bar is the agent's: the reranker when it answers,
-        # otherwise the question's words or a close neighbour.
+    def passage_body(i: uuid.UUID) -> str:
         chunk = rows[i][0]
         return f"{chunk.context_header}\n\n{chunk.text}" if chunk.context_header else chunk.text
 
-    rerank_url = os.environ.get("DOCUMENT_RERANK_URL") or None
-    # Imported here, not at module load: the vector client's httpx binding is what the unit
-    # test patches, and that binding is fixed at the first import of qdrant.
-    from libs.vectors import tei_rerank
-
-    reranked = (
-        await tei_rerank(rerank_url, body.query, [text_of(i) for i in pool_ids])
-        if rerank_url
-        else None
-    )
-    covered = [
-        coverage(
-            body.query, rows[i][0].text, str(rows[i][1] or ""), rows[i][0].context_header or ""
+    def covered(i: uuid.UUID) -> float:
+        chunk = rows[i][0]
+        return keywords.weighted_coverage(
+            body.query, chunk.text, rows[i][1] or "", chunk.context_header or ""
         )
-        for i in pool_ids
-    ]
-    chosen = choose(
-        pool_ids,
-        reranked=reranked,
-        covered=covered,
-        overlaps=[keywords.overlap(body.query, text_of(i)) for i in pool_ids],
-        fused=fused,
-        dense=dense,
-    )
+
+    ranked = sorted(scores, key=lambda i: (-scores[i], str(i)))
+    window = ranked[:RERANK_WINDOW]
+    reranked = await rerank(body.query, [passage_body(i) for i in window])
+    if reranked is not None:
+        chosen = order_reranked(window, reranked, [covered(i) for i in window])[: body.top_k]
+        best = [i for i, score in chosen]
+        for i, score in chosen:
+            scores[i] = score
+    else:
+
+        def relevant(i: uuid.UUID) -> bool:
+            # The agent's bars without its reranker: enough of the query's subject words, or a
+            # close enough vector. Without them the route filled top_k with whatever ranked.
+            return (
+                keywords.overlap(body.query, passage_body(i)) >= MIN_OVERLAP
+                or dense.get(i, 0.0) >= MIN_DENSE
+            )
+
+        best = [i for i in ranked if relevant(i)][: body.top_k]
     return [
         ChunkHit(
             **ChunkView.model_validate(rows[i][0], from_attributes=True).model_dump(),

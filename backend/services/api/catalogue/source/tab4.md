@@ -247,7 +247,7 @@ Dịch vụ: Document service (document). 20 endpoint.
 | POST | /v1/document-sources/{id}:sync | Đồng bộ ngay | 05-01 | admin\_data |
 | POST | /v1/documents | Tải tài liệu (multipart); 202 | 05-01 | upload |
 | GET | /v1/documents/{id} | Trạng thái, tiến độ tiền xử lý | 05-02 | ask |
-| PATCH | /v1/documents/{id} | Sửa số hiệu, hiệu lực, văn bản thay thế | 05-05 | admin\_data |
+| PATCH | /v1/documents/{id} | Sửa số hiệu, hiệu lực, văn bản thay thế, hoặc văn bản một trang | 05-05 | admin\_data |
 | DELETE | /v1/documents/{id} | Xoá mềm tài liệu: status removed, tệp gốc giữ trong kho có khoá (thêm 23/11/2026, DI-10) | 05-01 | admin\_data |
 | GET | /v1/documents/{id}/pages/{n} | Trang: ảnh, văn bản, đoạn | 05-04 | ask |
 | GET | /v1/documents/{id}/versions | Dòng thời gian hiệu lực | 05-05 | ask |
@@ -861,7 +861,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/documents | file\*, collection\_id\*, doc\_no, effective\_from | 202, Location tới document. multipart/form-data; loại tệp theo nội dung (magic, thư mục zip), đuôi khác nội dung thì đọc theo nội dung và mở vấn đề field\_mismatch; trùng mã băm trong bộ sưu tập trả lại tài liệu đã có | 413 payload\_too\_large; 415 unsupported\_media\_type (PPTX, .msg, ghi âm, .doc, .xls) |
 | GET /v1/documents/{id} | — | Document. Kèm tiến độ từng bước tiền xử lý và số vấn đề chất lượng đang mở | — |
 | DELETE /v1/documents/{id} | — | — | 404 not\_found |
-| PATCH /v1/documents/{id} | title, doc\_no, issued\_on, effective\_from, effective\_to, supersedes\_id | Document. Đổi hiệu lực hoặc văn bản thay thế tạo đề xuất document\_validity (UC-05-05) | — |
+| PATCH /v1/documents/{id} | title, doc\_no, issued\_on, effective\_from, effective\_to, supersedes\_id, page\_no, page\_text | Document. Đổi hiệu lực hoặc văn bản thay thế tạo đề xuất document\_validity (UC-05-05). page\_no và page\_text cùng có thì sửa văn bản trang và chia lại đoạn từ trang đã lưu | — |
 | GET /v1/documents/{id}/pages/{n} | — | DocumentPage. Kèm image\_url ký có hạn và các đoạn của trang | 403 purpose\_mismatch |
 | GET /v1/documents/{id}/versions | — | Danh sách Document | — |
 | POST /v1/search/documents | query\*, collection\_ids, as\_of, top\_k, filters | Danh sách Chunk. Kết hợp Qdrant và Postgres FTS, xếp hạng lại; chỉ đoạn còn hiệu lực tại as\_of; trả kèm điểm và vị trí trang | 403 purpose\_mismatch |

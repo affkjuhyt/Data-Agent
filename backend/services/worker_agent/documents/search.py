@@ -17,6 +17,7 @@ import httpx
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from libs import vectors
+from libs.vectors.sparse import embed_sparse
 
 log = logging.getLogger(__name__)
 
@@ -86,22 +87,23 @@ class SearchServices:
                 )
                 r.raise_for_status()
                 vector = r.json()["data"][0]["embedding"]
-                from libs.shared.embeddings import asparse
-
-                lexical = await asparse(
+                sparse_rows = await embed_sparse(
+                    client,
                     [query],
                     base_url=self._embed,
                     api_key=self._key,
-                    client=client,
                     timeout=self._timeout,
                 )
-            sparse = lexical[0] if lexical else None
+            qdrant_targets = [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets]
             # BR-18: each collection is read for the points of its own current model only.
-            targets_ = [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets]
-            if sparse:
-                found = await vectors.hybrid_nearest(self._qdrant, targets_, vector, sparse, limit)
+            # Sparse bge-m3, when TEI returns it, is fused with dense inside Qdrant (k = 60).
+            # Postgres full-text stays a separate list in retrieve.
+            if sparse_rows and sparse_rows[0].indices:
+                found = await vectors.fused(
+                    self._qdrant, qdrant_targets, vector, sparse_rows[0], limit
+                )
             else:
-                found = await vectors.nearest(self._qdrant, targets_, vector, limit)
+                found = await vectors.nearest(self._qdrant, qdrant_targets, vector, limit)
             self.dense_usage.ok += 1
             return found
         except (

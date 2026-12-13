@@ -177,6 +177,11 @@ class DocumentPatch(BaseModel):
     effective_from: datetime.date | None = None
     effective_to: datetime.date | None = None
     supersedes_id: uuid.UUID | None = None
+    # A corrected page. Both are set together; the worker re-chunks from the stored page
+    # text (document.text_revised), and a later reprocess of the original file keeps it
+    # while the page hash still matches.
+    page_no: int | None = Field(default=None, ge=1)
+    page_text: str | None = Field(default=None, max_length=100_000)
 
 
 class ChunkView(BaseModel):

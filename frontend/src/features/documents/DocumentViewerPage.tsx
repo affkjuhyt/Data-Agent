@@ -3,6 +3,9 @@ import { useAppState } from '../../AppStateContext';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
+import { Field } from '../../design-system/Field';
+import { Input } from '../../design-system/Input';
+import { Textarea } from '../../design-system/Textarea';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
@@ -18,6 +21,7 @@ import {
   listActivity,
   listChunks,
   resolveQualityIssue,
+  updateDocument,
   type DocumentPage,
   type DocumentView,
   type ExtractedField,
@@ -112,6 +116,8 @@ function FileViewer({ doc }: { doc: DocumentView }) {
       : p;
   const [mode, setMode] = useState<Mode>('original');
   const [tab, setTab] = useState<Tab>('fields');
+  const [editingPage, setEditingPage] = useState(false);
+  const [editingInfo, setEditingInfo] = useState(false);
   // Newly uploaded documents have no pages until the ingest worker finishes. Do not send page 0
   // to the API: its schema correctly rejects it, but the viewer should show the designed waiting
   // state instead of leaking a 422 to the user.
@@ -128,6 +134,7 @@ function FileViewer({ doc }: { doc: DocumentView }) {
     pdf ? () => getDocumentOriginal(doc.id) : null,
   );
   const paged = pdf || doc.media === 'image';
+  const canEditText = hasPages && (!paged || mode === 'ocr');
   const collection = doc.collection;
 
   return (
@@ -172,6 +179,11 @@ function FileViewer({ doc }: { doc: DocumentView }) {
               onClick={() => setPageNo((n) => n + 1)}
             />
           </span>
+          {canEditText && (
+            <Button kind="secondary" onClick={() => setEditingPage((on) => !on)}>
+              {editingPage ? 'Đóng sửa trang' : 'Sửa trang này'}
+            </Button>
+          )}
           {paged && (
             <Segmented<Mode>
               label="Cách xem trang"
@@ -208,6 +220,14 @@ function FileViewer({ doc }: { doc: DocumentView }) {
             description="Agent đang nhận dạng và tạo các trang đọc. Bạn có thể quay lại sau ít phút."
           />
         )}
+        {editingPage && canEditText && page.data && (
+          <PageEditor
+            documentId={doc.id}
+            pageNo={pageNo}
+            text={page.data.text}
+            onClose={() => setEditingPage(false)}
+          />
+        )}
       </section>
 
       <aside
@@ -215,7 +235,15 @@ function FileViewer({ doc }: { doc: DocumentView }) {
         className="flex w-[460px] shrink-0 flex-col gap-da-lg border-l border-border bg-card p-da-xl max-[1023px]:hidden"
       >
         <div className="flex flex-col gap-da-xs">
-          <h1 className="text-foreground da-heading-2">{doc.type_label}</h1>
+          <div className="flex items-start justify-between gap-da-md">
+            <h1 className="text-foreground da-heading-2">{doc.type_label}</h1>
+            <Button kind="ghost" onClick={() => setEditingInfo((on) => !on)}>
+              {editingInfo ? 'Đóng' : 'Sửa thông tin'}
+            </Button>
+          </div>
+          {editingInfo && (
+            <InfoEditor doc={doc} onClose={() => setEditingInfo(false)} />
+          )}
           {doc.signals.length > 0 && (
             <div className="flex flex-wrap gap-x-da-sm gap-y-da-xs">
               {doc.signals.map((s) => (
@@ -368,6 +396,101 @@ function tableRows(text: string): string[][] | null {
   const lines = text.split('\n');
   if (lines.length < 2 || !lines.every((line) => line.includes(' | '))) return null;
   return lines.map((line) => line.split(' | '));
+}
+
+function InfoEditor({ doc, onClose }: { doc: DocumentView; onClose: () => void }) {
+  const toast = useToast();
+  const [title, setTitle] = useState(doc.title);
+  const [docNo, setDocNo] = useState(doc.doc_no ?? '');
+  const [issuedOn, setIssuedOn] = useState(doc.issued_on ?? '');
+  const save = useV1Mutation(
+    () =>
+      updateDocument(doc.id, {
+        title,
+        ...(docNo ? { doc_no: docNo } : {}),
+        ...(issuedOn ? { issued_on: issuedOn } : {}),
+      }),
+    {
+      invalidates: [['getDocumentView']],
+      onSuccess: () => {
+        toast({ tone: 'success', message: 'Đã lưu thông tin tài liệu.' });
+        onClose();
+      },
+      onError: (e) => toast({ tone: 'error', message: `Không lưu được. ${e.message}` }),
+    },
+  );
+  return (
+    <form
+      className="flex flex-col gap-da-md"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.run(undefined);
+      }}
+    >
+      <Field label="Tiêu đề">
+        <Input className="w-full" value={title} onChange={(event) => setTitle(event.target.value)} />
+      </Field>
+      <Field label="Số hiệu">
+        <Input className="w-full" value={docNo} onChange={(event) => setDocNo(event.target.value)} />
+      </Field>
+      <Field label="Ngày ban hành" hint="YYYY-MM-DD">
+        <Input
+          className="w-full"
+          value={issuedOn}
+          onChange={(event) => setIssuedOn(event.target.value)}
+        />
+      </Field>
+      <Button type="submit" kind="primary" loading={save.pending}>
+        Lưu thông tin
+      </Button>
+    </form>
+  );
+}
+
+function PageEditor({
+  documentId,
+  pageNo,
+  text,
+  onClose,
+}: {
+  documentId: string;
+  pageNo: number;
+  text: string;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [draft, setDraft] = useState(text);
+  const save = useV1Mutation(
+    () => updateDocument(documentId, { page_no: pageNo, page_text: draft }),
+    {
+      invalidates: [['getDocumentPage'], ['listChunks'], ['listActivity']],
+      onSuccess: () => {
+        toast({ tone: 'success', message: 'Đã lưu trang. Các đoạn sẽ được chia lại.' });
+        onClose();
+      },
+      onError: (e) => toast({ tone: 'error', message: `Không lưu được. ${e.message}` }),
+    },
+  );
+  return (
+    <form
+      className="flex w-[560px] max-w-full flex-col gap-da-md px-da-xl pb-da-xl"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!draft.trim()) {
+          toast({ tone: 'error', message: 'Trang không được để trống.' });
+          return;
+        }
+        save.run(undefined);
+      }}
+    >
+      <Field label={`Văn bản trang ${pageNo}`}>
+        <Textarea rows={8} value={draft} onChange={(event) => setDraft(event.target.value)} />
+      </Field>
+      <Button type="submit" kind="primary" loading={save.pending}>
+        Lưu trang
+      </Button>
+    </form>
+  );
 }
 
 function PageText({ page }: { page: DocumentPage }) {

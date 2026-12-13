@@ -480,6 +480,7 @@ async def prepare(s: State) -> None:
             user_id=user_id,
             question_id=s.question_id,
             question=question_text,
+            history=s.history,
             today=today,
             as_of=question.as_of,
             purpose=question.purpose,
@@ -497,7 +498,6 @@ async def prepare(s: State) -> None:
             },
             scope=scope,
             knowledge_at=question.knowledge_at if question.knowledge_mode == "at" else None,
-            history=s.history,
             slots=s.slots,
             knowledge_mode=question.knowledge_mode,
         )

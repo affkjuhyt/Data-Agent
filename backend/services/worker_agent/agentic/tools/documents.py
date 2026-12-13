@@ -16,7 +16,7 @@ from pydantic import Field
 
 from libs.dataagent_db import scoped_session
 from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
-from services.worker_agent.documents.retrieval_query import retrieval_query
+from services.worker_agent.documents.query_rewrite import retrieval_query
 from services.worker_agent.documents.retrieve import retrieve
 
 ROLE = "svc_qa"
@@ -40,22 +40,13 @@ class SearchDocuments(Tool):
     async def run(self, ctx: ToolContext, args: SearchDocumentsArgs) -> ToolResult:  # type: ignore[override]
         from services.worker_agent import questions
 
-        # One standalone sentence (RG-07): a follow-up's pronouns and a wording narrower than
-        # the passage both miss. The cell read uses the same sentence, which keeps the period,
-        # names and numbers the rewrite is told to keep.
-        asked = await retrieval_query(
-            ctx.model, question=args.query, history=ctx.history, slots=ctx.slots
-        )
-        if asked.model:
-            ctx.models.append(
-                {"task": "retrieval_query", "model_name": asked.model, "tokens": asked.tokens}
-            )
+        asked = retrieval_query(args.query, question=ctx.question, history=ctx.history)
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
             passages = await retrieve(
                 session,
                 questions.search_services(),
                 data_space_id=ctx.space_id,
-                question=asked.query,
+                question=asked,
                 as_of=ctx.as_of or ctx.today,
                 purpose=ctx.purpose,
             )
@@ -70,14 +61,7 @@ class SearchDocuments(Tool):
         for p in passages[:6]:
             if str(p.chunk_id) in known:
                 index = known[str(p.chunk_id)]
-                found.append(
-                    {
-                        "cite": f"[{index}]",
-                        "title": p.title,
-                        **_where(p),
-                        "text": p.text[:PASSAGE_CHARS],
-                    }
-                )
+                found.append(_hit(index, p))
                 continue
             index = len(ctx.ws.citations) + 1
             known[str(p.chunk_id)] = index
@@ -102,22 +86,14 @@ class SearchDocuments(Tool):
                     ),
                 }
             )
-            found.append(
-                {
-                    "cite": f"[{index}]",
-                    "title": p.title,
-                    **_where(p),
-                    "text": p.text[:PASSAGE_CHARS],
-                }
-            )
+            found.append(_hit(index, p))
         return ToolResult(
             True,
             cut([*cells, *found], 4000),
             datasets=[str(c["dataset"]) for c in cells if "dataset" in c],
             detail={
-                "hits": [
-                    {"title": f["title"], "page": f.get("page"), "at": f.get("at")} for f in found
-                ],
+                "query": asked,
+                "hits": [{"title": f["title"], "page": f["page"]} for f in found],
                 **({"cells": len(cells)} if cells else {}),
             },
         )
@@ -213,16 +189,136 @@ def _cells(ctx: ToolContext, read: Any, passages: list[Any]) -> list[dict[str, A
     ]
 
 
-def _where(p: Any) -> dict[str, Any]:
-    """Where a passage stands, as the executor cites it: its page, or for a recording the moment
-    it is said (DA-15), "12:05-13:40"."""
-    if getattr(p, "time_from_ms", None) is None:
-        return {"page": p.page_from}
-    return {"at": f"{clock(p.time_from_ms)}-{clock(p.time_to_ms or p.time_from_ms)}"}
+def _hit(index: int, passage: Any) -> dict[str, Any]:
+    """One citable passage, with the dates a later version would outrank."""
+    row: dict[str, Any] = {
+        "cite": f"[{index}]",
+        "title": passage.title,
+        "page": passage.page_from,
+        "text": passage.text[:PASSAGE_CHARS],
+    }
+    if passage.effective_from is not None:
+        row["effective_from"] = passage.effective_from.isoformat()
+    if passage.effective_to is not None:
+        row["effective_to"] = passage.effective_to.isoformat()
+    if passage.superseded_by:
+        row["superseded_by"] = passage.superseded_by
+    return row
 
 
-def clock(ms: int) -> str:
-    """12:05, or 1:02:05 past the hour."""
-    hours, rest = divmod(ms // 1000, 3600)
-    minutes, seconds = divmod(rest, 60)
-    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
+class DocumentChangesArgs(ToolArgs):
+    doc_no: str = Field(description="số hiệu văn bản cần so các bản theo thời gian")
+
+
+class DocumentChanges(Tool):
+    name = "document_changes"
+    title = "Thay đổi theo thời gian"
+    description = (
+        "so các bản của một văn bản trên chuỗi thay thế: mục nào thêm, bỏ, đổi giữa hai bản "
+        "kề nhau. Dùng khi câu hỏi hỏi văn bản đổi gì, bản nào thay bản nào"
+    )
+    Args = DocumentChangesArgs
+
+    async def run(  # type: ignore[override]
+        self, ctx: ToolContext, args: DocumentChangesArgs
+    ) -> ToolResult:
+        import datetime
+        import uuid
+
+        from sqlalchemy import or_, select
+
+        from libs.dataagent_db.models import document as doc
+        from services.worker_agent.documents.changes import section_diff
+
+        number = " ".join(args.doc_no.split())
+        if not number:
+            return ToolResult(False, "thiếu số hiệu")
+        d = doc.Document
+        async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
+            seeds = (
+                await session.scalars(
+                    select(d)
+                    .join(doc.Collection, doc.Collection.id == d.collection_id)
+                    .where(
+                        doc.Collection.data_space_id == ctx.space_id,
+                        d.deleted_at.is_(None),
+                        d.doc_no == number,
+                    )
+                )
+            ).all()
+            if not seeds:
+                return ToolResult(False, "không có văn bản mang số hiệu này")
+            found = {row.id: row for row in seeds}
+            frontier: set[uuid.UUID] = set(found) | {
+                row.supersedes_id for row in seeds if row.supersedes_id
+            }
+            for _ in range(50):
+                rows = (
+                    await session.scalars(
+                        select(d)
+                        .join(doc.Collection, doc.Collection.id == d.collection_id)
+                        .where(
+                            or_(d.id.in_(frontier), d.supersedes_id.in_(frontier)),
+                            doc.Collection.data_space_id == ctx.space_id,
+                            d.deleted_at.is_(None),
+                        )
+                    )
+                ).all()
+                new = [row for row in rows if row.id not in found]
+                if not new:
+                    break
+                found.update({row.id: row for row in new})
+                frontier = {row.id for row in new} | {
+                    row.supersedes_id for row in new if row.supersedes_id
+                }
+            timeline = sorted(
+                found.values(),
+                key=lambda row: (
+                    row.effective_from or datetime.date.max,
+                    row.created_at,
+                ),
+            )
+            sections: dict[uuid.UUID, list[tuple[str, str]]] = {}
+            chunks = (
+                await session.execute(
+                    select(doc.Chunk.document_id, doc.Chunk.section_path, doc.Chunk.text)
+                    .where(doc.Chunk.document_id.in_(found))
+                    .order_by(doc.Chunk.document_id, doc.Chunk.page_from, doc.Chunk.id)
+                )
+            ).all()
+            for document_id, path, text in chunks:
+                sections.setdefault(document_id, []).append((path or "", text))
+        steps: list[dict[str, Any]] = []
+        for earlier, later in zip(timeline, timeline[1:], strict=False):
+            diff = section_diff(sections.get(earlier.id, []), sections.get(later.id, []))
+            steps.append(
+                {
+                    "from": earlier.doc_no or earlier.title or str(earlier.id),
+                    "to": later.doc_no or later.title or str(later.id),
+                    "effective_from": later.effective_from.isoformat()
+                    if later.effective_from
+                    else None,
+                    "changes": diff[:12],
+                }
+            )
+        if len(timeline) < 2:
+            return ToolResult(
+                True,
+                "chỉ có một bản",
+                detail={"versions": [_version(row) for row in timeline]},
+            )
+        return ToolResult(
+            True,
+            f"{len(timeline)} bản, {sum(len(s['changes']) for s in steps)} thay đổi",
+            detail={"versions": [_version(row) for row in timeline], "steps": steps},
+        )
+
+
+def _version(row: Any) -> dict[str, Any]:
+    return {
+        "doc_no": row.doc_no,
+        "title": row.title,
+        "effective_from": row.effective_from.isoformat() if row.effective_from else None,
+        "effective_to": row.effective_to.isoformat() if row.effective_to else None,
+        "status": row.status,
+    }

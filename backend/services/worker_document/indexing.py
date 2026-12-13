@@ -19,7 +19,8 @@ import httpx
 from qdrant_client import AsyncQdrantClient
 
 from libs import vectors
-from libs.shared.embeddings import DEFAULT_MODEL, aembed, asparse
+from libs.shared.embeddings import DEFAULT_MODEL, aembed
+from libs.vectors.sparse import embed_sparse
 
 log = logging.getLogger(__name__)
 EMBED_BATCH = 32
@@ -94,19 +95,23 @@ class VectorIndex:
         await vectors.delete_chunks(self._qdrant, collection, deletes)
         for start in range(0, len(upserts), EMBED_BATCH):
             batch = upserts[start : start + EMBED_BATCH]
+            texts = [p.text for p in batch]
             embedded = await aembed(
-                [p.text for p in batch],
+                texts,
                 base_url=self._embed_url,
                 api_key=self._embed_key,
                 model=self._route,
                 client=self._client,
             )
-            lexical = await asparse(
-                [p.text for p in batch],
+            # Sparse is optional: the dense points are the index either way, and FTS stays.
+            sparse = await embed_sparse(
+                self._client,
+                texts,
                 base_url=self._embed_url,
                 api_key=self._embed_key,
-                client=self._client,
             )
+            if sparse is None:
+                sparse = [None] * len(batch)
             await vectors.upsert_chunks(
                 self._qdrant,
                 collection,
@@ -121,8 +126,8 @@ class VectorIndex:
                             "chunk_id": str(p.chunk_id),
                             "embed_model": embed_model,
                         },
-                        sparse=lexical[i] if lexical is not None else None,
+                        sparse=weights,
                     )
-                    for i, (p, vector) in enumerate(zip(batch, embedded, strict=True))
+                    for p, vector, weights in zip(batch, embedded, sparse, strict=True)
                 ],
             )

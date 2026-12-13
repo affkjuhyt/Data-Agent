@@ -74,6 +74,9 @@ DOCUMENT_RECEIVED = "document.received"
 # Queued by `python -m services.worker_document.reprocess`: extract a ready (or failed) document
 # again, e.g. after an extractor improved; the reconciliation keeps what did not change.
 DOCUMENT_REPROCESS = "document.reprocess"
+# A person corrected a stored page (PATCH page_text). Re-chunk from those pages, not from
+# the original file, which still has the text they replaced.
+TEXT_REVISED = "document.text_revised"
 # A document reached ready (AC-05-02-01); worker-agent reads its claims for conflicts (KB-05).
 DOCUMENT_INDEXED = "document.indexed"
 ISSUE_RESOLVED = "quality_issue.resolved"
@@ -1178,4 +1181,5 @@ HANDLERS: dict[str, Callable[[Any], Awaitable[None]]] = {
     DOCUMENT_RECEIVED: process_document,
     DOCUMENT_REPROCESS: reprocess_document,
     ISSUE_RESOLVED: process_resolution,
+    TEXT_REVISED: process_resolution,
 }

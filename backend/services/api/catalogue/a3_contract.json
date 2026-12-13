@@ -2279,12 +2279,14 @@
     "issued_on": false,
     "effective_from": false,
     "effective_to": false,
-    "supersedes_id": false
+    "supersedes_id": false,
+    "page_no": false,
+    "page_text": false
    },
    "query": [],
-   "returns": "Document. Đổi hiệu lực hoặc văn bản thay thế tạo đề xuất document_validity (UC-05-05)",
+   "returns": "Document. Đổi hiệu lực hoặc văn bản thay thế tạo đề xuất document_validity (UC-05-05). page_no và page_text cùng có thì sửa văn bản trang và chia lại đoạn từ trang đã lưu",
    "errors": [],
-   "request_text": "title, doc_no, issued_on, effective_from, effective_to, supersedes_id"
+   "request_text": "title, doc_no, issued_on, effective_from, effective_to, supersedes_id, page_no, page_text"
   },
   "GET /v1/documents/{id}/pages/{n}": {
    "group": "Tài liệu",

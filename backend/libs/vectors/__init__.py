@@ -23,7 +23,7 @@ from typing import Any
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import UnexpectedResponse
 
-log = logging.getLogger(__name__)
+from libs.vectors.sparse import Sparse
 
 
 def connect(url: str, *, timeout: float = 15.0) -> AsyncQdrantClient:
@@ -42,13 +42,22 @@ class Target:
     embed_model: str
 
 
+# The named sparse vector on a document collection. Dense stays the collection's default
+# vector, so points written before sparse existed are still read by a dense query.
+SPARSE_NAME = "sparse"
+# Qdrant's RRF default k is 2 and its rank starts at 0. The keyword fusion in retrieve and
+# in /v1/search/documents uses k = 60; the same constant here, or the sparse list would
+# outweigh dense.
+RRF_K = 60
+
+
 @dataclass(frozen=True)
 class ChunkPoint:
     chunk_id: uuid.UUID
     vector: Sequence[float]
     payload: dict[str, Any]
-    # bge-m3 lexical weights (token index, weight), when the embedder returned them.
-    sparse: tuple[Sequence[int], Sequence[float]] | None = None
+    # Lexical weights of the same chunk (bge-m3 sparse). None keeps a dense-only point.
+    sparse: Sparse | None = None
 
 
 def _missing(exc: UnexpectedResponse) -> bool:
@@ -67,13 +76,7 @@ async def nearest(
                 collection_name=target.collection,
                 query=list(vector),
                 limit=limit,
-                query_filter=models.Filter(
-                    must=[
-                        models.FieldCondition(
-                            key="embed_model", match=models.MatchValue(value=target.embed_model)
-                        )
-                    ]
-                ),
+                query_filter=_model_filter(target.embed_model),
                 with_payload=False,
             )
         except UnexpectedResponse as exc:
@@ -90,14 +93,107 @@ async def nearest(
     return hits[:limit]
 
 
+async def fused(
+    client: AsyncQdrantClient,
+    targets: Iterable[Target],
+    vector: Sequence[float],
+    sparse: Sparse,
+    limit: int,
+) -> list[tuple[uuid.UUID, float]]:
+    """Dense and sparse as one list: Qdrant prefetches each, then RRF with k = 60.
+
+    A collection that cannot take the sparse query contributes its dense neighbours instead,
+    so a half-migrated collection still answers."""
+    hits: list[tuple[uuid.UUID, float]] = []
+    dense = list(vector)
+    sparse_query = models.SparseVector(indices=list(sparse.indices), values=list(sparse.values))
+    for target in targets:
+        query_filter = _model_filter(target.embed_model)
+        try:
+            if not await _has_sparse(client, target.collection):
+                found = await client.query_points(
+                    collection_name=target.collection,
+                    query=dense,
+                    limit=limit,
+                    query_filter=query_filter,
+                    with_payload=False,
+                )
+            else:
+                found = await client.query_points(
+                    collection_name=target.collection,
+                    prefetch=[
+                        models.Prefetch(query=dense, filter=query_filter, limit=limit),
+                        models.Prefetch(
+                            query=sparse_query,
+                            using=SPARSE_NAME,
+                            filter=query_filter,
+                            limit=limit,
+                        ),
+                    ],
+                    query=models.RrfQuery(rrf=models.Rrf(k=RRF_K)),
+                    limit=limit,
+                    with_payload=False,
+                )
+        except UnexpectedResponse as exc:
+            if _missing(exc):
+                continue
+            raise
+        except ValueError as exc:
+            if "not found" in str(exc).lower():
+                continue
+            raise
+        hits.extend((uuid.UUID(str(point.id)), float(point.score)) for point in found.points)
+    hits.sort(key=lambda hit: -hit[1])
+    return hits[:limit]
+
+
+def _model_filter(embed_model: str) -> models.Filter:
+    return models.Filter(
+        must=[
+            models.FieldCondition(key="embed_model", match=models.MatchValue(value=embed_model))
+        ]
+    )
+
+
+def _point_vector(point: ChunkPoint) -> list[float] | dict[str, Any]:
+    dense = list(point.vector)
+    sparse = point.sparse
+    if sparse is None or not sparse.indices:
+        return dense
+    return {
+        "": dense,
+        SPARSE_NAME: models.SparseVector(indices=list(sparse.indices), values=list(sparse.values)),
+    }
+
+
+async def _has_sparse(client: AsyncQdrantClient, name: str) -> bool:
+    info = await client.get_collection(name)
+    sparse = info.config.params.sparse_vectors or {}
+    return SPARSE_NAME in sparse
+
+
+async def _ensure_sparse(client: AsyncQdrantClient, name: str) -> None:
+    """Add the sparse vector to a collection that was created dense-only."""
+    if await _has_sparse(client, name):
+        return
+    await client.update_collection(
+        collection_name=name,
+        sparse_vectors_config={SPARSE_NAME: models.SparseVectorParams()},
+    )
+
+
 async def ensure_collection(client: AsyncQdrantClient, name: str, dimension: int) -> bool:
-    """Create the collection (and its document_id index) when it is missing; True if it was."""
+    """Create the collection (and its document_id index) when it is missing; True if it was.
+
+    A collection that already exists gains the sparse vector if it does not have one, so a
+    re-index can write bge-m3 lexical weights beside the dense points already there."""
     if await client.collection_exists(name):
+        await _ensure_sparse(client, name)
         return False
     await client.create_collection(
         name,
         vectors_config=models.VectorParams(size=dimension, distance=models.Distance.COSINE),
-        sparse_vectors_config={SPARSE: models.SparseVectorParams()},
+        sparse_vectors_config={SPARSE_NAME: models.SparseVectorParams()},
     )
     await client.create_payload_index(
         name, field_name="document_id", field_schema=models.PayloadSchemaType.KEYWORD, wait=True
@@ -292,7 +388,8 @@ async def upsert_chunks(client: AsyncQdrantClient, name: str, points: Iterable[C
     if any(p.sparse for p in rows):
         await ensure_sparse(client, name)
     batch = [
-        models.PointStruct(id=str(p.chunk_id), vector=_vector(p), payload=p.payload) for p in rows
+        models.PointStruct(id=str(p.chunk_id), vector=_point_vector(p), payload=p.payload)
+        for p in points
     ]
     if batch:
         await client.upsert(name, points=batch, wait=True)

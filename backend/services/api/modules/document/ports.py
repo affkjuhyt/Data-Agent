@@ -234,6 +234,7 @@ class QdrantVectors:
         from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
         from libs import vectors
+        from libs.vectors.sparse import embed_sparse
 
         if not targets:
             return []
@@ -246,23 +247,20 @@ class QdrantVectors:
                 )
                 response.raise_for_status()
                 vector = response.json()["data"][0]["embedding"]
-                # The same sparse half worker-agent reads, when this TEI serves /embed_sparse.
-                # A 404 is remembered in the process, so a dense-only embedder is not probed again.
-                from libs.shared.embeddings import asparse
-
-                lexical = await asparse(
-                    [query],
-                    base_url=self._embed_url,
-                    api_key=self._embed_key,
-                    client=client,
-                    timeout=15.0,
+                sparse_rows = await embed_sparse(
+                    client, [query], base_url=self._embed_url, api_key=self._embed_key
                 )
-            sparse = lexical[0] if lexical else None
-            found = [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets]
             # BR-18: only points of each collection's current embedding model.
-            if sparse:
-                return await vectors.hybrid_nearest(self._qdrant, found, vector, sparse, limit)
-            return await vectors.nearest(self._qdrant, found, vector, limit)
+            # Sparse bge-m3 is fused with dense in Qdrant when TEI returns it. Full-text
+            # stays the other list, fused in the route.
+            qdrant_targets = [
+                vectors.Target(t.qdrant_collection, t.embed_model) for t in targets
+            ]
+            if sparse_rows and sparse_rows[0].indices:
+                return await vectors.fused(
+                    self._qdrant, qdrant_targets, vector, sparse_rows[0], limit
+                )
+            return await vectors.nearest(self._qdrant, qdrant_targets, vector, limit)
         except (
             httpx.HTTPError,
             ResponseHandlingException,

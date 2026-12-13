@@ -331,6 +331,9 @@ export interface DocumentView extends DocumentDetail {
   issue: FieldIssue | null;
   /** "412 đoạn trong bộ sưu tập dùng tài liệu này · chỉ mục 06:00" */
   index_text: string | null;
+  /** Số hiệu and ngày ban hành, when the document row has them. */
+  doc_no?: string | null;
+  issued_on?: string | null;
   original_url: string | null;
   email: EmailThread | null;
   call: CallRecording | null;
@@ -361,7 +364,13 @@ function readDocumentView(
   raw: DocumentWire,
   collections: Map<string, { name: string; schema: boolean }>,
 ): DocumentView {
-  if (raw.display) return { ...raw.display, media: raw.display.media ?? raw.media };
+  if (raw.display)
+    return {
+      ...raw.display,
+      media: raw.display.media ?? raw.media,
+      doc_no: raw.display.doc_no ?? raw.doc_no,
+      issued_on: raw.display.issued_on ?? raw.issued_on,
+    };
   const p = raw.progress;
   return {
     ...readCollectionDocument(raw),
@@ -381,6 +390,8 @@ function readDocumentView(
     fields: [],
     issue: null,
     index_text: p.chunks ? `${p.chunks_indexed}/${p.chunks} đoạn đã lập chỉ mục` : null,
+    doc_no: raw.doc_no,
+    issued_on: raw.issued_on,
     original_url: raw.original_url ?? null,
     email: null,
     call: null,
@@ -471,6 +482,12 @@ export function recordingOf(
 
 export const getDocumentOriginal = (id: string) =>
   v1GetBlob(`/documents/${pathId(id)}/file`);
+
+/** PATCH /v1/documents/{id}: title and number now, validity as a proposal, a page as stored text. */
+export const updateDocument = (id: string, body: Schemas['DocumentPatch']) =>
+  ok<Schemas['DocumentUpdated']>(
+    api.PATCH('/v1/documents/{id}', { params: { path: { id } }, body }),
+  );
 
 /**
  * POST /v1/tasks (A2, UC-08-05): Agent Phân tích is given the document to look for a systemic
@@ -580,6 +597,58 @@ interface DocumentActivity {
   text: string;
 }
 
+/** Sections of two versions, grouped the same way the agent's document_changes tool groups them. */
+async function sectionsOf(id: string): Promise<Map<string, string>> {
+  const page = await ok<Page<Schemas['ChunkView']>>(
+    api.GET('/v1/documents/{id}/chunks', {
+      params: { path: { id }, query: { page_size: 500 } },
+    }),
+  );
+  const grouped = new Map<string, string>();
+  for (const chunk of page.items) {
+    const key = (chunk.section_path ?? '').trim() || '(không mục)';
+    const piece = chunk.text.replace(/\s+/g, ' ').trim();
+    if (!piece) continue;
+    const earlier = grouped.get(key);
+    grouped.set(key, earlier ? `${earlier}\n${piece}` : piece);
+  }
+  return grouped;
+}
+
+const CHANGE_KIND: Record<string, string> = { added: 'thêm', removed: 'bỏ', changed: 'đổi' };
+
+async function versionChange(
+  versions: Schemas['DocumentView'][],
+): Promise<{ id: string; at: string; text: string } | null> {
+  const ordered = [...versions].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const earlier = ordered[ordered.length - 2];
+  const later = ordered[ordered.length - 1];
+  if (!earlier || !later) return null;
+  let before: Map<string, string>;
+  let after: Map<string, string>;
+  try {
+    [before, after] = await Promise.all([sectionsOf(earlier.id), sectionsOf(later.id)]);
+  } catch {
+    return null;
+  }
+  const keys = new Set([...before.keys(), ...after.keys()]);
+  const parts: string[] = [];
+  for (const key of [...keys].sort()) {
+    const oldText = before.get(key);
+    const newText = after.get(key);
+    if (oldText === newText) continue;
+    const kind = oldText === undefined ? 'added' : newText === undefined ? 'removed' : 'changed';
+    parts.push(`${CHANGE_KIND[kind]} ${key}`);
+    if (parts.length >= 3) break;
+  }
+  if (parts.length === 0) return null;
+  return {
+    id: `diff-${later.id}`,
+    at: later.created_at,
+    text: `Thay đổi so với bản trước: ${parts.join(', ')}`,
+  };
+}
+
 const ddmmhhmm = (iso: string) => {
   const d = new Date(iso);
   const two = (n: number) => String(n).padStart(2, '0');
@@ -616,6 +685,7 @@ export const listActivity = async (id: string): Promise<Page<DocumentActivity>> 
       }),
     ).catch(() => null),
   ]);
+  const changed = versions.items.length >= 2 ? await versionChange(versions.items) : null;
   const rows = [
     ...versions.items.map((v) => ({
       id: v.id,
@@ -628,6 +698,7 @@ export const listActivity = async (id: string): Promise<Page<DocumentActivity>> 
         .filter(Boolean)
         .join(' · '),
     })),
+    ...(changed ? [changed] : []),
     ...(audit?.items ?? []).map((a) => ({
       id: a.id,
       at: a.occurred_at,
