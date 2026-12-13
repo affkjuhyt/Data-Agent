@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
-import { AREA_RAILS, AREAS, firstPageOf, isRailPage, railItemOf } from '../../constants';
+import { AREA_RAILS, AREAS, firstPageOf, isRailPage, railFor, railItemOf } from '../../constants';
 import { AppTopBar } from './AppTopBar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
 import { DoorLinks } from './DoorLinks';
 import { SideRail } from './SideRail';
-import type { AreaId, RailGroup } from './areas';
+import type { AreaId } from './areas';
 import { useCapabilities } from './useCapabilities';
 import { useRailCounts } from './useRailCounts';
 import { useShellCounts } from './useShellCounts';
@@ -25,25 +25,6 @@ import { useAuth } from '../../lib/AuthProvider';
  * first click, and its cards never listed every door (Phân tích had no Dự báo, Theo dõi or
  * Cảnh báo). Off-rail pages get the full width. ⌘K / Ctrl+K opens the command palette.
  */
-/**
- * The rail groups the viewer may see: items needing a capability they lack are left out.
- * Capabilities are A1.2's (`exec_vault`, `admin`, …): GET /v1/me's organisation-wide ones plus
- * what the chosen Data Space adds. The rail only hides links; the API still refuses on its own.
- */
-export function railFor(
-  groups: RailGroup[] | undefined,
-  capabilities: string[],
-): RailGroup[] | undefined {
-  if (!groups) return undefined;
-  const held = new Set(capabilities);
-  return groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => !item.requires || held.has(item.requires)),
-    }))
-    .filter((group) => group.items.length > 0);
-}
-
 export function AppShell({
   children,
   initialSpaceId = '',
@@ -61,7 +42,7 @@ export function AppShell({
   // header for every v1 call and remounts the page so it reloads for that space.
   const spaces = useV1(['listDataSpaces'], listDataSpaces);
   const held = useCapabilities();
-  const capabilities = [...held];
+  const capabilities = useMemo(() => [...held], [held]);
   const rail =
     page === undefined || isRailPage(area, page)
       ? railFor(AREA_RAILS[area], capabilities)
@@ -188,6 +169,7 @@ export function AppShell({
         }
       />
       <CommandPalette
+        capabilities={capabilities}
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigate={(target, page) => {

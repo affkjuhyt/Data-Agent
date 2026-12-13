@@ -290,3 +290,22 @@ export function doorLinksFor(
     (link) => !link.requires || held.has(link.requires),
   );
 }
+
+/**
+ * The rail groups the viewer may see: items needing a capability they lack are left out.
+ * Capabilities are A1.2's (`exec_vault`, `admin`, …): GET /v1/me's organisation-wide ones plus
+ * what the chosen Data Space adds. The rail only hides links; the API still refuses on its own.
+ */
+export function railFor(
+  groups: RailGroup[] | undefined,
+  capabilities: string[],
+): RailGroup[] | undefined {
+  if (!groups) return undefined;
+  const held = new Set(capabilities);
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.requires || held.has(item.requires)),
+    }))
+    .filter((group) => group.items.length > 0);
+}

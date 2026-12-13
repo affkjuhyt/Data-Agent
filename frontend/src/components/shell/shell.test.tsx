@@ -111,16 +111,41 @@ describe('CommandPalette', () => {
   it('filters by name or slash command and runs the selection on Enter', async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
-    render(<CommandPalette open onClose={() => {}} onNavigate={onNavigate} />);
+    render(<CommandPalette capabilities={[]} open onClose={() => {}} onNavigate={onNavigate} />);
     await user.type(field(), '/duyet');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     await user.keyboard('{Enter}');
     expect(onNavigate).toHaveBeenCalledWith('needs-you', undefined);
   });
 
+  it('goes to any rail screen by name, from the same rails the shell draws', async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    render(<CommandPalette capabilities={[]} open onClose={() => {}} onNavigate={onNavigate} />);
+    await user.type(field(), 'canh bao');
+    expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Cảnh báo']);
+    await user.keyboard('{Enter}');
+    expect(onNavigate).toHaveBeenCalledWith('analysis', 'ALERTS');
+  });
+
+  it('leaves out a rail screen the viewer may not open, as the rail does', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <CommandPalette capabilities={[]} open onClose={() => {}} onNavigate={() => {}} />,
+    );
+    await user.type(field(), 'nguoi dung');
+    expect(screen.queryByRole('option', { name: /Người dùng & vai trò/ })).toBeNull();
+    unmount();
+    render(
+      <CommandPalette capabilities={['admin']} open onClose={() => {}} onNavigate={() => {}} />,
+    );
+    await user.type(field(), 'nguoi dung');
+    expect(screen.getByRole('option', { name: /Người dùng & vai trò/ })).toBeInTheDocument();
+  });
+
   it('finds a screen typed without its marks', async () => {
     const user = userEvent.setup();
-    render(<CommandPalette open onClose={() => {}} onNavigate={() => {}} />);
+    render(<CommandPalette capabilities={[]} open onClose={() => {}} onNavigate={() => {}} />);
     await user.type(field(), 'trang chu');
     expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Trang chủ']);
   });
@@ -128,7 +153,7 @@ describe('CommandPalette', () => {
   it('closes on Esc and says when nothing matches', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    render(<CommandPalette open onClose={onClose} onNavigate={() => {}} />);
+    render(<CommandPalette capabilities={[]} open onClose={onClose} onNavigate={() => {}} />);
     await user.type(field(), 'zzz');
     expect(screen.getByText('Không có lệnh nào khớp “zzz”.')).toBeInTheDocument();
     await user.keyboard('{Escape}');
@@ -187,7 +212,7 @@ describe('SideRail and PageHeader', () => {
 
 describe('railFor', () => {
   it('leaves out an item whose capability the viewer lacks, and an emptied group', async () => {
-    const { railFor } = await import('./AppShell');
+    const { railFor } = await import('../../constants');
     const groups = [
       {
         label: 'Phân tích',

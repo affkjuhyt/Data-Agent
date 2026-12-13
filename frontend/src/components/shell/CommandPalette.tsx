@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Autocomplete,
   Dialog,
@@ -14,7 +14,8 @@ import {
 import { fold, folds } from '../../lib/fold';
 import { cn } from '../../lib/utils';
 import { Icon, type IconName } from '../../design-system/Icon';
-import type { AreaId } from './areas';
+import { AREA_RAILS, railFor } from '../../constants';
+import { AREAS, type AreaId } from './areas';
 
 /*
  * "v3.1 · Chi tiết · Command palette" (2072:4148): a 680px panel 120px from the top over a 32%
@@ -40,7 +41,8 @@ interface Command {
   page?: string;
 }
 
-const COMMANDS: Command[] = [
+/** Actions; the screens themselves come from the rails (goTo). */
+const ACTIONS: Command[] = [
   {
     id: 'ask',
     group: 'Lệnh',
@@ -49,16 +51,6 @@ const COMMANDS: Command[] = [
     slash: '/hoi',
     preview:
       'Mở Hỏi đáp; agent trả lời bằng số liệu đã chứng nhận, tài liệu có trích dẫn hoặc dự báo có khoảng tin cậy, và hỏi lại khi câu hỏi mơ hồ.',
-    area: 'analysis',
-    page: 'ASK',
-  },
-  {
-    id: 'ask-docs',
-    group: 'Lệnh',
-    label: 'Hỏi đáp tài liệu',
-    icon: 'file',
-    slash: '/tailieu',
-    preview: 'Mở Hỏi đáp với gợi ý hỏi quy định, hợp đồng và định nghĩa trong bộ sưu tập tài liệu.',
     area: 'analysis',
     page: 'ASK',
   },
@@ -81,48 +73,60 @@ const COMMANDS: Command[] = [
     area: 'agents',
     page: 'TEAM',
   },
-  {
-    id: 'go-home',
-    group: 'Đi tới',
-    label: 'Trang chủ',
-    icon: 'home',
-    preview: 'Việc cần bạn, agent đang làm gì và dữ liệu hôm nay.',
-    area: 'home',
-  },
-  {
-    id: 'go-runs',
-    group: 'Đi tới',
-    label: 'Lượt chạy',
-    icon: 'play',
-    preview: 'Từng lượt chạy của agent: các bước, thời gian, lỗi.',
-    area: 'agents',
-    page: 'RUNS',
-  },
-  {
-    id: 'go-data',
-    group: 'Đi tới',
-    label: 'Dữ liệu',
-    icon: 'database',
-    preview: 'Nguồn đã kết nối, dữ liệu đã chuẩn bị và định nghĩa nghiệp vụ.',
-    area: 'data',
-  },
-  {
-    id: 'go-admin',
-    group: 'Đi tới',
-    label: 'Quản trị',
-    icon: 'settings',
-    preview: 'Người dùng, quyền, mô hình AI và nhật ký.',
-    area: 'admin',
-  },
 ];
 
+const AREA_ICON: Record<AreaId, IconName> = {
+  home: 'home',
+  'needs-you': 'approve',
+  agents: 'agent',
+  analysis: 'chart',
+  data: 'database',
+  admin: 'settings',
+  account: 'settings',
+};
+
+const AREA_PREVIEW: Partial<Record<AreaId, string>> = {
+  home: 'Việc cần bạn, agent đang làm gì và dữ liệu hôm nay.',
+  'needs-you': 'Các việc agent đang chờ bạn quyết định.',
+  agents: 'Đội agent, lượt chạy, đánh giá và kỹ năng.',
+  analysis: 'Hỏi đáp, dashboard, khám phá, dự báo, theo dõi và báo cáo.',
+  data: 'Nguồn đã kết nối, dữ liệu đã chuẩn bị và định nghĩa nghiệp vụ.',
+  admin: 'Người dùng, quyền, mô hình AI và nhật ký.',
+};
+
+/*
+ * "Đi tới": every area of the top bar and every rail screen the viewer may open, built from the
+ * rails the shell draws (railFor). A hand-written list of four had left most screens out of ⌘K
+ * and could drift from the rails.
+ */
+function goTo(capabilities: string[]): Command[] {
+  return AREAS.filter((area) => !area.hidden).flatMap((area) => [
+    {
+      id: `go:${area.id}`,
+      group: 'Đi tới' as const,
+      label: area.label,
+      icon: AREA_ICON[area.id],
+      preview: AREA_PREVIEW[area.id] ?? area.label,
+      area: area.id,
+    },
+    ...(railFor(AREA_RAILS[area.id], capabilities) ?? []).flatMap((group) =>
+      group.items.map((item) => ({
+        id: `go:${area.id}:${item.id}`,
+        group: 'Đi tới' as const,
+        label: item.label,
+        icon: AREA_ICON[area.id],
+        preview: group.label === area.label ? area.label : `${area.label} › ${group.label}`,
+        area: area.id,
+        page: item.id,
+      })),
+    ),
+  ]);
+}
+
 const GROUPS: Command['group'][] = ['Lệnh', 'Đi tới'];
-const BY_ID = new Map(COMMANDS.map((c) => [c.id, c]));
 
 // A command matches by its name (any part, marks ignored) or by the start of its slash command.
-const matches = (text: string, query: string) => {
-  const command = BY_ID.get(text);
-  if (!command) return folds(text, query);
+const matches = (command: Command, query: string) => {
   const q = query.trim();
   return !q || folds(command.label, q) || Boolean(command.slash?.startsWith(fold(q)));
 };
@@ -144,27 +148,32 @@ function FocusReport({
 }
 
 export function CommandPalette({
+  capabilities,
   open,
   onClose,
   onNavigate,
 }: {
+  /** What the viewer holds (the shell's): a rail screen they may not open is not offered. */
+  capabilities: string[];
   open: boolean;
   onClose: () => void;
   onNavigate: (area: AreaId, page?: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [focusedId, setFocusedId] = useState<string>(COMMANDS[0].id);
+  const commands = useMemo(() => [...ACTIONS, ...goTo(capabilities)], [capabilities]);
+  const byId = useMemo(() => new Map(commands.map((c) => [c.id, c])), [commands]);
+  const [focusedId, setFocusedId] = useState<string>(ACTIONS[0].id);
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
-    setFocusedId(COMMANDS[0].id);
+    setFocusedId(ACTIONS[0].id);
   }, [open]);
 
-  const shown = COMMANDS.filter((c) => matches(c.id, query));
+  const shown = commands.filter((c) => matches(c, query));
   const selected = shown.find((c) => c.id === focusedId) ?? shown[0];
   const run = (id: string) => {
-    const command = BY_ID.get(id);
+    const command = byId.get(id);
     if (command) onNavigate(command.area, command.page);
   };
 
@@ -183,7 +192,10 @@ export function CommandPalette({
           <Autocomplete
             inputValue={query}
             onInputChange={setQuery}
-            filter={(text, input) => matches(text, input)}
+            filter={(text, input) => {
+              const command = byId.get(text);
+              return command ? matches(command, input) : folds(text, input);
+            }}
           >
             <TextField
               aria-label="Lệnh"
@@ -216,39 +228,43 @@ export function CommandPalette({
                     <Header className="px-da-md uppercase text-muted-foreground da-overline">
                       {group}
                     </Header>
-                    {COMMANDS.filter((c) => c.group === group).map((command) => (
-                      <ListBoxItem
-                        key={command.id}
-                        id={command.id}
-                        textValue={command.id}
-                        className={({ isFocused }) =>
-                          cn(
-                            'flex cursor-pointer items-center gap-da-md rounded-md px-da-md py-da-sm outline-none',
-                            isFocused
-                              ? 'bg-subtle text-primary da-body-strong'
-                              : 'text-foreground da-body-small',
-                          )
-                        }
-                      >
-                        {({ isFocused }) => (
-                          <>
-                            <FocusReport
-                              id={command.id}
-                              focused={isFocused}
-                              onFocus={setFocusedId}
-                            />
-                            <Icon
-                              name={command.icon}
-                              className={isFocused ? 'text-primary' : 'text-muted-foreground'}
-                            />
-                            <span className="min-w-0 flex-1 truncate">{command.label}</span>
-                            {command.slash && (
-                              <span className="text-muted-foreground da-mono">{command.slash}</span>
-                            )}
-                          </>
-                        )}
-                      </ListBoxItem>
-                    ))}
+                    {commands
+                      .filter((c) => c.group === group)
+                      .map((command) => (
+                        <ListBoxItem
+                          key={command.id}
+                          id={command.id}
+                          textValue={command.id}
+                          className={({ isFocused }) =>
+                            cn(
+                              'flex cursor-pointer items-center gap-da-md rounded-md px-da-md py-da-sm outline-none',
+                              isFocused
+                                ? 'bg-subtle text-primary da-body-strong'
+                                : 'text-foreground da-body-small',
+                            )
+                          }
+                        >
+                          {({ isFocused }) => (
+                            <>
+                              <FocusReport
+                                id={command.id}
+                                focused={isFocused}
+                                onFocus={setFocusedId}
+                              />
+                              <Icon
+                                name={command.icon}
+                                className={isFocused ? 'text-primary' : 'text-muted-foreground'}
+                              />
+                              <span className="min-w-0 flex-1 truncate">{command.label}</span>
+                              {command.slash && (
+                                <span className="text-muted-foreground da-mono">
+                                  {command.slash}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </ListBoxItem>
+                      ))}
                   </ListBoxSection>
                 ))}
               </ListBox>

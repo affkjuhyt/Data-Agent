@@ -6,8 +6,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { AREA_RAILS, doorLinksFor } from '../../constants';
-import { railFor } from './AppShell';
+import { AREA_RAILS, doorLinksFor, railFor } from '../../constants';
 import { useRailCounts } from './useRailCounts';
 
 const ids = (groups: ReturnType<typeof railFor>) =>
