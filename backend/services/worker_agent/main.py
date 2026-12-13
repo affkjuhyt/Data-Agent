@@ -42,6 +42,7 @@ from services.worker_agent import (
     forecasting,
     hitl,
     ingest_failures,
+    knowledge_composer,
     knowledge_lint,
     liked,
     marts,
@@ -194,6 +195,7 @@ HANDLERS: dict[str, Handler] = {
     **writeback_exec.HANDLERS,
     **crawl_schemas.HANDLERS,
     **knowledge_lint.HANDLERS,
+    **knowledge_composer.HANDLERS,
 }
 AUDIT_RELAY = "svc_outbox_relay_audit"
 
@@ -305,6 +307,8 @@ async def sources() -> list[EventSource]:
         if schema == "acquire":
             # KB-04: the crawler asks for a proposed schema; it claims the other acquire events.
             types |= set(crawl_schemas.HANDLERS)
+            # UC-07-10: a consolidated dataset version published updates the pages citing it.
+            types |= set(knowledge_composer.HANDLERS)
         if schema == "conflict":
             types |= {reviews.AUTHORITY}
         if schema == "document":

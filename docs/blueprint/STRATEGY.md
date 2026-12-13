@@ -108,7 +108,7 @@ không dấu 0,10) và số công bố (Spider 2.0-Lite 76 %, DataSpace 66 %).
 | Thành phần | Quyết định | Lý do | Cách làm |
 | --- | --- | --- | --- |
 | Schema `exec` (vault, thesis, publication), `features/vault`, `exec.publication.requested` | **Defer, tắt khỏi điều hướng** | Không worker, Publisher D8 hoãn, 10 bảng RLS phức tạp | Ẩn route FE; endpoint trả 501 có mã `UNSUPPORTED`; giữ bảng (xoá là migration riêng khi D8 chốt) |
-| Knowledge page composer (`knowledge_run.requested`, 8 bảng, 16 route) | **Defer** | Không worker; giá trị chưa chứng minh | Trả `UNSUPPORTED` thay 202 |
+| Knowledge page composer (`knowledge_run.requested`, 8 bảng, 16 route) | **Làm, tất định trước** (13/12/2026, P07 của `docs/v3/10-design-checklist.md`) | Thiết kế đòi UC-07-10/11/12 | `worker_agent/knowledge_lint.py` (rà soát 01:30, không gọi mô hình), `knowledge_composer.py` (dataset mới đổi cấu trúc → phiên bản chờ duyệt), `api/modules/context/saveback.py` (lưu câu trả lời, số thành chỗ giữ số). Viết lại thân trang bằng mô hình chưa làm |
 | Entity-link / consolidation (`acquire.entity_link`, `reference_entity` ngân hàng VN) | **Remove khỏi UI, defer backend** | Không matcher, đặc thù ngành đã bỏ (D13) | Ẩn màn; xoá seed reference_entity ngân hàng trong commit riêng |
 | Forecast ledger rescore, formula Monte Carlo, `event_bulletin.requested`, màn `Fuel*` | **Remove** (`Fuel*`) / **Defer** (ledger, Monte Carlo) | AUD-15; không handler | Xoá `features/forecast/Fuel*` + test (commit riêng) |
 | Kafka, ClickHouse, Langfuse trong deploy | **Remove khỏi `make deploy-local`; giữ manifest production có cờ tắt** | Không gì gửi/đọc; tốn RAM cụm | Ansible var `enable_observability_stack=false`; nếu F-11 chọn OTel → collector + Tempo/Prometheus thay Langfuse |

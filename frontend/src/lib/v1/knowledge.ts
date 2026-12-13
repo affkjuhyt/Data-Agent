@@ -186,34 +186,12 @@ export const listKnowledgePageVersions = async (id: string) => {
   };
 };
 
-/**
- * Why the screens offer no knowledge run (compile, lint) nor "save an answer as knowledge": no
- * worker composes pages yet, so the api answers those with 501 not_available (NO_COMPOSER of
- * context/routes_knowledge.py; the composer is deferred, docs/blueprint/STRATEGY.md §6). The calls
- * below stay for when it exists.
- */
-export const KNOWLEDGE_COMPOSER_PENDING =
-  'Chưa có bộ biên soạn trang tri thức, nên chưa tạo hay cập nhật trang từ nguồn được.';
-
 /** KnowledgeRunCreate needs the Data Space; the one chosen in the top bar is sent. */
 const spaceForRun = () => {
   const space = currentDataSpace();
   if (!space) throw new V1Error(400, 'data_space_required', 'Chọn một Data Space trước.');
   return space;
 };
-
-/** A2: POST /v1/knowledge-runs (202) — compile one page again now (an ingest run on it). */
-export const recompileKnowledgePage = (pageId: string) =>
-  ok<Schemas['services__api__modules__context__schemas__Accepted']>(
-    api.POST('/v1/knowledge-runs', {
-      body: {
-        kind: 'ingest',
-        data_space_id: spaceForRun(),
-        source_kind: 'knowledge_page',
-        source_ref: pageId,
-      } satisfies Schemas['KnowledgeRunCreate'],
-    }),
-  );
 
 /* ─── Rà soát tri thức (UC-07-11) ─────────────────────────────────────── */
 
@@ -240,7 +218,8 @@ export type FindingKind =
   | 'metric_without_page'
   | 'undefined_term'
   | 'stale_condition'
-  | 'policy_drift';
+  | 'policy_drift'
+  | 'retired_metric';
 
 /** The api's finding kinds (knowledge_lint_finding.kind) by the screen's names. */
 const KIND: Record<string, FindingKind> = {
@@ -409,10 +388,11 @@ export async function getKnowledgeDraft(answerId: string): Promise<KnowledgeDraf
 }
 
 /**
- * A2: POST /v1/knowledge-pages:from-answer (202) — the answer becomes a draft version of the
- * target page, submitted for review; 422 business_rule_violated when a figure has no query run,
- * a citation failed its check or the answer holds personal data (BR-167). A paragraph is
- * appended to an existing page; a page is a new one.
+ * A2: POST /v1/knowledge-pages:from-answer (202) — the answer becomes a version of the target
+ * page, sent for review at once, its numbers placeholders bound to their query; 422
+ * business_rule_violated with every reason when it cannot be (a number not traced, personal data,
+ * a forecast, BR-167). A paragraph goes to an existing page; a page is a new one. A target the
+ * caller may not write is answered with a new page of their Data Space (target_refused).
  */
 export const saveAnswerToKnowledge = (body: {
   answer_id: string;
@@ -421,7 +401,7 @@ export const saveAnswerToKnowledge = (body: {
   title?: string;
   note?: string;
 }) =>
-  ok<Schemas['services__api__modules__context__schemas__Accepted']>(
+  ok<Schemas['SavebackAccepted']>(
     api.POST('/v1/knowledge-pages:from-answer', {
       body: {
         ...body,

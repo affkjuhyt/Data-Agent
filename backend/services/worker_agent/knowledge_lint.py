@@ -6,7 +6,9 @@ Per page, on the claims of its served version:
   its page says something it can no longer back.
 * stale_condition (high): a qualitative claim ("NH B có lãi suất cao nhất nhóm") keeps a
   figure_condition, {"left": …, "op": …, "right": …}; the figures are computed now, as the page's
-  owner reads them (knowledge_figures.py), and a condition that no longer holds is a finding. A
+  owner reads them (knowledge_figures.py), and a condition that no longer holds is a finding. The
+  finding names the figures and their query runs, not their values: whoever opens it reads the
+  figures under their own policies. A
   side names a figure by its token, by `fN` (the N-th figure of the version, in the order it was
   written) or is a number. A figure that cannot be computed leaves the claim unjudged.
 * orphan_page (low): no other page links to it and nobody has read it for 90 days. Shown on the
@@ -147,11 +149,9 @@ def judge_condition(
         return None
     if _OPS[condition["op"]](left_value, right_value):
         return None
-    return {
-        "condition": condition,
-        "left": {"figure": left, "value": str(left_value)},
-        "right": {"figure": right, "value": str(right_value)},
-    }
+    # The figures were computed as the page owner reads them; whoever opens the finding may not
+    # be allowed them, so the detail names them and their query runs, never their values.
+    return {"condition": condition, "left": {"figure": left}, "right": {"figure": right}}
 
 
 def _tokens_of(condition: Any, figures: list[context.KnowledgeFigure]) -> set[str]:
@@ -189,8 +189,9 @@ async def check_page(
                 await session.scalars(
                     select(context.KnowledgeFigure)
                     .where(context.KnowledgeFigure.page_version_id == page.current_version_id)
-                    # uuid7: the order the writer gave the figures in, which fN counts.
-                    .order_by(context.KnowledgeFigure.id)
+                    # The order the writer gave the figures in, which fN counts: one version is
+                    # written in one transaction (same created_at), its ids are uuid7.
+                    .order_by(context.KnowledgeFigure.created_at, context.KnowledgeFigure.id)
                 )
             ).all()
         )
@@ -536,10 +537,13 @@ async def nightly(org_id: uuid.UUID, minute: datetime.datetime) -> int:
 
 
 async def requested(event: Event) -> None:
-    """A run asked for through POST /v1/knowledge-runs (kind lint); an ingest run is the
-    composer's (knowledge_composer.py)."""
+    """A run asked for through POST /v1/knowledge-runs: a lint here, an ingest by the composer
+    (knowledge_composer.py)."""
     payload = event.payload
-    if payload.get("kind") != "lint":
+    if payload.get("kind") == "ingest":
+        from services.worker_agent import knowledge_composer
+
+        await knowledge_composer.requested(event)
         return
     await run(
         event.org_id,

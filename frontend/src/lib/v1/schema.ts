@@ -4215,9 +4215,11 @@ export interface paths {
         put?: never;
         /**
          * Lưu câu trả lời thành trang hoặc đoạn, qua duyệt
-         * @description BR-167 checks; the saveback run Agent Tri thức would execute (UC-07-12 steps 2-4: numbers to
-         *     placeholders, citations to claims, a version for review) waits on the page composer, so an
-         *     answer that passes them is refused with 501 not_available, nothing written.
+         * @description UC-07-12: the answer as a page version for review. Its sentences are claims citing the
+         *     answer, and its numbers are placeholders of the same metric, dimensions and period
+         *     (saveback.py). The version goes to the page owner at once (pending_review, BR-164), recorded
+         *     under a saveback run. Refused with every reason when BR-167 does not hold. When the target
+         *     page is not the caller's to write, a new page of the caller's Data Space is proposed instead.
          */
         post: operations["saveAnswerAsKnowledge"];
         delete?: never;
@@ -4236,7 +4238,12 @@ export interface paths {
         /** Danh sách lượt biên soạn, rà soát */
         get: operations["listKnowledgeRuns"];
         put?: never;
-        /** Chạy biên soạn hoặc rà soát ngay */
+        /**
+         * Chạy biên soạn hoặc rà soát ngay
+         * @description A lint (UC-07-11) or an ingest from one source (UC-07-10), queued for Agent Tri thức in
+         *     worker-agent (knowledge_lint.py, knowledge_composer.py). One run of a kind at a time per Data
+         *     Space: the partial unique index answers a second with 409 conflict.
+         */
         post: operations["createKnowledgeRun"];
         delete?: never;
         options?: never;
@@ -21739,6 +21746,43 @@ export interface components {
             network?: false;
             /** Timeout S */
             timeout_s?: number | null;
+        };
+        /**
+         * SavebackAccepted
+         * @description 202 of :from-answer: the saveback run, and the page version it wrote for review.
+         */
+        SavebackAccepted: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** New Page */
+            new_page: boolean;
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Poll After Ms */
+            poll_after_ms: number;
+            /**
+             * Readers Losing Access
+             * @default 0
+             */
+            readers_losing_access: number;
+            /** Status */
+            status: string;
+            /**
+             * Target Refused
+             * @default false
+             */
+            target_refused: boolean;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
         };
         /** ScanRequest */
         ScanRequest: {
@@ -57504,7 +57548,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["services__api__modules__context__schemas__Accepted"];
+                    "application/json": components["schemas"]["SavebackAccepted"];
                 };
             };
             /** @description Invalid request */

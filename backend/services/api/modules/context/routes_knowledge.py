@@ -10,8 +10,9 @@ Reads that serve a page to a reader run with app.knowledge_reader = 'on' plus th
 Spaces and clearance, so the reader policy decides what exists (a hidden page is a 404, BR-163).
 A caller with `steward` in the Data Space reads as the writer: drafts and unserved pages included.
 
-Writing a page's content is Agent Tri thức's work (worker-agent): a run or a save-back is
-recorded here as a queued knowledge_run and an event, and answered 202 (A1.6).
+A run (lint, or ingest from a dataset version) is queued here and done by Agent Tri thức in
+worker-agent (knowledge_lint.py, knowledge_composer.py), answered 202 (A1.6). Saving an answer is
+written here, by rules (saveback.py), under a saveback run, and answered 202 with what it wrote.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import datetime
 import difflib
 import hashlib
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,15 +30,17 @@ from fastapi import APIRouter, Body, Path, Query, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs import pii
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import context, org, qa
+from libs.dataagent_db.models import catalog, context, org, qa
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
 from services.api.kernel.pagination import Page
-from services.api.kernel.problems import Problem, not_available
+from services.api.kernel.problems import Problem
 from services.api.modules.audit import record_self_approval
+from services.api.modules.context import saveback
 from services.api.modules.context.common import (
     ROLE,
     ContextPage,
@@ -69,17 +73,17 @@ from services.api.modules.context.schemas import (
     ReasonBody,
     RenderedKnowledgePage,
     RunVersionRef,
+    SavebackAccepted,
     SourceView,
 )
-
-# The refusal of every action that waits on the knowledge page composer (KB-06), not built yet.
-NO_COMPOSER = "Chưa có bộ biên soạn trang tri thức, nên chưa tạo hay cập nhật trang từ nguồn được."
 
 router = APIRouter()
 
 INDEX_LIMIT = 20
 # BR-166: a dismissed finding stays hidden for 90 days.
 DISMISS_DAYS = 90
+# What a crawl leaves before consolidation (BR-154): never a source of an ingest run.
+_RAW_CRAWL = ("crawl_run", "crawl_page", "extracted_record")
 # The findings about one claim of the page: propose_edit drops that claim (knowledge_lint.py).
 _CLAIM_FINDINGS = ("expired_claim", "stale_condition")
 Render = Literal["template", "filled"]
@@ -668,9 +672,110 @@ async def submit_knowledge_page_version(
         version, page = await _version(session, version_id, principal, data_space, lock=True)
         if version.status != "draft":
             raise Problem(409, "invalid_state", f"A {version.status} version is not submitted.")
-        await _submit(session, principal, version, page)
-        await session.refresh(version)
-        return KnowledgeVersionView.model_validate(version)
+        retired = await _retired_metrics(session, version, page)
+        if not retired:
+            await _submit(session, principal, version, page)
+            await session.refresh(version)
+            return KnowledgeVersionView.model_validate(version)
+    # UC-07-10 E2: a placeholder bound to a retired metric is refused, and the lint gets a
+    # finding about it, written in its own transaction so the refusal does not take it back.
+    async with _session(principal, reader=False) as session:
+        await _retired_metric_finding(session, principal, page, version, retired)
+    raise Problem(
+        422,
+        "business_rule_violated",
+        "Chỗ giữ số trỏ chỉ số đã ngừng: " + ", ".join(retired) + " (BR-154).",
+    )
+
+
+async def _retired_metrics(
+    session: AsyncSession, version: context.KnowledgePageVersion, page: context.KnowledgePage
+) -> list[str]:
+    """The metric codes the version's placeholders bind that are retired in its Data Space."""
+    codes = (
+        await session.scalars(
+            select(context.KnowledgeFigure.metric_code).where(
+                context.KnowledgeFigure.page_version_id == version.id,
+                context.KnowledgeFigure.metric_code.is_not(None),
+            )
+        )
+    ).all()
+    if not codes:
+        return []
+    retired = (
+        await session.scalars(
+            select(context.Metric.code).where(
+                context.Metric.data_space_id == page.data_space_id,
+                func.lower(context.Metric.code).in_([str(c).lower() for c in codes]),
+                context.Metric.status == "retired",
+            )
+        )
+    ).all()
+    return sorted(set(retired))
+
+
+async def _retired_metric_finding(
+    session: AsyncSession,
+    principal: Principal,
+    page: context.KnowledgePage,
+    version: context.KnowledgePageVersion,
+    retired: list[str],
+) -> None:
+    fingerprint = hashlib.sha256(
+        f"retired_metric:{page.id}:{','.join(retired)}".encode()
+    ).hexdigest()
+    finding = context.KnowledgeLintFinding
+    known = await session.scalar(
+        select(finding.id).where(
+            finding.data_space_id == page.data_space_id,
+            finding.fingerprint == fingerprint,
+            or_(
+                finding.status.in_(("open", "actioned")),
+                (finding.status == "dismissed") & (finding.suppressed_until > func.now()),
+            ),
+        )
+    )
+    if known is not None:
+        return
+    stamp = now()
+    # A finding belongs to a run: this one is the check :submit made, a completed lint.
+    run = context.KnowledgeRun(
+        id=uuid7(),
+        org_id=principal.org_id,
+        data_space_id=page.data_space_id,
+        kind="lint",
+        # Not a manual lint: the nightly lint resumes after its own runs only (knowledge_lint.py).
+        trigger="event",
+        trigger_event="knowledge_page_version.submit",
+        source_kind="knowledge_page",
+        source_ref=page.id,
+        status="completed",
+        pages_analyzed=1,
+        findings_count=1,
+        started_at=stamp,
+        finished_at=stamp,
+        created_by=principal.user_id,
+    )
+    session.add(run)
+    await session.flush()
+    session.add(
+        finding(
+            id=uuid7(),
+            org_id=principal.org_id,
+            run_id=run.id,
+            data_space_id=page.data_space_id,
+            page_id=page.id,
+            kind="retired_metric",
+            severity="high",
+            fingerprint=fingerprint,
+            detail={
+                "metrics": retired,
+                "page_version_id": str(version.id),
+                "suggested_action": "propose_edit",
+            },
+        )
+    )
+    await session.flush()
 
 
 async def _submit(
@@ -827,17 +932,20 @@ def _number_check_failures(check: Any) -> list[str]:
 @router.post(
     "/v1/knowledge-pages:from-answer",
     status_code=202,
-    response_model=Accepted,
+    response_model=SavebackAccepted,
     **endpoint("POST", "/v1/knowledge-pages:from-answer", operation_id="saveAnswerAsKnowledge"),
 )
 async def save_answer_as_knowledge(
     body: FromAnswer,
+    response: Response,
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
 ) -> dict[str, Any]:
-    """BR-167 checks; the saveback run Agent Tri thức would execute (UC-07-12 steps 2-4: numbers to
-    placeholders, citations to claims, a version for review) waits on the page composer, so an
-    answer that passes them is refused with 501 not_available, nothing written."""
+    """UC-07-12: the answer as a page version for review. Its sentences are claims citing the
+    answer, and its numbers are placeholders of the same metric, dimensions and period
+    (saveback.py). The version goes to the page owner at once (pending_review, BR-164), recorded
+    under a saveback run. Refused with every reason when BR-167 does not hold. When the target
+    page is not the caller's to write, a new page of the caller's Data Space is proposed instead."""
     async with _session(principal, reader=False) as session:
         found = (
             await session.execute(
@@ -865,15 +973,286 @@ async def save_answer_as_knowledge(
             # BR-158: whether the forecast model is released lives in schema forecast, which
             # svc_context cannot read; a forecast answer is refused rather than let through.
             reasons.append("a forecast answer is not saved as knowledge (BR-158)")
-        if reasons:
+        figures = [f for f in (answer.figures or []) if isinstance(f, dict)]
+        if any(f.get("flags") or f.get("model_version_id") for f in figures):
+            reasons.append("a forecast figure is not saved as knowledge (BR-158)")
+        # The question becomes the page's title and the source's label, the note its change note:
+        # personal data in any of them is refused like personal data in the answer (BR-167).
+        if any(
+            pii.scan(part).get("total") for part in (question_text, body.title, body.note) if part
+        ):
+            reasons.append("câu hỏi, tiêu đề hoặc ghi chú có dữ liệu cá nhân (BR-167)")
+        saved = None
+        if not reasons:
+            saved = saveback.compose(answer.text, figures, await _metric_codes(session, figures))
+            reasons += saved.reasons
+        if reasons or saved is None:
             raise Problem(
                 422,
                 "business_rule_violated",
                 "The answer cannot be saved (BR-167): " + "; ".join(reasons) + ".",
             )
-        # No worker takes knowledge_run.requested (the knowledge page composer is deferred,
-        # docs/blueprint/STRATEGY.md §6): refused after BR-167, before a page or run is written.
-        raise not_available(NO_COMPOSER)
+        page, refused, created = await _saveback_page(
+            session, principal, data_space, body, question_text
+        )
+        losing = await _readers_losing(session, page, data_space) if not refused else 0
+        run = context.KnowledgeRun(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            kind="ingest",
+            trigger="saveback",
+            source_kind="answer",
+            source_ref=answer.id,
+            status="writing",
+            page_limit=1,
+            sources_seen=1,
+            pages_analyzed=1,
+            started_at=now(),
+            created_by=principal.user_id,
+        )
+        session.add(run)
+        await session.flush()
+        version = await _saveback_version(
+            session, principal, page, run, answer, question_text, saved, body.note
+        )
+        await _submit(session, principal, version, page)
+        run.status, run.finished_at = "completed", now()
+        await session.flush()
+        out = accepted(response, f"/v1/knowledge-runs/{run.id}", run.id, run.status)
+        return {
+            **out,
+            "page_id": page.id,
+            "version_id": version.id,
+            "new_page": created,
+            "target_refused": refused,
+            "readers_losing_access": losing,
+        }
+
+
+async def _metric_codes(session: AsyncSession, figures: list[dict[str, Any]]) -> dict[str, str]:
+    ids = set()
+    for f in figures:
+        try:
+            ids.add(uuid.UUID(str(f.get("metric_version_id"))))
+        except ValueError:
+            continue
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(context.MetricVersion.id, context.Metric.code)
+        .join(context.Metric, context.Metric.id == context.MetricVersion.metric_id)
+        .where(context.MetricVersion.id.in_(ids))
+    )
+    return {str(version): code for version, code in rows.tuples().all()}
+
+
+async def _saveback_page(
+    session: AsyncSession,
+    principal: Principal,
+    data_space: uuid.UUID,
+    body: FromAnswer,
+    question_text: str,
+) -> tuple[context.KnowledgePage, bool, bool]:
+    """The page the answer goes to, whether the target was refused, whether the page is new.
+
+    A target the caller may not write (another Data Space's, hidden by its reader policy,
+    retired) is not revealed: a new page of the caller's Data Space is proposed instead, the same
+    answer whether that page exists or not (UC-07-12 E2)."""
+    refused = False
+    if body.mode == "append" and body.target_page_id is not None:
+        # Read as the caller reads (BR-163): a page they cannot see is not theirs to write.
+        async with _session(principal, reader=True) as reading:
+            visible = await reading.scalar(
+                select(context.KnowledgePage.id).where(
+                    context.KnowledgePage.id == body.target_page_id,
+                    context.KnowledgePage.org_id == principal.org_id,
+                    context.KnowledgePage.data_space_id == data_space,
+                    context.KnowledgePage.status != "retired",
+                )
+            )
+        if visible is not None:
+            return await _page(session, visible, principal, data_space, lock=True), False, False
+        refused = True
+    title = (body.title or question_text or "Câu trả lời đã lưu").strip()[:300]
+    steward = await session.scalar(
+        select(org.DataSpace.steward_id).where(org.DataSpace.id == data_space)
+    )
+    page = context.KnowledgePage(
+        id=uuid7(),
+        org_id=principal.org_id,
+        data_space_id=data_space,
+        kind="topic",
+        subject_kind="topic",
+        slug=saveback.slug_of(title, uuid.uuid4().hex[:6]),
+        title=title,
+        # The Data Space's steward keeps it: the person saving cannot review their own (BR-164).
+        owner_id=steward if steward and steward != principal.user_id else principal.user_id,
+        status="draft",
+        created_by=principal.user_id,
+        updated_by=principal.user_id,
+    )
+    session.add(page)
+    await session.flush()
+    return page, refused, True
+
+
+async def _readers_losing(
+    session: AsyncSession, page: context.KnowledgePage, data_space: uuid.UUID
+) -> int:
+    """People who read the page today and would not once a version citing this Data Space is
+    served: the page then needs this Data Space too (BR-163). Shown before saving."""
+    required = list(page.required_data_space_ids or [])
+    if page.current_version_id is None or not required or data_space in required:
+        return 0
+    member = org.DataSpaceMember
+    readers = (
+        select(member.principal_id)
+        .where(member.principal_type == "user", member.data_space_id.in_(required))
+        .group_by(member.principal_id)
+        .having(func.count(func.distinct(member.data_space_id)) == len(required))
+    )
+    staying = select(member.principal_id).where(
+        member.principal_type == "user", member.data_space_id == data_space
+    )
+    return int(
+        await session.scalar(
+            select(func.count()).select_from(
+                readers.where(member.principal_id.not_in(staying)).subquery()
+            )
+        )
+        or 0
+    )
+
+
+async def _answer_policy(
+    session: AsyncSession, figures: list[dict[str, Any]]
+) -> tuple[str, list[str]]:
+    """The policy the answer source takes from what its figures read (BR-163): the personal data
+    columns of the datasets behind the measures of each figure's metric version. A figure over
+    such a column makes the page confidential, so it is masked for readers without clearance;
+    otherwise internal, the answer's own Data Space being required already."""
+    ids = set()
+    for f in figures:
+        try:
+            ids.add(uuid.UUID(str(f.get("metric_version_id"))))
+        except ValueError:
+            continue
+    if not ids:
+        return "internal", []
+    versions = (
+        await session.execute(
+            select(context.Metric.data_space_id, context.MetricVersion.expression)
+            .join(context.MetricVersion, context.MetricVersion.metric_id == context.Metric.id)
+            .where(context.MetricVersion.id.in_(ids))
+        )
+    ).all()
+    spaces = {space for space, _ in versions}
+    expressions = " ".join(expr or "" for _, expr in versions)
+    measures = (
+        await session.execute(
+            select(context.SemanticMeasure.code, context.SemanticEntity.primary_dataset_id)
+            .join(
+                context.SemanticEntity,
+                context.SemanticEntity.id == context.SemanticMeasure.entity_id,
+            )
+            .where(context.SemanticMeasure.data_space_id.in_(spaces))
+        )
+    ).all()
+    datasets = {
+        dataset
+        for code, dataset in measures
+        if dataset is not None and re.search(rf"\b{re.escape(code)}\b", expressions)
+    }
+    if not datasets:
+        return "internal", []
+    columns = (
+        await session.execute(
+            select(catalog.Dataset.schema_name, catalog.Dataset.table_name, catalog.ColumnMeta.name)
+            .join(catalog.ColumnMeta, catalog.ColumnMeta.dataset_id == catalog.Dataset.id)
+            .where(
+                catalog.Dataset.id.in_(datasets),
+                catalog.ColumnMeta.pii_label.is_not(None),
+                catalog.ColumnMeta.removed_in_version.is_(None),
+            )
+        )
+    ).all()
+    refs = sorted({f"{schema}.{table}.{name}" for schema, table, name in columns})
+    return ("confidential" if refs else "internal"), refs
+
+
+async def _saveback_version(
+    session: AsyncSession,
+    principal: Principal,
+    page: context.KnowledgePage,
+    run: context.KnowledgeRun,
+    answer: qa.Answer,
+    question_text: str,
+    saved: saveback.Saved,
+    note: str | None,
+) -> context.KnowledgePageVersion:
+    anchors = [f"c{i}" for i in range(1, len(saved.claims) + 1)]
+    version = context.KnowledgePageVersion(
+        id=uuid7(),
+        org_id=principal.org_id,
+        page_id=page.id,
+        status="draft",
+        origin="saveback",
+        body="\n\n".join("{{claim:" + a + "}}" for a in anchors),
+        summary="",
+        change_note=note or "Lưu từ câu trả lời",
+        change_size="minor",
+        knowledge_run_id=run.id,
+        source_answer_id=answer.id,
+        created_by=principal.user_id,
+    )
+    session.add(version)
+    await session.flush()
+    classification, pii_refs = await _answer_policy(
+        session, [f for f in (answer.figures or []) if isinstance(f, dict)]
+    )
+    source = context.KnowledgeSourceLink(
+        id=uuid7(),
+        org_id=principal.org_id,
+        page_version_id=version.id,
+        source_kind="answer",
+        source_ref=answer.id,
+        source_label=("Câu trả lời: " + (question_text or ""))[:300],
+        content_sha256=hashlib.sha256(answer.text.encode()).hexdigest(),
+        data_space_id=run.data_space_id,
+        classification=classification,
+        pii_column_refs=pii_refs,
+    )
+    session.add(source)
+    await session.flush()
+    today = datetime.date.today()
+    for anchor, statement in zip(anchors, saved.claims, strict=True):
+        session.add(
+            context.KnowledgeClaim(
+                id=uuid7(),
+                org_id=principal.org_id,
+                page_version_id=version.id,
+                anchor=anchor,
+                statement=statement,
+                source_link_id=source.id,
+                valid_from=today,
+            )
+        )
+    for placeholder in saved.placeholders:
+        session.add(
+            context.KnowledgeFigure(
+                id=uuid7(),
+                org_id=principal.org_id,
+                page_version_id=version.id,
+                token=placeholder.token,
+                binding_kind="metric",
+                metric_code=placeholder.metric_code,
+                params=placeholder.params,
+                source_link_id=source.id,
+            )
+        )
+    await session.flush()
+    return version
 
 
 # ---------------------------------------------------------------- runs (UC-07-10, UC-07-11)
@@ -900,6 +1279,16 @@ async def create_knowledge_run(
         raise field_error(
             "source_ref", "An ingest run names its source: source_kind and source_ref."
         )
+    if body.kind == "ingest" and body.source_kind in _RAW_CRAWL:
+        # BR-154: what a crawl extracted is knowledge only once consolidated into a dataset.
+        raise Problem(
+            422,
+            "business_rule_violated",
+            "Bản ghi thu thập thô chưa hợp nhất không là nguồn tri thức; hợp nhất thành dataset"
+            " rồi biên soạn từ phiên bản dataset đó (BR-154).",
+        )
+    if body.kind == "ingest" and body.source_kind != "dataset_version":
+        raise field_error("source_kind", "An ingest run reads a dataset_version.")
     async with _session(principal, reader=False) as session:
         run = context.KnowledgeRun(
             id=uuid7(),

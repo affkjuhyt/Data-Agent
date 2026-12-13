@@ -2148,7 +2148,7 @@ COMMENT ON COLUMN context.knowledge_lint_finding.run_id IS 'FK knowledge_run';
 COMMENT ON COLUMN context.knowledge_lint_finding.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.knowledge_lint_finding.page_id IS 'FK knowledge_page; null với metric_without_page, undefined_term';
 COMMENT ON COLUMN context.knowledge_lint_finding.related_page_id IS 'FK knowledge_page; trang mâu thuẫn';
-COMMENT ON COLUMN context.knowledge_lint_finding.kind IS 'contradiction, expired_claim, orphan_page, metric_without_page, undefined_term, source_decertified, stale_condition, policy_drift';
+COMMENT ON COLUMN context.knowledge_lint_finding.kind IS 'contradiction, expired_claim, orphan_page, metric_without_page, undefined_term, source_decertified, stale_condition, policy_drift, retired_metric (chỗ giữ số trỏ chỉ số đã ngừng, AC-07-10-05)';
 COMMENT ON COLUMN context.knowledge_lint_finding.severity IS 'low, medium, high';
 COMMENT ON COLUMN context.knowledge_lint_finding.fingerprint IS 'Mã băm loại và đối tượng; không báo lặp';
 COMMENT ON COLUMN context.knowledge_lint_finding.detail IS 'Khẳng định, số, nguồn liên quan';
@@ -8845,7 +8845,8 @@ ALTER TABLE context.knowledge_figure ADD CONSTRAINT knowledge_figure_binding_che
 -- covers: context.knowledge_lint_finding#0
 ALTER TABLE context.knowledge_lint_finding ADD CONSTRAINT knowledge_lint_finding_kind_check
   CHECK (kind IN ('contradiction','expired_claim','orphan_page','metric_without_page',
-                  'undefined_term','source_decertified','stale_condition','policy_drift'));
+                  'undefined_term','source_decertified','stale_condition','policy_drift',
+                  'retired_metric'));
 
 -- covers: context.knowledge_lint_finding#1
 -- The agent picks from a fixed action set, never free text (BR-166).

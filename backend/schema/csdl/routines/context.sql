@@ -145,7 +145,8 @@ ALTER TABLE context.knowledge_figure ADD CONSTRAINT knowledge_figure_binding_che
 -- covers: context.knowledge_lint_finding#0
 ALTER TABLE context.knowledge_lint_finding ADD CONSTRAINT knowledge_lint_finding_kind_check
   CHECK (kind IN ('contradiction','expired_claim','orphan_page','metric_without_page',
-                  'undefined_term','source_decertified','stale_condition','policy_drift'));
+                  'undefined_term','source_decertified','stale_condition','policy_drift',
+                  'retired_metric'));
 
 -- covers: context.knowledge_lint_finding#1
 -- The agent picks from a fixed action set, never free text (BR-166).

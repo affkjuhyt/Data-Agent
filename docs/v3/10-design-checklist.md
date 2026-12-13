@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 53 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 451 có test nhắc mã AC | todo 738, na 40 |
+| Use case (tab 8) | 115 | 56 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 461 có test nhắc mã AC | todo 738, na 40 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -121,9 +121,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 6/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. Còn 10 (p95 giao thẻ kênh ngoài): chưa có metric da_hitl_channel_delivery_seconds và chưa đo tải. |
 | UC-07-08 | Biến quyết định thành quy tắc | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026), worker_agent/behavior_rules.py. 01: quyết định có "Ghi nhớ thành quy tắc" thành quy tắc auto_handle nháp origin hitl (điều kiện từ tình huống, hành động là phương án đã chọn, review_at +90 ngày), chạy thử 30 ngày (số lần tự xử lý, số lần vẫn hỏi người, agent ảnh hưởng) và báo người phụ trách Data Space; chỉ người phụ trách hoặc người dự phòng kích hoạt. 03: lúc mở yêu cầu HITL, quy tắc auto_handle khớp thì trả lời thay (hitl.resolved by_rule), nhưng require_approval khớp thì thắng và màn hiện cả hai (context.rules). 04: nhắc trước 7 ngày, hết hiệu lực tại review_at. 05: người sửa câu trả lời của quy tắc qua :resolve với phương án khác đếm vào override_count; lần thứ hai quy tắc disabled, tình huống sau hỏi người. |
 | UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | done | 2/2 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 01: thuật ngữ nhiều nghĩa có mặc định thì planner đọc theo mặc định (glossary render) và plan ghi chip "Thuật ngữ" nêu nghĩa đã dùng, nguồn default hay chosen (glossary.readings); không mặc định, không chọn thì hỏi lại, không có chip. 05: cách hiểu riêng của người hỏi (user_term_pref) chỉ dùng trong hội thoại riêng; hội thoại trong phiên chung (báo cáo, chia sẻ) và câu hỏi kỳ chốt (knowledge_mode period_close) đọc nghĩa của Data Space. |
-| UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 4/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
-| UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 1/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
-| UC-07-12 | Lưu câu trả lời thành tri thức | partial | 2/2 | 6/6 | 1/4 | claude · 13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn. |
+| UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 7/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
+| UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 5/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
+| UC-07-12 | Lưu câu trả lời thành tri thức | partial | 2/2 | 6/6 | 4/4 | claude · 13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn. |
 | UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 4/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối). |
 | UC-07-14 | Error Book | partial | 8/9 | 11/11 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
@@ -413,24 +413,24 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-151 | UC-14-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +15 |
 | BR-152 | UC-14-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-153 | UC-14-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +11 |
-| BR-154 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +6 |
+| BR-154 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-155 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +6 |
-| BR-156 | UC-02-07, UC-10-02, UC-14-01, UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/libs/dataagent_db/models/catalog.py` +23 |
+| BR-156 | UC-02-07, UC-10-02, UC-14-01, UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/libs/dataagent_db/models/catalog.py` +24 |
 | BR-157 | UC-15-01, UC-15-02, UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +15 |
-| BR-158 | UC-15-03, UC-15-04, UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0031_forecast_model_proposal.py`, `backend/libs/dataagent_db/models/forecast.py` +23 |
+| BR-158 | UC-15-03, UC-15-04, UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0031_forecast_model_proposal.py`, `backend/libs/dataagent_db/models/forecast.py` +24 |
 | BR-159 | UC-15-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-160 | UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_release/__init__.py` +12 |
-| BR-161 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +9 |
-| BR-162 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/exec.py` +17 |
-| BR-163 | UC-07-10, UC-07-11, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/session.py` +15 |
-| BR-164 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +9 |
+| BR-161 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +12 |
+| BR-162 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/exec.py` +20 |
+| BR-163 | UC-07-10, UC-07-11, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/session.py` +17 |
+| BR-164 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +12 |
 | BR-165 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +6 |
-| BR-166 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +12 |
-| BR-167 | UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +11 |
+| BR-166 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +14 |
+| BR-167 | UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +12 |
 | BR-168 | UC-14-03, UC-14-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +10 |
 | BR-169 | UC-14-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +10 |
 | BR-170 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +11 |
-| BR-171 | UC-01-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +8 |
+| BR-171 | UC-01-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-172 | UC-15-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_fit/backtest.py` +12 |
 | BR-173 | UC-15-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_release/__init__.py` +13 |
 | BR-174 | UC-14-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +16 |
@@ -1282,45 +1282,45 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-10 Biên soạn và cập nhật trang tri thức · 4/9</summary>
+<details><summary>UC-07-10 Biên soạn và cập nhật trang tri thức · 7/9</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-07-10-01 | Chính | Cho dataset hợp nhất lãi suất huy động 30 ngân hàng phát hành tuần 41 với cấu trúc mới / Khi sự kiện acquire.dataset.published tới / Thì có 1 knowledge_run kind ingest, phiên bản trang pending_review và đề xuất knowle… | CSDL | todo |  |
+| AC-07-10-01 | Chính | Cho dataset hợp nhất lãi suất huy động 30 ngân hàng phát hành tuần 41 với cấu trúc mới / Khi sự kiện acquire.dataset.published tới / Thì có 1 knowledge_run kind ingest, phiên bản trang pending_review và đề xuất knowle… | CSDL | todo | `tests/integration/worker_agent/test_knowledge_composer.py` |
 | AC-07-10-02 | Chính | Cho phiên bản pending_review / Khi AC03 (khác người tạo) chấp nhận / Thì phiên bản reviewed được phục vụ, bản cũ superseded vẫn mở được từ trích dẫn cũ, mục lục và knowledge_index cập nhật, có sự kiện context.knowledg… | E2E, CSDL | todo | `tests/integration/worker_agent/test_eval_runs.py` |
 | AC-07-10-03 | Thay thế | Cho phiên bản dataset tuần 42 chỉ đổi giá trị / Khi sự kiện tới / Thì không có phiên bản trang mới; chỗ giữ số period=latest hiện số tuần 42, chỗ giữ số period=2026-W41 giữ nguyên | CSDL, E2E | todo |  |
 | AC-07-10-04 | Thay thế | Cho định nghĩa lãi suất huy động 12 tháng bình quân đã chứng nhận đổi / Khi lượt biên soạn chạy / Thì các trang liên quan có change_size = major và Cần bạn có mục hỏi viết lại trước khi có bản nháp nào | CSDL | todo |  |
-| AC-07-10-05 | Ngoại lệ | Cho nguồn là bản ghi thu thập thô chưa hợp nhất / Khi lượt biên soạn nhận nguồn / Thì nguồn bị từ chối; bản nháp có chỗ giữ số trỏ chỉ số đã ngừng thì :submit bị từ chối và có phát hiện cho UC-07-11 | API, CSDL | todo |  |
-| AC-07-10-06 | Ngoại lệ | Cho 26 trang bị ảnh hưởng và giới hạn mặc định / Khi lượt chạy / Thì 20 trang được xử lý, pages_deferred = 6, lượt kết thúc partial | CSDL | todo |  |
+| AC-07-10-05 | Ngoại lệ | Cho nguồn là bản ghi thu thập thô chưa hợp nhất / Khi lượt biên soạn nhận nguồn / Thì nguồn bị từ chối; bản nháp có chỗ giữ số trỏ chỉ số đã ngừng thì :submit bị từ chối và có phát hiện cho UC-07-11 | API, CSDL | todo | `tests/integration/api/test_context_knowledge.py` |
+| AC-07-10-06 | Ngoại lệ | Cho 26 trang bị ảnh hưởng và giới hạn mặc định / Khi lượt chạy / Thì 20 trang được xử lý, pages_deferred = 6, lượt kết thúc partial | CSDL | todo | `tests/integration/worker_agent/test_knowledge_composer.py` |
 | AC-07-10-07 | Quy tắc | Cho phiên bản trang / Khi thử ghi thân trang có “4,85%” viết tay, một {{claim:…}} không có khẳng định, hoặc khẳng định không có nguồn / Thì trigger CSDL từ chối cả ba | CSDL | todo | `tests/integration/migrate/test_context.py` |
 | AC-07-10-08 | Quy tắc | Cho trang có nguồn thuộc Data Space Thị trường / Khi AC01 không có quyền trên Data Space đó mở trang hoặc mục lục / Thì API trả 404 và mục lục không có dòng của trang | API | todo | `tests/integration/api/test_context_knowledge.py` |
 | AC-07-10-09 | Quy tắc | Cho trang đã có 1 bản nháp mở và trang có nguồn ngoài chưa chứng nhận / Khi tạo bản nháp thứ hai, khi người duyệt cũng là người chứng nhận, và khi :certify trang nguồn ngoài / Thì cả ba bị từ chối | CSDL, API | todo | `tests/integration/api/test_context_knowledge.py`, `tests/integration/migrate/test_context.py` |
 
 </details>
 
-<details><summary>UC-07-11 Rà soát tri thức định kỳ · 1/7</summary>
+<details><summary>UC-07-11 Rà soát tri thức định kỳ · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-07-11-01 | Chính | Cho trang chứa khẳng định “NH B có lãi suất 12 tháng cao nhất nhóm” khi NH C đã cao hơn, 1 khẳng định có valid_to hôm qua / Khi lượt kiểm tất định 01:30 chạy / Thì có phát hiện stale_condition và expired_claim, mỗi ph… | CSDL | todo |  |
-| AC-07-11-02 | Chính | Cho 60 phát hiện mức trung bình và cao / Khi lượt kết thúc / Thì Cần bạn có tối đa 50 thẻ kind knowledge_finding gộp theo trang; phát hiện trùng vân tay đang mở chỉ cập nhật chi tiết | CSDL | todo |  |
-| AC-07-11-03 | Chính | Cho một phát hiện / Khi AC03 chọn mark_stale / Thì trang mang nhãn “cần xem lại” và không được dùng để trả lời; chọn propose_edit thì có bản nháp pending_review, không tự phát hành | E2E, CSDL | todo |  |
+| AC-07-11-01 | Chính | Cho trang chứa khẳng định “NH B có lãi suất 12 tháng cao nhất nhóm” khi NH C đã cao hơn, 1 khẳng định có valid_to hôm qua / Khi lượt kiểm tất định 01:30 chạy / Thì có phát hiện stale_condition và expired_claim, mỗi ph… | CSDL | todo | `tests/integration/worker_agent/test_knowledge_lint.py` |
+| AC-07-11-02 | Chính | Cho 60 phát hiện mức trung bình và cao / Khi lượt kết thúc / Thì Cần bạn có tối đa 50 thẻ kind knowledge_finding gộp theo trang; phát hiện trùng vân tay đang mở chỉ cập nhật chi tiết | CSDL | todo | `tests/integration/worker_agent/test_knowledge_lint.py` |
+| AC-07-11-03 | Chính | Cho một phát hiện / Khi AC03 chọn mark_stale / Thì trang mang nhãn “cần xem lại” và không được dùng để trả lời; chọn propose_edit thì có bản nháp pending_review, không tự phát hành | E2E, CSDL | todo | `tests/integration/api/test_context_knowledge.py` |
 | AC-07-11-04 | Thay thế | Cho phiên bản dataset tuần 41 của NH B bị thu hồi chứng nhận / Khi sự kiện certification_revoked tới / Thì lượt rà soát chạy ngay và trang dùng phiên bản đó tạm mất hiệu lực chứng nhận trước khi có người xử lý | CSDL | todo |  |
 | AC-07-11-05 | Thay thế | Cho phát hiện orphan_page mức thấp / Khi lượt kết thúc / Thì phát hiện chỉ hiện ở SCR-66, không tạo thẻ | CSDL | todo |  |
-| AC-07-11-06 | Ngoại lệ | Cho lượt rà soát chạy quá 30 phút / Khi chạm giới hạn / Thì lượt kết thúc partial, giữ phát hiện đã có và lượt sau bắt đầu từ trang chưa kiểm | CSDL | todo |  |
+| AC-07-11-06 | Ngoại lệ | Cho lượt rà soát chạy quá 30 phút / Khi chạm giới hạn / Thì lượt kết thúc partial, giữ phát hiện đã có và lượt sau bắt đầu từ trang chưa kiểm | CSDL | todo | `tests/integration/worker_agent/test_knowledge_lint.py` |
 | AC-07-11-07 | Ngoại lệ | Cho phát hiện đang mở và phát hiện đã xử lý / Khi dismiss không lý do và khi đổi hành động của phát hiện đã xử lý / Thì lần lượt nhận 422 validation_failed và 409 conflict; dismiss có lý do thì phát hiện ẩn 90 ngày | API | todo | `tests/integration/api/test_context_knowledge.py` |
 
 </details>
 
-<details><summary>UC-07-12 Lưu câu trả lời thành tri thức · 1/6</summary>
+<details><summary>UC-07-12 Lưu câu trả lời thành tri thức · 4/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-07-12-01 | Chính | Cho câu trả lời “So sánh lãi suất huy động 12 tháng của NH B với bình quân thị trường tuần 41” đạt điều kiện / Khi AC01 bấm “Lưu thành tri thức” và gửi duyệt / Thì phiên bản trang origin saveback pending_review, mọi s… | E2E, CSDL | todo |  |
+| AC-07-12-01 | Chính | Cho câu trả lời “So sánh lãi suất huy động 12 tháng của NH B với bình quân thị trường tuần 41” đạt điều kiện / Khi AC01 bấm “Lưu thành tri thức” và gửi duyệt / Thì phiên bản trang origin saveback pending_review, mọi s… | E2E, CSDL | todo | `tests/integration/api/test_context_knowledge.py`, `tests/unit/api/test_saveback.py` |
 | AC-07-12-02 | Thay thế | Cho câu trả lời trùng nội dung khẳng định đang có / Khi lưu / Thì chỉ có nguồn mới hoặc hiệu lực được gia hạn, số đoạn của trang không tăng | CSDL | todo |  |
 | AC-07-12-03 | Thay thế | Cho câu trả lời dùng biên bản ALCO của Data Space Khối Treasury / Khi mở hộp thoại / Thì hệ thống gợi ý tách trang riêng | E2E | todo |  |
-| AC-07-12-04 | Ngoại lệ | Cho câu trả lời có 1 câu bị bỏ vì số không truy được, hoặc chứa dữ liệu cá nhân, hoặc là dự báo từ mô hình chưa phát hành / Khi gọi :from-answer / Thì nhận 422 business_rule_violated kèm lý do | API | todo |  |
-| AC-07-12-05 | Ngoại lệ | Cho AC01 không có quyền trên trang đích / Khi lưu / Thì hệ thống đề xuất trang mới trong Data Space của AC01 | API, E2E | todo |  |
+| AC-07-12-04 | Ngoại lệ | Cho câu trả lời có 1 câu bị bỏ vì số không truy được, hoặc chứa dữ liệu cá nhân, hoặc là dự báo từ mô hình chưa phát hành / Khi gọi :from-answer / Thì nhận 422 business_rule_violated kèm lý do | API | todo | `tests/integration/api/test_context_knowledge.py`, `tests/unit/api/test_saveback.py` |
+| AC-07-12-05 | Ngoại lệ | Cho AC01 không có quyền trên trang đích / Khi lưu / Thì hệ thống đề xuất trang mới trong Data Space của AC01 | API, E2E | todo | `frontend/src/features/knowledge/saveToKnowledge.test.tsx`, `tests/integration/api/test_context_knowledge.py` |
 | AC-07-12-06 | Quy tắc | Cho AC03 vừa lưu câu trả lời vừa phụ trách trang / Khi AC03 tự duyệt / Thì bị từ chối | API, CSDL | todo | `tests/integration/migrate/test_context.py` |
 
 </details>

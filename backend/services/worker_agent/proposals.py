@@ -477,6 +477,13 @@ async def knowledge_page_submitted(event: Event) -> None:
             "version": payload.get("version"),
             "origin": payload.get("origin"),
             "change_size": payload.get("change_size"),
+            # An ingest run's version (knowledge_composer.py): what changed in its source, and
+            # the policy the page takes once it is served (AC-07-10-01).
+            **{
+                key: payload[key]
+                for key in ("structure", "policy", "change_note", "knowledge_run_id")
+                if payload.get(key) is not None
+            },
         },
         proposed_by=uuid.UUID(str(payload["created_by"])),
         eval_run_id=None,

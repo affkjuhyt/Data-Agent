@@ -663,6 +663,18 @@ class FromAnswer(BaseModel):
         return self
 
 
+class SavebackAccepted(Accepted):
+    """202 of :from-answer: the saveback run, and the page version it wrote for review."""
+
+    page_id: uuid.UUID
+    version_id: uuid.UUID
+    # The target page was not the caller's to write: a new page of their Data Space instead.
+    new_page: bool
+    target_refused: bool = False
+    # Readers of the target page who would lose it once this version is served (BR-163).
+    readers_losing_access: int = 0
+
+
 class KnowledgeRunCreate(BaseModel):
     kind: Literal["ingest", "lint"]
     data_space_id: uuid.UUID

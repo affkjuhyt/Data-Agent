@@ -41202,6 +41202,58 @@
     "title": "SandboxLimits",
     "type": "object"
    },
+   "SavebackAccepted": {
+    "description": "202 of :from-answer: the saveback run, and the page version it wrote for review.",
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "new_page": {
+      "title": "New Page",
+      "type": "boolean"
+     },
+     "page_id": {
+      "format": "uuid",
+      "title": "Page Id",
+      "type": "string"
+     },
+     "poll_after_ms": {
+      "title": "Poll After Ms",
+      "type": "integer"
+     },
+     "readers_losing_access": {
+      "default": 0,
+      "title": "Readers Losing Access",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "target_refused": {
+      "default": false,
+      "title": "Target Refused",
+      "type": "boolean"
+     },
+     "version_id": {
+      "format": "uuid",
+      "title": "Version Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "poll_after_ms",
+     "page_id",
+     "version_id",
+     "new_page"
+    ],
+    "title": "SavebackAccepted",
+    "type": "object"
+   },
    "ScanRequest": {
     "properties": {
      "kind": {
@@ -97742,7 +97794,7 @@
   },
   "/v1/knowledge-pages:from-answer": {
    "post": {
-    "description": "BR-167 checks; the saveback run Agent Tri thức would execute (UC-07-12 steps 2-4: numbers to\nplaceholders, citations to claims, a version for review) waits on the page composer, so an\nanswer that passes them is refused with 501 not_available, nothing written.",
+    "description": "UC-07-12: the answer as a page version for review. Its sentences are claims citing the\nanswer, and its numbers are placeholders of the same metric, dimensions and period\n(saveback.py). The version goes to the page owner at once (pending_review, BR-164), recorded\nunder a saveback run. Refused with every reason when BR-167 does not hold. When the target\npage is not the caller's to write, a new page of the caller's Data Space is proposed instead.",
     "operationId": "saveAnswerAsKnowledge",
     "requestBody": {
      "content": {
@@ -97759,7 +97811,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/services__api__modules__context__schemas__Accepted"
+         "$ref": "#/components/schemas/SavebackAccepted"
         }
        }
       },
@@ -98090,6 +98142,7 @@
     ]
    },
    "post": {
+    "description": "A lint (UC-07-11) or an ingest from one source (UC-07-10), queued for Agent Tri thức in\nworker-agent (knowledge_lint.py, knowledge_composer.py). One run of a kind at a time per Data\nSpace: the partial unique index answers a second with 409 conflict.",
     "operationId": "createKnowledgeRun",
     "requestBody": {
      "content": {

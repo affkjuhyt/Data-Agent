@@ -1112,7 +1112,7 @@ class KnowledgeLintFinding(Base):
     )
     kind: Mapped[str] = mapped_column(
         Text,
-        comment="contradiction, expired_claim, orphan_page, metric_without_page, undefined_term, source_decertified, stale_condition, policy_drift",
+        comment="contradiction, expired_claim, orphan_page, metric_without_page, undefined_term, source_decertified, stale_condition, policy_drift, retired_metric (chỗ giữ số trỏ chỉ số đã ngừng, AC-07-10-05)",
     )
     severity: Mapped[str] = mapped_column(Text, comment="low, medium, high")
     fingerprint: Mapped[str] = mapped_column(

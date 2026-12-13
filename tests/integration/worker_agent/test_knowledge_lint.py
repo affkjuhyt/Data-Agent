@@ -195,7 +195,9 @@ async def test_a_condition_the_data_no_longer_holds_and_an_expired_claim_are_fou
     assert (severity, status) == ("high", "open")
     assert fingerprint == knowledge_lint.fingerprint("stale_condition", page, "c1")
     assert detail["anchor"] == "c1" and detail["suggested_action"] == "propose_edit"
-    assert (detail["left"]["value"], detail["right"]["value"]) == ("1000.00", "2000.00")
+    # The figures, not their values: those were read as the page owner (1 000 against 2 000).
+    assert detail["left"] == {"figure": SOUTH} and detail["right"] == {"figure": NORTH}
+    assert "value" not in json.dumps(detail) and detail["query_run_ids"]
     severity, _, detail, _, _ = found["expired_claim"]
     assert severity == "medium" and detail["anchor"] == "c3"
     run = bank.seed.one(

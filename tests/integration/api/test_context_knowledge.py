@@ -451,3 +451,393 @@ async def test_mark_stale_takes_a_page_out_of_answers_and_propose_edit_waits_for
         # status the agent reads pages of (agentic/corpus.py).
         assert "stale" in shown.json()["labels"]
         assert shown.json()["page"]["status"] == "stale"
+
+
+@pytest.mark.req("AC-07-10-05")
+async def test_a_raw_crawl_source_and_a_placeholder_on_a_retired_metric_are_refused(
+    wiki: Wiki,
+) -> None:
+    async with client(wiki) as api:
+        raw = await api.post(
+            "/v1/knowledge-runs",
+            json={
+                "kind": "ingest",
+                "data_space_id": str(wiki.space),
+                "source_kind": "extracted_record",
+                "source_ref": str(uuid.uuid4()),
+            },
+            headers=wiki.headers("author"),
+        )
+        assert raw.status_code == 422, raw.text
+        assert raw.json()["code"] == "business_rule_violated"
+        assert "BR-154" in raw.json()["detail"]
+    assert _one(wiki, "SELECT count(*) FROM context.knowledge_run WHERE org_id = %s", wiki.org) == 0
+
+    wiki.seed.row(
+        "context.metric",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        code="LS_12T",
+        owner_id=wiki.users["author"],
+        status="retired",
+    )
+    page = wiki.seed.row(
+        "context.knowledge_page",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        kind="topic",
+        subject_kind="topic",
+        slug=f"lai-suat-{uuid.uuid4().hex[:8]}",
+        title="Lãi suất",
+        owner_id=wiki.users["author"],
+    )
+    token = "{{metric:ls_12t|period=latest}}"
+    draft = wiki.seed.row(
+        "context.knowledge_page_version",
+        org_id=wiki.org,
+        page_id=page,
+        origin="manual",
+        body="{{claim:c1}} " + token,
+        created_by=wiki.users["author"],
+    )
+    source = wiki.seed.row(
+        "context.knowledge_source_link",
+        org_id=wiki.org,
+        page_version_id=draft,
+        source_kind="metric_version",
+        source_ref=uuid.uuid4(),
+        source_label="Lãi suất kỳ hạn",
+        content_sha256="0" * 64,
+        data_space_id=wiki.space,
+    )
+    wiki.seed.row(
+        "context.knowledge_claim",
+        org_id=wiki.org,
+        page_version_id=draft,
+        anchor="c1",
+        statement="Lãi suất kỳ hạn dài cao hơn kỳ hạn ngắn.",
+        source_link_id=source,
+        valid_from="2026-10-01",
+    )
+    wiki.seed.row(
+        "context.knowledge_figure",
+        org_id=wiki.org,
+        page_version_id=draft,
+        token=token,
+        binding_kind="metric",
+        metric_code="LS_12T",
+        params='{"period": "latest"}',
+        source_link_id=source,
+    )
+    async with client(wiki) as api:
+        refused = await api.post(
+            f"/v1/knowledge-page-versions/{draft}:submit", headers=wiki.headers("author")
+        )
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["code"] == "business_rule_violated"
+        assert "LS_12T" in refused.json()["detail"]
+        # Twice: one finding, not two.
+        again = await api.post(
+            f"/v1/knowledge-page-versions/{draft}:submit", headers=wiki.headers("author")
+        )
+        assert again.status_code == 422
+    assert _one(wiki, "SELECT status FROM context.knowledge_page_version WHERE id = %s", draft) == (
+        "draft"
+    )
+    # The lint has a finding about it (UC-07-11).
+    with wiki.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT kind, severity, status, detail->'metrics' FROM context.knowledge_lint_finding"
+            " WHERE page_id = %s",
+            (str(page),),
+        )
+        assert cur.fetchall() == [("retired_metric", "high", "open", ["LS_12T"])]
+
+
+def _answer(
+    wiki: Wiki,
+    text: str,
+    figures: list[dict[str, Any]],
+    *,
+    asker: str = "author",
+    **stored: Any,
+) -> uuid.UUID:
+    """An answer of the wiki's Data Space to `asker`, its figures read from LS_12T."""
+    conversation = wiki.seed.row(
+        "qa.conversation",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        user_id=wiki.users[asker],
+    )
+    question = wiki.seed.row(
+        "qa.question",
+        org_id=wiki.org,
+        conversation_id=conversation,
+        seq=1,
+        text="So sánh lãi suất huy động của NH B với bình quân thị trường tuần 41",
+    )
+    plan = wiki.seed.row("qa.plan", org_id=wiki.org, question_id=question, version=1, chips="[]")
+    return wiki.seed.row(
+        "qa.answer",
+        org_id=wiki.org,
+        question_id=question,
+        plan_id=plan,
+        text=text,
+        figures=json.dumps(figures),
+        **stored,
+    )
+
+
+def _rate_metric(wiki: Wiki) -> uuid.UUID:
+    metric = wiki.seed.row(
+        "context.metric",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        code="LS_12T",
+        owner_id=wiki.users["author"],
+        status="active",
+    )
+    return wiki.seed.row(
+        "context.metric_version",
+        org_id=wiki.org,
+        metric_id=metric,
+        version=1,
+        display_name="Lãi suất huy động kỳ hạn một năm",
+        expression="avg_rate",
+        period_semantics="average_over_period",
+    )
+
+
+def _rate(version: uuid.UUID, value: str, **dimensions: str) -> dict[str, Any]:
+    return {
+        "key": "F1",
+        "label": "Lãi suất",
+        "value": value,
+        "decimals": 2,
+        "dimensions": {"tuan": "2026-W41", **dimensions},
+        "query_run_id": str(uuid.uuid4()),
+        "metric_version_id": str(version),
+        "display_state": "shown",
+    }
+
+
+@pytest.mark.req("AC-07-12-01")
+async def test_a_saved_answer_is_a_version_for_review_whose_numbers_are_placeholders(
+    wiki: Wiki,
+) -> None:
+    version = _rate_metric(wiki)
+    answer = _answer(
+        wiki,
+        "Tuần 41/2026, lãi suất của NH B là 4,85%, cao hơn bình quân thị trường 4,62%.",
+        [_rate(version, "4.85", ngan_hang="NHB"), _rate(version, "4.62")],
+    )
+    async with client(wiki) as api:
+        saved = await api.post(
+            "/v1/knowledge-pages:from-answer",
+            json={"answer_id": str(answer), "mode": "new_page", "title": "Lãi suất NH B"},
+            headers=wiki.headers("author"),
+        )
+    assert saved.status_code == 202, saved.text
+    out = saved.json()
+    assert out["new_page"] is True and out["readers_losing_access"] == 0
+    assert saved.headers["Location"] == f"/v1/knowledge-runs/{out['id']}"
+    assert (
+        _one(
+            wiki,
+            "SELECT trigger || ':' || status FROM context.knowledge_run WHERE id = %s",
+            out["id"],
+        )
+        == "saveback:completed"
+    )
+    with wiki.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT status, origin, source_answer_id FROM context.knowledge_page_version"
+            " WHERE id = %s",
+            (out["version_id"],),
+        )
+        assert cur.fetchone() == ("pending_review", "saveback", answer)
+        # Every number a placeholder of the metric, its dimensions and its period.
+        cur.execute(
+            "SELECT metric_code, params FROM context.knowledge_figure WHERE page_version_id = %s"
+            " ORDER BY token",
+            (out["version_id"],),
+        )
+        assert sorted(cur.fetchall(), key=lambda row: len(row[1])) == [
+            ("LS_12T", {"period": "2026-W41"}),
+            ("LS_12T", {"period": "2026-W41", "ngan_hang": "NHB"}),
+        ]
+        cur.execute(
+            "SELECT statement FROM context.knowledge_claim WHERE page_version_id = %s",
+            (out["version_id"],),
+        )
+        [(statement,)] = cur.fetchall()
+        assert "4,85" not in statement and "{{metric:ls_12t|period=2026-W41|ngan_hang=NHB}}" in (
+            statement
+        )
+        # The answer is the source.
+        cur.execute(
+            "SELECT source_kind, source_ref FROM context.knowledge_source_link"
+            " WHERE page_version_id = %s",
+            (out["version_id"],),
+        )
+        assert cur.fetchall() == [("answer", answer)]
+    # The page's keeper is the Data Space's steward, not the person who saved it (BR-164).
+    assert _one(
+        wiki,
+        "SELECT payload->>'assignee_id' FROM context.outbox WHERE aggregate_id = %s"
+        " AND event_type = 'knowledge_page_version.submitted'",
+        out["version_id"],
+    ) == str(_one(wiki, "SELECT steward_id FROM org.data_space WHERE id = %s", wiki.space))
+
+
+@pytest.mark.req("AC-07-12-04")
+async def test_an_answer_with_an_untraced_number_personal_data_or_a_forecast_is_refused(
+    wiki: Wiki,
+) -> None:
+    version = _rate_metric(wiki)
+    dropped = _answer(
+        wiki,
+        "Lãi suất của NH B là 4,85%.",
+        [_rate(version, "4.85")],
+        number_check=json.dumps({"sentences_dropped": 1, "untraceable_final": 0}),
+    )
+    personal = _answer(
+        wiki, "Khách hàng 079088000456 gửi với lãi suất 4,85%.", [_rate(version, "4.85")]
+    )
+    forecast = _answer(
+        wiki,
+        "Lãi suất dự báo là 4,85%.",
+        [{**_rate(version, "4.85"), "flags": ["forecast"], "model_version_id": str(uuid.uuid4())}],
+    )
+    async with client(wiki) as api:
+        for answer, reason in (
+            (dropped, "dropped"),
+            (personal, "dữ liệu cá nhân"),
+            (forecast, "BR-158"),
+        ):
+            r = await api.post(
+                "/v1/knowledge-pages:from-answer",
+                json={"answer_id": str(answer), "mode": "new_page"},
+                headers=wiki.headers("author"),
+            )
+            assert r.status_code == 422, r.text
+            assert r.json()["code"] == "business_rule_violated"
+            assert reason in r.json()["detail"]
+    # Nothing written.
+    assert (
+        _one(wiki, "SELECT count(*) FROM context.knowledge_page WHERE org_id = %s", wiki.org) == 0
+    )
+
+
+@pytest.mark.req("AC-07-12-05")
+async def test_a_target_page_the_caller_may_not_write_becomes_a_new_page_of_their_data_space(
+    wiki: Wiki,
+) -> None:
+    version = _rate_metric(wiki)
+    answer = _answer(wiki, "Lãi suất của NH B là 4,85%.", [_rate(version, "4.85")])
+    # A page of another Data Space, which the author is not a member of.
+    market = wiki.seed.row(
+        "org.data_space",
+        org_id=wiki.org,
+        code="DS-TT",
+        name="Thị trường",
+        steward_id=wiki.users["certifier"],
+    )
+    elsewhere = wiki.seed.row(
+        "context.knowledge_page",
+        org_id=wiki.org,
+        data_space_id=market,
+        kind="topic",
+        subject_kind="topic",
+        slug="thi-truong",
+        title="Thị trường",
+        owner_id=wiki.users["certifier"],
+    )
+    async with client(wiki) as api:
+        saved = await api.post(
+            "/v1/knowledge-pages:from-answer",
+            json={"answer_id": str(answer), "mode": "append", "target_page_id": str(elsewhere)},
+            headers=wiki.headers("author"),
+        )
+    assert saved.status_code == 202, saved.text
+    out = saved.json()
+    assert out["target_refused"] is True and out["new_page"] is True
+    assert out["page_id"] != str(elsewhere)
+    assert (
+        _one(wiki, "SELECT data_space_id FROM context.knowledge_page WHERE id = %s", out["page_id"])
+        == wiki.space
+    )
+    # The other Data Space's page is untouched.
+    assert (
+        _one(wiki, "SELECT latest_version_no FROM context.knowledge_page WHERE id = %s", elsewhere)
+        == 0
+    )
+
+
+async def test_a_saved_answer_over_personal_data_is_confidential_and_a_personal_title_refused(
+    wiki: Wiki,
+) -> None:
+    version = _rate_metric(wiki)
+    # The metric's measure reads a table with a citizen ID column.
+    dataset = wiki.seed.row(
+        "catalog.dataset",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        origin="derived",
+        schema_name="ws",
+        table_name="tien_gui",
+        enabled=True,
+    )
+    wiki.seed.row(
+        "catalog.column_meta",
+        org_id=wiki.org,
+        dataset_id=dataset,
+        dataset_version=1,
+        name="so_cccd",
+        ordinal=1,
+        data_type="text",
+        normalized_type="string",
+        pii_label="national_id",
+    )
+    entity = wiki.seed.row(
+        "context.semantic_entity",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        code="tien_gui",
+        name="Tiền gửi",
+        primary_dataset_id=dataset,
+        key_columns=["so_cccd"],
+    )
+    wiki.seed.row(
+        "context.semantic_measure",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        entity_id=entity,
+        code="avg_rate",
+        name="avg_rate",
+        expression="AVG(rate)",
+        aggregation="avg",
+        additivity="none",
+    )
+    answer = _answer(wiki, "Lãi suất của NH B là 4,85%.", [_rate(version, "4.85")])
+    async with client(wiki) as api:
+        personal = await api.post(
+            "/v1/knowledge-pages:from-answer",
+            json={"answer_id": str(answer), "mode": "new_page", "title": "KH 079088000456"},
+            headers=wiki.headers("author"),
+        )
+        assert personal.status_code == 422, personal.text
+        assert "dữ liệu cá nhân" in personal.json()["detail"]
+        saved = await api.post(
+            "/v1/knowledge-pages:from-answer",
+            json={"answer_id": str(answer), "mode": "new_page"},
+            headers=wiki.headers("author"),
+        )
+    assert saved.status_code == 202, saved.text
+    with wiki.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT classification, pii_column_refs FROM context.knowledge_source_link"
+            " WHERE page_version_id = %s",
+            (saved.json()["version_id"],),
+        )
+        assert cur.fetchone() == ("confidential", ["ws.tien_gui.so_cccd"])

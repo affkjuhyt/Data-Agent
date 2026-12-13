@@ -7,7 +7,6 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { setDataSpace } from '../../lib/v1/client';
-import { recompileKnowledgePage } from '../../lib/v1/knowledge';
 import { createHandlers } from '../../mocks/handlers';
 import KnowledgePageView from './KnowledgePageView';
 
@@ -71,11 +70,5 @@ describe('KnowledgePageView', () => {
     expect(screen.queryByRole('button', { name: 'Biên soạn lại' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Đề xuất sửa' })).toBeNull();
     setDataSpace(null);
-  });
-
-  it('asks for a Data Space before a knowledge run from the whole organisation', () => {
-    // A run belongs to a Data Space (KnowledgeRunCreate.data_space_id), kept for the composer.
-    setDataSpace(null);
-    expect(() => recompileKnowledgePage('kp-casa')).toThrow(/Chọn một Data Space trước/);
   });
 });

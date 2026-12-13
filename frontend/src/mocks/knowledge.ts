@@ -381,7 +381,14 @@ const answerWire = (id: string, text: string): components['schemas']['AnswerView
   number_check: {},
   created_at: '2026-10-09T09:12:00+07:00',
   trust_code: 'INSUFFICIENT',
-  trust: { version: 1, path: null, trust_code: 'INSUFFICIENT', figures: {}, blocks: [], stopped: null },
+  trust: {
+    version: 1,
+    path: null,
+    trust_code: 'INSUFFICIENT',
+    figures: {},
+    blocks: [],
+    stopped: null,
+  },
 });
 
 const NPL_INDEX_ENTRY: components['schemas']['KnowledgeIndexEntry'] = {
@@ -428,7 +435,7 @@ export function createKnowledgeHandlers() {
       });
     }),
     http.post('*/v1/knowledge-pages\\:from-answer', async ({ request }) => {
-      const body = (await request.json()) as { answer_id: string };
+      const body = (await request.json()) as { answer_id: string; target_page_id?: string };
       // An answer with a hand-typed figure cannot be saved (BR-167).
       if (body.answer_id === 'answer-typed-number')
         return problem(
@@ -436,7 +443,22 @@ export function createKnowledgeHandlers() {
           'business_rule_violated',
           'Câu trả lời có số không gắn với lượt truy vấn nên không lưu được (BR-167).',
         );
-      return accepted('kpv-saveback-' + Date.now());
+      // Ngân hàng B's page is the Thị trường Data Space's: not the caller's to write, so a new
+      // page of their own Data Space is proposed instead (UC-07-12 E2).
+      const refused = body.target_page_id === 'kp-bank-b';
+      return HttpResponse.json(
+        {
+          id: 'kr-saveback-' + Date.now(),
+          status: 'completed',
+          poll_after_ms: 1000,
+          page_id: refused ? 'kp-saveback-new' : (body.target_page_id ?? 'kp-saveback-new'),
+          version_id: 'kpv-saveback-' + Date.now(),
+          new_page: refused || !body.target_page_id,
+          target_refused: refused,
+          readers_losing_access: 0,
+        },
+        { status: 202 },
+      );
     }),
     http.get('*/v1/knowledge-runs', () =>
       HttpResponse.json({ items: [runWire(LINT_RUN)], next_page_token: '' }),

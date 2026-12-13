@@ -45,8 +45,16 @@ export function SaveToKnowledgeDialog({
     (pageId: string) =>
       saveAnswerToKnowledge({ answer_id: answerId, mode: 'paragraph', target_page_id: pageId }),
     {
-      onSuccess: () => {
-        toast({ tone: 'success', message: 'Đã gửi đề xuất; người phụ trách trang sẽ duyệt' });
+      onSuccess: (saved) => {
+        const losing = saved.readers_losing_access ?? 0;
+        toast({
+          tone: saved.target_refused || losing > 0 ? 'info' : 'success',
+          message: saved.target_refused
+            ? 'Bạn không ghi được trang đích; đã đề xuất một trang mới trong Data Space của bạn'
+            : losing > 0
+              ? `Đã gửi đề xuất; khi được duyệt, ${losing} người đang đọc trang sẽ mất quyền đọc`
+              : 'Đã gửi đề xuất; người phụ trách trang sẽ duyệt',
+        });
         onClose();
       },
     },

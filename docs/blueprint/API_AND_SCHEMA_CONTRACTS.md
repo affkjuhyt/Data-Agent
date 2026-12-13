@@ -760,7 +760,9 @@ Ví dụ `GET /v1/answers/{id}` (rút gọn):
 | `document.indexed` (mở rộng) | worker-document `document.outbox` (`handler.py:292-306`) | `{document_id, collection_id, data_space_id, page_count, element_count, table_ids[], chunk_ids[], extractor_version, embed_model, halves_ready{keyword,dense}}` | `worker_agent/documents/indexed.py` (claims, extraction) | `document_id + extractor_version` | transient |
 | `answer.sealed` (mới) | worker-agent `qa.outbox` | `{answer_id, question_id, trust_code, receipt_id, engine}` | `correction_gate`, metrics exporter, eval nightly | `answer_id` | none |
 | `outbox.dead_letter` (mới) | relay ghi `integration.outbox` | `{schema, event_id, event_type, aggregate_id, attempts, last_error}` | `worker_agent/ops/dead_letter.py` → `notify.notification` admin + metric | `event_id` | none |
-| `exec.publication.requested`, `knowledge_run.requested`, `event_bulletin.requested` | api | — | **không phát nữa**: route trả 501 | — | — |
+| `exec.publication.requested`, `event_bulletin.requested` | api | — | **không phát nữa**: route trả 501 | — | — |
+| `knowledge_run.requested` (13/12/2026) | api `context.outbox` (`POST /v1/knowledge-runs`) | `{run_id, kind, data_space_id, source_kind, source_ref, page_limit}` | `worker_agent/knowledge_lint.requested` (lint; ingest → `knowledge_composer.requested`) | run còn `queued` | transient |
+| `acquire.dataset.published` | bộ hợp nhất P14 (chưa có) `acquire.outbox` | `{dataset_version_id}` | `worker_agent/knowledge_composer.published` | một lượt ingest mỗi Data Space (chỉ mục unique); bận → thử lại | transient |
 
 Payload JSON Schema của mỗi sự kiện ở `backend/libs/contracts/v1/events/<event>.json` (mới; test `tests/unit/contracts`
 kiểm payload ghi ra khớp schema).

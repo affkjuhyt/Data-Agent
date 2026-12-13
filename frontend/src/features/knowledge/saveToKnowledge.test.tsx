@@ -44,4 +44,16 @@ describe('SaveToKnowledgeDialog', () => {
     fireEvent.click(within(box).getByRole('button', { name: 'Gửi đề xuất' }));
     expect(await within(box).findByText(/BR-167/)).toBeInTheDocument();
   });
+
+  it('AC-07-12-05: a target page the caller may not write becomes a new page of their own', async () => {
+    const onClose = dialog('answer-npl-t9');
+    const box = screen.getByRole('alertdialog', { name: 'Lưu thành tri thức' });
+    fireEvent.click(await within(box).findByRole('button', { name: 'Trang đích' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Ngân hàng B' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Gửi đề xuất' }));
+    expect(
+      await screen.findByText(/đã đề xuất một trang mới trong Data Space của bạn/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
 });

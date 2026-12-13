@@ -36,6 +36,7 @@ const KIND: Record<FindingKind, string> = {
   undefined_term: 'Thuật ngữ chưa định nghĩa',
   stale_condition: 'Điều kiện đã cũ',
   policy_drift: 'Quyền đọc đã đổi',
+  retired_metric: 'Chỉ số đã ngừng',
 };
 const KIND_ORDER: FindingKind[] = [
   'contradiction',
@@ -46,6 +47,7 @@ const KIND_ORDER: FindingKind[] = [
   'undefined_term',
   'stale_condition',
   'policy_drift',
+  'retired_metric',
 ];
 
 const SEVERITY = {
