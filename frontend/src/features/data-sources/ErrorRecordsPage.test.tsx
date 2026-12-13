@@ -46,8 +46,9 @@ const wireRecord = (i: number, extra: object = {}) => ({
   ...extra,
 });
 
-/** One job holding `pending` records, of which the DLQ list serves `records`. */
-function oneJob(pending: number, records: object[], onList: () => void = () => {}) {
+/** One job holding `pending` records (`queued` of them on their way), of which the DLQ list
+ *  serves `records`. */
+function oneJob(pending: number, records: object[], onList: () => void = () => {}, queued = 0) {
   server.use(
     http.get('*/v1/jobs', () =>
       HttpResponse.json({
@@ -58,6 +59,7 @@ function oneJob(pending: number, records: object[], onList: () => void = () => {
             source_object: 'dbo.CARD',
             status: 'active',
             dlq_pending: pending,
+            dlq_queued: queued,
             dlq_retention_days: 30,
           },
         ],
@@ -72,6 +74,22 @@ function oneJob(pending: number, records: object[], onList: () => void = () => {
 }
 
 describe('ErrorRecordsPage', () => {
+  it('counts the records left to decide apart from those already queued for reload', async () => {
+    // Queued records stay pending until worker-ingest loads them, and the list leaves them out;
+    // the header counted them with the rest and the aside blamed the read cap for the gap.
+    oneJob(
+      5,
+      [0, 1, 2].map((i) => wireRecord(i)),
+      () => {},
+      2,
+    );
+    renderPage();
+    expect(
+      await screen.findByText(/^3 bản ghi từ 1 job · 2 bản ghi đang ở hàng nạp lại ·/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Đang hiện/)).toBeNull();
+  });
+
   it('groups records by cause and counts them per job', async () => {
     renderPage();
     expect(

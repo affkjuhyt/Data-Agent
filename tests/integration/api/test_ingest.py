@@ -846,6 +846,11 @@ async def test_bulk_replay_queues_each_pending_record_once(ds: Space) -> None:
         )
         assert waiting.status_code == 200, waiting.text
         assert waiting.json()["items"] == []
+        # The job's counts tell the two apart, so a screen that hides the queued records does
+        # not count them as waiting for a decision.
+        jobs = await api.get("/v1/jobs", headers=ds.headers("engineer"))
+        [mine] = [j for j in jobs.json()["items"] if j["id"] == str(job)]
+        assert (mine["dlq_pending"], mine["dlq_queued"]) == (2, 2)
 
         # Once worker-ingest has handled the event (the relay stamps it), a record that is still
         # pending (its replay failed) can be queued again.

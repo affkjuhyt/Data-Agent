@@ -112,6 +112,9 @@ class IngestionJobSummary(IngestionJobView):
     last_run: JobRunView | None = None
     lag_seconds: int | None = None
     dlq_pending: int = 0
+    # Of those, the ones whose replay is on its way (an unhandled event): still pending until
+    # worker-ingest loads them, but nothing left to decide.
+    dlq_queued: int = 0
 
 
 RetryPolicy = Literal["backoff_3", "once", "none"]

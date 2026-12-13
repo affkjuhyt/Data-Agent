@@ -24467,6 +24467,11 @@
       "title": "Dlq Pending",
       "type": "integer"
      },
+     "dlq_queued": {
+      "default": 0,
+      "title": "Dlq Queued",
+      "type": "integer"
+     },
      "dlq_retention_days": {
       "title": "Dlq Retention Days",
       "type": "integer"

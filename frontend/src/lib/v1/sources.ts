@@ -733,6 +733,8 @@ interface IngestionJobWire {
   paused_reason: string | null;
   dlq_retention_days?: number;
   dlq_pending?: number;
+  /** Of those, the records whose replay is on its way. */
+  dlq_queued?: number;
   lag_seconds?: number | null;
   /** ISO 8601 duration ("PT4H"), as pydantic writes a timedelta */
   freshness_sla?: string | number | null;
@@ -1994,16 +1996,22 @@ export interface ErrorRecordGroup {
 
 type DlqRecordWire = components['schemas']['DlqRecordView'];
 
+/** A job's pending records still to decide: those whose replay is not already on its way. */
+const toDecide = (job: IngestionJobWire) => (job.dlq_pending ?? 0) - (job.dlq_queued ?? 0);
+
 /*
- * The jobs that hold records in the DLQ (dlq_pending on GET /v1/jobs), each one's pending
- * records, grouped by error kind. `pending` is the jobs' own count: the records read back may be
- * fewer (allPages stops at 10,000), and the totals must not shrink to what was read.
+ * The jobs that hold records in the DLQ to decide on, each one's pending records not already
+ * queued for reload, grouped by error kind. `pending` is the jobs' own count of those: the
+ * records read back may be fewer (allPages stops at 10,000), and the totals must not shrink to
+ * what was read. `queued` is the records on their way, which the list leaves out.
  */
-export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup> & { pending: number }> => {
+export const listErrorGroups = async (): Promise<
+  Page<ErrorRecordGroup> & { pending: number; queued: number }
+> => {
   const jobs = await allPages((page) =>
     ok<Page<IngestionJobWire>>(api.GET('/v1/jobs', { params: { query: page } })),
   );
-  const holding = jobs.items.filter((job) => (job.dlq_pending ?? 0) > 0);
+  const holding = jobs.items.filter((job) => toDecide(job) > 0);
   const groups = await Promise.all(
     holding.map(async (job) => {
       const dlq = await allPages((page) =>
@@ -2041,7 +2049,8 @@ export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup> & { pend
   return {
     next_page_token: '',
     items: groups.flat(),
-    pending: holding.reduce((n, job) => n + (job.dlq_pending ?? 0), 0),
+    pending: holding.reduce((n, job) => n + toDecide(job), 0),
+    queued: jobs.items.reduce((n, job) => n + (job.dlq_queued ?? 0), 0),
   };
 };
 

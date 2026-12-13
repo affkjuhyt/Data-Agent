@@ -15697,6 +15697,11 @@ export interface components {
              * @default 0
              */
             dlq_pending: number;
+            /**
+             * Dlq Queued
+             * @default 0
+             */
+            dlq_queued: number;
             /** Dlq Retention Days */
             dlq_retention_days: number;
             /** Freshness Sla */

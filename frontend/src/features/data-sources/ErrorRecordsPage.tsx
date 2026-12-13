@@ -47,12 +47,21 @@ export default function ErrorRecordsPage() {
         </div>
       }
     >
-      {(page) => <ErrorGroups groups={page.items} pending={page.pending} />}
+      {(page) => <ErrorGroups groups={page.items} pending={page.pending} queued={page.queued} />}
     </AsyncRegion>
   );
 }
 
-function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending: number }) {
+function ErrorGroups({
+  groups,
+  pending,
+  queued,
+}: {
+  groups: ErrorRecordGroup[];
+  pending: number;
+  /** Records whose replay is on its way: still pending, nothing left to decide. */
+  queued: number;
+}) {
   const toast = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [discarding, setDiscarding] = useState(false);
@@ -138,7 +147,7 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
         bordered
         breadcrumb={['Dữ liệu', 'Bản ghi lỗi']}
         title="Bản ghi lỗi"
-        description={`${formatNumber(pending)} bản ghi từ ${jobs} job · giữ ${retention} ngày · bản ghi đã che dữ liệu cá nhân`}
+        description={`${formatNumber(pending)} bản ghi từ ${jobs} job · ${queued ? `${formatNumber(queued)} bản ghi đang ở hàng nạp lại · ` : ''}giữ ${retention} ngày · bản ghi đã che dữ liệu cá nhân`}
         actions={
           <>
             <Button

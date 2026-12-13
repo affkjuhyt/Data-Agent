@@ -486,6 +486,21 @@ async def list_jobs(
             .tuples()
             .all()
         )
+        queued = dict(
+            (
+                await session.execute(
+                    select(ingest.DlqRecord.job_id, func.count())
+                    .where(
+                        ingest.DlqRecord.job_id.in_(ids),
+                        ingest.DlqRecord.status == "pending",
+                        exists().where(*_replay_waiting(ingest.DlqRecord.id)),
+                    )
+                    .group_by(ingest.DlqRecord.job_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
     items = []
     for j in jobs:
         run = runs.get(j.id)
@@ -495,6 +510,7 @@ async def list_jobs(
                 last_run=JobRunView.model_validate(run, from_attributes=True) if run else None,
                 lag_seconds=run.lag_seconds if run else None,
                 dlq_pending=pending.get(j.id, 0),
+                dlq_queued=queued.get(j.id, 0),
             )
         )
     return Page(items=items, next_page_token=token)
