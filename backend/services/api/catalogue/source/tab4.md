@@ -416,7 +416,7 @@ Dịch vụ: Policy engine (governance). 6 endpoint.
 
 ### Theo dõi, báo cáo, thông báo
 
-Dịch vụ: Monitor & report (monitor), Notification (notify). 29 endpoint.
+Dịch vụ: Monitor & report (monitor), Notification (notify). 36 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -424,6 +424,7 @@ Dịch vụ: Monitor & report (monitor), Notification (notify). 29 endpoint.
 | PATCH | /v1/monitors/{id} | Sửa theo dõi | 08-01 | ask |
 | POST | /v1/monitors/{id}:backtest | Chạy thử luật trên 12 kỳ | 08-01 | ask |
 | GET | /v1/alerts | Cảnh báo | 08-02 | ask |
+| GET | /v1/alerts/{id} | Một cảnh báo của Data Space (thêm 13/12/2026) | 08-02 | ask |
 | POST | /v1/alerts/{id}:ack | Xác nhận | 08-02 | ask |
 | POST | /v1/alerts/{id}:assign | Giao người khác | 08-02 | ask |
 | POST | /v1/alerts/{id}:close | Đóng kèm ghi chú | 08-02 | ask |
@@ -1028,6 +1029,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/monitors/{id} | scope\_filter, rule, schedule\_cron, notify\_mode, recipients, status | Monitor | — |
 | POST /v1/monitors/{id}:backtest | periods | Monitor | — |
 | GET /v1/alerts | ?status, ?monitor\_id, ?from, ?to | Danh sách Alert | — |
+| GET /v1/alerts/{id} | — | Alert | 404 not\_found (không có, hoặc thuộc Data Space khác) |
 | POST /v1/alerts/{id}:ack | — | Alert | — |
 | POST /v1/alerts/{id}:assign | assignee\_id\* | Alert | — |
 | POST /v1/alerts/{id}:close | close\_note, kind | Alert | 422 business\_rule\_violated (lặp hơn 2 lần cần ghi chú, BR-124) |

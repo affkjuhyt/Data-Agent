@@ -1,6 +1,6 @@
 /**
- * Alerts and notifications as the api sends them (AlertView, NotificationView): one alert is its
- * row in the list, its details come from the value and threshold, and a notification's kind
+ * Alerts and notifications as the api sends them (AlertView, NotificationView): one alert is read
+ * by its id, its details come from the value and threshold, and a notification's kind
  * picks its category, icon and target.
  */
 import { http, HttpResponse } from 'msw';
@@ -28,10 +28,9 @@ const server = setupServer(
       close_note: null,
     });
   }),
-  http.get('*/v1/alerts', () =>
-    HttpResponse.json({
-      items: [
-        {
+  http.get('*/v1/alerts/:id', ({ params }) =>
+    params.id === '0192f0aa-2222-7000-8000-000000000001'
+      ? HttpResponse.json({
           id: '0192f0aa-2222-7000-8000-000000000001',
           monitor_id: 'm-1',
           kind: 'metric',
@@ -44,10 +43,8 @@ const server = setupServer(
           fired_at: at,
           closed_at: null,
           close_note: null,
-        },
-      ],
-      next_page_token: '',
-    }),
+        })
+      : HttpResponse.json({ code: 'not_found' }, { status: 404 }),
   ),
   http.get('*/v1/me/notifications', () =>
     HttpResponse.json({
@@ -78,7 +75,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 describe('monitoring from the api', () => {
-  it('reads one alert from the list, titled by its summary', async () => {
+  it('reads one alert by its id, titled by its summary', async () => {
     const alert = await getAlert('0192f0aa-2222-7000-8000-000000000001');
     expect(alert).toMatchObject({
       code: '#0192f0aa',

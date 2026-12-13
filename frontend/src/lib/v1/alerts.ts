@@ -1,11 +1,12 @@
-import { V1Error, type Page, api, ok } from './client';
+import { type Page, api, ok } from './client';
 import type { components } from './schema';
 
 /*
  * Cảnh báo (monitor service, P08, UC-08-02): what a monitor raised, the cause the Agent Phân tích
- * attached, and what people did with it. A2 has GET /v1/alerts and :ack, :assign, :close, :reopen;
- * an investigation is a new workspace (POST /v1/workspaces). The api's AlertView is read into the
- * screen's Alert below; the parts AlertView lacks (chart, analysis, activity) are null or empty.
+ * attached, and what people did with it. A2 has GET /v1/alerts, GET /v1/alerts/{id} and :ack,
+ * :assign, :close, :reopen; an investigation is a new workspace (POST /v1/workspaces). The api's
+ * AlertView is read into the screen's Alert below; the parts AlertView lacks (chart, analysis,
+ * activity) are null or empty.
  */
 
 export type AlertStatus = 'open' | 'ack' | 'assigned' | 'closed';
@@ -101,26 +102,9 @@ export const listAlerts = async (status?: AlertStatus | 'unresolved') => {
   return { ...page, items: page.items.map(readAlert) };
 };
 
-/** Pages of 500 searched for one alert before it is said to be missing. */
-const ALERT_PAGES = 20;
-
-/*
- * A2 has no GET /v1/alerts/{id}: an alert is its row in the list. The list is newest first, so
- * an alert older than the first page is on a later one: pages are followed until it is found.
- */
-export const getAlert = async (id: string) => {
-  let token: string | undefined;
-  for (let read = 0; read < ALERT_PAGES; read++) {
-    const page: Page<AlertWire> = await ok<Page<AlertWire>>(
-      api.GET('/v1/alerts', { params: { query: { page_size: 500, page_token: token } } }),
-    );
-    const alert = page.items.find((a) => a.id === id);
-    if (alert) return readAlert(alert);
-    if (!page.next_page_token) break;
-    token = page.next_page_token;
-  }
-  throw new V1Error(404, 'not_found', 'Không tìm thấy cảnh báo.');
-};
+/** GET /v1/alerts/{id}: 404 when the alert is not there or belongs to another Data Space. */
+export const getAlert = async (id: string) =>
+  readAlert(await ok<AlertWire>(api.GET('/v1/alerts/{id}', { params: { path: { id } } })));
 
 export const assignAlert = async (id: string, assigneeId: string) =>
   readAlert(

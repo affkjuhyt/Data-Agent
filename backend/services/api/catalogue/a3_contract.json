@@ -4640,6 +4640,22 @@
    "errors": [],
    "request_text": "?status, ?monitor_id, ?from, ?to"
   },
+  "GET /v1/alerts/{id}": {
+   "group": "Theo dõi, báo cáo, thông báo",
+   "groups": [
+    "Theo dõi, báo cáo, thông báo"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Alert",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
   "POST /v1/alerts/{id}:ack": {
    "group": "Theo dõi, báo cáo, thông báo",
    "groups": [

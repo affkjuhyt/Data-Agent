@@ -359,9 +359,15 @@ async def list_alerts(
 
 
 async def _alert(
-    session: AsyncSession, alert_id: uuid.UUID, principal: Principal, data_space: uuid.UUID
+    session: AsyncSession,
+    alert_id: uuid.UUID,
+    principal: Principal,
+    data_space: uuid.UUID,
+    *,
+    lock: bool = True,
 ) -> monitor.Alert:
-    row = await session.scalar(
+    # Another Data Space's alert is the same 404 as a missing one (A1.7).
+    query = (
         select(monitor.Alert)
         .join(monitor.Monitor, monitor.Monitor.id == monitor.Alert.monitor_id)
         .where(
@@ -369,11 +375,24 @@ async def _alert(
             monitor.Alert.org_id == principal.org_id,
             monitor.Monitor.data_space_id == data_space,
         )
-        .with_for_update(of=monitor.Alert)
     )
+    row = await session.scalar(query.with_for_update(of=monitor.Alert) if lock else query)
     if row is None:
         raise Problem(404, "not_found", "Alert not found.")
     return row
+
+
+@router.get(
+    "/v1/alerts/{id}",
+    response_model=AlertView,
+    **endpoint("GET", "/v1/alerts/{id}", operation_id="getAlert"),
+)
+async def get_alert(
+    alert_id: AlertId, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> AlertView:
+    async with transaction(ROLE, principal) as session:
+        row = await _alert(session, alert_id, principal, data_space, lock=False)
+        return AlertView.model_validate(row, from_attributes=True)
 
 
 def _alert_event(

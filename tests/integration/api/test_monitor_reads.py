@@ -137,6 +137,37 @@ async def test_only_a_closed_alert_with_a_reason_is_reopened(mon: Org) -> None:
     assert mon.events("monitor", closed) == []
 
 
+async def test_one_alert_is_read_by_its_id_in_its_data_space(mon: Org) -> None:
+    monitor_id = seed_monitor(mon)
+    # Older than a full first page of the list: the screen opened it by paging through the list.
+    old = seed_alert(mon, monitor_id, fired_at="2026-01-01T08:00:00Z", status="ack")
+    for day in range(1, 4):
+        seed_alert(mon, monitor_id, fired_at=f"2026-07-0{day}T08:00:00Z")
+    hidden = seed_alert(mon, seed_monitor(mon, mon.other, mon.other_metric))
+    async with client(mon) as api:
+        first_page = await api.get(
+            "/v1/alerts", params={"page_size": 2}, headers=mon.headers("colleague")
+        )
+        assert str(old) not in {a["id"] for a in first_page.json()["items"]}
+        one = await api.get(f"/v1/alerts/{old}", headers=mon.headers("colleague"))
+        assert one.status_code == 200, one.text
+        listed = await api.get(
+            "/v1/alerts", params={"status": "ack"}, headers=mon.headers("colleague")
+        )
+        assert one.json() == listed.json()["items"][0]
+        assert one.json()["id"] == str(old) and one.json()["status"] == "ack"
+
+        # Another Data Space's alert and an unknown id are the same 404 (A1.7).
+        other_space = await api.get(f"/v1/alerts/{hidden}", headers=mon.headers("owner"))
+        assert other_space.status_code == 404 and other_space.json()["code"] == "not_found"
+        unknown = await api.get(f"/v1/alerts/{uuid.uuid4()}", headers=mon.headers("owner"))
+        assert unknown.status_code == 404
+        there = await api.get(f"/v1/alerts/{hidden}", headers=mon.headers("owner", mon.other))
+        assert there.status_code == 200 and there.json()["id"] == str(hidden)
+        no_cap = await api.get(f"/v1/alerts/{old}", headers=mon.headers("nocap"))
+        assert no_cap.status_code == 403
+
+
 async def test_unresolved_alerts_are_every_one_nobody_closed(mon: Org) -> None:
     monitor_id = seed_monitor(mon)
     fired = seed_alert(mon, monitor_id)

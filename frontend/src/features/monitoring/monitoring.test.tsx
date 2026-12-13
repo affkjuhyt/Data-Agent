@@ -184,30 +184,25 @@ describe('AlertPage', () => {
   it('names the monitor from the monitor list and leaves out what AlertView does not carry', async () => {
     routeId = 'alert-wire';
     server.use(
-      http.get('*/v1/alerts', () =>
+      http.get('*/v1/alerts/:id', () =>
         HttpResponse.json({
-          items: [
-            {
-              id: 'alert-wire',
-              monitor_id: 'mon-npl-north',
-              kind: 'threshold',
-              status: 'open',
-              summary: 'Nợ xấu vượt ngưỡng\nDo khoản tái cơ cấu\nXem lại phân loại',
-              fired_at: new Date().toISOString(),
-              occurrences: 1,
-              value: '2.1',
-              threshold_value: '2.0',
-              period_label: null,
-              assigned_to: null,
-              close_note: null,
-              closed_at: null,
-              dedup_key: 'k',
-              skill_run_id: null,
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            },
-          ],
-          next_page_token: '',
+          id: 'alert-wire',
+          monitor_id: 'mon-npl-north',
+          kind: 'threshold',
+          status: 'open',
+          summary: 'Nợ xấu vượt ngưỡng\nDo khoản tái cơ cấu\nXem lại phân loại',
+          fired_at: new Date().toISOString(),
+          occurrences: 1,
+          value: '2.1',
+          threshold_value: '2.0',
+          period_label: null,
+          assigned_to: null,
+          close_note: null,
+          closed_at: null,
+          dedup_key: 'k',
+          skill_run_id: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         }),
       ),
     );

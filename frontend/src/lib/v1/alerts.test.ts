@@ -1,8 +1,7 @@
 /**
- * One alert by id. A2 has no GET /v1/alerts/{id}, so an alert is found in GET /v1/alerts, which
- * answers newest first in pages of at most 500 with a next_page_token.
+ * One alert by id: GET /v1/alerts/{id}. The list is newest first in pages of at most 500; an
+ * alert past its first page used to be searched for page by page, and now is read by its id.
  */
-import fc from 'fast-check';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -28,54 +27,25 @@ const alert = (n: number) => ({
   updated_at: '2026-01-01T00:00:00Z',
 });
 
-let total = 0;
+const total = 501;
+// No handler for GET /v1/alerts: onUnhandledRequest fails a read that pages through the list.
 const server = setupServer(
-  http.get('*/v1/alerts', ({ request }) => {
-    const url = new URL(request.url);
-    const size = Math.min(Number(url.searchParams.get('page_size') ?? 50), 500);
-    const start = Number(url.searchParams.get('page_token') ?? 0);
-    // Newest first: alert total-1 is on the first page.
-    const page = Array.from({ length: Math.max(0, Math.min(size, total - start)) }, (_, i) =>
-      alert(total - 1 - start - i),
-    );
-    return HttpResponse.json({
-      items: page,
-      next_page_token: start + size < total ? String(start + size) : null,
-    });
+  http.get('*/v1/alerts/:id', ({ params }) => {
+    const n = Number(String(params.id).replace('a-', ''));
+    return Number.isInteger(n) && n >= 0 && n < total
+      ? HttpResponse.json(alert(n))
+      : HttpResponse.json({ code: 'not_found' }, { status: 404 });
   }),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 
-const sizes = fc.oneof(
-  fc.constantFrom(1, 499, 500, 501, 1000, 1001),
-  fc.integer({ min: 1, max: 1600 }),
-);
-
 describe('getAlert', () => {
-  it('finds an alert however many newer ones there are', async () => {
-    await fc.assert(
-      fc.asyncProperty(
-        sizes.chain((n) =>
-          fc.tuple(fc.constant(n), fc.oneof(fc.constantFrom(0, n - 1), fc.nat(n - 1))),
-        ),
-        async ([n, k]) => {
-          total = n;
-          const found = await getAlert(`a-${k}`);
-          expect(found.id).toBe(`a-${k}`);
-        },
-      ),
-      { numRuns: 40 },
-    );
-  });
-
-  it('regression: the 501st newest alert opens', async () => {
-    total = 501;
-    await expect(getAlert('a-0')).resolves.toMatchObject({ id: 'a-0' });
+  it('regression: the 501st newest alert opens, by its id', async () => {
+    await expect(getAlert('a-0')).resolves.toMatchObject({ id: 'a-0', title: 'Cảnh báo 0' });
   });
 
   it('says an alert that is not there is not found', async () => {
-    total = 3;
     await expect(getAlert('a-missing')).rejects.toMatchObject({ status: 404 });
   });
 });
