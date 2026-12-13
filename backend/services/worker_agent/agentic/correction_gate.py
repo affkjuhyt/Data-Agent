@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any
 
 from services.worker_agent.events import Event
 from services.worker_agent.proposals import _open
@@ -83,8 +82,3 @@ async def open_feedback_fix(
         # Memory store must not fail the Ask turn if inbox is unavailable.
         logger.exception("feedback_fix proposal not opened for memory_fact %s", memory_fact_id)
         return None
-
-
-def proposal_diff_shape() -> dict[str, Any]:
-    """Documented shape for unit tests / operators."""
-    return {"why": str, "how_to_apply": str, "feedback": str, "times": int}

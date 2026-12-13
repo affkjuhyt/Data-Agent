@@ -4,6 +4,7 @@ causal scorer the runtime shares."""
 from __future__ import annotations
 
 import types
+from typing import get_args
 
 import pytest
 
@@ -20,7 +21,7 @@ def test_every_trap_is_caught_and_no_right_chart_is_blocked() -> None:
     # Every code of the validator is set as a trap at least once.
     from services.worker_agent.answer import chart_check
 
-    assert {c["code"] for c in traps} == set(chart_check.CODES)
+    assert {c["code"] for c in traps} == set(get_args(chart_check.Code))
     report = chart.score(cases)
     assert report["metrics"] == {"chart_trap_catch_rate": 1.0, "chart_false_block_rate": 0.0}, [
         r for r in report["results"] if not r["passed"]

@@ -8,7 +8,7 @@ import { routePath } from '../../routePath';
  * A crumb is a link while it names a place the viewer can open, and plain text when it is the
  * page they are on or a record name only that page knows (a source, a metric code).
  */
-export interface Crumb {
+interface Crumb {
   label: string;
   area?: AreaId;
   page?: string;
@@ -53,7 +53,7 @@ const ALIAS: Record<string, { area: AreaId; page?: string }> = {
 };
 for (const [label, target] of Object.entries(ALIAS)) TARGET.set(label, target);
 
-export const labelTarget = (label: string) => TARGET.get(label);
+const labelTarget = (label: string) => TARGET.get(label);
 
 const labelOf = (area: AreaId, page: string): string | undefined => {
   for (const [label, target] of TARGET) {

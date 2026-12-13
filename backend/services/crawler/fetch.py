@@ -100,10 +100,6 @@ async def checked_address(url: str) -> str | None:
     return (v4 or addresses)[0]
 
 
-async def public(url: str) -> bool:
-    return await checked_address(url) is not None
-
-
 class PinnedBackend(httpcore.AsyncNetworkBackend):
     """Connects a host only to the address it was checked at (DNS rebinding); a host never checked
     is not connected to at all, but the proxy, whose name is the cluster's."""

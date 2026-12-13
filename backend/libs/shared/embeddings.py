@@ -89,39 +89,6 @@ async def aembed(
     return _vectors(r.json(), len(texts))
 
 
-def embed_one(
-    text: str,
-    *,
-    base_url: str,
-    api_key: str,
-    model: str = DEFAULT_MODEL,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> list[float]:
-    """Single-text convenience over :func:`embed`."""
-    return embed([text], base_url=base_url, api_key=api_key, model=model, timeout=timeout)[0]
-
-
-async def aembed_one(
-    text: str,
-    *,
-    base_url: str,
-    api_key: str,
-    model: str = DEFAULT_MODEL,
-    timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109 — httpx enforces it per request
-    client: httpx.AsyncClient | None = None,
-) -> list[float]:
-    """Single-text convenience over :func:`aembed`."""
-    vectors = await aembed(
-        [text],
-        base_url=base_url,
-        api_key=api_key,
-        model=model,
-        timeout=timeout,
-        client=client,
-    )
-    return vectors[0]
-
-
 _sparse_ready: dict[str, bool] = {}
 
 

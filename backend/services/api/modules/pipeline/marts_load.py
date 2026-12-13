@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import catalog, context
-from libs.mart_model import propose_from_relationships, relations_match_active
+from libs.mart_model import propose_from_relationships
 
 
 async def _datasets(
@@ -81,19 +81,3 @@ async def shape_mart(
     )
     final_relations = list(relations) if relations else proposed_relations
     return kept, suggested or None, final_relations
-
-
-async def check_mart_relations(
-    session: AsyncSession,
-    *,
-    data_space: uuid.UUID,
-    fact_dataset_id: uuid.UUID,
-    relations: list[Any] | None,
-) -> tuple[bool, list[str]]:
-    relationships, datasets = await active_fact_relationships(session, data_space, fact_dataset_id)
-    return relations_match_active(
-        fact_dataset_id=fact_dataset_id,
-        relations=relations or [],
-        relationships=relationships,
-        datasets=datasets,
-    )

@@ -251,7 +251,6 @@ def _chart_issues(
         )
     chart = chart_check.Chart(
         chart_type=chart_type,
-        x_key=x,
         x_label=x_label,
         x_kind=x_kind,
         x_values=members,

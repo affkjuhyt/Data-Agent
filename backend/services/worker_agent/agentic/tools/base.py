@@ -10,7 +10,6 @@ from __future__ import annotations
 import datetime
 import json
 import uuid
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, get_args
 
@@ -183,9 +182,6 @@ class Tool:
             f"{k}: {v.get('description') or v.get('type') or 'any'}" for k, v in props.items()
         )
         return f"- {cls.name}({args}): {cls.description}"
-
-
-ToolRunner = Callable[[ToolContext, BaseModel], Awaitable[ToolResult]]
 
 
 def mode_refusal(tool: Tool, ctx: ToolContext) -> ToolResult | None:

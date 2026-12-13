@@ -48,7 +48,6 @@ EXAMPLE_CREATED = "example_query.created"
 EXAMPLE_UPDATED = "example_query.updated"
 TERM = "glossary_term.created"
 KINDS = ("synonym", "relationship", "example", "glossary")
-PERIODS = 6
 
 
 def _now() -> datetime.datetime:

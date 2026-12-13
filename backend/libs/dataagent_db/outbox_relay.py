@@ -58,11 +58,6 @@ class Claimed(list[T]):
         self.failures[event_id] = message[:ERROR_CHARS]
 
 
-def backoff_minutes(attempts: int) -> int:
-    """The wait before try `attempts + 1`, `attempts` being the failures so far (1-based)."""
-    return BACKOFF_MINUTES[min(attempts, len(BACKOFF_MINUTES)) - 1]
-
-
 async def settle(
     session: AsyncSession,
     schema: str,

@@ -30,7 +30,6 @@ UPLOADED = "file_upload.uploaded"
 MAPPED = "file_upload.mapped"
 COMMITTED = "file_upload.committed"
 DELETED = "file_upload.deleted"
-WORKSPACE_SCHEMA = "workspace"
 # How the catalog names a workspace column type (catalog.column_meta.normalized_type).
 _NORMALIZED = {"text": "string", "numeric": "decimal", "boolean": "boolean", "date": "date"}
 # A table is as wide as its header; one this wide is not a table someone means to query, and the

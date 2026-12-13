@@ -23,8 +23,6 @@ from services.worker_agent.answer.narrate import vn_number
 
 # A column with at most this many values is a category: spread, crossed, explained by.
 CATEGORICAL_MAX = 12
-# A column crossed against the others has few values (gender, a segment).
-CROSS_MAX = 5
 # A group concentrates when its share is this many times the overall share.
 LIFT_MIN = decimal.Decimal("1.2")
 MIN_SHARE = decimal.Decimal("0.10")

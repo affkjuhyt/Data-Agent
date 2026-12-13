@@ -90,8 +90,6 @@ export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 4
   );
 }
 
-export { targetOf };
-
 export function ConnectorPicker() {
   const { navigate } = useAppState();
   const connectors = useV1(['listConnectors'], listConnectors);
@@ -169,7 +167,7 @@ export function ConnectorPicker() {
   );
 }
 
-export function ConnectorCard({
+function ConnectorCard({
   connector,
   onOpen,
 }: {

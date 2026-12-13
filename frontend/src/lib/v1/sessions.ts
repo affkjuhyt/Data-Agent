@@ -603,7 +603,7 @@ export function readReportDocument(markdown: string): SessionReport['document'] 
 }
 
 /** The API filters the report list by workspace_id; there is no nested collection route. */
-export const listSessionReports = async (workspaceId: string) => {
+const listSessionReports = async (workspaceId: string) => {
   const page = await ok<Page<components['schemas']['ReportView']>>(
     api.GET('/v1/session-reports', {
       params: {
@@ -618,7 +618,7 @@ export const listSessionReports = async (workspaceId: string) => {
 };
 
 /** Asks Agent Báo cáo to draft a report from every tile of the session. */
-export const createSessionReport = async (workspaceId: string, title: string) =>
+const createSessionReport = async (workspaceId: string, title: string) =>
   readSessionReport(
     await ok<components['schemas']['ReportView']>(
       api.POST('/v1/workspaces/{id}/reports', {
@@ -631,7 +631,7 @@ export const createSessionReport = async (workspaceId: string, title: string) =>
   );
 
 /** Runs the publish checks; the worker sets ready or failed_checks. */
-export const checkSessionReport = async (id: string) =>
+const checkSessionReport = async (id: string) =>
   ok(
     api.POST('/v1/session-reports/{id}:check', {
       params: { path: { id } },
@@ -769,7 +769,7 @@ export const requestReportChanges = async (report: SessionReport, note: string) 
  * `readable: false` is a result someone else ran: the reader refreshes to see it with their own
  * rights. `drawable` is the worker's chart check (AL-03); a blocked chart is shown as its table.
  */
-export interface TileData {
+interface TileData {
   readable: boolean;
   columns: string[];
   rows: unknown[][];

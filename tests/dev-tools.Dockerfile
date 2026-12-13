@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 COPY backend/services/api/requirements.txt /tmp/reqs/api.txt
 COPY backend/services/worker_agent/requirements.txt /tmp/reqs/worker_agent.txt
 COPY backend/services/crawler/requirements.txt /tmp/reqs/crawler.txt
-# Pins match pyproject.toml (ruff, mypy) and CI. The V3 services' own requirements are here
+# Pins match pyproject.toml (ruff, mypy, vulture for `make deadcode`) and CI. The V3 services' own requirements are here
 # because strict mypy needs FastAPI, Pydantic and SQLAlchemy installed to type their results.
 # It is also the base of the `repo` unit suite (tests/unit/repo: manifests, Ansible, model/),
 # which reads YAML (PyYAML pinned here rather than left to arrive through uvicorn[standard])
@@ -18,5 +18,5 @@ COPY backend/services/crawler/requirements.txt /tmp/reqs/crawler.txt
 # rapidfuzz come with the crawler's and the worker's requirements.
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -q ruff==0.6.9 mypy==2.4.0 import-linter==2.1 pyyaml==6.0.3 sqlparse==0.5.1 \
-      pyarrow==26.0.1 apted==1.0.3 \
+      pyarrow==26.0.1 apted==1.0.3 vulture==2.14 \
       -r /tmp/reqs/api.txt -r /tmp/reqs/worker_agent.txt -r /tmp/reqs/crawler.txt

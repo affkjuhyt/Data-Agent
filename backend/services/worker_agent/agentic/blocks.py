@@ -42,8 +42,6 @@ BlockType = Literal[
 # AL-08: at most this many hypotheses in one answer.
 MAX_HYPOTHESES = 3
 ChartType = Literal["bar", "line", "area", "pie", "scatter", "composed"]
-# Chart types the client draws; anything else falls back to bar.
-CHART_TYPES = {"bar", "line", "area", "pie", "scatter", "composed", "radar", "radialBar"}
 MAX_CHART_POINTS = 120
 # A KPI label that says it is a total (normalised words, both languages).
 _TOTAL = re.compile(r"\b(t[oổ]ng|total|overall)\b", re.IGNORECASE)
@@ -433,7 +431,6 @@ def _chart_issues(
     )
     chart = chart_check.Chart(
         chart_type=chart_type,
-        x_key=x,
         x_label=x,
         x_kind=x_kind,
         x_values=x_values,

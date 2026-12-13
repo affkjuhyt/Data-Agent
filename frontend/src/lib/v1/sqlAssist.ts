@@ -10,7 +10,7 @@ import { askQuestion, getAnswer, getQuestion } from './questions';
  * the editor, where the policy applies once more.
  */
 
-export interface SqlDraft {
+interface SqlDraft {
   sql: string;
   conversationId: string;
 }

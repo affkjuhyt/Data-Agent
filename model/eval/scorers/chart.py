@@ -27,7 +27,6 @@ from services.worker_agent.answer import chart_check  # noqa: E402
 def _chart(spec: dict[str, Any]) -> chart_check.Chart:
     return chart_check.Chart(
         chart_type=spec["chart_type"],
-        x_key="x",
         x_label=spec["x_label"],
         x_kind=spec["x_kind"],
         x_values=spec["x_values"],

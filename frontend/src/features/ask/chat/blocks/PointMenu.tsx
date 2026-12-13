@@ -8,7 +8,7 @@ import { formatNumber } from '../../../../lib/formatVN';
  * answer (C7). Leaving it out only hides it from this chart: the rows are the server's either way.
  */
 
-export interface Point {
+interface Point {
   category: string;
   value: number | null;
   /** Every series at this point, when the chart draws more than one (2012 beside 2013). */

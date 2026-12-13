@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 EXTRACTOR_VERSION = "docling-2.150.0+adapter-1"
-LEGACY_VERSION = "legacy-pdfminer-1"
 
 Extractor = Literal["legacy", "docling"]
 

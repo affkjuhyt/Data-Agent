@@ -166,16 +166,6 @@ def ingest_kinds() -> frozenset[str]:
 # DF-13: a source column's type, as its engine's catalogue names it, in the catalogue's vocabulary
 # (catalog.column_meta.normalized_type), then the column type the workspace keeps it in. Types
 # came from the first batch's values before: a timestamp or a JSON column landed as text.
-NORMALIZED_TYPES = (
-    "string",
-    "integer",
-    "decimal",
-    "boolean",
-    "date",
-    "timestamp",
-    "json",
-    "binary",
-)
 WORKSPACE_TYPE = {
     "string": "text",
     # Whole numbers stay numeric: the tables loaded before keep the type they have.

@@ -1,4 +1,4 @@
-import { currentDataSpace, V1Error, type Page, api, ok } from './client';
+import { type Page, api, ok } from './client';
 import { personNames } from './me';
 import type { components } from './schema';
 
@@ -186,13 +186,6 @@ export const listKnowledgePageVersions = async (id: string) => {
   };
 };
 
-/** KnowledgeRunCreate needs the Data Space; the one chosen in the top bar is sent. */
-const spaceForRun = () => {
-  const space = currentDataSpace();
-  if (!space) throw new V1Error(400, 'data_space_required', 'Chọn một Data Space trước.');
-  return space;
-};
-
 /* ─── Rà soát tri thức (UC-07-11) ─────────────────────────────────────── */
 
 /** The latest lint run, in the screen's terms; what the api's run cannot say is null (PROPOSAL). */
@@ -342,17 +335,6 @@ export const resolveFinding = async (
       api.POST('/v1/knowledge-findings/{id}:resolve', { params: { path: { id } }, body }),
     ),
     new Map<string, string>(),
-  );
-
-/** A2: POST /v1/knowledge-runs (202) — a lint run now. */
-export const runKnowledgeLint = () =>
-  ok<Schemas['services__api__modules__context__schemas__Accepted']>(
-    api.POST('/v1/knowledge-runs', {
-      body: {
-        kind: 'lint',
-        data_space_id: spaceForRun(),
-      } satisfies Schemas['KnowledgeRunCreate'],
-    }),
   );
 
 /* ─── Lưu câu trả lời thành tri thức (UC-07-12) ───────────────────────── */

@@ -14,18 +14,18 @@ const COL_GAP = 64;
 const ROW_GAP = 28;
 const PAD = 24;
 
-export function nodeHeight(columnCount: number): number {
+function nodeHeight(columnCount: number): number {
   return HEADER_H + Math.max(columnCount, 0) * ROW_H;
 }
 
-export interface EntityLayoutNode {
+interface EntityLayoutNode {
   key: string;
   x: number;
   y: number;
   height: number;
 }
 
-export interface EntityLayoutEdge {
+interface EntityLayoutEdge {
   from: string;
   to: string;
   cardinality: string;
@@ -36,7 +36,7 @@ export interface EntityLayoutEdge {
   labelY: number;
 }
 
-export interface EntityLayout {
+interface EntityLayout {
   nodes: EntityLayoutNode[];
   edges: EntityLayoutEdge[];
   width: number;

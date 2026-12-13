@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    "frontend": {
+      "entry": ["scripts/*.mjs", "public/runtime/config.js"],
+      "ignore": ["src/lib/v1/schema.ts"]
+    }
+  }
+}

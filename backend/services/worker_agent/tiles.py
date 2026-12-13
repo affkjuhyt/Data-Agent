@@ -316,7 +316,6 @@ def _check_chart(tile: w.Tile, snap: Snapshot) -> None:
     issues = chart_check.check(
         chart_check.Chart(
             chart_type=str(spec.get("type") or "bar"),
-            x_key=x,
             x_label=x,
             x_kind="time" if chart_check.time_grain(x_values) else "category",
             x_values=x_values,

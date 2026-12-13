@@ -78,7 +78,7 @@ export const deleteBusinessNote = (id: string) =>
 export const inUse = (notes: BusinessNote[]) => notes.filter((n) => n.status === 'active');
 
 /** What the agent remembered of the caller in this Data Space (GET /v1/me/memories). */
-export interface RememberedFact {
+interface RememberedFact {
   id: string;
   kind: string;
   content: string;

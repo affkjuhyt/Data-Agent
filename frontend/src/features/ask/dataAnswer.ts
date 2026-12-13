@@ -223,7 +223,7 @@ interface PlanWire {
 }
 
 /** Operator summary written by worker_agent/agentic/operator_view.py (OP-8). */
-export interface OperatorSummary {
+interface OperatorSummary {
   why: string;
   failedStepIds: string[];
   replans: number;

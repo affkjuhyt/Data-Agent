@@ -8,7 +8,7 @@ export type ChatCommandName =
   | 'help'
   | 'new';
 
-export interface ChatCommand {
+interface ChatCommand {
   name: ChatCommandName;
   label: string;
   description: string;
@@ -31,7 +31,7 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: 'new', label: '/new', description: 'Bắt đầu hội thoại mới' },
 ];
 
-export interface ParsedChatInput {
+interface ParsedChatInput {
   command: ChatCommand | null;
   argument: string;
 }

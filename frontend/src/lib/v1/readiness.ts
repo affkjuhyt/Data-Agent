@@ -73,7 +73,7 @@ export async function getReadiness(): Promise<Readiness> {
   };
 }
 
-export interface ReadinessItem {
+interface ReadinessItem {
   key: 'tables' | 'metrics' | 'notes' | 'examples';
   label: string;
   /** 0..1 */

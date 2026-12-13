@@ -1150,7 +1150,7 @@ export async function forecastScope(metricId: string): Promise<ForecastScopeDime
   });
 }
 
-export interface NewForecastModel {
+interface NewForecastModel {
   metric_code: string;
   frequency: 'month' | 'quarter';
   horizon: number;

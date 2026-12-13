@@ -43,7 +43,7 @@ const daysIn = (month: string) => {
 };
 
 /** A sum the metric tree reads in the formulas: `metric` = the parts added (libs.metric_tree). */
-export interface SumOf {
+interface SumOf {
   metric: string;
   parts: { code: string; name: string }[];
 }

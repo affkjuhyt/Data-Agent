@@ -223,7 +223,7 @@ export const isRailPage = (area: AreaId, page: string | undefined): boolean => {
 };
 
 /** Pages that left the rail, listed on the door they now belong to. */
-export type DoorLink = { id: string; label: string; requires?: string };
+type DoorLink = { id: string; label: string; requires?: string };
 
 const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
   data: {

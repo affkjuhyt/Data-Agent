@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import re
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from typing import Annotated, Any, TypeVar
@@ -162,11 +161,6 @@ def normalize(phrase: str) -> str:
     """phrase_norm / term_norm (tab 3b D4.5): the form the worker matches a question in
     (libs/language, GEN-31): no accents (đ → d), lower case, punctuation to spaces."""
     return language.norm(phrase)
-
-
-def slugify(title: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", normalize(title)).strip("-")
-    return (slug or "trang")[:70]
 
 
 def field_error(field: str, message: str, code: str = "invalid") -> Problem:

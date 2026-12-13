@@ -73,7 +73,7 @@ export const getQuestionSteps = async (id: string) =>
 export const getAnswer = async (id: string) =>
   ok<Answer>(api.GET('/v1/answers/{id}', { params: { path: { id } } }));
 
-export type AnswerLineage = components['schemas']['LineageView'];
+type AnswerLineage = components['schemas']['LineageView'];
 
 /** Where each figure of the answer came from, read now: its metric version, the run, and a newer
  *  certified version of the metric if one came since (UC-01-02). Audited as view_lineage. */

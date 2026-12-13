@@ -164,6 +164,9 @@ exclude = [
     # libs/contracts: pydantic wire models, read by field name.
     "*/contracts/*",
     "*/state.py",
+    # The ORM generated from the database design (backend/schema/csdl/gen_orm.py): every column
+    # is mapped whether code reads it by name or only SQL does (296 of 520 findings, 13/12/2026).
+    "*/dataagent_db/models/*",
 ]
 
 # ─── Ruff (lint + format) ──────────────────────────────────────────────────

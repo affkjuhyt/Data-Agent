@@ -33,7 +33,7 @@ import { SetupPanel, UnlockPanel } from './UnlockPanel';
  * (lib/vault/session), keeps the key in memory only while the page is open, and drops it after 15
  * minutes without input, on "Khoá ngay" and when the page unmounts (G10.1).
  */
-export type VaultTab = 'theses' | 'evidence' | 'scores' | 'publish';
+type VaultTab = 'theses' | 'evidence' | 'scores' | 'publish';
 
 const TABS: { value: VaultTab; label: string }[] = [
   { value: 'theses', label: 'Luận điểm' },

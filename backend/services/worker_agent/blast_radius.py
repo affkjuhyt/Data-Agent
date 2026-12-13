@@ -13,9 +13,6 @@ from typing import Literal
 
 Disposition = Literal["auto", "hitl", "forbid"]
 
-# Capability levels granted on agent tools (agent.agent_tool.permission_level).
-Capability = Literal["read", "write_derived", "send_external", "write_source"]
-
 
 def disposition(
     level: str,

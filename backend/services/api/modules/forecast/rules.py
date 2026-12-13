@@ -18,8 +18,6 @@ from libs import forecast_release as release
 from libs.sql_guard import expression_columns
 
 TERMINAL_JOB = ("ready", "failed", "cancelled")
-# What a published model may be asked with: degraded models still answer, labelled (BR-160).
-SERVING_VERSION = ("published", "degraded")
 
 # A1.6: how long a client waits before polling again.
 POLL_AFTER_MS = 5_000

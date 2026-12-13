@@ -6,7 +6,7 @@
  */
 import type { PageBox } from '../../lib/v1/documents';
 
-export interface Focus {
+interface Focus {
   page: number;
   box?: PageBox;
 }

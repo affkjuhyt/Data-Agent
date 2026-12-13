@@ -21,8 +21,7 @@ from __future__ import annotations
 
 import decimal
 import re
-import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
@@ -62,18 +61,12 @@ class ConversationSlots:
     group_by: list[str] = field(default_factory=list)
     subject: Subject | None = None
     source: str | None = None  # metrics, documents, hybrid
-    last_answer_id: uuid.UUID | None = None
     last_figures: list[str] = field(default_factory=list)
     # The turn's reading as chips, the form resolver.follow_up inherits from.
     chips: list[dict[str, object]] = field(default_factory=list)
 
     def empty(self) -> bool:
         return self.metric is None and self.source is None
-
-    def to_dict(self) -> dict[str, Any]:
-        out = asdict(self)
-        out["last_answer_id"] = str(self.last_answer_id) if self.last_answer_id else None
-        return out
 
 
 def _top(figures: list[Any], dimension: str) -> tuple[str, Any] | None:
@@ -100,7 +93,6 @@ def from_chips(
     chips: list[dict[str, object]],
     *,
     figures: list[Any] | None = None,
-    answer_id: uuid.UUID | None = None,
     answer_kind: str | None = None,
     labels: dict[tuple[str, str], str] | None = None,
 ) -> ConversationSlots:
@@ -121,7 +113,6 @@ def from_chips(
             s.compare_to = value
     figs = [f for f in figures or [] if isinstance(f, dict)]
     s.last_figures = [str(f["key"]) for f in figs if f.get("key")]
-    s.last_answer_id = answer_id
     if answer_kind in ("document",):
         s.source = "documents"
     elif answer_kind == "mixed":
@@ -197,7 +188,6 @@ async def previous_slots(
     return from_chips(
         [c for c in (chips or []) if isinstance(c, dict)],
         figures=list(answer.figures or []) if answer is not None else None,
-        answer_id=answer.id if answer is not None else None,
         answer_kind=answer.kind if answer is not None else None,
         labels=labels,
     )

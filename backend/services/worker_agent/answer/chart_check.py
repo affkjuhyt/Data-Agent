@@ -40,7 +40,6 @@ Code = Literal[
     "NO_TIME_ORDER",
     "MIXED_SCALE",
 ]
-CODES: tuple[str, ...] = Code.__args__  # type: ignore[attr-defined]
 Severity = Literal["block", "warn"]
 
 MAX_PIE = 8
@@ -73,7 +72,6 @@ class Series:
 @dataclass(frozen=True)
 class Chart:
     chart_type: str
-    x_key: str
     x_label: str
     x_kind: str  # time, category, number
     x_values: Sequence[Any]

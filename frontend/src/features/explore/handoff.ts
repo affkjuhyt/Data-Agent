@@ -32,7 +32,7 @@ export const clearHandoff = () => {
   pending = null;
 };
 
-export interface Opened {
+interface Opened {
   shelves: ShelfState;
   /** Cuts and filters that could not be put on a shelf, by code. */
   left: string[];

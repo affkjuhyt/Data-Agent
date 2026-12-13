@@ -18,10 +18,6 @@ from fastapi.responses import StreamingResponse
 
 MEDIA_TYPE = "text/event-stream"
 
-# A comment line every 15 s keeps idle proxies (Kong, nginx: 60 s) from closing
-# a stream while the agent is still thinking.
-HEARTBEAT_SECONDS = 15.0
-
 
 @dataclass(frozen=True)
 class Event:
@@ -36,6 +32,8 @@ def format_event(event: Event) -> str:
     return f"id: {event.id}\nevent: {event.event}\ndata: {payload}\n\n"
 
 
+# A comment line keeps idle proxies (Kong, nginx: 60 s) from closing a stream while the agent
+# is still thinking.
 HEARTBEAT = ": keep-alive\n\n"
 
 
@@ -47,7 +45,7 @@ def last_event_id(
 
 async def _encode(events: AsyncIterator[Event | None]) -> AsyncIterator[str]:
     async for event in events:
-        # Producers yield None when they waited HEARTBEAT_SECONDS with nothing to say.
+        # Producers yield None when they have waited with nothing to say.
         yield HEARTBEAT if event is None else format_event(event)
 
 

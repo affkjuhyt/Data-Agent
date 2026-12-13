@@ -3,7 +3,7 @@ table with a callout, and a proposal only where a declaration is the cause."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -34,7 +34,6 @@ def _chart(
     units = units or [None] * len(values)
     return cc.Chart(
         chart_type=chart_type,
-        x_key="x",
         x_label=kw.pop("x_label", "Vùng"),
         x_kind=x_kind,
         x_values=x_values or REGIONS,
@@ -219,7 +218,7 @@ def test_a_time_axis_out_of_order_blocks(x_values: list[str]) -> None:
 
 
 def test_every_code_is_covered() -> None:
-    assert set(cc.CODES) == {
+    assert set(get_args(cc.Code)) == {
         "CONSTANT_MEASURE",
         "DUPLICATE_COLUMNS",
         "GRAIN_MISMATCH",

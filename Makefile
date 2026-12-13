@@ -103,9 +103,11 @@ design-checklist:  ## rewrite docs/v3/10-design-checklist.md: design coverage fr
 design-audit:  ## fail when 10-design-checklist.md is stale or a declared status contradicts the evidence
 	python3 tests/design_checklist.py --check
 
-deadcode:  ## vulture (python) + knip (frontend)
-	$(DOCKER_RUN_PY) sh -c "pip install -q vulture && vulture"
-	npm --workspace frontend run deadcode
+deadcode: dev-tools  ## vulture (python) + knip (frontend): both run, fails if either finds dead code
+	@status=0; \
+	$(DOCKER_RUN_DEV) vulture || status=1; \
+	npm --workspace frontend run deadcode || status=1; \
+	exit $$status
 
 frontend-lint:  ## tsc --noEmit
 	npm --workspace frontend run typecheck

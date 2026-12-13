@@ -52,7 +52,7 @@ def test_a_source_type_lands_in_its_workspace_type(
     # DF-13: from the engine's catalogue, so a timestamp or a JSON column keeps its type.
     assert registry.normalized_type(source_type) == normalized
     assert registry.workspace_type("mysql", source_type) == workspace
-    assert normalized in registry.NORMALIZED_TYPES
+    assert normalized in registry.WORKSPACE_TYPE
 
 
 @pytest.mark.req("DF-13")

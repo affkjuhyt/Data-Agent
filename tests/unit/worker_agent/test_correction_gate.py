@@ -15,8 +15,3 @@ def test_escalate_only_feedback_at_threshold() -> None:
     assert cg.should_escalate(kind="feedback", times=5)
     assert not cg.should_escalate(kind="preference", times=5)
     assert not cg.should_escalate(kind="definition", times=3)
-
-
-def test_proposal_diff_documents_why_and_how() -> None:
-    shape = cg.proposal_diff_shape()
-    assert "why" in shape and "how_to_apply" in shape

@@ -607,9 +607,10 @@ async def _source_batches(
 
 
 async def _no_batches() -> AsyncIterator[tuple[Columns, list[list[Any]]]]:
-    """An incremental run with nothing above the cursor reads nothing."""
-    return
-    yield
+    """An incremental run with nothing above the cursor reads nothing: a generator over no
+    batches (not `return; yield`, which a reader and vulture take for unreachable code)."""
+    for batch in ():
+        yield batch
 
 
 def _table_name(job: ingest.IngestionJob) -> str:

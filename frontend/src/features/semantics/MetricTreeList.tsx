@@ -9,7 +9,7 @@ import type { CatalogMetric } from '../../lib/v1/metricCatalog';
  * way (revenue = orders × order value because order value = revenue / orders), and following
  * both would loop.
  */
-export interface TreeNode {
+interface TreeNode {
   metric: CatalogMetric;
   /** "+" or "/": how the children make this metric; empty for a leaf. */
   sign: string;

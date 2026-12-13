@@ -185,7 +185,7 @@ def test_domains_cover_their_subdomains_only() -> None:
     ],
 )
 async def test_internal_hosts_are_never_requested(url: str) -> None:
-    assert not await fetch.public(url)
+    assert await fetch.checked_address(url) is None
 
 
 async def test_a_public_name_resolving_to_a_private_address_is_refused(
@@ -196,8 +196,8 @@ async def test_a_public_name_resolving_to_a_private_address_is_refused(
         return [(2, 1, 6, "", (address, port))]
 
     monkeypatch.setattr(type(asyncio.get_running_loop()), "getaddrinfo", resolve)
-    assert not await fetch.public("https://rebind.example.vn/lai-suat")
-    assert await fetch.public("https://bank.example.vn/lai-suat")
+    assert await fetch.checked_address("https://rebind.example.vn/lai-suat") is None
+    assert await fetch.checked_address("https://bank.example.vn/lai-suat") is not None
 
 
 async def test_crawl_traffic_takes_the_proxy_whatever_no_proxy_says(

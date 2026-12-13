@@ -6,7 +6,7 @@ import { isRestConnector } from './sourceFormat';
  * connector has a set-up screen (targetOf). Oracle, SFTP, GIS, SharePoint and the rest stay
  * off the add flow even if an older fixture still lists them: nothing here can read them.
  */
-export type Door = 'warehouse' | 'file' | 'api';
+type Door = 'warehouse' | 'file' | 'api';
 
 const WAREHOUSE = new Set(['postgresql', 'mysql', 'sqlserver', 'clickhouse']);
 

@@ -9,7 +9,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 export type Contract = Schemas['ContractView'];
 export type ContractRule = Schemas['ContractRule'];
-export type ContractStatus = Contract['status'];
+type ContractStatus = Contract['status'];
 
 /** The expectations a contract may require (libs/quality_vocab), with how a steward reads them. */
 export const EXPECTATIONS: { value: string; label: string; columns: 'one' | 'many' | 'none' }[] = [
