@@ -19,7 +19,7 @@ import httpx
 from qdrant_client import AsyncQdrantClient
 
 from libs import vectors
-from libs.shared.embeddings import DEFAULT_MODEL, aembed
+from libs.shared.embeddings import DEFAULT_MODEL, aembed, asparse
 
 log = logging.getLogger(__name__)
 EMBED_BATCH = 32
@@ -101,6 +101,12 @@ class VectorIndex:
                 model=self._route,
                 client=self._client,
             )
+            lexical = await asparse(
+                [p.text for p in batch],
+                base_url=self._embed_url,
+                api_key=self._embed_key,
+                client=self._client,
+            )
             await vectors.upsert_chunks(
                 self._qdrant,
                 collection,
@@ -115,7 +121,8 @@ class VectorIndex:
                             "chunk_id": str(p.chunk_id),
                             "embed_model": embed_model,
                         },
+                        sparse=lexical[i] if lexical is not None else None,
                     )
-                    for p, vector in zip(batch, embedded, strict=True)
+                    for i, (p, vector) in enumerate(zip(batch, embedded, strict=True))
                 ],
             )

@@ -100,6 +100,10 @@ class ToolContext:
     # A question asked as the data was known then (knowledge_mode "at", AC-10-01-03): a metric
     # is compiled to read only the rows recorded by this time (invariant: point in time).
     knowledge_at: datetime.datetime | None = None
+    # Earlier turns and the slots they settled. search_documents rewrites a follow-up into one
+    # retrieval sentence from these (RG-07); a number tool does not read them.
+    history: str = ""
+    slots: str = ""
 
 
 @dataclass

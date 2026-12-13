@@ -69,6 +69,31 @@ def typed_without_marks(text: str) -> bool:
     return fold(text) == unicodedata.normalize("NFC", text).lower()
 
 
+# The other phrases one synonym brings into the keyword query, at most (retrieve.expand).
+MAX_EXPANSION = 5
+
+
+def expand(question: str, synonyms: list[tuple[str, tuple[str, str, str | None]]]) -> list[str]:
+    """The other phrases of each target a phrase of the question names, at most MAX_EXPANSION.
+    `synonyms` are (phrase, target) pairs; matched folded, on word boundaries. The api's
+    search and the agent's retrieve both widen the keyword query here, so the two cannot
+    drift apart again."""
+    asked = f" {' '.join(WORD.findall(fold(question)))} "
+    named = {
+        target
+        for phrase, target in synonyms
+        if (norm := " ".join(WORD.findall(fold(phrase)))) and f" {norm} " in asked
+    }
+    out: list[str] = []
+    for phrase, target in synonyms:
+        norm = " ".join(WORD.findall(fold(phrase)))
+        if target in named and f" {norm} " not in asked and phrase not in out:
+            out.append(phrase)
+        if len(out) >= MAX_EXPANSION:
+            break
+    return out
+
+
 def overlap(question: str, text: str) -> float:
     """Share of the question's subject words the passage contains; a question typed without
     diacritics is compared folded."""

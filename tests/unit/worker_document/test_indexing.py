@@ -24,6 +24,8 @@ ORG, COLLECTION, DOCUMENT = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
 def _index(qdrant: AsyncQdrantClient, batches: list[int]) -> VectorIndex:
     def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("embed_sparse"):
+            return httpx.Response(404)
         body = json.loads(request.content)
         batches.append(len(body["input"]))
         # A vector per text, distinct enough for cosine: the text's length and two constants.

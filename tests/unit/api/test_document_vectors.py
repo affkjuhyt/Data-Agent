@@ -39,6 +39,9 @@ def _qdrant(searches: list[tuple[str, dict]]) -> Any:
     }
 
     def handle(request: httpx.Request) -> httpx.Response:
+        # This TEI has no lexical weights; the port then reads the dense neighbours only.
+        if request.url.path.endswith("embed_sparse"):
+            return httpx.Response(404, json={})
         body = json.loads(request.content)
         if request.url.path == "/v1/embeddings":
             assert body == {"model": "embedder", "input": ["lãi suất 12 tháng"]}
@@ -78,6 +81,46 @@ async def test_neighbours_across_collections_best_first_of_the_current_model(
         "must": [{"key": "embed_model", "match": {"value": "bge-m3"}}]
     }
     assert searches[0][1]["query"] == {"nearest": [0.1, 0.2]}
+
+
+async def test_sparse_weights_go_to_the_same_fusion_as_the_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/embeddings":
+            return httpx.Response(200, json={"data": [{"embedding": [0.1, 0.2]}]})
+        return httpx.Response(404, json={})
+
+    seen: dict[str, object] = {}
+
+    async def hybrid(
+        client: object,
+        targets: list[object],
+        dense: list[float],
+        sparse: tuple[list[int], list[float]],
+        limit: int,
+    ) -> list[tuple[uuid.UUID, float]]:
+        seen["dense"] = list(dense)
+        seen["sparse"] = sparse
+        seen["limit"] = limit
+        return [(A, 0.5)]
+
+    _patch(monkeypatch, handle)
+    monkeypatch.setattr("libs.shared.embeddings.asparse", lambda *a, **k: _ready())
+    monkeypatch.setattr("libs.vectors.hybrid_nearest", hybrid)
+    hits = await QdrantVectors("http://qdrant", "http://embed-sparse", "k", "embedder").search(
+        [VectorTarget("doc_1", "bge-m3")],
+        "lãi suất",
+        5,
+    )
+    assert hits == [(A, 0.5)]
+    assert seen["dense"] == [0.1, 0.2]
+    assert seen["sparse"] == ([1], [0.9])
+    assert seen["limit"] == 5
+
+
+async def _ready() -> list[tuple[list[int], list[float]]]:
+    return [([1], [0.9])]
 
 
 async def test_an_unreachable_index_costs_recall_not_the_request(

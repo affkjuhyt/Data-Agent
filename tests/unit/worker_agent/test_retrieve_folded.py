@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from libs.language.keywords import MAX_EXPANSION, subject_words
 from services.worker_agent.documents import retrieve as r
 
 pytestmark = [pytest.mark.unit]
@@ -26,8 +27,8 @@ def test_relevance_reads_words_without_their_diacritics() -> None:
     assert r.overlap("bao mat du lieu", "bảo mật dữ liệu") == 1.0
     # A stop word stays a stop word typed either way; a folded form that is also a subject word
     # does not ("vay" of "cho vay" is not "vậy").
-    assert r._words("la gi", folded=True) == []
-    assert r._words("vay von", folded=True) == ["vay", "von"]
+    assert subject_words("la gi", folded=True) == []
+    assert subject_words("vay von", folded=True) == ["vay", "von"]
 
 
 SYNONYMS = [
@@ -56,4 +57,4 @@ def test_the_expansion_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     many = [(f"tên {n}", ("metric", "m", None)) for n in range(20)] + [
         ("doanh thu", ("metric", "m", None))
     ]
-    assert len(r.expand("doanh thu", many)) == r.MAX_EXPANSION
+    assert len(r.expand("doanh thu", many)) == MAX_EXPANSION

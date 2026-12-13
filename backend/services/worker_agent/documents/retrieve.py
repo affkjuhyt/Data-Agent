@@ -33,30 +33,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import context as ctx
 from libs.dataagent_db.models import document as doc
-from libs.language import fold
-from libs.language.keywords import WORD as _WORD
+from libs.language.keywords import expand, overlap
 from libs.language.keywords import folded_or_tsquery as _folded_tsquery
 from libs.language.keywords import or_tsquery as _tsquery
-from libs.language.keywords import overlap
-from libs.language.keywords import subject_words as _words
 from libs.language.keywords import typed_without_marks as _typed_without_marks
+from libs.language.rank import RRF_K, choose, coverage, merge
 from services.worker_agent.documents.search import SearchServices, Target
 
-RRF_K = 60
 POOL = 40
-# E1's relevance bar. Tab 8 leaves the threshold open ("Cần làm rõ"), so it is configurable.
-MIN_RERANK = float(os.getenv("DOCUMENT_MIN_RERANK", "0.2"))
-MIN_DENSE = float(os.getenv("DOCUMENT_MIN_DENSE", "0.55"))
-MIN_OVERLAP = float(os.getenv("DOCUMENT_MIN_OVERLAP", "0.6"))
 # RES-12, after ragflow's retrieval: the reranked pool is ordered by its relevance blended with how
 # much of the question the passage covers, title and section header counting double. ragflow also
 # lowers the bar once before "not found"; measured on DS-AW (make eval-retrieval, 03/11/2026) that
 # took not-found accuracy from 0.74 to 0.52, so it is off unless this factor is set below 1.
-RERANK_WEIGHT = float(os.getenv("DOCUMENT_RERANK_WEIGHT", "0.7"))
 RELAXED = float(os.getenv("DOCUMENT_RELAXED_FACTOR", "1.0"))
-
-# The other phrases a synonym brings into the keyword query, at most.
-MAX_EXPANSION = 5
 # The expression of chunk_text_folded_idx (routines/document.sql), written out so the planner
 # matches the index: the header first, then the text, folded.
 _FOLDED: ColumnClause[Any] = literal_column(
@@ -83,37 +72,6 @@ class Passage:
     score: float
     # The table a table-summary chunk names (DI-12): its numbers are read from its cells.
     table_id: uuid.UUID | None = None
-
-
-def coverage(question: str, text: str, title: str = "", header: str = "") -> float:
-    """Share of the question's subject words a passage covers, a word in its title or section
-    header weighing twice one in its text alone (ragflow's weighted token coverage)."""
-    folded = _typed_without_marks(question)
-    asked = set(_words(question, folded))
-    if not asked:
-        return 0.0
-    in_text, in_heads = set(_words(text, folded)), set(_words(f"{title} {header}", folded))
-    weight = sum(2.0 if w in in_heads else 1.0 if w in in_text else 0.0 for w in asked)
-    return min(weight / len(asked), 2.0) / 2.0
-
-
-def expand(question: str, synonyms: list[tuple[str, tuple[str, str, str | None]]]) -> list[str]:
-    """The other phrases of each target a phrase of the question names, at most MAX_EXPANSION.
-    `synonyms` are (phrase, target) pairs; matched folded, on word boundaries."""
-    asked = f" {' '.join(_WORD.findall(fold(question)))} "
-    named = {
-        target
-        for phrase, target in synonyms
-        if (norm := " ".join(_WORD.findall(fold(phrase)))) and f" {norm} " in asked
-    }
-    out: list[str] = []
-    for phrase, target in synonyms:
-        norm = " ".join(_WORD.findall(fold(phrase)))
-        if target in named and f" {norm} " not in asked and phrase not in out:
-            out.append(phrase)
-        if len(out) >= MAX_EXPANSION:
-            break
-    return out
 
 
 async def _synonyms(
@@ -213,12 +171,8 @@ async def retrieve(
         }
         semantic = [by_id[i] for i, _ in neighbours if i in by_id]
 
-    fused: dict[uuid.UUID, float] = {}
-    rows: dict[uuid.UUID, Any] = {}
-    for ranked in (keyword, semantic):
-        for position, r in enumerate(ranked):
-            rows[r[0].id] = r
-            fused[r[0].id] = fused.get(r[0].id, 0.0) + 1.0 / (RRF_K + position + 1)
+    rows = {r[0].id: r for ranked in (keyword, semantic) for r in ranked}
+    fused = merge([[r[0].id for r in keyword], [r[0].id for r in semantic]], RRF_K)
     pool = sorted(fused, key=lambda i: (-fused[i], str(i)))[:POOL]
     if not pool:
         return []
@@ -227,33 +181,23 @@ async def retrieve(
         chunk = rows[i][0]
         return f"{chunk.context_header}\n\n{chunk.text}" if chunk.context_header else chunk.text
 
-    def covered(i: uuid.UUID) -> float:
-        return coverage(
-            question, rows[i][0].text, str(rows[i][1] or ""), rows[i][0].context_header or ""
-        )
-
+    covered = [
+        coverage(question, rows[i][0].text, str(rows[i][1] or ""), rows[i][0].context_header or "")
+        for i in pool
+    ]
+    overlaps = [overlap(question, body(i)) for i in pool]
     reranked = await services.rerank(question, [body(i) for i in pool])
 
     def relevant(factor: float) -> list[tuple[uuid.UUID, float]]:
-        if reranked is not None:
-            # The bar stays on the reranker's own score; the order blends in coverage.
-            top = max(reranked) or 1.0
-            return sorted(
-                (
-                    (i, RERANK_WEIGHT * (s / top) + (1 - RERANK_WEIGHT) * covered(i))
-                    for i, s in zip(pool, reranked, strict=True)
-                    if s >= MIN_RERANK * factor
-                ),
-                key=lambda x: -x[1],
-            )
-        return sorted(
-            (
-                (i, fused[i] + covered(i) / RRF_K)
-                for i in pool
-                if overlap(question, body(i)) >= MIN_OVERLAP * factor
-                or dense_score.get(i, 0.0) >= MIN_DENSE * factor
-            ),
-            key=lambda x: -x[1],
+        # The bar stays on the reranker's own score; the order blends in coverage.
+        return choose(
+            pool,
+            reranked=reranked,
+            covered=covered,
+            overlaps=overlaps,
+            fused=fused,
+            dense=dense_score,
+            factor=factor,
         )
 
     scored = relevant(1.0)

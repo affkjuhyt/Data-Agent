@@ -11,6 +11,7 @@ both feed it.
 The default model alias ``embedder`` is a LiteLLM route (BGE-M3 today), so the
 vector space is the same for every writer and reader of a collection.
 """
+
 from __future__ import annotations
 
 from typing import Any, cast
@@ -38,7 +39,9 @@ def _vectors(body: Any, expected: int) -> list[list[float]]:
             f"embeddings response carries {len(rows) if isinstance(rows, list) else 'no'} "
             f"vectors for {expected} inputs"
         )
-    ordered = sorted(rows, key=lambda r: r.get("index", 0)) if all("index" in r for r in rows) else rows
+    ordered = (
+        sorted(rows, key=lambda r: r.get("index", 0)) if all("index" in r for r in rows) else rows
+    )
     return [cast(list[float], r["embedding"]) for r in ordered]
 
 
@@ -109,6 +112,63 @@ async def aembed_one(
 ) -> list[float]:
     """Single-text convenience over :func:`aembed`."""
     vectors = await aembed(
-        [text], base_url=base_url, api_key=api_key, model=model, timeout=timeout, client=client,
+        [text],
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        timeout=timeout,
+        client=client,
     )
     return vectors[0]
+
+
+_sparse_ready: dict[str, bool] = {}
+
+
+def _sparse_rows(body: Any, expected: int) -> list[tuple[list[int], list[float]]]:
+    """TEI ``/embed_sparse``: a list of ``{index, value}`` per input. Anything else is refused."""
+    rows = body if isinstance(body, list) else None
+    if not isinstance(rows, list) or len(rows) != expected:
+        raise ValueError("sparse response does not match the inputs")
+    out: list[tuple[list[int], list[float]]] = []
+    for row in rows:
+        if not isinstance(row, list) or not row:
+            raise ValueError("sparse response does not match the inputs")
+        indices = [int(item["index"]) for item in row]
+        values = [float(item["value"]) for item in row]
+        out.append((indices, values))
+    return out
+
+
+async def asparse(
+    texts: list[str],
+    *,
+    base_url: str,
+    api_key: str,
+    timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109 — httpx enforces it per request
+    client: httpx.AsyncClient | None = None,
+) -> list[tuple[list[int], list[float]]] | None:
+    """bge-m3 lexical weights from a TEI ``/embed_sparse``, or None when that endpoint is not
+    there. One refusal is remembered for the process: a deployment without sparse must not pay
+    for it on every passage."""
+    if not texts or _sparse_ready.get(base_url) is False:
+        return None
+    url = f"{base_url.rstrip('/')}/embed_sparse"
+    headers = {"Authorization": f"Bearer {api_key}"}
+    payload = {"inputs": texts, "truncate": True}
+    try:
+        if client is not None:
+            response = await client.post(url, headers=headers, json=payload, timeout=timeout)
+        else:
+            async with httpx.AsyncClient(timeout=timeout) as owned:
+                response = await owned.post(url, headers=headers, json=payload)
+        if response.status_code == 404:
+            _sparse_ready[base_url] = False
+            return None
+        response.raise_for_status()
+        parsed = _sparse_rows(response.json(), len(texts))
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        _sparse_ready[base_url] = False
+        return None
+    _sparse_ready[base_url] = True
+    return parsed

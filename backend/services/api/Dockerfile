@@ -18,6 +18,9 @@ COPY backend/libs/cron/ ./libs/cron/
 COPY backend/libs/tabular/ ./libs/tabular/
 COPY backend/libs/pii/ ./libs/pii/
 COPY backend/libs/language/ ./libs/language/
+# Document search probes TEI /embed_sparse through the same client worker-document writes with.
+COPY backend/libs/shared/__init__.py ./libs/shared/__init__.py
+COPY backend/libs/shared/embeddings.py ./libs/shared/embeddings.py
 # DI-10: what a document file is, by its content (magic, zip directory), then its name.
 COPY backend/libs/document_intake/ ./libs/document_intake/
 # The shared wire shapes: TrustCode and the answer's trust rule (AE-06) the answers are served with.

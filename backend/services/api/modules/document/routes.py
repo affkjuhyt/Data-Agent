@@ -41,8 +41,10 @@ from sqlalchemy.orm import aliased
 from libs import document_intake
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog
+from libs.dataagent_db.models import context as sem
 from libs.dataagent_db.models import document as doc
 from libs.language import keywords
+from libs.language.rank import choose, coverage, merge
 from services.api.catalogue import endpoint
 from services.api.kernel import ingest_profile
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
@@ -111,9 +113,6 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 # BR-59: the purpose an agent run (or a caller) reads under; a collection of another purpose is
 # out of reach. Without it the caller reads as themselves, within their Data Space rights.
 Purpose = Annotated[str | None, Header(alias="X-Purpose", max_length=500)]
-# The agent's relevance bars when no reranker scores the passages, read from the same settings.
-MIN_DENSE = float(os.environ.get("DOCUMENT_MIN_DENSE", "0.55"))
-MIN_OVERLAP = float(os.environ.get("DOCUMENT_MIN_OVERLAP", "0.6"))
 # chunk_text_folded_idx's expression (routines/document.sql): the header, then the text, folded.
 _FOLDED: ColumnClause[Any] = literal_column(
     "to_tsvector('simple', da_fold(coalesce(document.chunk.context_header, '') || ' ' "
@@ -129,8 +128,6 @@ IMAGE_URL_TTL_SECONDS = 300
 ACTIVATION_ACCURACY = decimal.Decimal("0.95")
 # The source kinds a worker syncs (worker-agent documents/sync.py); the others are refused at once.
 SYNCED_KINDS = frozenset({"object_store"})
-# Reciprocal rank fusion constant for the vector and keyword lists (UC-05-04 step 1).
-RRF_K = 60
 # Resolving a personal-data issue: AC03 (steward) or AC06 (compliance), UC-05-03 E1.
 PII_CAPABILITIES = frozenset({"steward", "compliance"})
 
@@ -1319,10 +1316,29 @@ async def search_passages(
                 allowed.append(d.doc_no == body.filters.doc_no)
         base = select(c, d.title, d.doc_no).join(d, d.id == c.document_id).where(*allowed)
         pool = body.top_k * 3
-        # The subject words OR'd, as written and folded, as the agent's retrieval reads them
-        # (libs.language.keywords): every word ANDed missed a passage lacking any one of them.
-        terms = keywords.or_tsquery(body.query)
-        folded_terms = keywords.folded_or_tsquery(body.query)
+        # The same widening as the agent's retrieve: a phrase of the Data Space brings the other
+        # phrases of its target, then the subject words are OR'd, as written and folded.
+        synonym_rows = (
+            await session.execute(
+                select(
+                    sem.Synonym.phrase,
+                    sem.Synonym.target_kind,
+                    sem.Synonym.target_id,
+                    sem.Synonym.target_value,
+                )
+                .where(sem.Synonym.data_space_id == data_space, sem.Synonym.status == "active")
+                .order_by(sem.Synonym.phrase)
+            )
+        ).all()
+        expanded = keywords.expand(
+            body.query,
+            [
+                (row.phrase, (row.target_kind, str(row.target_id), row.target_value))
+                for row in synonym_rows
+            ],
+        )
+        terms = keywords.or_tsquery(body.query, expanded)
+        folded_terms = keywords.folded_or_tsquery(body.query, expanded)
         keyword: Sequence[Any] = []
         if terms or folded_terms:
             simple: ColumnClause[Any] = literal_column("'simple'")
@@ -1361,32 +1377,52 @@ async def search_passages(
             }
             semantic = [by_point[p] for p, _ in neighbours if p in by_point]
             dense = {by_point[p][0].id: score for p, score in neighbours if p in by_point}
-    scores: dict[uuid.UUID, float] = {}
-    rows: dict[uuid.UUID, Any] = {}
-    for ranked in (keyword, semantic):
-        for position, r in enumerate(ranked):
-            rows[r[0].id] = r
-            scores[r[0].id] = scores.get(r[0].id, 0.0) + 1.0 / (RRF_K + position + 1)
+    rows = {r[0].id: r for ranked in (keyword, semantic) for r in ranked}
+    fused = merge([[r[0].id for r in keyword], [r[0].id for r in semantic]])
+    pool_ids = sorted(fused, key=lambda i: (-fused[i], str(i)))
+    if not pool_ids:
+        return []
 
-    def relevant(i: uuid.UUID) -> bool:
-        # The agent's bars without its reranker (worker_agent/documents/retrieve.py): enough of
-        # the query's subject words, or a close enough vector. Without them the route filled
-        # top_k with whatever ranked, "Quy định cách tính chỉ tiêu" first for "khuyến mại mùa
-        # đông" (DS-AW, 11/12), and a client's model read the filler as an answer.
+    def text_of(i: uuid.UUID) -> str:
+        # Without a relevance bar the route filled top_k with whatever ranked, "Quy định cách
+        # tính chỉ tiêu" first for "khuyến mại mùa đông" (DS-AW, 11/12), and a client's model
+        # read the filler as an answer. The bar is the agent's: the reranker when it answers,
+        # otherwise the question's words or a close neighbour.
         chunk = rows[i][0]
-        text = f"{chunk.context_header}\n\n{chunk.text}" if chunk.context_header else chunk.text
-        return keywords.overlap(body.query, text) >= MIN_OVERLAP or dense.get(i, 0.0) >= MIN_DENSE
+        return f"{chunk.context_header}\n\n{chunk.text}" if chunk.context_header else chunk.text
 
-    ranked = sorted(scores, key=lambda i: (-scores[i], str(i)))
-    best = [i for i in ranked if relevant(i)][: body.top_k]
+    rerank_url = os.environ.get("DOCUMENT_RERANK_URL") or None
+    # Imported here, not at module load: the vector client's httpx binding is what the unit
+    # test patches, and that binding is fixed at the first import of qdrant.
+    from libs.vectors import tei_rerank
+
+    reranked = (
+        await tei_rerank(rerank_url, body.query, [text_of(i) for i in pool_ids])
+        if rerank_url
+        else None
+    )
+    covered = [
+        coverage(
+            body.query, rows[i][0].text, str(rows[i][1] or ""), rows[i][0].context_header or ""
+        )
+        for i in pool_ids
+    ]
+    chosen = choose(
+        pool_ids,
+        reranked=reranked,
+        covered=covered,
+        overlaps=[keywords.overlap(body.query, text_of(i)) for i in pool_ids],
+        fused=fused,
+        dense=dense,
+    )
     return [
         ChunkHit(
             **ChunkView.model_validate(rows[i][0], from_attributes=True).model_dump(),
-            score=round(scores[i], 6),
+            score=round(score, 6),
             document_title=rows[i][1],
             doc_no=rows[i][2],
         )
-        for i in best
+        for i, score in chosen[: body.top_k]
     ]
 
 

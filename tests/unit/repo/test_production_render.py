@@ -60,6 +60,10 @@ def test_retrieval_reaches_its_models_in_production() -> None:
         "DOCUMENT_RERANK_URL: __DOCUMENT_RERANK_URL__"
         in (PRODUCTION / "service" / "worker-agent.yaml").read_text()
     )
+    assert (
+        "DOCUMENT_RERANK_URL: __DOCUMENT_RERANK_URL__"
+        in (PRODUCTION / "service" / "api.yaml").read_text()
+    )
     policies = [
         d for d in yaml.safe_load_all((PRODUCTION / "networkpolicy-service.yaml").read_text()) if d
     ]

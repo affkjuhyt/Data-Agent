@@ -98,6 +98,7 @@ DOCUMENTS = Specialist(
         "count_documents khi câu hỏi đếm hay cộng trên toàn bộ tài liệu của một bộ sưu tập, "
         "sum_document_tables khi câu hỏi cộng, so sánh hay xếp hạng các số trong bảng của tài "
         "liệu (báo cáo, biểu, phụ lục). "
+        "search_documents nhận câu người dùng; công cụ tự viết một câu truy hồi trước khi tìm. "
         "Không truy vấn số liệu. Khi đủ đoạn trích để dẫn nguồn, done=true và summary liệt kê "
         "các cite [n] và ý chính (không bịa nội dung ngoài đoạn đã tìm)."
     ),

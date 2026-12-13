@@ -86,13 +86,22 @@ class SearchServices:
                 )
                 r.raise_for_status()
                 vector = r.json()["data"][0]["embedding"]
+                from libs.shared.embeddings import asparse
+
+                lexical = await asparse(
+                    [query],
+                    base_url=self._embed,
+                    api_key=self._key,
+                    client=client,
+                    timeout=self._timeout,
+                )
+            sparse = lexical[0] if lexical else None
             # BR-18: each collection is read for the points of its own current model only.
-            found = await vectors.nearest(
-                self._qdrant,
-                [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets],
-                vector,
-                limit,
-            )
+            targets_ = [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets]
+            if sparse:
+                found = await vectors.hybrid_nearest(self._qdrant, targets_, vector, sparse, limit)
+            else:
+                found = await vectors.nearest(self._qdrant, targets_, vector, limit)
             self.dense_usage.ok += 1
             return found
         except (
@@ -111,21 +120,11 @@ class SearchServices:
         if not self._rerank or not texts:
             return None
         self.rerank_usage.attempts += 1
-        try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
-                r = await client.post(
-                    f"{self._rerank}/rerank",
-                    json={"query": query, "texts": texts, "truncate": True},
-                )
-                r.raise_for_status()
-                scores = [0.0] * len(texts)
-                for item in r.json():
-                    scores[int(item["index"])] = float(item["score"])
-            self.rerank_usage.ok += 1
-            return scores
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
-            log.warning("document reranker unavailable", exc_info=True)
+        scores = await vectors.tei_rerank(self._rerank, query, texts, timeout=self._timeout)
+        if scores is None:
             return None
+        self.rerank_usage.ok += 1
+        return scores
 
 
 def services_from_env() -> SearchServices:

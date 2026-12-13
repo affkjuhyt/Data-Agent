@@ -246,13 +246,23 @@ class QdrantVectors:
                 )
                 response.raise_for_status()
                 vector = response.json()["data"][0]["embedding"]
+                # The same sparse half worker-agent reads, when this TEI serves /embed_sparse.
+                # A 404 is remembered in the process, so a dense-only embedder is not probed again.
+                from libs.shared.embeddings import asparse
+
+                lexical = await asparse(
+                    [query],
+                    base_url=self._embed_url,
+                    api_key=self._embed_key,
+                    client=client,
+                    timeout=15.0,
+                )
+            sparse = lexical[0] if lexical else None
+            found = [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets]
             # BR-18: only points of each collection's current embedding model.
-            return await vectors.nearest(
-                self._qdrant,
-                [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets],
-                vector,
-                limit,
-            )
+            if sparse:
+                return await vectors.hybrid_nearest(self._qdrant, found, vector, sparse, limit)
+            return await vectors.nearest(self._qdrant, found, vector, limit)
         except (
             httpx.HTTPError,
             ResponseHandlingException,

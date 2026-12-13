@@ -16,6 +16,7 @@ from pydantic import Field
 
 from libs.dataagent_db import scoped_session
 from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
+from services.worker_agent.documents.retrieval_query import retrieval_query
 from services.worker_agent.documents.retrieve import retrieve
 
 ROLE = "svc_qa"
@@ -38,16 +39,26 @@ class SearchDocuments(Tool):
     async def run(self, ctx: ToolContext, args: SearchDocumentsArgs) -> ToolResult:  # type: ignore[override]
         from services.worker_agent import questions
 
+        # One standalone sentence (RG-07): a follow-up's pronouns and a wording narrower than
+        # the passage both miss. The cell read uses the same sentence, which keeps the period,
+        # names and numbers the rewrite is told to keep.
+        asked = await retrieval_query(
+            ctx.model, question=args.query, history=ctx.history, slots=ctx.slots
+        )
+        if asked.model:
+            ctx.models.append(
+                {"task": "retrieval_query", "model_name": asked.model, "tokens": asked.tokens}
+            )
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
             passages = await retrieve(
                 session,
                 questions.search_services(),
                 data_space_id=ctx.space_id,
-                question=args.query,
+                question=asked.query,
                 as_of=ctx.as_of or ctx.today,
                 purpose=ctx.purpose,
             )
-            read = await _from_tables(session, args.query, passages) if passages else None
+            read = await _from_tables(session, asked.query, passages) if passages else None
         if not passages:
             return ToolResult(False, "không thấy đoạn nào trong tài liệu", detail={"found": 0})
         found: list[dict[str, Any]] = []

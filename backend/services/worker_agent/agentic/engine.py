@@ -486,6 +486,8 @@ async def prepare(s: State) -> None:
             },
             scope=scope,
             knowledge_at=question.knowledge_at if question.knowledge_mode == "at" else None,
+            history=s.history,
+            slots=s.slots,
         )
     if edited_chips is not None:
         assert s.edited_plan_id is not None
