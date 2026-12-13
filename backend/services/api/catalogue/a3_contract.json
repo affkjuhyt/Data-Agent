@@ -4340,6 +4340,7 @@
    "body": {
     "error_kind": false,
     "root_cause": false,
+    "fix_kind": false,
     "assignee_id": false,
     "severity": false,
     "title": false
@@ -4352,7 +4353,7 @@
      "conflict"
     ]
    ],
-   "request_text": "error_kind, root_cause, assignee_id, severity, title"
+   "request_text": "error_kind, root_cause, fix_kind, assignee_id, severity, title"
   },
   "POST /v1/error-book-entries/{id}:mark-fixed": {
    "group": "Cần bạn và đánh giá",
