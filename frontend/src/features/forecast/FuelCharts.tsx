@@ -14,8 +14,8 @@ import { formatWhole, type ForecastLedgerRow } from '../../lib/v1/forecast';
 import { dayMonth, dayMonthPadded, hasInterval } from './fuelParts';
 
 /*
- * The ledger chart of the fuel-price ledger, drawn with token colours only: its medians and
- * intervals against the published prices (2424:15479).
+ * The ledger chart, drawn with token colours only: medians and intervals against the recorded
+ * actuals (2424:15479).
  */
 
 const AXIS = 'var(--muted-foreground)';
@@ -100,7 +100,7 @@ export function LedgerChart({
   return (
     <figure
       className="m-0 h-[180px] w-full"
-      aria-label={`Sổ dự báo ${productLabel}${first && last ? ` từ ${dayMonth(first.period_date)} đến ${dayMonth(last.period_date)}` : ''}: trung vị, khoảng 80% và 95% của mỗi kỳ cạnh giá công bố`}
+      aria-label={`Sổ dự báo ${productLabel}${first && last ? ` từ ${dayMonth(first.period_date)} đến ${dayMonth(last.period_date)}` : ''}: trung vị, khoảng 80% và 95% của mỗi kỳ cạnh số thực`}
     >
       <ResponsiveContainer
         width="100%"

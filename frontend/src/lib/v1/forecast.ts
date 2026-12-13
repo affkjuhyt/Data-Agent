@@ -1094,34 +1094,35 @@ function readModel(
         : null,
     // BR-158 is the server's: the creator cannot decide, the call says so with 403.
     can_approve: { allowed: candidateStatus === 'pending_review', reason: null },
-    monitoring: (inUse ?? version)
-      ? {
-          version_label: `v${(inUse ?? version)?.version}`,
-          status: degraded ? 'degraded' : raw.status === 'retired' ? 'retired' : 'published',
-          stats: [
-            {
-              label: 'MASE gần đây',
-              value: mase('rolling_mase' in raw ? raw.rolling_mase : null),
-              note: degraded ? 'đã suy giảm (BR-160)' : '',
-              tone: degraded ? 'warning' : 'default',
-            },
-            {
-              label: 'MASE kiểm định',
-              value: mase('backtest_mase' in raw ? raw.backtest_mase : null),
-              note: '',
-              tone: 'default',
-            },
-          ],
-          // The log holds every version's errors; the table is the monitored version's.
-          rows: accuracyRows(
-            (extras?.accuracy ?? [])
-              .filter((row) => row.model_version_id === (inUse ?? version)?.id)
-              .slice(0, ACCURACY_ROWS),
-            raw.frequency,
-          ),
-          note: '',
-        }
-      : null,
+    monitoring:
+      (inUse ?? version)
+        ? {
+            version_label: `v${(inUse ?? version)?.version}`,
+            status: degraded ? 'degraded' : raw.status === 'retired' ? 'retired' : 'published',
+            stats: [
+              {
+                label: 'MASE gần đây',
+                value: mase('rolling_mase' in raw ? raw.rolling_mase : null),
+                note: degraded ? 'đã suy giảm (BR-160)' : '',
+                tone: degraded ? 'warning' : 'default',
+              },
+              {
+                label: 'MASE kiểm định',
+                value: mase('backtest_mase' in raw ? raw.backtest_mase : null),
+                note: '',
+                tone: 'default',
+              },
+            ],
+            // The log holds every version's errors; the table is the monitored version's.
+            rows: accuracyRows(
+              (extras?.accuracy ?? [])
+                .filter((row) => row.model_version_id === (inUse ?? version)?.id)
+                .slice(0, ACCURACY_ROWS),
+              raw.frequency,
+            ),
+            note: '',
+          }
+        : null,
   };
 }
 
@@ -1303,35 +1304,21 @@ export const rejectModelVersion = async (versionId: string, reason: string) =>
     }),
   );
 
-/* ─── Giá xăng dầu: sổ dự báo (UC-15-08) ─────────────────────────────── */
+/* ─── Sổ dự báo (UC-15-08) ──────────────────────────────────────────── */
 
 /*
- * The retail ceiling price of one fuel is forecast by a formula model (world price, exchange rate,
- * taxes and fees, the stabilisation Fund) as a distribution. Every published forecast is written
- * to the ledger before its period, is never edited, and is scored when the Ministry of Industry
- * and Trade publishes the price; missed periods stay visible (BR-185).
+ * One series is a forecast model and the scope a steward stored on it (a product code is one
+ * scope key). The name and the unit are the metric's. formula_mc is one algorithm, used when a
+ * published formula exists; its inputs stay on that model's formula row.
  */
 
 type FormulaModelWire = Schemas['FormulaModelView'];
 
-const PRODUCT_LABEL: Record<string, string> = {
-  xang: 'E5RON92',
-  e5ron92: 'E5RON92',
-  ron95: 'RON95-III',
-  ron95iii: 'RON95-III',
-  'ron95-iii': 'RON95-III',
-  do: 'Diesel 0,05S',
-  do005s: 'Diesel 0,05S',
-  'diesel-005s': 'Diesel 0,05S',
-  dau_hoa: 'Dầu hoả',
-  'dau-hoa': 'Dầu hoả',
-  mazut: 'Mazut',
-  mazut180: 'Mazut',
-};
-const productLabel = (code: string) => PRODUCT_LABEL[code] ?? (code.toUpperCase() || 'Mô hình');
-
-// The ceiling prices are per litre, mazut's per kilogram; the api's scope carries no unit.
-const unitOf = (product: string) => (product.startsWith('mazut') ? 'đ/kg' : product ? 'đ/lít' : '');
+/** The metric's name, and the scope code beside it when the series is one member of that metric. */
+function seriesLabel(metricName: string, product: string): string {
+  if (metricName && product && metricName !== product) return `${metricName} · ${product}`;
+  return metricName || product || 'Chuỗi';
+}
 
 export interface ForecastLedgerRow {
   /** ISO date of the period. */
@@ -1345,7 +1332,7 @@ export interface ForecastLedgerRow {
   hi80: number;
   lo95: number;
   hi95: number;
-  /** Null until the ministry publishes the price. */
+  /** Null until the recorded actual arrives. */
   actual: number | null;
   /** actual − median; null while unscored. */
   error: number | null;
@@ -1362,7 +1349,7 @@ export interface ForecastLedgerRow {
 export interface ForecastLedger {
   series_id: string;
   product_label: string;
-  /** The other fuels' ledgers. */
+  /** The other series on this ledger. */
   products: { series_id: string; label: string }[];
   model_version_label: string;
   illustrative: boolean;
@@ -1377,7 +1364,7 @@ export interface ForecastLedger {
     /** CRPS relative to the naive "keep last price" forecast; −0.38 = 38% better. */
     crps_vs_naive: number;
     missed: number;
-    /** "ngoài 95% hoặc sai > 300 đ/lít"; empty when the rule is not served. */
+    /** How a miss is judged, in the metric's own unit. Empty when the rule is not served. */
     miss_rule_text: string;
   };
   /** Windows the table can show: "20 kỳ gần nhất". */
@@ -1412,16 +1399,20 @@ const splitSeriesId = (seriesId: string) => {
 };
 
 /**
- * The fuel series of the ledger: one per model and product. Lines without a product code are
- * forecasts answered to a question; the ledger screen is the fuel prices' (UC-15-08).
+ * One series per model and scope code. A line with no code is a forecast answered to a question,
+ * not a series the ledger lists.
  */
-const seriesOf = (lines: LedgerLine[]) => {
+const seriesOf = (lines: LedgerLine[], labelOf: (modelId: string, product: string) => string) => {
   const seen = new Map<string, { id: string; label: string; model: string }>();
   for (const line of lines) {
     const product = productOf(line);
     const id = ledgerSeriesId(line.forecast_model_id, product);
     if (product && !seen.has(id))
-      seen.set(id, { id, label: productLabel(product), model: line.forecast_model_id });
+      seen.set(id, {
+        id,
+        label: labelOf(line.forecast_model_id, product),
+        model: line.forecast_model_id,
+      });
   }
   return [...seen.values()];
 };
@@ -1431,7 +1422,7 @@ export const listForecastSeries = async (): Promise<Page<{ id: string; label: st
   const lines = await ok<LedgerPage>(
     api.GET('/v1/forecast-ledger', { params: { query: { page_size: 500 } } }),
   );
-  const series = seriesOf(lines.items);
+  const series = seriesOf(lines.items, (_modelId, product) => product);
   if (series.length)
     return { items: series.map(({ id, label }) => ({ id, label })), next_page_token: '' };
   const formulas = await ok<Page<FormulaModelWire>>(
@@ -1440,7 +1431,7 @@ export const listForecastSeries = async (): Promise<Page<{ id: string; label: st
   return {
     items: formulas.items.map((f) => ({
       id: ledgerSeriesId(f.model_id, f.product_code),
-      label: productLabel(f.product_code),
+      label: f.product_code,
     })),
     next_page_token: '',
   };
@@ -1452,14 +1443,6 @@ const ISSUED_VIA: Record<string, string> = {
   monitor: 'theo dõi',
   manual: 'thủ công',
 };
-const COMPONENT: Record<string, string> = {
-  fund: 'Quỹ bình ổn khác dự kiến',
-  world_price: 'Giá thế giới khác dự kiến',
-  world: 'Giá thế giới khác dự kiến',
-  fx: 'Tỷ giá khác dự kiến',
-  tax: 'Thuế, phí khác dự kiến',
-};
-
 function readLedgerRow(line: LedgerLine): ForecastLedgerRow {
   const q = (line.quantiles ?? {}) as Record<string, number | string>;
   const median = Number(line.point);
@@ -1480,9 +1463,7 @@ function readLedgerRow(line: LedgerLine): ForecastLedgerRow {
     inside80: line.in80,
     inside95: line.in95,
     missed: line.miss === true,
-    main_driver: attribution?.component
-      ? (COMPONENT[attribution.component] ?? attribution.component)
-      : null,
+    main_driver: attribution?.component ?? null,
     error_book_ref: line.error_book_entry_id,
   };
 }
@@ -1498,6 +1479,27 @@ const WINDOWS = [
  * The rule a miss is judged by is the formula model's and is not on the ledger, nor is the
  * version label; the version shown is the model's current one.
  */
+/** Name and unit of the model's metric. The code stands in when the catalogue cannot be read. */
+async function metricPresentation(metricCode: string): Promise<{ name: string; unit: string }> {
+  if (!metricCode) return { name: '', unit: '' };
+  try {
+    const page = await ok<Page<Schemas['MetricView']>>(
+      api.GET('/v1/metrics', { params: { query: { page_size: 500 } } }),
+    );
+    const metric = page.items.find((item) => item.code === metricCode);
+    if (!metric) return { name: metricCode, unit: '' };
+    const detail = await ok<Schemas['MetricDetail']>(
+      api.GET('/v1/metrics/{id}', { params: { path: { id: metric.id } } }),
+    );
+    const version =
+      detail.versions?.find((item) => item.version === detail.current_version) ??
+      detail.versions?.find((item) => item.status === 'certified');
+    return { name: metric.display_name || metric.code, unit: version?.unit ?? '' };
+  } catch {
+    return { name: metricCode, unit: '' };
+  }
+}
+
 async function servedLedger(seriesId: string, periods: number): Promise<ForecastLedger> {
   const { modelId, product } = splitSeriesId(seriesId);
   const [page, all, model] = await Promise.all([
@@ -1512,26 +1514,28 @@ async function servedLedger(seriesId: string, periods: number): Promise<Forecast
         },
       }),
     ),
-    // The other fuels: a formula model per product may sit on its own forecast model.
     ok<LedgerPage>(api.GET('/v1/forecast-ledger', { params: { query: { page_size: 500 } } })),
     ok<Schemas['ForecastModelDetail']>(
       api.GET('/v1/forecast-models/{id}', { params: { path: { id: modelId } } }),
     ),
   ]);
+  const metric = await metricPresentation(model.metric_code);
   const c = page.calibration;
   const n = c?.n_scored ?? 0;
   const share = (v: number | string | null | undefined) => Math.round((num(v) ?? 0) * n);
   const crps = num(c?.crps);
   const naive = num(c?.crps_naive);
+  const labelOf = (id: string, code: string) =>
+    id === model.id ? seriesLabel(metric.name, code) : code;
   return {
     series_id: seriesId,
-    product_label: productLabel(product),
-    products: seriesOf(all.items).map((s) => ({ series_id: s.id, label: s.label })),
+    product_label: seriesLabel(metric.name, product),
+    products: seriesOf(all.items, labelOf).map((s) => ({ series_id: s.id, label: s.label })),
     model_version_label: model.current_version
       ? `${model.metric_code} v${model.current_version.version}`
       : model.metric_code,
     illustrative: false,
-    unit_label: unitOf(product),
+    unit_label: metric.unit,
     calibration: {
       periods: n,
       inside80: share(c?.coverage80),

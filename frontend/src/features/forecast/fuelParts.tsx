@@ -47,7 +47,7 @@ export function hasInterval(d: {
 }
 
 /**
- * "Theo dõi lịch": subscribe to the pre-period and post-period bulletins of one fuel, that is to
+ * "Theo dõi lịch": subscribe to the pre-period and post-period bulletins of one series, that is to
  * the external calendar whose events the series' model forecasts. Without such a calendar there
  * is nothing to follow and the button is not shown. The api does not say whether the viewer
  * already follows it, so the button starts off and keeps its own state once toggled.

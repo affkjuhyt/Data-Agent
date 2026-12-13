@@ -77,6 +77,21 @@ const server = setupServer(
   http.get('*/v1/forecast-models/:id', () =>
     HttpResponse.json({ id: MODEL, metric_code: 'fuel_ceiling', current_version: { version: 2 } }),
   ),
+  http.get('*/v1/metrics', () =>
+    HttpResponse.json({
+      items: [{ id: 'm-fuel', code: 'fuel_ceiling', display_name: 'Giá trần' }],
+      next_page_token: '',
+    }),
+  ),
+  http.get('*/v1/metrics/:id', () =>
+    HttpResponse.json({
+      id: 'm-fuel',
+      code: 'fuel_ceiling',
+      display_name: 'Giá trần',
+      current_version: 3,
+      versions: [{ version: 3, status: 'certified', unit: 'đ/lít' }],
+    }),
+  ),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
@@ -84,8 +99,8 @@ afterAll(() => server.close());
 describe('the forecast ledger from the api', () => {
   it('lists one series per model and product', async () => {
     expect((await listForecastSeries()).items).toEqual([
-      { id: `ledger~${MODEL}~e5ron92`, label: 'E5RON92' },
-      { id: `ledger~${MODEL}~mazut`, label: 'Mazut' },
+      { id: `ledger~${MODEL}~e5ron92`, label: 'e5ron92' },
+      { id: `ledger~${MODEL}~mazut`, label: 'mazut' },
     ]);
   });
 
@@ -95,7 +110,7 @@ describe('the forecast ledger from the api', () => {
     expect(asked[0].get('product_code')).toBe('e5ron92');
     expect(asked[0].get('page_size')).toBe('10');
     expect(ledger).toMatchObject({
-      product_label: 'E5RON92',
+      product_label: 'Giá trần · e5ron92',
       model_version_label: 'fuel_ceiling v2',
       unit_label: 'đ/lít',
       following_schedule: null,
@@ -109,7 +124,7 @@ describe('the forecast ledger from the api', () => {
         missed: 2,
       },
     });
-    expect(ledger.products.map((p) => p.label)).toEqual(['E5RON92', 'Mazut']);
+    expect(ledger.products.map((p) => p.label)).toEqual(['Giá trần · e5ron92', 'Giá trần · mazut']);
     expect(ledger.rows[1]).toEqual({
       period_date: '2026-07-09',
       published_at: '2026-07-09T08:00:00+07:00',
@@ -124,7 +139,7 @@ describe('the forecast ledger from the api', () => {
       inside80: false,
       inside95: true,
       missed: true,
-      main_driver: 'Quỹ bình ổn khác dự kiến',
+      main_driver: 'fund',
       error_book_ref: 'eb-31',
     });
   });

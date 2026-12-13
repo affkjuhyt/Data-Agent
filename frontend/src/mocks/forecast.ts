@@ -727,6 +727,27 @@ function fuelHandlers() {
   return [
     // The ledger screen discovers products through A2's formula models and ledger.
     // Keep these rows in the wire shape so the same code path is exercised in dev and tests.
+    http.get('*/v1/metrics', () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: 'metric-deposit',
+            code: 'Số dư huy động bán lẻ',
+            display_name: 'Số dư huy động bán lẻ',
+          },
+        ],
+        next_page_token: '',
+      }),
+    ),
+    http.get('*/v1/metrics/:id', () =>
+      HttpResponse.json({
+        id: 'metric-deposit',
+        code: 'Số dư huy động bán lẻ',
+        display_name: 'Số dư huy động bán lẻ',
+        current_version: 7,
+        versions: [{ version: 7, status: 'certified', unit: 'nghìn tỷ đồng' }],
+      }),
+    ),
     http.get('*/v1/forecast-ledger', ({ request }) => {
       const url = new URL(request.url);
       const product = url.searchParams.get('product_code');
@@ -918,8 +939,9 @@ export function createForecastHandlers() {
     }),
 
     // The page follows training on the event stream. This fixture finishes by polling the job.
-    http.get('*/v1/forecasts/:id/events', () =>
-      new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } }),
+    http.get(
+      '*/v1/forecasts/:id/events',
+      () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } }),
     ),
     http.get('*/v1/forecasts/:id', ({ params }) => {
       if (params.id === currentJob.id) return jobResponse();

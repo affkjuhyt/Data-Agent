@@ -55,10 +55,10 @@ describe('ForecastLedgerPage', () => {
 
   it('scores calibration over the fixed N and keeps the missed periods', async () => {
     show(<ForecastLedgerPage />);
-    expect(await screen.findByText(/Sổ dự báo · Giá trần E5RON92/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sổ dự báo · Số dư huy động bán lẻ · xang/)).toBeInTheDocument();
     expect(screen.getByText('16/20 kỳ trong khoảng')).toBeInTheDocument();
     expect(screen.getByText('19/20 kỳ trong khoảng')).toBeInTheDocument();
-    expect(screen.getByText('134 đ/lít')).toBeInTheDocument();
+    expect(screen.getByText('134 nghìn tỷ đồng')).toBeInTheDocument();
     expect(screen.getByText('−38%')).toBeInTheDocument();
     expect(screen.getByText('N = 20 kỳ · cố định theo mô hình')).toBeInTheDocument();
     // The period menu, not the table's sortable "Kỳ" header (a button too since 9957e802): only
@@ -74,7 +74,7 @@ describe('ForecastLedgerPage', () => {
     const missed = within(screen.getByRole('table', { name: 'Sổ dự báo · mới nhất trước' }));
     expect(missed.getAllByRole('row')).toHaveLength(3);
     expect(missed.getByText('EB-0031')).toBeInTheDocument();
-    expect(missed.getByText('Quỹ bình ổn khác dự kiến')).toBeInTheDocument();
+    expect(missed.getByText('fund')).toBeInTheDocument();
     expect(missed.getByText('Không / Không')).toBeInTheDocument();
   });
 
@@ -95,8 +95,8 @@ describe('ForecastLedgerPage', () => {
 
   it('switches fuel from the menu', async () => {
     show(<ForecastLedgerPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Mặt hàng' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Mazut' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chuỗi' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Số dư huy động bán lẻ · mazut' }));
     expect(navigate).toHaveBeenCalledWith(
       'analysis',
       'FORECAST_LEDGER',

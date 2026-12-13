@@ -60,14 +60,14 @@ export function calibrationStats(l: ForecastLedger): ForecastStat[] {
     },
     {
       label: 'MAE',
-      value: `${formatWhole(c.mae)} ${l.unit_label}`,
+      value: [formatWhole(c.mae), l.unit_label].filter(Boolean).join(' '),
       note: 'sai tuyệt đối bình quân',
       tone: 'default',
     },
     {
       label: 'CRPS so naive',
       value: `${formatWholeSigned(crps)}%`,
-      note: crps < 0 ? 'tốt hơn giữ giá kỳ trước' : 'không tốt hơn giữ giá kỳ trước',
+      note: crps < 0 ? 'tốt hơn giữ số kỳ trước' : 'không tốt hơn giữ số kỳ trước',
       tone: crps < 0 ? 'success' : 'error',
     },
     {
@@ -119,7 +119,11 @@ function csvOf(l: ForecastLedger): string {
     r.error_book_ref ?? '',
   ]);
   const meta = [
-    [`Sổ dự báo giá trần ${l.product_label} · ${l.model_version_label} · ${l.unit_label}`],
+    [
+      [`Sổ dự báo ${l.product_label}`, l.model_version_label, l.unit_label]
+        .filter(Boolean)
+        .join(' · '),
+    ],
   ];
   return [...meta, head, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
 }
@@ -127,7 +131,7 @@ function csvOf(l: ForecastLedger): string {
 export default function ForecastLedgerPage() {
   const { routeId } = useAppState();
   const [periods, setPeriods] = useState<number>();
-  // From the rail without an id: the first fuel's ledger.
+  // From the rail without an id: the first series.
   const series = useV1(['listForecastSeries', routeId], routeId ? null : listForecastSeries);
   const id = routeId || series.data?.items[0]?.id;
   const ledger = useV1(
@@ -244,11 +248,11 @@ function LedgerBody({
         breadcrumb={['Phân tích', 'Dự báo', 'Dự báo theo công thức', 'Sổ dự báo']}
         title={
           <span className="flex flex-wrap items-center gap-[10px]">
-            Sổ dự báo · Giá trần {l.product_label}
+            Sổ dự báo · {l.product_label}
             {l.illustrative && <Badge tone="warning">Số minh hoạ</Badge>}
           </span>
         }
-        description={`Mỗi dự báo đã phát hành ghi trước kỳ, không sửa, không xoá; kỳ trượt vẫn hiện (BR-185) · ${l.model_version_label} · chấm khi Bộ Công Thương công bố`}
+        description={`Mỗi dự báo đã phát hành ghi trước kỳ, không sửa, không xoá; kỳ trượt vẫn hiện (BR-185) · ${l.model_version_label} · chấm khi số thực được ghi`}
         actions={
           <>
             <Button onClick={() => downloadCsv(`so-du-bao-${l.series_id}.csv`, csvOf(l))}>
@@ -262,8 +266,8 @@ function LedgerBody({
         <div className="flex flex-wrap items-center gap-da-md">
           <Menu
             triggerKind="button"
-            label="Mặt hàng"
-            trigger={`Mặt hàng: ${l.product_label}`}
+            label="Chuỗi"
+            trigger={`Chuỗi: ${l.product_label}`}
             items={l.products.map((p) => ({
               label: p.label,
               onSelect: () => navigate('analysis', 'FORECAST_LEDGER', p.series_id),
