@@ -31,7 +31,9 @@ from libs.dataagent_db import scoped_session, unscoped_session
 from libs.dataagent_db.models import org
 from services.worker_agent import (
     agent_evals,
+    alert_delivery,
     audit_exports,
+    background_tasks,
     crawl_schemas,
     dead_letter,
     derived,
@@ -48,6 +50,7 @@ from services.worker_agent import (
     marts,
     metric_changes,
     monitor_backtests,
+    monitor_versions,
     notebook_agent,
     periods,
     pipelines,
@@ -79,6 +82,7 @@ from services.worker_agent import (
     writeback_diffs,
     writeback_exec,
 )
+from services.worker_agent.channels import actions as channel_actions
 from services.worker_agent.channels import gateway as channels
 from services.worker_agent.documents import extracted_dataset, extraction, indexed
 from services.worker_agent.documents import sync as document_sync
@@ -148,6 +152,7 @@ async def run_once(source: EventSource, handlers: Mapping[str, Handler], batch: 
 
 HANDLERS: dict[str, Handler] = {
     **channels.HANDLERS,
+    **channel_actions.HANDLERS,
     **questions.HANDLERS,
     **replay.HANDLERS,
     **report_runs.HANDLERS,
@@ -198,6 +203,9 @@ HANDLERS: dict[str, Handler] = {
     **knowledge_lint.HANDLERS,
     **knowledge_composer.HANDLERS,
     **product_scope.HANDLERS,
+    **monitor_versions.HANDLERS,
+    **alert_delivery.HANDLERS,
+    **background_tasks.HANDLERS,
 }
 AUDIT_RELAY = "svc_outbox_relay_audit"
 
@@ -232,6 +240,8 @@ async def sources() -> list[EventSource]:
             types |= channels.INBOX_EVENTS
         if schema == "notify":
             types |= channels.NOTIFY_EVENTS
+            # AC-08-06-05: a decision taken on a card outside the app, resolved and audited.
+            types |= set(channel_actions.HANDLERS)
         if schema == "catalog":
             types |= set(source_tests.HANDLERS) | set(schema_scans.HANDLERS) | set(derived.HANDLERS)
             # AN-07: a scan's new tables get their descriptions drafted for the steward.
@@ -281,6 +291,8 @@ async def sources() -> list[EventSource]:
             types |= set(knowledge_lint.HANDLERS)
             # AC-07-13-04: a metric retired or decertified suspends its data products.
             types |= set(product_scope.CONTEXT_EVENTS)
+            # AC-08-01-03: a new certified version pauses the monitors of its metric.
+            types |= set(monitor_versions.HANDLERS)
             # The access request a data product's use asks for, opened as svc_org (product_use.py).
             types |= set(product_use.HANDLERS)
         if schema == "document":
@@ -299,12 +311,19 @@ async def sources() -> list[EventSource]:
             # An agent version's eval run, the gate before it is deployed (agent_evals.py).
             types |= set(agent_evals.HANDLERS)
             types |= set(uploads.HANDLERS) | set(quality.HANDLERS)
+            # UC-08-05: a background task asks its requester to confirm (background_tasks.py).
+            types |= set(background_tasks.AGENT_EVENTS)
+        if schema == "org":
+            # AC-08-05-05: a member removed from a Data Space loses the tasks running there.
+            types |= set(background_tasks.ORG_EVENTS)
         if schema == "monitor":
             # Run now and the scheduler both request a report run here (report_runs.py).
             types |= set(report_runs.HANDLERS)
             # A rule's backtest (monitor_backtests.py): this worker is the one consumer of
             # monitor.created/updated, whose pending backtest it runs.
             types |= set(monitor_backtests.HANDLERS)
+            # AC-08-02-01: an alert told to its watchers, in the app and on their channels.
+            types |= set(alert_delivery.HANDLERS)
         if schema == "period":
             types |= set(periods.HANDLERS)
         if schema == "forecast":

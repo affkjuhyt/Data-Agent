@@ -22,8 +22,10 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import audit, qa
 from services.worker_agent import (
     audit_exports,
+    background_tasks,
     exports,
     feedback_reviews,
+    monitor_versions,
     periods,
     report_runs,
     reviews,
@@ -118,6 +120,10 @@ ROUTES = {
     ("audit", "export"): _audit_export,
     ("qa", "export"): _answer_export,
     ("agent", "checkpoint"): runs.resume_after_checkpoint,
+    # AC-08-05-04: a run's +50% budget request, decided like a checkpoint.
+    ("agent", "budget"): runs.resume_after_checkpoint,
+    # UC-08-05: a background task confirmed (or not) by its requester.
+    (background_tasks.SOURCE, background_tasks.KIND): background_tasks.decided,
     ("period", "period_exception"): periods.exception_decided,
     # UC-01-05: a reported answer's review decided in Cần bạn.
     ("qa", "data_review"): feedback_reviews.decided,
@@ -125,6 +131,8 @@ ROUTES = {
     ("monitor", "report_publish"): report_runs.publish_decided,
     # AC-05-05-03: which of two documents replaces a third, decided in Cần bạn.
     ("document", "conflict"): reviews.validity_conflict_decided,
+    # AC-08-01-03: a monitor paused for its metric's new version, switched or kept paused.
+    (monitor_versions.SOURCE, monitor_versions.KIND): monitor_versions.decided,
 }
 
 

@@ -12,8 +12,8 @@ path's Plan IR and run in place. A goal of several lines is a report: one questi
 (questions_of), one query step and chart each, the answer numbered by part. An agent given
 notify.internal then tells the result in
 the app, after its checkpoint was approved in Cần bạn when it has one. A wait is reminded and
-times out, and a passing failure is retried, on durable timers (TIMER). Deferred: the +50%
-budget request and the monthly budget alerts, no_progress, plan edits, and plans the LLM Planner
+times out, and a passing failure is retried, on durable timers (TIMER). A run at its limit asks its owner for 50% more and waits
+(AC-08-05-04). Deferred: the monthly budget alerts, no_progress, plan edits, and plans the LLM Planner
 writes itself (steps that depend on one another). A run whose executor died is taken up again when
 its queued event comes back, and one run has one executor at a time (agent_run.executor_epoch).
 Runs execute inline, so a long run holds this worker's poll loop for at most its BR-170 duration.
@@ -26,6 +26,7 @@ import decimal
 import hashlib
 import json
 import logging
+import math
 import re
 import time
 import unicodedata
@@ -42,7 +43,7 @@ from libs import clock, language
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import agent, catalog, notify, qa
 from libs.sql_guard import SqlRejected
-from services.worker_agent import failures
+from services.worker_agent import background_tasks, failures
 from services.worker_agent.analyst_plan import build_analysis_plan
 from services.worker_agent.answer.insights import written
 from services.worker_agent.answer.narrate import chart_spec_of, figures_of, text_of
@@ -114,6 +115,9 @@ class Limits:
 
 # BR-170 background ceilings (api agent/rules.py LIMIT_CEILINGS); agent_config.limits only lowers.
 CEILINGS = Limits(max_steps=60, max_tokens=400_000, max_duration_s=30 * 60)
+# AC-08-05-04: a run at its limit asks its owner for this much more, once per request granted.
+BUDGET_CHECKPOINT = "budget"
+BUDGET_STEP = 1.5
 
 
 def wants_execution(payload: Mapping[str, Any]) -> bool:
@@ -750,6 +754,20 @@ class Run:
                 return "none"
             return hit.outcome or ("open" if hit.resolved_at is None else "expired")
 
+    async def budget_extensions(self) -> int:
+        """How many +50% budget requests of this run were approved (AC-08-05-04)."""
+        async with self._session() as session:
+            return int(
+                await session.scalar(
+                    select(func.count()).where(
+                        agent.AgentCheckpointHit.run_id == self.id,
+                        agent.AgentCheckpointHit.checkpoint == BUDGET_CHECKPOINT,
+                        agent.AgentCheckpointHit.outcome == "approved",
+                    )
+                )
+                or 0
+            )
+
     async def ask(
         self,
         checkpoint: str,
@@ -759,6 +777,10 @@ class Run:
         preview: str,
         args: dict[str, Any],
         started: datetime.datetime,
+        kind: str = "checkpoint",
+        summary: str | None = None,
+        told: str | None = None,
+        extra: dict[str, Any] | None = None,
     ) -> None:
         """The run stops for a person: a checkpoint step, its hit and the HITL request in Cần bạn
         (hitl.requested, opened by hitl.py), all with the move to waiting_human."""
@@ -788,7 +810,7 @@ class Run:
                     payload={
                         "hitl_request_id": str(request_id),
                         "data_space_id": str(run.data_space_id),
-                        "kind": "checkpoint",
+                        "kind": kind,
                         "risk": "medium",
                         "title": title,
                         "context": {
@@ -797,6 +819,7 @@ class Run:
                             "checkpoint": checkpoint,
                             "tool": NOTIFY_TOOL,
                             "preview": preview,
+                            **(extra or {}),
                         },
                         "options": [],
                         "source_service": "agent",
@@ -817,8 +840,8 @@ class Run:
             kind="checkpoint",
             name=checkpoint,
             status="ok",
-            summary=f"Chờ duyệt trước khi chạy {NOTIFY_TOOL}.",
-            told="Chờ chủ sở hữu agent duyệt trong Cần bạn trước khi gửi kết quả.",
+            summary=summary or f"Chờ duyệt trước khi chạy {NOTIFY_TOOL}.",
+            told=told or "Chờ chủ sở hữu agent duyệt trong Cần bạn trước khi gửi kết quả.",
             told_state="now",
             input=args,
             then="waiting_human",
@@ -856,6 +879,29 @@ class Run:
             if told:
                 run.narrative = _told(run.narrative, told, "done", run.finished_at)
             session.add(_emit(run, previous))
+            task = background_tasks.task_of(run.trigger_ref)
+        if task is not None:
+            # UC-08-05: the task follows its run, its result lands, its requester is told.
+            await background_tasks.finished(self.org_id, self.id)
+
+
+async def _still_allowed(work: Run, run: agent.AgentRun) -> bool:
+    """AC-08-05-05: a task's run stops at the step boundary where its requester may no longer ask
+    in the Data Space; their tasks there are cancelled with it."""
+    if background_tasks.task_of(run.trigger_ref) is None:
+        return True
+    async with work._session() as session:
+        allowed = await can_ask_data_space(
+            session, data_space_id=run.data_space_id, principal_id=work.principal
+        )
+    if not allowed:
+        await background_tasks.cancel_for(
+            run.org_id,
+            work.principal,
+            run.data_space_id,
+            "Người giao việc không còn quyền hỏi dữ liệu trong Data Space.",
+        )
+    return allowed
 
 
 def _latest_note(planned: Planned) -> str | None:
@@ -893,15 +939,59 @@ def _over_budget(
 def _stop_for_budget(
     limits: Limits, done: Sequence[agent.AgentStep], run: agent.AgentRun, tokens: int
 ) -> tuple[str, dict[str, Any]] | None:
-    return _over_budget(limits, len(done), int(run.tokens or 0) + tokens, run.started_at)
+    # A wait for a person (a checkpoint, a budget request) is not a step of work.
+    worked = sum(1 for step in done if step.kind != "checkpoint")
+    return _over_budget(limits, worked, int(run.tokens or 0) + tokens, run.started_at)
 
 
-async def _ended_by_budget(work: Run, over: tuple[str, dict[str, Any]] | None) -> bool:
+def extended(limits: Limits, approved: int) -> Limits:
+    """The run's limits after `approved` +50% budget requests were granted (AC-08-05-04)."""
+    if approved <= 0:
+        return limits
+    factor = BUDGET_STEP**approved
+    # Rounded up: a limit of one step granted 50% more is two, not one again.
+    return Limits(
+        math.ceil(limits.max_steps * factor),
+        math.ceil(limits.max_tokens * factor),
+        math.ceil(limits.max_duration_s * factor),
+    )
+
+
+async def _ended_by_budget(
+    work: Run,
+    over: tuple[str, dict[str, Any]] | None,
+    owner: agent.AgentDef | None = None,
+) -> bool:
+    """Whether the run stops here for its budget (BR-170). It does not end there: its owner is
+    asked in Cần bạn for 50% more (a hitl_request of kind budget) and the run waits, past no step,
+    until they answer. Granted, it goes on within the larger limits; refused or not answered in
+    time, it ends as before."""
     if over is None:
         return False
     reason, detail = over
-    message = "Lượt chạy dừng vì đã chạm giới hạn của agent (BR-170)."
-    await work.end("failed", reason, told=message, error=message, detail=detail)
+    outcome = await work.checkpoint_outcome(BUDGET_CHECKPOINT)
+    if outcome == "open":
+        await work.wait_again()
+        return True
+    if outcome in ("rejected", "expired") or owner is None:
+        message = "Lượt chạy dừng vì đã chạm giới hạn của agent (BR-170)."
+        if outcome in ("rejected", "expired"):
+            message = "Lượt chạy dừng: chủ sở hữu không duyệt thêm ngân sách (BR-170)."
+        await work.end("failed", reason, told=message, error=message, detail=detail)
+        return True
+    used, limit = detail.get("used"), detail.get("limit")
+    await work.ask(
+        BUDGET_CHECKPOINT,
+        owner,
+        title=f"{owner.name}: xin thêm 50% ngân sách để chạy tiếp",
+        preview=f"Đã dùng {used}/{limit} ({detail.get('budget')}).",
+        args={"budget": detail.get("budget"), "used": used, "limit": limit},
+        started=_now(),
+        kind="budget",
+        summary=f"Chạm giới hạn {detail.get('budget')}: chờ duyệt thêm 50%.",
+        told="Chờ chủ sở hữu duyệt thêm ngân sách trong Cần bạn; lượt chạy chưa đi tiếp.",
+        extra={"budget": detail.get("budget"), "used": used, "limit": limit},
+    )
     return True
 
 
@@ -983,7 +1073,9 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
         ).all()
         granted = {t.tool: t.permission_level for t in tools}
         requires = {t.tool: t.requires_checkpoint for t in tools}
-    limits = effective_limits(config.limits or {})
+        # UC-08-05: a task's run answers the task as worded, not the agent's standing goal.
+        goal = await background_tasks.goal_of(session, run) or config.goal
+    limits = extended(effective_limits(config.limits or {}), await work.budget_extensions())
     done = await work.steps()
     if owner.kind == "data_quality":
         # A data-quality agent audits the table its goal names (audit/), it does not ask questions.
@@ -996,9 +1088,9 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
     saved = (plan_row.output or {}) if plan_row else {}
     planned = await _plan_all(
         run,
-        config.goal,
+        goal,
         saved.get("questions")
-        or ([{"text": config.goal, "chips": saved["chips"]}] if "chips" in saved else None),
+        or ([{"text": goal, "chips": saved["chips"]}] if "chips" in saved else None),
         work.principal,
         limits.max_tokens,
         DataScope.of(config.data_scope),
@@ -1040,7 +1132,7 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
                 if len(planned) == 1
                 else f"Lập kế hoạch {len(planned)} phần: {summary}."
             ),
-            input={"goal": config.goal},
+            input={"goal": goal},
             output={
                 "plan_id": str(plan_id),
                 "chips": irs[0]["chips"],
@@ -1071,7 +1163,9 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
     # 2. One query step per question, from the first one not answered yet.
     answers = [s.summary or "" for s in done if s.kind == "query" and s.status == "ok"]
     for i in range(len(answers), len(planned)):
-        if await _ended_by_budget(work, _stop_for_budget(limits, done, run, tokens)):
+        if await _ended_by_budget(work, _stop_for_budget(limits, done, run, tokens), owner):
+            return
+        if not await _still_allowed(work, run):
             return
         ran = await _query_step(work, run, planned[i], granted, part=(i + 1, len(planned)))
         if ran is None:
@@ -1103,7 +1197,7 @@ async def _tell_and_end(
     if NOTIFY_TOOL in granted and not any(
         s.name == NOTIFY_TOOL and s.kind == "tool_call" for s in done
     ):
-        if await _ended_by_budget(work, _stop_for_budget(limits, done, run, tokens)):
+        if await _ended_by_budget(work, _stop_for_budget(limits, done, run, tokens), owner):
             return
         if not await _notify_step(work, run, config, owner, granted, requires, answer):
             return
@@ -1190,7 +1284,7 @@ async def _audit_flow(
     if audited is not None:
         answer = audited.summary or ""
     else:
-        if await _ended_by_budget(work, _stop_for_budget(limits, done, run, 0)):
+        if await _ended_by_budget(work, _stop_for_budget(limits, done, run, 0), owner):
             return
         started = _now()
         if authority(AUDIT_TOOL, granted, is_test=run.is_test) == "denied":

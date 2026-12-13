@@ -47,12 +47,12 @@ def watch(
     )
 
 
-def alerts(seed: Seed, made: uuid.UUID) -> list[tuple[Any, ...]]:
+def alerts(seed: Seed, made: uuid.UUID, kind: str = "metric") -> list[tuple[Any, ...]]:
     with seed.conn.cursor() as cur:
         cur.execute(
             "SELECT period_label, dedup_key, figures, occurrences, status, value, threshold_value,"
-            " summary FROM monitor.alert WHERE monitor_id = %s ORDER BY fired_at",
-            (str(made),),
+            " summary FROM monitor.alert WHERE monitor_id = %s AND kind = %s ORDER BY fired_at",
+            (str(made), kind),
         )
         return list(cur.fetchall())
 
@@ -65,6 +65,7 @@ def fired_events(seed: Seed, made: uuid.UUID) -> int:
     )
 
 
+@pytest.mark.req("AC-08-01-05")
 async def test_a_threshold_monitor_on_its_schedule_raises_one_alert_for_the_period(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
@@ -116,6 +117,7 @@ async def test_a_split_monitor_puts_every_member_that_fired_in_one_alert(
     assert {f["query_run_id"] for f in figures} != {None}
 
 
+@pytest.mark.req("AC-08-01-05")
 async def test_a_member_firing_later_joins_the_open_alert_of_its_period(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
@@ -190,8 +192,10 @@ async def test_held_back_data_and_a_seasonal_rule_without_years_of_history_raise
     assert await monitor_runs.evaluate(bank.org, seasonal, AT) == "no complete period"
     made = watch(bank, "threshold", {"direction": "above", "value": 5})
     _hold_back(bank)
-    assert await monitor_runs.evaluate(bank.org, made, AT) == "skipped QUALITY_BLOCKED"
+    assert await monitor_runs.evaluate(bank.org, made, AT) == "skipped QUALITY_BLOCKED (owner told)"
     assert alerts(seed, made) == [] and alerts(seed, seasonal) == []
+    # Only the owner's "data not updated" notice, no threshold alert.
+    assert len(alerts(seed, made, kind="data_stale")) == 1
     # The gate is asked before the source: nothing was read.
     assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", made) == 0
 

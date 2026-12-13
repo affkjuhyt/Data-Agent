@@ -168,9 +168,11 @@ async def evaluate(org_id: uuid.UUID, monitor_id: uuid.UUID, minute: datetime.da
     try:
         backtests.check_rule(row.rule_kind, row.rule)
         read = await backtests.read_series(row, gate=True)
-    except backtests.Blocked:
+    except backtests.Blocked as exc:
         logger.info("worker-agent | monitor %s skipped: data held back", monitor_id)
-        return "skipped QUALITY_BLOCKED"
+        # AC-08-02-04: nothing is judged on data held back, and the owner is told why.
+        told = await _stale(row, str(exc), local, minute)
+        return "skipped QUALITY_BLOCKED" + (" (owner told)" if told else "")
     except backtests.Unsupported:
         return "skipped unsupported"
     except backtests.Unjudgeable as exc:
@@ -237,7 +239,8 @@ async def _write(
             return f"alert {open_one.id} +{len(fresh)}", open_one.id
         last = await session.scalar(
             select(monitor.Alert.fired_at)
-            .where(monitor.Alert.monitor_id == row.id)
+            # A "data not updated" notice is not a metric alert: it starts no cooldown.
+            .where(monitor.Alert.monitor_id == row.id, monitor.Alert.kind == "metric")
             .order_by(monitor.Alert.fired_at.desc())
             .limit(1)
         )
@@ -365,6 +368,44 @@ async def _explain(row: monitor.Monitor, metric: str, period: str, alert_id: uui
         )
 
 
+async def _stale(
+    row: monitor.Monitor, why: str, local: datetime.datetime, minute: datetime.datetime
+) -> bool:
+    """A data_stale alert for the monitor's owner, once a day: the data it reads is held back
+    (late, or failing its quality), so no figure is judged and no metric alert can fire. Whether
+    one was written."""
+    key = f"data_stale:{local.date().isoformat()}"
+    async with scoped_session(ROLE, row.org_id) as session:
+        await session.scalar(
+            select(monitor.Monitor.id).where(monitor.Monitor.id == row.id).with_for_update()
+        )
+        if await session.scalar(
+            select(monitor.Alert.id).where(
+                monitor.Alert.monitor_id == row.id, monitor.Alert.dedup_key == key
+            )
+        ):
+            return False
+        alert = monitor.Alert(
+            id=uuid7(),
+            org_id=row.org_id,
+            monitor_id=row.id,
+            fired_at=minute,
+            kind="data_stale",
+            dedup_key=key,
+            summary=(
+                f"Dữ liệu chưa cập nhật: {why.rstrip('.')}.\n"
+                "Luật theo dõi chưa được đánh giá; số cũ không được dùng để cảnh báo.\n"
+                "Kiểm tra lượt nạp của nguồn; theo dõi chạy lại khi dữ liệu mới về."
+            ),
+            figures=[],
+            status="open",
+        )
+        session.add(alert)
+        await session.flush()
+        _event(session, row, alert, "new")
+        return True
+
+
 def _event(session: AsyncSession, row: monitor.Monitor, alert: monitor.Alert, how: str) -> None:
     session.add(
         monitor.Outbox(
@@ -382,6 +423,7 @@ def _event(session: AsyncSession, row: monitor.Monitor, alert: monitor.Alert, ho
                 "occurrences": alert.occurrences if how == "merged" else 1,
                 "status": alert.status if how == "merged" else "open",
                 "notify_mode": row.notify_mode,
+                "kind": alert.kind,
             },
         )
     )

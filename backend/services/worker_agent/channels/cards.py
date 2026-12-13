@@ -37,6 +37,13 @@ def hitl_card(*, title: str, kind: str, risk: str, app_url: str) -> Message:
     return Message(f"[Cần bạn] {title}", title, text, link)
 
 
+def alert_card(*, title: str, link: str) -> Message:
+    """A monitor's alert outside the app: what fired and where to open it. Never its figures nor
+    who they are about (BR-68): those are read in the app, under the reader's rights."""
+    text = f"{title}\nMở cảnh báo trong ứng dụng để xem số và lý do.\n{link}"
+    return Message(f"[Cảnh báo] {title}", title, text, link)
+
+
 def verification_card(code: str, *, app_url: str) -> Message:
     link = app_url.rstrip("/")
     text = (
