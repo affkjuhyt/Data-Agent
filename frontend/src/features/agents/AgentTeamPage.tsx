@@ -150,74 +150,77 @@ export default function AgentTeamPage() {
           }
         >
           {() => (
-            <table className="w-full table-fixed border-collapse">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                  <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
-                    Agent
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="now"
-                    className="w-[280px] px-da-lg py-da-md font-normal"
-                  >
-                    Đang làm gì
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="trigger"
-                    className="w-[170px] px-da-lg py-da-md font-normal max-[1439px]:hidden"
-                  >
-                    Khi nào chạy
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="permission"
-                    className="w-[150px] px-da-lg py-da-md font-normal max-[1439px]:hidden"
-                  >
-                    Được phép
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="week"
-                    className="w-[110px] px-da-lg py-da-md font-normal"
-                  >
-                    7 ngày
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="status"
-                    className="w-[120px] px-da-lg py-da-md font-normal"
-                  >
-                    Trạng thái
-                  </SortableTh>
-                  <SortableTh view={view} className="w-[40px] px-da-lg py-da-md">
-                    <span className="sr-only">Thao tác</span>
-                  </SortableTh>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((agent) => (
-                  <AgentRow
-                    key={agent.id}
-                    agent={agent}
-                    onRuns={() => navigate('agents', 'RUNS')}
-                    onPause={() => askPause(agent)}
-                    onLock={() => setLocking(agent)}
-                    onUnlock={() => run(() => unlockAgent(agent.id), `Đã mở khoá ${agent.name}`)}
-                    onConfigure={() => navigate('agents', 'AGENT', agent.id)}
-                    onLive={() =>
-                      liveRunOf(agent.id)
-                        .then((runId) =>
-                          runId ? navigate('agents', 'RUN', runId) : navigate('agents', 'RUNS'),
-                        )
-                        // The run list still answers the question when the lookup fails.
-                        .catch(() => navigate('agents', 'RUNS'))
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              {/* Its fixed columns need ~550px; on a phone the table scrolls, not the page. */}
+              <table className="w-full table-fixed border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                    <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
+                      Agent
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="now"
+                      className="w-[280px] px-da-lg py-da-md font-normal"
+                    >
+                      Đang làm gì
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="trigger"
+                      className="w-[170px] px-da-lg py-da-md font-normal max-[1439px]:hidden"
+                    >
+                      Khi nào chạy
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="permission"
+                      className="w-[150px] px-da-lg py-da-md font-normal max-[1439px]:hidden"
+                    >
+                      Được phép
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="week"
+                      className="w-[110px] px-da-lg py-da-md font-normal"
+                    >
+                      7 ngày
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="status"
+                      className="w-[120px] px-da-lg py-da-md font-normal"
+                    >
+                      Trạng thái
+                    </SortableTh>
+                    <SortableTh view={view} className="w-[40px] px-da-lg py-da-md">
+                      <span className="sr-only">Thao tác</span>
+                    </SortableTh>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.rows.map((agent) => (
+                    <AgentRow
+                      key={agent.id}
+                      agent={agent}
+                      onRuns={() => navigate('agents', 'RUNS')}
+                      onPause={() => askPause(agent)}
+                      onLock={() => setLocking(agent)}
+                      onUnlock={() => run(() => unlockAgent(agent.id), `Đã mở khoá ${agent.name}`)}
+                      onConfigure={() => navigate('agents', 'AGENT', agent.id)}
+                      onLive={() =>
+                        liveRunOf(agent.id)
+                          .then((runId) =>
+                            runId ? navigate('agents', 'RUN', runId) : navigate('agents', 'RUNS'),
+                          )
+                          // The run list still answers the question when the lookup fails.
+                          .catch(() => navigate('agents', 'RUNS'))
+                      }
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </AsyncRegion>
         <TablePager view={view} />
