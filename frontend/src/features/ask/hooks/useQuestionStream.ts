@@ -502,8 +502,11 @@ export function useQuestionStream() {
         followersRef.current.add(controller);
         void follow(turn.assistantId, turn.questionId, controller.signal)
           .catch((err: unknown) => {
-            // Aborted: the screen left this conversation, nothing of it is shown any more.
-            if (!controller.signal.aborted) failTurn(turn.assistantId, err, false);
+            // Aborted by leaving the conversation (a newer generation): nothing of it is shown
+            // any more. Aborted by Dừng (same generation): the turn says it stopped, not spins.
+            const aborted = controller.signal.aborted;
+            if (!aborted || generation === generationRef.current)
+              failTurn(turn.assistantId, err, aborted);
           })
           .finally(() => followersRef.current.delete(controller));
       }

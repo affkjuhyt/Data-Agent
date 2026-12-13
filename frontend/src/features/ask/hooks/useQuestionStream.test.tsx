@@ -265,6 +265,29 @@ describe('useQuestionStream', () => {
     expect(result.current.messages[1].content).toBeTruthy();
   });
 
+  it('Dừng on a running turn of a reopened conversation stops it, not leaves it spinning', async () => {
+    server.use(
+      http.get('*/v1/conversations/conv-open', () =>
+        HttpResponse.json({
+          id: 'conv-open', data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
+          workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
+          turns: [{ question_id: 'q-open', seq: 1, text: 'Doanh thu?', status: 'running', answer_id: null, received_at: '2026-11-02T10:00:00Z', answered_at: null }],
+        }),
+      ),
+      // A read that has not answered yet: the turn is still running on the server.
+      http.get('*/v1/questions/q-open/stream', () => new Promise<never>(() => {})),
+    );
+    setDataSpace('ds-rr');
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.hydrate('conv-open');
+    });
+    expect(result.current.messages[1].status).toBe('streaming');
+    act(() => result.current.stop());
+    await waitFor(() => expect(result.current.messages[1].status).toBe('error'));
+    expect(result.current.messages[1].content).toMatch(/Đã dừng theo dõi/);
+  });
+
   it('asks the same question again as a new turn', async () => {
     setDataSpace('ds-rr');
     const { result } = renderHook(() => useQuestionStream());
