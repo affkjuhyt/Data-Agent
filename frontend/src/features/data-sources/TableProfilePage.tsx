@@ -19,6 +19,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
 import { ContractPanel } from '../data/ContractPanel';
+import { askAbout, tableQuestion } from './askAbout';
 
 /*
  * "P04 · Nguồn · Hồ sơ bảng" (2280:16974, UC-04-02): the profile of one table — per column its
@@ -78,9 +79,11 @@ function ProfileView({ profile }: { profile: TableProfile }) {
             <Button kind="ghost" onClick={() => reprofile.run()} disabled={queued}>
               Lập hồ sơ lại
             </Button>
-            <LinkButton area="analysis" page="ASK">
+            <Button
+              onClick={() => askAbout(navigate, tableQuestion(profile.name, profile.source.name))}
+            >
               Hỏi về bảng này
-            </LinkButton>
+            </Button>
             <LinkButton area="data" page="EXPLORE" id={profile.id} kind="primary">
               Dùng trong Khám phá
             </LinkButton>

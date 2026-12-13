@@ -67,4 +67,22 @@ describe('TableExplorePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc debt_group ≥ 3' }));
     expect(await screen.findByText(/^1\.284\.562 dòng khớp/)).toBeInTheDocument();
   });
+
+  it('hands the table to Hỏi đáp as the question, not an empty Ask', async () => {
+    window.history.replaceState(null, '', '/');
+    render(
+      <ToastProvider>
+        <TableExplorePage />
+      </ToastProvider>,
+    );
+    await screen.findByRole('heading', { name: /LD_LOANS/ });
+    const ask =
+      screen.queryByRole('link', { name: 'Hỏi agent về bảng này' }) ??
+      screen.getByRole('button', { name: 'Hỏi agent về bảng này' });
+    fireEvent.click(ask);
+    expect(new URLSearchParams(window.location.search).get('q')).toMatch(
+      /^Bảng LD_LOANS của nguồn /,
+    );
+    expect(app.navigate).toHaveBeenCalledWith('analysis', 'ASK');
+  });
 });

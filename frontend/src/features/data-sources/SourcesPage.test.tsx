@@ -136,6 +136,21 @@ describe('TableProfilePage', () => {
     expect(screen.getByRole('tab', { name: 'Hợp đồng dữ liệu' })).toBeInTheDocument();
   });
 
+  it('hands the table to Hỏi đáp as the question, not an empty Ask', async () => {
+    app.routeId = 'tbl-ld-loans';
+    window.history.replaceState(null, '', '/');
+    renderPage(<TableProfilePage />);
+    await screen.findByRole('heading', { name: 'LD_LOANS' });
+    fireEvent.click(
+      screen.queryByRole('link', { name: 'Hỏi về bảng này' }) ??
+        screen.getByRole('button', { name: 'Hỏi về bảng này' }),
+    );
+    expect(new URLSearchParams(window.location.search).get('q')).toMatch(
+      /^Bảng LD_LOANS của nguồn /,
+    );
+    expect(app.navigate).toHaveBeenCalledWith('analysis', 'ASK');
+  });
+
   it('refuses a crafted id without calling the API', async () => {
     app.routeId = '..%2Fadmin';
     renderPage(<TableProfilePage />);

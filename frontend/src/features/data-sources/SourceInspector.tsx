@@ -15,6 +15,7 @@ import {
   type SourceTable,
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
+import { askAbout, tableQuestion } from './askAbout';
 import { dataSpacesText, freshnessText, modeLabel, sourceTone } from './sourceFormat';
 
 /*
@@ -34,13 +35,13 @@ export function SourceInspector({
   const { navigate } = useAppState();
   const detail = useV1(['getSource', source.id], () => getSource(source.id));
   const tone = sourceTone(source);
-  const ask = (table?: SourceTable) => {
-    const question = table
-      ? `Bảng ${table.name} của nguồn ${source.name} có những cột nào, cột nào đang trống, và số mới đến đâu?`
-      : `Nguồn ${source.name} đang có những bảng nào, và dữ liệu mới đến đâu?`;
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
-    navigate('analysis', 'ASK');
-  };
+  const ask = (table?: SourceTable) =>
+    askAbout(
+      navigate,
+      table
+        ? tableQuestion(table.name, source.name)
+        : `Nguồn ${source.name} đang có những bảng nào, và dữ liệu mới đến đâu?`,
+    );
 
   return (
     <aside

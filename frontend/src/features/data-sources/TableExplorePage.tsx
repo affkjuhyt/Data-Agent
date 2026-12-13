@@ -27,6 +27,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
+import { askAbout, tableQuestion } from './askAbout';
 
 /*
  * "v3.1 · Dữ liệu · Khám phá bảng" (2082:6566, UC-04-02, UC-06-02): rows of one table under
@@ -134,9 +135,13 @@ function ExploreView({
           title={`${preview.name} · ${preview.row_count_capped ? 'từ ' : ''}${formatNumber(preview.row_count)} dòng`}
           actions={
             <>
-              <LinkButton area="analysis" page="ASK" kind="ghost" icon="agent">
+              <Button
+                kind="ghost"
+                icon="agent"
+                onClick={() => askAbout(navigate, tableQuestion(preview.name, preview.source_name))}
+              >
                 Hỏi agent về bảng này
-              </LinkButton>
+              </Button>
               <LinkButton area="data" page="SQL">
                 Mở trong SQL
               </LinkButton>
