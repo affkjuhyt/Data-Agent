@@ -24,6 +24,9 @@ data:
   HF_HUB_OFFLINE: "1"
   TRANSFORMERS_OFFLINE: "1"
   HF_HOME: /tmp/huggingface
+  # DI-09: Docling reads PDF, DOCX, HTML and images (tables with their cells, layout, OCR); without
+  # it they go through the pdfminer pipeline, which finds no tables. On since 13/12/2026 (user).
+  DOC_EXTRACTOR: docling
 ---
 apiVersion: apps/v1
 kind: Deployment
