@@ -164,3 +164,17 @@ def test_specialist_cards_expose_when_to_use_and_disallow_peer_tools() -> None:
     # Lead sees cards only — never an invitation to nest specialists inside each other.
     assert "investigate_numbers" not in sp.NUMBERS.tool_names
     assert "investigate_documents" not in sp.DOCUMENTS.tool_names
+
+
+@pytest.mark.req("DA-15")
+def test_the_specialist_reads_its_last_result_nearly_whole_and_earlier_ones_short() -> None:
+    """At 500 characters a document search showed less than one passage, and the documents
+    specialist searched again until its steps ran out (DS-AW, 13/12/2026)."""
+    from services.worker_agent.agentic import specialists as sp
+
+    long = "x" * 2000
+    lines = sp._transcript(
+        [("- a (tìm)", long), ("- b: tham số sai (1 lỗi)", None), ("- c (tìm)", long)]
+    )
+    assert len(lines[0]) < 600 and lines[1] == "- b: tham số sai (1 lỗi)"
+    assert lines[2].endswith("x" * 2000)

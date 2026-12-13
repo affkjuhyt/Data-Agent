@@ -132,7 +132,9 @@ async def run(
             f"chuyên gia {specialist.name}: không có công cụ nào khả dụng",
             failure="unavailable",
         )
-    transcript: list[str] = []
+    # (what was done, what it returned): the last result is read nearly whole, the earlier ones
+    # short (_transcript).
+    steps: list[tuple[str, str | None]] = []
     datasets: list[str] = []
     # Surface ids Ask needs on the lead step (e.g. forecast_id → "Mở studio"), not the full
     # inner transcript.
@@ -149,7 +151,7 @@ async def run(
             f"<goal>\n{goal}\n</goal>\n"
             f"<question>\n{ctx.question}\n</question>\n"
             f"<datasets>\n{ctx.ws.summary()}\n</datasets>\n"
-            f"<transcript>\n" + ("\n".join(transcript) if transcript else "(trống)") + "\n"
+            f"<transcript>\n" + ("\n".join(_transcript(steps)) if steps else "(trống)") + "\n"
             "</transcript>"
         )
         try:
@@ -169,7 +171,7 @@ async def run(
                 datasets=list(dict.fromkeys(datasets)),
                 detail={
                     "specialist": specialist.name,
-                    "inner_steps": len(transcript),
+                    "inner_steps": len(steps),
                     **forwarded,
                 },
             )
@@ -185,19 +187,19 @@ async def run(
         try:
             args = tool.Args.model_validate(choice.args)
         except ValidationError as exc:
-            transcript.append(f"- {name}: tham số sai ({exc.error_count()} lỗi)")
+            steps.append((f"- {name}: tham số sai ({exc.error_count()} lỗi)", None))
             continue
         try:
             result = await tool.call(ctx, args)
         except Exception as exc:  # tool failure is feedback inside the specialist
             logger.exception("specialist %s tool %s failed", specialist.name, name)
-            transcript.append(f"- {name}: lỗi {type(exc).__name__}")
+            steps.append((f"- {name}: lỗi {type(exc).__name__}", None))
             continue
         datasets.extend(result.datasets)
         if isinstance(result.detail.get("forecast_id"), str):
             forwarded["forecast_id"] = result.detail["forecast_id"]
         note = choice.instruction.strip() or name
-        transcript.append(f"- {name} ({note}): {cut(result.observation, 500)}")
+        steps.append((f"- {name} ({note})", result.observation))
         if result.clarify is not None:
             return ToolResult(
                 result.ok,
@@ -220,5 +222,23 @@ async def run(
         f"chuyên gia {specialist.name}: hết {specialist.max_inner_steps} bước trong mà chưa tóm tắt",
         datasets=list(dict.fromkeys(datasets)),
         failure="logic",
-        detail={"specialist": specialist.name, "transcript": transcript[-6:], **forwarded},
+        detail={"specialist": specialist.name, "transcript": _transcript(steps)[-6:], **forwarded},
     )
+
+
+# What the specialist reads of a tool's result: the last one nearly whole, the earlier ones short,
+# so the prompt stays bounded over its steps. At 500 for every step, a document search showed
+# less than one passage, and the documents specialist searched the same words again until its
+# steps ran out (a meeting's owner of a follow-up, DS-AW, 13/12/2026).
+LAST_OBSERVATION = 3000
+EARLIER_OBSERVATION = 500
+
+
+def _transcript(steps: list[tuple[str, str | None]]) -> list[str]:
+    last = len(steps) - 1
+    return [
+        head
+        if observation is None
+        else f"{head}: {cut(observation, LAST_OBSERVATION if n == last else EARLIER_OBSERVATION)}"
+        for n, (head, observation) in enumerate(steps)
+    ]
