@@ -77,6 +77,8 @@ screens:
     needs_id: true
     seed_id: a0000000-0000-0000-0000-000000aa1f15
     primary_gets: ["/v1/session-reports/{id}"]
+  analysis/DASHBOARD:
+    primary_gets: ["/v1/metrics"]
   analysis/EXPLORE:
     primary_gets: ["/v1/metrics", "/v1/entities"]
   analysis/ARTIFACT:
@@ -113,8 +115,6 @@ screens:
     primary_gets: ["/v1/metrics"]
   analysis/ALERTS:
     primary_gets: ["/v1/monitors"]
-  analysis/JOB_MONITOR:
-    primary_gets: ["/v1/jobs"]
   analysis/REPORTS:
     primary_gets: ["/v1/monitors"]
   analysis/DIGEST:
@@ -263,6 +263,9 @@ screens:
     primary_gets: ["/v1/admin/organization"]
   admin/USERS:
     primary_gets: ["/v1/admin/users", "/v1/admin/roles"]
+  admin/SYSTEM:
+    # Only the door strip to Mô hình AI, Tích hợp and Giám sát; nothing to list of its own.
+    primary_gets: ["/v1/me"]
   admin/DATA_SPACES:
     primary_gets: ["/v1/data-spaces"]
   admin/DATA_SPACE_NEW:
