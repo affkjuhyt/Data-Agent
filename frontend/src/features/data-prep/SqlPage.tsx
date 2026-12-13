@@ -345,13 +345,14 @@ export default function SqlPage() {
           <Notice tone="info">
             Câu này nhắc chỉ số đã chứng nhận {hint.code}
             {hint.version != null ? ` v${hint.version}` : ''}.{' '}
-            <button
-              type="button"
-              className="underline"
+            <Button
+              kind="ghost"
+              size="sm"
+              className="h-auto px-0 py-0 underline"
               onClick={() => navigate('data', 'METRIC', hint.id)}
             >
               Mở {hint.code}
-            </button>
+            </Button>
           </Notice>
         )}
         <SqlAssistBar
@@ -466,22 +467,23 @@ export default function SqlPage() {
             <p className="text-muted-foreground da-caption">Chưa có câu nào.</p>
           )}
           {history.map((item) => (
-            <button
+            <Button
               key={item.id}
-              type="button"
+              kind="ghost"
+              size="sm"
               onClick={() => {
                 caret.current = null;
                 setSql(item.sql);
               }}
-              className="rounded-sm px-da-sm py-da-xs text-left hover:bg-subtle focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+              className="h-auto flex-col items-start gap-0 rounded-sm px-da-sm py-da-xs text-left"
             >
-              <span className="block truncate text-foreground da-caption">
+              <span className="block w-full truncate text-foreground da-caption">
                 {item.sql.replace(/\s+/g, ' ').slice(0, 72)}
               </span>
               <span className="text-muted-foreground da-caption">
                 {item.rowCount} dòng · {seconds(item.durationMs)} s
               </span>
-            </button>
+            </Button>
           ))}
         </div>
       </aside>

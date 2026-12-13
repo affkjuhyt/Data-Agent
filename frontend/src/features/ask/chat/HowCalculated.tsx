@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
 import type { AskMessage } from '../types';
 import type { MetricBlock } from './blocks/MetricCards';
@@ -28,16 +29,17 @@ export function HowCalculated({ message }: { message: AskMessage }) {
 
   return (
     <div className="flex flex-col gap-da-xs">
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="database"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex w-fit items-center gap-da-xs text-muted-foreground da-label hover:text-foreground"
+        className="w-fit px-0 text-muted-foreground"
       >
-        <Icon name="database" size={14} />
         Cách tính
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
-      </button>
+      </Button>
       {open && (
         <div className="flex flex-col gap-da-sm">
           {metrics.map((metric) => {

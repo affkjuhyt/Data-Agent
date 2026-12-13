@@ -146,19 +146,19 @@ export default function CreateDataSpacePage() {
                 {p.items.map((s) => {
                   const on = sourceIds.includes(s.id);
                   return (
-                    <button
+                    <Button kind="ghost" size="sm"
                       key={s.id}
                       type="button"
                       aria-pressed={on}
                       onClick={() => setSourceIds((list) => toggle(list, s.id))}
-                      className="inline-flex items-center gap-da-sm rounded-md px-da-xs text-foreground da-body-small hover:bg-subtle"
+                      className="gap-da-sm px-da-xs"
                     >
                       <span
                         aria-hidden
                         className={cn('size-[7px] rounded-full', on ? 'bg-success' : 'bg-border-strong')}
                       />
                       {s.name}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

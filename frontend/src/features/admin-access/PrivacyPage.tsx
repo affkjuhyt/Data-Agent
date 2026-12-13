@@ -164,14 +164,14 @@ function DsrList() {
                   {view.rows.map((d) => (
                     <tr key={d.id} className="border-b border-border align-middle hover:bg-subtle">
                       <td className="px-da-lg py-da-md">
-                        <button
+                        <Button kind="ghost" size="sm"
                           type="button"
-                          className="flex min-w-0 flex-col gap-[2px] text-left"
+                          className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
                           onClick={() => navigate('admin', 'PRIVACY', d.id)}
                         >
                           <span className="truncate text-foreground da-body-strong">{d.title}</span>
                           <span className="text-muted-foreground da-mono">{d.code}</span>
-                        </button>
+                        </Button>
                       </td>
                       <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
                         {kindOf(d)}

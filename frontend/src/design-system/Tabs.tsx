@@ -2,10 +2,9 @@ import { Tab, TabList, Tabs as AriaTabs } from 'react-aria-components';
 import { cn } from '../lib/utils';
 
 /*
- * Figma "Tab" (2015:123) and "Spec · Component · Tab": a 40px bar with a bottom border,
- * the active tab underlined 2px in primary. role=tablist; ←/→ move, Home/End jump.
- * The caller keeps the value in the URL (?tab=…) so a reload lands on the same tab, and draws the
- * panel itself: this is the tab list only (React Aria's Tabs, selection following focus).
+ * Tab list on React Aria Components 1.23 (HeroUI peer). HeroUI Tabs 3.2.9 needs
+ * element.getAnimations for its indicator; jsdom does not provide it, so the list stays on RAC
+ * until the test environment does. The caller keeps the value in the URL and draws the panel.
  */
 interface TabItem<V extends string> {
   value: V;

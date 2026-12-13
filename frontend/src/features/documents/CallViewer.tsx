@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
+import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { StatusDot } from '../../design-system/StatusDot';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -50,13 +51,14 @@ export function CallViewer({ doc, call }: { doc: DocumentView; call: CallRecordi
           <nav aria-label="Đường dẫn" className="text-muted-foreground da-caption">
             Phi cấu trúc ›{' '}
             {doc.collection && (
-              <button
-                type="button"
-                className="hover:text-foreground hover:underline"
+              <Button
+                kind="ghost"
+                size="sm"
+                className="h-auto px-0 py-0 text-inherit underline-offset-2 hover:text-foreground hover:underline"
                 onClick={() => doc.collection && navigate('data', 'COLLECTION', doc.collection.id)}
               >
                 {doc.collection.name}
-              </button>
+              </Button>
             )}
           </nav>
           <div className="flex flex-wrap items-center gap-da-md">
@@ -131,12 +133,12 @@ export function CallViewer({ doc, call }: { doc: DocumentView; call: CallRecordi
         >
           {call.transcript.map((line) => (
             <li key={line.at_s}>
-              <button
-                type="button"
+              <Button
+                kind="ghost"
                 aria-current={line === current || undefined}
                 onClick={() => seek(line.at_s)}
                 className={cn(
-                  'flex w-full items-start gap-da-md rounded-md px-da-md py-da-sm text-left hover:bg-subtle',
+                  'h-auto w-full flex-row items-start gap-da-md rounded-md px-da-md py-da-sm text-left hover:bg-subtle',
                   // Figma marks the line under the playhead with a rule below it.
                   line === current && 'rounded-none border-b border-border',
                 )}
@@ -159,7 +161,7 @@ export function CallViewer({ doc, call }: { doc: DocumentView; call: CallRecordi
                   )}
                   <span className="text-foreground da-body-small">{line.text}</span>
                 </span>
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
@@ -193,19 +195,16 @@ function PlayButton({
   onClick?: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="primary"
       aria-label={playing ? 'Tạm dừng' : 'Phát'}
-      aria-disabled={disabled || undefined}
-      onClick={disabled ? undefined : onClick}
+      disabled={disabled}
+      onClick={onClick}
+      icon={playing ? 'x' : 'play'}
       className={cn(
-        'inline-flex size-9 shrink-0 items-center justify-center rounded-full',
-        disabled
-          ? 'cursor-not-allowed bg-subtle text-muted-foreground'
-          : 'bg-primary text-primary-foreground hover:bg-primary-hover',
+        'size-9 min-w-9 shrink-0 rounded-full px-0',
+        disabled && 'bg-subtle text-muted-foreground',
       )}
-    >
-      <Icon name={playing ? 'x' : 'play'} />
-    </button>
+    />
   );
 }

@@ -73,7 +73,8 @@ describe('Button', () => {
       </Button>,
     );
     const button = screen.getByRole('button', { name: 'Lưu' });
-    expect(button).toHaveAttribute('aria-busy', 'true');
+    // HeroUI marks a pending press with data-pending (and aria-disabled), not aria-busy.
+    expect(button).toHaveAttribute('data-pending', 'true');
     fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
   });

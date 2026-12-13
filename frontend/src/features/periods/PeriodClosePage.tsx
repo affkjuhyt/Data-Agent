@@ -150,7 +150,7 @@ function PeriodBody({
           className="flex w-[260px] shrink-0 flex-col border-r border-border pt-da-lg max-[1023px]:hidden"
         >
           {periods.map((p) => (
-            <button
+            <Button kind="ghost" size="sm"
               key={p.id}
               type="button"
               aria-current={p.id === period.id ? 'page' : undefined}
@@ -169,7 +169,7 @@ function PeriodBody({
                 {p.code}
               </span>
               <StatusDot tone={PERIOD_STATUS[p.status].tone}>{periodLabel(p)}</StatusDot>
-            </button>
+            </Button>
           ))}
         </nav>
 

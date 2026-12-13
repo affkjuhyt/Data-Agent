@@ -123,13 +123,13 @@ export default function ExamplesPage() {
                       )}
                     >
                       <td className="px-da-lg py-da-md">
-                        <button
+                        <Button kind="ghost" size="sm"
                           type="button"
                           onClick={() => setSelectedId(e.id)}
                           className="text-left text-foreground da-body-strong"
                         >
                           {e.question}
-                        </button>
+                        </Button>
                       </td>
                       <td className="px-da-lg py-da-md text-muted-foreground da-mono">
                         {e.usage_text ?? '—'}

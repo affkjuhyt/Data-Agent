@@ -248,7 +248,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
               const look = VERSION_STATUS[v.status];
               return (
                 <li key={v.id}>
-                  <button
+                  <Button kind="ghost" size="sm"
                     type="button"
                     aria-current={v.id === shown?.id ? 'true' : undefined}
                     onClick={() => setShownId(v.id)}
@@ -264,7 +264,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
                         .join(' · ')}
                     </span>
                     <StatusDot tone={look.tone}>{look.label}</StatusDot>
-                  </button>
+                  </Button>
                 </li>
               );
             })}

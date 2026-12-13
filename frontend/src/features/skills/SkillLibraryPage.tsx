@@ -197,13 +197,13 @@ function SkillRow({
     <tr className="border-b border-border align-middle">
       <td className="py-[9px] pl-da-lg">
         <div className="flex min-w-0 flex-col items-start gap-[2px]">
-          <button
+          <Button kind="ghost" size="sm"
             type="button"
             onClick={onRun}
-            className="text-left text-foreground da-body-strong hover:underline"
+            className="h-auto text-left text-foreground da-body-strong hover:underline"
           >
             {skill.name}
-          </button>
+          </Button>
           <span className="text-muted-foreground da-caption">{skill.description}</span>
         </div>
       </td>

@@ -238,16 +238,16 @@ function Door<T>({
       <ul className="flex flex-col">
         {rows.map((row) => (
           <li key={row.id} className="border-b border-border last:border-b-0">
-            <button
-              type="button"
+            <Button
+              kind="ghost"
               onClick={row.onOpen}
-              className="flex w-full items-baseline justify-between gap-da-md py-da-sm text-left"
+              className="h-auto w-full items-baseline justify-between gap-da-md py-da-sm text-left"
             >
               <span className="min-w-0 truncate text-foreground da-body-strong">{row.label}</span>
               {row.meta && (
                 <span className="shrink-0 text-muted-foreground da-caption">{row.meta}</span>
               )}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

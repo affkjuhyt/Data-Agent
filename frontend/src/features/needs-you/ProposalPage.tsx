@@ -349,14 +349,15 @@ function ChangeSummary({ summary, diff }: { summary: Proposal['summary']; diff: 
           </tbody>
         </table>
       )}
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
         aria-expanded={showDiff}
         onClick={() => setShowDiff((v) => !v)}
-        className="self-start text-primary da-body-small hover:underline"
+        className="h-auto self-start px-0 py-0 text-primary da-body-small underline-offset-2 hover:underline"
       >
         Chi tiết kỹ thuật
-      </button>
+      </Button>
       {showDiff && (
         <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-subtle p-da-md text-foreground da-mono">
           {JSON.stringify(diff, null, 2)}

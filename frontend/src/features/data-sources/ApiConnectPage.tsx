@@ -234,12 +234,12 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
         <ol aria-label="Các bước" className="grid grid-cols-4 gap-da-xs">
           {STEPS.map((s, i) => (
             <li key={s.value}>
-              <button
-                type="button"
+              <Button
+                kind="secondary"
                 aria-current={step === s.value ? 'step' : undefined}
                 onClick={() => setStep(s.value)}
                 className={cn(
-                  'flex w-full items-center gap-da-sm rounded-md border px-da-md py-da-sm text-left hover:bg-subtle',
+                  'h-auto w-full justify-start gap-da-sm px-da-md py-da-sm text-left',
                   step === s.value ? 'border-primary' : 'border-border',
                 )}
               >
@@ -248,7 +248,7 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
                   {done[s.value] && <span className="sr-only"> xong</span>}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-foreground da-label">{s.label}</span>
-              </button>
+              </Button>
             </li>
           ))}
         </ol>

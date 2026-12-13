@@ -160,26 +160,28 @@ function ExploreView({
           <ul aria-label="Bộ lọc đang dùng" className="flex flex-wrap items-center gap-da-sm">
             {filters.map((f, i) => (
               <li key={`${f.column}-${i}`}>
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
+                  size="sm"
                   aria-label={`Bỏ lọc ${filterText(f)}`}
                   onClick={() => onFilters(filters.filter((_, j) => j !== i))}
-                  className="inline-flex items-center gap-da-sm rounded-full px-da-xs text-foreground da-body-small hover:bg-subtle"
+                  className="h-auto inline-flex items-center gap-da-sm rounded-full px-da-xs text-foreground da-body-small hover:bg-subtle"
                 >
                   <span aria-hidden className="size-[7px] rounded-full bg-primary" />
                   {filterText(f)}
                   <Icon name="x" className="text-muted-foreground" />
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
-          <button
-            type="button"
+          <Button
+            kind="secondary"
+            size="sm"
             onClick={() => setAdding(true)}
             className="rounded-full border border-border px-da-md py-da-xs text-muted-foreground da-mono hover:bg-subtle"
           >
             + Thêm lọc
-          </button>
+          </Button>
           <span className="flex-1" />
           <span className="text-muted-foreground da-caption">
             {preview.matched_capped ? 'Từ ' : ''}
@@ -210,18 +212,18 @@ function ExploreView({
                         column={c.name}
                         className="border-r border-border p-0 font-normal last:border-r-0"
                       >
-                        <button
-                          type="button"
+                        <Button
+                          kind="ghost"
                           aria-pressed={column === c.name}
                           onClick={() => setColumn(c.name)}
                           className={cn(
-                            'flex w-full min-w-[90px] flex-col items-start px-da-md py-da-sm text-left',
+                            'h-auto w-full min-w-[90px] flex-col items-start rounded-none px-da-md py-da-sm text-left',
                             column === c.name ? 'bg-accent' : 'hover:bg-background',
                           )}
                         >
                           <span className="text-foreground da-mono">{c.name}</span>
                           <span className="text-muted-foreground da-caption">{c.type_label}</span>
-                        </button>
+                        </Button>
                       </SortableTh>
                     ))}
                   </tr>

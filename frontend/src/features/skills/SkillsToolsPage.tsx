@@ -8,6 +8,7 @@ import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusDot } from '../../design-system/StatusDot';
 import { Tabs } from '../../design-system/Tabs';
+import { Button } from '../../design-system/Button';
 import { formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
@@ -132,10 +133,10 @@ function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
           .filter(Boolean)
           .join(' · ') || 'chưa chạy trong 30 ngày';
   return (
-    <button
+    <Button kind="secondary" size="sm"
       type="button"
       onClick={onOpen}
-      className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"
+      className="h-auto flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"
     >
       <span className="flex w-full items-center gap-da-sm">
         <span className="min-w-0 flex-1 text-foreground da-heading-3">{skill.name}</span>
@@ -147,7 +148,7 @@ function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
         <span className="text-muted-foreground">·</span>
         <span className="text-muted-foreground">{usage}</span>
       </span>
-    </button>
+    </Button>
   );
 }
 

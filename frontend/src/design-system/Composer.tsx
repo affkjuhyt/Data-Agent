@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 import { Icon } from './Icon';
 
 /*
@@ -71,21 +72,20 @@ export function Composer({
           aria-label={placeholder}
           className="min-h-8 flex-1 resize-none bg-transparent py-1.5 text-foreground outline-none da-body placeholder:text-muted-foreground focus-visible:shadow-none"
         />
-        <button
-          type="button"
+        <Button
+          kind="primary"
+          size="sm"
           aria-label="Gửi"
-          aria-busy={sending || undefined}
+          data-busy={sending || undefined}
+          disabled={!text.trim()}
           onClick={() => submit(false)}
-          className={cn(
-            'inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary-hover',
-            (sending || !text.trim()) && 'opacity-85',
-          )}
+          className="size-8 shrink-0 p-0"
         >
           <Icon
             name={sending ? 'refresh' : 'arrow-up'}
             className={sending ? 'animate-spin' : undefined}
           />
-        </button>
+        </Button>
       </div>
     </div>
   );

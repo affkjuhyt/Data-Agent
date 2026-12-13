@@ -53,14 +53,14 @@ export function ProductDrawer({ id, onClose }: { id: string; onClose: () => void
             </p>
           )}
         </div>
-        <button
+        <Button kind="ghost" size="sm"
           type="button"
           aria-label="Đóng"
           onClick={onClose}
           className="rounded-sm text-foreground hover:bg-subtle"
         >
           <Icon name="x" />
-        </button>
+        </Button>
       </div>
       <Tabs<Tab>
         label="Chi tiết sản phẩm"

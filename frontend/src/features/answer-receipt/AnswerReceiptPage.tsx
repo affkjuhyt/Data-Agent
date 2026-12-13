@@ -145,13 +145,14 @@ function ReceiptBody({ receipt }: { receipt: AnswerReceipt }) {
       <p className="text-muted-foreground da-caption">
         {formatDateTime(receipt.created_at)} ·{' '}
         {receipt.data_product ? (
-          <button
-            type="button"
-            className="text-info hover:underline"
+          <Button
+            kind="ghost"
+            size="sm"
+            className="h-auto px-0 py-0 text-info underline-offset-2 hover:underline"
             onClick={() => navigate('data', 'ANSWER_PRODUCTS', receipt.data_product!.id)}
           >
             {receipt.data_product.name}
-          </button>
+          </Button>
         ) : (
           'Ngoài data product'
         )}

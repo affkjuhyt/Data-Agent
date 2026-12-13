@@ -537,27 +537,27 @@ function StarModel({
             />
           ))}
         </svg>
-        <button
+        <Button kind="secondary" size="sm"
           type="button"
           aria-pressed={selected === 'fact'}
           aria-label={`Bảng sự kiện ${mart.fact.name}`}
-          className="absolute text-left"
+          className="h-auto absolute text-left"
           style={layout.fact}
           onClick={() => onSelect('fact')}
         >
           <TableBox table={mart.fact} strong selected={selected === 'fact'} />
-        </button>
+        </Button>
         {mart.dimensions.map((dimension, index) => {
           const suggested = dimension.suggested && mart.suggestion;
           return (
-            <button
+            <Button kind="secondary" size="sm"
               key={`${dimension.name}-${index}`}
               type="button"
               aria-pressed={selected === dimension.name}
               aria-label={
                 suggested ? `${dimension.name}: chiều agent gợi ý, xem đề xuất` : dimension.name
               }
-              className="absolute text-left"
+              className="h-auto absolute text-left"
               style={{ ...layout.slots[index], width: DIM_WIDTH }}
               onClick={() => (suggested ? onSuggestion() : onSelect(dimension.name))}
             >
@@ -566,7 +566,7 @@ function StarModel({
                 dashed={Boolean(dimension.suggested)}
                 selected={selected === dimension.name}
               />
-            </button>
+            </Button>
           );
         })}
       </div>

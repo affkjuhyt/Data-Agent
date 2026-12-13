@@ -159,7 +159,7 @@ function ProductCard({
   const badge = BADGE[product.breaking_change ? 'breaking' : product.status];
   const never = product.used_by_spaces === null;
   return (
-    <button
+    <Button kind="secondary" size="sm"
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
@@ -187,7 +187,7 @@ function ProductCard({
         />
         <Stat label="Cập nhật" value={formatTime(product.refreshed_at)} />
       </span>
-    </button>
+    </Button>
   );
 }
 

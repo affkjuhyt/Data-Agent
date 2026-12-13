@@ -136,12 +136,12 @@ function ProductCard({
   const fresh = FRESH[product.freshness_state];
   return (
     <li>
-      <button
-        type="button"
+      <Button
+        kind="ghost"
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
         className={cn(
-          'flex w-full flex-col gap-[2px] rounded-md border px-da-md py-da-sm text-left',
+          'h-auto w-full flex-col gap-[2px] rounded-md border px-da-md py-da-sm text-left',
           selected
             ? 'border-primary bg-accent'
             : 'border-border bg-card hover:border-border-strong',
@@ -173,7 +173,7 @@ function ProductCard({
             {product.next_due_at ? ` · hạn kế ${dueText(product.next_due_at)}` : ''}
           </StatusDot>
         )}
-      </button>
+      </Button>
     </li>
   );
 }

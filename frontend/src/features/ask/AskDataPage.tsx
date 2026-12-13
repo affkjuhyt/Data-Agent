@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
+import { Button } from '../../design-system/Button';
 import { useToast } from '../../design-system/Toast';
 import type { Feedback } from '../../lib/v1/answerReports';
 import { getExploreModel } from '../../lib/v1/explore';
@@ -198,22 +199,24 @@ export default function AskDataPage() {
       <section aria-label="Hỏi đáp" className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-da-md border-b border-border px-da-xl py-da-md">
           <h1 className="m-0 min-w-0 flex-1 truncate text-foreground da-heading-3">{title}</h1>
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             onClick={() => setNotesOpen(true)}
             title="Mục tiêu, mùa vụ, quy định agent dùng để đánh giá con số"
-            className="inline-flex shrink-0 items-center gap-da-xs text-muted-foreground da-caption hover:text-foreground"
+            className="shrink-0 text-muted-foreground da-caption"
           >
             Bối cảnh nghiệp vụ{notesInUse > 0 ? ` · ${notesInUse}` : ''}
-          </button>
+          </Button>
           {messages.length > 0 && (
-            <button
-              type="button"
+            <Button
+              kind="ghost"
+              size="sm"
               onClick={newConversation}
-              className="text-primary da-body-strong hover:underline min-[1024px]:hidden"
+              className="text-primary min-[1024px]:hidden"
             >
               Cuộc trò chuyện mới
-            </button>
+            </Button>
           )}
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">

@@ -165,13 +165,13 @@ function ComparisonTable({
                 {row.retro_change_id &&
                 // Only the first row of a retro change links to it; the rest say "như trên".
                 rows.find((x) => x.retro_change_id === row.retro_change_id) === row ? (
-                  <button
+                  <Button kind="ghost" size="sm"
                     type="button"
                     onClick={() => onRetro(row.retro_change_id ?? '')}
                     className="text-left text-primary hover:underline"
                   >
                     {row.reason}
-                  </button>
+                  </Button>
                 ) : (
                   (row.reason ?? '—')
                 )}

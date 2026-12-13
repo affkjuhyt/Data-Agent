@@ -139,7 +139,7 @@ export default function SourceAuthorityPage() {
                     <Fragment key={a.id}>
                       <tr className="border-b border-border">
                         <td className="px-da-lg py-da-md">
-                          <button
+                          <Button kind="ghost" size="sm"
                             type="button"
                             aria-expanded={isOpen}
                             onClick={() => setOpen(isOpen ? undefined : a.data_kind)}
@@ -155,7 +155,7 @@ export default function SourceAuthorityPage() {
                               size={12}
                               className={isOpen ? 'rotate-180' : undefined}
                             />
-                          </button>
+                          </Button>
                           {a.status === 'draft' && (
                             <StatusDot tone="info">Bản nháp · chờ duyệt</StatusDot>
                           )}

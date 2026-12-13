@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../../../../design-system/Button';
 import { Dialog } from '../../../../design-system/Dialog';
 import { Icon } from '../../../../design-system/Icon';
 import { Menu } from '../../../../design-system/Menu';
@@ -72,7 +73,8 @@ export function ResultCard({
       <DataGrid columns={columns} rows={rows} rowCount={rowCount} title={title} pageSize={big ? 20 : 8} />
     );
 
-  const toolButton = 'inline-flex items-center gap-[4px] rounded-sm px-da-sm py-[3px] text-muted-foreground da-body-small hover:bg-subtle hover:text-foreground';
+  const toolButton =
+    'h-auto gap-[4px] rounded-sm px-da-sm py-[3px] text-muted-foreground da-body-small';
 
   return (
     <section aria-label={`Kết quả: ${title}`} className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md">
@@ -87,7 +89,10 @@ export function ResultCard({
                 role="tab"
                 aria-selected={view === v}
                 onClick={() => setView(v)}
-                className={cn('rounded-sm px-da-sm py-[2px] da-caption', view === v ? 'bg-accent text-primary' : 'text-muted-foreground')}
+                className={cn(
+                  'rounded-sm px-da-sm py-[2px] da-caption',
+                  view === v ? 'bg-accent text-primary' : 'text-muted-foreground',
+                )}
               >
                 {v === 'chart' ? 'Biểu đồ' : 'Bảng'}
               </button>
@@ -95,18 +100,18 @@ export function ResultCard({
           </div>
         )}
         {onOpenExplore && (
-          <button type="button" className={toolButton} onClick={onOpenExplore}>
-            <Icon name="compare" size={14} /> Mở trong Khám phá
-          </button>
+          <Button kind="ghost" size="sm" icon="compare" className={toolButton} onClick={onOpenExplore}>
+            Mở trong Khám phá
+          </Button>
         )}
         {queryRunId && (
-          <button type="button" className={toolButton} onClick={() => setExplore(true)}>
-            <Icon name="search" size={14} /> SQL
-          </button>
+          <Button kind="ghost" size="sm" icon="search" className={toolButton} onClick={() => setExplore(true)}>
+            SQL
+          </Button>
         )}
-        <button type="button" className={toolButton} onClick={() => setFull(true)}>
-          <Icon name="external-link" size={14} /> Xem
-        </button>
+        <Button kind="ghost" size="sm" icon="external-link" className={toolButton} onClick={() => setFull(true)}>
+          Xem
+        </Button>
         {filters.length > 0 && (
           <Popover
             label="Bộ lọc của câu trả lời"

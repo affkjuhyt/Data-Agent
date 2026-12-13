@@ -17,10 +17,12 @@ describe('ClarificationCard (E4)', () => {
     const onAnswer = vi.fn();
     render(<ClarificationCard clarification={card} onAnswer={onAnswer} />);
     const confirm = screen.getByRole('button', { name: 'Xác nhận' });
-    expect(confirm).toBeDisabled();
+    // Product Button stays focusable: inactive is aria-disabled, not native disabled.
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Số đơn Internet là bao nhiêu?' }));
     expect(onAnswer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Số khách hàng mua qua Internet là bao nhiêu?' }));
+    expect(confirm).not.toHaveAttribute('aria-disabled');
     fireEvent.click(confirm);
     expect(onAnswer).toHaveBeenCalledWith({ text: 'Số khách hàng mua qua Internet là bao nhiêu?', answers: [] });
   });

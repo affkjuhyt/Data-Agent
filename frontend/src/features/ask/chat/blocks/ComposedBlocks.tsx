@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button } from '../../../../design-system/Button';
 import { BlockBoundary } from '../../../../design-system/ErrorBoundaries';
 import { Icon, type IconName } from '../../../../design-system/Icon';
 import { formatNumber } from '../../../../lib/formatVN';
@@ -179,17 +180,20 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
       {alternatives.length > 1 && (
         <div role="group" aria-label="Kiểu biểu đồ" className="flex flex-wrap gap-da-xs">
           {alternatives.map((t) => (
-            <button
+            <Button
               key={t}
-              type="button"
+              kind="secondary"
+              size="sm"
               aria-pressed={t === type}
               onClick={() => setChosen(t)}
-              className={`rounded-md border px-da-sm py-[2px] da-caption ${
-                t === type ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-subtle'
+              className={`h-auto rounded-md border px-da-sm py-[2px] da-caption ${
+                t === type
+                  ? 'border-primary bg-primary/10 text-foreground'
+                  : 'border-border text-muted-foreground'
               }`}
             >
               {CHART_LABEL[t]}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -216,9 +220,14 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
       {hidden.length > 0 && (
         <p className="m-0 flex flex-wrap items-center gap-da-sm text-muted-foreground da-caption">
           Đã ẩn {hidden.join(', ')}.
-          <button type="button" className="text-primary hover:underline" onClick={() => setHidden([])}>
+          <Button
+            kind="ghost"
+            size="sm"
+            className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
+            onClick={() => setHidden([])}
+          >
             Hiện lại
-          </button>
+          </Button>
         </p>
       )}
       <PointMenu
@@ -284,14 +293,15 @@ function HypothesisBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
           <li key={i} className="flex items-start justify-between gap-da-sm rounded-md border border-border px-da-md py-da-sm">
             <span className="text-foreground">{str(item.text)}</span>
             {ctx.onAsk && str(item.check) && (
-              <button
-                type="button"
-                className="shrink-0 rounded-md border border-border px-da-sm py-[2px] da-caption hover:bg-subtle"
+              <Button
+                kind="secondary"
+                size="sm"
+                className="h-auto shrink-0 px-da-sm py-[2px] da-caption"
                 onClick={() => ctx.onAsk?.(str(item.check))}
                 title={str(item.check)}
               >
                 Kiểm tra
-              </button>
+              </Button>
             )}
           </li>
         ))}
@@ -362,15 +372,16 @@ function ReconciliationBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
       )}
       {details.length > 0 && (
         <>
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="inline-flex items-center gap-da-xs text-left text-muted-foreground da-caption"
+            className="h-auto justify-start gap-da-xs px-0 py-0 text-left text-muted-foreground da-caption"
           >
             <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
             Cách đối chiếu ({details.length})
-          </button>
+          </Button>
           {open && (
             <ul className="m-0 list-disc pl-da-lg da-body-small text-foreground">
               {details.map((d) => (
@@ -448,25 +459,26 @@ function CodeBlock({ block }: { block: Block }) {
   const code = str(block.content);
   return (
     <section className="rounded-md border border-border">
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-da-sm px-da-md py-da-sm text-left text-foreground da-label hover:bg-subtle"
+        className="h-auto w-full justify-start gap-da-sm rounded-none px-da-md py-da-sm text-left text-foreground da-label"
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
         {str(block.title) || 'Cách tính (Python)'}
-      </button>
+      </Button>
       {open && (
         <div className="relative border-t border-border">
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="copy"
             aria-label="Sao chép code"
             onClick={() => void navigator.clipboard?.writeText(code)}
-            className="absolute right-da-sm top-da-sm rounded p-da-xs text-muted-foreground hover:bg-subtle"
-          >
-            <Icon name="copy" size={14} />
-          </button>
+            className="absolute right-da-sm top-da-sm size-7 min-w-7 px-0 text-muted-foreground"
+          />
           <pre className="m-0 overflow-x-auto p-da-md da-caption">
             <code>{code}</code>
           </pre>

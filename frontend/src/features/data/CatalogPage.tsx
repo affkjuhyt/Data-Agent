@@ -1,6 +1,7 @@
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Button } from '../../design-system/Button';
 import {
   SortableTh,
   TablePager,
@@ -84,23 +85,25 @@ export default function CatalogPage() {
                           {KIND_LABEL[asset.kind]}
                         </td>
                         <td className="px-da-lg py-da-md">
-                          <button
-                            type="button"
-                            className="text-left text-foreground da-body-strong"
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            className="h-auto px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
                             onClick={() => open(asset.open)}
                           >
                             {asset.name}
-                          </button>
+                          </Button>
                         </td>
                         <td className="px-da-lg py-da-md da-body-small">
                           {asset.sourceLink ? (
-                            <button
-                              type="button"
-                              className="text-left text-foreground"
+                            <Button
+                              kind="ghost"
+                              size="sm"
+                              className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
                               onClick={() => open(asset.sourceLink!)}
                             >
                               {asset.source}
-                            </button>
+                            </Button>
                           ) : (
                             <span className="text-muted-foreground">{asset.source}</span>
                           )}

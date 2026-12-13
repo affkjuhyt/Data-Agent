@@ -94,18 +94,18 @@ function ThreadList({ collectionId, selectedId }: { collectionId: string; select
           <ul className="flex flex-col gap-da-xs">
             {p.items.map((row) => (
               <li key={row.id}>
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
                   aria-current={row.id === selectedId || undefined}
                   onClick={() => navigate('data', 'DOCUMENT', row.id)}
                   className={cn(
-                    'flex w-full flex-col gap-da-xs rounded-md border p-da-md text-left hover:bg-subtle',
+                    'h-auto w-full flex-col gap-da-xs rounded-md border p-da-md text-left hover:bg-subtle',
                     row.id === selectedId ? 'border-border' : 'border-transparent',
                   )}
                 >
                   <span className="text-foreground da-body-strong">{row.title}</span>
                   {row.thread && <ThreadMeta thread={row.thread} />}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

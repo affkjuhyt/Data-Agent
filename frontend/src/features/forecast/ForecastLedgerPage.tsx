@@ -228,13 +228,14 @@ function LedgerBody({
       cell: (r) =>
         r.error_book_ref ? (
           // Error Book ids are the code in lower case (EB-0031 → eb-0031), P07 SCR-69.
-          <button
-            type="button"
-            className="font-medium text-info hover:underline"
+          <Button
+            kind="ghost"
+            size="sm"
+            className="h-auto px-0 py-0 font-medium text-info underline-offset-2 hover:underline"
             onClick={() => navigate('data', 'ERROR_BOOK', r.error_book_ref?.toLowerCase())}
           >
             {r.error_book_ref}
-          </button>
+          </Button>
         ) : (
           <span className="text-muted-foreground">—</span>
         ),

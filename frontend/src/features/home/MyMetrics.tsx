@@ -67,23 +67,25 @@ export function MyMetrics({
             >
               Hỏi chỉ số này
             </Button>
-            <button
-              type="button"
+            <Button
+              kind="ghost"
+              size="sm"
               aria-label={`Xem định nghĩa ${name}`}
               onClick={() => onOpen(m.metric_id)}
-              className="text-primary da-body-strong hover:underline"
+              className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
             >
               Xem định nghĩa
-            </button>
+            </Button>
             {m.why && (
               // AN-11: the move the card shows, asked as the Dashboard's cards ask it.
-              <button
-                type="button"
+              <Button
+                kind="ghost"
+                size="sm"
                 onClick={() => onAsk(m.why!)}
-                className="text-primary da-body-strong hover:underline"
+                className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
               >
                 Vì sao thay đổi?
-              </button>
+              </Button>
             )}
           </span>
         </KpiCard>

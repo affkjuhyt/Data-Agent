@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 import { Icon } from './Icon';
 import { useInitialFocus } from './useInitialFocus';
 
@@ -72,14 +73,15 @@ function DrawerPanel({
             </Heading>
             {description && <p className="text-muted-foreground da-caption">{description}</p>}
           </div>
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             aria-label="Đóng"
             onClick={onClose}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-subtle"
+            className="size-7 shrink-0 p-0"
           >
             <Icon name="x" />
-          </button>
+          </Button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-da-xl py-da-lg">{children}</div>
         {footer && (

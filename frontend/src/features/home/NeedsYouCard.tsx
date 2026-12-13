@@ -1,4 +1,5 @@
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
 import { StatusDot } from '../../design-system/StatusDot';
 import { formatElapsed } from '../../lib/formatVN';
@@ -55,14 +56,14 @@ export function NeedsYouCard({
               const waited = (Date.now() - new Date(request.created_at).getTime()) / 1000;
               return (
                 <li key={request.id}>
-                  <button
-                    type="button"
+                  <Button
+                    kind="ghost"
                     onClick={() => {
                       const detail = detailRouteOf(request);
                       if (detail) onOpenDetail(detail);
                       else onOpen();
                     }}
-                    className="flex w-full flex-col gap-da-sm border-b border-border p-da-md text-left hover:bg-subtle"
+                    className="h-auto w-full flex-col gap-da-sm rounded-none border-b border-border px-da-md py-da-md text-left hover:bg-subtle"
                   >
                     <span className="text-foreground da-body-strong">{request.title}</span>
                     <span className="flex w-full items-center gap-da-md">
@@ -71,7 +72,7 @@ export function NeedsYouCard({
                       </span>
                       <StatusDot tone={look.dot}>{ACTION[kind] || look.label(request)}</StatusDot>
                     </span>
-                  </button>
+                  </Button>
                 </li>
               );
             })}
@@ -79,13 +80,14 @@ export function NeedsYouCard({
         )}
       </AsyncRegion>
       {items.length > MAX_ROWS && (
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
           onClick={onOpen}
-          className="self-start text-primary da-body-strong hover:underline"
+          className="h-auto self-start px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
         >
           Xem tất cả {items.length} việc
-        </button>
+        </Button>
       )}
     </Card>
   );

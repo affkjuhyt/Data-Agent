@@ -102,13 +102,14 @@ function ValidityView({ v }: { v: DocumentValidity }) {
           breadcrumb={['Dữ liệu', 'Tài liệu', 'Hiệu lực văn bản']}
           title={
             <span className="flex flex-wrap items-center gap-[10px]">
-              <button
-                type="button"
-                className="text-left hover:underline"
+              <Button
+                kind="ghost"
+                size="sm"
+                className="h-auto px-0 py-0 text-left underline-offset-2 hover:underline"
                 onClick={() => navigate('data', 'DOCUMENT', v.document_id)}
               >
                 {v.title}
-              </button>
+              </Button>
               <StatusDot tone={v.status.tone}>{v.status.text}</StatusDot>
             </span>
           }

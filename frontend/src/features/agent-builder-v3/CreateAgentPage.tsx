@@ -223,7 +223,7 @@ export default function CreateAgentPage() {
               <ul className="flex flex-col gap-[14px]">
                 {list.items.map((template) => (
                   <li key={template.ref}>
-                    <button
+                    <Button kind="ghost" size="sm"
                       type="button"
                       onClick={() => pickTemplate(template.ref, template.description)}
                       aria-pressed={templateRef === template.ref}
@@ -237,7 +237,7 @@ export default function CreateAgentPage() {
                       <span className="min-w-0 flex-1 text-foreground da-body-small">
                         {template.title}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -351,7 +351,7 @@ function ProposalRow({ line, onCorrect }: { line: DraftLine; onCorrect: (text: s
             className="w-full rounded-sm border border-ring bg-card px-da-sm py-[3px] text-foreground outline-none da-body-small"
           />
         ) : (
-          <button
+          <Button kind="ghost" size="sm"
             type="button"
             onClick={() => {
               setValue(line.text);
@@ -361,7 +361,7 @@ function ProposalRow({ line, onCorrect }: { line: DraftLine; onCorrect: (text: s
             className="w-full rounded-sm px-da-sm py-[3px] text-left text-foreground da-body-small hover:bg-subtle"
           >
             {line.text}
-          </button>
+          </Button>
         )}
       </td>
       <td className="px-da-lg py-[9px] text-warning da-caption">{line.flag}</td>

@@ -130,13 +130,14 @@ export function ShareDialog({
       onClose={onClose}
       footer={
         <>
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             onClick={copyLink}
-            className="text-primary da-body-strong hover:underline"
+            className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
           >
             Sao chép liên kết
-          </button>
+          </Button>
           <span className="flex-1" />
           <Button kind="ghost" onClick={onClose}>
             Huỷ
@@ -163,14 +164,14 @@ export function ShareDialog({
           >
             {available.map((p) => (
               <li key={p.id} role="option" aria-selected={false}>
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
                   onClick={() => add(p)}
-                  className="flex w-full flex-col rounded-sm px-da-md py-da-sm text-left hover:bg-subtle"
+                  className="h-auto w-full flex-col rounded-sm px-da-md py-da-sm text-left hover:bg-subtle"
                 >
                   <span className="text-foreground da-body-strong">{p.name}</span>
                   <span className="text-muted-foreground da-caption">{p.detail}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

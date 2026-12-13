@@ -45,13 +45,14 @@ export function DataSpacePicker({
       <BrandBar>
         <span className="text-muted-foreground da-label">
           {name} ·{' '}
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             onClick={onLogout}
-            className="hover:text-foreground hover:underline"
+            className="h-auto px-0 py-0 underline-offset-2 hover:text-foreground hover:underline"
           >
             Đăng xuất
-          </button>
+          </Button>
         </span>
       </BrandBar>
       {/* Figma draws the greeting at 24px and the card names at 15px, both semibold, without a

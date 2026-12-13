@@ -1,4 +1,5 @@
 import { Avatar } from '../../design-system/Avatar';
+import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Menu } from '../../design-system/Menu';
 import { routePath } from '../../routePath';
@@ -76,20 +77,21 @@ export function AppTopBar({
 
       <span className="min-w-2.5 flex-1 max-[767px]:hidden" aria-hidden />
 
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="search"
         onClick={onOpenCommand}
         aria-label="Mở bảng lệnh (⌘K)"
-        className="flex h-8 w-[260px] shrink-0 items-center gap-da-sm rounded-md bg-subtle px-da-md text-left max-[1439px]:w-auto max-[767px]:hidden"
+        className="h-8 w-[260px] shrink-0 justify-start gap-da-sm rounded-md bg-subtle px-da-md text-left max-[1439px]:w-auto max-[767px]:hidden"
       >
-        <Icon name="search" className="text-muted-foreground" />
         <span className="flex-1 truncate text-muted-foreground da-body-small max-[1439px]:hidden">
           Hỏi agent hoặc tìm…
         </span>
         <kbd className="rounded-sm border border-border px-da-xs text-muted-foreground da-mono">
           ⌘K
         </kbd>
-      </button>
+      </Button>
 
       {runningAgents !== undefined && runningAgents > 0 && (
         <span className="inline-flex shrink-0 items-center gap-da-sm rounded-full bg-accent px-da-md py-da-xs text-primary da-label max-[1023px]:hidden">
@@ -98,14 +100,14 @@ export function AppTopBar({
         </span>
       )}
 
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="bell"
         onClick={onOpenNotifications}
         aria-label="Thông báo"
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-subtle"
-      >
-        <Icon name="bell" />
-      </button>
+        className="size-7 min-w-7 shrink-0 px-0 text-muted-foreground"
+      />
       <Menu
         label="Tài khoản"
         trigger={<Avatar name={userName} />}

@@ -16,6 +16,7 @@
  * text only.
  */
 import { useState } from 'react';
+import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
 import { cn } from '../../../lib/utils';
 import { optionLabel, reasonLabel } from '../labels';
@@ -98,9 +99,14 @@ export function ClarificationCard({
     return (
       <p className="m-0 flex items-center gap-da-sm text-muted-foreground da-caption" data-testid="clarification-skipped">
         Đã bỏ qua câu hỏi lại; bạn có thể hỏi lại theo cách khác.
-        <button type="button" className="text-primary hover:underline" onClick={() => setSkipped(false)}>
+        <Button
+          kind="ghost"
+          size="sm"
+          className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
+          onClick={() => setSkipped(false)}
+        >
           Mở lại
-        </button>
+        </Button>
       </p>
     );
   }
@@ -149,9 +155,10 @@ export function ClarificationCard({
                 {options.map(opt => {
                   const selected = !!pick && !pick.custom && pick.value === opt;
                   return (
-                    <button
+                    <Button
                       key={opt}
-                      type="button"
+                      kind="secondary"
+                      size="sm"
                       disabled={disabled}
                       onClick={() => choose(i, { value: opt, custom: false })}
                       className={optionClass(selected)}
@@ -159,20 +166,21 @@ export function ClarificationCard({
                       title={opt !== optionLabel(opt) ? opt : undefined}
                     >
                       {optionLabel(opt)}
-                    </button>
+                    </Button>
                   );
                 })}
-                <button
-                  type="button"
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  icon="edit"
                   disabled={disabled}
                   onClick={() => setOtherOpen(prev => ({ ...prev, [i]: !prev[i] }))}
                   className={optionClass(!!pick?.custom)}
                   aria-expanded={!!otherOpen[i]}
                   aria-pressed={!!pick?.custom}
                 >
-                  <Icon name="edit" size={12} />
                   {pick?.custom ? `Khác: ${pick.value}` : 'Khác…'}
-                </button>
+                </Button>
               </div>
             )}
 
@@ -188,15 +196,15 @@ export function ClarificationCard({
                   aria-label={many ? `Câu trả lời khác ${i + 1}` : 'Câu trả lời khác'}
                   className="min-w-0 flex-1 bg-transparent text-foreground outline-none da-body-small placeholder:text-muted-foreground focus-visible:shadow-none"
                 />
-                <button
-                  type="button"
+                <Button
+                  kind="primary"
+                  size="sm"
+                  icon="arrow-up"
                   onClick={() => submitDraft(i)}
                   disabled={disabled || !(drafts[i] ?? '').trim()}
                   aria-label={many ? `Gửi câu trả lời ${i + 1}` : 'Gửi câu trả lời'}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary-hover disabled:bg-subtle disabled:text-muted-foreground"
-                >
-                  <Icon name="arrow-up" size={14} />
-                </button>
+                  className="size-7 min-w-7 shrink-0 px-0"
+                />
               </div>
             )}
           </div>
@@ -204,22 +212,12 @@ export function ClarificationCard({
       })}
 
       <div className="flex justify-end gap-da-sm">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => setSkipped(true)}
-          className="rounded-md px-da-md py-[5px] text-muted-foreground da-body-small hover:bg-subtle hover:text-foreground disabled:opacity-50"
-        >
+        <Button kind="ghost" size="sm" disabled={disabled} onClick={() => setSkipped(true)}>
           Bỏ qua
-        </button>
-        <button
-          type="button"
-          disabled={disabled || !complete}
-          onClick={confirm}
-          className="rounded-md bg-primary px-da-md py-[5px] text-primary-foreground da-body-small hover:bg-primary-hover disabled:bg-subtle disabled:text-muted-foreground"
-        >
+        </Button>
+        <Button kind="primary" size="sm" disabled={disabled || !complete} onClick={confirm}>
           Xác nhận
-        </button>
+        </Button>
       </div>
     </div>
   );

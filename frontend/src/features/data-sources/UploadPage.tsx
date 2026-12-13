@@ -193,13 +193,14 @@ export default function UploadPage() {
                     {recentView.rows.map((item) => (
                       <tr key={item.id} className="border-b border-border last:border-0">
                         <td className="px-da-lg py-da-md text-foreground da-body-small">
-                          <button
-                            type="button"
-                            className="text-left text-foreground underline-offset-2 hover:underline"
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
                             onClick={() => reopen.run(item.id)}
                           >
                             {item.file_name}
-                          </button>
+                          </Button>
                         </td>
                         <td className="px-da-md py-da-md text-muted-foreground da-body-small">
                           {uploadStatusLabel(item.status)}

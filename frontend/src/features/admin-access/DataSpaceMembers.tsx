@@ -132,7 +132,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
               )}
             </AsyncRegion>
             {pending.data && pending.data.items.length > 0 && (
-              <button
+              <Button kind="ghost" size="sm"
                 type="button"
                 onClick={() => navigate('admin', 'ACCESS_REQUESTS')}
                 className="flex items-start gap-da-sm rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
@@ -142,7 +142,7 @@ export default function DataSpaceMembers({ id }: { id: string }) {
                   {pending.data.items.length} yêu cầu quyền đang chờ:{' '}
                   {pending.data.items.map((r) => r.queue_label).join(', ')}
                 </span>
-              </button>
+              </Button>
             )}
           </aside>
         </div>
@@ -272,7 +272,7 @@ function MemberRow({ member }: { member: DataSpaceMember }) {
 
   return (
     <li className="flex flex-col gap-da-xs">
-      <button
+      <Button kind="ghost" size="sm"
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -301,7 +301,7 @@ function MemberRow({ member }: { member: DataSpaceMember }) {
           name="chevron-down"
           className={cn('text-foreground transition-transform', open && 'rotate-180')}
         />
-      </button>
+      </Button>
       {open && <p className="pl-[36px] text-muted-foreground da-caption">{source}</p>}
     </li>
   );

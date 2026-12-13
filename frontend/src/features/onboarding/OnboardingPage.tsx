@@ -63,14 +63,16 @@ export function OnboardingPage({ onFinish }: { onFinish: (exit?: OnboardingExit)
   return (
     <div className="flex min-h-screen flex-col items-center bg-card">
       <BrandBar>
-        <button
-          type="button"
-          onClick={() => skip.run()}
+        <Button
+          kind="ghost"
+          size="sm"
+          loading={skip.pending}
           disabled={skip.pending}
-          className="text-muted-foreground da-label hover:text-foreground"
+          onClick={() => skip.run()}
+          className="h-auto px-0 py-0 text-muted-foreground da-label hover:text-foreground"
         >
           Bỏ qua, làm sau
-        </button>
+        </Button>
       </BrandBar>
       <div className="flex w-[880px] max-w-[calc(100vw-32px)] flex-col gap-da-xl pb-da-2xl pt-[140px] max-[1279px]:pt-da-3xl">
         <AsyncRegion state={onboarding} what="hướng dẫn bắt đầu" skeletonRows={4}>

@@ -329,15 +329,16 @@ function Explorer({ model: base }: { model: ExploreModel }) {
 
       <main className="flex min-w-0 flex-1 flex-col gap-da-lg overflow-y-auto px-da-xl py-da-lg">
         <div className="flex items-center gap-da-lg">
-          <button
-            type="button"
+          <Button
+            kind="secondary"
+            size="sm"
             onClick={() => setFieldsOpen((o) => !o)}
             aria-expanded={fieldsOpen}
-            className="flex shrink-0 items-center gap-da-xs rounded-md border border-border px-da-lg py-da-md text-foreground da-body-strong min-[1280px]:hidden"
+            className="shrink-0 min-[1280px]:hidden"
           >
             Chỉ số và chiều
             <Icon name="chevron-down" size={12} />
-          </button>
+          </Button>
           <Segmented<Mode>
             label="Cách khám phá"
             value={mode}
@@ -351,19 +352,19 @@ function Explorer({ model: base }: { model: ExploreModel }) {
             ]}
           />
           {mode === 'drag' ? (
-            <button
-              type="button"
+            <Button
+              kind="secondary"
               onClick={() => {
                 setMode('ask');
                 window.setTimeout(() => askRef.current?.focus(), 0);
               }}
-              className="flex min-w-0 flex-1 items-center gap-da-md rounded-md border border-border bg-card px-da-md py-da-sm text-left text-muted-foreground da-body-small"
+              className="h-auto min-w-0 flex-1 justify-start gap-da-md px-da-md py-da-sm text-left text-muted-foreground da-body-small"
             >
               <Icon name="agent" className="text-foreground" />
               <span className="truncate">
                 hoặc hỏi: “{sampleQuestion(base, 'compare_quarter')}”
               </span>
-            </button>
+            </Button>
           ) : (
             <form
               className="flex min-w-0 flex-1 items-center gap-da-md"
@@ -492,9 +493,14 @@ function Explorer({ model: base }: { model: ExploreModel }) {
 
 function LinkButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="text-primary da-body-strong hover:underline">
+    <Button
+      kind="ghost"
+      size="sm"
+      onClick={onClick}
+      className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
+    >
       {children}
-    </button>
+    </Button>
   );
 }
 

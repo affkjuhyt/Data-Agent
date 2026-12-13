@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import { StatusDot } from '../../design-system/StatusDot';
 import { formatElapsed } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -29,13 +30,13 @@ export function RequestList({
         const waited = (Date.now() - new Date(request.created_at).getTime()) / 1000;
         const active = request.id === activeId || request.source_ref === activeId;
         return (
-          <button
+          <Button
             key={request.id}
-            type="button"
+            kind="ghost"
             aria-current={active ? 'page' : undefined}
             onClick={() => onOpen(request)}
             className={cn(
-              'flex w-full flex-col items-start gap-da-xs rounded-md border p-da-md text-left',
+              'h-auto w-full flex-col items-start gap-da-xs rounded-md border p-da-md text-left',
               active ? 'border-border' : 'border-transparent hover:bg-subtle',
             )}
           >
@@ -44,7 +45,7 @@ export function RequestList({
             <span className="text-muted-foreground da-caption">
               {[request.agent?.name, formatElapsed(waited)].filter(Boolean).join(' · ')}
             </span>
-          </button>
+          </Button>
         );
       })}
     </nav>

@@ -271,12 +271,12 @@ function Workspace({
                     )}
                   >
                     <div className="flex items-start gap-da-sm">
-                      <button
-                        type="button"
+                      <Button
+                        kind="ghost"
                         aria-pressed={selected?.id === source.id}
                         aria-label={`Chọn ${source.name}`}
                         onClick={() => onSelect(source.id)}
-                        className="flex min-w-0 flex-1 flex-col items-start gap-[2px] rounded-sm text-left focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
+                        className="h-auto min-w-0 flex-1 flex-col items-start gap-[2px] px-0 py-0 text-left"
                       >
                         <span className="text-foreground da-body-strong">{source.name}</span>
                         <span className="max-w-full truncate text-muted-foreground da-mono">
@@ -285,7 +285,7 @@ function Workspace({
                         <span className="text-muted-foreground da-caption">
                           {modeLabel(source)} · {freshnessText(source)} · {dataSpacesText(source)}
                         </span>
-                      </button>
+                      </Button>
                       <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
                       <Menu
                         label={`Thao tác với ${source.name}`}

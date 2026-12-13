@@ -9,6 +9,7 @@ import { Menu } from '../../design-system/Menu';
 import { StatusDot } from '../../design-system/StatusDot';
 import { RecordTable, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
+import { Button } from '../../design-system/Button';
 import { disablePolicy, listAccessPolicies, type AccessPolicy } from '../../lib/v1/adminAccess';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import PolicyDetail from './PolicyDetail';
@@ -99,9 +100,9 @@ function PolicyList() {
                     id: 'name',
                     header: 'Chính sách',
                     cell: (policy) => (
-                      <button
+                      <Button kind="ghost" size="sm"
                         type="button"
-                        className="flex min-w-0 flex-col gap-[2px] text-left"
+                        className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
                         onClick={() => navigate('admin', 'POLICIES', policy.id)}
                       >
                         <span className="truncate text-foreground da-body-strong">
@@ -110,7 +111,7 @@ function PolicyList() {
                         <span className="text-muted-foreground da-mono">
                           {policy.code || `phiên bản ${policy.version}`}
                         </span>
-                      </button>
+                      </Button>
                     ),
                   },
                   {

@@ -245,17 +245,18 @@ function ChainBody({ collaboration, open }: { collaboration: Collaboration; open
         <ul aria-label="Người tìm thấy" className="flex flex-col">
           {matches.map((p) => (
             <li key={p.id}>
-              <button
-                type="button"
+              <Button
+                kind="ghost"
+                size="sm"
                 aria-pressed={assignee?.id === p.id}
                 onClick={() => setAssignee(p)}
                 className={cn(
-                  'w-full rounded-sm px-da-sm py-da-xs text-left text-foreground da-body-small hover:bg-subtle',
+                  'h-auto w-full rounded-sm px-da-sm py-da-xs text-left text-foreground da-body-small',
                   assignee?.id === p.id && 'bg-subtle da-body-strong',
                 )}
               >
                 {p.name}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

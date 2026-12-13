@@ -1,3 +1,4 @@
+import { Button } from '../../../design-system/Button';
 import type { Citation } from '../types';
 import { CITATION_TAGS } from '../labels';
 
@@ -18,7 +19,14 @@ export function CitationPanel({ citations, onOpen }: { citations: Citation[]; on
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex flex-wrap items-baseline gap-da-sm">
                   {onOpen && c.type === 'document' && c.doc_id ? (
-                    <button type="button" onClick={() => onOpen(c)} className="cursor-pointer text-left text-primary hover:underline da-body-strong">{c.source}</button>
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      onClick={() => onOpen(c)}
+                      className="h-auto cursor-pointer px-0 py-0 text-left text-primary da-body-strong underline-offset-2 hover:underline"
+                    >
+                      {c.source}
+                    </Button>
                   ) : href ? (
                     <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline da-body-strong">{c.source}</a>
                   ) : (

@@ -11,12 +11,9 @@ import { cn } from '../lib/utils';
 import { Icon, type IconName } from './Icon';
 
 /*
- * Figma "Menu" (2080:651), Type = Context: 240px, card, border, radius-md, shadow-md, padding 4;
- * items 13px with an optional icon and a mono shortcut; a separator is a 1px border line.
- * Opened from a "…" button; Esc or a click outside closes it. React Aria's MenuTrigger: the list is
- * portalled and positioned, ↑/↓ and typeahead move, Enter or a click runs an item and closes.
- * When entries say which one is `selected` (the Data Space switcher, the folded areas of the top
- * bar), the menu is a single choice: the items are menuitemradio, the chosen one checked.
+ * Product Menu on React Aria Components 1.23 (HeroUI peer). Dropdown Menu in HeroUI 3.2.9
+ * does not expose a separator that keeps role=separator for our tests; RAC Separator does.
+ * Esc or a click outside closes. When entries say which one is `selected`, items are radios.
  */
 type MenuEntry =
   | {
@@ -25,7 +22,6 @@ type MenuEntry =
       icon?: IconName;
       shortcut?: string;
       danger?: boolean;
-      /** Set on every entry of a single-choice menu: true on the current one. */
       selected?: boolean;
       onSelect: () => void;
     }
@@ -41,10 +37,6 @@ export function Menu({
   label,
 }: {
   trigger?: ReactNode;
-  /**
-   * icon = the 28px "…" button; button = a ghost text button with a chevron ("Chọn bộ sưu tập");
-   * custom = `trigger` as given, drawn by `triggerClassName`.
-   */
   triggerKind?: 'icon' | 'button' | 'custom';
   triggerClassName?: string;
   placement?: 'bottom start' | 'bottom end';
@@ -91,7 +83,6 @@ export function Menu({
             const entry = items[Number(key)];
             if (entry && entry.kind !== 'separator') entry.onSelect();
           }}
-          // A long list (every field of a Data Space) scrolls instead of running off the screen.
           className="flex max-h-72 flex-col overflow-y-auto outline-none"
         >
           {items.map((entry, index) =>

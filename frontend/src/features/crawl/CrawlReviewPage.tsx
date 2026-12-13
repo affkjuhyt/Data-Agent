@@ -148,13 +148,13 @@ function ReviewBody({ run, records }: { run: CrawlRun; records: ExtractedRecord[
             <p className="text-muted-foreground da-body-small">Không còn bản ghi nào cần xem.</p>
           )}
           {shown.map((r) => (
-            <button
+            <Button
               key={r.id}
-              type="button"
+              kind="ghost"
               aria-current={r.id === selected?.id ? 'true' : undefined}
               onClick={() => setSelectedId(r.id)}
               className={cn(
-                'flex flex-col items-start gap-da-xs rounded-md border px-da-lg py-[10px] text-left',
+                'h-auto w-full flex-col items-start gap-da-xs rounded-md border px-da-lg py-[10px] text-left',
                 r.id === selected?.id
                   ? 'border-ring bg-accent'
                   : 'border-border bg-card hover:bg-subtle',
@@ -168,7 +168,7 @@ function ReviewBody({ run, records }: { run: CrawlRun; records: ExtractedRecord[
                 {r.reason_text}
                 {r.blocking ? ' · chặn' : ''}
               </Badge>
-            </button>
+            </Button>
           ))}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col gap-da-xl max-[1279px]:w-full">

@@ -240,14 +240,14 @@ function FactorTable({
                 className={cn('border-b border-border', f.id === current && 'bg-subtle')}
               >
                 <td className="px-da-lg py-[9px] text-foreground da-body-strong">
-                  <button
+                  <Button kind="ghost" size="sm"
                     type="button"
                     aria-pressed={f.id === current}
                     onClick={() => onSelect(f.id)}
                     className="text-left hover:underline"
                   >
                     {f.name}
-                  </button>
+                  </Button>
                 </td>
                 <td className="px-da-lg py-[9px] text-muted-foreground da-caption">
                   {f.source_text}

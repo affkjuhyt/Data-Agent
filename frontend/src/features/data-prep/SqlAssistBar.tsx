@@ -76,13 +76,14 @@ export function SqlAssistBar({
         <p role="alert" className="m-0 text-error da-caption">
           {failure.message}{' '}
           {failure.conversationId && (
-            <button
-              type="button"
-              className="underline"
+            <Button
+              kind="ghost"
+              size="sm"
+              className="h-auto px-0 py-0 underline"
               onClick={() => onOpenAnswer(failure.conversationId!)}
             >
               Mở trong Hỏi đáp
-            </button>
+            </Button>
           )}
         </p>
       )}

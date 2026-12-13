@@ -393,13 +393,13 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
               <tr key={run.id} className="border-b border-border align-middle da-body-small">
                 <td className="px-da-lg py-[9px] text-muted-foreground da-mono">{run.code}</td>
                 <td className="px-da-lg py-[9px]">
-                  <button
+                  <Button kind="ghost" size="sm"
                     type="button"
                     onClick={() => onOpen(run.id)}
                     className="text-left text-foreground hover:underline"
                   >
                     {run.title}
-                  </button>
+                  </Button>
                 </td>
                 <td className="px-da-lg py-[9px]">
                   <StatusDot tone={s.tone}>{s.label}</StatusDot>

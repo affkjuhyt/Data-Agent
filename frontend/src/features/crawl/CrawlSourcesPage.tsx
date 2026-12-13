@@ -286,16 +286,17 @@ function SourceRow({
       )}
     >
       <td className="px-da-lg py-[10px]">
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
           onClick={(e) => {
             e.stopPropagation();
             onOpen();
           }}
-          className="text-left text-foreground da-body-strong hover:underline"
+          className="h-auto px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
         >
           {source.name}
-        </button>
+        </Button>
         <p className="text-muted-foreground da-mono">
           {source.kind} · {source.scope_text}
         </p>
@@ -304,16 +305,17 @@ function SourceRow({
       <td className="px-da-lg py-[10px] text-foreground">{source.schedule_text}</td>
       <td className="px-da-lg py-[10px]">
         {source.drift_id ? (
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             onClick={(e) => {
               e.stopPropagation();
               onOpenDrift(source.drift_id as string);
             }}
-            className="hover:underline"
+            className="h-auto px-0 py-0 underline-offset-2 hover:underline"
           >
             <StatusDot tone={HEALTH[source.health]}>{source.health_text}</StatusDot>
-          </button>
+          </Button>
         ) : (
           <StatusDot tone={HEALTH[source.health]}>{source.health_text}</StatusDot>
         )}
@@ -324,17 +326,18 @@ function SourceRow({
       </td>
       <td className="px-da-lg py-[10px] text-foreground">
         {source.review_run_id && source.pending_review > 0 ? (
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             aria-label={`${source.pending_review} bản ghi chờ duyệt của ${source.name}`}
             onClick={(e) => {
               e.stopPropagation();
               onOpenReview(source.review_run_id as string);
             }}
-            className="text-primary hover:underline"
+            className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
           >
             {source.pending_review}
-          </button>
+          </Button>
         ) : (
           source.pending_review
         )}
@@ -377,13 +380,14 @@ function Stat({
       </p>
       {foot && <p className="text-muted-foreground da-caption">{foot}</p>}
       {action && (
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
           onClick={action.onClick}
-          className="self-start text-info hover:underline da-caption"
+          className="h-auto self-start px-0 py-0 text-info da-caption underline-offset-2 hover:underline"
         >
           {action.label}
-        </button>
+        </Button>
       )}
     </div>
   );

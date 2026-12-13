@@ -208,8 +208,9 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
               `Dữ liệu ${ws.refresh.source_name} cập nhật lúc ${hhmm(ws.refresh.refreshed_at)}. `}
             Ô {tileList(stale)} dùng số cũ và cần chạy lại.
           </p>
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             disabled={busy === 'refresh'}
             onClick={() =>
               run(
@@ -222,10 +223,10 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
                 `Đang chạy lại ${stale.length} ô`,
               )
             }
-            className="shrink-0 text-primary da-body-strong hover:underline disabled:text-muted-foreground"
+            className="h-auto shrink-0 px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline disabled:text-muted-foreground"
           >
             Chạy lại {stale.length} ô
-          </button>
+          </Button>
         </div>
       )}
 
@@ -412,14 +413,15 @@ function TileRow({
           <span className="shrink-0 text-muted-foreground da-caption">
             {proposed ? 'Đề xuất của agent' : KIND_LABEL[tile.kind]}
           </span>
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             onClick={onSelect}
             aria-pressed={selected}
-            className="min-w-0 flex-1 truncate text-left text-foreground da-body-strong hover:underline"
+            className="h-auto min-w-0 flex-1 truncate px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
           >
             {tile.title || KIND_LABEL[tile.kind]}
-          </button>
+          </Button>
           {tile.state === 'stale' && <StatusDot tone="warning">Cần chạy lại</StatusDot>}
           {tile.definitionChanged && (
             <StatusDot tone="primary">Đã tính theo định nghĩa mới</StatusDot>
@@ -447,11 +449,16 @@ function TileRow({
           )}
         {tile.denied && <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>}
         {activity.length > 0 && (
-          <button type="button" onClick={onSelect} className="self-start hover:underline">
+          <Button
+            kind="ghost"
+            size="sm"
+            onClick={onSelect}
+            className="h-auto self-start px-0 py-0 underline-offset-2 hover:underline"
+          >
             <StatusDot tone="primary" colorText className="da-caption">
               {activity.join(' · ')}
             </StatusDot>
-          </button>
+          </Button>
         )}
         {proposed && (
           <div className="flex gap-da-md">

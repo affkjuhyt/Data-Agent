@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { StatusDot } from '../../design-system/StatusDot';
 import { cn } from '../../lib/utils';
@@ -62,15 +63,15 @@ export function MobileHome({
       {home && home.metrics.length > 0 && (
         <div aria-label="Chỉ số theo dõi" className="grid grid-cols-2 gap-da-sm">
           {home.metrics.slice(0, 4).map((m) => (
-            <button
-              type="button"
+            <Button
+              kind="secondary"
               key={m.metric_id}
               // The months the card shows, as the Dashboard and the desktop cards ask (AN-11).
               onClick={() =>
                 onAsk(m.why ?? `${m.label || m.short_label} kỳ này thay đổi thế nào, vì sao?`)
               }
               aria-label={`Hỏi vì sao ${m.short_label} thay đổi`}
-              className="flex flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md text-left"
+              className="h-auto flex-col gap-[2px] rounded-lg border border-border bg-card p-da-md text-left"
             >
               <span className="text-muted-foreground da-caption">{m.short_label}</span>
               <span className="text-foreground da-metric">{m.value}</span>
@@ -88,7 +89,7 @@ export function MobileHome({
               >
                 {ARROW[m.delta.direction]} {m.delta.text}
               </span>
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -118,16 +119,16 @@ function LinkCard({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="secondary"
       onClick={onClick}
-      className="flex items-center gap-da-sm rounded-lg border border-border bg-card p-da-md text-left"
+      className="h-auto items-center justify-start gap-da-sm rounded-lg border border-border bg-card p-da-md text-left"
     >
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
         <span className="text-foreground da-heading-3">{title}</span>
         <span className="text-muted-foreground da-body-small">{children}</span>
       </span>
       <Icon name="chevron-right" className="text-muted-foreground" />
-    </button>
+    </Button>
   );
 }

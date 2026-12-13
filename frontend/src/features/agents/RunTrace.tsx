@@ -1,4 +1,5 @@
 import type { AgentRun, AgentStep } from '../../lib/v1/types';
+import { Button } from '../../design-system/Button';
 import { cn } from '../../lib/utils';
 
 /*
@@ -103,7 +104,7 @@ export function TraceWaterfall({
           const length = state === 'running' ? end - start - offset : (step.duration_ms ?? 0);
           return (
             <li key={step.seq}>
-              <button
+              <Button kind="ghost" size="sm"
                 type="button"
                 aria-pressed={selected === step.seq}
                 onClick={() => onSelect(step.seq)}
@@ -145,7 +146,7 @@ export function TraceWaterfall({
                         ? 'lỗi'
                         : (step.metric_text ?? '')}
                 </span>
-              </button>
+              </Button>
             </li>
           );
         })}

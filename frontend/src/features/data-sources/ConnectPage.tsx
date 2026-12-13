@@ -542,13 +542,14 @@ function TestResult({ test }: { test: ConnectionTest }) {
             {test.fix.sql}
           </pre>
           <div>
-            <button
-              type="button"
+            <Button
+              kind="ghost"
+              size="sm"
               onClick={() => void copy(test.fix!.sql)}
-              className="text-primary da-body-strong hover:underline"
+              className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
             >
               Sao chép câu lệnh
-            </button>
+            </Button>
           </div>
         </section>
       )}

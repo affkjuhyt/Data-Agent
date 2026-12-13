@@ -2,6 +2,7 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
+import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
@@ -97,10 +98,10 @@ export default function AnalysisPage() {
               <ul className="flex flex-col">
                 {page.items.slice(0, 5).map((ws) => (
                   <li key={ws.id}>
-                    <button
-                      type="button"
+                    <Button
+                      kind="ghost"
                       onClick={() => navigate('analysis', 'SESSIONS', ws.id)}
-                      className="flex w-full items-center gap-da-md border-b border-border py-da-sm text-left hover:bg-subtle"
+                      className="h-auto w-full items-center gap-da-md rounded-none border-b border-border py-da-sm text-left hover:bg-subtle"
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-foreground da-body-strong">{ws.title}</span>
@@ -119,7 +120,7 @@ export default function AnalysisPage() {
                         </span>
                       </span>
                       <SessionState ws={ws} />
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>

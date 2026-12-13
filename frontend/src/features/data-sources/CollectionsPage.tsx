@@ -115,13 +115,13 @@ export default function CollectionsPage() {
                 )}
                 {shown.map((collection) => (
                   <li key={collection.id} className="border-b border-border last:border-b-0">
-                    <button
-                      type="button"
+                    <Button
+                      kind="ghost"
                       aria-pressed={selected?.id === collection.id}
                       aria-label={`Chọn ${collection.name}`}
                       onClick={() => setSelectedId(collection.id)}
                       className={cn(
-                        'flex w-full flex-col items-start gap-[2px] px-da-lg py-da-md text-left',
+                        'h-auto w-full flex-col items-start gap-[2px] px-da-lg py-da-md text-left',
                         selected?.id === collection.id && 'bg-subtle',
                       )}
                     >
@@ -141,7 +141,7 @@ export default function CollectionsPage() {
                       <span className="text-muted-foreground da-caption">
                         {collection.content_text}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -274,12 +274,12 @@ function DocumentRow({
   onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="ghost"
       aria-pressed={pressed}
       onClick={onSelect}
       className={cn(
-        'flex w-full flex-col items-start gap-[2px] py-da-sm text-left',
+        'h-auto w-full flex-col items-start gap-[2px] py-da-sm text-left',
         pressed && 'bg-subtle',
       )}
     >
@@ -289,7 +289,7 @@ function DocumentRow({
           .filter(Boolean)
           .join(' · ')}
       </span>
-    </button>
+    </Button>
   );
 }
 
