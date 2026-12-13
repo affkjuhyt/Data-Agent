@@ -33,9 +33,10 @@ from typing import Any, Generic, Protocol, TypeVar, get_args
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError
-from pydantic_ai import Agent, NativeOutput
-from pydantic_ai.exceptions import AgentRunError
+from pydantic_ai import Agent, ModelRetry, NativeOutput, TextOutput
+from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
@@ -52,6 +53,8 @@ HTTP_RETRIES = 2
 # path's timeout unless the role's profile sets one.
 THINKING_TIMEOUT_S = 120.0
 _FENCED = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+# Tags no model writes: a profile whose model does not reason in <think> keeps the tag as text.
+_NO_THINK_TAGS = ("\x00no-think\x00", "\x00/no-think\x00")
 _THINK_BLOCK = re.compile(r"<think>\s*.*?\s*</think>\s*", re.DOTALL | re.IGNORECASE)
 # A prompt and the output asked of it that overflow the model's window (vLLM's max_model_len): the
 # reporter asked 8192 of a 16384 window and a long prompt was refused with HTTP 400. The refusal's
@@ -184,6 +187,7 @@ class LiteLLMGateway:
         )
         self._provider = OpenAIProvider(openai_client=self._client)
         self._agents: dict[tuple[str, type[BaseModel]], Agent[None, Any]] = {}
+        self._prompted_agents: dict[tuple[str, type[BaseModel], bool], Agent[None, Any]] = {}
         # None: the profiles installed for the worker (model_profile.current()), read per call.
         self._profiles = profiles
         # role → the prompt tokens per character its last answered call measured (_fit).
@@ -315,6 +319,28 @@ class LiteLLMGateway:
         )
         return reply
 
+    def _prompted(self, role: str, output: type[T], think_tags: bool) -> Agent[None, T]:
+        """The role's agent for a model that writes its answer as free text: the reply is read by
+        `_read_reply` (TextOutput); a reply that does not fit is asked again in the same
+        conversation with its errors (ModelRetry), as the hand-written loop did. <think> is split
+        off only where the profile says the model writes it: another may quote the tag."""
+        key = (role, output, think_tags)
+        if key not in self._prompted_agents:
+            schema = output.model_json_schema()
+
+            def read(text: str) -> T:
+                return _read_reply(text, output, schema, think_tags=think_tags)
+
+            model = OpenAIChatModel(
+                role,
+                provider=self._provider,
+                profile=None if think_tags else OpenAIModelProfile(thinking_tags=_NO_THINK_TAGS),
+            )
+            self._prompted_agents[key] = Agent(
+                model, output_type=TextOutput(read), retries=OUTPUT_RETRIES
+            )
+        return self._prompted_agents[key]
+
     async def _json_chat_prompted(
         self,
         role: str,
@@ -326,95 +352,74 @@ class LiteLLMGateway:
         max_tokens: int,
         temperature: float,
     ) -> Reply[T]:
-        """Free-form completion (no response_format), strip `<think>` where the profile says the
-        model writes it, validate, one repair pass."""
+        """Free-form completion (no response_format) with the schema in the prompt, the reply
+        read as JSON after any reasoning, one repair pass with its errors (pydantic-ai)."""
         started = time.monotonic()
-        schema = output.model_json_schema()
-        messages: list[dict[str, str]] = [
-            {"role": "system", "content": system},
-            {
-                "role": "user",
-                "content": (
-                    f"{user}\n\nReply with a JSON object that matches this schema "
-                    f"(after any private reasoning):\n{json.dumps(schema, ensure_ascii=False)}"
-                ),
-            },
-        ]
-        total_tokens = 0
-        last_error = ""
-        extra: dict[str, Any] = {}
+        schema = json.dumps(output.model_json_schema(), ensure_ascii=False)
+        settings = ModelSettings(
+            max_tokens=max_tokens, timeout=profile.timeout_s or THINKING_TIMEOUT_S
+        )
         if profile.send_temperature:
-            extra["temperature"] = temperature
+            settings["temperature"] = temperature
         if profile.reasoning_effort:
             # In the body as written, so LiteLLM maps it for whichever provider serves the role.
-            extra["extra_body"] = {"reasoning_effort": profile.reasoning_effort}
+            settings["extra_body"] = {"reasoning_effort": profile.reasoning_effort}
+        asked = (
+            f"{user}\n\nReply with a JSON object that matches this schema "
+            f"(after any private reasoning):\n{schema}"
+        )
         try:
-            for attempt in range(OUTPUT_RETRIES + 1):
-                completion = await self._client.chat.completions.create(
-                    model=role,
-                    messages=messages,  # type: ignore[arg-type]
-                    max_tokens=max_tokens,
-                    timeout=profile.timeout_s or THINKING_TIMEOUT_S,
-                    **extra,
-                )
-                usage = completion.usage
-                total_tokens += (usage.total_tokens if usage else 0) or 0
-                raw = completion.choices[0].message.content or ""
-                payload = _json_payload(raw, think_tags=profile.think_tags)
-                try:
-                    content = output.model_validate(_null_as_default(output, json.loads(payload)))
-                except (ValidationError, ValueError) as exc:
-                    last_error = str(exc)[:400]
-                    if attempt >= OUTPUT_RETRIES:
-                        break
-                    messages.append({"role": "assistant", "content": raw})
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                f"Validation errors:\n{last_error}\n\n"
-                                "Fix the errors and reply with JSON only. The schema fields "
-                                f"include: {sorted(schema.get('properties', {}))}."
-                            ),
-                        }
-                    )
-                    continue
-                model_name = completion.model or role
-                reply = Reply(
-                    content=content,
-                    model=model_name,
-                    tokens=total_tokens,
-                    latency_ms=int((time.monotonic() - started) * 1000),
-                    input_tokens=(usage.prompt_tokens if usage else 0) or 0,
-                )
-                turn_trace.model_call(
-                    role=role,
-                    model=reply.model,
-                    input_tokens=(usage.prompt_tokens if usage else 0) or 0,
-                    output_tokens=(usage.completion_tokens if usage else 0) or 0,
-                    latency_ms=reply.latency_ms,
-                )
-                return reply
-        except Exception as exc:
+            result = await self._prompted(role, output, profile.think_tags).run(
+                asked, instructions=system, model_settings=settings
+            )
+        except AgentRunError as exc:
             status = getattr(exc, "status_code", None)
+            # A reply that never fit is a ValidationError on the trace, as before; anything else
+            # the kind of failure only (the message can quote the provider's body).
+            kind = (
+                "ValidationError"
+                if isinstance(exc, UnexpectedModelBehavior) and status is None
+                else type(exc).__name__ + (f" {status}" if status else "")
+            )
             turn_trace.model_call(
                 role=role,
                 model=role,
                 input_tokens=0,
                 output_tokens=0,
                 latency_ms=int((time.monotonic() - started) * 1000),
-                error=type(exc).__name__ + (f" {status}" if status else ""),
+                error=kind,
             )
-            raise ModelUnavailable(f"{type(exc).__name__}: {str(exc)[:200]}") from exc
+            raise ModelUnavailable(f"{kind}: {str(exc)[:200]}") from exc
+        reply = Reply(
+            content=result.output,
+            model=result.response.model_name or role,
+            tokens=result.usage.total_tokens,
+            latency_ms=int((time.monotonic() - started) * 1000),
+            # The last request's prompt, not the run's: a repair pass would count it twice.
+            input_tokens=result.response.usage.input_tokens or 0,
+        )
         turn_trace.model_call(
             role=role,
-            model=role,
-            input_tokens=0,
-            output_tokens=0,
-            latency_ms=int((time.monotonic() - started) * 1000),
-            error="ValidationError",
+            model=reply.model,
+            input_tokens=reply.input_tokens,
+            output_tokens=result.response.usage.output_tokens or 0,
+            latency_ms=reply.latency_ms,
         )
-        raise ModelUnavailable(f"ValidationError: {last_error[:200]}")
+        return reply
+
+
+def _read_reply(text: str, output: type[T], schema: dict[str, Any], *, think_tags: bool) -> T:
+    """A free-text reply as `output`: the JSON after any reasoning (the last fenced block, else the
+    outermost object), nulls for defaulted fields dropped. A reply that does not fit is asked
+    again with its errors and the schema's field names."""
+    payload = _json_payload(text, think_tags=think_tags)
+    try:
+        return output.model_validate(_null_as_default(output, json.loads(payload)))
+    except (ValidationError, ValueError) as exc:
+        raise ModelRetry(
+            f"Validation errors:\n{str(exc)[:400]}\n\nFix the errors and reply with JSON only. "
+            f"The schema fields include: {sorted(schema.get('properties', {}))}."
+        ) from exc
 
 
 def gateway_from_env() -> Gateway | None:
