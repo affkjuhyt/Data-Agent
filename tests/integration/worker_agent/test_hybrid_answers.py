@@ -10,6 +10,7 @@ down, so what the answer shows is the server's own blocks.
 from __future__ import annotations
 
 import datetime
+import decimal
 import types
 import uuid
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 import pytest
 
 from libs import clock
+from libs.contracts.v1.trust import TrustCode
 from services.worker_agent.agentic import engine
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.tools.documents import SearchDocuments, SearchDocumentsArgs
@@ -37,7 +39,12 @@ class NoModel:
 
 
 async def _turn(
-    seed: Seed, lib: Library, data: dict[str, Any] | None, *, lost: str | None = None
+    seed: Seed,
+    lib: Library,
+    data: dict[str, Any] | None,
+    *,
+    lost: str | None = None,
+    purpose: str | None = None,
 ) -> uuid.UUID:
     conv = seed.row("qa.conversation", org_id=lib.org, data_space_id=lib.space, user_id=lib.user)
     asked = seed.row("qa.question", org_id=lib.org, conversation_id=conv, seq=1, text=QUESTION)
@@ -53,7 +60,7 @@ async def _turn(
         question=QUESTION,
         today=datetime.date(2026, 11, 24),
         as_of=None,
-        purpose=None,
+        purpose=purpose,
         period=types.SimpleNamespace(
             start=datetime.date(2024, 1, 1), end=datetime.date(2025, 1, 1), label="năm 2024"
         ),
@@ -252,3 +259,83 @@ async def test_a_data_source_lost_while_comparing_leaves_the_conflict_waiting_fo
     assert "không trả kết quả kịp" in seed.one(
         "SELECT decision_note FROM conflict.conflict WHERE id = %s", conflict_id
     )
+
+
+SQL_READING = {
+    "title": "Dư nợ Hà Nội 2024 (SQL)",
+    "columns": ["du_no"],
+    "rows": [[1_250_000_000]],
+    "trust": "exploratory",
+    "tool": "explore_sql",
+    "unit": "VND",
+    "sql": "SELECT sum(du_no) FROM loan WHERE branch = 'Hà Nội'",
+}
+
+
+@pytest.mark.req("AC-07-04-04")
+async def test_a_waiting_conflict_becomes_the_comparison_once_the_data_answers(
+    seed: Seed,
+) -> None:
+    lib = library(seed)
+    add_table(seed, lib)
+    first = await _turn(seed, lib, None, lost="nguồn không trả kết quả kịp")
+    waiting_id = _conflict(seed, first)[0]
+    # The source is back and the two differ: the same conflict now asks the steward.
+    second = await _turn(seed, lib, SQL_READING)
+    conflict_id, _, _, status_, outcome, _, hitl, material, claims = _conflict(seed, second)
+    assert conflict_id == waiting_id
+    assert (status_, outcome, material) == ("open", None, True) and hitl is not None
+    assert [(k, role) for k, role, _ in claims] == [
+        ("dataset", "primary"),
+        ("document", "competing"),
+    ]
+    answers = seed.one(
+        "SELECT cardinality(affected_answer_ids) FROM conflict.conflict WHERE id = %s", conflict_id
+    )
+    assert answers == 2
+
+
+async def test_a_restricted_reading_keeps_no_conflict(seed: Seed) -> None:
+    from services.worker_agent.agentic import answer_conflicts
+    from services.worker_agent.documents import reconcile as r
+
+    lib = library(seed)
+    figure = r.SourceFigure(
+        figure_id="d1",
+        label="Báo cáo: Hà Nội - 2024",
+        value=decimal.Decimal(1_300_000_000),
+        unit="VND",
+        trust_code=TrustCode.DOCUMENT,
+        authority="document",
+        period=None,
+    )
+    args = {"found": None, "data_ref": None, "document_ref": uuid.uuid4(), "waiting": figure}
+    # Documents opened by the turn's purpose are not every reader's.
+    assert (
+        await answer_conflicts.record(
+            lib.org, lib.space, lib.user, uuid.uuid4(), **args, purpose="audit"
+        )
+        is None
+    )
+    # A data reading an access policy shaped for the asker (rows filtered, a column masked).
+    run = seed.row(
+        "query.query_run",
+        org_id=lib.org,
+        data_space_id=lib.space,
+        caller_kind="question",
+        caller_id=uuid.uuid4(),
+        principal_id=lib.user,
+        route="live",
+        sql_generated="SELECT 1",
+        sql_executed="SELECT 1",
+        policies_applied=[uuid.uuid4()],
+        status="succeeded",
+    )
+    assert (
+        await answer_conflicts.record(
+            lib.org, lib.space, lib.user, uuid.uuid4(), **args, run_ids=[run]
+        )
+        is None
+    )
+    # Neither: kept.
+    assert await answer_conflicts.record(lib.org, lib.space, lib.user, uuid.uuid4(), **args)

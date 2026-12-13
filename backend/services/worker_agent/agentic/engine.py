@@ -2972,6 +2972,8 @@ async def _record_conflict(s: State, ctx: ToolContext, answer_id: uuid.UUID) -> 
             document_ref=_as_uuid(cell.get("document_id")),
             waiting=waiting,
             lost="; ".join(s.lost) or None,
+            run_ids=[u for raw in runs if (u := _as_uuid(raw)) is not None],
+            purpose=getattr(ctx, "purpose", None),
         )
     except Exception:
         logger.exception("question %s: its conflict was not recorded", s.question_id)

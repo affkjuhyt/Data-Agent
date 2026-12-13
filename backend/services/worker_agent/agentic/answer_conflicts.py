@@ -13,7 +13,12 @@ does not read a second data source.
   and nothing is chosen.
 
 One open conflict per subject: an answer that meets an open one adds itself to its affected
-answers. The source figures themselves are never changed (BR-31).
+answers. A waiting one met by a real comparison is replaced by it, so the comparison still asks or
+resolves. The source figures themselves are never changed (BR-31).
+
+Only what everyone of the Data Space may read is recorded: a data reading an access policy shaped
+for the asker, or documents opened by the turn's purpose, keep their warning on the answer and
+no conflict.
 """
 
 from __future__ import annotations
@@ -24,10 +29,11 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import conflict, org
+from libs.dataagent_db.models import query as q
 from services.worker_agent.documents import reconcile as r
 
 logger = logging.getLogger(__name__)
@@ -77,6 +83,8 @@ async def record(
     document_ref: uuid.UUID | None,
     waiting: r.SourceFigure | None = None,
     lost: str | None = None,
+    run_ids: list[uuid.UUID] | None = None,
+    purpose: str | None = None,
 ) -> uuid.UUID | None:
     """The conflict this answer found, recorded; its id, or None when there was nothing to record.
 
@@ -85,8 +93,16 @@ async def record(
     if waiting is not None and document_ref is not None:
         figure, verdict = waiting, "waiting"
     elif found is not None and found.verdict in ("conflict", "authority") and document_ref:
-        figure, verdict = found.data, found.verdict
+        # The document's figure names the subject: it is there whether the data answered or not,
+        # so a waiting conflict and the comparison that follows are about the same thing.
+        figure, verdict = found.document, found.verdict
     else:
+        return None
+    if purpose or await _restricted(org_id, user_id, run_ids or []):
+        # A conflict is read by the Data Space's stewards and analysts: one found through the
+        # asker's own rights (a row or mask policy on the data, a purpose that opened the
+        # documents) would show them what they may not read. The answer keeps its warning.
+        logger.info("worker-agent | answer %s: a restricted reading, no conflict kept", answer_id)
         return None
     subject = subject_of(figure)
     async with scoped_session("svc_context", org_id) as session:
@@ -105,23 +121,41 @@ async def record(
             )
             .with_for_update()
         )
-        if same is not None:
+        if same is not None and not (same.outcome == "waiting_data" and verdict != "waiting"):
             if answer_id not in (same.affected_answer_ids or []):
                 same.affected_answer_ids = [*(same.affected_answer_ids or []), answer_id]
             return same.id
-        row = conflict.Conflict(
-            id=uuid7(),
-            org_id=org_id,
-            data_space_id=space_id,
-            kind="value",
-            detected_at_stage="answer",
-            subject_key=subject,
-            attribute=ATTRIBUTE,
-            material=verdict != "waiting",
-            affected_answer_ids=[answer_id],
-            status="open",
-            created_by=user_id,
-        )
+        claims: list[tuple[conflict.Claim, str]] = []
+        kept: conflict.Claim | None = None
+        if same is not None:
+            # The data is back and the two now differ: the waiting conflict becomes this one, its
+            # document claim the competing one, so the comparison still asks or resolves.
+            row = same
+            row.outcome, row.decision_note, row.material = None, None, True
+            row.affected_answer_ids = list(
+                dict.fromkeys([*(row.affected_answer_ids or []), answer_id])
+            )
+            link = await session.scalar(
+                select(conflict.ConflictClaim).where(conflict.ConflictClaim.conflict_id == row.id)
+            )
+            if link is not None:
+                link.role = "competing"
+                kept = await session.get(conflict.Claim, link.claim_id)
+        else:
+            row = conflict.Conflict(
+                id=uuid7(),
+                org_id=org_id,
+                data_space_id=space_id,
+                kind="value",
+                detected_at_stage="answer",
+                subject_key=subject,
+                attribute=ATTRIBUTE,
+                material=verdict != "waiting",
+                affected_answer_ids=[answer_id],
+                status="open",
+                created_by=user_id,
+            )
+            session.add(row)
         if verdict == "waiting":
             # AC-07-04-04: compared with nothing, so nothing is chosen until the data is back.
             row.outcome = "waiting_data"
@@ -132,21 +166,22 @@ async def record(
             row.delta_pct = (
                 decimal.Decimal(str(found.residual_pct)) if found.residual_pct is not None else None
             )
-        session.add(row)
         await session.flush()
-        claims: list[tuple[conflict.Claim, str]] = []
+        added: list[tuple[conflict.Claim, str]] = []
         if verdict == "waiting":
             assert waiting is not None and document_ref is not None
             alone = _claim(org_id, space_id, subject, waiting, "document", document_ref)
-            claims.append((alone, "primary"))
+            added.append((alone, "primary"))
         else:
             assert found is not None and document_ref is not None
             data_claim = _claim(
                 org_id, space_id, subject, found.data, "dataset", data_ref or answer_id
             )
-            doc_claim = _claim(org_id, space_id, subject, found.document, "document", document_ref)
-            claims += [(data_claim, "primary"), (doc_claim, "competing")]
-        for claim, role in claims:
+            added.append((data_claim, "primary"))
+            if kept is None:
+                doc = _claim(org_id, space_id, subject, found.document, "document", document_ref)
+                added.append((doc, "competing"))
+        for claim, role in added:
             session.add(claim)
             await session.flush()
             session.add(
@@ -158,6 +193,7 @@ async def record(
                     role=role,
                 )
             )
+        claims = added + ([(kept, "competing")] if kept is not None else [])
         if verdict == "authority":
             # BR-30: the certified metric outranks the document; recorded, nobody asked.
             row.status, row.outcome = "resolved", "auto_resolved"
@@ -170,6 +206,22 @@ async def record(
             "worker-agent | answer %s: conflict %s (%s) on %s", answer_id, row.id, verdict, subject
         )
         return row.id
+
+
+async def _restricted(org_id: uuid.UUID, user_id: uuid.UUID, run_ids: list[uuid.UUID]) -> bool:
+    """Whether a query run of the data side applied an access policy (rows filtered, columns
+    masked) for the asker: its figure is theirs, not the Data Space's."""
+    if not run_ids:
+        return False
+    async with scoped_session("svc_query", org_id, user_id) as session:
+        applied = (
+            await session.scalars(
+                select(func.cardinality(q.QueryRun.policies_applied)).where(
+                    q.QueryRun.id.in_(run_ids)
+                )
+            )
+        ).all()
+    return any(n for n in applied)
 
 
 def _ask(
