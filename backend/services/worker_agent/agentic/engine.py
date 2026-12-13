@@ -2195,10 +2195,9 @@ async def compose(s: State) -> None:
         # callout said the same thing (02/12/2026), and latency is not weighed against quality.
         if drafts and not errors:
             drafts = await _reviewed(s, user, drafts)
-            lost = _all_text_lost(drafts, known, _quoted(allowed, drafts, ws))
+            lost = _all_text_lost(drafts, known, allowed, _quoted(drafts, ws))
             if lost:
                 drafts = await _rewritten(s, user, drafts, lost, known, allowed)
-        allowed = _quoted(allowed, drafts, ws)
         # The headline is the answer's text when no markdown is left, and its line in lists: it
         # was never filled nor checked (F0, 17/11), so a tag leaked ("{{F1}} USD") and a number the
         # model typed was shown untraced.
@@ -2573,17 +2572,20 @@ def _draft_texts(drafts: list[b.BlockDraft]) -> list[str]:
     ]
 
 
-def _quoted(allowed: set[str], drafts: list[b.BlockDraft], ws: Any) -> set[str]:
-    """The numbers a sentence may hold, with those of the drafts' verbatim quotes that are found
-    in the passage they cite: a meeting's "tăng ngân sách quảng cáo thêm 15%", quoted from the
-    recording's transcript, was dropped as a number traced to nothing and the answer refused
-    (DA-15, DS-AW 13/12/2026). A sentence citing a passage is still held to its own quote."""
+def _quoted(drafts: list[b.BlockDraft], ws: Any) -> dict[int, set[str]]:
+    """By passage, the numbers of the drafts' verbatim quotes found in it: a meeting's "tăng ngân
+    sách quảng cáo thêm 15%", quoted from the recording's transcript, was dropped as a number
+    traced to nothing and the answer refused (DA-15, DS-AW 13/12/2026). verify.fill lets only a
+    sentence citing that passage hold them."""
     quotes = [(q.cite, q.quote) for d in drafts for q in d.quotes]
-    return allowed | verify.quoted_numbers(quotes, verify.passages(ws)) if quotes else allowed
+    return verify.quoted_numbers(quotes, verify.passages(ws)) if quotes else {}
 
 
 def _all_text_lost(
-    drafts: list[b.BlockDraft], known: dict[str, verify.Fact], allowed: set[str]
+    drafts: list[b.BlockDraft],
+    known: dict[str, verify.Fact],
+    allowed: set[str],
+    quoted: dict[int, set[str]] | None = None,
 ) -> list[str]:
     """The sentences dropped, with why, when the number check keeps none of the draft's text;
     empty when some text holds or the draft wrote none."""
@@ -2594,7 +2596,7 @@ def _all_text_lost(
         return [NO_TEXT]
     lost: list[str] = []
     for text in texts:
-        checked = verify.fill(text, known, allowed)
+        checked = verify.fill(text, known, allowed, quoted)
         if checked.text.strip():
             return []
         lost += checked.lost
@@ -2640,7 +2642,7 @@ async def _rewritten(
     if _draft_errors(revised, s.ctx.ws, s.ctx.question):
         return drafts
     if not _draft_texts(revised) or _all_text_lost(
-        revised, known, _quoted(allowed, revised, s.ctx.ws)
+        revised, known, allowed, _quoted(revised, s.ctx.ws)
     ):
         return drafts
     s.headline = reply.content.headline or s.headline
@@ -2700,6 +2702,7 @@ def _checked(
     quotes: dict[int, list[str]] = {}
     for q in d.quotes:
         quotes.setdefault(q.cite, []).append(q.quote)
+    quoted = verify.quoted_numbers([(q.cite, q.quote) for q in d.quotes], shown)
     used: dict[int, int] = {}
 
     def backed(text: str) -> str:
@@ -2710,7 +2713,7 @@ def _checked(
         return kept
 
     if d.type in ("markdown", "callout") and d.content:
-        checked = verify.fill(backed(d.content), known, allowed)
+        checked = verify.fill(backed(d.content), known, allowed, quoted)
         s.numbers += checked.numbers
         s.dropped_sentences += checked.dropped
         text, repeated = verify.unsaid(
@@ -2730,7 +2733,7 @@ def _checked(
     if d.type == "insights":
         kept = []
         for item in d.insights:
-            checked = verify.fill(backed(item.text), known, allowed)
+            checked = verify.fill(backed(item.text), known, allowed, quoted)
             s.numbers += checked.numbers
             s.dropped_sentences += checked.dropped
             text, repeated = verify.unsaid(

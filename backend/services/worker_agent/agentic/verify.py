@@ -207,15 +207,16 @@ def passages(ws: Workspace) -> dict[int, str]:
     }
 
 
-def quoted_numbers(quotes: Sequence[tuple[int, str]], shown: Mapping[int, str]) -> set[str]:
-    """The numbers of the quotes found in the passage they cite (a document's own figure, as the
+def quoted_numbers(
+    quotes: Sequence[tuple[int, str]], shown: Mapping[int, str]
+) -> dict[int, set[str]]:
+    """By passage [n], the numbers of the quotes found in it (a document's own figure, as the
     document wrote it); a quote of no passage, or not found in it, gives none."""
-    return {
-        n
-        for cite, quote in quotes
-        if cite in shown and quote.strip() and quote_match(quote, shown[cite]) >= QUOTE_MATCH
-        for n in _NUMBER.findall(quote)
-    }
+    out: dict[int, set[str]] = {}
+    for cite, quote in quotes:
+        if cite in shown and quote.strip() and quote_match(quote, shown[cite]) >= QUOTE_MATCH:
+            out.setdefault(cite, set()).update(_NUMBER.findall(quote))
+    return out
 
 
 def backed(
@@ -248,7 +249,15 @@ def backed(
     return _rejoin(text, kept), dropped
 
 
-def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
+def fill(
+    text: str,
+    known: dict[str, Fact],
+    allowed: set[str],
+    quoted: Mapping[int, set[str]] | None = None,
+) -> Checked:
+    """`quoted`: by passage [n], the numbers its verified quotes hold (quoted_numbers); a sentence
+    may hold one only when it cites that passage, so a figure of a document backs no other
+    sentence (security review of DA-15)."""
     numbers = 0
     kept: list[str] = []
     lost: list[str] = []
@@ -264,10 +273,12 @@ def fill(text: str, known: dict[str, Fact], allowed: set[str]) -> Checked:
         percents = set(_PERCENT.findall(bare))
         # An hour or a day said as its span: "Giờ 18 (18h-19h)" was dropped for its 19 (re7).
         spans = {b for a, b in _SPAN.findall(bare) if b.isdigit() and int(b) == int(a) + 1}
+        cites = {int(m[1:-1]) for m in _CITE.findall(sentence)}
+        here = allowed.union(*(quoted.get(c, set()) for c in cites)) if quoted else allowed
         untraced = [
             n
             for n in _NUMBER.findall(bare)
-            if n not in allowed
+            if n not in here
             and not _rounds(n, known)
             and not _derived(n, known)
             and not (n in percents and _percent_fact(n, known))
