@@ -48,6 +48,26 @@ describe('DataProductsPage', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
+  it('opens the product the route names, and follows the route when it changes', async () => {
+    routeId = 'dp-net-revenue';
+    const view = wrap(<DataProductsPage />);
+    const drawer = await screen.findByRole('complementary', { name: 'Chi tiết sản phẩm dữ liệu' });
+    expect(
+      await within(drawer).findByRole('heading', { name: 'Doanh thu thuần theo ngày' }),
+    ).toBeInTheDocument();
+    routeId = 'dp-ar-aging';
+    view.rerender(
+      <ToastProvider>
+        <DataProductsPage />
+      </ToastProvider>,
+    );
+    expect(
+      await within(screen.getByRole('complementary')).findByRole('heading', {
+        name: 'Công nợ phải thu',
+      }),
+    ).toBeInTheDocument();
+  });
+
   it('walks the drawer tabs and drafts the next version', async () => {
     wrap(<DataProductsPage />);
     const drawer = await screen.findByRole('complementary');

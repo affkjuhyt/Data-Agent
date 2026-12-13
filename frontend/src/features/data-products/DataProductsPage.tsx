@@ -37,11 +37,17 @@ export default function DataProductsPage() {
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(false);
   const toast = useToast();
-  // undefined = nothing picked yet: the drawer shows the first product, as drawn; null = closed.
-  const [picked, setPicked] = useState<string | null | undefined>(routeId);
+  /*
+   * The route names the product to open, and a click or a close here holds only until the route
+   * changes: a state seeded once from the route kept the first product open after a link to
+   * another. Nothing named = the first product, as drawn; null = closed.
+   */
+  const [picked, setPicked] = useState<{ route: string | undefined; id: string | null }>();
+  const pick = (id: string | null) => setPicked({ route: routeId, id });
+  const chosen = picked && picked.route === routeId ? picked.id : routeId;
 
   const items = products.data?.items ?? [];
-  const selected = picked === undefined ? (items[0]?.id ?? null) : picked;
+  const selected = chosen === undefined ? (items[0]?.id ?? null) : chosen;
 
   const count = (f: Filter) => items.filter((p) => inFilter(p, f)).length;
   const shown = useMemo(() => {
@@ -111,14 +117,14 @@ export default function DataProductsPage() {
                   key={p.id}
                   product={p}
                   selected={p.id === selected}
-                  onSelect={() => setPicked(p.id)}
+                  onSelect={() => pick(p.id)}
                 />
               ))}
             </div>
           )}
         </AsyncRegion>
       </div>
-      {selected && <ProductDrawer id={selected} onClose={() => setPicked(null)} />}
+      {selected && <ProductDrawer id={selected} onClose={() => pick(null)} />}
       <ImportCatalogDialog
         open={importing}
         onClose={() => setImporting(false)}

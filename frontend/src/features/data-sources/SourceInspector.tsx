@@ -33,7 +33,11 @@ export function SourceInspector({
   checking: boolean;
 }) {
   const { navigate } = useAppState();
-  const detail = useV1(['getSource', source.id], () => getSource(source.id));
+  // Not the previous source's answer while this one loads: its tables would sit under this
+  // source's header.
+  const detail = useV1(['getSource', source.id], () => getSource(source.id), {
+    keepPrevious: false,
+  });
   const tone = sourceTone(source);
   const ask = (table?: SourceTable) =>
     askAbout(
