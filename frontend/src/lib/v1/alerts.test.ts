@@ -35,9 +35,8 @@ const server = setupServer(
     const size = Math.min(Number(url.searchParams.get('page_size') ?? 50), 500);
     const start = Number(url.searchParams.get('page_token') ?? 0);
     // Newest first: alert total-1 is on the first page.
-    const page = Array.from(
-      { length: Math.max(0, Math.min(size, total - start)) },
-      (_, i) => alert(total - 1 - start - i),
+    const page = Array.from({ length: Math.max(0, Math.min(size, total - start)) }, (_, i) =>
+      alert(total - 1 - start - i),
     );
     return HttpResponse.json({
       items: page,
