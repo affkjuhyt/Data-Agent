@@ -6,11 +6,9 @@ import { StepDetail } from './StepDetail';
 
 /*
  * How the agent reasoned on a turn (docs/superpowers/specs/2026-11-02-ask-chat-redesign-design.md).
- * While the turn runs it is open and moves (E1, approach A): the plan's reasoning, each step as it
- * starts and what it found once done (`said`, written by the server from the data, never by a
- * model), the steps still to come, and a clock. Once the turn ends it folds to one line under the
- * answer — how many steps, how long — which opens the same account. A step's chevron opens what
- * it did (StepDetail).
+ * One closed line under the answer: how many steps, how long. A click opens the account.
+ * Each step's chevron opens what it did (StepDetail). `said` is written by the server from the
+ * data, never by a model. The running turn does not use this list; AssistantTurn shows "Đang tính".
  */
 
 const MARK: Record<StepStatus, { icon: IconName; className: string; label: string }> = {
@@ -26,21 +24,11 @@ const seconds = (ms: number) =>
   (ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: ms < 10_000 ? 1 : 0 });
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** Seconds since the turn's first step, ticking while it runs. */
-function useElapsed(running: boolean, since: string | undefined) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  const start = since ? Date.parse(since) : NaN;
-  return Number.isFinite(start) ? Math.max(0, Math.round((now - start) / 1000)) : null;
-}
-
 /** The planned steps not started yet: from the latest plan or replan, those no step ran for. */
 function upcoming(steps: TurnStep[]): string[] {
-  const latest = [...steps].reverse().find((s) => REASONING.has(s.action) && Array.isArray(s.detail?.steps));
+  const latest = [...steps]
+    .reverse()
+    .find((s) => REASONING.has(s.action) && Array.isArray(s.detail?.steps));
   if (!latest) return [];
   const started = new Set(steps.map((s) => s.target));
   return (latest.detail!.steps as Record<string, unknown>[])
@@ -64,7 +52,9 @@ function Thought({ step }: { step: TurnStep }) {
     <li className="da-reveal flex items-start gap-da-sm da-body-small">
       <Icon name="sparkles" size={14} className="mt-[3px] shrink-0 text-primary" />
       <p className="m-0 text-muted-foreground">
-        {replanned && step.target && <span className="text-foreground">Điều chỉnh vì: {step.target}. </span>}
+        {replanned && step.target && (
+          <span className="text-foreground">Điều chỉnh vì: {step.target}. </span>
+        )}
         <em>{thought}</em>
       </p>
     </li>
@@ -85,31 +75,30 @@ export function StepTimeline({
   /** OP-8: one-line steward view (fail / replan / handover) from plan.steps.operator. */
   operatorWhy?: string;
 }) {
-  // null follows the turn: open while it runs, folded once it ends; a click decides from then on.
-  const [open, setOpen] = useState<boolean | null>(null);
+  // Closed until a click. Ending the turn folds it again.
+  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    if (!running) setOpen(null);
+    if (!running) setOpen(false);
   }, [running]);
-  const elapsed = useElapsed(running, steps[0]?.startedAt);
 
   if (!recorded) {
-    return <p className="m-0 text-muted-foreground da-caption">Lượt này chưa ghi chi tiết các bước.</p>;
+    return (
+      <p className="m-0 text-muted-foreground da-caption">Lượt này chưa ghi chi tiết các bước.</p>
+    );
   }
   if (!running && steps.length === 0 && !operatorWhy) return null;
 
-  const isOpen = open ?? running;
+  const isOpen = open;
   const work = steps.filter((s) => !REASONING.has(s.action));
   const failed = work.filter((s) => s.status === 'failed').length;
-  const label = running
-    ? ['Đang suy luận', elapsed !== null ? `${elapsed} giây` : null].filter(Boolean).join(' · ')
-    : [
-        `Đã thực hiện ${steps.length} bước`,
-        durationMs !== undefined ? `${seconds(durationMs)} giây` : null,
-        failed ? `${failed} bước lỗi` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+  const label = [
+    `Cách làm · ${steps.length} bước`,
+    !running && durationMs !== undefined ? `${seconds(durationMs)} giây` : null,
+    failed ? `${failed} bước lỗi` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const next = running ? upcoming(steps) : [];
 
   return (
@@ -120,7 +109,11 @@ export function StepTimeline({
         onClick={() => setOpen(!isOpen)}
         className="inline-flex max-w-full items-center gap-da-xs text-muted-foreground da-label hover:text-foreground"
       >
-        <Icon name={running ? 'refresh' : 'sparkles'} size={14} className={running ? 'shrink-0 animate-spin text-primary' : 'shrink-0'} />
+        <Icon
+          name={running ? 'refresh' : 'sparkles'}
+          size={14}
+          className={running ? 'shrink-0 animate-spin text-primary' : 'shrink-0'}
+        />
         <span className="truncate">{label}</span>
         <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} className="shrink-0" />
       </button>
@@ -130,7 +123,10 @@ export function StepTimeline({
         </p>
       )}
       {isOpen && (
-        <ol aria-label="Các bước suy luận" className="m-0 flex list-none flex-col gap-da-xs border-l border-border pl-da-md">
+        <ol
+          aria-label="Các bước suy luận"
+          className="m-0 flex list-none flex-col gap-da-xs border-l border-border pl-da-md"
+        >
           {steps.map((step) => {
             if (REASONING.has(step.action)) return <Thought key={step.stepId} step={step} />;
             const mark = MARK[step.status];
@@ -158,7 +154,9 @@ export function StepTimeline({
                         </span>
                       ))}
                     {step.status !== 'running' && step.durationMs !== null && (
-                      <span className="text-muted-foreground da-caption">{seconds(step.durationMs)} s</span>
+                      <span className="text-muted-foreground da-caption">
+                        {seconds(step.durationMs)} s
+                      </span>
                     )}
                   </div>
                   {step.status !== 'running' && (
@@ -166,7 +164,9 @@ export function StepTimeline({
                       type="button"
                       aria-label={`Xem chi tiết: ${step.title}`}
                       aria-expanded={isExpanded}
-                      onClick={() => setExpanded((prev) => ({ ...prev, [step.stepId]: !prev[step.stepId] }))}
+                      onClick={() =>
+                        setExpanded((prev) => ({ ...prev, [step.stepId]: !prev[step.stepId] }))
+                      }
                       className="rounded-sm p-[2px] text-muted-foreground hover:bg-subtle hover:text-foreground"
                     >
                       <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={14} />
@@ -192,7 +192,10 @@ export function StepTimeline({
             );
           })}
           {next.map((title) => (
-            <li key={title} className="flex items-start gap-da-sm text-muted-foreground da-body-small">
+            <li
+              key={title}
+              className="flex items-start gap-da-sm text-muted-foreground da-body-small"
+            >
               <span aria-label="Sắp làm" role="img" className="mt-[2px] inline-flex">
                 <Icon name="clock" size={14} />
               </span>

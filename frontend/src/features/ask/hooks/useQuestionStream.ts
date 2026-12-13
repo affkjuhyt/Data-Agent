@@ -40,7 +40,12 @@ const nowIso = () => new Date().toISOString();
 let seq = 0;
 const nextId = () => `${Date.now().toString(36)}-${(seq++).toString(36)}`;
 /** `sessionId`: the session (workspace) a new conversation is put in, e.g. an investigation. */
-type PendingTurn = { text: string; layout: AnswerLayout; sessionId?: string };
+type PendingTurn = {
+  text: string;
+  layout: AnswerLayout;
+  sessionId?: string;
+  answerDepth?: 'fast' | 'careful';
+};
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
@@ -51,7 +56,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
   });
 
 /** The steps of an ended turn; a turn from before steps were kept has none (C5). */
-async function readSteps(questionId: string): Promise<{ steps: TurnStep[]; recorded: boolean; durationMs?: number }> {
+async function readSteps(
+  questionId: string,
+): Promise<{ steps: TurnStep[]; recorded: boolean; durationMs?: number }> {
   try {
     const view = await getQuestionSteps(questionId);
     const steps = stepsFromView(view);
@@ -250,7 +257,9 @@ export function useQuestionStream() {
             // replaces them when it arrives.
             const block = data.block as NonNullable<AskMessage['blocks']>[number];
             patch(assistantId, (m) =>
-              m.answerId ? m : { ...m, blocks: [...(m.blocks ?? []).filter((b) => b.id !== block.id), block] },
+              m.answerId
+                ? m
+                : { ...m, blocks: [...(m.blocks ?? []).filter((b) => b.id !== block.id), block] },
             );
           } else if (e.event === 'cancelled') {
             cancelled = true;
@@ -274,7 +283,12 @@ export function useQuestionStream() {
             }
             const answer = await getAnswer(data.answer_id);
             const drawn = fromAnswer(answer);
-            patch(assistantId, (m) => ({ ...m, ...drawn, answerId: answer.id, progress: undefined }));
+            patch(assistantId, (m) => ({
+              ...m,
+              ...drawn,
+              answerId: answer.id,
+              progress: undefined,
+            }));
             // The plan: what was understood (inherited chips marked) and a step awaiting a yes.
             getQuestion(questionId)
               .then((q) => {
@@ -301,7 +315,12 @@ export function useQuestionStream() {
               }));
             }
             const answer = await getAnswer(data.answer_id);
-            patch(assistantId, (m) => ({ ...m, ...fromAnswer(answer), answerId: answer.id, progress: undefined }));
+            patch(assistantId, (m) => ({
+              ...m,
+              ...fromAnswer(answer),
+              answerId: answer.id,
+              progress: undefined,
+            }));
           } else if (e.event === 'error') {
             patch(assistantId, (m) => ({
               ...m,
@@ -355,7 +374,12 @@ export function useQuestionStream() {
   );
 
   const runTurn = useCallback(
-    async (text: string, layout: AnswerLayout = 'auto', sessionId?: string) => {
+    async (
+      text: string,
+      layout: AnswerLayout = 'auto',
+      sessionId?: string,
+      answerDepth: 'fast' | 'careful' = 'fast',
+    ) => {
       const q = text.trim();
       if (!q) return;
       const generation = generationRef.current;
@@ -383,6 +407,7 @@ export function useQuestionStream() {
         // OP-6: /report (layout report) asks for deep methodology via purpose on the question.
         const accepted = await askQuestion(q, conversationRef.current, {
           purpose: layout === 'report' ? 'deep' : null,
+          answerDepth,
           // A session takes a conversation from its first question only (POST /v1/questions).
           sessionId: conversationRef.current ? undefined : sessionId,
         });
@@ -393,7 +418,8 @@ export function useQuestionStream() {
         patch(assistantId, (m) => ({ ...m, questionId: accepted.question_id }));
         await follow(assistantId, accepted.question_id, controller.signal);
       } catch (err) {
-        if (generation === generationRef.current) failTurn(assistantId, err, controller.signal.aborted);
+        if (generation === generationRef.current)
+          failTurn(assistantId, err, controller.signal.aborted);
       } finally {
         // A stale turn ends after the next one started: the refs are that one's now.
         if (generation === generationRef.current) {
@@ -411,11 +437,11 @@ export function useQuestionStream() {
       const live = () => mounted.current && generation === generationRef.current;
       runningRef.current = true;
       try {
-        await runTurn(first.text, first.layout, first.sessionId);
+        await runTurn(first.text, first.layout, first.sessionId, first.answerDepth);
         while (queueRef.current.length > 0 && live()) {
           const next = queueRef.current.shift();
           setQueued(queueRef.current.map((turn) => turn.text));
-          if (next) await runTurn(next.text, next.layout, next.sessionId);
+          if (next) await runTurn(next.text, next.layout, next.sessionId, next.answerDepth);
         }
       } finally {
         if (live()) {
@@ -428,15 +454,20 @@ export function useQuestionStream() {
   );
 
   const send = useCallback(
-    async (text: string, layout: AnswerLayout = 'auto', sessionId?: string) => {
+    async (
+      text: string,
+      layout: AnswerLayout = 'auto',
+      sessionId?: string,
+      answerDepth: 'fast' | 'careful' = 'fast',
+    ) => {
       const q = text.trim();
       if (!q) return;
       if (runningRef.current) {
-        queueRef.current.push({ text: q, layout, sessionId });
+        queueRef.current.push({ text: q, layout, sessionId, answerDepth });
         setQueued(queueRef.current.map((turn) => turn.text));
         return;
       }
-      await drain({ text: q, layout, sessionId });
+      await drain({ text: q, layout, sessionId, answerDepth });
     },
     [drain],
   );
@@ -484,54 +515,57 @@ export function useQuestionStream() {
   }, [stopFollowers]);
 
   /** Load a server conversation into the screen (R1-13 URL reopen). */
-  const hydrate = useCallback(async (id: string) => {
-    if (!id || conversationRef.current === id) return;
-    leaveConversation();
-    const generation = generationRef.current;
-    const live = () => mounted.current && generation === generationRef.current;
-    setHydrating(true);
-    try {
-      const detail = await getConversation(id);
-      const { messages: next, running } = await messagesFromConversation(detail);
-      if (!live()) return;
-      conversationRef.current = detail.id;
-      setConversationId(detail.id);
-      setMessages(next);
-      for (const turn of running) {
-        const controller = new AbortController();
-        followersRef.current.add(controller);
-        void follow(turn.assistantId, turn.questionId, controller.signal)
-          .catch((err: unknown) => {
-            // Aborted by leaving the conversation (a newer generation): nothing of it is shown
-            // any more. Aborted by Dừng (same generation): the turn says it stopped, not spins.
-            const aborted = controller.signal.aborted;
-            if (!aborted || generation === generationRef.current)
-              failTurn(turn.assistantId, err, aborted);
-          })
-          .finally(() => followersRef.current.delete(controller));
+  const hydrate = useCallback(
+    async (id: string) => {
+      if (!id || conversationRef.current === id) return;
+      leaveConversation();
+      const generation = generationRef.current;
+      const live = () => mounted.current && generation === generationRef.current;
+      setHydrating(true);
+      try {
+        const detail = await getConversation(id);
+        const { messages: next, running } = await messagesFromConversation(detail);
+        if (!live()) return;
+        conversationRef.current = detail.id;
+        setConversationId(detail.id);
+        setMessages(next);
+        for (const turn of running) {
+          const controller = new AbortController();
+          followersRef.current.add(controller);
+          void follow(turn.assistantId, turn.questionId, controller.signal)
+            .catch((err: unknown) => {
+              // Aborted by leaving the conversation (a newer generation): nothing of it is shown
+              // any more. Aborted by Dừng (same generation): the turn says it stopped, not spins.
+              const aborted = controller.signal.aborted;
+              if (!aborted || generation === generationRef.current)
+                failTurn(turn.assistantId, err, aborted);
+            })
+            .finally(() => followersRef.current.delete(controller));
+        }
+      } catch (err) {
+        if (!live()) return;
+        conversationRef.current = null;
+        setConversationId(null);
+        setMessages([
+          {
+            id: nextId(),
+            role: 'assistant',
+            content:
+              err instanceof V1Error && err.status === 404
+                ? 'Không tìm thấy hội thoại này, hoặc bạn không có quyền mở.'
+                : err instanceof V1Error
+                  ? err.message
+                  : 'Không tải được hội thoại.',
+            timestamp: nowIso(),
+            status: 'error',
+          },
+        ]);
+      } finally {
+        if (live()) setHydrating(false);
       }
-    } catch (err) {
-      if (!live()) return;
-      conversationRef.current = null;
-      setConversationId(null);
-      setMessages([
-        {
-          id: nextId(),
-          role: 'assistant',
-          content:
-            err instanceof V1Error && err.status === 404
-              ? 'Không tìm thấy hội thoại này, hoặc bạn không có quyền mở.'
-              : err instanceof V1Error
-                ? err.message
-                : 'Không tải được hội thoại.',
-          timestamp: nowIso(),
-          status: 'error',
-        },
-      ]);
-    } finally {
-      if (live()) setHydrating(false);
-    }
-  }, [follow, failTurn, leaveConversation]);
+    },
+    [follow, failTurn, leaveConversation],
+  );
 
   const resetConversation = useCallback(() => {
     leaveConversation();

@@ -7,6 +7,7 @@ import { Card, CardLink } from '../../design-system/Card';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { formatElapsed } from '../../lib/formatVN';
+import { getReadiness } from '../../lib/v1/readiness';
 import { listPipelines, type Pipeline } from '../../lib/v1/dataPrep';
 import { listCatalogMetrics, type CatalogMetric } from '../../lib/v1/metricCatalog';
 import { listPeriods, type PeriodSummary } from '../../lib/v1/periods';
@@ -18,6 +19,8 @@ import {
 } from '../../lib/v1/sources';
 import type { Source } from '../../lib/v1/types';
 import { useV1, type V1State } from '../../lib/v1/useV1';
+import { DataToday } from '../home/DataToday';
+import { ReadinessCard } from '../home/ReadinessCard';
 
 /*
  * The data landing is the six doors of the rail, each filled from the list the door itself
@@ -54,6 +57,7 @@ export default function DataPage() {
   const pipelines = useV1(['listPipelines'], listPipelines);
   const metrics = useV1(['listCatalogMetrics'], listCatalogMetrics);
   const periods = useV1(['listPeriods'], listPeriods);
+  const readiness = useV1(['getReadiness'], getReadiness);
   const live = (sources.data?.items ?? []).filter((source) => source.status !== 'archived');
   const spaceEmpty =
     (!managesSources || sources.data !== undefined) &&
@@ -78,6 +82,21 @@ export default function DataPage() {
           </>
         }
       />
+
+      <div className="grid grid-cols-1 gap-da-lg min-[1024px]:grid-cols-2">
+        <DataToday sources={sources} onManage={() => navigate('data', 'SOURCES')} />
+        <ReadinessCard
+          readiness={readiness.data}
+          onOpen={(key) => {
+            if (key === 'tables') {
+              if ((readiness.data?.dictionaryWaiting ?? 0) > 0) navigate('needs-you');
+              else navigate('data', 'CATALOG');
+            } else if (key === 'metrics') navigate('data', 'METRIC_CATALOG');
+            else if (key === 'examples') navigate('data', 'EXAMPLES');
+            else navigate('analysis', 'ASK');
+          }}
+        />
+      </div>
 
       {spaceEmpty ? (
         <EmptyState

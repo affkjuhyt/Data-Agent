@@ -20406,6 +20406,12 @@ export interface components {
         };
         /** QuestionCreate */
         QuestionCreate: {
+            /**
+             * Answer Depth
+             * @default fast
+             * @enum {string}
+             */
+            answer_depth?: "fast" | "careful";
             /** As Of */
             as_of?: string | null;
             /** Conversation Id */

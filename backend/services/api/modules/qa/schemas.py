@@ -16,6 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from libs.contracts.v1 import TrustCode
 
 KnowledgeMode = Literal["latest", "period_close", "at"]
+# BigQuery Fast / Thinking, on the question box. Accepted so the client can send it.
+# The worker still plans every question the same way until a careful path exists.
+AnswerDepth = Literal["fast", "careful"]
 ErrorKind = Literal[
     "wrong_metric", "wrong_scope", "wrong_period", "wrong_number", "wrong_document", "other"
 ]
@@ -45,6 +48,7 @@ class QuestionCreate(_Body):
     text: str = Field(min_length=1, max_length=32_000)
     as_of: datetime.date | None = None
     knowledge_mode: KnowledgeMode = "latest"
+    answer_depth: AnswerDepth = "fast"
     knowledge_at: datetime.datetime | None = None
     purpose: str | None = Field(default=None, max_length=2_000)
     parent_question_id: uuid.UUID | None = None

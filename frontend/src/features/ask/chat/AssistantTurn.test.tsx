@@ -54,7 +54,7 @@ describe('AssistantTurn', () => {
   it('shows the steps, the answer, the trust label and the next questions', () => {
     const h = handlers();
     render(<AssistantTurn message={base} busy={false} {...h} />);
-    const line = screen.getByRole('button', { name: 'Đã thực hiện 1 bước · 2,4 giây' });
+    const line = screen.getByRole('button', { name: 'Cách làm · 1 bước · 2,4 giây' });
     const answer = screen.getByText(/16.351.550,34 USD/);
     // E1: the answer leads, what the agent did is one line under it.
     expect(answer.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -171,10 +171,8 @@ describe('AssistantTurn', () => {
         {...handlers()}
       />,
     );
-    expect(screen.getByRole('button', { name: /^Đang suy luận/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(screen.getByTestId('running-status')).toHaveTextContent(/^Đang tính/);
+    expect(screen.queryByRole('button', { name: /Cách làm/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Hỏi lại' })).not.toBeInTheDocument();
   });
 });

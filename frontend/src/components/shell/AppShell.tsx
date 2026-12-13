@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
-import { AREA_RAILS, AREAS, firstPageOf, isRailPage, railFor, railItemOf } from '../../constants';
+import { AREAS, firstPageOf, isRailPage, railFor, railItemOf, visibleRails } from '../../constants';
 import { AppTopBar } from './AppTopBar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
@@ -33,7 +33,17 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
+  const {
+    activeModule,
+    subTab,
+    navigate,
+    user,
+    dataSpace,
+    setDataSpace,
+    routeId,
+    surface,
+    setSurface,
+  } = useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   const page = subTab[area] ?? firstPageOf(area);
@@ -43,9 +53,11 @@ export function AppShell({
   const spaces = useV1(['listDataSpaces'], listDataSpaces);
   const held = useCapabilities();
   const capabilities = useMemo(() => [...held], [held]);
+  const canPrepare = held.has('admin_data') || held.has('admin') || held.has('compliance');
+  const shownSurface = canPrepare ? surface : 'ask';
   const rail =
     page === undefined || isRailPage(area, page)
-      ? railFor(AREA_RAILS[area], capabilities)
+      ? railFor(visibleRails(area, shownSurface), capabilities)
       : undefined;
   const [tail, setTail] = useState<string[] | null>(null);
   const routeKey = `${area}:${page ?? ''}:${routeId ?? ''}`;
@@ -117,6 +129,9 @@ export function AppShell({
         needsYouCount={counts.needsYou}
         runningAgents={counts.runningAgents}
         workspaceName={spaceName}
+        surface={shownSurface}
+        canPrepare={canPrepare}
+        onSurface={setSurface}
         workspaces={spaceOptions}
         onWorkspace={chooseSpace}
         onOpenCommand={() => setPaletteOpen(true)}
@@ -157,8 +172,13 @@ export function AppShell({
       <MobileTabBar
         active={mobileTabOf(area, page)}
         needsYouCount={counts.needsYou}
+        canPrepare={canPrepare}
         onSelect={(tab) =>
-          tab === 'ask' ? navigate('analysis', 'ASK') : navigate(tab, firstPageOf(tab))
+          tab === 'ask'
+            ? navigate('analysis', 'ASK')
+            : tab === 'digest'
+              ? navigate('analysis', 'DIGEST')
+              : navigate(tab, firstPageOf(tab))
         }
       />
       <NotificationDrawer
@@ -170,6 +190,7 @@ export function AppShell({
       />
       <CommandPalette
         capabilities={capabilities}
+        surface={shownSurface}
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onNavigate={(target, page) => {

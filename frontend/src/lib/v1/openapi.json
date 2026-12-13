@@ -37453,6 +37453,15 @@
    "QuestionCreate": {
     "additionalProperties": false,
     "properties": {
+     "answer_depth": {
+      "default": "fast",
+      "enum": [
+       "fast",
+       "careful"
+      ],
+      "title": "Answer Depth",
+      "type": "string"
+     },
      "as_of": {
       "anyOf": [
        {

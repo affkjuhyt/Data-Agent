@@ -3,6 +3,7 @@ import type { ExploreHandoff } from '../../../explore/handoff';
 import { responseOrder, type ResponseSection } from '../../answerLayout';
 import { CitationPanel } from '../../components/CitationPanel';
 import { MarkdownContent } from '../../components/MarkdownContent';
+import type { AnswerTrust } from '../../trust';
 import type { AnswerBlockView, AskMessage, Citation } from '../../types';
 import { CaveatsBlock } from './CaveatsBlock';
 import { ComposedBlocks, isComposed } from './ComposedBlocks';
@@ -42,8 +43,11 @@ export function AnswerBlocks({
   onPick,
   onAsk,
   onOpenExplore,
+  trust,
 }: {
   message: AskMessage;
+  /** Shown on the first metric figure. Absent when the turn has no metric cards. */
+  trust?: AnswerTrust;
   onOpenCitation?: (citation: Citation) => void;
   onExportCsv?: () => void;
   onSaveToSession?: () => void;
@@ -70,7 +74,9 @@ export function AnswerBlocks({
   }
   const layout = message.layout ?? 'auto';
   const ordered = [...blocks].sort(
-    (a, b) => responseOrder(layout, SECTION[str(a.type)] ?? 'meta') - responseOrder(layout, SECTION[str(b.type)] ?? 'meta'),
+    (a, b) =>
+      responseOrder(layout, SECTION[str(a.type)] ?? 'meta') -
+      responseOrder(layout, SECTION[str(b.type)] ?? 'meta'),
   );
   const metrics = blocks.filter((b) => b.type === 'metric') as unknown as MetricBlock[];
   const queryRunId = str(blocks.find((b) => b.type === 'sql')?.query_run_id) || null;
@@ -88,7 +94,11 @@ export function AnswerBlocks({
       drawn.add(group);
       if (group === 'metric') {
         if (metrics.length === 0 || metrics.length > MAX_CARDS) continue;
-        parts.push({ key: 'metrics', type: 'metric', node: <MetricCards metrics={metrics} /> });
+        parts.push({
+          key: 'metrics',
+          type: 'metric',
+          node: <MetricCards metrics={metrics} trust={trust} />,
+        });
       } else {
         const tableBlock = blocks.find((b) => b.type === 'table');
         parts.push({
@@ -98,9 +108,20 @@ export function AnswerBlocks({
             <ResultCard
               title={chart?.title || str(tableBlock?.title) || 'Kết quả'}
               chart={chart}
-              columns={run?.columns ?? (Array.isArray(tableBlock?.columns) ? (tableBlock.columns as string[]) : [])}
-              rows={run?.rows ?? (Array.isArray(tableBlock?.rows) ? (tableBlock.rows as Record<string, unknown>[]) : [])}
-              rowCount={run?.row_count ?? (typeof tableBlock?.row_count === 'number' ? tableBlock.row_count : null)}
+              columns={
+                run?.columns ??
+                (Array.isArray(tableBlock?.columns) ? (tableBlock.columns as string[]) : [])
+              }
+              rows={
+                run?.rows ??
+                (Array.isArray(tableBlock?.rows)
+                  ? (tableBlock.rows as Record<string, unknown>[])
+                  : [])
+              }
+              rowCount={
+                run?.row_count ??
+                (typeof tableBlock?.row_count === 'number' ? tableBlock.row_count : null)
+              }
               reading={message.reading ?? []}
               queryRunId={queryRunId}
               onExportCsv={onExportCsv}
@@ -116,14 +137,28 @@ export function AnswerBlocks({
       parts.push({
         key: str(block.id) || 'markdown',
         type,
-        node: <MarkdownContent text={str(block.content)} citations={message.citations} onOpenCitation={onOpenCitation} />,
+        node: (
+          <MarkdownContent
+            text={str(block.content)}
+            citations={message.citations}
+            onOpenCitation={onOpenCitation}
+          />
+        ),
       });
     } else if (type === 'sql' && queryRunId) {
       parts.push({ key: 'sql', type, node: <SqlBlock queryRunId={queryRunId} /> });
     } else if (type === 'citations' && message.citations?.length) {
-      parts.push({ key: 'citations', type, node: <CitationPanel citations={message.citations} onOpen={onOpenCitation} /> });
+      parts.push({
+        key: 'citations',
+        type,
+        node: <CitationPanel citations={message.citations} onOpen={onOpenCitation} />,
+      });
     } else if (type === 'caveats' && Array.isArray(block.items) && block.items.length > 0) {
-      parts.push({ key: 'caveats', type, node: <CaveatsBlock items={(block.items as unknown[]).map(String)} /> });
+      parts.push({
+        key: 'caveats',
+        type,
+        node: <CaveatsBlock items={(block.items as unknown[]).map(String)} />,
+      });
     }
   }
 

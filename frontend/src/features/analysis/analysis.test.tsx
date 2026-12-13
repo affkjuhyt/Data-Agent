@@ -19,14 +19,14 @@ afterEach(() => navigate.mockReset());
 afterAll(() => server.close());
 
 describe('AnalysisPage', () => {
-  it('opens Khám phá and Báo cáo định kỳ from their cards', async () => {
+  it('starts from the question field and Hỏi mới', async () => {
     render(<AnalysisPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Khám phá kéo thả/ }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'EXPLORE');
-    fireEvent.click(screen.getByRole('button', { name: /Báo cáo định kỳ/ }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'REPORTS');
-    fireEvent.click(screen.getByRole('button', { name: /Dashboard/ }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'DASHBOARD');
+    expect(await screen.findByRole('link', { name: 'Hỏi mới' })).toHaveAttribute(
+      'href',
+      '/analysis/ask',
+    );
+    expect(screen.queryByRole('button', { name: /Khám phá kéo thả/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Dashboard/ })).toBeNull();
   });
 
   it('shows the empty state when there is no session yet', async () => {
@@ -35,7 +35,7 @@ describe('AnalysisPage', () => {
     );
     render(<AnalysisPage />);
     expect(await screen.findByText('Chưa có phiên nào')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Mở Khám phá' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'EXPLORE');
+    fireEvent.click(screen.getByRole('link', { name: /^Hỏi$/ }));
+    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
   });
 });

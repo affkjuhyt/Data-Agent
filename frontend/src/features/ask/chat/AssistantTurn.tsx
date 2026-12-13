@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { Notice } from '../../../design-system/Notice';
@@ -16,16 +16,17 @@ import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
 import { answerTrust } from '../trust';
 import type { AskMessage, Citation, ClarificationReply } from '../types';
-import type { TurnStep } from '../steps';
+import { isComposed } from './blocks/ComposedBlocks';
 import { AnswerBlocks } from './blocks/AnswerBlocks';
+import { HowCalculated } from './HowCalculated';
 import { StepTimeline } from './StepTimeline';
 import { TurnFooter } from './TurnFooter';
 
 /*
- * One turn of the agent, top to bottom: its answer — a refusal card, a question back, or the
- * answer's blocks — the "why" decomposition it proposes, one line on what it did (StepTimeline,
- * the only line while it runs), the trust label every finished answer carries (invariant 14),
- * the next questions it offers, and the footer.
+ * One turn, top to bottom (docs/v3/11-asker-big-update.md §1): the number and chart as soon as a
+ * block arrives, a single "Đang tính" line while nothing has arrived, why and citations inside
+ * the blocks, "Cách tính" closed, "Cách làm" closed, the next questions, the footer.
+ * The trust label sits on the first metric figure. A turn with no metric card keeps it here.
  */
 
 /** UC-01-06 Xuất: the server builds the file (POST /v1/answers/{id}/exports) and hands back a
@@ -35,19 +36,25 @@ async function downloadAnswerXlsx(answerId: string) {
   if (job.download_url) window.location.assign(job.download_url);
 }
 
-function forecastIdOf(steps: TurnStep[] | undefined): string | null {
-  for (const step of steps ?? []) {
-    const id = step.detail?.forecast_id;
-    if (typeof id === 'string' && id) return id;
-    for (const child of step.children) {
-      const nested = child.detail?.forecast_id;
-      if (typeof nested === 'string' && nested) return nested;
-    }
-  }
-  return null;
-}
+const TRUST_DOT = {
+  success: 'success',
+  primary: 'primary',
+  warning: 'warning',
+  info: 'info',
+  neutral: 'neutral',
+} as const;
 
-const TRUST_DOT = { success: 'success', primary: 'primary', warning: 'warning', info: 'info', neutral: 'neutral' } as const;
+/** Seconds since the turn's first step, ticking while it runs. */
+function useElapsedSeconds(running: boolean, since: string | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+  const start = since ? Date.parse(since) : NaN;
+  return Number.isFinite(start) ? Math.max(0, Math.round((now - start) / 1000)) : null;
+}
 
 export function AssistantTurn({
   message,
@@ -62,7 +69,6 @@ export function AssistantTurn({
   onRetryRefusal,
   onRephrase,
   onOpenCitation,
-  onOpenForecast,
   onExportCsv,
   onOpenExplore,
   answeredWith,
@@ -84,8 +90,6 @@ export function AssistantTurn({
   onRetryRefusal?: () => void;
   onRephrase?: () => void;
   onOpenCitation?: (citation: Citation) => void;
-  /** Opens Forecast Studio / the job for what-if — not embedded in chat. */
-  onOpenForecast?: (forecastId: string) => void;
   onExportCsv?: (message: AskMessage) => void;
   /** "Mở trong Khám phá" on a chart or table of the answer (E3). */
   onOpenExplore?: (handoff: ExploreHandoff) => void;
@@ -97,16 +101,23 @@ export function AssistantTurn({
   const [picked, setPicked] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const run = message.evidence?.runs[0] ?? null;
-  const forecastId = useMemo(() => forecastIdOf(message.steps), [message.steps]);
   // Every finished answer carries a trust label (invariant 14): the one the server gave, else the
   // one its runs and citations imply, down to "no evidence".
   const trust = useMemo(
     () => message.trust ?? answerTrust(message.evidence?.runs ?? [], message.citations ?? []),
     [message.trust, message.evidence, message.citations],
   );
+  const metricCount = (message.blocks ?? []).filter((b) => b.type === 'metric').length;
+  const trustOnFigure =
+    !message.refusal &&
+    !message.clarification &&
+    !isComposed(message.blocks ?? []) &&
+    metricCount > 0 &&
+    metricCount <= 4;
+  const elapsed = useElapsedSeconds(running, message.steps?.[0]?.startedAt);
+  const waiting =
+    running && !hasBlocks && !message.content && !message.refusal && !message.clarification;
 
-  // E1: one line on what the agent did. While it runs it is all there is; once the turn ends the
-  // answer leads and the line sits under it.
   const timeline = (
     <StepTimeline
       steps={message.steps ?? []}
@@ -114,16 +125,27 @@ export function AssistantTurn({
       durationMs={message.durationMs}
       recorded={message.stepsRecorded !== false}
       // "Đang chờ làm rõ từ người hỏi" is no longer so once the question back is answered.
-      operatorWhy={message.clarification && answeredWith !== undefined ? undefined : message.operatorWhy}
+      operatorWhy={
+        message.clarification && answeredWith !== undefined ? undefined : message.operatorWhy
+      }
     />
   );
 
   return (
     <article className="flex flex-col gap-da-md" aria-label="Câu trả lời của agent">
-      {running && timeline}
+      {waiting && (
+        <p className="m-0 text-muted-foreground da-body" data-testid="running-status">
+          Đang tính{elapsed !== null ? ` · ${elapsed} giây` : ''}
+        </p>
+      )}
 
       {message.refusal ? (
-        <RefusalCard refusal={message.refusal} onRetry={onRetryRefusal} onRephrase={onRephrase} disabled={busy} />
+        <RefusalCard
+          refusal={message.refusal}
+          onRetry={onRetryRefusal}
+          onRephrase={onRephrase}
+          disabled={busy}
+        />
       ) : message.clarification ? (
         <>
           {message.content && <MarkdownContent text={message.content} />}
@@ -137,20 +159,29 @@ export function AssistantTurn({
       ) : hasBlocks ? (
         <>
           {/* The blocks streamed before the turn failed: a partial answer, said so above it. */}
-          {failed && <Notice tone="error">{message.content || 'Agent không trả lời được câu hỏi này.'}</Notice>}
+          {failed && (
+            <Notice tone="error">
+              {message.content || 'Agent không trả lời được câu hỏi này.'}
+            </Notice>
+          )}
           <AnswerBlocks
-          message={message}
-          onOpenCitation={onOpenCitation}
-          onExportCsv={onExportCsv ? () => onExportCsv(message) : undefined}
-          onSaveToSession={onSaveSession ? () => onSaveSession(message) : undefined}
-          onPick={message.drill && finished && !busy ? setPicked : undefined}
-          onAsk={finished && !busy ? onAsk : undefined}
-          onOpenExplore={onOpenExplore}
+            message={message}
+            onOpenCitation={onOpenCitation}
+            onExportCsv={onExportCsv ? () => onExportCsv(message) : undefined}
+            onSaveToSession={onSaveSession ? () => onSaveSession(message) : undefined}
+            onPick={message.drill && finished && !busy ? setPicked : undefined}
+            onAsk={finished && !busy ? onAsk : undefined}
+            onOpenExplore={onOpenExplore}
+            trust={trustOnFigure ? trust : undefined}
           />
         </>
       ) : (
         message.content && (
-          <p className={message.status === 'error' ? 'm-0 text-error da-body' : 'm-0 text-foreground da-body'}>
+          <p
+            className={
+              message.status === 'error' ? 'm-0 text-error da-body' : 'm-0 text-foreground da-body'
+            }
+          >
             {message.content}
           </p>
         )
@@ -159,7 +190,9 @@ export function AssistantTurn({
       {message.drill && finished && (
         <DrillPicker
           drill={message.drill}
-          members={(message.chartSpecs?.[0]?.data ?? []).map((d) => String(d[message.chartSpecs![0].x_key] ?? ''))}
+          members={(message.chartSpecs?.[0]?.data ?? []).map((d) =>
+            String(d[message.chartSpecs![0].x_key] ?? ''),
+          )}
           picked={picked}
           onPick={setPicked}
           onAsk={onAsk}
@@ -169,28 +202,38 @@ export function AssistantTurn({
 
       {message.proposal && finished && <DecompositionCard proposal={message.proposal} />}
 
+      {finished && !message.refusal && !message.clarification && (
+        <HowCalculated message={message} />
+      )}
+
       {!running && timeline}
 
-      {finished && !message.refusal && !message.clarification && (message.content || hasBlocks) && (
-        <div className="flex flex-wrap items-center gap-da-md">
-          <span data-testid="trust-label" title={trust.meaning} className="inline-flex items-center gap-da-sm">
-            <StatusDot tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusDot>
-            {trust.breakdown && <span className="text-muted-foreground da-caption">({trust.breakdown})</span>}
-          </span>
-          {message.verification && <ConfidenceMeter verification={message.verification} />}
-          {reported && <Badge tone="warning">Đang kiểm tra</Badge>}
-          {message.verification && <VerifierBadge verification={message.verification} />}
-          {forecastId && onOpenForecast && (
-            <button
-              type="button"
-              onClick={() => onOpenForecast(forecastId)}
-              className="text-primary da-body-strong hover:underline"
-            >
-              Mở studio / kịch bản
-            </button>
-          )}
-        </div>
-      )}
+      {finished &&
+        !message.refusal &&
+        !message.clarification &&
+        (message.content || hasBlocks) &&
+        (!trustOnFigure || trust.breakdown || message.verification || reported) && (
+          <div className="flex flex-wrap items-center gap-da-md">
+            {!trustOnFigure && (
+              <span
+                data-testid="trust-label"
+                title={trust.meaning}
+                className="inline-flex items-center gap-da-sm"
+              >
+                <StatusDot tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusDot>
+                {trust.breakdown && (
+                  <span className="text-muted-foreground da-caption">({trust.breakdown})</span>
+                )}
+              </span>
+            )}
+            {trustOnFigure && trust.breakdown && (
+              <span className="text-muted-foreground da-caption">({trust.breakdown})</span>
+            )}
+            {message.verification && <ConfidenceMeter verification={message.verification} />}
+            {reported && <Badge tone="warning">Đang kiểm tra</Badge>}
+            {message.verification && <VerifierBadge verification={message.verification} />}
+          </div>
+        )}
 
       {finished && !message.refusal && !!message.suggestions?.length && (
         <div className="flex flex-wrap gap-da-sm" aria-label="Hỏi tiếp">
@@ -220,7 +263,9 @@ export function AssistantTurn({
           onReceipt={() => onReceipt(message.answerId!)}
           onSaveKnowledge={onSaveKnowledge ? () => onSaveKnowledge(message.answerId!) : undefined}
           onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
-          onExport={run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined}
+          onExport={
+            run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined
+          }
           reported={reported}
         />
       )}

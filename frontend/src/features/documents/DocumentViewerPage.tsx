@@ -241,9 +241,16 @@ function FileViewer({ doc }: { doc: DocumentView }) {
               {editingInfo ? 'Đóng' : 'Sửa thông tin'}
             </Button>
           </div>
-          {editingInfo && (
-            <InfoEditor doc={doc} onClose={() => setEditingInfo(false)} />
-          )}
+          <p
+            className={
+              doc.validity?.warn
+                ? 'text-warning da-body-small'
+                : 'text-muted-foreground da-body-small'
+            }
+          >
+            {doc.validity?.text ?? 'Chưa ghi hiệu lực'}
+          </p>
+          {editingInfo && <InfoEditor doc={doc} onClose={() => setEditingInfo(false)} />}
           {doc.signals.length > 0 && (
             <div className="flex flex-wrap gap-x-da-sm gap-y-da-xs">
               {doc.signals.map((s) => (
@@ -428,10 +435,18 @@ function InfoEditor({ doc, onClose }: { doc: DocumentView; onClose: () => void }
       }}
     >
       <Field label="Tiêu đề">
-        <Input className="w-full" value={title} onChange={(event) => setTitle(event.target.value)} />
+        <Input
+          className="w-full"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
       </Field>
       <Field label="Số hiệu">
-        <Input className="w-full" value={docNo} onChange={(event) => setDocNo(event.target.value)} />
+        <Input
+          className="w-full"
+          value={docNo}
+          onChange={(event) => setDocNo(event.target.value)}
+        />
       </Field>
       <Field label="Ngày ban hành" hint="YYYY-MM-DD">
         <Input

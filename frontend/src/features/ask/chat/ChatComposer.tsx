@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { AutocompleteTextArea, type Suggestion } from '../../../design-system/AutocompleteTextArea';
 import { Icon } from '../../../design-system/Icon';
+import { Segmented } from '../../../design-system/Segmented';
 import type { ExploreModel } from '../../../lib/v1/explore';
 import { cn } from '../../../lib/utils';
 import { CHAT_COMMANDS } from '../chatCommands';
@@ -28,7 +29,7 @@ export function ChatComposer({
   autoFocus,
 }: {
   sending: boolean;
-  onSend: (text: string) => void;
+  onSend: (text: string, depth: 'fast' | 'careful') => void;
   onStop: () => void;
   model: ExploreModel | null | undefined;
   placeholder?: string;
@@ -36,6 +37,7 @@ export function ChatComposer({
 }) {
   const [text, setText] = useState('');
   const [pins, setPins] = useState<Pin[]>([]);
+  const [depth, setDepth] = useState<'fast' | 'careful'>('fast');
   const ref = useRef<HTMLTextAreaElement>(null);
 
   const trimmed = text.trimStart();
@@ -48,7 +50,11 @@ export function ChatComposer({
           ...(model?.metrics ?? []).map((m) => ({ kind: 'metric' as const, label: m.label })),
           ...(model?.dimensions ?? []).map((d) => ({ kind: 'dimension' as const, label: d.label })),
         ]
-          .filter((c) => c.label.toLowerCase().includes(mentionQuery) && !pins.some((p) => p.label === c.label))
+          .filter(
+            (c) =>
+              c.label.toLowerCase().includes(mentionQuery) &&
+              !pins.some((p) => p.label === c.label),
+          )
           .slice(0, 8);
   const commands =
     trimmed.startsWith('/') && !trimmed.includes(' ')
@@ -71,9 +77,15 @@ export function ChatComposer({
           textValue: c.label,
           content: (
             <span className="flex items-center gap-da-sm">
-              <Icon name={c.kind === 'metric' ? 'chart' : 'layers'} size={14} className="text-muted-foreground" />
+              <Icon
+                name={c.kind === 'metric' ? 'chart' : 'layers'}
+                size={14}
+                className="text-muted-foreground"
+              />
               <span className="text-foreground da-body-small">{c.label}</span>
-              <span className="text-muted-foreground da-caption">{c.kind === 'metric' ? 'chỉ số' : 'chiều'}</span>
+              <span className="text-muted-foreground da-caption">
+                {c.kind === 'metric' ? 'chỉ số' : 'chiều'}
+              </span>
             </span>
           ),
         }));
@@ -109,7 +121,7 @@ export function ChatComposer({
     const command = /^\/\S+/.exec(body)?.[0];
     const rest = command ? body.slice(command.length).trim() : body;
     const words = [...pins.map((p) => p.label), rest].filter(Boolean).join(' ');
-    onSend(command ? `${command} ${words}`.trim() : words);
+    onSend(command ? `${command} ${words}`.trim() : words, depth);
     setText('');
     setPins([]);
     if (ref.current) ref.current.style.height = 'auto';
@@ -117,10 +129,23 @@ export function ChatComposer({
 
   return (
     <div className="relative flex flex-col gap-da-xs rounded-xl border border-border-strong bg-card px-da-md py-da-sm shadow-sm focus-within:border-ring">
+      <Segmented<'fast' | 'careful'>
+        label="Độ sâu câu trả lời"
+        variant="outline"
+        value={depth}
+        onChange={setDepth}
+        items={[
+          { value: 'fast', label: 'Nhanh' },
+          { value: 'careful', label: 'Kỹ' },
+        ]}
+      />
       {pins.length > 0 && (
         <div className="flex flex-wrap gap-da-xs">
           {pins.map((p) => (
-            <span key={p.label} className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[2px] text-primary da-caption">
+            <span
+              key={p.label}
+              className="inline-flex items-center gap-[4px] rounded-sm bg-accent px-[6px] py-[2px] text-primary da-caption"
+            >
               <Icon name={p.kind === 'metric' ? 'chart' : 'layers'} size={12} />
               {p.label}
               <button

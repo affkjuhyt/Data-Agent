@@ -2,6 +2,8 @@ import { cn } from '../../lib/utils';
 import { Avatar } from '../../design-system/Avatar';
 import { Icon } from '../../design-system/Icon';
 import { Menu } from '../../design-system/Menu';
+import { Segmented } from '../../design-system/Segmented';
+import type { Surface } from '../../constants';
 import type { AreaId, AreaDef } from './areas';
 
 /*
@@ -37,6 +39,9 @@ export function AppTopBar({
   onOpenAccount,
   onLogout,
   userName,
+  surface,
+  canPrepare,
+  onSurface,
 }: {
   areas: AreaDef[];
   active: AreaId;
@@ -53,6 +58,10 @@ export function AppTopBar({
   onOpenAccount?: (page: string) => void;
   onLogout?: () => void;
   userName: string;
+  /** Hỏi / Chuẩn bị. Only drawn when the viewer can prepare a Data Space. */
+  surface?: Surface;
+  canPrepare?: boolean;
+  onSurface?: (surface: Surface) => void;
 }) {
   const shown = areas.filter((a) => !a.hidden);
   const folded = shown.filter((a) => !a.pinnedOnNarrow);
@@ -83,6 +92,19 @@ export function AppTopBar({
         ))}
       </nav>
       <NarrowAreaMenu areas={folded} active={active} onNavigate={onNavigate} />
+
+      {canPrepare && onSurface && (
+        <Segmented
+          label="Chế độ"
+          variant="outline"
+          value={surface ?? 'ask'}
+          onChange={onSurface}
+          items={[
+            { value: 'ask', label: 'Hỏi' },
+            { value: 'prepare', label: 'Chuẩn bị' },
+          ]}
+        />
+      )}
 
       <span className="w-2.5 shrink-0 max-[767px]:hidden" aria-hidden />
 

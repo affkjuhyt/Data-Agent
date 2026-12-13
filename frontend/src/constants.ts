@@ -118,6 +118,29 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
   ],
 };
 
+export type Surface = 'ask' | 'prepare';
+
+const ASKER_ANALYSIS_HIDDEN = new Set(['DASHBOARD', 'EXPLORE', 'FORECAST', 'ALERTS', 'REPORTS']);
+const ASKER_DATA_HIDDEN = new Set(['SQL', 'METRIC_CATALOG', 'PERIOD']);
+const PREPARE_AGENTS = new Set(['TEAM', 'RUNS']);
+
+/** The rail the shell draws. Askers see the four analysis doors and the three data doors.
+ *  Chuẩn bị adds SQL, Chỉ số, Kỳ chốt and keeps only Đội agent and Lượt chạy. */
+export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | undefined {
+  const groups = AREA_RAILS[area];
+  if (!groups) return undefined;
+  const hidden = (id: string) => {
+    if (surface === 'prepare') return area === 'agents' && !PREPARE_AGENTS.has(id);
+    if (area === 'analysis') return ASKER_ANALYSIS_HIDDEN.has(id);
+    if (area === 'data') return ASKER_DATA_HIDDEN.has(id);
+    return false;
+  };
+  const next = groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !hidden(item.id)) }))
+    .filter((group) => group.items.length > 0);
+  return next.length > 0 ? next : undefined;
+}
+
 /** Areas that open on a landing page (route key SINGLE_SCREEN) rather than on a rail page. */
 export const AREA_LANDING: ReadonlySet<AreaId> = new Set([
   'home',

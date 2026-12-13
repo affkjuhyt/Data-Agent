@@ -382,6 +382,8 @@ DBMS; "tự động hoàn toàn" L4 ngoài vùng an toàn; tăng ngân sách bư
 
 ### 5.3 Analyst Workspace: bố cục
 
+Người hỏi dùng `docs/v3/11-asker-big-update.md`: số trước, «Cách tính» và «Cách làm» đóng, thanh chỉ còn Hỏi đáp, Phiên làm việc, Theo dõi và Bản tin. Bố cục ba cột dưới đây là của người phụ trách.
+
 Lấy 7 panel của DeepEye làm gốc, gộp cho vừa màn hình:
 
 ```text

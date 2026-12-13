@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { Surface } from './constants';
 import type { DataSpaceRef, User } from './types';
 import { useAuth } from './lib/AuthProvider';
 import { routePath } from './routePath';
@@ -30,12 +31,16 @@ interface AppStateContextType {
   navigate: (moduleId: string, subId?: string, id?: string) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
+  /** Hỏi or Chuẩn bị (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Hỏi. */
+  surface: Surface;
+  setSurface: (surface: Surface) => void;
 }
 
 const AppStateContext = createContext<AppStateContextType | undefined>(undefined);
 
 /** Keep the top-bar selection stable across a full page reload. */
 export const DATA_SPACE_STORAGE_KEY = 'dataagent.data-space';
+const SURFACE_STORAGE_KEY = 'dataagent.surface';
 export const ORGANISATION_SCOPE = '__organisation__';
 
 /* ─── URL route helpers ────────────────────────────────────────────── */
@@ -54,6 +59,15 @@ const routeOf = (pathname: string): { module: string; sub?: string; id?: string 
 
 export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   const [dataSpace, setDataSpaceState] = useState<DataSpaceRef | null>(null);
+  const [surface, setSurfaceState] = useState<Surface>(() =>
+    typeof window !== 'undefined' && window.localStorage.getItem(SURFACE_STORAGE_KEY) === 'prepare'
+      ? 'prepare'
+      : 'ask',
+  );
+  const setSurface = useCallback((next: Surface) => {
+    setSurfaceState(next);
+    if (typeof window !== 'undefined') window.localStorage.setItem(SURFACE_STORAGE_KEY, next);
+  }, []);
   const setDataSpace = useCallback((space: DataSpaceRef | null) => {
     // Every v1 call reads the header from the client, so it changes with the selection.
     setV1DataSpace(space?.id ?? null);
@@ -136,6 +150,8 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
         getSubTab,
         navigate,
         routeId,
+        surface,
+        setSurface,
       }}
     >
       {children}

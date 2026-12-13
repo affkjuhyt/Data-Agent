@@ -5,7 +5,6 @@ import { Badge } from '../../design-system/Badge';
 import { Card } from '../../design-system/Card';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
-import { LinkCard } from '../../design-system/LinkCard';
 import { StatusDot } from '../../design-system/StatusDot';
 import { formatElapsed } from '../../lib/formatVN';
 import { listDatasets, listWorkspaces } from '../../lib/v1/api';
@@ -46,7 +45,7 @@ export default function AnalysisPage() {
     <div className="flex flex-col gap-[20px] px-da-3xl py-da-xl">
       <PageHeader
         title="Phân tích"
-        description="Hỏi, khám phá và làm notebook trên cùng các chỉ số đã chứng nhận."
+        description="Hỏi trên các chỉ số đã chứng nhận. Phiên làm việc giữ những câu đã hỏi."
         actions={
           <>
             <LinkButton area="analysis" page="SESSIONS">
@@ -65,69 +64,16 @@ export default function AnalysisPage() {
         placeholder={`Hỏi về dữ liệu, ví dụ “${sampleQuestion(model.data)}”`}
       />
 
-      <div className="grid grid-cols-4 gap-da-lg max-[1023px]:grid-cols-2">
-        <LinkCard
-          icon="chart"
-          title="Dashboard"
-          corner="chevron"
-          onOpen={() => navigate('analysis', 'DASHBOARD')}
-        >
-          <span className="text-muted-foreground da-caption">
-            Các chỉ số đã chứng nhận của Data Space
-          </span>
-        </LinkCard>
-        <LinkCard
-          icon="chart"
-          title="Khám phá kéo thả"
-          corner="chevron"
-          onOpen={() => navigate('analysis', 'EXPLORE')}
-        >
-          <span className="text-muted-foreground da-caption">
-            Chọn chỉ số và chiều, không cần SQL
-          </span>
-        </LinkCard>
-        <LinkCard
-          icon="chat"
-          title="Hỏi bằng lời"
-          corner="chevron"
-          onOpen={() => navigate('analysis', 'ASK')}
-        >
-          <span className="text-muted-foreground da-caption">
-            Agent trả lời và hỏi lại khi mơ hồ
-          </span>
-        </LinkCard>
-        <LinkCard
-          icon="layers"
-          title="Notebook"
-          corner="chevron"
-          onOpen={() => navigate('analysis', 'SESSIONS')}
-        >
-          <span className="text-muted-foreground da-caption">
-            Kết hợp câu hỏi, SQL, biểu đồ với agent
-          </span>
-        </LinkCard>
-        <LinkCard
-          icon="file"
-          title="Báo cáo định kỳ"
-          corner="chevron"
-          onOpen={() => navigate('analysis', 'REPORTS')}
-        >
-          <span className="text-muted-foreground da-caption">
-            Agent soạn, bạn duyệt rồi phát hành
-          </span>
-        </LinkCard>
-      </div>
-
       {workspaces.data && workspaces.data.items.length === 0 ? (
         <EmptyState
-          icon="chart"
+          icon="chat"
           title="Chưa có phiên nào"
-          description="Hỏi một câu ở ô phía trên, hoặc mở Khám phá để kéo thả chỉ số đầu tiên."
+          description="Hỏi một câu ở ô phía trên. Câu trả lời được giữ trong phiên làm việc."
           className="rounded-lg border border-border bg-card"
           action={
             <div className="flex gap-da-sm">
-              <LinkButton area="analysis" page="EXPLORE" kind="primary">
-                Mở Khám phá
+              <LinkButton area="analysis" page="ASK" kind="primary">
+                Hỏi
               </LinkButton>
               <LinkButton area="home" page="HOW_IT_WORKS">
                 Xem ví dụ

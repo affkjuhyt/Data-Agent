@@ -14,7 +14,7 @@ import {
 import { fold, folds } from '../../lib/fold';
 import { cn } from '../../lib/utils';
 import { Icon, type IconName } from '../../design-system/Icon';
-import { AREA_RAILS, railFor } from '../../constants';
+import { railFor, visibleRails, type Surface } from '../../constants';
 import { AREAS, type AreaId } from './areas';
 
 /*
@@ -99,7 +99,7 @@ const AREA_PREVIEW: Partial<Record<AreaId, string>> = {
  * rails the shell draws (railFor). A hand-written list of four had left most screens out of ⌘K
  * and could drift from the rails.
  */
-function goTo(capabilities: string[]): Command[] {
+function goTo(capabilities: string[], surface: Surface): Command[] {
   return AREAS.filter((area) => !area.hidden).flatMap((area) => [
     {
       id: `go:${area.id}`,
@@ -109,7 +109,7 @@ function goTo(capabilities: string[]): Command[] {
       preview: AREA_PREVIEW[area.id] ?? area.label,
       area: area.id,
     },
-    ...(railFor(AREA_RAILS[area.id], capabilities) ?? []).flatMap((group) =>
+    ...(railFor(visibleRails(area.id, surface), capabilities) ?? []).flatMap((group) =>
       group.items.map((item) => ({
         id: `go:${area.id}:${item.id}`,
         group: 'Đi tới' as const,
@@ -149,18 +149,24 @@ function FocusReport({
 
 export function CommandPalette({
   capabilities,
+  surface = 'ask',
   open,
   onClose,
   onNavigate,
 }: {
   /** What the viewer holds (the shell's): a rail screen they may not open is not offered. */
   capabilities: string[];
+  /** Which rail the shell is drawing. Defaults to the asker rail. */
+  surface?: Surface;
   open: boolean;
   onClose: () => void;
   onNavigate: (area: AreaId, page?: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const commands = useMemo(() => [...ACTIONS, ...goTo(capabilities)], [capabilities]);
+  const commands = useMemo(
+    () => [...ACTIONS, ...goTo(capabilities, surface)],
+    [capabilities, surface],
+  );
   const byId = useMemo(() => new Map(commands.map((c) => [c.id, c])), [commands]);
   const [focusedId, setFocusedId] = useState<string>(ACTIONS[0].id);
 

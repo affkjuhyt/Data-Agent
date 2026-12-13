@@ -108,7 +108,7 @@ export default function AskDataPage() {
   }, [conversationId, routeId, navigate]);
 
   const ask = useCallback(
-    (raw: string) => {
+    (raw: string, depth: 'fast' | 'careful' = 'fast') => {
       const text = raw.trim();
       if (!text || hydrating) return;
       const parsed = parseChatInput(text);
@@ -133,7 +133,7 @@ export default function AskDataPage() {
         ? commandPrompt(parsed.command.name, parsed.argument)
         : parsed.argument;
       const layout = parsed.command ? layoutForCommand(parsed.command.name) : undefined;
-      void (layout ? send(q, layout) : send(q));
+      void send(q, layout ?? 'auto', undefined, depth);
     },
     [hydrating, resetConversation, navigate, addNotice, sending, queued.length, send],
   );
@@ -241,7 +241,6 @@ export default function AskDataPage() {
                 onAsk: ask,
                 onAnswerClarification: (id, reply) => void answerClarification(id, reply),
                 onOpenCitation: openCitation,
-                onOpenForecast: (forecastId) => navigate('analysis', 'FORECAST_JOB', forecastId),
                 onExportCsv: exportCsv,
                 onOpenExplore: (handoff) => {
                   handOffToExplore(handoff);

@@ -17,7 +17,7 @@ describe('ChatComposer', () => {
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('Doanh thu 2013');
+    expect(onSend).toHaveBeenCalledWith('Doanh thu 2013', 'fast');
   });
 
   it('@ pins a metric as a chip, and the question carries it', () => {
@@ -29,7 +29,7 @@ describe('ChatComposer', () => {
     expect(screen.getByRole('button', { name: 'Bỏ Doanh thu Internet' })).toBeInTheDocument();
     fireEvent.change(box, { target: { value: 'năm 2013' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('Doanh thu Internet năm 2013');
+    expect(onSend).toHaveBeenCalledWith('Doanh thu Internet năm 2013', 'fast');
   });
 
   it('reaches the suggestions with the arrow keys, and Enter picks one instead of sending', async () => {
@@ -51,7 +51,7 @@ describe('ChatComposer', () => {
     const onSend = vi.fn();
     render(<ChatComposer sending={false} onSend={onSend} onStop={vi.fn()} model={model} />);
     await user.type(screen.getByRole('textbox', { name: 'Câu hỏi' }), '/chart{Enter}');
-    expect(onSend).toHaveBeenCalledWith('/chart');
+    expect(onSend).toHaveBeenCalledWith('/chart', 'fast');
   });
 
   it('/ lists the chat commands', () => {

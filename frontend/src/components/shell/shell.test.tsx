@@ -122,10 +122,10 @@ describe('CommandPalette', () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
     render(<CommandPalette capabilities={[]} open onClose={() => {}} onNavigate={onNavigate} />);
-    await user.type(field(), 'canh bao');
-    expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Cảnh báo']);
+    await user.type(field(), 'theo doi');
+    expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Theo dõi']);
     await user.keyboard('{Enter}');
-    expect(onNavigate).toHaveBeenCalledWith('analysis', 'ALERTS');
+    expect(onNavigate).toHaveBeenCalledWith('analysis', 'WATCH');
   });
 
   it('leaves out a rail screen the viewer may not open, as the rail does', async () => {
