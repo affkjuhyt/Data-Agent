@@ -38,7 +38,10 @@ const STEP = {
 
 export default function ApprovalChainPage() {
   const { routeId } = useAppState();
-  const collaboration = useV1(['getCollaboration', routeId], routeId ? () => getCollaboration(routeId) : null);
+  const collaboration = useV1(
+    ['getCollaboration', routeId],
+    routeId ? () => getCollaboration(routeId) : null,
+  );
   if (!routeId)
     return (
       <p className="px-da-3xl pt-da-xl text-muted-foreground da-body-small">
@@ -60,21 +63,12 @@ function ChainBody({ collaboration, open }: { collaboration: Collaboration; open
   // People are found through GET /v1/principals, which anyone who asks may search: the admin
   // directory left a non-admin's picker empty.
   const [query, setQuery] = useState('');
-  const [matches, setMatches] = useState<Principal[]>([]);
-  useEffect(() => {
-    const q = query.trim();
-    if (dialog !== 'reassign' || !q) {
-      setMatches([]);
-      return;
-    }
-    let alive = true;
-    searchPrincipals(q)
-      .then((page) => alive && setMatches(page.items.filter((p) => p.kind === 'user')))
-      .catch(() => alive && setMatches([]));
-    return () => {
-      alive = false;
-    };
-  }, [query, dialog]);
+  const q = query.trim();
+  const reassigning = dialog === 'reassign' && q !== '';
+  // A failed search lists no one, as before; only people can take a step over.
+  const found = useV1(['searchPrincipals', q], reassigning ? () => searchPrincipals(q) : null);
+  const matches =
+    reassigning && !found.error ? (found.data?.items ?? []).filter((p) => p.kind === 'user') : [];
 
   const action = useV1Mutation(
     ({ call }: { key: string; call: () => Promise<unknown>; message: string }) => call(),
@@ -237,8 +231,7 @@ function ChainBody({ collaboration, open }: { collaboration: Collaboration; open
           if (!user || !hitlId) return;
           act(
             'reassign',
-            () =>
-              resolveHitl(hitlId, { decision: 'reassign', reassign_to: user.id }),
+            () => resolveHitl(hitlId, { decision: 'reassign', reassign_to: user.id }),
             `Đã chuyển cho ${user.name}`,
           );
         }}

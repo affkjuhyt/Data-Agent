@@ -39,17 +39,9 @@ export default function HomePage() {
   const runs = useV1(['listRuns'], () => listRuns());
   // The source rows Nguồn reads: their last load comes from their jobs (SourceView has none).
   const home = useV1(['getMyHome'], getMyHome);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    recentQuestions(4).then((titles) => {
-      if (!cancelled) setSuggestions(titles);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [dataSpace?.id]);
+  // The Data Space is in every useV1 key: another space's questions are never drawn meanwhile.
+  const recent = useV1(['recentQuestions', 4], () => recentQuestions(4), { keepPrevious: false });
+  const suggestions = recent.data ?? [];
 
   const now = new Date();
   const dateLine = `${WEEKDAYS[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;

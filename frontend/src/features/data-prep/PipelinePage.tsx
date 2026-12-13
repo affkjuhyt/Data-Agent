@@ -40,6 +40,8 @@ function changeText(step: PipelineStep): { text: string; tone: 'new' | 'muted' }
     : { text: `${delta < 0 ? '−' : '+'}${formatNumber(Math.abs(delta))}`, tone: 'muted' };
 }
 
+const ANSWER_WAIT_MS = 60_000;
+
 export default function PipelinePage() {
   const { navigate, routeId } = useAppState();
   const loaded = useV1(['getPipeline', routeId], routeId ? () => getPipeline(routeId) : null);
@@ -53,25 +55,30 @@ export default function PipelinePage() {
   }, [loaded.data]);
 
   // The agent answers asynchronously (worker-agent): while the user spoke last, read the
-  // pipeline again until the answer, and the steps it set, are there.
+  // pipeline again every 2 s, for a minute at most, until the answer and the steps it set are
+  // there. The key carries the message count, so each wait is read afresh, never from the last
+  // one's answer; TanStack Query pauses it while the tab is hidden and stops it with the screen.
   const waiting = pipeline?.messages.at(-1)?.author === 'user';
+  const [waitStarted, setWaitStarted] = useState(0);
   useEffect(() => {
-    if (!waiting || !pipeline) return;
-    let tries = 0;
-    const timer = window.setInterval(() => {
-      tries += 1;
-      if (tries > 30) {
-        window.clearInterval(timer);
-        return;
-      }
-      getPipeline(pipeline.id)
-        .then((next) => {
-          if (next.messages.at(-1)?.author !== 'user') setPipeline(next);
-        })
-        .catch(() => undefined);
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [waiting, pipeline?.id]);
+    if (waiting) setWaitStarted(Date.now());
+  }, [waiting, pipeline?.messages.length]);
+  const answered = useV1(
+    ['getPipeline', pipeline?.id, 'answerAfter', pipeline?.messages.length],
+    waiting && pipeline ? () => getPipeline(pipeline.id) : null,
+    {
+      refetchInterval: (next) =>
+        next?.messages.at(-1)?.author === 'user' && Date.now() - waitStarted < ANSWER_WAIT_MS
+          ? 2000
+          : false,
+      cache: false,
+      keepPrevious: false,
+    },
+  );
+  useEffect(() => {
+    const next = answered.data;
+    if (next && next.messages.at(-1)?.author !== 'user') setPipeline(next);
+  }, [answered.data]);
 
   const steps = pipeline?.steps ?? [];
   // Preview the first step the agent just added, so the change is the first thing checked.

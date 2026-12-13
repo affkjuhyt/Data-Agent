@@ -272,30 +272,14 @@ function AuditLog({ query, deps }: { query: AuditQuery; deps: unknown[] }) {
 const POLLED = ['queued', 'running'];
 
 function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number }) {
-  const [job, setJob] = useState<AuditExport | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    // The first read is immediate: the job may already wait for approval.
-    const timer = window.setTimeout(
-      () =>
-        getAuditExport(id)
-          .then((next) => {
-            if (!alive) return;
-            setJob(next);
-            setError(null);
-            if (POLLED.includes(next.status)) setTick((t) => t + 1);
-          })
-          .catch((e: unknown) => alive && setError((e as Error).message)),
-      tick === 0 ? 0 : poll_after_ms,
-    );
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [id, poll_after_ms, tick]);
+  // Read at once (the job may already wait for approval), then every poll_after_ms while the
+  // worker runs it; TanStack Query pauses that while the tab is hidden.
+  const read = useV1(['getAuditExport', id], () => getAuditExport(id), {
+    refetchInterval: (job) => (job && POLLED.includes(job.status) ? poll_after_ms : false),
+    keepPrevious: false,
+  });
+  const job = read.data ?? null;
+  const error = read.error?.message ?? null;
 
   if (error) return <Notice tone="error">Không đọc được bản xuất: {error}</Notice>;
   if (!job) return <Notice tone="info">Đang tạo bản xuất…</Notice>;
@@ -306,7 +290,7 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
         <Notice
           tone="warning"
           action={
-            <Button kind="secondary" size="sm" onClick={() => setTick((t) => t + 1)}>
+            <Button kind="secondary" size="sm" onClick={read.reload}>
               Xem lại
             </Button>
           }

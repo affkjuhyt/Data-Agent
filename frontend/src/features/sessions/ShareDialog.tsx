@@ -51,7 +51,6 @@ export function ShareDialog({
   const [members, setMembers] = useState<WorkspaceMember[] | null>(null);
   const [preview, setPreview] = useState('');
   const [query, setQuery] = useState('');
-  const [matches, setMatches] = useState<Principal[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -69,20 +68,10 @@ export function ShareDialog({
     }
   }, [open]);
 
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setMatches([]);
-      return;
-    }
-    let alive = true;
-    searchPrincipals(q)
-      .then((page) => alive && setMatches(page.items))
-      .catch(() => alive && setMatches([]));
-    return () => {
-      alive = false;
-    };
-  }, [query]);
+  const q = query.trim();
+  // A failed search lists no one, as before; the last answer stays while the next is read.
+  const found = useV1(['searchPrincipals', q], q ? () => searchPrincipals(q) : null);
+  const matches: Principal[] = q && !found.error ? (found.data?.items ?? []) : [];
 
   const changeMembers = (next: WorkspaceMember[]) => {
     setMembers(next);

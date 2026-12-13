@@ -41,7 +41,6 @@ export function ScheduleDialog({
   );
   const calendar = useV1(['getWorkCalendar'], pipelineId ? getWorkCalendar : null);
   const [draft, setDraft] = useState<PipelineSchedule>();
-  const [preview, setPreview] = useState<string>();
   const saveSchedule = useV1Mutation(
     ({ id, schedule }: { id: string; schedule: PipelineSchedule }) =>
       savePipelineSchedule(id, schedule),
@@ -56,16 +55,12 @@ export function ScheduleDialog({
     saveSchedule.reset();
   }, [loaded.data]);
 
-  useEffect(() => {
-    if (!pipelineId || !draft) return;
-    let alive = true;
-    previewSchedule(pipelineId, draft)
-      .then((r) => alive && setPreview(r.text))
-      .catch(() => alive && setPreview(undefined));
-    return () => {
-      alive = false;
-    };
-  }, [pipelineId, draft]);
+  // What the schedule says in words, read again for every draft; none while a read fails.
+  const said = useV1(
+    ['previewSchedule', pipelineId, draft],
+    pipelineId && draft ? () => previewSchedule(pipelineId, draft) : null,
+  );
+  const preview = said.error ? undefined : said.data?.text;
 
   const set = (patch: Partial<PipelineSchedule>) => draft && setDraft({ ...draft, ...patch });
 

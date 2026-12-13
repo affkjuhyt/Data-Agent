@@ -50,48 +50,39 @@ function followedStatus(events: { event: string; data: string }[]): 'done' | 'fa
     } catch {
       status = '';
     }
-    if (event.event === 'error' || status === 'failed' || status === 'cancelled') outcome = 'failed';
-    else if (event.event === 'done' || event.event === 'result' || status === 'ready') outcome = 'done';
+    if (event.event === 'error' || status === 'failed' || status === 'cancelled')
+      outcome = 'failed';
+    else if (event.event === 'done' || event.event === 'result' || status === 'ready')
+      outcome = 'done';
   }
   return outcome;
 }
 
 export default function ForecastJobPage() {
   const { routeId } = useAppState();
-  const job = useV1(['getForecastJob', routeId], routeId ? () => getForecastJob(routeId) : null);
   const [followed, setFollowed] = useState<'done' | 'failed' | null>(null);
+  // While the job runs, it is read again every POLL_MS (TanStack Query pauses it while the tab is
+  // hidden and stops it with the screen, which the setInterval here did not).
+  const job = useV1(['getForecastJob', routeId], routeId ? () => getForecastJob(routeId) : null, {
+    refetchInterval: (data) => (data?.status === 'running' && followed === null ? POLL_MS : false),
+  });
   const running = job.data?.status === 'running' && followed === null;
-  const { reload } = job;
 
   useEffect(() => {
     setFollowed(null);
   }, [routeId]);
 
+  // The job resource is the snapshot; /events is how the page hears that training finished. A
+  // failed read is left to the next one; the job above is still read.
+  const events = useV1(
+    ['forecastEvents', routeId],
+    routeId && running ? () => forecastEvents(routeId) : null,
+    { refetchInterval: POLL_MS, cache: false, keepPrevious: false },
+  );
   useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(reload, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [running, reload]);
-
-  // The job resource is the snapshot; /events is how the page hears that training finished.
-  useEffect(() => {
-    if (!routeId || !running) return;
-    let stop = false;
-    const read = async () => {
-      try {
-        const outcome = followedStatus(await forecastEvents(routeId));
-        if (!stop && outcome) setFollowed(outcome);
-      } catch {
-        // The interval above still reloads the job.
-      }
-    };
-    void read();
-    const timer = window.setInterval(() => void read(), POLL_MS);
-    return () => {
-      stop = true;
-      window.clearInterval(timer);
-    };
-  }, [routeId, running]);
+    const outcome = events.data ? followedStatus(events.data) : null;
+    if (outcome) setFollowed(outcome);
+  }, [events.data]);
 
   if (!routeId) return <NoForecastModel />;
   const shown = job.data
@@ -110,7 +101,7 @@ export default function ForecastJobPage() {
     : undefined;
   return (
     <AsyncRegion state={{ ...job, data: shown }} what="việc dự báo">
-      {(j) => <JobBody job={j} onChanged={reload} />}
+      {(j) => <JobBody job={j} onChanged={job.reload} />}
     </AsyncRegion>
   );
 }

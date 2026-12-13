@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { AreaId, RailGroup } from './areas';
+import { useV1 } from '../../lib/v1/useV1';
 import { listWorkspaces } from '../../lib/v1/api';
 import { listSkills, listSkillSuggestions, listTools } from '../../lib/v1/skills';
 import {
@@ -91,27 +91,27 @@ export function useRailCounts(
   /** the open Data Space: its counts, read again when it changes */
   scope = '',
 ): Record<string, number> {
-  const [counts, setCounts] = useState<Record<string, number>>({});
   // A string, so a rail rebuilt with the same items does not reload the counts.
   const shown = (rail ?? []).flatMap((group) => group.items.map((item) => item.id)).join(' ');
-  useEffect(() => {
-    const counters = area ? COUNTERS[area] : undefined;
-    setCounts({});
-    if (!counters || !enabled) return;
-    let alive = true;
-    const visible = new Set(shown.split(' '));
-    const entries = Object.entries(counters).filter(([id]) => visible.has(id));
-    void Promise.allSettled(entries.map(([, load]) => load())).then((results) => {
-      if (!alive) return;
-      const next: Record<string, number> = {};
-      results.forEach((r, i) => {
-        if (r.status === 'fulfilled') next[entries[i][0]] = r.value;
-      });
-      setCounts(next);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [area, enabled, shown, scope]);
+  const counters = area ? COUNTERS[area] : undefined;
+  // One read for the rail's counters, keyed by what decides them; a counter that fails is left
+  // out, and a new area or Data Space starts without the last one's counts.
+  const read = useV1(
+    ['railCounts', area, shown, scope],
+    counters && enabled
+      ? async () => {
+          const visible = new Set(shown.split(' '));
+          const entries = Object.entries(counters).filter(([id]) => visible.has(id));
+          const results = await Promise.allSettled(entries.map(([, load]) => load()));
+          const next: Record<string, number> = {};
+          results.forEach((r, i) => {
+            if (r.status === 'fulfilled') next[entries[i][0]] = r.value;
+          });
+          return next;
+        }
+      : null,
+    { keepPrevious: false },
+  );
+  const counts = counters && enabled ? (read.data ?? {}) : {};
   return counts;
 }
