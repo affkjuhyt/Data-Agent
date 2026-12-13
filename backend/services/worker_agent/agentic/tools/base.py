@@ -30,6 +30,11 @@ if TYPE_CHECKING:
 # What an observation may be at most when it goes back to the model.
 MAX_OBSERVATION = 3000
 
+# How the question reads the data (qa.question.knowledge_mode): as it is now, as filed for a
+# closed period (period.published_result), or as it was known at knowledge_at.
+KnowledgeMode = Literal["latest", "period_close", "at"]
+EVERY_MODE: frozenset[str] = frozenset(get_args(KnowledgeMode))
+
 
 class ToolArgs(BaseModel):
     """A tool's arguments as the planner writes them. A null for an argument that takes no null
@@ -104,6 +109,9 @@ class ToolContext:
     # retrieval sentence from these (RG-07); a number tool does not read them.
     history: str = ""
     slots: str = ""
+    # The question's knowledge_mode; knowledge_at is set exactly when it is "at". Which tools may
+    # run under it is Tool.knowledge_modes (C4).
+    knowledge_mode: str = "latest"
 
 
 @dataclass
@@ -145,9 +153,23 @@ class Tool:
     # How long one run may take before the engine stops it as a transient failure; above the
     # source's own query timeout (120 s by default), so this only catches a tool that hangs.
     timeout_seconds: ClassVar[float] = 180.0
+    # The knowledge modes this tool's readings honour (C4, 13/12/2026). A question asked as filed
+    # or as known at a time is answered only from readings that honour it, and the receipt says
+    # so: a VERIFIED answer whose receipt said knowledge_at while explore_sql had read today's
+    # rows was the counterexample. A tool not declaring a mode is refused before it runs (`call`),
+    # so a new tool reads current data for a question about current data only.
+    knowledge_modes: ClassVar[frozenset[str]] = frozenset({"latest"})
 
     async def run(self, ctx: ToolContext, args: BaseModel) -> ToolResult:
         raise NotImplementedError
+
+    async def call(self, ctx: ToolContext, args: BaseModel) -> ToolResult:
+        """`run`, unless the question's knowledge mode is one this tool does not honour: every
+        caller (the engine, a specialist) goes through here."""
+        refused = mode_refusal(self, ctx)
+        if refused is not None:
+            return refused
+        return await self.run(ctx, args)
 
     @classmethod
     def schema(cls) -> dict[str, Any]:
@@ -164,6 +186,32 @@ class Tool:
 
 
 ToolRunner = Callable[[ToolContext, BaseModel], Awaitable[ToolResult]]
+
+
+def mode_refusal(tool: Tool, ctx: ToolContext) -> ToolResult | None:
+    """Unavailable when the question's knowledge mode is not one `tool` honours: nothing runs, and
+    the planner is told which reading does honour it."""
+    mode = getattr(ctx, "knowledge_mode", "latest") or "latest"
+    if mode in tool.knowledge_modes:
+        return None
+    if mode == "period_close":
+        why = (
+            "câu hỏi hỏi theo số đã nộp của kỳ chốt, còn công cụ này đọc dữ liệu hiện tại; số đã"
+            " nộp chỉ đọc bằng query_metric (chỉ số và kỳ, không lọc, không so kỳ)"
+        )
+    else:
+        at = getattr(ctx, "knowledge_at", None)
+        when = at.isoformat() if isinstance(at, datetime.datetime) else "mốc đã chọn"
+        why = (
+            f"câu hỏi hỏi theo dữ liệu như đã biết tại {when}, còn công cụ này không lọc được theo"
+            " thời điểm ghi nhận; dùng query_metric, rollup_hierarchy hoặc explain_change"
+        )
+    return ToolResult(
+        False,
+        f"{tool.name} không dùng được: {why}",
+        detail={"knowledge_mode": mode},
+        failure="unavailable",
+    )
 
 
 async def scope_refusal(ctx: ToolContext, dataset_ids: Any) -> ToolResult | None:

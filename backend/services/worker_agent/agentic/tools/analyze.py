@@ -12,7 +12,13 @@ from pydantic import Field
 from libs import metrics
 from libs.code_sandbox import client, local
 from services.worker_agent.agentic.tools import output_check
-from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+)
 from services.worker_agent.agentic.tools.output_check import OutputColumn
 from services.worker_agent.agentic.workspace import Dataset
 
@@ -117,6 +123,7 @@ class Analyze(Tool):
         "tương quan, pivot, phát hiện bất thường; không đọc nguồn dữ liệu mới"
     )
     Args = AnalyzeArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: AnalyzeArgs) -> ToolResult:  # type: ignore[override]
         inputs = [i for i in args.inputs if ctx.ws.get(i)] or list(ctx.ws.datasets)

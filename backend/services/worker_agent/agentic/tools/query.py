@@ -12,6 +12,7 @@ cut) is a failure that says precisely what is allowed, so the planner reads agai
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import json
 import uuid
 from typing import Any, Literal
@@ -23,7 +24,9 @@ from libs.dataagent_db import scoped_session, space_schema
 from libs.dataagent_db.models import catalog
 from libs.sql_guard import SqlRejected, dialect_of
 from services.worker_agent.agentic import prompts
+from services.worker_agent.agentic.tools import filed as filed_figures
 from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
     Tool,
     ToolArgs,
     ToolContext,
@@ -174,6 +177,7 @@ class QueryMetric(Tool):
         " như viết: chiều không được phép thì công cụ báo lỗi kèm các chiều được phép"
     )
     Args = QueryMetricArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: QueryMetricArgs) -> ToolResult:  # type: ignore[override]
         found = getattr(ctx, "uncertified", {}).get(args.metric)
@@ -302,6 +306,35 @@ class QueryMetric(Tool):
                     failure="arguments",
                 )
             group_by.append(time_cut.code)
+        as_filed = getattr(ctx, "knowledge_mode", "latest") == "period_close"
+        if as_filed:
+            # A filed figure is the period's, as it was computed at the close: nothing about it
+            # can be re-cut, filtered or compared without reading current data instead (C4).
+            extra = [
+                name
+                for name, given in (
+                    ("filters", args.filters),
+                    ("grain", args.grain),
+                    ("top_n", args.top_n),
+                    ("compare_to", args.compare_to),
+                    ("compare_period", args.compare_period),
+                    ("analysis", args.analysis),
+                )
+                if given
+            ]
+            if extra:
+                return ToolResult(
+                    False,
+                    f"câu hỏi hỏi theo số đã nộp: số đã nộp là số cố định của kỳ chốt, không dùng"
+                    f" {', '.join(extra)}; chỉ chỉ số, period và các chiều đã nộp",
+                    failure="arguments",
+                )
+            if period is None:
+                return ToolResult(
+                    False,
+                    "câu hỏi hỏi theo số đã nộp: cần period là kỳ đã chốt",
+                    failure="arguments",
+                )
         request = c.Request(
             version,
             group_by=group_by,
@@ -315,6 +348,9 @@ class QueryMetric(Tool):
         base: c.Period | None = None
         try:
             first = c.compile_metric(request, ctx.layer.layer, dialect="postgres")
+            if as_filed:
+                assert period is not None
+                return await _as_filed(ctx, self.name, entry, first, group_by, period, args.title)
             source = await _source_for(ctx, first.dataset_ids[0])
             if source is None or source.mode != "federated" or source.status not in QUERYABLE:
                 return ToolResult(
@@ -552,6 +588,20 @@ class QueryMetric(Tool):
         said = ""
         if note:
             said += f"{note}\n"
+        beside = None
+        if (
+            getattr(ctx, "knowledge_mode", "latest") == "latest"
+            and period is not None
+            and second is None
+            and base is None
+            and args.analysis is None
+            and request.top_n is None
+            and not args.filters
+            and not args.grain
+        ):
+            beside = await _filed_beside(ctx, self.name, entry, compiled, group_by, period, title)
+        if beside is not None:
+            said += f"{beside[1]}\n"
         if request.top_n is not None:
             # "2 quốc gia thấp nhất" was answered "only two countries are recorded, so they are the
             # lowest" (DS-AW, 02/12/2026): the rows a top_n keeps are not every member.
@@ -581,14 +631,153 @@ class QueryMetric(Tool):
                 detail,
                 failure="logic",
             )
+        shown = [ds.id, *([beside[0]] if beside is not None else [])]
         if not rows:
             return ToolResult(
                 True,
                 f"{said}{ds.id}: 0 dòng (không có dữ liệu cho kỳ/bộ lọc này)",
-                [ds.id],
+                shown,
                 detail,
             )
-        return ToolResult(True, said + ds.preview(), [ds.id], detail)
+        return ToolResult(True, said + ds.preview(), shown, detail)
+
+
+def _filed_columns(ctx: ToolContext, entry: Any, group_by: list[str]) -> list[str]:
+    names = {d.code: d.name for d in ctx.layer.vocabulary.dimensions}
+    return [*(names.get(g, g) for g in group_by), entry.name]
+
+
+def _filed_dataset(
+    ctx: ToolContext,
+    tool: str,
+    entry: Any,
+    filed: filed_figures.Filed,
+    group_by: list[str],
+    title: str,
+    run_id: uuid.UUID,
+    period: c.Period,
+) -> Any:
+    columns = _filed_columns(ctx, entry, group_by)
+    return ctx.ws.add(
+        title=title,
+        columns=columns,
+        rows=[list(r) for r in filed.rows],
+        trust="certified",
+        query_run_ids=[str(run_id)],
+        metric_version_ids=[str(v) for v in filed.metric_version_ids],
+        step_id=ctx.step_id,
+        tool=tool,
+        unit=ctx.layer.versions[entry.metric_id].unit,
+        coverage=filed_figures.said(filed),
+        reading={
+            "metric": entry.code,
+            "metric_id": str(entry.metric_id),
+            "metric_name": entry.name,
+            "period": coverage.iso(period),
+            "group_by": group_by,
+            "grain": None,
+            "filters": {},
+            "cuts": dict(zip(columns, group_by, strict=False)),
+            "time_cuts": [],
+            "period_semantics": ctx.layer.versions[entry.metric_id].period_semantics,
+            "filed": {
+                "period_close_id": str(filed.close_id),
+                "label": filed.label,
+                "business_date": filed.business_date.isoformat(),
+            },
+        },
+    )
+
+
+async def _as_filed(
+    ctx: ToolContext,
+    tool: str,
+    entry: Any,
+    compiled: c.Compiled,
+    group_by: list[str],
+    period: c.Period,
+    title: str | None,
+) -> ToolResult:
+    """knowledge_mode period_close: the period's filed figures, or why there are none. Never a
+    current figure in their place (C4, AC-10-01-01)."""
+    outside = await scope_refusal(ctx, compiled.dataset_ids)
+    if outside is not None:
+        return outside
+    found = await filed_figures.find(ctx, entry.metric_id, period, group_by)
+    if found is None:
+        return ToolResult(
+            False,
+            f"không có kỳ đã chốt kết thúc ngày {period.end - datetime.timedelta(days=1):%d/%m/%Y}"
+            " cho Data Space này; không trả số theo dữ liệu hiện tại thay cho số đã nộp",
+            failure="logic",
+        )
+    if isinstance(found, str):
+        return ToolResult(False, found, failure="logic")
+    # Checked on the tables the filed versions read, which may not be the current version's.
+    tables = await filed_figures.read_by(ctx, found, compiled)
+    if tables is not None:
+        outside = await scope_refusal(ctx, tables)
+        if outside is not None:
+            return outside
+    if await filed_figures.restricted(ctx, tables):
+        return ToolResult(
+            False,
+            "số đã nộp là số toàn kỳ, không lọc được theo phạm vi dữ liệu của người hỏi: không"
+            " trả số đã nộp; người hỏi có thể hỏi theo dữ liệu hiện tại",
+            failure="forbidden",
+        )
+    columns = _filed_columns(ctx, entry, group_by)
+    run_id = await filed_figures.record(ctx, found, columns)
+    await filed_figures.date_question(ctx, found)
+    ds = _filed_dataset(
+        ctx,
+        tool,
+        entry,
+        found,
+        group_by,
+        title or f"{entry.name} đã nộp kỳ {found.label}",
+        run_id,
+        period,
+    )
+    detail = {
+        "metric": entry.name,
+        "query_run_id": str(run_id),
+        "period_close_id": str(found.close_id),
+        "row_count": len(found.rows),
+        "dataset": ds.id,
+    }
+    return ToolResult(True, f"{filed_figures.said(found)}\n{ds.preview()}", [ds.id], detail)
+
+
+async def _filed_beside(
+    ctx: ToolContext,
+    tool: str,
+    entry: Any,
+    compiled: c.Compiled,
+    group_by: list[str],
+    period: c.Period,
+    title: str,
+) -> tuple[str, str] | None:
+    """BR-39 (AC-10-01-02/05): a question about current data naming a period whose figures were
+    filed for the same reading is answered with both. The filed dataset and a sentence for the
+    observation; None when there is nothing filed to set beside it, or the asker may not see it."""
+    found = await filed_figures.find(ctx, entry.metric_id, period, group_by)
+    if not isinstance(found, filed_figures.Filed):
+        return None
+    tables = await filed_figures.read_by(ctx, found, compiled)
+    if await filed_figures.restricted(ctx, tables) or (
+        tables is not None and await scope_refusal(ctx, tables) is not None
+    ):
+        return None
+    run_id = await filed_figures.record(ctx, found, _filed_columns(ctx, entry, group_by))
+    ds = _filed_dataset(
+        ctx, tool, entry, found, group_by, f"{title}: số đã nộp kỳ {found.label}", run_id, period
+    )
+    return ds.id, (
+        f"Kỳ {found.label} đã chốt và nộp: {ds.id} là số đã nộp, bảng trên là số tính trên dữ liệu"
+        " hiện tại. Câu trả lời nêu cả hai, ghi rõ số nào lấy từ mốc nào; hai số khác nhau là do"
+        " dữ liệu thay đổi sau ngày chốt (BR-39)."
+    )
 
 
 class SqlAudit(BaseModel):

@@ -6,7 +6,14 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
+from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    cut,
+)
 from services.worker_agent.understand import analyst
 from services.worker_agent.understand.packs.base import iso_answer
 from services.worker_agent.understand.text import find_period, norm
@@ -24,6 +31,7 @@ class SearchCatalog(Tool):
         "dùng trước khi truy vấn để biết mã"
     )
     Args = SearchCatalogArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: SearchCatalogArgs) -> ToolResult:  # type: ignore[override]
         metrics = analyst.search_metrics(ctx.layer, args.text)
@@ -61,6 +69,7 @@ class DescribeMetric(Tool):
         "đơn vị, cách tính theo kỳ, chiều thời gian và các chiều được phép chia của một chỉ số"
     )
     Args = DescribeMetricArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: DescribeMetricArgs) -> ToolResult:  # type: ignore[override]
         found = analyst.describe_metric(ctx.layer, args.metric)
@@ -83,6 +92,7 @@ class SearchValues(Tool):
     title = "Tìm giá trị"
     description = "tìm mã giá trị thật của một chiều (ví dụ 'Mỹ' → United States) để lọc cho đúng"
     Args = SearchValuesArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: SearchValuesArgs) -> ToolResult:  # type: ignore[override]
         # A cut named with the text is looked in first: "2013" on Năm tài chính is its member

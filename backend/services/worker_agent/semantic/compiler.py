@@ -59,7 +59,7 @@ from sqlglot.errors import ParseError
 
 from libs import clock
 
-COMPILER_VERSION = "v3-compiler-5"
+COMPILER_VERSION = "v3-compiler-6"
 MAX_HOPS = 3
 GRAINS = ("day", "week", "month", "quarter", "year", "fiscal_quarter", "fiscal_year")
 # The day a value was read on, carried from a side to the average over the period.
@@ -533,15 +533,79 @@ def _reaches(layer: Layer, entity: uuid.UUID, code: str) -> bool:
     return True
 
 
-def _on(join: Join, from_alias: str, alias: str) -> exp.Expr:
-    return exp.and_(
-        *(
-            exp.EQ(
-                this=exp.column(fc, table=from_alias, quoted=True),
-                expression=exp.column(tc, table=alias, quoted=True),
-            )
-            for fc, tc in zip(join.from_columns, join.to_columns, strict=True)
+def _on(
+    join: Join,
+    from_alias: str,
+    alias: str,
+    table: Table | None = None,
+    knowledge_at: datetime.datetime | None = None,
+) -> exp.Expr:
+    """The join's columns, and for a table that keeps versions of its rows, the version read."""
+    keys = [
+        exp.EQ(
+            this=exp.column(fc, table=from_alias, quoted=True),
+            expression=exp.column(tc, table=alias, quoted=True),
         )
+        for fc, tc in zip(join.from_columns, join.to_columns, strict=True)
+    ]
+    version = _version_read(table, alias, join, knowledge_at) if table is not None else None
+    return exp.and_(*keys, *([version] if version is not None else []))
+
+
+# Tables whose rows carry the time they were recorded (catalog.dataset.history_kind).
+_RECORDED = frozenset({"temporal", "scd2"})
+
+
+def _known_by(t: Table, alias: str, at: datetime.datetime | None) -> exp.Expr | None:
+    """`alias`'s rows recorded by `at` (AC-10-01-03); None when there is no `at` or `t` keeps no
+    recording time."""
+    if at is None or t.history_kind not in _RECORDED or not t.knowledge_time_col:
+        return None
+    return exp.LTE(
+        this=exp.column(t.knowledge_time_col, table=alias, quoted=True),
+        expression=exp.cast(exp.Literal.string(at.isoformat()), "TIMESTAMP"),
+    )
+
+
+def _version_read(
+    t: Table, alias: str, join: Join, at: datetime.datetime | None
+) -> exp.Expr | None:
+    """C4 (13/12/2026): the one version of a joined row that the question reads. A table that keeps
+    versions of a row under the key it is joined by (SCD2, or a temporal table) holds several rows
+    per key: joined as it is, every fact row was counted once per version, and a question asked as
+    known at a time read the versions recorded after it. The version read is the latest recorded,
+    by `at` when the question has one. A key with one row reads that row; an SCD2 table joined by a
+    surrogate key per version is unchanged."""
+    if t.history_kind not in _RECORDED:
+        return None
+    if not t.knowledge_time_col:
+        if at is not None:
+            raise CompileError(
+                "CONTRACT_MISMATCH",
+                f"bảng {t.name} giữ lịch sử nhưng chưa khai báo cột thời điểm ghi nhận cho hỏi tại"
+                " mốc.",
+            )
+        return None
+    if at is None and t.history_kind != "scd2":
+        # A temporal table read as it is now: its rows are facts recorded over time, not versions.
+        return None
+    inner = f"{alias}_v"
+    same_key = [
+        exp.EQ(
+            this=exp.column(tc, table=inner, quoted=True),
+            expression=exp.column(tc, table=alias, quoted=True),
+        )
+        for tc in join.to_columns
+    ]
+    known = _known_by(t, inner, at)
+    latest = (
+        exp.select(exp.Max(this=exp.column(t.knowledge_time_col, table=inner, quoted=True)))
+        .from_(_table(t, inner))
+        .where(exp.and_(*same_key, *([known] if known is not None else [])))
+    )
+    return exp.EQ(
+        this=exp.column(t.knowledge_time_col, table=alias, quoted=True),
+        expression=exp.paren(latest.subquery(), copy=False),
     )
 
 
@@ -675,17 +739,14 @@ def _side(
         select = select.select(exp.alias_(expr, name, quoted=True))
 
     conditions: list[exp.Expr] = []
-    if request.knowledge_at is not None:
-        if base.history_kind not in {"temporal", "scd2"} or not base.knowledge_time_col:
+    at = request.knowledge_at
+    if at is not None:
+        if base.history_kind not in _RECORDED or not base.knowledge_time_col:
             raise CompileError(
                 "CONTRACT_MISMATCH",
                 f"bảng {base.name} chưa khai báo cột thời điểm ghi nhận cho hỏi tại mốc.",
             )
-        knowledge_when = _qualify(base.knowledge_time_col, "t0")
-        knowledge_value = exp.cast(
-            exp.Literal.string(request.knowledge_at.isoformat()), "TIMESTAMP"
-        )
-        conditions.append(exp.LTE(this=knowledge_when, expression=knowledge_value))
+        conditions.append(_known_by(base, "t0", at))  # type: ignore[arg-type]
     # The metric's own default filters were set by its owner; the question's go through BR-81.
     filters: list[Filter] = []
     for code in request.filters:
@@ -745,10 +806,13 @@ def _side(
         last = exp.select(exp.Max(this=last_of_l)).from_(_table(base, "l"))
         for table, alias, join, from_alias in l_joins:
             last = last.join(
-                _table(table, alias), on=_on(join, from_alias, alias), join_type="left"
+                _table(table, alias), on=_on(join, from_alias, alias, table, at), join_type="left"
             )
-        if in_range_of_l is not None:
-            last = last.where(in_range_of_l)
+        # The last day with data is the last day with data recorded by `at` (C4): read again
+        # without it, a balance asked as known on 10/07 was read on a day only recorded later.
+        of_l = [c for c in (in_range_of_l, _known_by(base, "l", at)) if c is not None]
+        if of_l:
+            last = last.where(exp.and_(*of_l))
         when_t0 = _qualify(time_dim.expression, alias_for(time_dim))
         if time_cut is not None:
             last = last.group_by(
@@ -770,7 +834,7 @@ def _side(
     select = select.from_(_table(base, "t0"))
     for table, alias, join, from_alias in joins:
         select = select.join(
-            _table(table, alias), on=_on(join, from_alias, alias), join_type="left"
+            _table(table, alias), on=_on(join, from_alias, alias, table, at), join_type="left"
         )
     if conditions:
         select = select.where(exp.and_(*conditions))

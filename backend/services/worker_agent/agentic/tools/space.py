@@ -17,7 +17,14 @@ from pydantic import Field
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import org as org_models
 from services.worker_agent.agentic.corpus import CorpusBrief
-from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
+from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+    cut,
+)
 from services.worker_agent.ask import describe
 from services.worker_agent.understand.resolver import dimension_names
 from services.worker_agent.understand.text import norm
@@ -43,6 +50,7 @@ class DescribeSpace(Tool):
         " liệt kê bảng). Dùng cho câu hỏi về chính dữ liệu, không phải về một con số"
     )
     Args = DescribeSpaceArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: DescribeSpaceArgs) -> ToolResult:  # type: ignore[override]
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
@@ -128,6 +136,7 @@ class ListMembers(Tool):
         " từ chối và cần explore_sql trên bảng"
     )
     Args = ListMembersArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: ListMembersArgs) -> ToolResult:  # type: ignore[override]
         vocab = ctx.layer.vocabulary

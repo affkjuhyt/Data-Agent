@@ -7,6 +7,7 @@ from pydantic import Field
 from services.worker_agent.agentic.tools.analyze import Analyze
 from services.worker_agent.agentic.tools.analyze import mode as analyze_mode
 from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
     Clarify,
     Tool,
     ToolArgs,
@@ -45,6 +46,7 @@ class AskUser(Tool):
         "khi thiếu thông tin không thể tự tìm (câu hỏi mơ hồ, nhiều cách hiểu khác số liệu)"
     )
     Args = AskUserArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: AskUserArgs) -> ToolResult:  # type: ignore[override]
         return ToolResult(

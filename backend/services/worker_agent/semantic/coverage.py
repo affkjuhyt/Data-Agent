@@ -163,9 +163,11 @@ async def probe(
     grain: str = "month",
     filters: Mapping[str, Sequence[str]] | None = None,
     caller_kind: CallerKind = "question",
+    knowledge_at: datetime.datetime | None = None,
 ) -> Coverage | None:
-    """The metric cut along time at `grain` over all its data; None when it cannot be probed
-    (no time dimension, a compile refused) or the source did not answer."""
+    """The metric cut along time at `grain` over all its data (as recorded by `knowledge_at`, when
+    given); None when it cannot be probed (no time dimension, a compile refused) or the source did
+    not answer."""
     code = time_code(layer, version)
     if code is None:
         return None
@@ -176,6 +178,7 @@ async def probe(
         period=None,
         grain=grain,
         top_n=None,
+        knowledge_at=knowledge_at,
     )
     try:
         compiled = c.compile_metric(request, layer.layer, dialect=dialect_of(source.kind))

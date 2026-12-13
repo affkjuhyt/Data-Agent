@@ -188,7 +188,7 @@ async def run(
             transcript.append(f"- {name}: tham số sai ({exc.error_count()} lỗi)")
             continue
         try:
-            result = await tool.run(ctx, args)
+            result = await tool.call(ctx, args)
         except Exception as exc:  # tool failure is feedback inside the specialist
             logger.exception("specialist %s tool %s failed", specialist.name, name)
             transcript.append(f"- {name}: lỗi {type(exc).__name__}")

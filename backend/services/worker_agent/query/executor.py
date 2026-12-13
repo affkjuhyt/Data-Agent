@@ -530,6 +530,68 @@ async def bound_sql(
     return Bound(executed, list(policies), [d.id for d in readable_datasets])
 
 
+async def record_period_snapshot(
+    *,
+    org_id: uuid.UUID,
+    data_space_id: uuid.UUID,
+    principal_id: uuid.UUID,
+    caller_id: uuid.UUID,
+    period_close_id: uuid.UUID,
+    metric_version_ids: Sequence[uuid.UUID],
+    columns: list[dict[str, str]],
+    rows: list[list[Any]],
+) -> QueryOutcome:
+    """A reading of a closed period's filed figures (period.published_result), recorded as a run.
+
+    A filed figure is not read from the source: no connection is opened. It still gets a run and
+    a result, so the answer's figures, its receipt and the lineage name one run like any other,
+    with route period_snapshot and the period close it was read from (C4, UC-10-01)."""
+    run_id = uuid7()
+    result_hash = _hash(columns, rows)
+    async with scoped_session(ROLE, org_id, principal_id) as session:
+        session.add(
+            q.QueryRun(
+                id=run_id,
+                org_id=org_id,
+                data_space_id=data_space_id,
+                caller_kind="question",
+                caller_id=caller_id,
+                principal_id=principal_id,
+                source_id=None,
+                route="period_snapshot",
+                period_close_id=period_close_id,
+                sql_generated="",
+                sql_executed="",
+                metric_version_ids=list(metric_version_ids),
+                status="succeeded",
+                row_count=len(rows),
+                result_hash=result_hash,
+                duration_ms=0,
+            )
+        )
+        await session.flush()
+        session.add(
+            q.QueryResult(
+                id=uuid7(),
+                org_id=org_id,
+                query_run_id=run_id,
+                columns=columns,
+                rows=rows[:STORED_ROWS],
+                truncated=len(rows) > STORED_ROWS,
+                expires_at=datetime.datetime.now(datetime.UTC)
+                + datetime.timedelta(days=RESULT_DAYS),
+            )
+        )
+    return QueryOutcome(
+        query_run_id=run_id,
+        status="succeeded",
+        columns=columns,
+        rows=rows,
+        truncated=len(rows) > STORED_ROWS,
+        result_hash=result_hash,
+    )
+
+
 async def run_query(
     *,
     org_id: uuid.UUID,

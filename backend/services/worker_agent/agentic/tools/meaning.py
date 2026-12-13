@@ -29,7 +29,13 @@ from libs import language
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context
 from services.worker_agent.agentic import prompts
-from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+)
 from services.worker_agent.agentic.workspace import Dataset, number, plain
 from services.worker_agent.llm import ModelUnavailable
 
@@ -119,6 +125,7 @@ class GroupByMeaning(Tool):
         " Chọn nhóm của chiều đã có (search_values, list_members) thì không cần công cụ này"
     )
     Args = GroupByMeaningArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: GroupByMeaningArgs) -> ToolResult:  # type: ignore[override]
         ds = ctx.ws.get(args.dataset)
@@ -274,6 +281,7 @@ class FilterByMeaning(Tool):
         " danh sách giá trị. Model chỉ chọn giá trị (Khám phá)"
     )
     Args = FilterByMeaningArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: FilterByMeaningArgs) -> ToolResult:  # type: ignore[override]
         ds = ctx.ws.get(args.dataset)
@@ -475,6 +483,7 @@ class MatchByMeaning(Tool):
         " Ra dataset đã nối (giữ mọi dòng bên thứ nhất) và bảng các cặp đã ghép (Khám phá)"
     )
     Args = MatchByMeaningArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: MatchByMeaningArgs) -> ToolResult:  # type: ignore[override]
         left, right = ctx.ws.get(args.left), ctx.ws.get(args.right)

@@ -61,6 +61,7 @@ class ExplainChange(Tool):
         "số đơn * giá trị đơn bình quân) còn trả dataset đóng góp của từng chỉ số thành phần"
     )
     Args = ExplainChangeArgs
+    knowledge_modes = frozenset({"latest", "at"})
 
     async def run(self, ctx: ToolContext, args: ExplainChangeArgs) -> ToolResult:  # type: ignore[override]
         described = analyst.describe_metric(ctx.layer, args.metric)

@@ -5,7 +5,13 @@ from __future__ import annotations
 from pydantic import Field
 
 from services.worker_agent.agentic import specialists as sp
-from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+)
 
 SPECIALIST_TOOL_NAMES = frozenset({"investigate_numbers", "investigate_documents"})
 
@@ -29,6 +35,7 @@ class InvestigateNumbers(Tool):
         "pandas trong ngữ cảnh hẹp; chỉ nhận summary — không thấy transcript trong"
     )
     Args = InvestigateArgs
+    knowledge_modes = EVERY_MODE
     # Several inner tool runs; each leaf tool already has its own timeout.
     timeout_seconds = 600.0
 
@@ -44,6 +51,7 @@ class InvestigateDocuments(Tool):
         "công văn; chỉ nhận summary — không thấy transcript trong"
     )
     Args = InvestigateArgs
+    knowledge_modes = EVERY_MODE
     timeout_seconds = 600.0
 
     async def run(self, ctx: ToolContext, args: InvestigateArgs) -> ToolResult:  # type: ignore[override]

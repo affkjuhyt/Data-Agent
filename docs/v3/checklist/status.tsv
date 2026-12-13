@@ -121,7 +121,7 @@ UC-09-02	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng qu�
 UC-09-03	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-04	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-05	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
-UC-10-01	partial	claude	knowledge_at (AC-10-01-03) giữ trên agent; trả lời theo số đã nộp của kỳ chốt (AC-10-01-01/02/05/06) chỉ có ở đường governed, xoá ở đợt 2 (25/11/2026), agent chưa có tool đọc kỳ chốt
+UC-10-01	partial	claude	C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). Còn AC-10-01-04 (nêu ngày sớm nhất), AC-10-01-06 (ghi "tính trên dữ liệu hiện tại"), AC-10-01-07 (tải)
 UC-10-02	partial	claude	4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-10-03	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1
 UC-10-04	partial	claude	2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md

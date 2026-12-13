@@ -268,6 +268,33 @@ mọi câu, kế hoạch đã sửa và lượt eval. `ASK_ENGINE` không còn (
   sản phẩm quá hạn), `test_semantic_grain.py`, `test_sql.py`, `test_document_answers.py`, `test_agent_evals.py` chạy
   trên agent với model theo kịch bản.
 
+#### Đã làm (13/12/2026, C4: chế độ thời điểm trên agent)
+
+Bất biến: câu hỏi ở `knowledge_mode` `period_close` hoặc `at` chỉ được trả lời bằng các lần đọc tôn trọng chế độ đó,
+vì biên nhận ghi chế độ ấy. Phản ví dụ trước đây: `period_close` được api nhận nhưng agent đọc dữ liệu hiện tại; ở `at`
+chỉ `query_metric` lọc `knowledge_at`, còn `explore_sql` và các tool khác đọc dữ liệu hôm nay.
+
+- Mỗi tool khai `knowledge_modes` (`tools/base.py`), mặc định chỉ `latest`; `Tool.call` (engine và chuyên gia đều gọi
+  qua đây) trả `unavailable` cho chế độ tool không khai, trước khi tool chạy. Tool không đọc số liệu: mọi chế độ;
+  `rollup_hierarchy`, `explain_change`, `data_coverage`: `latest`, `at`; `search_documents`: `latest`, `period_close`;
+  `explore_sql`, `run_verified_query`, `forecast_metric`, `sum_document_tables`, `count_documents`: chỉ `latest`.
+  Planner nhận `<knowledge_mode>` nêu chế độ và các tool không dùng được (sinh từ khai báo).
+- `period_close`: `query_metric` đọc `period.published_result` của kỳ chốt có ngày nghiệp vụ là ngày cuối kỳ hỏi
+  (`closed`, `filed`, `retro_detected`, lần chốt mới nhất; mọi phiên bản của chỉ số), ghi `query_run` route
+  `period_snapshot` kèm `period_close_id`, đặt `question.as_of` = ngày nghiệp vụ (`agentic/tools/filed.py`). Không lọc,
+  grain, so kỳ, top_n, analysis; kỳ chưa chốt, chỉ số hoặc lát cắt chưa nộp thì nói vậy, không lấy số hiện tại thay.
+  Người hỏi bị giới hạn dòng (row scope, policy) không nhận số đã nộp (`forbidden`), vì số toàn kỳ không lọc được.
+- `latest` có kỳ đã nộp cùng cách đọc (không lọc, không grain, không so kỳ): `query_metric` thêm dataset số đã nộp bên
+  cạnh số hiện tại (BR-39); khối KPI mặc định giữ cả hai.
+- `at`: compiler (`v3-compiler-6`) lọc `knowledge_time_col <= knowledge_at` trên bảng gốc, trên truy vấn con tìm ngày
+  cuối kỳ của số dư, và trên mỗi bảng nối có lịch sử; bảng nối `scd2` (hoặc `temporal` khi hỏi tại mốc) chỉ nối phiên
+  bản ghi nhận mới nhất của khoá nối (tới `knowledge_at` nếu có), nên khoá tự nhiên không còn nhân đôi dòng. Bảng nối có
+  lịch sử mà không khai cột thời điểm ghi nhận: từ chối khi hỏi tại mốc. Bảng gốc `scd2` vẫn chỉ lọc theo thời điểm
+  (không biết khoá nghiệp vụ). Kiểm: `tests/unit/worker_agent/test_compiler_point_in_time.py` (DuckDB, so với tham
+  chiếu Python), `test_knowledge_modes.py`, `tests/integration/worker_agent/test_point_in_time.py`.
+- Chưa làm: đọc Parquet của kỳ bằng DuckDB như AC-10-01-01 ghi (đang đọc số đã công bố), AC-10-01-04 (ngày sớm nhất),
+  AC-10-01-06.
+
 #### Đã làm (AE-02, 19/11/2026)
 
 - `agentic/budget.py`: token, giây, bước theo `audience` (AE-03) và `deep` — executive 15k/30 s/6, analyst

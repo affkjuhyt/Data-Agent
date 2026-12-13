@@ -237,6 +237,7 @@ class RollupHierarchy(Tool):
         " giá trị riêng, tổng cộng dồn và cách cộng"
     )
     Args = RollupArgs
+    knowledge_modes = frozenset({"latest", "at"})
 
     async def run(self, ctx: ToolContext, args: RollupArgs) -> ToolResult:  # type: ignore[override]
         found = _tree(ctx, args.dimension)

@@ -25,7 +25,13 @@ from typing import Any
 from pydantic import Field
 
 from services.worker_agent.agentic.blocks import time_order
-from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult
+from services.worker_agent.agentic.tools.base import (
+    EVERY_MODE,
+    Tool,
+    ToolArgs,
+    ToolContext,
+    ToolResult,
+)
 from services.worker_agent.agentic.workspace import Dataset, number, plain
 from services.worker_agent.answer import insights as reading
 from services.worker_agent.answer.narrate import Figure, shown_value
@@ -80,6 +86,7 @@ class Insights(Tool):
         " bất thường"
     )
     Args = InsightsArgs
+    knowledge_modes = EVERY_MODE
 
     async def run(self, ctx: ToolContext, args: InsightsArgs) -> ToolResult:  # type: ignore[override]
         ds = ctx.ws.get(args.dataset)

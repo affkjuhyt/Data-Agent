@@ -35,6 +35,7 @@ class SearchDocuments(Tool):
         "hoặc dẫn nguồn; trả về đoạn trích đánh số để trích dẫn [n]"
     )
     Args = SearchDocumentsArgs
+    knowledge_modes = frozenset({"latest", "period_close"})
 
     async def run(self, ctx: ToolContext, args: SearchDocumentsArgs) -> ToolResult:  # type: ignore[override]
         from services.worker_agent import questions

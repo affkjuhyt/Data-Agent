@@ -41,6 +41,7 @@ class DataCoverage(Tool):
         "rất cũ) hoặc khi cần biết kỳ đầy đủ gần nhất"
     )
     Args = DataCoverageArgs
+    knowledge_modes = frozenset({"latest", "at"})
 
     async def run(self, ctx: ToolContext, args: DataCoverageArgs) -> ToolResult:  # type: ignore[override]
         entry = analyst._visible(ctx.layer).get(args.metric)
@@ -102,6 +103,8 @@ async def _coverage(
         as_of=ctx.as_of,
         grain=grain,
         filters=filters,
+        # A question asked as known at a time sees how far the data went then (C4).
+        knowledge_at=getattr(ctx, "knowledge_at", None),
     )
 
 

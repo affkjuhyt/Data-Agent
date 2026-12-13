@@ -488,6 +488,7 @@ async def prepare(s: State) -> None:
             knowledge_at=question.knowledge_at if question.knowledge_mode == "at" else None,
             history=s.history,
             slots=s.slots,
+            knowledge_mode=question.knowledge_mode,
         )
     if edited_chips is not None:
         assert s.edited_plan_id is not None
@@ -703,6 +704,9 @@ def _situation(s: State) -> str:
     if s.glossary:
         parts.append(space_glossary.render(s.ctx.question, s.glossary))
     parts.append(f"<question>\n{s.ctx.question}\n</question>")
+    knowing = _knowledge_mode(s.ctx)
+    if knowing:
+        parts.append(knowing)
     hint = _members_hint(s)
     if hint:
         parts.append(hint)
@@ -718,6 +722,28 @@ def _situation(s: State) -> str:
             " hỏi và hội thoại). Kỳ không phải giá trị để search_values."
         )
     return "\n\n".join(parts)
+
+
+def _knowledge_mode(ctx: ToolContext) -> str:
+    """How the question reads the data, when not as it is now, and the tools that cannot read it so
+    (C4): they are refused when run, so the plan is told before it names them."""
+    mode = getattr(ctx, "knowledge_mode", "latest") or "latest"
+    if mode == "latest":
+        return ""
+    refused = ", ".join(sorted(n for n, t in TOOLS.items() if mode not in t.knowledge_modes))
+    if mode == "period_close":
+        said = (
+            "Câu hỏi hỏi theo số đã nộp của kỳ chốt: query_metric đọc số đã nộp (chỉ số, period là"
+            " kỳ đã chốt, các chiều đã nộp; không lọc, không grain, không so kỳ). Kỳ chưa chốt"
+            " hoặc chỉ số chưa nộp thì nói như vậy, không thay bằng số trên dữ liệu hiện tại."
+        )
+    else:
+        at = ctx.knowledge_at.isoformat() if ctx.knowledge_at else "mốc đã chọn"
+        said = (
+            f"Câu hỏi hỏi theo dữ liệu như đã biết tại {at}: chỉ đọc các dòng ghi nhận trước mốc"
+            " đó."
+        )
+    return f"<knowledge_mode>\n{said} Không dùng được: {refused}.\n</knowledge_mode>"
 
 
 def _progress(s: State) -> str:
@@ -1639,7 +1665,7 @@ async def _run_tool(s: State, tool: Tool, ctx: ToolContext, args: Any) -> ToolRe
     planner as it is, since running the same code again would crash the same way."""
     started = time.perf_counter()
     try:
-        result = await asyncio.wait_for(tool.run(ctx, args), tool.timeout_seconds)
+        result = await asyncio.wait_for(tool.call(ctx, args), tool.timeout_seconds)
     except TimeoutError:
         result = ToolResult(
             False, f"công cụ chạy quá {tool.timeout_seconds:.0f} giây", failure="transient"
@@ -2406,7 +2432,10 @@ def _numbers_read(ws: Workspace, last: Dataset) -> list[b.KpiDraft]:
     for d in ws.datasets.values():
         reading, one = d.reading or {}, b.one_value(d)
         if metric and one and reading.get("metric") == metric and reading.get("period"):
-            by_period[str(reading["period"])] = (d, one[0])
+            # A period's filed figure beside its current one (BR-39) is a figure of its own: keyed
+            # by the period alone, the filed one stood in for the current one (C4).
+            filed = ", số đã nộp" if reading.get("filed") else ""
+            by_period[f"{reading['period']}{filed}"] = (d, one[0])
     if len(by_period) < 2:
         return []
     return [
