@@ -1025,6 +1025,19 @@ WHERE r.trigger_ref = 'question:<id>' ORDER BY s.seq;
 A trace that cannot be written is logged ("the trace of question … was not
 written") and never fails the answer.
 
+A turn whose worker died mid-way (the pod was killed, the VM restarted) left its run `running`
+for good; the redelivered event's new turn now closes it as `failed`, `stop_reason = error`,
+`error = WorkerInterrupted`, before it starts its own (`turn_trace._start`). The steps it finished
+stay with it. The new turn plans again, so its model calls are made again; a query it writes as
+the dead turn did is answered from the query cache within `QUERY_CACHE_TTL_S`, not by the source.
+
+**OTLP traces of model calls (ADR-40), off by default.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set in
+`worker-agent-env` (and the other standard `OTEL_EXPORTER_OTLP_*` variables, e.g. headers for
+Langfuse's `/api/public/otel`), the worker emits a span per pydantic-ai run and model request, with
+usage and timing and never the prompt or the answer (`services/worker_agent/telemetry.py`, BR-193).
+Nothing receives them on the local cluster (`enable_langfuse: false`, no Tempo): set an endpoint
+only where a collector runs. `OTEL_SDK_DISABLED=true` turns it off again.
+
 ## 12. Troubleshooting
 
 | Symptom | Cause → fix |

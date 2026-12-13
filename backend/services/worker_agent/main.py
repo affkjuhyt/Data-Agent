@@ -77,6 +77,7 @@ from services.worker_agent import (
     skill_runs,
     snapshots,
     source_tests,
+    telemetry,
     tiles,
     uploads,
     writeback_diffs,
@@ -380,6 +381,8 @@ async def run(stop: asyncio.Event) -> None:
 
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
+    # ADR-40: model-call spans over OTLP, only where an endpoint is set (telemetry.py).
+    telemetry.setup()
     # PL-05: /metrics on its own port for Prometheus (deploy/docker/monitoring/prometheus.yml).
     metrics.serve(int(os.environ.get("METRICS_PORT", "0")))
     questions.set_provider_registry(
