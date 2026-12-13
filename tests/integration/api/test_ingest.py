@@ -790,6 +790,43 @@ async def test_discarding_past_one_percent_of_a_run_needs_the_owner(ds: Space) -
 # A job may hold 10,000 pending records: the screen acts on a job's records in one call, not one
 # per record (the api allows a person 120 calls a minute).
 @pytest.mark.req("AC-04-07-03")
+async def test_bulk_replay_queues_the_records_in_their_time_order(ds: Space) -> None:
+    """worker-ingest claims replay events by created_at, which is now() for every row of one
+    transaction: the bulk call must give each event its own instant, in the records' order of
+    arrival, or a later version of a row could be loaded before an earlier one."""
+    import datetime
+
+    job = ds.job()
+    run = ds.run(job, rows_read=500)
+    start = datetime.datetime(2026, 12, 1, tzinfo=datetime.UTC)
+    # Ids drawn in an order unrelated to the records' times.
+    records = [
+        ds.dlq(job, run, created_at=start + datetime.timedelta(minutes=minute))
+        for minute in (5, 1, 9, 3, 7)
+    ]
+    async with client(ds) as api:
+        accepted = await api.post(
+            f"/v1/jobs/{job}/dlq:replay",
+            json={"record_ids": [str(r) for r in records]},
+            headers=ds.headers("engineer"),
+        )
+        assert accepted.status_code == 202, accepted.text
+    with ds.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT o.aggregate_id, o.created_at FROM ingest.outbox o"
+            " WHERE o.aggregate_id = ANY(%s::uuid[]) ORDER BY o.created_at",
+            ([str(r) for r in records],),
+        )
+        claimed = cur.fetchall()
+        cur.execute(
+            "SELECT id FROM ingest.dlq_record WHERE id = ANY(%s::uuid[]) ORDER BY created_at",
+            ([str(r) for r in records],),
+        )
+        arrived = [row[0] for row in cur.fetchall()]
+    assert len({at for _, at in claimed}) == len(records)
+    assert [str(i) for i, _ in claimed] == [str(i) for i in arrived]
+
+
 async def test_bulk_replay_queues_each_pending_record_once(ds: Space) -> None:
     job = ds.job()
     other_job = ds.job(name="Khác")

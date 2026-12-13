@@ -1103,13 +1103,12 @@ async def replay_job_dlq(
         )
         # A separate statement after the locks: what a call that held them before committed.
         waiting = await _replays_waiting(session, [r.id for r in records if r.status == "pending"])
+        to_queue: list[ingest.DlqRecord] = []
         for record in records:
             if record.status == "replayed" or record.id in waiting:
                 skipped += 1
             elif record.status == "pending":
-                # uuid7 ids in time order: the relay hands them to worker-ingest in that order.
-                session.add(_replay_event(principal, record, job))
-                queued += 1
+                to_queue.append(record)
             else:
                 refused.add(
                     "invalid_state",
@@ -1117,6 +1116,16 @@ async def replay_job_dlq(
                     " (UC-04-07 E1), or discarded.",
                     record.id,
                 )
+        # worker-ingest claims replay events by created_at, which is now() for every row of
+        # this transaction, and uuid7 ids are random within a millisecond: each event gets its
+        # own instant, in the records' order of arrival, so a row's later version is not loaded
+        # before an earlier one.
+        base = datetime.datetime.now(datetime.UTC)
+        for step, record in enumerate(sorted(to_queue, key=lambda r: (r.created_at, r.id))):
+            event = _replay_event(principal, record, job)
+            event.created_at = base + datetime.timedelta(microseconds=step)
+            session.add(event)
+        queued = len(to_queue)
     response.headers["Location"] = f"/v1/jobs/{job.id}/dlq"
     return DlqBulkReplay(
         id=job.id,
