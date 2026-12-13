@@ -254,6 +254,9 @@ export interface Pipeline {
   schedule_text: string;
   last_run: { started_at: string; duration_s: number } | null;
   status: PipelineStatus;
+  /** The dataset its lineage starts from: the table it writes, or its first input while a draft
+   *  writes none; null when it names neither. */
+  lineage_id?: string | null;
 }
 
 type PipelineDisplayWire = Partial<Pipeline> & {
@@ -295,8 +298,9 @@ function readPipeline(raw: PipelineWire, tables: Map<string, string>): Pipeline 
     schedule_text: scheduleOf(raw),
     last_run: null,
     status: raw.status as PipelineStatus,
+    lineage_id: raw.target_dataset_id ?? raw.input_dataset_ids[0] ?? null,
   };
-  return raw.display ? { ...base, ...raw.display, id: raw.id } : base;
+  return raw.display ? { ...base, ...raw.display, id: raw.id, lineage_id: base.lineage_id } : base;
 }
 
 /** The rows after each step of the last run (worker-agent pipelines.py totals_check.step_rows)
@@ -980,7 +984,10 @@ export interface LineageNode {
  * uses it one step down. Only objects the caller may see are returned (BR).
  */
 export interface LineageGraph {
+  /** The focus node's key, as the nodes and edges name it ("dataset:<id>"). */
   focus_id: string;
+  /** The focus object's own id, as GET /v1/lineage and the picker take it. */
+  target_id: string;
   /** "NPL_RATIO" — the heading: "<title> đi từ đâu". */
   title: string;
   nodes: LineageNode[];
@@ -1040,6 +1047,7 @@ function readLineage(raw: LineageWire): LineageGraph {
   }
   return {
     focus_id: raw.root.key,
+    target_id: raw.root.id ?? '',
     title: raw.root.name ?? 'Đối tượng',
     nodes: raw.nodes.map((n) => ({
       id: n.key,
@@ -1065,12 +1073,11 @@ export const listLineageTargets = async () => ({
 });
 
 /**
- * The graph of `target` (a dataset id), both ways: what it is built from and what uses it.
- * Without a target, the first dataset of the Data Space; with none, an empty graph.
+ * The graph of `id` (a dataset id), both ways: what it is built from and what uses it. There is
+ * no default: the first dataset of the Data Space is a table unrelated to wherever the reader
+ * came from, so the screen asks for one instead.
  */
-export const getLineage = async (target?: string): Promise<LineageGraph> => {
-  const id = target ?? (await listLineageTargets()).items[0]?.id;
-  if (!id) return { focus_id: '', title: 'Chưa có bảng nào', nodes: [], edges: [] };
+export const getLineage = async (id: string): Promise<LineageGraph> => {
   const raw = await okAs<LineageWire>(
     api.GET('/v1/lineage', {
       params: {

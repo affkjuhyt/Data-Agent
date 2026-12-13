@@ -330,6 +330,7 @@ function lineageFixture(): LineageGraph {
   ) => ({ id, label, kind, detail_text, late, facts });
   return {
     focus_id: 'metric-npl',
+    target_id: 'metric-npl',
     title: 'NPL_RATIO',
     nodes: [
       node('src-core', 'Core banking', 'source', 'nguồn · Oracle', false, [
@@ -411,6 +412,7 @@ function prepTableLineage(): LineageGraph {
   const keep = new Set(['src-core', 'raw-loans', 'prep-loans', 'mart-credit']);
   return {
     focus_id: 'prep-loans',
+    target_id: 'prep-loans',
     title: 'prep.loans_retail',
     nodes: base.nodes.filter((n) => keep.has(n.id)),
     edges: base.edges.filter((e) => keep.has(e.from) && keep.has(e.to)),

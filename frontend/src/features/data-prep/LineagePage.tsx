@@ -9,6 +9,7 @@ import { cn } from '../../lib/utils';
 import { getLineage, listLineageTargets, type LineageGraph } from '../../lib/v1/dataPrep';
 import { useV1 } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
+import { EmptyState } from '../../design-system/EmptyState';
 import { NODE_H, NODE_W, layoutLineage, lineageToSvg, type LineageLayout } from './lineageLayout';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 
@@ -17,11 +18,12 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
  * what uses it. The graph is laid out from the API's nodes and edges (lineageLayout.ts); edges
  * leaving a late source are drawn in warning so the affected path stands out. Zoom scales the
  * diagram; a node or an edge opens its detail in the panel. Only objects the viewer may see come
- * back from the API.
+ * back from the API. Opened without an object, it asks for one rather than drawing the first
+ * table of the Data Space, which has nothing to do with where the reader came from.
  */
 export default function LineagePage() {
   const { navigate, routeId } = useAppState();
-  const graph = useV1(['getLineage', routeId], () => getLineage(routeId));
+  const graph = useV1(['getLineage', routeId], routeId ? () => getLineage(routeId) : null);
   const [picking, setPicking] = useState(false);
 
   // A graph in a Data Space the viewer may not read: the designed "Thiếu quyền" state.
@@ -32,14 +34,14 @@ export default function LineagePage() {
       <PageHeader
         bordered
         breadcrumb={['Dữ liệu', 'Dòng dữ liệu']}
-        title={graph.data ? `${graph.data.title} đi từ đâu` : 'Dòng dữ liệu'}
+        title={routeId && graph.data ? `${graph.data.title} đi từ đâu` : 'Dòng dữ liệu'}
         description="Chọn một bảng, chỉ số hoặc báo cáo để xem nó được tạo từ những nguồn và bước nào"
         actions={
           <>
             <Button onClick={() => setPicking(true)}>Đổi đối tượng</Button>
             <Button
               kind="ghost"
-              disabled={!graph.data}
+              disabled={!routeId || !graph.data}
               onClick={() => graph.data && exportSvg(graph.data)}
             >
               Xuất sơ đồ
@@ -47,12 +49,22 @@ export default function LineagePage() {
           </>
         }
       />
-      <AsyncRegion state={graph} what="dòng dữ liệu" skeletonRows={6}>
-        {(g) => <LineageView key={g.focus_id} graph={g} />}
-      </AsyncRegion>
+      {routeId ? (
+        <AsyncRegion state={graph} what="dòng dữ liệu" skeletonRows={6}>
+          {(g) => <LineageView key={g.focus_id} graph={g} />}
+        </AsyncRegion>
+      ) : (
+        <EmptyState
+          className="m-da-3xl"
+          icon="lineage"
+          title="Chọn một đối tượng để xem dòng dữ liệu"
+          description="Dòng dữ liệu vẽ những nguồn và bước tạo ra một bảng, và những gì đang dùng nó."
+          action={<Button onClick={() => setPicking(true)}>Chọn đối tượng</Button>}
+        />
+      )}
       <TargetDialog
         open={picking}
-        current={graph.data?.focus_id}
+        current={routeId ? graph.data?.target_id : undefined}
         onClose={() => setPicking(false)}
         onPick={(id) => {
           setPicking(false);
@@ -243,7 +255,7 @@ function exportSvg(graph: LineageGraph) {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `dong-du-lieu-${graph.focus_id}.svg`;
+  a.download = `dong-du-lieu-${graph.target_id}.svg`;
   a.click();
   URL.revokeObjectURL(url);
 }

@@ -188,7 +188,9 @@ export default function PipelinesPage() {
                           {
                             label: 'Dòng dữ liệu',
                             icon: 'lineage',
-                            onSelect: () => navigate('data', 'LINEAGE'),
+                            // Without a table to start from, the lineage screen asks for one.
+                            onSelect: () =>
+                              navigate('data', 'LINEAGE', p.lineage_id ?? undefined),
                           },
                         ]}
                       />

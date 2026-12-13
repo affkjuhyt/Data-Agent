@@ -204,7 +204,49 @@ describe('SqlPage', () => {
   });
 });
 
+/** PipelineView as the api sends it, without the mock's display row. */
+const pipelineView = (extra: object) => ({
+  steps: [],
+  input_dataset_ids: [],
+  target_dataset_id: null,
+  status: 'active',
+  scope: 'data_space',
+  cron: null,
+  depends_on_pipeline_ids: [],
+  trigger_on_job_id: null,
+  no_overlap: true,
+  on_failure: 'notify',
+  owner_id: 'me',
+  work_calendar_id: null,
+  data_space_id: 'ds-1',
+  created_at: '2026-10-01T09:00:00+07:00',
+  updated_at: '2026-10-01T09:00:00+07:00',
+  ...extra,
+});
+
 describe('PipelinesPage', () => {
+  it('opens the lineage of the table a pipeline writes, or the picker when it has none', async () => {
+    server.use(
+      http.get('*/v1/pipelines', () =>
+        HttpResponse.json({
+          items: [
+            pipelineView({ id: 'pl-a', name: 'Ghi bảng', input_dataset_ids: ['d-in'], target_dataset_id: 'd-out' }),
+            pipelineView({ id: 'pl-b', name: 'Bản nháp', status: 'draft' }),
+          ],
+          next_page_token: '',
+        }),
+      ),
+      http.get('*/v1/pipelines/:id', () => HttpResponse.json({ last_run: null })),
+    );
+    wrap(<PipelinesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Ghi bảng' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Dòng dữ liệu/ }));
+    expect(navigate).toHaveBeenLastCalledWith('data', 'LINEAGE', 'd-out');
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Bản nháp' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Dòng dữ liệu/ }));
+    expect(navigate).toHaveBeenLastCalledWith('data', 'LINEAGE', undefined);
+  });
+
   it('lists pipelines, refuses to run one waiting for its input, and saves a schedule', async () => {
     wrap(<PipelinesPage />);
     expect(
@@ -323,8 +365,8 @@ describe('WritebackPage', () => {
 
 describe('LineagePage', () => {
   it('draws the graph from the API and explains the selected node', async () => {
+    routeId = 'metric-npl';
     wrap(<LineagePage />);
-    // Without a target the first dataset of the Data Space is drawn.
     expect(
       await screen.findByRole('heading', { name: 'NPL_RATIO v4 đi từ đâu' }),
     ).toBeInTheDocument();
@@ -370,5 +412,67 @@ describe('LineagePage', () => {
     expect(at('mart-credit')!.y).toBeLessThan(at('raw-sales')!.y);
     // Freshness per node is not tracked yet, so no edge is drawn as late.
     expect(layout.edges.filter((e) => e.late)).toEqual([]);
+  });
+
+  it('asks for an object instead of drawing whichever table comes first', async () => {
+    let asked = 0;
+    server.use(
+      http.get('*/v1/lineage', () => {
+        asked += 1;
+        return HttpResponse.json({});
+      }),
+    );
+    wrap(<LineagePage />);
+    expect(await screen.findByText('Chọn một đối tượng để xem dòng dữ liệu')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Sơ đồ dòng dữ liệu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn đối tượng' }));
+    expect(await screen.findByRole('dialog', { name: 'Đổi đối tượng' })).toBeInTheDocument();
+    expect(asked).toBe(0);
+  });
+
+  it('keeps the plain dataset id the api keys as dataset:<id>', async () => {
+    // GET /v1/lineage keys a node by kind and id (pipeline/routes.py), the picker by id alone.
+    routeId = 'd-1';
+    server.use(
+      http.get('*/v1/lineage/targets', () =>
+        HttpResponse.json([
+          { id: 'd-1', label: 'fact_sales' },
+          { id: 'd-2', label: 'dim_customer' },
+        ]),
+      ),
+      http.get('*/v1/lineage', ({ request }) => {
+        const id = new URL(request.url).searchParams.get('object_id');
+        if (id !== 'd-1') return HttpResponse.json({ status: 422 }, { status: 422 });
+        const root = { key: 'dataset:d-1', kind: 'dataset', id: 'd-1', name: 'fact_sales' };
+        return HttpResponse.json({
+          root,
+          direction: 'both',
+          depth: 3,
+          nodes: [root],
+          edges: [],
+          grouped: false,
+          groups: [],
+        });
+      }),
+    );
+    const downloads: string[] = [];
+    URL.createObjectURL = vi.fn(() => 'blob:lineage');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push(this.download);
+      });
+    wrap(<LineagePage />);
+    expect(await screen.findByRole('heading', { name: 'fact_sales đi từ đâu' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất sơ đồ' }));
+    expect(downloads).toEqual(['dong-du-lieu-d-1.svg']);
+    click.mockRestore();
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi đối tượng' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi đối tượng' });
+    // The picker starts on the object drawn, so confirming it keeps that object.
+    expect((await within(dialog).findAllByText('fact_sales')).length).toBeGreaterThan(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem dòng dữ liệu' }));
+    expect(navigate).toHaveBeenCalledWith('data', 'LINEAGE', 'd-1');
   });
 });
