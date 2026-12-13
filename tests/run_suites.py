@@ -78,7 +78,15 @@ OTHER_PREFIXES: dict[str, set[tuple[str, str]]] = {
 }
 
 # Per-suite pytest flags, (kind, suite) -> extra arguments.
-SUITE_PYTEST_ARGS: dict[tuple[str, str], list[str]] = {}
+# The three longest unit suites run on four pytest-xdist workers each (13/12/2026): they set the
+# wall time of `make test-unit` while the other suites are long done. Not the integration suites:
+# their fixtures share one database per run.
+XDIST = ["-n", "4"]
+SUITE_PYTEST_ARGS: dict[tuple[str, str], list[str]] = {
+    ("unit", "api"): XDIST,
+    ("unit", "worker_agent"): XDIST,
+    ("unit", "ml_forecast"): XDIST,
+}
 
 # Paths with no further meaning to this script: frontend code has its own
 # `make frontend-test`, docs and CI config run no Python.
@@ -122,7 +130,10 @@ def suites_for_paths(paths: list[str], every: list[Suite]) -> list[Suite]:
         elif path.startswith(IRRELEVANT_PREFIXES):
             continue
         elif path.startswith(("backend/", "tests/")) or path in {
-            "pyproject.toml", "requirements-test.txt", "requirements-integration.txt", "Makefile",
+            "pyproject.toml",
+            "requirements-test.txt",
+            "requirements-integration.txt",
+            "Makefile",
         }:
             # backend/libs, backend/alembic, shared test fixtures, test tooling.
             return every
@@ -131,7 +142,9 @@ def suites_for_paths(paths: list[str], every: list[Suite]) -> list[Suite]:
 
 def changed_paths(base: str) -> list[str]:
     def git(*args: str) -> list[str]:
-        out = subprocess.run(["git", *args], cwd=REPO_ROOT, check=True, capture_output=True, text=True)
+        out = subprocess.run(
+            ["git", *args], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+        )
         return [line for line in out.stdout.splitlines() if line]
 
     # Committed on this branch since it left `base`, plus staged, unstaged and
@@ -232,7 +245,9 @@ def related_tests(paths: list[str], suite: Suite, files: dict[str, str]) -> tupl
             for p, t in mine.items()
             if p not in picked
             and any(
-                re.search(rf"from \.{Path(q).stem} import|from \. import[^\n]*\b{Path(q).stem}\b", t)
+                re.search(
+                    rf"from \.{Path(q).stem} import|from \. import[^\n]*\b{Path(q).stem}\b", t
+                )
                 for q in picked
             )
         }
@@ -252,12 +267,23 @@ def build_test_image(suite: Suite, registry: str) -> str:
     tag = f"dataagent-test/{suite.name}:latest"
     subprocess.run(
         [
-            "docker", "build", "-q",
-            "--build-arg", f"BASE={base_image(suite, registry)}",
-            "--build-arg", f"SUITE={suite.name}",
-            "-f", "tests/test-image.Dockerfile", "-t", tag, ".",
+            "docker",
+            "build",
+            "-q",
+            "--build-arg",
+            f"BASE={base_image(suite, registry)}",
+            "--build-arg",
+            f"SUITE={suite.name}",
+            "-f",
+            "tests/test-image.Dockerfile",
+            "-t",
+            tag,
+            ".",
         ],
-        cwd=REPO_ROOT, check=True, capture_output=True, text=True,
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return tag
 
@@ -278,20 +304,45 @@ def run_suite(
         # must not leave root-owned files in it.
         python_path = "/src/backend:/src"
         cmd = [
-            "docker", "run", "--rm", "--user", "0", "-v", f"{REPO_ROOT}:/src", "-w", "/src",
-            "-e", f"PYTHONPATH={python_path}", "-e", "PYTHONDONTWRITEBYTECODE=1",
-            "-e", "OTEL_SDK_DISABLED=true",
+            "docker",
+            "run",
+            "--rm",
+            "--user",
+            "0",
+            "-v",
+            f"{REPO_ROOT}:/src",
+            "-w",
+            "/src",
+            "-e",
+            f"PYTHONPATH={python_path}",
+            "-e",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "-e",
+            "OTEL_SDK_DISABLED=true",
         ]
         if suite.kind == "integration":
             # Testcontainers talks to the host daemon through the mounted socket and
             # reaches the containers it starts over the host network.
             cmd += [
-                "--network", "host", "-v", "/var/run/docker.sock:/var/run/docker.sock",
-                "-e", "TESTCONTAINERS_RYUK_DISABLED=true",
+                "--network",
+                "host",
+                "-v",
+                "/var/run/docker.sock:/var/run/docker.sock",
+                "-e",
+                "TESTCONTAINERS_RYUK_DISABLED=true",
             ]
         cmd += [
-            tag, "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-m", suite.kind,
-            *SUITE_PYTEST_ARGS.get((suite.kind, suite.name), []), *shlex.split(pytest_args),
+            tag,
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-m",
+            suite.kind,
+            *SUITE_PYTEST_ARGS.get((suite.kind, suite.name), []),
+            *shlex.split(pytest_args),
             *(targets or [f"tests/{suite.kind}/{suite.name}"]),
         ]
         rc = subprocess.run(cmd, cwd=REPO_ROOT, stdout=out, stderr=subprocess.STDOUT).returncode
@@ -359,13 +410,13 @@ def main() -> int:
     if not suites:
         return 0
 
-
     started = time.monotonic()
     failed: list[Suite] = []
     timings: list[tuple[Suite, int, float]] = []
-    with tempfile.TemporaryDirectory(prefix="dataagent-tests-") as tmp, ThreadPoolExecutor(
-        max_workers=args.jobs or len(suites)
-    ) as pool:
+    with (
+        tempfile.TemporaryDirectory(prefix="dataagent-tests-") as tmp,
+        ThreadPoolExecutor(max_workers=args.jobs or len(suites)) as pool,
+    ):
         futures = [
             pool.submit(run_suite, s, args.registry, args.pytest_args, Path(tmp), targets.get(s))
             for s in suites
@@ -374,8 +425,11 @@ def main() -> int:
         for future in as_completed(futures):
             suite, rc, seconds, log = future.result()
             timings.append((suite, rc, seconds))
-            print(f"== {suite.label} ({base_image(suite, args.registry)}) "
-                  f"{'ok' if rc == 0 else 'FAILED'} in {seconds:.0f}s", flush=True)
+            print(
+                f"== {suite.label} ({base_image(suite, args.registry)}) "
+                f"{'ok' if rc == 0 else 'FAILED'} in {seconds:.0f}s",
+                flush=True,
+            )
             print(log.read_text(), end="", flush=True)
             if rc != 0:
                 failed.append(suite)

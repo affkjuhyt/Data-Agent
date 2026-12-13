@@ -10,7 +10,10 @@ from services.worker_agent.query.secrets import SecretUnavailable, StaticReader
 
 pytestmark = [pytest.mark.unit]
 
-ORG, OTHER = uuid.uuid4(), uuid.uuid4()
+# Fixed ids: the refs below name them in parameter ids, which pytest-xdist workers must collect the
+# same (make test-unit).
+ORG = uuid.UUID("01920000-0000-7000-8000-0000000000a1")
+OTHER = uuid.UUID("01920000-0000-7000-8000-0000000000b2")
 
 
 @pytest.mark.parametrize(

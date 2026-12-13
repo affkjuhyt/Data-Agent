@@ -178,6 +178,10 @@ def test_capabilities_come_from_a2(api: TestClient) -> None:
     assert response.json()["code"] == "forbidden"
 
 
+# A fixed id: pytest-xdist workers must collect the same parameter ids (make test-unit).
+SOMEONE_ELSES = uuid.UUID("01920000-0000-7000-8000-00000000dead")
+
+
 @pytest.mark.parametrize(
     ("method", "path", "body", "field"),
     [
@@ -205,16 +209,16 @@ def test_capabilities_come_from_a2(api: TestClient) -> None:
             "triggers.0.cron",
         ),
         ("POST", f"{AGENT}/deployments", {"traffic_pct": 10}, "config_version"),
-        ("PATCH", f"/v1/deployments/{uuid.uuid4()}", {"traffic_pct": 150}, "traffic_pct"),
-        ("POST", f"/v1/deployments/{uuid.uuid4()}:rollback", {"to_version": 1}, "reason"),
-        ("PUT", f"/v1/runs/{uuid.uuid4()}/plan", {"edit_note": "x"}, "steps"),
+        ("PATCH", f"/v1/deployments/{SOMEONE_ELSES}", {"traffic_pct": 150}, "traffic_pct"),
+        ("POST", f"/v1/deployments/{SOMEONE_ELSES}:rollback", {"to_version": 1}, "reason"),
+        ("PUT", f"/v1/runs/{SOMEONE_ELSES}/plan", {"edit_note": "x"}, "steps"),
         (
             "POST",
             f"{AGENT}/memories",
             {"scope": "team", "kind": "decision", "content": "x"},
             "scope",
         ),
-        ("PATCH", f"/v1/memories/{uuid.uuid4()}", {"status": "archived"}, "status"),
+        ("PATCH", f"/v1/memories/{SOMEONE_ELSES}", {"status": "archived"}, "status"),
     ],
 )
 def test_request_shapes_are_validated(
