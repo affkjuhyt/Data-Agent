@@ -163,6 +163,7 @@ def cells_of(rows: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
         "is_total",
         "unit",
         "page",
+        "origin",
     )
     out = [dict(zip(names, r, strict=True)) for r in rows]
     for c in out:
@@ -175,7 +176,7 @@ def cells_of(rows: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
 
 LABELS_SQL = (
     "SELECT DISTINCT table_id, document_id, document_title, caption, row_label, column_label,"
-    " is_total, unit, page FROM {table} WHERE {when}"
+    " is_total, unit, page, origin FROM {table} WHERE {when}"
 )
 
 
@@ -329,6 +330,7 @@ class SumDocumentTables(Tool):
             note += f"; bỏ {chosen['left_totals']} dòng tổng của bảng (kiểm bằng phép cộng)"
         if "column" not in keys and len(summed_columns) > 1:
             note += f"; đã cộng gộp các cột: {', '.join(summed_columns)}"
+        note += _from_charts(chosen["cells"])
         ds = ctx.ws.add(
             title=f"Bảng trong tài liệu: {target.collection_name}"
             + (f", {', '.join(summed_columns)}" if len(summed_columns) == 1 else ""),
@@ -368,9 +370,24 @@ class SumDocumentTables(Tool):
                     "doc_id": c["document_id"],
                     "table_id": c["table_id"],
                     "page": c["page"],
+                    "origin": c["origin"],
                 }
             )
             out.append(
                 f"[{index}] {c['document_title']}" + (f", {c['caption']}" if c["caption"] else "")
             )
         return out
+
+
+def _from_charts(cells: list[dict[str, Any]]) -> str:
+    """What the coverage says when some figures were read from a chart (DA-16): the reader is
+    told, and told when they are estimates against an axis rather than printed figures."""
+    charts = {c["table_id"]: c["origin"] for c in cells if c["origin"] not in (None, "layout")}
+    if not charts:
+        return ""
+    if "chart_axis" in charts.values():
+        return (
+            f"; {len(charts)} bảng là số đọc từ biểu đồ bằng model thị giác, có số ước lượng theo"
+            " trục (gần đúng)"
+        )
+    return f"; {len(charts)} bảng là số đọc từ biểu đồ bằng model thị giác (số in trên hình)"

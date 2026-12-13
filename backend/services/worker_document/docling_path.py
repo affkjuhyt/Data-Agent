@@ -20,7 +20,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from services.worker_document import chunker, docling_adapter, legal_headings, quality, tables
+from services.worker_document import (
+    charts,
+    chunker,
+    docling_adapter,
+    legal_headings,
+    quality,
+    tables,
+)
 from services.worker_document.docling_adapter import Element
 from services.worker_document.processing import ExtractedPage, LayoutBlock
 
@@ -60,7 +67,9 @@ def extract(
     decimal_mark: str | None,
     title: str | None,
     doc_no: str | None,
+    reader: charts.Reader | None = None,
 ) -> Extraction:
+    """`reader` reads the document's charts into tables (DA-16); None leaves them pictures."""
     suffix = Path(file_name).suffix.lower() or _SUFFIX.get(media, "")
     # Docling reads a path; the file lives only in this pod's /tmp (an emptyDir) while it does.
     with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
@@ -74,6 +83,10 @@ def extract(
     elements = legal_headings.relevel(read.elements, legal_headings.language_of(locale))
     elements, dropped = legal_headings.drop_furniture(elements, heights)
     found = tables.tables_of(doc, elements, decimal_mark=decimal_mark)
+    if reader is not None:
+        # After the grids: a table's `continues` is an index among them, and a chart goes on
+        # from nothing.
+        found += charts.charts_of(doc, elements, reader)
     # Personal data is masked before anything is stored or chunked; a cell whose text the mask
     # changed is no figure any more (an ID number is not a quantity).
     elements = [replace(e, text=mask(e.text)) if e.text else e for e in elements]

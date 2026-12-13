@@ -44,6 +44,7 @@ def _report(
     pages: list[list[tuple[int, int, int, str, int | None]]],
     *,
     effective_to: str | None = None,
+    origin: str = "layout",
 ) -> uuid.UUID:
     """A document whose table runs over `pages`, each part with the two header rows repeated."""
     document = seed.row(
@@ -87,6 +88,7 @@ def _report(
             header_rows=2,
             caption="Bảng 3. Dư nợ theo chi nhánh" if n == 0 else None,
             continues_table_id=previous,
+            origin=origin,
         )
         for row, col, span, text, value in HEADER + body:
             seed.row(
@@ -342,3 +344,29 @@ async def test_the_agent_adds_up_a_documents_table_without_its_total(seed: Seed)
     # Another purpose does not read the collection's tables.
     refused, _ = await _sum(lib, SumDocumentTablesArgs(), purpose="marketing")
     assert not refused.ok and refused.failure == "unavailable"
+
+
+@pytest.mark.req("DA-16")
+async def test_figures_read_from_a_chart_say_so_in_the_dataset_and_the_sum(seed: Seed) -> None:
+    """A chart worker-document read into a table (DA-16): its figures carry the origin, the
+    description marks the table, and a sum over it says the figures were estimated."""
+    lib = library(seed, purpose=PURPOSE)
+    _report(
+        seed,
+        lib,
+        "Báo cáo quý",
+        [_branch(2, "Hà Nội", 1200, 1300) + _branch(3, "Đà Nẵng", 400, 420)],
+        origin="chart_axis",
+    )
+    assert await table_dataset.load(lib.org, lib.collection) == "rebuilt"
+    table, *_ = _dataset(seed, lib)
+    origins = seed.one(f'SELECT array_agg(DISTINCT origin) FROM workspace."{table}"')
+    assert list(origins) == ["chart_axis"]  # type: ignore[arg-type]
+    description = seed.one(
+        "SELECT description FROM catalog.dataset WHERE id = %s", ed.tables_id(lib.collection)
+    )
+    assert "Bảng 3. Dư nợ theo chi nhánh (biểu đồ)" in str(description)
+    result, ws = await _sum(lib, SumDocumentTablesArgs(columns=["Thực hiện"]), purpose=PURPOSE)
+    assert result.ok, result.observation
+    assert "ước lượng theo trục" in result.observation
+    assert ws.citations[0]["origin"] == "chart_axis"

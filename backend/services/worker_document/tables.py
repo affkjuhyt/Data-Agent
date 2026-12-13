@@ -126,6 +126,8 @@ class Table:
     numeric_share: decimal.Decimal | None = None
     continues: int | None = None  # index in tables_of's result of the table this one goes on
     issues: list[Issue] = field(default_factory=list)
+    # document.doc_table.origin: layout (a grid), chart_labels or chart_axis (charts.py, DA-16).
+    origin: str = "layout"
 
 
 def tables_of(

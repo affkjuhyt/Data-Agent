@@ -92,7 +92,7 @@ phân tích truyền thống, ứng với bốn hướng phát triển:
 | Bán cấu trúc: markup | Evaporate (tự sinh hàm trích), XPath agent, Text-to-NoSQL | Crawler có schema do model đề xuất, kiểm trên trang giữ lại; tải lên chỉ nhận CSV/Excel | DA-13: tải JSON/XML thành bảng, mảng lồng nhau thành bảng con |
 | Bán cấu trúc: bảng | Nhận ranh giới bảng (CoS), nén bảng | DA-06 đọc một bảng mỗi sheet | DA-14: nhiều bảng trong một sheet |
 | Phi cấu trúc: tài liệu | Bảng trong tài liệu thành dữ liệu quan hệ (ZenDB, EVAPORATE) | Bảng PDF/DOCX/XLSX lưu theo ô, hỏi từng ô (`table_query`) | DA-12 (xong): bảng trong tài liệu của một bộ sưu tập thành một bảng SQL dạng dài (mỗi dòng một ô số, tên dòng, tên cột, dòng tổng kiểm bằng phép cộng), dẫn nguồn về trang và ô |
-| Phi cấu trúc: chart | Đọc chart, chart-to-table, kiểm chart | Kiểm chart do agent vẽ (DA-01); không có model thị giác | Chart trong tài liệu cần model thị giác: chờ quyết định hạ tầng |
+| Phi cấu trúc: chart | Đọc chart, chart-to-table, kiểm chart | Kiểm chart do agent vẽ (DA-01) | DA-16 (xong): chart trong tài liệu đọc thành bảng bằng model thị giác, code kiểm hình dạng, bảng ghi rõ số in trên hình hay ước lượng theo trục; chạy khi vLLM bật ảnh |
 | Phi cấu trúc: video | Gắn mốc thời gian, chọn khung hình, tóm tắt sự kiện | Tải lên từ chối ghi âm/video | Cần dịch vụ chuyển giọng nói và model thị giác: chờ quyết định hạ tầng |
 | Phi cấu trúc: 3D | Căn chỉnh 3D-ngôn ngữ | Không có dữ liệu 3D | Không lấy |
 | Hỗn hợp | XMODE (SQL + phân tích ảnh), AgenticData, căn chỉnh dạng | Chuyên gia số ∥ tài liệu, đối chiếu số tài liệu với dữ liệu | DA-08 (nối theo nghĩa); DA-12 nối bảng tài liệu với kho |

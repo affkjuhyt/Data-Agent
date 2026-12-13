@@ -4832,6 +4832,7 @@ CREATE TABLE document.doc_table (
   caption text,
   continues_table_id uuid,
   numeric_share numeric(5,4),
+  origin text NOT NULL DEFAULT 'layout',
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT doc_table_pkey PRIMARY KEY (id),
   UNIQUE (element_id),
@@ -4839,14 +4840,16 @@ CREATE TABLE document.doc_table (
   CHECK (header_rows >= 0),
   CHECK (page_to IS NULL OR page_from IS NULL OR page_to >= page_from),
   CHECK (numeric_share IS NULL OR numeric_share BETWEEN 0 AND 1),
-  CHECK (continues_table_id IS NULL OR continues_table_id <> id)
+  CHECK (continues_table_id IS NULL OR continues_table_id <> id),
+  CHECK (origin IN ('layout','chart_labels','chart_axis'))
 );
-COMMENT ON TABLE document.doc_table IS 'Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT_INTELLIGENCE_SPEC §4.3). Use case: UC-05-02, UC-05-03.';
+COMMENT ON TABLE document.doc_table IS 'Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT_INTELLIGENCE_SPEC §4.3). Từ 13/12/2026 cả bảng đọc từ biểu đồ (origin, DA-16). Use case: UC-05-02, UC-05-03.';
 COMMENT ON COLUMN document.doc_table.document_id IS 'FK document';
 COMMENT ON COLUMN document.doc_table.element_id IS 'FK element; một bảng mỗi phần tử';
 COMMENT ON COLUMN document.doc_table.page_from IS 'Null với định dạng không có trang';
 COMMENT ON COLUMN document.doc_table.continues_table_id IS 'FK doc_table: bảng trang trước mà bảng này nối tiếp (§4.3.1)';
 COMMENT ON COLUMN document.doc_table.numeric_share IS 'Tỷ lệ ô có số; từ 0,3 thì table_query được dùng bảng';
+COMMENT ON COLUMN document.doc_table.origin IS 'layout: đọc theo lưới của bảng (Docling, DOCX, openpyxl); chart_labels: đọc từ biểu đồ bằng model thị giác, số in trên hình; chart_axis: đọc từ biểu đồ, số ước lượng theo trục (DA-16)';
 
 CREATE TABLE document.table_cell (
   id uuid NOT NULL,

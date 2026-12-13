@@ -368,3 +368,81 @@ async def test_a_text_file_is_read_and_a_name_that_lied_is_reported(
         seed.one("SELECT count(*) FROM document.quality_issue WHERE document_id = %s", u.document)
         == 1
     )
+
+
+def chart_docx() -> bytes:
+    """A report whose figures are only a chart: a picture of bars, captioned."""
+    docx = pytest.importorskip("docx")
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (600, 400), "white")
+    draw = ImageDraw.Draw(img)
+    for n, height in enumerate((180, 240, 300)):
+        draw.rectangle([80 + n * 160, 360 - height, 180 + n * 160, 360], fill="navy")
+    picture = io.BytesIO()
+    img.save(picture, format="PNG")
+    picture.seek(0)
+    d = docx.Document()
+    d.add_paragraph("Báo cáo doanh thu theo vùng")
+    d.add_picture(picture)
+    d.add_paragraph("Hình 1. Doanh thu 2013 (triệu đồng)", style="Caption")
+    buffer = io.BytesIO()
+    d.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.req("DA-16")
+async def test_a_chart_is_read_into_a_table_of_its_own(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DA-16: the vision model's reading of a chart, checked, is a doc_table with origin
+    chart_labels on the picture's element, its cells in the caption's scale, and a table chunk."""
+    import json
+
+    import httpx
+
+    from services.worker_document import charts
+
+    asked: list[str] = []
+    reading = {
+        "is_chart": True,
+        "title": "Doanh thu 2013",
+        "unit": "triệu đồng",
+        "category_label": "Vùng",
+        "categories": ["Europe", "North America", "Pacific"],
+        "series": [{"name": "2013", "values": [4919.3, 6547.7, 4884.5]}],
+        "values_from": "labels",
+    }
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["model"])
+        content = json.dumps(reading)
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    reader = charts.Reader(
+        "http://litellm:8500", "", "vision", transport=httpx.MockTransport(answer)
+    )
+    monkeypatch.setattr(charts.Reader, "from_env", classmethod(lambda cls: reader))
+    u = upload(seed, "docx", "doanh-thu.docx")
+    Files.content = chart_docx()
+    await handler.process_document(event(u))
+
+    assert asked == ["vision"]
+    table = seed.one(
+        "SELECT t.origin, e.kind, t.n_rows, t.n_cols, t.caption FROM document.doc_table t"
+        " JOIN document.element e ON e.id = t.element_id WHERE t.document_id = %s",
+        u.document,
+    )
+    assert table == ("chart_labels", "picture", 4, 2, "Hình 1. Doanh thu 2013 (triệu đồng)")
+    figures = seed.all(
+        "SELECT c.text, c.numeric_value, c.unit FROM document.table_cell c"
+        " JOIN document.doc_table t ON t.id = c.table_id"
+        " WHERE t.document_id = %s AND NOT c.is_header ORDER BY c.row_idx, c.col_idx",
+        u.document,
+    )
+    assert ("North America", None, None) in figures
+    assert ("6547.7", 6547700000, "VND") in [(t, int(v) if v else None, un) for t, v, un in figures]
+    chunk = seed.one(
+        "SELECT count(*) FROM document.chunk WHERE document_id = %s AND kind = 'table'", u.document
+    )
+    assert chunk == 1

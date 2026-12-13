@@ -297,7 +297,7 @@ class Element(Base):
 
 
 class DocTable(Base):
-    """Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT_INTELLIGENCE_SPEC §4.3). Use case: UC-05-02, UC-05-03."""
+    """Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT_INTELLIGENCE_SPEC §4.3). Từ 13/12/2026 cả bảng đọc từ biểu đồ (origin, DA-16). Use case: UC-05-02, UC-05-03."""
 
     __tablename__ = "doc_table"
     __table_args__ = ({"schema": "document"},)
@@ -330,6 +330,11 @@ class DocTable(Base):
     )
     numeric_share: Mapped[decimal.Decimal | None] = mapped_column(
         Numeric(5, 4), nullable=True, comment="Tỷ lệ ô có số; từ 0,3 thì table_query được dùng bảng"
+    )
+    origin: Mapped[str] = mapped_column(
+        Text,
+        server_default=sql_text("'layout'"),
+        comment="layout: đọc theo lưới của bảng (Docling, DOCX, openpyxl); chart_labels: đọc từ biểu đồ bằng model thị giác, số in trên hình; chart_axis: đọc từ biểu đồ, số ước lượng theo trục (DA-16)",
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")

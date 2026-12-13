@@ -16,10 +16,16 @@ pytestmark = [pytest.mark.unit, pytest.mark.req("DA-12")]
 
 
 def _cell(
-    row: str, column: str, *, total: bool = False, unit: str | None = "USD"
+    row: str,
+    column: str,
+    *,
+    total: bool = False,
+    unit: str | None = "USD",
+    origin: str = "layout",
+    table: str = "t1",
 ) -> dict[str, Any]:
     return {
-        "table_id": "t1",
+        "table_id": table,
         "document_id": "d1",
         "document_title": "Báo cáo doanh thu Internet",
         "caption": "Bảng 1. Doanh thu theo nhóm vùng",
@@ -28,6 +34,7 @@ def _cell(
         "is_total": total,
         "unit": unit,
         "page": 1,
+        "origin": origin,
     }
 
 
@@ -107,3 +114,19 @@ def test_columns_are_never_added_together_unless_named() -> None:
     assert isinstance(both, dict) and both["columns"] == {"Năm 2012", "Năm 2013"}
     split = dt.plan(dt.SumDocumentTablesArgs(group_by=["row", "column"]), list(CELLS))
     assert isinstance(split, dict)
+
+
+@pytest.mark.req("DA-16")
+def test_figures_read_from_a_chart_are_said_so() -> None:
+    """A chart read into a table (DA-16): the coverage says which figures came from a chart, and
+    that estimates against an axis are approximate."""
+    assert dt._from_charts(CELLS) == ""
+    printed = [*CELLS, _cell("Europe", "Năm 2013", origin="chart_labels", table="t2")]
+    assert "1 bảng là số đọc từ biểu đồ" in dt._from_charts(printed)
+    assert "ước lượng" not in dt._from_charts(printed)
+    estimated = [*printed, _cell("Pacific", "Năm 2013", origin="chart_axis", table="t3")]
+    assert "2 bảng" in dt._from_charts(estimated) and "ước lượng theo trục" in dt._from_charts(
+        estimated
+    )
+    rows = [("t1", "d1", "Báo cáo", None, "A", "B", False, "USD", "2", "chart_axis")]
+    assert dt.cells_of(rows)[0]["origin"] == "chart_axis"

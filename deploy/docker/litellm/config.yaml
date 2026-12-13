@@ -208,6 +208,23 @@ model_list:
       dataagent_profile: qwen3.6-35b-a3b-awq
       max_input_tokens: 32768
 
+  # DA-16: worker-document reads a document's charts into tables (charts.py) with this role.
+  # Qwen3.6-35B-A3B reads images, but agent-main is served with images off: until vLLM's
+  # --limit-mm-per-prompt allows one ('{"image": 1}'), every call answers 400 and the charts
+  # stay pictures (charts.py stops asking for that document). LLM_ROLE_MODELS can point the role
+  # at another model of models.yaml that takes images.
+  - model_name: vision
+    litellm_params:
+      model: openai/agent-main
+      api_base: os.environ/LLM_MAIN_BASE_URL
+      api_key: not-needed
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
+    model_info:
+      dataagent_profile: qwen3.6-35b-a3b-awq
+      max_input_tokens: 32768
+
   # Legacy aliases (old llama.cpp on the host) — kept so existing callers keep
   # working, now served by the GPU fast tier.
   - model_name: local-qwen

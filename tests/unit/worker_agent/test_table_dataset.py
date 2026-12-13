@@ -99,3 +99,21 @@ def test_a_table_without_body_or_figures_gives_no_rows() -> None:
         )
         == []
     )
+
+
+@pytest.mark.req("DA-16")
+def test_a_chart_read_into_a_table_says_so_on_every_figure() -> None:
+    table = _table(3)
+    table.origin = "chart_axis"
+    cells = _cells(table, [["Vùng", "2012"], ["Europe", 10], ["Pacific", 12]])
+    [grid] = td.assemble([table], cells)
+    document = types.SimpleNamespace(
+        doc_no=None, title="Báo cáo", file_name="bc.pdf", effective_from=None, effective_to=None
+    )
+    names = [c.name for c in td.COLUMNS]
+    origins = {dict(zip(names, r, strict=True))["origin"] for r in td.rows_of(grid, 1, document)}
+    assert origins == {"chart_axis"}
+    # A table read before origin existed (or by a reader that does not set it) is a grid's.
+    plain = _table(2)
+    [grid] = td.assemble([plain], _cells(plain, [["Vùng", "2012"], ["Europe", 10]]))
+    assert grid.origin == "layout"

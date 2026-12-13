@@ -15,7 +15,9 @@ become one long table per collection, workspace.bang_<code>_<id>, a derived data
   `totals`, as for a sheet), never by its word, so a sum over a table leaves it out;
 - every row says where it came from: the document, its number and title, the table, its caption,
   the page and the cell's box, so an answer cites the cell; and the document's validity, so a
-  question at a date reads the tables then in force.
+  question at a date reads the tables then in force;
+- `origin`: a figure read from a chart (worker-document's charts.py, DA-16) says so, and whether
+  it was printed on the chart or estimated against its axis.
 
 Only documents in scope (ready, not deleted, in force today, not replaced) are read. Cells are
 stored masked by worker-document (BR-46, `_masker`), so nothing here is unmasked. Who may read the
@@ -73,6 +75,12 @@ COLUMNS: tuple[ed.Column, ...] = tuple(
         ("unit", "text", "Đơn vị của số"),
         ("cell_text", "text", "Chữ gốc của ô"),
         ("is_total", "boolean", "Dòng là tổng của các dòng trên nó (kiểm bằng phép cộng)"),
+        (
+            "origin",
+            "text",
+            "Số đọc từ đâu: layout (lưới của bảng), chart_labels (biểu đồ, số in trên hình),"
+            " chart_axis (biểu đồ, số ước lượng theo trục)",
+        ),
         ("page", "numeric", "Trang"),
         ("bbox", "jsonb", "Khung của ô trên trang"),
         ("effective_from", "date", "Hiệu lực từ"),
@@ -105,7 +113,13 @@ def assemble(tables: Sequence[Any], cells: Sequence[Any]) -> list[Grid]:
                 break
             parts.append(nxt)
             seen.add(nxt.id)
-        grid = Grid(head.id, head.document_id, head.caption, head.header_rows)
+        grid = Grid(
+            head.id,
+            head.document_id,
+            head.caption,
+            head.header_rows,
+            origin=getattr(head, "origin", "layout"),
+        )
         offset = 0
         for n, part in enumerate(parts):
             skip = part.header_rows if n > 0 else 0
@@ -171,6 +185,7 @@ def rows_of(grid: Grid, table_no: int, document: Any) -> list[list[Any]]:
             "unit": c.unit,
             "cell_text": c.text,
             "is_total": c.row in totals,
+            "origin": grid.origin,
             "page": c.page,
             "bbox": c.bbox,
             "effective_from": document.effective_from,
@@ -219,7 +234,8 @@ async def _rows(
         if figures:
             rows += figures
             title = document.title or document.file_name
-            names.append(f"{title}: {grid.caption}" if grid.caption else title)
+            name = f"{title}: {grid.caption}" if grid.caption else title
+            names.append(name + (" (biểu đồ)" if grid.origin != "layout" else ""))
     return rows, names, cut
 
 
@@ -387,6 +403,7 @@ async def _catalogue(
         " ở value (đơn vị ở unit). Các bảng khác nhau đo những thứ khác nhau: lọc theo caption,"
         " table_id hoặc document_title trước khi cộng; is_total = true là dòng tổng, bỏ đi khi"
         " cộng các dòng chi tiết. Chỉ gồm tài liệu đang hiệu lực; trang và khung ô để dẫn nguồn."
+        " origin khác layout là số đọc từ biểu đồ (chart_axis: ước lượng theo trục, gần đúng)."
         " Cộng, so sánh, xếp hạng bằng công cụ sum_document_tables." + _listed(names)
         # The tables by name: what the planner reads (<corpus>) to know a report holds the
         # figures asked, not only that a collection has tables (DS-AW, 13/12/2026).

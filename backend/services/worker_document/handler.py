@@ -45,6 +45,7 @@ from libs.dataagent_db.models import audit, document
 from libs.pii.injection import injection_suspected
 from libs.tabular import profile as ingest_profile
 from services.worker_document import (
+    charts,
     chunker,
     docling_adapter,
     docling_path,
@@ -651,6 +652,7 @@ def _docling(meta: Meta, content: bytes) -> docling_path.Extraction:
         decimal_mark=meta.decimal_mark,
         title=meta.title,
         doc_no=meta.doc_no,
+        reader=charts.Reader.from_env(),
     )
 
 
@@ -746,6 +748,7 @@ async def _write_structure_before(
                 header_rows=table.header_rows,
                 caption=table.caption,
                 numeric_share=table.numeric_share,
+                origin=table.origin,
             )
         )
         for cell in table.cells:

@@ -22426,7 +22426,7 @@
    "schema": "document",
    "name": "doc_table",
    "qualified": "document.doc_table",
-   "description": "Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT_INTELLIGENCE_SPEC §4.3). Use case: UC-05-02, UC-05-03.",
+   "description": "Một bảng của tài liệu, gắn với phần tử kind = table: số hàng, số cột, hàng tiêu đề, chú thích, bảng trang trước mà nó nối tiếp. Số trong bảng đọc qua table_cell bằng SQL, không qua chunk. Thêm 23/11/2026 (DI-06, DOCUMENT_INTELLIGENCE_SPEC §4.3). Từ 13/12/2026 cả bảng đọc từ biểu đồ (origin, DA-16). Use case: UC-05-02, UC-05-03.",
    "use_cases": [
     "UC-05-02",
     "UC-05-03"
@@ -22541,6 +22541,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "origin",
+     "type": "text",
+     "not_null": true,
+     "default": "'layout'",
+     "unique": false,
+     "comment": "layout: đọc theo lưới của bảng (Docling, DOCX, openpyxl); chart_labels: đọc từ biểu đồ bằng model thị giác, số in trên hình; chart_axis: đọc từ biểu đồ, số ước lượng theo trục (DA-16)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -22572,6 +22583,10 @@
     {
      "kind": "check",
      "sql": "CHECK (continues_table_id IS NULL OR continues_table_id <> id)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (origin IN ('layout','chart_labels','chart_axis'))"
     },
     {
      "kind": "fk",

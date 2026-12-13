@@ -60,6 +60,8 @@ class Grid:
     caption: str | None
     header_rows: int
     cells: list[Cell] = field(default_factory=list)
+    # doc_table.origin: layout, or chart_labels / chart_axis for a chart read into a table (DA-16).
+    origin: str = "layout"
 
 
 @dataclass(frozen=True)
@@ -194,7 +196,9 @@ async def load_grids(session: AsyncSession, table_ids: Sequence[uuid.UUID]) -> l
                 break
             parts.append(nxt)
             seen.add(nxt.id)
-        grid = Grid(first.id, first.document_id, first.caption, first.header_rows)
+        grid = Grid(
+            first.id, first.document_id, first.caption, first.header_rows, origin=first.origin
+        )
         offset = 0
         for n, part in enumerate(parts):
             rows = (
