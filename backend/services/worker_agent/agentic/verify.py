@@ -207,6 +207,17 @@ def passages(ws: Workspace) -> dict[int, str]:
     }
 
 
+def quoted_numbers(quotes: Sequence[tuple[int, str]], shown: Mapping[int, str]) -> set[str]:
+    """The numbers of the quotes found in the passage they cite (a document's own figure, as the
+    document wrote it); a quote of no passage, or not found in it, gives none."""
+    return {
+        n
+        for cite, quote in quotes
+        if cite in shown and quote.strip() and quote_match(quote, shown[cite]) >= QUOTE_MATCH
+        for n in _NUMBER.findall(quote)
+    }
+
+
 def backed(
     text: str,
     quotes: Mapping[int, Sequence[str]],

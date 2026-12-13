@@ -21,3 +21,21 @@ def test_a_recording_is_cited_by_its_moment_a_document_by_its_page() -> None:
     assert documents._where(_passage(None, None)) == {"page": 3}
     # A passage read before times existed carries none.
     assert documents._where(types.SimpleNamespace(page_from=1)) == {"page": 1}
+
+
+def test_a_number_quoted_verbatim_from_its_passage_may_be_written() -> None:
+    """A meeting's "thêm 15%" quoted from the transcript was dropped as untraced and the answer
+    refused (DS-AW, 13/12/2026): a figure of a quote found in its passage is the document's."""
+    from services.worker_agent.agentic import verify
+
+    shown = {
+        1: "Về kế hoạch, Ban giám đốc quyết định tăng ngân sách quảng cáo cho châu Âu thêm 15%."
+    }
+    assert verify.quoted_numbers([(1, "tăng ngân sách quảng cáo cho châu Âu thêm 15%")], shown) == {
+        "15"
+    }
+    # A quote the passage does not hold, or of a passage never found, backs no number.
+    assert verify.quoted_numbers([(1, "thêm 40% cho Bắc Mỹ năm 2015")], shown) == set()
+    assert verify.quoted_numbers([(2, "thêm 15%")], shown) == set()
+    checked = verify.fill("Ban giám đốc tăng ngân sách quảng cáo châu Âu thêm 15% [1].", {}, {"15"})
+    assert "15%" in checked.text and checked.dropped == 0

@@ -79,6 +79,7 @@ from services.worker_agent.agentic.grounded import unnamed
 from services.worker_agent.agentic.tools import TOOLS, Clarify, Tool, ToolContext, ToolResult
 from services.worker_agent.agentic.tools import query as query_tool
 from services.worker_agent.agentic.tools.coverage import for_planning
+from services.worker_agent.agentic.tools.documents import PASSAGE_CHARS
 from services.worker_agent.agentic.workspace import (
     TRUST_LABEL,
     Dataset,
@@ -2128,8 +2129,11 @@ async def compose(s: State) -> None:
                 else "Không ghi chú nào đặt mục tiêu cho số đã đọc",
             }
     known = verify.facts(ws)
+    # The writer quotes from what it is shown, and the quote is checked against the passage the
+    # search kept (its PASSAGE_CHARS): at 300 a meeting's decision past the middle of its passage
+    # could be neither quoted nor kept (DA-15, DS-AW 13/12/2026).
     citations = "\n".join(
-        f"[{c['index']}] {c['source']}: {c['snippet'][:300]}" for c in ws.citations
+        f"[{c['index']}] {c['source']}: {c['snippet'][:PASSAGE_CHARS]}" for c in ws.citations
     )
     changes = _changes_text(s)
     # VALIDATE (ASK_ENGINE_SPEC §10): deterministic, so the reporter writes around a verdict it
@@ -2191,9 +2195,10 @@ async def compose(s: State) -> None:
         # callout said the same thing (02/12/2026), and latency is not weighed against quality.
         if drafts and not errors:
             drafts = await _reviewed(s, user, drafts)
-            lost = _all_text_lost(drafts, known, allowed)
+            lost = _all_text_lost(drafts, known, _quoted(allowed, drafts, ws))
             if lost:
                 drafts = await _rewritten(s, user, drafts, lost, known, allowed)
+        allowed = _quoted(allowed, drafts, ws)
         # The headline is the answer's text when no markdown is left, and its line in lists: it
         # was never filled nor checked (F0, 17/11), so a tag leaked ("{{F1}} USD") and a number the
         # model typed was shown untraced.
@@ -2568,6 +2573,15 @@ def _draft_texts(drafts: list[b.BlockDraft]) -> list[str]:
     ]
 
 
+def _quoted(allowed: set[str], drafts: list[b.BlockDraft], ws: Any) -> set[str]:
+    """The numbers a sentence may hold, with those of the drafts' verbatim quotes that are found
+    in the passage they cite: a meeting's "tăng ngân sách quảng cáo thêm 15%", quoted from the
+    recording's transcript, was dropped as a number traced to nothing and the answer refused
+    (DA-15, DS-AW 13/12/2026). A sentence citing a passage is still held to its own quote."""
+    quotes = [(q.cite, q.quote) for d in drafts for q in d.quotes]
+    return allowed | verify.quoted_numbers(quotes, verify.passages(ws)) if quotes else allowed
+
+
 def _all_text_lost(
     drafts: list[b.BlockDraft], known: dict[str, verify.Fact], allowed: set[str]
 ) -> list[str]:
@@ -2625,7 +2639,9 @@ async def _rewritten(
     revised = _blocks_kept(reply.content, s.ctx.ws)
     if _draft_errors(revised, s.ctx.ws, s.ctx.question):
         return drafts
-    if not _draft_texts(revised) or _all_text_lost(revised, known, allowed):
+    if not _draft_texts(revised) or _all_text_lost(
+        revised, known, _quoted(allowed, revised, s.ctx.ws)
+    ):
         return drafts
     s.headline = reply.content.headline or s.headline
     return revised
