@@ -7,22 +7,14 @@ import uuid
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from services.api.kernel import dag
+
 
 def creates_cycle(
     graph: Mapping[uuid.UUID, Iterable[uuid.UUID]], node: uuid.UUID, depends_on: Iterable[uuid.UUID]
 ) -> bool:
     """True when `node` depending on `depends_on` closes a loop in the pipeline dependency graph."""
-    stack = list(depends_on)
-    seen: set[uuid.UUID] = set()
-    while stack:
-        current = stack.pop()
-        if current == node:
-            return True
-        if current in seen:
-            continue
-        seen.add(current)
-        stack.extend(graph.get(current, ()))
-    return False
+    return dag.reaches(graph, depends_on, node)
 
 
 def _columns(contract: Any) -> dict[str, str]:

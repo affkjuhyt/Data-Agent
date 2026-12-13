@@ -6,9 +6,12 @@ Pure functions, so they are unit-tested without Postgres; routes.py applies them
 from __future__ import annotations
 
 import datetime
+import graphlib
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
+
+from services.api.kernel import dag
 
 RANK = {"view": 0, "comment": 1, "edit": 2, "owner": 3}
 
@@ -60,36 +63,15 @@ def topological_order(
         tile_id: {d for d in depends_on if d in ids and d != tile_id}
         for tile_id, _, depends_on in tiles
     }
-    order: list[uuid.UUID] = []
-    ready = sorted((t for t, d in deps.items() if not d), key=lambda t: (position[t], t))
-    remaining = {t: set(d) for t, d in deps.items() if d}
-    while ready:
-        current = ready.pop(0)
-        order.append(current)
-        freed = []
-        for t, d in remaining.items():
-            d.discard(current)
-            if not d:
-                freed.append(t)
-        for t in freed:
-            del remaining[t]
-        ready = sorted([*ready, *freed], key=lambda t: (position[t], t))
-    if remaining:
-        raise CycleError("the tile dependencies form a cycle")
-    return order
+    try:
+        return dag.ordered(deps, key=lambda t: (position[t], t))
+    except graphlib.CycleError as exc:
+        raise CycleError("the tile dependencies form a cycle") from exc
 
 
 def dependents(graph: Mapping[uuid.UUID, Iterable[uuid.UUID]], root: uuid.UUID) -> set[uuid.UUID]:
     """Every tile that depends on `root`, directly or through other tiles."""
-    found: set[uuid.UUID] = set()
-    frontier = [root]
-    while frontier:
-        current = frontier.pop()
-        for tile_id, depends_on in graph.items():
-            if current in depends_on and tile_id not in found and tile_id != root:
-                found.add(tile_id)
-                frontier.append(tile_id)
-    return found
+    return dag.dependents(graph, root)
 
 
 def creates_cycle(
@@ -98,8 +80,7 @@ def creates_cycle(
     depends_on: Iterable[uuid.UUID],
 ) -> bool:
     """Would giving `tile_id` these dependencies close a loop?"""
-    wanted = set(depends_on)
-    return tile_id in wanted or bool(wanted & dependents(graph, tile_id))
+    return dag.reaches(graph, depends_on, tile_id)
 
 
 def failed_checks(checks: Any) -> list[str]:
