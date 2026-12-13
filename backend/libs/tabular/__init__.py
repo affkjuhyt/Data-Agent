@@ -24,8 +24,10 @@ DateOrder = Literal["dmy", "mdy"]
 TRUE_WORDS = frozenset({"true", "1", "yes", "y", "có", "co", "đúng"})
 FALSE_WORDS = frozenset({"false", "0", "no", "n", "không", "khong", "sai"})
 
-# Grouping a figure may carry besides "." and ",": spaces, no-break spaces, the Swiss apostrophe.
-_GROUP_SPACES = re.compile("[\\s\\u00a0\\u202f']")
+# Grouping a figure may carry besides "." and ",": spaces, no-break spaces (fr-FR's narrow one),
+# and the Swiss apostrophe, typed (U+0027) or as CLDR writes it for de-CH (U+2019): with the ASCII
+# one alone, a figure the answers write for a Swiss organisation was read back as text (13/12/2026).
+_GROUP_SPACES = re.compile("[\\s\\u00a0\\u202f'\\u2019]")
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:[.,]\d+)*(?:[.,]\d*)?|[.,]\d+)")
 _ISO_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?")
 _NUMERIC_DATE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})")
@@ -138,8 +140,14 @@ def physical_names(labels: Sequence[Any]) -> list[str]:
     names: list[str] = []
     for index, label in enumerate(labels):
         name = physical_name(label, f"column_{index + 1}")
-        if name in names:
-            name = f"{name}_{index + 1}"[:63]
+        # The suffix goes on a name cut to leave it room, and another is added while the name is
+        # still taken: cut after the suffix, two 70-letter labels were one 63-letter name, and a
+        # label written "x_3" took the name the third "x" was given (13/12/2026).
+        tries = 0
+        while name in names:
+            suffix = f"_{index + 1}" + (f"_{tries}" if tries else "")
+            name = f"{physical_name(label, f'column_{index + 1}')[: 63 - len(suffix)]}{suffix}"
+            tries += 1
         names.append(name)
     return names
 
