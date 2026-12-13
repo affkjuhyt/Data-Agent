@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import fc from 'fast-check';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -307,4 +308,107 @@ describe('readVerification', () => {
     expect(readVerification({ verification: { verdict: 'MAYBE', checks: [] } })).toBeUndefined();
     expect(readVerification(null)).toBeUndefined();
   });
+});
+
+describe('useQuestionStream across a change of conversation', () => {
+  type Op = 'ask' | 'resolve' | 'switch' | 'reset';
+  const conversation = (id: string) => ({
+    id, data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
+    workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
+    turns: [],
+  });
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+
+  // Every interleaving of asking, the server accepting a question, opening another conversation and
+  // "Cuộc trò chuyện mới": a question goes to the conversation it was asked in, and the screen ends
+  // bound to the conversation last opened, showing only the questions asked there.
+  it('a question asked in one conversation never lands in the one opened after it', async () => {
+    const op = fc.oneof(
+      { arbitrary: fc.constant<Op>('ask'), weight: 3 },
+      { arbitrary: fc.constant<Op>('resolve'), weight: 2 },
+      { arbitrary: fc.constant<Op>('switch'), weight: 2 },
+      { arbitrary: fc.constant<Op>('reset'), weight: 1 },
+    );
+    await fc.assert(
+      fc.asyncProperty(fc.array(op, { minLength: 1, maxLength: 8 }), async (ops) => {
+        let epoch = 0;
+        let opened = 0;
+        let created = 0;
+        // The conversation each epoch starts on: null after a reset, the one opened after a switch.
+        const target: (string | null)[] = [null];
+        const asked = new Map<string, number>();
+        const posts: { text: string; conversationId: string | null; epoch: number; answered?: string }[] = [];
+        const pending: (() => void)[] = [];
+        server.use(
+          http.post('*/v1/questions', async ({ request }) => {
+            const body = (await request.json()) as { text: string; conversation_id: string | null };
+            const post: (typeof posts)[number] = { text: body.text, conversationId: body.conversation_id ?? null, epoch };
+            posts.push(post);
+            await new Promise<void>((resolve) => pending.push(resolve));
+            post.answered = body.conversation_id ?? `conv-new-${++created}`;
+            const id = `q-${body.text}`;
+            return HttpResponse.json(
+              { id, question_id: id, conversation_id: post.answered, status: 'received', poll_after_ms: 250, stream_url: `/v1/questions/${id}/stream` },
+              { status: 202 },
+            );
+          }),
+          http.get('*/v1/questions/:id/stream', () =>
+            new HttpResponse('id: 1\nevent: done\ndata: {"status":"answered"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
+          ),
+          http.get('*/v1/questions/:id/steps', ({ params }) =>
+            HttpResponse.json({ question_id: String(params.id), run_id: null, status: null, duration_ms: null, tokens: 0, steps: [] }),
+          ),
+          http.get('*/v1/conversations/:id', ({ params }) => HttpResponse.json(conversation(String(params.id)))),
+        );
+        setDataSpace('ds-rr');
+        const { result, unmount } = renderHook(() => useQuestionStream());
+        try {
+          for (const step of ops) {
+            if (step === 'ask') {
+              const text = `t${asked.size}`;
+              asked.set(text, epoch);
+              act(() => void result.current.send(text));
+            } else if (step === 'resolve') {
+              pending.shift()?.();
+            } else if (step === 'switch') {
+              const id = `conv-open-${++opened}`;
+              epoch += 1;
+              target.push(id);
+              await act(async () => { await result.current.hydrate(id); });
+            } else {
+              epoch += 1;
+              target.push(null);
+              act(() => result.current.resetConversation());
+            }
+            await settle();
+          }
+          for (let i = 0; i < 20 && pending.length > 0; i++) {
+            while (pending.length > 0) pending.shift()?.();
+            await settle();
+          }
+          await settle();
+
+          for (const post of posts) {
+            expect(post.epoch, `${post.text} posted after the screen changed conversation`).toBe(asked.get(post.text));
+            const first = posts.find((p) => p.epoch === post.epoch);
+            expect([target[post.epoch], first?.answered]).toContain(post.conversationId);
+          }
+          const last = [...asked].filter(([, e]) => e === epoch).map(([text]) => text);
+          expect(result.current.messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(last);
+          const firstOfLast = posts.find((p) => p.epoch === epoch);
+          expect(result.current.conversationId).toBe(target[epoch] ?? firstOfLast?.answered ?? null);
+          expect(result.current.queued).toEqual([]);
+          expect(result.current.sending).toBe(false);
+        } finally {
+          unmount();
+        }
+      }),
+      {
+        numRuns: 40,
+        // The two reports: a question queued in A is sent once B is open; an accepted question
+        // binds the screen back to A after "Cuộc trò chuyện mới".
+        examples: [[['ask', 'ask', 'switch', 'resolve']], [['ask', 'reset', 'resolve']], [['ask', 'switch', 'resolve', 'ask', 'resolve']]],
+      },
+    );
+  }, 60_000);
 });

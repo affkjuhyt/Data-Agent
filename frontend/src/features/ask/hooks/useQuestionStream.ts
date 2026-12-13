@@ -175,6 +175,10 @@ export function useQuestionStream() {
   }, []);
   const runningRef = useRef(false);
   const queueRef = useRef<PendingTurn[]>([]);
+  // Bumped when the screen leaves its conversation (hydrate, reset). A turn or a queue drain
+  // started before it is stale: its question may still be accepted by the server, but it must not
+  // bind the screen, send the queue or append turns to the conversation now shown.
+  const generationRef = useRef(0);
   const conversationRef = useRef<string | null>(null);
   const currentQuestionRef = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -331,10 +335,30 @@ export function useQuestionStream() {
     [patch, readBack],
   );
 
+  /** A turn that ended in a fault rather than an event of its stream. */
+  const failTurn = useCallback(
+    (assistantId: string, err: unknown, aborted: boolean) =>
+      patch(assistantId, (m) => ({
+        ...m,
+        status: 'error',
+        content:
+          m.content ||
+          (aborted
+            ? 'Đã dừng theo dõi; câu hỏi vẫn được lưu trong hội thoại.'
+            : err instanceof V1Error && err.code === 'data_space_required'
+              ? 'Chọn một Data Space ở thanh trên trước khi hỏi.'
+              : err instanceof V1Error
+                ? err.message
+                : 'Không kết nối được máy chủ.'),
+      })),
+    [patch],
+  );
+
   const runTurn = useCallback(
     async (text: string, layout: AnswerLayout = 'auto', sessionId?: string) => {
       const q = text.trim();
       if (!q) return;
+      const generation = generationRef.current;
       const assistantId = nextId();
       setMessages((prev) => [
         ...prev,
@@ -362,47 +386,42 @@ export function useQuestionStream() {
           // A session takes a conversation from its first question only (POST /v1/questions).
           sessionId: conversationRef.current ? undefined : sessionId,
         });
+        if (generation !== generationRef.current) return;
         conversationRef.current = accepted.conversation_id;
         currentQuestionRef.current = accepted.question_id;
         if (mounted.current) setConversationId(accepted.conversation_id);
         patch(assistantId, (m) => ({ ...m, questionId: accepted.question_id }));
         await follow(assistantId, accepted.question_id, controller.signal);
       } catch (err) {
-        const aborted = controller.signal.aborted;
-        patch(assistantId, (m) => ({
-          ...m,
-          status: 'error',
-          content:
-            m.content ||
-            (aborted
-              ? 'Đã dừng theo dõi; câu hỏi vẫn được lưu trong hội thoại.'
-              : err instanceof V1Error && err.code === 'data_space_required'
-                ? 'Chọn một Data Space ở thanh trên trước khi hỏi.'
-                : err instanceof V1Error
-                  ? err.message
-                  : 'Không kết nối được máy chủ.'),
-        }));
+        if (generation === generationRef.current) failTurn(assistantId, err, controller.signal.aborted);
       } finally {
-        abortRef.current = null;
-        currentQuestionRef.current = null;
+        // A stale turn ends after the next one started: the refs are that one's now.
+        if (generation === generationRef.current) {
+          abortRef.current = null;
+          currentQuestionRef.current = null;
+        }
       }
     },
-    [follow, patch],
+    [follow, failTurn],
   );
 
   const drain = useCallback(
     async (first: PendingTurn) => {
+      const generation = generationRef.current;
+      const live = () => mounted.current && generation === generationRef.current;
       runningRef.current = true;
       try {
         await runTurn(first.text, first.layout, first.sessionId);
-        while (queueRef.current.length > 0 && mounted.current) {
+        while (queueRef.current.length > 0 && live()) {
           const next = queueRef.current.shift();
           setQueued(queueRef.current.map((turn) => turn.text));
           if (next) await runTurn(next.text, next.layout, next.sessionId);
         }
       } finally {
-        runningRef.current = false;
-        if (mounted.current) setSending(false);
+        if (live()) {
+          runningRef.current = false;
+          setSending(false);
+        }
       }
     },
     [runTurn],
@@ -451,16 +470,30 @@ export function useQuestionStream() {
     stopFollowers();
   }, []);
 
+  /** Leave the conversation shown: stop what runs in it and drop what was queued for it. */
+  const leaveConversation = useCallback(() => {
+    generationRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    currentQuestionRef.current = null;
+    stopFollowers();
+    queueRef.current = [];
+    runningRef.current = false;
+    setQueued([]);
+    setSending(false);
+  }, [stopFollowers]);
+
   /** Load a server conversation into the screen (R1-13 URL reopen). */
   const hydrate = useCallback(async (id: string) => {
     if (!id || conversationRef.current === id) return;
-    abortRef.current?.abort();
-    stopFollowers();
+    leaveConversation();
+    const generation = generationRef.current;
+    const live = () => mounted.current && generation === generationRef.current;
     setHydrating(true);
     try {
       const detail = await getConversation(id);
       const { messages: next, running } = await messagesFromConversation(detail);
-      if (!mounted.current) return;
+      if (!live()) return;
       conversationRef.current = detail.id;
       setConversationId(detail.id);
       setMessages(next);
@@ -472,7 +505,7 @@ export function useQuestionStream() {
           .finally(() => followersRef.current.delete(controller));
       }
     } catch (err) {
-      if (!mounted.current) return;
+      if (!live()) return;
       conversationRef.current = null;
       setConversationId(null);
       setMessages([
@@ -490,20 +523,17 @@ export function useQuestionStream() {
         },
       ]);
     } finally {
-      if (mounted.current) setHydrating(false);
+      if (live()) setHydrating(false);
     }
-  }, [follow, stopFollowers]);
+  }, [follow, leaveConversation]);
 
   const resetConversation = useCallback(() => {
-    abortRef.current?.abort();
-    stopFollowers();
-    queueRef.current = [];
-    runningRef.current = false;
-    setQueued([]);
+    leaveConversation();
+    setHydrating(false);
     conversationRef.current = null;
     setConversationId(null);
     setMessages([]);
-  }, []);
+  }, [leaveConversation]);
 
   const addNotice = useCallback((content: string) => {
     setMessages((prev) => [
