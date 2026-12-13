@@ -157,6 +157,15 @@ def check(ctx: ToolContext) -> r.Reconciliation | None:
     return r.reconcile(data, documents)
 
 
+def waiting(ctx: ToolContext) -> r.SourceFigure | None:
+    """The document figure the turn could not compare: read, while no data figure was
+    (AC-07-04-04, the data side lost while comparing)."""
+    datasets = list(ctx.ws.datasets.values())
+    if any(ds.tool in RECONCILED_TOOLS and data_figures(ctx, ds) for ds in datasets):
+        return None
+    return next((f for ds in datasets if (f := document_figure(ctx, ds)) is not None), None)
+
+
 # ---------------------------------------------------------------- what the answer says
 
 

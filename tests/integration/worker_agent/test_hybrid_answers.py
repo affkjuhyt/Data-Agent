@@ -36,7 +36,9 @@ class NoModel:
         raise ModelUnavailable("the reporter is down in this test")
 
 
-async def _turn(seed: Seed, lib: Library, data: dict[str, Any]) -> uuid.UUID:
+async def _turn(
+    seed: Seed, lib: Library, data: dict[str, Any] | None, *, lost: str | None = None
+) -> uuid.UUID:
     conv = seed.row("qa.conversation", org_id=lib.org, data_space_id=lib.space, user_id=lib.user)
     asked = seed.row("qa.question", org_id=lib.org, conversation_id=conv, seq=1, text=QUESTION)
     ws = Workspace()
@@ -61,7 +63,8 @@ async def _turn(seed: Seed, lib: Library, data: dict[str, Any]) -> uuid.UUID:
         **NO_REWRITE,
     )
     # The numbers specialist's reading, then the documents specialist's search.
-    ws.add(step_id="s1", **data)
+    if data is not None:
+        ws.add(step_id="s1", **data)
     found = await SearchDocuments().run(
         ctx,  # type: ignore[arg-type]
         SearchDocumentsArgs(query="Dư nợ thực hiện năm 2024 của chi nhánh Hà Nội"),
@@ -82,10 +85,31 @@ async def _turn(seed: Seed, lib: Library, data: dict[str, Any]) -> uuid.UUID:
             ],
         ),
     )
+    if lost is not None:
+        # The numbers specialist's read did not come back: its source stopped answering.
+        state.lost.append(lost)
     await engine.compose(state)
     assert state.refused is None and state.feedback is None
     await engine.persist(state)
     return asked
+
+
+def _conflict(seed: Seed, question: uuid.UUID) -> tuple[Any, ...]:
+    """The conflict the answer recorded, and its claims' sources and roles."""
+    answer = seed.one("SELECT id FROM qa.answer WHERE question_id = %s", question)
+    row = seed.one(
+        "SELECT id, detected_at_stage, kind, status, outcome, chosen_claim_id, hitl_request_id,"
+        " material FROM conflict.conflict WHERE %s = ANY(affected_answer_ids)",
+        answer,
+    )
+    if row is None:
+        return ()
+    claims = seed.all(
+        "SELECT c.source_kind, cc.role, c.value_num FROM conflict.conflict_claim cc"
+        " JOIN conflict.claim c ON c.id = cc.claim_id WHERE cc.conflict_id = %s ORDER BY cc.role",
+        row[0],
+    )
+    return (*row, sorted(claims))
 
 
 def _answer(seed: Seed, question: uuid.UUID) -> tuple[Any, ...]:
@@ -160,6 +184,29 @@ async def test_a_real_difference_is_a_source_conflict_with_both_figures_shown(se
     assert {f["trust"] for f in figures} == {"SQL thăm dò, chưa qua chỉ số chuẩn", "Theo tài liệu"}
     # The note closes the answer, before its caveats.
     assert [b["type"] for b in blocks[-2:]] == ["reconciliation", "caveats"]
+    # Recorded (UC-07-04): an open conflict of the answer with both claims, and a card for the
+    # steward to choose a source.
+    _, stage, kind_, status_, outcome, chosen, hitl, material, claims = _conflict(seed, question)
+    assert (stage, kind_, status_, outcome, chosen, material) == (
+        "answer",
+        "value",
+        "open",
+        None,
+        None,
+        True,
+    )
+    assert [(k, role) for k, role, _ in claims] == [
+        ("dataset", "primary"),
+        ("document", "competing"),
+    ]
+    assert (
+        seed.one(
+            "SELECT payload->>'kind' FROM conflict.outbox WHERE event_type = 'hitl.requested'"
+            " AND payload->>'hitl_request_id' = %s",
+            str(hitl),
+        )
+        == "conflict"
+    )
 
 
 @pytest.mark.req("AE-13")
@@ -184,3 +231,24 @@ async def test_a_certified_metric_settles_a_difference_by_authority(seed: Seed) 
     assert note["verdict"] == "authority" and note["sources"][0].get("wins") is True
     assert "refusal" not in envelope and code == "DOCUMENT"
     assert blocks[0]["type"] == "kpi" and len(blocks[0]["items"]) == 2
+    # Recorded resolved by the ranking (BR-30): the metric's claim chosen, nobody asked.
+    _, stage, _, status_, outcome, chosen, hitl, _, claims = _conflict(seed, question)
+    assert (stage, status_, outcome, hitl) == ("answer", "resolved", "auto_resolved", None)
+    assert chosen is not None and len(claims) == 2
+
+
+@pytest.mark.req("AC-07-04-04")
+async def test_a_data_source_lost_while_comparing_leaves_the_conflict_waiting_for_data(
+    seed: Seed,
+) -> None:
+    lib = library(seed)
+    add_table(seed, lib)
+    question = await _turn(seed, lib, None, lost="nguồn không trả kết quả kịp")
+    conflict_id, stage, kind_, status_, outcome, chosen, hitl, _, claims = _conflict(seed, question)
+    # Waiting for data, with no outcome chosen: nothing was compared.
+    assert (stage, kind_, status_, outcome) == ("answer", "value", "open", "waiting_data")
+    assert chosen is None and hitl is None
+    assert [(k, role) for k, role, _ in claims] == [("document", "primary")]
+    assert "không trả kết quả kịp" in seed.one(
+        "SELECT decision_note FROM conflict.conflict WHERE id = %s", conflict_id
+    )

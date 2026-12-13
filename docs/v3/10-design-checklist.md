@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 58 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 464 có test nhắc mã AC | todo 737, na 41 |
+| Use case (tab 8) | 115 | 59 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 465 có test nhắc mã AC | todo 737, na 41 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -115,7 +115,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-01 | Định nghĩa chỉ số | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04 (người dùng chọn 13/12): công thức đọc cột mà chính sách cột hoặc che áp cho người chạy thử thì là break "không biên dịch được: cột X ngoài quyền", không chứng nhận được; bảng chỉ có chính sách hàng vẫn giữ lại số. 05: tháng có mẫu số bằng 0 thì để trống, không lỗi, xem trước có cảnh báo "Mẫu số (…) bằng 0". 08: tỷ lệ toàn hàng tính lại từ tử và mẫu. |
 | UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | done | 2/2 | 4/4 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 02: trước khi mở đề xuất, quan hệ được kiểm khoá theo cardinality (khoá có giá trị lặp thì nối sẽ nhân dòng) và ví dụ gắn một chỉ số trả một số được so với chỉ số cùng kỳ; trượt thì ghi check_result (passed false, lý do) và không gửi duyệt; SQL ví dụ không chạy cũng ghi trượt (v3_0077, API trả check_result). 05: ví dụ active đọc cột đã bị xoá thành stale khi áp thay đổi schema, chỉ ví dụ active vào ngữ cảnh mô hình. |
 | UC-07-03 | Duyệt đề xuất | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04: dịch vụ sở hữu không áp dụng được (trả false hay ném lỗi) thì đề xuất apply_failed và người duyệt nhận cảnh báo cao một lần. 05: đề xuất khác trên cùng đối tượng (chỉ số với metric_change) đã áp dụng sau khi đề xuất này tạo thì GET trả diff_stale và lý do, chấp nhận bị 409 conflict, nút Chấp nhận khoá; từ chối vẫn được. 07: housekeeping hằng giờ chuyển đề xuất chờ quá expires_at (30 ngày) sang expired, đóng thẻ duyệt, báo người phụ trách Data Space; 29 ngày giữ nguyên. |
-| UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 5/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07: ngưỡng trọng yếu BR-120 là hàm thuần (conflict/rules.is_material: số tiền lệch quá 0,05% hoặc số đếm lệch quá 0 là trọng yếu; materiality của thứ tự thẩm quyền đang hiệu lực ghi đè), API tính material của xung đột từ độ lệch (delta_pct theo phần trăm như worker ghi) và gợi ý theo đó. Còn 04 (nguồn mất kết nối khi đang so thì chờ dữ liệu): chưa có bộ phát hiện xung đột giữa hai nguồn dữ liệu lúc trả lời, chỉ có xung đột giữa tài liệu. |
+| UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 6/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07: ngưỡng trọng yếu BR-120 là hàm thuần (conflict/rules.is_material: số tiền lệch quá 0,05% hoặc số đếm lệch quá 0 là trọng yếu; materiality của thứ tự thẩm quyền đang hiệu lực ghi đè), API tính material của xung đột từ độ lệch (delta_pct theo phần trăm như worker ghi) và gợi ý theo đó. Còn 04 (nguồn mất kết nối khi đang so thì chờ dữ liệu): chưa có bộ phát hiện xung đột giữa hai nguồn dữ liệu lúc trả lời, chỉ có xung đột giữa tài liệu. |
 | UC-07-05 | Khai báo thẩm quyền nguồn | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: thứ tự thẩm quyền trên nguồn mà số của một kỳ đã nộp đã đọc (query run trên snapshot của kỳ chốt filed) cần bước hai của AC06 (second_step compliance); chưa có hiệu lực cho tới khi chuỗi duyệt xong. |
 | UC-07-06 | Đánh giá lớp ngữ cảnh | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
 | UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 6/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. Còn 10 (p95 giao thẻ kênh ngoài): chưa có metric da_hitl_channel_delivery_seconds và chưa đo tải. |
@@ -289,8 +289,8 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-27 | UC-07-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-28 | UC-07-03, UC-07-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/libs/dataagent_db/models/inbox.py` +11 |
 | BR-29 | UC-07-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/inbox.py`, `backend/schema/csdl/definitions.json` +2 |
-| BR-30 | UC-07-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/conflict.py`, `backend/schema/csdl/definitions.json` +6 |
-| BR-31 | UC-07-04 | todo | `backend/services/api/modules/conflict/routes.py`, `tests/integration/api/test_conflict.py` |
+| BR-30 | UC-07-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/conflict.py`, `backend/schema/csdl/definitions.json` +8 |
+| BR-31 | UC-07-04 | todo | `backend/services/api/modules/conflict/routes.py`, `backend/services/worker_agent/agentic/answer_conflicts.py`, `tests/integration/api/test_conflict.py` |
 | BR-32 | UC-08-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-33 | UC-08-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/schema/csdl/definitions.json` +2 |
 | BR-34 | UC-08-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/schema/csdl/definitions.json` +8 |
@@ -1202,14 +1202,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-04 Xử lý xung đột dữ liệu · 6/7</summary>
+<details><summary>UC-07-04 Xử lý xung đột dữ liệu · 7/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-04-01 | Chính | Cho Core banking và kho dữ liệu lệch dư nợ chi nhánh 0,03% và Core cấp cao hơn / Khi trả lời / Thì conflict outcome noted, câu trả lời dùng số Core và ghi chú nguồn | CSDL, E2E | todo | `tests/integration/api/test_conflict.py` |
 | AC-07-04-02 | Chính | Cho hai nguồn cùng thẩm quyền lệch 0,2% và không có quy tắc / Khi trả lời / Thì câu trả lời có cảnh báo, có hitl_request loại conflict; AC03 chọn nguồn trên So sánh hai nguồn thì outcome resolved_by_human và câu trả l… | E2E, CSDL | todo | `tests/integration/api/test_conflict.py` |
 | AC-07-04-03 | Thay thế | Cho xung đột đang mở / Khi AC03 chọn “Chưa đủ căn cứ” / Thì AC04 nhận việc kiểm tra và câu trả lời giữ cảnh báo | E2E, CSDL | todo | `tests/integration/api/test_conflict.py` |
-| AC-07-04-04 | Ngoại lệ | Cho một nguồn mất kết nối khi đang so / Khi xử lý / Thì conflict ở trạng thái chờ dữ liệu, không có outcome | CSDL | todo |  |
+| AC-07-04-04 | Ngoại lệ | Cho một nguồn mất kết nối khi đang so / Khi xử lý / Thì conflict ở trạng thái chờ dữ liệu, không có outcome | CSDL | todo | `tests/integration/worker_agent/test_hybrid_answers.py` |
 | AC-07-04-05 | Quy tắc | Cho một quy tắc riêng đã duyệt chọn kho dữ liệu, trái với thứ tự thẩm quyền / Khi có xung đột khớp / Thì quy tắc riêng thắng, outcome auto_resolved; hai văn bản khác cấp thì văn bản cấp trên thắng | API, CSDL | todo | `tests/integration/api/test_conflict.py` |
 | AC-07-04-06 | Quy tắc | Cho xung đột đã giải quyết / Khi so dữ liệu nguồn trước và sau / Thì dữ liệu nguồn không đổi và người phụ trách nguồn bị lệch nhận báo | CSDL | todo | `tests/integration/api/test_conflict.py` |
 | AC-07-04-07 | Quy tắc | Cho ngưỡng mặc định / Khi số tiền lệch 0,04% và 0,06%, số đếm lệch 1 / Thì 0,04% dưới ngưỡng, 0,06% và lệch 1 trên ngưỡng; ngưỡng riêng trong source_authority.materiality ghi đè mặc định | API | todo | `tests/integration/api/test_conflict.py`, `tests/unit/api/test_conflict_materiality.py` |

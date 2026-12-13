@@ -52,9 +52,8 @@ from services.worker_agent import (
     receipts,
     turn_trace,
 )
-from services.worker_agent.agentic import blocks as b
-from services.worker_agent.agentic import budget as agent_budget
 from services.worker_agent.agentic import (
+    answer_conflicts,
     corpus,
     deep_skill,
     investigation,
@@ -70,6 +69,8 @@ from services.worker_agent.agentic import (
     targets,
     verify,
 )
+from services.worker_agent.agentic import blocks as b
+from services.worker_agent.agentic import budget as agent_budget
 from services.worker_agent.agentic import edited as edits
 from services.worker_agent.agentic import glossary as space_glossary
 from services.worker_agent.agentic import notes as space_notes
@@ -234,6 +235,9 @@ class State:
     # AE-13: a document's table cell checked against the data's figure (VALIDATE, before the
     # answer is written); its note goes in the answer and, on a conflict, SOURCE_CONFLICT.
     reconciliation: Any = None
+    # AC-07-04-04: a data reading lost while comparing (its source down or not answering), what
+    # the tool said; with a document figure and no data one, the conflict waits for data.
+    lost: list[str] = field(default_factory=list)
     # UC-01-03: the plan version the person edited (PATCH /v1/questions/{id}/plan), and its chips
     # read as the arguments the turn is held to (edited.py).
     edited_plan_id: uuid.UUID | None = None
@@ -1660,6 +1664,11 @@ async def _run_step(s: State, step: p.PlanStep) -> ToolResult:
         }
         if not result.ok:
             handle.status, handle.summary = "failed", result.observation[:200]
+            if tool.name in reconciled.RECONCILED_TOOLS and result.failure in (
+                "transient",
+                "unavailable",
+            ):
+                s.lost.append(result.observation[:200])
         # Only a tool that says it is down itself: "unavailable" also names one metric or one
         # source the tool cannot read, and its other reads still work.
         if result.failure == "unavailable" and result.detail.get("down"):
@@ -2938,6 +2947,42 @@ def _append_caveats(s: State) -> None:
 # ---------------------------------------------------------------- persist
 
 
+async def _record_conflict(s: State, ctx: ToolContext, answer_id: uuid.UUID) -> None:
+    """The conflict the turn's comparison found, recorded with the answer (answer_conflicts.py).
+    A failure to record it never takes the answer back."""
+    found = s.reconciliation
+    waiting = reconciled.waiting(ctx) if s.lost else None
+    if found is None and waiting is None:
+        return
+    document = found.document if found is not None else waiting
+    doc_ds = ctx.ws.get(document.figure_id) if document is not None else None
+    cell = (doc_ds.cell or {}) if doc_ds is not None else {}
+    data_ds = ctx.ws.get(found.data.figure_id.partition(":")[0]) if found is not None else None
+    runs = data_ds.query_run_ids if data_ds is not None else []
+    data_ref = next((u for raw in runs if (u := _as_uuid(raw)) is not None), None)
+    try:
+        await answer_conflicts.record(
+            ctx.org_id,
+            ctx.space_id,
+            ctx.user_id,
+            answer_id,
+            found=found,
+            data_ref=data_ref,
+            document_ref=_as_uuid(cell.get("document_id")),
+            waiting=waiting,
+            lost="; ".join(s.lost) or None,
+        )
+    except Exception:
+        logger.exception("question %s: its conflict was not recorded", s.question_id)
+
+
+def _as_uuid(value: Any) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value)) if value is not None else None
+    except ValueError:
+        return None
+
+
 def _scope_noted(s: State, figures: list[dict[str, Any]], note: str) -> None:
     """An answer outside a data product says so: on each figure, so the label goes where the
     number goes (sessions, reports, bulletins), and among the answer's caveats (AC-07-13-07)."""
@@ -3381,6 +3426,7 @@ async def persist(s: State) -> None:
         question.status = status
         if status == "answered":
             question.answered_at = func.now()
+    await _record_conflict(s, ctx, answer_id)
     s.answered = status == "answered"
     trusts = sorted(
         {
