@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import { Button } from '../../design-system/Button';
 import { Card, CardLink } from '../../design-system/Card';
 import { EmptyState } from '../../design-system/EmptyState';
@@ -44,7 +45,10 @@ const UPLOAD_STATUS: Record<string, string> = {
 
 export default function DataPage() {
   const { navigate } = useAppState();
-  const sources = useV1(['listSourceRows'], listSourceRows);
+  // Sources are admin_data's (GET /v1/sources): without it the door would only show a 403 and
+  // "Kết nối nguồn" would open a list that refuses. Files and collections stay everyone's.
+  const managesSources = useCapabilities().has('admin_data');
+  const sources = useV1(['listSourceRows'], managesSources ? listSourceRows : null);
   const uploads = useV1(['listUploads'], listUploads);
   const collections = useV1(['listCollections'], listCollections);
   const pipelines = useV1(['listPipelines'], listPipelines);
@@ -52,7 +56,7 @@ export default function DataPage() {
   const periods = useV1(['listPeriods'], listPeriods);
   const live = (sources.data?.items ?? []).filter((source) => source.status !== 'archived');
   const spaceEmpty =
-    sources.data !== undefined &&
+    (!managesSources || sources.data !== undefined) &&
     uploads.data !== undefined &&
     live.length === 0 &&
     uploads.data.items.length === 0;
@@ -66,9 +70,11 @@ export default function DataPage() {
           <>
             <Button onClick={() => navigate('data', 'COLLECTIONS')}>Bộ sưu tập</Button>
             <Button onClick={() => navigate('data', 'UPLOAD')}>Tải tệp</Button>
-            <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
-              Kết nối nguồn
-            </Button>
+            {managesSources && (
+              <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
+                Kết nối nguồn
+              </Button>
+            )}
           </>
         }
       />
@@ -82,9 +88,11 @@ export default function DataPage() {
             <div className="flex flex-wrap items-center justify-center gap-da-md">
               <Button onClick={() => navigate('data', 'COLLECTIONS')}>Bộ sưu tập</Button>
               <Button onClick={() => navigate('data', 'UPLOAD')}>Tải tệp</Button>
-              <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
-                Kết nối nguồn
-              </Button>
+              {managesSources && (
+                <Button kind="primary" onClick={() => navigate('data', 'SOURCES')}>
+                  Kết nối nguồn
+                </Button>
+              )}
             </div>
           }
         />
@@ -95,18 +103,20 @@ export default function DataPage() {
           )}
 
           <div className="grid grid-cols-1 gap-da-lg min-[1024px]:grid-cols-2">
-            <Door
-              title="Nguồn"
-              state={sources}
-              actionLabel="Kết nối nguồn"
-              rows={live.slice(0, SHOWN).map((source) => ({
-                id: source.id,
-                label: source.name,
-                meta: source.status_label,
-                onOpen: () => navigate('data', 'SOURCE', source.id),
-              }))}
-              onOpen={() => navigate('data', 'SOURCES')}
-            />
+            {managesSources && (
+              <Door
+                title="Nguồn"
+                state={sources}
+                actionLabel="Kết nối nguồn"
+                rows={live.slice(0, SHOWN).map((source) => ({
+                  id: source.id,
+                  label: source.name,
+                  meta: source.status_label,
+                  onOpen: () => navigate('data', 'SOURCE', source.id),
+                }))}
+                onOpen={() => navigate('data', 'SOURCES')}
+              />
+            )}
             <Door
               title="Tải tệp"
               state={uploads}

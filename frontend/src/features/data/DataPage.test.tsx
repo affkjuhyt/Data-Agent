@@ -11,6 +11,8 @@ import DataPage from './DataPage';
 
 const navigate = vi.fn();
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId: '' }) }));
+let held = new Set(['admin_data']);
+vi.mock('../../components/shell/useCapabilities', () => ({ useCapabilities: () => held }));
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -18,7 +20,10 @@ beforeEach(() => {
   queryClient.clear();
   server.resetHandlers(...createHandlers());
 });
-afterEach(() => navigate.mockReset());
+afterEach(() => {
+  navigate.mockReset();
+  held = new Set(['admin_data']);
+});
 afterAll(() => server.close());
 
 const door = (name: string) => screen.getByRole('heading', { name }).closest('section')!;
@@ -117,5 +122,24 @@ describe('DataPage', () => {
 
     fireEvent.click(connect);
     expect(navigate).toHaveBeenCalledWith('data', 'SOURCES');
+  });
+
+  it('offers no source door to someone without admin_data, and does not ask for sources', async () => {
+    // GET /v1/sources is admin_data's: a member without it got a 403 door and a CTA to a list
+    // that refuses them.
+    held = new Set(['ask', 'upload']);
+    let asked = false;
+    server.use(
+      http.get('*/v1/sources', () => {
+        asked = true;
+        return HttpResponse.json({ type: 'about:blank', status: 403 }, { status: 403 });
+      }),
+    );
+    render(<DataPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Tải tệp' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Nguồn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Kết nối nguồn' })).toBeNull();
+    expect(asked).toBe(false);
   });
 });

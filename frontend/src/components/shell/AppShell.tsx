@@ -7,6 +7,7 @@ import { CommandPalette } from './CommandPalette';
 import { DoorLinks } from './DoorLinks';
 import { SideRail } from './SideRail';
 import type { AreaId, RailGroup } from './areas';
+import { useCapabilities } from './useCapabilities';
 import { useRailCounts } from './useRailCounts';
 import { useShellCounts } from './useShellCounts';
 import { useInitialSpace } from './useInitialSpace';
@@ -19,8 +20,10 @@ import { useAuth } from '../../lib/AuthProvider';
 
 /*
  * The frame shared by every desktop screen ("Spec · Khung trang"): the 56px top bar and the
- * 208px rail stay fixed, only the main region scrolls. The rail shows on an area's rail pages;
- * landings and off-rail pages get the full width. ⌘K / Ctrl+K opens the command palette.
+ * 208px rail stay fixed, only the main region scrolls. The rail shows on an area's rail pages and
+ * on its landing, with nothing marked there: a landing without it moved the page sideways on the
+ * first click, and its cards never listed every door (Phân tích had no Dự báo, Theo dõi or
+ * Cảnh báo). Off-rail pages get the full width. ⌘K / Ctrl+K opens the command palette.
  */
 /**
  * The rail groups the viewer may see: items needing a capability they lack are left out.
@@ -57,9 +60,12 @@ export function AppShell({
   // (GET /v1/data-spaces). "Toàn tổ chức" sends no X-Data-Space; choosing a space sets the
   // header for every v1 call and remounts the page so it reloads for that space.
   const spaces = useV1(['listDataSpaces'], listDataSpaces);
-  const chosen = spaces.data?.items.find((ds) => ds.id === dataSpace?.id);
-  const capabilities = [...(me?.capabilities ?? []), ...(chosen?.my_capabilities ?? [])];
-  const rail = isRailPage(area, page) ? railFor(AREA_RAILS[area], capabilities) : undefined;
+  const held = useCapabilities();
+  const capabilities = [...held];
+  const rail =
+    page === undefined || isRailPage(area, page)
+      ? railFor(AREA_RAILS[area], capabilities)
+      : undefined;
   const [tail, setTail] = useState<string[] | null>(null);
   const routeKey = `${area}:${page ?? ''}:${routeId ?? ''}`;
   const seenRoute = useRef(routeKey);
@@ -106,7 +112,7 @@ export function AppShell({
   // Both the rail and the global badges call Data Space-scoped list APIs. They must follow the
   // same bootstrap gate as the page content, otherwise the shell itself creates 400s on reload.
   const dataSpaceReady = spaceReady && dataSpace !== null;
-  // Only the area whose rail is on screen; a landing page draws no rail and loads no counts.
+  // Only the area whose rail is on screen; an area with no rail (Trang chủ, Cần bạn) loads no counts.
   const railCounts = useRailCounts(rail ? area : undefined, rail, dataSpaceReady, dataSpace?.id);
   const counts = useShellCounts(dataSpaceReady, dataSpace?.id);
 

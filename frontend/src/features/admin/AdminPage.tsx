@@ -1,24 +1,25 @@
 import { useAppState } from '../../AppStateContext';
-import { useAuth } from '../../lib/AuthProvider';
 import { PageHeader } from '../../components/shell/PageHeader';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import { LinkCard } from '../../design-system/LinkCard';
 import { formatNumber } from '../../lib/formatVN';
 import { listModels, listUsers } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
- * "v3.1 · Quản trị" (2164:16316, UC-11-01): six entries in a 3-column grid (cards 40px icon slot,
+ * "v3.1 · Quản trị" (2164:16316, UC-11-01): its entries in a 3-column grid (cards 40px icon slot,
  * Heading 2 title). Each opens the matching admin section. The "Cần bạn để ý" line of the design
  * needs pending access requests and data-subject requests, which have no list endpoint yet.
  */
 export default function AdminPage() {
   const { navigate } = useAppState();
-  const { me } = useAuth();
   // Separation of duties: the org admin holds `admin` only, so the audit log (audit_read) and
-  // data-subject requests (compliance) are offered only to those who may open them, as on the rail.
-  const held = new Set(me?.capabilities ?? []);
-  const users = useV1(['listUsers'], listUsers);
-  const models = useV1(['listModels'], listModels);
+  // data-subject requests (compliance) are offered only to those who may open them, as on the
+  // rail; and an auditor, who reaches Quản trị for the log, is not shown (or sent to) admin's lists.
+  const held = useCapabilities();
+  const isAdmin = held.has('admin');
+  const users = useV1(['listUsers'], isAdmin ? listUsers : null);
+  const models = useV1(['listModels'], isAdmin ? listModels : null);
 
   // Only accounts in use: a disabled or departed one stays listed in Người & quyền, not counted.
   const active = users.data?.items.filter((u) => u.status === 'active');
@@ -34,18 +35,56 @@ export default function AdminPage() {
         description="Ai được làm gì, agent tuân theo luật nào, dùng mô hình nào và mọi việc được ghi lại ra sao."
       />
       <div className="grid grid-cols-3 gap-da-xl max-[1279px]:grid-cols-2">
+        {isAdmin && (
+          <>
+            <LinkCard
+              icon="lock"
+              iconSlot={40}
+              titleSize="md"
+              title="Người & quyền"
+              onOpen={open('USERS')}
+            >
+              {people !== undefined && (
+                <span className="text-muted-foreground da-body-small">
+                  {formatNumber(people)} người · {agents} agent
+                </span>
+              )}
+            </LinkCard>
+            <LinkCard
+              icon="agent"
+              iconSlot={40}
+              titleSize="md"
+              title="Mô hình AI"
+              onOpen={open('MODELS')}
+            >
+              {models.data && (
+                <span className="text-muted-foreground da-body-small">
+                  {/* a task has a row per route (primary, a testing candidate): count the tasks */}
+                  {new Set(models.data.items.map((m) => m.task)).size} loại tác vụ
+                </span>
+              )}
+            </LinkCard>
+            <LinkCard
+              icon="database"
+              iconSlot={40}
+              titleSize="md"
+              title="Tích hợp"
+              onOpen={open('INTEGRATIONS')}
+            >
+              <span className="text-muted-foreground da-body-small">Client API và MCP</span>
+            </LinkCard>
+          </>
+        )}
+        {/* Any member: the spaces they belong to, the policies (GET /v1/policies is ask's) and
+            their own access requests, every one of them for a steward. */}
         <LinkCard
-          icon="lock"
+          icon="layers"
           iconSlot={40}
           titleSize="md"
-          title="Người & quyền"
-          onOpen={open('USERS')}
+          title="Data Space"
+          onOpen={open('DATA_SPACES')}
         >
-          {people !== undefined && (
-            <span className="text-muted-foreground da-body-small">
-              {formatNumber(people)} người · {agents} agent
-            </span>
-          )}
+          <span className="text-muted-foreground da-body-small">Thành viên, nguồn và quyền</span>
         </LinkCard>
         <LinkCard
           icon="sliders"
@@ -59,27 +98,15 @@ export default function AdminPage() {
           </span>
         </LinkCard>
         <LinkCard
-          icon="agent"
+          icon="key"
           iconSlot={40}
           titleSize="md"
-          title="Mô hình AI"
-          onOpen={open('MODELS')}
+          title="Yêu cầu quyền"
+          onOpen={open('ACCESS_REQUESTS')}
         >
-          {models.data && (
-            <span className="text-muted-foreground da-body-small">
-              {/* a task has a row per route (primary, a testing candidate): count the tasks */}
-              {new Set(models.data.items.map((m) => m.task)).size} loại tác vụ
-            </span>
-          )}
-        </LinkCard>
-        <LinkCard
-          icon="database"
-          iconSlot={40}
-          titleSize="md"
-          title="Tích hợp"
-          onOpen={open('INTEGRATIONS')}
-        >
-          <span className="text-muted-foreground da-body-small">Client API và MCP</span>
+          <span className="text-muted-foreground da-body-small">
+            Xin và duyệt quyền có thời hạn
+          </span>
         </LinkCard>
         {held.has('audit_read') && (
           <LinkCard

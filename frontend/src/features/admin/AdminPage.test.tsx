@@ -10,7 +10,9 @@ import AdminPage from './AdminPage';
 
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate: vi.fn() }) }));
 let capabilities: string[] = [];
-vi.mock('../../lib/AuthProvider', () => ({ useAuth: () => ({ me: { capabilities } }) }));
+vi.mock('../../components/shell/useCapabilities', () => ({
+  useCapabilities: () => new Set(capabilities),
+}));
 
 const empty = { items: [], next_page_token: '' };
 const server = setupServer(
@@ -36,5 +38,27 @@ describe('AdminPage', () => {
     render(<AdminPage />);
     expect(screen.getByText('Kiểm toán')).toBeInTheDocument();
     expect(screen.getByText('Quyền riêng tư')).toBeInTheDocument();
+  });
+
+  it('gives an auditor the audit log alone, without asking for admin-only lists', async () => {
+    capabilities = ['audit_read'];
+    const asked: string[] = [];
+    server.use(
+      http.get('*/v1/admin/*', ({ request }) => {
+        asked.push(new URL(request.url).pathname);
+        return HttpResponse.json({ status: 403 }, { status: 403 });
+      }),
+    );
+    render(<AdminPage />);
+    expect(screen.getByText('Kiểm toán')).toBeInTheDocument();
+    // What any member may open stays: their Data Spaces, the policies, their access requests.
+    expect(screen.getByText('Data Space')).toBeInTheDocument();
+    expect(screen.getByText('Chính sách & quy tắc')).toBeInTheDocument();
+    expect(screen.getByText('Yêu cầu quyền')).toBeInTheDocument();
+    expect(screen.queryByText('Người & quyền')).toBeNull();
+    expect(screen.queryByText('Mô hình AI')).toBeNull();
+    expect(screen.queryByText('Tích hợp')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked).toEqual([]);
   });
 });

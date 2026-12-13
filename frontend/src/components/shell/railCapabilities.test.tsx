@@ -43,6 +43,25 @@ describe('rail capabilities', () => {
     expect(ids(railFor(AREA_RAILS.admin, ['compliance']))).toContain('PRIVACY');
   });
 
+  it('offers a member the admin pages the API answers them, and not admin-only ones', () => {
+    // GET /v1/admin/users and the system pages (models, integrations, health) are admin's;
+    // Data Space, policies and access requests answer any member their own share.
+    const member = ids(railFor(AREA_RAILS.admin, ['ask', 'steward']));
+    expect(member).toEqual(expect.arrayContaining(['DATA_SPACES', 'POLICIES', 'ACCESS_REQUESTS']));
+    expect(member).not.toContain('USERS');
+    expect(member).not.toContain('SYSTEM');
+    expect(ids(railFor(AREA_RAILS.admin, ['admin']))).toEqual(
+      expect.arrayContaining(['USERS', 'SYSTEM']),
+    );
+  });
+
+  it('loads no user count for a member', async () => {
+    const rail = railFor(AREA_RAILS.admin, ['ask']);
+    const { result } = renderHook(() => useRailCounts('admin', rail));
+    await waitFor(() => expect(result.current).toHaveProperty('DATA_SPACES'));
+    expect(result.current).not.toHaveProperty('USERS');
+  });
+
   it('keeps Ghi ngược under SQL and only when the viewer may write back', () => {
     expect(ids(railFor(AREA_RAILS.data, ['writeback']))).not.toContain('WRITEBACK');
     expect(doorLinksFor('data', 'SQL', ['admin']).map((link) => link.id)).not.toContain(

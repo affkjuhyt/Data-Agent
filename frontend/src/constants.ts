@@ -93,7 +93,9 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
     {
       label: 'Người & quyền',
       items: [
-        { id: 'USERS', label: 'Người dùng & vai trò' },
+        // GET /v1/admin/users is admin's; Data Space, policies and access requests answer any
+        // member their own share, so a steward still reaches them here.
+        { id: 'USERS', label: 'Người dùng & vai trò', requires: 'admin' },
         { id: 'DATA_SPACES', label: 'Data Space' },
         { id: 'POLICIES', label: 'Chính sách dữ liệu' },
         { id: 'ACCESS_REQUESTS', label: 'Yêu cầu quyền' },
@@ -101,7 +103,8 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
     },
     {
       label: 'Hệ thống',
-      items: [{ id: 'SYSTEM', label: 'Hệ thống' }],
+      // Models, integrations and health are admin's (GET /v1/admin/*).
+      items: [{ id: 'SYSTEM', label: 'Hệ thống', requires: 'admin' }],
     },
     {
       label: 'Tuân thủ',
