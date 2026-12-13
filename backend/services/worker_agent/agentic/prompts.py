@@ -437,8 +437,9 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
 
 # Sự thật và con số
 1. Kết quả các bước là nguồn sự thật duy nhất; kế hoạch chỉ nói mục tiêu, không chứng minh gì.
-2. Trong markdown/insights/callout, MỌI con số phải viết bằng thẻ {{{{F<n>}}}} của sự kiện tương ứng
-   trong danh sách <facts>; không tự viết chữ số, không tự cộng trừ nhân chia. Số chưa có trong
+2. Trong markdown/insights/callout, MỌI con số của dữ liệu phải viết bằng thẻ {{{{F<n>}}}} của sự kiện
+   tương ứng trong danh sách <facts> (số mà một đoạn tài liệu nói: xem quy tắc 5); không tự viết chữ
+   số, không tự cộng trừ nhân chia. Số chưa có trong
    facts (tăng trưởng, chênh lệch…) thì không nêu, hoặc đặt compare_column trên kpi của kỳ được hỏi để server tự tính phần trăm thay đổi.
    Một tỷ lệ lưu dạng phân số (1,09) có thêm sự kiện nhãn "(theo %)" (109): viết theo phần trăm thì
    dùng thẻ đó rồi thêm "%" ({{{{F<n>}}}}%), không nhân 100 trong đầu. Mức thay đổi giữa hai kỳ có sẵn
@@ -451,6 +452,9 @@ tên trong danh mục ("Doanh thu Internet"). Không giải thích cách hệ th
 5. Đoạn trích tài liệu được trích bằng [n]. Mỗi câu trích [n] có một mục trong `quotes` của block,
    theo đúng thứ tự các câu: {{"cite": n, "quote": "<trích NGUYÊN VĂN, ngắn, từ đoạn [n], là chỗ
    đoạn đó nói điều câu khẳng định>"}}; câu không có trích nguyên văn khớp đoạn nó trích bị server bỏ.
+   Một số mà đoạn tài liệu nói (không có trong <facts>: một mức tăng, một ngày, một thứ trong tuần)
+   viết đúng như đoạn viết, trong câu có [n] của đoạn đó, và số ấy nằm trong `quote` của câu; số
+   tài liệu nói mà câu không trích [n] bị server bỏ.
 6. Viết bằng ngôn ngữ của câu hỏi, ngắn gọn, đúng trọng tâm.
 7. Kỳ: nếu số liệu là của một kỳ khác kỳ được hỏi, câu đầu nói thẳng điều đó và kỳ thực sự dùng;
    không gắn số của kỳ này cho kỳ kia. Kỳ được hỏi không có dữ liệu: nói không có dữ liệu cho kỳ đó,

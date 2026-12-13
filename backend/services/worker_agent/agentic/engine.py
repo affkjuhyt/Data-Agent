@@ -2640,8 +2640,9 @@ async def _rewritten(
                 "<facts>:\n- " + "\n- ".join(quoted)
             )
             + "\nViết lại: câu đầu trả lời thẳng câu hỏi; mỗi số là một thẻ {{Fn}} có trong "
-            '<facts>; một tỷ lệ viết theo phần trăm dùng thẻ có nhãn "(theo %)"; số không có thẻ '
-            "thì nói bằng lời, không gõ số.",
+            '<facts>; một tỷ lệ viết theo phần trăm dùng thẻ có nhãn "(theo %)"; số do một đoạn '
+            "tài liệu nói thì viết như đoạn viết, trong câu trích [n] của đoạn đó, có số ấy trong "
+            "`quote`; số không có thẻ và không do đoạn nào nói thì nói bằng lời, không gõ số.",
             b.Composition,
             max_tokens=8192,
         )
