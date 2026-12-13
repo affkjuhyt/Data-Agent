@@ -92,7 +92,7 @@ from services.worker_agent.answer import chart_check
 from services.worker_agent.answer.verification import verify as verify_answer
 from services.worker_agent.data_scope import DataScope
 from services.worker_agent.events import Event
-from services.worker_agent.llm import Gateway, ModelUnavailable
+from services.worker_agent.llm import Gateway, ModelUnavailable, OutputRefused
 from services.worker_agent.model_profile import grown
 from services.worker_agent.progress import is_cancel_requested, publish
 from services.worker_agent.query.scope import can_ask_data_space
@@ -779,25 +779,33 @@ def _progress(s: State) -> str:
 
 
 async def _ask_plan(s: State, system: str, user: str) -> p.Plan:
-    error = ""
-    last = p.PlanInvalid("kế hoạch không hợp lệ")
-    for _ in range(2):
-        reply = await s.model.json_chat(
-            "planner",
-            system,
-            user + (f"\n\nKế hoạch trước bị từ chối: {error}" if error else ""),
-            p.Plan,
-            max_tokens=1600,
-        )
+    """The planner's plan, checked against the registry, its ports and the budget (_validated). A
+    plan the check refuses is asked again once with why, in the same conversation, so the model
+    sees the plan it is fixing (pydantic-ai's ModelRetry, through the gateway's `validate`). Refused
+    twice it is PlanInvalid: a replan keeps the old plan; only a model that did not answer is
+    ModelUnavailable."""
+
+    refused: list[p.PlanInvalid] = []
+
+    def check(plan: p.Plan) -> p.Plan:
         try:
-            return _validated(s, reply.content)
+            return _validated(s, plan)
         except p.PlanInvalid as exc:
             # Logged: a replan refused twice keeps the old plan, and only its why tells a model's
             # slip from a rule that refuses every right plan.
             logger.info("question %s: plan refused (%s)", s.question_id, exc)
-            last = exc
-            error = str(exc)
-    raise last
+            refused.append(exc)
+            raise ValueError(f"Kế hoạch trước bị từ chối: {exc}") from exc
+
+    try:
+        reply = await s.model.json_chat(
+            "planner", system, user, p.Plan, max_tokens=1600, validate=check
+        )
+    except OutputRefused as exc:
+        # The last refusal as it was raised: its check and step make the PLANNER_ERROR.
+        raise (refused[-1] if refused else p.PlanInvalid(str(exc))) from exc
+    # A gateway that does not run `validate` (a test's script) still hands over a checked plan.
+    return _validated(s, reply.content)
 
 
 def _prepared(s: State) -> p.Plan | None:

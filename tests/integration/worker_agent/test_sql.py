@@ -68,6 +68,7 @@ class Script:
         *,
         max_tokens: int = 800,
         temperature: float = 0.0,
+        **_: Any,
     ) -> Reply[Any]:
         if role == "planner" and output is p.Plan:
             return Reply(output.model_validate(EXPLORE), "agent-main", 100, 5)

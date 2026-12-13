@@ -15,7 +15,7 @@ import pytest
 from pydantic import BaseModel
 
 from services.worker_agent import turn_trace
-from services.worker_agent.llm import LiteLLMGateway, ModelUnavailable
+from services.worker_agent.llm import LiteLLMGateway, ModelUnavailable, OutputRefused
 from services.worker_agent.model_profile import ModelProfile, Profiles
 
 pytestmark = [pytest.mark.unit]
@@ -348,3 +348,36 @@ async def test_a_fenced_object_after_some_sentences_is_the_reply(server: Server)
         "responder", "s", "q", _Reply
     )
     assert reply.content == _Reply(items=[_Item(name="a")], top=4)
+
+
+def _refuse_select_1(draft: Draft) -> Draft:
+    if draft.sql == "SELECT 1":
+        raise ValueError("SELECT 1 đọc không bảng nào")
+    return draft
+
+
+@pytest.mark.parametrize("role", ["text_to_sql", "responder"])
+async def test_an_answer_the_caller_refuses_is_asked_again_in_the_same_conversation(
+    server: Server, role: str
+) -> None:
+    """The caller's check (the planner's plan validation): the refused answer and why go back in
+    the conversation, constrained (text_to_sql) or prompted (responder) alike."""
+    server.script = [(200, '{"sql": "SELECT 1"}'), (200, '{"sql": "SELECT 2"}')]
+    reply = await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
+        role, "rules", "q", Draft, validate=_refuse_select_1
+    )
+    assert reply.content.sql == "SELECT 2"
+    again = server.bodies[-1]["messages"]
+    assert any(m["role"] == "assistant" and "SELECT 1" in str(m["content"]) for m in again)
+    assert "SELECT 1 đọc không bảng nào" in str(again[-1]["content"])
+
+
+@pytest.mark.parametrize("role", ["text_to_sql", "responder"])
+async def test_refused_every_time_is_output_refused_with_the_last_reason(
+    server: Server, role: str
+) -> None:
+    server.script = [(200, '{"sql": "SELECT 1"}')] * 2
+    with pytest.raises(OutputRefused, match="SELECT 1 đọc không bảng nào"):
+        await LiteLLMGateway(server.url, "k", profiles=Profiles()).json_chat(
+            role, "rules", "q", Draft, validate=_refuse_select_1
+        )

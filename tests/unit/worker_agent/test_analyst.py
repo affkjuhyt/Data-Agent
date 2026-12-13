@@ -86,7 +86,14 @@ class Scripted:
         self.seen: list[str] = []
 
     async def json_chat(
-        self, role: str, system: str, user: str, output: type[Any], *, max_tokens: int = 800
+        self,
+        role: str,
+        system: str,
+        user: str,
+        output: type[Any],
+        *,
+        max_tokens: int = 800,
+        **_: Any,
     ) -> Any:
         self.seen.append(user)
         if not self.turns:

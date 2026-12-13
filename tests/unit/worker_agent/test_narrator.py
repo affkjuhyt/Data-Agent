@@ -19,7 +19,14 @@ class Scripted:
         self.texts = list(texts)
 
     async def json_chat(
-        self, role: str, system: str, user: str, output: type[Any], *, max_tokens: int = 800
+        self,
+        role: str,
+        system: str,
+        user: str,
+        output: type[Any],
+        *,
+        max_tokens: int = 800,
+        **_: Any,
     ) -> Any:
         return Reply(
             output.model_validate({"text": self.texts.pop(0)}),

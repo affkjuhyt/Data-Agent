@@ -28,12 +28,13 @@ import json
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Generic, Protocol, TypeVar, get_args
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError
-from pydantic_ai import Agent, ModelRetry, NativeOutput, TextOutput
+from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext, TextOutput
 from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.profiles.openai import OpenAIModelProfile
@@ -91,6 +92,33 @@ class ModelUnavailable(RuntimeError):
     """The gateway did not answer usefully; the caller falls back to its deterministic path."""
 
 
+class OutputRefused(ModelUnavailable):
+    """Every answer the model gave was refused by the caller's `validate`; the message is the last
+    reason it gave. The model answered: the caller decides, it is not a model that is down."""
+
+
+@dataclass
+class _Check:
+    """The caller's check of one call's answer, and the last reason it refused one."""
+
+    fn: Callable[[Any], Any]
+    refused: str | None = None
+
+
+def _checked(ctx: RunContext[_Check | None], answer: Any) -> Any:
+    """pydantic-ai's output validator: an answer the caller refuses is asked again in the same
+    conversation with the reason (ModelRetry), within OUTPUT_RETRIES."""
+    if ctx.deps is None:
+        return answer
+    try:
+        answer = ctx.deps.fn(answer)
+    except ValueError as exc:
+        ctx.deps.refused = str(exc)
+        raise ModelRetry(str(exc)) from exc
+    ctx.deps.refused = None
+    return answer
+
+
 class Gateway(Protocol):
     async def json_chat(
         self,
@@ -101,6 +129,7 @@ class Gateway(Protocol):
         *,
         max_tokens: int = 800,
         temperature: float = 0.0,
+        validate: Callable[[T], T] | None = None,
     ) -> Reply[T]: ...
 
 
@@ -186,8 +215,10 @@ class LiteLLMGateway:
             max_retries=HTTP_RETRIES,
         )
         self._provider = OpenAIProvider(openai_client=self._client)
-        self._agents: dict[tuple[str, type[BaseModel]], Agent[None, Any]] = {}
-        self._prompted_agents: dict[tuple[str, type[BaseModel], bool], Agent[None, Any]] = {}
+        self._agents: dict[tuple[str, type[BaseModel]], Agent[_Check | None, Any]] = {}
+        self._prompted_agents: dict[
+            tuple[str, type[BaseModel], bool], Agent[_Check | None, Any]
+        ] = {}
         # None: the profiles installed for the worker (model_profile.current()), read per call.
         self._profiles = profiles
         # role → the prompt tokens per character its last answered call measured (_fit).
@@ -196,14 +227,17 @@ class LiteLLMGateway:
     def profile(self, role: str) -> ModelProfile:
         return (self._profiles or model_profile.current()).for_role(role)
 
-    def _agent(self, role: str, output: type[T]) -> Agent[None, T]:
+    def _agent(self, role: str, output: type[T]) -> Agent[_Check | None, T]:
         key = (role, output)
         if key not in self._agents:
-            self._agents[key] = Agent(
+            agent: Agent[_Check | None, Any] = Agent(
                 OpenAIChatModel(role, provider=self._provider),
                 output_type=NativeOutput(output),
+                deps_type=_Check | None,
                 retries=OUTPUT_RETRIES,
             )
+            agent.output_validator(_checked)
+            self._agents[key] = agent
         return self._agents[key]
 
     async def json_chat(
@@ -215,8 +249,11 @@ class LiteLLMGateway:
         *,
         max_tokens: int = 800,
         temperature: float = 0.0,
+        validate: Callable[[T], T] | None = None,
     ) -> Reply[T]:
         """`temperature` above 0 only where several samples are wanted (N-version SQL).
+        `validate` is the caller's check of an answer: one it refuses (a ValueError) is asked again
+        with the reason, in the same conversation; OutputRefused when none passes.
         `max_tokens` is what the caller needs of the 16k reference model; the role's profile grows
         it with the model's window (ModelProfile.output_tokens)."""
         profile = self.profile(role)
@@ -238,6 +275,7 @@ class LiteLLMGateway:
                     profile,
                     max_tokens=max_tokens,
                     temperature=temperature,
+                    check=_Check(validate) if validate is not None else None,
                 )
             except ModelUnavailable as exc:
                 if not _over_window(exc):
@@ -275,6 +313,7 @@ class LiteLLMGateway:
         *,
         max_tokens: int,
         temperature: float,
+        check: _Check | None = None,
     ) -> Reply[T]:
         started = time.monotonic()
         settings = ModelSettings(max_tokens=max_tokens)
@@ -286,9 +325,12 @@ class LiteLLMGateway:
             settings["extra_body"] = {"reasoning_effort": profile.reasoning_effort}
         try:
             result = await self._agent(role, output).run(
-                user, instructions=system, model_settings=settings
+                user, instructions=system, model_settings=settings, deps=check
             )
         except AgentRunError as exc:
+            if check is not None and check.refused is not None:
+                _refused_on_trace(role, started)
+                raise OutputRefused(check.refused) from exc
             # Kept short: the message lands in a candidate's error and a run's trace.
             # The trace keeps the kind of failure only: the message can quote the provider's body.
             status = getattr(exc, "status_code", None)
@@ -319,7 +361,7 @@ class LiteLLMGateway:
         )
         return reply
 
-    def _prompted(self, role: str, output: type[T], think_tags: bool) -> Agent[None, T]:
+    def _prompted(self, role: str, output: type[T], think_tags: bool) -> Agent[_Check | None, T]:
         """The role's agent for a model that writes its answer as free text: the reply is read by
         `_read_reply` (TextOutput); a reply that does not fit is asked again in the same
         conversation with its errors (ModelRetry), as the hand-written loop did. <think> is split
@@ -336,9 +378,14 @@ class LiteLLMGateway:
                 provider=self._provider,
                 profile=None if think_tags else OpenAIModelProfile(thinking_tags=_NO_THINK_TAGS),
             )
-            self._prompted_agents[key] = Agent(
-                model, output_type=TextOutput(read), retries=OUTPUT_RETRIES
+            agent: Agent[_Check | None, Any] = Agent(
+                model,
+                output_type=TextOutput(read),
+                deps_type=_Check | None,
+                retries=OUTPUT_RETRIES,
             )
+            agent.output_validator(_checked)
+            self._prompted_agents[key] = agent
         return self._prompted_agents[key]
 
     async def _json_chat_prompted(
@@ -351,6 +398,7 @@ class LiteLLMGateway:
         *,
         max_tokens: int,
         temperature: float,
+        check: _Check | None = None,
     ) -> Reply[T]:
         """Free-form completion (no response_format) with the schema in the prompt, the reply
         read as JSON after any reasoning, one repair pass with its errors (pydantic-ai)."""
@@ -370,9 +418,12 @@ class LiteLLMGateway:
         )
         try:
             result = await self._prompted(role, output, profile.think_tags).run(
-                asked, instructions=system, model_settings=settings
+                asked, instructions=system, model_settings=settings, deps=check
             )
         except AgentRunError as exc:
+            if check is not None and check.refused is not None:
+                _refused_on_trace(role, started)
+                raise OutputRefused(check.refused) from exc
             status = getattr(exc, "status_code", None)
             # A reply that never fit is a ValidationError on the trace, as before; anything else
             # the kind of failure only (the message can quote the provider's body).
@@ -406,6 +457,17 @@ class LiteLLMGateway:
             latency_ms=reply.latency_ms,
         )
         return reply
+
+
+def _refused_on_trace(role: str, started: float) -> None:
+    turn_trace.model_call(
+        role=role,
+        model=role,
+        input_tokens=0,
+        output_tokens=0,
+        latency_ms=int((time.monotonic() - started) * 1000),
+        error="Refused",
+    )
 
 
 def _read_reply(text: str, output: type[T], schema: dict[str, Any], *, think_tags: bool) -> T:

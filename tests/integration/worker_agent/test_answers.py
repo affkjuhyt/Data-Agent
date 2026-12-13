@@ -442,7 +442,14 @@ class FakeGateway:
         self.calls: list[str] = []
 
     async def json_chat(
-        self, role: str, system: str, user: str, output: type[Any], *, max_tokens: int = 800
+        self,
+        role: str,
+        system: str,
+        user: str,
+        output: type[Any],
+        *,
+        max_tokens: int = 800,
+        **_: Any,
     ) -> Any:
         from pydantic import ValidationError
 
@@ -726,6 +733,7 @@ class Agent:
         *,
         max_tokens: int = 800,
         temperature: float = 0.0,
+        **_: Any,
     ) -> Reply[Any]:
         if self.down:
             raise ModelUnavailable("the gateway is down in this test")

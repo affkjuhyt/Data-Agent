@@ -37,7 +37,14 @@ class Recording:
         self.prompts: list[str] = []
 
     async def json_chat(
-        self, role: str, system: str, user: str, output: type[Any], *, max_tokens: int = 800
+        self,
+        role: str,
+        system: str,
+        user: str,
+        output: type[Any],
+        *,
+        max_tokens: int = 800,
+        **_: Any,
     ) -> Any:
         self.prompts.append(user)
         return Reply(
@@ -105,7 +112,14 @@ async def test_what_the_conversation_lends_stops_at_the_questions_own_words() ->
 
     class Lending:
         async def json_chat(
-            self, role: str, system: str, user: str, output: type[Any], *, max_tokens: int = 800
+            self,
+            role: str,
+            system: str,
+            user: str,
+            output: type[Any],
+            *,
+            max_tokens: int = 800,
+            **_: Any,
         ) -> Any:
             reading = {"metric": "NPL_RATIO", "filters": {"vung": ["MB"]}, "period": "2026"}
             return Reply(output.model_validate(reading), model="planner", tokens=10, latency_ms=1)
