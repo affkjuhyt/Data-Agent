@@ -73,6 +73,20 @@ describe('TileResult', () => {
     ).toBeInTheDocument();
   });
 
+  it('says the result could not be loaded, with Thử lại, instead of drawing nothing', async () => {
+    server.use(
+      http.get('*/v1/tiles/:id/snapshots', () =>
+        HttpResponse.json(
+          { type: 'about:blank', title: 'Not found', status: 404, detail: 'Không tìm thấy ô.' },
+          { status: 404 },
+        ),
+      ),
+    );
+    render(<TileResult tileId="t-missing" title="Doanh thu" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Không tải được kết quả của ô/);
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+  });
+
   it('shows a chart the check blocked as its table', async () => {
     server.use(
       http.get('*/v1/tiles/:id/snapshots', () =>

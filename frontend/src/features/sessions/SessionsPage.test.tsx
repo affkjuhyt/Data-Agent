@@ -210,6 +210,80 @@ describe('SessionsPage', () => {
     expect(within(tiles[1]).getByText('Dữ liệu cũ')).toBeInTheDocument();
   });
 
+  it('draws the new numbers of a tile once its stale tiles are run again', async () => {
+    const at = new Date().toISOString();
+    let run = 'run-before';
+    server.use(
+      http.get('*/v1/workspaces/:id', () =>
+        HttpResponse.json({
+          id: 'ws-board',
+          data_space_id: 'ds',
+          owner_id: 'u',
+          title: 'Bảng doanh thu',
+          description: null,
+          params: {},
+          template_of_skill_id: null,
+          created_from: 'blank',
+          created_from_ref: null,
+          tile_count: 1,
+          last_refreshed_at: null,
+          status: 'active',
+          created_at: at,
+          updated_at: at,
+          participants: [],
+          permission: 'owner',
+          tiles: [
+            {
+              id: 't-board-revenue',
+              workspace_id: 'ws-board',
+              position: 1,
+              kind: 'sql',
+              title: 'Doanh thu',
+              spec: { sql: 'select revenue' },
+              depends_on: [],
+              author_kind: 'user',
+              agent_suggestion_state: null,
+              latest_snapshot_id: 'snap-1',
+              stale: run === 'run-before',
+              created_at: at,
+              updated_at: at,
+            },
+          ],
+        }),
+      ),
+      http.post('*/v1/workspaces/:action', () => {
+        run = 'run-after';
+        return HttpResponse.json(
+          { id: 'refresh', status: 'queued', poll_after_ms: 1000 },
+          { status: 202 },
+        );
+      }),
+      http.get('*/v1/tiles/:id/snapshots', () =>
+        HttpResponse.json({
+          items: [
+            { id: 'snap-1', is_latest: true, status: 'ok', query_run_ids: [run], summary: {} },
+          ],
+          next_page_token: '',
+        }),
+      ),
+      http.get('*/v1/query-runs/:id/rows', ({ params }) =>
+        HttpResponse.json({
+          columns: [
+            { name: 'Kỳ', type: 'text' },
+            { name: 'Doanh thu', type: 'numeric' },
+          ],
+          items: [['T9', params.id === 'run-after' ? 'mới-250' : 'cũ-100']],
+          next_page_token: '',
+        }),
+      ),
+    );
+    routeId = 'ws-board';
+    renderWithToast(<SessionsPage />);
+    expect(await screen.findByText('cũ-100')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy lại 1 ô' }));
+    expect(await screen.findByText('mới-250')).toBeInTheDocument();
+  });
+
   it('keeps the page usable when the session fails to load', async () => {
     routeId = 'ws-missing';
     renderWithToast(<SessionsPage />);

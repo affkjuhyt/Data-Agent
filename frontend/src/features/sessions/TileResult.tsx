@@ -1,7 +1,11 @@
 import { ChartRenderer } from '../ask/components/ChartRenderer';
 import type { ChartSpec } from '../ask/types';
+import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { formatCell } from '../../lib/formatVN';
 import { getTileData } from '../../lib/v1/sessions';
+
+/** What a tile's snapshot reads back; sessions.ts keeps the type to itself. */
+type TileData = NonNullable<Awaited<ReturnType<typeof getTileData>>>;
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
@@ -41,8 +45,14 @@ export function tileChart(title: string, columns: string[], rows: unknown[][]): 
 
 export function TileResult({ tileId, title }: { tileId: string; title: string }) {
   const data = useV1(['getTileData', tileId], () => getTileData(tileId));
-  const result = data.data;
-  if (!result) return null;
+  return (
+    <AsyncRegion state={data} what="kết quả của ô" skeletonRows={2}>
+      {(result) => (result ? <TileDrawing result={result} title={title} /> : null)}
+    </AsyncRegion>
+  );
+}
+
+function TileDrawing({ result, title }: { result: TileData; title: string }) {
   if (!result.readable) {
     return (
       <p className="m-0 text-muted-foreground da-caption">

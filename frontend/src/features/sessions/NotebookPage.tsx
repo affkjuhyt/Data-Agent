@@ -22,7 +22,7 @@ import {
   type WorkspaceDetail,
   type WorkspaceTile,
 } from '../../lib/v1/sessions';
-import { useV1 } from '../../lib/v1/useV1';
+import { invalidateV1, useV1 } from '../../lib/v1/useV1';
 import { loadAnswerMessage } from '../ask/answerMessage';
 import { EvidencePanel } from '../ask/components/EvidencePanel';
 import { SessionToAgentDialog } from '../skill-authoring/SessionToAgentDialog';
@@ -189,7 +189,16 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
             type="button"
             disabled={busy === 'refresh'}
             onClick={() =>
-              run('refresh', () => refreshWorkspace(ws.id), `Đang chạy lại ${stale.length} ô`)
+              run(
+                'refresh',
+                async () => {
+                  const next = await refreshWorkspace(ws.id);
+                  // The tiles stay mounted, so their cached results are read again only if told.
+                  invalidateV1([['getTileData']]);
+                  return next;
+                },
+                `Đang chạy lại ${stale.length} ô`,
+              )
             }
             className="shrink-0 text-primary da-body-strong hover:underline disabled:text-muted-foreground"
           >
