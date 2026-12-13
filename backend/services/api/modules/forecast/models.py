@@ -732,8 +732,11 @@ async def create_scenario(
             data_space_id=owner.data_space_id,
         )
         await session.flush()
+    # On the version it ran on: without it the read is the released version's, which holds no
+    # point of a scenario run on another one.
     response.headers["Location"] = (
-        f"/v1/forecast-models/{owner.id}/predictions?scenario_id={row.id}"
+        f"/v1/forecast-models/{owner.id}/predictions"
+        f"?scenario_id={row.id}&model_version_id={serving.id}"
     )
     return ScenarioAccepted(
         id=row.id,

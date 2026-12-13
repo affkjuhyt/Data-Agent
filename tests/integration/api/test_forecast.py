@@ -1056,7 +1056,8 @@ async def test_a_scenario_is_queued_on_the_trained_version_with_its_notice(fx: F
         out = made.json()
         scenario = uuid.UUID(out["id"])
         assert made.headers["Location"] == (
-            f"/v1/forecast-models/{fx.model}/predictions?scenario_id={scenario}"
+            f"/v1/forecast-models/{fx.model}/predictions"
+            f"?scenario_id={scenario}&model_version_id={out['model_version_id']}"
         )
         assert out["model_version_id"] == str(fx.published) and out["status"] == "queued"
         # BR-173: the sentence carries the assumption.
@@ -1136,6 +1137,11 @@ async def test_a_scenario_runs_on_the_version_it_names(fx: Fx) -> None:
         assert made.status_code == 202, made.text
         assert made.json()["model_version_id"] == str(fx.draft)
         scenario = uuid.UUID(made.json()["id"])
+        # Location reads the scenario on the version it ran on, not the released one.
+        assert made.headers["location"] == (
+            f"/v1/forecast-models/{fx.model}/predictions"
+            f"?scenario_id={scenario}&model_version_id={fx.draft}"
+        )
         event = dict(fx.events(scenario))["forecast.scenario.created"]
         assert event["model_version_id"] == str(fx.draft)
 
