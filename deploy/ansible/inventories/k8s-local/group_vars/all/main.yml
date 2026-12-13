@@ -14,6 +14,9 @@ image_tag: latest
 # deb.debian.org is ~0.3 MB/s from this host and BizFly's mirror ~16 MB/s (measured 20/10/2026);
 # apt checks signatures, so the mirror cannot change a package. Dockerfiles without the arg ignore it.
 image_build_flags: "--provenance=false --sbom=false --build-arg DEBIAN_MIRROR=http://mirror.bizflycloud.vn/debian"
+# The laptop VM is 6 GiB, shared with the cluster. Six parallel image builds
+# dropped sibling tags and pinned every core (13/12/2026).
+build_parallelism: 1
 
 git_sync_enabled: false
 git_branch: main

@@ -67,7 +67,9 @@ DOCKER_RUN_SUITE = docker run --rm --user 0 -v "$(PWD):/src" -w /src -e PYTHONPA
                    -e PYTHONDONTWRITEBYTECODE=1 -e OTEL_SDK_DISABLED=true
 # tests/run_suites.py builds each suite's cached test image (the service image plus
 # test tooling, tests/test-image.Dockerfile) and runs the suites in parallel;
-# TEST_JOBS=1 runs them one after another. Every suite runs even when another fails.
+# TEST_JOBS=1 runs them one after another. A Docker daemon of 8 GiB or less
+# (the laptop OrbStack VM) does that on its own, with two xdist workers and 3
+# CPUs per suite. Every suite runs even when another fails.
 RUN_SUITES = UNIT_SUITES="$(UNIT_SUITES)" INTEGRATION_SUITES="$(INTEGRATION_SUITES)" \
              IMAGE_REGISTRY="$(IMAGE_REGISTRY)" \
              PYTEST_ARGS="$(PYTEST_ARGS)" python3 tests/run_suites.py --jobs $(TEST_JOBS)
