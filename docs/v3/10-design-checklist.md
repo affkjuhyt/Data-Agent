@@ -9,8 +9,8 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 56 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 462 có test nhắc mã AC | todo 737, na 41 |
+| Use case (tab 8) | 115 | 58 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 464 có test nhắc mã AC | todo 737, na 41 |
 | Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
@@ -124,8 +124,8 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 7/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
 | UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 5/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
 | UC-07-12 | Lưu câu trả lời thành tri thức | partial | 2/2 | 6/6 | 4/4 | claude · 13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn. |
-| UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 6/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối). |
-| UC-07-14 | Error Book | partial | 8/9 | 11/11 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 7/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối). |
+| UC-07-14 | Error Book | partial | 8/9 | 11/11 | 5/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 
 ### P08 Theo dõi, cảnh báo, báo cáo và kênh ngoài
 
@@ -438,7 +438,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +7 |
 | BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +10 |
 | BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +27 |
-| BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +13 |
+| BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +14 |
 | BR-180 | UC-01-01, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/governance.py` +14 |
 | BR-181 | UC-01-07, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
 | BR-182 | UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +10 |
@@ -1325,7 +1325,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-07-13 Quản lý data product · 8/9</summary>
+<details><summary>UC-07-13 Quản lý data product · 9/9</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1337,11 +1337,11 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-13-06 | Quy tắc | Cho owner trùng steward, hoặc người duyệt là người tạo / Khi kích hoạt / Thì CHECK hoặc trigger ở context.data_product từ chối | CSDL | todo | `tests/integration/migrate/test_context.py` |
 | AC-07-13-07 | Quy tắc | Cho câu hỏi có 1 chỉ số trong và 1 chỉ số ngoài data product / Khi trả lời / Thì qa.answer.product_scope = out_of_scope, có nhãn “Ngoài phạm vi data product, không có biên nhận” và nhãn theo số sang phiên, báo cáo, bả… | API, CSDL | todo | `tests/integration/worker_agent/test_product_scope.py` |
 | AC-07-13-08 | Quy tắc | Cho dataset giá điều hành dừng ở kỳ 25/06 / Khi hỏi giá trần E5RON92 lúc 16:45 ngày 02/07/2026, và hỏi kỳ 09/07 vào ngày 06/07 / Thì câu đầu hiện “dữ liệu đến 25/06/2026, đã quá hạn cập nhật”, câu sau hiện “CHƯA CÓ”, … | Đánh giá agent, API | todo | `tests/integration/api/test_context_products.py` |
-| AC-07-13-09 | Phi chức năng | Cho data product vừa kích hoạt / Khi hỏi câu trong phạm vi / Thì Understander nhận phạm vi mới trong tối đa 60 giây kể từ lúc kích hoạt | API | todo |  |
+| AC-07-13-09 | Phi chức năng | Cho data product vừa kích hoạt / Khi hỏi câu trong phạm vi / Thì Understander nhận phạm vi mới trong tối đa 60 giây kể từ lúc kích hoạt | API | todo | `tests/integration/worker_agent/test_product_scope.py` |
 
 </details>
 
-<details><summary>UC-07-14 Error Book · 5/8</summary>
+<details><summary>UC-07-14 Error Book · 6/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -1349,7 +1349,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-14-02 | Thay thế | Cho dòng sổ dự báo có giá công bố lệch 350 đ/lít (trên ngưỡng mặc định 300 đ/lít) / Khi Forecast service phát forecast.ledger.missed hai lần cùng accuracy_log_id / Thì có đúng 1 mục forecast_miss, ledger_entry.error_b… | CSDL | todo |  |
 | AC-07-14-03 | Thay thế | Cho Verifier phải bỏ câu 3 lần với cùng mẫu câu hỏi trong 7 ngày / Khi tạo mục / Thì chỉ có 1 mục number_check loại model | CSDL | todo |  |
 | AC-07-14-04 | Thay thế | Cho mục regression_added / Khi ca hồi quy trượt ở lần chạy sau / Thì mục mở lại, reopened_count tăng 1 và người xử lý nhận thông báo; mục bị bỏ qua không lý do thì :dismiss bị từ chối | CSDL, API | todo | `tests/integration/api/test_inbox_eval.py`, `tests/unit/api/test_inbox_eval_routes.py` |
-| AC-07-14-05 | Ngoại lệ | Cho lỗi do nguồn dữ liệu sai / Khi nguồn chưa sửa / Thì mục có fix_kind source_data và chưa có ca hồi quy; câu hỏi chứa dữ liệu cá nhân thì ca hồi quy dùng bản đã che | CSDL | todo |  |
+| AC-07-14-05 | Ngoại lệ | Cho lỗi do nguồn dữ liệu sai / Khi nguồn chưa sửa / Thì mục có fix_kind source_data và chưa có ca hồi quy; câu hỏi chứa dữ liệu cá nhân thì ca hồi quy dùng bản đã che | CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-14-06 | Quy tắc | Cho 1 báo sai confirmed / Khi thử tạo mục thứ hai cùng nguồn / Thì chỉ mục duy nhất của eval.error_book_entry chặn | CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-14-07 | Quy tắc | Cho mục thiếu nguyên nhân gốc hoặc cách sửa / Khi chuyển fixed, và mục có ca hồi quy chưa chạy CI sau thời điểm sửa khi chuyển regression_added / Thì CHECK hoặc trigger từ chối cả hai | CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-14-08 | Quy tắc | Cho cách sửa dùng chung cho mọi khách / Khi steward bấm “Đề xuất cho gói ngành” / Thì AC07 nhận đề xuất không chứa dữ liệu của khách | API | na | `tests/integration/api/test_inbox_eval.py` |

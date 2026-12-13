@@ -172,3 +172,26 @@ async def test_a_figure_not_read_through_a_metric_keeps_the_answer_out_of_the_pr
     assert alone.scope == "in_scope"
     mixed = await product_scope.classify(bank.org, bank.space, [governed, written])
     assert (mixed.scope, mixed.note) == ("out_of_scope", product_scope.OUTSIDE)
+
+
+@pytest.mark.req("AC-07-13-09")
+async def test_a_product_just_activated_is_in_force_for_the_next_question_within_a_minute(
+    seed: Seed, bank: Bank
+) -> None:
+    # Before: no product, the answer is not_applicable.
+    before = bank.ask(RATIO)
+    await drain()
+    assert _scope(seed, before)[0] == "not_applicable"
+    product = activate(bank, metrics=("NPL_RATIO",))
+    # Asked right after activation: nothing is cached, the scope is read when the answer is made.
+    after = bank.ask(RATIO, conversation=None)
+    await drain()
+    scope, product_id, *_ = _scope(seed, after)
+    assert (scope, product_id) == ("in_scope", product)
+    waited = seed.one(
+        "SELECT extract(epoch FROM a.created_at - p.activated_at) FROM qa.answer a,"
+        " context.data_product p WHERE a.question_id = %s AND p.id = %s",
+        after,
+        product,
+    )
+    assert 0 <= float(waited) <= 60
