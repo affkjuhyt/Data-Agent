@@ -97,6 +97,7 @@ function forecast(): Forecast {
     unit_label: 'nghìn tỷ đồng',
     model: {
       id: MODEL_ID,
+      version_id: V7_ID,
       version_label: 'v7',
       algorithm_label: 'Ensemble',
       mase: 0.64,
@@ -151,6 +152,7 @@ function forecast(): Forecast {
       'Lãi suất điều hành giữ 4,50% (kịch bản gốc) · lãi suất 12T thị trường theo dự báo ETS riêng · CPI theo công bố gần nhất · Tết 17/02/2027.',
     scenario_variables: SCENARIO_VARIABLES,
     scenario: scenario('Lãi suất điều hành +0,5 điểm từ T12/2026'),
+    scenario_blocked: null,
     session_id: 'ws-huy-dong-q4',
     added_to_session: false,
   };
@@ -164,6 +166,7 @@ function staleForecast(): Forecast {
     horizon_label: 'T9/2026 – T11/2026',
     model: {
       id: MODEL_ID,
+      version_id: 'fmv-deposit-retail-v6',
       version_label: 'v6',
       algorithm_label: 'SARIMAX',
       mase: 0.7,

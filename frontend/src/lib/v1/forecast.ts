@@ -509,6 +509,8 @@ export interface Forecast {
   model: {
     /** The forecast model: scenarios run on it, the model page opens it. */
     id: string;
+    /** The version that made this forecast; empty without one. */
+    version_id: string;
     version_label: string;
     algorithm_label: string;
     /** Backtest MASE of the version; null without a backtest. */
@@ -534,6 +536,8 @@ export interface Forecast {
   scenario_variables: string[];
   /** The scenario the screen ran; readers leave it null. */
   scenario: ForecastScenario | null;
+  /** Why no scenario can be run against this forecast; null when one can. */
+  scenario_blocked: string | null;
   /** The session it was asked from, for "Thêm vào phiên"; the job does not name it. */
   session_id: string | null;
 }
@@ -606,6 +610,7 @@ function readForecast(
     unit_label: '',
     model: {
       id: version?.model_id ?? '',
+      version_id: version?.id ?? '',
       version_label: version ? `v${version.version}` : '',
       algorithm_label: version ? algorithmLabel(version.algorithm) : '',
       mase: backtest ? num(backtest.mase) : null,
@@ -623,6 +628,7 @@ function readForecast(
     assumptions_text: assumptionText(raw.assumptions),
     scenario_variables: version ? variablesOf(version.features).map((v) => v.name) : [],
     scenario: null,
+    scenario_blocked: null,
     session_id: null,
     ...raw.display?.result,
   };
@@ -672,17 +678,43 @@ async function withActuals(raw: DetailWire, forecast: Forecast): Promise<Forecas
   };
 }
 
+/** Pages of 500 read before the latest forecast is drawn from what was read. */
+const PREDICTION_PAGES = 20;
+
+/*
+ * The predictions endpoint answers every period ever forecast (the latest cut-off of each),
+ * oldest period first, and has no "latest run" filter: its first page is the oldest forecast.
+ * Every page is read and only the newest cut-off's rows are kept, which is one run's forecast.
+ */
+async function latestPredictions(modelId: string): Promise<Schemas['PredictionPage']> {
+  let page = await ok<Schemas['PredictionPage']>(
+    api.GET('/v1/forecast-models/{id}/predictions', {
+      params: { path: { id: modelId }, query: { page_size: 500 } },
+    }),
+  );
+  const items = [...page.items];
+  for (let read = 1; page.next_page_token && read < PREDICTION_PAGES; read++) {
+    page = await ok<Schemas['PredictionPage']>(
+      api.GET('/v1/forecast-models/{id}/predictions', {
+        params: {
+          path: { id: modelId },
+          query: { page_size: 500, page_token: page.next_page_token },
+        },
+      }),
+    );
+    items.push(...page.items);
+  }
+  const newest = Math.max(...items.map((p) => Date.parse(p.cutoff_at)));
+  return { ...page, items: items.filter((p) => Date.parse(p.cutoff_at) === newest) };
+}
+
 /** A model and its latest predictions, the forecast the rail opens when no job is addressed. */
 export async function getModelForecast(modelId: string): Promise<Forecast> {
   const [model, predictions] = await Promise.all([
     ok<Schemas['ForecastModelDetail']>(
       api.GET('/v1/forecast-models/{id}', { params: { path: { id: modelId } } }),
     ),
-    ok<Schemas['PredictionPage']>(
-      api.GET('/v1/forecast-models/{id}/predictions', {
-        params: { path: { id: modelId }, query: { page_size: 50 } },
-      }),
-    ),
+    latestPredictions(modelId),
   ]);
   const version =
     model.current_version ??
@@ -716,6 +748,24 @@ export async function getModelForecast(modelId: string): Promise<Forecast> {
   return withActuals(raw, readForecast(raw, version, backtest));
 }
 
+/*
+ * POST /v1/forecast-models/{id}/scenarios names no version: the api runs a scenario on the
+ * model's released version. A job made by an older version would then be compared ("Chênh") with
+ * another version's numbers, so the screen does not offer the scenario there and says why.
+ */
+async function scenarioBlocked(version: VersionView): Promise<string | null> {
+  const model = await ok<Schemas['ForecastModelDetail']>(
+    api.GET('/v1/forecast-models/{id}', { params: { path: { id: version.model_id } } }),
+  ).catch(() => null);
+  const released = model?.current_version;
+  if (!released || released.id === version.id) return null;
+  return (
+    `Kịch bản chạy trên phiên bản đang dùng v${released.version}, còn dự báo này của ` +
+    `v${version.version}, nên kết quả không so được với dự báo này. Mở dự báo mới nhất của mô ` +
+    `hình để chạy kịch bản.`
+  );
+}
+
 /** A2: GET /v1/forecasts/{id}, its model version and that version's backtest. */
 export async function getForecast(id: string): Promise<Forecast> {
   const raw = await getDetail(id);
@@ -723,7 +773,9 @@ export async function getForecast(id: string): Promise<Forecast> {
   const [version, backtest] = versionId
     ? await Promise.all([getVersion(versionId), getBacktest(versionId).catch(() => null)])
     : [null, null];
-  return withActuals(raw, readForecast(raw, version, backtest));
+  const blocked = version ? await scenarioBlocked(version) : null;
+  const forecast = await withActuals(raw, readForecast(raw, version, backtest));
+  return blocked ? { ...forecast, scenario_blocked: blocked } : forecast;
 }
 
 interface ScenarioInput {
@@ -742,10 +794,18 @@ const MAX_POLL_MS = 5_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function scenarioPoints(modelId: string, scenarioId: string) {
+/** A scenario's predictions, read on the version it ran on, not on whatever serves later. */
+async function scenarioPoints(modelId: string, scenarioId: string, versionId: string) {
   const page = await ok<Schemas['PredictionPage']>(
     api.GET('/v1/forecast-models/{id}/predictions', {
-      params: { path: { id: modelId }, query: { scenario_id: scenarioId, page_size: 50 } },
+      params: {
+        path: { id: modelId },
+        query: {
+          scenario_id: scenarioId,
+          page_size: 50,
+          ...(versionId ? { model_version_id: versionId } : {}),
+        },
+      },
     }),
   );
   return {
@@ -770,6 +830,7 @@ function scenarioSummary(forecast: Forecast, points: { period: string; value: nu
  * written them. A variable the model does not use is refused with 422 (UC-15-05 E1).
  */
 export async function runScenario(forecast: Forecast, input: ScenarioInput) {
+  if (forecast.scenario_blocked) throw new Error(forecast.scenario_blocked);
   const accepted = await ok<Schemas['ScenarioAccepted']>(
     api.POST('/v1/forecast-models/{id}/scenarios', {
       params: { path: { id: forecast.model.id } },
@@ -786,6 +847,12 @@ export async function runScenario(forecast: Forecast, input: ScenarioInput) {
       } satisfies Schemas['ScenarioCreate'],
     }),
   );
+  // Without a released version the api picks its newest one, which only the answer names.
+  if (forecast.model.version_id && accepted.model_version_id !== forecast.model.version_id)
+    throw new Error(
+      `Kịch bản "${accepted.name}" đã chạy trên phiên bản khác của mô hình, không phải ` +
+        `${forecast.model.version_label} của dự báo này, nên không so được với dự báo này.`,
+    );
   const scenario: ForecastScenario = {
     id: accepted.id,
     text: accepted.name,
@@ -796,7 +863,9 @@ export async function runScenario(forecast: Forecast, input: ScenarioInput) {
   };
   for (let i = 0; i < SCENARIO_POLLS && scenario.points.length === 0; i++) {
     await wait(Math.min(accepted.poll_after_ms, MAX_POLL_MS));
-    scenario.points = (await scenarioPoints(forecast.model.id, accepted.id)).points;
+    scenario.points = (
+      await scenarioPoints(forecast.model.id, accepted.id, accepted.model_version_id)
+    ).points;
   }
   return { ...scenario, summary: scenarioSummary(forecast, scenario.points) };
 }
@@ -831,7 +900,11 @@ export function scenarioDisclaimer(
 
 /** Reads a queued scenario's predictions again. */
 export async function reloadScenario(forecast: Forecast, scenario: ForecastScenario) {
-  const { points, notice } = await scenarioPoints(forecast.model.id, scenario.id);
+  const { points, notice } = await scenarioPoints(
+    forecast.model.id,
+    scenario.id,
+    forecast.model.version_id,
+  );
   return {
     ...scenario,
     points,
