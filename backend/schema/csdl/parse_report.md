@@ -1,6 +1,6 @@
 # parse_d4 report
 
-191 tables in 23 schemas; 2204 own columns; 993 constraints; 183 indexes; 111 notes for routines/.
+181 tables in 22 schemas; 2085 own columns; 910 constraints; 164 indexes; 80 notes for routines/.
 
 ## Problems
 

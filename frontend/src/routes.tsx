@@ -174,9 +174,8 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     SESSIONS: { render: () => <SessionsPage /> },
     // /analyst/report/<id>, under "Phiên làm việc"; Cần bạn report_publish cards open it.
     REPORT: { render: () => <ReportReviewPage /> },
-    // P16 Kho riêng (VAULT) has no route: the action it exists for answers 501 (a thesis
-    // publication) until its worker does (docs/blueprint/STRATEGY.md §6, PL-03). P15's fuel price
-    // forecast screen, unrouted for its 501 pre-period bulletin, was deleted; its ledger stays.
+    // P15's fuel price forecast screen, unrouted for its 501 pre-period bulletin, was deleted;
+    // its ledger stays.
     EXPLORE: { render: () => <ExplorePage /> },
     // /analyst/artifact/<id>: an answer's or notebook's artifact, full screen.
     ARTIFACT: { render: () => <ArtifactPage /> },

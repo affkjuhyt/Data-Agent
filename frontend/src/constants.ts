@@ -43,8 +43,6 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       items: [
         { id: 'DASHBOARD', label: 'Dashboard', icon: 'chart' },
         { id: 'EXPLORE', label: 'Khám phá', icon: 'search' },
-        // P16 Kho riêng is out of navigation: publishing a thesis answers 501 until its page
-        // drafter exists (deferred, docs/blueprint/STRATEGY.md §6, PL-03); features/vault stays.
         { id: 'FORECAST', label: 'Dự báo', icon: 'trending-up' },
       ],
     },
@@ -342,7 +340,7 @@ export function doorLinksFor(
 
 /**
  * The rail groups the viewer may see: items needing a capability they lack are left out.
- * Capabilities are A1.2's (`exec_vault`, `admin`, …): GET /v1/me's organisation-wide ones plus
+ * Capabilities are A1.2's (`admin`, `compliance`, …): GET /v1/me's organisation-wide ones plus
  * what the chosen Data Space adds. The rail only hides links; the API still refuses on its own.
  */
 export function railFor(

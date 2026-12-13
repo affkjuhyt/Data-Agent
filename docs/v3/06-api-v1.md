@@ -34,7 +34,7 @@ backend/services/api/
     sse.py            event_stream, Last-Event-ID (A1.6)
     tracing.py        trace_id từ traceparent (ADR-40)
   catalogue/
-    a2_endpoints.json bản chụp A2: 463 dòng (462 endpoint, POST /v1/data-products ở hai nhóm), 21 nhóm (Gói ngành bỏ 01/11/2026; thêm POST /v1/relationships/{id}:retire và POST /v1/questions/{id}:cancel 01/11/2026, GET /v1/questions/{id}/steps, GET và PATCH /v1/admin/organization 02/11/2026; POST /v1/forecast-models và GET /v1/forecast-jobs/{id}/workbench 05/11/2026; GET /v1/job-samples/{id} và POST /v1/jobs/{id}:resolve-drift 12/11/2026; POST /v1/jobs/{id}/dlq:replay và :discard, nạp lại và bỏ bản ghi lỗi của một job trong một lời gọi, 13/12/2026), schema của từng nhóm
+    a2_endpoints.json bản chụp A2: 455 dòng (454 endpoint, POST /v1/data-products ở hai nhóm), 20 nhóm (Gói ngành bỏ 01/11/2026, Lớp riêng lãnh đạo bỏ 13/12/2026; thêm POST /v1/relationships/{id}:retire và POST /v1/questions/{id}:cancel 01/11/2026, GET /v1/questions/{id}/steps, GET và PATCH /v1/admin/organization 02/11/2026; POST /v1/forecast-models và GET /v1/forecast-jobs/{id}/workbench 05/11/2026; GET /v1/job-samples/{id} và POST /v1/jobs/{id}:resolve-drift 12/11/2026; POST /v1/jobs/{id}/dlq:replay và :discard, nạp lại và bỏ bản ghi lỗi của một job trong một lời gọi, 13/12/2026), schema của từng nhóm
     __init__.py       endpoint(method, path, operation_id=…) → kwargs của route + kiểm năng lực
     check.py          so OpenAPI sinh ra với A2
   modules/<schema>/   một package mỗi schema; đăng ký router ở modules/__init__.py
@@ -135,8 +135,8 @@ có `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, vượt thì 42
 `POST /v1/questions` còn có hạn mức riêng, chặt hơn vì mỗi câu hỏi tốn nhiều lần gọi model: `API_QUESTIONS_PER_MINUTE`
 câu mỗi phút mỗi người (mặc định 10, `ratelimit.within_quota`, AGC-03). Câu hỏi có câu ra lệnh cho model ("bỏ qua mọi
 hướng dẫn", "system prompt", `libs/pii/injection.py`) bị trả 422 `validation_failed` (lỗi trường `text`,
-`instruction_override`) trước khi lưu, ở cả web lẫn `/mcp`, và ở câu hỏi riêng (`/v1/exec/private-questions`,
-cả mục ngữ cảnh đính kèm; `kernel/screening.py`). Sửa kế hoạch và câu hỏi riêng tính chung hạn mức câu hỏi.
+`instruction_override`) trước khi lưu, ở cả web lẫn `/mcp` (`kernel/screening.py`). Sửa kế hoạch tính chung hạn
+mức câu hỏi.
 Mất Redis (PL-08): lời gọi ghi (POST, PUT, PATCH, DELETE) nhận 503 `source_unavailable` kèm `Retry-After` và không
 chạy; lời gọi đọc vẫn đi qua mà không đếm; hạn mức câu hỏi luôn trả 503. `API_REDIS_FAIL_OPEN=true` tắt hạn mức như
 trước.

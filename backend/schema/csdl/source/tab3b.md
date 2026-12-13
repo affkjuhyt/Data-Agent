@@ -1,6 +1,6 @@
 # Chi tiết bảng (D4)
 
-Tab này chứa D4, chi tiết cột, ràng buộc và trigger của từng bảng theo schema (D4.1–D4.24). D4 tách khỏi tab 3 vì tab 3 chạm giới hạn kích thước. Nguyên tắc (D1), cấu trúc schema (D2), danh mục bảng (D3), DDL (D5) và sơ đồ (D6) vẫn ở 3 · Thiết kế cơ sở dữ liệu.
+Tab này chứa D4, chi tiết cột, ràng buộc và trigger của từng bảng theo schema (D4.1–D4.23; D4.18 pack bỏ 01/11/2026, D4.24 exec bỏ 13/12/2026 theo quyết định xoá hẳn P16 Lớp riêng lãnh đạo, khác với tài liệu thiết kế). D4 tách khỏi tab 3 vì tab 3 chạm giới hạn kích thước. Nguyên tắc (D1), cấu trúc schema (D2), danh mục bảng (D3), DDL (D5) và sơ đồ (D6) vẫn ở 3 · Thiết kế cơ sở dữ liệu.
 
 ## D4. Chi tiết bảng
 
@@ -981,8 +981,6 @@ Trang tri thức của Data Space: loại (chỉ số, thực thể, nguồn, ch
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('metric','entity','source','topic')); CHECK cặp kind, subject\_kind (entity chỉ organization, product, segment, branch, channel; không có loại cá nhân, BR-167); CHECK (kind = 'topic' OR subject\_ref IS NOT NULL); `CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,79}$')`; CHECK (char\_length(index\_summary) <= 300); CHECK (status IN ('draft','active','stale','retired')); CHECK (status NOT IN ('active','stale') OR current\_version\_id IS NOT NULL); CHECK (status <> 'stale' OR stale\_reason IS NOT NULL); CHECK (classification IN ('public','internal','confidential','restricted')); CHECK (policy\_state IN ('pending','current')); UNIQUE (data\_space\_id, slug); FOREIGN KEY (current\_version\_id) REFERENCES context.knowledge\_page\_version(id) DEFERRABLE INITIALLY DEFERRED. Chỉ mục: duy nhất (data\_space\_id, kind, subject\_ref) WHERE subject\_ref IS NOT NULL AND status <> 'retired'; (data\_space\_id, status); GIN (tags); GIN to\_tsvector('simple', title || ' ' || index\_summary) cho mục lục. RLS (BR-163): ngoài org\_isolation, chính sách hạn chế cho SELECT với context\_read và với svc\_context khi app.knowledge\_reader = 'on': trang active hoặc stale, policy\_state = 'current', required\_data\_space\_ids nằm trong app.data\_space\_ids và mức phân loại không quá app.clearance; thiếu thiết lập thì không thấy dòng nào. Hàm context.knowledge\_page\_policy\_refresh tính lại required\_data\_space\_ids, classification, pii\_column\_refs, has\_external\_source từ nguồn của phiên bản đang phục vụ và phát context.knowledge\_page.policy\_changed khi đổi; context.knowledge\_policy\_invalidate đặt policy\_state = 'pending' cho trang dùng một nguồn.
 
-Bổ sung 10/10/2026 (P16, BR-194): thêm 'hypothesis' vào CHECK kind và 'exec\_publication' vào danh sách subject\_kind; cặp kind = 'hypothesis' chỉ đi với subject\_kind = 'exec\_publication', subject\_ref là exec.publication.id. Trang hypothesis do Exec service tạo qua Context service khi lãnh đạo công bố (UC-16-05); owner\_id là người phụ trách Data Space đích, khác người công bố.
-
 #### context.knowledge\_page\_version
 
 Một phiên bản trang: mẫu thân trang, trạng thái duyệt, người duyệt và người chứng nhận. Nội dung bất biến; sửa là tạo phiên bản mới (BR-164, ADR-13). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11, UC-07-12.
@@ -1010,8 +1008,6 @@ Một phiên bản trang: mẫu thân trang, trạng thái duyệt, người duy
 
 Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: UNIQUE (page\_id, version); CHECK (version > 0); CHECK (status IN ('draft','pending\_review','reviewed','certified','rejected','superseded')); CHECK (origin IN ('ingest','lint\_fix','saveback','manual')); CHECK (change\_size IN ('minor','major')); CHECK (char\_length(body) BETWEEN 1 AND 20000); `CHECK (body_sha256 ~ '^[0-9a-f]{64}$')`; CHECK (origin <> 'saveback' OR source\_answer\_id IS NOT NULL); CHECK (status NOT IN ('reviewed','certified','superseded') OR (reviewed\_by IS NOT NULL AND reviewed\_at IS NOT NULL)); CHECK người chứng nhận có đủ hai cột và khác created\_by, reviewed\_by trừ khi tổ chức bật tự duyệt (org.two\_people); FOREIGN KEY (page\_id), (parent\_version\_id), (knowledge\_run\_id). Chỉ mục: duy nhất (page\_id) WHERE status IN ('draft','pending\_review'), mỗi trang một bản nháp mở; (knowledge\_run\_id); (source\_answer\_id). Trigger trước INSERT, UPDATE: phiên bản mới ở draft, version = latest\_version\_no + 1 (tự điền), parent mặc định là phiên bản đang phục vụ, body\_sha256 tự tính, thân và tóm tắt không có số viết tay (BR-162); trang retired không nhận phiên bản; nội dung không sửa được; chỉ chuyển draft → pending\_review, rejected; pending\_review → reviewed, rejected, draft; reviewed → certified, superseded; certified → superseded. Gửi duyệt cần ít nhất một khẳng định, {{claim:…}} khớp knowledge\_claim, chỗ giữ số trong thân và khẳng định khớp knowledge\_figure, \[\[slug\]\] trỏ trang còn dùng có dòng knowledge\_link, bản lưu ngược có nguồn là câu trả lời (BR-161, BR-162, BR-167). Chứng nhận cần mọi nguồn ngoài có catalog.dataset\_version.certified\_at (BR-165). Trigger sau UPDATE: reviewed thì phiên bản phục vụ cũ chuyển superseded, trang trỏ current\_version\_id về phiên bản mới, status = 'active', bỏ cờ tạm mất chứng nhận, tính lại chính sách, phát context.knowledge\_page.published; certified phát context.knowledge\_page.certified. Trigger sau INSERT có knowledge\_run\_id: tăng knowledge\_run.pages\_changed, chặn khi vượt page\_limit hoặc lượt không ở analyzing, writing, checking (BR-166). RLS hạn chế cho người đọc: status reviewed, certified hoặc superseded, trang thấy được và người đọc có quyền trên mọi nguồn của chính phiên bản (hàm SECURITY DEFINER context.knowledge\_version\_sources\_ok). svc\_context không có DELETE.
 
-Bổ sung 10/10/2026 (P16, BR-194): thêm 'exec\_publish' vào CHECK origin. Thân trang hypothesis dùng thêm thẻ {{hyp:condition}} điền từ exec.publication khi hiển thị; trigger kiểm số viết tay (BR-162) miễn kiểm thẻ này như chỗ giữ số.
-
 #### context.knowledge\_source\_link
 
 Danh sách nguồn (sources\[\]) của một phiên bản kèm mã băm phần nguồn đã dùng; dùng để tìm trang bị ảnh hưởng khi nguồn đổi và để tính chính sách trang. Nội dung bất biến; chỉ thuộc tính quyền đổi được. Thêm 10/10/2026. Use case: UC-07-10, UC-07-11, UC-07-12.
@@ -1031,8 +1027,6 @@ Danh sách nguồn (sources\[\]) của một phiên bản kèm mã băm phần n
 | policy\_updated\_at | timestamptz |  |
 
 Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (source\_kind IN ('conflict\_claim','dataset\_version','document\_version','document\_chunk','metric\_version','answer','glossary\_term','knowledge\_page')); CHECK (NOT external OR dataset\_version\_id IS NOT NULL); CHECK (source\_kind <> 'dataset\_version' OR dataset\_version\_id = source\_ref); `CHECK (content_sha256 ~ '^[0-9a-f]{64}$')`; CHECK classification; UNIQUE (page\_version\_id, source\_kind, source\_ref). Chỉ mục: (source\_kind, source\_ref) để tìm trang bị ảnh hưởng; (dataset\_version\_id). Trigger trước INSERT: phiên bản còn draft. Trigger sau UPDATE OF data\_space\_id, classification, pii\_column\_refs: tính lại chính sách của trang đang phục vụ phiên bản đó trong cùng giao dịch (BR-163). svc\_context chỉ có SELECT, INSERT và UPDATE trên bốn cột quyền.
-
-Bổ sung 10/10/2026 (P16, BR-194): thêm 'exec\_publication' vào CHECK source\_kind; source\_kind này chỉ dùng cho phiên bản của trang kind hypothesis.
 
 #### context.knowledge\_claim
 
@@ -1585,7 +1579,7 @@ Sổ công cụ của agent (tab 5 G2, G2.1): một dòng mỗi công cụ, là 
 | schema\_sha256 | text | Băm JSON Schema sinh từ OpenAPI ở lần build gần nhất (ADR-48) |
 | status | text, bắt buộc, mặc định 'active' | draft, active, deprecated |
 
-Cột chung: id, created\_at, updated\_at (không có org\_id). Ràng buộc: UNIQUE (code); CHECK (code \~ '^\[a-z\]+(\\.\[a-z\_\]+)+$'); CHECK (permission\_level IN ('read','write\_derived','send\_external')); CHECK (default\_checkpoint IN ('none','on\_condition','before','always')); CHECK (status IN ('draft','active','deprecated')); CHECK (execution\_kinds <@ ARRAY\['interactive','plan','workflow'\] AND cardinality(execution\_kinds) > 0); CHECK (char\_length(model\_description) <= 400); CHECK (permission\_level <> 'send\_external' OR (default\_checkpoint = 'always' AND NOT mcp\_exposed)); CHECK (status <> 'active' OR cardinality(use\_cases) > 0); CHECK (NOT mcp\_exposed OR code !\~ '^exec\\.'). Chỉ mục: GIN (toolsets); GIN (use\_cases). Quyền: mọi vai trò svc\_\* đọc; chỉ vai trò migration ghi. Dữ liệu khởi tạo: 57 dòng của tab 5 G2 (bỏ hai công cụ pack.\* theo quyết định 01/11/2026), gồm use\_cases lấy từ ma trận tab 2 mục 11.4.
+Cột chung: id, created\_at, updated\_at (không có org\_id). Ràng buộc: UNIQUE (code); CHECK (code \~ '^\[a-z\]+(\\.\[a-z\_\]+)+$'); CHECK (permission\_level IN ('read','write\_derived','send\_external')); CHECK (default\_checkpoint IN ('none','on\_condition','before','always')); CHECK (status IN ('draft','active','deprecated')); CHECK (execution\_kinds <@ ARRAY\['interactive','plan','workflow'\] AND cardinality(execution\_kinds) > 0); CHECK (char\_length(model\_description) <= 400); CHECK (permission\_level <> 'send\_external' OR (default\_checkpoint = 'always' AND NOT mcp\_exposed)); CHECK (status <> 'active' OR cardinality(use\_cases) > 0); CHECK (NOT mcp\_exposed OR code !\~ '^exec\\.'). Chỉ mục: GIN (toolsets); GIN (use\_cases). Quyền: mọi vai trò svc\_\* đọc; chỉ vai trò migration ghi. Dữ liệu khởi tạo: 52 dòng của tab 5 G2 (bỏ hai công cụ pack.\* theo quyết định 01/11/2026 và năm công cụ exec.\* theo quyết định 13/12/2026), gồm use\_cases lấy từ ma trận tab 2 mục 11.4.
 
 #### agent.agent\_trigger
 
@@ -3801,218 +3795,3 @@ Sổ dự báo: mỗi dự báo đã phát hành (bản tin, câu trả lời, t
 Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: CHECK (issued\_via IN ('bulletin','answer','monitor','manual')); CHECK (status IN ('open','scored','void')); CHECK (status <> 'scored' OR (actual IS NOT NULL AND abs\_error IS NOT NULL AND in80 IS NOT NULL AND in95 IS NOT NULL AND miss IS NOT NULL AND scored\_at IS NOT NULL)); CHECK (status <> 'void' OR (actual IS NULL AND void\_reason IS NOT NULL AND length(btrim(void\_reason)) > 0)); CHECK (event\_at IS NULL OR issued\_at < event\_at); CHECK (abs\_error IS NULL OR abs\_error >= 0); CHECK (crps IS NULL OR crps >= 0); CHECK (prob\_up IS NULL OR (prob\_up >= 0 AND prob\_up <= 1)); CHECK (pit IS NULL OR (pit >= 0 AND pit <= 1)); CHECK (in80 IS NOT TRUE OR in95 IS TRUE); CHECK (in95 IS NOT FALSE OR miss IS TRUE); UNIQUE (prediction\_id, issued\_via); FOREIGN KEY (forecast\_model\_id) REFERENCES forecast.forecast\_model(id); FOREIGN KEY (model\_version\_id) REFERENCES forecast.model\_version(id); FOREIGN KEY (prediction\_id) REFERENCES forecast.prediction(id); FOREIGN KEY (job\_id) REFERENCES forecast.forecast\_job(id); FOREIGN KEY (accuracy\_log\_id) REFERENCES forecast.accuracy\_log(id). Chỉ mục: (forecast\_model\_id, period DESC); (status, period) WHERE status = 'open'; (event\_id). Trigger ledger\_entry\_guard: các cột forecast\_model\_id, model\_version\_id, prediction\_id, job\_id, period, scope, issued\_at, issued\_via, event\_id, event\_at, baseline\_value, point, quantiles, prob\_up, fund\_probs, contributions không sửa được sau khi ghi; status chỉ đổi open → scored, open → void, scored → scored (chấm lại khi giá công bố được đính chính, bản chấm cũ giữ trong accuracy\_log theo UC-15-06); không có DELETE (svc\_forecast không có quyền DELETE trên bảng này) (BR-185).
 
 Bổ sung 10/10/2026 cho bảng sẵn có (BR-183, BR-184, ADR-44) ghi ngay dưới từng bảng: forecast.model\_version (algorithm formula\_mc), forecast.prediction (interval\_method monte\_carlo), inbox.hitl\_request (kind formula\_component, D4.10).
-
-### D4.24 Schema exec
-
-Schema của Exec vault service cho P16 Lớp riêng lãnh đạo (UC-16-01 đến UC-16-06, thêm 10/10/2026). Mọi cột chứa nội dung là bytea bản mã; cột bản rõ chỉ là cột vận hành (owner\_id, due\_at, status, kind, thời điểm). Hai lớp bảo vệ độc lập: mã hoá phía thiết bị và trong OpenBao (ADR-46) là lớp chính, nên DBA hay vai trò bỏ qua RLS cũng chỉ thấy bản mã; RLS chỉ chủ kho là lớp thứ hai. Mọi bảng FORCE ROW LEVEL SECURITY; chính sách chủ kho dùng owner\_id = current\_setting('app.user\_id')::uuid, Gateway đặt app.user\_id cùng app.org\_id. Vai trò: svc\_exec (Exec service, thay chủ kho), svc\_exec\_worker (workflow chấm và Agent Bằng chứng trên Temporal, đặt app.exec\_workflow = 'on'), exec\_read chỉ cấp trên exec.publication cho svc\_context. Không cấp quyền đọc bảng exec cho vai trò quản trị nào (BR-189). Tham số mật mã: AEAD XChaCha20-Poly1305 (nonce 24 byte, tag 16 byte); khoá bọc 72 byte; hộp niêm phong X25519 (crypto\_box\_seal, thêm 48 byte); điều kiện RSA-OAEP SHA-256 với khoá Transit RSA-4096 (512 byte).
-
-#### exec.vault
-
-Kho riêng của một lãnh đạo: khoá công khai X25519 để workflow niêm phong kết quả gửi chủ kho, khoá riêng đã bọc bằng khoá kho (VMK), tên khoá điều kiện trong OpenBao, chính sách rời vị trí. Máy chủ không giữ VMK hay bản rõ (BR-189, ADR-46). Use case: UC-16-01, UC-16-06.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user; chủ kho, mỗi người một kho |
-| status | text, bắt buộc, mặc định 'active' | active, sealed, shredded |
-| aead\_alg | text, bắt buộc, mặc định 'xchacha20poly1305' | Thuật toán AEAD của VMK và DEK |
-| box\_public\_key | bytea, bắt buộc | Khoá công khai X25519, 32 byte |
-| box\_private\_key\_ct | bytea, bắt buộc | Khoá riêng X25519 mã hoá bằng VMK trên thiết bị; ghi rỗng khi huỷ khoá |
-| transit\_key\_name | text, bắt buộc | Khoá điều kiện trong OpenBao Transit, dạng exec-cond-{org\_id}-{owner\_id}; RSA-4096 riêng mỗi kho |
-| transit\_key\_version | integer, bắt buộc, mặc định 1 | Phiên bản khoá Transit hiện hành |
-| exit\_policy | text, bắt buộc, mặc định 'seal' | seal, selective\_handover, shred; theo hợp đồng (BR-195) |
-| contract\_ref | text | Số hợp đồng hoặc phụ lục quy định exit\_policy |
-| sealed\_read\_until | date | Hạn chủ kho còn mở kho đã niêm phong; quá hạn thì huỷ khoá |
-| recovery\_checked\_at | timestamptz | Lần gần nhất chủ kho mở thử bằng mã khôi phục giấy (R-34) |
-| sealed\_at | timestamptz |  |
-| shredded\_at | timestamptz |  |
-
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (status IN ('active','sealed','shredded')); CHECK (aead\_alg IN ('xchacha20poly1305')); CHECK (exit\_policy IN ('seal','selective\_handover','shred')); CHECK (octet\_length(box\_public\_key) = 32); CHECK (status = 'shredded' OR octet\_length(box\_private\_key\_ct) = 72); CHECK (transit\_key\_version > 0); CHECK (status <> 'sealed' OR sealed\_at IS NOT NULL); CHECK (status <> 'shredded' OR shredded\_at IS NOT NULL); UNIQUE (org\_id, owner\_id); UNIQUE (transit\_key\_name). Chỉ mục: (status); (sealed\_read\_until) WHERE status = 'sealed'. RLS: ngoài org\_isolation, chính sách hạn chế owner\_only cho mọi lệnh với svc\_exec: owner\_id = current\_setting('app.user\_id')::uuid; svc\_exec\_worker chỉ SELECT owner\_id, status, box\_public\_key, transit\_key\_name, transit\_key\_version (quyền cột) khi app.exec\_workflow = 'on'; chính sách exec\_admin cho svc\_exec khi app.exec\_admin = 'on' (AC05, AC06 qua UC-16-06) chỉ SELECT id, owner\_id, status, exit\_policy, sealed\_read\_until, không có cột khoá; vì RLS không giới hạn cột cho cùng một vai trò, quyền này cấp qua hàm SECURITY DEFINER exec.vault\_admin\_overview() (chỉ svc\_exec được gọi), chính sách của bảng không có nhánh quản trị. Trigger trước UPDATE: chỉ chuyển active → sealed, shredded; sealed → shredded; shredded là trạng thái cuối; box\_public\_key, transit\_key\_name không đổi; chuyển shredded thì đặt box\_private\_key\_ct = '\\x' và xoá mọi dòng exec.vault\_key\_wrap của kho trong cùng giao dịch (BR-195). svc\_exec không có DELETE.
-
-#### exec.vault\_key\_wrap
-
-Một cách mở kho: VMK bọc bằng khoá dẫn xuất từ đầu ra WebAuthn PRF của passkey, hmac-secret của khoá phần cứng, hoặc mã khôi phục giấy 24 từ qua Argon2id. Kho cần ít nhất 2 khoá bọc còn hiệu lực, một khoá ngoại tuyến (BR-189). Use case: UC-16-01, UC-16-06.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| vault\_id | uuid, bắt buộc | FK vault |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user; bằng vault.owner\_id |
-| kind | text, bắt buộc | passkey\_prf, hardware\_key, recovery\_code |
-| credential\_id | bytea | Mã credential WebAuthn; null với recovery\_code |
-| label | text, bắt buộc | Tên chủ kho đặt, ví dụ “iPhone”, “YubiKey két sắt”, “Mã giấy 10/2026” |
-| kdf | text, bắt buộc | hkdf\_sha256 với PRF và hmac-secret; argon2id với mã giấy |
-| kdf\_salt | bytea, bắt buộc | Muối 32 byte gửi vào PRF hoặc KDF |
-| wrapped\_vmk | bytea, bắt buộc | VMK mã hoá AEAD bằng khoá dẫn xuất, 72 byte |
-| last\_used\_at | timestamptz |  |
-| revoked\_at | timestamptz |  |
-
-Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: CHECK (kind IN ('passkey\_prf','hardware\_key','recovery\_code')); CHECK ((kind = 'recovery\_code') = (credential\_id IS NULL)); CHECK (kdf IN ('hkdf\_sha256','argon2id')); CHECK ((kind = 'recovery\_code') = (kdf = 'argon2id')); CHECK (octet\_length(kdf\_salt) = 32); CHECK (octet\_length(wrapped\_vmk) = 72); FOREIGN KEY (vault\_id) REFERENCES exec.vault(id). Chỉ mục: duy nhất (vault\_id, credential\_id) WHERE credential\_id IS NOT NULL; (vault\_id) WHERE revoked\_at IS NULL. RLS: owner\_only như exec.vault; svc\_exec\_worker không có quyền. Trigger trước UPDATE: chỉ đổi last\_used\_at, revoked\_at; chặn thu hồi làm kho còn dưới 2 khoá bọc còn hiệu lực hoặc không còn khoá ngoại tuyến (hardware\_key hoặc recovery\_code), trừ khi kho đang chuyển shredded (BR-189). Thay khoá là thêm dòng mới; svc\_exec có DELETE chỉ trong trigger huỷ khoá của exec.vault.
-
-#### exec.thesis
-
-Luận điểm: nội dung (nhận định, lý do, mức tự tin, thẻ, bản sao điều kiện) là bản mã AEAD bằng DEK riêng; điều kiện chấm là bản mã RSA-OAEP bằng khoá Transit của kho; due\_at và status bản rõ để workflow lập lịch. Nội dung bất biến sau khi ghi (BR-188). Use case: UC-16-01, UC-16-03, UC-16-04, UC-16-05.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| vault\_id | uuid, bắt buộc | FK vault |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user; bằng vault.owner\_id |
-| content\_ct | bytea, bắt buộc | Nonce và bản mã XChaCha20-Poly1305 của JSON {statement, rationale, confidence, tags, condition}; dữ liệu kèm (AAD) là id, owner\_id, content\_version |
-| wrapped\_dek | bytea, bắt buộc | DEK 256 bit bọc bằng VMK, 72 byte |
-| content\_version | smallint, bắt buộc, mặc định 1 | Phiên bản định dạng bản rõ |
-| cond\_ct | bytea, bắt buộc | RSA-OAEP SHA-256 của JSON {metric\_ref, ref\_kind, scope, period, comparator, threshold, threshold\_hi, unit}; chỉ svc\_exec\_worker giải mã qua OpenBao (BR-189) |
-| cond\_key\_version | integer, bắt buộc | Phiên bản khoá Transit đã dùng |
-| due\_at | timestamptz, bắt buộc | Thời điểm chấm, làm tròn tới giờ (R-35); ví dụ 2026-10-22 18:00 với kỳ điều hành 22/10/2026 |
-| committed\_at | timestamptz, bắt buộc, mặc định now() | Mốc ghi, dùng xếp hiệu chỉnh theo thời gian |
-| status | text, bắt buộc, mặc định 'open' | open, invalid\_condition, scoring, scored, unresolvable, withdrawn |
-| evidence\_state | text, bắt buộc, mặc định 'pending' | pending, two\_sided, one\_sided, insufficient; trigger của thesis\_evidence cập nhật |
-| evidence\_refreshed\_at | timestamptz |  |
-| supersedes\_id | uuid | FK thesis; luận điểm mà luận điểm này thay |
-| withdrawn\_at | timestamptz |  |
-| workflow\_id | text | Mã ExecThesisWorkflow trên Temporal |
-
-Cột chung: id, org\_id, created\_at, created\_by. Không có updated\_\*: nội dung bất biến, chỉ status, evidence\_state, evidence\_refreshed\_at, withdrawn\_at, workflow\_id đổi được (quyền cột). Ràng buộc: CHECK (status IN ('open','invalid\_condition','scoring','scored','unresolvable','withdrawn')); CHECK (evidence\_state IN ('pending','two\_sided','one\_sided','insufficient')); CHECK (due\_at >= committed\_at + interval '1 day'); CHECK (content\_version > 0); CHECK (octet\_length(content\_ct) BETWEEN 41 AND 65536); CHECK (octet\_length(wrapped\_dek) = 72); CHECK (octet\_length(cond\_ct) = 512); CHECK (cond\_key\_version > 0); CHECK ((status = 'withdrawn') = (withdrawn\_at IS NOT NULL)); CHECK (withdrawn\_at IS NULL OR withdrawn\_at < due\_at); CHECK (supersedes\_id IS NULL OR supersedes\_id <> id); FOREIGN KEY (vault\_id) REFERENCES exec.vault(id); FOREIGN KEY (supersedes\_id) REFERENCES exec.thesis(id). Chỉ mục: (owner\_id, due\_at); (status, due\_at) WHERE status IN ('open','scoring'); (supersedes\_id). RLS: owner\_only cho svc\_exec; svc\_exec\_worker chỉ SELECT id, owner\_id, vault\_id, cond\_ct, cond\_key\_version, due\_at, status và UPDATE status, evidence\_state, evidence\_refreshed\_at khi app.exec\_workflow = 'on' (không có quyền trên content\_ct, wrapped\_dek). Trigger trước INSERT: kho active, owner\_id bằng vault.owner\_id, kho có từ 2 khoá bọc còn hiệu lực trong đó một khoá ngoại tuyến (BR-189); supersedes\_id cùng chủ kho; due\_at phải tròn giờ theo UTC (phút, giây bằng 0; kiểm ở trigger vì date\_trunc trên timestamptz không dùng được trong CHECK). Trigger trước UPDATE: chặn đổi content\_ct, wrapped\_dek, cond\_ct, cond\_key\_version, due\_at, committed\_at, owner\_id; chỉ chuyển open → scoring, invalid\_condition, withdrawn; scoring → scored, unresolvable, open; withdrawn chỉ khi now() < due\_at (BR-188). svc\_exec không có DELETE.
-
-#### exec.thesis\_evidence
-
-Một mục trong lô bằng chứng do Agent Bằng chứng tìm mù (BR-190): phía, loại, độ mạnh bản rõ; nội dung (tóm tắt, số, query\_run\_id, nguồn, kỳ, độ mới) niêm phong bằng box\_public\_key của kho nên chỉ chủ kho mở được. Lô mới không xoá lô cũ. Use case: UC-16-03.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| thesis\_id | uuid, bắt buộc | FK thesis |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user |
-| batch\_no | integer, bắt buộc | Lô thứ mấy của luận điểm; màn hiện lô lớn nhất, so với lô trước |
-| side | text, bắt buộc | support, against (so với điều kiện đúng) |
-| item\_kind | text, bắt buộc | evidence, none\_found, insufficient |
-| strength | text | weak, moderate, strong; chỉ có với evidence (luật ở tab 5 G10.3) |
-| freshness\_ok | boolean, bắt buộc | Nguồn còn trong hạn độ mới lúc tìm |
-| sealed\_ct | bytea, bắt buộc | Hộp niêm phong X25519 cho chủ kho |
-| agent\_run\_id | uuid, bắt buộc | logic → agent.agent\_run của Agent Bằng chứng |
-| recorded\_at | timestamptz, bắt buộc, mặc định now() |  |
-
-Cột chung: id, org\_id, created\_at. Bản ghi bất biến. Ràng buộc: CHECK (side IN ('support','against')); CHECK (item\_kind IN ('evidence','none\_found','insufficient')); CHECK (strength IS NULL OR strength IN ('weak','moderate','strong')); CHECK ((item\_kind = 'evidence') = (strength IS NOT NULL)); CHECK (item\_kind <> 'evidence' OR freshness\_ok); CHECK (batch\_no > 0); CHECK (octet\_length(sealed\_ct) BETWEEN 49 AND 65536); FOREIGN KEY (thesis\_id) REFERENCES exec.thesis(id). Chỉ mục: (thesis\_id, batch\_no DESC). RLS: owner\_only SELECT cho svc\_exec; svc\_exec\_worker chỉ INSERT. Không vai trò nào có UPDATE, DELETE. Trigger ràng buộc kiểm cuối giao dịch: mỗi (thesis\_id, batch\_no) có ít nhất một dòng side = 'support' và một dòng side = 'against' (BR-190); batch\_no bằng lô lớn nhất cộng 1; luận điểm đang open. Trigger sau INSERT: cập nhật thesis.evidence\_state (two\_sided khi cả hai phía có evidence; insufficient khi có dòng insufficient; còn lại one\_sided) và evidence\_refreshed\_at.
-
-#### exec.thesis\_score
-
-Điểm chấm của luận điểm, chỉ ghi thêm (BR-191): kết quả bản rõ; giá trị quan sát, điều kiện đã dùng, phiên bản chỉ số hoặc data product, query\_run\_id và biên nhận niêm phong cho chủ kho. Brier tính trên thiết bị vì mức tự tin là bản mã. Use case: UC-16-04.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| thesis\_id | uuid, bắt buộc | FK thesis |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user |
-| kind | text, bắt buộc | final, restatement |
-| outcome | text, bắt buộc | correct, incorrect, unresolvable |
-| as\_of | timestamptz, bắt buộc | Thời điểm dữ liệu dùng để chấm, bằng thesis.due\_at |
-| attempt\_no | smallint, bắt buộc, mặc định 1 | Lần thử chấm thành công; tối đa 14 |
-| sealed\_ct | bytea, bắt buộc | Hộp niêm phong cho chủ kho |
-| workflow\_run\_id | text, bắt buộc | Mã lượt Temporal |
-| scored\_at | timestamptz, bắt buộc, mặc định now() |  |
-
-Cột chung: id, org\_id, created\_at. Bản ghi bất biến. Ràng buộc: CHECK (kind IN ('final','restatement')); CHECK (outcome IN ('correct','incorrect','unresolvable')); CHECK (kind = 'final' OR outcome <> 'unresolvable'); CHECK (attempt\_no BETWEEN 1 AND 14); CHECK (octet\_length(sealed\_ct) BETWEEN 49 AND 16384); FOREIGN KEY (thesis\_id) REFERENCES exec.thesis(id). Chỉ mục: duy nhất (thesis\_id) WHERE kind = 'final'; (owner\_id, scored\_at DESC). RLS: owner\_only SELECT cho svc\_exec; svc\_exec\_worker chỉ INSERT. Không vai trò nào có UPDATE, DELETE. Trigger trước INSERT: kind final cần thesis ở scoring và as\_of = due\_at; restatement cần đã có dòng final. Trigger sau INSERT kind final: thesis.status chuyển scored (correct, incorrect) hoặc unresolvable.
-
-#### exec.memory\_item
-
-Mục bộ nhớ riêng: ưu tiên, lý do quyết định, câu hỏi đã hỏi, bản chụp câu trả lời, ghi chú (gồm mục nhận bàn giao). Huỷ một mục là xoá DEK đã bọc và bản mã. Use case: UC-16-02, UC-16-06.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| vault\_id | uuid, bắt buộc | FK vault |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user |
-| kind | text, bắt buộc | priority, decision\_reason, question, answer\_snapshot, note |
-| content\_ct | bytea | Bản mã AEAD của nội dung; null sau khi huỷ |
-| wrapped\_dek | bytea | DEK bọc bằng VMK, 72 byte; null sau khi huỷ |
-| content\_version | smallint, bắt buộc, mặc định 1 |  |
-| related\_thesis\_id | uuid | FK thesis |
-| handover\_item\_id | uuid | logic → exec.handover\_item của kho người bàn giao; có với mục nhận bàn giao |
-| shredded\_at | timestamptz |  |
-
-Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: CHECK (kind IN ('priority','decision\_reason','question','answer\_snapshot','note')); CHECK ((shredded\_at IS NULL) = (content\_ct IS NOT NULL AND wrapped\_dek IS NOT NULL)); CHECK (shredded\_at IS NOT NULL OR (octet\_length(wrapped\_dek) = 72 AND octet\_length(content\_ct) BETWEEN 41 AND 262144)); CHECK (handover\_item\_id IS NULL OR kind = 'note'); FOREIGN KEY (vault\_id) REFERENCES exec.vault(id); FOREIGN KEY (related\_thesis\_id) REFERENCES exec.thesis(id). Chỉ mục: (owner\_id, created\_at DESC); (owner\_id, kind). RLS: owner\_only cho svc\_exec; svc\_exec\_worker không có quyền. Trigger trước INSERT: kho active, đủ khoá bọc như exec.thesis (BR-189). Trigger trước UPDATE: chỉ cho phép huỷ (đặt content\_ct, wrapped\_dek null và shredded\_at = now()); không sửa nội dung. svc\_exec không có DELETE.
-
-#### exec.key\_access\_log
-
-Sổ truy cập khoá, chỉ ghi thêm (BR-192): mỗi lần workflow giải mã điều kiện, niêm phong kết quả, mỗi lần thiết bị mở kho, bọc lại để bàn giao, xoay hoặc huỷ khoá. Ghi trước khi gọi OpenBao, kèm correlation\_id mà OpenBao ghi ở nhật ký audit (header X-Exec-Correlation) để đối chiếu hai phía. Use case: UC-16-03, UC-16-04, UC-16-06.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| vault\_id | uuid, bắt buộc | logic → exec.vault |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user; chủ kho |
-| thesis\_id | uuid | logic → exec.thesis; null với sự kiện mức kho |
-| key\_kind | text, bắt buộc | condition\_transit, vault\_key, box\_key |
-| action | text, bắt buộc | decrypt\_condition, unlock, seal\_evidence, seal\_score, rewrap\_handover, rotate, shred |
-| purpose | text, bắt buộc | validate, evidence\_refresh, scoring, unlock, handover, rotation, shred |
-| actor\_kind | text, bắt buộc | workflow, owner\_device, admin\_request |
-| actor\_ref | text, bắt buộc | Mã workflow và activity, nhãn khoá bọc, hoặc mã handover |
-| correlation\_id | uuid, bắt buộc | Gửi kèm lời gọi OpenBao, có trong nhật ký audit của OpenBao |
-| at | timestamptz, bắt buộc, mặc định now() |  |
-
-Cột chung: id, org\_id. Bản ghi bất biến. Ràng buộc: CHECK (key\_kind IN ('condition\_transit','vault\_key','box\_key')); CHECK (action IN ('decrypt\_condition','unlock','seal\_evidence','seal\_score','rewrap\_handover','rotate','shred')); CHECK (purpose IN ('validate','evidence\_refresh','scoring','unlock','handover','rotation','shred')); CHECK (actor\_kind IN ('workflow','owner\_device','admin\_request')); CHECK (action <> 'decrypt\_condition' OR (key\_kind = 'condition\_transit' AND actor\_kind = 'workflow' AND thesis\_id IS NOT NULL)); UNIQUE (correlation\_id). Chỉ mục: (owner\_id, at DESC); (thesis\_id, at DESC). RLS: owner\_only SELECT cho svc\_exec; svc\_exec và svc\_exec\_worker chỉ INSERT. Không vai trò nào có UPDATE, DELETE. Trigger trước INSERT action decrypt\_condition: đếm dòng cùng thesis\_id trong 24 giờ; từ 3 thì chặn bằng cách không ghi dòng (ném lỗi sẽ huỷ cả sự kiện; workflow chỉ gọi OpenBao khi INSERT ... RETURNING trả dòng) và phát exec.key.decrypt\_limit\_exceeded để Audit service ghi audit.security\_event (BR-192).
-
-#### exec.handover
-
-Yêu cầu xử lý kho khi chủ kho rời vị trí: niêm phong, bàn giao có chọn lọc hoặc huỷ khoá theo hợp đồng (BR-195). Bảng không có cột bản mã nên AC05, AC06 đọc được qua chính sách exec\_admin. Use case: UC-16-06.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| vault\_id | uuid, bắt buộc | FK vault |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user; chủ kho rời vị trí |
-| kind | text, bắt buộc | seal, selective\_handover, shred |
-| reason | text, bắt buộc | leave\_position, contract\_end, owner\_request, sealed\_expired |
-| requested\_by | uuid, bắt buộc | logic → org.app\_user; chủ kho hoặc AC05 |
-| owner\_participates | boolean, bắt buộc | Chủ kho tự xác nhận bằng passkey |
-| approved\_by | uuid | logic → org.app\_user; AC06, bắt buộc với shred khi chủ kho không tham gia |
-| approved\_at | timestamptz |  |
-| successor\_id | uuid | logic → org.app\_user; bắt buộc với selective\_handover |
-| status | text, bắt buộc, mặc định 'requested' | requested, approved, in\_progress, completed, rejected, cancelled |
-| items\_total | integer, bắt buộc, mặc định 0 | Số mục bàn giao |
-| contract\_ref | text | Số hợp đồng hoặc phụ lục |
-| certificate\_sha256 | text | Băm biên bản huỷ khoá (tên và phiên bản khoá Transit, số khoá bọc đã xoá, thời điểm, ngày hết hạn sao lưu OpenBao) |
-| completed\_at | timestamptz |  |
-
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('seal','selective\_handover','shred')); CHECK (reason IN ('leave\_position','contract\_end','owner\_request','sealed\_expired')); CHECK (status IN ('requested','approved','in\_progress','completed','rejected','cancelled')); CHECK (kind <> 'selective\_handover' OR (successor\_id IS NOT NULL AND owner\_participates)); CHECK (successor\_id IS NULL OR successor\_id <> owner\_id); CHECK (kind <> 'shred' OR owner\_participates OR reason = 'sealed\_expired' OR status IN ('requested','rejected','cancelled') OR approved\_by IS NOT NULL); CHECK (approved\_by IS NULL OR approved\_by <> requested\_by); CHECK (items\_total >= 0); CHECK (status <> 'completed' OR completed\_at IS NOT NULL); CHECK (kind <> 'shred' OR status <> 'completed' OR certificate\_sha256 \~ '^\[0-9a-f\]{64}$'); FOREIGN KEY (vault\_id) REFERENCES exec.vault(id). Chỉ mục: duy nhất (vault\_id) WHERE status IN ('requested','approved','in\_progress'); (status, created\_at). RLS: owner\_only cho svc\_exec; chính sách exec\_admin cho svc\_exec khi app.exec\_admin = 'on' (SELECT, INSERT, UPDATE status, approved\_by, approved\_at). Trigger sau UPDATE sang completed: seal đặt vault sealed và sealed\_read\_until theo hợp đồng; shred đặt vault shredded và phát exec.vault.shred\_requested qua outbox để worker xoá khoá Transit (BR-195).
-
-#### exec.handover\_item
-
-Một mục bàn giao đang trung chuyển: chủ kho cũ giải mã trên thiết bị và niêm phong lại bằng box\_public\_key của kho người kế nhiệm; người nhận mở, mã hoá lại vào kho mình rồi dòng bị xoá. Luận điểm và điểm chấm không bàn giao. Use case: UC-16-06.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| handover\_id | uuid, bắt buộc | FK handover |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user; chủ kho bàn giao |
-| successor\_id | uuid, bắt buộc | logic → org.app\_user; người nhận |
-| source\_kind | text, bắt buộc | memory\_item, thesis\_note |
-| source\_id | uuid, bắt buộc | logic → exec.memory\_item hoặc exec.thesis của kho cũ |
-| payload\_sealed | bytea, bắt buộc | Hộp niêm phong X25519 cho kho người nhận |
-| imported\_at | timestamptz | Người nhận đã nhập vào kho mình |
-
-Cột chung: id, org\_id, created\_at, created\_by. Ràng buộc: CHECK (source\_kind IN ('memory\_item','thesis\_note')); CHECK (octet\_length(payload\_sealed) BETWEEN 49 AND 262144); CHECK (successor\_id <> owner\_id); UNIQUE (handover\_id, source\_kind, source\_id); FOREIGN KEY (handover\_id) REFERENCES exec.handover(id). Chỉ mục: (successor\_id) WHERE imported\_at IS NULL. RLS: chủ kho cũ INSERT (owner\_id = app.user\_id); người nhận SELECT và UPDATE imported\_at (successor\_id = app.user\_id). Trigger trước INSERT: handover kind selective\_handover ở approved hoặc in\_progress, owner\_id và successor\_id khớp handover; tăng handover.items\_total. Việc dọn hằng ngày xoá dòng đã nhập hoặc quá 30 ngày; đây là ngoại lệ duy nhất có DELETE trong schema exec.
-
-#### exec.publication
-
-Bản công bố của một luận điểm, là bản rõ do lãnh đạo chọn câu chữ; nguồn của trang tri thức kind hypothesis (BR-194). Điều kiện ở cột có cấu trúc để thân trang không có số viết tay (BR-162). Use case: UC-16-05.
-
-| Cột | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| thesis\_id | uuid, bắt buộc | FK thesis |
-| owner\_id | uuid, bắt buộc | logic → org.app\_user |
-| title | text, bắt buộc |  |
-| statement\_public | text, bắt buộc | Câu giả thuyết trung tính, không chứa số viết tay |
-| ref\_kind | text, bắt buộc | metric, data\_product |
-| metric\_ref | text, bắt buộc | Mã chỉ số (context.metric) hoặc mã data product (context.data\_product) |
-| scope | jsonb, bắt buộc, mặc định '{}' | Phạm vi theo chiều, ví dụ {"product": "E5RON92"} |
-| period\_label | text, bắt buộc | Ví dụ 2026-10-22, 2026-W45 |
-| comparator | text, bắt buộc | gte, lte, gt, lt, between |
-| threshold | numeric, bắt buộc |  |
-| threshold\_hi | numeric | Bắt buộc khi between |
-| unit | text, bắt buộc | Ví dụ VND/l, % |
-| due\_at | timestamptz, bắt buộc | Bằng thesis.due\_at |
-| attribution | text, bắt buộc, mặc định 'role\_only' | named, role\_only |
-| attribution\_label | text, bắt buộc | Tên hoặc chức danh hiển thị, ví dụ “Thành viên Ban điều hành” |
-| confidence\_public | numeric(3,2) | Chỉ có khi lãnh đạo chọn hiện |
-| rationale\_public | text | Chỉ có khi lãnh đạo chọn hiện |
-| target\_data\_space\_id | uuid, bắt buộc | logic → org.data\_space |
-| knowledge\_page\_id | uuid | logic → context.knowledge\_page kind hypothesis |
-| status | text, bắt buộc, mặc định 'pending\_review' | pending\_review, published, rejected, withdrawn |
-| published\_at | timestamptz |  |
-| withdrawn\_at | timestamptz |  |
-
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (ref\_kind IN ('metric','data\_product')); CHECK (comparator IN ('gte','lte','gt','lt','between')); CHECK ((comparator = 'between') = (threshold\_hi IS NOT NULL)); CHECK (threshold\_hi IS NULL OR threshold\_hi > threshold); CHECK (attribution IN ('named','role\_only')); CHECK (confidence\_public IS NULL OR confidence\_public BETWEEN 0.50 AND 0.99); CHECK (status IN ('pending\_review','published','rejected','withdrawn')); CHECK (status <> 'published' OR (published\_at IS NOT NULL AND knowledge\_page\_id IS NOT NULL)); CHECK (status <> 'withdrawn' OR withdrawn\_at IS NOT NULL); CHECK (statement\_public !\~ '\[0-9\]'); FOREIGN KEY (thesis\_id) REFERENCES exec.thesis(id). Chỉ mục: duy nhất (thesis\_id) WHERE status IN ('pending\_review','published'); (target\_data\_space\_id, status). RLS: owner\_only cho svc\_exec; exec\_read (cấp cho svc\_context) SELECT khi status IN ('pending\_review','published'); người đọc trang thấy theo chính sách trang (BR-163). Trigger trước INSERT: thesis cùng chủ kho, ở open hoặc scored; due\_at bằng thesis.due\_at. Trigger sau UPDATE: published, withdrawn phát exec.publication.published, exec.publication.withdrawn để Context service chuyển trang.
-
-Bổ sung cho D4.5 do P16 (10/10/2026, đã nhập vào bộ sinh ngày 11/10/2026, ghi ở D4.5 dưới từng bảng): context.knowledge\_page thêm kind 'hypothesis' với subject\_kind 'exec\_publication' (subject\_ref là exec.publication.id) vào CHECK kind và CHECK cặp kind, subject\_kind; context.knowledge\_source\_link thêm source\_kind 'exec\_publication'; context.knowledge\_page\_version thêm origin 'exec\_publish'; thân trang hypothesis dùng thêm thẻ {{hyp:condition}} điền từ exec.publication khi hiển thị, được trigger BR-162 miễn kiểm như chỗ giữ số. RLS hạn chế của trang không đổi. Trang kind hypothesis không là nguồn figures cho câu trả lời (G9.5) và không là nguồn bằng chứng của Agent Bằng chứng cho kho của chính người công bố (BR-190, BR-194).

@@ -52,7 +52,7 @@ from libs.dataagent_db.models import context
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
 from libs.sql_guard import SqlRejected
-from services.worker_agent import lineage, private
+from services.worker_agent import lineage, metric_answer
 from services.worker_agent.agentic.blocks import time_order
 from services.worker_agent.answer import chart_check
 from services.worker_agent.events import Event, Handler
@@ -151,7 +151,7 @@ async def _question(
     period: str | None = None,
 ) -> Snapshot:
     spec = tile.spec if isinstance(tile.spec, dict) else {}
-    event, data = await private.answer(
+    event, data = await metric_answer.answer(
         {
             "id": str(tile.id),
             "org_id": str(org),
@@ -162,7 +162,6 @@ async def _question(
             # A metric tile reads the session's period in place of the one its question names.
             "period": period,
         },
-        private=False,
         caller_kind="tile",
         caller_id=tile.id,
     )

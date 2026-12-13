@@ -1,4 +1,4 @@
-"""OpenBao for every service: one AppRole (or static token) login, KV v2 and Transit, via hvac.
+"""OpenBao for every service: one AppRole (or static token) login and KV v2, via hvac.
 
 The api, worker-agent, worker-ingest and the crawler each carried their own client (urllib or
 httpx), each with its own login cache and its own idea of what may go wrong. This is the one they
@@ -146,28 +146,6 @@ class OpenBao:
             "purge secret",
             lambda client: client.secrets.kv.v2.delete_metadata_and_all_versions(
                 path=path, mount_point=mount
-            ),
-        )
-
-    def transit_key(self, name: str, *, mount: str = "transit") -> dict[str, Any]:
-        """A Transit key's description (type, versions and their public halves)."""
-
-        def read(client: hvac.Client) -> dict[str, Any]:
-            data = client.secrets.transit.read_key(name=name, mount_point=mount)["data"]
-            if not isinstance(data, dict):
-                raise ValueError("not a Transit key")
-            return dict(data)
-
-        return self._call("read key", read)
-
-    def create_transit_key(
-        self, name: str, *, key_type: str, exportable: bool = False, mount: str = "transit"
-    ) -> None:
-        """Create a Transit key; for an existing one OpenBao changes nothing, so a retry is safe."""
-        self._call(
-            "create key",
-            lambda client: client.secrets.transit.create_key(
-                name=name, key_type=key_type, exportable=exportable, mount_point=mount
             ),
         )
 

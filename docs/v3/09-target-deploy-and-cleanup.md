@@ -11,8 +11,8 @@ ADR-28: modular monolith, 5 khối triển khai, ranh giới module là schema v
 
 | Khối | Mã | Image | Nội dung (O7.4) | Vai trò CSDL |
 | --- | --- | --- | --- | --- |
-| `api` | `backend/services/api` | `dataagent/api` | Mọi module phục vụ yêu cầu đồng bộ, mỗi module một schema | `svc_` của 22 schema |
-| `worker-agent` | `backend/services/worker_agent` | `dataagent/worker-agent` | Lượt chạy agent (runtime mỏng trên Pydantic, ADR-37), chốt kỳ, đánh giá, theo dõi; Temporal từ R3 | `svc_agent`, `svc_qa`, `svc_query`, `svc_period`, `svc_eval`, `svc_monitor`, `svc_inbox`, `svc_notify`, `svc_exec_worker` |
+| `api` | `backend/services/api` | `dataagent/api` | Mọi module phục vụ yêu cầu đồng bộ, mỗi module một schema | `svc_` của 21 schema |
+| `worker-agent` | `backend/services/worker_agent` | `dataagent/worker-agent` | Lượt chạy agent (runtime mỏng trên Pydantic, ADR-37), chốt kỳ, đánh giá, theo dõi; Temporal từ R3 | `svc_agent`, `svc_qa`, `svc_query`, `svc_period`, `svc_eval`, `svc_monitor`, `svc_inbox`, `svc_notify` |
 | `worker-ingest` | `backend/services/worker_ingest` | `dataagent/worker-ingest` | Nạp, parse tài liệu (Docling, ADR-34), embedding, biên soạn tri thức | `svc_ingest`, `svc_pipeline`, `svc_document`, `svc_conflict`, `svc_catalog`, `svc_context` |
 | `crawler` | `backend/services/crawler` | `dataagent/crawler` | HTTP và Playwright trong sandbox, chỉ ra ngoài qua egress proxy | `svc_acquire` |
 | `ml-forecast` | `backend/services/ml_forecast` | `dataagent/ml-forecast` | Backtest, huấn luyện. Đã có: Deployment `deploy/k8s/*/service/ml-forecast.yaml`, worker-agent gọi `FORECAST_SERVICE_URL` | `svc_forecast` |
@@ -81,7 +81,7 @@ tính năng mới trong dịch vụ cũ, phần còn lại của R0 làm thẳng
 
 | Giữ | Thêm | Bỏ |
 | --- | --- | --- |
-| PostgreSQL 16 + PgBouncer (transaction pooling, ADR-31); Kafka; Redis; MinIO; Qdrant; OpenBao (thêm Transit cho P16); Keycloak; vLLM + LiteLLM; Langfuse + ClickHouse; Prometheus, Grafana (Grafana gỡ 01/11/2026 vì chỉ có dashboard của KB cũ; dựng lại cùng dashboard V3 theo ADR-40) | Debezium / Kafka Connect cho outbox (ADR-06), Apicurio (ADR-32); TEI hoặc Infinity (ADR-35); egress proxy cho `crawler`; Model gateway (ADR-41); Loki, Tempo, Alertmanager qua OpenTelemetry (ADR-40); Temporal từ R3 (ADR-05/33) | Neo4j (ADR-04, sau G3), MongoDB, `model_service`, `llm-exporter`: đã xoá 01/11/2026; Kong chỉ khi APISIX qua kiểm `{id}:verb` ở Giai đoạn 0 (ADR-30) |
+| PostgreSQL 16 + PgBouncer (transaction pooling, ADR-31); Kafka; Redis; MinIO; Qdrant; OpenBao (KV; Transit chỉ P16 dùng, P16 bỏ 13/12/2026); Keycloak; vLLM + LiteLLM; Langfuse + ClickHouse; Prometheus, Grafana (Grafana gỡ 01/11/2026 vì chỉ có dashboard của KB cũ; dựng lại cùng dashboard V3 theo ADR-40) | Debezium / Kafka Connect cho outbox (ADR-06), Apicurio (ADR-32); TEI hoặc Infinity (ADR-35); egress proxy cho `crawler`; Model gateway (ADR-41); Loki, Tempo, Alertmanager qua OpenTelemetry (ADR-40); Temporal từ R3 (ADR-05/33) | Neo4j (ADR-04, sau G3), MongoDB, `model_service`, `llm-exporter`: đã xoá 01/11/2026; Kong chỉ khi APISIX qua kiểm `{id}:verb` ở Giai đoạn 0 (ADR-30) |
 
 ### 4.3 Sửa ngay trong đường deploy hiện tại
 
@@ -131,8 +131,8 @@ Thứ tự:
    với model Pydantic của route. Rồi sửa bốn nhóm đã xong cho qua cổng.
 2. **Nhóm còn lại**, theo màn người dùng chạm trước và theo G1–G4 ở §3: Quản trị và Tích hợp (G2); Nguồn và
    danh mục, Lớp ngữ cảnh, Tài liệu, Nạp dữ liệu, Xung đột (G3); Theo dõi, báo cáo, thông báo; Kỹ năng; Chính
-   sách; Kiểm toán; Kỳ chốt; Biến đổi dữ liệu; Gói ngành; Thu thập, Dự báo (G4); Lớp riêng lãnh đạo (màn P16 đã
-   có).
+   sách; Kiểm toán; Kỳ chốt; Biến đổi dữ liệu; Gói ngành; Thu thập, Dự báo (G4); Lớp riêng lãnh đạo (P16 bỏ hẳn
+   13/12/2026).
 
 ## 6. Cần chốt
 

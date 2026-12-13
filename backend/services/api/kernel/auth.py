@@ -27,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from services.api.kernel.problems import Problem
 
-# Capabilities of A1.2 plus exec_vault (tab 4, Lớp riêng lãnh đạo). The three
+# Capabilities of A1.2 (exec_vault went with the executive vault, 13/12/2026). The three
 # special values of the "Quyền" column (channel, client, —) are not
 # capabilities: they describe how the caller authenticates.
 CAPABILITIES = frozenset(
@@ -46,7 +46,6 @@ CAPABILITIES = frozenset(
         "admin",
         "compliance",
         "audit_read",
-        "exec_vault",
     }
 )
 

@@ -25,10 +25,9 @@ policies applied to the result (a run from before one of them last changed is no
 the as-of date. A succeeded run with that key, younger than QUERY_CACHE_TTL_S (600 s;
 0 turns it off) and whose stored result is whole (at most STORED_ROWS, not truncated), answers
 without touching the source: the new run is recorded as usual, with that run named in result_ref
-("query_run:<id>"), and its own copy of the rows. Never reused: a private run (nothing of it is
-stored), and the callers that must read the source now: a tile refresh (UC-02-02), a receipt
-replay (it is how a changed source is detected), a period close, a pipeline, and the internal
-workspace (read through the asker's own session).
+("query_run:<id>"), and its own copy of the rows. Never reused by the callers that must read the
+source now: a tile refresh (UC-02-02), a receipt replay (it is how a changed source is detected), a
+period close, a pipeline, and the internal workspace (read through the asker's own session).
 """
 
 from __future__ import annotations
@@ -431,12 +430,6 @@ def driver_for(kind: str) -> Any:
         raise SecretUnavailable(f"queries on a {kind} source are not wired yet") from exc
 
 
-def _stored_error(outcome: QueryOutcome, private: bool) -> str | None:
-    if outcome.error is None or not private:
-        return outcome.error
-    return f"private run {outcome.status}"
-
-
 @dataclass
 class Bound:
     """The SQL as `principal_id` may run it, and the policies that shaped it."""
@@ -604,18 +597,12 @@ async def run_query(
     secrets: SecretReader,
     metric_version_ids: Sequence[uuid.UUID] = (),
     as_of: datetime.date | None = None,
-    private: bool = False,
     run_id: uuid.UUID | None = None,
     limit: int = MAX_ROWS,
     versions: Sequence[VersionRead] = (),
     quality_gate: bool = False,
 ) -> QueryOutcome:
-    """`private=True` is the channel of UC-16-02: the run is recorded (who, which source, status,
-    counts, result hash) but neither its SQL, whose literals come from the question, nor its rows,
-    nor an error message that may quote either. BR-193 / AC-16-02-10: none of the question's text
-    is left in a table.
-
-    `run_id` names a run the api already recorded (POST /v1/query-runs, the explorer): that row is
+    """`run_id` names a run the api already recorded (POST /v1/query-runs, the explorer): that row is
     completed instead of a new one written. `limit` (at most BR-03's 10 000) caps the rows.
 
     `versions` (DF-06, the internal workspace only) reads those datasets as they were at an
@@ -679,7 +666,6 @@ async def run_query(
         # for it in every Data Space: never reused.
         if (
             outcome.error is None
-            and not private
             and not historic
             and caller_kind in CACHEABLE_CALLERS
             and source.secret_ref != INTERNAL_WORKSPACE
@@ -706,10 +692,10 @@ async def run_query(
                 )
         recorded = {
             "source_id": source.id,
-            "sql_generated": "" if private else sql,
-            "sql_executed": "" if private else executed,
+            "sql_generated": sql,
+            "sql_executed": executed,
             "status": "failed" if outcome.error else "running",
-            "error": _stored_error(outcome, private),
+            "error": outcome.error,
             "policies_applied": applied_policy_ids,
         }
         if existing:
@@ -819,7 +805,7 @@ async def run_query(
             .where(q.QueryRun.id == run_id)
             .values(
                 status=outcome.status,
-                error=_stored_error(outcome, private),
+                error=outcome.error,
                 row_count=len(outcome.rows) if outcome.ok else None,
                 result_hash=outcome.result_hash,
                 result_ref=cache_ref,
@@ -827,7 +813,7 @@ async def run_query(
                 duration_ms=int((time.monotonic() - started) * 1000),
             )
         )
-        if outcome.ok and not private:
+        if outcome.ok:
             session.add(
                 q.QueryResult(
                     id=uuid7(),

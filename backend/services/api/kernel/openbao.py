@@ -1,8 +1,8 @@
 """The api's OpenBao, from its own AppRole (OPENBAO_ROLE_ID, OPENBAO_SECRET_ID): libs/openbao.
 
-The api writes a source account typed in the UI, reads a model provider's key and keeps the exec
-vault's Transit keys. Its AppRole policy (dataagent-api-policy, deploy/rollout/roles/k8s_openbao)
-grants exactly that; the api used to hold the root token for it. One client per process, so the
+The api writes a source account typed in the UI and reads a model provider's key. Its AppRole
+policy (dataagent-api-policy, deploy/rollout/roles/k8s_openbao) grants exactly that; the api used
+to hold the root token for it. One client per process, so the
 login is shared by every call until a little before its lease ends.
 
 Without an AppRole the static OPENBAO_TOKEN is used, which is what a test or a local run sets; a

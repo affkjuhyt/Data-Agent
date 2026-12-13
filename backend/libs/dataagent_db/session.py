@@ -26,9 +26,7 @@ ENV_PREFIX = "DATAAGENT_DB_URL__"
 
 # Settings the policies of tab 3b read besides app.org_id and app.user_id; anything else is refused
 # so a typo cannot silently leave a policy without its input.
-EXTRA_SETTINGS = frozenset(
-    {"knowledge_reader", "data_space_ids", "clearance", "exec_workflow", "exec_admin", "caller_id"}
-)
+EXTRA_SETTINGS = frozenset({"knowledge_reader", "data_space_ids", "clearance", "caller_id"})
 
 # context.classification_rank('internal'). No per-reader clearance is stored yet, so a reader
 # sees public and internal and nothing higher (BR-163). The context API's reader_settings uses

@@ -61,8 +61,6 @@ AUTH_HDR=(-H "X-Vault-Token: $ROOT_TOKEN")
 mounts=$(json "${AUTH_HDR[@]}" "$BAO_URL/v1/sys/mounts")
 echo "$mounts" | python3 -c 'import sys,json; d=json.load(sys.stdin); exit(0 if "secret/" in d else 1)' \
   || json "${AUTH_HDR[@]}" -X POST "$BAO_URL/v1/sys/mounts/secret" -d '{"type":"kv","options":{"version":"2"}}' > /dev/null
-echo "$mounts" | python3 -c 'import sys,json; d=json.load(sys.stdin); exit(0 if "transit/" in d else 1)' \
-  || json "${AUTH_HDR[@]}" -X POST "$BAO_URL/v1/sys/mounts/transit" -d '{"type":"transit"}' > /dev/null
 
 auth=$(json "${AUTH_HDR[@]}" "$BAO_URL/v1/sys/auth")
 echo "$auth" | python3 -c 'import sys,json; d=json.load(sys.stdin); exit(0 if "approle/" in d else 1)' \
@@ -90,5 +88,5 @@ sed -i \
   -e "s#^WORKER_AGENT_OPENBAO_SECRET_ID=.*#WORKER_AGENT_OPENBAO_SECRET_ID=$WORKER_AGENT_SECRET_ID#" \
   "$SECRETS_ENV"
 
-echo "OpenBao ready: KV v2 (secret/), transit/, workload AppRoles."
+echo "OpenBao ready: KV v2 (secret/), workload AppRoles."
 echo "OpenBao credentials written to $SECRETS_ENV — re-run create-secrets.sh, then restart workloads that read them."

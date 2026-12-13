@@ -23,6 +23,7 @@ import contextlib
 import datetime
 import json
 import logging
+import os
 import re
 import socket
 import time
@@ -254,3 +255,14 @@ async def run(redis: Any, stop: asyncio.Event) -> None:
             logger.warning("worker-agent | connector try failed (%s)", type(exc).__name__)
         finally:
             await redis.lrem(PROCESSING, 1, try_id)
+
+
+def redis_from_env() -> Any | None:
+    url = os.environ.get("REDIS_URL")
+    if not url:
+        return None
+    import redis.asyncio as redis
+
+    # Redis closes a client idle for 300 s (redis.conf `timeout`); the check pings a pooled
+    # connection idle that long before using it, instead of failing the request on it.
+    return redis.from_url(url, decode_responses=True, health_check_interval=30)

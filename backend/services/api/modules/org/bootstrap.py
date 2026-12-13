@@ -53,7 +53,7 @@ class DefaultRole:
 
 DEFAULT_ROLES: tuple[DefaultRole, ...] = (
     DefaultRole("AC01", "Người dùng nghiệp vụ", ("ask",)),
-    DefaultRole("AC02", "Lãnh đạo", ("ask", "exec_vault")),
+    DefaultRole("AC02", "Lãnh đạo", ("ask",)),
     DefaultRole("AC03", "Người phụ trách dữ liệu", ("ask", "view_detail", "steward", "approve")),
     DefaultRole(
         "AC04",

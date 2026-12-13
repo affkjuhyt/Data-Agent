@@ -312,13 +312,14 @@ def tools(api_database: str) -> list[dict[str, Any]]:
     return SEED
 
 
-def test_the_seed_is_the_57_tools_of_g2_and_meets_tool_defs_checks(
+def test_the_seed_is_the_52_tools_of_g2_and_meets_tool_defs_checks(
     tools: list[dict[str, Any]], seed: Seed
 ) -> None:
     # Tab 5 G2: 48 tools plus the 11 of ADR-54, less pack.suggest_mappings and
-    # pack.propose_decisions (industry packs dropped 01/11/2026); tab 3b: "57 dòng".
-    assert len(tools) == 57
-    assert len({t["code"] for t in tools}) == 57
+    # pack.propose_decisions (industry packs dropped 01/11/2026) and the five exec.* tools (the
+    # executive vault dropped 13/12/2026); tab 3b: "52 dòng".
+    assert len(tools) == 52
+    assert len({t["code"] for t in tools}) == 52
     for t in tools:
         code = t["code"]
         assert re.fullmatch(r"[a-z]+(\.[a-z_]+)+", code), code
@@ -333,8 +334,6 @@ def test_the_seed_is_the_57_tools_of_g2_and_meets_tool_defs_checks(
             assert t["default_checkpoint"] == "always" and not t["mcp_exposed"], code
         assert t["use_cases"], code
         assert all(re.fullmatch(r"UC-\d{2}-\d{2}", uc) for uc in t["use_cases"]), code
-        if t["mcp_exposed"]:
-            assert not code.startswith("exec."), code
 
     # The rows are in the table, active, as the seed has them: PostgreSQL ran tool_def's CHECKs.
     with seed.conn.cursor() as cur:

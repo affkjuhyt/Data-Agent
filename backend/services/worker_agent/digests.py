@@ -324,7 +324,7 @@ async def alerts(
 
 # Capabilities an org-wide role carries that a Data Space role cannot add (api
 # org/identity.py ORG_ONLY_CAPABILITIES).
-ORG_ONLY = frozenset({"admin", "compliance", "audit_read", "exec_vault"})
+ORG_ONLY = frozenset({"admin", "compliance", "audit_read"})
 # hitl_request states still waiting for a person (api inbox/routes.py PENDING).
 PENDING = ("open", "reassigned")
 

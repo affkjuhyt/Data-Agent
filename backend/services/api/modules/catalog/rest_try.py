@@ -14,7 +14,7 @@ written anywhere: no outbox event, no row. Contract with the worker:
 - the api BLPOPs the answer for at most WAIT_SECONDS, then drops both keys whatever happened.
 
 The request holds the headers the person typed (never a credential: the route refuses those) and
-lives a minute in Redis only, like the private questions of UC-16-02 (exec/private_channel.py).
+lives a minute in Redis only.
 """
 
 from __future__ import annotations

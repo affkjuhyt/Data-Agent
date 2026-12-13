@@ -55,6 +55,7 @@ def test_every_schema_outbox_is_open_to_the_relay(db):
             "SELECT count(*) FROM pg_policies WHERE tablename = 'outbox' "
             "AND policyname IN ('outbox_relay_read', 'outbox_relay_publish')",
         )
-        # One outbox per schema of dataagent: 22 since schema pack went (01/11/2026).
-        == 22 * 2
+        # One outbox per schema of dataagent: 21 since schema pack (01/11/2026) and schema exec
+        # (13/12/2026) went.
+        == 21 * 2
     )

@@ -30,7 +30,6 @@ import { createDataPrepHandlers } from './dataPrep';
 import { createAnswerProductHandlers } from './answerProducts';
 import { createDataProductsHandlers } from './dataProducts';
 import { createErrorBookHandlers } from './errorBook';
-import { createExecHandlers } from './exec';
 import { createApprovalsHandler, type ApprovalSource } from './approvals';
 import { createDocumentHandlers } from './documents';
 import { createExploreHandlers } from './explore';
@@ -134,7 +133,6 @@ export function createHandlers() {
     ...createReportHandlers(),
     ...createSemanticLayerHandlers(),
     ...createErrorBookHandlers(),
-    ...createExecHandlers(),
     ...createInboxHandlers(),
     ...createHomeHandlers(),
 

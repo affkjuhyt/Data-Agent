@@ -18,7 +18,7 @@ with the reason, and a listed table that seeds again fails the test so the list 
 
 Seeing 0 rows proves something only when the row can be seen at all, so each table also needs a
 role that reads B's row when acting for B (the positive control). The tables where no role can,
-because a restrictive policy narrows them to a person or to a visible answer, are named in
+because a restrictive policy narrows them to a visible answer, are named in
 OWNER_SCOPED. For them, and for every table, the structural test holds the organisation layer
 itself: row-level security on, the one org_isolation policy every table shares, and no other
 permissive policy (permissive policies are OR-ed, so any other one could widen it) but the
@@ -50,23 +50,9 @@ APP_SCHEMAS_SQL = (
 # each entry is a table the sweep does not cover.
 UNSEEDED: dict[str, str] = {}
 # No role reads B's row as B here: a restrictive policy on top of org_isolation narrows the table
-# to its owner or successor (exec.*, the personal vault and handover, BR-189/190) or to the rows
-# of an answer the reader may see (qa receipts). The structural test covers their org layer.
+# to the rows of an answer the reader may see (qa receipts). The structural test covers their org
+# layer.
 OWNER_SCOPED: dict[str, str] = {
-    **{
-        f"exec.{t}": "owner_only / workflow_only / successor_read restrict to one person"
-        for t in (
-            "handover",
-            "handover_item",
-            "key_access_log",
-            "memory_item",
-            "thesis",
-            "thesis_evidence",
-            "thesis_score",
-            "vault",
-            "vault_key_wrap",
-        )
-    },
     "qa.answer_receipt": "answer_receipt_answer_visible: only with an answer the reader sees",
     "qa.answer_receipt_figure": "answer_receipt_figure_receipt_visible: only with its receipt",
     "qa.receipt_replay": "receipt_replay_receipt_visible: only with its receipt",

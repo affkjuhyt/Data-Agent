@@ -34,7 +34,6 @@ const CAPABILITY_NAME: Record<string, string> = {
   admin: 'Quản trị',
   compliance: 'Tuân thủ',
   audit_read: 'Đọc nhật ký kiểm toán',
-  exec_vault: 'Kho riêng',
 };
 
 /*

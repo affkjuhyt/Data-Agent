@@ -14,12 +14,6 @@
   changed_when: true
   no_log: true
 
-- name: Enable transit
-  ansible.builtin.command: "{{ bao_exec }} env BAO_TOKEN={{ bao_keys.root_token }} bao secrets enable transit"
-  when: "'transit/' not in (bao_mounts.stdout | from_json)"
-  changed_when: true
-  no_log: true
-
 - name: Write read policy
   ansible.builtin.shell: |
     set -euo pipefail
@@ -33,9 +27,9 @@
   changed_when: false
   no_log: true
 
-# The api is the one workload that writes: a source account typed in the UI (catalog), a
-# model provider's key it reads (governance, always under providers/) and the exec vault's
-# Transit keys. Its policy names exactly those, on paths that do not overlap: the api can store
+# The api is the one workload that writes: a source account typed in the UI (catalog) and a
+# model provider's key it reads (governance, always under providers/). Its policy names exactly
+# those, on paths that do not overlap: the api can store
 # a source password but never read one, and reads no secret outside providers/. Overlapping
 # rules would be decided by OpenBao's priority, where a rule with a `+` loses to `tenants/*`:
 # measured, that gave read and no write on the sources path. It used to hold the root token.
@@ -48,7 +42,6 @@
     path "secret/data/tenants/+/sources/*" { capabilities = ["create", "update"] }
     path "secret/metadata/tenants/+/sources/*" { capabilities = ["list", "delete"] }
     path "secret/data/tenants/+/providers/*" { capabilities = ["read"] }
-    path "transit/keys/exec-cond-*" { capabilities = ["create", "update", "read"] }
     POLICY
   args:
     executable: /bin/bash

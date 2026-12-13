@@ -105,8 +105,7 @@
       "UC-10-01",
       "UC-10-02",
       "UC-12-02",
-      "UC-15-02",
-      "UC-16-02"
+      "UC-15-02"
     ],
     "status": "active"
   },
@@ -804,8 +803,7 @@
       "UC-05-04",
       "UC-07-10",
       "UC-07-11",
-      "UC-12-02",
-      "UC-16-02"
+      "UC-12-02"
     ],
     "status": "active"
   },
@@ -908,100 +906,6 @@
       "UC-15-01",
       "UC-15-06",
       "UC-15-08"
-    ],
-    "status": "active"
-  },
-  {
-    "code": "exec.thesis.structure",
-    "permission_level": "read",
-    "owner_service": "Agent runtime",
-    "endpoints": [],
-    "model_description": "Chỉ dùng trong phiên riêng của chủ kho: đổi câu nhận định thành bản nháp điều kiện chấm (chỉ số, phép so sánh, giá trị, đơn vị, kỳ, ngày chấm) kèm độ tin. Kết quả trả về thiết bị, không lưu. Không dùng ngoài phiên exec.",
-    "toolsets": [],
-    "execution_kinds": [
-      "interactive"
-    ],
-    "restricted_agent_kinds": [],
-    "mcp_exposed": false,
-    "default_checkpoint": "none",
-    "use_cases": [
-      "UC-16-01"
-    ],
-    "status": "active"
-  },
-  {
-    "code": "exec.memory.propose",
-    "permission_level": "write_derived",
-    "owner_service": "Agent runtime",
-    "endpoints": [],
-    "model_description": "Chỉ dùng trong phiên riêng của chủ kho: đề xuất ghi một ưu tiên, lý do quyết định hoặc ghi chú vào kho riêng. Luôn cần lãnh đạo bấm Lưu; thiết bị mã hoá rồi mới ghi. Không dùng cho bộ nhớ agent thường; việc đó là memory.write.",
-    "toolsets": [],
-    "execution_kinds": [
-      "interactive"
-    ],
-    "restricted_agent_kinds": [],
-    "mcp_exposed": false,
-    "default_checkpoint": "always",
-    "use_cases": [
-      "UC-16-02"
-    ],
-    "status": "active"
-  },
-  {
-    "code": "exec.evidence.gather",
-    "permission_level": "read",
-    "owner_service": "Agent runtime",
-    "endpoints": [],
-    "model_description": "Dùng trong ExecThesisWorkflow để tìm bằng chứng ủng hộ và phản bác cho một điều kiện ở dạng trung tính, từ dự báo, truy vấn, tri thức (trừ giả thuyết) và chất lượng dữ liệu. Không nhận câu nhận định, người viết hay mức tự tin.",
-    "toolsets": [],
-    "execution_kinds": [
-      "workflow"
-    ],
-    "restricted_agent_kinds": [
-      "evidence"
-    ],
-    "mcp_exposed": false,
-    "default_checkpoint": "none",
-    "use_cases": [
-      "UC-16-03"
-    ],
-    "status": "active"
-  },
-  {
-    "code": "exec.thesis.score",
-    "permission_level": "read",
-    "owner_service": "Exec vault service",
-    "endpoints": [],
-    "model_description": "Activity chấm tất định của ExecThesisWorkflow: đọc giá trị tại due_at theo as_of và so với điều kiện đã giải mã, niêm phong kết quả. Không cấp cho agent nào và không gọi từ Planner.",
-    "toolsets": [],
-    "execution_kinds": [
-      "workflow"
-    ],
-    "restricted_agent_kinds": [],
-    "mcp_exposed": false,
-    "default_checkpoint": "none",
-    "use_cases": [
-      "UC-16-04"
-    ],
-    "status": "active"
-  },
-  {
-    "code": "exec.publish.request",
-    "permission_level": "write_derived",
-    "owner_service": "Exec vault service",
-    "endpoints": [
-      "POST /v1/exec/theses/{id}/publications"
-    ],
-    "model_description": "Chỉ dùng trong phiên của chủ kho, sau khi lãnh đạo xác nhận câu chữ: tạo bản công bố và trang giả thuyết nháp từ luận điểm. Luôn qua duyệt của người phụ trách Data Space đích. Không dùng để công bố nội dung chưa được xác nhận.",
-    "toolsets": [],
-    "execution_kinds": [
-      "interactive"
-    ],
-    "restricted_agent_kinds": [],
-    "mcp_exposed": false,
-    "default_checkpoint": "always",
-    "use_cases": [
-      "UC-16-05"
     ],
     "status": "active"
   },

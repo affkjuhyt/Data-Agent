@@ -81,7 +81,7 @@ them: `org_id` (the uuid users carry as Keycloak's `tenant_id`), `org_code`, `or
 | Role | Who | Capabilities |
 | --- | --- | --- |
 | AC01 | Người dùng nghiệp vụ | ask (an agent is seated with it) |
-| AC02 | Lãnh đạo | ask, exec_vault |
+| AC02 | Lãnh đạo | ask (exec_vault removed with the executive vault, 13/12/2026) |
 | AC03 | Người phụ trách dữ liệu | ask, view_detail, steward, approve |
 | AC04 | Kỹ sư dữ liệu | ask, view_detail, upload, prepare_data, admin_data, writeback |
 | AC05 | Quản trị hệ thống | admin |

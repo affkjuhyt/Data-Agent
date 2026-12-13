@@ -17,7 +17,6 @@ from services.api.modules import (
     context,
     document,
     eval,
-    exec,
     forecast,
     governance,
     inbox,
@@ -55,5 +54,4 @@ ROUTERS: list[APIRouter] = [
     integration.router,
     acquire.router,
     forecast.router,
-    exec.router,
 ]

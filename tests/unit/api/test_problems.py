@@ -78,10 +78,10 @@ def _db_error(sqlstate: str, message: str, constraint_name: str | None = None) -
     ("error", "status", "code", "detail"),
     [
         (
-            _db_error("23514", "Kho thiếu khoá bọc (BR-189)"),
+            _db_error("23514", "Chỉ thêm nguồn vào phiên bản còn draft (BR-164)"),
             422,
             "business_rule_violated",
-            "Kho thiếu khoá bọc (BR-189)",
+            "Chỉ thêm nguồn vào phiên bản còn draft (BR-164)",
         ),
         (
             _db_error(
@@ -96,10 +96,10 @@ def _db_error(sqlstate: str, message: str, constraint_name: str | None = None) -
         (_db_error("23505", "duplicate key", "role_org_id_code_key"), 409, "conflict", None),
         (_db_error("42501", "permission denied for table x"), 403, "forbidden", None),
         (
-            _db_error("42501", "Workflow chỉ ghi dòng actor_kind = workflow (BR-192)"),
+            _db_error("42501", "Duyệt bản xuất kiểm toán chỉ ghi người duyệt (BR-138)"),
             403,
             "forbidden",
-            "Workflow chỉ ghi dòng actor_kind = workflow (BR-192)",
+            "Duyệt bản xuất kiểm toán chỉ ghi người duyệt (BR-138)",
         ),
     ],
 )

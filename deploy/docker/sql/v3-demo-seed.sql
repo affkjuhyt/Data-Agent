@@ -57,7 +57,7 @@ ON CONFLICT (id) DO UPDATE SET
     is_system = EXCLUDED.is_system;
 
 -- Restricted reader for the screen-audit harness (tests/screen_audit): ask + view_aggregate
--- only, so admin_data / exec_vault / steward screens refuse while Ask still works.
+-- only, so admin_data / steward screens refuse while Ask still works.
 INSERT INTO org.app_user (id, org_id, external_id, username, display_name, email, status)
 VALUES (
     'a0000000-0000-0000-0000-000000000024',

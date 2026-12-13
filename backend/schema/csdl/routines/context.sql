@@ -1,5 +1,5 @@
 -- Hand-written part of schema context: the knowledge layer (knowledge_page … knowledge_lint_finding,
--- BR-161 to BR-167, BR-194) and the data products (data_product, data_product_member, BR-175, BR-178).
+-- BR-161 to BR-167) and the data products (data_product, data_product_member, BR-175, BR-178).
 -- It holds what D4.5 writes in words: CHECKs given as prose, the append-only grants of D5.2 (BR-164),
 -- the reader row-level security of BR-163, the triggers and the functions the Context service calls.
 -- Runs as da_owner after the generated tables, FKs, org_isolation policies and grants.
@@ -27,15 +27,14 @@ RETURNS integer LANGUAGE sql IMMUTABLE AS $$
                     WHEN 'confidential' THEN 2 WHEN 'restricted' THEN 3 ELSE 99 END
 $$;
 
--- The text left once every allowed token is removed: {{claim:a}}, {{metric:…}}, {{agg:…}},
--- {{hyp:…}} (BR-194, filled from exec.publication when rendered) and [[slug]]. Any digit or brace
--- left over is a hand-written number or a malformed placeholder (BR-162).
+-- The text left once every allowed token is removed: {{claim:a}}, {{metric:…}}, {{agg:…}} and
+-- [[slug]]. Any digit or brace left over is a hand-written number or a malformed placeholder
+-- (BR-162).
 CREATE FUNCTION context.knowledge_strip_tokens(content text)
 RETURNS text LANGUAGE sql IMMUTABLE AS $$
   SELECT regexp_replace(content,
     '\{\{(?:metric|agg):[a-z0-9_]+(?:\|[a-z_]+=[^|{}]+)*\}\}'
     '|\{\{claim:[a-z][a-z0-9_]{0,31}\}\}'
-    '|\{\{hyp:[a-z_]+\}\}'
     '|\[\[[a-z0-9][a-z0-9-]{1,79}\]\]',
     '', 'g')
 $$;
@@ -63,31 +62,13 @@ $$;
 
 -- ─── constraints written as prose ────────────────────────────────────────────────────────────────
 
--- covers: context.knowledge_page#2
--- P16 (BR-194) adds kind 'hypothesis'; the generated CHECK predates it, so it is replaced.
-DO $$
-DECLARE c text;
-BEGIN
-  FOR c IN SELECT conname FROM pg_constraint
-           WHERE conrelid = 'context.knowledge_page'::regclass
-             AND pg_get_constraintdef(oid) LIKE 'CHECK ((kind = ANY%'
-  LOOP
-    EXECUTE format('ALTER TABLE context.knowledge_page DROP CONSTRAINT %I', c);
-  END LOOP;
-END $$;
-ALTER TABLE context.knowledge_page ADD CONSTRAINT knowledge_page_kind_check
-  CHECK (kind IN ('metric','entity','source','topic','hypothesis'));
-
 -- covers: context.knowledge_page#0
--- Pairs kind with subject_kind; no subject kind names a person (BR-167). A hypothesis page is
--- about one exec.publication, so its subject_ref is that publication's uuid (BR-194).
+-- Pairs kind with subject_kind; no subject kind names a person (BR-167).
 ALTER TABLE context.knowledge_page ADD CONSTRAINT knowledge_page_kind_subject_check CHECK (
   (kind = 'metric' AND subject_kind = 'metric')
   OR (kind = 'entity' AND subject_kind IN ('organization','product','segment','branch','channel'))
   OR (kind = 'source' AND subject_kind IN ('dataset','document_collection','crawl_source'))
   OR (kind = 'topic' AND subject_kind = 'topic')
-  OR (kind = 'hypothesis' AND subject_kind = 'exec_publication'
-      AND subject_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 );
 
 -- covers: context.knowledge_page_version#0
@@ -98,42 +79,9 @@ ALTER TABLE context.knowledge_page_version ADD CONSTRAINT knowledge_page_version
   AND (status <> 'certified' OR certified_by IS NOT NULL)
 );
 
--- covers: context.knowledge_page_version#5
--- 'exec_publish' joins origin (BR-194). The {{hyp:…}} exemption lives in
--- context.knowledge_strip_tokens, used by every BR-162 check below.
-DO $$
-DECLARE c text;
-BEGIN
-  FOR c IN SELECT conname FROM pg_constraint
-           WHERE conrelid = 'context.knowledge_page_version'::regclass
-             AND pg_get_constraintdef(oid) LIKE 'CHECK ((origin = ANY%'
-  LOOP
-    EXECUTE format('ALTER TABLE context.knowledge_page_version DROP CONSTRAINT %I', c);
-  END LOOP;
-END $$;
-ALTER TABLE context.knowledge_page_version ADD CONSTRAINT knowledge_page_version_origin_check
-  CHECK (origin IN ('ingest','lint_fix','saveback','manual','exec_publish'));
-
 -- covers: context.knowledge_source_link#0
 ALTER TABLE context.knowledge_source_link ADD CONSTRAINT knowledge_source_link_classification_check
   CHECK (classification IN ('public','internal','confidential','restricted'));
-
--- covers: context.knowledge_source_link#3
--- 'exec_publication' joins source_kind (BR-194); the trigger knowledge_source_link_guard keeps it
--- to versions of hypothesis pages.
-DO $$
-DECLARE c text;
-BEGIN
-  FOR c IN SELECT conname FROM pg_constraint
-           WHERE conrelid = 'context.knowledge_source_link'::regclass
-             AND pg_get_constraintdef(oid) LIKE 'CHECK ((source_kind = ANY%'
-  LOOP
-    EXECUTE format('ALTER TABLE context.knowledge_source_link DROP CONSTRAINT %I', c);
-  END LOOP;
-END $$;
-ALTER TABLE context.knowledge_source_link ADD CONSTRAINT knowledge_source_link_source_kind_check
-  CHECK (source_kind IN ('conflict_claim','dataset_version','document_version','document_chunk',
-                         'metric_version','answer','glossary_term','knowledge_page','exec_publication'));
 
 -- covers: context.knowledge_figure#0
 ALTER TABLE context.knowledge_figure ADD CONSTRAINT knowledge_figure_binding_check CHECK (
@@ -506,13 +454,13 @@ CREATE TRIGGER knowledge_page_version_count_run AFTER INSERT ON context.knowledg
 -- ─── rows of a version: sources, claims, figures, links ──────────────────────────────────────────
 
 -- covers: context.knowledge_source_link#1
--- Sources are fixed once the version leaves draft (BR-164); exec_publication sources belong to
--- hypothesis pages only (BR-194). A document or page source is kept at least as classified as
--- what it cites (BR-163), whoever writes it: a collection that keeps personal data for authorised
--- readers holds it unmasked, and a page is as classified as its own sources.
+-- Sources are fixed once the version leaves draft (BR-164). A document or page source is kept at
+-- least as classified as what it cites (BR-163), whoever writes it: a collection that keeps
+-- personal data for authorised readers holds it unmasked, and a page is as classified as its own
+-- sources.
 CREATE FUNCTION context.knowledge_source_link_guard()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE v_status text; v_kind text; v_floor text;
+DECLARE v_status text; v_floor text;
 BEGIN
   IF NEW.source_kind = 'document_version' THEN
     SELECT CASE WHEN c.pii_policy = 'keep_for_authorized' THEN 'confidential' ELSE 'internal' END
@@ -526,14 +474,11 @@ BEGIN
      AND context.classification_rank(v_floor) > context.classification_rank(NEW.classification) THEN
     NEW.classification := v_floor;
   END IF;
-  SELECT v.status, p.kind INTO v_status, v_kind
-    FROM context.knowledge_page_version v JOIN context.knowledge_page p ON p.id = v.page_id
+  SELECT v.status INTO v_status
+    FROM context.knowledge_page_version v
    WHERE v.id = NEW.page_version_id;
   IF FOUND AND v_status <> 'draft' THEN
     RAISE EXCEPTION 'Chỉ thêm nguồn vào phiên bản còn draft (BR-164)' USING ERRCODE = 'check_violation';
-  END IF;
-  IF NEW.source_kind = 'exec_publication' AND v_kind IS DISTINCT FROM 'hypothesis' THEN
-    RAISE EXCEPTION 'Nguồn exec_publication chỉ dùng cho trang hypothesis (BR-194)' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END $$;

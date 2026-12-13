@@ -50,13 +50,13 @@ spec:
               'Kiểm thử dev · toàn quyền',
               ARRAY['ask', 'view_aggregate', 'view_detail', 'upload', 'prepare_data', 'admin_data',
                     'steward', 'approve', 'create_skill', 'run_agent', 'create_agent', 'writeback',
-                    'admin', 'compliance', 'audit_read', 'exec_vault'],
+                    'admin', 'compliance', 'audit_read'],
               true
           )
           ON CONFLICT (id) DO UPDATE SET capabilities = EXCLUDED.capabilities, name = EXCLUDED.name;
 
-          -- Organisation-wide: the only way admin, compliance, audit_read and exec_vault are
-          -- granted (ORG_ONLY_CAPABILITIES).
+          -- Organisation-wide: the only way admin, compliance and audit_read are granted
+          -- (ORG_ONLY_CAPABILITIES).
           INSERT INTO org.user_role (id, org_id, user_id, role_id, source)
           VALUES (
               'a0000000-0000-0000-0000-0000000000fe',
@@ -68,7 +68,7 @@ spec:
           ON CONFLICT (id) DO NOTHING;
 
           -- helios-admin already sits in each Data Space (data-engineer). The org-wide role is
-          -- what adds prepare_data, writeback, compliance, audit_read and exec_vault; AC05 is
+          -- what adds prepare_data, writeback, compliance and audit_read; AC05 is
           -- only `admin` and stays that way.
           INSERT INTO org.user_role (id, org_id, user_id, role_id, source)
           SELECT gen_random_uuid(), u.org_id, u.id, 'a0000000-0000-0000-0000-0000000000ff', 'manual'

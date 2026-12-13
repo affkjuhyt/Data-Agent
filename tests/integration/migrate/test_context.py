@@ -1,4 +1,4 @@
-"""Schema context: the knowledge layer (BR-161 to BR-167, BR-194) and the data products (BR-175,
+"""Schema context: the knowledge layer (BR-161 to BR-167) and the data products (BR-175,
 BR-178) of routines/context.sql, checked against the D5.4 rows "Lớp tri thức …" and "Lượt 4 · data
 product, biên nhận" of tab 3: CHECKs written as prose, the append-only grants of D5.2, the reader
 row-level security (app.knowledge_reader, app.data_space_ids, app.clearance), triggers, functions."""
@@ -186,13 +186,12 @@ def test_page_kind_pairs_with_subject_and_never_a_person(ctx):
     )
     _page(db, org, ds, "ngan-hang-b", "entity", "organization", "NHB")
     _page(db, org, ds, "chu-de", "topic", "topic", None)
-    # BR-194: hypothesis only with exec_publication, whose id is the subject_ref.
-    _page(db, org, ds, "gia-thuyet", "hypothesis", "exec_publication", str(new_id()))
+    # The executive vault's hypothesis pages went with it (13/12/2026): no such kind.
     fails(
         db,
         "INSERT INTO context.knowledge_page (id, org_id, data_space_id, kind, subject_kind, subject_ref, slug, "
-        "title, owner_id) VALUES (gen_random_uuid(), %s, %s, 'hypothesis', 'metric', 'ls', 'gt-sai', 't', %s)",
-        (str(org), str(ds), str(AUTHOR)),
+        "title, owner_id) VALUES (gen_random_uuid(), %s, %s, 'hypothesis', 'exec_publication', %s, 'gt', 't', %s)",
+        (str(org), str(ds), str(new_id()), str(AUTHOR)),
         code="23514",
     )
 
@@ -335,9 +334,6 @@ def test_handwritten_numbers_and_malformed_placeholders_are_refused(ctx):
         code="23514",
     )
     _claim(db, org, version, source, statement="Tăng " + TOKEN + " điểm.")
-    # The {{hyp:condition}} tag of a hypothesis page is exempt like a placeholder (BR-194).
-    hyp = _page(db, org, ds, "gia-thuyet", "hypothesis", "exec_publication", str(new_id()))
-    _version(db, org, hyp, body="Giả thuyết: {{hyp:condition}} {{claim:c1}}", origin="exec_publish")
 
 
 @pytest.mark.req("AC-07-10-09")
@@ -581,7 +577,7 @@ def test_rows_of_a_version_belong_to_it_and_to_its_draft(ctx):
         "VALUES (gen_random_uuid(), %s, %s, %s, %s)",
         (org, draft, page, other),
     )
-    # exec_publication sources belong to hypothesis pages only (BR-194).
+    # No source kind names the executive vault's publications any more (13/12/2026).
     fails(
         db,
         "INSERT INTO context.knowledge_source_link (id, org_id, page_version_id, source_kind, source_ref, "
@@ -590,9 +586,6 @@ def test_rows_of_a_version_belong_to_it_and_to_its_draft(ctx):
         (str(org), str(draft), str(ds)),
         code="23514",
     )
-    hyp = _page(db, org, ds, "gia-thuyet", "hypothesis", "exec_publication", str(new_id()))
-    hv = _version(db, org, hyp, body="{{hyp:condition}} {{claim:c1}}", origin="exec_publish")
-    _source(db, org, hv, ds, kind="exec_publication")
     # Append-only: no UPDATE on claims, figures, links; sources only on the four permission columns.
     fails(
         db,

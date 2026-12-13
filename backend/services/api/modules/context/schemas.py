@@ -549,7 +549,7 @@ class KnowledgeVersionCreate(BaseModel):
     summary: str | None = Field(default=None, max_length=2_000)
     change_note: str | None = Field(default=None, max_length=2_000)
     change_size: Literal["minor", "major"] | None = None
-    # saveback goes through :from-answer, exec_publish through the exec module.
+    # saveback goes through :from-answer.
     origin: Literal["manual", "ingest", "lint_fix"] | None = None
     knowledge_run_id: uuid.UUID | None = None
     sources: list[SourceIn] = Field(min_length=1, max_length=200)

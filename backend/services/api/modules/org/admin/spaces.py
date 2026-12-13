@@ -347,8 +347,8 @@ async def _validate_members(
     roles = await require_roles(session, {m.role_id for m in members})
     for role in roles.values():
         if org_only(role):
-            # A steward hands out Data Space roles only (tab 3b D4.1: admin, compliance, audit_read,
-            # exec_vault are organisation-wide).
+            # A steward hands out Data Space roles only (tab 3b D4.1: admin, compliance and
+            # audit_read are organisation-wide).
             raise Problem(
                 403,
                 "policy_denied",

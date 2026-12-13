@@ -186,26 +186,7 @@ curl -sf -X PUT \
     > /dev/null
 echo "  → realm $REALM uses the data-agent login theme"
 
-# ── 8. Realm roles added after the first import ────────────────────────
-# The realm import only applies to a new realm; a running one gets roles added later here.
-# exec_vault gates P16 Kho riêng (frontend rail item + the vault API); it is only created,
-# never granted: an admin assigns it per person.
-echo
-echo "🔐 Realm role exec_vault..."
-if curl -sf -H "Authorization: Bearer $TOKEN" "$KC_BASE/admin/realms/$REALM/roles/exec_vault" > /dev/null; then
-    echo "  → exec_vault already present"
-else
-    curl -sf -X POST \
-        -H "Authorization: Bearer $TOKEN" \
-        -H "Content-Type: application/json" \
-        -d '{"name":"exec_vault","description":"P16 Kho riêng lãnh đạo. Granted per person by an admin, never by default."}' \
-        "$KC_BASE/admin/realms/$REALM/roles" \
-        > /dev/null
-    echo "  → created exec_vault"
-fi
-
-echo
-# ── 9. Where the frontend may send a login back (GEN-06) ────────────────
+# ── 8. Where the frontend may send a login back (GEN-06) ────────────────
 # The realm export lists the dev origins (localhost and the dev LAN). An install that names its
 # own (FRONTEND_ORIGINS, comma-separated, from the inventory's frontend_origins) gets exactly those
 # as the client's redirect URIs, web origins and post-logout URIs; the export's are not kept.

@@ -1,31 +1,13 @@
-"""The private-question channel of UC-16-02 (Kho riêng lãnh đạo), worker side.
+"""A workspace's question tile (UC-02-02): one metric, read through the semantic layer.
 
-Contract with the api (services/api/modules/exec/private_channel.py, agreed 13/10/2026):
-- the api SETs `exec:pq:{id}` = JSON {id, org_id, owner_id, text, context, as_of, data_space_id}
-  with a 900 s TTL and LPUSHes the id to `exec:pq:queue`;
-- this worker BLMOVEs ids into `exec:pq:processing` (so a crash does not drop one silently) and
-  LREMs them when done;
-- it XADDs {event, data} entries to `exec:pq:{id}:events` (MAXLEN ~100, TTL 900): `progress`,
-  then a terminal `answer` {text, figures[{key, label, value, unit, query_run_id}]} or `error`
-  {code, message}.
-
-BR-193: the text and the answer live at most 15 minutes and never in a table, the outbox or a
-log. So the answer path here reads the semantic layer and the catalogue (svc_qa, reads only),
-runs its query with private=True (query.query_run keeps who, which source and the result hash, no
-SQL, rows or error text), writes no qa.* row, and logs neither the question nor an exception's
-message or traceback, which may quote it. A model is used only when the rules place no
-metric, and only through the on-prem alias; an unavailable model is an `error`
-(model_unavailable), never a fallback elsewhere.
+The single-metric answer path: the rules place the metric (the model only when they place none),
+the compiler writes its SQL and the executor runs it with the asker's rights, recorded as a tile
+run. The figures go back to tiles.py, which keeps their query runs and no value.
 """
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import datetime
-import json
-import logging
-import os
 import uuid
 from typing import Any
 
@@ -43,48 +25,22 @@ from services.worker_agent.understand import llm_reader
 from services.worker_agent.understand.packs.base import iso_answer
 from services.worker_agent.understand.resolver import understand
 
-logger = logging.getLogger(__name__)
-
-TTL_SECONDS = 900
-QUEUE = "exec:pq:queue"
-PROCESSING = "exec:pq:processing"
-MAX_EVENTS = 100
-
-
-def _key(question_id: str) -> str:
-    return f"exec:pq:{question_id}"
-
-
-async def _emit(redis: Any, question_id: str, event: str, data: dict[str, Any]) -> None:
-    stream = f"{_key(question_id)}:events"
-    await redis.xadd(
-        stream,
-        {"event": event, "data": json.dumps(data, ensure_ascii=False, default=str)},
-        maxlen=MAX_EVENTS,
-        approximate=True,
-    )
-    await redis.expire(stream, TTL_SECONDS)
-
 
 async def answer(
     question: dict[str, Any],
     *,
-    private: bool = True,
-    caller_kind: CallerKind = "ad_hoc",
-    caller_id: uuid.UUID | None = None,
+    caller_kind: CallerKind,
+    caller_id: uuid.UUID,
 ) -> tuple[str, dict[str, Any]]:
-    """The terminal event for one private question: ("answer", …) or ("error", …).
-
-    A workspace's question tile asks the same way, recorded (private=False, caller_kind tile)."""
+    """("answer", {text, figures, metric_version_id, dataset_ids}) or ("error", {code, message})."""
     if not question.get("data_space_id"):
         return "error", {
             "code": "data_space_required",
-            "message": "Câu hỏi riêng cần chọn Data Space để biết chỉ số nào được dùng.",
+            "message": "Câu hỏi cần chọn Data Space để biết chỉ số nào được dùng.",
         }
     org_id = uuid.UUID(str(question["org_id"]))
     owner_id = uuid.UUID(str(question["owner_id"]))
     space_id = uuid.UUID(str(question["data_space_id"]))
-    question_id = uuid.UUID(str(question["id"]))
     text = str(question.get("text") or "")
 
     async with scoped_session("svc_qa", org_id, owner_id) as session:
@@ -151,12 +107,11 @@ async def answer(
         data_space_id=space_id,
         principal_id=owner_id,
         caller_kind=caller_kind,
-        caller_id=caller_id or question_id,
+        caller_id=caller_id,
         source=source,
         sql=compiled.sql,
         secrets=secrets(),
         metric_version_ids=[compiled.metric_version_id],
-        private=private,
     )
     if not outcome.ok:
         return "error", {
@@ -199,53 +154,3 @@ async def answer(
         "metric_version_id": str(version.id),
         "dataset_ids": [str(d) for d in compiled.dataset_ids],
     }
-
-
-async def handle(redis: Any, question_id: str) -> None:
-    raw = await redis.get(_key(question_id))
-    if raw is None:
-        return  # expired before its turn: the api already answers 410
-    question = json.loads(raw)
-    await _emit(redis, question_id, "progress", {"status": "running"})
-    try:
-        event, data = await answer(question)
-    except Exception as exc:  # noqa: BLE001 - every failure ends the stream with an error event
-        logger.error(
-            "worker-agent | private question %s failed: %s", question_id, type(exc).__name__
-        )
-        event, data = (
-            "error",
-            {"code": "internal_error", "message": "Không trả lời được câu hỏi này."},
-        )
-    await _emit(redis, question_id, event, data)
-    await _emit(
-        redis, question_id, "done", {"status": "answered" if event == "answer" else "failed"}
-    )
-
-
-async def run(redis: Any, stop: asyncio.Event) -> None:
-    while not stop.is_set():
-        try:
-            question_id = await redis.blmove(QUEUE, PROCESSING, 1, "RIGHT", "LEFT")
-        except Exception:  # noqa: BLE001 - Redis down: keep the loop, retry after a pause
-            logger.warning("worker-agent | private queue unavailable", exc_info=True)
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=2)
-            continue
-        if question_id is None:
-            continue
-        try:
-            await handle(redis, str(question_id))
-        finally:
-            await redis.lrem(PROCESSING, 1, question_id)
-
-
-def redis_from_env() -> Any | None:
-    url = os.environ.get("REDIS_URL")
-    if not url:
-        return None
-    import redis.asyncio as redis
-
-    # Redis closes a client idle for 300 s (redis.conf `timeout`); the check pings a pooled
-    # connection idle that long before using it, instead of failing the request on it.
-    return redis.from_url(url, decode_responses=True, health_check_interval=30)

@@ -9,12 +9,12 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 68 UC đủ tiêu chí bắt buộc | todo 4, partial 49, done 55, blocked 1, na 6 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 486 có test nhắc mã AC | todo 732, na 46 |
-| Endpoint A2 (tab 4) | 482 (A2 ghi 483 dòng; POST /v1/data-products ở hai nhóm) | 482 được `api` phục vụ | — |
-| Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
-| Quy tắc nghiệp vụ | 195 | 160 có mã nhắc tới | todo 188, na 7 |
-| Màn hình (SCR) | 75 | 15 có mã nhắc tới | todo 72, na 3 |
+| Use case (tab 8) | 115 | 74 UC đủ tiêu chí bắt buộc | todo 4, partial 44, done 55, na 12 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 461 có test nhắc mã AC | todo 680, na 98 |
+| Endpoint A2 (tab 4) | 454 (A2 ghi 455 dòng; POST /v1/data-products ở hai nhóm) | 454 được `api` phục vụ | — |
+| Bảng (tab 3/3b) | 203 trong DDL | DDL sinh từ thiết kế | — |
+| Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
+| Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
 
 ## Audit
@@ -223,12 +223,12 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-16-01 | Ghi luận điểm | partial | 9/9 | 4/4 | 5/7 | claude · 5/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-16-02 | Bộ nhớ riêng và hỏi riêng | partial | 5/5 | 3/3 | 4/8 | claude · 4/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-16-03 | Xem bằng chứng hai phía | partial | 3/3 | 4/4 | 2/7 | claude · 2/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-16-04 | Tự chấm và xem độ hiệu chỉnh | partial | 3/3 | 4/4 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-16-05 | Công bố luận điểm thành giả thuyết | blocked | 4/4 | 5/5 | 3/6 | claude · Tạo publication trả 501 not_available từ 16/11/2026 (PL-03): không worker nào nhận exec.publication.requested; hoãn theo docs/blueprint/STRATEGY.md §6. Rút lại publication (AC-16-05-05) vẫn có test |
-| UC-16-06 | Niêm phong, bàn giao hoặc huỷ khoá khi rời vị trí | partial | 6/6 | 6/6 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-16-01 | Ghi luận điểm | na | 0/9 | 0/4 | 7/7 | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| UC-16-02 | Bộ nhớ riêng và hỏi riêng | na | 0/5 | 1/3 | 8/8 | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| UC-16-03 | Xem bằng chứng hai phía | na | 0/3 | 1/4 | 7/7 | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| UC-16-04 | Tự chấm và xem độ hiệu chỉnh | na | 0/3 | 1/4 | 5/5 | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| UC-16-05 | Công bố luận điểm thành giả thuyết | na | 1/4 | 3/5 | 6/6 | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| UC-16-06 | Niêm phong, bàn giao hoặc huỷ khoá khi rời vị trí | na | 0/6 | 0/6 | 5/5 | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
 
 ## Endpoint A2 theo nhóm
 
@@ -254,7 +254,6 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Agent | 29/29 |  |
 | Thu thập | 29/29 |  |
 | Dự báo | 29/29 |  |
-| Lớp riêng lãnh đạo | 28/28 |  |
 
 ## Quy tắc nghiệp vụ
 
@@ -397,7 +396,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-135 | UC-10-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-136 | UC-11-01 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/org/admin/grants.py`, `tests/integration/api/test_org_admin.py` |
 | BR-137 | UC-11-02 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/governance/policies.py`, `frontend/src/lib/v1/adminAccess.ts` |
-| BR-138 | UC-11-03 | todo | `backend/alembic/sql/dataagent_audit.sql`, `backend/alembic/versions/v3_0006_audit_export_job.py`, `backend/alembic/versions/v3_0009_design_decisions_1210.py` +24 |
+| BR-138 | UC-11-03 | todo | `backend/alembic/sql/dataagent_audit.sql`, `backend/alembic/versions/v3_0006_audit_export_job.py`, `backend/alembic/versions/v3_0009_design_decisions_1210.py` +25 |
 | BR-139 | UC-11-04 | todo |  |
 | BR-140 | UC-11-05 | todo | `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/governance/admin_models.py` +1 |
 | BR-141 | UC-11-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +2 |
@@ -421,9 +420,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-159 | UC-15-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-160 | UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/libs/forecast_release/__init__.py` +12 |
 | BR-161 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +15 |
-| BR-162 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/exec.py` +23 |
-| BR-163 | UC-07-10, UC-07-11, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0083_knowledge_source_floor.py`, `backend/libs/dataagent_db/models/context.py` +18 |
-| BR-164 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0083_knowledge_source_floor.py`, `backend/libs/dataagent_db/models/context.py` +14 |
+| BR-162 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0086_remove_executive_vault.py`, `backend/libs/dataagent_db/models/context.py` +19 |
+| BR-163 | UC-07-10, UC-07-11, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0083_knowledge_source_floor.py`, `backend/alembic/versions/v3_0086_remove_executive_vault.py` +18 |
+| BR-164 | UC-07-10, UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0083_knowledge_source_floor.py`, `backend/alembic/versions/v3_0086_remove_executive_vault.py` +16 |
 | BR-165 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-166 | UC-07-10, UC-07-11 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +14 |
 | BR-167 | UC-07-12 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +12 |
@@ -447,14 +446,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-185 | UC-15-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/forecast.py`, `backend/schema/csdl/definitions.json` +13 |
 | BR-186 | UC-07-14, UC-15-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/libs/dataagent_db/models/forecast.py` +6 |
 | BR-187 | UC-08-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/schema/csdl/definitions.json` +6 |
-| BR-188 | UC-16-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +9 |
-| BR-189 | UC-16-01, UC-16-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +18 |
-| BR-190 | UC-16-03, UC-16-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +5 |
-| BR-191 | UC-16-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +5 |
-| BR-192 | UC-16-03, UC-16-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +9 |
-| BR-193 | UC-16-02 | todo | `backend/services/api/app.py`, `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md` +12 |
-| BR-194 | UC-16-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0083_knowledge_source_floor.py`, `backend/libs/dataagent_db/models/exec.py` +10 |
-| BR-195 | UC-16-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0007_exec_handover_completion.py`, `backend/libs/dataagent_db/models/exec.py` +10 |
+| BR-188 | UC-16-01 | na | `backend/schema/csdl/source/tab3.md` |
+| BR-189 | UC-16-01, UC-16-02 | na |  |
+| BR-190 | UC-16-03, UC-16-05 | na |  |
+| BR-191 | UC-16-04 | na |  |
+| BR-192 | UC-16-03, UC-16-04 | na |  |
+| BR-193 | UC-16-02 | na | `backend/services/worker_agent/telemetry.py`, `tests/unit/worker_agent/test_telemetry.py` |
+| BR-194 | UC-16-05 | na | `backend/alembic/versions/v3_0083_knowledge_source_floor.py` |
+| BR-195 | UC-16-06 | na | `backend/alembic/versions/v3_0007_exec_handover_completion.py`, `backend/schema/csdl/source/tab3.md` |
 
 ## Màn hình
 
@@ -531,10 +530,10 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | SCR-69 | Error Book (danh sách, chi tiết mục, cách sửa, ca hồi quy, đóng góp gói ngành) | P07 | UC-07-14 | todo |  |
 | SCR-70 | Dự báo giá xăng · phân phối và phân rã (bản tin trước kỳ trên web). Câu bắt buộc cạnh xác suất Quỹ (BR-184): “Quyết định Quỹ do liên Bộ quyết; mô hình chỉ ước xác suất theo các kỳ đã qua.” | P15 | UC-15-07, UC-08-08 | todo |  |
 | SCR-71 | Sổ dự báo (chỉ số hiệu chỉnh, kỳ đã chấm, kỳ sai, chấm lại); bản tin sau kỳ trên web | P15 | UC-15-08, UC-08-08 | todo |  |
-| SCR-72 | Luận điểm của tôi (danh sách, soạn luận điểm, bộ nhớ riêng, hỏi riêng) | P16 | UC-16-01, 02 | todo |  |
-| SCR-73 | Luận điểm · bằng chứng hai phía | P16 | UC-16-03 | todo |  |
-| SCR-74 | Chấm điểm và hiệu chỉnh (điểm Brier, bảng hiệu chỉnh, sổ truy cập khoá) | P16 | UC-16-04 | todo |  |
-| SCR-75 | Công bố, bàn giao và khoá | P16 | UC-16-05, 06 | todo |  |
+| SCR-72 | Luận điểm của tôi (danh sách, soạn luận điểm, bộ nhớ riêng, hỏi riêng) | P16 | UC-16-01, 02 | na | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| SCR-73 | Luận điểm · bằng chứng hai phía | P16 | UC-16-03 | na | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| SCR-74 | Chấm điểm và hiệu chỉnh (điểm Brier, bảng hiệu chỉnh, sổ truy cập khoá) | P16 | UC-16-04 | na | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
+| SCR-75 | Công bố, bàn giao và khoá | P16 | UC-16-05, 06 | na | claude · Người dùng chốt 13/12/2026: xoá hẳn kho riêng cho lãnh đạo (P16) |
 
 ## ADR
 
@@ -2106,96 +2105,96 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-16-01 Ghi luận điểm · 7/10</summary>
+<details><summary>UC-16-01 Ghi luận điểm · 10/10</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-16-01-01 | Chính | Cho AC02 có năng lực exec_vault, kho active có passkey điện thoại và mã khôi phục giấy / Khi gõ “Giá xăng E5 kỳ 22/10 sẽ trên 20 nghìn”, giữ điều kiện đề xuất, chọn tự tin 70%, viết lý do và ghi / Thì điều kiện là “Gi… | API, CSDL, E2E | todo | `tests/integration/api/test_exec.py` |
-| AC-16-01-02 | Chính | Cho lượt ghi ở AC-16-01-01 / Khi bắt toàn bộ thân yêu cầu tới máy chủ ở gateway môi trường kiểm thử / Thì không có VMK, DEK rõ, nhận định, lý do hay mức tự tin ở dạng rõ; điều kiện chỉ có dạng mã RSA-OAEP bằng khoá Tr… | API | todo |  |
-| AC-16-01-03 | Thay thế | Cho AC02 chưa có kho / Khi mở SCR-72 lần đầu / Thì hệ thống bắt đăng ký 2 khoá bọc, mở thử bằng từng khoá và xác nhận câu “Mất mọi khoá thì mất nội dung, quản trị không khôi phục được” trước khi cho ghi luận điểm đầu … | E2E | todo |  |
-| AC-16-01-04 | Thay thế | Cho luận điểm tự tin 70% đã ghi / Khi AC02 đổi ý sang 55% / Thì có luận điểm mới với supersedes_id trỏ bản cũ, bản cũ giữ nguyên bản mã và vẫn được chấm tại 22/10/2026 18:00 | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-01-05 | Thay thế | Cho luận điểm open / Khi AC02 rút trước hạn / Thì status withdrawn, bản mã còn, luận điểm không vào điểm Brier và số lần rút tăng 1 trên SCR-74 | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-01-06 | Ngoại lệ | Cho kho chỉ còn 1 khoá bọc, hoặc không có khoá ngoại tuyến / Khi ghi luận điểm / Thì API trả 422 business_rule_violated và mở tab Khoá trên SCR-75; ghi thẳng exec.thesis khi kho có 1 khoá bọc thì trigger BR-189 từ chối | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-01-07 | Ngoại lệ | Cho chỉ số của điều kiện ngừng chứng nhận giữa lúc ghi / Khi workflow kiểm lại sau lần giải mã đầu / Thì status invalid_condition, chủ kho nhận thông báo không có nội dung và SCR-72 hiện lý do đã niêm phong | API, CSDL | todo |  |
-| AC-16-01-08 | Ngoại lệ | Cho khoá Transit của kho vừa xoay phiên bản / Khi thiết bị gửi điều kiện mã bằng phiên bản cũ / Thì API trả 409 conflict, thiết bị lấy khoá công khai mới, mã hoá lại và lần gửi sau thành công | API | todo | `tests/integration/api/test_exec.py` |
-| AC-16-01-09 | Quy tắc | Cho exec.thesis / Khi ghi ngày chấm không tròn giờ, ngày chấm dưới 1 ngày sau khi ghi, hoặc chủ kho sửa bản mã nội dung đã ghi / Thì CSDL từ chối từng trường hợp; thiết bị không cho gửi mức tự tin 45% hay phép so sánh… | CSDL, E2E | todo | `tests/integration/api/test_exec.py` |
-| AC-16-01-10 | Quy tắc | Cho luận điểm của AC02 / Khi svc_exec với app.user_id là người khác, vai trò quản trị (app.exec_admin = on), chủ bảng da_owner, svc_context hoặc svc_exec đặt app.org_id sang tổ chức khác đọc exec.thesis, exec.memory_i… | CSDL | todo | `tests/integration/migrate/test_exec.py` |
+| AC-16-01-01 | Chính | Cho AC02 có năng lực exec_vault, kho active có passkey điện thoại và mã khôi phục giấy / Khi gõ “Giá xăng E5 kỳ 22/10 sẽ trên 20 nghìn”, giữ điều kiện đề xuất, chọn tự tin 70%, viết lý do và ghi / Thì điều kiện là “Gi… | API, CSDL, E2E | na |  |
+| AC-16-01-02 | Chính | Cho lượt ghi ở AC-16-01-01 / Khi bắt toàn bộ thân yêu cầu tới máy chủ ở gateway môi trường kiểm thử / Thì không có VMK, DEK rõ, nhận định, lý do hay mức tự tin ở dạng rõ; điều kiện chỉ có dạng mã RSA-OAEP bằng khoá Tr… | API | na |  |
+| AC-16-01-03 | Thay thế | Cho AC02 chưa có kho / Khi mở SCR-72 lần đầu / Thì hệ thống bắt đăng ký 2 khoá bọc, mở thử bằng từng khoá và xác nhận câu “Mất mọi khoá thì mất nội dung, quản trị không khôi phục được” trước khi cho ghi luận điểm đầu … | E2E | na |  |
+| AC-16-01-04 | Thay thế | Cho luận điểm tự tin 70% đã ghi / Khi AC02 đổi ý sang 55% / Thì có luận điểm mới với supersedes_id trỏ bản cũ, bản cũ giữ nguyên bản mã và vẫn được chấm tại 22/10/2026 18:00 | API, CSDL | na |  |
+| AC-16-01-05 | Thay thế | Cho luận điểm open / Khi AC02 rút trước hạn / Thì status withdrawn, bản mã còn, luận điểm không vào điểm Brier và số lần rút tăng 1 trên SCR-74 | API, CSDL | na |  |
+| AC-16-01-06 | Ngoại lệ | Cho kho chỉ còn 1 khoá bọc, hoặc không có khoá ngoại tuyến / Khi ghi luận điểm / Thì API trả 422 business_rule_violated và mở tab Khoá trên SCR-75; ghi thẳng exec.thesis khi kho có 1 khoá bọc thì trigger BR-189 từ chối | API, CSDL | na |  |
+| AC-16-01-07 | Ngoại lệ | Cho chỉ số của điều kiện ngừng chứng nhận giữa lúc ghi / Khi workflow kiểm lại sau lần giải mã đầu / Thì status invalid_condition, chủ kho nhận thông báo không có nội dung và SCR-72 hiện lý do đã niêm phong | API, CSDL | na |  |
+| AC-16-01-08 | Ngoại lệ | Cho khoá Transit của kho vừa xoay phiên bản / Khi thiết bị gửi điều kiện mã bằng phiên bản cũ / Thì API trả 409 conflict, thiết bị lấy khoá công khai mới, mã hoá lại và lần gửi sau thành công | API | na |  |
+| AC-16-01-09 | Quy tắc | Cho exec.thesis / Khi ghi ngày chấm không tròn giờ, ngày chấm dưới 1 ngày sau khi ghi, hoặc chủ kho sửa bản mã nội dung đã ghi / Thì CSDL từ chối từng trường hợp; thiết bị không cho gửi mức tự tin 45% hay phép so sánh… | CSDL, E2E | na |  |
+| AC-16-01-10 | Quy tắc | Cho luận điểm của AC02 / Khi svc_exec với app.user_id là người khác, vai trò quản trị (app.exec_admin = on), chủ bảng da_owner, svc_context hoặc svc_exec đặt app.org_id sang tổ chức khác đọc exec.thesis, exec.memory_i… | CSDL | na |  |
 
 </details>
 
-<details><summary>UC-16-02 Bộ nhớ riêng và hỏi riêng · 5/10</summary>
+<details><summary>UC-16-02 Bộ nhớ riêng và hỏi riêng · 10/10</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-16-02-01 | Chính | Cho kho đã mở trên thiết bị / Khi AC02 ghi ưu tiên quý 4 “Giữ chi phí vốn dưới 4,8%; không đua lãi suất 12 tháng với Ngân hàng B” / Thì có exec.memory_item kind priority chỉ chứa bản mã và DEK đã bọc | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-02-02 | Chính | Cho ưu tiên ở AC-16-02-01 / Khi AC02 hỏi riêng “Lãi suất 12 tháng của mình đang cách bình quân thị trường bao nhiêu?” và giữ 2 mục được đề xuất / Thì câu trả lời về qua SSE với số đã qua query.semantic và Verifier, qu… | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-02-03 | Chính | Cho cùng câu hỏi ở AC-16-02-02 / Khi hỏi có và không có 2 mục ngữ cảnh riêng / Thì mọi con số và bằng chứng trong hai câu trả lời trùng nhau | Đánh giá agent | todo |  |
-| AC-16-02-04 | Thay thế | Cho AC02 vừa chọn phương án trên một thẻ Cần bạn / Khi bấm “Ghi lý do riêng” / Thì lý do là memory_item kind decision_reason trong kho, còn quyết định công khai vẫn ghi ở inbox như UC-07-07 và không chứa lý do riêng | API, CSDL | todo |  |
-| AC-16-02-05 | Thay thế | Cho một memory_item / Khi gọi :shred / Thì DEK đã bọc và bản mã bị xoá trong cùng giao dịch, dòng còn lại chỉ có kind, created_at, shredded_at; chủ kho sửa nội dung mục đã ghi thì bị từ chối | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-02-06 | Ngoại lệ | Cho câu hỏi riêng cần dữ liệu ngoài quyền của AC02 / Khi gửi / Thì bị từ chối đúng như UC-01-01 | API | todo |  |
-| AC-16-02-07 | Ngoại lệ | Cho tổ chức đã bật frontier_routing cho answer_writing và mô hình tại chỗ quá tải / Khi gửi câu hỏi riêng / Thì câu hỏi chờ trong hàng đợi riêng và không có model_route_decision nào gọi provider frontier | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-02-08 | Quy tắc | Cho 10 câu hỏi riêng / Khi xem Model gateway, prompt log và Langfuse / Thì cả 10 chạy mô hình tại chỗ, không có prompt log, vết Langfuse chỉ có số token và độ trễ, và nội dung không có trong eval_item, Error Book, age… | API, CSDL | todo |  |
-| AC-16-02-09 | Quy tắc | Cho AC02 nhận thông báo qua Teams và đẩy di động, và một agent chung của Data Space / Khi có câu trả lời riêng xong và khi agent chung gọi exec.memory.propose / Thì kênh ngoài chỉ nhận thông báo không nội dung và Tool… | API | todo |  |
-| AC-16-02-10 | Phi chức năng | Cho 20 mục bộ nhớ, câu hỏi và luận điểm mẫu có chuỗi đánh dấu biết trước / Khi quét CSDL, log ứng dụng, Langfuse và bản sao lưu / Thì tìm thấy 0 bản rõ của bất kỳ chuỗi đánh dấu nào | CSDL, API | todo | `tests/integration/worker_agent/test_private.py` |
+| AC-16-02-01 | Chính | Cho kho đã mở trên thiết bị / Khi AC02 ghi ưu tiên quý 4 “Giữ chi phí vốn dưới 4,8%; không đua lãi suất 12 tháng với Ngân hàng B” / Thì có exec.memory_item kind priority chỉ chứa bản mã và DEK đã bọc | API, CSDL | na |  |
+| AC-16-02-02 | Chính | Cho ưu tiên ở AC-16-02-01 / Khi AC02 hỏi riêng “Lãi suất 12 tháng của mình đang cách bình quân thị trường bao nhiêu?” và giữ 2 mục được đề xuất / Thì câu trả lời về qua SSE với số đã qua query.semantic và Verifier, qu… | API, CSDL | na |  |
+| AC-16-02-03 | Chính | Cho cùng câu hỏi ở AC-16-02-02 / Khi hỏi có và không có 2 mục ngữ cảnh riêng / Thì mọi con số và bằng chứng trong hai câu trả lời trùng nhau | Đánh giá agent | na |  |
+| AC-16-02-04 | Thay thế | Cho AC02 vừa chọn phương án trên một thẻ Cần bạn / Khi bấm “Ghi lý do riêng” / Thì lý do là memory_item kind decision_reason trong kho, còn quyết định công khai vẫn ghi ở inbox như UC-07-07 và không chứa lý do riêng | API, CSDL | na |  |
+| AC-16-02-05 | Thay thế | Cho một memory_item / Khi gọi :shred / Thì DEK đã bọc và bản mã bị xoá trong cùng giao dịch, dòng còn lại chỉ có kind, created_at, shredded_at; chủ kho sửa nội dung mục đã ghi thì bị từ chối | API, CSDL | na |  |
+| AC-16-02-06 | Ngoại lệ | Cho câu hỏi riêng cần dữ liệu ngoài quyền của AC02 / Khi gửi / Thì bị từ chối đúng như UC-01-01 | API | na |  |
+| AC-16-02-07 | Ngoại lệ | Cho tổ chức đã bật frontier_routing cho answer_writing và mô hình tại chỗ quá tải / Khi gửi câu hỏi riêng / Thì câu hỏi chờ trong hàng đợi riêng và không có model_route_decision nào gọi provider frontier | API, CSDL | na |  |
+| AC-16-02-08 | Quy tắc | Cho 10 câu hỏi riêng / Khi xem Model gateway, prompt log và Langfuse / Thì cả 10 chạy mô hình tại chỗ, không có prompt log, vết Langfuse chỉ có số token và độ trễ, và nội dung không có trong eval_item, Error Book, age… | API, CSDL | na |  |
+| AC-16-02-09 | Quy tắc | Cho AC02 nhận thông báo qua Teams và đẩy di động, và một agent chung của Data Space / Khi có câu trả lời riêng xong và khi agent chung gọi exec.memory.propose / Thì kênh ngoài chỉ nhận thông báo không nội dung và Tool… | API | na |  |
+| AC-16-02-10 | Phi chức năng | Cho 20 mục bộ nhớ, câu hỏi và luận điểm mẫu có chuỗi đánh dấu biết trước / Khi quét CSDL, log ứng dụng, Langfuse và bản sao lưu / Thì tìm thấy 0 bản rõ của bất kỳ chuỗi đánh dấu nào | CSDL, API | na |  |
 
 </details>
 
-<details><summary>UC-16-03 Xem bằng chứng hai phía · 2/9</summary>
+<details><summary>UC-16-03 Xem bằng chứng hai phía · 9/9</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-16-03-01 | Chính | Cho luận điểm “Giá trần E5RON92 kỳ 22/10/2026 ≥ 20.000 đ/lít” / Khi workflow dựng đầu vào cho Agent Bằng chứng / Thì đầu vào là “Kỳ điều hành 22/10/2026: dữ liệu nào cho thấy giá trần E5RON92 từ 20.000 đ/lít trở lên, … | API, Đánh giá agent | todo |  |
-| AC-16-03-02 | Chính | Cho đầu vào ở AC-16-03-01 / Khi lô bằng chứng chạy / Thì agent gọi forecast.get, query.semantic, knowledge.read; mỗi mục có phía, độ mạnh theo G10.3 (xác suất dự báo đạt ngưỡng 0,31 cho phía phản bác “vừa”), số có que… | API, CSDL | todo |  |
-| AC-16-03-03 | Chính | Cho lô thứ 2 đã ghi / Khi AC02 mở SCR-73 / Thì ủng hộ và phản bác nằm hai cột cạnh nhau và mục mới hoặc đổi so với lô 1 được đánh dấu | E2E | todo |  |
-| AC-16-03-04 | Thay thế | Cho không tìm thấy bằng chứng phản bác / Khi lô kết thúc / Thì lô có dòng none_found cho phía phản bác, evidence_state = one_sided và màn ghi “Chưa tìm thấy bằng chứng phía phản bác trong dữ liệu đã chứng nhận” | API, CSDL, E2E | todo |  |
-| AC-16-03-05 | Thay thế | Cho data product giá xăng dừng ở kỳ 08/10/2026 và quá hạn độ tươi / Khi lô chạy / Thì phía thiếu có dòng insufficient, không trình bày số cũ như bằng chứng và màn ghi “Bằng chứng không đủ: data product giá xăng dừng ở… | API, E2E | todo |  |
-| AC-16-03-06 | Ngoại lệ | Cho exec.key_access_log tạm không ghi được / Khi lô bằng chứng bắt đầu / Thì OpenBao không nhận lời giải mã nào (nhật ký audit không có correlation_id mới), lô bị bỏ qua và vận hành nhận báo | API, CSDL | todo |  |
-| AC-16-03-07 | Ngoại lệ | Cho lô đã chạy 10 phút mới có mục phía ủng hộ / Khi hết thời gian / Thì lô kết thúc với các mục đã có và phía phản bác ghi insufficient | API, CSDL | todo |  |
-| AC-16-03-08 | Quy tắc | Cho exec.thesis_evidence / Khi ghi lô chỉ có phía ủng hộ, hoặc lô số 3 khi chưa có lô nào / Thì trigger BR-190 từ chối cả hai; lô 1 có đủ hai phía thì evidence_state = two_sided, lô 2 có phản bác none_found thì one_sided | CSDL | todo | `tests/integration/migrate/test_exec.py` |
-| AC-16-03-09 | Quy tắc | Cho luận điểm đã được giải mã 3 lần trong 24 giờ / Khi workflow giải mã lần 4, khi svc_exec_worker sửa sổ truy cập, hoặc khi thiết bị chủ kho ghi dòng giải mã điều kiện / Thì cả 3 bị từ chối, lần 4 phát exec.key.decry… | CSDL | todo | `tests/integration/api/test_exec.py` |
+| AC-16-03-01 | Chính | Cho luận điểm “Giá trần E5RON92 kỳ 22/10/2026 ≥ 20.000 đ/lít” / Khi workflow dựng đầu vào cho Agent Bằng chứng / Thì đầu vào là “Kỳ điều hành 22/10/2026: dữ liệu nào cho thấy giá trần E5RON92 từ 20.000 đ/lít trở lên, … | API, Đánh giá agent | na |  |
+| AC-16-03-02 | Chính | Cho đầu vào ở AC-16-03-01 / Khi lô bằng chứng chạy / Thì agent gọi forecast.get, query.semantic, knowledge.read; mỗi mục có phía, độ mạnh theo G10.3 (xác suất dự báo đạt ngưỡng 0,31 cho phía phản bác “vừa”), số có que… | API, CSDL | na |  |
+| AC-16-03-03 | Chính | Cho lô thứ 2 đã ghi / Khi AC02 mở SCR-73 / Thì ủng hộ và phản bác nằm hai cột cạnh nhau và mục mới hoặc đổi so với lô 1 được đánh dấu | E2E | na |  |
+| AC-16-03-04 | Thay thế | Cho không tìm thấy bằng chứng phản bác / Khi lô kết thúc / Thì lô có dòng none_found cho phía phản bác, evidence_state = one_sided và màn ghi “Chưa tìm thấy bằng chứng phía phản bác trong dữ liệu đã chứng nhận” | API, CSDL, E2E | na |  |
+| AC-16-03-05 | Thay thế | Cho data product giá xăng dừng ở kỳ 08/10/2026 và quá hạn độ tươi / Khi lô chạy / Thì phía thiếu có dòng insufficient, không trình bày số cũ như bằng chứng và màn ghi “Bằng chứng không đủ: data product giá xăng dừng ở… | API, E2E | na |  |
+| AC-16-03-06 | Ngoại lệ | Cho exec.key_access_log tạm không ghi được / Khi lô bằng chứng bắt đầu / Thì OpenBao không nhận lời giải mã nào (nhật ký audit không có correlation_id mới), lô bị bỏ qua và vận hành nhận báo | API, CSDL | na |  |
+| AC-16-03-07 | Ngoại lệ | Cho lô đã chạy 10 phút mới có mục phía ủng hộ / Khi hết thời gian / Thì lô kết thúc với các mục đã có và phía phản bác ghi insufficient | API, CSDL | na |  |
+| AC-16-03-08 | Quy tắc | Cho exec.thesis_evidence / Khi ghi lô chỉ có phía ủng hộ, hoặc lô số 3 khi chưa có lô nào / Thì trigger BR-190 từ chối cả hai; lô 1 có đủ hai phía thì evidence_state = two_sided, lô 2 có phản bác none_found thì one_sided | CSDL | na |  |
+| AC-16-03-09 | Quy tắc | Cho luận điểm đã được giải mã 3 lần trong 24 giờ / Khi workflow giải mã lần 4, khi svc_exec_worker sửa sổ truy cập, hoặc khi thiết bị chủ kho ghi dòng giải mã điều kiện / Thì cả 3 bị từ chối, lần 4 phát exec.key.decry… | CSDL | na |  |
 
 </details>
 
-<details><summary>UC-16-04 Tự chấm và xem độ hiệu chỉnh · 1/7</summary>
+<details><summary>UC-16-04 Tự chấm và xem độ hiệu chỉnh · 7/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-16-04-01 | Chính | Cho luận điểm “Giá trần E5RON92 kỳ 22/10/2026 ≥ 20.000 đ/lít” và data product công bố 19.950 đ/lít (minh hoạ) trước 18:00 / Khi timer chạy lúc 22/10/2026 18:00 / Thì luận điểm qua scoring, có key_access_log purpose sc… | API, CSDL | todo |  |
-| AC-16-04-02 | Chính | Cho 2 luận điểm đã chấm (giá xăng tự tin 70% sai; lãi suất tuần 45 tự tin 60%, 4,92% ≤ 5,0% đúng), 1 luận điểm đã rút và 1 không chấm được / Khi AC02 mở SCR-74 / Thì điểm Brier là 0,325, kèm “1 đã rút, 1 không chấm đư… | E2E | todo |  |
-| AC-16-04-03 | Thay thế | Cho kỳ điều hành 22/10 bị lùi và data product chưa có số / Khi đến due_at / Thì workflow thử lại lúc 09:00 mỗi ngày, tối đa 14 lần; hết 14 lần thì outcome unresolvable và luận điểm không vào Brier | API, CSDL | todo |  |
-| AC-16-04-04 | Thay thế | Cho luận điểm đã chấm final / Khi số kỳ đó được hồi tố / Thì có thêm dòng kind restatement với giá trị mới và Brier vẫn tính theo dòng final | API, CSDL | todo |  |
-| AC-16-04-05 | Ngoại lệ | Cho chỉ số của điều kiện ngừng chứng nhận trước due_at / Khi chấm / Thì dùng phiên bản cuối còn hiệu lực tại due_at nếu có; không có thì outcome unresolvable với lý do đã niêm phong cho chủ kho | API, CSDL | todo |  |
-| AC-16-04-06 | Ngoại lệ | Cho điều kiện giải mã ra ngưỡng 19.000 trong khi bản sao trong nội dung là 20.000 / Khi AC02 mở SCR-74 / Thì màn có cảnh báo đỏ, đề nghị ghi security_event và điểm đã ghi không đổi | E2E, CSDL | todo |  |
-| AC-16-04-07 | Quy tắc | Cho exec.thesis_score / Khi ghi final khi luận điểm chưa ở scoring, ghi final lần hai, chủ kho sửa điểm, hoặc quản trị CSDL sửa hay xoá điểm / Thì CSDL từ chối từng trường hợp; workflow chuyển scoring rồi chấm final t… | CSDL | todo | `tests/integration/migrate/test_exec.py` |
+| AC-16-04-01 | Chính | Cho luận điểm “Giá trần E5RON92 kỳ 22/10/2026 ≥ 20.000 đ/lít” và data product công bố 19.950 đ/lít (minh hoạ) trước 18:00 / Khi timer chạy lúc 22/10/2026 18:00 / Thì luận điểm qua scoring, có key_access_log purpose sc… | API, CSDL | na |  |
+| AC-16-04-02 | Chính | Cho 2 luận điểm đã chấm (giá xăng tự tin 70% sai; lãi suất tuần 45 tự tin 60%, 4,92% ≤ 5,0% đúng), 1 luận điểm đã rút và 1 không chấm được / Khi AC02 mở SCR-74 / Thì điểm Brier là 0,325, kèm “1 đã rút, 1 không chấm đư… | E2E | na |  |
+| AC-16-04-03 | Thay thế | Cho kỳ điều hành 22/10 bị lùi và data product chưa có số / Khi đến due_at / Thì workflow thử lại lúc 09:00 mỗi ngày, tối đa 14 lần; hết 14 lần thì outcome unresolvable và luận điểm không vào Brier | API, CSDL | na |  |
+| AC-16-04-04 | Thay thế | Cho luận điểm đã chấm final / Khi số kỳ đó được hồi tố / Thì có thêm dòng kind restatement với giá trị mới và Brier vẫn tính theo dòng final | API, CSDL | na |  |
+| AC-16-04-05 | Ngoại lệ | Cho chỉ số của điều kiện ngừng chứng nhận trước due_at / Khi chấm / Thì dùng phiên bản cuối còn hiệu lực tại due_at nếu có; không có thì outcome unresolvable với lý do đã niêm phong cho chủ kho | API, CSDL | na |  |
+| AC-16-04-06 | Ngoại lệ | Cho điều kiện giải mã ra ngưỡng 19.000 trong khi bản sao trong nội dung là 20.000 / Khi AC02 mở SCR-74 / Thì màn có cảnh báo đỏ, đề nghị ghi security_event và điểm đã ghi không đổi | E2E, CSDL | na |  |
+| AC-16-04-07 | Quy tắc | Cho exec.thesis_score / Khi ghi final khi luận điểm chưa ở scoring, ghi final lần hai, chủ kho sửa điểm, hoặc quản trị CSDL sửa hay xoá điểm / Thì CSDL từ chối từng trường hợp; workflow chuyển scoring rồi chấm final t… | CSDL | na |  |
 
 </details>
 
-<details><summary>UC-16-05 Công bố luận điểm thành giả thuyết · 4/8</summary>
+<details><summary>UC-16-05 Công bố luận điểm thành giả thuyết · 8/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-16-05-01 | Chính | Cho luận điểm giá xăng open của AC02 / Khi bấm “Công bố cho tổ chức”, chỉ ghi “Thành viên Ban điều hành”, không hiện mức tự tin và lý do, chọn Data Space Khối Tài chính / Thì bản nháp có câu “Giá trần E5RON92 kỳ điều … | period=2026-10-22}}; người phụ trách Data Space đích có proposal kind knowledge_page | todo |  |
-| AC-16-05-02 | Chính | Cho bản công bố ở AC-16-05-01 / Khi AC03 khác AC02 duyệt và khi qua 22/10/2026 18:00 với giá 19.950 đ/lít (minh hoạ) / Thì trang active mang nhãn “Giả thuyết, chưa kiểm chứng” kèm ngày chấm, sau đó đổi thành “Đã kiểm … | API, E2E | todo |  |
-| AC-16-05-03 | Chính | Cho trang giả thuyết active / Khi AC01 hỏi “giá trần E5RON92 kỳ gần nhất” và hỏi một câu về lãi suất / Thì câu đầu không lấy số từ trang, chỉ nhắc trang trong phần “Giả thuyết đang mở của ban điều hành”; câu sau không… | Đánh giá agent | todo |  |
-| AC-16-05-04 | Thay thế | Cho người duyệt yêu cầu sửa câu chữ / Khi AC02 sửa bản công bố trên SCR-75 và gửi lại / Thì có phiên bản trang mới chờ duyệt và content_ct, cond_ct của luận điểm gốc không đổi | API, CSDL | todo |  |
-| AC-16-05-05 | Thay thế | Cho trang giả thuyết active / Khi AC02 rút bản công bố / Thì exec.publication withdrawn, trang retired và luận điểm vẫn được chấm tại due_at | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-05-06 | Ngoại lệ | Cho câu giả thuyết “Giá trần E5RON92 kỳ 22/10/2026 sẽ từ 20.000 đ/lít” / Khi gửi công bố / Thì API trả 422 business_rule_violated và ghi thẳng exec.publication với câu có số thì CSDL từ chối | API, CSDL | todo | `tests/integration/api/test_exec.py` |
-| AC-16-05-07 | Ngoại lệ | Cho luận điểm withdrawn hoặc unresolvable / Khi gửi công bố / Thì API trả 409 invalid_state và không có exec.publication mới | API | todo | `tests/integration/api/test_exec.py` |
-| AC-16-05-08 | Quy tắc | Cho luận điểm của AC02 / Khi một AC02 khác tạo bản công bố từ luận điểm đó, hoặc AC02 tự duyệt trang của mình / Thì cả hai bị từ chối; svc_context đọc được bản công bố chờ duyệt và không thấy bản đã bị từ chối; lô bằn… | API, CSDL | todo | `tests/integration/api/test_exec.py` |
+| AC-16-05-01 | Chính | Cho luận điểm giá xăng open của AC02 / Khi bấm “Công bố cho tổ chức”, chỉ ghi “Thành viên Ban điều hành”, không hiện mức tự tin và lý do, chọn Data Space Khối Tài chính / Thì bản nháp có câu “Giá trần E5RON92 kỳ điều … | period=2026-10-22}}; người phụ trách Data Space đích có proposal kind knowledge_page | na |  |
+| AC-16-05-02 | Chính | Cho bản công bố ở AC-16-05-01 / Khi AC03 khác AC02 duyệt và khi qua 22/10/2026 18:00 với giá 19.950 đ/lít (minh hoạ) / Thì trang active mang nhãn “Giả thuyết, chưa kiểm chứng” kèm ngày chấm, sau đó đổi thành “Đã kiểm … | API, E2E | na |  |
+| AC-16-05-03 | Chính | Cho trang giả thuyết active / Khi AC01 hỏi “giá trần E5RON92 kỳ gần nhất” và hỏi một câu về lãi suất / Thì câu đầu không lấy số từ trang, chỉ nhắc trang trong phần “Giả thuyết đang mở của ban điều hành”; câu sau không… | Đánh giá agent | na |  |
+| AC-16-05-04 | Thay thế | Cho người duyệt yêu cầu sửa câu chữ / Khi AC02 sửa bản công bố trên SCR-75 và gửi lại / Thì có phiên bản trang mới chờ duyệt và content_ct, cond_ct của luận điểm gốc không đổi | API, CSDL | na |  |
+| AC-16-05-05 | Thay thế | Cho trang giả thuyết active / Khi AC02 rút bản công bố / Thì exec.publication withdrawn, trang retired và luận điểm vẫn được chấm tại due_at | API, CSDL | na |  |
+| AC-16-05-06 | Ngoại lệ | Cho câu giả thuyết “Giá trần E5RON92 kỳ 22/10/2026 sẽ từ 20.000 đ/lít” / Khi gửi công bố / Thì API trả 422 business_rule_violated và ghi thẳng exec.publication với câu có số thì CSDL từ chối | API, CSDL | na |  |
+| AC-16-05-07 | Ngoại lệ | Cho luận điểm withdrawn hoặc unresolvable / Khi gửi công bố / Thì API trả 409 invalid_state và không có exec.publication mới | API | na |  |
+| AC-16-05-08 | Quy tắc | Cho luận điểm của AC02 / Khi một AC02 khác tạo bản công bố từ luận điểm đó, hoặc AC02 tự duyệt trang của mình / Thì cả hai bị từ chối; svc_context đọc được bản công bố chờ duyệt và không thấy bản đã bị từ chối; lô bằn… | API, CSDL | na |  |
 
 </details>
 
-<details><summary>UC-16-06 Niêm phong, bàn giao hoặc huỷ khoá khi rời vị trí · 6/8</summary>
+<details><summary>UC-16-06 Niêm phong, bàn giao hoặc huỷ khoá khi rời vị trí · 8/8</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-16-06-01 | Chính | Cho kho active với exit_policy niêm phong và 1 luận điểm open đến hạn 22/10/2026 / Khi AC05 chạy quy trình nghỉ việc ngày 15/10/2026 / Thì có handover kind seal completed không cần duyệt, vault sealed, ghi mục mới bị … | API, CSDL | todo | `tests/integration/api/test_exec_handover.py` |
-| AC-16-06-02 | Thay thế | Cho chủ kho chọn 3 ưu tiên và 2 lý do quyết định về chiến lược huy động, người kế nhiệm có kho active / Khi niêm phong lại, gửi và người kế nhiệm :accept / Thì kho người nhận có 5 memory_item kind note mới, handover_i… | API, CSDL | todo | `tests/integration/api/test_exec_handover.py` |
-| AC-16-06-03 | Thay thế | Cho chủ kho yêu cầu huỷ khoá và xác nhận bằng passkey / Khi worker chạy / Thì khoá Transit của kho hết mọi phiên bản, không còn vault_key_wrap, khoá riêng X25519 rỗng, vault shredded, có sự kiện exec.vault.shred_reque… | API, CSDL | todo | `tests/integration/api/test_exec_handover.py` |
-| AC-16-06-04 | Thay thế | Cho hợp đồng cho phép huỷ khi chủ kho không tham gia / Khi AC05 yêu cầu và chưa có AC06 duyệt, rồi AC06 khác AC05 duyệt / Thì trước khi duyệt huỷ khoá bị CSDL từ chối, sau khi duyệt thì chạy như AC-16-06-03 | API, CSDL | todo | `tests/integration/api/test_exec_handover.py` |
-| AC-16-06-05 | Ngoại lệ | Cho chủ kho không tham gia / Khi AC05 gọi POST /v1/exec/handovers/{id}/items cho người kế nhiệm / Thì bị từ chối; chỉ còn niêm phong hoặc huỷ khoá | API | todo | `tests/integration/api/test_exec_handover.py` |
-| AC-16-06-06 | Ngoại lệ | Cho kho đã huỷ khoá ngày 15/10/2026 / Khi khôi phục bản sao lưu PostgreSQL trước ngày huỷ vào môi trường kiểm thử / Thì bản mã không giải được, và biên bản ghi ngày huỷ có hiệu lực đầy đủ là 14/11/2026 (hết 30 ngày gi… | CSDL | todo |  |
-| AC-16-06-07 | Ngoại lệ | Cho kho có mã khôi phục giấy / Khi huỷ khoá xong / Thì biên bản có xác nhận của chủ kho hoặc AC06 đã huỷ bản giấy, không có thì ghi rõ “chưa xác nhận” | API | todo |  |
-| AC-16-06-08 | Quy tắc | Cho vault shredded / Khi cập nhật status = active / Thì trigger BR-195 từ chối; trong mọi bước của UC này AC05 không đọc được nội dung nào của kho | CSDL, API | todo | `tests/integration/api/test_exec_handover.py` |
+| AC-16-06-01 | Chính | Cho kho active với exit_policy niêm phong và 1 luận điểm open đến hạn 22/10/2026 / Khi AC05 chạy quy trình nghỉ việc ngày 15/10/2026 / Thì có handover kind seal completed không cần duyệt, vault sealed, ghi mục mới bị … | API, CSDL | na |  |
+| AC-16-06-02 | Thay thế | Cho chủ kho chọn 3 ưu tiên và 2 lý do quyết định về chiến lược huy động, người kế nhiệm có kho active / Khi niêm phong lại, gửi và người kế nhiệm :accept / Thì kho người nhận có 5 memory_item kind note mới, handover_i… | API, CSDL | na |  |
+| AC-16-06-03 | Thay thế | Cho chủ kho yêu cầu huỷ khoá và xác nhận bằng passkey / Khi worker chạy / Thì khoá Transit của kho hết mọi phiên bản, không còn vault_key_wrap, khoá riêng X25519 rỗng, vault shredded, có sự kiện exec.vault.shred_reque… | API, CSDL | na |  |
+| AC-16-06-04 | Thay thế | Cho hợp đồng cho phép huỷ khi chủ kho không tham gia / Khi AC05 yêu cầu và chưa có AC06 duyệt, rồi AC06 khác AC05 duyệt / Thì trước khi duyệt huỷ khoá bị CSDL từ chối, sau khi duyệt thì chạy như AC-16-06-03 | API, CSDL | na |  |
+| AC-16-06-05 | Ngoại lệ | Cho chủ kho không tham gia / Khi AC05 gọi POST /v1/exec/handovers/{id}/items cho người kế nhiệm / Thì bị từ chối; chỉ còn niêm phong hoặc huỷ khoá | API | na |  |
+| AC-16-06-06 | Ngoại lệ | Cho kho đã huỷ khoá ngày 15/10/2026 / Khi khôi phục bản sao lưu PostgreSQL trước ngày huỷ vào môi trường kiểm thử / Thì bản mã không giải được, và biên bản ghi ngày huỷ có hiệu lực đầy đủ là 14/11/2026 (hết 30 ngày gi… | CSDL | na |  |
+| AC-16-06-07 | Ngoại lệ | Cho kho có mã khôi phục giấy / Khi huỷ khoá xong / Thì biên bản có xác nhận của chủ kho hoặc AC06 đã huỷ bản giấy, không có thì ghi rõ “chưa xác nhận” | API | na |  |
+| AC-16-06-08 | Quy tắc | Cho vault shredded / Khi cập nhật status = active / Thì trigger BR-195 từ chối; trong mọi bước của UC này AC05 không đọc được nội dung nào của kho | CSDL, API | na |  |
 
 </details>

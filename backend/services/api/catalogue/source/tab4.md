@@ -387,7 +387,7 @@ Dịch vụ: Inbox service (inbox), Eval service (eval). 16 endpoint.
 | GET | /v1/hitl-requests/{id} | Chi tiết yêu cầu | 07-07 | ask |
 | POST | /v1/hitl-requests/{id}:resolve | Trả lời, duyệt, từ chối, chuyển người | 07-07, 07-08 | ask |
 | GET | /v1/proposals/{id} | Đề xuất: diff, ảnh hưởng, kết quả đánh giá | 07-03 | ask |
-| POST | /v1/proposals/{id}:decide | Chấp nhận, sửa rồi chấp nhận, từ chối | 07-03, 07-13, 07-14, 16-05 | approve, steward |
+| POST | /v1/proposals/{id}:decide | Chấp nhận, sửa rồi chấp nhận, từ chối | 07-03, 07-13, 07-14 | approve, steward |
 | POST | /v1/eval-sets/{id}/items | Thêm mục đánh giá | 07-06 | steward |
 | PATCH | /v1/eval-items/{id} | Cập nhật đáp án eval có lý do | 07-06 | steward |
 | POST | /v1/eval-sets/{id}/runs | Chạy bộ đánh giá; 202 | 07-06 | steward |
@@ -669,41 +669,6 @@ Dịch vụ: Forecast service (forecast). 29 endpoint. Mọi POST ghi nhận Ide
 | GET | /v1/forecast-ledger/{id} | Một dòng sổ: dự báo đã phát hành, kết quả, chấm điểm, mục Error Book | 15-08 | ask |
 | POST | /v1/forecast-ledger/{id}:score | Chấm lại khi giá công bố được đính chính; 202 | 15-08 | steward |
 | GET | /v1/forecast-models/{id}/calibration | Chỉ số hiệu chỉnh N kỳ: độ phủ 80%, 95%, MAE, CRPS, số kỳ miss | 15-08 | ask |
-
-### Lớp riêng lãnh đạo
-
-Dịch vụ: Exec vault service (exec). 28 endpoint. Năng lực mới exec\_vault trong org.role.capabilities, do Quản trị hệ thống cấp cho thành viên ban điều hành; năng lực này chỉ mở kho của chính người gọi. Mọi nội dung đi qua API ở dạng bản mã do thiết bị tạo (BR-189); máy chủ không có endpoint giải mã. Mọi POST ghi nhận Idempotency-Key (A1.5). Duyệt trang giả thuyết dùng POST /v1/proposals/{id}:decide của nhóm Cần bạn.
-
-| Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
-| --- | --- | --- | --- | --- |
-| GET | /v1/exec/vault | Trạng thái kho, khoá công khai, danh sách khoá bọc (không có bản rõ) | 16-01, 16-06 | exec\_vault |
-| POST | /v1/exec/vault | Tạo kho: khoá công khai, khoá riêng đã bọc, ít nhất 2 khoá bọc | 16-01 | exec\_vault |
-| POST | /v1/exec/vault/key-wraps | Thêm khoá bọc (passkey, khoá phần cứng, mã giấy) | 16-01 | exec\_vault |
-| DELETE | /v1/exec/vault/key-wraps/{id} | Thu hồi khoá bọc; còn ít nhất 2, một ngoại tuyến | 16-01 | exec\_vault |
-| GET | /v1/exec/transit-key | Khoá công khai RSA và phiên bản khoá điều kiện của kho | 16-01 | exec\_vault |
-| GET | /v1/exec/theses | Luận điểm của chủ kho: cột vận hành và bản mã | 16-01, 16-03, 16-04 | exec\_vault |
-| POST | /v1/exec/theses | Ghi luận điểm (bản mã nội dung, bản mã điều kiện, due\_at) | 16-01 | exec\_vault |
-| GET | /v1/exec/theses/{id} | Một luận điểm | 16-01 | exec\_vault |
-| POST | /v1/exec/theses/{id}:withdraw | Rút trước hạn | 16-01 | exec\_vault |
-| GET | /v1/exec/theses/{id}/evidence | Các lô bằng chứng niêm phong | 16-03 | exec\_vault |
-| POST | /v1/exec/theses/{id}/evidence:refresh | Yêu cầu làm mới bằng chứng; 202 | 16-03 | exec\_vault |
-| GET | /v1/exec/theses/{id}/scores | Điểm chấm của luận điểm | 16-04 | exec\_vault |
-| GET | /v1/exec/scores | Mọi điểm chấm của chủ kho, để tính hiệu chỉnh trên thiết bị | 16-04 | exec\_vault |
-| GET | /v1/exec/key-access-log | Sổ truy cập khoá | 16-03, 16-04, 16-06 | exec\_vault |
-| GET | /v1/exec/memory-items | Mục bộ nhớ riêng (bản mã) | 16-02 | exec\_vault |
-| POST | /v1/exec/memory-items | Ghi mục bộ nhớ riêng | 16-02 | exec\_vault |
-| POST | /v1/exec/memory-items/{id}:shred | Huỷ một mục | 16-02 | exec\_vault |
-| POST | /v1/exec/private-questions | Hỏi riêng bằng mô hình tại chỗ, không lưu bản rõ; 202 | 16-02 | exec\_vault |
-| GET | /v1/exec/private-questions/{id}/stream | Luồng SSE câu trả lời hỏi riêng | 16-02 | exec\_vault |
-| POST | /v1/exec/theses/{id}/publications | Tạo bản công bố, trang giả thuyết nháp và đề xuất duyệt | 16-05 | exec\_vault |
-| GET | /v1/exec/publications/{id} | Bản công bố và trạng thái duyệt | 16-05 | exec\_vault |
-| POST | /v1/exec/publications/{id}:withdraw | Rút bản công bố, trang chuyển retired | 16-05 | exec\_vault |
-| POST | /v1/exec/handovers | Yêu cầu niêm phong, bàn giao có chọn lọc hoặc huỷ khoá | 16-06 | exec\_vault, admin |
-| GET | /v1/exec/handovers/{id} | Yêu cầu và tiến độ | 16-06 | exec\_vault, admin, compliance |
-| POST | /v1/exec/handovers/{id}/items | Chủ kho tải mục đã niêm phong lại cho người nhận | 16-06 | exec\_vault |
-| GET | /v1/exec/handovers/{id}/items | Người nhận lấy mục bàn giao | 16-06 | exec\_vault |
-| POST | /v1/exec/handovers/{id}:approve | AC06 duyệt huỷ khoá khi chủ kho không tham gia | 16-06 | compliance |
-| POST | /v1/exec/handovers/{id}:accept | Người nhận xác nhận đã nhập | 16-06 | exec\_vault |
 
 ## A3. Chi tiết endpoint
 
@@ -1263,39 +1228,6 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/forecast-ledger/{id} | — | LedgerEntry kèm bản tin đã gửi (EventBulletin), actual\_components, miss\_attribution, error\_book\_entry\_id | — |
 | POST /v1/forecast-ledger/{id}:score | reason\* | 202, Location tới việc chấm; bản chấm cũ giữ trong accuracy\_log | 409 invalid\_state (dòng void hoặc chưa có giá công bố) |
 | GET /v1/forecast-models/{id}/calibration | ?last\_n, ?product\_code | coverage80, coverage95, mae, crps, crps\_naive, miss\_count, n\_scored; dưới 10 kỳ đã chấm trả insufficient = true | — |
-
-### A3 · Lớp riêng lãnh đạo
-
-| Endpoint | Gửi lên | Trả về | Lỗi riêng |
-| --- | --- | --- | --- |
-| GET /v1/exec/vault | — | Vault kèm danh sách VaultKeyWrap (kind, label, kdf, kdf\_salt, wrapped\_vmk, last\_used\_at); box\_private\_key\_ct là bản mã, thiết bị mở bằng VMK | 404 not\_found (chưa có kho) |
-| POST /v1/exec/vault | box\_public\_key\*, box\_private\_key\_ct\*, key\_wraps\* (ít nhất 2, một ngoại tuyến), exit\_policy, contract\_ref | Vault. Exec service tạo khoá Transit RSA-4096 riêng của kho trong OpenBao và trả transit\_public\_key (BR-189) | 409 conflict (đã có kho); 422 business\_rule\_violated (dưới 2 khoá bọc hoặc không có khoá ngoại tuyến) |
-| POST /v1/exec/vault/key-wraps | kind\*, credential\_id, label\*, kdf\*, kdf\_salt\*, wrapped\_vmk\* | VaultKeyWrap | 409 invalid\_state (kho sealed hoặc shredded) |
-| DELETE /v1/exec/vault/key-wraps/{id} | — | 204 | 422 business\_rule\_violated (kho còn dưới 2 khoá hoặc mất khoá ngoại tuyến, BR-189) |
-| GET /v1/exec/transit-key | — | JSON. public\_key\_pem, key\_version, algorithm = RSA-OAEP-SHA256 | — |
-| GET /v1/exec/theses | ?status, ?due\_from, ?due\_to | Danh sách Thesis (cột vận hành và bản mã nội dung); không trả cond\_ct | — |
-| POST /v1/exec/theses | id\* (UUIDv7 do thiết bị sinh, nằm trong AAD của bản mã; thêm 13/10/2026), content\_ct\*, wrapped\_dek\*, content\_version\*, cond\_ct\*, cond\_key\_version\*, due\_at\*, supersedes\_id | 201, Thesis (status = open); khởi chạy ExecThesisWorkflow; sự kiện exec.thesis.committed không nội dung (BR-188) | 409 conflict (cond\_key\_version không còn hiện hành); 409 invalid\_state (kho sealed); 422 business\_rule\_violated (kho thiếu khoá bọc, due\_at dưới 1 ngày) |
-| GET /v1/exec/theses/{id} | — | Thesis kèm evidence\_state, số lô bằng chứng, publication\_id | 404 not\_found (không phải chủ kho) |
-| POST /v1/exec/theses/{id}:withdraw | — | Thesis (status = withdrawn); workflow dừng | 409 invalid\_state (đã tới due\_at hoặc đã chấm) |
-| GET /v1/exec/theses/{id}/evidence | ?batch\_no | Danh sách ThesisEvidence theo lô (side, item\_kind, strength, freshness\_ok, sealed\_ct); mặc định lô mới nhất và lô liền trước | — |
-| POST /v1/exec/theses/{id}/evidence:refresh | — | 202, Location tới agent\_run. Gộp vào lô kế tiếp nếu đã có yêu cầu trong 1 giờ (BR-192) | 409 invalid\_state (luận điểm không open); 429 rate\_limited (đã đủ 3 lần giải mã trong 24 giờ) |
-| GET /v1/exec/theses/{id}/scores | — | Danh sách ThesisScore (final, restatement) | — |
-| GET /v1/exec/scores | ?from, ?to | Danh sách ThesisScore của chủ kho kèm thesis\_id, committed\_at; thiết bị ghép với mức tự tin đã giải mã để tính Brier (tab 5 G10.5) | — |
-| GET /v1/exec/key-access-log | ?thesis\_id, ?from, ?to, ?action | Danh sách KeyAccessLog kèm correlation\_id để đối chiếu nhật ký audit OpenBao | — |
-| GET /v1/exec/memory-items | ?kind, ?from, ?to | Danh sách MemoryItem (bản mã); thiết bị tải hết để dựng chỉ mục tìm kiếm cục bộ (tab 5 G10.7) | — |
-| POST /v1/exec/memory-items | id\* (UUIDv7 do thiết bị sinh, nằm trong AAD của bản mã; thêm 13/10/2026), kind\*, content\_ct\*, wrapped\_dek\*, content\_version\*, related\_thesis\_id | 201, MemoryItem | 409 invalid\_state (kho sealed); 422 business\_rule\_violated (kho thiếu khoá bọc) |
-| POST /v1/exec/memory-items/{id}:shred | — | MemoryItem (content\_ct, wrapped\_dek null, shredded\_at) | 409 invalid\_state (đã huỷ) |
-| POST /v1/exec/private-questions | text\*, context\_items (tối đa 8 mục đã giải mã, tối đa 4.000 token), as\_of | 202, Location tới luồng SSE. Không tạo qa.question; Model gateway chỉ dùng mô hình tại chỗ, không ghi prompt log (BR-193) | 503 model\_unavailable (mô hình tại chỗ quá tải; không chuyển frontier) |
-| GET /v1/exec/private-questions/{id}/stream | — | Luồng SSE. Sự kiện understood, progress, answer (văn bản, figures kèm query\_run\_id), done; trạng thái tạm xoá sau 15 phút | 410 gone (quá 15 phút) |
-| POST /v1/exec/theses/{id}/publications | title\*, statement\_public\*, target\_data\_space\_id\*, attribution\*, attribution\_label\*, confidence\_public, rationale\_public, ref\_kind\*, metric\_ref\*, scope, period\_label\*, comparator\*, threshold\*, threshold\_hi, unit\* | 202, Location tới publication. Workflow giải mã cond\_ct để đối chiếu điều kiện công bố (ghi sổ, purpose validate); Context service tạo trang kind hypothesis bản nháp và đề xuất knowledge\_page giao người phụ trách Data Space đích (BR-194) | 422 business\_rule\_violated (câu giả thuyết có số; điều kiện khác điều kiện đã ghi); 409 invalid\_state (luận điểm rút hoặc không chấm được) |
-| GET /v1/exec/publications/{id} | — | Publication kèm knowledge\_page\_id, trạng thái duyệt | — |
-| POST /v1/exec/publications/{id}:withdraw | reason | Publication (status = withdrawn); trang chuyển retired | 409 invalid\_state |
-| POST /v1/exec/handovers | kind\*, reason\*, successor\_id, contract\_ref | 201, Handover. Chủ kho gửi thì owner\_participates = true sau xác nhận passkey; AC05 gửi thì chỉ làm đúng exit\_policy của hợp đồng (seal hoặc shred), không chọn phương án khác (BR-195) | 422 business\_rule\_violated (selective\_handover khi chủ kho không tham gia; kind khác exit\_policy); 409 conflict (đang có yêu cầu mở) |
-| GET /v1/exec/handovers/{id} | — | Handover; AC05, AC06 thấy cùng nội dung (bảng không có bản mã) | — |
-| POST /v1/exec/handovers/{id}/items | items\* \[{source\_kind, source\_id, payload\_sealed}\] | Danh sách HandoverItem; tăng items\_total | 409 invalid\_state (handover chưa approved hoặc in\_progress) |
-| GET /v1/exec/handovers/{id}/items | — | Danh sách HandoverItem của người nhận | 404 not\_found (không phải người nhận) |
-| POST /v1/exec/handovers/{id}:approve | note | Handover (status = approved); shred chạy worker huỷ khoá, trả certificate\_sha256 khi completed | 403 policy\_denied (người duyệt là người yêu cầu); 409 invalid\_state |
-| POST /v1/exec/handovers/{id}:accept | — | Handover (status = completed khi mọi mục đã nhập); dòng trung chuyển xoá theo lịch | 409 invalid\_state |
 
 ## A4. Tệp OpenAPI
 

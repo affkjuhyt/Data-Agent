@@ -53,7 +53,7 @@ export interface RailItem {
   icon?: IconName;
   /**
    * A capability the viewer must hold for the item to show (a realm role in the token, e.g.
-   * "exec_vault"); hidden otherwise. Only the rail entry: the page and the API still check.
+   * "admin"); hidden otherwise. Only the rail entry: the page and the API still check.
    */
   requires?: Requires;
 }

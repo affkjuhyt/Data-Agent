@@ -1,4 +1,4 @@
-"""libs/openbao against a stand-in for OpenBao: AppRole login, KV v2, Transit keys, and what it
+"""libs/openbao against a stand-in for OpenBao: AppRole login, KV v2, and what it
 must never do with a token (follow a redirect, go through a proxy, echo a rejected payload)."""
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ ROLE, SECRET = "role-1", "secret-1"
 
 class _Bao(BaseHTTPRequestHandler):
     kv: ClassVar[dict[str, dict[str, Any]]] = {}
-    keys: ClassVar[dict[str, dict[str, Any]]] = {}
     logins: ClassVar[list[dict[str, Any]]] = []
     seen: ClassVar[list[tuple[str, str, str | None]]] = []
     lease: ClassVar[int] = 3600
@@ -70,10 +69,6 @@ class _Bao(BaseHTTPRequestHandler):
                 return
             self.kv[path] = body["data"]
             self._send(200, {"data": {"version": 1}})
-        elif self.path.startswith("/v1/transit/keys/"):
-            name = self.path.rsplit("/", 1)[-1]
-            self.keys.setdefault(name, {"type": body["type"], "latest_version": 1})
-            self._send(204)
         else:
             self._send(404, {"errors": []})
 
@@ -90,12 +85,6 @@ class _Bao(BaseHTTPRequestHandler):
                 self._send(404, {"errors": []})
                 return
             self._send(200, {"data": {"data": data, "metadata": {"version": 1}}})
-        elif self.path.startswith("/v1/transit/keys/"):
-            key = self.keys.get(self.path.rsplit("/", 1)[-1])
-            if key is None:
-                self._send(404, {"errors": []})
-                return
-            self._send(200, {"data": {**key, "keys": {"1": {"public_key": "PEM"}}}})
         else:
             self._send(404, {"errors": []})
 
@@ -121,7 +110,7 @@ class _Bao(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def bao() -> Iterator[str]:
-    _Bao.kv, _Bao.keys, _Bao.logins, _Bao.seen = {}, {}, [], []
+    _Bao.kv, _Bao.logins, _Bao.seen = {}, [], []
     _Bao.lease, _Bao.revoked = 3600, set()
     server = HTTPServer(("127.0.0.1", 0), _Bao)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -192,14 +181,6 @@ def test_no_proxy_from_the_environment_is_used(bao: str, monkeypatch: pytest.Mon
     monkeypatch.setenv("NO_PROXY", "")
     _Bao.kv["a"] = {"v": "1"}
     assert OpenBao(bao, token="static").read_kv("a") == {"v": "1"}
-
-
-def test_a_transit_key_is_created_and_read(bao: str) -> None:
-    vault = OpenBao(bao, token="static")
-    vault.create_transit_key("exec-u1", key_type="rsa-4096")
-    vault.create_transit_key("exec-u1", key_type="rsa-4096")
-    assert vault.transit_key("exec-u1")["keys"]["1"]["public_key"] == "PEM"
-    assert _Bao.keys == {"exec-u1": {"type": "rsa-4096", "latest_version": 1}}
 
 
 def test_from_env_needs_an_address_and_an_approle_or_a_token(

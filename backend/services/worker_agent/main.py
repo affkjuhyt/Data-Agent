@@ -56,7 +56,6 @@ from services.worker_agent import (
     pipelines,
     policy_backtests,
     prep,
-    private,
     product_scope,
     product_use,
     proposals,
@@ -354,10 +353,8 @@ async def sources() -> list[EventSource]:
 
 async def run(stop: asyncio.Event) -> None:
     claimed_from = await sources()
-    # UC-16-02's private questions come from Redis, not an outbox (BR-193: never in a table).
-    redis = private.redis_from_env()
-    private_loop = asyncio.create_task(private.run(redis, stop)) if redis is not None else None
-    # The REST connector's try waits on Redis too, answered while its form waits (rest_tries.py).
+    # The REST connector's try waits on Redis, answered while its form waits (rest_tries.py).
+    redis = rest_tries.redis_from_env()
     tries_loop = asyncio.create_task(rest_tries.run(redis, stop)) if redis is not None else None
     # Every schedule fires from Temporal (schedules/clock.py), not from this loop.
     schedules = asyncio.create_task(clock.serve(stop))
@@ -372,8 +369,6 @@ async def run(stop: asyncio.Event) -> None:
         if not handled:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)
-    if private_loop is not None:
-        await private_loop
     if tries_loop is not None:
         await tries_loop
     await schedules

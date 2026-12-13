@@ -13,7 +13,7 @@ Thiết kế CSDL ở tài liệu phân tích thiết kế (tab 3 “Thiết k�
 | DDL | `backend/schema/csdl/gen_ddl.py` → `backend/alembic/sql/dataagent.sql`, `dataagent_audit.sql` | Vai trò, schema, bảng, outbox, chỉ mục, FK, RLS, quyền, routines, phân vùng tháng |
 | ORM | `backend/schema/csdl/gen_orm.py` → `backend/libs/dataagent_db/models/<schema>.py` | Một module mỗi schema, một lớp mỗi bảng (PascalCase) và `Outbox` |
 | Migration | `backend/alembic/versions/` | Revision áp tệp SQL sinh ra |
-| Dữ liệu khởi tạo | `backend/alembic/seed/` | Dòng dùng chung cho mọi tổ chức mà thiết kế bảo nạp bằng migration, ví dụ `tool_def.json` (57 công cụ của tab 5 G2, nạp ở v3_0011; hai công cụ `pack.*` bỏ ở v3_0017) |
+| Dữ liệu khởi tạo | `backend/alembic/seed/` | Dòng dùng chung cho mọi tổ chức mà thiết kế bảo nạp bằng migration, ví dụ `tool_def.json` (52 công cụ của tab 5 G2, nạp ở v3_0011; hai công cụ `pack.*` bỏ ở v3_0017, năm công cụ `exec.*` bỏ ở v3_0083) |
 | Kiểm thử | `tests/integration/migrate/` | Số lượng đối tượng, cách ly tổ chức, ORM khớp DDL, các phép thử D5.4 theo từng schema, `scoped_session` |
 
 Sinh lại sau khi thiết kế đổi (từ `backend/schema`):
@@ -35,9 +35,7 @@ chế độ transaction (ADR-31).
 | Biến phiên | Kiểu | Ai đọc |
 | --- | --- | --- |
 | `app.org_id` | uuid | `org_isolation` trên mọi bảng có `org_id` |
-| `app.user_id` | uuid | Chính sách chủ kho của schema `exec` |
-| `app.exec_workflow` | `'on'` | `svc_exec_worker` (workflow chấm luận điểm) |
-| `app.exec_admin` | `'on'` | `svc_exec` khi AC05, AC06 xử lý yêu cầu rời vị trí |
+| `app.user_id` | uuid | Người gọi; không chính sách nào đọc từ khi bỏ schema `exec` (13/12/2026) |
 | `app.knowledge_reader` | `'on'` | `svc_context` đọc trang tri thức như người đọc (BR-163) |
 | `app.data_space_ids` | literal `uuid[]`, ví dụ `'{…,…}'` | Chính sách người đọc trang tri thức |
 | `app.clearance` | số 0–3 (public, internal, confidential, restricted) | Chính sách người đọc trang tri thức |
@@ -65,8 +63,6 @@ Mỗi routine ghi diễn giải của mình trong chú thích cạnh dấu `cove
   `AUDIT_EXPORT_SIGNING_KEY` (chưa có cặp khoá ký tệp trong hệ thống); thiếu khoá thì bản xuất `failed`.
 - `governance.dsr_request.subject_hash` là HMAC-SHA256 theo tổ chức (khoá dẫn từ `DSR_SUBJECT_KEY`, deploy đọc từ
   OpenBao), không phải SHA-256 trần: số CCCD 12 chữ số dò ngược được. Thiếu khoá thì `POST /v1/dsr` trả 503.
-- `exec`: mọi bảng FORCE RLS; hàm SECURITY DEFINER chạy dưới `da_owner` và vẫn bị `org_isolation` giới
-  hạn. Yêu cầu rời vị trí chỉ trỏ được tới kho của chính chủ kho.
 - Không cấp được `audit_read` trên `governance.model_route_decision` từ `dataagent.sql`: vai trò này thuộc CSDL
   audit; đọc qua Audit service.
 - Quyết định 12/10/2026 (revision `v3_0009`): mọi schema có outbox, kể cả `audit.outbox` trong CSDL audit (relay
@@ -87,5 +83,9 @@ Mỗi routine ghi diễn giải của mình trong chú thích cạnh dấu `cove
   `public.da_materialize_upsert` (routines/workspace.sql) upsert theo khoá của job. Hai revision này ban đầu chỉ
   sửa migration và ORM; nguồn tab 3/3b và `routines/` đã được bổ sung sau (17/11), để `dataagent.sql` dựng mới
   giống cụm.
-- Chưa kiểm ở CSDL: chủ trang hypothesis khác người công bố (BR-194) — cần đọc `exec` dưới RLS chủ kho, để ở
-  tầng ứng dụng.
+- Quyết định 13/12/2026 (revision `v3_0083`): bỏ kho riêng cho lãnh đạo (P16). Schema `exec` (10 bảng, outbox, `routines/exec.sql`), vai
+  trò `svc_exec`, `svc_exec_worker`, `exec_read`, biến phiên `app.exec_workflow`, `app.exec_admin`, trang tri thức
+  kind `hypothesis` với subject_kind `exec_publication`, origin `exec_publish`, source_kind `exec_publication`, thẻ
+  `{{hyp:…}}`, năm công cụ `exec.*` của `agent.tool_def` và năng lực `exec_vault` đã xoá khỏi nguồn tab 3/3b và
+  khỏi cụm đã triển khai (`v3_0083`, idempotent; `v3_0007` không còn làm gì vì baseline không có schema `exec`).
+  Tab 3/3b của tài liệu thiết kế vẫn mô tả chúng.

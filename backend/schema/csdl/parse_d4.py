@@ -122,9 +122,6 @@ def parse_tab3(text: str) -> dict:
             continue
         found = re.findall(r"\b([a-z]+)\b", cells[1].split("(")[0])
         reads[role] = [s for s in found if s in {x["name"] for x in schemas}]
-        # "exec (chỉ exec.publication qua exec_read …)" inside the parenthesis is a schema too.
-        if "exec.publication" in cells[1]:
-            reads[role].append("exec")
     return {"schemas": schemas, "cross_reads": reads}
 
 

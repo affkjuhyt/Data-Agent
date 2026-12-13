@@ -436,16 +436,14 @@ describe('railFor', () => {
         label: 'Phân tích',
         items: [
           { id: 'ASK', label: 'Hỏi đáp' },
-          { id: 'VAULT', label: 'Kho riêng', requires: 'exec_vault' },
+          { id: 'AUDIT', label: 'Nhật ký', requires: 'audit_read' },
         ],
       },
-      { label: 'Riêng', items: [{ id: 'ONLY', label: 'Chỉ lãnh đạo', requires: 'exec_vault' }] },
+      { label: 'Quản trị', items: [{ id: 'SYSTEM', label: 'Hệ thống', requires: 'admin' }] },
     ];
     expect(railFor(groups, [])?.map((g) => g.items.map((i) => i.id))).toEqual([['ASK']]);
-    expect(railFor(groups, ['exec_vault'])?.flatMap((g) => g.items.map((i) => i.id))).toEqual([
-      'ASK',
-      'VAULT',
-      'ONLY',
-    ]);
+    expect(
+      railFor(groups, ['audit_read', 'admin'])?.flatMap((g) => g.items.map((i) => i.id)),
+    ).toEqual(['ASK', 'AUDIT', 'SYSTEM']);
   });
 });

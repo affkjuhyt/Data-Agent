@@ -1,6 +1,6 @@
 """Text a person sends that a model will read, screened before anything is stored or queued
 (AGC-03): a sentence that tries to replace the model's instructions is refused with 422, the
-same way on every route that hands text to a model (questions, MCP, private questions)."""
+same way on every route that hands text to a model (questions, MCP)."""
 
 from __future__ import annotations
 

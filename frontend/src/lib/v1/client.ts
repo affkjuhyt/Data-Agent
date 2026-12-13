@@ -345,7 +345,7 @@ interface V1Event {
 
 /**
  * GET a short Server-Sent Events stream and return its events once it ends — for streams that
- * send the state recorded so far and close (A1.6: questions, P16 Hỏi riêng). Polling it again
+ * send the state recorded so far and close (A1.6: questions). Polling it again
  * with the last id returns only what is new.
  */
 export async function v1Events(

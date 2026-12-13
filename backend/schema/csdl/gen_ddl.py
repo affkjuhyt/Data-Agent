@@ -151,12 +151,10 @@ def rls_sql(t: dict) -> list[str]:
         cond = f"org_id = {ORG_GUC}"
     else:
         return []
-    force = " FORCE ROW LEVEL SECURITY;" if t["schema"] == "exec" else ""
-    out = [f"ALTER TABLE {qn} ENABLE ROW LEVEL SECURITY;"]
-    if force:
-        out.append(f"ALTER TABLE {qn}{force}")
-    out.append(f"CREATE POLICY org_isolation ON {qn} USING ({cond}) WITH CHECK ({cond});")
-    return out
+    return [
+        f"ALTER TABLE {qn} ENABLE ROW LEVEL SECURITY;",
+        f"CREATE POLICY org_isolation ON {qn} USING ({cond}) WITH CHECK ({cond});",
+    ]
 
 
 def outbox(schema: str) -> list[str]:
@@ -169,8 +167,6 @@ def outbox(schema: str) -> list[str]:
         " WHERE published_at IS NULL AND dead_at IS NULL;",
         f"ALTER TABLE {qn} ENABLE ROW LEVEL SECURITY;",
         f"CREATE POLICY org_isolation ON {qn} USING (org_id = {ORG_GUC}) WITH CHECK (org_id = {ORG_GUC});",
-        # exec: every table, its outbox included, is FORCE RLS (D4.24, D5.1).
-        *([f"ALTER TABLE {qn} FORCE ROW LEVEL SECURITY;"] if schema == "exec" else []),
         # Debezium reads outbox rows from the WAL, past RLS (ADR-06). Until it runs, a polling
         # relay publishes them: it sees every organisation's outbox rows, may only mark one
         # published or record a failed try on one not yet published nor dead (PL-02), and has no
@@ -198,8 +194,8 @@ def outbox(schema: str) -> list[str]:
 
 def dead_outbox_view(schemas: list[str]) -> list[str]:
     """integration.v_outbox_dead (PL-02): every dead event of the organisation, for operators.
-    security_invoker: the reader's own grants and row policies apply to each outbox (exec's
-    per-owner ones included), so the view exposes nothing its reader could not select directly;
+    security_invoker: the reader's own grants and row policies apply to each outbox, so the view
+    exposes nothing its reader could not select directly;
     no service role is granted it. The operator reads it as the database's administrator
     (RUNBOOK §10b) until the Ops screen has a role of its own."""
     union = "\n  UNION ALL\n".join(
@@ -289,8 +285,6 @@ def build(d: dict, database: str) -> str:
     tables = [t for t in d["tables"] if t["schema"] in schemas]
     names = Names()
     roles = ["da_owner"] + [f"svc_{s}" for s in schemas] + [f"{s}_read" for s in schemas]
-    if "exec" in schemas:
-        roles.append("svc_exec_worker")
     if "audit" in schemas:
         # worker-agent releases approved exports; it must not read or append the log (D5.2).
         roles.append("svc_audit_worker")
