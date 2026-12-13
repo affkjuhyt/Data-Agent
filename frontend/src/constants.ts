@@ -1,4 +1,4 @@
-import type { AreaId, RailGroup } from './components/shell/areas';
+import { holds, type AreaId, type RailGroup, type Requires } from './components/shell/areas';
 
 export { AREAS } from './components/shell/areas';
 
@@ -96,14 +96,15 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
         // member their own share, so a steward still reaches them here.
         { id: 'USERS', label: 'Người dùng & vai trò', requires: 'admin' },
         { id: 'DATA_SPACES', label: 'Data Space' },
-        { id: 'POLICIES', label: 'Chính sách dữ liệu' },
+        { id: 'POLICIES', label: 'Chính sách dữ liệu', requires: 'ask' },
         { id: 'ACCESS_REQUESTS', label: 'Yêu cầu quyền' },
       ],
     },
     {
       label: 'Hệ thống',
-      // Models, integrations and health are admin's (GET /v1/admin/*).
-      items: [{ id: 'SYSTEM', label: 'Hệ thống', requires: 'admin' }],
+      // Models, integrations and health are admin's (GET /v1/admin/*); compliance comes for the
+      // model routing log (GET /v1/admin/model-route-decisions), a tab of Mô hình AI.
+      items: [{ id: 'SYSTEM', label: 'Hệ thống', requires: ['admin', 'compliance'] }],
     },
     {
       label: 'Tuân thủ',
@@ -225,7 +226,7 @@ export const isRailPage = (area: AreaId, page: string | undefined): boolean => {
 };
 
 /** Pages that left the rail, listed on the door they now belong to. */
-type DoorLink = { id: string; label: string; requires?: string };
+type DoorLink = { id: string; label: string; requires?: Requires };
 
 const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
   data: {
@@ -270,9 +271,9 @@ const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
   },
   admin: {
     SYSTEM: [
-      { id: 'MODELS', label: 'Mô hình AI' },
-      { id: 'INTEGRATIONS', label: 'Tích hợp' },
-      { id: 'MONITORING', label: 'Giám sát hệ thống' },
+      { id: 'MODELS', label: 'Mô hình AI', requires: ['admin', 'compliance'] },
+      { id: 'INTEGRATIONS', label: 'Tích hợp', requires: 'admin' },
+      { id: 'MONITORING', label: 'Giám sát hệ thống', requires: 'admin' },
     ],
   },
 };
@@ -286,9 +287,7 @@ export function doorLinksFor(
   const door = railItemOf(area, page);
   if (!door) return [];
   const held = new Set(capabilities);
-  return (DOOR_LINKS[area]?.[door] ?? []).filter(
-    (link) => !link.requires || held.has(link.requires),
-  );
+  return (DOOR_LINKS[area]?.[door] ?? []).filter((link) => holds(held, link.requires));
 }
 
 /**
@@ -305,7 +304,7 @@ export function railFor(
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.requires || held.has(item.requires)),
+      items: group.items.filter((item) => holds(held, item.requires)),
     }))
     .filter((group) => group.items.length > 0);
 }

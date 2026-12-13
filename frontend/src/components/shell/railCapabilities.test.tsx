@@ -54,6 +54,19 @@ describe('rail capabilities', () => {
     );
   });
 
+  it('leads a compliance officer to Mô hình AI for its routing log, and nowhere admin-only', () => {
+    // GET /v1/admin/model-route-decisions is compliance's; the rest of Hệ thống is admin's.
+    const held = ['compliance', 'audit_read'];
+    expect(ids(railFor(AREA_RAILS.admin, held))).toContain('SYSTEM');
+    const doors = doorLinksFor('admin', 'SYSTEM', held).map((link) => link.id);
+    expect(doors).toEqual(['MODELS']);
+    expect(doorLinksFor('admin', 'SYSTEM', ['admin']).map((link) => link.id)).toEqual([
+      'MODELS',
+      'INTEGRATIONS',
+      'MONITORING',
+    ]);
+  });
+
   it('loads no user count for a member', async () => {
     const rail = railFor(AREA_RAILS.admin, ['ask']);
     const { result } = renderHook(() => useRailCounts('admin', rail));

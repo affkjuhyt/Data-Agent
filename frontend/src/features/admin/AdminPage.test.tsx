@@ -41,7 +41,7 @@ describe('AdminPage', () => {
   });
 
   it('gives an auditor the audit log alone, without asking for admin-only lists', async () => {
-    capabilities = ['audit_read'];
+    capabilities = ['audit_read', 'ask'];
     const asked: string[] = [];
     server.use(
       http.get('*/v1/admin/*', ({ request }) => {
@@ -60,5 +60,14 @@ describe('AdminPage', () => {
     expect(screen.queryByText('Tích hợp')).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(asked).toEqual([]);
+  });
+
+  it('offers a compliance officer the models (for the routing log) but not the ask-only policies', () => {
+    capabilities = ['compliance', 'audit_read'];
+    render(<AdminPage />);
+    expect(screen.getByText('Mô hình AI')).toBeInTheDocument();
+    expect(screen.getByText('Quyền riêng tư')).toBeInTheDocument();
+    expect(screen.queryByText('Chính sách & quy tắc')).toBeNull();
+    expect(screen.queryByText('Người & quyền')).toBeNull();
   });
 });

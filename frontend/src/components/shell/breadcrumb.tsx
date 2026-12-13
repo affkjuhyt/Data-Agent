@@ -25,7 +25,7 @@ const remember = (label: string, target: { area: AreaId; page?: string }) => {
 };
 
 for (const area of AREAS) remember(area.label, { area: area.id });
-const CAPABILITIES = ['admin_data', 'writeback', 'audit_read', 'compliance'];
+const CAPABILITIES = ['admin', 'admin_data', 'writeback', 'audit_read', 'compliance'];
 for (const area of AREAS) {
   for (const item of (AREA_RAILS[area.id] ?? []).flatMap((group) => group.items)) {
     remember(item.label, { area: area.id, page: item.id });

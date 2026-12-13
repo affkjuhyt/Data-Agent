@@ -31,7 +31,16 @@ export interface RailItem {
    * A capability the viewer must hold for the item to show (a realm role in the token, e.g.
    * "exec_vault"); hidden otherwise. Only the rail entry: the page and the API still check.
    */
-  requires?: string;
+  requires?: Requires;
+}
+
+/** A capability, or several of which any one will do (Hệ thống: admin, or compliance's log). */
+export type Requires = string | string[];
+
+/** Whether `held` satisfies `requires` (nothing required: yes). */
+export function holds(held: ReadonlySet<string>, requires: Requires | undefined): boolean {
+  if (!requires) return true;
+  return (typeof requires === 'string' ? [requires] : requires).some((c) => held.has(c));
 }
 
 export interface RailGroup {

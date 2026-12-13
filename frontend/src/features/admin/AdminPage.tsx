@@ -51,20 +51,6 @@ export default function AdminPage() {
               )}
             </LinkCard>
             <LinkCard
-              icon="agent"
-              iconSlot={40}
-              titleSize="md"
-              title="Mô hình AI"
-              onOpen={open('MODELS')}
-            >
-              {models.data && (
-                <span className="text-muted-foreground da-body-small">
-                  {/* a task has a row per route (primary, a testing candidate): count the tasks */}
-                  {new Set(models.data.items.map((m) => m.task)).size} loại tác vụ
-                </span>
-              )}
-            </LinkCard>
-            <LinkCard
               icon="database"
               iconSlot={40}
               titleSize="md"
@@ -75,8 +61,26 @@ export default function AdminPage() {
             </LinkCard>
           </>
         )}
-        {/* Any member: the spaces they belong to, the policies (GET /v1/policies is ask's) and
-            their own access requests, every one of them for a steward. */}
+        {/* compliance reads its routing log there (GET /v1/admin/model-route-decisions); the
+            count is admin's list. */}
+        {(isAdmin || held.has('compliance')) && (
+          <LinkCard
+            icon="agent"
+            iconSlot={40}
+            titleSize="md"
+            title="Mô hình AI"
+            onOpen={open('MODELS')}
+          >
+            {models.data && (
+              <span className="text-muted-foreground da-body-small">
+                {/* a task has a row per route (primary, a testing candidate): count the tasks */}
+                {new Set(models.data.items.map((m) => m.task)).size} loại tác vụ
+              </span>
+            )}
+          </LinkCard>
+        )}
+        {/* Any member: the spaces they belong to, the policies to whoever may ask (GET
+            /v1/policies is ask's) and their own access requests, every one for a steward. */}
         <LinkCard
           icon="layers"
           iconSlot={40}
@@ -86,17 +90,19 @@ export default function AdminPage() {
         >
           <span className="text-muted-foreground da-body-small">Thành viên, nguồn và quyền</span>
         </LinkCard>
-        <LinkCard
-          icon="sliders"
-          iconSlot={40}
-          titleSize="md"
-          title="Chính sách & quy tắc"
-          onOpen={open('POLICIES')}
-        >
-          <span className="text-muted-foreground da-body-small">
-            Chính sách dữ liệu và hành vi của agent
-          </span>
-        </LinkCard>
+        {held.has('ask') && (
+          <LinkCard
+            icon="sliders"
+            iconSlot={40}
+            titleSize="md"
+            title="Chính sách & quy tắc"
+            onOpen={open('POLICIES')}
+          >
+            <span className="text-muted-foreground da-body-small">
+              Chính sách dữ liệu và hành vi của agent
+            </span>
+          </LinkCard>
+        )}
         <LinkCard
           icon="key"
           iconSlot={40}
