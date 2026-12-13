@@ -81,6 +81,8 @@ def test_a_long_transcript_is_cut_into_chunks_each_with_its_stretch() -> None:
     )
     children = [c for c in got.chunks if c.embed]
     assert len(children) > 1
+    # Each short enough for search_documents to show whole.
+    assert all(len(c.text) <= audio_path.CHUNK_CHARS for c in children)
     for c in children:
         assert c.time_from_ms is not None and c.time_to_ms is not None
         assert c.time_from_ms < c.time_to_ms

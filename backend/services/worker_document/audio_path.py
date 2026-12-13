@@ -40,6 +40,12 @@ MODEL_DIR = "/models/whisper/large-v3-turbo"
 FASTER_WHISPER = "1.2.1"
 # A stored page: this many seconds of the recording.
 PAGE_SECONDS = 300
+# A recording's chunks are cut shorter than a document's (chunker.MAX_CHARS, 1 600): about a
+# minute of speech, which search_documents shows whole (its PASSAGE_CHARS, 600) and cites to the
+# minute. Cut at 1 600, a meeting's decision and who owns it fell past what the executor saw and
+# it searched again until it gave up (DS-AW, 13/12/2026).
+CHUNK_CHARS = 600
+MIN_CHUNK_CHARS = 150
 # Whisper's input: 16 kHz mono.
 RATE = 16_000
 # The input a frame may have: telephone to studio rates, a few seconds a frame at most.
@@ -217,7 +223,13 @@ def extract(
         pages=pages,
         elements=elements,
         tables=[],
-        chunks=chunker.chunks_of(elements, title=title, doc_no=doc_no),
+        chunks=chunker.chunks_of(
+            elements,
+            title=title,
+            doc_no=doc_no,
+            max_chars=CHUNK_CHARS,
+            min_chars=MIN_CHUNK_CHARS,
+        ),
         extractor_version=tag,
         extractor="whisper",
     )
