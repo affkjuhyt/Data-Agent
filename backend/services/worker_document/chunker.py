@@ -58,6 +58,9 @@ class Chunk:
     # Index in the tables given of the table a `table` chunk sums up.
     table: int | None = None
     children: list[int] = field(default_factory=list)
+    # The stretch of a recording the chunk's elements were said in (DA-15), milliseconds.
+    time_from_ms: int | None = None
+    time_to_ms: int | None = None
 
 
 def chunks_of(
@@ -165,6 +168,8 @@ def _pieces(body: Sequence[Element], max_chars: int, min_chars: int) -> list[lis
 
 def _chunk(members: Sequence[Element], path: str | None, header: str) -> Chunk:
     pages = [e.page_no for e in members if e.page_no is not None]
+    starts = [e.time_from_ms for e in members if e.time_from_ms is not None]
+    ends = [e.time_to_ms for e in members if e.time_to_ms is not None]
     return Chunk(
         kind="section",
         text="\n\n".join(e.text for e in members if e.text),
@@ -174,6 +179,8 @@ def _chunk(members: Sequence[Element], path: str | None, header: str) -> Chunk:
         section_path=path,
         context_header=header,
         element_refs=[e.ref for e in members],
+        time_from_ms=min(starts) if starts else None,
+        time_to_ms=max(ends) if ends else None,
     )
 
 

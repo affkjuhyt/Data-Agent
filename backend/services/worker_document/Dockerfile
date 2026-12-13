@@ -29,6 +29,14 @@ RUN docling-tools models download -o /models/docling layout tableformer rapidocr
 # Where the models are: a fact of this image's layout. That the hub is never reached at run time
 # (HF_HUB_OFFLINE, TRANSFORMERS_OFFLINE, HF_HOME on /tmp) is the deployment's, in its ConfigMap.
 ENV DOCLING_ARTIFACTS_PATH=/models/docling
+# DA-15: Whisper large-v3-turbo as CTranslate2 weights (faster-whisper's own conversion), fetched
+# here for the same reason; audio_path loads it int8 for each recording. Through a build cache:
+# a requirements change reruns this layer, and 1.6 GB is not fetched again for it.
+RUN --mount=type=cache,target=/root/.cache/whisper python -c "import shutil; \
+from faster_whisper.utils import download_model; \
+shutil.copytree(download_model('large-v3-turbo', cache_dir='/root/.cache/whisper'), '/models/whisper/large-v3-turbo')" \
+    && chmod -R a+rX /models/whisper
+ENV WHISPER_MODEL_DIR=/models/whisper/large-v3-turbo
 COPY backend/libs/__init__.py ./libs/__init__.py
 COPY backend/libs/dataagent_db/ ./libs/dataagent_db/
 COPY backend/libs/metrics/ ./libs/metrics/

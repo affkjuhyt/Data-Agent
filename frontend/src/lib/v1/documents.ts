@@ -395,14 +395,79 @@ export const getDocumentView = async (id: string) => {
       api.GET('/v1/collections', { params: { query: ALL } }),
     ).catch(() => null),
   ]);
-  return readDocumentView(
+  const view = readDocumentView(
     raw,
     new Map(
       collections?.items.map((c) => [c.id, { name: c.name, schema: !!c.extraction_schema_id }]) ??
         [],
     ),
   );
+  // DA-15: a recording read by worker-document is its timed transcript, shown in the recording
+  // viewer; one not transcribed yet (or a display the api already sent) stays as it is.
+  if (raw.media !== 'audio' || view.call || raw.status !== 'ready') return view;
+  const transcript = await getTranscript(id).catch(() => []);
+  if (!transcript.length) return view;
+  const call = recordingOf(view, transcript, await getDocumentOriginal(id).catch(() => null));
+  return { ...view, kind: 'call', call } satisfies DocumentView;
 };
+
+type Element = Schemas['ElementView'];
+
+/** A transcript's segments in order: GET /v1/documents/{id}/elements, every page of it. */
+async function getTranscript(id: string): Promise<Element[]> {
+  const out: Element[] = [];
+  let token = '';
+  // An hour of speech is some 600 segments; twenty pages of 500 is past the four-hour cap.
+  for (let n = 0; n < 20; n += 1) {
+    const page = await ok<Page<Element>>(
+      api.GET('/v1/documents/{id}/elements', {
+        params: { path: { id }, query: { page_size: 500, page_token: token } },
+      }),
+    );
+    out.push(...page.items.filter((e) => e.time_from_ms != null));
+    if (!page.next_page_token) break;
+    token = page.next_page_token;
+  }
+  return out;
+}
+
+// The bars of the player: where speech is, from the transcript's own times (no audio is decoded
+// in the browser).
+const BARS = 80;
+
+export function recordingOf(
+  doc: Pick<DocumentView, 'title' | 'file_name'>,
+  segments: Pick<Element, 'time_from_ms' | 'time_to_ms' | 'text'>[],
+  audioUrl: string | null,
+): CallRecording {
+  const end = Math.max(0, ...segments.map((s) => s.time_to_ms ?? s.time_from_ms ?? 0)) / 1000;
+  const duration = Math.max(1, Math.ceil(end));
+  const waveform = Array.from({ length: BARS }, (_, i) => {
+    const from = (i / BARS) * duration;
+    const to = ((i + 1) / BARS) * duration;
+    const spoken = segments.some(
+      (s) => (s.time_from_ms ?? 0) / 1000 < to && (s.time_to_ms ?? s.time_from_ms ?? 0) / 1000 > from,
+    );
+    return spoken ? 1 : 0.15;
+  });
+  return {
+    title: doc.title || doc.file_name,
+    policy: { tone: 'info', text: 'Chuyển từ âm thanh' },
+    duration_s: duration,
+    audio_url: audioUrl,
+    waveform,
+    highlight: null,
+    transcript: segments.map((s) => ({
+      at_s: (s.time_from_ms ?? 0) / 1000,
+      speaker: '',
+      role: 'agent',
+      text: s.text ?? '',
+    })),
+    facts: [],
+    agent_note:
+      'Lời thoại do máy chuyển từ âm thanh (Whisper large-v3-turbo): tên riêng và con số có thể nghe sai, đối chiếu bản ghi khi cần.',
+  };
+}
 
 export const getDocumentOriginal = (id: string) =>
   v1GetBlob(`/documents/${pathId(id)}/file`);

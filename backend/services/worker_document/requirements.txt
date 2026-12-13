@@ -23,3 +23,10 @@ prometheus-client==0.26.0
 docling==2.150.0
 # DI-10: an XLSX workbook read as tables by cell type (xlsx_path.py); MIT, as the api pins it.
 openpyxl==3.1.5
+# DA-15: recordings and videos transcribed with their times (audio_path.py): faster-whisper (MIT)
+# on CTranslate2 (MIT), int8 on the CPU; PyAV (BSD-3) decodes the container, its voice activity
+# filter runs on onnxruntime (MIT). The model is fetched at build time (Dockerfile).
+faster-whisper==1.2.1
+# 13.1: faster-whisper 1.2.1 opens a file with metadata_errors=, which PyAV 14 removed (a 19.x
+# resolved by pip failed every recording with a TypeError, 13/12/2026).
+av==13.1.0

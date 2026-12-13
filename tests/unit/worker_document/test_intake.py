@@ -54,7 +54,6 @@ def test_a_file_is_what_its_content_says(content: bytes, name: str, media: str) 
         (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1...", "thu.msg"),
         (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1...", "cu.doc"),
         (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1...", "cu.xls"),
-        (b"ID3\x04...", "goi.mp3"),
         (b"just bytes", "file.bin"),
         (b"just bytes", "no-extension"),
         # A name that claims a kind its content is not.
@@ -65,6 +64,34 @@ def test_a_file_is_what_its_content_says(content: bytes, name: str, media: str) 
 def test_what_the_platform_does_not_read_is_unsupported(content: bytes, name: str) -> None:
     found = di.detect(content, name)
     assert isinstance(found, di.Unsupported) and found.reason
+
+
+@pytest.mark.req("DA-15")
+@pytest.mark.parametrize(
+    ("content", "name"),
+    [
+        (b"ID3\x04\x00...", "goi.mp3"),
+        (b"\xff\xfb\x90\x64...", "goi.mp3"),
+        (b"RIFF\x24\x00\x00\x00WAVEfmt ", "hop.wav"),
+        (b"OggS\x00\x02...", "hop.ogg"),
+        (b"fLaC\x00...", "hop.flac"),
+        (b"\x00\x00\x00\x20ftypM4A \x00", "hop.m4a"),
+        (b"\x00\x00\x00\x18ftypisom\x00", "hop.mp4"),
+        (b"\x00\x00\x00\x14ftypqt  \x00", "hop.mov"),
+        (b"\x1a\x45\xdf\xa3\x01...", "hop.webm"),
+    ],
+)
+def test_a_recording_or_a_video_is_audio(content: bytes, name: str) -> None:
+    assert di.detect(content, name) == di.Detected("audio")
+
+
+@pytest.mark.req("DA-15")
+def test_a_picture_or_a_utf16_text_is_not_taken_for_a_recording() -> None:
+    assert isinstance(di.detect(b"\x00\x00\x00\x18ftypheic\x00", "anh.heic"), di.Unsupported)
+    # FF FE: a UTF-16 text's byte order mark, eleven set bits as an MPEG frame's sync has.
+    assert di.detect("Ghi chú".encode("utf-16"), "ghi-chu.txt") == di.Detected("text")
+    # A recording named as a PDF is read as what it is, and the name reported.
+    assert di.detect(b"ID3\x04\x00", "bien-ban.pdf") == di.Detected("audio", declared="pdf")
 
 
 def test_a_name_that_says_another_kind_is_read_as_the_content_and_reported() -> None:
@@ -96,3 +123,27 @@ def test_a_broken_zip_is_not_a_docx() -> None:
     assert isinstance(di.detect(b"PK\x03\x04 not a zip", "x.docx"), di.Unsupported)
     truncated = DOCX[: len(DOCX) // 2]
     assert isinstance(di.detect(truncated, "x.docx"), di.Unsupported)
+
+
+@pytest.mark.req("DA-15")
+@pytest.mark.parametrize(
+    ("head", "container"),
+    [
+        (b"ID3\x04\x00", "mp3"),
+        (b"\xff\xfb\x90\x64", "mp3"),
+        (b"\xff\xf1\x50\x80", "aac"),
+        (b"RIFF\x24\x00\x00\x00WAVEfmt ", "wav"),
+        (b"OggS\x00\x02", "ogg"),
+        (b"fLaC\x00", "flac"),
+        (b"\x00\x00\x00\x20ftypM4A \x00", "mov"),
+        (b"\x1a\x45\xdf\xa3\x01", "matroska"),
+        # A playlist names no demuxer: FFmpeg would open the URLs it lists.
+        (b"#EXTM3U\n#EXT-X-VERSION:3\n", None),
+        (b"ffconcat version 1.0\nfile '/etc/passwd'\n", None),
+        (b"\x00\x00\x00\x18ftypheic\x00", None),
+    ],
+)
+def test_a_recording_names_the_one_demuxer_it_is_read_with(
+    head: bytes, container: str | None
+) -> None:
+    assert di.recording_format(head) == container

@@ -373,8 +373,8 @@ def test_ocr_reads_only_the_language_packs_the_image_has(monkeypatch: pytest.Mon
     assert processing.ocr_language_arg(["jpn"]) == "eng"
 
 
-def test_recordings_are_not_transcribed_yet() -> None:
-    with pytest.raises(ValueError, match="not transcribed"):
+def test_a_recording_is_not_read_as_pages() -> None:
+    with pytest.raises(ValueError, match="audio_path"):
         extract_pages(b"ID3", "audio")
 
 

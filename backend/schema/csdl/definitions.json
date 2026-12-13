@@ -21557,7 +21557,7 @@
      "not_null": true,
      "default": "'{}'",
      "unique": false,
-     "comment": "pdf, image, docx, xlsx, text, email, audio, html",
+     "comment": "pdf, image, docx, xlsx, text, email, audio (ghi âm; video đọc phần tiếng, DA-15), html",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -21862,7 +21862,7 @@
      "not_null": true,
      "default": null,
      "unique": false,
-     "comment": "pdf, image, docx, xlsx, text, email, audio, html; theo nội dung tệp, không theo đuôi (DI-10, 23/11/2026)",
+     "comment": "pdf, image, docx, xlsx, text, email, audio (ghi âm; video đọc phần tiếng, DA-15), html; theo nội dung tệp, không theo đuôi (DI-10, 23/11/2026)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -22346,7 +22346,7 @@
      "not_null": true,
      "default": null,
      "unique": false,
-     "comment": "docling, legacy, openpyxl (XLSX, DI-10)",
+     "comment": "docling, legacy, openpyxl (XLSX, DI-10), whisper (ghi âm, video, DA-15)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -22369,6 +22369,28 @@
      "default": null,
      "unique": false,
      "comment": "Độ tin OCR của trang khi phần tử đến từ OCR",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "time_from_ms",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Mốc bắt đầu trong bản ghi âm hay video, mili giây; null với tài liệu không có thời gian (DA-15)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "time_to_ms",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Mốc kết thúc trong bản ghi âm hay video, mili giây (DA-15)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -22402,7 +22424,7 @@
     },
     {
      "kind": "check",
-     "sql": "CHECK (extractor IN ('docling','legacy','openpyxl'))"
+     "sql": "CHECK (extractor IN ('docling','legacy','openpyxl','whisper'))"
     },
     {
      "kind": "check",
@@ -22411,6 +22433,10 @@
     {
      "kind": "check",
      "sql": "CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (time_to_ms IS NULL OR time_from_ms IS NULL OR time_to_ms >= time_from_ms)"
     },
     {
      "kind": "fk",
@@ -23010,6 +23036,28 @@
      "fk": "doc_table",
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "time_from_ms",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Mốc bắt đầu trong bản ghi âm hay video, mili giây; null với tài liệu không có thời gian (DA-15)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "time_to_ms",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Mốc kết thúc trong bản ghi âm hay video, mili giây (DA-15)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -23041,6 +23089,10 @@
     {
      "kind": "check",
      "sql": "CHECK (parent_chunk_id IS NULL OR parent_chunk_id <> id)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (time_to_ms IS NULL OR time_from_ms IS NULL OR time_to_ms >= time_from_ms)"
     },
     {
      "kind": "fk",

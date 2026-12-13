@@ -27,6 +27,8 @@ data:
   # DI-09: Docling reads PDF, DOCX, HTML and images (tables with their cells, layout, OCR); without
   # it they go through the pdfminer pipeline, which finds no tables. On since 13/12/2026 (user).
   DOC_EXTRACTOR: docling
+  # DA-15: faster-whisper's CPU threads; the pod may use 8 of the node's 11 (limits below).
+  WHISPER_THREADS: "8"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -56,10 +58,11 @@ spec:
         - configMapRef: {name: worker-document-env}
         - secretRef: {name: worker-document-secrets}
         # DI-03: Docling runs its layout and table models in process, about 1 page/s on 4 CPU
-        # (DOCUMENT_INTELLIGENCE_SPEC §3.2): 4 CPU and 4Gi, one document at a time.
+        # (DOCUMENT_INTELLIGENCE_SPEC §3.2), one document at a time. DA-15: Whisper on 8 threads
+        # transcribes faster than real time here (4 threads: 1.1x real time), about 1.5Gi.
         resources:
           requests: {cpu: 50m, memory: 64Mi}
-          limits: {cpu: "4", memory: 4Gi}
+          limits: {cpu: "8", memory: 4Gi}
         securityContext:
           allowPrivilegeEscalation: false
           privileged: false

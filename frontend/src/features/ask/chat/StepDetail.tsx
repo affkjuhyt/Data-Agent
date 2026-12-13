@@ -202,7 +202,7 @@ function Body({ step }: { step: TurnStep }) {
           <ul className="m-0 list-none p-0">
             {list(d.hits).map(rec).map((hit, i) => (
               <li key={i} className="text-foreground">
-                {str(hit.title)} · trang {str(hit.page)}
+                {str(hit.title)} · {hit.at ? str(hit.at) : `trang ${str(hit.page)}`}
               </li>
             ))}
           </ul>

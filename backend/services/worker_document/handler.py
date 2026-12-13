@@ -45,6 +45,7 @@ from libs.dataagent_db.models import audit, document
 from libs.pii.injection import injection_suspected
 from libs.tabular import profile as ingest_profile
 from services.worker_document import (
+    audio_path,
     charts,
     chunker,
     docling_adapter,
@@ -483,6 +484,16 @@ async def process_document(event: Any, *, again: bool = False) -> None:
                     title=meta.title,
                     doc_no=meta.doc_no,
                 )
+            elif meta.media == "audio":
+                # DA-15: a recording, or a video's sound, is its transcript, with times.
+                extraction = await asyncio.to_thread(
+                    audio_path.extract,
+                    content,
+                    locale=meta.locale,
+                    mask=_masker(meta),
+                    title=meta.title,
+                    doc_no=meta.doc_no,
+                )
             elif docling_adapter.extractor() == "docling" and docling_path.handles(meta.media):
                 try:
                     extraction = await asyncio.to_thread(_docling, meta, content)
@@ -722,6 +733,8 @@ async def _write_structure_before(
                 extractor=extraction.extractor,
                 extractor_version=e.extractor_version,
                 confidence=e.confidence,
+                time_from_ms=e.time_from_ms,
+                time_to_ms=e.time_to_ms,
             )
         )
     await session.flush()
@@ -821,6 +834,8 @@ async def _write_structure_after(
                 ],
                 parent_chunk_id=parent,
                 table_id=structure.table_ids[chunk.table] if chunk.table is not None else None,
+                time_from_ms=chunk.time_from_ms,
+                time_to_ms=chunk.time_to_ms,
             )
         )
 

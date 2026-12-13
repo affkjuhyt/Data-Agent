@@ -200,6 +200,9 @@ class ChunkView(BaseModel):
     element_ids: list[uuid.UUID] = []
     parent_chunk_id: uuid.UUID | None = None
     table_id: uuid.UUID | None = None
+    # DA-15: the stretch of a recording the chunk spans, milliseconds; null for a text document.
+    time_from_ms: int | None = None
+    time_to_ms: int | None = None
 
 
 class ElementView(BaseModel):
@@ -217,6 +220,9 @@ class ElementView(BaseModel):
     extractor: str
     extractor_version: str
     confidence: decimal.Decimal | None
+    # DA-15: where in a recording the segment is said, milliseconds; null for a text document.
+    time_from_ms: int | None = None
+    time_to_ms: int | None = None
 
 
 class DocTableView(BaseModel):
@@ -233,6 +239,8 @@ class DocTableView(BaseModel):
     caption: str | None
     continues_table_id: uuid.UUID | None
     numeric_share: decimal.Decimal | None
+    # DA-16: layout, or chart_labels / chart_axis for a chart read into a table.
+    origin: Literal["layout", "chart_labels", "chart_axis"] = "layout"
 
 
 class TableCellView(BaseModel):

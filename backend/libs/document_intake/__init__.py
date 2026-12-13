@@ -1,11 +1,11 @@
 """What a document file is, by its content first and its name second (DI-10, DOCUMENT_INTELLIGENCE_SPEC §2.2).
 
 An extension says what a file claims to be; its first bytes say what it is. `detect` reads the
-magic of a PDF or an image, the central directory of a zip (word/document.xml is a DOCX,
-xl/workbook.xml an XLSX), the start of an HTML page, and only then falls back to the extension
-(plain text, Markdown, email). A kind the platform does not read (PowerPoint, Outlook .msg,
-recordings, legacy .doc and .xls) is `Unsupported`, answered 415 at upload rather than accepted
-and failed later. A file whose extension names another kind than its content is read as its
+magic of a PDF, an image or a recording, the central directory of a zip (word/document.xml is a
+DOCX, xl/workbook.xml an XLSX), the start of an HTML page, and only then falls back to the
+extension (plain text, Markdown, email). A recording and a video are both `audio` (DA-15): a
+video is read for its sound. A kind the platform does not read (PowerPoint, Outlook .msg, legacy
+.doc and .xls) is `Unsupported`, answered 415 at upload rather than accepted and failed later. A file whose extension names another kind than its content is read as its
 content says, and the mismatch is reported (a field_mismatch issue).
 
 Standard library only: the api checks an upload with it, the worker reads with it.
@@ -48,11 +48,22 @@ BY_EXTENSION: dict[str, str] = {
     ".txt": "text",
     ".md": "text",
     ".eml": "email",
+    # DA-15: recordings, and videos read for their sound.
+    ".mp3": "audio",
+    ".wav": "audio",
+    ".m4a": "audio",
+    ".aac": "audio",
+    ".ogg": "audio",
+    ".oga": "audio",
+    ".opus": "audio",
+    ".flac": "audio",
+    ".mp4": "audio",
+    ".mov": "audio",
+    ".webm": "audio",
+    ".mkv": "audio",
 }
 # Named here so the answer says which kind it is rather than "unknown".
-UNSUPPORTED_EXTENSIONS = frozenset(
-    {".pptx", ".ppt", ".msg", ".doc", ".xls", ".mp3", ".wav", ".m4a", ".ogg", ".mp4", ".zip"}
-)
+UNSUPPORTED_EXTENSIONS = frozenset({".pptx", ".ppt", ".msg", ".doc", ".xls", ".zip"})
 
 
 @dataclass(frozen=True)
@@ -103,6 +114,8 @@ def _by_content(stream: BinaryIO) -> str | None:
             return kind
     if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
         return "image"
+    if recording := _recording(head):
+        return recording
     if head.startswith(_OLE):
         return "unsupported"
     if head.startswith(b"PK\x03\x04"):
@@ -110,6 +123,43 @@ def _by_content(stream: BinaryIO) -> str | None:
     text = head.lstrip(b"\xef\xbb\xbf \t\r\n").lower()
     if text.startswith((b"<!doctype html", b"<html")):
         return "html"
+    return None
+
+
+# The magic of a recording or a video's container (DA-15). ISO media (MP4, M4A, MOV) says `ftyp`
+# at byte 4, then its brand; Matroska and WebM are EBML; an MP3 without a tag starts on a frame,
+# an AAC stream on an ADTS header. Only their second bytes are taken: FF FE is a UTF-16 text's
+# byte order mark, not a frame.
+# ISO media brands that are pictures (HEIF, AVIF), not recordings.
+_PICTURE_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif", b"avis"})
+# MPEG-1/2/2.5 layer III with and without CRC, and ADTS (MPEG-4 and MPEG-2 AAC).
+_FRAME_SECOND_BYTES = frozenset({0xFB, 0xFA, 0xF3, 0xF2, 0xE3, 0xE2, 0xF1, 0xF0, 0xF9, 0xF8})
+
+
+def _recording(head: bytes) -> str | None:
+    return "audio" if recording_format(head) is not None else None
+
+
+def recording_format(head: bytes) -> str | None:
+    """The FFmpeg demuxer a recording's first bytes name (mp3, aac, wav, ogg, flac, mov,
+    matroska), None for anything else. worker-document opens the file with this demuxer only:
+    left to probe, FFmpeg picks one by content, an HLS playlist or a concat list included, and
+    those open other files and URLs (security review of DA-15)."""
+    if head.startswith(b"ID3"):
+        return "mp3"
+    if head.startswith(b"OggS"):
+        return "ogg"
+    if head.startswith(b"fLaC"):
+        return "flac"
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return "matroska"
+    if head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+        return "wav"
+    if head[4:8] == b"ftyp":
+        return None if head[8:12] in _PICTURE_BRANDS else "mov"
+    if len(head) >= 2 and head[0] == 0xFF and head[1] in _FRAME_SECOND_BYTES:
+        # Layer III frames are MP3; the others of the set are ADTS (AAC).
+        return "mp3" if head[1] & 0x06 == 0x02 else "aac"
     return None
 
 

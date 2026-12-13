@@ -72,6 +72,9 @@ class Passage:
     score: float
     # The table a table-summary chunk names (DI-12): its numbers are read from its cells.
     table_id: uuid.UUID | None = None
+    # Where in a recording the passage is said (DA-15), milliseconds; None for a text document.
+    time_from_ms: int | None = None
+    time_to_ms: int | None = None
 
 
 async def _synonyms(
@@ -237,6 +240,8 @@ async def retrieve(
                 superseded_by=replacements.get(chunk.document_id),
                 score=round(score, 6),
                 table_id=chunk.table_id,
+                time_from_ms=chunk.time_from_ms,
+                time_to_ms=chunk.time_to_ms,
             )
         )
     return passages

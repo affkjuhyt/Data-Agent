@@ -136,7 +136,8 @@ def extract_pages(
     if media == "text":
         return text_pages(content)
     if media == "audio":
-        raise ValueError("Recordings are not transcribed yet")
+        # DA-15: the handler reads a recording with audio_path, never as pages here.
+        raise ValueError("A recording is transcribed by audio_path, not read as pages")
     raise ValueError(f"No text extractor is configured for media={media}")
 
 

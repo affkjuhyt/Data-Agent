@@ -1162,6 +1162,8 @@ class TestDockerfilesCarryNoDeploymentConfig:
         "PIP_NO_CACHE_DIR",
         "PLAYWRIGHT_BROWSERS_PATH",
         "DOCLING_ARTIFACTS_PATH",
+        # DA-15: where worker-document's image keeps the Whisper model.
+        "WHISPER_MODEL_DIR",
     }
 
     def test_the_set_is_not_empty(self):

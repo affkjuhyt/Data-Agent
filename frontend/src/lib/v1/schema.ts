@@ -9391,6 +9391,10 @@ export interface components {
             table_id?: string | null;
             /** Text */
             text: string;
+            /** Time From Ms */
+            time_from_ms?: number | null;
+            /** Time To Ms */
+            time_to_ms?: number | null;
             /** Tokens */
             tokens: number;
         };
@@ -9451,6 +9455,10 @@ export interface components {
             table_id?: string | null;
             /** Text */
             text: string;
+            /** Time From Ms */
+            time_from_ms?: number | null;
+            /** Time To Ms */
+            time_to_ms?: number | null;
             /** Tokens */
             tokens: number;
         };
@@ -12046,6 +12054,12 @@ export interface components {
             n_rows: number;
             /** Numeric Share */
             numeric_share: number | string | null;
+            /**
+             * Origin
+             * @default layout
+             * @enum {string}
+             */
+            origin: "layout" | "chart_labels" | "chart_axis";
             /** Page From */
             page_from: number | null;
             /** Page To */
@@ -12665,6 +12679,10 @@ export interface components {
             parent_element_id: string | null;
             /** Text */
             text: string | null;
+            /** Time From Ms */
+            time_from_ms?: number | null;
+            /** Time To Ms */
+            time_to_ms?: number | null;
         };
         /** EmergencyAccessIn */
         EmergencyAccessIn: {

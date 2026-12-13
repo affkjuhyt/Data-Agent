@@ -580,7 +580,7 @@ async def test_di_10_a_file_is_taken_for_what_its_content_is(ds: Space) -> None:
         for name, content in (
             ("slide.pptx", PPTX),
             ("thu.msg", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1..."),
-            ("goi.mp3", b"ID3\x04..."),
+            ("cu.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1..."),
         ):
             refused = await api.post(
                 "/v1/documents",

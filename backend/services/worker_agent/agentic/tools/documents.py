@@ -74,7 +74,7 @@ class SearchDocuments(Tool):
                     {
                         "cite": f"[{index}]",
                         "title": p.title,
-                        "page": p.page_from,
+                        **_where(p),
                         "text": p.text[:PASSAGE_CHARS],
                     }
                 )
@@ -84,19 +84,29 @@ class SearchDocuments(Tool):
             ctx.ws.citations.append(
                 {
                     "index": index,
-                    "source": p.title,
+                    # A recording's moment is part of its source, so every place that shows a
+                    # citation shows when it was said (DA-15).
+                    "source": " · ".join(
+                        [p.title, *([_where(p)["at"]] if "at" in _where(p) else [])]
+                    ),
                     "type": "document",
                     "snippet": p.text[:PASSAGE_CHARS],
                     "doc_id": str(p.document_id),
                     "page": p.page_from,
                     "chunk_id": str(p.chunk_id),
+                    # A recording's passage is found by its moment, not its stored page (DA-15).
+                    **(
+                        {"time_from_ms": p.time_from_ms, "time_to_ms": p.time_to_ms}
+                        if p.time_from_ms is not None
+                        else {}
+                    ),
                 }
             )
             found.append(
                 {
                     "cite": f"[{index}]",
                     "title": p.title,
-                    "page": p.page_from,
+                    **_where(p),
                     "text": p.text[:PASSAGE_CHARS],
                 }
             )
@@ -105,7 +115,9 @@ class SearchDocuments(Tool):
             cut([*cells, *found], 4000),
             datasets=[str(c["dataset"]) for c in cells if "dataset" in c],
             detail={
-                "hits": [{"title": f["title"], "page": f["page"]} for f in found],
+                "hits": [
+                    {"title": f["title"], "page": f.get("page"), "at": f.get("at")} for f in found
+                ],
                 **({"cells": len(cells)} if cells else {}),
             },
         )
@@ -199,3 +211,18 @@ def _cells(ctx: ToolContext, read: Any, passages: list[Any]) -> list[dict[str, A
             "value": table_query.spoken(found.value, found.unit),
         }
     ]
+
+
+def _where(p: Any) -> dict[str, Any]:
+    """Where a passage stands, as the executor cites it: its page, or for a recording the moment
+    it is said (DA-15), "12:05-13:40"."""
+    if getattr(p, "time_from_ms", None) is None:
+        return {"page": p.page_from}
+    return {"at": f"{clock(p.time_from_ms)}-{clock(p.time_to_ms or p.time_from_ms)}"}
+
+
+def clock(ms: int) -> str:
+    """12:05, or 1:02:05 past the hour."""
+    hours, rest = divmod(ms // 1000, 3600)
+    minutes, seconds = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"

@@ -889,6 +889,18 @@ issue in the quality queue until someone corrects or drops the page.
 If retrieval quality is poor, first check the GPU services answer, before
 suspecting the pipeline.
 
+Since 13/12/2026 worker-document reads PDF, DOCX, HTML and images with Docling
+(`DOC_EXTRACTOR=docling` in `worker-document-env`; unset falls back to the pdfminer
+pipeline, which finds no tables). Recordings and videos (media `audio`, DA-15) are
+transcribed in the pod by faster-whisper large-v3-turbo, int8 on its CPUs: about
+1 GB more memory while one is read; the model is in the image (`WHISPER_MODEL_DIR`).
+Charts in documents (DA-16) are read by the LiteLLM role `vision`
+(`DOCUMENT_VISION_MODEL`, `off` turns it off): agent-main reads images only when
+`vllm-main` runs with `--limit-mm-per-prompt '{"image": 1}'`; until then vLLM answers
+400 and the charts stay pictures (worker-document logs "vision model refused" once per
+document). After turning either on, reprocess a collection in the pod:
+`python -m services.worker_document.reprocess --org <id> --collection <id>`.
+
 ### Đổi model cho agent
 
 Every chat role (`planner`, `responder`, `text_to_sql`, …) is a LiteLLM alias, today all on

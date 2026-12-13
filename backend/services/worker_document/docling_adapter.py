@@ -152,6 +152,9 @@ class Element:
     parent_ref: str | None = None  # a caption's table or picture
     confidence: float | None = None  # the page's OCR confidence when the page was OCRed
     extractor_version: str = EXTRACTOR_VERSION
+    # Where in a recording the element is said (audio_path, DA-15), milliseconds.
+    time_from_ms: int | None = None
+    time_to_ms: int | None = None
 
 
 @dataclass

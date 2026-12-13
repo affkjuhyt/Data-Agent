@@ -145,15 +145,18 @@ export function CallViewer({ doc, call }: { doc: DocumentView; call: CallRecordi
                   {clock(line.at_s)}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span
-                    className={
-                      line.role === 'customer'
-                        ? 'text-primary da-label'
-                        : 'text-muted-foreground da-label'
-                    }
-                  >
-                    {line.speaker}
-                  </span>
+                  {/* A machine transcript (DA-15) names no speaker. */}
+                  {line.speaker && (
+                    <span
+                      className={
+                        line.role === 'customer'
+                          ? 'text-primary da-label'
+                          : 'text-muted-foreground da-label'
+                      }
+                    >
+                      {line.speaker}
+                    </span>
+                  )}
                   <span className="text-foreground da-body-small">{line.text}</span>
                 </span>
               </button>

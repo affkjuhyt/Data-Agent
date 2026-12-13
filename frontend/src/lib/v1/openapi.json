@@ -6177,6 +6177,28 @@
       "title": "Text",
       "type": "string"
      },
+     "time_from_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time From Ms"
+     },
+     "time_to_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time To Ms"
+     },
      "tokens": {
       "title": "Tokens",
       "type": "integer"
@@ -6338,6 +6360,28 @@
      "text": {
       "title": "Text",
       "type": "string"
+     },
+     "time_from_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time From Ms"
+     },
+     "time_to_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time To Ms"
      },
      "tokens": {
       "title": "Tokens",
@@ -14450,6 +14494,16 @@
       ],
       "title": "Numeric Share"
      },
+     "origin": {
+      "default": "layout",
+      "enum": [
+       "layout",
+       "chart_labels",
+       "chart_axis"
+      ],
+      "title": "Origin",
+      "type": "string"
+     },
      "page_from": {
       "anyOf": [
        {
@@ -16260,6 +16314,28 @@
        }
       ],
       "title": "Text"
+     },
+     "time_from_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time From Ms"
+     },
+     "time_to_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time To Ms"
      }
     },
     "required": [
