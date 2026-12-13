@@ -3,6 +3,7 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
+import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
 import { useToast } from '../../design-system/Toast';
@@ -57,6 +58,22 @@ export default function PeriodClosePage() {
   const items = periods.data?.items ?? [];
   const current = routeId || (items.find((p) => p.status === 'closing') ?? items[0])?.id;
   const period = useV1(['getPeriod', current], current ? () => getPeriod(current) : null);
+  // Without the list there is no period to wait for: say why instead of drawing nothing.
+  if (!routeId && periods.error)
+    return (
+      <AsyncRegion state={periods} what="kỳ chốt">
+        {() => null}
+      </AsyncRegion>
+    );
+  if (!routeId && periods.data && items.length === 0)
+    return (
+      <div className="px-da-3xl pt-da-xl">
+        <EmptyState
+          title="Chưa có kỳ nào để chốt"
+          description="Data Space này chưa có kỳ chốt số liệu nào."
+        />
+      </div>
+    );
 
   return (
     <AsyncRegion state={period} what="kỳ chốt">

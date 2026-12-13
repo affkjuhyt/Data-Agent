@@ -62,6 +62,13 @@ export default function AlertPage() {
   );
   const id = routeId || open.data?.items[0]?.id;
   const alert = useV1(['getAlert', id], id ? () => getAlert(id) : null);
+  // Without the list there is no alert to wait for: say the list failed rather than draw nothing.
+  if (!routeId && open.error)
+    return (
+      <AsyncRegion state={open} what="cảnh báo">
+        {() => null}
+      </AsyncRegion>
+    );
   if (!routeId && open.data && open.data.items.length === 0)
     return (
       <div className="px-da-3xl pt-da-2xl">
@@ -102,7 +109,8 @@ function AlertBody({ alert }: { alert: Alert }) {
   const action = useV1Mutation(
     ({ call }: { key: string; call: () => Promise<unknown>; message: string }) => call(),
     {
-      invalidates: [['getAlert']],
+      // The watch list's state and the unresolved list change with the alert and its monitor.
+      invalidates: [['getAlert'], ['listAlerts'], ['listMonitors']],
       onSuccess: (_, { message }) => {
         toast({ tone: 'success', message });
         setDialog(null);

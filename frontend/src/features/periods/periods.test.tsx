@@ -4,6 +4,7 @@
  * only action and there is no lock or cancel to press.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
@@ -143,5 +144,35 @@ describe('CompareVersionsPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'So sánh T8 · v2 với T8 · v1' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('the period pages opened from the rail', () => {
+  const failing = http.get('*/v1/periods', () =>
+    HttpResponse.json({ code: 'internal', title: 'Lỗi máy chủ' }, { status: 500 }),
+  );
+
+  it('Chốt kỳ says the period list failed instead of drawing nothing', async () => {
+    server.use(failing);
+    page();
+    expect(await screen.findByText(/Không tải được/)).toBeInTheDocument();
+  });
+
+  it('Chốt kỳ says there is no period yet', async () => {
+    server.use(
+      http.get('*/v1/periods', () => HttpResponse.json({ items: [], next_page_token: null })),
+    );
+    page();
+    expect(await screen.findByText(/Chưa có kỳ/)).toBeInTheDocument();
+  });
+
+  it('Thay đổi hồi tố says the list failed instead of drawing nothing', async () => {
+    server.use(failing);
+    render(
+      <ToastProvider>
+        <RetroChangePage />
+      </ToastProvider>,
+    );
+    expect(await screen.findByText(/Không tải được/)).toBeInTheDocument();
   });
 });

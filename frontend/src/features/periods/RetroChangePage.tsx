@@ -41,6 +41,13 @@ export default function RetroChangePage() {
   const open = useV1(['listOpenRetroChanges', routeId], routeId ? null : listOpenRetroChanges);
   const id = routeId || open.data?.items[0]?.id;
   const change = useV1(['getRetroChange', id], id ? () => getRetroChange(id) : null);
+  // Without the list there is no change to wait for: say the list failed rather than draw nothing.
+  if (!routeId && open.error)
+    return (
+      <AsyncRegion state={open} what="thay đổi hồi tố">
+        {() => null}
+      </AsyncRegion>
+    );
   if (!routeId && open.data && open.data.items.length === 0) {
     return (
       <div className="px-da-3xl pt-da-xl">

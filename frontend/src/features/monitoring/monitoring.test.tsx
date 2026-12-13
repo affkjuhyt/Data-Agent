@@ -7,6 +7,9 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
+import { listAlerts } from '../../lib/v1/alerts';
+import { listMonitors } from '../../lib/v1/monitors';
+import { useV1 } from '../../lib/v1/useV1';
 import { createHandlers } from '../../mocks/handlers';
 import AlertPage from './AlertPage';
 import WatchCreatePage from './WatchCreatePage';
@@ -225,6 +228,55 @@ describe('AlertPage', () => {
     fireEvent.click(option);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Giao' }));
     expect(await screen.findByText(`Đã giao #A-2291 cho ${name}`)).toBeInTheDocument();
+  });
+});
+
+/** What another screen shows from the alert and monitor lists, read through the shared cache. */
+function ListsProbe() {
+  const monitors = useV1(['listMonitors'], listMonitors);
+  const alerts = useV1(['listAlerts', 'unresolved', 'probe'], () => listAlerts('unresolved'));
+  const monitor = monitors.data?.items.find((m) => m.id === 'mon-npl-north');
+  const open = alerts.data?.items.some((a) => a.id === 'alert-npl-north');
+  return (
+    <p data-testid="lists">
+      {monitor ? `monitor ${monitor.state}` : '…'} · {open === undefined ? '…' : `open ${open}`}
+    </p>
+  );
+}
+
+describe('AlertPage keeps the lists in step', () => {
+  it('a closed alert leaves the unresolved list; a paused monitor reads paused', async () => {
+    routeId = 'alert-npl-north';
+    wrap(
+      <>
+        <AlertPage />
+        <ListsProbe />
+      </>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('lists')).toHaveTextContent('monitor alerting · open true'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạm dừng theo dõi' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('lists')).toHaveTextContent('monitor muted'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng do báo nhầm' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Đóng #A-2291 do báo nhầm?' });
+    fireEvent.change(within(dialog).getByLabelText('Lý do (bắt buộc)'), {
+      target: { value: 'Số thật dưới ngưỡng.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng cảnh báo' }));
+    await waitFor(() => expect(screen.getByTestId('lists')).toHaveTextContent('open false'));
+  });
+
+  it('says the unresolved list failed instead of drawing nothing', async () => {
+    server.use(
+      http.get('*/v1/alerts', () =>
+        HttpResponse.json({ code: 'internal', title: 'Lỗi máy chủ' }, { status: 500 }),
+      ),
+    );
+    wrap(<AlertPage />);
+    expect(await screen.findByText(/Không tải được cảnh báo/)).toBeInTheDocument();
   });
 });
 
