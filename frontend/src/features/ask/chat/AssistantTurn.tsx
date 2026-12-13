@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
+import { Button } from '../../../design-system/Button';
+import { Notice } from '../../../design-system/Notice';
 import { StatusDot } from '../../../design-system/StatusDot';
 import { exportAnswer } from '../../../lib/v1/exports';
 import type { ExploreHandoff } from '../../explore/handoff';
@@ -89,7 +91,8 @@ export function AssistantTurn({
   onOpenExplore?: (handoff: ExploreHandoff) => void;
 }) {
   const running = message.status === 'streaming';
-  const finished = !running && message.status !== 'error';
+  const failed = message.status === 'error';
+  const finished = !running && !failed;
   const hasBlocks = (message.blocks?.length ?? 0) > 0;
   const [picked, setPicked] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
@@ -132,7 +135,10 @@ export function AssistantTurn({
           />
         </>
       ) : hasBlocks ? (
-        <AnswerBlocks
+        <>
+          {/* The blocks streamed before the turn failed: a partial answer, said so above it. */}
+          {failed && <Notice tone="error">{message.content || 'Agent không trả lời được câu hỏi này.'}</Notice>}
+          <AnswerBlocks
           message={message}
           onOpenCitation={onOpenCitation}
           onExportCsv={onExportCsv ? () => onExportCsv(message) : undefined}
@@ -140,7 +146,8 @@ export function AssistantTurn({
           onPick={message.drill && finished && !busy ? setPicked : undefined}
           onAsk={finished && !busy ? onAsk : undefined}
           onOpenExplore={onOpenExplore}
-        />
+          />
+        </>
       ) : (
         message.content && (
           <p className={message.status === 'error' ? 'm-0 text-error da-body' : 'm-0 text-foreground da-body'}>
@@ -216,6 +223,15 @@ export function AssistantTurn({
           onExport={run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined}
           reported={reported}
         />
+      )}
+
+      {/* A failed turn has no answer to report or copy, but its question can be asked again. */}
+      {failed && !message.answerId && message.questionText && (
+        <div>
+          <Button kind="ghost" size="sm" icon="refresh" onClick={() => onRetry(message.id)}>
+            Hỏi lại
+          </Button>
+        </div>
       )}
 
       {run && (

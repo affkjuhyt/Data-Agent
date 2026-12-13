@@ -131,6 +131,38 @@ describe('AssistantTurn', () => {
     expect(screen.getByTestId('clarification-card')).toBeInTheDocument();
   });
 
+  it('a turn that failed after some blocks says so above them, and is not shown as finished', () => {
+    render(
+      <AssistantTurn
+        message={{ ...base, status: 'error', answerId: undefined, content: 'Agent không trả lời được câu hỏi này.' }}
+        busy={false}
+        {...handlers()}
+      />,
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Agent không trả lời được câu hỏi này.');
+    const partial = screen.getByText('Doanh thu Internet năm 2013 là 16.351.550,34 USD.');
+    expect(alert.compareDocumentPosition(partial) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Theo chỉ số chuẩn')).not.toBeInTheDocument();
+  });
+
+  it('a failed turn with no answer offers to ask its question again', () => {
+    const h = handlers();
+    for (const blocks of [[], base.blocks]) {
+      const { unmount } = render(
+        <AssistantTurn
+          message={{ ...base, status: 'error', answerId: undefined, blocks, content: 'Không kết nối được máy chủ.' }}
+          busy={false}
+          {...h}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Hỏi lại' }));
+      unmount();
+    }
+    expect(h.onRetry).toHaveBeenCalledTimes(2);
+    expect(h.onRetry).toHaveBeenCalledWith('a1');
+  });
+
   it('while running shows the open timeline and no footer', () => {
     render(
       <AssistantTurn
