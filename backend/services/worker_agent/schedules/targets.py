@@ -25,6 +25,8 @@ Temporal Schedule per item. `fire` is what a Schedule runs when it comes due:
 - an organisation's hourly housekeeping of ingested data (housekeeping.py): expired dead-letter
   records, hand-uploaded tables reminded, hidden and deleted as they expire, sources past their
   freshness SLA to needs_fix;
+- an organisation's nightly knowledge lint (knowledge_lint.py, UC-07-11), at 01:30 where the
+  organisation is, when it has a served knowledge page;
 - an organisation's nightly skill-suggestion scan (skill_suggestions.py, UC-03-07), at 01:30 Hà
   Nội time, when it has analysis sessions;
 - the nightly eval run of every active context eval set (nightly_evals.py), once for all
@@ -55,6 +57,7 @@ from libs.dataagent_db.models import pipeline as pl
 from libs.dataagent_db.models import workspace as ws
 from services.worker_agent import (
     housekeeping,
+    knowledge_lint,
     monitor_runs,
     nightly_evals,
     quality,
@@ -110,6 +113,7 @@ KINDS = frozenset(
         "scan",
         "profile",
         "housekeeping",
+        "knowledge-lint",
     }
 )
 # The source's scans are read and written as svc_catalog; its calendar as svc_context (org_read).
@@ -236,6 +240,8 @@ async def wanted(org_id: uuid.UUID) -> list[Target]:
             for kind, expr in (("scan", scan_expr), ("profile", profile_expr)):
                 if (checked := _valid(expr)) is not None:
                     out.append(Target(kind, checked, zone, org_id, source_id))
+        if await session.scalar(knowledge_lint.served_pages().limit(1)) is not None:
+            out.append(Target("knowledge-lint", knowledge_lint.LINT_CRON, org_zone, org_id))
     async with scoped_session(housekeeping.INGEST_ROLE, org_id) as session:
         ingests = await session.scalar(select(ingest.IngestionJob.id).limit(1))
     async with scoped_session(housekeeping.CATALOG_ROLE, org_id) as session:
@@ -305,6 +311,8 @@ async def fire(
     if kind == "housekeeping":
         done = await housekeeping.run(org_id, minute)
         return ", ".join(f"{k} {v}" for k, v in done.items())
+    if kind == "knowledge-lint":
+        return f"linted {await knowledge_lint.nightly(org_id, minute)}"
     if kind == "skill-suggestions":
         return f"suggested {await skill_suggestions.scan(org_id, minute)}"
     if entity_id is None:

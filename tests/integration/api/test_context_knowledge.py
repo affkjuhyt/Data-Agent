@@ -6,6 +6,7 @@ allows self-approval (org.organization.allow_self_approval).
 
 from __future__ import annotations
 
+import json
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -211,34 +212,46 @@ async def test_a_steward_sees_the_expired_claims_of_the_page_they_keep(wiki: Wik
     assert {c["anchor"] for c in got.json()["claims"]} == {"c1", "c2"}
 
 
-async def test_a_knowledge_run_is_refused_until_the_page_composer_exists(wiki: Wiki) -> None:
-    # knowledge_run.requested had no worker: a run waited queued forever. Refused at once, after
-    # the request's own checks, with no run written.
+async def test_a_knowledge_run_is_queued_for_the_worker_and_a_second_one_waits(wiki: Wiki) -> None:
     async with client(wiki) as api:
         wrong = await api.post(
             "/v1/knowledge-runs",
-            json={"kind": "ingest", "data_space_id": str(uuid.uuid4())},
+            json={"kind": "lint", "data_space_id": str(uuid.uuid4())},
             headers=wiki.headers("author"),
         )
         assert wrong.status_code == 422
+        # An ingest names the source it reads.
+        sourceless = await api.post(
+            "/v1/knowledge-runs",
+            json={"kind": "ingest", "data_space_id": str(wiki.space)},
+            headers=wiki.headers("author"),
+        )
+        assert sourceless.status_code == 422
         run = await api.post(
             "/v1/knowledge-runs",
             json={"kind": "lint", "data_space_id": str(wiki.space)},
             headers=wiki.headers("author"),
         )
-        assert run.status_code == 501, run.text
-        assert run.json()["code"] == "not_available"
-        missing = await api.post(
-            "/v1/knowledge-pages:from-answer",
-            json={"answer_id": str(uuid.uuid4())},
-            headers=wiki.headers("author"),
+        assert run.status_code == 202, run.text
+        run_id = run.json()["id"]
+        assert run.headers["Location"] == f"/v1/knowledge-runs/{run_id}"
+        # One lint of a Data Space at a time.
+        again = await api.post(
+            "/v1/knowledge-runs",
+            json={"kind": "lint", "data_space_id": str(wiki.space)},
+            headers=wiki.headers("reviewer"),
         )
-        assert missing.status_code == 404
-    with wiki.seed.conn.cursor() as cur:
-        cur.execute(
-            "SELECT count(*) FROM context.knowledge_run WHERE org_id = %s", (str(wiki.org),)
+        assert again.status_code == 409, again.text
+    assert _one(wiki, "SELECT status FROM context.knowledge_run WHERE id = %s", run_id) == "queued"
+    assert (
+        _one(
+            wiki,
+            "SELECT payload->>'kind' FROM context.outbox WHERE aggregate_id = %s"
+            " AND event_type = 'knowledge_run.requested'",
+            run_id,
         )
-        assert cur.fetchone()[0] == 0
+        == "lint"
+    )
 
 
 def _one(wiki: Wiki, sql: str, *params: object) -> Any:
@@ -356,3 +369,85 @@ async def test_a_finding_is_dismissed_only_with_a_reason_and_keeps_the_action_it
         finding,
     )
     assert int(hidden_days) == 90
+
+
+def _finding(wiki: Wiki, page: uuid.UUID, kind: str, detail: dict[str, Any]) -> uuid.UUID:
+    run = wiki.seed.row(
+        "context.knowledge_run",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        kind="lint",
+        trigger="schedule",
+        status="completed",
+        finished_at="2026-12-13T01:40:00Z",
+    )
+    return wiki.seed.row(
+        "context.knowledge_lint_finding",
+        org_id=wiki.org,
+        run_id=run,
+        data_space_id=wiki.space,
+        page_id=page,
+        kind=kind,
+        severity="medium",
+        fingerprint=f"{kind}:{uuid.uuid4().hex}",
+        detail=json.dumps(detail),
+    )
+
+
+@pytest.mark.req("AC-07-11-03")
+async def test_mark_stale_takes_a_page_out_of_answers_and_propose_edit_waits_for_review(
+    wiki: Wiki,
+) -> None:
+    served = wiki.reviewed_version("author", "reviewer", expired_claim=True)
+    page = _one(wiki, "SELECT page_id FROM context.knowledge_page_version WHERE id = %s", served)
+    expired = _finding(wiki, page, "expired_claim", {"anchor": "c2", "valid_to": "2026-02-01"})
+    async with client(wiki) as api:
+        edit = await api.post(
+            f"/v1/knowledge-findings/{expired}:resolve",
+            json={"action": "propose_edit"},
+            headers=wiki.headers("reviewer"),
+        )
+        assert edit.status_code == 200, edit.text
+        draft = edit.json()["page_version_id"]
+        assert edit.json()["status"] == "actioned"
+        # Sent for review at once, without the expired claim; the served version is unchanged.
+        status, origin, parent = (
+            _one(wiki, "SELECT status FROM context.knowledge_page_version WHERE id = %s", draft),
+            _one(wiki, "SELECT origin FROM context.knowledge_page_version WHERE id = %s", draft),
+            _one(
+                wiki,
+                "SELECT parent_version_id FROM context.knowledge_page_version WHERE id = %s",
+                draft,
+            ),
+        )
+        assert (status, origin, str(parent)) == ("pending_review", "lint_fix", str(served))
+        with wiki.seed.conn.cursor() as cur:
+            cur.execute(
+                "SELECT anchor FROM context.knowledge_claim WHERE page_version_id = %s", (draft,)
+            )
+            assert cur.fetchall() == [("c1",)]
+        assert (
+            _one(wiki, "SELECT current_version_id FROM context.knowledge_page WHERE id = %s", page)
+            == served
+        )
+        # The page owner gets the knowledge_page proposal.
+        assert _one(
+            wiki,
+            "SELECT payload->>'assignee_id' FROM context.outbox WHERE aggregate_id = %s"
+            " AND event_type = 'knowledge_page_version.submitted'",
+            draft,
+        ) == str(wiki.users["author"])
+
+        stale = _finding(wiki, page, "stale_condition", {"anchor": "c1"})
+        marked = await api.post(
+            f"/v1/knowledge-findings/{stale}:resolve",
+            json={"action": "mark_stale"},
+            headers=wiki.headers("reviewer"),
+        )
+        assert marked.status_code == 200, marked.text
+        shown = await api.get(f"/v1/knowledge-pages/{page}", headers=wiki.headers("author"))
+        assert shown.status_code == 200, shown.text
+        # "Cần xem lại": the label on the page, and the page is no longer active, the only
+        # status the agent reads pages of (agentic/corpus.py).
+        assert "stale" in shown.json()["labels"]
+        assert shown.json()["page"]["status"] == "stale"

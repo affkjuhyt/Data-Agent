@@ -9581,6 +9581,17 @@
      "pii": false
     },
     {
+     "name": "resume_after_page_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → context.knowledge_page; lượt rà soát dừng ở giới hạn thời gian ghi trang cuối đã kiểm, lượt sau bắt đầu sau trang này (AC-07-11-06)",
+     "fk": null,
+     "logic_ref": "context.knowledge_page",
+     "pii": false
+    },
+    {
      "name": "agent_run_id",
      "type": "uuid",
      "not_null": false,

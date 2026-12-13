@@ -64,7 +64,7 @@ const ACTIONS: { action: FindingAction; label: string }[] = [
 ];
 
 const DONE: Record<FindingAction, string> = {
-  propose_edit: 'Đã tạo bản nháp sửa trang; gửi duyệt khi xong',
+  propose_edit: 'Đã gửi duyệt bản sửa trang; trang chỉ đổi khi người phụ trách chấp nhận',
   mark_stale: 'Đã đánh dấu trang cũ',
   retire_page: 'Đã gỡ trang; trích dẫn cũ vẫn mở được',
   create_page: 'Đã giao agent soạn trang mới',

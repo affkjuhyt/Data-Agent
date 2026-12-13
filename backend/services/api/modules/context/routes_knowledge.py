@@ -24,7 +24,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Path, Query
+from fastapi import APIRouter, Body, Path, Query, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +40,7 @@ from services.api.modules.audit import record_self_approval
 from services.api.modules.context.common import (
     ROLE,
     ContextPage,
+    accepted,
     audit,
     emit,
     field_error,
@@ -79,6 +80,8 @@ router = APIRouter()
 INDEX_LIMIT = 20
 # BR-166: a dismissed finding stays hidden for 90 days.
 DISMISS_DAYS = 90
+# The findings about one claim of the page: propose_edit drops that claim (knowledge_lint.py).
+_CLAIM_FINDINGS = ("expired_claim", "stale_condition")
 Render = Literal["template", "filled"]
 _NO_CERTIFY = CertifyBody()
 
@@ -665,34 +668,43 @@ async def submit_knowledge_page_version(
         version, page = await _version(session, version_id, principal, data_space, lock=True)
         if version.status != "draft":
             raise Problem(409, "invalid_state", f"A {version.status} version is not submitted.")
-        # inbox.proposal is the inbox module's: the id is reserved here and the inbox opens the
-        # knowledge_page proposal for the page owner from the event (UC-07-10 step 6).
-        version.proposal_id = uuid7()
-        version.status = "pending_review"
-        # The guard trigger checks claims, placeholders and links now (BR-161, BR-162, BR-167).
-        await session.flush()
-        emit(
-            session,
-            principal,
-            "knowledge_page_version",
-            version.id,
-            "knowledge_page_version.submitted",
-            page_id=page.id,
-            version_id=version.id,
-            version=version.version,
-            data_space_id=data_space,
-            proposal_id=version.proposal_id,
-            proposal_kind="knowledge_page",
-            target_service="context",
-            assignee_id=page.owner_id,
-            created_by=version.created_by,
-            change_size=version.change_size,
-            origin=version.origin,
-            status=version.status,
-        )
-        await session.flush()
+        await _submit(session, principal, version, page)
         await session.refresh(version)
         return KnowledgeVersionView.model_validate(version)
+
+
+async def _submit(
+    session: AsyncSession,
+    principal: Principal,
+    version: context.KnowledgePageVersion,
+    page: context.KnowledgePage,
+) -> None:
+    # inbox.proposal is the inbox module's: the id is reserved here and the inbox opens the
+    # knowledge_page proposal for the page owner from the event (UC-07-10 step 6).
+    version.proposal_id = uuid7()
+    version.status = "pending_review"
+    # The guard trigger checks claims, placeholders and links now (BR-161, BR-162, BR-167).
+    await session.flush()
+    emit(
+        session,
+        principal,
+        "knowledge_page_version",
+        version.id,
+        "knowledge_page_version.submitted",
+        page_id=page.id,
+        version_id=version.id,
+        version=version.version,
+        data_space_id=page.data_space_id,
+        proposal_id=version.proposal_id,
+        proposal_kind="knowledge_page",
+        target_service="context",
+        assignee_id=page.owner_id,
+        created_by=version.created_by,
+        change_size=version.change_size,
+        origin=version.origin,
+        status=version.status,
+    )
+    await session.flush()
 
 
 @router.post(
@@ -875,12 +887,47 @@ async def save_answer_as_knowledge(
 )
 async def create_knowledge_run(
     body: KnowledgeRunCreate,
+    response: Response,
     principal: CurrentPrincipal,
     data_space: CurrentDataSpace,
 ) -> dict[str, Any]:
+    """A lint (UC-07-11) or an ingest from one source (UC-07-10), queued for Agent Tri thức in
+    worker-agent (knowledge_lint.py, knowledge_composer.py). One run of a kind at a time per Data
+    Space: the partial unique index answers a second with 409 conflict."""
     if body.data_space_id != data_space:
         raise field_error("data_space_id", "data_space_id must be the Data Space of the request.")
-    raise not_available(NO_COMPOSER)
+    if body.kind == "ingest" and (body.source_kind is None or body.source_ref is None):
+        raise field_error(
+            "source_ref", "An ingest run names its source: source_kind and source_ref."
+        )
+    async with _session(principal, reader=False) as session:
+        run = context.KnowledgeRun(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            kind=body.kind,
+            trigger="manual",
+            source_kind=body.source_kind,
+            source_ref=body.source_ref,
+            page_limit=body.page_limit or 20,
+            created_by=principal.user_id,
+        )
+        session.add(run)
+        await session.flush()
+        emit(
+            session,
+            principal,
+            "knowledge_run",
+            run.id,
+            "knowledge_run.requested",
+            run_id=run.id,
+            kind=run.kind,
+            data_space_id=data_space,
+            source_kind=run.source_kind,
+            source_ref=run.source_ref,
+            page_limit=run.page_limit,
+        )
+    return accepted(response, f"/v1/knowledge-runs/{run.id}", run.id, "queued")
 
 
 @router.get(
@@ -983,10 +1030,12 @@ async def _draft_from_served(
     principal: Principal,
     page: context.KnowledgePage,
     finding: context.KnowledgeLintFinding,
-) -> uuid.UUID:
-    """propose_edit: a lint_fix draft opened from the served version, sources, claims, figures
-    and links included. Agent Tri thức writes the fix from it and it goes through review like any
-    version; nothing is published without review (UC-07-11 step 6)."""
+) -> tuple[context.KnowledgePageVersion, bool]:
+    """propose_edit: a lint_fix version from the served one, sources, figures and links included,
+    without the claim the finding is about (an expired claim, a condition that no longer holds)
+    nor its place in the body. It goes to review at once: nothing is published without a person
+    accepting it (UC-07-11 step 6, AC-07-11-03). A page left with no other claim stays a draft:
+    a version for review needs one (BR-161), and its writer adds what replaces it."""
     served = await session.scalar(
         select(context.KnowledgePageVersion).where(
             context.KnowledgePageVersion.id == page.current_version_id
@@ -997,6 +1046,12 @@ async def _draft_from_served(
             422, "business_rule_violated", "The page has no served version to propose an edit to."
         )
     claims, figures, sources, links = await _version_rows(session, served.id)
+    detail = finding.detail if isinstance(finding.detail, dict) else {}
+    dropped = detail.get("anchor") if finding.kind in _CLAIM_FINDINGS else None
+    body = served.body
+    if dropped:
+        claims = [c for c in claims if c.anchor != dropped]
+        body = body.replace("{{claim:" + dropped + "}}", "").strip() or served.body
     draft = context.KnowledgePageVersion(
         id=uuid7(),
         org_id=principal.org_id,
@@ -1004,9 +1059,11 @@ async def _draft_from_served(
         parent_version_id=served.id,
         status="draft",
         origin="lint_fix",
-        body=served.body,
-        summary="",
-        change_note=f"lint finding {finding.kind}",
+        body=body,
+        # The summary takes no digit (BR-162 reads one as a handwritten number); the anchor
+        # goes in the change note.
+        summary=f"Bỏ khẳng định có phát hiện {finding.kind}" if dropped else "",
+        change_note=f"lint finding {finding.kind}" + (f": claim {dropped}" if dropped else ""),
         change_size="minor",
         created_by=principal.user_id,
     )
@@ -1077,7 +1134,8 @@ async def _draft_from_served(
             )
         )
     await session.flush()
-    return draft.id
+    # Whether it can go to review: a version for review needs a claim (BR-161).
+    return draft, bool(claims)
 
 
 @router.post(
@@ -1116,6 +1174,12 @@ async def resolve_knowledge_finding(
                 raise field_error("action", f"{body.action} needs a finding about a page.")
             page = await _page(session, finding.page_id, principal, data_space, lock=True)
         stamp = now()
+        draft, reviewable = None, False
+        if body.action == "propose_edit" and page is not None:
+            # Written before the finding takes its action: the draft's own flushes would write a
+            # propose_edit finding with no version (knowledge_lint_finding_propose_edit_check).
+            draft, reviewable = await _draft_from_served(session, principal, page, finding)
+            finding.page_version_id = draft.id
         finding.action = body.action
         finding.action_reason = body.reason
         if body.action == "dismiss":
@@ -1140,11 +1204,9 @@ async def resolve_knowledge_finding(
                 status=finding.status,
             )
         else:
-            if body.action == "propose_edit" and page is not None:
-                finding.page_version_id = await _draft_from_served(
-                    session, principal, page, finding
-                )
             finding.status = "actioned"
+            if draft is not None and page is not None and reviewable:
+                await _submit(session, principal, draft, page)
         if body.action == "reassign":
             await require_active_users(session, principal, {"assignee_id": body.assignee_id})
         await session.flush()

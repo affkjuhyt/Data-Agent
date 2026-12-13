@@ -1055,6 +1055,11 @@ class KnowledgeRun(Base):
     hitl_count: Mapped[int] = mapped_column(
         Integer, server_default=sql_text("0"), comment="Mục Cần bạn đã tạo"
     )
+    resume_after_page_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="logic → context.knowledge_page; lượt rà soát dừng ở giới hạn thời gian ghi trang cuối đã kiểm, lượt sau bắt đầu sau trang này (AC-07-11-06)",
+    )
     agent_run_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True, comment="logic → agent.agent_run"
     )

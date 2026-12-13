@@ -42,6 +42,7 @@ from services.worker_agent import (
     forecasting,
     hitl,
     ingest_failures,
+    knowledge_lint,
     liked,
     marts,
     metric_changes,
@@ -192,6 +193,7 @@ HANDLERS: dict[str, Handler] = {
     **writeback_diffs.HANDLERS,
     **writeback_exec.HANDLERS,
     **crawl_schemas.HANDLERS,
+    **knowledge_lint.HANDLERS,
 }
 AUDIT_RELAY = "svc_outbox_relay_audit"
 
@@ -269,6 +271,8 @@ async def sources() -> list[EventSource]:
             # submitted data product.
             types |= set(metric_changes.HANDLERS) | set(semantic_review.HANDLERS)
             types |= {reviews.PRODUCT, proposals.KNOWLEDGE_SUBMITTED}
+            # UC-07-11: a lint asked for, and a handled finding closing its card (knowledge_lint.py).
+            types |= set(knowledge_lint.HANDLERS)
             # The access request a data product's use asks for, opened as svc_org (product_use.py).
             types |= set(product_use.HANDLERS)
         if schema == "document":

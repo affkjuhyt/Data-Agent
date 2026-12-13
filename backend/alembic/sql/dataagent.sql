@@ -2086,6 +2086,7 @@ CREATE TABLE context.knowledge_run (
   pages_deferred integer NOT NULL DEFAULT 0,
   findings_count integer NOT NULL DEFAULT 0,
   hitl_count integer NOT NULL DEFAULT 0,
+  resume_after_page_id uuid,
   agent_run_id uuid,
   cost numeric(12,4),
   started_at timestamptz,
@@ -2111,6 +2112,7 @@ COMMENT ON COLUMN context.knowledge_run.sources_skipped_unchanged IS 'Nguồn b�
 COMMENT ON COLUMN context.knowledge_run.pages_changed IS 'Trigger đếm; không vượt page_limit';
 COMMENT ON COLUMN context.knowledge_run.pages_deferred IS 'Trang dời sang lượt sau';
 COMMENT ON COLUMN context.knowledge_run.hitl_count IS 'Mục Cần bạn đã tạo';
+COMMENT ON COLUMN context.knowledge_run.resume_after_page_id IS 'logic → context.knowledge_page; lượt rà soát dừng ở giới hạn thời gian ghi trang cuối đã kiểm, lượt sau bắt đầu sau trang này (AC-07-11-06)';
 COMMENT ON COLUMN context.knowledge_run.agent_run_id IS 'logic → agent.agent_run';
 COMMENT ON COLUMN context.knowledge_run.cost IS 'Chi phí mô hình';
 
