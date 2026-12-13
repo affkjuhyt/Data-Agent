@@ -6,7 +6,7 @@ import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './bre
 import { CommandPalette } from './CommandPalette';
 import { DoorLinks } from './DoorLinks';
 import { OpenTabs, ViewerSidebar } from './ViewerSidebar';
-import { doorId, doorsFor } from './viewerNav';
+import { doorId, doorsFor, surfaceOfRoute, type ShellDoor } from './viewerNav';
 import type { AreaId } from './areas';
 import { useCapabilities } from './useCapabilities';
 import { useShellCounts } from './useShellCounts';
@@ -20,8 +20,9 @@ import { useAuth } from '../../lib/AuthProvider';
 
 /*
  * The frame: a top bar (Data Space, ⌘K, bell, avatar) and one sidebar. Askers see Hỏi, Ghim,
- * Của tôi and Bản tin. A steward's Chuẩn bị swaps that list for Nguồn, Chỉ số, Tài liệu,
- * Pipeline and Cần bạn. A second door opened this visit becomes a tab above the page.
+ * Của tôi and Bản tin. A steward's Dữ liệu swaps that list for the data rail
+ * (nguồn, tệp, tài liệu, chỉ số, SQL, kỳ chốt, khám phá) and Cần bạn.
+ * A second door opened this visit becomes a tab above the page.
  * ⌘K / Ctrl+K still opens the command palette, which lists every screen.
  */
 export function AppShell({
@@ -56,6 +57,11 @@ export function AppShell({
   const shownSurface = canPrepare ? surface : 'ask';
   const doors = doorsFor(shownSurface);
   const activeDoor = doorId(shownSurface, area, page);
+  // A steward who opens Nguồn from ⌘K or a deep link must see the Dữ liệu list, not Báo cáo.
+  const routeSurface = canPrepare ? surfaceOfRoute(area, page) : undefined;
+  useEffect(() => {
+    if (routeSurface && routeSurface !== surface) setSurface(routeSurface);
+  }, [routeSurface, surface, setSurface]);
   const [opened, setOpened] = useState<string[]>([]);
   const seenDoor = useRef('');
   const doorKey = `${shownSurface}:${activeDoor ?? ''}`;
@@ -64,8 +70,19 @@ export function AppShell({
     if (activeDoor && !opened.includes(activeDoor)) setOpened((ids) => [...ids, activeDoor]);
   }
   const openDoors = doors.filter((door) => opened.includes(door.id));
-  const openDoor = (door: (typeof doors)[number]) =>
+  const openDoor = (door: ShellDoor) => {
+    const next = surfaceOfRoute(door.area, door.page) ?? shownSurface;
+    setSurface(next);
     navigate(door.area, door.page ?? firstPageOf(door.area));
+  };
+  const switchSurface = (next: typeof surface) => {
+    setSurface(next);
+    if (next === 'prepare') {
+      if (surfaceOfRoute(area, page) !== 'prepare') navigate('data', 'SOURCES');
+      return;
+    }
+    if (surfaceOfRoute(area, page) !== 'ask') navigate('analysis', 'ASK');
+  };
   const [tail, setTail] = useState<string[] | null>(null);
   const routeKey = `${area}:${page ?? ''}:${routeId ?? ''}`;
   const seenRoute = useRef(routeKey);
@@ -148,7 +165,7 @@ export function AppShell({
           canPrepare={canPrepare}
           onOpen={openDoor}
           onSearch={() => setPaletteOpen(true)}
-          onSurface={setSurface}
+          onSurface={switchSurface}
         />
         {/* The trail and the door strip stay put. The page under them is the scrollport, so a
             workbench can be h-full and scroll its own panes. Under 768px the bottom tab bar
@@ -175,12 +192,25 @@ export function AppShell({
         needsYouCount={counts.needsYou}
         canPrepare={canPrepare}
         onSelect={(tab) => {
-          if (tab === 'ask') navigate('analysis', 'ASK');
-          else if (tab === 'pinned') navigate('analysis', 'DASHBOARD');
-          else if (tab === 'mine') navigate('analysis', 'SESSIONS');
-          else if (tab === 'digest') navigate('analysis', 'DIGEST');
-          else if (tab === 'sources') navigate('data', 'SOURCES');
-          else navigate(tab, firstPageOf(tab));
+          if (tab === 'ask') {
+            setSurface('ask');
+            navigate('analysis', 'ASK');
+          } else if (tab === 'pinned') {
+            setSurface('ask');
+            navigate('analysis', 'DASHBOARD');
+          } else if (tab === 'mine') {
+            setSurface('ask');
+            navigate('analysis', 'SESSIONS');
+          } else if (tab === 'digest') {
+            setSurface('ask');
+            navigate('analysis', 'DIGEST');
+          } else if (tab === 'sources') {
+            setSurface('prepare');
+            navigate('data', 'SOURCES');
+          } else if (tab === 'needs-you') {
+            setSurface('prepare');
+            navigate('needs-you');
+          } else navigate(tab, firstPageOf(tab));
         }}
       />
       <NotificationDrawer
@@ -197,7 +227,10 @@ export function AppShell({
         onClose={() => setPaletteOpen(false)}
         onNavigate={(target, page) => {
           setPaletteOpen(false);
-          navigate(target, page ?? firstPageOf(target));
+          const nextPage = page ?? firstPageOf(target);
+          const next = surfaceOfRoute(target as AreaId, nextPage);
+          if (next) setSurface(next);
+          navigate(target, nextPage);
         }}
       />
     </div>

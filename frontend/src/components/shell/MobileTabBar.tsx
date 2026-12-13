@@ -4,13 +4,13 @@ import type { AreaId } from './areas';
 
 /*
  * Under 768px the sidebar hides and these tabs take its place. An asker gets the four doors.
- * A steward gets Hỏi, Nguồn, Cần bạn and Bản tin; Chuẩn bị's other doors stay in ⌘K.
+ * A steward gets Hỏi, Dữ liệu, Cần bạn and Bản tin. Dữ liệu opens Nguồn; the other data doors stay on the desktop sidebar.
  */
 type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
 
 const TABS: { id: MobileTab; label: string; icon: IconName }[] = [
   { id: 'ask', label: 'Hỏi', icon: 'chat' },
-  { id: 'sources', label: 'Nguồn', icon: 'database' },
+  { id: 'sources', label: 'Dữ liệu', icon: 'database' },
   { id: 'needs-you', label: 'Cần bạn', icon: 'approve' },
   { id: 'digest', label: 'Bản tin', icon: 'file' },
 ];
@@ -22,7 +22,7 @@ const ASKER_TABS: { id: MobileTab; label: string; icon: IconName }[] = [
   { id: 'digest', label: 'Bản tin', icon: 'file' },
 ];
 
-/** The tab a page belongs to. A steward's Nguồn covers the data doors; other areas have none. */
+/** The tab a page belongs to. A steward's Dữ liệu covers the data doors; other areas have none. */
 export const mobileTabOf = (
   area: AreaId,
   page: string | undefined,
@@ -48,7 +48,7 @@ export function MobileTabBar({
 }: {
   active: MobileTab | undefined;
   needsYouCount?: number;
-  /** A steward gets Nguồn and Cần bạn. Everyone else gets Ghim and Của tôi. */
+  /** A steward gets Dữ liệu and Cần bạn. Everyone else gets Ghim and Của tôi. */
   canPrepare?: boolean;
   onSelect: (tab: MobileTab) => void;
 }) {

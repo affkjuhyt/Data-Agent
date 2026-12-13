@@ -31,7 +31,7 @@ interface AppStateContextType {
   navigate: (moduleId: string, subId?: string, id?: string) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
-  /** Hỏi or Chuẩn bị (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Hỏi. */
+  /** Báo cáo or Dữ liệu (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Báo cáo. */
   surface: Surface;
   setSurface: (surface: Surface) => void;
 }

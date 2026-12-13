@@ -8,7 +8,7 @@ describe('MobileTabBar', () => {
     render(<MobileTabBar active="ask" needsYouCount={4} canPrepare onSelect={onSelect} />);
     expect(screen.getByRole('button', { name: /Hỏi/ })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Cần bạn/ })).toHaveTextContent('4');
-    fireEvent.click(screen.getByRole('button', { name: /Nguồn/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Dữ liệu/ }));
     expect(onSelect).toHaveBeenCalledWith('sources');
   });
 
@@ -16,7 +16,7 @@ describe('MobileTabBar', () => {
     render(<MobileTabBar active="digest" onSelect={() => {}} />);
     expect(screen.getByRole('button', { name: /Bản tin/ })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Ghim/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Nguồn/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Dữ liệu/ })).toBeNull();
   });
 
   it('maps pages to tabs', () => {

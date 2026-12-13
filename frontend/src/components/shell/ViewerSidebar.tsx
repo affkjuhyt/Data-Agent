@@ -5,9 +5,10 @@ import type { Surface } from '../../constants';
 import type { ShellDoor } from './viewerNav';
 
 /*
- * The end-user frame, after Holistics' viewer sidebar (one list, the mode stays at the
- * bottom). Ask shows Hỏi, Ghim, Của tôi and Bản tin. Chuẩn bị swaps that list for the
- * steward doors. Search opens the same palette as ⌘K.
+ * One sidebar, two modes, after Holistics 4.0 (docs, 16/09/2026): Reporting and Development
+ * swap the list, they do not add a second app. Báo cáo is Hỏi, Ghim, Của tôi, Bản tin.
+ * Dữ liệu is the data rail: nguồn, tệp, tài liệu, chỉ số, SQL, kỳ chốt, khám phá.
+ * Search opens the same palette as ⌘K.
  */
 export function ViewerSidebar({
   doors,
@@ -31,6 +32,36 @@ export function ViewerSidebar({
       aria-label="Việc của bạn"
       className="da-rail flex w-[220px] shrink-0 flex-col border-r border-border px-da-md py-da-lg max-[767px]:hidden"
     >
+      {canPrepare && (
+        <div
+          role="group"
+          aria-label="Chế độ"
+          className="mb-da-md grid grid-cols-2 gap-px rounded-md bg-subtle p-px"
+        >
+          <button
+            type="button"
+            aria-pressed={surface === 'ask'}
+            onClick={() => onSurface('ask')}
+            className={cn(
+              'rounded-md px-da-sm py-da-xs da-caption',
+              surface === 'ask' ? 'bg-card text-foreground' : 'text-muted-foreground',
+            )}
+          >
+            Báo cáo
+          </button>
+          <button
+            type="button"
+            aria-pressed={surface === 'prepare'}
+            onClick={() => onSurface('prepare')}
+            className={cn(
+              'rounded-md px-da-sm py-da-xs da-caption',
+              surface === 'prepare' ? 'bg-card text-foreground' : 'text-muted-foreground',
+            )}
+          >
+            Dữ liệu
+          </button>
+        </div>
+      )}
       <button
         type="button"
         onClick={onSearch}
@@ -39,40 +70,40 @@ export function ViewerSidebar({
         <Icon name="search" />
         Tìm
       </button>
-      <div className="flex flex-col gap-px">
-        {doors.map((door) => {
+      <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
+        {doors.map((door, index) => {
           const current = door.id === activeId;
+          const showGroup = Boolean(door.group && door.group !== doors[index - 1]?.group);
           return (
-            <a
-              key={door.id}
-              href={routePath(door.area, door.page)}
-              aria-current={current ? 'page' : undefined}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                if (event.button !== 0) return;
-                event.preventDefault();
-                onOpen(door);
-              }}
-              className={cn(
-                'flex items-center gap-da-sm rounded-md px-da-md py-da-sm da-body-small',
-                current ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground',
+            <div key={door.id} className="flex flex-col">
+              {showGroup && (
+                <span className="px-da-md pb-da-xs pt-da-md text-muted-foreground da-caption first:pt-0">
+                  {door.group}
+                </span>
               )}
-            >
-              <Icon name={door.icon} />
-              {door.label}
-            </a>
+              <a
+                href={routePath(door.area, door.page)}
+                aria-current={current ? 'page' : undefined}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  if (event.button !== 0) return;
+                  event.preventDefault();
+                  onOpen(door);
+                }}
+                className={cn(
+                  'flex items-center gap-da-sm rounded-md px-da-md py-da-sm da-body-small',
+                  current
+                    ? 'bg-card text-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Icon name={door.icon} />
+                {door.label}
+              </a>
+            </div>
           );
         })}
       </div>
-      {canPrepare && (
-        <button
-          type="button"
-          onClick={() => onSurface(surface === 'ask' ? 'prepare' : 'ask')}
-          className="mt-auto rounded-md px-da-md py-da-sm text-left text-muted-foreground da-body-small hover:text-foreground"
-        >
-          {surface === 'ask' ? 'Chuẩn bị' : 'Về phần hỏi'}
-        </button>
-      )}
     </nav>
   );
 }

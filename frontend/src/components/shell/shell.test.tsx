@@ -9,7 +9,7 @@ import { CommandPalette } from './CommandPalette';
 import { PageHeader } from './PageHeader';
 import { SideRail } from './SideRail';
 import { ViewerSidebar } from './ViewerSidebar';
-import { ASK_DOORS, doorId, PREPARE_DOORS } from './viewerNav';
+import { ASK_DOORS, doorId, PREPARE_DOORS, surfaceOfRoute } from './viewerNav';
 
 const topBar = (props: Partial<Parameters<typeof AppTopBar>[0]> = {}) => (
   <AppTopBar
@@ -112,15 +112,23 @@ describe('ViewerSidebar', () => {
   it('swaps in the steward doors and offers the way back', () => {
     const onSurface = vi.fn();
     render(sidebar({ doors: PREPARE_DOORS, surface: 'prepare', canPrepare: true, onSurface }));
-    expect(screen.getByRole('link', { name: 'Pipeline' })).toHaveAttribute('href', '/data/sql');
+    expect(screen.getByText('Kết nối')).toBeInTheDocument();
+    expect(screen.getByText('Mô hình')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SQL' })).toHaveAttribute('href', '/data/sql');
+    expect(screen.getByRole('link', { name: 'Tệp' })).toHaveAttribute('href', '/data/upload');
+    expect(screen.getByRole('link', { name: 'Kỳ chốt' })).toHaveAttribute('href', '/data/period');
+    expect(screen.getByRole('link', { name: 'Khám phá' })).toHaveAttribute(
+      'href',
+      '/analysis/explore',
+    );
     expect(screen.queryByRole('link', { name: 'Hỏi' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Về phần hỏi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
     expect(onSurface).toHaveBeenCalledWith('ask');
   });
 
-  it('hides Chuẩn bị from someone who only asks', () => {
+  it('hides Dữ liệu from someone who only asks', () => {
     render(sidebar());
-    expect(screen.queryByRole('button', { name: 'Chuẩn bị' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dữ liệu' })).toBeNull();
   });
 });
 
@@ -129,8 +137,23 @@ describe('doorId', () => {
     expect(doorId('ask', 'analysis', 'ASK')).toBe('ask');
     expect(doorId('ask', 'analysis', 'SESSIONS')).toBe('mine');
     expect(doorId('ask', 'home', undefined)).toBeUndefined();
-    expect(doorId('prepare', 'data', 'LINEAGE')).toBe('pipeline');
+    expect(doorId('prepare', 'data', 'LINEAGE')).toBe('sql');
+    expect(doorId('prepare', 'data', 'UPLOAD')).toBe('files');
+    expect(doorId('prepare', 'data', 'PERIOD')).toBe('period');
+    expect(doorId('prepare', 'analysis', 'EXPLORE')).toBe('explore');
+    expect(doorId('prepare', 'analysis', 'ASK')).toBeUndefined();
     expect(doorId('prepare', 'needs-you', undefined)).toBe('needs');
+  });
+});
+
+describe('surfaceOfRoute', () => {
+  it('puts data and explore under Dữ liệu, and ask doors under Báo cáo', () => {
+    expect(surfaceOfRoute('data', 'SOURCES')).toBe('prepare');
+    expect(surfaceOfRoute('needs-you', undefined)).toBe('prepare');
+    expect(surfaceOfRoute('analysis', 'EXPLORE')).toBe('prepare');
+    expect(surfaceOfRoute('analysis', 'ASK')).toBe('ask');
+    expect(surfaceOfRoute('analysis', 'DIGEST')).toBe('ask');
+    expect(surfaceOfRoute('admin', 'USERS')).toBeUndefined();
   });
 });
 

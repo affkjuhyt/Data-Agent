@@ -125,7 +125,7 @@ const ASKER_DATA_HIDDEN = new Set(['SQL', 'METRIC_CATALOG', 'PERIOD']);
 const PREPARE_AGENTS = new Set(['TEAM', 'RUNS']);
 
 /** The rail the shell draws. Askers see the four analysis doors and the three data doors.
- *  Chuẩn bị adds SQL, Chỉ số, Kỳ chốt and keeps only Đội agent and Lượt chạy. */
+ *  Dữ liệu adds SQL, Chỉ số, Kỳ chốt and keeps only Đội agent and Lượt chạy. */
 export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | undefined {
   const groups = AREA_RAILS[area];
   if (!groups) return undefined;

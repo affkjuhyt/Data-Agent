@@ -63,11 +63,11 @@ Catalogue `AREA_RAILS` giữ nguyên (`navigation.test.ts` đọc cả danh sác
 
 Ghim mở danh sách chỉ số đã chứng nhận (`DASHBOARD`). Của tôi mở phiên (`SESSIONS`). Bản tin mở `DIGEST`. Theo dõi và cảnh báo gom vào Ghim khi đang ở các trang đó.
 
-Điện thoại (`MobileTabBar`, dưới 768px): Hỏi, Ghim, Của tôi, Bản tin. Người phụ trách thấy Hỏi, Nguồn, Cần bạn, Bản tin.
+Điện thoại (`MobileTabBar`, dưới 768px): Hỏi, Ghim, Của tôi, Bản tin. Người phụ trách thấy Hỏi, Dữ liệu, Cần bạn, Bản tin. Tab Dữ liệu mở Nguồn.
 
-## 4. Chế độ người phụ trách
+## 4. Chế độ dữ liệu
 
-`surface` trong `AppStateContext` vẫn là `'ask' | 'prepare'`. Nút «Chuẩn bị» nằm cuối thanh bên, chỉ khi người dùng có `admin_data`, `admin` hoặc `compliance`. Bấm vào, cùng thanh bên đổi thành Nguồn, Chỉ số, Tài liệu, Pipeline và Cần bạn. «Về phần hỏi» đổi lại. Các màn steward khác vẫn mở từ ⌘K. Không tạo route mới.
+`surface` trong `AppStateContext` vẫn là `'ask' | 'prepare'`. Người có `admin_data`, `admin` hoặc `compliance` thấy hai chế độ trên đầu thanh bên: **Báo cáo** và **Dữ liệu**. Đó là Reporting và Development của Holistics 4.0 (ghi chú điều hướng 16/09/2026): một thanh, nội dung đổi theo chế độ. Dữ liệu gồm đúng các mục rail dữ liệu đang có, nhóm Kết nối / Mô hình / Duyệt: Nguồn, Tệp, Tài liệu, Chỉ số, SQL, Kỳ chốt, Khám phá và Cần bạn. Mở một trang dữ liệu (⌘K, deep link, tab điện thoại) tự chuyển sang Dữ liệu; mở Hỏi tự về Báo cáo. Đổi chế độ mà trang hiện tại không thuộc chế độ đó thì mở Nguồn hoặc Hỏi. SQL là cửa của editor; pipeline, lineage và mart nằm dưới cửa đó, không thành sản phẩm thứ hai. Không thêm AML, AQL, embed, Sheets hay SFTP. Các màn steward khác vẫn mở từ ⌘K. Không tạo route mới.
 
 ## 5. Tài liệu trên câu trả lời
 
