@@ -1450,29 +1450,36 @@ async def handle_replay(event: Event) -> None:
         if record is None or job is None or record.status != "pending":
             return
         try:
-            # Payload is a JSON object list of values aligned to the workspace table columns.
-            from services.worker_ingest.dlq import load_payload
+            # In a savepoint: a row that still does not fit fails the load's SQL, which aborts
+            # the transaction, and the failure could not then be written on the record. The
+            # handler raised, the record stayed pending at 0 while its event was retried for
+            # hours (the api shows it as queued meanwhile) and it never reached the lock below.
+            async with session.begin_nested():
+                # Payload is a JSON object list of values aligned to the workspace table columns.
+                from services.worker_ingest.dlq import load_payload
 
-            columns, row = await load_payload(record.payload_ref)
-            # DF-02: into the current version's table; the view in front of it takes no rows.
-            target = _table_name(job)
-            if versioning.ENABLED and job.target_dataset_id:
-                start = await versioning.current(session, job.target_dataset_id)
-                target = start.physical or target
-            await _materialize(
-                session,
-                target,
-                columns,
-                [row],
-                replace=False,
-                merge_keys=list(job.merge_key_columns or []) or None,
-                schema=space_schema.schema_for(job.data_space_id),
-            )
+                columns, row = await load_payload(record.payload_ref)
+                # DF-02: into the current version's table; the view in front of it takes no rows.
+                target = _table_name(job)
+                if versioning.ENABLED and job.target_dataset_id:
+                    start = await versioning.current(session, job.target_dataset_id)
+                    target = start.physical or target
+                await _materialize(
+                    session,
+                    target,
+                    columns,
+                    [row],
+                    replace=False,
+                    merge_keys=list(job.merge_key_columns or []) or None,
+                    schema=space_schema.schema_for(job.data_space_id),
+                )
             record.status = "replayed"
             record.replay_count = int(record.replay_count or 0) + 1
         except Exception as exc:  # noqa: BLE001
             record.replay_count = int(record.replay_count or 0) + 1
-            record.error = (record.error or "") + f"; replay failed: {exc}"
+            # The driver's own message, one line: not the statement and its parameters.
+            reason = str(getattr(exc, "orig", exc)).splitlines()[0][:300]
+            record.error = (record.error or "") + f"; replay failed: {reason}"
             if record.replay_count >= 3:
                 record.status = "locked"
 

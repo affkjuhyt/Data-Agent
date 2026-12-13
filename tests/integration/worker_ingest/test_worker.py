@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import pytest
@@ -625,12 +626,11 @@ async def test_an_accepted_rename_mapping_loads_the_held_rows_into_a_new_version
     assert physical
 
 
-async def test_concurrent_replays_of_one_record_load_it_once(
-    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
-) -> None:
-    """Two replay events of one record handled at once (a second click before the first was
-    handled, or a relay retry) must not both load it: the record is read under its row lock, so
-    the second waits and finds it replayed."""
+async def _held_record(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str], row: list[object]
+) -> tuple[Callable[[], Event], str, uuid.UUID]:
+    """A job loaded once, with one record held in its DLQ whose payload is `row`; returns a
+    maker of replay events for that record, the job's table and the record."""
     import asyncio
 
     from services.worker_ingest import dlq
@@ -678,9 +678,9 @@ async def test_concurrent_replays_of_one_record_load_it_once(
         return Credentials(str(parts.username), str(parts.password))
 
     async def _loaded(_ref: str) -> tuple[list[dict[str, str]], list[object]]:
-        # Long enough for the other handler to read the record before this one writes it.
+        # Long enough for another handler to read the record before this one writes it.
         await asyncio.sleep(0.3)
-        return [{"name": n, "label": n, "type": "text"} for n in ("id", "so_du")], ["2", "20"]
+        return [{"name": n, "label": n, "type": "text"} for n in ("id", "so_du")], row
 
     monkeypatch.setattr(worker.Reader, "read", _read)
     monkeypatch.setattr(dlq, "load_payload", _loaded)
@@ -720,6 +720,18 @@ async def test_concurrent_replays_of_one_record_load_it_once(
             {"dlq_record_id": str(record), "job_id": str(job), "principal_id": str(owner)},
         )
 
+    return replay, table, record
+
+
+async def test_concurrent_replays_of_one_record_load_it_once(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    """Two replay events of one record handled at once (a second click before the first was
+    handled, or a relay retry) must not both load it: the record is read under its row lock, so
+    the second waits and finds it replayed."""
+    import asyncio
+
+    replay, table, record = await _held_record(seed, monkeypatch, ddl_server, ["2", "20"])
     await asyncio.gather(worker.handle_replay(replay()), worker.handle_replay(replay()))
     assert seed.one(f"SELECT count(*) FROM {located(seed, table)} WHERE id = '2'") == 1
     assert (
@@ -728,3 +740,30 @@ async def test_concurrent_replays_of_one_record_load_it_once(
         )
         == "replayed 1"
     )
+
+
+async def test_a_replay_the_database_refuses_is_counted_and_locks_at_three(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    """A held row that still does not fit (one value for two columns) makes the load's SQL fail
+    and aborts the transaction. The failure must still be counted on the record: a handler that
+    raised instead left it pending at 0, its event retried for hours (the api showed it as queued
+    and hid it), and it never reached the three failures that lock it (UC-04-07 E1)."""
+    replay, _table, record = await _held_record(seed, monkeypatch, ddl_server, ["2"])
+
+    def state() -> str:
+        return str(
+            seed.one(
+                "SELECT status || ' ' || replay_count FROM ingest.dlq_record WHERE id = %s",
+                record,
+            )
+        )
+
+    await worker.handle_replay(replay())
+    assert state() == "pending 1"
+    assert "replay failed" in str(
+        seed.one("SELECT error FROM ingest.dlq_record WHERE id = %s", record)
+    )
+    await worker.handle_replay(replay())
+    await worker.handle_replay(replay())
+    assert state() == "locked 3"
