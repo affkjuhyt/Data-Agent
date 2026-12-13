@@ -250,6 +250,9 @@ class ErrorBookCreate(BaseModel):
 class ErrorBookPatch(BaseModel):
     error_kind: ErrorKind | None = None
     root_cause: str | None = Field(default=None, min_length=1, max_length=4_000)
+    # What the fix will be, recorded while the entry is open: source_data says the source itself
+    # is wrong, so no regression case is added until it is corrected (AC-07-14-05).
+    fix_kind: FixKind | None = None
     assignee_id: uuid.UUID | None = None
     severity: Severity | None = None
     title: str | None = Field(default=None, min_length=1, max_length=2_000)

@@ -2186,3 +2186,71 @@ async def test_what_a_rule_answered_is_corrected_with_another_option(team: Team)
         assert fixed.status_code == 200, fixed.text
     [(_, payload)] = [e for e in team.events("inbox", answered) if e[0] == "hitl.resolved"]
     assert payload["corrects_rule"] == str(rule) and payload["option"] == "dwh"
+
+
+@pytest.mark.req("AC-07-14-05")
+async def test_a_source_data_error_waits_for_the_source_and_its_case_asks_the_masked_question(
+    team: Team,
+) -> None:
+    team.seed.row(
+        "eval.eval_set",
+        org_id=team.org,
+        data_space_id=team.space,
+        subject_type="context",
+        name="Bộ chuẩn",
+    )
+    h = team.headers("reviewer")
+    async with client(team) as api:
+        created = await api.post(
+            "/v1/error-book-entries",
+            headers=h,
+            json={
+                "source_kind": "number_check",
+                "data_space_id": str(team.space),
+                "answer_id": str(uuid.uuid4()),
+                "title": "Dư nợ của khách 079088000456 sai",
+                "detail": {
+                    "input": {"question": "Dư nợ của khách hàng CCCD 079088000456 tháng 9?"},
+                    "expected": {"value": 1200},
+                },
+            },
+        )
+        assert created.status_code == 201, created.text
+        entry = created.json()
+        # Recorded masked: the question goes on to a regression case others read.
+        assert "079088000456" not in created.text
+        url = f"/v1/error-book-entries/{entry['id']}"
+
+        # The source itself is wrong and not corrected yet: the entry says so and stays open.
+        noted = await api.patch(
+            url,
+            headers=h,
+            json={
+                "error_kind": "data",
+                "root_cause": "Nguồn ghi trùng một khoản vay",
+                "fix_kind": "source_data",
+            },
+        )
+        assert noted.status_code == 200, noted.text
+        assert (noted.json()["status"], noted.json()["fix_kind"]) == ("open", "source_data")
+        assert noted.json()["eval_item_id"] is None
+        # No regression case while the source is wrong.
+        early = await api.post(f"{url}:add-regression", headers=h)
+        assert early.status_code == 409 and "source data" in early.json()["detail"]
+        # Closed only naming the corrected source.
+        unnamed = await api.post(f"{url}:mark-fixed", headers=h, json={"fix_kind": "source_data"})
+        assert unnamed.status_code == 422 and "BR-179" in unnamed.json()["detail"]
+
+        fixed = await api.post(
+            f"{url}:mark-fixed",
+            headers=h,
+            json={"fix_kind": "source_data", "fix_ref": "dataset bank.loan v3"},
+        )
+        assert fixed.status_code == 200, fixed.text
+        case = (await api.get(url, headers=h)).json()["eval_item"]
+        assert case["expected"] == {"value": 1200}
+        assert "079088000456" not in case["input"]["question"]
+        assert "REDACTED" in case["input"]["question"]
+        # Once fixed, what the fix is does not change.
+        late = await api.patch(url, headers=h, json={"fix_kind": "code"})
+        assert late.status_code == 409

@@ -16,6 +16,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query, Response
 from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from libs import pii
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import context, org
 from libs.dataagent_db.models import eval as evaluation
@@ -641,7 +642,12 @@ async def create_error_book(
             ),
             created_by=principal.user_id,
             updated_by=principal.user_id,
-            **body.model_dump(),
+            **{
+                **body.model_dump(),
+                # The question becomes a regression case others run and read: kept masked.
+                "title": _masked(body.title),
+                "detail": _masked(body.detail),
+            },
         )
         session.add(row)
         await session.flush()
@@ -716,6 +722,8 @@ async def patch_error_book(
         row = await _entry(session, entry_id, principal, data_space, lock=True)
         if row.status == "dismissed":
             raise Problem(409, "conflict", "The entry is dismissed.")
+        if "fix_kind" in body.model_fields_set and row.status != "open":
+            raise Problem(409, "conflict", f"The entry is {row.status}; its fix is recorded.")
         for key, value in body.model_dump(exclude_unset=True).items():
             # title and severity are NOT NULL: an explicit null leaves them as they are.
             if value is None and key in ("title", "severity"):
@@ -764,8 +772,20 @@ def _regression_item(
         origin_ref=row.id,
         created_by=principal.user_id,
         updated_by=principal.user_id,
-        **case,
+        # The case asks the masked question, whoever wrote it in (AC-07-14-05).
+        **{**case, "input": _masked(case.get("input"))},
     )
+
+
+def _masked(value: Any) -> Any:
+    """`value` with the personal data of every text in it masked (libs/pii)."""
+    if isinstance(value, str):
+        return pii.mask(value)[0]
+    if isinstance(value, dict):
+        return {key: _masked(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_masked(item) for item in value]
+    return value
 
 
 def _case_from_detail(row: evaluation.ErrorBookEntry) -> dict[str, Any] | None:
@@ -798,6 +818,15 @@ async def mark_fixed(
         if row.status != "open":
             # open → fixed only; the trigger lets an unchanged status through, so fixed → fixed is ours.
             raise Problem(409, "invalid_state", f"The entry is {row.status}, not open.")
+        if body.fix_kind == "source_data" and not body.fix_ref:
+            # AC-07-14-05: wrong source data is fixed once the source is, and the entry names the
+            # corrected version; before that it stays open and its case waits.
+            raise Problem(
+                422,
+                "business_rule_violated",
+                "Lỗi do nguồn dữ liệu chỉ đóng khi nguồn đã sửa: ghi fix_ref là phiên bản dữ liệu"
+                " đã sửa (BR-179).",
+            )
         now = _now()
         row.status, row.fix_kind, row.fix_proposal_id, row.fix_ref = (
             "fixed",
@@ -857,8 +886,13 @@ async def add_regression(
     async with transaction(ROLE, principal) as session:
         row = await _entry(session, entry_id, principal, data_space, lock=True)
         if row.status != "fixed":
+            waiting = (
+                " (the source data is not corrected yet)" if row.fix_kind == "source_data" else ""
+            )
             raise Problem(
-                409, "conflict", f"The entry is {row.status}; a regression case follows the fix."
+                409,
+                "conflict",
+                f"The entry is {row.status}; a regression case follows the fix{waiting}.",
             )
         if row.eval_item_id is not None:
             raise Problem(409, "conflict", "The entry already has a regression case.")
