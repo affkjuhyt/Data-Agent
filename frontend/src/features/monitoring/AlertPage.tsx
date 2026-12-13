@@ -60,7 +60,13 @@ export default function AlertPage() {
     ['listAlerts', 'unresolved', routeId],
     routeId ? null : () => listAlerts('unresolved'),
   );
-  const id = routeId || open.data?.items[0]?.id;
+  // Opened with no id, the page shows the newest unresolved alert and then keeps it: an action
+  // refreshes the unresolved list, whose first item is then another alert, and the page would
+  // swap under the toast of what was just done to the first.
+  const [pinned, setPinned] = useState<string>();
+  const first = open.data?.items[0]?.id;
+  if (!routeId && !pinned && first) setPinned(first);
+  const id = routeId || pinned || first;
   const alert = useV1(['getAlert', id], id ? () => getAlert(id) : null);
   // Without the list there is no alert to wait for: say the list failed rather than draw nothing.
   if (!routeId && open.error)
@@ -69,7 +75,7 @@ export default function AlertPage() {
         {() => null}
       </AsyncRegion>
     );
-  if (!routeId && open.data && open.data.items.length === 0)
+  if (!routeId && !pinned && open.data && open.data.items.length === 0)
     return (
       <div className="px-da-3xl pt-da-2xl">
         <EmptyState

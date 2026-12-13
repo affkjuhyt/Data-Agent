@@ -257,9 +257,7 @@ describe('AlertPage keeps the lists in step', () => {
       expect(screen.getByTestId('lists')).toHaveTextContent('monitor alerting · open true'),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Tạm dừng theo dõi' }));
-    await waitFor(() =>
-      expect(screen.getByTestId('lists')).toHaveTextContent('monitor muted'),
-    );
+    await waitFor(() => expect(screen.getByTestId('lists')).toHaveTextContent('monitor muted'));
     fireEvent.click(screen.getByRole('button', { name: 'Đóng do báo nhầm' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Đóng #A-2291 do báo nhầm?' });
     fireEvent.change(within(dialog).getByLabelText('Lý do (bắt buộc)'), {
@@ -267,6 +265,25 @@ describe('AlertPage keeps the lists in step', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng cảnh báo' }));
     await waitFor(() => expect(screen.getByTestId('lists')).toHaveTextContent('open false'));
+  });
+
+  it('stays on the alert it opened from the rail after closing it', async () => {
+    // Opened with no id it shows the newest unresolved alert; closing that one refreshes the
+    // list, whose first item is then another alert. The page must not swap under the toast.
+    routeId = '';
+    wrap(<AlertPage />);
+    const title = (await screen.findByRole('heading', { level: 1 })).textContent;
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng do báo nhầm' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.change(within(dialog).getByLabelText('Lý do (bắt buộc)'), {
+      target: { value: 'Số thật dưới ngưỡng.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng cảnh báo' }));
+    expect(await screen.findByText('Đã đóng · báo nhầm')).toBeInTheDocument();
+    // The heading carries the status badge, which changed; the alert's own words did not.
+    const words = (title ?? '').replace('Đang cảnh báo', '');
+    expect(words).not.toBe('');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(words);
   });
 
   it('says the unresolved list failed instead of drawing nothing', async () => {
