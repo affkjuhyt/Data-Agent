@@ -847,7 +847,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/uploads/{id} | — | FileUpload | 404 not_found |
 | PATCH /v1/uploads/{id} | sheet, header\_row, encoding, decimal\_sep, column\_map, target\_dataset\_id, replace\_mode, layout | FileUpload | — |
 | POST /v1/uploads/{id}:commit | column\_map, sheet, header\_row, encoding, decimal\_sep, target\_dataset\_id, replace\_mode | Dataset. Bảng tải tay hết hạn sau 90 ngày (BR-105) | 422 business\_rule\_violated (dòng lỗi trên 5%) |
-| GET /v1/quality-rules | ?dataset\_id, ?severity | Danh sách QualityRule | — |
+| GET /v1/quality-rules | ?dataset\_id, ?severity | Danh sách QualityRule, mỗi quy tắc kèm kết quả mới nhất (last\_result) và số lần kiểm, số lần vi phạm từng ngày UTC trong 7 ngày qua (recent\_days) | — |
 | POST /v1/quality-rules | dataset\_id\*, column\_name, kind\*, params, severity | QualityRule | — |
 | PATCH /v1/quality-rules/{id} | params, severity, status | QualityRule | — |
 | GET /v1/quality-results | ?dataset\_id, ?passed, ?from, ?to | Danh sách QualityResult | — |

@@ -153,40 +153,33 @@ describe('lists read to their last page', () => {
     expect(assets).toHaveLength(501);
   });
 
-  it('reads a rule’s week of results past the first page', async () => {
+  it('reads every page of rules, each with its own last result', async () => {
     await fc.assert(
       fc.asyncProperty(plan, async (sizes) => {
         const n = total(sizes);
-        // The newest results come first; the one rule's only result is the very last row.
-        const result = (i: number) => ({
-          id: `r-${i}`,
-          rule_id: i === n - 1 ? 'qr-old' : 'qr-busy',
-          passed: true,
+        // The last rule ran long before the week; the list still reads it as run.
+        const rule = (i: number) => ({
+          id: `qr-${i}`,
+          dataset_id: 'd-1',
+          column_name: null,
+          kind: 'not_null',
+          params: {},
           severity: 'high',
-          violations: 0,
-          checked_at: new Date(Date.now() - 3_600_000).toISOString(),
+          origin: 'user',
+          status: 'active',
+          last_result:
+            i === n - 1
+              ? { id: `r-${i}`, run_kind: 'scheduled', passed: true, violations: 0, checked_at: at }
+              : null,
+          recent_days: [],
         });
         server.resetHandlers(
-          http.get('*/v1/quality-rules', () =>
-            HttpResponse.json({
-              items: ['qr-busy', 'qr-old'].map((id) => ({
-                id,
-                dataset_id: 'd-1',
-                column_name: null,
-                kind: 'not_null',
-                params: {},
-                severity: 'high',
-                origin: 'user',
-                status: 'active',
-              })),
-              next_page_token: '',
-            }),
-          ),
+          http.get('*/v1/quality-rules', paged(sizes, rule)),
           http.get('*/v1/datasets', empty),
-          http.get('*/v1/quality-results', paged(sizes, result)),
         );
-        const old = (await listQualityRules()).items.find((r) => r.id === 'qr-old');
-        expect(old?.current?.state ?? null).toBe(n > 0 ? 'pass' : null);
+        const read = (await listQualityRules()).items;
+        expect(read).toHaveLength(n);
+        expect(read.at(-1)?.current?.state ?? null).toBe(n > 0 ? 'pass' : null);
       }),
       runs,
     );

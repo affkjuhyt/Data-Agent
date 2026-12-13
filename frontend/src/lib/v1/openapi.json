@@ -33115,11 +33115,11 @@
     "title": "Page[QualityResultView]",
     "type": "object"
    },
-   "Page_QualityRuleView_": {
+   "Page_QualityRuleSummary_": {
     "properties": {
      "items": {
       "items": {
-       "$ref": "#/components/schemas/QualityRuleView"
+       "$ref": "#/components/schemas/QualityRuleSummary"
       },
       "title": "Items",
       "type": "array"
@@ -33133,7 +33133,7 @@
     "required": [
      "items"
     ],
-    "title": "Page[QualityRuleView]",
+    "title": "Page[QualityRuleSummary]",
     "type": "object"
    },
    "Page_RecipientPreview_": {
@@ -37059,6 +37059,67 @@
     "title": "QualityRuleCreate",
     "type": "object"
    },
+   "QualityRuleDay": {
+    "description": "The rule's checks of one UTC day.",
+    "properties": {
+     "checks": {
+      "title": "Checks",
+      "type": "integer"
+     },
+     "day": {
+      "format": "date",
+      "title": "Day",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "day",
+     "checks",
+     "failed"
+    ],
+    "title": "QualityRuleDay",
+    "type": "object"
+   },
+   "QualityRuleLastResult": {
+    "description": "The rule's newest quality_result, however old: \"last run\" no longer depends on how far\nback a client reads GET /v1/quality-results.",
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "passed": {
+      "title": "Passed",
+      "type": "boolean"
+     },
+     "run_kind": {
+      "title": "Run Kind",
+      "type": "string"
+     },
+     "violations": {
+      "title": "Violations",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "run_kind",
+     "passed",
+     "violations",
+     "checked_at"
+    ],
+    "title": "QualityRuleLastResult",
+    "type": "object"
+   },
    "QualityRulePatch": {
     "properties": {
      "params": {
@@ -37107,6 +37168,100 @@
      }
     },
     "title": "QualityRulePatch",
+    "type": "object"
+   },
+   "QualityRuleSummary": {
+    "description": "A row of GET /v1/quality-rules: the rule with its last result and its checks of the last\nseven UTC days (today included), oldest first, only the days it ran.",
+    "properties": {
+     "column_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Column Name"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "data_space_id": {
+      "format": "uuid",
+      "title": "Data Space Id",
+      "type": "string"
+     },
+     "dataset_id": {
+      "format": "uuid",
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QualityRuleLastResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "origin": {
+      "title": "Origin",
+      "type": "string"
+     },
+     "params": {
+      "title": "Params"
+     },
+     "recent_days": {
+      "items": {
+       "$ref": "#/components/schemas/QualityRuleDay"
+      },
+      "title": "Recent Days",
+      "type": "array"
+     },
+     "severity": {
+      "title": "Severity",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "data_space_id",
+     "dataset_id",
+     "column_name",
+     "kind",
+     "params",
+     "severity",
+     "origin",
+     "status",
+     "created_at",
+     "updated_at",
+     "last_result",
+     "recent_days"
+    ],
+    "title": "QualityRuleSummary",
     "type": "object"
    },
    "QualityRuleView": {
@@ -111674,7 +111829,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Page_QualityRuleView_"
+         "$ref": "#/components/schemas/Page_QualityRuleSummary_"
         }
        }
       },

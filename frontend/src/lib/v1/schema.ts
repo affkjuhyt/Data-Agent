@@ -18817,10 +18817,10 @@ export interface components {
              */
             next_page_token: string;
         };
-        /** Page[QualityRuleView] */
-        Page_QualityRuleView_: {
+        /** Page[QualityRuleSummary] */
+        Page_QualityRuleSummary_: {
             /** Items */
-            items: components["schemas"]["QualityRuleView"][];
+            items: components["schemas"]["QualityRuleSummary"][];
             /**
              * Next Page Token
              * @default
@@ -20325,6 +20325,44 @@ export interface components {
             /** Severity */
             severity?: ("low" | "medium" | "high") | null;
         };
+        /**
+         * QualityRuleDay
+         * @description The rule's checks of one UTC day.
+         */
+        QualityRuleDay: {
+            /** Checks */
+            checks: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Failed */
+            failed: number;
+        };
+        /**
+         * QualityRuleLastResult
+         * @description The rule's newest quality_result, however old: "last run" no longer depends on how far
+         *     back a client reads GET /v1/quality-results.
+         */
+        QualityRuleLastResult: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Passed */
+            passed: boolean;
+            /** Run Kind */
+            run_kind: string;
+            /** Violations */
+            violations: number;
+        };
         /** QualityRulePatch */
         QualityRulePatch: {
             /** Params */
@@ -20335,6 +20373,53 @@ export interface components {
             severity?: ("low" | "medium" | "high") | null;
             /** Status */
             status?: ("draft" | "active" | "disabled") | null;
+        };
+        /**
+         * QualityRuleSummary
+         * @description A row of GET /v1/quality-rules: the rule with its last result and its checks of the last
+         *     seven UTC days (today included), oldest first, only the days it ran.
+         */
+        QualityRuleSummary: {
+            /** Column Name */
+            column_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Data Space Id
+             * Format: uuid
+             */
+            data_space_id: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            last_result: components["schemas"]["QualityRuleLastResult"] | null;
+            /** Origin */
+            origin: string;
+            /** Params */
+            params: unknown;
+            /** Recent Days */
+            recent_days: components["schemas"]["QualityRuleDay"][];
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** QualityRuleView */
         QualityRuleView: {
@@ -67234,7 +67319,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_QualityRuleView_"];
+                    "application/json": components["schemas"]["Page_QualityRuleSummary_"];
                 };
             };
             /** @description Invalid request */

@@ -22,8 +22,9 @@ from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 from fastapi._compat import get_cached_model_fields
-from sqlalchemy import exists, func, select, tuple_
+from sqlalchemy import Date, cast, exists, func, literal_column, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from libs import quality_vocab, tabular
 from libs.dataagent_db import uuid7
@@ -68,7 +69,10 @@ from services.api.modules.ingest.schemas import (
     JobStatus,
     QualityResultView,
     QualityRuleCreate,
+    QualityRuleDay,
+    QualityRuleLastResult,
     QualityRulePatch,
+    QualityRuleSummary,
     QualityRuleView,
     Reason,
     Severity,
@@ -1873,9 +1877,66 @@ async def _rule(
     return row
 
 
+RECENT_DAYS = 7
+
+
+async def _rule_outcomes(
+    session: AsyncSession, principal: Principal, rule_ids: list[uuid.UUID]
+) -> tuple[dict[uuid.UUID, QualityRuleLastResult], dict[uuid.UUID, list[QualityRuleDay]]]:
+    """The newest result of each rule and its checks per UTC day of the last week. A lateral
+    LIMIT 1 per rule and a grouped count over at most a week, both on (rule_id, checked_at DESC):
+    the screen read every result of the week, page after page, and called a rule last run before
+    it "never run"."""
+    if not rule_ids:
+        return {}, {}
+    rule, result = ingest.QualityRule, ingest.QualityResult
+    newest = (
+        select(result)
+        .where(result.rule_id == rule.id, result.org_id == principal.org_id)
+        .order_by(result.checked_at.desc(), result.id.desc())
+        .limit(1)
+        .lateral("newest")
+    )
+    last = aliased(result, newest)
+    latest = {
+        rule_id: QualityRuleLastResult.model_validate(row, from_attributes=True)
+        for rule_id, row in (
+            await session.execute(
+                select(rule.id, last).join(last, true()).where(rule.id.in_(rule_ids))
+            )
+        ).all()
+    }
+    today = _now().date()
+    start = datetime.datetime.combine(
+        today - datetime.timedelta(days=RECENT_DAYS - 1), datetime.time(), datetime.UTC
+    )
+    # A literal zone, not a bound one: the select and the GROUP BY must be the same expression.
+    day = cast(func.timezone(literal_column("'UTC'"), result.checked_at), Date)
+    days: dict[uuid.UUID, list[QualityRuleDay]] = {}
+    for rule_id, on, checks, failed in (
+        await session.execute(
+            select(
+                result.rule_id,
+                day,
+                func.count(),
+                func.count().filter(result.passed.is_(False)),
+            )
+            .where(
+                result.rule_id.in_(rule_ids),
+                result.org_id == principal.org_id,
+                result.checked_at >= start,
+            )
+            .group_by(result.rule_id, day)
+            .order_by(result.rule_id, day)
+        )
+    ).all():
+        days.setdefault(rule_id, []).append(QualityRuleDay(day=on, checks=checks, failed=failed))
+    return latest, days
+
+
 @router.get(
     "/v1/quality-rules",
-    response_model=Page[QualityRuleView],
+    response_model=Page[QualityRuleSummary],
     **endpoint("GET", "/v1/quality-rules", operation_id="listQualityRules"),
 )
 async def list_quality_rules(
@@ -1893,7 +1954,7 @@ async def list_quality_rules(
     dataset_id: uuid.UUID | None = None,
     severity: Severity | None = None,
     status: str | None = None,
-) -> Page[QualityRuleView]:
+) -> Page[QualityRuleSummary]:
     rule = ingest.QualityRule
     query = select(rule).where(rule.org_id == principal.org_id, rule.data_space_id == data_space)
     if dataset_id:
@@ -1917,8 +1978,16 @@ async def list_quality_rules(
     )
     async with transaction(ROLE, principal) as session:
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+        latest, days = await _rule_outcomes(session, principal, [r.id for r in rows])
     return Page(
-        items=[QualityRuleView.model_validate(r, from_attributes=True) for r in rows],
+        items=[
+            QualityRuleSummary(
+                **QualityRuleView.model_validate(r, from_attributes=True).model_dump(),
+                last_result=latest.get(r.id),
+                recent_days=days.get(r.id, []),
+            )
+            for r in rows
+        ],
         next_page_token=token,
     )
 

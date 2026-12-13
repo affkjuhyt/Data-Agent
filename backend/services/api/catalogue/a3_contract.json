@@ -2102,7 +2102,7 @@
     "dataset_id",
     "severity"
    ],
-   "returns": "Danh sách QualityRule",
+   "returns": "Danh sách QualityRule, mỗi quy tắc kèm kết quả mới nhất (last_result) và số lần kiểm, số lần vi phạm từng ngày UTC trong 7 ngày qua (recent_days)",
    "errors": [],
    "request_text": "?dataset_id, ?severity"
   },

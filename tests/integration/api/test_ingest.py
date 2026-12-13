@@ -1550,6 +1550,67 @@ async def test_quality_rules_are_declared_on_a_catalogued_table(ds: Space) -> No
         assert refused.status_code == 403
 
 
+async def test_quality_rules_carry_their_last_result_and_week(ds: Space) -> None:
+    """Each listed rule brings its latest result, however old, and its checks of the last seven
+    UTC days counted per day: the screen no longer reads every result of the week to find them."""
+
+    def rule(kind: str) -> uuid.UUID:
+        return ds.seed.row(
+            "ingest.quality_rule",
+            org_id=ds.org,
+            data_space_id=ds.space,
+            dataset_id=ds.dataset,
+            kind=kind,
+            severity="high",
+        )
+
+    old, busy, never = rule("not_null"), rule("range"), rule("unique")
+    now = datetime.datetime.now(datetime.UTC)
+
+    def result(rule_id: uuid.UUID, passed: bool, ago: datetime.timedelta) -> uuid.UUID:
+        return ds.seed.row(
+            "ingest.quality_result",
+            org_id=ds.org,
+            rule_id=rule_id,
+            run_kind="scheduled",
+            passed=passed,
+            violations=0 if passed else 5,
+            checked_at=(now - ago).isoformat(),
+        )
+
+    hour = datetime.timedelta(hours=1)
+    in_week = ((datetime.timedelta(days=2), True), (2 * hour, True), (hour, False))
+    stale = result(old, False, datetime.timedelta(days=20))
+    # Outside the week: counted in no day, and not the last result.
+    result(busy, False, datetime.timedelta(days=9))
+    latest = [result(busy, passed, ago) for ago, passed in in_week][-1]
+    async with client(ds) as api:
+        listed = await api.get("/v1/quality-rules", headers=ds.headers("analyst"))
+    assert listed.status_code == 200, listed.text
+    by_id = {r["id"]: r for r in listed.json()["items"]}
+
+    # A rule last run twenty days ago still has a last result, and no day in the week.
+    assert by_id[str(old)]["last_result"]["id"] == str(stale)
+    assert by_id[str(old)]["last_result"]["passed"] is False
+    assert by_id[str(old)]["last_result"]["violations"] == 5
+    assert by_id[str(old)]["recent_days"] == []
+
+    assert by_id[str(busy)]["last_result"]["id"] == str(latest)
+    assert by_id[str(busy)]["last_result"]["run_kind"] == "scheduled"
+    days: dict[str, list[int]] = {}
+    for ago, passed in in_week:
+        counts = days.setdefault((now - ago).date().isoformat(), [0, 0])
+        counts[0] += 1
+        counts[1] += 0 if passed else 1
+    assert by_id[str(busy)]["recent_days"] == [
+        {"day": day, "checks": checks, "failed": failed}
+        for day, (checks, failed) in sorted(days.items())
+    ]
+
+    assert by_id[str(never)]["last_result"] is None
+    assert by_id[str(never)]["recent_days"] == []
+
+
 # AC-06-07-04
 async def test_only_a_failed_high_check_is_acknowledged_by_an_approver(ds: Space) -> None:
     high = ds.seed.row(

@@ -361,6 +361,33 @@ class QualityRuleView(BaseModel):
     updated_at: datetime.datetime
 
 
+class QualityRuleLastResult(BaseModel):
+    """The rule's newest quality_result, however old: "last run" no longer depends on how far
+    back a client reads GET /v1/quality-results."""
+
+    id: uuid.UUID
+    run_kind: str
+    passed: bool
+    violations: int
+    checked_at: datetime.datetime
+
+
+class QualityRuleDay(BaseModel):
+    """The rule's checks of one UTC day."""
+
+    day: datetime.date
+    checks: int
+    failed: int
+
+
+class QualityRuleSummary(QualityRuleView):
+    """A row of GET /v1/quality-rules: the rule with its last result and its checks of the last
+    seven UTC days (today included), oldest first, only the days it ran."""
+
+    last_result: QualityRuleLastResult | None
+    recent_days: list[QualityRuleDay]
+
+
 class QualityRuleCreate(BaseModel):
     dataset_id: uuid.UUID
     column_name: str | None = Field(default=None, max_length=200)
