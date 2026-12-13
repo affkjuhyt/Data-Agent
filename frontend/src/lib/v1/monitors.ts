@@ -220,6 +220,32 @@ export const getMonitorOptions = async (): Promise<MonitorOptions> => {
   };
 };
 
+/*
+ * allowed_dimensions are dimension ids, but the worker cuts a monitor by the dimension code in
+ * scope_filter.split (group_by). A2 has no dimension list, so the codes and names are read from
+ * the entities, as forecastScope does; a time dimension is the period, not a split, and an id no
+ * entity names any more is not offered.
+ */
+async function splitDimensions(allowed: string[]): Promise<{ value: string; label: string }[]> {
+  if (allowed.length === 0) return [];
+  const ids = new Set(allowed);
+  const entities = await ok<Page<Schemas['EntityView']>>(
+    api.GET('/v1/entities', { params: { query: { status: 'active', page_size: 100 } } }),
+  );
+  const details = await Promise.all(
+    entities.items.map((entity) =>
+      ok<Schemas['EntityDetail']>(
+        api.GET('/v1/entities/{key}', { params: { path: { key: entity.key } } }),
+      ).catch(() => null),
+    ),
+  );
+  return details.flatMap((entity) =>
+    (entity?.dimensions ?? [])
+      .filter((d) => !d.is_time && ids.has(d.id))
+      .map((d) => ({ value: d.code, label: d.name })),
+  );
+}
+
 export const getMetricShape = async (metricId: string): Promise<MetricShape> => {
   const detail = await ok<Schemas['MetricDetail']>(
     api.GET('/v1/metrics/{id}', { params: { path: { id: metricId } } }),
@@ -230,7 +256,7 @@ export const getMetricShape = async (metricId: string): Promise<MetricShape> => 
     unit: current?.unit ?? '',
     splits: [
       { value: 'none', label: 'Không tách' },
-      ...(current?.allowed_dimensions ?? []).map((d) => ({ value: String(d), label: String(d) })),
+      ...(await splitDimensions((current?.allowed_dimensions ?? []).map(String))),
     ],
   };
 };

@@ -23,7 +23,8 @@ function version(
     id: `mv-npl-v${v}`,
     metric_id: 'metric-npl-ratio',
     additivity: 'none',
-    allowed_dimensions: ['region', 'branch', 'product', 'segment', 'period'],
+    // Ids of the explore mock's entity dimensions, as the api sends them.
+    allowed_dimensions: ['dim-region', 'dim-branch', 'dim-product', 'dim-debt-group', 'dim-month'],
     filters: status === 'certified' ? [{ dimension: 'segment', op: 'in', values: ['retail'] }] : [],
     description:
       status === 'certified'

@@ -97,16 +97,17 @@ describe('WatchCreatePage', () => {
     );
     wrap(<WatchCreatePage />);
     expect(await screen.findByRole('button', { name: 'Chỉ số' })).toHaveTextContent('NPL_RATIO');
-    // The splits are the dimensions of the metric's current version.
+    // The splits are the dimensions of the metric's current version, named; the worker reads the
+    // split as a dimension code.
     fireEvent.click(await screen.findByRole('button', { name: 'Tách theo' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'region' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Vùng' }));
     expect(screen.queryByRole('radio', { name: 'Dự báo' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tạo theo dõi' }));
     expect(await screen.findByText('Đã tạo theo dõi NPL_RATIO')).toBeInTheDocument();
     expect(navigate).toHaveBeenCalledWith('analysis', 'WATCH');
     expect(sent).toMatchObject({
       metric_id: 'metric-npl-ratio',
-      scope_filter: { split: 'region' },
+      scope_filter: { split: 'vung' },
       rule_kind: 'threshold',
       rule: { direction: 'above', value: 2 },
       notify_mode: 'with_analysis',

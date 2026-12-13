@@ -3,11 +3,12 @@
  * by its metric and alerting while it has an open alert, pausing through PATCH status, and an
  * investigation that is a new workspace.
  */
+import fc from 'fast-check';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { investigateAlert, listAlerts } from './alerts';
-import { listMonitors, muteMonitor } from './monitors';
+import { getMetricShape, listMonitors, muteMonitor } from './monitors';
 import { askQuestion } from './questions';
 import type { components } from './schema';
 
@@ -198,5 +199,69 @@ describe('running an investigation (AL-11)', () => {
   it('sends no session with an ordinary question', async () => {
     await askQuestion('Doanh thu 2013', 'c-1');
     expect(asked).not.toHaveProperty('workspace_id');
+  });
+});
+
+/*
+ * MetricVersion.allowed_dimensions are ids of context.semantic_dimension; a monitor's split is
+ * read by the worker as a dimension code (group_by), so the form offers codes, named.
+ */
+describe('getMetricShape', () => {
+  const dimensionArb = fc.record({
+    id: fc.uuid(),
+    code: fc.stringMatching(/^[a-z][a-z_]{1,10}$/),
+    name: fc.string({ minLength: 1, maxLength: 12 }),
+    is_time: fc.boolean(),
+  });
+  const shapeArb = fc
+    .uniqueArray(dimensionArb, { selector: (d) => d.id, minLength: 1, maxLength: 6 })
+    .chain((dimensions) =>
+      fc.record({
+        dimensions: fc.constant(dimensions),
+        // Two entities, each with some of the dimensions.
+        split: fc.nat(dimensions.length),
+        allowed: fc.subarray(dimensions.map((d) => d.id)),
+        stale: fc.boolean(),
+      }),
+    );
+
+  it('offers each allowed dimension by its code and name, never by its id', async () => {
+    await fc.assert(
+      fc.asyncProperty(shapeArb, async ({ dimensions, split, allowed, stale }) => {
+        const entities = [
+          { key: 'customer', dimensions: dimensions.slice(0, split) },
+          { key: 'product', dimensions: dimensions.slice(split) },
+        ];
+        // An id no entity names any more (a dimension since removed) offers nothing to split by.
+        const allowedIds = stale ? [...allowed, '00000000-0000-4000-8000-000000000000'] : allowed;
+        server.use(
+          http.get('*/v1/metrics/:id', () =>
+            HttpResponse.json({
+              id: 'm-npl',
+              code: 'NPL_RATIO',
+              current_version: 1,
+              versions: [{ version: 1, unit: '%', allowed_dimensions: allowedIds }],
+            }),
+          ),
+          http.get('*/v1/entities', () =>
+            HttpResponse.json({
+              items: entities.map((e) => ({ key: e.key })),
+              next_page_token: null,
+            }),
+          ),
+          http.get('*/v1/entities/:key', ({ params }) =>
+            HttpResponse.json(entities.find((e) => e.key === params.key)),
+          ),
+        );
+        const shape = await getMetricShape('m-npl');
+        const expected = dimensions
+          .filter((d) => !d.is_time && allowed.includes(d.id))
+          .map((d) => ({ value: d.code, label: d.name }));
+        expect(shape.splits[0]).toEqual({ value: 'none', label: 'Không tách' });
+        expect(shape.splits.slice(1)).toEqual(expected);
+        server.resetHandlers();
+      }),
+      { numRuns: 60 },
+    );
   });
 });
