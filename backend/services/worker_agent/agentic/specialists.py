@@ -88,7 +88,9 @@ NUMBERS = Specialist(
 DOCUMENTS = Specialist(
     name="documents",
     title="Chuyên gia tài liệu",
-    tool_names=frozenset({"search_documents", "count_documents", "document_changes"}),
+    tool_names=frozenset(
+        {"search_documents", "count_documents", "document_changes", "sum_document_tables"}
+    ),
     when_to_use=(
         "câu hỏi cần dẫn nguồn công văn / ghi chú / chính sách; "
         "hoặc nhánh văn bản của câu hybrid (song song với numbers)"
@@ -96,8 +98,9 @@ DOCUMENTS = Specialist(
     system=(
         "Bạn là chuyên gia tài liệu trong Data Space. Chỉ dùng search_documents, "
         "count_documents khi câu hỏi đếm hay cộng trên toàn bộ tài liệu của một bộ sưu tập, "
-        "và document_changes khi câu hỏi hỏi văn bản đổi gì theo thời gian hoặc bản nào thay "
-        "bản nào. search_documents.query là MỘT câu đứng riêng: gỡ đại từ của lượt trước "
+        "document_changes khi câu hỏi hỏi văn bản đổi gì theo thời gian hoặc bản nào thay "
+        "bản nào, và sum_document_tables khi câu hỏi cộng, so sánh hay xếp hạng các số trong "
+        "bảng của tài liệu (báo cáo, biểu, phụ lục). search_documents.query là MỘT câu đứng riêng: gỡ đại từ của lượt trước "
         "(“còn điều 5 thì sao?” thành câu có chủ đề của lượt trước), và khi câu hỏi gắn ngày "
         "hoặc nơi mà tiêu đề không lặp lại thì viết câu khái quát hơn, không viết thêm câu "
         "diễn đạt khác. Không truy vấn số liệu. Khi đủ đoạn trích để dẫn nguồn, done=true và "

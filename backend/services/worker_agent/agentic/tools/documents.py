@@ -50,7 +50,7 @@ class SearchDocuments(Tool):
                 as_of=ctx.as_of or ctx.today,
                 purpose=ctx.purpose,
             )
-            read = await _from_tables(session, asked.query, passages) if passages else None
+            read = await _from_tables(session, asked, passages) if passages else None
         if not passages:
             return ToolResult(False, "không thấy đoạn nào trong tài liệu", detail={"found": 0})
         found: list[dict[str, Any]] = []
@@ -93,7 +93,9 @@ class SearchDocuments(Tool):
             datasets=[str(c["dataset"]) for c in cells if "dataset" in c],
             detail={
                 "query": asked,
-                "hits": [{"title": f["title"], "page": f["page"]} for f in found],
+                "hits": [
+                    {"title": f["title"], "page": f.get("page"), "at": f.get("at")} for f in found
+                ],
                 **({"cells": len(cells)} if cells else {}),
             },
         )
@@ -194,7 +196,7 @@ def _hit(index: int, passage: Any) -> dict[str, Any]:
     row: dict[str, Any] = {
         "cite": f"[{index}]",
         "title": passage.title,
-        "page": passage.page_from,
+        **_where(passage),
         "text": passage.text[:PASSAGE_CHARS],
     }
     if passage.effective_from is not None:
@@ -218,11 +220,14 @@ class DocumentChanges(Tool):
         "kề nhau. Dùng khi câu hỏi hỏi văn bản đổi gì, bản nào thay bản nào"
     )
     Args = DocumentChangesArgs
+    # The documents are read as they are under either mode, as search_documents reads them (C4).
+    knowledge_modes = frozenset({"latest", "period_close"})
 
     async def run(  # type: ignore[override]
         self, ctx: ToolContext, args: DocumentChangesArgs
     ) -> ToolResult:
         import datetime
+        import itertools
         import uuid
 
         from sqlalchemy import or_, select
@@ -233,14 +238,19 @@ class DocumentChanges(Tool):
         number = " ".join(args.doc_no.split())
         if not number:
             return ToolResult(False, "thiếu số hiệu")
-        d = doc.Document
+        d, col = doc.Document, doc.Collection
+        # What search_documents may read, and no more (retrieve): the collections of the
+        # question's purpose (BR-59), ready documents, and passages masked and not suspected of
+        # an injection (the security review of 79f26f78).
+        readable = select(col.id).where(col.data_space_id == ctx.space_id, col.deleted_at.is_(None))
+        if ctx.purpose is not None:
+            readable = readable.where(col.purpose == ctx.purpose)
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
             seeds = (
                 await session.scalars(
-                    select(d)
-                    .join(doc.Collection, doc.Collection.id == d.collection_id)
-                    .where(
-                        doc.Collection.data_space_id == ctx.space_id,
+                    select(d).where(
+                        d.collection_id.in_(readable),
+                        d.status == "ready",
                         d.deleted_at.is_(None),
                         d.doc_no == number,
                     )
@@ -255,11 +265,10 @@ class DocumentChanges(Tool):
             for _ in range(50):
                 rows = (
                     await session.scalars(
-                        select(d)
-                        .join(doc.Collection, doc.Collection.id == d.collection_id)
-                        .where(
+                        select(d).where(
                             or_(d.id.in_(frontier), d.supersedes_id.in_(frontier)),
-                            doc.Collection.data_space_id == ctx.space_id,
+                            d.collection_id.in_(readable),
+                            d.status == "ready",
                             d.deleted_at.is_(None),
                         )
                     )
@@ -282,14 +291,18 @@ class DocumentChanges(Tool):
             chunks = (
                 await session.execute(
                     select(doc.Chunk.document_id, doc.Chunk.section_path, doc.Chunk.text)
-                    .where(doc.Chunk.document_id.in_(found))
+                    .where(
+                        doc.Chunk.document_id.in_(found),
+                        doc.Chunk.pii_masked.is_(True),
+                        doc.Chunk.injection_suspected.is_(False),
+                    )
                     .order_by(doc.Chunk.document_id, doc.Chunk.page_from, doc.Chunk.id)
                 )
             ).all()
             for document_id, path, text in chunks:
                 sections.setdefault(document_id, []).append((path or "", text))
         steps: list[dict[str, Any]] = []
-        for earlier, later in zip(timeline, timeline[1:], strict=False):
+        for earlier, later in itertools.pairwise(timeline):
             diff = section_diff(sections.get(earlier.id, []), sections.get(later.id, []))
             steps.append(
                 {
@@ -322,3 +335,18 @@ def _version(row: Any) -> dict[str, Any]:
         "effective_to": row.effective_to.isoformat() if row.effective_to else None,
         "status": row.status,
     }
+
+
+def _where(p: Any) -> dict[str, Any]:
+    """Where a passage stands, as the executor cites it: its page, or for a recording the moment
+    it is said (DA-15), "12:05-13:40"."""
+    if getattr(p, "time_from_ms", None) is None:
+        return {"page": p.page_from}
+    return {"at": f"{clock(p.time_from_ms)}-{clock(p.time_to_ms or p.time_from_ms)}"}
+
+
+def clock(ms: int) -> str:
+    """12:05, or 1:02:05 past the hour."""
+    hours, rest = divmod(ms // 1000, 3600)
+    minutes, seconds = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"

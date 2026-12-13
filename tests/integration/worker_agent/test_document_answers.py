@@ -232,6 +232,7 @@ async def searched(
         purpose=purpose,
         ws=ws,
         step_id="s1",
+        question=query,
         **NO_REWRITE,
     )
     out = await SearchDocuments().run(ctx, SearchDocumentsArgs(query=query))  # type: ignore[arg-type]
@@ -316,6 +317,7 @@ async def test_the_agents_document_search_reads_a_table_cell_too(seed: Seed) -> 
         purpose=None,
         ws=ws,
         step_id="s1",
+        question="Dư nợ thực hiện năm 2024 của chi nhánh Hà Nội",
         **NO_REWRITE,
     )
     out = await SearchDocuments().run(
