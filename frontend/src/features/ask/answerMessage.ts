@@ -158,10 +158,11 @@ export function fromAnswer(answer: Answer): Partial<AskMessage> {
   };
 }
 
-/** "Biên nhận" (UC-01-07): an answer with a server id and words, unless it is outside every data
- *  product, which has no commitment behind it and so no receipt (AC-01-07-03). */
-export const hasReceipt = (msg: Pick<AskMessage, 'answerId' | 'content' | 'productScope'>) =>
-  !!(msg.answerId && msg.content) && msg.productScope !== 'out_of_scope';
+/** "Biên nhận" (UC-01-07): an answer with a server id and words. One outside a data product keeps
+ *  its receipt too (AE-05; decided 13/12/2026 over AC-01-07-03): its label says it is outside, the
+ *  receipt still says what was read. */
+export const hasReceipt = (msg: Pick<AskMessage, 'answerId' | 'content'>) =>
+  !!(msg.answerId && msg.content);
 
 /** Load one answer for Notebook "Cách tính" / interpretation chips. */
 export async function loadAnswerMessage(answerId: string): Promise<AskMessage> {

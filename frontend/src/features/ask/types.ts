@@ -316,7 +316,7 @@ export interface AskMessage {
   questionId?: string;
   /** the server's answer: what Báo sai, Lưu tri thức and Biên nhận act on */
   answerId?: string;
-  /** qa.answer.product_scope: an answer outside any data product has no receipt (AC-01-07-03) */
+  /** qa.answer.product_scope: in_scope, out_of_scope (labelled, still with its receipt), not_applicable */
   productScope?: string;
   /** GET /v1/answers/{id} under_review: reported wrong and not decided yet (UC-01-05) */
   underReview?: boolean;

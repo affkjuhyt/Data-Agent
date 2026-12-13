@@ -4,18 +4,50 @@ import type { AskMessage } from '../types';
 import { AssistantTurn } from './AssistantTurn';
 
 const base: AskMessage = {
-  id: 'a1', role: 'assistant', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.', timestamp: '2026-11-02T10:05:00Z',
-  status: 'done', answerId: 'ans-1', productScope: 'in_scope', questionText: 'Doanh thu Internet năm 2013?',
-  durationMs: 2400, stepsRecorded: true,
-  steps: [{ stepId: 's1', seq: 1, action: 'understand', title: 'Hiểu câu hỏi', target: '', chips: [], status: 'done', startedAt: '', durationMs: 80, detail: null, summary: null, parent: null, children: [] }],
-  blocks: [{ type: 'markdown', id: 'm', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.' }],
+  id: 'a1',
+  role: 'assistant',
+  content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.',
+  timestamp: '2026-11-02T10:05:00Z',
+  status: 'done',
+  answerId: 'ans-1',
+  productScope: 'in_scope',
+  questionText: 'Doanh thu Internet năm 2013?',
+  durationMs: 2400,
+  stepsRecorded: true,
+  steps: [
+    {
+      stepId: 's1',
+      seq: 1,
+      action: 'understand',
+      title: 'Hiểu câu hỏi',
+      target: '',
+      chips: [],
+      status: 'done',
+      startedAt: '',
+      durationMs: 80,
+      detail: null,
+      summary: null,
+      parent: null,
+      children: [],
+    },
+  ],
+  blocks: [
+    { type: 'markdown', id: 'm', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.' },
+  ],
   trust: { level: 'GOVERNED', label: 'Theo chỉ số chuẩn', tone: 'success', meaning: '' } as never,
   suggestions: ['Doanh thu Internet năm 2013 theo quý'],
 };
 
 const handlers = () => ({
-  onRetry: vi.fn(), onReport: vi.fn(), onReceipt: vi.fn(), onSaveKnowledge: vi.fn(), onSaveSession: vi.fn(),
-  onAsk: vi.fn(), onAnswerClarification: vi.fn(), onRetryRefusal: vi.fn(), onRephrase: vi.fn(),
+  onRetry: vi.fn(),
+  onReport: vi.fn(),
+  onReceipt: vi.fn(),
+  onSaveKnowledge: vi.fn(),
+  onSaveSession: vi.fn(),
+  onAsk: vi.fn(),
+  onAnswerClarification: vi.fn(),
+  onRetryRefusal: vi.fn(),
+  onRephrase: vi.fn(),
 });
 
 describe('AssistantTurn', () => {
@@ -47,16 +79,32 @@ describe('AssistantTurn', () => {
     expect(screen.queryByRole('button', { name: /Thích|Hữu ích/ })).not.toBeInTheDocument();
   });
 
-  it('has no receipt outside every data product', () => {
-    render(<AssistantTurn message={{ ...base, productScope: 'out_of_scope' }} busy={false} {...handlers()} />);
-    expect(screen.queryByRole('button', { name: 'Biên nhận' })).not.toBeInTheDocument();
+  it('keeps its receipt outside every data product (AE-05, decided 13/12/2026)', () => {
+    render(
+      <AssistantTurn
+        message={{ ...base, productScope: 'out_of_scope' }}
+        busy={false}
+        {...handlers()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Biên nhận' })).toBeInTheDocument();
   });
 
   it('a refusal is a card with its next action', () => {
     const h = handlers();
     render(
       <AssistantTurn
-        message={{ ...base, blocks: [], content: '', trust: undefined, refusal: { code: 'TOOL_UNAVAILABLE', message: 'Chưa truy vấn được nguồn Kho.', next_action: 'retry' } }}
+        message={{
+          ...base,
+          blocks: [],
+          content: '',
+          trust: undefined,
+          refusal: {
+            code: 'TOOL_UNAVAILABLE',
+            message: 'Chưa truy vấn được nguồn Kho.',
+            next_action: 'retry',
+          },
+        }}
         busy={false}
         {...h}
       />,
@@ -68,7 +116,13 @@ describe('AssistantTurn', () => {
     const h = handlers();
     render(
       <AssistantTurn
-        message={{ ...base, blocks: [], content: 'Bạn muốn hỏi chỉ số nào?', trust: undefined, clarification: { kind: 'followup', questions: [{ text: '' }] } }}
+        message={{
+          ...base,
+          blocks: [],
+          content: 'Bạn muốn hỏi chỉ số nào?',
+          trust: undefined,
+          clarification: { kind: 'followup', questions: [{ text: '' }] },
+        }}
         busy={false}
         {...h}
       />,
@@ -78,8 +132,17 @@ describe('AssistantTurn', () => {
   });
 
   it('while running shows the open timeline and no footer', () => {
-    render(<AssistantTurn message={{ ...base, status: 'streaming', blocks: [], content: '' }} busy {...handlers()} />);
-    expect(screen.getByRole('button', { name: /^Đang suy luận/ })).toHaveAttribute('aria-expanded', 'true');
+    render(
+      <AssistantTurn
+        message={{ ...base, status: 'streaming', blocks: [], content: '' }}
+        busy
+        {...handlers()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /^Đang suy luận/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
     expect(screen.queryByRole('button', { name: 'Hỏi lại' })).not.toBeInTheDocument();
   });
 });

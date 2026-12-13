@@ -528,7 +528,7 @@ def receipt(
     return receipt_id, number
 
 
-@pytest.mark.req("AC-01-07-01", "AC-01-07-03")
+@pytest.mark.req("AC-01-07-01")
 async def test_receipts_are_shown_sealed_and_verified(world: World, seed: Seed) -> None:
     async with api_for(world) as api:
         answer, plan = await answered(api, seed, world, in_scope=True)
@@ -539,8 +539,9 @@ async def test_receipts_are_shown_sealed_and_verified(world: World, seed: Seed) 
         assert body["receipt_no"] == number and body["figure_count"] == 1
         assert body["figures"][0]["value"] == "19730" and body["hash_match"] is None
 
-        out_of_scope, _ = await answered(api, seed, world)
-        none = await api.get(f"/v1/answers/{out_of_scope}/receipt", headers=as_(world, "asker"))
+        # An answer that sealed no receipt has none to show.
+        unsealed, _ = await answered(api, seed, world)
+        none = await api.get(f"/v1/answers/{unsealed}/receipt", headers=as_(world, "asker"))
         assert none.status_code == 404
 
         verified = await api.get(

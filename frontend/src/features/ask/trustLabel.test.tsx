@@ -54,13 +54,27 @@ const answer = (over: Partial<Record<keyof Answer, unknown>>): Answer =>
     product_scope: 'not_applicable',
     created_at: at,
     trust_code: 'GOVERNED',
-    trust: { version: 1, path: 'governed', trust_code: 'GOVERNED', figures: {}, blocks: [], stopped: null },
+    trust: {
+      version: 1,
+      path: 'governed',
+      trust_code: 'GOVERNED',
+      figures: {},
+      blocks: [],
+      stopped: null,
+    },
     ...over,
   }) as Answer;
 const coded = (code: string, over: Partial<Record<keyof Answer, unknown>> = {}) =>
   answer({
     trust_code: code,
-    trust: { version: 1, path: 'governed', trust_code: code, figures: {}, blocks: [], stopped: null },
+    trust: {
+      version: 1,
+      path: 'governed',
+      trust_code: code,
+      figures: {},
+      blocks: [],
+      stopped: null,
+    },
     ...over,
   });
 
@@ -89,7 +103,9 @@ describe('the trust label of an answer', () => {
     ['a figure worked out from certified ones', 'DERIVED', 'Tính từ số có quản trị'],
     ['a query the model wrote, or a metric with no approved definition', 'EXPLORATORY', 'Khám phá'],
   ])('%s is labelled by the code the server set', (_, code, shown) => {
-    expect(drawn(coded(code, { figures: [figure('Theo chỉ số chuẩn')] })).getByText(shown)).toBeInTheDocument();
+    expect(
+      drawn(coded(code, { figures: [figure('Theo chỉ số chuẩn')] })).getByText(shown),
+    ).toBeInTheDocument();
   });
 
   it("never reads a level out of a figure's sentence: the server's code decides", () => {
@@ -98,19 +114,19 @@ describe('the trust label of an answer', () => {
     expect(label.queryByText('Theo chỉ số chuẩn')).toBeNull();
   });
 
-  it('AC-01-07-03 an answer outside any data product is exploratory and offers no receipt', () => {
+  it('an answer outside every data product is labelled and still offers its receipt (AE-05)', () => {
     const outside = drawn(
       coded('EXPLORATORY', {
         product_scope: 'out_of_scope',
-        figures: [figure('Ngoài phạm vi data product, không có biên nhận')],
+        figures: [figure('Ngoài phạm vi data product')],
       }),
     );
     expect(outside.getByText('Khám phá')).toBeInTheDocument();
     const shown = (a: Answer) => {
       const m = fromAnswer(a);
-      return hasReceipt({ answerId: a.id, content: m.content ?? '', productScope: m.productScope });
+      return hasReceipt({ answerId: a.id, content: m.content ?? '' });
     };
-    expect(shown(answer({ product_scope: 'out_of_scope' }))).toBe(false);
+    expect(shown(answer({ product_scope: 'out_of_scope' }))).toBe(true);
     expect(shown(answer({ product_scope: 'in_scope' }))).toBe(true);
   });
 
