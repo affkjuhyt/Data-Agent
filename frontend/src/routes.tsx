@@ -180,9 +180,9 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     SESSIONS: { render: () => <SessionsPage /> },
     // /analysis/report/<id>, under "Phiên làm việc"; Cần bạn report_publish cards open it.
     REPORT: { render: () => <ReportReviewPage /> },
-    // P16 Kho riêng (VAULT) and P15 the fuel price forecast (FUEL_FORECAST) have no route: the
-    // actions they exist for answer 501 (a thesis publication, a pre-period bulletin) until their
-    // workers do (docs/blueprint/STRATEGY.md §6, PL-03).
+    // P16 Kho riêng (VAULT) has no route: the action it exists for answers 501 (a thesis
+    // publication) until its worker does (docs/blueprint/STRATEGY.md §6, PL-03). P15's fuel price
+    // forecast screen, unrouted for its 501 pre-period bulletin, was deleted; its ledger stays.
     EXPLORE: { render: () => <ExplorePage /> },
     // /analysis/artifact/<id>: an answer's or notebook's artifact, full screen.
     ARTIFACT: { render: () => <ArtifactPage /> },

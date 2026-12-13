@@ -1,32 +1,21 @@
 import type React from 'react';
 import {
-  Area,
   Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   ComposedChart,
-  LabelList,
-  Line,
-  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import {
-  formatWhole,
-  formatWholeSigned,
-  type ForecastLedgerRow,
-  type FuelPriceForecast,
-} from '../../lib/v1/forecast';
+import { formatWhole, type ForecastLedgerRow } from '../../lib/v1/forecast';
 import { dayMonth, dayMonthPadded, hasInterval } from './fuelParts';
 
 /*
- * The three charts of the fuel-price screens, drawn with token colours only: the simulated
- * distribution of the ceiling (2422:15479), the decomposition of the expected change
- * (2422:15498) and the ledger's medians and intervals against the published prices (2424:15479).
+ * The ledger chart of the fuel-price ledger, drawn with token colours only: its medians and
+ * intervals against the published prices (2424:15479).
  */
 
 const AXIS = 'var(--muted-foreground)';
@@ -39,235 +28,6 @@ const tooltipStyle: React.CSSProperties = {
   fontSize: 12,
   color: 'var(--foreground)',
 };
-
-/* ─── Phân phối giá trần ─────────────────────────────────────────────── */
-
-interface DensityRow {
-  price: number;
-  density: number;
-  in95?: number;
-  in80?: number;
-}
-
-/**
- * The density with its 80% and 95% regions filled under the curve. The interval bounds are
- * inserted as samples (interpolated) so the filled regions start and end exactly on them.
- */
-export function distributionRows(forecast: FuelPriceForecast): DensityRow[] {
-  const d = forecast.distribution;
-  if (!hasInterval(d) || d.density.length < 2) return [];
-  const samples = [...d.density].sort((a, b) => a.price - b.price);
-  const at = (price: number) => {
-    const i = samples.findIndex((s) => s.price >= price);
-    if (i <= 0) return samples[Math.max(i, 0)].density;
-    const [a, b] = [samples[i - 1], samples[i]];
-    return a.density + ((b.density - a.density) * (price - a.price)) / (b.price - a.price);
-  };
-  const prices = new Set(samples.map((s) => s.price));
-  for (const bound of [d.lo95, d.lo80, d.median, d.hi80, d.hi95]) prices.add(bound);
-  return [...prices]
-    .sort((a, b) => a - b)
-    .map((price) => {
-      const density = at(price);
-      return {
-        price,
-        density,
-        in95: price >= d.lo95 && price <= d.hi95 ? density : undefined,
-        in80: price >= d.lo80 && price <= d.hi80 ? density : undefined,
-      };
-    });
-}
-
-const ticksBetween = (from: number, to: number, step: number) => {
-  const ticks: number[] = [];
-  for (let t = Math.ceil(from / step) * step; t <= to; t += step) ticks.push(t);
-  return ticks;
-};
-
-export function DistributionChart({ forecast }: { forecast: FuelPriceForecast }) {
-  const rows = distributionRows(forecast);
-  if (rows.length === 0) return null;
-  const d = forecast.distribution;
-  const from = rows[0].price;
-  const to = rows[rows.length - 1].price;
-  return (
-    <figure
-      className="m-0 h-[140px] w-full"
-      aria-label={`Phân phối giá trần ${forecast.product_label}: trung vị ${formatWhole(d.median)}, khoảng 80% ${formatWhole(d.lo80)} – ${formatWhole(d.hi80)}, khoảng 95% ${formatWhole(d.lo95)} – ${formatWhole(d.hi95)}`}
-    >
-      <ResponsiveContainer
-        width="100%"
-        height="100%"
-        initialDimension={{ width: 728, height: 140 }}
-      >
-        <ComposedChart data={rows} margin={{ top: 20, right: 16, bottom: 0, left: 16 }}>
-          <XAxis
-            dataKey="price"
-            type="number"
-            domain={[from, to]}
-            ticks={ticksBetween(from, to, 200)}
-            tickFormatter={(v: number) => formatWhole(v)}
-            stroke={AXIS}
-            fontSize={11}
-            tickLine={false}
-            axisLine={{ stroke: 'var(--border-strong)' }}
-          />
-          <YAxis hide domain={[0, 'dataMax']} />
-          <Area
-            dataKey="in95"
-            stroke="none"
-            fill="var(--info)"
-            fillOpacity={0.14}
-            isAnimationActive={false}
-            connectNulls={false}
-          />
-          <Area
-            dataKey="in80"
-            stroke="none"
-            fill="var(--info)"
-            fillOpacity={0.34}
-            isAnimationActive={false}
-            connectNulls={false}
-          />
-          <Line
-            dataKey="density"
-            stroke="var(--info)"
-            strokeWidth={1.5}
-            dot={false}
-            isAnimationActive={false}
-          />
-          {forecast.previous.ceiling !== null && (
-            <ReferenceLine
-              x={forecast.previous.ceiling}
-              stroke="var(--foreground)"
-              strokeDasharray="3 3"
-              label={{
-                value: `Kỳ trước ${formatWhole(forecast.previous.ceiling)}`,
-                position: 'insideTopRight',
-                fill: 'var(--foreground)',
-                fontSize: 11,
-                offset: -14,
-              }}
-            />
-          )}
-          <ReferenceLine
-            x={d.median}
-            stroke="var(--info)"
-            strokeWidth={2}
-            label={{
-              value: `Trung vị ${formatWhole(d.median)}`,
-              position: 'insideTopLeft',
-              fill: 'var(--info)',
-              fontSize: 11,
-              offset: -14,
-            }}
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </figure>
-  );
-}
-
-/* ─── Phân rã chênh lệch ─────────────────────────────────────────────── */
-
-interface WaterfallRow {
-  name: string;
-  /** Transparent part from the cut axis to the bottom of the bar. */
-  base: number;
-  bar: number;
-  label: string;
-  fill: string;
-  opacity: number;
-}
-
-export function waterfallRows(forecast: FuelPriceForecast): WaterfallRow[] {
-  const { steps, expected, axis_from: axis } = forecast.decomposition;
-  const previous = forecast.previous.ceiling;
-  // The steps start from the previous ceiling; without it there is nothing to decompose.
-  if (previous === null) return [];
-  const rows: WaterfallRow[] = [
-    {
-      name: 'Kỳ trước',
-      base: 0,
-      bar: previous - axis,
-      label: formatWhole(previous),
-      fill: 'var(--muted-foreground)',
-      opacity: 0.85,
-    },
-  ];
-  let running = previous;
-  for (const step of steps) {
-    const next = running + step.value;
-    rows.push({
-      name: step.label,
-      base: Math.min(running, next) - axis,
-      bar: Math.abs(step.value),
-      label: formatWholeSigned(step.value),
-      // A rise in the ceiling is the warning colour, a fall success, no change a hairline.
-      fill:
-        step.value > 0
-          ? 'var(--warning)'
-          : step.value < 0
-            ? 'var(--success)'
-            : 'var(--border-strong)',
-      opacity: 1,
-    });
-    running = next;
-  }
-  rows.push({
-    name: 'Kỳ vọng',
-    base: 0,
-    bar: expected - axis,
-    label: formatWhole(expected),
-    fill: 'var(--info)',
-    opacity: 0.85,
-  });
-  return rows;
-}
-
-export function WaterfallChart({ forecast }: { forecast: FuelPriceForecast }) {
-  const rows = waterfallRows(forecast);
-  return (
-    <figure
-      className="m-0 flex w-full flex-col gap-da-xs"
-      aria-label={`Phân rã chênh lệch kỳ vọng: ${rows.map((r) => `${r.name} ${r.label}`).join(', ')}`}
-    >
-      <div className="h-[150px] w-full">
-        <ResponsiveContainer
-          width="100%"
-          height="100%"
-          initialDimension={{ width: 388, height: 150 }}
-        >
-          <BarChart
-            data={rows}
-            margin={{ top: 18, right: 0, bottom: 0, left: 0 }}
-            barCategoryGap="30%"
-          >
-            <XAxis
-              dataKey="name"
-              stroke={AXIS}
-              fontSize={11}
-              tickLine={false}
-              interval={0}
-              axisLine={{ stroke: 'var(--border-strong)' }}
-            />
-            <YAxis hide domain={[0, 'dataMax']} />
-            <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
-            <Bar dataKey="bar" stackId="w" minPointSize={2} isAnimationActive={false}>
-              {rows.map((r) => (
-                <Cell key={r.name} fill={r.fill} fillOpacity={r.opacity} />
-              ))}
-              <LabelList dataKey="label" position="top" fontSize={11} fill="var(--foreground)" />
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <figcaption className="self-end da-caption text-muted-foreground">
-        trục cắt từ {formatWhole(forecast.decomposition.axis_from)}
-      </figcaption>
-    </figure>
-  );
-}
 
 /* ─── Sổ dự báo ─────────────────────────────────────────────────────── */
 

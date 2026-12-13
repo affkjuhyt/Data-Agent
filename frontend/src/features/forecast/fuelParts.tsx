@@ -1,14 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../../design-system/Button';
 import { useToast } from '../../design-system/Toast';
-import {
-  followForecastSchedule,
-  getScheduleCalendar,
-  type FuelPriceDistribution,
-} from '../../lib/v1/forecast';
+import { followForecastSchedule, getScheduleCalendar } from '../../lib/v1/forecast';
 import { useV1 } from '../../lib/v1/useV1';
 
-/* Pieces the two fuel-price screens (UC-15-07, UC-15-08) share. */
+/* Pieces of the fuel-price ledger screen (UC-15-08). */
 
 const parts = (iso: string) => {
   const [year, month, day] = iso.slice(0, 10).split('-');
@@ -37,9 +33,13 @@ export const dayMonthTime = (iso: string) => `${dayMonth(iso)} ${iso.slice(11, 1
  * A distribution is shown only with both of its intervals, nested around the median; anything
  * else is a forecast without its interval and is not drawn (docs/v3 forecast rules).
  */
-export function hasInterval(
-  d: Pick<FuelPriceDistribution, 'median' | 'lo80' | 'hi80' | 'lo95' | 'hi95'>,
-) {
+export function hasInterval(d: {
+  median: number;
+  lo80: number;
+  hi80: number;
+  lo95: number;
+  hi95: number;
+}) {
   const values = [d.lo95, d.lo80, d.median, d.hi80, d.hi95];
   return (
     values.every((v) => Number.isFinite(v)) && values.every((v, i) => i === 0 || values[i - 1] <= v)

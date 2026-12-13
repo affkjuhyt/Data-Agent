@@ -88,6 +88,13 @@ describe('ForecastPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Dự báo' })).toBeInTheDocument();
   });
 
+  it('opens the forecast ledger from the hub', async () => {
+    show(<ForecastPage />);
+    const ledger = await screen.findByRole('link', { name: 'Sổ dự báo' });
+    ledger.click();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_LEDGER'));
+  });
+
   it('opens a forecast with its model version, cut-off and intervals', async () => {
     routeId = 'fc-deposit-2026-11';
     show(<ForecastPage />);

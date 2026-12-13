@@ -131,9 +131,15 @@ function ForecastHub({
         title="Dự báo"
         description="Xem kết quả đã duyệt hoặc mở thẻ mô hình để theo dõi và duyệt phiên bản."
         actions={
-          <LinkButton area="analysis" page="FORECAST_MODEL_NEW" kind="primary">
-            Tạo mô hình dự báo
-          </LinkButton>
+          <>
+            {/* The ledger is under "Dự báo" (routes.tsx) and nothing else opens it. */}
+            <LinkButton area="analysis" page="FORECAST_LEDGER">
+              Sổ dự báo
+            </LinkButton>
+            <LinkButton area="analysis" page="FORECAST_MODEL_NEW" kind="primary">
+              Tạo mô hình dự báo
+            </LinkButton>
+          </>
         }
       />
       <ul className="flex flex-col rounded-lg border border-border bg-card px-da-xl">

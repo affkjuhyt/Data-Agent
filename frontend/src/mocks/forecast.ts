@@ -6,7 +6,6 @@ import type {
   ForecastLedgerRow,
   ForecastModel,
   ForecastWorkbench,
-  FuelPriceForecast,
   HistoryPoint,
 } from '../lib/v1/forecast';
 
@@ -563,13 +562,10 @@ const FUELS: FuelProduct[] = [
   { code: 'mazut', label: 'Mazut', key: 'mazut', previous: 15720, unit: 'đ/kg' },
 ];
 
-// The ids lib/v1/forecast.ts reads them by: a fuel is its run (the job) and its product code; a
-// ledger series is its forecast model and product code.
-const fuelForecastId = (f: FuelProduct) => `${JOB_ID}__${f.key}`;
+// The id lib/v1/forecast.ts reads a ledger series by: its forecast model and product code.
 const seriesId = (f: FuelProduct) => `ledger~${MODEL_ID}~${f.key}`;
 const FUEL_BASE = FUELS[0].previous;
 const FORMULA_MODEL_ID = 'formula-mc-v2';
-const FUEL_VERSION_ID = 'fmv-formula-mc-v2';
 
 const formulaModelWire = (fuel: FuelProduct) => ({
   id: FORMULA_MODEL_ID,
@@ -631,116 +627,6 @@ const ledgerFuelLines = () =>
     error_book_entry_id: null,
     scope: { product_code: fuel.key },
   }));
-
-/** A two-sided normal density whose 10th/50th/90th percentiles are the forecast's. */
-function density(median: number, lo80: number, hi80: number, from: number, to: number) {
-  const z80 = 1.2816;
-  const left = (median - lo80) / z80;
-  const right = (hi80 - median) / z80;
-  const prices = new Set<number>();
-  for (let p = from; p <= to; p += 20) prices.add(p);
-  return [...prices]
-    .sort((a, b) => a - b)
-    .map((price) => {
-      const s = price < median ? left : right;
-      const z = (price - median) / s;
-      return { price, density: Math.round(Math.exp(-0.5 * z * z) * 1000) / 1000 };
-    });
-}
-
-function fuelForecast(fuel: FuelProduct): FuelPriceForecast {
-  const shift = fuel.previous - FUEL_BASE;
-  const at = (v: number) => v + shift;
-  const median = at(19910);
-  const lo80 = at(19640);
-  const hi80 = at(20190);
-  return {
-    id: fuelForecastId(fuel),
-    job_id: JOB_ID,
-    product_code: fuel.key,
-    formula_model_id: 'formula-mc-v2',
-    model_id: MODEL_ID,
-    series_id: seriesId(fuel),
-    product_label: fuel.label,
-    products: FUELS.map((f) => ({ forecast_id: fuelForecastId(f), label: f.label })),
-    period_date: '2026-07-09',
-    period_note: 'dự kiến 15:00, theo nhịp thường lệ',
-    run_at: '2026-07-08T18:02:00+07:00',
-    model: { version_label: 'formula_mc v2', simulations: 10000 },
-    source_note: 'không dùng Platts: số bình quân Bộ Công Thương công bố và chuỗi giá công khai',
-    illustrative: true,
-    unit_label: fuel.unit,
-    previous: {
-      period_date: '2026-07-02',
-      ceiling: fuel.previous,
-      source_text: 'Bộ Công Thương công bố',
-    },
-    distribution: {
-      median,
-      lo80,
-      hi80,
-      lo95: at(19480),
-      hi95: at(20350),
-      p_increase: 0.72,
-      density: density(median, lo80, hi80, at(19400), at(20400)),
-    },
-    decomposition: {
-      steps: [
-        { label: 'Thế giới', value: 195 },
-        { label: 'Tỷ giá', value: 14 },
-        { label: 'Thuế phí', value: 0 },
-        { label: 'Quỹ', value: -24 },
-      ],
-      expected: at(19915),
-      axis_from: at(19680),
-      source_note:
-        'Nguồn: giá thế giới bình quân Bộ Công Thương 25/6–02/7 + chuỗi công khai · tỷ giá trung tâm NHNN · thuế phí theo NQ 34/2026/NQ-CP · Quỹ theo mô hình xác suất.',
-    },
-    fund_levels: [
-      { label: `Trích 0 ${fuel.unit}`, probability: 0.12, value: 0 },
-      { label: `Trích 200 ${fuel.unit}`, probability: 0.7, value: 200 },
-      { label: `Trích 300 ${fuel.unit}`, probability: 0.18, value: 300 },
-      { label: `Chi 300 ${fuel.unit}`, probability: 0.08, value: -300 },
-    ],
-    parameters: [
-      {
-        key: `thue_bvmt_${fuel.key}`,
-        value_text: `2.000 ${fuel.unit}`,
-        effective_from: '2026-01-01',
-        legal_ref: { label: 'NQ 34/2026/NQ-CP', document_id: 'doc-nq-34-2026' },
-        certified_by_name: 'Lê Thu Hà',
-        certified: true,
-      },
-      {
-        key: fuel.key === 'xang' ? 'thue_ttdb_xang_e5' : `thue_ttdb_${fuel.key}`,
-        value_text: '7%',
-        effective_from: '2026-01-01',
-        legal_ref: { label: 'Luật 66/2025/QH15', document_id: 'doc-luat-66-2025' },
-        certified_by_name: 'Lê Thu Hà',
-        certified: true,
-      },
-      {
-        key: `thue_nk_bq_${fuel.key}`,
-        value_text: '9,3%',
-        effective_from: '2026-06-26',
-        legal_ref: { label: 'CV 9017/BTC-QLG', document_id: 'doc-cv-9017-btc' },
-        certified_by_name: 'Nguyễn Thị Hạnh',
-        certified: true,
-      },
-      {
-        key: `chi_phi_dinh_muc_${fuel.key}`,
-        value_text: `1.150 ${fuel.unit}`,
-        effective_from: '2026-06-26',
-        legal_ref: { label: 'CV 9149/BTC-QLG', document_id: 'doc-cv-9149-btc' },
-        certified_by_name: 'Nguyễn Thị Hạnh',
-        certified: true,
-      },
-    ],
-    world_price: { known_days: 5, total_days: 7, simulated_range_text: '03/7–08/7' },
-    fund_scenario: null,
-    following_schedule: false,
-  };
-}
 
 /** [period, median, published] — read off "Biểu đồ sổ dự báo" (2424:15479), oldest first. */
 const LEDGER_E5: [string, number, number][] = [
@@ -837,82 +723,9 @@ function ledger(fuel: FuelProduct, periods: number): ForecastLedger {
   };
 }
 
-/** The Fund scenario shifts the distribution by the Fund's deviation from its expected level. */
-const FUND_SHIFT: Record<number, number> = { 0: -170, 200: 30, 300: 130, [-300]: -470 };
-
-/*
- * What A2 does not carry for a fuel (the notes, the decomposition, the Fund levels, the certified
- * parameters, the world-price days): sent under the job's display.fuel, which the reader lays over
- * what it read from the distribution.
- */
-function fuelDisplay(fuel: FuelProduct): Partial<FuelPriceForecast> {
-  const {
-    id: _id,
-    job_id: _job,
-    product_code: _code,
-    formula_model_id: _formula,
-    model_id: _model,
-    series_id: _series,
-    products: _products,
-    distribution: _distribution,
-    fund_scenario: _scenario,
-    following_schedule: _following,
-    ...display
-  } = fuelForecast(fuel);
-  return display;
-}
-
-/** DistributionItem of one fuel: the quantiles and histogram of its simulated ceiling. */
-function distributionItem(fuel: FuelProduct) {
-  const d = fuelForecast(fuel).distribution;
-  return {
-    product_code: fuel.key,
-    model_version_id: FUEL_VERSION_ID,
-    period: '2026-07-09',
-    point: d.median,
-    lo80: d.lo80,
-    hi80: d.hi80,
-    lo95: d.lo95,
-    hi95: d.hi95,
-    quantiles: { p02_5: d.lo95, p10: d.lo80, p50: d.median, p90: d.hi80, p97_5: d.hi95 },
-    prob_up: d.p_increase,
-    fund_probs: {},
-    contributions: {},
-    histogram: d.density,
-    baseline_value: fuel.previous,
-    is_experimental: false,
-    ledger_entry_id: `ledger-${fuel.code}`,
-  };
-}
-
 function fuelHandlers() {
   return [
-    http.get('*/v1/forecasts/:id/distribution', ({ params }) =>
-      params.id === JOB_ID
-        ? HttpResponse.json({
-            job_id: JOB_ID,
-            cutoff_at: '2026-07-07T00:00:00+07:00',
-            items: FUELS.map(distributionItem),
-            fund_note: '',
-          })
-        : problem(404, 'not_found', 'Không tìm thấy dự báo.'),
-    ),
-    http.get('*/v1/formula-models/:id/components', () =>
-      HttpResponse.json({ items: [], next_page_token: '' }),
-    ),
-    http.get('*/v1/forecast-model-versions/:id', ({ params }) =>
-      params.id === FUEL_VERSION_ID
-        ? HttpResponse.json({
-            id: FUEL_VERSION_ID,
-            model_id: MODEL_ID,
-            version: 2,
-            algorithm: 'formula_mc',
-            status: 'published',
-          })
-        : problem(404, 'not_found', 'Không tìm thấy phiên bản mô hình.'),
-    ),
-
-    // The fuel screen now discovers products through A2's formula models and ledger.
+    // The ledger screen discovers products through A2's formula models and ledger.
     // Keep these rows in the wire shape so the same code path is exercised in dev and tests.
     http.get('*/v1/forecast-ledger', ({ request }) => {
       const url = new URL(request.url);
@@ -1045,7 +858,6 @@ export function createForecastHandlers() {
   let bench = workbench();
   let currentModel = model();
   let calendarFollowing = false;
-  const scenarios = new Map<string, { modelId: string; product: string; level: number }>();
 
   const jobResponse = () => {
     if (currentJob.status === 'running' && ++polls >= POLLS_TO_FINISH) {
@@ -1063,17 +875,12 @@ export function createForecastHandlers() {
         stale_forecast: null,
       };
     }
-    // What A2 does not carry rides under display: the studio's workbench and each fuel's
-    // overlay (lib/v1/forecast.ts reads display.workbench and display.fuel). Serving the job
-    // alone left the studio and the fuel screens without them.
+    // What A2 does not carry rides under display: the studio's workbench (lib/v1/forecast.ts
+    // reads display.workbench). Serving the job alone left the studio without it.
     const detail = asJobDetail(currentJob);
     return HttpResponse.json({
       ...detail,
-      display: {
-        ...detail.display,
-        workbench: bench,
-        fuel: Object.fromEntries(FUELS.map((fuel) => [fuel.key, fuelDisplay(fuel)])),
-      },
+      display: { ...detail.display, workbench: bench },
     });
   };
 
@@ -1152,28 +959,15 @@ export function createForecastHandlers() {
       return problem(404, 'not_found', 'Không có thao tác này.');
     }),
 
-    // Forecast fuel discovery uses the A2 formula/ledger resources, not the old fuel aggregate.
+    // The ledger's fuel discovery uses the A2 formula/ledger resources.
     http.get('*/v1/formula-models', ({ request }) => {
       const product = new URL(request.url).searchParams.get('product_code');
       const items = FUELS.filter((fuel) => !product || fuel.key === product).map(formulaModelWire);
       return HttpResponse.json({ items, next_page_token: '' });
     }),
-    http.get('*/v1/formula-models/:id', ({ params }) => {
-      const fuel = FUELS.find((item) => item.key === params.id);
-      return fuel
-        ? HttpResponse.json(formulaModelWire(fuel))
-        : params.id === FORMULA_MODEL_ID
-          ? HttpResponse.json(formulaModelWire(FUELS[0]))
-          : problem(404, 'not_found', 'Không tìm thấy mô hình công thức.');
-    }),
-    http.get('*/v1/forecast-models/:id/predictions', ({ params, request }) => {
-      const url = new URL(request.url);
-      const scenarioId = url.searchParams.get('scenario_id');
-      const scenario = scenarioId ? scenarios.get(scenarioId) : null;
-      const fuel = FUELS.find((item) => item.key === scenario?.product) ?? FUELS[0];
-      const d = fuelForecast(fuel).distribution;
-      const shift = FUND_SHIFT[scenario?.level ?? 200] ?? 0;
-      // Fixing the Fund removes its share of the spread.
+    // E5RON92's ceiling of the 09/7/2026 period, the base forecast and any scenario alike.
+    http.get('*/v1/forecast-models/:id/predictions', ({ request }) => {
+      const scenarioId = new URL(request.url).searchParams.get('scenario_id');
       return HttpResponse.json({
         items: [
           {
@@ -1181,11 +975,11 @@ export function createForecastHandlers() {
             job_id: JOB_ID,
             model_version_id: V7_ID,
             period: '2026-07-09',
-            point: d.median + shift,
-            lo80: d.lo80 + shift + 40,
-            hi80: d.hi80 + shift - 40,
-            lo95: d.lo95 + shift + 60,
-            hi95: d.hi95 + shift - 60,
+            point: 19940,
+            lo80: 19710,
+            hi80: 20180,
+            lo95: 19570,
+            hi95: 20320,
             cutoff_at: '2026-07-07T00:00:00+07:00',
             created_at: '2026-07-08T18:02:00+07:00',
             interval_method: 'empirical',
@@ -1195,21 +989,14 @@ export function createForecastHandlers() {
           },
         ],
         next_page_token: '',
-        notice: 'Kịch bản đã chạy với giả định Quỹ cố định.',
+        notice: 'Kịch bản đã chạy với giả định cố định.',
       });
     }),
     http.post('*/v1/forecast-models/:id/scenarios', async ({ params, request }) => {
       const body = (await request.json()) as {
         assumptions?: { value?: number; from_period?: string }[];
       };
-      const assumption = body.assumptions?.[0];
-      const scenarioId = `scenario-fund-${Date.now()}`;
-      const product = new URL(request.url).searchParams.get('product_code') ?? 'xang';
-      scenarios.set(scenarioId, {
-        modelId: String(params.id),
-        product,
-        level: Number(assumption?.value ?? 0),
-      });
+      const scenarioId = `scenario-${Date.now()}`;
       return HttpResponse.json(
         {
           id: scenarioId,
@@ -1217,7 +1004,7 @@ export function createForecastHandlers() {
           poll_after_ms: 1,
           model_id: String(params.id),
           model_version_id: V7_ID,
-          name: 'Kịch bản Quỹ',
+          name: 'Kịch bản',
           assumptions: body.assumptions ?? [],
           notice: 'Kịch bản đã được xếp hàng.',
         },
