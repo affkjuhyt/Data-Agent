@@ -10,10 +10,10 @@
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 68 UC đủ tiêu chí bắt buộc | todo 4, partial 49, done 55, blocked 1, na 6 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 484 có test nhắc mã AC | todo 732, na 46 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 486 có test nhắc mã AC | todo 732, na 46 |
 | Endpoint A2 (tab 4) | 479 (A2 ghi 480 dòng; POST /v1/data-products ở hai nhóm) | 479 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
-| Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
+| Quy tắc nghiệp vụ | 195 | 160 có mã nhắc tới | todo 188, na 7 |
 | Màn hình (SCR) | 75 | 15 có mã nhắc tới | todo 72, na 3 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
 
@@ -154,7 +154,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 2/6 | claude · C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). Còn AC-10-01-04 (nêu ngày sớm nhất), AC-10-01-06 (ghi "tính trên dữ liệu hiện tại"), AC-10-01-07 (tải) |
+| UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 4/6 | claude · C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). AC-10-01-04: kỳ không có dữ liệu thì query_metric nêu các tháng có dữ liệu và không trả số; AC-10-01-06: câu hỏi có ngày trên chỉ số không có chiều thời gian ghi "tính trên dữ liệu hiện tại" (13/12/2026). Còn AC-10-01-07 (tải) và đọc Parquet của kỳ bằng DuckDB |
 | UC-10-02 | Chốt kỳ | partial | 2/2 | 2/2 | 4/7 | claude · 4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-10-03 | Đóng băng số đã công bố | done | 1/1 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1 |
 | UC-10-04 | Xử lý thay đổi hồi tố | partial | 1/1 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -299,7 +299,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-37 | UC-09-02 | na |  |
 | BR-38 | UC-09-04 | na |  |
 | BR-39 | UC-10-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +4 |
-| BR-40 | UC-10-01 | todo |  |
+| BR-40 | UC-10-01 | todo | `backend/services/worker_agent/agentic/tools/query.py`, `tests/unit/worker_agent/test_point_in_time_notes.py` |
 | BR-41 | UC-10-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-42 | UC-10-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-43 | UC-10-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +9 |
@@ -452,7 +452,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-190 | UC-16-03, UC-16-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-191 | UC-16-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-192 | UC-16-03, UC-16-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +9 |
-| BR-193 | UC-16-02 | todo | `backend/services/api/app.py`, `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md` +10 |
+| BR-193 | UC-16-02 | todo | `backend/services/api/app.py`, `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md` +12 |
 | BR-194 | UC-16-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-195 | UC-16-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0007_exec_handover_completion.py`, `backend/libs/dataagent_db/models/exec.py` +10 |
 
@@ -1532,16 +1532,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-10-01 Hỏi theo thời điểm · 3/7</summary>
+<details><summary>UC-10-01 Hỏi theo thời điểm · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-10-01-01 | Chính | Cho kỳ 06/2026 của Data Space Tín dụng đã chốt và đã nộp / Khi AC01 hỏi “NPL_RATIO cuối tháng 6/2026 như đã nộp” / Thì question lưu as_of 30/06/2026 và knowledge_mode = period_close, query_run ghi nguồn là tệp Parquet… | API, CSDL | todo | `tests/integration/worker_agent/test_point_in_time.py` |
 | AC-10-01-02 | Chính | Cho kỳ 06/2026 đã nộp và số tính trên dữ liệu hiện tại khác số đã nộp / Khi trả lời câu hỏi ở Bước 4 / Thì câu trả lời hiện song song hai số, ghi rõ số nào lấy từ mốc nào và có giải thích chênh lệch | API, Đánh giá agent | todo |  |
 | AC-10-01-03 | Thay thế | Cho knowledge_mode = at với knowledge_at 10/07/2026 08:00 và một bút toán chuyển nhóm nợ ghi nhận 15/07/2026 / Khi hỏi NPL_RATIO cuối tháng 6/2026 / Thì kết quả chỉ dùng bản ghi có thời điểm ghi nhận trước 10/07/2026 … | API, CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py`, `tests/unit/worker_agent/test_compiler_point_in_time.py` +1 |
-| AC-10-01-04 | Ngoại lệ | Cho nguồn có lịch sử từ 01/01/2024 / Khi hỏi as_of 31/12/2023 / Thì câu trả lời nói không có dữ liệu cho mốc đó, nêu 01/01/2024 là ngày sớm nhất và không trả số nào | API | todo |  |
+| AC-10-01-04 | Ngoại lệ | Cho nguồn có lịch sử từ 01/01/2024 / Khi hỏi as_of 31/12/2023 / Thì câu trả lời nói không có dữ liệu cho mốc đó, nêu 01/01/2024 là ngày sớm nhất và không trả số nào | API | todo | `tests/unit/worker_agent/test_point_in_time_notes.py` |
 | AC-10-01-05 | Quy tắc | Cho kỳ 06/2026 đã nộp / Khi hỏi “NPL_RATIO tháng 6/2026” không nêu chế độ / Thì câu trả lời có cả số đã nộp và số theo dữ liệu hiện tại | Đánh giá agent | todo | `tests/integration/worker_agent/test_point_in_time.py` |
-| AC-10-01-06 | Quy tắc | Cho nguồn không có lịch sử và không có kỳ chốt / Khi hỏi số dư cuối tháng 3/2026 / Thì câu trả lời ghi “tính trên dữ liệu hiện tại” và không gắn số đó là số của ngày 31/03/2026 | Đánh giá agent | todo |  |
+| AC-10-01-06 | Quy tắc | Cho nguồn không có lịch sử và không có kỳ chốt / Khi hỏi số dư cuối tháng 3/2026 / Thì câu trả lời ghi “tính trên dữ liệu hiện tại” và không gắn số đó là số của ngày 31/03/2026 | Đánh giá agent | todo | `tests/unit/worker_agent/test_point_in_time_notes.py` |
 | AC-10-01-07 | Phi chức năng | Cho 30 người đồng thời hỏi ở chế độ period_close / Khi chạy tải 1 giờ / Thì p95 da_qa_answer_seconds ≤ 15 giây | Tải | todo |  |
 
 </details>
