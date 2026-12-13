@@ -53,12 +53,12 @@ export default function ForecastStudioPage() {
   }
   return (
     <AsyncRegion state={bench} what="xưởng dự báo">
-      {(b) => <StudioBody bench={b} onChanged={bench.reload} />}
+      {(b) => <StudioBody bench={b} />}
     </AsyncRegion>
   );
 }
 
-function StudioBody({ bench, onChanged }: { bench: ForecastWorkbench; onChanged: () => void }) {
+function StudioBody({ bench }: { bench: ForecastWorkbench }) {
   const { navigate } = useAppState();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>('backtest');
@@ -69,9 +69,10 @@ function StudioBody({ bench, onChanged }: { bench: ForecastWorkbench; onChanged:
     if (!bench.forecast_model_id) return;
     setBusy('rerun');
     try {
-      await rerunBacktest(bench.forecast_model_id);
+      // :retrain queues a new job; this bench is the old job's, so the new one is followed there.
+      const job = await rerunBacktest(bench.forecast_model_id);
       toast({ tone: 'success', message: 'Agent Dự báo đang chạy lại backtest' });
-      onChanged();
+      navigate('analysis', 'FORECAST_JOB', job.id);
     } catch (e) {
       toast({ tone: 'error', message: (e as Error).message });
     } finally {

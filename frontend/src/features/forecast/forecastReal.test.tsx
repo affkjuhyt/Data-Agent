@@ -13,6 +13,7 @@ import { queryClient } from '../../lib/v1/queryClient';
 import ForecastJobPage from './ForecastJobPage';
 import ForecastModelPage from './ForecastModelPage';
 import ForecastPage from './ForecastPage';
+import ForecastStudioPage from './ForecastStudioPage';
 
 const navigate = vi.fn();
 let routeId = '';
@@ -314,5 +315,63 @@ describe('forecast screens on the api', () => {
     const create = screen.getByRole('link', { name: 'Tạo mô hình dự báo' });
     create.click();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_MODEL_NEW'));
+  });
+});
+
+describe('moving between forecasts', () => {
+  it('opening another model shows its forecast, never the previous model’s meanwhile', async () => {
+    const OTHER = 'model-chi-phi';
+    let releaseOther = () => {};
+    const otherGate = new Promise<void>((resolve) => {
+      releaseOther = resolve;
+    });
+    server.use(
+      http.get('*/v1/forecast-models', () =>
+        HttpResponse.json({
+          items: [
+            { id: MODEL_ID, metric_code: 'DOANH_THU', frequency: 'month', status: 'active' },
+            { id: OTHER, metric_code: 'CHI_PHI', frequency: 'month', status: 'active' },
+          ],
+          next_page_token: '',
+        }),
+      ),
+      http.get('*/v1/forecast-models/:id', async ({ params }) => {
+        if (params.id !== OTHER) return HttpResponse.json(modelDetail());
+        await otherGate;
+        return HttpResponse.json({ ...modelDetail(), id: OTHER, metric_code: 'CHI_PHI' });
+      }),
+    );
+    show(<ForecastPage />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Xem dự báo' }))[0]);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /DOANH_THU/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '← Tất cả mô hình' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Xem dự báo' }))[1]);
+    // CHI_PHI is still loading: DOANH_THU's forecast must not stand in for it.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('heading', { level: 1, name: /DOANH_THU/ })).toBeNull();
+    releaseOther();
+    expect(await screen.findByRole('heading', { level: 1, name: /CHI_PHI/ })).toBeInTheDocument();
+  });
+
+  it('rerunning the backtest opens the job it queued', async () => {
+    routeId = JOB_ID;
+    server.use(
+      http.get('*/v1/forecasts/:id', () =>
+        HttpResponse.json({ ...jobDetail('ready'), model_version_id: VERSION_ID }),
+      ),
+      http.post('*/v1/forecast-models/:action', () =>
+        HttpResponse.json(
+          { id: 'job-retrain', status: 'queued', poll_after_ms: 1000 },
+          { status: 202 },
+        ),
+      ),
+    );
+    show(<ForecastStudioPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy lại backtest' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_JOB', 'job-retrain'),
+    );
   });
 });

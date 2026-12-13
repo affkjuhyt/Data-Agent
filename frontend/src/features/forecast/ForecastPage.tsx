@@ -79,9 +79,11 @@ export default function ForecastPage() {
   // Rail with no id: hub of models (consumer + steward entry). A forecast id opens the result.
   const models = useV1(['listForecastModels', routeId], routeId ? null : listForecastModels);
   const [modelId, setModelId] = useState<string | null>(null);
+  // Another model's forecast must not stand in for the one being opened while it loads.
   const forecast = useV1(
     ['forecast-screen', routeId, modelId],
     routeId ? () => getForecast(routeId) : modelId ? () => getModelForecast(modelId) : null,
+    { keepPrevious: false },
   );
   const forbidden = forbiddenOf(forecast.error) ?? (routeId ? null : forbiddenOf(models.error));
   if (forbidden) return <AccessDenied access={forbidden} />;
