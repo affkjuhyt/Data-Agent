@@ -1477,13 +1477,7 @@ function processingOf(
   const failed = raw.status === 'failed';
   // An unfinished step failed with the document, waits with it on a person, or still runs.
   const running = (finished: boolean): DocumentDetail['processing'][number]['state'] =>
-    finished
-      ? 'done'
-      : failed
-        ? 'error'
-        : raw.status === 'waiting_review'
-          ? 'waiting'
-          : 'running';
+    finished ? 'done' : failed ? 'error' : raw.status === 'waiting_review' ? 'waiting' : 'running';
   if (raw.status === 'received') return [];
   const steps: DocumentDetail['processing'] = [
     {
@@ -1899,7 +1893,10 @@ export const dryRunJob = async (body: NewJob, candidate: JobCandidate): Promise<
     rows_read: (raw.sample ?? []).length,
     checks: [
       {
-        title: body.method === 'incremental' || body.method === 'cdc' ? 'Đọc được theo con trỏ' : 'Đọc được từ nguồn',
+        title:
+          body.method === 'incremental' || body.method === 'cdc'
+            ? 'Đọc được theo con trỏ'
+            : 'Đọc được từ nguồn',
         result: raw.note ?? `${(raw.sample ?? []).length} dòng mẫu`,
         ok: true,
       },
@@ -1965,10 +1962,7 @@ export const backfillJob = (id: string, from: string, to: string) =>
     }),
   );
 
-export const resolveJobDrift = (
-  id: string,
-  action: 'rebuild_full' | 'accept_additive' | 'pause',
-) =>
+export const resolveJobDrift = (id: string, action: 'rebuild_full' | 'accept_additive' | 'pause') =>
   okAs<components['schemas']['IngestionJobSummary']>(
     v1Send('POST', `/jobs/${pathId(id)}:resolve-drift`, { action }),
   );
@@ -2046,22 +2040,47 @@ export const listErrorGroups = async (): Promise<Page<ErrorRecordGroup> & { pend
   };
 };
 
+/** Records posted at once by a bulk action. */
+const BULK_POOL = 4;
+
 /**
  * One POST per record, each settled on its own: a failure of some records must not hide that
- * the others went through, or the screen would offer them again. Every record failing rejects
- * with the first error, as one call would.
+ * the others went through, or the screen would offer them again. They go BULK_POOL at a time and
+ * stop at the first 429: a job may hold 10,000 pending records and the api allows a person 120
+ * calls a minute (kernel/ratelimit.py), so sending them all at once got most refused and locked
+ * the person out of every other call for that minute. What was not sent is `skipped`, to retry
+ * later. Every record failing (none skipped) rejects with the first error, as one call would.
  */
 async function eachRecord(
   ids: string[],
   post: (id: string) => Promise<unknown>,
-): Promise<{ done: number; failed: number; error?: string }> {
-  const settled = await Promise.allSettled(ids.map(post));
-  const failures = settled.filter((s): s is PromiseRejectedResult => s.status === 'rejected');
-  if (ids.length > 0 && failures.length === ids.length) throw failures[0].reason;
-  const first = failures[0]?.reason;
+): Promise<{ done: number; failed: number; skipped: number; error?: string }> {
+  let next = 0;
+  let limited = 0;
+  let done = 0;
+  const failures: unknown[] = [];
+  const worker = async () => {
+    while (limited === 0 && next < ids.length) {
+      const id = ids[next];
+      next += 1;
+      try {
+        await post(id);
+        done += 1;
+      } catch (error) {
+        // A 429 was not processed: it is skipped with the rest, not refused.
+        if (error instanceof V1Error && error.status === 429) limited += 1;
+        else failures.push(error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(BULK_POOL, ids.length) }, worker));
+  const skipped = ids.length - next + limited;
+  if (ids.length > 0 && done === 0 && skipped === 0) throw failures[0];
+  const first = failures[0];
   return {
-    done: ids.length - failures.length,
+    done,
     failed: failures.length,
+    skipped,
     ...(first ? { error: first instanceof Error ? first.message : String(first) } : {}),
   };
 }

@@ -179,6 +179,32 @@ describe('ErrorRecordsPage', () => {
     await waitFor(() => expect(lists).toBeGreaterThan(before));
   });
 
+  it('says how many records the rate limit left unsent, to reload later', async () => {
+    oneJob(
+      6,
+      [0, 1, 2, 3, 4, 5].map((i) => wireRecord(i)),
+    );
+    let sent = 0;
+    server.use(
+      http.post('*/v1/dlq/:id', () => {
+        sent += 1;
+        return sent === 1
+          ? HttpResponse.json({ id: 'r', status: 'pending', poll_after_ms: 1000 }, { status: 202 })
+          : HttpResponse.json(
+              { status: 429, code: 'rate_limited', detail: 'Quá nhiều yêu cầu.' },
+              { status: 429, headers: { 'Content-Type': 'application/problem+json' } },
+            );
+      }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Thiếu customer_id' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nạp lại đã chọn' }));
+    expect(
+      await screen.findByText(/bản ghi chưa gửi vì vượt giới hạn yêu cầu; thử lại sau một phút\./),
+    ).toBeInTheDocument();
+    expect(sent).toBeLessThan(6);
+  });
+
   it('draws only what DlqRecordView carries and leaves the reload to the api', async () => {
     // Fields an older mock sent and the api never does: no drift link, sample or fix is drawn
     // from them, and no client-side guard stops the reload before the api answers.

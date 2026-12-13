@@ -5,7 +5,7 @@
  * behind the first error.
  */
 import fc from 'fast-check';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -124,6 +124,59 @@ describe('the DLQ as the api pages it', () => {
     );
   });
 
+  it('sends a bulk reload a few at a time and stops at the rate limit', async () => {
+    // A job may hold 10,000 pending records and the api allows a person 120 calls a minute: all
+    // at once, most would answer 429 and lock the person out of every other call for a minute.
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom('ok', 'fail', 'limit'), { minLength: 1, maxLength: 30 }),
+        async (outcomes) => {
+          let inFlight = 0;
+          let most = 0;
+          const posted: number[] = [];
+          server.resetHandlers(
+            http.post('*/v1/dlq/:id', async ({ params }) => {
+              const i = Number(
+                String(params.id)
+                  .replace(/:replay$/, '')
+                  .slice(2),
+              );
+              posted.push(i);
+              inFlight += 1;
+              most = Math.max(most, inFlight);
+              await delay(1);
+              inFlight -= 1;
+              if (outcomes[i] === 'ok')
+                return HttpResponse.json({ status: 'pending' }, { status: 202 });
+              return outcomes[i] === 'limit'
+                ? problem(429, 'Too many requests.')
+                : problem(409, 'The record is locked after three failed replays.');
+            }),
+          );
+          const ids = outcomes.map((_, i) => `r-${i}`);
+          const result = await reloadErrorGroups([group(ids)]).catch(() => null);
+          expect(most).toBeLessThanOrEqual(4);
+          const firstLimit = outcomes.indexOf('limit');
+          // Nothing new is sent once a 429 came back: at most the ones already in flight.
+          if (firstLimit >= 0) expect(posted.length).toBeLessThanOrEqual(firstLimit + 4);
+          else expect(posted.length).toBe(outcomes.length);
+          const answered = (o: string) => posted.filter((i) => outcomes[i] === o).length;
+          if (result) {
+            expect(result.reloaded).toBe(answered('ok'));
+            expect(result.failed).toBe(answered('fail'));
+            // A 429 was not processed: it counts with the records never sent.
+            expect(result.skipped).toBe(outcomes.length - posted.length + answered('limit'));
+          } else {
+            // Rejecting is for a batch the api refused whole: nothing went, nothing was skipped.
+            expect(answered('ok') + answered('limit')).toBe(0);
+            expect(posted.length).toBe(outcomes.length);
+          }
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
   it('counts a bulk discard the same way', async () => {
     server.use(
       http.post('*/v1/dlq/:id', ({ params }) =>
@@ -136,6 +189,7 @@ describe('the DLQ as the api pages it', () => {
     expect(done).toEqual({
       discarded: 2,
       failed: 1,
+      skipped: 0,
       error: 'Bỏ quá 1% lần chạy cần chủ Data Space duyệt.',
     });
   });

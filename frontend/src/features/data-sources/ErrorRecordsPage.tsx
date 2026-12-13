@@ -89,15 +89,14 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
   // have moved, so the list is read again — or the ones already queued stay selectable.
   const reload = useV1Mutation(() => reloadErrorGroups(chosen), {
     invalidates: [['listErrorGroups']],
-    onSuccess: ({ reloaded, failed, error }) => {
-      const queued = `Đã đưa ${formatNumber(reloaded)} bản ghi vào hàng nạp lại`;
+    onSuccess: ({ reloaded, failed, skipped, error }) => {
       toast(
-        failed
-          ? {
-              tone: 'error',
-              message: `${queued}; ${formatNumber(failed)} bản ghi không nạp lại được: ${error}`,
-            }
-          : { tone: 'success', message: `${queued}.` },
+        bulkToast(`Đã đưa ${formatNumber(reloaded)} bản ghi vào hàng nạp lại`, {
+          failed,
+          skipped,
+          error,
+          verb: 'không nạp lại được',
+        }),
       );
       setSelected(new Set());
     },
@@ -109,15 +108,14 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
 
   const discardGroups = useV1Mutation((why: string) => discardErrorGroups(chosen, why), {
     invalidates: [['listErrorGroups']],
-    onSuccess: ({ discarded, failed, error }) => {
-      const dropped = `Đã bỏ ${formatNumber(discarded)} bản ghi`;
+    onSuccess: ({ discarded, failed, skipped, error }) => {
       toast(
-        failed
-          ? {
-              tone: 'error',
-              message: `${dropped}; ${formatNumber(failed)} bản ghi không bỏ được: ${error}`,
-            }
-          : { tone: 'success', message: `${dropped}.` },
+        bulkToast(`Đã bỏ ${formatNumber(discarded)} bản ghi`, {
+          failed,
+          skipped,
+          error,
+          verb: 'không bỏ được',
+        }),
       );
       setDiscarding(false);
       setSelected(new Set());
@@ -181,10 +179,18 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
                 <SortableTh view={view} column="cause" className="px-da-md py-da-md font-normal">
                   Nguyên nhân
                 </SortableTh>
-                <SortableTh view={view} column="job" className="w-[186px] px-da-md py-da-md font-normal">
+                <SortableTh
+                  view={view}
+                  column="job"
+                  className="w-[186px] px-da-md py-da-md font-normal"
+                >
                   Job
                 </SortableTh>
-                <SortableTh view={view} column="count" className="w-[116px] px-da-md py-da-md font-normal">
+                <SortableTh
+                  view={view}
+                  column="count"
+                  className="w-[116px] px-da-md py-da-md font-normal"
+                >
                   Số bản ghi
                 </SortableTh>
               </tr>
@@ -262,4 +268,27 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
       </ConfirmDialog>
     </div>
   );
+}
+
+/**
+ * What a bulk reload or discard did: how many went, how many the api refused and why, and how
+ * many were not sent because the person's rate limit was reached (to retry in a minute).
+ */
+function bulkToast(
+  head: string,
+  {
+    failed,
+    skipped,
+    error,
+    verb,
+  }: { failed: number; skipped: number; error?: string; verb: string },
+): { tone: 'success' | 'error'; message: string } {
+  const parts = [head];
+  if (failed > 0)
+    parts.push(`${formatNumber(failed)} bản ghi ${verb}: ${error?.replace(/\.$/, '')}`);
+  if (skipped > 0)
+    parts.push(
+      `${formatNumber(skipped)} bản ghi chưa gửi vì vượt giới hạn yêu cầu; thử lại sau một phút`,
+    );
+  return { tone: failed || skipped ? 'error' : 'success', message: `${parts.join('; ')}.` };
 }
