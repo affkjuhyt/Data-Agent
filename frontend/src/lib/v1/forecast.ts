@@ -957,6 +957,8 @@ export interface ForecastModel {
     status: 'published' | 'degraded' | 'retired';
     stats: ForecastStat[];
     rows: {
+      /** The accuracy log row: one period may be scored more than once. */
+      id: string;
       label: string;
       forecast_text: string;
       actual_text: string;
@@ -1020,6 +1022,9 @@ function horizonRows(
   ];
 }
 
+/** Periods the monitoring table shows, newest first. */
+const ACCURACY_ROWS = 20;
+
 function accuracyRows(
   items: Schemas['AccuracyView'][],
   frequency: string,
@@ -1028,6 +1033,7 @@ function accuracyRows(
     const point = Number(row.point);
     const actual = Number(row.actual);
     return {
+      id: row.id,
       label: periodLabel(row.period, frequency),
       forecast_text: formatOne(point),
       actual_text: formatOne(actual),
@@ -1109,7 +1115,13 @@ function readModel(
               tone: 'default',
             },
           ],
-          rows: accuracyRows(extras?.accuracy ?? [], raw.frequency),
+          // The log holds every version's errors; the table is the monitored version's.
+          rows: accuracyRows(
+            (extras?.accuracy ?? [])
+              .filter((row) => row.model_version_id === (inUse ?? version)?.id)
+              .slice(0, ACCURACY_ROWS),
+            raw.frequency,
+          ),
           note: '',
         }
       : null,
@@ -1266,7 +1278,8 @@ export const getForecastModel = async (id: string) => {
   const [accuracy, backtest] = await Promise.all([
     ok<Schemas['AccuracyPage']>(
       api.GET('/v1/forecast-models/{id}/accuracy', {
-        params: { path: { id }, query: { page_size: 20 } },
+        // Other versions' rows are read and dropped: the route has no version filter.
+        params: { path: { id }, query: { page_size: 100 } },
       }),
     ).catch(() => null),
     version ? getBacktest(version.id).catch(() => null) : Promise.resolve(null),

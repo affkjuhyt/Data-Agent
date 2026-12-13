@@ -198,7 +198,7 @@ function ModelBody({ model, onChanged }: { model: ForecastModel; onChanged: () =
             <DataTable
               label={`Sai số của ${model.monitoring.version_label} theo kỳ`}
               rows={model.monitoring.rows}
-              rowKey={(r) => r.label}
+              rowKey={(r) => r.id}
               columns={[
                 { head: 'Kỳ', cell: (r) => r.label },
                 { head: 'Dự báo', cell: (r) => r.forecast_text },

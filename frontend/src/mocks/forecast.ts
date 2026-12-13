@@ -487,6 +487,7 @@ function model(): ForecastModel {
       ],
       rows: [
         {
+          id: 'acc-v7-4',
           label: 'T4/2026',
           forecast_text: '405,2',
           actual_text: '407,9',
@@ -494,6 +495,7 @@ function model(): ForecastModel {
           inside95: true,
         },
         {
+          id: 'acc-v7-5',
           label: 'T5/2026',
           forecast_text: '409,8',
           actual_text: '411,2',
@@ -501,6 +503,7 @@ function model(): ForecastModel {
           inside95: true,
         },
         {
+          id: 'acc-v7-6',
           label: 'T6/2026',
           forecast_text: '415,1',
           actual_text: '414,0',
@@ -508,6 +511,7 @@ function model(): ForecastModel {
           inside95: true,
         },
         {
+          id: 'acc-v7-7',
           label: 'T7/2026',
           forecast_text: '417,4',
           actual_text: '412,3',
@@ -515,6 +519,7 @@ function model(): ForecastModel {
           inside95: true,
         },
         {
+          id: 'acc-v7-8',
           label: 'T8/2026',
           forecast_text: '410,6',
           actual_text: '416,8',
@@ -522,6 +527,7 @@ function model(): ForecastModel {
           inside95: false,
         },
         {
+          id: 'acc-v7-9',
           label: 'T9/2026',
           forecast_text: '413,9',
           actual_text: '420,5',
