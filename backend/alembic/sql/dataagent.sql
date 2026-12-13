@@ -111,6 +111,7 @@ GRANT org_read TO svc_skill;
 GRANT query_read TO svc_skill;
 GRANT org_read TO svc_document;
 GRANT catalog_read TO svc_document;
+GRANT context_read TO svc_document;
 GRANT catalog_read TO svc_pipeline;
 GRANT org_read TO svc_pipeline;
 GRANT context_read TO svc_pipeline;

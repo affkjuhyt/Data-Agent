@@ -15,9 +15,23 @@ from typing import Any
 
 import pytest
 
+from services.worker_agent.llm import ModelUnavailable
+
 from .conftest import Seed
 
 pytestmark = [pytest.mark.integration]
+
+
+class Away:
+    """The model, away: search_documents rewrites no retrieval sentence (RG-07) and searches the
+    question as asked, which is what these tests read."""
+
+    async def json_chat(self, *args: Any, **kwargs: Any) -> Any:
+        raise ModelUnavailable("no model in this test")
+
+
+# What every ToolContext carries for the retrieval rewrite, on the hand-built ones here.
+NO_REWRITE: dict[str, Any] = {"model": Away(), "history": "", "slots": "", "models": []}
 
 RATE = "Lãi suất huy động kỳ hạn 12 tháng là 5,8%/năm đối với khách hàng cá nhân."
 
@@ -218,6 +232,7 @@ async def searched(
         purpose=purpose,
         ws=ws,
         step_id="s1",
+        **NO_REWRITE,
     )
     out = await SearchDocuments().run(ctx, SearchDocumentsArgs(query=query))  # type: ignore[arg-type]
     return out, ws
@@ -301,6 +316,7 @@ async def test_the_agents_document_search_reads_a_table_cell_too(seed: Seed) -> 
         purpose=None,
         ws=ws,
         step_id="s1",
+        **NO_REWRITE,
     )
     out = await SearchDocuments().run(
         ctx,  # type: ignore[arg-type]

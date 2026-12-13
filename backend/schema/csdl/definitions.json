@@ -292,7 +292,8 @@
   ],
   "svc_document": [
    "org",
-   "catalog"
+   "catalog",
+   "context"
   ],
   "svc_pipeline": [
    "catalog",

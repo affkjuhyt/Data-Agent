@@ -24,7 +24,7 @@ from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.llm import ModelUnavailable
 
 from .conftest import Seed
-from .test_document_answers import Library, add_table, library
+from .test_document_answers import NO_REWRITE, Library, add_table, library
 
 pytestmark = [pytest.mark.integration]
 
@@ -58,6 +58,7 @@ async def _turn(seed: Seed, lib: Library, data: dict[str, Any]) -> uuid.UUID:
         layer=types.SimpleNamespace(vocabulary=vocab),
         ws=ws,
         step_id="s2",
+        **NO_REWRITE,
     )
     # The numbers specialist's reading, then the documents specialist's search.
     ws.add(step_id="s1", **data)
