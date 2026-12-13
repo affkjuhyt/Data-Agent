@@ -255,6 +255,7 @@ async def run(
     offset: int,
     audience: str | None = None,
     match: str | None = None,
+    concurrency: int = 1,
 ) -> list[Summary]:
     space, user = await _who(org_id, space_code, username)
     items = await _items(org_id, user, space, set_name)
@@ -263,18 +264,28 @@ async def run(
         wanted = re.compile(match, re.IGNORECASE)
         items = [i for i in items if wanted.search(eval_runs._question_text(i))]
     items = items[offset:][:limit]
-    found: dict[str, list[Outcome]] = {e: [] for e in engines}
-    for item in items:
-        for engine in engines:
+    # Items are independent conversations: up to `concurrency` are asked at once, so the model
+    # server batches their calls instead of idling between one turn's steps. The report keeps the
+    # set's order whatever finishes first; 1 asks one at a time as before.
+    gate = asyncio.Semaphore(max(1, concurrency))
+
+    async def asked(item: ev.EvalItem, engine: str) -> Outcome:
+        async with gate:
             outcome = await _ask(org_id, space, user, item, engine, audience)
-            found[engine].append(outcome)
-            # One line per answer as it comes, so a long run shows its progress.
-            print(
-                f"[{engine}] {'PASS' if outcome.passed else 'fail'} {outcome.path:<8} "
-                f"{outcome.steps:>2} steps {outcome.seconds:>5}s  {outcome.question[:70]}",
-                file=sys.stderr,
-                flush=True,
-            )
+        # One line per answer as it comes, so a long run shows its progress.
+        print(
+            f"[{engine}] {'PASS' if outcome.passed else 'fail'} {outcome.path:<8} "
+            f"{outcome.steps:>2} steps {outcome.seconds:>5}s  {outcome.question[:70]}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return outcome
+
+    pairs = [(item, engine) for item in items for engine in engines]
+    outcomes = await asyncio.gather(*(asked(item, engine) for item, engine in pairs))
+    found: dict[str, list[Outcome]] = {e: [] for e in engines}
+    for (_, engine), outcome in zip(pairs, outcomes, strict=True):
+        found[engine].append(outcome)
     models = model_profile.current().names()
     return [replace(summarize(e, found[e]), models=models) for e in engines]
 
@@ -315,6 +326,9 @@ def main(argv: Sequence[str]) -> int:
         "--audience", choices=("executive", "analyst"), default=None, help="as AE-03 would set it"
     )
     parser.add_argument("--match", default=None, help="only the items whose question matches")
+    parser.add_argument(
+        "--concurrency", type=int, default=1, help="items asked at once (1: one at a time)"
+    )
     args = parser.parse_args(argv)
     engines = [e for e in args.engines.split(",") if e in ENGINES]
     if not engines:
@@ -330,6 +344,7 @@ def main(argv: Sequence[str]) -> int:
             args.offset,
             args.audience,
             args.match,
+            args.concurrency,
         )
     )
     if args.json:
