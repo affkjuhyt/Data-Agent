@@ -1,3 +1,4 @@
+import { Button } from '../../../design-system/Button';
 import type { Citation } from '../types';
 
 /**
@@ -23,25 +24,27 @@ export function CitationPassagePanel({
         <h2 className="m-0 text-foreground da-heading-3">
           [{citation.index}] {citation.source}
         </h2>
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
           onClick={onClose}
-          className="shrink-0 text-muted-foreground da-caption hover:text-foreground"
+          className="h-auto shrink-0 px-0 py-0 text-muted-foreground da-caption"
         >
           Đóng
-        </button>
+        </Button>
       </div>
       <blockquote className="m-0 border-l-2 border-border bg-card px-[14px] py-[10px] text-foreground da-body">
         {citation.snippet}
       </blockquote>
       {citation.doc_id && (
-        <button
-          type="button"
-          className="self-start text-primary da-body-strong hover:underline"
+        <Button
+          kind="ghost"
+          size="sm"
+          className="h-auto self-start px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
           onClick={() => onOpen(citation)}
         >
           Mở đoạn gốc
-        </button>
+        </Button>
       )}
       <p className="m-0 text-muted-foreground da-body-small">
         Đoạn được tô là phần agent dùng để trả lời. Bấm “Mở đoạn gốc” để xem trong trình xem tài liệu,

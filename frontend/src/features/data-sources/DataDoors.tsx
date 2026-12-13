@@ -1,4 +1,5 @@
 import { AppLink } from '../../components/shell/AppLink';
+import { Button } from '../../design-system/Button';
 import type { Connector } from '../../lib/v1/sources';
 import { ConnectorIcon } from './ConnectorPicker';
 import { DOORS, doorOf, targetOf } from './sourceDoors';
@@ -31,10 +32,10 @@ export function DataDoors({
               if (!target) return null;
               return (
                 <li key={connector.code}>
-                  <button
-                    type="button"
+                  <Button
+                    kind="secondary"
                     onClick={() => onOpen(target)}
-                    className="flex w-full items-center gap-da-lg rounded-lg border border-border bg-card px-da-md py-da-sm text-left hover:border-border-strong hover:bg-subtle"
+                    className="h-auto w-full justify-start gap-da-lg rounded-lg border border-border bg-card px-da-md py-da-sm text-left hover:border-border-strong hover:bg-subtle"
                   >
                     <ConnectorIcon code={connector.code} size={32} />
                     <span className="flex min-w-0 flex-col">
@@ -45,7 +46,7 @@ export function DataDoors({
                         </span>
                       )}
                     </span>
-                  </button>
+                  </Button>
                 </li>
               );
             })}

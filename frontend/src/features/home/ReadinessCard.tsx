@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import { cn } from '../../lib/utils';
 import { type Readiness, scoreReadiness } from '../../lib/v1/readiness';
 
@@ -52,13 +53,14 @@ export function ReadinessCard({
               />
             </div>
             {item.next && (
-              <button
-                type="button"
+              <Button
+                kind="ghost"
+                size="sm"
                 onClick={() => onOpen(item.key)}
-                className="self-start text-left text-primary da-caption hover:underline"
+                className="h-auto self-start px-0 py-0 text-left text-primary da-caption underline-offset-2 hover:underline"
               >
                 {item.next}
-              </button>
+              </Button>
             )}
           </li>
         ))}

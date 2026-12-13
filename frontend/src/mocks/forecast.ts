@@ -723,31 +723,39 @@ function ledger(fuel: FuelProduct, periods: number): ForecastLedger {
   };
 }
 
+/** Standalone fuelForecast suites: no metricsFixture, so register this with the server. */
+export function depositMetricsListHandler() {
+  return http.get('*/v1/metrics', ({ request }) => {
+    if (new URL(request.url).searchParams.get('view') === 'catalog') return undefined;
+    return HttpResponse.json({
+      items: [
+        {
+          id: 'metric-deposit',
+          code: 'Số dư huy động bán lẻ',
+          display_name: 'Số dư huy động bán lẻ',
+        },
+      ],
+      next_page_token: '',
+    });
+  });
+}
+
 function fuelHandlers() {
   return [
     // The ledger screen discovers products through A2's formula models and ledger.
     // Keep these rows in the wire shape so the same code path is exercised in dev and tests.
-    http.get('*/v1/metrics', () =>
-      HttpResponse.json({
-        items: [
-          {
-            id: 'metric-deposit',
-            code: 'Số dư huy động bán lẻ',
-            display_name: 'Số dư huy động bán lẻ',
-          },
-        ],
-        next_page_token: '',
-      }),
-    ),
-    http.get('*/v1/metrics/:id', () =>
-      HttpResponse.json({
+    // Only the deposit metric by id. The list falls through so HowItWorks / catalog / fixtures
+    // keep their counts; createForecastModel tests register their own list handlers.
+    http.get('*/v1/metrics/:id', ({ params }) => {
+      if (params.id !== 'metric-deposit') return undefined;
+      return HttpResponse.json({
         id: 'metric-deposit',
         code: 'Số dư huy động bán lẻ',
         display_name: 'Số dư huy động bán lẻ',
         current_version: 7,
         versions: [{ version: 7, status: 'certified', unit: 'nghìn tỷ đồng' }],
-      }),
-    ),
+      });
+    }),
     http.get('*/v1/forecast-ledger', ({ request }) => {
       const url = new URL(request.url);
       const product = url.searchParams.get('product_code');
@@ -912,6 +920,8 @@ export function createForecastHandlers() {
 
   return [
     ...fuelHandlers(),
+    // Deposit list is not here: createHandlers falls through to metricsFixture (~148) for
+    // HowItWorks. Standalone fuelForecast registers depositMetricsListHandler().
     // The assumption is the ordinary HITL :resolve; only this mock's own request is handled
     // here, every other one falls through to the inbox mock.
     http.post('*/v1/hitl-requests/:action', async ({ params, request }) => {

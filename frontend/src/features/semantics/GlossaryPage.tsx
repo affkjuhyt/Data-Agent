@@ -134,13 +134,13 @@ export default function GlossaryPage() {
                       )}
                     >
                       <td className="px-da-sm py-[7px]">
-                        <button
+                        <Button kind="ghost" size="sm"
                           type="button"
                           onClick={() => setPicked(t.id)}
                           className="text-left hover:underline"
                         >
                           {t.term}
-                        </button>
+                        </Button>
                       </td>
                       <td className="truncate px-da-sm py-[7px]">
                         <StatusDot tone="success">{t.maps_to}</StatusDot>{' '}

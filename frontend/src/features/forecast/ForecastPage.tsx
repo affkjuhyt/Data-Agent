@@ -210,20 +210,26 @@ function ForecastBody({
           <>
             {onBackToHub && (
               <>
-                <button type="button" className="text-primary hover:underline" onClick={onBackToHub}>
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
+                  onClick={onBackToHub}
+                >
                   ← Tất cả mô hình
-                </button>
+                </Button>
                 {' · '}
               </>
             )}
             {f.model.id ? (
-              <button
-                type="button"
-                className="text-primary hover:underline"
+              <Button
+                kind="ghost"
+                size="sm"
+                className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
                 onClick={() => navigate('analysis', 'FORECAST_MODEL', f.model.id)}
               >
                 Mô hình {f.model.version_label}
-              </button>
+              </Button>
             ) : (
               'Chưa có phiên bản mô hình'
             )}

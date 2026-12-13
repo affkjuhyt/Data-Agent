@@ -256,9 +256,9 @@ function OpsBody({
                         className="border-t border-border text-foreground hover:bg-subtle"
                       >
                         <td className="px-da-lg py-da-sm da-body-small">
-                          <button type="button" onClick={onAgent} className="text-left">
+                          <Button kind="ghost" size="sm" type="button" onClick={onAgent} className="h-auto text-left">
                             {agent.name}
-                          </button>
+                          </Button>
                         </td>
                         <td className="py-da-sm text-right da-mono">{agent.runs}</td>
                         <td className="py-da-sm text-right da-mono">{pct(agent.auto_rate, 0)}</td>

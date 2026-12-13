@@ -62,10 +62,10 @@ export function YourBoards({ onOpen }: { onOpen: (workspaceId: string) => void }
             <ul className="grid grid-cols-3 gap-da-md max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1">
               {shown.map((board) => (
                 <li key={board.id}>
-                  <button
-                    type="button"
+                  <Button
+                    kind="ghost"
                     onClick={() => onOpen(board.id)}
-                    className="flex w-full flex-col items-start gap-da-xs rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"
+                    className="h-auto w-full flex-col items-start gap-da-xs rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"
                   >
                     <span className="text-foreground da-body-strong">{board.title}</span>
                     <span className="text-muted-foreground da-caption">
@@ -74,7 +74,7 @@ export function YourBoards({ onOpen }: { onOpen: (workspaceId: string) => void }
                         ? ` · làm mới ${formatRelative(board.last_refreshed_at)}`
                         : ''}
                     </span>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

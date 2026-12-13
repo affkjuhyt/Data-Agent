@@ -1,5 +1,6 @@
 import { useAppState } from '../../AppStateContext';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { cn } from '../../lib/utils';
@@ -32,12 +33,12 @@ export default function DigestPage() {
             <ul className="flex flex-col">
               {page.items.map((d) => (
                 <li key={d.id}>
-                  <button
-                    type="button"
+                  <Button
+                    kind="ghost"
                     aria-current={d.id === id ? 'page' : undefined}
                     onClick={() => navigate('analysis', 'DIGEST', d.id)}
                     className={cn(
-                      'flex w-full flex-col gap-[2px] px-da-xl py-da-md text-left',
+                      'h-auto w-full flex-col gap-[2px] rounded-none px-da-xl py-da-md text-left',
                       d.id === id ? 'bg-subtle' : 'hover:bg-subtle',
                     )}
                   >
@@ -51,7 +52,7 @@ export default function DigestPage() {
                       {d.title}
                     </span>
                     <span className="text-muted-foreground da-caption">{d.meta_text}</span>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -139,13 +140,14 @@ function Reading({
                 className="flex items-center gap-da-md border-b border-border py-[10px]"
               >
                 {d.hitl_id ? (
-                  <button
-                    type="button"
+                  <Button
+                    kind="ghost"
+                    size="sm"
                     onClick={onOpenDecision}
-                    className="min-w-0 flex-1 text-left text-foreground hover:underline da-body"
+                    className="h-auto min-w-0 flex-1 px-0 py-0 text-left text-foreground da-body underline-offset-2 hover:underline"
                   >
                     {d.text}
-                  </button>
+                  </Button>
                 ) : (
                   <span className="min-w-0 flex-1 text-foreground da-body">{d.text}</span>
                 )}

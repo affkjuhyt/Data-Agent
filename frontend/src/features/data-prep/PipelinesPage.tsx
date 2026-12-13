@@ -151,13 +151,14 @@ export default function PipelinesPage() {
                 {view.rows.map((p) => (
                   <tr key={p.id} className="border-b border-border da-body-small">
                     <td className="px-da-lg py-[9px]">
-                      <button
-                        type="button"
+                      <Button
+                        kind="ghost"
+                        size="sm"
                         onClick={() => navigate('data', 'PIPELINE', p.id)}
-                        className="text-left text-foreground da-body-strong hover:underline"
+                        className="h-auto px-0 py-0 text-left text-foreground da-body-strong underline-offset-2 hover:underline"
                       >
                         {p.name}
-                      </button>
+                      </Button>
                       <p className="text-muted-foreground da-caption">
                         {[p.owner_name, `${p.step_count} bước`].filter(Boolean).join(' · ')}
                       </p>

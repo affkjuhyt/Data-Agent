@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
+import { Button } from '../../design-system/Button';
 import { Drawer } from '../../design-system/Drawer';
 import { EmptyState } from '../../design-system/EmptyState';
 import { FilterChips } from '../../design-system/FilterChips';
@@ -154,11 +155,11 @@ function NotificationGroups({
               const unread = !item.read_at && !readHere.has(item.id);
               return (
                 <li key={item.id}>
-                  <button
-                    type="button"
+                  <Button
+                    kind="ghost"
                     onClick={() => onOpen(item)}
                     className={cn(
-                      'flex w-full items-start gap-da-md rounded-md border px-da-md py-da-sm text-left transition-colors duration-[120ms] ease-out hover:bg-subtle',
+                      'h-auto w-full items-start justify-start gap-da-md rounded-md border px-da-md py-da-sm text-left hover:bg-subtle',
                       unread ? 'border-border' : 'border-transparent',
                     )}
                   >
@@ -174,7 +175,7 @@ function NotificationGroups({
                         {formatTime(item.created_at)}
                       </span>
                     </span>
-                  </button>
+                  </Button>
                 </li>
               );
             })}

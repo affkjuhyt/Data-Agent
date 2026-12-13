@@ -162,12 +162,12 @@ function MetricCard({
   const status = STATUS[metric.status];
   return (
     <li>
-      <button
-        type="button"
+      <Button
+        kind="ghost"
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
         className={cn(
-          'flex w-full flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
+          'h-auto w-full flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
           selected ? 'border-border bg-card' : 'border-transparent hover:bg-subtle',
         )}
       >
@@ -183,7 +183,7 @@ function MetricCard({
         {metric.usage_text && (
           <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
         )}
-      </button>
+      </Button>
     </li>
   );
 }
@@ -294,16 +294,16 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
               <li key={`${i}-${l.title}`} className="flex items-center gap-da-xs">
                 {i > 0 && <Icon name="chevron-right" className="text-muted-foreground" />}
                 {l.open ? (
-                  <button
-                    type="button"
+                  <Button
+                    kind="ghost"
                     onClick={() => navigate('data', l.open!.page, l.open!.id)}
                     className={cn(
-                      'flex w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
+                      'h-auto w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
                       l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
                     )}
                   >
                     <LineageBody node={l} />
-                  </button>
+                  </Button>
                 ) : (
                   <span
                     className={cn(

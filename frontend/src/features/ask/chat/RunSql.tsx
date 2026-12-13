@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Icon } from '../../../design-system/Icon';
+import { Button } from '../../../design-system/Button';
 import { V1Error } from '../../../lib/v1/client';
 import { getQuerySql } from '../../../lib/v1/explore';
 
@@ -30,14 +30,16 @@ export function RunSql({ queryRunId }: { queryRunId: string }) {
     <div className="flex flex-col gap-da-xs">
       <div className="flex items-center justify-between">
         <span className="text-muted-foreground da-caption">SQL đã chạy</span>
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
+          icon="copy"
           aria-label="Sao chép SQL"
           onClick={() => void navigator.clipboard?.writeText(sql)}
-          className="inline-flex items-center gap-[4px] rounded-sm px-[4px] text-muted-foreground da-caption hover:text-foreground"
+          className="h-auto px-da-xs py-0 text-muted-foreground da-caption"
         >
-          <Icon name="copy" size={12} /> Sao chép
-        </button>
+          Sao chép
+        </Button>
       </div>
       <pre className="m-0 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono text-foreground">{sql}</pre>
     </div>

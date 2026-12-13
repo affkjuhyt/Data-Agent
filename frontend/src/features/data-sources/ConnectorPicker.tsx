@@ -3,6 +3,7 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
+import { Button } from '../../design-system/Button';
 import { FilterChips } from '../../design-system/FilterChips';
 import { Icon, type IconName } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
@@ -208,13 +209,13 @@ function ConnectorCard({
       </Tooltip>
     );
   return (
-    <button
-      type="button"
+    <Button
+      kind="secondary"
       onClick={() => onOpen(target)}
-      className={cn(card, 'hover:border-border-strong hover:bg-subtle')}
+      className={cn(card, 'h-auto hover:border-border-strong hover:bg-subtle')}
     >
       {body}
-    </button>
+    </Button>
   );
 }
 
@@ -240,22 +241,22 @@ function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
       <ul className="flex flex-col gap-da-md">
         {live.map((source) => (
           <li key={source.id}>
-            <button
-              type="button"
+            <Button
+              kind="secondary"
               onClick={() => navigate('data', 'SOURCE', source.id)}
-              className="flex w-full flex-col gap-da-md rounded-lg border border-border p-da-md text-left hover:bg-subtle"
+              className="h-auto w-full flex-col gap-da-md rounded-lg border border-border p-da-md text-left hover:bg-subtle"
             >
-              <span className="flex items-center gap-[10px]">
+              <span className="flex w-full items-center gap-[10px]">
                 <ConnectorIcon code={source.connector} size={32} />
                 <span className="min-w-0 flex-1 truncate text-foreground da-body-strong">
                   {source.name}
                 </span>
                 <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
               </span>
-              <span className="text-foreground da-body-small">
+              <span className="w-full text-foreground da-body-small">
                 {source.status_reason ?? `Mới nhất ${freshnessText(source)}`}
               </span>
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

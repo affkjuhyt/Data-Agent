@@ -157,8 +157,6 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
       : TRUNCATION_LABELS[truncation.reason] ?? `kết quả bị cắt (${truncation.reason})`
     : null;
 
-  const linkClass = 'inline-flex items-center gap-da-xs text-primary hover:underline da-body-strong';
-
   return (
     <div data-testid="data-grid" className="flex flex-col overflow-hidden rounded-md border border-border bg-card">
       <div className="flex flex-wrap items-center gap-da-md border-b border-border px-da-lg py-da-sm">
@@ -279,14 +277,24 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
           <Pagination page={previewPage} pageSize={pageSize} total={previewTotal} onPage={setPage} />
         )}
         {mode === 'full' && fullOffset > 0 && (
-          <button type="button" className={linkClass} onClick={() => setFullOffset(Math.max(0, fullOffset - fullPageSize))}>
+          <Button
+            kind="ghost"
+            size="sm"
+            className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
+            onClick={() => setFullOffset(Math.max(0, fullOffset - fullPageSize))}
+          >
             ← Trang trước
-          </button>
+          </Button>
         )}
         {mode === 'full' && fullHasMore && (
-          <button type="button" className={linkClass} onClick={() => setFullOffset(fullOffset + fullPageSize)}>
+          <Button
+            kind="ghost"
+            size="sm"
+            className="h-auto px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
+            onClick={() => setFullOffset(fullOffset + fullPageSize)}
+          >
             Trang sau →
-          </button>
+          </Button>
         )}
       </div>
     </div>

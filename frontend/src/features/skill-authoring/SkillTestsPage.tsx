@@ -256,14 +256,14 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                     {c.passed ? (
                       c.name
                     ) : (
-                      <button
+                      <Button kind="ghost" size="sm"
                         type="button"
                         aria-pressed={c.id === failure?.case_id}
                         onClick={() => setSelected(c.id)}
                         className="text-left hover:underline"
                       >
                         {c.name}
-                      </button>
+                      </Button>
                     )}
                   </td>
                   {periods && (

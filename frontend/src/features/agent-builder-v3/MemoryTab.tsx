@@ -9,6 +9,7 @@ import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
+import { Button } from '../../design-system/Button';
 import { formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
@@ -157,22 +158,22 @@ export function MemoryTab({ agentId, adding, onAddingDone }: { agentId: string; 
                     </td>
                     <td className="px-da-lg py-[9px]">
                       <span className="flex gap-da-md">
-                      <button
+                      <Button kind="ghost" size="sm"
                         type="button"
                         onClick={() => setEditing(memory)}
                         aria-label={`Sửa: ${memory.content}`}
                         className="rounded-sm text-primary da-body-strong hover:underline"
                       >
                         Sửa
-                      </button>
-                      <button
+                      </Button>
+                      <Button kind="ghost" size="sm"
                         type="button"
                         onClick={() => setForgetting(memory)}
                         aria-label={`Quên: ${memory.content}`}
                         className="rounded-sm text-primary da-body-strong hover:underline"
                       >
                         Quên
-                      </button>
+                      </Button>
                       </span>
                     </td>
                   </tr>

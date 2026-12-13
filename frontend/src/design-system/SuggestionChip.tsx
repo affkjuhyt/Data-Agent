@@ -1,4 +1,5 @@
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 import { Icon } from './Icon';
 
 /*
@@ -17,17 +18,18 @@ export function SuggestionChip({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="secondary"
+      size="sm"
       onClick={onSelect}
       className={cn(
-        'inline-flex items-center gap-da-sm whitespace-nowrap rounded-full border border-border bg-card px-da-lg py-da-sm text-foreground da-body-small',
-        'transition-colors duration-[120ms] ease-out hover:border-border-strong hover:bg-subtle',
+        'h-auto whitespace-nowrap rounded-full border border-border bg-card px-da-lg py-da-sm text-foreground da-body-small',
+        'hover:border-border-strong hover:bg-subtle',
         className,
       )}
     >
       {showIcon && <Icon name="agent" className="text-primary" />}
       {label}
-    </button>
+    </Button>
   );
 }

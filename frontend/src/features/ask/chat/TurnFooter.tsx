@@ -1,4 +1,5 @@
-import { Icon, type IconName } from '../../../design-system/Icon';
+import { Button } from '../../../design-system/Button';
+import { type IconName } from '../../../design-system/Icon';
 import { Menu } from '../../../design-system/Menu';
 
 /*
@@ -17,15 +18,15 @@ const when = (iso: string) => {
 
 function Action({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="ghost"
+      size="sm"
+      icon={icon}
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-subtle hover:text-foreground"
-    >
-      <Icon name={icon} size={14} />
-    </button>
+      className="size-7 min-w-7 px-0 text-muted-foreground"
+    />
   );
 }
 

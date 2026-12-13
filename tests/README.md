@@ -63,6 +63,12 @@ make test-unit PYTEST_ARGS="-k lock -x"          # extra pytest args
 make test TEST_JOBS=1                            # unit + integration, one suite at a time
 ```
 
+On a Docker daemon of 8 GiB or less — the laptop OrbStack VM, which also runs
+the cluster — suites run one at a time, the api, worker-agent and ml-forecast
+unit suites use two xdist workers instead of four, and each suite is limited to
+3 CPUs. A larger daemon keeps every suite at once and four workers. `TEST_JOBS`
+and an `-n` in `PYTEST_ARGS` still override.
+
 `tests/run_suites.py` drives all of these. Each suite runs as
 `pytest -m unit tests/unit/<suite>` inside `dataagent-test/<suite>:latest`:
 `localhost:5000/dataagent/<image>:latest` with the test tooling baked in by

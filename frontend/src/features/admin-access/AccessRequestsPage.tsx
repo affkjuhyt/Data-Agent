@@ -327,7 +327,7 @@ function QueueRow({ item, current, onOpen }: { item: AccessRequest; current: boo
           : { tone: 'idle' as const, text: `${days} ngày` };
   return (
     <li className="border-b border-border">
-      <button
+      <Button kind="secondary" size="sm"
         type="button"
         aria-current={current || undefined}
         onClick={onOpen}
@@ -335,7 +335,7 @@ function QueueRow({ item, current, onOpen }: { item: AccessRequest; current: boo
       >
         <span className="min-w-0 flex-1 text-foreground da-body-small">{item.queue_label}</span>
         <StatusDot tone={due.tone}>{due.text}</StatusDot>
-      </button>
+      </Button>
     </li>
   );
 }

@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { getForecastLedger } from '../../lib/v1/forecast';
-import { createForecastHandlers } from '../../mocks/forecast';
+import { createForecastHandlers, depositMetricsListHandler } from '../../mocks/forecast';
 import ForecastLedgerPage, { calibrationStats } from './ForecastLedgerPage';
 import { ledgerChartRows } from './FuelCharts';
 import { hasInterval } from './fuelParts';
@@ -21,7 +21,7 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   routeId = '';
-  server.resetHandlers(...createForecastHandlers());
+  server.resetHandlers(depositMetricsListHandler(), ...createForecastHandlers());
 });
 afterEach(() => navigate.mockReset());
 afterAll(() => server.close());

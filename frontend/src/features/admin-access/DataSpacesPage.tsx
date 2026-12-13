@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { EmptyState } from '../../design-system/EmptyState';
 import { StatusDot } from '../../design-system/StatusDot';
+import { Button } from '../../design-system/Button';
 import {
   SortableTh,
   TablePager,
@@ -129,14 +130,14 @@ function DataSpaceList() {
                   {view.rows.map((s) => (
                     <tr key={s.id} className="border-b border-border align-middle hover:bg-subtle">
                       <td className="px-da-lg py-da-md">
-                        <button
+                        <Button kind="ghost" size="sm"
                           type="button"
-                          className="flex min-w-0 flex-col gap-[2px] text-left"
+                          className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
                           onClick={() => navigate('admin', 'DATA_SPACES', s.id)}
                         >
                           <span className="truncate text-foreground da-body-strong">{s.name}</span>
                           <span className="truncate text-muted-foreground da-mono">{s.code}</span>
-                        </button>
+                        </Button>
                       </td>
                       <td className="px-da-lg py-da-md text-foreground da-body-small">
                         {s.steward_name}

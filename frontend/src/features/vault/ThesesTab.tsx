@@ -236,11 +236,11 @@ function ThesisCard({
         active ? 'border-ring bg-accent' : 'border-border bg-card',
       )}
     >
-      <button
-        type="button"
+      <Button
+        kind="ghost"
         onClick={onSelect}
         aria-pressed={active}
-        className="flex flex-col gap-[6px] text-left"
+        className="h-auto w-full flex-col gap-[6px] text-left"
       >
         <span className="text-foreground da-body-strong">
           {t.content?.statement ?? 'Không giải mã được bằng khoá đang mở'}
@@ -252,7 +252,7 @@ function ThesisCard({
           <Badge tone={status.tone}>{status.label}</Badge>
         </span>
         <span className="text-muted-foreground da-caption">{note}</span>
-      </button>
+      </Button>
       {active && t.status === 'open' && (
         <Button size="sm" className="self-start" onClick={() => setWithdrawing(true)}>
           Rút luận điểm

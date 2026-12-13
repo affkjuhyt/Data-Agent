@@ -1,6 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { toast as sonner, Toaster } from 'sonner';
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 
 /*
@@ -73,25 +74,27 @@ function ToastBody({ id, tone, message, action }: ToastOptions & { id: number | 
       <Icon name={icon.name} className={icon.className} />
       <p className="min-w-0 flex-1 text-card da-body-small">{message}</p>
       {action && (
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
           onClick={() => {
             action.onClick();
             sonner.dismiss(id);
           }}
-          className={cn('shrink-0 da-body-strong', ACTION[tone])}
+          className={cn('h-auto shrink-0 px-0 hover:bg-transparent da-body-strong', ACTION[tone])}
         >
           {action.label}
-        </button>
+        </Button>
       )}
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
         aria-label="Đóng thông báo"
         onClick={() => sonner.dismiss(id)}
-        className="shrink-0 text-muted-foreground hover:text-card"
+        className="size-7 shrink-0 p-0 text-muted-foreground hover:bg-transparent hover:text-card"
       >
         <Icon name="x" />
-      </button>
+      </Button>
     </div>
   );
 }

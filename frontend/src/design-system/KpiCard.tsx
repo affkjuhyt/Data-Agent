@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 import { Icon } from './Icon';
 
 /*
@@ -76,13 +77,14 @@ export function KpiCard({
             Bạn chưa có quyền xem chỉ số này
           </span>
           {onRequestAccess && (
-            <button
-              type="button"
+            <Button
+              kind="ghost"
+              size="sm"
               onClick={onRequestAccess}
-              className="text-primary da-body-strong hover:underline"
+              className="h-auto px-0 text-primary da-body-strong hover:bg-transparent hover:underline"
             >
               Yêu cầu quyền
-            </button>
+            </Button>
           )}
         </>
       )}

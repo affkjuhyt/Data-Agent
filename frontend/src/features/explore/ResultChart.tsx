@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { Button } from '../../design-system/Button';
 import { Segmented } from '../../design-system/Segmented';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import type { ExploreResult, ExploreRow } from '../../lib/v1/explore';
@@ -205,14 +206,15 @@ export function ResultChart({
         >
           {result.rows.map((row) => (
             <li key={row.key}>
-              <button
-                type="button"
+              <Button
+                kind="ghost"
+                size="sm"
                 onClick={() => drill(row)}
                 aria-label={`Đi sâu: ${row.label} (${describe(row)})`}
-                className="rounded-sm px-da-sm text-foreground da-caption hover:bg-subtle"
+                className="h-auto rounded-sm px-da-sm py-0 text-foreground da-caption"
               >
                 {row.label}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

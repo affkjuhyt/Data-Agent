@@ -99,6 +99,21 @@ def test_test_paths_in_pytest_args_go_to_their_own_suite() -> None:
     assert rs.own_targets(rs.Suite("unit", "api", "api"), paths) == []
 
 
+def test_a_small_docker_daemon_runs_one_suite_and_two_workers() -> None:
+    # 6 GiB, the laptop OrbStack VM that also runs the cluster.
+    jobs, workers = rs.fanout_for(6 << 30, 0)
+    assert jobs == 1 and workers == "2"
+    # An explicit TEST_JOBS is kept; the worker count still drops.
+    assert rs.fanout_for(6 << 30, 3) == (3, "2")
+    # CI-sized daemon, and a daemon we could not measure, keep the full fan-out.
+    assert rs.fanout_for(16 << 30, 0) == (0, "4")
+    assert rs.fanout_for(None, 0) == (0, "4")
+    unit_api = rs.Suite("unit", "api", "api")
+    assert rs.xdist_args(unit_api, "", "2") == ["-n", "2"]
+    assert rs.xdist_args(unit_api, "-n 0", "2") == []
+    assert rs.xdist_args(rs.Suite("unit", "crawler", "crawler"), "", "2") == []
+
+
 def test_a_module_importing_a_changed_one_counts_as_changed_transitively() -> None:
     sources = {
         "backend/services/worker_agent/understand/resolver.py": "import re\n",

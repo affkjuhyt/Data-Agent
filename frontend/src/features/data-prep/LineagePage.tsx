@@ -169,14 +169,14 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                 })}
               </svg>
               {layout.nodes.map((n) => (
-                <button
+                <Button
                   key={n.id}
-                  type="button"
+                  kind="ghost"
                   aria-pressed={n.id === node?.id}
                   onClick={() => setSelected({ kind: 'node', id: n.id })}
                   style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
                   className={cn(
-                    'absolute flex flex-col items-start gap-[2px] overflow-hidden rounded-sm border bg-card px-da-lg py-da-md text-left',
+                    'absolute h-auto flex-col items-start gap-[2px] overflow-hidden rounded-sm border bg-card px-da-lg py-da-md text-left',
                     n.focus
                       ? 'border-foreground shadow-[inset_0_0_0_0.5px_var(--foreground)]'
                       : n.late
@@ -194,7 +194,7 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                   >
                     {n.detail_text}
                   </span>
-                </button>
+                </Button>
               ))}
             </div>
           </div>

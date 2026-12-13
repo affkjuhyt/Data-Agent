@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import { Icon, type IconName } from '../../design-system/Icon';
 import type { V1State } from '../../lib/v1/useV1';
 import type { ExploreExplanation, ExploreResult, NextStep } from '../../lib/v1/explore';
@@ -51,13 +52,14 @@ export function ExplainPanel({
         ) : explanation.error && !explanation.loading ? (
           <p className="text-muted-foreground">
             Agent chưa đọc được kết quả.{' '}
-            <button
-              type="button"
+            <Button
+              kind="ghost"
+              size="sm"
               onClick={explanation.reload}
-              className="text-primary da-body-strong"
+              className="h-auto px-0 py-0 text-primary da-body-strong"
             >
               Thử lại
-            </button>
+            </Button>
           </p>
         ) : (
           <p className="text-muted-foreground">Agent đang đọc kết quả…</p>
@@ -70,17 +72,17 @@ export function ExplainPanel({
           <ul className="flex flex-col gap-da-lg">
             {result.next_steps.map((step) => (
               <li key={`${step.kind}-${step.title}`}>
-                <button
-                  type="button"
+                <Button
+                  kind="secondary"
                   onClick={() => onStep(step)}
-                  className="flex w-full items-start gap-[10px] rounded-md border border-border px-da-md py-da-sm text-left hover:border-border-strong"
+                  className="h-auto w-full items-start justify-start gap-[10px] px-da-md py-da-sm text-left hover:border-border-strong"
                 >
                   <Icon name={STEP_ICON[step.kind]} className="mt-[1px] text-foreground" />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-foreground da-body-strong">{step.title}</span>
                     <span className="text-muted-foreground da-caption">{step.detail}</span>
                   </span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

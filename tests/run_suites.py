@@ -7,7 +7,10 @@ every service), but:
 - the test tooling is baked into a cached image (tests/test-image.Dockerfile)
   instead of being pip-installed into a fresh container on every run;
 - the suites run at the same time — they share nothing but the Docker daemon
-  (every integration suite starts its own Postgres container on a random port);
+  (every integration suite starts its own Postgres container on a random port).
+  A daemon of 8 GiB or less is the laptop OrbStack VM, which also runs the
+  cluster, so there the suites run one at a time, the long unit suites use two
+  xdist workers instead of four, and each container is limited to 3 CPUs;
 - `changed` runs only the suites that the files changed since a base ref can
   affect;
 - `related` runs, in each of those suites, only the test files the changes touch:
@@ -88,6 +91,12 @@ SUITE_PYTEST_ARGS: dict[tuple[str, str], list[str]] = {
     ("unit", "ml_forecast"): XDIST,
 }
 
+# 8 GiB is the laptop OrbStack VM (measured 6 GiB on 13/12/2026), shared with
+# the cluster. Eight suites at once, three of them on four workers, used every
+# core of that VM. CI runners are larger and keep the full fan-out.
+SMALL_DOCKER_BYTES = 8 << 30
+SMALL_DOCKER_CPUS = "3"
+
 # Paths with no further meaning to this script: frontend code has its own
 # `make frontend-test`, docs and CI config run no Python.
 IRRELEVANT_PREFIXES = ("docs/", "frontend/", ".github/", ".claude/", "README", "CLAUDE.md")
@@ -102,6 +111,43 @@ class Suite:
     @property
     def label(self) -> str:
         return f"{self.kind}: {self.name}"
+
+
+def fanout_for(mem_bytes: int | None, jobs: int) -> tuple[int, str]:
+    """(jobs, xdist workers) for a daemon of `mem_bytes`.
+
+    `jobs` 0 means every suite at once. `mem_bytes` None — docker info failed —
+    keeps that fan-out, which is what a CI runner does.
+    """
+    if mem_bytes is None or mem_bytes > SMALL_DOCKER_BYTES:
+        return jobs, "4"
+    return (1 if jobs == 0 else jobs), "2"
+
+
+def docker_memory_bytes() -> int | None:
+    try:
+        out = subprocess.run(
+            ["docker", "info", "--format", "{{.MemTotal}}"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    raw = out.stdout.strip()
+    return int(raw) if raw.isdigit() else None
+
+
+def xdist_args(suite: Suite, pytest_args: str, workers: str) -> list[str]:
+    """`-n` for the long unit suites. An `-n` already in pytest_args wins."""
+    if (suite.kind, suite.name) not in SUITE_PYTEST_ARGS:
+        return []
+    argv = shlex.split(pytest_args)
+    if "-n" in argv or any(a.startswith("-n=") for a in argv):
+        return []
+    return ["-n", workers]
 
 
 def parse_suites(kind: str, spec: str) -> list[Suite]:
@@ -289,7 +335,14 @@ def build_test_image(suite: Suite, registry: str) -> str:
 
 
 def run_suite(
-    suite: Suite, registry: str, pytest_args: str, log_dir: Path, targets: list[str] | None = None
+    suite: Suite,
+    registry: str,
+    pytest_args: str,
+    log_dir: Path,
+    targets: list[str] | None = None,
+    *,
+    small: bool = False,
+    workers: str = "4",
 ) -> tuple[Suite, int, float, Path]:
     log = log_dir / f"{suite.kind}-{suite.name}.log"
     start = time.monotonic()
@@ -303,9 +356,11 @@ def run_suite(
         # --user 0, no bytecode, no pytest cache: the checkout is mounted, and a run
         # must not leave root-owned files in it.
         python_path = "/src/backend:/src"
-        cmd = [
-            "docker",
-            "run",
+        cmd = ["docker", "run"]
+        if small:
+            # Three cores leave the rest of the VM for the cluster and for macOS.
+            cmd += ["--cpus", SMALL_DOCKER_CPUS]
+        cmd += [
             "--rm",
             "--user",
             "0",
@@ -341,7 +396,7 @@ def run_suite(
             "no:cacheprovider",
             "-m",
             suite.kind,
-            *SUITE_PYTEST_ARGS.get((suite.kind, suite.name), []),
+            *xdist_args(suite, pytest_args, workers),
             *shlex.split(pytest_args),
             *(targets or [f"tests/{suite.kind}/{suite.name}"]),
         ]
@@ -410,15 +465,35 @@ def main() -> int:
     if not suites:
         return 0
 
+    mem = docker_memory_bytes()
+    jobs, workers = fanout_for(mem, args.jobs)
+    small = mem is not None and mem <= SMALL_DOCKER_BYTES
+    if mem is not None and small:
+        pace = "one suite at a time" if jobs == 1 else f"{jobs} suites at a time"
+        print(
+            f"docker has {mem / (1024**3):.1f} GiB; {pace}, "
+            f"xdist -n {workers}, {SMALL_DOCKER_CPUS} cpus per suite",
+            flush=True,
+        )
+
     started = time.monotonic()
     failed: list[Suite] = []
     timings: list[tuple[Suite, int, float]] = []
     with (
         tempfile.TemporaryDirectory(prefix="dataagent-tests-") as tmp,
-        ThreadPoolExecutor(max_workers=args.jobs or len(suites)) as pool,
+        ThreadPoolExecutor(max_workers=jobs or len(suites)) as pool,
     ):
         futures = [
-            pool.submit(run_suite, s, args.registry, args.pytest_args, Path(tmp), targets.get(s))
+            pool.submit(
+                run_suite,
+                s,
+                args.registry,
+                args.pytest_args,
+                Path(tmp),
+                targets.get(s),
+                small=small,
+                workers=workers,
+            )
             for s in suites
         ]
         # Each suite's output is printed whole when it finishes, never interleaved.

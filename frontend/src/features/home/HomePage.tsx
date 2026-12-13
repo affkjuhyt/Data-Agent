@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
+import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { listInbox, listRuns } from '../../lib/v1/api';
 import { getMyHome } from '../../lib/v1/home';
@@ -95,14 +96,14 @@ export default function HomePage() {
             onOpen={() => navigate('needs-you')}
             onOpenDetail={(detail) => navigate(detail.area, detail.page, detail.id)}
           />
-          <button
-            type="button"
+          <Button
+            kind="secondary"
             onClick={() => navigate('home', 'HOW_IT_WORKS')}
-            className="flex items-start gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left text-foreground da-body-small hover:border-border-strong"
+            className="h-auto items-start justify-start gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left text-foreground da-body-small hover:border-border-strong"
           >
             <Icon name="eye" className="mt-[2px] text-primary" />
             Mới dùng? Xem Data Agent hoạt động thế nào trong 2 phút.
-          </button>
+          </Button>
         </aside>
       </div>
     </>

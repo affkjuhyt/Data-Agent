@@ -5,6 +5,7 @@ import { Badge } from '../../design-system/Badge';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { StatusDot } from '../../design-system/StatusDot';
+import { Button } from '../../design-system/Button';
 import { cn } from '../../lib/utils';
 import { getEntity, getEntityModel, type EntityModel } from '../../lib/v1/semanticLayer';
 import { useV1 } from '../../lib/v1/useV1';
@@ -87,13 +88,13 @@ function ModelBody({ model }: { model: EntityModel }) {
               const e = node(placed.key);
               if (!e) return null;
               return (
-                <button
+                <Button kind="ghost" size="sm"
                   key={e.key}
                   type="button"
                   aria-pressed={e.key === focus}
                   onClick={() => setFocus(e.key)}
                   className={cn(
-                    'absolute flex flex-col overflow-hidden rounded-md border bg-card text-left',
+                    'absolute h-auto flex-col overflow-hidden rounded-md border bg-card p-0 text-left',
                     e.key === focus
                       ? 'border-primary'
                       : 'border-border-strong hover:border-primary',
@@ -116,7 +117,7 @@ function ModelBody({ model }: { model: EntityModel }) {
                       {c}
                     </span>
                   ))}
-                </button>
+                </Button>
               );
             })}
           </div>

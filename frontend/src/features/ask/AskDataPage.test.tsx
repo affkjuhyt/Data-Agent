@@ -90,7 +90,7 @@ describe('AskDataPage', () => {
     const box = screen.getByRole('textbox', { name: 'Câu hỏi' });
     fireEvent.change(box, { target: { value: 'Tồn kho cuối năm 2013' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    expect(send).toHaveBeenCalledWith('Tồn kho cuối năm 2013');
+    expect(send).toHaveBeenCalledWith('Tồn kho cuối năm 2013', 'auto', undefined, 'fast');
   });
 
   it('the conversation panel opens a recent chat and filters by title', async () => {
@@ -112,7 +112,12 @@ describe('AskDataPage', () => {
     expect(screen.getByText('Doanh thu Internet năm 2013 là bao nhiêu?', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /· 2,4 giây/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }));
-    expect(send).toHaveBeenCalledWith('Doanh thu Internet năm 2013 theo quý');
+    expect(send).toHaveBeenCalledWith(
+      'Doanh thu Internet năm 2013 theo quý',
+      'auto',
+      undefined,
+      'fast',
+    );
   });
 
   it('asks again, and opens Báo sai with the answer quoted', () => {

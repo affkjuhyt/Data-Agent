@@ -94,10 +94,10 @@ function SessionList() {
           <ul className="flex flex-col rounded-lg border border-border bg-card px-da-xl">
             {page.items.map((ws) => (
               <li key={ws.id} className="border-b border-border last:border-b-0">
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
                   onClick={() => navigate('analysis', 'SESSIONS', ws.id)}
-                  className="flex w-full items-center gap-da-md py-da-md text-left hover:bg-subtle"
+                  className="h-auto w-full flex-row items-center gap-da-md py-da-md text-left hover:bg-subtle"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-foreground da-body-strong">{ws.title}</span>
@@ -117,7 +117,7 @@ function SessionList() {
                     </span>
                   </span>
                   <SessionState ws={ws} />
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

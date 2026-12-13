@@ -82,4 +82,6 @@ Khi mở từ trích dẫn (`AskDataPage` điều hướng `data` / `DOCUMENT`):
 
 ## 6. Nhận diện
 
-Token trong `frontend/src/design-system/tokens.css` không còn nền ấm và màu teal của Figma. Nền là trường lạnh, nút là xanh thép, tiêu đề trang và con số dùng Literata, chữ giao diện dùng Be Vietnam Pro. Thanh bên dùng lớp `.da-rail` (nền mực). Số trên câu trả lời dùng `.da-metric`. Màn đăng nhập Keycloak lặp lại cùng màu và cùng chữ. Không thêm bộ component thứ hai.
+Token trong `frontend/src/design-system/tokens.css` không còn nền ấm và màu teal của Figma. Nền là trường lạnh, nút là xanh thép, tiêu đề trang và con số dùng Literata, chữ giao diện dùng Be Vietnam Pro. Thanh bên dùng lớp `.da-rail` (nền mực). Số trên câu trả lời dùng `.da-metric`. Màn đăng nhập Keycloak lặp lại cùng màu và cùng chữ.
+
+Lớp `design-system` chạy trên HeroUI 3.2.9 và `react-aria` 3.54.0 (đã kiểm npm 13/12/2026). `Button` và `Dialog` / `ConfirmDialog` bọc HeroUI; `Menu`, `Tabs`, `Select` còn trên React Aria Components 1.23 (peer của HeroUI) khi HeroUI chưa đủ separator / indicator trong jsdom. Màn hình vẫn import từ `design-system/*`, không import HeroUI trực tiếp.

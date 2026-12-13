@@ -148,13 +148,14 @@ export function BusinessNotesDrawer({
           <ul className="m-0 flex flex-col gap-da-xs pl-da-lg text-foreground da-body">
             {EXAMPLES.map((e) => (
               <li key={e}>
-                <button
-                  type="button"
-                  className="text-left hover:underline"
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  className="h-auto px-0 py-0 text-left underline-offset-2 hover:underline"
                   onClick={() => setContent(e)}
                 >
                   {e}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

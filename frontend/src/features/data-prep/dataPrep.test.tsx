@@ -110,11 +110,12 @@ describe('SqlPage', () => {
     await screen.findByRole('treeitem', { name: 'loans_dedup_0930' });
     const run = screen.getByRole('button', { name: /Chạy/ });
     fireEvent.click(run);
-    expect(run).toHaveAttribute('aria-busy', 'true');
+    // HeroUI Button does not keep aria-busy on the DOM; data-busy is the product mark.
+    expect(run).toHaveAttribute('data-busy', 'true');
     expect(run.querySelector('.animate-spin')).toBeNull();
     expect(document.querySelector('.sql-run-bar')).not.toBeNull();
     expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
-    expect(run).not.toHaveAttribute('aria-busy');
+    expect(run).not.toHaveAttribute('data-busy');
     expect(document.querySelector('.sql-run-bar')).toBeNull();
   });
 

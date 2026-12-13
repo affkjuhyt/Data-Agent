@@ -138,13 +138,14 @@ function IssueView({ issue, total }: { issue: QualityIssue; total: number }) {
               Trang này không có ảnh gốc để so; mở trong trình xem tài liệu để xem trang.
             </p>
           )}
-          <button
-            type="button"
-            className="self-start text-primary da-label hover:underline"
+          <Button
+            kind="ghost"
+            size="sm"
+            className="h-auto self-start px-0 py-0 text-primary da-label underline-offset-2 hover:underline"
             onClick={() => navigate('data', 'DOCUMENT', issue.document.id)}
           >
             Mở trong trình xem tài liệu
-          </button>
+          </Button>
         </section>
         <section
           aria-label="Văn bản agent đọc được"

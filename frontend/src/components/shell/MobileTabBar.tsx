@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import { Icon, type IconName } from '../../design-system/Icon';
 import { cn } from '../../lib/utils';
 import type { AreaId } from './areas';
@@ -62,13 +63,14 @@ export function MobileTabBar({
         const current = tab.id === active;
         const count = tab.id === 'needs-you' ? needsYouCount : undefined;
         return (
-          <button
+          <Button
             key={tab.id}
-            type="button"
+            kind="ghost"
+            size="sm"
             aria-current={current ? 'page' : undefined}
             onClick={() => onSelect(tab.id)}
             className={cn(
-              'relative flex w-[72px] flex-col items-center gap-da-xs da-label',
+              'relative h-auto w-[72px] flex-col gap-da-xs px-0 py-0 da-label',
               current ? 'text-primary' : 'text-muted-foreground',
             )}
           >
@@ -79,7 +81,7 @@ export function MobileTabBar({
                 {count}
               </span>
             )}
-          </button>
+          </Button>
         );
       })}
     </nav>

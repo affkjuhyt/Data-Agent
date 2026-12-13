@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Icon } from '../../../design-system/Icon';
+import { Button } from '../../../design-system/Button';
+import { Input } from '../../../design-system/Input';
 import { listConversations } from '../../../lib/v1/questions';
 import { cn } from '../../../lib/utils';
 
 /*
- * The left panel of the chat: a new conversation, a search over every conversation (the api's
- * `q`: filtering the 30 loaded ones said "Không có cuộc trò chuyện khớp" for an older one), and
- * the recent conversations themselves (GET /v1/conversations), newest first.
+ * Holistics Reporting keeps favorites and search beside content. This panel is the chat
+ * list: new conversation, search (GET /v1/conversations?q=), then recent threads.
  */
 
 const SEARCH_DELAY_MS = 250;
@@ -62,7 +62,6 @@ export function ConversationPanel({
         .then((page) => {
           if (live) setFound(titled(page.items));
         })
-        // Without the search, the loaded ones are filtered here rather than showing nothing.
         .catch(() => {
           if (live)
             setFound(recent.filter((c) => c.title.toLowerCase().includes(term.toLowerCase())));
@@ -79,24 +78,18 @@ export function ConversationPanel({
       aria-label="Cuộc trò chuyện"
       className="flex w-[260px] shrink-0 flex-col gap-da-md border-r border-border bg-subtle/40 px-da-md py-da-lg max-[1023px]:hidden"
     >
-      <button
-        type="button"
-        onClick={onNew}
-        className="inline-flex items-center gap-da-sm rounded-md px-da-md py-da-sm text-foreground da-body-strong hover:bg-subtle"
-      >
-        <Icon name="plus" size={16} /> Cuộc trò chuyện mới
-      </button>
-      <label className="flex items-center gap-da-sm rounded-md border border-border bg-card px-da-md py-[6px]">
-        <Icon name="search" size={14} className="text-muted-foreground" />
-        <input
-          type="search"
-          aria-label="Tìm cuộc trò chuyện"
-          placeholder="Tìm cuộc trò chuyện"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-foreground outline-none da-body-small placeholder:text-muted-foreground"
-        />
-      </label>
+      <Button kind="ghost" icon="plus" onClick={onNew} className="justify-start px-da-md">
+        Cuộc trò chuyện mới
+      </Button>
+      <Input
+        type="search"
+        icon="search"
+        aria-label="Tìm cuộc trò chuyện"
+        placeholder="Tìm cuộc trò chuyện"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="w-full"
+      />
       <div className="flex min-h-0 flex-col gap-[2px] overflow-y-auto">
         <span className="px-da-md text-muted-foreground da-overline">Gần đây</span>
         {shown.length === 0 ? (
@@ -109,19 +102,19 @@ export function ConversationPanel({
           </p>
         ) : (
           shown.map((c) => (
-            <button
+            <Button
               key={c.id}
-              type="button"
+              kind="ghost"
+              icon="chat"
               aria-current={c.id === activeId ? 'page' : undefined}
               onClick={() => onOpen(c.id)}
               className={cn(
-                'flex items-center gap-da-sm truncate rounded-md px-da-md py-da-sm text-left da-body-small',
-                c.id === activeId ? 'bg-accent text-primary' : 'text-foreground hover:bg-subtle',
+                'h-auto w-full justify-start truncate px-da-md py-da-sm da-body-small',
+                c.id === activeId ? 'bg-accent text-primary' : undefined,
               )}
             >
-              <Icon name="chat" size={14} className="shrink-0 text-muted-foreground" />
               <span className="truncate">{c.title}</span>
-            </button>
+            </Button>
           ))
         )}
       </div>

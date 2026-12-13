@@ -1,3 +1,4 @@
+import { Button } from '../../../../design-system/Button';
 import { Icon } from '../../../../design-system/Icon';
 import { formatNumber } from '../../../../lib/formatVN';
 
@@ -124,28 +125,28 @@ export function PointMenu({
           </span>
           <span className="flex-1" />
           {onFilter && (
-            <button type="button" className={action} onClick={() => onFilter(point.category)}>
-              <Icon name="filter" size={14} /> Lọc theo giá trị này
-            </button>
+            <Button kind="ghost" size="sm" icon="filter" className={action} onClick={() => onFilter(point.category)}>
+              Lọc theo giá trị này
+            </Button>
           )}
           {onExclude && (
-            <button type="button" className={action} onClick={() => onExclude(point.category)}>
-              <Icon name="eye" size={14} /> Loại bỏ điểm này
-            </button>
+            <Button kind="ghost" size="sm" icon="eye" className={action} onClick={() => onExclude(point.category)}>
+              Loại bỏ điểm này
+            </Button>
           )}
           {onWhy && (
-            <button type="button" className={action} onClick={() => onWhy(point.category)}>
-              <Icon name="sparkles" size={14} /> Phân tích vì sao
-            </button>
+            <Button kind="ghost" size="sm" icon="sparkles" className={action} onClick={() => onWhy(point.category)}>
+              Phân tích vì sao
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="x"
             aria-label="Bỏ chọn điểm"
             onClick={() => onPick(null)}
-            className="rounded p-[3px] text-muted-foreground hover:bg-card"
-          >
-            <Icon name="x" size={14} />
-          </button>
+            className="size-6 min-w-6 px-0 text-muted-foreground"
+          />
         </div>
       )}
     </div>

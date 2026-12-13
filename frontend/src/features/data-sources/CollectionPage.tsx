@@ -4,7 +4,6 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { Icon } from '../../design-system/Icon';
 import { RunStep } from '../../design-system/RunStep';
 import { StatusDot } from '../../design-system/StatusDot';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
@@ -284,14 +283,14 @@ function DocumentBody({ doc, onClose }: { doc: DocumentDetail; onClose: () => vo
     <>
       <div className="flex items-start gap-da-md">
         <h2 className="min-w-0 flex-1 text-foreground da-heading-2">{doc.title}</h2>
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
+          icon="x"
           onClick={onClose}
           aria-label="Đóng chi tiết tài liệu"
-          className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-subtle"
-        >
-          <Icon name="x" />
-        </button>
+          className="size-7 min-w-7 px-0 text-muted-foreground"
+        />
       </div>
       <p className="text-muted-foreground da-caption">{doc.origin_text}</p>
       <LinkButton area="data" page="DOCUMENT" id={doc.id}>

@@ -192,7 +192,7 @@ export default function IntegrationsPage() {
                           className={cn('border-b border-border', isCurrent && 'bg-subtle')}
                         >
                           <td className="px-da-lg py-da-md">
-                            <button
+                            <Button kind="ghost" size="sm"
                               type="button"
                               onClick={() => setSelected(client.id)}
                               className="flex w-full min-w-0 flex-col gap-[2px] text-left"
@@ -205,7 +205,7 @@ export default function IntegrationsPage() {
                                   .filter(Boolean)
                                   .join(' · ')}
                               </span>
-                            </button>
+                            </Button>
                           </td>
                           <td className="py-da-md text-foreground da-mono">
                             {client.scopes.join(', ') || '—'}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../../../../design-system/Button';
 import { Icon } from '../../../../design-system/Icon';
 import { RunSql } from '../RunSql';
 
@@ -7,16 +8,17 @@ export function SqlBlock({ queryRunId }: { queryRunId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-da-xs">
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="database"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex w-fit items-center gap-da-xs text-muted-foreground da-label hover:text-foreground"
+        className="h-auto w-fit px-0 text-muted-foreground"
       >
-        <Icon name="database" size={14} />
         SQL đã chạy
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
-      </button>
+      </Button>
       {open && <RunSql queryRunId={queryRunId} />}
     </div>
   );

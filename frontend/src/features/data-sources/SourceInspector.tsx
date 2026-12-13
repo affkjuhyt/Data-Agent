@@ -125,12 +125,12 @@ function SourceTables({
       <ul className="flex flex-col divide-y divide-border">
         {tables.map((item) => (
           <li key={item.id}>
-            <button
-              type="button"
+            <Button
+              kind="ghost"
               aria-pressed={item.id === table?.id}
               onClick={() => setPicked(item.id)}
               className={cn(
-                'flex w-full flex-col items-start gap-[2px] py-da-sm text-left',
+                'h-auto w-full flex-col items-start gap-[2px] px-0 py-da-sm text-left',
                 item.id === table?.id && 'bg-subtle',
               )}
             >
@@ -146,7 +146,7 @@ function SourceTables({
                   .filter(Boolean)
                   .join(' · ')}
               </span>
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 
 /*
  * The bordered block the v3.1 screens are built from ("Dashboard", "Phiên gần đây",
@@ -49,12 +50,13 @@ export function Card({
 /** "Xem tất cả", "Quản lý kết nối →": the text link at the right of a card title. */
 export function CardLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="ghost"
+      size="sm"
       onClick={onClick}
-      className="shrink-0 text-primary da-body-strong hover:underline"
+      className="h-auto shrink-0 px-0 text-primary da-body-strong hover:bg-transparent hover:underline"
     >
       {children}
-    </button>
+    </Button>
   );
 }

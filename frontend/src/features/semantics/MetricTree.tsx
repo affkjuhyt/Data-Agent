@@ -1,3 +1,4 @@
+import { Button } from '../../design-system/Button';
 import type { MetricIdentity } from '../../lib/v1/metrics';
 
 /*
@@ -71,14 +72,15 @@ function Group({
                   {self === 'metric' ? KIND[identity.kind] : 'Mở'}
                 </span>
                 {links.map((node) => (
-                  <button
+                  <Button
                     key={node.metric_id}
-                    type="button"
+                    kind="ghost"
+                    size="sm"
                     onClick={() => onOpen(node.metric_id)}
-                    className="text-primary hover:underline"
+                    className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
                   >
                     {node.name}
-                  </button>
+                  </Button>
                 ))}
               </span>
             </li>

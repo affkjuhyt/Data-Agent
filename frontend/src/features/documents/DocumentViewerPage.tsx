@@ -148,13 +148,14 @@ function FileViewer({ doc }: { doc: DocumentView }) {
           <span className="whitespace-nowrap text-muted-foreground da-caption">
             Phi cấu trúc ›{' '}
             {collection ? (
-              <button
-                type="button"
-                className="hover:text-foreground hover:underline"
+              <Button
+                kind="ghost"
+                size="sm"
+                className="h-auto px-0 py-0 text-inherit underline-offset-2 hover:text-foreground hover:underline"
                 onClick={() => navigate('data', 'COLLECTION', collection.id)}
               >
                 {collection.name}
-              </button>
+              </Button>
             ) : null}{' '}
             ›
           </span>
@@ -307,18 +308,16 @@ function PageButton({
   flip?: boolean;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      kind="ghost"
+      size="sm"
       aria-label={label}
-      aria-disabled={disabled || undefined}
-      onClick={disabled ? undefined : onClick}
-      className={cn(
-        'inline-flex size-7 items-center justify-center rounded-md text-muted-foreground',
-        disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-subtle hover:text-foreground',
-      )}
+      disabled={disabled}
+      onClick={onClick}
+      className="size-7 min-w-7 px-0 text-muted-foreground"
     >
       <Icon name="chevron-right" className={flip ? 'rotate-180' : undefined} />
-    </button>
+    </Button>
   );
 }
 
@@ -600,12 +599,12 @@ function FieldsTab({ doc, onJump }: { doc: DocumentView; onJump: (page: number) 
 function FieldRow({ field, onJump }: { field: ExtractedField; onJump: (page: number) => void }) {
   return (
     <li>
-      <button
-        type="button"
+      <Button
+        kind="ghost"
         onClick={() => onJump(field.page)}
         aria-label={`${field.name}: ${field.value}, trang ${field.page}, độ tin ${field.confidence.toFixed(2).replace('.', ',')}`}
         className={cn(
-          'flex w-full items-center gap-da-md rounded-md px-da-md py-da-sm text-left hover:bg-subtle',
+          'h-auto w-full flex-row items-center gap-da-md rounded-md px-da-md py-da-sm text-left hover:bg-subtle',
           field.review ? 'border border-border' : 'border-b border-border',
         )}
       >
@@ -617,7 +616,7 @@ function FieldRow({ field, onJump }: { field: ExtractedField; onJump: (page: num
         <StatusDot tone={field.review ? 'warning' : 'success'}>
           {field.confidence.toFixed(2).replace('.', ',')}
         </StatusDot>
-      </button>
+      </Button>
     </li>
   );
 }
@@ -669,16 +668,16 @@ function ChunksTab({ doc, onJump }: { doc: DocumentView; onJump: (page: number) 
           <ul className="flex flex-col gap-da-lg">
             {p.items.map((c) => (
               <li key={c.id}>
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
                   onClick={() => onJump(c.page)}
-                  className="flex w-full flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
+                  className="h-auto w-full flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
                 >
                   <span className="text-muted-foreground da-mono">
                     tr.{c.page} · đoạn {c.ordinal}
                   </span>
                   <span className="text-foreground da-body-small">{c.text}</span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

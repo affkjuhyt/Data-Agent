@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../../../../design-system/Button';
 import { Icon } from '../../../../design-system/Icon';
 
 /** "Lưu ý": what the reader should keep in mind about this answer (answer_blocks.py caveats).
@@ -11,16 +12,17 @@ export function CaveatsBlock({ items }: { items: string[] }) {
       aria-label="Lưu ý"
       className="flex flex-col gap-da-xs rounded-md border border-warning/30 bg-warning-subtle px-da-md py-da-sm"
     >
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="alert"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="inline-flex items-center gap-da-xs text-left text-foreground da-label"
+        className="h-auto justify-start gap-da-xs px-0 py-0 text-left text-foreground da-label"
       >
-        <Icon name="alert" size={14} className="text-warning" />
         Lưu ý ({items.length})
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} className="text-muted-foreground" />
-      </button>
+      </Button>
       {open && (
         <ul className="m-0 list-disc pl-da-lg da-body-small text-foreground">
           {items.map((item) => (

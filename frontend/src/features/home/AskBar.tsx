@@ -67,14 +67,15 @@ export function AskBar({
       {questions.length > 0 && (
         <div className="flex flex-wrap gap-da-md">
           {questions.map((q) => (
-            <button
+            <Button
               key={q}
-              type="button"
+              kind="secondary"
+              size="sm"
               onClick={() => onAsk(q)}
-              className="rounded-lg border border-border px-da-md py-da-xs text-foreground da-body-small transition-colors duration-[120ms] ease-out hover:border-border-strong hover:bg-subtle"
+              className="h-auto rounded-lg border border-border px-da-md py-da-xs text-foreground da-body-small hover:border-border-strong"
             >
               {q}
-            </button>
+            </Button>
           ))}
         </div>
       )}

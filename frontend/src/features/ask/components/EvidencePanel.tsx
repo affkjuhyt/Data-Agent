@@ -8,6 +8,7 @@
  * yet, so the panel explains the whole answer, one block per query result.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
 import { StatusDot } from '../../../design-system/StatusDot';
 import { formatDateTime, formatDuration, formatNumber, formatTime } from '../../../lib/formatVN';
@@ -135,14 +136,15 @@ function RunDetail({ run, index, total }: { run: EvidenceRun; index: number; tot
 
       {run.sql && (
         <div className="flex flex-col gap-da-sm">
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             aria-expanded={sqlOpen}
-            onClick={() => setSqlOpen(v => !v)}
-            className="w-fit text-primary hover:underline da-body-strong"
+            onClick={() => setSqlOpen((v) => !v)}
+            className="h-auto w-fit px-0 py-0 text-primary da-body-strong underline-offset-2 hover:underline"
           >
             {sqlOpen ? 'Ẩn câu lệnh SQL' : 'Xem câu lệnh SQL'}
-          </button>
+          </Button>
           {sqlOpen && (
             <>
               <SqlBlock sql={run.sql} />
@@ -188,9 +190,14 @@ export function EvidencePanel({ message, onClose }: { message: AskMessage | null
     <div className="flex items-center gap-da-md">
       <h2 className="m-0 min-w-0 flex-1 text-foreground da-heading-2">Cách tính</h2>
       {onClose && (
-        <button type="button" aria-label="Đóng" onClick={onClose} className="inline-flex size-7 items-center justify-center rounded-md text-foreground hover:bg-subtle">
-          <Icon name="x" />
-        </button>
+        <Button
+          kind="ghost"
+          size="sm"
+          icon="x"
+          aria-label="Đóng"
+          onClick={onClose}
+          className="size-7 min-w-7 px-0"
+        />
       )}
     </div>
   );

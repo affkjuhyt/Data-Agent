@@ -240,15 +240,15 @@ export function AssistantTurn({
           {/* E5: each once, at most three, whichever path wrote them (the governed path's own
               suggestions were four). */}
           {[...new Set(message.suggestions)].slice(0, 3).map((q) => (
-            <button
+            <Button
               key={q}
-              type="button"
+              kind="secondary"
+              size="sm"
               disabled={busy}
               onClick={() => onAsk(q)}
-              className="inline-flex items-center gap-da-xs rounded-md border border-border px-da-md py-[5px] text-foreground da-body-small hover:bg-subtle disabled:opacity-50"
             >
               {q}
-            </button>
+            </Button>
           ))}
         </div>
       )}

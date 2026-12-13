@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { AutocompleteTextArea, type Suggestion } from '../../../design-system/AutocompleteTextArea';
+import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
 import { Segmented } from '../../../design-system/Segmented';
 import type { ExploreModel } from '../../../lib/v1/explore';
-import { cn } from '../../../lib/utils';
 import { CHAT_COMMANDS } from '../chatCommands';
 
 /*
@@ -148,14 +148,14 @@ export function ChatComposer({
             >
               <Icon name={p.kind === 'metric' ? 'chart' : 'layers'} size={12} />
               {p.label}
-              <button
-                type="button"
+              <Button
+                kind="ghost"
+                icon="x"
+                size="sm"
                 aria-label={`Bỏ ${p.label}`}
                 onClick={() => setPins((prev) => prev.filter((x) => x.label !== p.label))}
-                className="inline-flex"
-              >
-                <Icon name="x" size={12} />
-              </button>
+                className="size-5 min-h-0 px-0"
+              />
             </span>
           ))}
         </div>
@@ -184,27 +184,17 @@ export function ChatComposer({
           className="max-h-[200px] min-h-8 flex-1 resize-none bg-transparent py-1.5 text-foreground outline-none da-body placeholder:text-muted-foreground"
         />
         {sending ? (
-          <button
-            type="button"
-            onClick={onStop}
-            aria-label="Dừng"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-subtle text-foreground hover:bg-border"
-          >
-            <Icon name="x" />
-          </button>
+          <Button kind="secondary" icon="x" size="sm" aria-label="Dừng" onClick={onStop} className="size-8 px-0" />
         ) : null}
-        <button
-          type="button"
-          onClick={submit}
-          disabled={!text.trim() && pins.length === 0}
+        <Button
+          kind="primary"
+          icon="arrow-up"
+          size="sm"
           aria-label="Gửi câu hỏi"
-          className={cn(
-            'inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary-hover',
-            'disabled:bg-subtle disabled:text-muted-foreground',
-          )}
-        >
-          <Icon name="arrow-up" />
-        </button>
+          disabled={!text.trim() && pins.length === 0}
+          onClick={submit}
+          className="size-8 px-0"
+        />
       </div>
     </div>
   );

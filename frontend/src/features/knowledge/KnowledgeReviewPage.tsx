@@ -259,13 +259,14 @@ function FindingsTable({
               </td>
               <td className="px-da-lg py-[10px] text-foreground">{KIND[f.kind]}</td>
               <td className="px-da-lg py-[10px]">
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
+                  size="sm"
                   onClick={() => onSelect(f.id)}
-                  className="text-left text-foreground hover:underline"
+                  className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
                 >
                   {f.subject_text}
-                </button>
+                </Button>
               </td>
               <td className="px-da-lg py-[10px] text-foreground">{f.detail}</td>
             </tr>

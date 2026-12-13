@@ -1,4 +1,5 @@
 import { cn } from '../lib/utils';
+import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 
 /*
@@ -35,13 +36,14 @@ export function RunStep({
   const s = STATE[state];
   const time = duration ?? (state === 'running' ? '…' : '—');
   return (
-    <button
-      type="button"
+    <Button
+      kind="ghost"
+      size="sm"
       onClick={onSelect}
       aria-current={state === 'running' ? 'step' : undefined}
       aria-pressed={onSelect ? selected : undefined}
       className={cn(
-        'flex w-full items-start gap-da-md rounded-md py-da-sm text-left',
+        'h-auto w-full items-start justify-start gap-da-md rounded-md py-da-sm text-left',
         onSelect && 'hover:bg-subtle',
         selected && 'bg-subtle',
       )}
@@ -63,6 +65,6 @@ export function RunStep({
         {detail && <span className="text-muted-foreground da-caption">{detail}</span>}
       </span>
       <span className="shrink-0 text-muted-foreground da-mono">{time}</span>
-    </button>
+    </Button>
   );
 }

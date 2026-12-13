@@ -238,12 +238,12 @@ function EntryCard({
   const status = STATUS[entry.status];
   return (
     <li>
-      <button
-        type="button"
+      <Button
+        kind="ghost"
         aria-current={selected ? 'true' : undefined}
         onClick={onSelect}
         className={cn(
-          'flex w-full flex-col gap-da-xs rounded-md border px-da-md py-da-sm text-left',
+          'h-auto w-full flex-col gap-da-xs rounded-md border px-da-md py-da-sm text-left',
           selected
             ? 'border-primary bg-accent'
             : 'border-border bg-card hover:border-border-strong',
@@ -267,7 +267,7 @@ function EntryCard({
             .filter(Boolean)
             .join(' · ')}
         </span>
-      </button>
+      </Button>
     </li>
   );
 }

@@ -1,5 +1,6 @@
-import { cn } from '../../lib/utils';
+import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
+import { cn } from '../../lib/utils';
 import { routePath } from '../../routePath';
 import type { Surface } from '../../constants';
 import type { ShellDoor } from './viewerNav';
@@ -38,38 +39,41 @@ export function ViewerSidebar({
           aria-label="Chế độ"
           className="mb-da-md grid grid-cols-2 gap-px rounded-md bg-subtle p-px"
         >
-          <button
-            type="button"
+          <Button
+            kind="ghost"
+            size="sm"
             aria-pressed={surface === 'ask'}
             onClick={() => onSurface('ask')}
             className={cn(
-              'rounded-md px-da-sm py-da-xs da-caption',
+              'h-auto rounded-md px-da-sm py-da-xs da-caption',
               surface === 'ask' ? 'bg-card text-foreground' : 'text-muted-foreground',
             )}
           >
             Báo cáo
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            kind="ghost"
+            size="sm"
             aria-pressed={surface === 'prepare'}
             onClick={() => onSurface('prepare')}
             className={cn(
-              'rounded-md px-da-sm py-da-xs da-caption',
+              'h-auto rounded-md px-da-sm py-da-xs da-caption',
               surface === 'prepare' ? 'bg-card text-foreground' : 'text-muted-foreground',
             )}
           >
             Dữ liệu
-          </button>
+          </Button>
         </div>
       )}
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="search"
         onClick={onSearch}
-        className="mb-da-md flex h-8 items-center gap-da-sm rounded-md bg-subtle px-da-md text-left text-muted-foreground da-body-small"
+        className="mb-da-md h-8 justify-start gap-da-sm rounded-md bg-subtle px-da-md text-left text-muted-foreground da-body-small"
       >
-        <Icon name="search" />
         Tìm
-      </button>
+      </Button>
       <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
         {doors.map((door, index) => {
           const current = door.id === activeId;

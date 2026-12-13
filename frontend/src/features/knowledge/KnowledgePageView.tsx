@@ -3,6 +3,7 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
+import { Button } from '../../design-system/Button';
 import { StatusDot } from '../../design-system/StatusDot';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Segmented } from '../../design-system/Segmented';
@@ -123,12 +124,12 @@ function PageCard({
 }) {
   const status = STATUS[page.status];
   return (
-    <button
-      type="button"
+    <Button
+      kind="ghost"
       aria-current={active ? 'page' : undefined}
       onClick={onOpen}
       className={cn(
-        'flex w-full flex-col items-start gap-da-xs rounded-md border px-da-lg py-[10px] text-left',
+        'h-auto w-full flex-col items-start gap-da-xs rounded-md border px-da-lg py-[10px] text-left',
         active ? 'border-ring bg-accent' : 'border-border bg-card hover:bg-subtle',
       )}
     >
@@ -136,7 +137,7 @@ function PageCard({
       <Badge tone={status.tone}>
         {KIND[page.kind]} · {status.label}
       </Badge>
-    </button>
+    </Button>
   );
 }
 
@@ -223,9 +224,13 @@ function Content({ page }: { page: KnowledgePage }) {
                 key={i}
                 content={`Điền từ lượt truy vấn ${segment.query_run_id} · ${segment.source_title}`}
               >
-                <button type="button" className="text-info da-body-strong hover:underline">
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  className="h-auto px-0 py-0 text-info da-body-strong underline-offset-2 hover:underline"
+                >
                   {segment.figure}
-                </button>
+                </Button>
               </Tooltip>
             ) : (
               <span key={i}>{segment.text}</span>
@@ -399,13 +404,14 @@ function LinksCard({ page }: { page: KnowledgePage }) {
                 {l.direction === 'out' ? 'Đi' : 'Đến'}
               </span>
               {l.page_id ? (
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
+                  size="sm"
                   onClick={() => navigate('data', 'KNOWLEDGE', l.page_id ?? undefined)}
-                  className="text-left text-foreground hover:underline"
+                  className="h-auto px-0 py-0 text-left text-foreground underline-offset-2 hover:underline"
                 >
                   {l.title}
-                </button>
+                </Button>
               ) : (
                 <span className="text-foreground">{l.title}</span>
               )}

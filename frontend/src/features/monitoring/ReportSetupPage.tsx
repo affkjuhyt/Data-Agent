@@ -235,7 +235,7 @@ function ReportBody({ report }: { report: ReportSchedule }) {
                   onDrop={() => dragging && move(dragging, i)}
                   className={cn('flex items-start gap-da-sm', dragging === s.key && 'opacity-50')}
                 >
-                  <button
+                  <Button kind="ghost" size="sm"
                     type="button"
                     draggable
                     aria-label={`Đổi thứ tự ${s.title} (mũi tên lên, xuống)`}
@@ -245,7 +245,7 @@ function ReportBody({ report }: { report: ReportSchedule }) {
                     className="mt-[2px] cursor-grab rounded-sm px-[2px] text-muted-foreground da-caption"
                   >
                     ⠿
-                  </button>
+                  </Button>
                   <div className="flex flex-col gap-[2px]">
                     <Checkbox
                       checked={s.enabled}

@@ -297,14 +297,15 @@ function AlertBody({ alert }: { alert: Alert }) {
               <p className="text-foreground da-body">{alert.analysis.summary}</p>
               <FactorTable factors={alert.analysis.factors} total={total} />
               <div className="flex flex-wrap gap-da-lg da-body-small">
-                <button
-                  type="button"
+                <Button
+                  kind="ghost"
+                  size="sm"
                   aria-expanded={showSql}
                   onClick={() => setShowSql((v) => !v)}
-                  className="text-primary hover:underline"
+                  className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
                 >
                   {showSql ? 'Ẩn truy vấn' : 'Xem truy vấn'}
-                </button>
+                </Button>
               </div>
               {showSql && (
                 <pre className="overflow-x-auto rounded-md bg-subtle p-da-md text-foreground da-mono">

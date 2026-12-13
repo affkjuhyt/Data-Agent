@@ -285,25 +285,26 @@ function Pill({
   return (
     <span className={cn('inline-flex items-center gap-da-sm px-da-md py-da-xs', PILL_TONE[tone])}>
       {onOpen ? (
-        <button
-          type="button"
+        <Button
+          kind="ghost"
+          size="sm"
           onClick={onOpen}
           aria-label={`Sửa lọc ${name}`}
-          className="inline-flex items-center gap-da-sm"
+          className="h-auto gap-da-sm px-0 py-0"
         >
           {body}
-        </button>
+        </Button>
       ) : (
         body
       )}
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
+        icon="x"
         onClick={onRemove}
         aria-label={`Bỏ ${name}`}
-        className="inline-flex text-muted-foreground hover:text-foreground"
-      >
-        <Icon name="x" />
-      </button>
+        className="size-6 min-w-6 px-0 text-muted-foreground"
+      />
     </span>
   );
 }

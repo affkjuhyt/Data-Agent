@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Button } from '../../../design-system/Button';
 import { Icon, type IconName } from '../../../design-system/Icon';
 import { cn } from '../../../lib/utils';
 import type { StepStatus, TurnStep } from '../steps';
@@ -103,11 +104,12 @@ export function StepTimeline({
 
   return (
     <div className="flex flex-col gap-da-sm">
-      <button
-        type="button"
+      <Button
+        kind="ghost"
+        size="sm"
         aria-expanded={isOpen}
         onClick={() => setOpen(!isOpen)}
-        className="inline-flex max-w-full items-center gap-da-xs text-muted-foreground da-label hover:text-foreground"
+        className="max-w-full px-0 text-muted-foreground"
       >
         <Icon
           name={running ? 'refresh' : 'sparkles'}
@@ -116,7 +118,7 @@ export function StepTimeline({
         />
         <span className="truncate">{label}</span>
         <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={14} className="shrink-0" />
-      </button>
+      </Button>
       {!running && operatorWhy && (
         <p className="m-0 text-muted-foreground da-caption" data-testid="operator-why">
           {operatorWhy}
@@ -160,17 +162,17 @@ export function StepTimeline({
                     )}
                   </div>
                   {step.status !== 'running' && (
-                    <button
-                      type="button"
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      icon={isExpanded ? 'chevron-down' : 'chevron-right'}
                       aria-label={`Xem chi tiết: ${step.title}`}
                       aria-expanded={isExpanded}
                       onClick={() =>
                         setExpanded((prev) => ({ ...prev, [step.stepId]: !prev[step.stepId] }))
                       }
-                      className="rounded-sm p-[2px] text-muted-foreground hover:bg-subtle hover:text-foreground"
-                    >
-                      <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={14} />
-                    </button>
+                      className="size-6 min-w-6 px-0 text-muted-foreground"
+                    />
                   )}
                 </div>
                 {note && step.status !== 'running' && (
