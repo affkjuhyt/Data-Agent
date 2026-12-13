@@ -1,4 +1,5 @@
 import { type Page, api, ok } from './client';
+import { allPages } from './dataPrep';
 import { listForecastSeries } from './forecast';
 import { readDataset, type Dataset, type DatasetWire } from './types';
 
@@ -27,8 +28,6 @@ export type CatalogAsset = {
   /** The thing this asset was taken from, when that thing has its own screen. */
   sourceLink: CatalogLink | null;
 };
-
-const ALL = { page_size: 500 };
 
 const ORIGIN: Record<string, string> = {
   source: 'Nguồn đã kết nối',
@@ -172,17 +171,16 @@ export const KIND_LABEL: Record<CatalogKind, string> = {
 /** Tables, their columns, documents, forecast series and REST APIs, as one list. */
 export async function listCatalog(): Promise<Page<CatalogAsset>> {
   const [datasets, documents, series, sources] = await Promise.all([
-    ok<Page<DatasetWire>>(api.GET('/v1/datasets', { params: { query: ALL } })).then((page) =>
-      page.items.map(readDataset),
-    ),
-    ok<Page<DocumentRow>>(api.GET('/v1/documents', { params: { query: ALL } })).then(
-      (page) => page.items,
-    ),
+    allPages((page) =>
+      ok<Page<DatasetWire>>(api.GET('/v1/datasets', { params: { query: page } })),
+    ).then((page) => page.items.map(readDataset)),
+    allPages((page) =>
+      ok<Page<DocumentRow>>(api.GET('/v1/documents', { params: { query: page } })),
+    ).then((page) => page.items),
     listForecastSeries().catch(() => ({ items: [], next_page_token: '' })),
-    ok<Page<SourceRow>>(api.GET('/v1/sources', { params: { query: ALL } })).catch(() => ({
-      items: [],
-      next_page_token: '',
-    })),
+    allPages((page) =>
+      ok<Page<SourceRow>>(api.GET('/v1/sources', { params: { query: page } })),
+    ).catch(() => ({ items: [], next_page_token: '' })),
   ]);
   const columns = await columnsByDataset(datasets);
   return {

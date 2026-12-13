@@ -39,26 +39,37 @@ export interface SqlResult {
   sql_executed: string | null;
 }
 
-const listDatasets = async (): Promise<DatasetRow[]> => {
-  const items: DatasetRow[] = [];
+/** A1.4's largest page; the api refuses a bigger page_size. */
+const PAGE_SIZE = 500;
+const MAX_PAGES = 20;
+
+/**
+ * Every page of a cursor list (A1.4). One read stops at 500 rows while the screens count and
+ * search a list as if it were whole, so a list is read on until its token is empty — a page may
+ * be empty and still carry one. A repeated token or MAX_PAGES (10,000 rows) ends the loop; the
+ * token it stopped at is handed back, so a caller can tell the list was cut.
+ */
+export async function allPages<T>(
+  read: (page: { page_size: number; page_token?: string }) => Promise<Page<T>>,
+): Promise<Page<T>> {
+  const items: T[] = [];
   let token = '';
-  for (let page = 0; page < 20; page += 1) {
-    const datasets = await ok<Page<DatasetRow>>(
-      api.GET('/v1/datasets', {
-        params: {
-          query: {
-            page_size: 500,
-            page_token: token || undefined,
-          },
-        },
-      }),
-    );
-    items.push(...datasets.items);
-    if (!datasets.next_page_token || datasets.next_page_token === token) break;
-    token = datasets.next_page_token;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const got = await read({ page_size: PAGE_SIZE, page_token: token || undefined });
+    items.push(...got.items);
+    if (!got.next_page_token || got.next_page_token === token)
+      return { items, next_page_token: '' };
+    token = got.next_page_token;
   }
-  return items;
-};
+  return { items, next_page_token: token };
+}
+
+const listDatasets = async (): Promise<DatasetRow[]> =>
+  (
+    await allPages((page) =>
+      ok<Page<DatasetRow>>(api.GET('/v1/datasets', { params: { query: page } })),
+    )
+  ).items;
 
 /** Tables the caller may query. Columns stay on the detail, loaded when a table is opened. */
 export const getSqlCatalog = async (): Promise<{ tables: SqlBrowseTable[] }> => {

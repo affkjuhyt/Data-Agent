@@ -1,4 +1,5 @@
 import { listDatasets } from './api';
+import { allPages } from './dataPrep';
 import { type Page, V1Error, api, ok, okAs } from './client';
 import { getMe } from './me';
 import type { components } from './schema';
@@ -791,12 +792,18 @@ export const listQualityRules = async (): Promise<Page<QualityRule>> => {
   const [rules, datasets, results] = await Promise.all([
     // Active rules only: a draft or a disabled rule does not run, yet its old failures were
     // counted in "N quy tắc · M đang vi phạm" (rules are created active, ingest quality_rule).
-    ok<Page<RuleWire>>(
-      api.GET('/v1/quality-rules', { params: { query: { status: 'active', page_size: 500 } } }),
+    allPages((page) =>
+      ok<Page<RuleWire>>(
+        api.GET('/v1/quality-rules', { params: { query: { ...page, status: 'active' } } }),
+      ),
     ),
     listDatasets(),
-    ok<Page<ResultRow>>(
-      api.GET('/v1/quality-results', { params: { query: { from: week, page_size: 500 } } }),
+    // A busy week holds more than one page of results, newest first: the rules that last ran
+    // early in the week would otherwise read as never run.
+    allPages((page) =>
+      ok<Page<ResultRow>>(
+        api.GET('/v1/quality-results', { params: { query: { ...page, from: week } } }),
+      ),
     ),
   ]);
   const tables = new Map(datasets.items.map((d) => [d.id, d.display_name]));

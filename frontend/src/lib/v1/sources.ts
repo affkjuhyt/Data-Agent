@@ -2,6 +2,7 @@ import { formatDate, formatNumber } from '../formatVN';
 import { listDataSpaces } from './api';
 import { pathId, V1Error, v1Get, v1Send, v1Upload, type Page, api, ok, okAs } from './client';
 import type { components } from './schema';
+import { allPages } from './dataPrep';
 import { awaitQueryRun, getQueryRows } from './explore';
 import { cronText } from './reports';
 import { readDataset, readSource, type DatasetWire, type Source, type SourceWire } from './types';
@@ -169,12 +170,18 @@ function liveOf(
 
 /** The open drifts and the jobs, of one source or of all; a list that fails reads as empty. */
 async function liveLists(sourceId?: string) {
-  const query = { ...ALL, ...(sourceId ? { source_id: sourceId } : {}) };
+  const query = sourceId ? { source_id: sourceId } : {};
   const [drifts, jobs] = await Promise.all([
-    ok<Page<components['schemas']['SchemaDriftItem']>>(
-      api.GET('/v1/schema-drifts', { params: { query: { ...query, resolution: 'open' } } }),
+    allPages((page) =>
+      ok<Page<components['schemas']['SchemaDriftItem']>>(
+        api.GET('/v1/schema-drifts', {
+          params: { query: { ...page, ...query, resolution: 'open' } },
+        }),
+      ),
     ).catch(() => null),
-    ok<Page<JobOfSource>>(api.GET('/v1/jobs', { params: { query } })).catch(() => null),
+    allPages((page) =>
+      ok<Page<JobOfSource>>(api.GET('/v1/jobs', { params: { query: { ...page, ...query } } })),
+    ).catch(() => null),
   ]);
   return {
     // Unresolved only, whatever the filter did: a resolved drift has nothing left to review.
@@ -216,8 +223,10 @@ const spaceRefs = async (): Promise<DataSpaceRef[]> =>
 
 export const listSourceRows = async (): Promise<Page<SourceRow>> => {
   const [page, spaces, live] = await Promise.all([
-    ok<Page<SourceWire & Partial<SourceRowExtras>>>(
-      api.GET('/v1/sources', { params: { query: ALL } }),
+    allPages((page) =>
+      ok<Page<SourceWire & Partial<SourceRowExtras>>>(
+        api.GET('/v1/sources', { params: { query: page } }),
+      ),
     ),
     spaceRefs(),
     liveLists(),
@@ -264,8 +273,10 @@ export const getSource = async (id: string): Promise<SourceDetail> => {
     ok<SourceWire & Partial<SourceRowExtras>>(
       api.GET('/v1/sources/{id}', { params: { path: { id } } }),
     ),
-    ok<Page<DatasetWire>>(
-      api.GET('/v1/datasets', { params: { query: { ...ALL, source_id: pathId(id) } } }),
+    allPages((page) =>
+      ok<Page<DatasetWire>>(
+        api.GET('/v1/datasets', { params: { query: { ...page, source_id: pathId(id) } } }),
+      ),
     ),
     spaceRefs(),
     liveLists(pathId(id)),
@@ -826,13 +837,19 @@ function readJob(
 export const listJobs = async () => {
   const now = Date.now();
   const [page, sources, runs] = await Promise.all([
-    ok<Page<IngestionJobWire>>(api.GET('/v1/jobs', { params: { query: ALL } })),
-    ok<Page<SourceWire>>(api.GET('/v1/sources', { params: { query: ALL } })).catch(() => null),
+    allPages((page) =>
+      ok<Page<IngestionJobWire>>(api.GET('/v1/jobs', { params: { query: page } })),
+    ),
+    allPages((page) =>
+      ok<Page<SourceWire>>(api.GET('/v1/sources', { params: { query: page } })),
+    ).catch(() => null),
     // The last 24 hours hold both the strip and every run of today.
-    ok<Page<JobRunWire>>(
-      api.GET('/v1/job-runs', {
-        params: { query: { ...ALL, from: new Date(now - 24 * HOUR).toISOString() } },
-      }),
+    allPages((page) =>
+      ok<Page<JobRunWire>>(
+        api.GET('/v1/job-runs', {
+          params: { query: { ...page, from: new Date(now - 24 * HOUR).toISOString() } },
+        }),
+      ),
     ).catch(() => null),
   ]);
   const names = new Map((sources?.items ?? []).map((s) => [s.id, s.name]));
