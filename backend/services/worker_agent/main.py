@@ -54,6 +54,7 @@ from services.worker_agent import (
     policy_backtests,
     prep,
     private,
+    product_scope,
     product_use,
     proposals,
     quality,
@@ -196,6 +197,7 @@ HANDLERS: dict[str, Handler] = {
     **crawl_schemas.HANDLERS,
     **knowledge_lint.HANDLERS,
     **knowledge_composer.HANDLERS,
+    **product_scope.HANDLERS,
 }
 AUDIT_RELAY = "svc_outbox_relay_audit"
 
@@ -236,6 +238,8 @@ async def sources() -> list[EventSource]:
             types |= set(dictionary.HANDLERS)
             # DF-05: a version written whole becomes its Parquet snapshot.
             types |= set(snapshots.HANDLERS)
+            # AC-07-13-04: a dataset version's certification revoked suspends its data products.
+            types |= {product_scope.DATASET_REVOKED}
         if schema == "query":
             types |= set(query_runs.HANDLERS)
         if schema == "governance":
@@ -275,6 +279,8 @@ async def sources() -> list[EventSource]:
             types |= {reviews.PRODUCT, proposals.KNOWLEDGE_SUBMITTED}
             # UC-07-11: a lint asked for, and a handled finding closing its card (knowledge_lint.py).
             types |= set(knowledge_lint.HANDLERS)
+            # AC-07-13-04: a metric retired or decertified suspends its data products.
+            types |= set(product_scope.CONTEXT_EVENTS)
             # The access request a data product's use asks for, opened as svc_org (product_use.py).
             types |= set(product_use.HANDLERS)
         if schema == "document":

@@ -435,6 +435,7 @@ async def mark_versions_broken(
         )
         if version is None or version.status not in ("certified", "testing", "pending_review"):
             continue
+        was_certified = version.status == "certified"
         version.status = "broken"
         # What an answer asking for it says (AC-04-03-05): which columns went, from which table.
         named = [n for n in removed if references_column(version.expression or "", n)] or list(
@@ -444,6 +445,23 @@ async def mark_versions_broken(
             f"cột {', '.join(named)} của bảng {table} đã bị xoá khỏi nguồn và chưa có cột thay"
         )
         broken.append(item["code"])
+        if was_certified:
+            # The metric has no certified version left: the data products built on it are
+            # suspended (product_scope.py, AC-07-13-04).
+            session.add(
+                context.Outbox(
+                    id=uuid7(),
+                    org_id=version.org_id,
+                    aggregate_type="metric",
+                    aggregate_id=version.metric_id,
+                    event_type="metric.decertified",
+                    payload={
+                        "metric_id": str(version.metric_id),
+                        "metric_version_id": str(version.id),
+                        "reason": version.broken_reason,
+                    },
+                )
+            )
     return broken
 
 

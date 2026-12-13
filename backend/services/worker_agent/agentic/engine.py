@@ -45,7 +45,13 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import qa
 from libs.language import causal
-from services.worker_agent import chart_proposals, clarify_policy, receipts, turn_trace
+from services.worker_agent import (
+    chart_proposals,
+    clarify_policy,
+    product_scope,
+    receipts,
+    turn_trace,
+)
 from services.worker_agent.agentic import blocks as b
 from services.worker_agent.agentic import budget as agent_budget
 from services.worker_agent.agentic import (
@@ -2913,6 +2919,20 @@ def _append_caveats(s: State) -> None:
 # ---------------------------------------------------------------- persist
 
 
+def _scope_noted(s: State, figures: list[dict[str, Any]], note: str) -> None:
+    """An answer outside a data product says so: on each figure, so the label goes where the
+    number goes (sessions, reports, bulletins), and among the answer's caveats (AC-07-13-07)."""
+    for figure in figures:
+        figure["scope_note"] = note
+    for blk in s.composition:
+        if isinstance(blk, dict) and blk.get("type") == "caveats":
+            blk["items"] = list(dict.fromkeys([note, *blk.get("items", [])]))
+            return
+    s.composition.append(
+        {"type": "caveats", "id": f"b{len(s.composition) + 1}", "composed": True, "items": [note]}
+    )
+
+
 # Figures kept from a table or chart when the answer has no KPI: the receipt and the eval read
 # them; the rest stays in the query run.
 MAX_SHOWN_FIGURES = 50
@@ -3235,6 +3255,20 @@ async def persist(s: State) -> None:
         if kind in ("data", "mixed") and figures
         else {}
     )
+    # BR-175 (UC-07-13): in or out of a data product of the Data Space; an answer whose figures
+    # cannot be sealed cannot be in scope, its receipt being what the product commits to.
+    scope = (
+        await product_scope.classify(ctx.org_id, ctx.space_id, figures)
+        if kind in ("data", "mixed") and figures
+        else product_scope.Scope()
+    )
+    if scope.scope == "in_scope" and len(receipts.query_figures(figures, runs)) < len(
+        {str(f.get("key")) for f in figures if f.get("value") is not None}
+    ):
+        # A figure the receipt cannot replay is not committed to: out of the product.
+        scope = product_scope.Scope("out_of_scope", note=product_scope.OUTSIDE)
+    if scope.note:
+        _scope_noted(s, figures, scope.note)
     async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
         question = await session.get(qa.Question, s.question_id, with_for_update=True)
         if not _open(question, s.edited_plan_id):
@@ -3300,7 +3334,8 @@ async def persist(s: State) -> None:
                 latency_ms=int(
                     (datetime.datetime.now(datetime.UTC) - s.started).total_seconds() * 1000
                 ),
-                product_scope="not_applicable",
+                product_scope=scope.scope,
+                data_product_id=scope.product.id if scope.product else None,
             )
         )
         sealed = receipts.query_figures(figures, runs)
@@ -3320,6 +3355,7 @@ async def persist(s: State) -> None:
                     knowledge_mode=question.knowledge_mode,
                     knowledge_at=question.knowledge_at,
                     models=turn_trace.models_called(),
+                    product=scope.product,
                 ),
                 sealed,
             )
