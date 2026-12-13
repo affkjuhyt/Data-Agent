@@ -22,7 +22,7 @@ import {
   type WorkspaceDetail,
   type WorkspaceTile,
 } from '../../lib/v1/sessions';
-import { invalidateV1, useV1 } from '../../lib/v1/useV1';
+import { useV1 } from '../../lib/v1/useV1';
 import { loadAnswerMessage } from '../ask/answerMessage';
 import { EvidencePanel } from '../ask/components/EvidencePanel';
 import { SessionToAgentDialog } from '../skill-authoring/SessionToAgentDialog';
@@ -83,6 +83,10 @@ export function NotebookPage({ workspaceId }: { workspaceId: string }) {
   );
 }
 
+/** How long, and how often, the session is read again after "Chạy lại". */
+const FOLLOW_REFRESH_MS = 120_000;
+const FOLLOW_EVERY_MS = 2_000;
+
 function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: () => void }) {
   const { navigate } = useAppState();
   const toast = useToast();
@@ -98,6 +102,25 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
   const [toAgent, setToAgent] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string>();
+
+  // POST :refresh answers 202 and the worker re-runs the tiles later, so reading once right after
+  // drew the old numbers. The session is read again until no tile is stale (each new snapshot
+  // then reads its own result, TileResult's key) or FOLLOW_REFRESH_MS passes.
+  const [followUntil, setFollowUntil] = useState(0);
+  const followed = useV1(
+    ['getWorkspace', ws.id, 'refresh', followUntil],
+    followUntil ? () => getWorkspace(ws.id) : null,
+    {
+      keepPrevious: false,
+      refetchInterval: (d) =>
+        d && d.tiles.some((t) => t.state === 'stale') && Date.now() < followUntil
+          ? FOLLOW_EVERY_MS
+          : false,
+    },
+  );
+  useEffect(() => {
+    if (followed.data) setWs(followed.data);
+  }, [followed.data]);
 
   const stale = ws.tiles.filter((t) => t.state === 'stale');
   const selectedTile = ws.tiles.find((t) => t.id === selected) ?? null;
@@ -193,8 +216,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
                 'refresh',
                 async () => {
                   const next = await refreshWorkspace(ws.id);
-                  // The tiles stay mounted, so their cached results are read again only if told.
-                  invalidateV1([['getTileData']]);
+                  setFollowUntil(Date.now() + FOLLOW_REFRESH_MS);
                   return next;
                 },
                 `Đang chạy lại ${stale.length} ô`,
@@ -421,7 +443,7 @@ function TileRow({
           !tile.denied &&
           tile.hasResult &&
           (tile.kind === 'chart' || tile.kind === 'sql') && (
-            <TileResult tileId={tile.id} title={tile.title} />
+            <TileResult tileId={tile.id} snapshotId={tile.snapshotId} title={tile.title} />
           )}
         {tile.denied && <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>}
         {activity.length > 0 && (

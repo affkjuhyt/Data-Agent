@@ -211,11 +211,16 @@ describe('SessionsPage', () => {
   });
 
   it('draws the new numbers of a tile once its stale tiles are run again', async () => {
+    // As the api does it: POST :refresh answers 202 and queues the re-run; the worker writes a
+    // new snapshot later, after the read that follows the POST.
     const at = new Date().toISOString();
     let run = 'run-before';
+    let refreshed = false;
+    let readsSinceRefresh = 0;
     server.use(
-      http.get('*/v1/workspaces/:id', () =>
-        HttpResponse.json({
+      http.get('*/v1/workspaces/:id', () => {
+        if (refreshed && ++readsSinceRefresh === 2) run = 'run-after';
+        return HttpResponse.json({
           id: 'ws-board',
           data_space_id: 'ds',
           owner_id: 'u',
@@ -243,16 +248,16 @@ describe('SessionsPage', () => {
               depends_on: [],
               author_kind: 'user',
               agent_suggestion_state: null,
-              latest_snapshot_id: 'snap-1',
+              latest_snapshot_id: run === 'run-after' ? 'snap-2' : 'snap-1',
               stale: run === 'run-before',
               created_at: at,
               updated_at: at,
             },
           ],
-        }),
-      ),
+        });
+      }),
       http.post('*/v1/workspaces/:action', () => {
-        run = 'run-after';
+        refreshed = true;
         return HttpResponse.json(
           { id: 'refresh', status: 'queued', poll_after_ms: 1000 },
           { status: 202 },
@@ -261,7 +266,13 @@ describe('SessionsPage', () => {
       http.get('*/v1/tiles/:id/snapshots', () =>
         HttpResponse.json({
           items: [
-            { id: 'snap-1', is_latest: true, status: 'ok', query_run_ids: [run], summary: {} },
+            {
+              id: run === 'run-after' ? 'snap-2' : 'snap-1',
+              is_latest: true,
+              status: 'ok',
+              query_run_ids: [run],
+              summary: {},
+            },
           ],
           next_page_token: '',
         }),
@@ -281,8 +292,8 @@ describe('SessionsPage', () => {
     renderWithToast(<SessionsPage />);
     expect(await screen.findByText('cũ-100')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Chạy lại 1 ô' }));
-    expect(await screen.findByText('mới-250')).toBeInTheDocument();
-  });
+    expect(await screen.findByText('mới-250', undefined, { timeout: 8000 })).toBeInTheDocument();
+  }, 15000);
 
   it('keeps the page usable when the session fails to load', async () => {
     routeId = 'ws-missing';

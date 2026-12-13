@@ -43,8 +43,17 @@ export function tileChart(title: string, columns: string[], rows: unknown[][]): 
   };
 }
 
-export function TileResult({ tileId, title }: { tileId: string; title: string }) {
-  const data = useV1(['getTileData', tileId], () => getTileData(tileId));
+export function TileResult({
+  tileId,
+  snapshotId = null,
+  title,
+}: {
+  tileId: string;
+  /** The tile's latest snapshot: a re-run's new one reads the new result. */
+  snapshotId?: string | null;
+  title: string;
+}) {
+  const data = useV1(['getTileData', tileId, snapshotId], () => getTileData(tileId));
   return (
     <AsyncRegion state={data} what="kết quả của ô" skeletonRows={2}>
       {(result) => (result ? <TileDrawing result={result} title={title} /> : null)}

@@ -63,6 +63,8 @@ export interface WorkspaceTile {
   staleData: boolean;
   /** It has run at least once: a snapshot to draw (latest_snapshot_id). */
   hasResult: boolean;
+  /** That snapshot; a re-run writes a new one, so a tile's drawn result is keyed by it. */
+  snapshotId: string | null;
   comment_count: number;
   task_count: number;
 }
@@ -131,6 +133,7 @@ function readTile(raw: TileWire): WorkspaceTile {
     definitionChanged: !!raw.definition_changed,
     staleData: !!raw.stale_data,
     hasResult: !!raw.latest_snapshot_id,
+    snapshotId: raw.latest_snapshot_id ?? null,
     comment_count: raw.comment_count ?? 0,
     task_count: raw.task_count ?? 0,
   };
