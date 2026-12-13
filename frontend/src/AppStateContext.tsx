@@ -44,8 +44,11 @@ const SURFACE_STORAGE_KEY = 'dataagent.surface';
 export const ORGANISATION_SCOPE = '__organisation__';
 
 /* ─── URL route helpers ────────────────────────────────────────────── */
-/** Everyone lands on Trang chủ (v3.1): it is the start of every role's day. */
-export const landingFor = (): { module: string; sub?: string } => ({ module: 'home' });
+/** Everyone lands on Hỏi: the number and the box, not a menu of areas. */
+export const landingFor = (): { module: string; sub?: string } => ({
+  module: 'analysis',
+  sub: 'ASK',
+});
 
 /** The route a pathname names, after the router has made it canonical. */
 const routeOf = (pathname: string): { module: string; sub?: string; id?: string } => {

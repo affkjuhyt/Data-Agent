@@ -57,58 +57,17 @@ Sửa test cho khớp:
   worker bỏ qua cho đến khi có hành vi riêng. Không chặn lượt hỏi vì trường mới.
 - Câu làm rõ (`ClarificationCard`) giữ. Nó phải hiện trước khi có số, không sau timeline.
 
-## 3. Thanh của người hỏi
+## 3. Thanh bên của người hỏi
 
-`frontend/src/constants.ts`, `AREA_RAILS`. Danh sách id giữ nguyên
-(`navigation.test.ts` đọc cả catalogue). `visibleRails(area, surface)` lọc lúc vẽ
-trong `AppShell` và trong ⌘K. `surface` là tên trong `AppStateContext`
-(`'ask' | 'prepare'`), vì `workspace` đã là Data Space.
+Catalogue `AREA_RAILS` giữ nguyên (`navigation.test.ts` đọc cả danh sách). ⌘K vẫn lọc bằng `visibleRails`. Thanh trên không còn sáu khu. Khung là `ViewerSidebar`: Tìm, Hỏi, Ghim, Của tôi, Bản tin. Mở `/` vào Hỏi (`landingFor` → `/analysis/ask`). Cửa thứ hai trong cùng lượt thành một tab phía trên trang.
 
-`analysis` của người hỏi chỉ còn bốn mục:
+Ghim mở danh sách chỉ số đã chứng nhận (`DASHBOARD`). Của tôi mở phiên (`SESSIONS`). Bản tin mở `DIGEST`. Theo dõi và cảnh báo gom vào Ghim khi đang ở các trang đó.
 
-- `ASK` Hỏi đáp
-- `SESSIONS` Phiên làm việc
-- `WATCH` Theo dõi
-- `DIGEST` Bản tin
-
-Bỏ khỏi rail này, chuyển vào nhóm steward ở mục 4:
-
-- `DASHBOARD`, `EXPLORE`, `FORECAST`
-- `ALERTS` (cảnh báo mở bằng id từ Theo dõi hoặc thông báo, không còn mục rail)
-- `REPORTS` (lịch gửi mở từ phiên, nút «Lên lịch gửi»)
-
-`frontend/src/features/analysis/AnalysisPage.tsx`: trang Phân tích bỏ năm `LinkCard`
-(Dashboard, Khám phá kéo thả, Hỏi bằng lời, Notebook, Báo cáo định kỳ).
-Thay bằng ô hỏi đang có (`AskBar`) và danh sách phiên gần đây. Nút chính là «Hỏi».
-
-`frontend/src/features/home/HomePage.tsx`: giữ ô «Câu hỏi» và nút «Hỏi»,
-thẻ số đang theo dõi, cột «Cần bạn quyết định».
-Gỡ khối «Độ sẵn sàng của dữ liệu» và nút «Quản lý kết nối» khỏi trang này.
-Hai khối đó chuyển sang `frontend/src/features/data/DataPage.tsx`.
-
-`frontend/src/components/shell/MobileTabBar.tsx`: bốn tab giữ
-Trang chủ, Cần bạn, Hỏi, và thêm Bản tin thay cho Agents
-với người không có quyền steward. Người có quyền steward vẫn thấy Agents.
+Điện thoại (`MobileTabBar`, dưới 768px): Hỏi, Ghim, Của tôi, Bản tin. Người phụ trách thấy Hỏi, Nguồn, Cần bạn, Bản tin.
 
 ## 4. Chế độ người phụ trách
 
-Thêm `workspace: 'ask' | 'prepare'` trong `frontend/src/AppStateContext.tsx`.
-`frontend/src/components/shell/AppTopBar.tsx` vẽ một `Segmented`
-(component `frontend/src/design-system/Segmented.tsx`, hai nhãn «Hỏi» và «Chuẩn bị»)
-chỉ khi người dùng có một trong các quyền `admin_data`, `admin`, `compliance`.
-Người chỉ có `ask` không thấy control, và `workspace` luôn là `ask`.
-
-`AREA_RAILS` khi `workspace === 'prepare'`:
-
-- `data`: giữ Nguồn, Tải tệp, Bộ sưu tập, và thêm SQL, Chỉ số, Kỳ chốt
-  (đang nằm ở landing `DataPage`, đưa lên rail).
-- `agents`: chỉ `TEAM` Đội agent và `RUNS` Lượt chạy.
-  `EVALUATE`, `ORCHESTRATION`, `OPERATIONS`, `SKILLS`, `SKILL_SUGGESTIONS`,
-  `SKILL_VERSIONS`, `TOOLS` bỏ khỏi rail. Mở từ hàng của Đội agent
-  (`AgentTeamPage`) và từ menu của một lượt chạy (`RunDetailPage`).
-- `admin`: giữ như `constants.ts` hiện tại.
-
-Không tạo route mới. Không đổi API ngoài trường optional ở mục 2.
+`surface` trong `AppStateContext` vẫn là `'ask' | 'prepare'`. Nút «Chuẩn bị» nằm cuối thanh bên, chỉ khi người dùng có `admin_data`, `admin` hoặc `compliance`. Bấm vào, cùng thanh bên đổi thành Nguồn, Chỉ số, Tài liệu, Pipeline và Cần bạn. «Về phần hỏi» đổi lại. Các màn steward khác vẫn mở từ ⌘K. Không tạo route mới.
 
 ## 5. Tài liệu trên câu trả lời
 
@@ -121,11 +80,6 @@ Khi mở từ trích dẫn (`AskDataPage` điều hướng `data` / `DOCUMENT`):
 - Giữ «Sửa trang này» và «Sửa thông tin».
 - Không thêm link sang `DocumentsPage`, `ValidityPage`, `QualityQueuePage`.
 
-## 6. Việc không làm trong bản này
+## 6. Nhận diện
 
-- Không thêm thư viện UI. Giữ React 19, Tailwind 4, React Aria Components.
-  Nâng `react-aria-components` từ 1.22.1 lên 1.23.0 trong `frontend/package.json`.
-- Không đổi token màu trong `frontend/src/design-system/tokens.css`.
-- Không đổi `Button.tsx`. Một nút `kind="primary"` mỗi vùng, như comment đầu file.
-- Không xoá màn steward. Chỉ bỏ chúng khỏi rail của người hỏi.
-- Không đánh dấu RG-04 / RG-07 là xong.
+Token trong `frontend/src/design-system/tokens.css` không còn nền ấm và màu teal của Figma. Nền là trường lạnh, nút là xanh thép, tiêu đề trang và con số dùng Literata, chữ giao diện dùng Be Vietnam Pro. Thanh bên dùng lớp `.da-rail` (nền mực). Số trên câu trả lời dùng `.da-metric`. Màn đăng nhập Keycloak lặp lại cùng màu và cùng chữ. Không thêm bộ component thứ hai.

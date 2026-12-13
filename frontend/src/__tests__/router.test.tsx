@@ -44,10 +44,10 @@ const where = () => screen.getByRole('status', { name: 'where' }).textContent;
 afterEach(() => window.history.replaceState(null, '', '/'));
 
 describe('router', () => {
-  it('lands on Trang chủ', async () => {
+  it('lands on Hỏi', async () => {
     const router = at('/');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
-    expect(where()).toBe('home||');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analysis/ask'));
+    expect(where()).toBe('analysis|ASK|');
   });
 
   it('reads the area, the page and the record from the path', async () => {

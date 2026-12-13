@@ -1,27 +1,25 @@
 /*
- * Data Agent design tokens, copied 1:1 from the Figma library
- * "Data Agent - Thiết kế giao diện", page "DA · Foundations" (node 2013:6).
- * The CSS names are the variables' code syntax in Figma (page "DA · Đặc tả cho dev",
- * frame "Token cho dev"), so a value read in Dev Mode is the variable used here.
- * Change a value in Figma first, then here; never hardcode a hex in a component.
- *
- * Dark mode exists in Figma but is paused (page "zz · Bản tối"), so only light is defined.
+ * Design tokens. The names stay the Figma code syntax (DA · Đặc tả cho dev) so screens
+ * keep using bg-card, text-foreground, da-heading-1. The values left the warm-gray and
+ * teal of "DA · Foundations" on 13/12/2026: that palette was the module portal. The
+ * end-user frame is a cool field, an ink sidebar (.da-rail) and a serif figure.
+ * Never hardcode a hex in a component. Dark mode stays paused.
  */
 
 :root {
-  /* color/bg/* */
-  --background: #f5f5f3;
+  /* color/bg/* — cool field, not the warm gray of the old portal */
+  --background: #e8edf2;
   --card: #ffffff;
-  --subtle: #efefec;
-  --accent: #e6f4f1;
+  --subtle: #dfe6ee;
+  --accent: #e4eef8;
   --success-subtle: #e9f6ee;
   --warning-subtle: #fdf3e2;
   --error-subtle: #fdecec;
   --info-subtle: #e8effd;
 
   /* color/text/* */
-  --foreground: #17212b;
-  --muted-foreground: #4d5a6c;
+  --foreground: #152033;
+  --muted-foreground: #526072;
   --primary-foreground: #ffffff;
 
   /* color/status/* */
@@ -31,18 +29,18 @@
   --info: #1d4ed8;
 
   /* color/border/* */
-  --border: #e3e3de;
-  --border-strong: #c9c9c2;
-  --ring: #0f766e;
+  --border: #d5dee8;
+  --border-strong: #b7c4d4;
+  --ring: #1d4e89;
 
-  /* color/action/* */
-  --primary: #0f766e;
-  --primary-hover: #115e59;
-  /* Behind a dialog or drawer: foreground at 32% (ConfirmDialog spec). */
-  --scrim: rgb(23 33 43 / 0.32);
+  /* color/action/* — steel, not the old teal */
+  --primary: #1d4e89;
+  --primary-hover: #163e6e;
+  /* Behind a dialog or drawer: foreground at 32%. */
+  --scrim: rgb(21 32 51 / 0.32);
 
   /* color/chart/1..6, fixed series order */
-  --chart-1: #0f766e;
+  --chart-1: #1d4e89;
   --chart-2: #1d4ed8;
   --chart-3: #b45309;
   --chart-4: #7c3aed;
@@ -61,21 +59,21 @@
   --space-5xl: 64px;
 
   /* radius/* */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
-  --radius-3xl: 22px;
-  --radius-4xl: 26px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
+  --radius-4xl: 16px;
   --radius-full: 9999px;
 
   /* DA/Shadow/* — only for floating layers: popover, dialog, toast */
   --shadow-md: 0 8px 20px 0 rgb(15 23 42 / 0.08);
   --shadow-lg: 0 16px 40px 0 rgb(15 23 42 / 0.08);
 
-  /* Focus ring of Button/Focus: 3px primary at 45% */
-  --focus-ring: 0 0 0 3px rgb(15 118 110 / 0.45);
+  /* Focus ring: 3px primary at 45% */
+  --focus-ring: 0 0 0 3px rgb(29 78 137 / 0.45);
 
   /* Z-index scale from "Spec · Khung trang" */
   --z-topbar: 30;
@@ -161,11 +159,11 @@
  */
 @layer components {
   .da-display {
-    font: 600 28px/36px var(--font-sans);
+    font: 600 32px/40px var(--font-serif);
     letter-spacing: -0.4px;
   }
   .da-heading-1 {
-    font: 600 20px/28px var(--font-sans);
+    font: 600 22px/30px var(--font-serif);
     letter-spacing: -0.2px;
   }
   .da-heading-2 {
@@ -197,13 +195,13 @@
     letter-spacing: 0.4px;
   }
   .da-metric {
-    font: 600 24px/32px var(--font-sans);
-    letter-spacing: -0.3px;
+    font: 600 36px/44px var(--font-serif);
+    letter-spacing: -0.6px;
     font-variant-numeric: tabular-nums;
   }
   .da-metric-small {
-    font: 600 18px/24px var(--font-sans);
-    letter-spacing: -0.2px;
+    font: 600 22px/28px var(--font-serif);
+    letter-spacing: -0.3px;
     font-variant-numeric: tabular-nums;
   }
   .da-table {
@@ -227,6 +225,18 @@
 }
 .da-reveal {
   animation: da-reveal 200ms ease-out both;
+}
+
+/* The viewer sidebar. Tokens inside flip so links, icons and the search field stay legible. */
+.da-rail {
+  background: #152033;
+  color: #e8edf2;
+  --foreground: #e8edf2;
+  --muted-foreground: #a9b6c6;
+  --subtle: #1e2c40;
+  --card: #24344a;
+  --border: #2c3e56;
+  --background: #152033;
 }
 
 /* "Chuyển động": hover/focus 120 ms, popover 150 ms, drawer/dialog 200 ms; reduced motion → 0. */

@@ -20,15 +20,11 @@ export function EmptyChat({
   onOpen: (id: string) => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-da-xl px-da-xl py-[10vh]">
-      <div className="flex flex-col items-center gap-da-sm text-center">
-        <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-accent text-primary">
-          <Icon name="sparkles" size={16} />
-        </span>
-        <h2 className="m-0 text-foreground da-heading-2">Xin chào {name}, bạn muốn hỏi gì?</h2>
-        <p className="m-0 text-muted-foreground da-body">
-          Hỏi số liệu, tài liệu hay dự báo bằng lời thường; agent chọn chỉ số, văn bản hoặc mô hình và
-          cho bạn xem từng bước nó làm.
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-da-2xl px-da-xl py-[8vh]">
+      <div className="flex flex-col gap-da-sm">
+        <h2 className="m-0 text-foreground da-display">Xin chào {name}</h2>
+        <p className="m-0 max-w-[36rem] text-muted-foreground da-body">
+          Hỏi số liệu, tài liệu hay dự báo. Con số đứng trước; cách tính và cách làm nằm trong mục đóng.
         </p>
       </div>
       {composer}

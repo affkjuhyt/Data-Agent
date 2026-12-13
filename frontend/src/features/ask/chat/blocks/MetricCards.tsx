@@ -44,7 +44,7 @@ export function MetricCards({ metrics, trust }: { metrics: MetricBlock[]; trust?
           >
             <span className="text-muted-foreground da-caption">{metric.label}</span>
             <span className="flex flex-wrap items-baseline gap-da-sm">
-              <span className="text-foreground da-heading-3">
+              <span className="text-foreground da-metric">
                 {formatValue(metric.value)}
                 {metric.unit && (
                   <span className="ml-da-xs text-muted-foreground da-body-small">

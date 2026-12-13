@@ -83,7 +83,7 @@ function Kpis({ block }: { block: Block }) {
             className="flex flex-col gap-[2px] rounded-lg border border-border bg-card px-da-lg py-da-md"
           >
             <span className="text-muted-foreground da-caption">{str(item.label)}</span>
-            <span className="text-foreground da-heading-3">
+            <span className="text-foreground da-metric">
               {value === null ? '—' : formatNumber(value)}
               {str(item.unit) && <span className="ml-da-xs text-muted-foreground da-body-small">{str(item.unit)}</span>}
             </span>

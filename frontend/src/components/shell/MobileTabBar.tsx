@@ -3,38 +3,42 @@ import { cn } from '../../lib/utils';
 import type { AreaId } from './areas';
 
 /*
- * "v3.1 · Mobile · Trang chủ / Hỏi đáp / Cần bạn" (2231:15114, 2231:14983, 2059:1555): under 768px
- * the top bar's areas give way to four tabs at the bottom — Trang chủ, Cần bạn, Agents, Hỏi.
- * 16px icon over a DA/Label word, 72px wide, the current tab in primary; card, top border,
- * 12×8 padding, plus the device's bottom inset.
+ * Under 768px the sidebar hides and these tabs take its place. An asker gets the four doors.
+ * A steward gets Hỏi, Nguồn, Cần bạn and Bản tin; Chuẩn bị's other doors stay in ⌘K.
  */
-type MobileTab = 'home' | 'needs-you' | 'agents' | 'ask' | 'digest';
+type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
 
 const TABS: { id: MobileTab; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Trang chủ', icon: 'home' },
-  { id: 'needs-you', label: 'Cần bạn', icon: 'approve' },
-  { id: 'agents', label: 'Agents', icon: 'agent' },
   { id: 'ask', label: 'Hỏi', icon: 'chat' },
-];
-
-const ASKER_TABS: { id: MobileTab; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Trang chủ', icon: 'home' },
+  { id: 'sources', label: 'Nguồn', icon: 'database' },
   { id: 'needs-you', label: 'Cần bạn', icon: 'approve' },
-  { id: 'ask', label: 'Hỏi', icon: 'chat' },
   { id: 'digest', label: 'Bản tin', icon: 'file' },
 ];
 
-/** The tab a page belongs to: Hỏi đáp is "Hỏi", Bản tin is its own tab, the rest of Phân tích has none. */
-export const mobileTabOf = (area: AreaId, page: string | undefined): MobileTab | undefined =>
-  area === 'analysis'
-    ? page === 'ASK'
-      ? 'ask'
-      : page === 'DIGEST'
-        ? 'digest'
-        : undefined
-    : area === 'home' || area === 'needs-you' || area === 'agents'
-      ? area
-      : undefined;
+const ASKER_TABS: { id: MobileTab; label: string; icon: IconName }[] = [
+  { id: 'ask', label: 'Hỏi', icon: 'chat' },
+  { id: 'pinned', label: 'Ghim', icon: 'bookmark' },
+  { id: 'mine', label: 'Của tôi', icon: 'users' },
+  { id: 'digest', label: 'Bản tin', icon: 'file' },
+];
+
+/** The tab a page belongs to. A steward's Nguồn covers the data doors; other areas have none. */
+export const mobileTabOf = (
+  area: AreaId,
+  page: string | undefined,
+  canPrepare = false,
+): MobileTab | undefined => {
+  if (area === 'needs-you') return canPrepare ? 'needs-you' : undefined;
+  if (area === 'analysis') {
+    if (page === 'ASK' || page === 'RECEIPT') return 'ask';
+    if (page === 'DIGEST') return 'digest';
+    if (!canPrepare && (page === 'DASHBOARD' || page === 'WATCH')) return 'pinned';
+    if (!canPrepare && page === 'SESSIONS') return 'mine';
+    return undefined;
+  }
+  if (canPrepare && area === 'data') return 'sources';
+  return undefined;
+};
 
 export function MobileTabBar({
   active,
@@ -44,7 +48,7 @@ export function MobileTabBar({
 }: {
   active: MobileTab | undefined;
   needsYouCount?: number;
-  /** A steward keeps Agents. Everyone else gets Bản tin in that slot. */
+  /** A steward gets Nguồn and Cần bạn. Everyone else gets Ghim and Của tôi. */
   canPrepare?: boolean;
   onSelect: (tab: MobileTab) => void;
 }) {

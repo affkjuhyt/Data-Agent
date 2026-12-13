@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
-import { AREAS, firstPageOf, isRailPage, railFor, railItemOf, visibleRails } from '../../constants';
+import { firstPageOf } from '../../constants';
 import { AppTopBar } from './AppTopBar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
 import { DoorLinks } from './DoorLinks';
-import { SideRail } from './SideRail';
+import { OpenTabs, ViewerSidebar } from './ViewerSidebar';
+import { doorId, doorsFor } from './viewerNav';
 import type { AreaId } from './areas';
 import { useCapabilities } from './useCapabilities';
-import { useRailCounts } from './useRailCounts';
 import { useShellCounts } from './useShellCounts';
 import { useInitialSpace } from './useInitialSpace';
 import { listDataSpaces } from '../../lib/v1/api';
@@ -19,11 +19,10 @@ import { NotificationDrawer } from '../../features/notifications/NotificationDra
 import { useAuth } from '../../lib/AuthProvider';
 
 /*
- * The frame shared by every desktop screen ("Spec · Khung trang"): the 56px top bar and the
- * 208px rail stay fixed, only the main region scrolls. The rail shows on an area's rail pages and
- * on its landing, with nothing marked there: a landing without it moved the page sideways on the
- * first click, and its cards never listed every door (Phân tích had no Dự báo, Theo dõi or
- * Cảnh báo). Off-rail pages get the full width. ⌘K / Ctrl+K opens the command palette.
+ * The frame: a top bar (Data Space, ⌘K, bell, avatar) and one sidebar. Askers see Hỏi, Ghim,
+ * Của tôi and Bản tin. A steward's Chuẩn bị swaps that list for Nguồn, Chỉ số, Tài liệu,
+ * Pipeline and Cần bạn. A second door opened this visit becomes a tab above the page.
+ * ⌘K / Ctrl+K still opens the command palette, which lists every screen.
  */
 export function AppShell({
   children,
@@ -55,10 +54,18 @@ export function AppShell({
   const capabilities = useMemo(() => [...held], [held]);
   const canPrepare = held.has('admin_data') || held.has('admin') || held.has('compliance');
   const shownSurface = canPrepare ? surface : 'ask';
-  const rail =
-    page === undefined || isRailPage(area, page)
-      ? railFor(visibleRails(area, shownSurface), capabilities)
-      : undefined;
+  const doors = doorsFor(shownSurface);
+  const activeDoor = doorId(shownSurface, area, page);
+  const [opened, setOpened] = useState<string[]>([]);
+  const seenDoor = useRef('');
+  const doorKey = `${shownSurface}:${activeDoor ?? ''}`;
+  if (seenDoor.current !== doorKey) {
+    seenDoor.current = doorKey;
+    if (activeDoor && !opened.includes(activeDoor)) setOpened((ids) => [...ids, activeDoor]);
+  }
+  const openDoors = doors.filter((door) => opened.includes(door.id));
+  const openDoor = (door: (typeof doors)[number]) =>
+    navigate(door.area, door.page ?? firstPageOf(door.area));
   const [tail, setTail] = useState<string[] | null>(null);
   const routeKey = `${area}:${page ?? ''}:${routeId ?? ''}`;
   const seenRoute = useRef(routeKey);
@@ -105,8 +112,6 @@ export function AppShell({
   // Both the rail and the global badges call Data Space-scoped list APIs. They must follow the
   // same bootstrap gate as the page content, otherwise the shell itself creates 400s on reload.
   const dataSpaceReady = spaceReady && dataSpace !== null;
-  // Only the area whose rail is on screen; an area with no rail (Trang chủ, Cần bạn) loads no counts.
-  const railCounts = useRailCounts(rail ? area : undefined, rail, dataSpaceReady, dataSpace?.id);
   const counts = useShellCounts(dataSpaceReady, dataSpace?.id);
 
   useEffect(() => {
@@ -121,42 +126,38 @@ export function AppShell({
   }, []);
 
   return (
-    <div className="flex h-screen flex-col bg-card text-foreground">
+    <div className="flex h-screen flex-col bg-background text-foreground">
       <AppTopBar
-        areas={AREAS}
-        active={area}
-        onNavigate={(id) => navigate(id, firstPageOf(id))}
         needsYouCount={counts.needsYou}
         runningAgents={counts.runningAgents}
         workspaceName={spaceName}
-        surface={shownSurface}
-        canPrepare={canPrepare}
-        onSurface={setSurface}
         workspaces={spaceOptions}
         onWorkspace={chooseSpace}
         onOpenCommand={() => setPaletteOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
-        onOpenAccount={(page) => navigate('account', page)}
+        onOpenNeedsYou={() => navigate('needs-you')}
+        onOpenAccount={(accountPage) => navigate('account', accountPage)}
         onLogout={logout}
         userName={user.name}
       />
-      <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
-        {rail && (
-          <SideRail
-            label={AREAS.find((a) => a.id === area)?.label ?? ''}
-            groups={rail}
-            active={railItemOf(area, page) ?? ''}
-            counts={area === 'agents' ? { ...railCounts, TEAM: counts.agents } : railCounts}
-            area={area}
-          />
-        )}
+      <div className="flex min-h-0 flex-1">
+        <ViewerSidebar
+          doors={doors}
+          activeId={activeDoor}
+          surface={shownSurface}
+          canPrepare={canPrepare}
+          onOpen={openDoor}
+          onSearch={() => setPaletteOpen(true)}
+          onSurface={setSurface}
+        />
         {/* The trail and the door strip stay put. The page under them is the scrollport, so a
             workbench can be h-full and scroll its own panes. Under 768px the bottom tab bar
             covers 57px plus the device inset; the page scrolls above it. */}
-        <main key={dataSpace?.id ?? ''} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <main key={dataSpace?.id ?? ''} className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
           {spaceReady ? (
             <BreadcrumbTail.Provider value={setTail}>
               <BreadcrumbBar crumbs={crumbs} />
+              <OpenTabs doors={openDoors} activeId={activeDoor} onOpen={openDoor} />
               <DoorLinks area={area} page={page} capabilities={capabilities} />
               <div className="min-h-0 flex-1 overflow-y-auto max-[767px]:pb-[calc(57px+env(safe-area-inset-bottom))]">
                 {children}
@@ -170,16 +171,17 @@ export function AppShell({
         </main>
       </div>
       <MobileTabBar
-        active={mobileTabOf(area, page)}
+        active={mobileTabOf(area, page, canPrepare)}
         needsYouCount={counts.needsYou}
         canPrepare={canPrepare}
-        onSelect={(tab) =>
-          tab === 'ask'
-            ? navigate('analysis', 'ASK')
-            : tab === 'digest'
-              ? navigate('analysis', 'DIGEST')
-              : navigate(tab, firstPageOf(tab))
-        }
+        onSelect={(tab) => {
+          if (tab === 'ask') navigate('analysis', 'ASK');
+          else if (tab === 'pinned') navigate('analysis', 'DASHBOARD');
+          else if (tab === 'mine') navigate('analysis', 'SESSIONS');
+          else if (tab === 'digest') navigate('analysis', 'DIGEST');
+          else if (tab === 'sources') navigate('data', 'SOURCES');
+          else navigate(tab, firstPageOf(tab));
+        }}
       />
       <NotificationDrawer
         open={notificationsOpen}

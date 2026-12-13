@@ -4,17 +4,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { AREAS } from './areas';
 import { AppTopBar } from './AppTopBar';
 import { CommandPalette } from './CommandPalette';
 import { PageHeader } from './PageHeader';
 import { SideRail } from './SideRail';
+import { ViewerSidebar } from './ViewerSidebar';
+import { ASK_DOORS, doorId, PREPARE_DOORS } from './viewerNav';
 
 const topBar = (props: Partial<Parameters<typeof AppTopBar>[0]> = {}) => (
   <AppTopBar
-    areas={AREAS}
-    active="home"
-    onNavigate={() => {}}
     workspaceName="Rủi ro tín dụng"
     workspaces={[]}
     onWorkspace={() => {}}
@@ -25,16 +23,19 @@ const topBar = (props: Partial<Parameters<typeof AppTopBar>[0]> = {}) => (
 );
 
 describe('AppTopBar', () => {
-  it('lists the six areas and marks the current one', () => {
-    render(topBar({ active: 'agents' }));
-    for (const area of AREAS.filter((a) => !a.hidden))
-      expect(screen.getAllByText(area.label).length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: 'Agents' })).toHaveAttribute('aria-current', 'page');
+  it('keeps the six areas out of the bar', () => {
+    render(topBar());
+    expect(screen.queryByRole('link', { name: 'Agents' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Dữ liệu' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Khu vực' })).toBeNull();
   });
 
   it('shows the Cần bạn count only when there is something waiting', () => {
-    const { rerender } = render(topBar({ needsYouCount: 4 }));
+    const onOpenNeedsYou = vi.fn();
+    const { rerender } = render(topBar({ needsYouCount: 4, onOpenNeedsYou }));
     expect(screen.getByLabelText('4 việc chờ bạn')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: /Cần bạn/ }));
+    expect(onOpenNeedsYou).toHaveBeenCalled();
     rerender(topBar({ needsYouCount: 0 }));
     expect(screen.queryByLabelText(/việc chờ bạn/)).toBeNull();
   });
@@ -44,13 +45,6 @@ describe('AppTopBar', () => {
     expect(screen.queryByText(/agent đang chạy/)).toBeNull();
     rerender(topBar({ runningAgents: 3 }));
     expect(screen.getByText('3 agent đang chạy')).toBeInTheDocument();
-  });
-
-  it('navigates without reloading the page', () => {
-    const onNavigate = vi.fn();
-    render(topBar({ onNavigate }));
-    fireEvent.click(screen.getByRole('link', { name: 'Dữ liệu' }));
-    expect(onNavigate).toHaveBeenCalledWith('data');
   });
 
   it('switches Data Space when there is more than one', () => {
@@ -91,17 +85,52 @@ describe('AppTopBar', () => {
     await waitFor(() => expect(button).toHaveFocus());
     expect(onWorkspace).not.toHaveBeenCalled();
   });
+});
 
-  it('folds the other areas into ☰ and navigates from it', async () => {
-    const user = userEvent.setup();
-    const onNavigate = vi.fn();
-    render(topBar({ onNavigate }));
-    await user.click(screen.getByRole('button', { name: 'Khu vực khác' }));
-    const items = screen.getAllByRole('menuitemradio');
-    expect(items.length).toBeGreaterThan(0);
-    await user.click(items[items.length - 1]);
-    expect(onNavigate).toHaveBeenCalled();
-    expect(screen.queryByRole('menu')).toBeNull();
+describe('ViewerSidebar', () => {
+  const sidebar = (props: Partial<Parameters<typeof ViewerSidebar>[0]> = {}) => (
+    <ViewerSidebar
+      doors={ASK_DOORS}
+      activeId="ask"
+      surface="ask"
+      canPrepare={false}
+      onOpen={() => {}}
+      onSearch={() => {}}
+      onSurface={() => {}}
+      {...props}
+    />
+  );
+
+  it('lists the four asker doors and opens the current one', () => {
+    const onOpen = vi.fn();
+    render(sidebar({ onOpen }));
+    expect(screen.getByRole('link', { name: 'Hỏi' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('link', { name: 'Bản tin' }));
+    expect(onOpen).toHaveBeenCalledWith(ASK_DOORS[3]);
+  });
+
+  it('swaps in the steward doors and offers the way back', () => {
+    const onSurface = vi.fn();
+    render(sidebar({ doors: PREPARE_DOORS, surface: 'prepare', canPrepare: true, onSurface }));
+    expect(screen.getByRole('link', { name: 'Pipeline' })).toHaveAttribute('href', '/data/sql');
+    expect(screen.queryByRole('link', { name: 'Hỏi' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Về phần hỏi' }));
+    expect(onSurface).toHaveBeenCalledWith('ask');
+  });
+
+  it('hides Chuẩn bị from someone who only asks', () => {
+    render(sidebar());
+    expect(screen.queryByRole('button', { name: 'Chuẩn bị' })).toBeNull();
+  });
+});
+
+describe('doorId', () => {
+  it('keeps an asker on the four doors and a steward on the prepare doors', () => {
+    expect(doorId('ask', 'analysis', 'ASK')).toBe('ask');
+    expect(doorId('ask', 'analysis', 'SESSIONS')).toBe('mine');
+    expect(doorId('ask', 'home', undefined)).toBeUndefined();
+    expect(doorId('prepare', 'data', 'LINEAGE')).toBe('pipeline');
+    expect(doorId('prepare', 'needs-you', undefined)).toBe('needs');
   });
 });
 

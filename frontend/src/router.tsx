@@ -34,7 +34,7 @@ function routeTreeOf(layout: () => ReactElement) {
     path: '/',
     beforeLoad: () => {
       throw redirect({
-        href: `${routePath(landingFor().module)}${window.location.search}`,
+        href: `${routePath(landingFor().module, landingFor().sub)}${window.location.search}`,
         replace: true,
       });
     },

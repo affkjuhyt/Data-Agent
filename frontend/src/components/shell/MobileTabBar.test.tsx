@@ -3,25 +3,28 @@ import { describe, expect, it, vi } from 'vitest';
 import { MobileTabBar, mobileTabOf } from './MobileTabBar';
 
 describe('MobileTabBar', () => {
-  it('shows the four tabs, marks the current one and counts what needs the viewer', () => {
+  it('shows the steward doors, marks the current one and counts what needs the viewer', () => {
     const onSelect = vi.fn();
     render(<MobileTabBar active="ask" needsYouCount={4} canPrepare onSelect={onSelect} />);
     expect(screen.getByRole('button', { name: /Hỏi/ })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Cần bạn/ })).toHaveTextContent('4');
-    fireEvent.click(screen.getByRole('button', { name: /Agents/ }));
-    expect(onSelect).toHaveBeenCalledWith('agents');
+    fireEvent.click(screen.getByRole('button', { name: /Nguồn/ }));
+    expect(onSelect).toHaveBeenCalledWith('sources');
   });
 
-  it('gives Bản tin instead of Agents to someone who does not prepare data', () => {
+  it('gives Ghim and Của tôi to someone who does not prepare data', () => {
     render(<MobileTabBar active="digest" onSelect={() => {}} />);
     expect(screen.getByRole('button', { name: /Bản tin/ })).toHaveAttribute('aria-current', 'page');
-    expect(screen.queryByRole('button', { name: /Agents/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Ghim/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Nguồn/ })).toBeNull();
   });
 
-  it('maps pages to tabs: Hỏi đáp is Hỏi, other Phân tích pages have no tab', () => {
+  it('maps pages to tabs', () => {
     expect(mobileTabOf('analysis', 'ASK')).toBe('ask');
-    expect(mobileTabOf('analysis', 'SESSIONS')).toBeUndefined();
-    expect(mobileTabOf('needs-you', undefined)).toBe('needs-you');
+    expect(mobileTabOf('analysis', 'SESSIONS')).toBe('mine');
+    expect(mobileTabOf('analysis', 'FORECAST')).toBeUndefined();
+    expect(mobileTabOf('needs-you', undefined, true)).toBe('needs-you');
+    expect(mobileTabOf('data', 'SOURCES', true)).toBe('sources');
     expect(mobileTabOf('data', 'SOURCES')).toBeUndefined();
   });
 });

@@ -62,8 +62,8 @@ describe('navigation', () => {
     }
   });
 
-  it('lands everyone on Trang chủ', () => {
-    expect(landingFor()).toEqual({ module: 'home' });
+  it('lands everyone on Hỏi', () => {
+    expect(landingFor()).toEqual({ module: 'analysis', sub: 'ASK' });
   });
 
   it('opens Agents on Đội agent and the other areas on their landing', () => {
