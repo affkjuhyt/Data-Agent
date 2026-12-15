@@ -8,7 +8,7 @@ import asyncio
 import os
 from typing import Literal
 
-from .client import UNAVAILABLE, TrainerUnavailable, fit_remote
+from .client import UNAVAILABLE_MESSAGE, TrainerUnavailable, fit_remote
 from .shapes import FitResult, Point
 
 __all__ = ["TrainerUnavailable", "fit_series"]
@@ -26,5 +26,5 @@ async def fit_series(
     try:
         from .backtest import fit
     except ImportError as exc:
-        raise TrainerUnavailable(UNAVAILABLE) from exc
+        raise TrainerUnavailable(UNAVAILABLE_MESSAGE) from exc
     return await asyncio.to_thread(fit, series, frequency=frequency, horizon=horizon)

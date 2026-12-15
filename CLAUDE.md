@@ -101,11 +101,15 @@ are snake_case (`services/worker_agent`).
 Names say what the thing is, not how it is implemented; no Vietnamese identifiers, no
 abbreviations that are not already in the domain (`kb`, `llm`, `dw` are fine).
 
-## 4. Comments
+## 4. Comments and names
 
-Comments explain **why**, never what the line already says. Keep the existing density:
-a short block above non-obvious logic, and a note whenever a workaround exists (what
-broke, what the fix is tied to). Write them in the language the surrounding file uses.
+Names carry the meaning: a variable, function or constant says what it holds or does without a
+comment (`remaining_nodes`, not `budget`; `_finite_number`, not `_number`; no one-letter names
+outside a short comprehension). Comments are rare and short, and only for **why**: a hidden
+constraint, a workaround (what broke), a surprising choice. Never restate the code, never narrate
+history or ticket ids, keep docstrings to a line or three. When you touch a file, shorten the
+comments and rename the unclear names you pass; do not leave a note where a better name would do.
+Write comments in the language the surrounding file uses.
 
 ## 5. Shell scripts
 

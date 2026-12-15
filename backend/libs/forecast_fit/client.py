@@ -1,12 +1,8 @@
-"""The worker's side of the ml-forecast service: a series goes in, one FitResult comes back.
+"""Client of the ml-forecast service: a series goes in, one FitResult comes back.
 
-A 422 is the service refusing the series (its message is the ValueError `fit` raised, already
-in Vietnamese) and becomes the same ValueError here, so a caller handles an in-process fit and a
-remote one alike. Anything else that goes wrong (no answer, a 5xx, a body of the wrong shape or
-size) is TrainerUnavailable: the series may be fine, the service is not.
-
-The answer is read as untrusted: the body is capped while it is read and its shape checked before
-anything in it is used."""
+A 422 (the service refusing the series) re-raises as the same ValueError an in-process `fit`
+raises. Anything else (no answer, 5xx, oversized or malformed body) is TrainerUnavailable.
+The response is untrusted: its size is capped while read and its shape checked before use."""
 
 from __future__ import annotations
 
@@ -19,20 +15,19 @@ import httpx
 
 from .shapes import Candidate, FitResult, Forecast, Point
 
-# A fit of a long series runs a few seconds to tens of seconds (five models, a dozen cutoffs).
 REQUEST_TIMEOUT_S = 60.0
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_ITEMS = 1000
 MAX_PARAMS_DEPTH = 4
-MAX_PARAMS_KEYS = 200
-UNAVAILABLE = "Dịch vụ dự báo không phản hồi"
+MAX_PARAMS_NODES = 200
+UNAVAILABLE_MESSAGE = "Dịch vụ dự báo không phản hồi"
 
 
 class TrainerUnavailable(RuntimeError):
     """The forecast service could not give an answer (not: it refused the series)."""
 
 
-def _number(value: Any, *, optional: bool = False) -> float | None:
+def _finite_number(value: Any, *, optional: bool = False) -> float | None:
     if value is None and optional:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
@@ -40,13 +35,13 @@ def _number(value: Any, *, optional: bool = False) -> float | None:
     return float(value)
 
 
-def _date(value: Any) -> dt.date:
+def _iso_date(value: Any) -> dt.date:
     if not isinstance(value, str):
         raise ValueError("date")
     return dt.date.fromisoformat(value)
 
 
-def _text(value: Any, *, optional: bool = False) -> str | None:
+def _string(value: Any, *, optional: bool = False) -> str | None:
     if value is None and optional:
         return None
     if not isinstance(value, str):
@@ -54,28 +49,27 @@ def _text(value: Any, *, optional: bool = False) -> str | None:
     return value
 
 
-def _items(value: Any) -> list[Any]:
+def _bounded_list(value: Any) -> list[Any]:
     if not isinstance(value, list) or len(value) > MAX_ITEMS:
         raise ValueError("list")
     return value
 
 
-def _reject_constant(name: str) -> Any:
+def _reject_json_constant(name: str) -> Any:
     raise ValueError(name)
 
 
-def _json_value(value: Any, depth: int, budget: list[int]) -> Any:
-    """A finite JSON scalar, or objects and lists of them: at most MAX_PARAMS_DEPTH containers deep and
-    MAX_PARAMS_KEYS keys and items in all. `params` goes into a jsonb column later."""
-    budget[0] -= 1
-    if budget[0] < 0 or (isinstance(value, dict | list) and depth > MAX_PARAMS_DEPTH):
+def _bounded_json(value: Any, depth: int, remaining_nodes: list[int]) -> Any:
+    """Finite JSON, at most MAX_PARAMS_DEPTH deep with MAX_PARAMS_NODES values in all (it is stored as jsonb)."""
+    remaining_nodes[0] -= 1
+    if remaining_nodes[0] < 0 or (isinstance(value, dict | list) and depth > MAX_PARAMS_DEPTH):
         raise ValueError("params")
     if isinstance(value, dict):
-        if not all(isinstance(k, str) for k in value):
+        if not all(isinstance(key, str) for key in value):
             raise ValueError("params")
-        return {k: _json_value(v, depth + 1, budget) for k, v in value.items()}
+        return {key: _bounded_json(item, depth + 1, remaining_nodes) for key, item in value.items()}
     if isinstance(value, list):
-        return [_json_value(v, depth + 1, budget) for v in value]
+        return [_bounded_json(item, depth + 1, remaining_nodes) for item in value]
     if isinstance(value, float) and not math.isfinite(value):
         raise ValueError("params")
     if value is None or isinstance(value, str | bool | int | float):
@@ -83,38 +77,38 @@ def _json_value(value: Any, depth: int, budget: list[int]) -> Any:
     raise ValueError("params")
 
 
-def _shaped(body: Any) -> FitResult:
-    """FitResult from the decoded JSON, or ValueError/TypeError/KeyError when it is not one."""
+def _parse_fit_result(body: Any) -> FitResult:
+    """Raises ValueError, TypeError or KeyError when the JSON is not a FitResult."""
     if not isinstance(body, dict) or not isinstance(body["params"], dict):
         raise ValueError("object")
-    params = _json_value(body["params"], 1, [MAX_PARAMS_KEYS])
+    params = _bounded_json(body["params"], 1, [MAX_PARAMS_NODES])
     return FitResult(
-        chosen=_text(body["chosen"], optional=True),
-        reason=_text(body["reason"], optional=True),
+        chosen=_string(body["chosen"], optional=True),
+        reason=_string(body["reason"], optional=True),
         candidates=[
             Candidate(
-                algorithm=_text(c["algorithm"]) or "",
-                mase=_number(c["mase"], optional=True),
-                smape=_number(c["smape"], optional=True),
-                coverage80=_number(c["coverage80"], optional=True),
-                coverage95=_number(c["coverage95"], optional=True),
-                in_sample_mase=_number(c["in_sample_mase"], optional=True),
+                algorithm=_string(candidate["algorithm"]) or "",
+                mase=_finite_number(candidate["mase"], optional=True),
+                smape=_finite_number(candidate["smape"], optional=True),
+                coverage80=_finite_number(candidate["coverage80"], optional=True),
+                coverage95=_finite_number(candidate["coverage95"], optional=True),
+                in_sample_mase=_finite_number(candidate["in_sample_mase"], optional=True),
             )
-            for c in _items(body["candidates"])
+            for candidate in _bounded_list(body["candidates"])
         ],
-        cutoffs=[_date(c) for c in _items(body["cutoffs"])],
+        cutoffs=[_iso_date(cutoff) for cutoff in _bounded_list(body["cutoffs"])],
         predictions=[
             Forecast(
-                period=_date(p["period"]),
-                point=_number(p["point"]) or 0.0,
-                lo80=_number(p["lo80"]) or 0.0,
-                hi80=_number(p["hi80"]) or 0.0,
-                lo95=_number(p["lo95"]) or 0.0,
-                hi95=_number(p["hi95"]) or 0.0,
+                period=_iso_date(prediction["period"]),
+                point=_finite_number(prediction["point"]) or 0.0,
+                lo80=_finite_number(prediction["lo80"]) or 0.0,
+                hi80=_finite_number(prediction["hi80"]) or 0.0,
+                lo95=_finite_number(prediction["lo95"]) or 0.0,
+                hi95=_finite_number(prediction["hi95"]) or 0.0,
             )
-            for p in _items(body["predictions"])
+            for prediction in _bounded_list(body["predictions"])
         ],
-        interval_method=_text(body["interval_method"], optional=True),
+        interval_method=_string(body["interval_method"], optional=True),
         params=params,
     )
 
@@ -140,23 +134,22 @@ async def fit_remote(
             async for chunk in response.aiter_bytes():
                 body += chunk
                 if len(body) > MAX_RESPONSE_BYTES:
-                    raise TrainerUnavailable(UNAVAILABLE)
+                    raise TrainerUnavailable(UNAVAILABLE_MESSAGE)
             status = response.status_code
     except httpx.HTTPError as exc:
-        raise TrainerUnavailable(UNAVAILABLE) from exc
+        raise TrainerUnavailable(UNAVAILABLE_MESSAGE) from exc
     try:
-        decoded = json.loads(body, parse_constant=_reject_constant)
+        decoded = json.loads(body, parse_constant=_reject_json_constant)
     except ValueError as exc:
-        raise TrainerUnavailable(UNAVAILABLE) from exc
+        raise TrainerUnavailable(UNAVAILABLE_MESSAGE) from exc
     if status == 422:
-        # The service's own refusal: the ValueError `fit` raised, passed on as it was.
         detail = decoded.get("detail") if isinstance(decoded, dict) else None
         if isinstance(detail, str):
             raise ValueError(detail)
-        raise TrainerUnavailable(UNAVAILABLE)
+        raise TrainerUnavailable(UNAVAILABLE_MESSAGE)
     if status != 200:
-        raise TrainerUnavailable(UNAVAILABLE)
+        raise TrainerUnavailable(UNAVAILABLE_MESSAGE)
     try:
-        return _shaped(decoded)
+        return _parse_fit_result(decoded)
     except (ValueError, TypeError, KeyError) as exc:
-        raise TrainerUnavailable(UNAVAILABLE) from exc
+        raise TrainerUnavailable(UNAVAILABLE_MESSAGE) from exc
