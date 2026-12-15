@@ -568,7 +568,9 @@ async def test_a_recipient_whose_seat_has_ended_is_outside(
         " WHERE principal_id = %s RETURNING 1",
         former,
     )
-    assert await report_runs._outside(bank.org, bank.space, {former, bank.user}) == {former}
+    assert await report_runs.outside_the_space(bank.org, bank.space, {former, bank.user}) == {
+        former
+    }
 
 
 @pytest.mark.req("AC-08-03-01")

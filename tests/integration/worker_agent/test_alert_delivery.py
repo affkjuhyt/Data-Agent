@@ -16,7 +16,7 @@ from services.worker_agent.channels import gateway
 from services.worker_agent.events import Event
 
 from .conftest import Seed
-from .test_answers import Bank, build, warehouse  # noqa: F401  (fixture)
+from .test_answers import Bank, build, seat, warehouse  # noqa: F401  (fixture)
 from .test_channels import TEAMS, Recorder
 from .test_monitor_runs import AT, watch
 
@@ -46,6 +46,7 @@ async def test_an_alert_reaches_its_watchers_with_its_three_lines_and_its_invest
     watcher = seed.row(
         "org.app_user", org_id=bank.org, external_id="kc-w", username="w", display_name="W"
     )
+    seat(seed, bank, watcher)
     seed.row(
         "notify.notification_pref",
         org_id=bank.org,
@@ -126,6 +127,54 @@ async def test_an_alert_only_monitor_opens_no_investigation(seed: Seed, bank: Ba
         )
         == 1
     )
+
+
+async def test_only_the_watchers_who_may_open_the_data_space_are_told(
+    seed: Seed, bank: Bank
+) -> None:
+    """The alert's lines carry the space's figures: a recipient never seated in it, or whose
+    seat has ended, is not told. The screen names a recipient as principal_type/principal_id."""
+
+    def person(name: str) -> Any:
+        return seed.row(
+            "org.app_user",
+            org_id=bank.org,
+            external_id=f"kc-{name}",
+            username=name,
+            display_name=name,
+        )
+
+    seated, outsider, former = person("seated"), person("outsider"), person("former")
+    seat(seed, bank, seated)
+    seat(seed, bank, former)
+    made = watch(bank, "threshold", {"direction": "above", "value": 5})
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE org.data_space_member SET valid_until = now() - interval '1 day'"
+            " WHERE principal_id = %s",
+            (str(former),),
+        )
+        cur.execute(
+            "UPDATE monitor.monitor SET recipients = %s WHERE id = %s",
+            (
+                json.dumps(
+                    [
+                        {"user_id": str(outsider)},
+                        {"user_id": str(former)},
+                        {"principal_type": "user", "principal_id": str(seated)},
+                    ]
+                ),
+                str(made),
+            ),
+        )
+    assert (await monitor_runs.evaluate(bank.org, made, AT)).startswith("alert ")
+    event = _event(seed, made)
+    await alert_delivery.fired(event)
+    told = seed.all(
+        "SELECT user_id FROM notify.notification WHERE source_ref = %s", event.aggregate_id
+    )
+    # The owner holds the space as its steward; the seated watcher is told; no one else.
+    assert {row[0] for row in told} == {bank.user, seated}
 
 
 @pytest.mark.req("AC-08-02-04")

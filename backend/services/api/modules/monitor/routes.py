@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import datetime
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Path, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import context, monitor
+from libs.dataagent_db.models import context, monitor, org
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -59,6 +59,36 @@ AlertId = Annotated[uuid.UUID, Path(alias="id")]
 
 _NO_BACKTEST = BacktestRequest()
 _NO_NOTE = AlertClose()
+
+
+async def _check_recipients(
+    session: AsyncSession,
+    principal: Principal,
+    data_space: uuid.UUID,
+    recipients: list[dict[str, Any]],
+) -> None:
+    """Each recipient is told the alert's lines, the space's figures: an active person who may
+    open the Data Space, by a current seat or as its steward. A group is refused, not expanded:
+    alert_delivery tells people only."""
+    steward = await session.scalar(
+        select(org.DataSpace.steward_id).where(
+            org.DataSpace.id == data_space, org.DataSpace.org_id == principal.org_id
+        )
+    )
+    for item in recipients:
+        if item.get("principal_type", "user") != "user":
+            raise invalid_field("recipients", "A monitor's recipients are people, not groups.")
+        raw = item.get("user_id", item.get("principal_id"))
+        try:
+            user = uuid.UUID(str(raw))
+        except ValueError:
+            raise invalid_field("recipients", f"Recipient {raw} is not a user id.") from None
+        if not await active_user(session, principal, user):
+            raise invalid_field("recipients", f"Recipient {user} is not an active user.")
+        if user != steward and not await in_data_space(session, principal, user, data_space):
+            raise invalid_field(
+                "recipients", f"Recipient {user} is not a member of the Data Space."
+            )
 
 
 def _view(row: monitor.Monitor) -> MonitorView:
@@ -166,6 +196,7 @@ async def create_monitor(
     at = now()
     async with transaction(ROLE, principal) as session:
         await _published_metric(session, principal, data_space, body.metric_id)
+        await _check_recipients(session, principal, data_space, body.recipients)
         row = monitor.Monitor(
             id=uuid7(),
             org_id=principal.org_id,
@@ -223,6 +254,8 @@ async def update_monitor(
     async with transaction(ROLE, principal) as session:
         row = await _monitor(session, monitor_id, principal, data_space, lock=True)
         _owned(row, principal)
+        if "recipients" in changes:
+            await _check_recipients(session, principal, data_space, changes["recipients"])
         previous = row.status
         for field, value in changes.items():
             setattr(row, field, value)

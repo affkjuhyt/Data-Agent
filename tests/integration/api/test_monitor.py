@@ -369,6 +369,54 @@ async def test_only_the_owner_changes_a_monitor(mon: Org) -> None:
     assert updates[1]["changed"] == ["rule", "status"]
 
 
+async def test_a_monitor_is_watched_only_by_people_who_may_open_its_data_space(mon: Org) -> None:
+    """An alert carries the space's figures: a recipient is an active person seated in it."""
+
+    def to(*who: str, group: bool = False) -> list[dict[str, Any]]:
+        kind = "group" if group else "user"
+        return [
+            {"principal_type": kind, "principal_id": str(mon.users[w]), "channels": ["in_app"]}
+            for w in who
+        ]
+
+    async with client(mon) as api:
+        for refused_to, group in (("outsider", False), ("gone", False), ("colleague", True)):
+            refused = await api.post(
+                "/v1/monitors",
+                json=_monitor_body(mon, recipients=to("owner", refused_to, group=group)),
+                headers=mon.headers("owner"),
+            )
+            assert refused.status_code == 422, (refused_to, refused.text)
+            assert refused.json()["errors"][0]["field"] == "recipients"
+        unknown = await api.post(
+            "/v1/monitors",
+            json=_monitor_body(mon, recipients=[{"user_id": str(uuid.uuid4())}]),
+            headers=mon.headers("owner"),
+        )
+        assert unknown.status_code == 422, unknown.text
+        made_none = mon.one(
+            "SELECT count(*) FROM monitor.monitor WHERE owner_id = %s", mon.users["owner"]
+        )
+        assert made_none == 0
+
+        made = await _create_monitor(api, mon, recipients=to("owner", "colleague"))
+        url = f"/v1/monitors/{made['id']}"
+        # Changing who is told is held to the same rule; the list stays as it was.
+        outside = await api.patch(
+            url, json={"recipients": to("outsider")}, headers=mon.headers("owner")
+        )
+        assert outside.status_code == 422, outside.text
+        kept = mon.one("SELECT recipients FROM monitor.monitor WHERE id = %s", made["id"])
+        assert [r["principal_id"] for r in kept] == [
+            str(mon.users["owner"]),
+            str(mon.users["colleague"]),
+        ]
+        steward = await api.patch(
+            url, json={"recipients": to("steward")}, headers=mon.headers("owner")
+        )
+        assert steward.status_code == 200, steward.text
+
+
 async def test_backtest_on_demand(mon: Org) -> None:
     async with client(mon) as api:
         made = await _create_monitor(api, mon)

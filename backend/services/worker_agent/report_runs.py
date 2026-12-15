@@ -469,7 +469,9 @@ async def _finish(
         )
 
 
-async def _outside(org: uuid.UUID, space: uuid.UUID, users: set[uuid.UUID]) -> set[uuid.UUID]:
+async def outside_the_space(
+    org: uuid.UUID, space: uuid.UUID, users: set[uuid.UUID]
+) -> set[uuid.UUID]:
     """The recipients with no seat in the Data Space, in their own name or through a group."""
     if not users:
         return set()
@@ -672,7 +674,7 @@ async def run_requested(event: Event) -> None:
     # AC-02-04-06: recipients outside the Data Space wait for a person's approval; an approved
     # run (publish_decided) sends to them only, computed with the owner's rights.
     only_external = bool(event.payload.get("only_external"))
-    outside = await _outside(org, space, {u for m in groups.values() for u, _ in m})
+    outside = await outside_the_space(org, space, {u for m in groups.values() for u, _ in m})
     held = [m for members in groups.values() for m in members if m[0] in outside]
     groups = (
         {}

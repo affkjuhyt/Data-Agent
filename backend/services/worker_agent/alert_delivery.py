@@ -25,6 +25,7 @@ from libs.contracts.v1.investigation import investigation
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, monitor, notify
 from libs.dataagent_db.models import workspace as ws
+from services.worker_agent import report_runs
 from services.worker_agent.channels import gateway, quiet
 from services.worker_agent.channels.cards import alert_card
 from services.worker_agent.events import Event, Handler
@@ -37,17 +38,36 @@ NOTIFY_ROLE = "svc_notify"
 WORKSPACE_ROLE = "svc_workspace"
 
 
+def _recipient(item: Any) -> uuid.UUID | None:
+    """A person named in monitor.recipients: {"user_id"} as written before, or the screen's
+    {"principal_type": "user", "principal_id"}. A group is nobody here: it is never expanded."""
+    if isinstance(item, dict):
+        if item.get("principal_type", "user") != "user":
+            return None
+        raw = item.get("user_id", item.get("principal_id"))
+    else:
+        raw = item
+    try:
+        return uuid.UUID(str(raw))
+    except ValueError:
+        return None
+
+
 def _recipients(row: monitor.Monitor) -> list[uuid.UUID]:
     out = [row.owner_id]
     for item in row.recipients if isinstance(row.recipients, list) else []:
-        raw = item.get("user_id") if isinstance(item, dict) else item
-        try:
-            user = uuid.UUID(str(raw))
-        except ValueError:
-            continue
-        if user not in out:
+        user = _recipient(item)
+        if user is not None and user not in out:
             out.append(user)
     return out
+
+
+async def _seated(row: monitor.Monitor, users: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Those of `users` who may still open the monitor's Data Space: a current seat, in their own
+    name or through a group, or its stewardship. The alert's lines carry the space's figures, so a
+    recipient never seated, or whose seat has ended, is not told (report_runs.outside_the_space)."""
+    outside = await report_runs.outside_the_space(row.org_id, row.data_space_id, set(users))
+    return [u for u in users if u not in outside]
 
 
 async def _investigation(
@@ -153,7 +173,7 @@ async def fired(event: Event) -> None:
         f"\nPhiên điều tra đã mở: /analysis/sessions/{session_id}" if session_id else ""
     )
     # Data not updated is the owner's to chase (AC-08-02-04); a metric alert is every watcher's.
-    told = [row.owner_id] if stale else _recipients(row)
+    told = await _seated(row, [row.owner_id] if stale else _recipients(row))
     for user in told:
         await _tell(event.org_id, row, alert, user, title, body, link)
     logger.info("worker-agent | alert %s told to %d people", alert.id, len(told))
