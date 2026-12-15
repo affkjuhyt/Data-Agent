@@ -43,7 +43,7 @@ from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
 from libs.sql_guard import SqlRejected
-from services.worker_agent import digests, storage
+from services.worker_agent import digests, report_conclusion, storage
 from services.worker_agent.channels import gateway
 from services.worker_agent.channels.cards import report_card
 from services.worker_agent.events import Event, Handler
@@ -218,12 +218,20 @@ async def _same_rights(
     return True
 
 
-def render_html(title: str, as_of: datetime.date, tiles: list[Rendered]) -> bytes:
+def render_html(
+    title: str,
+    as_of: datetime.date,
+    tiles: list[Rendered],
+    conclusion: list[str] | None = None,
+) -> bytes:
     parts = [
         '<!doctype html><html lang="vi"><head><meta charset="utf-8">',
         f"<title>{html.escape(title)}</title></head><body>",
         f"<h1>{html.escape(title)}</h1><p>Số liệu tính đến ngày {as_of:%d/%m/%Y}.</p>",
     ]
+    if conclusion:
+        parts.append("<h2>Kết luận</h2>")
+        parts += [f"<p>{html.escape(line)}</p>" for line in conclusion]
     for tile in tiles:
         parts.append(f"<h2>{html.escape(tile.title)}</h2>")
         if tile.note:
@@ -241,10 +249,14 @@ def render_html(title: str, as_of: datetime.date, tiles: list[Rendered]) -> byte
     return "".join(parts).encode()
 
 
-def render_xlsx(as_of: datetime.date, tiles: list[Rendered]) -> bytes:
+def render_xlsx(
+    as_of: datetime.date, tiles: list[Rendered], conclusion: list[str] | None = None
+) -> bytes:
     sheets = [
         Sheet(t.title or f"Ô {i}", t.columns, t.rows) for i, t in enumerate(tiles, 1) if t.columns
     ] or [Sheet("Báo cáo", ["Ghi chú"], [[t.note or ""] for t in tiles])]
+    if conclusion:
+        sheets.insert(0, Sheet("Kết luận", ["Kết luận"], [[line] for line in conclusion]))
     return write_xlsx(sheets, [["Số liệu tính đến ngày", as_of.strftime("%d/%m/%Y")]])
 
 
@@ -690,9 +702,37 @@ async def run_requested(event: Event) -> None:
             else:
                 left_out.append(str(user))
         readers[group] = kept
+    # AC-08-03-04: a group whose rendering failed does not hold the others back. Its readers
+    # are told it comes late and why; the run goes out to every other group.
+    late_groups = {
+        g: sorted({t.title for t in r if not t.ok})
+        for g, r in renderings.items()
+        if any(not t.ok for t in r)
+    }
+    if late_groups and len(late_groups) < len(renderings):
+        for group, titles in late_groups.items():
+            await _tell(
+                org,
+                [u for u, _ in readers.get(group, [])],
+                space,
+                run_id,
+                f"{schedule.title}: bản của bạn gửi trễ",
+                "Chưa dựng được bản theo quyền của bạn: các ô "
+                + ", ".join(titles)
+                + " chạy lỗi. Bản sẽ gửi ở lượt chạy sau.",
+            )
+            renderings.pop(group)
+    else:
+        late_groups = {}
     checks: dict[str, Any] = {}
     if schedule.require_publish_check:
         checks = await _checks(org, owner, space, renderings)
+    if late_groups:
+        checks["late_groups"] = {
+            "status": "fail",
+            "title": "Nhóm quyền gửi trễ",
+            "detail": f"{len(late_groups)} nhóm quyền chưa dựng được bản, đã báo người nhận",
+        }
     if left_out:
         checks["rights"] = {
             "status": "fail",
@@ -742,8 +782,18 @@ async def run_requested(event: Event) -> None:
         return
     outputs: list[dict[str, Any]] = []
     sent_to: list[uuid.UUID] = []
-    missed = bool(left_out)
+    missed = bool(left_out) or bool(late_groups)
+    alerts_open = await report_conclusion.open_alerts(org, space)
+    decide = [
+        f"{c['title']}: {c['detail']}"
+        for k, c in checks.items()
+        if c.get("status") == "fail" and k not in ("grounded", "personal_data")
+    ] + ([f"{alerts_open} cảnh báo đang mở trong Data Space"] if alerts_open else [])
     for group, rendered in renderings.items():
+        # AC-08-03-01: the conclusion, from this group's figures against its previous run's.
+        figures = report_conclusion.tile_figures(rendered)
+        before = await report_conclusion.previous(org, schedule.id, run_id, group)
+        lines = report_conclusion.conclusion(figures, before, decide)
         for fmt in schedule.formats or ["html"]:
             item: dict[str, Any] = {"permission_group": group, "format": fmt}
             if fmt not in CONTENT_TYPES:
@@ -751,9 +801,9 @@ async def run_requested(event: Event) -> None:
                 missed = True
                 continue
             body = (
-                render_html(schedule.title, as_of, rendered)
+                render_html(schedule.title, as_of, rendered, lines)
                 if fmt == "html"
-                else render_xlsx(as_of, rendered)
+                else render_xlsx(as_of, rendered, lines)
             )
             key = f"report-runs/{run_id}/{group}.{fmt}"
             try:
@@ -772,6 +822,7 @@ async def run_requested(event: Event) -> None:
                 }
             )
         if any(o.get("delivery") == "stored" for o in outputs if o["permission_group"] == group):
+            await report_conclusion.keep(run_id, group, figures)
             for user, channels in readers.get(group, []):
                 if await _deliver(org, user, channels, space, run_id, schedule.title, as_of):
                     sent_to.append(user)
@@ -806,10 +857,28 @@ async def _digest(
     """A digest run (digests.py): built once with its owner's rights, for the recipients the api
     gave it (the owner), stored and told like a report."""
     owner, space = schedule.owner_id, schedule.data_space_id
-    found = await digests.kpis(org, space, owner, await digests.metric_ids(org, schedule), as_of)
+    # AC-08-04-01: one digest for its reader, across every Data Space they may ask in (those
+    # with a digest of their own excepted), each metric named with its Data Space.
+    spaces = await digests.spaces_of(org, owner, space, schedule.id)
+    names = await digests.space_names(org, spaces) if len(spaces) > 1 else {}
+    found: list[digests.Kpi] = []
+    fired: list[str] = []
+    for each in spaces:
+        ids = (
+            await digests.metric_ids(org, schedule)
+            if each == space
+            else await digests.watched(org, owner, each)
+        )
+        kpis = await digests.kpis(org, each, owner, ids, as_of) if ids else []
+        alerts = await digests.alerts(org, each, owner, as_of)
+        if names:
+            for k in kpis:
+                k.name = f"{names.get(each, '')}: {k.name}"
+            alerts = [f"{names.get(each, '')}: {a}" for a in alerts]
+        found += kpis
+        fired += alerts
     shown = [k for k in found if k.missing is None]
     dropped = [k for k in found if k.missing is not None]
-    fired = await digests.alerts(org, space, owner, as_of)
     sentences = digests.summary(shown, fired, await digests.waiting(org, owner), as_of)
     checks: dict[str, Any] = {
         "grounded": {

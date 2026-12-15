@@ -38,6 +38,9 @@ class Store:
         assert bucket == "da-results"
         self.files[key] = body
 
+    async def get(self, bucket: str, key: str) -> bytes | None:
+        return self.files.get(key)
+
 
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch) -> Store:
@@ -262,6 +265,7 @@ async def test_a_recipient_with_narrower_rights_gets_their_own_rendering_saying_
     assert report_runs.NOT_PERMITTED in theirs
 
 
+@pytest.mark.req("AC-08-03-06")
 async def test_a_report_reading_personal_data_is_not_sent(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
@@ -291,6 +295,7 @@ class Mailbox:
         self.sent.append((address, m))
 
 
+@pytest.mark.req("AC-08-03-06")
 async def test_a_bound_email_gets_the_card_and_an_unbound_one_makes_it_partial(
     seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
 ) -> None:
@@ -564,3 +569,213 @@ async def test_a_recipient_whose_seat_has_ended_is_outside(
         former,
     )
     assert await report_runs._outside(bank.org, bank.space, {former, bank.user}) == {former}
+
+
+@pytest.mark.req("AC-08-03-01")
+async def test_a_report_concludes_with_what_changed_where_from_and_what_to_decide(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    # "Cuối tháng trước", read on 01/11/2026, is 31/10/2026.
+    assert report_runs.as_of_for("end_of_previous_month", datetime.date(2026, 11, 1)) == (
+        datetime.date(2026, 10, 31)
+    )
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    report = schedule(bank)
+    recipient(bank, report, bank.user)
+    first = request(bank, report)
+    await drain()
+    assert run_of(seed, first)[0] == "sent"
+    page = store.files[f"report-runs/{first}/g1.html"].decode()
+    assert "<h2>Kết luận</h2>" in page and "kỳ đầu tiên" in page
+    # The figures of the group are kept beside its rendering, not on the run row.
+    assert f"report-runs/{first}/g1.figures.json" in store.files
+    assert "HN1" not in json.dumps(run_of(seed, first)[2])
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE bank.loan SET balance = balance + 300 WHERE branch_code = 'HN1'")
+    try:
+        second = request(bank, report)
+        await drain()
+    finally:
+        with seed.conn.cursor() as cur:
+            cur.execute("UPDATE bank.loan SET balance = balance - 300 WHERE branch_code = 'HN1'")
+    page = store.files[f"report-runs/{second}/g1.html"].decode()
+    # Three rows of HN1 moved by 300 each: its total by 900, and only it.
+    assert "Điều gì đổi: Dư nợ theo chi nhánh (1/" in page and "HN1: 1.500 → 2.400" in page
+    assert "Vì sao: chênh lệch đến nhiều nhất từ HN1 (+900)" in page
+    assert "Cần quyết gì:" in page
+
+
+@pytest.mark.req("AC-08-03-04")
+async def test_a_group_whose_rendering_fails_is_told_late_while_the_other_gets_its_report(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    catalogue_columns(seed, bank)
+    report = schedule(bank)
+    recipient(bank, report, bank.user, group="g1")
+    late = other_user(seed, bank)
+    seat(seed, bank, late)
+    recipient(bank, report, late, group="g2")
+    # The second group's rendering fails (its reader's query cannot run today).
+    render = report_runs._render
+
+    async def failing(
+        org: uuid.UUID, space: uuid.UUID, user: uuid.UUID, tile: Any, run_id: uuid.UUID
+    ) -> report_runs.Rendered:
+        if str(user) == str(late):
+            return report_runs.Rendered(tile.title, note="nguồn không trả lời", ok=False)
+        return await render(org, space, user, tile, run_id)
+
+    monkeypatch.setattr(report_runs, "_render", failing)
+    run = request(bank, report)
+    await drain()
+    status, checks, outputs = run_of(seed, run)
+    assert status == "partially_sent", checks
+    assert {o["permission_group"] for o in outputs} == {"g1"}
+    assert f"report-runs/{run}/g1.html" in store.files
+    assert not any(k.startswith(f"report-runs/{run}/g2") for k in store.files)
+    assert checks["late_groups"]["status"] == "fail"
+    # The first group got its report; the second its late notice, with the reason.
+    notices = {user: (kind, body) for user, kind, body in told(seed, run)}
+    assert notices[bank.user] == ("report", None)
+    kind, body = notices[late]
+    assert kind == "report" and "Dư nợ theo chi nhánh" in body and "lượt chạy sau" in body
+
+
+def digest_of(bank: Bank, metric_codes: tuple[str, ...]) -> uuid.UUID:
+    """A digest of the reader's chosen metrics, and a run of it for 30/09/2026."""
+    seed = bank.seed
+    ids = [
+        str(
+            seed.one(
+                "SELECT id FROM context.metric WHERE data_space_id = %s AND code = %s",
+                bank.space,
+                code,
+            )
+        )
+        for code in metric_codes
+    ]
+    digest = schedule(bank, kind="digest", formats=("html",))
+    recipient(bank, digest, bank.user)
+    seed.row(
+        "monitor.outbox",
+        org_id=bank.org,
+        aggregate_type="report_schedule",
+        aggregate_id=digest,
+        event_type="report_schedule.created",
+        payload=json.dumps({"metric_ids": ids}),
+        published_at="2026-10-01T00:00:00Z",
+    )
+    run = seed.row(
+        "monitor.report_run",
+        org_id=bank.org,
+        report_schedule_id=digest,
+        kind="digest",
+        as_of="2026-09-30",
+        trigger="schedule",
+        status="running",
+    )
+    seed.row(
+        "monitor.outbox",
+        org_id=bank.org,
+        aggregate_type="report_run",
+        aggregate_id=run,
+        event_type=report_runs.EVENT_TYPE,
+        payload=json.dumps({"report_run_id": str(run)}),
+    )
+    return run
+
+
+@pytest.mark.req("AC-08-04-01")
+async def test_one_digest_covers_every_data_space_its_reader_may_ask_in(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    other = seed.row(
+        "org.data_space", org_id=bank.org, code="DS-HT", name="Huy động", steward_id=bank.user
+    )
+    # Something fired in the second Data Space the reader keeps.
+    watching = seed.row(
+        "monitor.monitor",
+        org_id=bank.org,
+        data_space_id=other,
+        owner_id=bank.user,
+        metric_id=uuid.uuid4(),
+        rule_kind="threshold",
+        rule=json.dumps({"direction": "above", "value": 1}),
+        schedule_cron="0 8 * * *",
+    )
+    seed.row(
+        "monitor.alert",
+        org_id=bank.org,
+        monitor_id=watching,
+        fired_at="2026-09-29T02:00:00Z",
+        summary="Tiền gửi vượt ngưỡng",
+        dedup_key="tg-2026-09",
+    )
+    run = digest_of(bank, ("DU_NO",))
+    await drain()
+    assert run_of(seed, run)[0] == "sent"
+    page = store.files[f"report-runs/{run}/g1.html"].decode()
+    # The home Data Space's metric and the other's alert, each named by its Data Space.
+    assert "Tín dụng: Dư nợ" in page and "Huy động: Tiền gửi vượt ngưỡng" in page
+
+
+@pytest.mark.req("AC-08-04-02")
+async def test_a_metric_with_no_traceable_figure_is_named_and_left_out_of_the_digest(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    broken = seed.row(
+        "context.metric",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        code="KHONG_TINH",
+        owner_id=bank.user,
+        current_version=1,
+        status="active",
+    )
+    seed.row(
+        "context.metric_version",
+        org_id=bank.org,
+        metric_id=broken,
+        version=1,
+        display_name="Chỉ số không tính được",
+        expression="khong_co_measure",
+        period_semantics="sum_over_period",
+        status="certified",
+        certified_by=bank.user,
+        certified_at="2026-06-01T00:00:00Z",
+        valid_from="2026-06-01T00:00:00Z",
+    )
+    run = digest_of(bank, ("DU_NO", "KHONG_TINH"))
+    await drain()
+    page = store.files[f"report-runs/{run}/g1.html"].decode()
+    table = page.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    # In the table only the figure with its query run; the other named, not shown.
+    assert "Dư nợ" in table and "Chỉ số không tính được" not in table
+    assert "Không đưa vào vì không truy được số: Chỉ số không tính được" in page
+    assert table.count("cách tính") == 1
+
+
+@pytest.mark.req("AC-08-04-03", "AC-08-04-06")
+async def test_an_overdue_product_says_how_far_its_data_reaches_and_the_digest_holds_no_row(
+    seed: Seed, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch, store: Store
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    product = activate(bank, freshness="overdue", metrics=("DU_NO",))
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE context.data_product_member SET last_as_of = '2026-08-31'"
+            " WHERE data_product_id = %s AND member_kind = 'dataset'",
+            (str(product),),
+        )
+    run = digest_of(bank, ("DU_NO", "NPL_RATIO"))
+    await drain()
+    page = store.files[f"report-runs/{run}/g1.html"].decode()
+    # Both metrics read the overdue loans table: the date stands where the number would.
+    assert page.count("dữ liệu đến 31/08/2026") == 2
+    assert "chỉ số chưa có số mới vì dữ liệu quá hạn cập nhật" in page
+    # Aggregates only (BR-125): no branch, no row of the table, whoever reads it.
+    assert not any(code in page for code in ("HN1", "HN2", "SG1"))

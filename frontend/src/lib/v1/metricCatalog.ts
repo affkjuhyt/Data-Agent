@@ -62,7 +62,7 @@ export const listCatalogMetrics = async () => {
 /**
  * A metric read whole: A2 has no single "profile", so it is put together from GET /v1/metrics/{id}
  * (the metric with its versions and where it is used), GET /v1/lineage (from source to use) and
- * the quality results of its canonical dataset (GET /v1/quality-rules, GET /v1/quality-results).
+ * the last result of each quality rule of its canonical dataset (GET /v1/quality-rules).
  */
 export interface MetricProfile {
   id: string;
@@ -155,36 +155,24 @@ function openOf(n: LineageNode): MetricProfile['lineage'][number]['open'] {
   return null;
 }
 
+/** Each rule's own last result, however old, newest first; a rule never run has none. */
+export function readRuleResults(rules: Schemas['QualityRuleSummary'][]): MetricProfile['quality'] {
+  return rules
+    .flatMap((rule) => (rule.last_result ? [{ rule, last: rule.last_result }] : []))
+    .sort((a, b) => b.last.checked_at.localeCompare(a.last.checked_at))
+    .map(({ rule, last }) => ({
+      ok: last.passed,
+      label: last.passed ? 'Đạt' : 'Cảnh báo',
+      text: `${[rule.kind, rule.column_name].filter(Boolean).join(' · ')} · ${last.passed ? 'không vi phạm' : `${last.violations} vi phạm`} · ${day(last.checked_at)}`,
+    }));
+}
+
 async function readQuality(datasetId: string | null): Promise<MetricProfile['quality']> {
   if (!datasetId) return [];
-  const [rules, results] = await Promise.all([
-    ok<Page<Schemas['QualityRuleView']>>(
-      api.GET('/v1/quality-rules', { params: { query: { dataset_id: datasetId } } }),
-    ),
-    ok<Page<Schemas['QualityResultView']>>(
-      api.GET('/v1/quality-results', {
-        params: {
-          query: {
-            dataset_id: datasetId,
-            page_size: 100,
-          },
-        },
-      }),
-    ),
-  ]);
-  const ruleOf = new Map(rules.items.map((r) => [r.id, r]));
-  // The latest result of each rule: results come newest first.
-  const latest = new Map<string, Schemas['QualityResultView']>();
-  for (const r of results.items) if (!latest.has(r.rule_id)) latest.set(r.rule_id, r);
-  return [...latest.values()].map((r) => {
-    const rule = ruleOf.get(r.rule_id);
-    const what = rule ? [rule.kind, rule.column_name].filter(Boolean).join(' · ') : 'Kiểm tra';
-    return {
-      ok: r.passed,
-      label: r.passed ? 'Đạt' : 'Cảnh báo',
-      text: `${what} · ${r.passed ? 'không vi phạm' : `${r.violations} vi phạm`} · ${day(r.checked_at)}`,
-    };
-  });
+  const rules = await ok<Page<Schemas['QualityRuleSummary']>>(
+    api.GET('/v1/quality-rules', { params: { query: { dataset_id: datasetId } } }),
+  );
+  return readRuleResults(rules.items);
 }
 
 /** Lineage and quality are side panels: a failure there leaves the metric readable. */

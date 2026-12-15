@@ -10,7 +10,7 @@
   being bound, computed as the api checks it (NOTIFY_VERIFICATION_SECRET).
 
 What a card says is cards.py: a title and a link, never a decision (BR-67) nor personal data
-(BR-68). Not yet: quiet hours and batching (BR-127), Zalo and mobile push, a request assigned to a
+(BR-68). Quiet hours hold the channel copy (channels/quiet.py). Not yet: batching (BR-127), Zalo and mobile push, a request assigned to a
 group or a capability (it is in Cần bạn for them), and copies marked handled when one is acted on.
 """
 
@@ -29,6 +29,7 @@ from sqlalchemy import select
 from libs import metrics
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import inbox, notify
+from services.worker_agent.channels import quiet
 from services.worker_agent.channels.cards import (
     RISK_TEXT,
     Message,
@@ -178,6 +179,7 @@ async def on_hitl_opened(event: Event) -> None:
             )
         )
         wanted = list(pref.channels) if pref else ["in_app"]
+        quiet_hours = pref.quiet_hours if pref else None
         risk = request.risk or "medium"
         notification_id = told or uuid7()
         if told is None:
@@ -197,6 +199,20 @@ async def on_hitl_opened(event: Event) -> None:
             )
         title, kind, opened_at = request.title, request.kind, request.created_at
     card = hitl_card(title=title, kind=kind, risk=risk, app_url=app_url())
+    # AC-08-07-04: inside the person's quiet hours the channel copy waits for their end; a
+    # high-risk request does not.
+    until = await quiet.held_until(event.org_id, quiet_hours, "hitl", risk)
+    if until is not None:
+        await quiet.hold(
+            event.org_id,
+            user,
+            wanted,
+            card,
+            until,
+            notification_id=notification_id,
+            hitl_request_id=request_id,
+        )
+        return
     sent = await deliver(
         event.org_id,
         user,
@@ -276,7 +292,12 @@ async def on_verify(event: Event) -> None:
         logger.warning("channel verification %s could not be sent: %s", binding_id, exc)
 
 
-HANDLERS: dict[str, Handler] = {HITL_OPENED: on_hitl_opened, TEST: on_test, VERIFY: on_verify}
+HANDLERS: dict[str, Handler] = {
+    HITL_OPENED: on_hitl_opened,
+    TEST: on_test,
+    VERIFY: on_verify,
+    quiet.HELD: quiet.on_held,
+}
 # Which outbox each event is claimed from (main.sources).
 INBOX_EVENTS = frozenset({HITL_OPENED})
-NOTIFY_EVENTS = frozenset({TEST, VERIFY})
+NOTIFY_EVENTS = frozenset({TEST, VERIFY, quiet.HELD})

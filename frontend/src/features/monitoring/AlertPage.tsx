@@ -102,8 +102,10 @@ function AlertBody({ alert }: { alert: Alert }) {
   // mutation's error.
   const [invalid, setInvalid] = useState<string>();
   const users = useV1(['listUsers', dialog === 'assign'], dialog === 'assign' ? listUsers : null);
-  // AlertView names its monitor by id only; the monitor list names it by its metric.
-  const monitors = useV1(['listMonitors'], alert.monitor_name ? null : listMonitors);
+  // AlertView names its monitor by id only; the monitor list names it by its metric. Always
+  // loaded: a disabled observer of ['listMonitors'] lent its skipToken to the shared query, so
+  // invalidating it after a pause left another screen's monitor list stale.
+  const monitors = useV1(['listMonitors'], listMonitors);
   const monitorName =
     alert.monitor_name || monitors.data?.items.find((m) => m.id === alert.monitor_id)?.name || '';
   const closed = alert.status === 'closed';

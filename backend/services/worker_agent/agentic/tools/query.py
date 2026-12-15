@@ -516,6 +516,8 @@ class QueryMetric(Tool):
             from services.worker_agent.agentic.tools.coverage import undated_note
 
             undated = await undated_note(ctx, version)
+            if undated is None and _timeless(version, ctx):
+                undated = current_data_note(getattr(ctx, "period", None))
         if found is not None:
             standing = uncertified.note_of(found)
         elif not compiled.certified:
@@ -633,13 +635,47 @@ class QueryMetric(Tool):
             )
         shown = [ds.id, *([beside[0]] if beside is not None else [])]
         if not rows:
+            # AC-10-01-04: a period the data does not reach is said with the months it does.
+            from services.worker_agent.agentic.tools.coverage import months_held
+
+            held = await months_held(ctx, version) if period is not None else None
             return ToolResult(
                 True,
-                f"{said}{ds.id}: 0 dòng (không có dữ liệu cho kỳ/bộ lọc này)",
+                f"{said}{ds.id}: 0 dòng (không có dữ liệu cho kỳ/bộ lọc này){reach_note(held)}",
                 shown,
                 detail,
             )
         return ToolResult(True, said + ds.preview(), shown, detail)
+
+
+def _timeless(version: c.MetricVersion, ctx: ToolContext) -> bool:
+    try:
+        return c.time_dimension_of(version, ctx.layer.layer) is None
+    except c.CompileError:
+        return False
+
+
+def current_data_note(asked: Any) -> str | None:
+    """AC-10-01-06 (BR-40): a question naming a date over a metric with no time to read it by is
+    answered from today's data, and says so rather than give the figure as that date's."""
+    if asked is None:
+        return None
+    return (
+        f"Chỉ số không có chiều thời gian: số tính trên dữ liệu hiện tại, không phải số của"
+        f" {asked.label}."
+    )
+
+
+def reach_note(held: tuple[str, str] | None) -> str:
+    """The months a metric has data in, after an empty read: the answer names them, and no figure
+    (AC-10-01-04). Nothing when the coverage could not be read."""
+    if held is None:
+        return ""
+    first, last = held
+    return (
+        f". Dữ liệu của chỉ số có từ tháng {first} đến tháng {last}: không trả số nào cho kỳ"
+        " ngoài khoảng đó"
+    )
 
 
 def _filed_columns(ctx: ToolContext, entry: Any, group_by: list[str]) -> list[str]:

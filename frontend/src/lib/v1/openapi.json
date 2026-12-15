@@ -14351,6 +14351,122 @@
     "title": "DistributionView",
     "type": "object"
    },
+   "DlqBulk": {
+    "description": "The records of one job a bulk replay acts on, as the list showed them.",
+    "properties": {
+     "record_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "title": "Record Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "record_ids"
+    ],
+    "title": "DlqBulk",
+    "type": "object"
+   },
+   "DlqBulkDiscard": {
+    "properties": {
+     "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     },
+     "record_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "title": "Record Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "record_ids",
+     "reason"
+    ],
+    "title": "DlqBulkDiscard",
+    "type": "object"
+   },
+   "DlqBulkDiscarded": {
+    "description": "`skipped` were already discarded.",
+    "properties": {
+     "discarded": {
+      "title": "Discarded",
+      "type": "integer"
+     },
+     "refused": {
+      "items": {
+       "$ref": "#/components/schemas/DlqRefusal"
+      },
+      "title": "Refused",
+      "type": "array"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "discarded",
+     "skipped",
+     "refused"
+    ],
+    "title": "DlqBulkDiscarded",
+    "type": "object"
+   },
+   "DlqBulkReplay": {
+    "description": "202 of a bulk replay: `id` is the job, whose DLQ list (Location) shows each record leave\npending as worker-ingest loads it. `skipped` were already on their way or loaded.",
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "poll_after_ms": {
+      "default": 1000,
+      "title": "Poll After Ms",
+      "type": "integer"
+     },
+     "queued": {
+      "title": "Queued",
+      "type": "integer"
+     },
+     "refused": {
+      "items": {
+       "$ref": "#/components/schemas/DlqRefusal"
+      },
+      "title": "Refused",
+      "type": "array"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "queued",
+     "skipped",
+     "refused"
+    ],
+    "title": "DlqBulkReplay",
+    "type": "object"
+   },
    "DlqRecordView": {
     "properties": {
      "created_at": {
@@ -14405,6 +14521,11 @@
       "title": "Replay Count",
       "type": "integer"
      },
+     "replay_queued": {
+      "default": false,
+      "title": "Replay Queued",
+      "type": "boolean"
+     },
      "status": {
       "title": "Status",
       "type": "string"
@@ -14424,6 +14545,34 @@
      "created_at"
     ],
     "title": "DlqRecordView",
+    "type": "object"
+   },
+   "DlqRefusal": {
+    "description": "Records a bulk action did not touch, for one reason: the code a single record's route\nwould have answered (invalid_state, not_found, business_rule_violated).",
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "record_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "title": "Record Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "code",
+     "detail",
+     "record_ids"
+    ],
+    "title": "DlqRefusal",
     "type": "object"
    },
    "DocTableView": {
@@ -17494,6 +17643,28 @@
        }
       ],
       "title": "Error Kind"
+     },
+     "fix_kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "metric_version",
+         "synonym",
+         "example",
+         "knowledge_page",
+         "source_data",
+         "model_config",
+         "prompt",
+         "code",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fix Kind"
      },
      "root_cause": {
       "anyOf": [
@@ -24294,6 +24465,11 @@
      "dlq_pending": {
       "default": 0,
       "title": "Dlq Pending",
+      "type": "integer"
+     },
+     "dlq_queued": {
+      "default": 0,
+      "title": "Dlq Queued",
       "type": "integer"
      },
      "dlq_retention_days": {
@@ -32566,6 +32742,27 @@
     "title": "Page[KnowledgeVersionView]",
     "type": "object"
    },
+   "Page_LineageTarget_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/LineageTarget"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_page_token": {
+      "default": "",
+      "title": "Next Page Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "Page[LineageTarget]",
+    "type": "object"
+   },
    "Page_MemberDetail_": {
     "properties": {
      "items": {
@@ -32944,11 +33141,11 @@
     "title": "Page[QualityResultView]",
     "type": "object"
    },
-   "Page_QualityRuleView_": {
+   "Page_QualityRuleSummary_": {
     "properties": {
      "items": {
       "items": {
-       "$ref": "#/components/schemas/QualityRuleView"
+       "$ref": "#/components/schemas/QualityRuleSummary"
       },
       "title": "Items",
       "type": "array"
@@ -32962,7 +33159,7 @@
     "required": [
      "items"
     ],
-    "title": "Page[QualityRuleView]",
+    "title": "Page[QualityRuleSummary]",
     "type": "object"
    },
    "Page_RecipientPreview_": {
@@ -36888,6 +37085,67 @@
     "title": "QualityRuleCreate",
     "type": "object"
    },
+   "QualityRuleDay": {
+    "description": "The rule's checks of one UTC day.",
+    "properties": {
+     "checks": {
+      "title": "Checks",
+      "type": "integer"
+     },
+     "day": {
+      "format": "date",
+      "title": "Day",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "day",
+     "checks",
+     "failed"
+    ],
+    "title": "QualityRuleDay",
+    "type": "object"
+   },
+   "QualityRuleLastResult": {
+    "description": "The rule's newest quality_result, however old: \"last run\" no longer depends on how far\nback a client reads GET /v1/quality-results.",
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "passed": {
+      "title": "Passed",
+      "type": "boolean"
+     },
+     "run_kind": {
+      "title": "Run Kind",
+      "type": "string"
+     },
+     "violations": {
+      "title": "Violations",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "run_kind",
+     "passed",
+     "violations",
+     "checked_at"
+    ],
+    "title": "QualityRuleLastResult",
+    "type": "object"
+   },
    "QualityRulePatch": {
     "properties": {
      "params": {
@@ -36936,6 +37194,100 @@
      }
     },
     "title": "QualityRulePatch",
+    "type": "object"
+   },
+   "QualityRuleSummary": {
+    "description": "A row of GET /v1/quality-rules: the rule with its last result and its checks of the last\nseven UTC days (today included), oldest first, only the days it ran.",
+    "properties": {
+     "column_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Column Name"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "data_space_id": {
+      "format": "uuid",
+      "title": "Data Space Id",
+      "type": "string"
+     },
+     "dataset_id": {
+      "format": "uuid",
+      "title": "Dataset Id",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "last_result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QualityRuleLastResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "origin": {
+      "title": "Origin",
+      "type": "string"
+     },
+     "params": {
+      "title": "Params"
+     },
+     "recent_days": {
+      "items": {
+       "$ref": "#/components/schemas/QualityRuleDay"
+      },
+      "title": "Recent Days",
+      "type": "array"
+     },
+     "severity": {
+      "title": "Severity",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "data_space_id",
+     "dataset_id",
+     "column_name",
+     "kind",
+     "params",
+     "severity",
+     "origin",
+     "status",
+     "created_at",
+     "updated_at",
+     "last_result",
+     "recent_days"
+    ],
+    "title": "QualityRuleSummary",
     "type": "object"
    },
    "QualityRuleView": {
@@ -41558,6 +41910,18 @@
       "minItems": 1,
       "title": "Assumptions",
       "type": "array"
+     },
+     "model_version_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model Version Id"
      },
      "name": {
       "maxLength": 200,
@@ -59517,6 +59881,149 @@
      }
     ],
     "summary": "Cảnh báo",
+    "tags": [
+     "Theo dõi, báo cáo, thông báo"
+    ],
+    "x-capability": [
+     "ask"
+    ],
+    "x-use-cases": [
+     "UC-08-02"
+    ]
+   }
+  },
+  "/v1/alerts/{id}": {
+   "get": {
+    "operationId": "getAlert",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AlertView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Một cảnh báo của Data Space (thêm 13/12/2026)",
     "tags": [
      "Theo dõi, báo cáo, thông báo"
     ],
@@ -90862,6 +91369,25 @@
       }
      },
      {
+      "description": "One version's errors; its MASE figures replace the released one's",
+      "in": "query",
+      "name": "model_version_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "One version's errors; its MASE figures replace the released one's",
+       "title": "Model Version Id"
+      }
+     },
+     {
       "in": "query",
       "name": "page_size",
       "required": false,
@@ -91321,6 +91847,18 @@
        ],
        "description": "Only forecasts cut by this moment, the latest per period (BR-157)",
        "title": "As Of"
+      }
+     },
+     {
+      "description": "Only the newest cut-off's forecast (one run), not every period ever",
+      "in": "query",
+      "name": "latest_run",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Only the newest cut-off's forecast (one run), not every period ever",
+       "title": "Latest Run",
+       "type": "boolean"
       }
      },
      {
@@ -95164,6 +95702,22 @@
      },
      {
       "in": "query",
+      "name": "replay_queued",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Replay Queued"
+      }
+     },
+     {
+      "in": "query",
       "name": "page_size",
       "required": false,
       "schema": {
@@ -95340,6 +95894,314 @@
      }
     ],
     "summary": "Bản ghi lỗi",
+    "tags": [
+     "Nạp dữ liệu"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-07"
+    ]
+   }
+  },
+  "/v1/jobs/{id}/dlq:discard": {
+   "post": {
+    "description": "200: discarding is done in this transaction. BR-104 is judged per run on what this call\nwould bring it to: past 1% the run's records are all left for the Data Space owner, as\ndiscarding them one by one would have stopped at the line.",
+    "operationId": "discardJobDlq",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DlqBulkDiscard"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DlqBulkDiscarded"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Bỏ nhiều bản ghi lỗi của một job kèm lý do trong một lời gọi (thêm 13/12/2026)",
+    "tags": [
+     "Nạp dữ liệu"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-07"
+    ]
+   }
+  },
+  "/v1/jobs/{id}/dlq:replay": {
+   "post": {
+    "description": "202 as a single record's :replay: queuing is done here, loading is worker-ingest's, and\nthe job's DLQ list (Location) shows each record leave pending as it is loaded.",
+    "operationId": "replayJobDlq",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DlqBulk"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DlqBulkReplay"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Nạp lại nhiều bản ghi lỗi của một job trong một lời gọi (thêm 13/12/2026)",
     "tags": [
      "Nạp dữ liệu"
     ],
@@ -98942,18 +99804,75 @@
   },
   "/v1/lineage/targets": {
    "get": {
-    "description": "Return selectable catalogue objects for the lineage target picker.",
+    "description": "The datasets the lineage picker offers, by label, every one reachable page by page; ?q\nfinds one by its display name, schema or table.",
     "operationId": "listLineageTargets",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_token",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2048,
+       "title": "Page Token",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A3's name for page_token",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 2048,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A3's name for page_token",
+       "title": "Cursor"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "items": {
-          "$ref": "#/components/schemas/LineageTarget"
-         },
-         "title": "Response Listlineagetargets",
-         "type": "array"
+         "$ref": "#/components/schemas/Page_LineageTarget_"
         }
        }
       },
@@ -110993,7 +111912,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Page_QualityRuleView_"
+         "$ref": "#/components/schemas/Page_QualityRuleSummary_"
         }
        }
       },

@@ -50,6 +50,7 @@ from libs.sql_guard import SqlRejected
 from services.worker_agent import quality_gate
 from services.worker_agent.answer import thresholds
 from services.worker_agent.events import Event, Handler
+from services.worker_agent.housekeeping import LATE
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.questions import (
@@ -398,6 +399,14 @@ async def read_series(row: monitor.Monitor, *, gate: bool = False) -> Read:
                 if space_schema.platform_dataset(dataset)
                 else await session.get(catalog.Source, dataset.source_id)
             )
+            if (
+                gate
+                and source is not None
+                and source.status == "needs_fix"
+                and (source.status_reason or "").startswith(LATE)
+            ):
+                # Past its freshness SLA (housekeeping.py): its figures are old, not wrong.
+                raise Blocked(f"nguồn {source.name} {source.status_reason}")
             if source is None or source.mode != "federated" or source.status not in QUERYABLE:
                 raise Unjudgeable("Bảng của chỉ số nằm trên một nguồn chưa được phép truy vấn.")
             compiled = c.compile_metric(

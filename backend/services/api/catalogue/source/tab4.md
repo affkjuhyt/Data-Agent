@@ -206,7 +206,7 @@ Dịch vụ: Connector service (catalog). 20 endpoint. Hai endpoint chứng nh�
 
 ### Nạp dữ liệu
 
-Dịch vụ: Ingestion service (ingest). 20 endpoint.
+Dịch vụ: Ingestion service (ingest). 22 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -222,6 +222,8 @@ Dịch vụ: Ingestion service (ingest). 20 endpoint.
 | POST | /v1/jobs/{id}:resolve-drift | Xử lý thay đổi cấu trúc: nhận cột mới, tạm dừng hoặc nạp lại toàn bộ | 04-09 | admin\_data |
 | POST | /v1/dlq/{id}:replay | Nạp lại bản ghi lỗi | 04-07 | admin\_data |
 | POST | /v1/dlq/{id}:discard | Bỏ bản ghi kèm lý do | 04-07 | admin\_data |
+| POST | /v1/jobs/{id}/dlq:replay | Nạp lại nhiều bản ghi lỗi của một job trong một lời gọi (thêm 13/12/2026) | 04-07 | admin\_data |
+| POST | /v1/jobs/{id}/dlq:discard | Bỏ nhiều bản ghi lỗi của một job kèm lý do trong một lời gọi (thêm 13/12/2026) | 04-07 | admin\_data |
 | POST | /v1/uploads | Tải tệp CSV, Excel (multipart) | 04-08 | upload |
 | GET | /v1/uploads | Danh sách tệp đã tải | 04-08 | upload |
 | GET | /v1/uploads/{id} | Chi tiết tệp đã tải | 04-08 | upload |
@@ -414,7 +416,7 @@ Dịch vụ: Policy engine (governance). 6 endpoint.
 
 ### Theo dõi, báo cáo, thông báo
 
-Dịch vụ: Monitor & report (monitor), Notification (notify). 29 endpoint.
+Dịch vụ: Monitor & report (monitor), Notification (notify). 36 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -422,6 +424,7 @@ Dịch vụ: Monitor & report (monitor), Notification (notify). 29 endpoint.
 | PATCH | /v1/monitors/{id} | Sửa theo dõi | 08-01 | ask |
 | POST | /v1/monitors/{id}:backtest | Chạy thử luật trên 12 kỳ | 08-01 | ask |
 | GET | /v1/alerts | Cảnh báo | 08-02 | ask |
+| GET | /v1/alerts/{id} | Một cảnh báo của Data Space (thêm 13/12/2026) | 08-02 | ask |
 | POST | /v1/alerts/{id}:ack | Xác nhận | 08-02 | ask |
 | POST | /v1/alerts/{id}:assign | Giao người khác | 08-02 | ask |
 | POST | /v1/alerts/{id}:close | Đóng kèm ghi chú | 08-02 | ask |
@@ -832,17 +835,19 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/jobs/{id}:resume | — | IngestionJob | 409 invalid\_state (đang schema\_drift chưa duyệt) |
 | POST /v1/jobs/{id}:backfill | from\*, to\* | 202, Location tới job\_run | 422 business\_rule\_violated (khoảng quá giới hạn của nguồn) |
 | GET /v1/job-runs | ?job\_id, ?status, ?from, ?to | Danh sách JobRun | — |
-| GET /v1/jobs/{id}/dlq | ?status, ?error\_kind | Danh sách DlqRecord | — |
+| GET /v1/jobs/{id}/dlq | ?status, ?error\_kind, ?replay\_queued | Danh sách DlqRecord; replay\_queued: đã xin nạp lại, worker-ingest chưa xử lý (bản ghi vẫn pending) (13/12/2026) | — |
 | GET /v1/job-samples/{id} | — | IngestionJobDryRun: mẫu và lỗi của lần chạy thử do worker-ingest điền (thêm 12/11/2026) | 404 not\_found |
 | POST /v1/jobs/{id}:resolve-drift | action\* (accept\_additive, pause, rebuild\_full, accept\_mapping), mapping | IngestionJob (thêm 12/11/2026). accept\_mapping: mapping {cột cũ: cột mới} đổi tên cột, worker tạo phiên bản mới, nạp lại bản ghi DLQ khớp, job chạy tiếp từ con trỏ (12/12/2026) | 409 invalid\_state (job không ở schema\_drift, hay không tạm dừng vì đổi cấu trúc với accept\_mapping); 422 validation\_failed (accept\_mapping thiếu mapping) |
-| POST /v1/dlq/{id}:replay | — | 202, Location tới dlq\_record | 409 invalid\_state (đã khoá sau 3 lần lỗi) |
+| POST /v1/dlq/{id}:replay | — | 202, Location tới dlq\_record. Đã xin nạp lại và chưa xử lý thì trả 202, không xin lần hai | 409 invalid\_state (đã khoá sau 3 lần lỗi) |
 | POST /v1/dlq/{id}:discard | reason\* | DlqRecord. BR-104 | — |
+| POST /v1/jobs/{id}/dlq:replay | record\_ids\* (tối đa 10.000) | 202, Location tới GET /v1/jobs/{id}/dlq; {id (job), status, poll\_after\_ms, queued, skipped (đã xin nạp lại hoặc đã nạp), refused [{code, detail, record\_ids}]}. Mỗi bản ghi xin nạp lại một lần dù gọi trùng (13/12/2026) | 404 not\_found (job); 422 validation\_failed |
+| POST /v1/jobs/{id}/dlq:discard | record\_ids\* (tối đa 10.000), reason\* | {discarded, skipped (đã bỏ), refused [{code, detail, record\_ids}]}. BR-104 xét theo lượt chạy: quá 1% thì cả lượt đó chờ người phụ trách Data Space (13/12/2026) | 404 not\_found (job); 422 validation\_failed |
 | POST /v1/uploads | file\*, sheet | FileUpload. multipart/form-data; trả kết quả nhận dạng cấu trúc và kiểm tra | 413 payload\_too\_large; 422 validation\_failed (định dạng không hỗ trợ) |
 | GET /v1/uploads | — | Page<FileUpload> | — |
 | GET /v1/uploads/{id} | — | FileUpload | 404 not_found |
 | PATCH /v1/uploads/{id} | sheet, header\_row, encoding, decimal\_sep, column\_map, target\_dataset\_id, replace\_mode, layout | FileUpload | — |
 | POST /v1/uploads/{id}:commit | column\_map, sheet, header\_row, encoding, decimal\_sep, target\_dataset\_id, replace\_mode | Dataset. Bảng tải tay hết hạn sau 90 ngày (BR-105) | 422 business\_rule\_violated (dòng lỗi trên 5%) |
-| GET /v1/quality-rules | ?dataset\_id, ?severity | Danh sách QualityRule | — |
+| GET /v1/quality-rules | ?dataset\_id, ?severity | Danh sách QualityRule, mỗi quy tắc kèm kết quả mới nhất (last\_result) và số lần kiểm, số lần vi phạm từng ngày UTC trong 7 ngày qua (recent\_days) | — |
 | POST /v1/quality-rules | dataset\_id\*, column\_name, kind\*, params, severity | QualityRule | — |
 | PATCH /v1/quality-rules/{id} | params, severity, status | QualityRule | — |
 | GET /v1/quality-results | ?dataset\_id, ?passed, ?from, ?to | Danh sách QualityResult | — |
@@ -893,7 +898,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/pipelines/{id}:materialize | table\_name\*, scope | 202, Location tới pipeline\_run | 422 business\_rule\_violated (tổng cột tiền lệch, UC-06-01 E2) |
 | PUT /v1/pipelines/{id}/schedule | cron, work\_calendar\_id, trigger\_on\_job\_id, depends\_on\_pipeline\_ids, no\_overlap, on\_failure | Pipeline | — |
 | GET /v1/lineage | ?object\_kind, ?object\_id, ?direction, ?depth | JSON. Đồ thị nút và cạnh từ lineage\_edge; nút ngoài quyền hiện ẩn danh | — |
-| GET /v1/lineage/targets | — | Danh sách dataset trong Data Space để chọn làm đối tượng xem dòng dữ liệu | — |
+| GET /v1/lineage/targets | ?q | Danh sách dataset trong Data Space để chọn làm đối tượng xem dòng dữ liệu, theo nhãn, phân trang (A1.4); ?q tìm theo tên hiển thị, schema hoặc tên bảng | — |
 | POST /v1/marts | name\*, fact\_dataset\_id\*, grain\*, measures, dimensions, relations, checks | DataMart | — |
 | POST /v1/data-products | code\*, name\*, dataset\_id, data\_mart\_id, contract\*, owner\_id\* | DataProduct | — |
 | POST /v1/data-products/{id}:publish | — | DataProduct | 403 policy\_denied (không phải owner\_id của sản phẩm, hoặc là người soạn); 422 business\_rule\_violated (thay đổi phá vỡ chưa báo trước 30 ngày, BR-60) |
@@ -996,7 +1001,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/error-book-entries | ?status, ?error\_kind, ?source\_kind, ?data\_product\_id, ?metric\_code, ?assignee\_id, ?cursor | Danh sách ErrorBookEntry, mới nhất trước | — |
 | POST /v1/error-book-entries | source\_kind\*, data\_space\_id\*, data\_product\_id, feedback\_id, answer\_id, receipt\_id, hitl\_request\_id, replay\_id, accuracy\_log\_id, forecast\_detail, lint\_finding\_id, title\*, detail, severity | ErrorBookEntry open; cùng nguồn đã có mục thì trả 200 với mục có sẵn (idempotent theo feedback\_id, accuracy\_log\_id, replay\_id) | 422 validation\_failed (thiếu tham chiếu bắt buộc theo source\_kind, BR-179) |
 | GET /v1/error-book-entries/{id} | — | ErrorBookEntry kèm tóm tắt biên nhận, lần chạy lại, đề xuất sửa và trạng thái, eval\_item và kết quả CI gần nhất | 404 not\_found |
-| PATCH /v1/error-book-entries/{id} | error\_kind, root\_cause, assignee\_id, severity, title | ErrorBookEntry | 409 conflict (mục đã dismissed) |
+| PATCH /v1/error-book-entries/{id} | error\_kind, root\_cause, fix\_kind, assignee\_id, severity, title | ErrorBookEntry | 409 conflict (mục đã dismissed) |
 | POST /v1/error-book-entries/{id}:mark-fixed | fix\_kind\*, fix\_proposal\_id, fix\_ref, note | ErrorBookEntry fixed; tự tạo ca hồi quy như :add-regression | 422 business\_rule\_violated (thiếu loại lỗi, nguyên nhân gốc hoặc cách sửa; đề xuất chưa accepted, BR-179) |
 | POST /v1/error-book-entries/{id}:add-regression | eval\_set\_id, input, expected, tolerance, as\_of | eval\_item\_id (origin error\_book, origin\_ref = id); mục sang regression\_added khi lần chạy CI kế tiếp đạt | 409 conflict (mục chưa fixed hoặc đã có ca hồi quy); 422 validation\_failed (input còn dữ liệu cá nhân, BR-74) |
 | POST /v1/error-book-entries/{id}:dismiss | reason, duplicate\_of\_id (một trong hai bắt buộc) | ErrorBookEntry dismissed | 409 conflict (mục không ở open) |
@@ -1024,6 +1029,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PATCH /v1/monitors/{id} | scope\_filter, rule, schedule\_cron, notify\_mode, recipients, status | Monitor | — |
 | POST /v1/monitors/{id}:backtest | periods | Monitor | — |
 | GET /v1/alerts | ?status, ?monitor\_id, ?from, ?to | Danh sách Alert | — |
+| GET /v1/alerts/{id} | — | Alert | 404 not\_found (không có, hoặc thuộc Data Space khác) |
 | POST /v1/alerts/{id}:ack | — | Alert | — |
 | POST /v1/alerts/{id}:assign | assignee\_id\* | Alert | — |
 | POST /v1/alerts/{id}:close | close\_note, kind | Alert | 422 business\_rule\_violated (lặp hơn 2 lần cần ghi chú, BR-124) |
@@ -1236,9 +1242,9 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/forecast-model-versions/{id}:approve | note | ModelVersion (status = published); phiên bản cũ chuyển retired, dự báo tính lại; sự kiện forecast.model.published (BR-158) | 403 policy\_denied (người tạo tự duyệt); 409 invalid\_state (chưa ở pending\_approval, hoặc mô hình đã ngừng: không nhận phiên bản mới, sửa 12/10/2026) |
 | POST /v1/forecast-model-versions/{id}:reject | reason\* | ModelVersion (status = rejected) | 409 invalid\_state |
 | POST /v1/forecast-models/{id}:retrain | reason, training\_to | 202, Location tới forecast\_job. Phiên bản mới qua backtest và duyệt (UC-15-04) | 409 invalid\_state (đang có lượt huấn luyện) |
-| POST /v1/forecast-models/{id}/scenarios | name\*, assumptions\* | Scenario kèm Prediction theo kịch bản và chênh lệch so với kịch bản gốc | 422 business\_rule\_violated (mô hình không dùng biến trong assumptions) |
-| GET /v1/forecast-models/{id}/predictions | ?scenario\_id, ?model\_version\_id, ?from, ?to | Danh sách Prediction (point, lo80, hi80, lo95, hi95, contributions). Luôn kèm giả định và nhãn mô hình (BR-158, BR-160) | — |
-| GET /v1/forecast-models/{id}/accuracy | ?from, ?to | Danh sách AccuracyLog. Kèm rolling\_mase, tỷ lệ nằm trong khoảng 80% và 95%; chỉ đọc, không ghi gì: suy giảm do worker chấm điểm phát forecast.model.degraded (BR-160, sửa 12/10/2026) | — |
+| POST /v1/forecast-models/{id}/scenarios | name\*, assumptions\*, model\_version\_id | Scenario kèm Prediction theo kịch bản và chênh lệch so với kịch bản gốc. model\_version\_id: phiên bản chạy lại, là phiên bản của dự báo đem so; không gửi thì phiên bản đang phát hành, không có thì phiên bản mới nhất (sửa 13/12/2026) | 422 business\_rule\_violated (mô hình không dùng biến trong assumptions); 422 validation\_failed (model\_version\_id không thuộc mô hình); 409 invalid\_state (phiên bản đã bị từ chối) |
+| GET /v1/forecast-models/{id}/predictions | ?scenario\_id, ?model\_version\_id, ?from, ?to, ?latest\_run | Danh sách Prediction (point, lo80, hi80, lo95, hi95, contributions). Luôn kèm giả định và nhãn mô hình (BR-158, BR-160). Mặc định mỗi kỳ từng dự báo một dòng (lần cắt mới nhất của kỳ); ?latest\_run=true chỉ giữ lần chạy có cutoff\_at mới nhất (thêm 13/12/2026) | — |
+| GET /v1/forecast-models/{id}/accuracy | ?from, ?to, ?model\_version\_id | Danh sách AccuracyLog; ?model\_version\_id chỉ đọc sai số của một phiên bản, rolling\_mase và backtest\_mase khi đó là của phiên bản ấy (thêm 13/12/2026). Kèm rolling\_mase, tỷ lệ nằm trong khoảng 80% và 95%; chỉ đọc, không ghi gì: suy giảm do worker chấm điểm phát forecast.model.degraded (BR-160, sửa 12/10/2026) | 422 validation\_failed (model\_version\_id không thuộc mô hình) |
 | GET /v1/formula-models | ?metric\_code, ?product\_code, ?status | Danh sách FormulaModel kèm trạng thái phiên bản (published, degraded) và reconstruction\_mae | — |
 | POST /v1/formula-models | model\_id\*, metric\_version\_id\*, product\_code\*, formula\*, window\_rule\*, input\_series\*, nowcast\_method, n\_draws, miss\_abs\_threshold, rounding | FormulaModel kèm ModelVersion draft algorithm = formula\_mc | 422 business\_rule\_violated (metric\_version chưa certified, formula tham chiếu tham số không tồn tại, BR-183) |
 | GET /v1/formula-models/{id} | — | FormulaModel. Kèm fund\_model (method, log\_score so với mốc), input\_series, owner | — |

@@ -1067,10 +1067,18 @@ function readLineage(raw: LineageWire): LineageGraph {
   };
 }
 
-/** The objects a lineage graph can start from (datasets of the Data Space). */
-export const listLineageTargets = async () => ({
-  items: await ok<{ id: string; label: string }[]>(api.GET('/v1/lineage/targets')),
-});
+export type LineageTarget = components['schemas']['LineageTarget'];
+
+/**
+ * One page of the objects a lineage graph can start from (datasets of the Data Space), by label;
+ * `q` searches their names on the api, `page_token` continues a page.
+ */
+export const listLineageTargets = (query: { q?: string; page_token?: string } = {}) =>
+  ok<Page<LineageTarget>>(
+    api.GET('/v1/lineage/targets', {
+      params: { query: { q: query.q || undefined, page_token: query.page_token || undefined } },
+    }),
+  );
 
 /**
  * The graph of `id` (a dataset id), both ways: what it is built from and what uses it. There is

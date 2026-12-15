@@ -96,7 +96,8 @@ describe('forecast models from the api', () => {
 
 /*
  * GET /v1/forecast-models/{id}/accuracy logs every version of the model, newest period first;
- * one period may be scored by several versions. The table is titled "Sai số của v1".
+ * one period may be scored by several versions. ?model_version_id reads one version's log; the
+ * table is titled "Sai số của v1".
  */
 describe('the accuracy of the version in use', () => {
   const accuracyRow = (n: number, versionId: string, period: string) => ({
@@ -142,13 +143,22 @@ describe('the accuracy of the version in use', () => {
     }),
   );
 
+  /** The api's filter: the asked version's rows alone. */
+  let asked: string | null = null;
+  const accuracyOf = (items: ReturnType<typeof accuracyRow>[]) =>
+    http.get('*/v1/forecast-models/:id/accuracy', ({ request }) => {
+      asked = new URL(request.url).searchParams.get('model_version_id');
+      return HttpResponse.json({
+        items: items.filter((r) => !asked || r.model_version_id === asked),
+        next_page_token: null,
+      });
+    });
+
   it('lists only v1’s errors, each row once', async () => {
     await fc.assert(
       fc.asyncProperty(rowsArb, async (items) => {
         server.use(
-          http.get('*/v1/forecast-models/:id/accuracy', () =>
-            HttpResponse.json({ items, next_page_token: null }),
-          ),
+          accuracyOf(items),
           http.get('*/v1/forecast-model-versions/:id/backtest', () =>
             HttpResponse.json({ code: 'not_found' }, { status: 404 }),
           ),
@@ -156,6 +166,7 @@ describe('the accuracy of the version in use', () => {
         );
         const m = await getForecastModel('fm-1');
         const mine = items.filter((r) => r.model_version_id === 'mv-1');
+        expect(asked).toBe('mv-1');
         expect(m.monitoring?.version_label).toBe('v1');
         expect(m.monitoring?.rows.map((r) => r.id)).toEqual(mine.map((r) => r.id));
         server.resetHandlers();
@@ -166,12 +177,7 @@ describe('the accuracy of the version in use', () => {
 
   it('regression: a period scored by v1 and v2 is one row under v1', async () => {
     server.use(
-      http.get('*/v1/forecast-models/:id/accuracy', () =>
-        HttpResponse.json({
-          items: [accuracyRow(1, 'mv-2', '2026-09-01'), accuracyRow(2, 'mv-1', '2026-09-01')],
-          next_page_token: null,
-        }),
-      ),
+      accuracyOf([accuracyRow(1, 'mv-2', '2026-09-01'), accuracyRow(2, 'mv-1', '2026-09-01')]),
       http.get('*/v1/forecast-model-versions/:id/backtest', () =>
         HttpResponse.json({ code: 'not_found' }, { status: 404 }),
       ),

@@ -787,6 +787,247 @@ async def test_discarding_past_one_percent_of_a_run_needs_the_owner(ds: Space) -
         assert within.status_code == 200, within.text
 
 
+# A job may hold 10,000 pending records: the screen acts on a job's records in one call, not one
+# per record (the api allows a person 120 calls a minute).
+@pytest.mark.req("AC-04-07-03")
+async def test_bulk_replay_queues_the_records_in_their_time_order(ds: Space) -> None:
+    """worker-ingest claims replay events by created_at, which is now() for every row of one
+    transaction: the bulk call must give each event its own instant, in the records' order of
+    arrival, or a later version of a row could be loaded before an earlier one."""
+    import datetime
+
+    job = ds.job()
+    run = ds.run(job, rows_read=500)
+    start = datetime.datetime(2026, 12, 1, tzinfo=datetime.UTC)
+    # Ids drawn in an order unrelated to the records' times.
+    records = [
+        ds.dlq(job, run, created_at=start + datetime.timedelta(minutes=minute))
+        for minute in (5, 1, 9, 3, 7)
+    ]
+    async with client(ds) as api:
+        accepted = await api.post(
+            f"/v1/jobs/{job}/dlq:replay",
+            json={"record_ids": [str(r) for r in records]},
+            headers=ds.headers("engineer"),
+        )
+        assert accepted.status_code == 202, accepted.text
+    with ds.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT o.aggregate_id, o.created_at FROM ingest.outbox o"
+            " WHERE o.aggregate_id = ANY(%s::uuid[]) ORDER BY o.created_at",
+            ([str(r) for r in records],),
+        )
+        claimed = cur.fetchall()
+        cur.execute(
+            "SELECT id FROM ingest.dlq_record WHERE id = ANY(%s::uuid[]) ORDER BY created_at",
+            ([str(r) for r in records],),
+        )
+        arrived = [row[0] for row in cur.fetchall()]
+    assert len({at for _, at in claimed}) == len(records)
+    assert [str(i) for i, _ in claimed] == [str(i) for i in arrived]
+
+
+async def test_bulk_replay_queues_each_pending_record_once(ds: Space) -> None:
+    job = ds.job()
+    other_job = ds.job(name="Khác")
+    run, other_run = ds.run(job, rows_read=500), ds.run(other_job, rows_read=500)
+    first, second = ds.dlq(job, run), ds.dlq(job, run, error_kind="type_error")
+    locked = ds.dlq(job, run, status="locked", replay_count=4)
+    replayed = ds.dlq(job, run, status="replayed")
+    discarded = ds.dlq(job, run, status="discarded", discard_reason="nguồn sai")
+    elsewhere, unknown = ds.dlq(other_job, other_run), uuid.uuid4()
+    ids = [first, second, locked, replayed, discarded, elsewhere, unknown]
+    url = f"/v1/jobs/{job}/dlq:replay"
+    body = {"record_ids": [str(i) for i in ids]}
+    async with client(ds) as api:
+        accepted = await api.post(url, json=body, headers=ds.headers("engineer"))
+        assert accepted.status_code == 202, accepted.text
+        assert accepted.headers["location"] == f"/v1/jobs/{job}/dlq"
+        answer = accepted.json()
+        assert answer["id"] == str(job) and answer["poll_after_ms"] > 0
+        assert (answer["queued"], answer["skipped"]) == (2, 1)
+        refused = {r["code"]: set(r["record_ids"]) for r in answer["refused"]}
+        assert refused == {
+            "invalid_state": {str(locked), str(discarded)},
+            "not_found": {str(elsewhere), str(unknown)},
+        }
+        assert all(r["detail"] for r in answer["refused"])
+        for record in (first, second):
+            [(kind, payload)] = ds.events(record)
+            assert kind == "dlq_record.replay_requested"
+            assert payload["dlq_record_id"] == str(record) and payload["job_id"] == str(job)
+            assert payload["principal_id"] == str(ds.users["engineer"])
+        assert ds.events(locked) == ds.events(elsewhere) == []
+
+        # A second click, the bulk or the record's own route, queues nothing again: the records
+        # stay pending until worker-ingest loads them, but their replay is already on its way.
+        again = await api.post(url, json=body, headers=ds.headers("engineer"))
+        assert again.status_code == 202, again.text
+        assert (again.json()["queued"], again.json()["skipped"]) == (0, 3)
+        one = await api.post(f"/v1/dlq/{first}:replay", headers=ds.headers("engineer"))
+        assert one.status_code == 202, one.text
+        assert len(ds.events(first)) == len(ds.events(second)) == 1
+
+        # The list says which records are on their way and leaves them out on request.
+        listed = await api.get(
+            f"/v1/jobs/{job}/dlq", params={"status": "pending"}, headers=ds.headers("engineer")
+        )
+        assert {(r["id"], r["replay_queued"]) for r in listed.json()["items"]} == {
+            (str(first), True),
+            (str(second), True),
+        }
+        waiting = await api.get(
+            f"/v1/jobs/{job}/dlq",
+            params={"status": "pending", "replay_queued": "false"},
+            headers=ds.headers("engineer"),
+        )
+        assert waiting.status_code == 200, waiting.text
+        assert waiting.json()["items"] == []
+        # The job's counts tell the two apart, so a screen that hides the queued records does
+        # not count them as waiting for a decision.
+        jobs = await api.get("/v1/jobs", headers=ds.headers("engineer"))
+        [mine] = [j for j in jobs.json()["items"] if j["id"] == str(job)]
+        assert (mine["dlq_pending"], mine["dlq_queued"]) == (2, 2)
+
+        # Once worker-ingest has handled the event (the relay stamps it), a record that is still
+        # pending (its replay failed) can be queued again.
+        with ds.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ingest.outbox SET published_at = now() WHERE aggregate_id = %s",
+                (str(second),),
+            )
+        retry = await api.post(
+            url, json={"record_ids": [str(second)]}, headers=ds.headers("engineer")
+        )
+        assert retry.json()["queued"] == 1 and len(ds.events(second)) == 2
+
+        for wrong in ({}, {"record_ids": []}, {"record_ids": [str(uuid.uuid4())] * 10_001}):
+            invalid = await api.post(url, json=wrong, headers=ds.headers("engineer"))
+            assert invalid.status_code == 422, invalid.text
+        hidden = await api.post(url, json=body, headers=ds.headers("engineer", ds.other))
+        assert hidden.status_code == 404
+        forbidden = await api.post(url, json=body, headers=ds.headers("analyst"))
+        assert forbidden.status_code == 403
+
+
+async def test_racing_bulk_replays_queue_each_record_once(ds: Space) -> None:
+    import asyncio
+
+    job = ds.job()
+    run = ds.run(job, rows_read=5_000)
+    records = [ds.dlq(job, run) for _ in range(40)]
+    url = f"/v1/jobs/{job}/dlq:replay"
+    async with client(ds) as api:
+        # A double click, and a second tab sending half of them, at the same moment.
+        answers = await asyncio.gather(
+            api.post(
+                url, json={"record_ids": [str(r) for r in records]}, headers=ds.headers("engineer")
+            ),
+            api.post(
+                url, json={"record_ids": [str(r) for r in records]}, headers=ds.headers("engineer")
+            ),
+            api.post(
+                url,
+                json={"record_ids": [str(r) for r in records[::2]]},
+                headers=ds.headers("owner"),
+            ),
+        )
+        assert [a.status_code for a in answers] == [202, 202, 202], [a.text for a in answers]
+    assert sum(a.json()["queued"] for a in answers) == len(records)
+    # Every other answer found the record already on its way.
+    assert sum(a.json()["skipped"] for a in answers) == len(records) + len(records[::2])
+    assert ds.one(
+        "SELECT count(*) FROM ingest.outbox WHERE event_type = 'dlq_record.replay_requested'"
+        " AND payload->>'job_id' = %s",
+        str(job),
+    ) == len(records)
+    assert all(len(ds.events(r)) == 1 for r in records)
+
+
+@pytest.mark.req("AC-04-07-02")
+async def test_bulk_discard_drops_each_record_once_with_its_reason(ds: Space) -> None:
+    import asyncio
+
+    job = ds.job()
+    run = ds.run(job, rows_read=100_000)
+    pending = [ds.dlq(job, run) for _ in range(30)]
+    locked = ds.dlq(job, run, status="locked", replay_count=4)
+    done = ds.dlq(job, run, status="discarded", discard_reason="trước đó")
+    replayed = ds.dlq(job, run, status="replayed")
+    url = f"/v1/jobs/{job}/dlq:discard"
+    ids = [str(r) for r in [*pending, locked, done, replayed]]
+    async with client(ds) as api:
+        for reason in (None, " "):
+            body = {"record_ids": ids} if reason is None else {"record_ids": ids, "reason": reason}
+            refused = await api.post(url, json=body, headers=ds.headers("engineer"))
+            assert refused.status_code == 422
+        assert (
+            ds.one(
+                "SELECT count(*) FROM ingest.dlq_record WHERE job_id = %s AND status = 'discarded'",
+                job,
+            )
+            == 1
+        )
+        body = {"record_ids": ids, "reason": "giao dịch thử của nguồn"}
+        answers = await asyncio.gather(
+            api.post(url, json=body, headers=ds.headers("engineer")),
+            api.post(url, json=body, headers=ds.headers("engineer")),
+        )
+        assert [a.status_code for a in answers] == [200, 200], [a.text for a in answers]
+    # Whichever came first discarded the pending and locked records; the other found them done.
+    assert sorted(a.json()["discarded"] for a in answers) == [0, len(pending) + 1]
+    assert sorted(a.json()["skipped"] for a in answers) == [1, len(pending) + 2]
+    for answer in answers:
+        assert [(r["code"], r["record_ids"]) for r in answer.json()["refused"]] == [
+            ("invalid_state", [str(replayed)])
+        ]
+    for record in [*pending, locked]:
+        [(kind, payload)] = ds.events(record)
+        assert kind == "dlq_record.discarded"
+        assert payload["discarded_by"] == str(ds.users["engineer"])
+        assert ds.one("SELECT discard_reason FROM ingest.dlq_record WHERE id = %s", record) == (
+            "giao dịch thử của nguồn"
+        )
+    assert ds.events(done) == ds.events(replayed) == []
+
+
+@pytest.mark.req("AC-04-07-05")
+async def test_bulk_discarding_past_one_percent_of_a_run_needs_the_owner(ds: Space) -> None:
+    job = ds.job()
+    big, small = ds.run(job, rows_read=10_000), ds.run(job, rows_read=10_000)
+    over = [ds.dlq(job, big) for _ in range(150)]
+    under = [ds.dlq(job, small) for _ in range(80)]
+    url = f"/v1/jobs/{job}/dlq:discard"
+    reason = "nguồn sai"
+    async with client(ds) as api:
+        # 150 of a run of 10,000 is 1.5%: the engineer's call drops none of that run's records
+        # and still drops the 80 (0.8%) of the other run, which need nobody.
+        mixed = await api.post(
+            url,
+            json={"record_ids": [str(r) for r in [*over, *under]], "reason": reason},
+            headers=ds.headers("engineer"),
+        )
+        assert mixed.status_code == 200, mixed.text
+        assert (mixed.json()["discarded"], mixed.json()["skipped"]) == (80, 0)
+        [refusal] = mixed.json()["refused"]
+        assert refusal["code"] == "business_rule_violated" and "BR-104" in refusal["detail"]
+        assert set(refusal["record_ids"]) == {str(r) for r in over}
+        assert (
+            ds.one(
+                "SELECT count(*) FROM ingest.dlq_record WHERE job_run_id = %s AND status = 'pending'",
+                big,
+            )
+            == 150
+        )
+        approved = await api.post(
+            url,
+            json={"record_ids": [str(r) for r in over], "reason": reason},
+            headers=ds.headers("owner"),
+        )
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["discarded"] == 150 and approved.json()["refused"] == []
+
+
 # --- uploads ------------------------------------------------------------------------------------
 
 
@@ -1349,6 +1590,67 @@ async def test_quality_rules_are_declared_on_a_catalogued_table(ds: Space) -> No
             headers=ds.headers("analyst"),
         )
         assert refused.status_code == 403
+
+
+async def test_quality_rules_carry_their_last_result_and_week(ds: Space) -> None:
+    """Each listed rule brings its latest result, however old, and its checks of the last seven
+    UTC days counted per day: the screen no longer reads every result of the week to find them."""
+
+    def rule(kind: str) -> uuid.UUID:
+        return ds.seed.row(
+            "ingest.quality_rule",
+            org_id=ds.org,
+            data_space_id=ds.space,
+            dataset_id=ds.dataset,
+            kind=kind,
+            severity="high",
+        )
+
+    old, busy, never = rule("not_null"), rule("range"), rule("unique")
+    now = datetime.datetime.now(datetime.UTC)
+
+    def result(rule_id: uuid.UUID, passed: bool, ago: datetime.timedelta) -> uuid.UUID:
+        return ds.seed.row(
+            "ingest.quality_result",
+            org_id=ds.org,
+            rule_id=rule_id,
+            run_kind="scheduled",
+            passed=passed,
+            violations=0 if passed else 5,
+            checked_at=(now - ago).isoformat(),
+        )
+
+    hour = datetime.timedelta(hours=1)
+    in_week = ((datetime.timedelta(days=2), True), (2 * hour, True), (hour, False))
+    stale = result(old, False, datetime.timedelta(days=20))
+    # Outside the week: counted in no day, and not the last result.
+    result(busy, False, datetime.timedelta(days=9))
+    latest = [result(busy, passed, ago) for ago, passed in in_week][-1]
+    async with client(ds) as api:
+        listed = await api.get("/v1/quality-rules", headers=ds.headers("analyst"))
+    assert listed.status_code == 200, listed.text
+    by_id = {r["id"]: r for r in listed.json()["items"]}
+
+    # A rule last run twenty days ago still has a last result, and no day in the week.
+    assert by_id[str(old)]["last_result"]["id"] == str(stale)
+    assert by_id[str(old)]["last_result"]["passed"] is False
+    assert by_id[str(old)]["last_result"]["violations"] == 5
+    assert by_id[str(old)]["recent_days"] == []
+
+    assert by_id[str(busy)]["last_result"]["id"] == str(latest)
+    assert by_id[str(busy)]["last_result"]["run_kind"] == "scheduled"
+    days: dict[str, list[int]] = {}
+    for ago, passed in in_week:
+        counts = days.setdefault((now - ago).date().isoformat(), [0, 0])
+        counts[0] += 1
+        counts[1] += 0 if passed else 1
+    assert by_id[str(busy)]["recent_days"] == [
+        {"day": day, "checks": checks, "failed": failed}
+        for day, (checks, failed) in sorted(days.items())
+    ]
+
+    assert by_id[str(never)]["last_result"] is None
+    assert by_id[str(never)]["recent_days"] == []
 
 
 # AC-06-07-04

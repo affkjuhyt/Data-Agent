@@ -120,36 +120,33 @@ export function parseNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function groupInteger(digits: string): string {
-  let out = '';
-  for (let i = 0; i < digits.length; i++) {
-    const fromEnd = digits.length - i;
-    out += digits[i];
-    if (fromEnd > 1 && (fromEnd - 1) % 3 === 0) out += GROUP;
+// One formatter per fraction-digit range: the layout (groups of three, the sign only when the
+// rounded figure is not zero) is Intl's, read as parts so the organisation's marks replace en-US's.
+const PLAIN = new Map<string, Intl.NumberFormat>();
+function plain(min: number, max: number): Intl.NumberFormat {
+  const key = `${min}:${max}`;
+  let found = PLAIN.get(key);
+  if (!found) {
+    found = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: min,
+      maximumFractionDigits: max,
+      signDisplay: 'negative',
+    });
+    PLAIN.set(key, found);
   }
-  return out;
+  return found;
 }
 
 /** 1284560000 → "1,284,560,000"; 1.2845 → "1.28"; "1200.50" → "1,200.5". */
 export function formatNumber(value: Numeric, opts: NumberOptions = {}): string {
   const n = toNumber(value);
   if (n === null) return DASH;
-
-  const isInt = Number.isInteger(n);
-  const max = opts.maxFractionDigits ?? (isInt ? 0 : 2);
+  const max = opts.maxFractionDigits ?? (Number.isInteger(n) ? 0 : 2);
   const min = Math.min(opts.minFractionDigits ?? 0, max);
-
-  // toFixed handles rounding; avoid exponent notation for very large values.
-  let fixed = Math.abs(n).toFixed(max);
-  if (fixed.includes('e')) fixed = Math.abs(n).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: max });
-
-  let [intPart, fracPart = ''] = fixed.split('.');
-  // strip trailing zeros beyond the minimum
-  while (fracPart.length > min && fracPart.endsWith('0')) fracPart = fracPart.slice(0, -1);
-
-  const sign = n < 0 && (Number(intPart) !== 0 || Number(fracPart) !== 0) ? '-' : '';
-  const grouped = groupInteger(intPart);
-  return fracPart ? `${sign}${grouped}${DECIMAL}${fracPart}` : `${sign}${grouped}`;
+  return plain(min, max)
+    .formatToParts(n)
+    .map((part) => (part.type === 'group' ? GROUP : part.type === 'decimal' ? DECIMAL : part.value))
+    .join('');
 }
 
 const COMPACT_UNITS: Array<[number, string]> = [

@@ -41,10 +41,9 @@ from sqlalchemy.orm import aliased
 from libs import document_intake
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import catalog
-from libs.dataagent_db.models import context as sem
 from libs.dataagent_db.models import document as doc
 from libs.language import keywords
-from libs.language.rank import choose, coverage, merge
+from libs.language.rank import MIN_DENSE, MIN_OVERLAP, RRF_K
 from services.api.catalogue import endpoint
 from services.api.kernel import ingest_profile
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
@@ -61,7 +60,6 @@ from services.api.kernel.pagination import (
     page_request,
 )
 from services.api.kernel.problems import Problem, not_available
-from services.api.modules.document.rank import RERANK_WINDOW, expansions, order_reranked, rerank
 from services.api.modules.document.ports import (
     DERIVED_BUCKET,
     RAW_BUCKET,
@@ -73,6 +71,7 @@ from services.api.modules.document.ports import (
     secret_store,
     vector_search,
 )
+from services.api.modules.document.rank import RERANK_WINDOW, expansions, order_reranked, rerank
 from services.api.modules.document.schemas import (
     Accepted,
     AffectedDocument,
@@ -1421,9 +1420,6 @@ async def search_passages(
     reranked = await rerank(body.query, [passage_body(i) for i in window])
     if reranked is not None:
         chosen = order_reranked(window, reranked, [covered(i) for i in window])[: body.top_k]
-        best = [i for i, score in chosen]
-        for i, score in chosen:
-            scores[i] = score
     else:
 
         def relevant(i: uuid.UUID) -> bool:
@@ -1434,7 +1430,7 @@ async def search_passages(
                 or dense.get(i, 0.0) >= MIN_DENSE
             )
 
-        best = [i for i in ranked if relevant(i)][: body.top_k]
+        chosen = [(i, scores[i]) for i in ranked if relevant(i)][: body.top_k]
     return [
         ChunkHit(
             **ChunkView.model_validate(rows[i][0], from_attributes=True).model_dump(),

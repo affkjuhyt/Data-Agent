@@ -1,12 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Field } from '../../design-system/Field';
-import { Select } from '../../design-system/Select';
+import { Input } from '../../design-system/Input';
+import { Notice } from '../../design-system/Notice';
 import { cn } from '../../lib/utils';
-import { getLineage, listLineageTargets, type LineageGraph } from '../../lib/v1/dataPrep';
+import {
+  getLineage,
+  listLineageTargets,
+  type LineageGraph,
+  type LineageTarget,
+} from '../../lib/v1/dataPrep';
 import { useV1 } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
@@ -64,7 +70,9 @@ export default function LineagePage() {
       )}
       <TargetDialog
         open={picking}
-        current={routeId ? graph.data?.target_id : undefined}
+        current={
+          routeId && graph.data ? { id: graph.data.target_id, label: graph.data.title } : undefined
+        }
         onClose={() => setPicking(false)}
         onPick={(id) => {
           setPicking(false);
@@ -260,6 +268,22 @@ function exportSvg(graph: LineageGraph) {
   URL.revokeObjectURL(url);
 }
 
+// Typing waits this long before it searches, so a word costs one call, not one per key.
+const SEARCH_DELAY_MS = 250;
+
+interface TargetList {
+  items: LineageTarget[];
+  next_page_token: string;
+  loading: boolean;
+  failed: boolean;
+}
+
+const NO_TARGETS: TargetList = { items: [], next_page_token: '', loading: true, failed: false };
+
+/*
+ * The picker searches the Data Space's datasets on the api (?q) and pages through them: a space
+ * holds more of them than one list can carry, and every one must be reachable.
+ */
 function TargetDialog({
   open,
   current,
@@ -267,13 +291,60 @@ function TargetDialog({
   onPick,
 }: {
   open: boolean;
-  current: string | undefined;
+  current: { id: string; label: string } | undefined;
   onClose: () => void;
   onPick: (id: string) => void;
 }) {
-  const targets = useV1(['listLineageTargets', open], open ? listLineageTargets : null);
+  const [typed, setTyped] = useState('');
+  const [q, setQ] = useState('');
+  const [list, setList] = useState<TargetList>(NO_TARGETS);
   const [value, setValue] = useState<string | null>(null);
-  const chosen = value ?? current ?? null;
+  const searched = useRef(q);
+  const chosen = value ?? current?.id ?? null;
+
+  useEffect(() => {
+    if (open) return;
+    setTyped('');
+    setQ('');
+    setValue(null);
+  }, [open]);
+
+  useEffect(() => {
+    const wait = setTimeout(() => setQ(typed.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(wait);
+  }, [typed]);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    searched.current = q;
+    setList(NO_TARGETS);
+    listLineageTargets({ q })
+      .then((page) => alive && setList({ ...page, loading: false, failed: false }))
+      .catch(() => alive && setList({ ...NO_TARGETS, loading: false, failed: true }));
+    return () => {
+      alive = false;
+    };
+  }, [open, q]);
+
+  const more = () => {
+    const forQ = q;
+    setList((l) => ({ ...l, loading: true }));
+    listLineageTargets({ q: forQ, page_token: list.next_page_token })
+      .then(
+        (page) =>
+          searched.current === forQ &&
+          setList((l) => ({
+            items: [...l.items, ...page.items],
+            next_page_token: page.next_page_token,
+            loading: false,
+            failed: false,
+          })),
+      )
+      .catch(
+        () => searched.current === forQ && setList((l) => ({ ...l, loading: false, failed: true })),
+      );
+  };
 
   return (
     <Dialog
@@ -292,14 +363,58 @@ function TargetDialog({
       }
     >
       <Field label="Bảng, chỉ số hoặc báo cáo">
-        <Select
-          label="Bảng, chỉ số hoặc báo cáo"
-          options={(targets.data?.items ?? []).map((t) => ({ value: t.id, label: t.label }))}
-          value={chosen}
-          onChange={setValue}
-          placeholder={targets.loading ? 'Đang tải…' : 'Chọn đối tượng'}
+        <Input
+          type="search"
+          icon="search"
+          aria-label="Tìm đối tượng"
+          placeholder="Tìm theo tên…"
+          className="w-full"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
         />
       </Field>
+      {current && <p className="text-muted-foreground da-caption">Đang xem: {current.label}</p>}
+      <ul
+        role="listbox"
+        aria-label="Đối tượng"
+        className="flex max-h-72 flex-col overflow-y-auto rounded-md border border-border p-da-xs"
+      >
+        {list.items.map((t) => (
+          <li
+            key={t.id}
+            role="option"
+            aria-selected={t.id === chosen}
+            tabIndex={0}
+            onClick={() => setValue(t.id)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              setValue(t.id);
+            }}
+            className={cn(
+              'flex h-8 cursor-pointer items-center rounded-sm px-da-md da-body-small',
+              t.id === chosen ? 'bg-accent text-primary' : 'text-foreground hover:bg-subtle',
+            )}
+          >
+            <span className="min-w-0 flex-1 truncate">{t.label}</span>
+          </li>
+        ))}
+        {!list.loading && !list.failed && list.items.length === 0 && (
+          <li className="px-da-md py-da-sm text-muted-foreground da-caption">
+            Không có đối tượng khớp
+          </li>
+        )}
+      </ul>
+      {list.failed && <Notice tone="error">Không tải được danh sách đối tượng.</Notice>}
+      {list.loading ? (
+        <p className="text-muted-foreground da-caption">Đang tải…</p>
+      ) : (
+        list.next_page_token && (
+          <Button kind="ghost" onClick={more}>
+            Xem thêm
+          </Button>
+        )
+      )}
     </Dialog>
   );
 }

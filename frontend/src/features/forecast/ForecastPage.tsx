@@ -452,13 +452,6 @@ function ScenarioCard({
       </Card>
     );
 
-  if (forecast.scenario_blocked && !scenario)
-    return (
-      <Card size="sm" title="Kịch bản">
-        <p className="text-muted-foreground da-caption">{forecast.scenario_blocked}</p>
-      </Card>
-    );
-
   if (scenario)
     return (
       <Card size="sm" title="Kịch bản">

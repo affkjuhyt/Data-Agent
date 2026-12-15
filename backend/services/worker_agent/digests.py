@@ -27,7 +27,7 @@ from sqlalchemy import and_, func, or_, select
 
 from libs import language
 from libs.dataagent_db import scoped_session, space_schema
-from libs.dataagent_db.models import catalog, inbox, monitor, org
+from libs.dataagent_db.models import catalog, context, inbox, monitor, org
 from services.worker_agent import questions
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import can_ask_data_space
@@ -49,6 +49,8 @@ class Kpi:
     previous: decimal.Decimal | None = None
     query_run_id: uuid.UUID | None = None
     missing: str | None = None
+    # AC-08-04-03: its data product is overdue: "dữ liệu đến <ngày>" stands in for the number.
+    stale: str | None = None
 
     @property
     def change(self) -> decimal.Decimal | None:
@@ -154,7 +156,18 @@ async def kpis(
                 planned.append((kpi, None, None, version.id))
                 continue
             planned.append((kpi, compiled, source, version.id))
+    overdue = await _overdue(
+        org, [d for _, ready, _, _ in planned if ready for d in ready.dataset_ids]
+    )
     for kpi, ready, source, version_id in planned:
+        late = next(
+            (overdue[d] for d in (ready.dataset_ids if ready else ()) if d in overdue), None
+        )
+        if late is not None:
+            # The old figure is not shown as if current (BR-178): the date the data reaches.
+            kpi.stale = f"dữ liệu đến {late:%d/%m/%Y}" if late else "dữ liệu quá hạn cập nhật"
+            out.append(kpi)
+            continue
         if ready is not None and source is not None:
             outcome = await run_query(
                 org_id=org,
@@ -177,6 +190,110 @@ async def kpis(
                 kpi.missing = "truy vấn không chạy được"
         out.append(kpi)
     return out
+
+
+async def _overdue(
+    org: uuid.UUID, dataset_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, datetime.date | None]:
+    """The datasets an active data product holds overdue, with the last date their data reaches."""
+    if not dataset_ids:
+        return {}
+    member, product = context.DataProductMember, context.DataProduct
+    async with scoped_session("svc_context", org) as session:
+        rows = (
+            (
+                await session.execute(
+                    select(member.member_ref, member.last_as_of)
+                    .join(product, product.id == member.data_product_id)
+                    .where(
+                        member.member_kind == "dataset",
+                        member.member_ref.in_(dataset_ids),
+                        member.freshness_state == "overdue",
+                        product.status == "active",
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+    return dict(rows)
+
+
+async def spaces_of(
+    org_id: uuid.UUID, owner: uuid.UUID, home: uuid.UUID, schedule_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """The Data Spaces one digest covers (AC-08-04-01): its own first, then every other Data
+    Space its reader may ask in that has no digest of theirs of its own."""
+    member = org.DataSpaceMember
+    async with scoped_session("svc_qa", org_id, owner) as session:
+        candidates = set(
+            (
+                await session.scalars(
+                    select(member.data_space_id).where(
+                        member.principal_type == "user",
+                        member.principal_id == owner,
+                        _valid(member.valid_until),
+                    )
+                )
+            ).all()
+        ) | set(
+            (
+                await session.scalars(
+                    select(org.DataSpace.id).where(org.DataSpace.steward_id == owner)
+                )
+            ).all()
+        )
+        out = [home]
+        for space in sorted(candidates - {home}, key=str):
+            if await can_ask_data_space(session, data_space_id=space, principal_id=owner):
+                out.append(space)
+    async with scoped_session("svc_monitor", org_id, owner) as session:
+        own = set(
+            (
+                await session.scalars(
+                    select(monitor.ReportSchedule.data_space_id).where(
+                        monitor.ReportSchedule.owner_id == owner,
+                        monitor.ReportSchedule.kind == "digest",
+                        monitor.ReportSchedule.status == "active",
+                        monitor.ReportSchedule.deleted_at.is_(None),
+                        monitor.ReportSchedule.id != schedule_id,
+                    )
+                )
+            ).all()
+        )
+    return [s for s in out if s == home or s not in own]
+
+
+async def watched(org_id: uuid.UUID, owner: uuid.UUID, space: uuid.UUID) -> list[uuid.UUID]:
+    """The metrics the reader watches in another Data Space of their digest."""
+    async with scoped_session("svc_monitor", org_id, owner) as session:
+        found = (
+            await session.scalars(
+                select(monitor.Monitor.metric_id)
+                .where(
+                    monitor.Monitor.data_space_id == space,
+                    monitor.Monitor.owner_id == owner,
+                    monitor.Monitor.status == "active",
+                    monitor.Monitor.deleted_at.is_(None),
+                )
+                .distinct()
+            )
+        ).all()
+    return list(found)[:MAX_METRICS]
+
+
+async def space_names(org_id: uuid.UUID, spaces: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    async with scoped_session("svc_context", org_id) as session:
+        rows = (
+            (
+                await session.execute(
+                    select(org.DataSpace.id, org.DataSpace.name).where(org.DataSpace.id.in_(spaces))
+                )
+            )
+            .tuples()
+            .all()
+        )
+    return dict(rows)
 
 
 async def alerts(
@@ -317,7 +434,7 @@ def summary(shown: list[Kpi], fired: list[str], pending: int, as_of: datetime.da
     """At most five sentences; each number in them is a figure of `shown`."""
     lines = [f"Số liệu đến ngày {as_of:%d/%m/%Y}, {len(shown)} chỉ số chính."]
     moved = sorted(
-        (k for k in shown if k.change is not None),
+        (k for k in shown if k.change is not None and k.stale is None),
         key=lambda k: abs(k.change or decimal.Decimal(0)),
         reverse=True,
     )
@@ -332,6 +449,13 @@ def summary(shown: list[Kpi], fired: list[str], pending: int, as_of: datetime.da
     )
     if pending:
         lines.append(f"{pending} việc đang chờ bạn ở Cần bạn.")
+    late = [k for k in shown if k.stale]
+    if late:
+        lines.append(
+            f"{len(late)} chỉ số chưa có số mới vì dữ liệu quá hạn cập nhật: "
+            + ", ".join(k.name for k in late[:3])
+            + "."
+        )
     return lines[:5]
 
 
@@ -345,11 +469,18 @@ def render(
     link_base: str,
 ) -> bytes:
     rows = "".join(
-        "<tr>"
-        f"<td>{html.escape(k.name)}</td><td>{vn(k.value)}</td><td>{vn(k.previous)}</td>"
-        f"<td>{'' if k.change is None else vn(k.change, 1) + '%'}</td>"
-        f'<td><a href="{html.escape(link_base)}/query-runs/{k.query_run_id}">cách tính</a></td>'
-        "</tr>"
+        (
+            f"<tr><td>{html.escape(k.name)}</td><td>{html.escape(k.stale)}</td><td>—</td>"
+            "<td></td><td></td></tr>"
+        )
+        if k.stale
+        else (
+            "<tr>"
+            f"<td>{html.escape(k.name)}</td><td>{vn(k.value)}</td><td>{vn(k.previous)}</td>"
+            f"<td>{'' if k.change is None else vn(k.change, 1) + '%'}</td>"
+            f'<td><a href="{html.escape(link_base)}/query-runs/{k.query_run_id}">cách tính</a></td>'
+            "</tr>"
+        )
         for k in shown
     )
     parts = [

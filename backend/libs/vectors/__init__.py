@@ -25,6 +25,8 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 
 from libs.vectors.sparse import Sparse
 
+log = logging.getLogger(__name__)
+
 
 def connect(url: str, *, timeout: float = 15.0) -> AsyncQdrantClient:
     # REST, as the cluster serves it; no version handshake at start, so a worker comes up while
@@ -149,9 +151,7 @@ async def fused(
 
 def _model_filter(embed_model: str) -> models.Filter:
     return models.Filter(
-        must=[
-            models.FieldCondition(key="embed_model", match=models.MatchValue(value=embed_model))
-        ]
+        must=[models.FieldCondition(key="embed_model", match=models.MatchValue(value=embed_model))]
     )
 
 
@@ -389,19 +389,7 @@ async def upsert_chunks(client: AsyncQdrantClient, name: str, points: Iterable[C
         await ensure_sparse(client, name)
     batch = [
         models.PointStruct(id=str(p.chunk_id), vector=_point_vector(p), payload=p.payload)
-        for p in points
+        for p in rows
     ]
     if batch:
         await client.upsert(name, points=batch, wait=True)
-
-
-def _vector(point: ChunkPoint) -> list[float] | dict[str, Any]:
-    dense = list(point.vector)
-    if not point.sparse:
-        return dense
-    return {
-        "": dense,
-        SPARSE: models.SparseVector(
-            indices=[int(i) for i in point.sparse[0]], values=[float(v) for v in point.sparse[1]]
-        ),
-    }

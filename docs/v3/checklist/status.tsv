@@ -109,19 +109,19 @@ UC-07-11	partial	claude	13/12/2026: 07 có test API (dismiss cần lý do 422, �
 UC-07-12	partial	claude	13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn.
 UC-07-13	partial	claude	3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối).
 UC-07-14	partial	claude	4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-01	partial	claude	2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-02	partial	claude	2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-03	partial	claude	1/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-04	partial	claude	1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-05	partial	claude	1/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-06	partial	claude	2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
-UC-08-07	partial	claude	2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
+UC-08-01	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
+UC-08-02	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
+UC-08-03	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
+UC-08-04	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
+UC-08-05	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
+UC-08-06	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
+UC-08-07	done	claude	13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08)
 UC-09-01	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-02	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-03	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-04	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
 UC-09-05	na	claude	Bỏ theo quyết định 01/11/2026: sản phẩm tổng quát, không có gói ngành
-UC-10-01	partial	claude	C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). Còn AC-10-01-04 (nêu ngày sớm nhất), AC-10-01-06 (ghi "tính trên dữ liệu hiện tại"), AC-10-01-07 (tải)
+UC-10-01	partial	claude	C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). AC-10-01-04: kỳ không có dữ liệu thì query_metric nêu các tháng có dữ liệu và không trả số; AC-10-01-06: câu hỏi có ngày trên chỉ số không có chiều thời gian ghi "tính trên dữ liệu hiện tại" (13/12/2026). Còn AC-10-01-07 (tải) và đọc Parquet của kỳ bằng DuckDB
 UC-10-02	partial	claude	4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 UC-10-03	done	claude	Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1
 UC-10-04	partial	claude	2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
@@ -163,3 +163,9 @@ UC-16-04	partial	claude	1/5 tiêu chí bắt buộc có test (đếm 23/10/2026)
 UC-16-05	blocked	claude	Tạo publication trả 501 not_available từ 16/11/2026 (PL-03): không worker nào nhận exec.publication.requested; hoãn theo docs/blueprint/STRATEGY.md §6. Rút lại publication (AC-16-05-05) vẫn có test
 UC-16-06	partial	claude	3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md
 AC-01-07-03	na	claude	Bỏ theo quyết định 13/12/2026 (AC-07-13-07): câu ngoài phạm vi data product vẫn có biên nhận (AE-05) và nút Biên nhận; nhãn “Ngoài phạm vi data product” trên câu và từng số
+AC-08-08-01	na	claude	Hoãn theo STRATEGY §6 (bản tin event_bulletin trả 501, màn Fuel* đã xoá, sản phẩm tổng quát); người dùng chốt ghi na 13/12/2026
+AC-08-08-02	na	claude	Hoãn theo STRATEGY §6 (bản tin event_bulletin trả 501, màn Fuel* đã xoá, sản phẩm tổng quát); người dùng chốt ghi na 13/12/2026
+AC-08-08-05	na	claude	Hoãn theo STRATEGY §6 (bản tin event_bulletin trả 501, màn Fuel* đã xoá, sản phẩm tổng quát); người dùng chốt ghi na 13/12/2026
+AC-08-08-06	na	claude	Hoãn theo STRATEGY §6 (bản tin event_bulletin trả 501, màn Fuel* đã xoá, sản phẩm tổng quát); người dùng chốt ghi na 13/12/2026
+AC-08-08-07	na	claude	Hoãn theo STRATEGY §6 (bản tin event_bulletin trả 501, màn Fuel* đã xoá, sản phẩm tổng quát); người dùng chốt ghi na 13/12/2026
+UC-08-08	na	claude	Quyết định 13/12/2026: Defer theo thiết kế (lịch sự kiện ngoài chưa làm)

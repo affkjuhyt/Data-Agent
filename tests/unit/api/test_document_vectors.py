@@ -91,13 +91,17 @@ async def test_sparse_weights_go_to_the_same_fusion_as_the_agent(
             return httpx.Response(200, json={"data": [{"embedding": [0.1, 0.2]}]})
         return httpx.Response(404, json={})
 
+    # Imported here, not at the top: libs.vectors brings qdrant_client in, which binds
+    # httpx.AsyncClient at its first import, before _patch could replace it for the other tests.
+    from libs.vectors.sparse import Sparse
+
     seen: dict[str, object] = {}
 
-    async def hybrid(
+    async def fused(
         client: object,
         targets: list[object],
         dense: list[float],
-        sparse: tuple[list[int], list[float]],
+        sparse: object,
         limit: int,
     ) -> list[tuple[uuid.UUID, float]]:
         seen["dense"] = list(dense)
@@ -105,9 +109,13 @@ async def test_sparse_weights_go_to_the_same_fusion_as_the_agent(
         seen["limit"] = limit
         return [(A, 0.5)]
 
+    async def weights(*_a: object, **_k: object) -> list[object]:
+        return [Sparse((1,), (0.9,))]
+
     _patch(monkeypatch, handle)
-    monkeypatch.setattr("libs.shared.embeddings.asparse", lambda *a, **k: _ready())
-    monkeypatch.setattr("libs.vectors.hybrid_nearest", hybrid)
+    # The same sparse route and the same fusion as the agent's search (libs/vectors).
+    monkeypatch.setattr("libs.vectors.sparse.embed_sparse", weights)
+    monkeypatch.setattr("libs.vectors.fused", fused)
     hits = await QdrantVectors("http://qdrant", "http://embed-sparse", "k", "embedder").search(
         [VectorTarget("doc_1", "bge-m3")],
         "lãi suất",
@@ -115,12 +123,8 @@ async def test_sparse_weights_go_to_the_same_fusion_as_the_agent(
     )
     assert hits == [(A, 0.5)]
     assert seen["dense"] == [0.1, 0.2]
-    assert seen["sparse"] == ([1], [0.9])
+    assert seen["sparse"] == Sparse((1,), (0.9,))
     assert seen["limit"] == 5
-
-
-async def _ready() -> list[tuple[list[int], list[float]]]:
-    return [([1], [0.9])]
 
 
 async def test_an_unreachable_index_costs_recall_not_the_request(

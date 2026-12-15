@@ -68,3 +68,28 @@ async def test_a_turn_that_fails_keeps_the_steps_it_finished(seed: Seed) -> None
         ("understand", "ok"),
         ("plan", "error"),
     ]
+
+
+async def test_a_turn_whose_worker_died_is_closed_when_its_event_is_handed_out_again(
+    seed: Seed,
+) -> None:
+    """The worker died mid-turn: its run stayed `running` and the redelivered event started
+    another beside it, so the timeline showed a turn running forever. The new turn closes it."""
+    asked = ask(seed)
+    async with turn_trace.turn(asked.org, asked.question, asked.users[0]):
+        await turn_trace.record_step("understand")
+        dead, status, _ = _run(seed, asked.question)
+        assert status == "running"
+        # The process goes away here: nothing below the block runs for it. Its run is left as
+        # it was, and the event is handed out again to a new turn of the same question.
+        async with turn_trace.turn(asked.org, asked.question, asked.users[0]):
+            runs = seed.all(
+                "SELECT id, status, stop_reason, error FROM agent.agent_run"
+                " WHERE trigger_ref = %s ORDER BY started_at",
+                f"question:{asked.question}",
+            )
+            closed = next(r for r in runs if r[0] == dead)
+            assert closed[1:] == ("failed", "error", "WorkerInterrupted")
+            assert [r[1] for r in runs if r[0] != dead] == ["running"]
+            # The steps it finished stay with it.
+            assert [s[1:] for s in _steps(seed, dead)] == [("understand", "ok")]

@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from libs.dataagent_db import scoped_session, uuid7
@@ -524,6 +524,24 @@ async def _start(trace: Trace) -> None:
         )
         if agent_id is None:
             return
+        # A run of this question still `running` belongs to a turn whose worker died: while a
+        # handler lives its outbox row stays locked (FOR UPDATE SKIP LOCKED), so the event is only
+        # handed out again once that turn is gone. Left as it was, the timeline showed it running
+        # forever beside this one (13/12/2026).
+        await session.execute(
+            update(agent.AgentRun)
+            .where(
+                agent.AgentRun.org_id == trace.org_id,
+                agent.AgentRun.trigger_ref == f"question:{trace.question_id}",
+                agent.AgentRun.status == "running",
+            )
+            .values(
+                status="failed",
+                stop_reason="error",
+                error="WorkerInterrupted",
+                finished_at=_now(),
+            )
+        )
         session.add(_run(trace, run_id, agent_id, space_id, as_of, status="running"))
     trace.run_id = run_id
 

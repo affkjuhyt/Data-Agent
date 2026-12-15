@@ -1056,7 +1056,8 @@ async def test_a_scenario_is_queued_on_the_trained_version_with_its_notice(fx: F
         out = made.json()
         scenario = uuid.UUID(out["id"])
         assert made.headers["Location"] == (
-            f"/v1/forecast-models/{fx.model}/predictions?scenario_id={scenario}"
+            f"/v1/forecast-models/{fx.model}/predictions"
+            f"?scenario_id={scenario}&model_version_id={out['model_version_id']}"
         )
         assert out["model_version_id"] == str(fx.published) and out["status"] == "queued"
         # BR-173: the sentence carries the assumption.
@@ -1110,6 +1111,55 @@ async def test_a_scenario_on_a_variable_the_model_does_not_use_does_not_apply(fx
         assert refused.status_code == 422, refused.text
         assert refused.json()["code"] == "business_rule_violated"
         assert fx.one("SELECT count(*) FROM forecast.scenario WHERE model_id = %s", fx.model) == 0
+
+
+async def test_a_scenario_runs_on_the_version_it_names(fx: Fx) -> None:
+    # A forecast made by v2 compared with a scenario of the released v1 would mix two versions'
+    # numbers: the screen names the forecast's version and the scenario runs on it.
+    def body(name: str, version: uuid.UUID) -> dict[str, Any]:
+        return {
+            "name": name,
+            "assumptions": [
+                {"feature": FEATURE, "from_period": "2026-12-01", "change_kind": "tăng"}
+            ],
+            "model_version_id": str(version),
+        }
+
+    rejected = fx.version(fx.model, 3)
+    fx.run("UPDATE forecast.model_version SET status = 'pending_approval' WHERE id = %s", rejected)
+    fx.run("UPDATE forecast.model_version SET status = 'rejected' WHERE id = %s", rejected)
+    async with client(fx) as api:
+        made = await api.post(
+            f"/v1/forecast-models/{fx.model}/scenarios",
+            json=body("Trên v2", fx.draft),
+            headers=fx.headers("analyst"),
+        )
+        assert made.status_code == 202, made.text
+        assert made.json()["model_version_id"] == str(fx.draft)
+        scenario = uuid.UUID(made.json()["id"])
+        # Location reads the scenario on the version it ran on, not the released one.
+        assert made.headers["location"] == (
+            f"/v1/forecast-models/{fx.model}/predictions"
+            f"?scenario_id={scenario}&model_version_id={fx.draft}"
+        )
+        event = dict(fx.events(scenario))["forecast.scenario.created"]
+        assert event["model_version_id"] == str(fx.draft)
+
+        foreign = await api.post(
+            f"/v1/forecast-models/{fx.model}/scenarios",
+            json=body("Phiên bản mô hình khác", fx.other_version),
+            headers=fx.headers("analyst"),
+        )
+        assert foreign.status_code == 422, foreign.text
+        assert foreign.json()["errors"][0]["field"] == "model_version_id"
+        refused = await api.post(
+            f"/v1/forecast-models/{fx.model}/scenarios",
+            json=body("Trên bản bị từ chối", rejected),
+            headers=fx.headers("analyst"),
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "invalid_state"
+    assert fx.one("SELECT count(*) FROM forecast.scenario WHERE model_id = %s", fx.model) == 1
 
 
 async def test_predictions_are_read_point_in_time(fx: Fx) -> None:
@@ -1174,6 +1224,68 @@ async def test_predictions_are_read_point_in_time(fx: Fx) -> None:
             f"/v1/forecast-models/{fx.other_model}/predictions", headers=fx.headers("owner")
         )
         assert hidden.status_code == 404
+
+
+async def test_latest_run_is_the_newest_cut_off_forecast_alone(fx: Fx) -> None:
+    # Without the filter every period ever forecast comes back, the oldest first: the screen read
+    # every page and kept the newest cut-off's rows to show one run's forecast.
+    early = NOW - datetime.timedelta(days=10)
+    late = NOW - datetime.timedelta(days=2)
+    for months in (1, 2, 3):
+        fx.prediction(fx.published, _ahead(months), cutoff_at=early, point=100 + months)
+    for months in (2, 3, 4):
+        fx.prediction(fx.published, _ahead(months), cutoff_at=late, point=200 + months)
+    # Cut after now: not known yet. Another version's newer run is not this version's.
+    fx.prediction(fx.published, _ahead(5), cutoff_at=NOW + datetime.timedelta(days=1))
+    fx.prediction(
+        fx.draft, _ahead(6), cutoff_at=NOW - datetime.timedelta(days=1), experimental=True
+    )
+    url = f"/v1/forecast-models/{fx.model}/predictions"
+    async with client(fx) as api:
+        every = await api.get(url, headers=fx.headers("analyst"))
+        assert [p["period"] for p in every.json()["items"]] == [
+            _ahead(m).isoformat() for m in (1, 2, 3, 4)
+        ]
+        latest = await api.get(url, params={"latest_run": "true"}, headers=fx.headers("analyst"))
+        assert latest.status_code == 200, latest.text
+        assert [(p["period"], decimal.Decimal(p["point"])) for p in latest.json()["items"]] == [
+            (_ahead(m).isoformat(), 200 + m) for m in (2, 3, 4)
+        ]
+        assert {p["cutoff_at"] for p in latest.json()["items"]} == {
+            latest.json()["items"][0]["cutoff_at"]
+        }
+        first = await api.get(
+            url, params={"latest_run": "true", "page_size": 2}, headers=fx.headers("analyst")
+        )
+        rest = await api.get(
+            url,
+            params={
+                "latest_run": "true",
+                "page_size": 2,
+                "page_token": first.json()["next_page_token"],
+            },
+            headers=fx.headers("analyst"),
+        )
+        assert [p["period"] for p in first.json()["items"] + rest.json()["items"]] == [
+            _ahead(m).isoformat() for m in (2, 3, 4)
+        ]
+        assert rest.json()["next_page_token"] == ""
+        # Point in time: the newest run cut by as_of.
+        then = await api.get(
+            url,
+            params={
+                "latest_run": "true",
+                "as_of": (early + datetime.timedelta(days=1)).isoformat(),
+            },
+            headers=fx.headers("analyst"),
+        )
+        assert [decimal.Decimal(p["point"]) for p in then.json()["items"]] == [101, 102, 103]
+        on_draft = await api.get(
+            url,
+            params={"latest_run": "true", "model_version_id": str(fx.draft)},
+            headers=fx.headers("analyst"),
+        )
+        assert [p["period"] for p in on_draft.json()["items"]] == [_ahead(6).isoformat()]
 
 
 async def test_scenario_predictions_carry_the_scenario_notice(fx: Fx) -> None:
@@ -1274,6 +1386,57 @@ async def test_accuracy_lists_errors_with_rolling_and_backtest_mase(fx: Fx) -> N
             f"/v1/forecast-models/{fx.other_model}/accuracy", headers=fx.headers("owner")
         )
         assert hidden.status_code == 404
+
+
+async def test_accuracy_is_read_for_one_version(fx: Fx) -> None:
+    # The log holds every version's errors, newest period first: the screen read 100 rows and kept
+    # the monitored version's, which a newer version's hundred rows pushed off the page.
+    def log(version: uuid.UUID, month: int, rolling: str) -> None:
+        fx.seed.row(
+            "forecast.accuracy_log",
+            org_id=fx.org,
+            model_version_id=version,
+            period=datetime.date(2026, month, 1),
+            actual=100,
+            point=95,
+            abs_scaled_error=decimal.Decimal("0.5"),
+            in80=True,
+            in95=True,
+            rolling_mase=decimal.Decimal(rolling),
+            recorded_at=NOW - datetime.timedelta(days=12 - month),
+        )
+
+    log(fx.published, 6, "0.60")
+    log(fx.published, 7, "0.70")
+    log(fx.draft, 8, "0.40")
+    log(fx.draft, 9, "0.45")
+    url = f"/v1/forecast-models/{fx.model}/accuracy"
+    async with client(fx) as api:
+        released = await api.get(
+            url,
+            params={"model_version_id": str(fx.published), "page_size": 2},
+            headers=fx.headers("analyst"),
+        )
+        assert released.status_code == 200, released.text
+        body = released.json()
+        assert [i["period"] for i in body["items"]] == ["2026-07-01", "2026-06-01"]
+        assert {i["model_version_id"] for i in body["items"]} == {str(fx.published)}
+        assert decimal.Decimal(body["rolling_mase"]) == decimal.Decimal("0.70")
+        assert decimal.Decimal(body["backtest_mase"]) == decimal.Decimal("0.82")
+        # The figures are the asked version's, not the released one's.
+        draft = await api.get(
+            url, params={"model_version_id": str(fx.draft)}, headers=fx.headers("analyst")
+        )
+        assert [i["period"] for i in draft.json()["items"]] == ["2026-09-01", "2026-08-01"]
+        assert decimal.Decimal(draft.json()["rolling_mase"]) == decimal.Decimal("0.45")
+        assert draft.json()["backtest_mase"] is None
+        every = await api.get(url, headers=fx.headers("analyst"))
+        assert len(every.json()["items"]) == 4
+        foreign = await api.get(
+            url, params={"model_version_id": str(fx.other_version)}, headers=fx.headers("analyst")
+        )
+        assert foreign.status_code == 422, foreign.text
+        assert foreign.json()["errors"][0]["field"] == "model_version_id"
 
 
 # ================================================================ formula forecasts (UC-15-07)

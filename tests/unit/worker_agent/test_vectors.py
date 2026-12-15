@@ -111,7 +111,7 @@ async def test_dense_and_sparse_are_fused_with_k_60(qdrant: AsyncQdrantClient) -
         uuid.uuid4(),
         [0.0, 1.0, 0.0],
         {"document_id": DOC, "embed_model": "bge-m3"},
-        sparse=([1, 2], [1.0, 1.0]),
+        sparse=Sparse((1, 2), (1.0, 1.0)),
     )
     await vectors.upsert_chunks(qdrant, "doc_a", [dense_only, lexical])
     hits = await vectors.hybrid_nearest(

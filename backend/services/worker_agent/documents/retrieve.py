@@ -33,14 +33,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import context as ctx
 from libs.dataagent_db.models import document as doc
-from libs.language.keywords import blend_rerank
-from libs.language.keywords import expand_phrases
+from libs.language.keywords import expand, overlap
 from libs.language.keywords import folded_or_tsquery as _folded_tsquery
 from libs.language.keywords import or_tsquery as _tsquery
-from libs.language.keywords import overlap
-from libs.language.keywords import subject_words
 from libs.language.keywords import typed_without_marks as _typed_without_marks
-from libs.language.keywords import weighted_coverage
+from libs.language.rank import RRF_K, choose, coverage, merge
 from services.worker_agent.documents.search import SearchServices, Target
 
 POOL = 40
@@ -75,23 +72,9 @@ class Passage:
     score: float
     # The table a table-summary chunk names (DI-12): its numbers are read from its cells.
     table_id: uuid.UUID | None = None
-
-
-def _words(text: str, folded: bool = False) -> list[str]:
-    """The subject words, as the folded-branch tests read them."""
-    return subject_words(text, folded)
-
-
-def coverage(question: str, text: str, title: str = "", header: str = "") -> float:
-    """Share of the question's subject words a passage covers, a word in its title or section
-    header weighing twice one in its text alone (ragflow's weighted token coverage)."""
-    return weighted_coverage(question, text, title, header)
-
-
-def expand(question: str, synonyms: list[tuple[str, tuple[str, str, str | None]]]) -> list[str]:
-    """The other phrases of each target a phrase of the question names, at most MAX_EXPANSION.
-    `synonyms` are (phrase, target) pairs; matched folded, on word boundaries."""
-    return expand_phrases(question, synonyms, limit=MAX_EXPANSION)
+    # Where in a recording the passage is said (DA-15), milliseconds; None for a text document.
+    time_from_ms: int | None = None
+    time_to_ms: int | None = None
 
 
 async def _synonyms(
@@ -209,23 +192,15 @@ async def retrieve(
     reranked = await services.rerank(question, [body(i) for i in pool])
 
     def relevant(factor: float) -> list[tuple[uuid.UUID, float]]:
-        if reranked is not None:
-            # The bar stays on the reranker's own score; the order blends in coverage.
-            blended = blend_rerank(
-                list(reranked),
-                [covered(i) for i in pool],
-                weight=RERANK_WEIGHT,
-                minimum=MIN_RERANK * factor,
-            )
-            return [(pool[i], score) for i, score in blended]
-        return sorted(
-            (
-                (i, fused[i] + covered(i) / RRF_K)
-                for i in pool
-                if overlap(question, body(i)) >= MIN_OVERLAP * factor
-                or dense_score.get(i, 0.0) >= MIN_DENSE * factor
-            ),
-            key=lambda x: -x[1],
+        # The bar stays on the reranker's own score; the order blends in coverage.
+        return choose(
+            pool,
+            reranked=reranked,
+            covered=covered,
+            overlaps=overlaps,
+            fused=fused,
+            dense=dense_score,
+            factor=factor,
         )
 
     scored = relevant(1.0)

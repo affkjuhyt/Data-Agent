@@ -296,6 +296,9 @@ class ForecastWorkbench(BaseModel):
 class ScenarioCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     assumptions: list[Assumption] = Field(min_length=1, max_length=50)
+    # The version the scenario reruns: the one that made the forecast it is compared with. None
+    # runs it on the released version, else the newest one.
+    model_version_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod

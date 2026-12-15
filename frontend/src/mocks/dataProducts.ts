@@ -465,7 +465,7 @@ export function createDataProductsHandlers() {
       return HttpResponse.json(summary(done), { status: breaking ? 202 : 200 });
     }),
 
-    // QualityRuleView with the screen's row under display.
+    // QualityRuleSummary with the screen's row under display.
     http.get('*/v1/quality-rules', () =>
       page(
         rules.map((r) => ({
@@ -476,8 +476,6 @@ export function createDataProductsHandlers() {
         })),
       ),
     ),
-    // The rows above carry their results; the past week's results are empty.
-    http.get('*/v1/quality-results', () => page([])),
     // QualityRuleCreate: a catalog dataset, the check, the column and its parameters.
     http.post('*/v1/quality-rules', async ({ request }) => {
       const body = (await request.json()) as {

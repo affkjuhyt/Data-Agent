@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getAnswerProduct } from './answerProducts';
 import { getKnowledgePage, getLatestLintRun, listOpenFindings } from './knowledge';
-import { listCatalogMetrics, readMetricProfile } from './metricCatalog';
+import { listCatalogMetrics, readMetricProfile, readRuleResults } from './metricCatalog';
 import type { components } from './schema';
 import { listGlossary, listUnknownPhrases } from './semanticLayer';
 
@@ -290,5 +290,35 @@ describe('the context layer from the api', () => {
     ]);
     expect(p.usage).toEqual([{ place: 'Agent Rủi ro', kind: 'Agent', version: 'v4', last: '—' }]);
     expect(p.quality).toHaveLength(1);
+  });
+
+  it('reads a metric’s quality from each rule’s own last result, newest first', () => {
+    type S = components['schemas'];
+    const rule = (id: string, column: string, last: S['QualityRuleLastResult'] | null) =>
+      ({
+        id,
+        kind: 'not_null',
+        column_name: column,
+        last_result: last,
+        recent_days: [],
+      }) as unknown as S['QualityRuleSummary'];
+    const result = (passed: boolean, violations: number, checked_at: string) => ({
+      id: `r-${checked_at}`,
+      run_kind: 'scheduled',
+      passed,
+      violations,
+      checked_at,
+    });
+    expect(
+      readRuleResults([
+        // Run a year ago: still the rule's last result.
+        rule('qr-1', 'du_no', result(false, 4, '2025-10-01T09:00:00Z')),
+        rule('qr-2', 'ky', null),
+        rule('qr-3', 'ma_kh', result(true, 0, at)),
+      ]),
+    ).toEqual([
+      { ok: true, label: 'Đạt', text: 'not_null · ma_kh · không vi phạm · 01/10/2026' },
+      { ok: false, label: 'Cảnh báo', text: 'not_null · du_no · 4 vi phạm · 01/10/2025' },
+    ]);
   });
 });

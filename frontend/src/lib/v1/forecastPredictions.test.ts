@@ -1,7 +1,7 @@
 /**
  * The forecast a model opens on, read from GET /v1/forecast-models/{id}/predictions as the api
- * answers it: one row per period ever forecast (the latest cut-off of each), oldest period first,
- * in pages of at most 500 with a next_page_token.
+ * answers it: one row per period (the latest cut-off of each), oldest period first, in pages of at
+ * most 500 with a next_page_token; ?latest_run=true keeps the newest cut-off's run alone.
  */
 import fc from 'fast-check';
 import { http, HttpResponse } from 'msw';
@@ -47,11 +47,16 @@ const serving = () => current ?? 'mv-2';
 const scenarios = new Map<string, string>();
 let scenarioReadAs: string | null = null;
 let scenarioPosts = 0;
+/** The version the last ScenarioCreate named. */
+let scenarioAsked: string | undefined;
 
 /** The api's query: DISTINCT ON (period) the latest cut-off, ordered by period, keyset paged. */
 function predictionsPage(url: URL) {
   const latest = new Map<string, Run>();
-  for (const run of runs)
+  // ?latest_run=true: the newest cut-off's run alone.
+  const newest = [...runs].sort((a, b) => b.cutoff.localeCompare(a.cutoff))[0];
+  const read = url.searchParams.get('latest_run') === 'true' && newest ? [newest] : runs;
+  for (const run of read)
     for (const period of run.periods) {
       const seen = latest.get(period);
       if (!seen || seen.cutoff < run.cutoff) latest.set(period, run);
@@ -104,17 +109,23 @@ const server = setupServer(
   }),
   http.post('*/v1/forecast-models/:id/scenarios', async ({ request }) => {
     scenarioPosts += 1;
-    const body = (await request.json()) as { name: string; assumptions: unknown };
+    const body = (await request.json()) as {
+      name: string;
+      assumptions: unknown;
+      model_version_id?: string;
+    };
     const id = `sc-${scenarioPosts}`;
-    // ScenarioCreate names no version: the api runs the scenario on its serving version.
-    scenarios.set(id, serving());
+    // The api runs the scenario on the version named, else on its serving version.
+    scenarioAsked = body.model_version_id;
+    const ranOn = body.model_version_id ?? serving();
+    scenarios.set(id, ranOn);
     return HttpResponse.json(
       {
         id,
         status: 'queued',
         poll_after_ms: 1,
         model_id: 'fm-1',
-        model_version_id: serving(),
+        model_version_id: ranOn,
         name: body.name,
         assumptions: body.assumptions,
         notice: 'Kịch bản là phép tính có điều kiện.',
@@ -228,7 +239,7 @@ describe('getModelForecast', () => {
 const VERSIONS = ['mv-1', 'mv-2'] as const;
 
 describe('a scenario on a forecast', () => {
-  it('is compared with the version the forecast was made by, or not run at all', async () => {
+  it('runs on the version the forecast was made by, whichever is released', async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.constantFrom(...VERSIONS),
@@ -237,49 +248,34 @@ describe('a scenario on a forecast', () => {
           current = released;
           scenarioReadAs = null;
           const forecast = await getForecast(`job-${job}`);
-          const posts = scenarioPosts;
           const ran = await runScenario(forecast, {
             name: 'Tỷ giá tăng 1',
             feature: 'Tỷ giá',
             change_kind: 'tăng',
             value: 1,
             from_period: month(0),
-          }).then(
-            (scenario) => scenario,
-            () => null,
-          );
-          if (serving() === job) {
-            // The base and the scenario are one version's: "Chênh" compares like with like.
-            expect(ran?.points.map((p) => p.period)).toEqual([month(0), month(1)]);
-            expect(scenarioReadAs).toBe(job);
-          } else {
-            // The api would run it on another version: the screen says so instead of comparing.
-            expect(ran).toBeNull();
-            if (released !== null) {
-              expect(forecast.scenario_blocked).toMatch(/v\d/);
-              expect(scenarioPosts).toBe(posts);
-            }
-          }
+          });
+          // The base and the scenario are one version's: "Chênh" compares like with like.
+          expect(scenarioAsked).toBe(job);
+          expect(ran.points.map((p) => p.period)).toEqual([month(0), month(1)]);
+          expect(scenarioReadAs).toBe(job);
         },
       ),
       { numRuns: 30 },
     );
   });
 
-  it('regression: a v1 forecast after v2 is released runs no scenario on v2', async () => {
+  it('regression: a v1 forecast after v2 is released runs its scenario on v1', async () => {
     current = 'mv-2';
     const forecast = await getForecast('job-mv-1');
-    const posts = scenarioPosts;
-    await expect(
-      runScenario(forecast, {
-        name: 'Tỷ giá tăng 1',
-        feature: 'Tỷ giá',
-        change_kind: 'tăng',
-        value: 1,
-        from_period: month(0),
-      }),
-    ).rejects.toThrow(/v2/);
-    expect(forecast.scenario_blocked).toMatch(/v2/);
-    expect(scenarioPosts).toBe(posts);
+    const ran = await runScenario(forecast, {
+      name: 'Tỷ giá tăng 1',
+      feature: 'Tỷ giá',
+      change_kind: 'tăng',
+      value: 1,
+      from_period: month(0),
+    });
+    expect(scenarioAsked).toBe('mv-1');
+    expect(ran.points).toHaveLength(2);
   });
 });

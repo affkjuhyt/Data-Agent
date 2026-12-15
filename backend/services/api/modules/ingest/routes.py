@@ -22,8 +22,9 @@ from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 from fastapi._compat import get_cached_model_fields
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import Date, cast, exists, func, literal_column, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from libs import quality_vocab, tabular
 from libs.dataagent_db import uuid7
@@ -51,7 +52,12 @@ from services.api.modules.ingest.schemas import (
     Acknowledge,
     Backfill,
     DatasetView,
+    DlqBulk,
+    DlqBulkDiscard,
+    DlqBulkDiscarded,
+    DlqBulkReplay,
     DlqRecordView,
+    DlqRefusal,
     FileUploadView,
     IngestionJobDryRun,
     IngestionJobSummary,
@@ -63,7 +69,10 @@ from services.api.modules.ingest.schemas import (
     JobStatus,
     QualityResultView,
     QualityRuleCreate,
+    QualityRuleDay,
+    QualityRuleLastResult,
     QualityRulePatch,
+    QualityRuleSummary,
     QualityRuleView,
     Reason,
     Severity,
@@ -95,6 +104,8 @@ UPLOAD_EXTENSIONS = {
 }
 # BR-104: discarding more than 1% of a run's records needs the Data Space owner's approval.
 DISCARD_APPROVAL_RATIO = 0.01
+# Handled by worker-ingest (worker.handle_replay).
+REPLAY_REQUESTED = "dlq_record.replay_requested"
 # BR-105: a manual table expires after 90 days.
 UPLOAD_TABLE_DAYS = 90
 
@@ -475,6 +486,21 @@ async def list_jobs(
             .tuples()
             .all()
         )
+        queued = dict(
+            (
+                await session.execute(
+                    select(ingest.DlqRecord.job_id, func.count())
+                    .where(
+                        ingest.DlqRecord.job_id.in_(ids),
+                        ingest.DlqRecord.status == "pending",
+                        exists().where(*_replay_waiting(ingest.DlqRecord.id)),
+                    )
+                    .group_by(ingest.DlqRecord.job_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
     items = []
     for j in jobs:
         run = runs.get(j.id)
@@ -484,6 +510,7 @@ async def list_jobs(
                 last_run=JobRunView.model_validate(run, from_attributes=True) if run else None,
                 lag_seconds=run.lag_seconds if run else None,
                 dlq_pending=pending.get(j.id, 0),
+                dlq_queued=queued.get(j.id, 0),
             )
         )
     return Page(items=items, next_page_token=token)
@@ -818,6 +845,7 @@ async def list_dlq(
     ],
     status: str | None = None,
     error_kind: str | None = None,
+    replay_queued: bool | None = None,
 ) -> Page[DlqRecordView]:
     dlq = ingest.DlqRecord
     query = select(dlq).where(dlq.job_id == job_id, dlq.org_id == principal.org_id)
@@ -825,6 +853,9 @@ async def list_dlq(
         query = query.where(dlq.status == status)
     if error_kind:
         query = query.where(dlq.error_kind == error_kind)
+    if replay_queued is not None:
+        on_its_way = exists().where(*_replay_waiting(dlq.id))
+        query = query.where(on_its_way if replay_queued else ~on_its_way)
     query = keyset(
         query,
         columns={
@@ -840,10 +871,66 @@ async def list_dlq(
     async with transaction(ROLE, principal) as session:
         await _job(session, job_id, principal, data_space)
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+        queued = await _replays_waiting(session, [r.id for r in rows if r.status == "pending"])
     return Page(
-        items=[DlqRecordView.model_validate(r, from_attributes=True) for r in rows],
+        items=[_dlq_view(r, queued) for r in rows],
         next_page_token=token,
     )
+
+
+def _replay_waiting(record_id: Any) -> tuple[Any, ...]:
+    """The conditions of a replay event of `record_id` worker-ingest has not handled yet. The
+    relay stamps published_at once the handler committed (RUNBOOK §10b), and an event that died
+    is never handled: either way the record may be asked again. No column of dlq_record says
+    "queued" (its status CHECK has pending, replayed, discarded, locked); the outbox row is that
+    fact, written in the transaction that queued it."""
+    outbox = ingest.Outbox
+    return (
+        outbox.aggregate_id == record_id,
+        outbox.aggregate_type == "dlq_record",
+        outbox.event_type == REPLAY_REQUESTED,
+        outbox.published_at.is_(None),
+        outbox.dead_at.is_(None),
+    )
+
+
+async def _replays_waiting(session: AsyncSession, ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
+    if not ids:
+        return set()
+    outbox = ingest.Outbox
+    found = await session.scalars(
+        select(outbox.aggregate_id).where(
+            *_replay_waiting(outbox.aggregate_id), outbox.aggregate_id.in_(ids)
+        )
+    )
+    return set(found)
+
+
+def _dlq_view(record: ingest.DlqRecord, queued: set[uuid.UUID]) -> DlqRecordView:
+    view = DlqRecordView.model_validate(record, from_attributes=True)
+    view.replay_queued = record.id in queued
+    return view
+
+
+def _replay_event(
+    principal: Principal, record: ingest.DlqRecord, job: ingest.IngestionJob
+) -> ingest.Outbox:
+    return _event(
+        principal,
+        "dlq_record",
+        record.id,
+        REPLAY_REQUESTED,
+        dlq_record_id=record.id,
+        job_id=job.id,
+        job_run_id=record.job_run_id,
+        principal_id=principal.user_id,
+        payload_ref=record.payload_ref,
+    )
+
+
+def _needs_owner(discarded: int, more: int, rows_read: int) -> bool:
+    """BR-104: discarding past 1% of a run's records is the Data Space owner's (approve) call."""
+    return discarded + more > DISCARD_APPROVAL_RATIO * rows_read
 
 
 async def _dlq_record(
@@ -884,19 +971,10 @@ async def replay_dlq(
             raise Problem(409, "invalid_state", "The record is locked after three failed replays.")
         if record.status != "pending":
             raise Problem(409, "invalid_state", f"The record is already {record.status}.")
-        session.add(
-            _event(
-                principal,
-                "dlq_record",
-                record.id,
-                "dlq_record.replay_requested",
-                dlq_record_id=record.id,
-                job_id=job.id,
-                job_run_id=record.job_run_id,
-                principal_id=principal.user_id,
-                payload_ref=record.payload_ref,
-            )
-        )
+        # The record stays pending until worker-ingest loads it: a second click while its replay
+        # is on its way answers the same 202 and queues nothing (the record's lock orders them).
+        if not await _replays_waiting(session, [record.id]):
+            session.add(_replay_event(principal, record, job))
         return Accepted(id=record.id, status="pending", poll_after_ms=POLL_AFTER_MS)
 
 
@@ -924,8 +1002,7 @@ async def discard_dlq(
             )
         )
         rows_read = run.rows_read if run is not None else 0
-        over = (discarded or 0) + 1 > DISCARD_APPROVAL_RATIO * rows_read
-        if over and "approve" not in principal.capabilities:
+        if _needs_owner(discarded or 0, 1, rows_read) and "approve" not in principal.capabilities:
             # BR-104: past 1% of the run the Data Space owner (approve) decides, not the engineer.
             raise Problem(
                 422,
@@ -949,6 +1026,196 @@ async def discard_dlq(
         )
         await session.flush()
         return DlqRecordView.model_validate(record, from_attributes=True)
+
+
+# A job may hold 10,000 pending records and a person may make 120 calls a minute
+# (kernel/ratelimit.py): the screen's "Nạp lại" and "Bỏ" act on a job's records in one call.
+# Each record is decided as its own route would decide it, and the answer counts what was done,
+# what needed nothing (a second click, another tab) and what was refused, with the reason.
+
+
+class _Refused:
+    def __init__(self) -> None:
+        self.by_code: dict[str, tuple[str, list[uuid.UUID]]] = {}
+
+    def add(self, code: str, detail: str, *ids: uuid.UUID) -> None:
+        self.by_code.setdefault(code, (detail, []))[1].extend(ids)
+
+    def items(self) -> list[DlqRefusal]:
+        return [
+            DlqRefusal(code=code, detail=detail, record_ids=ids)
+            for code, (detail, ids) in self.by_code.items()
+        ]
+
+
+async def _job_records(
+    session: AsyncSession,
+    job_id: uuid.UUID,
+    principal: Principal,
+    data_space: uuid.UUID,
+    ids: list[uuid.UUID],
+    refused: _Refused,
+) -> tuple[ingest.IngestionJob, list[ingest.DlqRecord]]:
+    """The job, locked: bulk calls on one job (a double click, two tabs) go one after the other,
+    and the second sees what the first queued. Then the named records of that job, each locked in
+    id order like the single-record routes and worker-ingest lock theirs, and read after the
+    lock, so a record another call changed meanwhile is seen as it is now. In time order, the
+    order the job loads them."""
+    job = await _job(session, job_id, principal, data_space, lock=True)
+    dlq = ingest.DlqRecord
+    records = list(
+        (
+            await session.scalars(
+                select(dlq)
+                .where(dlq.id.in_(ids), dlq.job_id == job.id, dlq.org_id == principal.org_id)
+                .order_by(dlq.id)
+                .with_for_update()
+            )
+        ).all()
+    )
+    found = {r.id for r in records}
+    missing = [i for i in ids if i not in found]
+    if missing:
+        refused.add("not_found", "Not a DLQ record of this job.", *missing)
+    return job, sorted(records, key=lambda r: (r.created_at, r.id))
+
+
+@router.post(
+    "/v1/jobs/{id}/dlq:replay",
+    response_model=DlqBulkReplay,
+    status_code=202,
+    **endpoint("POST", "/v1/jobs/{id}/dlq:replay", operation_id="replayJobDlq"),
+)
+async def replay_job_dlq(
+    body: DlqBulk,
+    job_id: IdPath,
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    response: Response,
+) -> DlqBulkReplay:
+    """202 as a single record's :replay: queuing is done here, loading is worker-ingest's, and
+    the job's DLQ list (Location) shows each record leave pending as it is loaded."""
+    refused = _Refused()
+    queued = skipped = 0
+    async with transaction(ROLE, principal) as session:
+        job, records = await _job_records(
+            session, job_id, principal, data_space, list(dict.fromkeys(body.record_ids)), refused
+        )
+        # A separate statement after the locks: what a call that held them before committed.
+        waiting = await _replays_waiting(session, [r.id for r in records if r.status == "pending"])
+        to_queue: list[ingest.DlqRecord] = []
+        for record in records:
+            if record.status == "replayed" or record.id in waiting:
+                skipped += 1
+            elif record.status == "pending":
+                to_queue.append(record)
+            else:
+                refused.add(
+                    "invalid_state",
+                    "Only a pending record is replayed: locked after three failed replays"
+                    " (UC-04-07 E1), or discarded.",
+                    record.id,
+                )
+        # worker-ingest claims replay events by created_at, which is now() for every row of
+        # this transaction, and uuid7 ids are random within a millisecond: each event gets its
+        # own instant, in the records' order of arrival, so a row's later version is not loaded
+        # before an earlier one.
+        base = datetime.datetime.now(datetime.UTC)
+        for step, record in enumerate(sorted(to_queue, key=lambda r: (r.created_at, r.id))):
+            event = _replay_event(principal, record, job)
+            event.created_at = base + datetime.timedelta(microseconds=step)
+            session.add(event)
+        queued = len(to_queue)
+    response.headers["Location"] = f"/v1/jobs/{job.id}/dlq"
+    return DlqBulkReplay(
+        id=job.id,
+        status="pending",
+        poll_after_ms=POLL_AFTER_MS,
+        queued=queued,
+        skipped=skipped,
+        refused=refused.items(),
+    )
+
+
+@router.post(
+    "/v1/jobs/{id}/dlq:discard",
+    response_model=DlqBulkDiscarded,
+    **endpoint("POST", "/v1/jobs/{id}/dlq:discard", operation_id="discardJobDlq"),
+)
+async def discard_job_dlq(
+    body: DlqBulkDiscard, job_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> DlqBulkDiscarded:
+    """200: discarding is done in this transaction. BR-104 is judged per run on what this call
+    would bring it to: past 1% the run's records are all left for the Data Space owner, as
+    discarding them one by one would have stopped at the line."""
+    refused = _Refused()
+    skipped = discarded = 0
+    async with transaction(ROLE, principal) as session:
+        job, records = await _job_records(
+            session, job_id, principal, data_space, list(dict.fromkeys(body.record_ids)), refused
+        )
+        by_run: dict[uuid.UUID, list[ingest.DlqRecord]] = {}
+        for record in records:
+            if record.status == "discarded":
+                skipped += 1
+            elif record.status in ("pending", "locked"):
+                by_run.setdefault(record.job_run_id, []).append(record)
+            else:
+                refused.add("invalid_state", "The record is already replayed.", record.id)
+        run, dlq = ingest.JobRun, ingest.DlqRecord
+        rows_read: dict[uuid.UUID, int] = dict(
+            (
+                await session.execute(
+                    select(run.id, run.rows_read)
+                    .where(run.id.in_(list(by_run)))
+                    .order_by(run.id)
+                    .with_for_update()
+                )
+            )
+            .tuples()
+            .all()
+        )
+        before: dict[uuid.UUID, int] = dict(
+            (
+                await session.execute(
+                    select(dlq.job_run_id, func.count())
+                    .where(dlq.job_run_id.in_(list(by_run)), dlq.status == "discarded")
+                    .group_by(dlq.job_run_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        for run_id, batch in by_run.items():
+            if (
+                _needs_owner(before.get(run_id, 0), len(batch), rows_read.get(run_id) or 0)
+                and "approve" not in principal.capabilities
+            ):
+                refused.add(
+                    "business_rule_violated",
+                    "Discarding more than 1% of a run's records needs the Data Space owner's"
+                    " approval (BR-104).",
+                    *(r.id for r in batch),
+                )
+                continue
+            for record in batch:
+                record.status, record.discard_reason = "discarded", body.reason
+                session.add(
+                    _event(
+                        principal,
+                        "dlq_record",
+                        record.id,
+                        "dlq_record.discarded",
+                        dlq_record_id=record.id,
+                        job_id=job.id,
+                        job_run_id=record.job_run_id,
+                        data_space_id=data_space,
+                        status=record.status,
+                        discarded_by=principal.user_id,
+                    )
+                )
+                discarded += 1
+    return DlqBulkDiscarded(discarded=discarded, skipped=skipped, refused=refused.items())
 
 
 # --- uploads ------------------------------------------------------------------------------------
@@ -1635,9 +1902,66 @@ async def _rule(
     return row
 
 
+RECENT_DAYS = 7
+
+
+async def _rule_outcomes(
+    session: AsyncSession, principal: Principal, rule_ids: list[uuid.UUID]
+) -> tuple[dict[uuid.UUID, QualityRuleLastResult], dict[uuid.UUID, list[QualityRuleDay]]]:
+    """The newest result of each rule and its checks per UTC day of the last week. A lateral
+    LIMIT 1 per rule and a grouped count over at most a week, both on (rule_id, checked_at DESC):
+    the screen read every result of the week, page after page, and called a rule last run before
+    it "never run"."""
+    if not rule_ids:
+        return {}, {}
+    rule, result = ingest.QualityRule, ingest.QualityResult
+    newest = (
+        select(result)
+        .where(result.rule_id == rule.id, result.org_id == principal.org_id)
+        .order_by(result.checked_at.desc(), result.id.desc())
+        .limit(1)
+        .lateral("newest")
+    )
+    last = aliased(result, newest)
+    latest = {
+        rule_id: QualityRuleLastResult.model_validate(row, from_attributes=True)
+        for rule_id, row in (
+            await session.execute(
+                select(rule.id, last).join(last, true()).where(rule.id.in_(rule_ids))
+            )
+        ).all()
+    }
+    today = _now().date()
+    start = datetime.datetime.combine(
+        today - datetime.timedelta(days=RECENT_DAYS - 1), datetime.time(), datetime.UTC
+    )
+    # A literal zone, not a bound one: the select and the GROUP BY must be the same expression.
+    day = cast(func.timezone(literal_column("'UTC'"), result.checked_at), Date)
+    days: dict[uuid.UUID, list[QualityRuleDay]] = {}
+    for rule_id, on, checks, failed in (
+        await session.execute(
+            select(
+                result.rule_id,
+                day,
+                func.count(),
+                func.count().filter(result.passed.is_(False)),
+            )
+            .where(
+                result.rule_id.in_(rule_ids),
+                result.org_id == principal.org_id,
+                result.checked_at >= start,
+            )
+            .group_by(result.rule_id, day)
+            .order_by(result.rule_id, day)
+        )
+    ).all():
+        days.setdefault(rule_id, []).append(QualityRuleDay(day=on, checks=checks, failed=failed))
+    return latest, days
+
+
 @router.get(
     "/v1/quality-rules",
-    response_model=Page[QualityRuleView],
+    response_model=Page[QualityRuleSummary],
     **endpoint("GET", "/v1/quality-rules", operation_id="listQualityRules"),
 )
 async def list_quality_rules(
@@ -1655,7 +1979,7 @@ async def list_quality_rules(
     dataset_id: uuid.UUID | None = None,
     severity: Severity | None = None,
     status: str | None = None,
-) -> Page[QualityRuleView]:
+) -> Page[QualityRuleSummary]:
     rule = ingest.QualityRule
     query = select(rule).where(rule.org_id == principal.org_id, rule.data_space_id == data_space)
     if dataset_id:
@@ -1679,8 +2003,16 @@ async def list_quality_rules(
     )
     async with transaction(ROLE, principal) as session:
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+        latest, days = await _rule_outcomes(session, principal, [r.id for r in rows])
     return Page(
-        items=[QualityRuleView.model_validate(r, from_attributes=True) for r in rows],
+        items=[
+            QualityRuleSummary(
+                **QualityRuleView.model_validate(r, from_attributes=True).model_dump(),
+                last_result=latest.get(r.id),
+                recent_days=days.get(r.id, []),
+            )
+            for r in rows
+        ],
         next_page_token=token,
     )
 

@@ -121,6 +121,8 @@ async def test_search_documents_retrieves_the_rewritten_sentence(
         history="Người dùng: lãi suất cho vay",
     )
     result = await SearchDocuments().run(ctx, SearchDocumentsArgs(query="cái đó là gì"))
-    assert seen["question"] == "lãi suất cho vay"
+    # The follow-up is resolved by rule against the previous user turn (query_rewrite, the
+    # rewrite 79f26f78 kept), not by a model call.
+    assert seen["question"] == "lãi suất cho vay là gì"
     assert result.ok is False
-    assert ctx.models[0]["task"] == "retrieval_query"
+    assert ctx.models == []

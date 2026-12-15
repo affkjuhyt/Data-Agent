@@ -1,7 +1,7 @@
 /**
  * Bản ghi lỗi against the v1 mock and DlqRecordView as the api sends it: records grouped by
- * cause, totals from the jobs' dlq_pending, a group dropped with a reason, and a bulk reload that
- * says what it queued.
+ * cause, totals from the jobs' dlq_pending, a group dropped with a reason, and a bulk reload, one
+ * call per job, that says what the api queued, skipped and refused.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -46,8 +46,9 @@ const wireRecord = (i: number, extra: object = {}) => ({
   ...extra,
 });
 
-/** One job holding `pending` records, of which the DLQ list serves `records`. */
-function oneJob(pending: number, records: object[], onList: () => void = () => {}) {
+/** One job holding `pending` records (`queued` of them on their way), of which the DLQ list
+ *  serves `records`. */
+function oneJob(pending: number, records: object[], onList: () => void = () => {}, queued = 0) {
   server.use(
     http.get('*/v1/jobs', () =>
       HttpResponse.json({
@@ -58,6 +59,7 @@ function oneJob(pending: number, records: object[], onList: () => void = () => {
             source_object: 'dbo.CARD',
             status: 'active',
             dlq_pending: pending,
+            dlq_queued: queued,
             dlq_retention_days: 30,
           },
         ],
@@ -72,6 +74,22 @@ function oneJob(pending: number, records: object[], onList: () => void = () => {
 }
 
 describe('ErrorRecordsPage', () => {
+  it('counts the records left to decide apart from those already queued for reload', async () => {
+    // Queued records stay pending until worker-ingest loads them, and the list leaves them out;
+    // the header counted them with the rest and the aside blamed the read cap for the gap.
+    oneJob(
+      5,
+      [0, 1, 2].map((i) => wireRecord(i)),
+      () => {},
+      2,
+    );
+    renderPage();
+    expect(
+      await screen.findByText(/^3 bản ghi từ 1 job · 2 bản ghi đang ở hàng nạp lại ·/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Đang hiện/)).toBeNull();
+  });
+
   it('groups records by cause and counts them per job', async () => {
     renderPage();
     expect(
@@ -150,22 +168,35 @@ describe('ErrorRecordsPage', () => {
     expect(screen.getByText(/Đang hiện 500 trong 12\.000 bản ghi chờ/)).toBeInTheDocument();
   });
 
-  it('says how many records a partly failed reload queued, and reads the list again', async () => {
+  it('says what a reload queued, found on its way and was refused, and reads the list again', async () => {
     let lists = 0;
     oneJob(
-      3,
-      [0, 1, 2].map((i) => wireRecord(i)),
+      4,
+      [0, 1, 2, 3].map((i) => wireRecord(i)),
       () => (lists += 1),
     );
+    const posted: unknown[] = [];
     server.use(
-      http.post('*/v1/dlq/:id', ({ params }) =>
-        String(params.id).startsWith('r-1')
-          ? HttpResponse.json(
-              { status: 409, code: 'invalid_state', detail: 'Bản ghi đã khoá sau ba lần nạp lỗi.' },
-              { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
-            )
-          : HttpResponse.json({ id: 'r', status: 'pending', poll_after_ms: 1000 }, { status: 202 }),
-      ),
+      http.post('*/v1/jobs/:id/dlq\\:replay', async ({ request }) => {
+        posted.push(await request.json());
+        return HttpResponse.json(
+          {
+            id: 'j-1',
+            status: 'pending',
+            poll_after_ms: 2000,
+            queued: 2,
+            skipped: 1,
+            refused: [
+              {
+                code: 'invalid_state',
+                detail: 'Only a pending record is replayed.',
+                record_ids: ['r-3'],
+              },
+            ],
+          },
+          { status: 202 },
+        );
+      }),
     );
     renderPage();
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Thiếu customer_id' }));
@@ -173,36 +204,12 @@ describe('ErrorRecordsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nạp lại đã chọn' }));
     expect(
       await screen.findByText(
-        'Đã đưa 2 bản ghi vào hàng nạp lại; 1 bản ghi không nạp lại được: Bản ghi đã khoá sau ba lần nạp lỗi.',
+        'Đã đưa 2 bản ghi vào hàng nạp lại; 1 bản ghi đã ở hàng nạp lại hoặc đã nạp; 1 bản ghi không nạp lại được: đã khoá sau ba lần nạp lỗi, hoặc đã bị bỏ.',
       ),
     ).toBeInTheDocument();
+    // One call for the job, with every record of the group.
+    expect(posted).toEqual([{ record_ids: ['r-0', 'r-1', 'r-2', 'r-3'] }]);
     await waitFor(() => expect(lists).toBeGreaterThan(before));
-  });
-
-  it('says how many records the rate limit left unsent, to reload later', async () => {
-    oneJob(
-      6,
-      [0, 1, 2, 3, 4, 5].map((i) => wireRecord(i)),
-    );
-    let sent = 0;
-    server.use(
-      http.post('*/v1/dlq/:id', () => {
-        sent += 1;
-        return sent === 1
-          ? HttpResponse.json({ id: 'r', status: 'pending', poll_after_ms: 1000 }, { status: 202 })
-          : HttpResponse.json(
-              { status: 429, code: 'rate_limited', detail: 'Quá nhiều yêu cầu.' },
-              { status: 429, headers: { 'Content-Type': 'application/problem+json' } },
-            );
-      }),
-    );
-    renderPage();
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Thiếu customer_id' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Nạp lại đã chọn' }));
-    expect(
-      await screen.findByText(/bản ghi chưa gửi vì vượt giới hạn yêu cầu; thử lại sau một phút\./),
-    ).toBeInTheDocument();
-    expect(sent).toBeLessThan(6);
   });
 
   it('draws only what DlqRecordView carries and leaves the reload to the api', async () => {
@@ -218,10 +225,10 @@ describe('ErrorRecordsPage', () => {
       }),
     ]);
     server.use(
-      http.post('*/v1/dlq/:id', () => {
+      http.post('*/v1/jobs/:id/dlq\\:replay', () => {
         posted += 1;
         return HttpResponse.json(
-          { id: 'r-0', status: 'pending', poll_after_ms: 1000 },
+          { id: 'j-1', status: 'pending', poll_after_ms: 2000, queued: 1, skipped: 0, refused: [] },
           { status: 202 },
         );
       }),

@@ -1878,11 +1878,12 @@
    "body": {},
    "query": [
     "status",
-    "error_kind"
+    "error_kind",
+    "replay_queued"
    ],
-   "returns": "Danh sách DlqRecord",
+   "returns": "Danh sách DlqRecord; replay_queued: đã xin nạp lại, worker-ingest chưa xử lý (bản ghi vẫn pending) (13/12/2026)",
    "errors": [],
-   "request_text": "?status, ?error_kind"
+   "request_text": "?status, ?error_kind, ?replay_queued"
   },
   "GET /v1/job-samples/{id}": {
    "group": "Nạp dữ liệu",
@@ -1930,7 +1931,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "202, Location tới dlq_record",
+   "returns": "202, Location tới dlq_record. Đã xin nạp lại và chưa xử lý thì trả 202, không xin lần hai",
    "errors": [
     [
      409,
@@ -1951,6 +1952,51 @@
    "returns": "DlqRecord. BR-104",
    "errors": [],
    "request_text": "reason*"
+  },
+  "POST /v1/jobs/{id}/dlq:replay": {
+   "group": "Nạp dữ liệu",
+   "groups": [
+    "Nạp dữ liệu"
+   ],
+   "body": {
+    "record_ids": true
+   },
+   "query": [],
+   "returns": "202, Location tới GET /v1/jobs/{id}/dlq; {id (job), status, poll_after_ms, queued, skipped (đã xin nạp lại hoặc đã nạp), refused [{code, detail, record_ids}]}. Mỗi bản ghi xin nạp lại một lần dù gọi trùng (13/12/2026)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "record_ids* (tối đa 10.000)"
+  },
+  "POST /v1/jobs/{id}/dlq:discard": {
+   "group": "Nạp dữ liệu",
+   "groups": [
+    "Nạp dữ liệu"
+   ],
+   "body": {
+    "record_ids": true,
+    "reason": true
+   },
+   "query": [],
+   "returns": "{discarded, skipped (đã bỏ), refused [{code, detail, record_ids}]}. BR-104 xét theo lượt chạy: quá 1% thì cả lượt đó chờ người phụ trách Data Space (13/12/2026)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "record_ids* (tối đa 10.000), reason*"
   },
   "POST /v1/uploads": {
    "group": "Nạp dữ liệu",
@@ -2056,7 +2102,7 @@
     "dataset_id",
     "severity"
    ],
-   "returns": "Danh sách QualityRule",
+   "returns": "Danh sách QualityRule, mỗi quy tắc kèm kết quả mới nhất (last_result) và số lần kiểm, số lần vi phạm từng ngày UTC trong 7 ngày qua (recent_days)",
    "errors": [],
    "request_text": "?dataset_id, ?severity"
   },
@@ -2711,10 +2757,12 @@
     "Biến đổi dữ liệu"
    ],
    "body": {},
-   "query": [],
-   "returns": "Danh sách dataset trong Data Space để chọn làm đối tượng xem dòng dữ liệu",
+   "query": [
+    "q"
+   ],
+   "returns": "Danh sách dataset trong Data Space để chọn làm đối tượng xem dòng dữ liệu, theo nhãn, phân trang (A1.4); ?q tìm theo tên hiển thị, schema hoặc tên bảng",
    "errors": [],
-   "request_text": "—"
+   "request_text": "?q"
   },
   "POST /v1/marts": {
    "group": "Biến đổi dữ liệu",
@@ -4292,6 +4340,7 @@
    "body": {
     "error_kind": false,
     "root_cause": false,
+    "fix_kind": false,
     "assignee_id": false,
     "severity": false,
     "title": false
@@ -4304,7 +4353,7 @@
      "conflict"
     ]
    ],
-   "request_text": "error_kind, root_cause, assignee_id, severity, title"
+   "request_text": "error_kind, root_cause, fix_kind, assignee_id, severity, title"
   },
   "POST /v1/error-book-entries/{id}:mark-fixed": {
    "group": "Cần bạn và đánh giá",
@@ -4593,6 +4642,22 @@
    "returns": "Danh sách Alert",
    "errors": [],
    "request_text": "?status, ?monitor_id, ?from, ?to"
+  },
+  "GET /v1/alerts/{id}": {
+   "group": "Theo dõi, báo cáo, thông báo",
+   "groups": [
+    "Theo dõi, báo cáo, thông báo"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Alert",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
   },
   "POST /v1/alerts/{id}:ack": {
    "group": "Theo dõi, báo cáo, thông báo",
@@ -7487,17 +7552,26 @@
    ],
    "body": {
     "name": true,
-    "assumptions": true
+    "assumptions": true,
+    "model_version_id": false
    },
    "query": [],
-   "returns": "Scenario kèm Prediction theo kịch bản và chênh lệch so với kịch bản gốc",
+   "returns": "Scenario kèm Prediction theo kịch bản và chênh lệch so với kịch bản gốc. model_version_id: phiên bản chạy lại, là phiên bản của dự báo đem so; không gửi thì phiên bản đang phát hành, không có thì phiên bản mới nhất (sửa 13/12/2026)",
    "errors": [
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
+    ],
+    [
+     409,
+     "invalid_state"
     ]
    ],
-   "request_text": "name*, assumptions*"
+   "request_text": "name*, assumptions*, model_version_id"
   },
   "GET /v1/forecast-models/{id}/predictions": {
    "group": "Dự báo",
@@ -7509,11 +7583,12 @@
     "scenario_id",
     "model_version_id",
     "from",
-    "to"
+    "to",
+    "latest_run"
    ],
-   "returns": "Danh sách Prediction (point, lo80, hi80, lo95, hi95, contributions). Luôn kèm giả định và nhãn mô hình (BR-158, BR-160)",
+   "returns": "Danh sách Prediction (point, lo80, hi80, lo95, hi95, contributions). Luôn kèm giả định và nhãn mô hình (BR-158, BR-160). Mặc định mỗi kỳ từng dự báo một dòng (lần cắt mới nhất của kỳ); ?latest_run=true chỉ giữ lần chạy có cutoff_at mới nhất (thêm 13/12/2026)",
    "errors": [],
-   "request_text": "?scenario_id, ?model_version_id, ?from, ?to"
+   "request_text": "?scenario_id, ?model_version_id, ?from, ?to, ?latest_run"
   },
   "GET /v1/forecast-models/{id}/accuracy": {
    "group": "Dự báo",
@@ -7523,11 +7598,17 @@
    "body": {},
    "query": [
     "from",
-    "to"
+    "to",
+    "model_version_id"
    ],
-   "returns": "Danh sách AccuracyLog. Kèm rolling_mase, tỷ lệ nằm trong khoảng 80% và 95%; chỉ đọc, không ghi gì: suy giảm do worker chấm điểm phát forecast.model.degraded (BR-160, sửa 12/10/2026)",
-   "errors": [],
-   "request_text": "?from, ?to"
+   "returns": "Danh sách AccuracyLog; ?model_version_id chỉ đọc sai số của một phiên bản, rolling_mase và backtest_mase khi đó là của phiên bản ấy (thêm 13/12/2026). Kèm rolling_mase, tỷ lệ nằm trong khoảng 80% và 95%; chỉ đọc, không ghi gì: suy giảm do worker chấm điểm phát forecast.model.degraded (BR-160, sửa 12/10/2026)",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "?from, ?to, ?model_version_id"
   },
   "GET /v1/formula-models": {
    "group": "Dự báo",

@@ -108,6 +108,15 @@ async def _coverage(
     )
 
 
+async def months_held(ctx: ToolContext, version: c.MetricVersion) -> tuple[str, str] | None:
+    """The first and the latest month the metric has data in ('2013-11'); None when it has no
+    time or its source cannot be probed."""
+    found = await _coverage(ctx, version, "month")
+    if found is None or found.first is None or found.last is None:
+        return None
+    return coverage.label(found.first, "month"), coverage.label(found.last, "month")
+
+
 async def undated_note(ctx: ToolContext, version: c.MetricVersion) -> str | None:
     """What a figure read over all the data covers, by month: from the first month with data to
     the latest. None when the metric has no time or its source cannot be probed."""

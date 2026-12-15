@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from sqlalchemy.exc import DBAPIError
 
-from services.worker_agent import hitl, resolutions, runs
+from services.worker_agent import background_tasks, hitl, resolutions, runs
 from services.worker_agent.events import Event, OutboxTableSource
 from services.worker_agent.main import run_once
 
@@ -338,19 +338,46 @@ async def test_a_resume_while_the_run_is_inside_a_step_leaves_it_one_executor(
     )
 
 
-@pytest.mark.req("AC-13-02-10")
-async def test_a_run_over_its_step_budget_stops_with_the_reason(
+@pytest.mark.req("AC-13-02-10", "AC-08-05-04")
+async def test_a_run_at_its_budget_waits_for_more_and_ends_when_refused(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
     run = agent_run(bank, limits={"max_steps": 1})
+    await drain_with_inbox()
+    # At its limit the run does not go on, nor end: its owner is asked for 50% more.
+    assert run_row(seed, run)[:2] == ("waiting_human", None)
+    assert [s[1] for s in steps(seed, run)] == ["plan", "checkpoint"]
+    kind, assignee = seed.one(  # type: ignore[misc]
+        "SELECT kind, assignee_id FROM inbox.hitl_request WHERE source_ref = %s", run
+    )
+    assert kind == "budget" and assignee is not None
+    # Refused: it ends as it would have, saying so.
+    await decide(bank, "rejected")
     await drain()
-    status, stop, *_, detail = run_row(seed, run)
+    status, stop, _, _, error, *_, detail = run_row(seed, run)
     assert (status, stop) == ("failed", "budget_steps")
     assert detail == {"used": 1, "limit": 1, "budget": "max_steps"}
-    assert [s[1] for s in steps(seed, run)] == ["plan"]
+    assert "không duyệt thêm ngân sách" in error
+    assert [s[1] for s in steps(seed, run)] == ["plan", "checkpoint"]
+
+
+@pytest.mark.req("AC-08-05-04")
+async def test_a_run_granted_more_budget_goes_on_within_it(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, credit, monkeypatch)
+    run = agent_run(bank, limits={"max_steps": 1})
+    await drain_with_inbox()
+    await decide(bank, "approved")
+    await drain()
+    # One step was its limit; granted 50% more, the query step runs and the run ends.
+    assert run_row(seed, run)[:2] == ("succeeded", "completed")
+    assert [s[1] for s in steps(seed, run)] == ["plan", "checkpoint", "query"]
 
 
 async def test_a_goal_that_names_no_metric_fails_and_says_why(
@@ -1090,4 +1117,144 @@ async def test_planning_stops_once_its_model_calls_reach_the_token_limit(
     await drain()
     status, stop, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "budget_tokens") and calls["n"] == 2
+    assert steps(seed, run) == []
+
+
+def task_world(bank: Bank, description: str) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    """A running analysis agent of the bank, a session, and a task handed to the agent."""
+    seed = bank.seed
+    agent_id = seed.row(
+        "agent.agent_def",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        code=f"a-{uuid.uuid4().hex[:6]}",
+        name="Agent phân tích",
+        kind="analysis",
+        owner_user_id=bank.user,
+        account_user_id=bank.user,
+        current_config_version=1,
+        status="running",
+    )
+    config = seed.row(
+        "agent.agent_config",
+        org_id=bank.org,
+        agent_id=agent_id,
+        version=1,
+        goal="Mục tiêu thường trực của agent",
+        autonomy="suggest_only",
+        checkpoints="[]",
+        limits="{}",
+        data_scope="{}",
+    )
+    seed.row(
+        "agent.agent_tool",
+        org_id=bank.org,
+        agent_config_id=config,
+        tool="query.semantic",
+        permission_level="read",
+        requires_checkpoint=False,
+    )
+    session = seed.row(
+        "workspace.workspace",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        owner_id=bank.user,
+        title="Phiên rà soát",
+    )
+    task = seed.row(
+        "agent.background_task",
+        org_id=bank.org,
+        requested_by=bank.user,
+        agent_id=agent_id,
+        description=description,
+        workspace_id=session,
+        status="pending_confirmation",
+    )
+    return agent_id, session, task
+
+
+def task_event(bank: Bank, task: uuid.UUID, event_type: str, **payload: Any) -> Event:
+    return Event(uuid.uuid4(), bank.org, event_type, "background_task", task, payload)
+
+
+@pytest.mark.req("AC-08-05-01")
+async def test_a_task_confirmed_runs_as_its_requester_lands_in_the_session_and_says_so(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, credit, monkeypatch)
+    _, session, task = task_world(bank, "Tỷ lệ nợ xấu theo vùng tháng 9/2026")
+    await background_tasks.created(task_event(bank, task, background_tasks.CREATED))
+    # The requester is asked to confirm what the agent will do.
+    [(payload,)] = seed.all(
+        "SELECT payload FROM agent.outbox WHERE event_type = 'hitl.requested'"
+        " AND aggregate_id = %s",
+        task,
+    )
+    assert payload["assignee_id"] == str(bank.user)
+    assert [o["id"] for o in payload["options"]] == [
+        background_tasks.CONFIRM,
+        background_tasks.DECLINE,
+    ]
+    await background_tasks.decided(
+        task_event(
+            bank, task, "hitl.resolved", option=background_tasks.CONFIRM, source_ref=str(task)
+        )
+    )
+    status, run = seed.one(  # type: ignore[misc]
+        "SELECT status, run_id FROM agent.background_task WHERE id = %s", task
+    )
+    assert status == "running" and run is not None
+    assert seed.one("SELECT initiated_by FROM agent.agent_run WHERE id = %s", run) == bank.user
+    await drain()
+    # The run answered the task's words, not the agent's standing goal; the task is done.
+    assert run_row(seed, run)[:2] == ("succeeded", "completed")
+    plan_input = seed.one(
+        "SELECT input->>'goal' FROM agent.agent_step WHERE run_id = %s AND kind = 'plan'", run
+    )
+    assert plan_input == "Tỷ lệ nợ xấu theo vùng tháng 9/2026"
+    assert seed.one("SELECT status FROM agent.background_task WHERE id = %s", task) == "done"
+    # The result is a tile of the session, and the requester is told.
+    assert (
+        seed.one(
+            "SELECT count(*) FROM workspace.tile WHERE workspace_id = %s AND kind = 'text'", session
+        )
+        == 1
+    )
+    assert (
+        seed.one("SELECT kind FROM notify.notification WHERE source_ref = %s", task) == "task_done"
+    )
+
+
+@pytest.mark.req("AC-08-05-05")
+async def test_a_requester_removed_from_the_space_loses_the_task_and_its_run(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, credit, monkeypatch)
+    _, _, task = task_world(bank, "Tỷ lệ nợ xấu theo vùng tháng 9/2026")
+    await background_tasks.created(task_event(bank, task, background_tasks.CREATED))
+    await background_tasks.decided(
+        task_event(
+            bank, task, "hitl.resolved", option=background_tasks.CONFIRM, source_ref=str(task)
+        )
+    )
+    run = seed.one("SELECT run_id FROM agent.background_task WHERE id = %s", task)
+    await background_tasks.member_removed(
+        task_event(
+            bank,
+            task,
+            background_tasks.MEMBER_REMOVED,
+            principal_type="user",
+            principal_id=str(bank.user),
+            data_space_id=str(bank.space),
+        )
+    )
+    assert seed.one("SELECT status FROM agent.background_task WHERE id = %s", task) == "cancelled"
+    assert run_row(seed, run)[0] == "cancelled"
+    # The executor finds it cancelled and runs nothing on the rights its requester lost.
+    await drain()
+    assert run_row(seed, run)[0] == "cancelled"
     assert steps(seed, run) == []

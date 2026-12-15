@@ -9,11 +9,11 @@
 
 | Hạng mục | Tổng | Bằng chứng tự động | Trạng thái đã khai |
 | --- | --- | --- | --- |
-| Use case (tab 8) | 115 | 60 UC đủ tiêu chí bắt buộc | todo 5, partial 56, done 48, blocked 1, na 5 |
-| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 466 có test nhắc mã AC | todo 737, na 41 |
-| Endpoint A2 (tab 4) | 476 (A2 ghi 477 dòng; POST /v1/data-products ở hai nhóm) | 476 được `api` phục vụ | — |
+| Use case (tab 8) | 115 | 68 UC đủ tiêu chí bắt buộc | todo 4, partial 49, done 55, blocked 1, na 6 |
+| Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 486 có test nhắc mã AC | todo 732, na 46 |
+| Endpoint A2 (tab 4) | 479 (A2 ghi 480 dòng; POST /v1/data-products ở hai nhóm) | 479 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 214 trong DDL | DDL sinh từ thiết kế | — |
-| Quy tắc nghiệp vụ | 195 | 159 có mã nhắc tới | todo 188, na 7 |
+| Quy tắc nghiệp vụ | 195 | 160 có mã nhắc tới | todo 188, na 7 |
 | Màn hình (SCR) | 75 | 15 có mã nhắc tới | todo 72, na 3 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
 
@@ -131,14 +131,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-08-01 | Đặt theo dõi chỉ số | partial | 2/2 | 1/1 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-02 | Nhận và xử lý cảnh báo | partial | 2/2 | 2/2 | 2/4 | claude · 2/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-03 | Lập báo cáo định kỳ | partial | 2/2 | 2/2 | 1/4 | claude · 1/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-04 | Nhận bản tin lãnh đạo | partial | 2/2 | 2/2 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-05 | Giao việc cho agent nền | partial | 2/2 | 1/1 | 1/4 | claude · 1/4 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-06 | Xử lý việc ngoài ứng dụng | partial | 2/2 | 3/3 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-07 | Cài đặt nhận thông báo | partial | 1/1 | 2/2 | 2/3 | claude · 2/3 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-08-08 | Nhận bản tin theo lịch sự kiện ngoài | todo | 8/8 | 7/7 | 0/5 |  |
+| UC-08-01 | Đặt theo dõi chỉ số | done | 2/2 | 1/1 | 4/4 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-02 | Nhận và xử lý cảnh báo | done | 2/2 | 2/2 | 4/4 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-03 | Lập báo cáo định kỳ | done | 2/2 | 2/2 | 4/4 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-04 | Nhận bản tin lãnh đạo | done | 2/2 | 2/2 | 5/5 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-05 | Giao việc cho agent nền | done | 2/2 | 1/1 | 4/4 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-06 | Xử lý việc ngoài ứng dụng | done | 2/2 | 3/3 | 5/5 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-07 | Cài đặt nhận thông báo | done | 1/1 | 2/2 | 3/3 | claude · 13/12/2026: mọi tiêu chí bắt buộc có test tích hợp worker_agent (P08) |
+| UC-08-08 | Nhận bản tin theo lịch sự kiện ngoài | na | 8/8 | 7/7 | 5/5 | claude · Quyết định 13/12/2026: Defer theo thiết kế (lịch sự kiện ngoài chưa làm) |
 
 ### P09 Gói ngành
 
@@ -154,7 +154,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 2/6 | claude · C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). Còn AC-10-01-04 (nêu ngày sớm nhất), AC-10-01-06 (ghi "tính trên dữ liệu hiện tại"), AC-10-01-07 (tải) |
+| UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 4/6 | claude · C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). AC-10-01-04: kỳ không có dữ liệu thì query_metric nêu các tháng có dữ liệu và không trả số; AC-10-01-06: câu hỏi có ngày trên chỉ số không có chiều thời gian ghi "tính trên dữ liệu hiện tại" (13/12/2026). Còn AC-10-01-07 (tải) và đọc Parquet của kỳ bằng DuckDB |
 | UC-10-02 | Chốt kỳ | partial | 2/2 | 2/2 | 4/7 | claude · 4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
 | UC-10-03 | Đóng băng số đã công bố | done | 1/1 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1 |
 | UC-10-04 | Xử lý thay đổi hồi tố | partial | 1/1 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
@@ -239,14 +239,14 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Phiên làm việc | 24/24 |  |
 | Kỹ năng | 17/17 |  |
 | Nguồn và danh mục | 26/26 |  |
-| Nạp dữ liệu | 24/24 |  |
+| Nạp dữ liệu | 26/26 |  |
 | Tài liệu | 26/26 |  |
 | Biến đổi dữ liệu | 26/26 |  |
 | Lớp ngữ cảnh | 52/52 |  |
 | Xung đột | 6/6 |  |
 | Cần bạn và đánh giá | 18/18 |  |
 | Chính sách | 8/8 |  |
-| Theo dõi, báo cáo, thông báo | 35/35 |  |
+| Theo dõi, báo cáo, thông báo | 36/36 |  |
 | Kỳ chốt | 10/10 |  |
 | Quản trị | 47/47 |  |
 | Kiểm toán | 5/5 |  |
@@ -299,7 +299,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-37 | UC-09-02 | na |  |
 | BR-38 | UC-09-04 | na |  |
 | BR-39 | UC-10-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +4 |
-| BR-40 | UC-10-01 | todo |  |
+| BR-40 | UC-10-01 | todo | `backend/services/worker_agent/agentic/tools/query.py`, `tests/unit/worker_agent/test_point_in_time_notes.py` |
 | BR-41 | UC-10-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-42 | UC-10-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-43 | UC-10-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/period.py`, `backend/schema/csdl/definitions.json` +9 |
@@ -318,7 +318,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-56 | UC-04-06, UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/ingest.py` +5 |
 | BR-57 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/libs/dataagent_db/models/ingest.py` +3 |
 | BR-58 | UC-04-08 | todo | `backend/services/api/modules/ingest/routes.py` |
-| BR-59 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/dataagent_db/models/qa.py` +11 |
+| BR-59 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/dataagent_db/models/qa.py` +12 |
 | BR-60 | UC-06-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-61 | UC-07-07 | todo |  |
 | BR-62 | UC-07-07 | todo | `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py`, `backend/services/api/modules/qa/routes.py` +1 |
@@ -327,7 +327,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-65 | UC-07-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-66 | UC-07-08 | todo |  |
 | BR-67 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +4 |
-| BR-68 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/channels/cards.py`, `backend/services/worker_agent/channels/gateway.py` +2 |
+| BR-68 | UC-08-06 | todo | `backend/services/api/modules/notify/routes.py`, `backend/services/worker_agent/alert_delivery.py`, `backend/services/worker_agent/channels/cards.py` +3 |
 | BR-69 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-70 | UC-13-02 | todo | `backend/alembic/seed/tool_def.json`, `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py` +11 |
 | BR-71 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +1 |
@@ -363,7 +363,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-101 | UC-04-03 | todo |  |
 | BR-102 | UC-04-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-103 | UC-04-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/cron/window.py`, `backend/libs/dataagent_db/models/catalog.py` +9 |
-| BR-104 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +4 |
+| BR-104 | UC-04-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-105 | UC-04-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/catalog.py`, `backend/libs/dataagent_db/models/governance.py` +9 |
 | BR-106 | UC-04-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/ingest.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-107 | UC-05-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/schema/csdl/definitions.json` +3 |
@@ -384,9 +384,9 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-122 | UC-07-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/org.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-123 | UC-07-09 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-124 | UC-08-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0053_alert_close_kind.py`, `backend/libs/dataagent_db/models/monitor.py` +14 |
-| BR-125 | UC-08-04 | todo | `backend/services/worker_agent/digests.py`, `backend/services/worker_agent/report_runs.py` |
+| BR-125 | UC-08-04 | todo | `backend/services/worker_agent/digests.py`, `backend/services/worker_agent/report_runs.py`, `tests/integration/worker_agent/test_report_runs.py` |
 | BR-126 | UC-08-05 | todo | `backend/services/api/modules/agent/tasks.py`, `tests/integration/api/test_agent_tasks.py` |
-| BR-127 | UC-08-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/libs/dataagent_db/models/notify.py` +8 |
+| BR-127 | UC-08-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/monitor.py`, `backend/libs/dataagent_db/models/notify.py` +9 |
 | BR-128 | UC-09-01 | na |  |
 | BR-129 | UC-09-03 | na |  |
 | BR-130 | UC-09-04 | na |  |
@@ -437,7 +437,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-175 | UC-01-01, UC-01-07, UC-07-13 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/context.py` +21 |
 | BR-176 | UC-01-01, UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0049_receipt_without_product.py`, `backend/libs/dataagent_db/models/qa.py` +7 |
 | BR-177 | UC-01-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0048_compute_run.py`, `backend/libs/dataagent_db/models/qa.py` +10 |
-| BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +27 |
+| BR-178 | UC-01-01, UC-01-07, UC-07-13, UC-15-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/contracts/v1/trust.py`, `backend/libs/dataagent_db/models/context.py` +28 |
 | BR-179 | UC-01-05, UC-07-14, UC-15-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +14 |
 | BR-180 | UC-01-01, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/libs/dataagent_db/models/governance.py` +14 |
 | BR-181 | UC-01-07, UC-11-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/libs/dataagent_db/models/qa.py` +9 |
@@ -452,7 +452,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-190 | UC-16-03, UC-16-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-191 | UC-16-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +5 |
 | BR-192 | UC-16-03, UC-16-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +9 |
-| BR-193 | UC-16-02 | todo | `backend/services/api/app.py`, `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md` +10 |
+| BR-193 | UC-16-02 | todo | `backend/services/api/app.py`, `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md` +12 |
 | BR-194 | UC-16-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/exec.py`, `backend/schema/csdl/definitions.json` +9 |
 | BR-195 | UC-16-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/alembic/versions/v3_0007_exec_handover_completion.py`, `backend/libs/dataagent_db/models/exec.py` +10 |
 
@@ -1356,105 +1356,105 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-08-01 Đặt theo dõi chỉ số · 2/5</summary>
+<details><summary>UC-08-01 Đặt theo dõi chỉ số · 4/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-08-01-01 | Chính | Cho NPL_RATIO đã phát hành và AC01 có quyền miền Bắc / Khi đặt luật ngưỡng “nợ xấu > 2%” cho miền Bắc, chạy thử và lưu / Thì chạy thử báo số lần và kỳ sẽ cảnh báo trên 12 kỳ gần nhất; monitor active gắn Agent theo dõi… | E2E, CSDL | todo | `tests/integration/api/test_monitor.py` |
 | AC-08-01-02 | Thay thế | Cho người nhận AC01 (miền Bắc) và AC02 (toàn quốc) / Khi luật khớp ở miền Nam / Thì chỉ AC02 nhận cảnh báo | API, CSDL | todo |  |
-| AC-08-01-03 | Ngoại lệ | Cho NPL_RATIO có phiên bản mới / Khi phiên bản mới phát hành / Thì monitor tạm dừng và chủ nhận đề nghị chuyển sang phiên bản mới | CSDL, E2E | todo |  |
+| AC-08-01-03 | Ngoại lệ | Cho NPL_RATIO có phiên bản mới / Khi phiên bản mới phát hành / Thì monitor tạm dừng và chủ nhận đề nghị chuyển sang phiên bản mới | CSDL, E2E | todo | `tests/integration/worker_agent/test_monitor_versions.py` |
 | AC-08-01-04 | Quy tắc | Cho luật khớp 4 trên 12 kỳ chạy thử (33%) / Khi lưu / Thì hệ thống cảnh báo nguy cơ nhiễu trước khi lưu; 3 trên 12 kỳ (25%) thì không | E2E | todo | `tests/integration/api/test_monitor.py` |
-| AC-08-01-05 | Quy tắc | Cho monitor đã gửi 1 cảnh báo ngưỡng lúc 08:00 / Khi luật khớp lại lúc 14:00 cùng ngày / Thì không có cảnh báo mới, tín hiệu được gộp vào cảnh báo cũ | CSDL | todo |  |
+| AC-08-01-05 | Quy tắc | Cho monitor đã gửi 1 cảnh báo ngưỡng lúc 08:00 / Khi luật khớp lại lúc 14:00 cùng ngày / Thì không có cảnh báo mới, tín hiệu được gộp vào cảnh báo cũ | CSDL | todo | `tests/integration/worker_agent/test_monitor_runs.py` |
 | — | Cần làm rõ | Đặc tả nêu 3 loại luật và chạy thử 12 kỳ; bảng màn hình P08 nêu 4 kiểu điều kiện (thêm dự báo), xem trước 90 ngày và điều kiện Bất thường cần 30 ngày dữ liệu. Cần chốt một bộ để kiểm | | | |
 
 </details>
 
-<details><summary>UC-08-02 Nhận và xử lý cảnh báo · 2/5</summary>
+<details><summary>UC-08-02 Nhận và xử lý cảnh báo · 4/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-08-02-01 | Chính | Cho monitor NPL_RATIO miền Bắc và giá trị kỳ mới 2,3% / Khi đến lịch kiểm tra / Thì có alert open, skill_run phân rã biến động liên kết, người nhận nhận tóm tắt 3 dòng (điều gì đổi, vì sao, cần làm gì) kèm liên kết, c… | API, CSDL | todo |  |
+| AC-08-02-01 | Chính | Cho monitor NPL_RATIO miền Bắc và giá trị kỳ mới 2,3% / Khi đến lịch kiểm tra / Thì có alert open, skill_run phân rã biến động liên kết, người nhận nhận tóm tắt 3 dòng (điều gì đổi, vì sao, cần làm gì) kèm liên kết, c… | API, CSDL | todo | `tests/integration/worker_agent/test_alert_delivery.py` |
 | AC-08-02-02 | Chính | Cho alert open / Khi AC01 xác nhận, giao AC04 rồi đóng kèm ghi chú / Thì alert lần lượt ack, assigned, closed và mỗi thao tác có 1 dòng kiểm toán | E2E, CSDL | todo | `tests/integration/api/test_monitor.py` |
 | AC-08-02-03 | Thay thế | Cho cảnh báo đã gửi qua Teams / Khi người nhận nhắn “chi nhánh nào tăng nhiều nhất?” / Thì có question mới trong cùng phiên với cảnh báo làm ngữ cảnh | API, CSDL | todo |  |
-| AC-08-02-04 | Ngoại lệ | Cho nguồn NPL trễ quá hạn độ mới / Khi đến lịch / Thì luật không được đánh giá và chủ monitor nhận cảnh báo “dữ liệu chưa cập nhật”, không có cảnh báo chỉ số | API, CSDL | todo |  |
+| AC-08-02-04 | Ngoại lệ | Cho nguồn NPL trễ quá hạn độ mới / Khi đến lịch / Thì luật không được đánh giá và chủ monitor nhận cảnh báo “dữ liệu chưa cập nhật”, không có cảnh báo chỉ số | API, CSDL | todo | `tests/integration/worker_agent/test_alert_delivery.py` |
 | AC-08-02-05 | Quy tắc | Cho alert có giá trị 4,5% với ngưỡng 2% (hơn 2 lần) / Khi đóng không ghi chú / Thì :close bị từ chối; giá trị 3,5% thì đóng được không ghi chú | API | todo | `tests/integration/api/test_monitor.py` |
 
 </details>
 
-<details><summary>UC-08-03 Lập báo cáo định kỳ · 2/6</summary>
+<details><summary>UC-08-03 Lập báo cáo định kỳ · 5/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-08-03-01 | Chính | Cho report_schedule active với as_of_rule “cuối tháng trước” và người nhận thuộc 2 nhóm quyền / Khi đến lịch ngày 01/11/2026 / Thì report_run có as_of 31/10/2026, phần kết luận theo mẫu “điều gì đổi, vì sao, cần quyết… | API, CSDL | todo |  |
+| AC-08-03-01 | Chính | Cho report_schedule active với as_of_rule “cuối tháng trước” và người nhận thuộc 2 nhóm quyền / Khi đến lịch ngày 01/11/2026 / Thì report_run có as_of 31/10/2026, phần kết luận theo mẫu “điều gì đổi, vì sao, cần quyết… | API, CSDL | todo | `tests/integration/worker_agent/test_report_runs.py` |
 | AC-08-03-02 | Thay thế | Cho một số trong lời văn không khớp bảng / Khi kiểm tra / Thì không gửi và chủ báo cáo có yêu cầu review | API, CSDL | todo |  |
 | AC-08-03-03 | Thay thế | Cho báo cáo định kỳ / Khi chủ báo cáo bấm “Chạy ngay” với ngày 15/10/2026 / Thì có report_run ngoài lịch với as_of 15/10/2026 | API | todo | `tests/integration/api/test_monitor_reports.py` |
-| AC-08-03-04 | Ngoại lệ | Cho nhóm quyền thứ hai lỗi khi sinh bản / Khi chạy / Thì nhóm thứ nhất vẫn nhận báo cáo và nhóm thứ hai nhận thông báo trễ kèm lý do | API, CSDL | todo |  |
+| AC-08-03-04 | Ngoại lệ | Cho nhóm quyền thứ hai lỗi khi sinh bản / Khi chạy / Thì nhóm thứ nhất vẫn nhận báo cáo và nhóm thứ hai nhận thông báo trễ kèm lý do | API, CSDL | todo | `tests/integration/worker_agent/test_report_runs.py` |
 | AC-08-03-05 | Quy tắc | Cho người nhận miền Bắc và miền Nam / Khi mở tệp của nhóm miền Bắc / Thì tệp không chứa dòng hay số nào của miền Nam | API | todo | `tests/integration/api/test_monitor_reports.py` |
-| AC-08-03-06 | Quy tắc | Cho báo cáo có bảng chi tiết chứa cột CCCD / Khi gửi qua email / Thì email không đính kèm bảng chi tiết đó | API | todo |  |
+| AC-08-03-06 | Quy tắc | Cho báo cáo có bảng chi tiết chứa cột CCCD / Khi gửi qua email / Thì email không đính kèm bảng chi tiết đó | API | todo | `tests/integration/worker_agent/test_report_runs.py` |
 
 </details>
 
-<details><summary>UC-08-04 Nhận bản tin lãnh đạo · 1/6</summary>
+<details><summary>UC-08-04 Nhận bản tin lãnh đạo · 5/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-08-04-01 | Chính | Cho AC02 bật bản tin, thuộc 2 Data Space / Khi đến 7:30 thứ Hai / Thì AC02 nhận bản tin qua kênh đã chọn gồm chỉ số chính của cả 2 Data Space, cảnh báo trong kỳ, việc Cần bạn đang chờ; tóm tắt tối đa 5 câu, mỗi số có … | E2E, CSDL | todo |  |
-| AC-08-04-02 | Chính | Cho bản nháp bản tin có 1 số không truy được / Khi kiểm số / Thì số đó không có trong bản tin đã gửi | Đánh giá agent | todo |  |
-| AC-08-04-03 | Chính | Cho data product đang quá hạn cập nhật / Khi bản tin có số thuộc data product đó / Thì bản tin ghi “dữ liệu đến <ngày>” thay cho số cũ | Đánh giá agent, API | todo |  |
+| AC-08-04-01 | Chính | Cho AC02 bật bản tin, thuộc 2 Data Space / Khi đến 7:30 thứ Hai / Thì AC02 nhận bản tin qua kênh đã chọn gồm chỉ số chính của cả 2 Data Space, cảnh báo trong kỳ, việc Cần bạn đang chờ; tóm tắt tối đa 5 câu, mỗi số có … | E2E, CSDL | todo | `tests/integration/worker_agent/test_report_runs.py` |
+| AC-08-04-02 | Chính | Cho bản nháp bản tin có 1 số không truy được / Khi kiểm số / Thì số đó không có trong bản tin đã gửi | Đánh giá agent | todo | `tests/integration/worker_agent/test_report_runs.py` |
+| AC-08-04-03 | Chính | Cho data product đang quá hạn cập nhật / Khi bản tin có số thuộc data product đó / Thì bản tin ghi “dữ liệu đến <ngày>” thay cho số cũ | Đánh giá agent, API | todo | `tests/integration/worker_agent/test_report_runs.py` |
 | AC-08-04-04 | Thay thế | Cho bản tin đã gửi / Khi AC02 trả lời bằng câu hỏi / Thì có question mới trong Data Space tương ứng | API, CSDL | todo |  |
 | AC-08-04-05 | Ngoại lệ | Cho tuần không có thay đổi vượt ngưỡng / Khi đến lịch / Thì vẫn gửi bản tin ngắn “không có thay đổi vượt ngưỡng” | API | todo | `tests/integration/worker_agent/test_report_runs.py` |
-| AC-08-04-06 | Quy tắc | Cho AC02 có quyền xem chi tiết / Khi nhận bản tin / Thì bản tin chỉ có số tổng hợp, không có dòng chi tiết hay dữ liệu cá nhân | API | todo |  |
+| AC-08-04-06 | Quy tắc | Cho AC02 có quyền xem chi tiết / Khi nhận bản tin / Thì bản tin chỉ có số tổng hợp, không có dòng chi tiết hay dữ liệu cá nhân | API | todo | `tests/integration/worker_agent/test_report_runs.py` |
 
 </details>
 
-<details><summary>UC-08-05 Giao việc cho agent nền · 1/5</summary>
+<details><summary>UC-08-05 Giao việc cho agent nền · 4/5</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-08-05-01 | Chính | Cho AC01 có quyền chạy agent / Khi giao “rà toàn bộ hồ sơ vay T9 có tài sản đảm bảo định giá quá 12 tháng” / Thì có background_task và agent_run, tiến độ hiện trên SCR-21, kết quả vào ô hoặc artifact và AC01 nhận thôn… | E2E, CSDL | todo |  |
+| AC-08-05-01 | Chính | Cho AC01 có quyền chạy agent / Khi giao “rà toàn bộ hồ sơ vay T9 có tài sản đảm bảo định giá quá 12 tháng” / Thì có background_task và agent_run, tiến độ hiện trên SCR-21, kết quả vào ô hoặc artifact và AC01 nhận thôn… | E2E, CSDL | todo | `tests/integration/worker_agent/test_runs.py` |
 | AC-08-05-02 | Chính | Cho việc ước tính 45 phút / Khi agent lập kế hoạch / Thì lượt chờ AC01 xác nhận kế hoạch trước khi chạy; việc ước tính 20 phút trong ngân sách thì chạy ngay | API | todo | `tests/integration/api/test_agent_tasks.py` |
 | AC-08-05-03 | Thay thế | Cho lượt chạy chạm checkpoint ghi bản derived / Khi đang chạy / Thì Cần bạn có yêu cầu và agent_run ở trạng thái chờ người | CSDL | todo |  |
-| AC-08-05-04 | Ngoại lệ | Cho lượt chạy vượt ngân sách agent / Khi chạm giới hạn / Thì có hitl_request loại ngân sách và lượt không chạy tiếp trước khi có trả lời | CSDL | todo |  |
-| AC-08-05-05 | Quy tắc | Cho việc nền đang chạy / Khi AC01 bị gỡ khỏi Data Space / Thì việc bị huỷ; trong lúc chạy mọi truy vấn chỉ trả dữ liệu thuộc giao của quyền AC01 và quyền agent | CSDL, API | todo |  |
+| AC-08-05-04 | Ngoại lệ | Cho lượt chạy vượt ngân sách agent / Khi chạm giới hạn / Thì có hitl_request loại ngân sách và lượt không chạy tiếp trước khi có trả lời | CSDL | todo | `tests/integration/worker_agent/test_runs.py` |
+| AC-08-05-05 | Quy tắc | Cho việc nền đang chạy / Khi AC01 bị gỡ khỏi Data Space / Thì việc bị huỷ; trong lúc chạy mọi truy vấn chỉ trả dữ liệu thuộc giao của quyền AC01 và quyền agent | CSDL, API | todo | `tests/integration/worker_agent/test_runs.py` |
 
 </details>
 
-<details><summary>UC-08-06 Xử lý việc ngoài ứng dụng · 3/6</summary>
+<details><summary>UC-08-06 Xử lý việc ngoài ứng dụng · 6/6</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-08-06-01 | Chính | Cho yêu cầu làm rõ rủi ro thấp gửi tới Teams và di động / Khi AC01 bấm phương án trên Teams và đăng nhập lại SSO / Thì quyết định ghi vào hitl_request kèm tên kênh Teams, channel_delivery của bản trên di động chuyển “… | E2E, CSDL | todo | `tests/integration/api/test_notify.py` |
 | AC-08-06-02 | Thay thế | Cho yêu cầu rủi ro cao / Khi dựng thẻ cho Teams, Zalo, email, di động / Thì mọi thẻ chỉ có liên kết mở ứng dụng, không có nút phương án | E2E, API | todo | `tests/integration/api/test_notify.py` |
-| AC-08-06-03 | Ngoại lệ | Cho kênh Teams lỗi / Khi gửi thẻ / Thì thẻ được gửi qua kênh dự phòng và vẫn có trong Trung tâm thông báo | API, CSDL | todo |  |
+| AC-08-06-03 | Ngoại lệ | Cho kênh Teams lỗi / Khi gửi thẻ / Thì thẻ được gửi qua kênh dự phòng và vẫn có trong Trung tâm thông báo | API, CSDL | todo | `tests/integration/worker_agent/test_channels.py` |
 | AC-08-06-04 | Quy tắc | Cho yêu cầu duyệt rủi ro thấp / Khi gửi qua email và Zalo / Thì email chỉ có liên kết; Zalo có nút duyệt và đòi nhập OTP trước khi ghi | E2E | todo | `tests/integration/api/test_notify.py` |
-| AC-08-06-05 | Quy tắc | Cho cảnh báo liên quan khoản vay của một khách / Khi dựng thẻ kênh ngoài / Thì thẻ không có tên, CCCD hay số tài khoản; mọi thao tác từ kênh ngoài có dòng audit_log kèm tên kênh | API, CSDL | todo |  |
-| AC-08-06-06 | Phi chức năng | Cho 200 thẻ HITL trong 1 giờ / Khi gửi tới kênh ngoài / Thì p95 da_hitl_channel_delivery_seconds ≤ 10 giây | Tải | todo |  |
+| AC-08-06-05 | Quy tắc | Cho cảnh báo liên quan khoản vay của một khách / Khi dựng thẻ kênh ngoài / Thì thẻ không có tên, CCCD hay số tài khoản; mọi thao tác từ kênh ngoài có dòng audit_log kèm tên kênh | API, CSDL | todo | `tests/integration/worker_agent/test_channels.py` |
+| AC-08-06-06 | Phi chức năng | Cho 200 thẻ HITL trong 1 giờ / Khi gửi tới kênh ngoài / Thì p95 da_hitl_channel_delivery_seconds ≤ 10 giây | Tải | todo | `tests/integration/worker_agent/test_channels.py` |
 | — | Cần làm rõ | Bước 5 nói bản sao thẻ chuyển “Đã xử lý” “trong vài giây”, chưa có số. Cần ngưỡng (ví dụ p95) để có tiêu chí Phi chức năng | | | |
 
 </details>
 
-<details><summary>UC-08-07 Cài đặt nhận thông báo · 2/4</summary>
+<details><summary>UC-08-07 Cài đặt nhận thông báo · 3/4</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-08-07-01 | Chính | Cho AC01 đã liên kết Teams / Khi bật ô cảnh báo × Teams, đặt giờ yên lặng 22:00–06:00 và gộp mỗi 15 phút / Thì notification_pref cập nhật cho kind đó và AC01 nhận 1 thông báo thử trên Teams | E2E, CSDL | todo | `tests/integration/api/test_notify.py` |
 | AC-08-07-02 | Thay thế | Cho Zalo chưa liên kết / Khi bật ô Zalo / Thì giao diện hiện hướng dẫn liên kết có bước xác nhận số điện thoại công ty | E2E | todo |  |
 | AC-08-07-03 | Ngoại lệ | Cho cài đặt yêu cầu HITL / Khi tắt mọi kênh kể cả trong ứng dụng / Thì PUT /v1/me/notification-prefs bị từ chối và ô trong ứng dụng luôn bật | API, E2E | todo | `tests/integration/api/test_notify.py` |
-| AC-08-07-04 | Quy tắc | Cho giờ yên lặng 22:00–06:00 / Khi lúc 23:00 có 1 cảnh báo và 1 yêu cầu rủi ro cao còn 30 phút tới hạn / Thì chỉ yêu cầu rủi ro cao được gửi ngay, cảnh báo được gửi lúc 06:00 | API, CSDL | todo |  |
+| AC-08-07-04 | Quy tắc | Cho giờ yên lặng 22:00–06:00 / Khi lúc 23:00 có 1 cảnh báo và 1 yêu cầu rủi ro cao còn 30 phút tới hạn / Thì chỉ yêu cầu rủi ro cao được gửi ngay, cảnh báo được gửi lúc 06:00 | API, CSDL | todo | `tests/integration/worker_agent/test_channels.py` |
 
 </details>
 
-<details><summary>UC-08-08 Nhận bản tin theo lịch sự kiện ngoài · 1/7</summary>
+<details><summary>UC-08-08 Nhận bản tin theo lịch sự kiện ngoài · 6/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
-| AC-08-08-01 | Chính | Cho lịch “Kỳ điều hành giá xăng dầu” active và AC02 đã theo dõi / Khi đến 20:00 thứ Tư 08/07/2026 cho kỳ 09/07 / Thì AC02 nhận bản tin trước kỳ gồm giá kỳ trước (E5RON92 19.730 đ/lít), trung vị, khoảng 80%, P(tăng) từ… | API, CSDL | todo |  |
-| AC-08-08-02 | Chính | Cho Bộ Công Thương công bố giá lúc 15:30 thứ Năm / Khi external_event chuyển occurred / Thì AC02 nhận bản tin kết quả có giá công bố, sai số, trong khoảng hay không, phần lệch chính, liên kết SCR-71; có event_bulletin… | API, CSDL | todo |  |
+| AC-08-08-01 | Chính | Cho lịch “Kỳ điều hành giá xăng dầu” active và AC02 đã theo dõi / Khi đến 20:00 thứ Tư 08/07/2026 cho kỳ 09/07 / Thì AC02 nhận bản tin trước kỳ gồm giá kỳ trước (E5RON92 19.730 đ/lít), trung vị, khoảng 80%, P(tăng) từ… | API, CSDL | na |  |
+| AC-08-08-02 | Chính | Cho Bộ Công Thương công bố giá lúc 15:30 thứ Năm / Khi external_event chuyển occurred / Thì AC02 nhận bản tin kết quả có giá công bố, sai số, trong khoảng hay không, phần lệch chính, liên kết SCR-71; có event_bulletin… | API, CSDL | na |  |
 | AC-08-08-03 | Thay thế | Cho bản tin trước kỳ 09/07 đã gửi / Khi Bộ thông báo dời kỳ sang 10/07 / Thì event chuyển shifted, người theo dõi nhận “kỳ dời sang 10/07/2026”, giờ bản tin tính lại và dự báo trước kỳ mới chạy lại | API, CSDL | todo | `tests/integration/api/test_monitor_calendars.py` |
 | AC-08-08-04 | Thay thế | Cho người phụ trách lịch / Khi gọi :run-bulletin ngoài giờ / Thì có event_bulletin mới gửi tới người theo dõi | API | todo |  |
-| AC-08-08-05 | Ngoại lệ | Cho cổng dự báo kỳ 09/07 không đạt / Khi đến 20:00 / Thì vẫn gửi đúng giờ bản tin “CHƯA CÓ dự báo kỳ 09/07/2026” kèm lý do, không có số dự báo cũ | API, Đánh giá agent | todo |  |
-| AC-08-08-06 | Ngoại lệ | Cho quá post_wait_max chưa có thông báo của Bộ / Khi hết thời gian chờ / Thì Cần bạn có yêu cầu cho người phụ trách và không có event_bulletin post | CSDL | todo |  |
-| AC-08-08-07 | Quy tắc | Cho bản tin trước kỳ của kỳ chưa xác nhận / Khi lưu event_bulletin / Thì mọi số trỏ ledger_entry hoặc dataset đã chứng nhận, có khoảng 80%, xác suất Quỹ, chỉ số hiệu chỉnh và nhãn “kỳ dự kiến”; thiếu một trong các phầ… | CSDL | todo |  |
+| AC-08-08-05 | Ngoại lệ | Cho cổng dự báo kỳ 09/07 không đạt / Khi đến 20:00 / Thì vẫn gửi đúng giờ bản tin “CHƯA CÓ dự báo kỳ 09/07/2026” kèm lý do, không có số dự báo cũ | API, Đánh giá agent | na |  |
+| AC-08-08-06 | Ngoại lệ | Cho quá post_wait_max chưa có thông báo của Bộ / Khi hết thời gian chờ / Thì Cần bạn có yêu cầu cho người phụ trách và không có event_bulletin post | CSDL | na |  |
+| AC-08-08-07 | Quy tắc | Cho bản tin trước kỳ của kỳ chưa xác nhận / Khi lưu event_bulletin / Thì mọi số trỏ ledger_entry hoặc dataset đã chứng nhận, có khoảng 80%, xác suất Quỹ, chỉ số hiệu chỉnh và nhãn “kỳ dự kiến”; thiếu một trong các phầ… | CSDL | na |  |
 
 </details>
 
@@ -1532,16 +1532,16 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 </details>
 
-<details><summary>UC-10-01 Hỏi theo thời điểm · 3/7</summary>
+<details><summary>UC-10-01 Hỏi theo thời điểm · 5/7</summary>
 
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-10-01-01 | Chính | Cho kỳ 06/2026 của Data Space Tín dụng đã chốt và đã nộp / Khi AC01 hỏi “NPL_RATIO cuối tháng 6/2026 như đã nộp” / Thì question lưu as_of 30/06/2026 và knowledge_mode = period_close, query_run ghi nguồn là tệp Parquet… | API, CSDL | todo | `tests/integration/worker_agent/test_point_in_time.py` |
 | AC-10-01-02 | Chính | Cho kỳ 06/2026 đã nộp và số tính trên dữ liệu hiện tại khác số đã nộp / Khi trả lời câu hỏi ở Bước 4 / Thì câu trả lời hiện song song hai số, ghi rõ số nào lấy từ mốc nào và có giải thích chênh lệch | API, Đánh giá agent | todo |  |
 | AC-10-01-03 | Thay thế | Cho knowledge_mode = at với knowledge_at 10/07/2026 08:00 và một bút toán chuyển nhóm nợ ghi nhận 15/07/2026 / Khi hỏi NPL_RATIO cuối tháng 6/2026 / Thì kết quả chỉ dùng bản ghi có thời điểm ghi nhận trước 10/07/2026 … | API, CSDL | todo | `tests/integration/worker_agent/test_agent_every_question.py`, `tests/unit/worker_agent/test_compiler_point_in_time.py` +1 |
-| AC-10-01-04 | Ngoại lệ | Cho nguồn có lịch sử từ 01/01/2024 / Khi hỏi as_of 31/12/2023 / Thì câu trả lời nói không có dữ liệu cho mốc đó, nêu 01/01/2024 là ngày sớm nhất và không trả số nào | API | todo |  |
+| AC-10-01-04 | Ngoại lệ | Cho nguồn có lịch sử từ 01/01/2024 / Khi hỏi as_of 31/12/2023 / Thì câu trả lời nói không có dữ liệu cho mốc đó, nêu 01/01/2024 là ngày sớm nhất và không trả số nào | API | todo | `tests/unit/worker_agent/test_point_in_time_notes.py` |
 | AC-10-01-05 | Quy tắc | Cho kỳ 06/2026 đã nộp / Khi hỏi “NPL_RATIO tháng 6/2026” không nêu chế độ / Thì câu trả lời có cả số đã nộp và số theo dữ liệu hiện tại | Đánh giá agent | todo | `tests/integration/worker_agent/test_point_in_time.py` |
-| AC-10-01-06 | Quy tắc | Cho nguồn không có lịch sử và không có kỳ chốt / Khi hỏi số dư cuối tháng 3/2026 / Thì câu trả lời ghi “tính trên dữ liệu hiện tại” và không gắn số đó là số của ngày 31/03/2026 | Đánh giá agent | todo |  |
+| AC-10-01-06 | Quy tắc | Cho nguồn không có lịch sử và không có kỳ chốt / Khi hỏi số dư cuối tháng 3/2026 / Thì câu trả lời ghi “tính trên dữ liệu hiện tại” và không gắn số đó là số của ngày 31/03/2026 | Đánh giá agent | todo | `tests/unit/worker_agent/test_point_in_time_notes.py` |
 | AC-10-01-07 | Phi chức năng | Cho 30 người đồng thời hỏi ở chế độ period_close / Khi chạy tải 1 giờ / Thì p95 da_qa_answer_seconds ≤ 15 giây | Tải | todo |  |
 
 </details>

@@ -14,6 +14,7 @@ import {
   discardErrorGroups,
   listErrorGroups,
   reloadErrorGroups,
+  type BulkOutcome,
   type ErrorRecordGroup,
 } from '../../lib/v1/sources';
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
@@ -46,12 +47,21 @@ export default function ErrorRecordsPage() {
         </div>
       }
     >
-      {(page) => <ErrorGroups groups={page.items} pending={page.pending} />}
+      {(page) => <ErrorGroups groups={page.items} pending={page.pending} queued={page.queued} />}
     </AsyncRegion>
   );
 }
 
-function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending: number }) {
+function ErrorGroups({
+  groups,
+  pending,
+  queued,
+}: {
+  groups: ErrorRecordGroup[];
+  pending: number;
+  /** Records whose replay is on its way: still pending, nothing left to decide. */
+  queued: number;
+}) {
   const toast = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [discarding, setDiscarding] = useState(false);
@@ -85,16 +95,15 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
       return next;
     });
 
-  // A partial failure resolves with its counts and a total one rejects; either way records may
-  // have moved, so the list is read again — or the ones already queued stay selectable.
+  // One call per job; the api answers what it queued, what was already on its way and what it
+  // refused. Either way records may have moved, so the list is read again: it leaves out the
+  // records already queued.
   const reload = useV1Mutation(() => reloadErrorGroups(chosen), {
     invalidates: [['listErrorGroups']],
-    onSuccess: ({ reloaded, failed, skipped, error }) => {
+    onSuccess: (outcome) => {
       toast(
-        bulkToast(`Đã đưa ${formatNumber(reloaded)} bản ghi vào hàng nạp lại`, {
-          failed,
-          skipped,
-          error,
+        bulkToast(`Đã đưa ${formatNumber(outcome.done)} bản ghi vào hàng nạp lại`, outcome, {
+          skipped: 'đã ở hàng nạp lại hoặc đã nạp',
           verb: 'không nạp lại được',
         }),
       );
@@ -108,12 +117,10 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
 
   const discardGroups = useV1Mutation((why: string) => discardErrorGroups(chosen, why), {
     invalidates: [['listErrorGroups']],
-    onSuccess: ({ discarded, failed, skipped, error }) => {
+    onSuccess: (outcome) => {
       toast(
-        bulkToast(`Đã bỏ ${formatNumber(discarded)} bản ghi`, {
-          failed,
-          skipped,
-          error,
+        bulkToast(`Đã bỏ ${formatNumber(outcome.done)} bản ghi`, outcome, {
+          skipped: 'đã bỏ trước đó',
           verb: 'không bỏ được',
         }),
       );
@@ -140,7 +147,7 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
         bordered
         breadcrumb={['Dữ liệu', 'Bản ghi lỗi']}
         title="Bản ghi lỗi"
-        description={`${formatNumber(pending)} bản ghi từ ${jobs} job · giữ ${retention} ngày · bản ghi đã che dữ liệu cá nhân`}
+        description={`${formatNumber(pending)} bản ghi từ ${jobs} job · ${queued ? `${formatNumber(queued)} bản ghi đang ở hàng nạp lại · ` : ''}giữ ${retention} ngày · bản ghi đã che dữ liệu cá nhân`}
         actions={
           <>
             <Button
@@ -270,25 +277,32 @@ function ErrorGroups({ groups, pending }: { groups: ErrorRecordGroup[]; pending:
   );
 }
 
+/** Why the api left records alone, in words, by the code its single-record route answers. */
+const REFUSED: Record<string, string> = {
+  not_found: 'không còn thuộc job',
+  business_rule_violated: 'bỏ quá 1% bản ghi của lượt chạy cần người phụ trách Data Space duyệt',
+};
+const REFUSED_STATE: Record<string, string> = {
+  'không nạp lại được': 'đã khoá sau ba lần nạp lỗi, hoặc đã bị bỏ',
+  'không bỏ được': 'đã được nạp lại',
+};
+
 /**
- * What a bulk reload or discard did: how many went, how many the api refused and why, and how
- * many were not sent because the person's rate limit was reached (to retry in a minute).
+ * What a bulk reload or discard did, as the api counted it: how many went, how many needed
+ * nothing, and how many it refused and why.
  */
 function bulkToast(
   head: string,
-  {
-    failed,
-    skipped,
-    error,
-    verb,
-  }: { failed: number; skipped: number; error?: string; verb: string },
+  { skipped, refused }: BulkOutcome,
+  words: { skipped: string; verb: string },
 ): { tone: 'success' | 'error'; message: string } {
   const parts = [head];
-  if (failed > 0)
-    parts.push(`${formatNumber(failed)} bản ghi ${verb}: ${error?.replace(/\.$/, '')}`);
-  if (skipped > 0)
-    parts.push(
-      `${formatNumber(skipped)} bản ghi chưa gửi vì vượt giới hạn yêu cầu; thử lại sau một phút`,
-    );
-  return { tone: failed || skipped ? 'error' : 'success', message: `${parts.join('; ')}.` };
+  if (skipped > 0) parts.push(`${formatNumber(skipped)} bản ghi ${words.skipped}`);
+  for (const r of refused) {
+    const why =
+      (r.code === 'invalid_state' ? REFUSED_STATE[words.verb] : REFUSED[r.code]) ??
+      r.detail.replace(/\.$/, '');
+    parts.push(`${formatNumber(r.count)} bản ghi ${words.verb}: ${why}`);
+  }
+  return { tone: refused.length > 0 ? 'error' : 'success', message: `${parts.join('; ')}.` };
 }

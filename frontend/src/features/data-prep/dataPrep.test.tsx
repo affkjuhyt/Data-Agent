@@ -4,7 +4,8 @@
  * and a lineage graph laid out from the API.
  */
 import { EditorView } from '@codemirror/view';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import fc from 'fast-check';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -441,10 +442,13 @@ describe('LineagePage', () => {
     routeId = 'd-1';
     server.use(
       http.get('*/v1/lineage/targets', () =>
-        HttpResponse.json([
-          { id: 'd-1', label: 'fact_sales' },
-          { id: 'd-2', label: 'dim_customer' },
-        ]),
+        HttpResponse.json({
+          items: [
+            { id: 'd-2', label: 'dim_customer' },
+            { id: 'd-1', label: 'fact_sales' },
+          ],
+          next_page_token: '',
+        }),
       ),
       http.get('*/v1/lineage', ({ request }) => {
         const id = new URL(request.url).searchParams.get('object_id');
@@ -482,5 +486,82 @@ describe('LineagePage', () => {
     expect((await within(dialog).findAllByText('fact_sales')).length).toBeGreaterThan(0);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Xem dòng dữ liệu' }));
     expect(navigate).toHaveBeenCalledWith('data', 'LINEAGE', 'd-1');
+  });
+
+  it('searches the objects on the api as the reader types', async () => {
+    const asked: string[] = [];
+    const targets = [
+      { id: 'd-1', label: 'fact_sales' },
+      { id: 'd-2', label: 'dim_customer' },
+      { id: 'd-3', label: 'dim_branch' },
+    ];
+    server.use(
+      http.get('*/v1/lineage/targets', ({ request }) => {
+        const q = new URL(request.url).searchParams.get('q') ?? '';
+        asked.push(q);
+        return HttpResponse.json({
+          items: targets.filter((t) => t.label.includes(q)),
+          next_page_token: '',
+        });
+      }),
+    );
+    wrap(<LineagePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Chọn đối tượng' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Đổi đối tượng' });
+    expect(await within(dialog).findByRole('option', { name: 'fact_sales' })).toBeInTheDocument();
+    const box = within(dialog).getByRole('searchbox', { name: 'Tìm đối tượng' });
+    // Typed in one go: one search for the whole word, not one per key.
+    for (const text of ['d', 'di', 'dim']) fireEvent.change(box, { target: { value: text } });
+    await waitFor(() =>
+      expect(within(dialog).queryByRole('option', { name: 'fact_sales' })).toBeNull(),
+    );
+    expect(
+      within(dialog)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['dim_customer', 'dim_branch']);
+    expect(asked).toEqual(['', 'dim']);
+    fireEvent.click(within(dialog).getByRole('option', { name: 'dim_branch' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xem dòng dữ liệu' }));
+    expect(navigate).toHaveBeenCalledWith('data', 'LINEAGE', 'd-3');
+  });
+
+  it('offers every object, page after page, however many the api holds', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.integer({ min: 0, max: 30 }), { minLength: 1, maxLength: 4 }),
+        async (sizes) => {
+          const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0));
+          server.use(
+            http.get('*/v1/lineage/targets', ({ request }) => {
+              const token = new URL(request.url).searchParams.get('page_token') ?? '';
+              const page = token ? Number(token.slice(1)) : 0;
+              return HttpResponse.json({
+                items: Array.from({ length: sizes[page] }, (_, i) => ({
+                  id: `d-${starts[page] + i}`,
+                  label: `bang_${starts[page] + i}`,
+                })),
+                next_page_token: page + 1 < sizes.length ? `p${page + 1}` : '',
+              });
+            }),
+          );
+          wrap(<LineagePage />);
+          fireEvent.click(await screen.findByRole('button', { name: 'Chọn đối tượng' }));
+          const dialog = await screen.findByRole('dialog', { name: 'Đổi đối tượng' });
+          const total = sizes.reduce((a, b) => a + b, 0);
+          for (let page = 1; page < sizes.length; page += 1) {
+            fireEvent.click(await within(dialog).findByRole('button', { name: 'Xem thêm' }));
+            const shown = starts[page] + sizes[page];
+            await waitFor(() =>
+              expect(within(dialog).queryAllByRole('option')).toHaveLength(shown),
+            );
+          }
+          await waitFor(() => expect(within(dialog).queryAllByRole('option')).toHaveLength(total));
+          expect(within(dialog).queryByRole('button', { name: 'Xem thêm' })).toBeNull();
+          cleanup();
+        },
+      ),
+      { numRuns: 8 },
+    );
   });
 });

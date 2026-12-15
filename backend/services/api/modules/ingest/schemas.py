@@ -112,6 +112,9 @@ class IngestionJobSummary(IngestionJobView):
     last_run: JobRunView | None = None
     lag_seconds: int | None = None
     dlq_pending: int = 0
+    # Of those, the ones whose replay is on its way (an unhandled event): still pending until
+    # worker-ingest loads them, but nothing left to decide.
+    dlq_queued: int = 0
 
 
 RetryPolicy = Literal["backoff_3", "once", "none"]
@@ -207,6 +210,52 @@ class DlqRecordView(BaseModel):
     discard_reason: str | None
     expires_at: datetime.datetime
     created_at: datetime.datetime
+    # A replay is on its way (its dlq_record.replay_requested not handled yet by worker-ingest):
+    # the record is still pending, and asking again queues nothing.
+    replay_queued: bool = False
+
+
+# A job holds up to 10,000 pending records at once that the screen reads (allPages); one bulk
+# call takes them all.
+DLQ_BULK_MAX = 10_000
+
+
+class DlqBulk(BaseModel):
+    """The records of one job a bulk replay acts on, as the list showed them."""
+
+    record_ids: list[uuid.UUID] = Field(min_length=1, max_length=DLQ_BULK_MAX)
+
+
+class DlqBulkDiscard(DlqBulk):
+    reason: str = Field(min_length=1, max_length=2_000)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class DlqRefusal(BaseModel):
+    """Records a bulk action did not touch, for one reason: the code a single record's route
+    would have answered (invalid_state, not_found, business_rule_violated)."""
+
+    code: str
+    detail: str
+    record_ids: list[uuid.UUID]
+
+
+class DlqBulkReplay(Accepted):
+    """202 of a bulk replay: `id` is the job, whose DLQ list (Location) shows each record leave
+    pending as worker-ingest loads it. `skipped` were already on their way or loaded."""
+
+    queued: int
+    skipped: int
+    refused: list[DlqRefusal]
+
+
+class DlqBulkDiscarded(BaseModel):
+    """`skipped` were already discarded."""
+
+    discarded: int
+    skipped: int
+    refused: list[DlqRefusal]
 
 
 # --- uploads ------------------------------------------------------------------------------------
@@ -313,6 +362,33 @@ class QualityRuleView(BaseModel):
     status: str
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+class QualityRuleLastResult(BaseModel):
+    """The rule's newest quality_result, however old: "last run" no longer depends on how far
+    back a client reads GET /v1/quality-results."""
+
+    id: uuid.UUID
+    run_kind: str
+    passed: bool
+    violations: int
+    checked_at: datetime.datetime
+
+
+class QualityRuleDay(BaseModel):
+    """The rule's checks of one UTC day."""
+
+    day: datetime.date
+    checks: int
+    failed: int
+
+
+class QualityRuleSummary(QualityRuleView):
+    """A row of GET /v1/quality-rules: the rule with its last result and its checks of the last
+    seven UTC days (today included), oldest first, only the days it ran."""
+
+    last_result: QualityRuleLastResult | None
+    recent_days: list[QualityRuleDay]
 
 
 class QualityRuleCreate(BaseModel):

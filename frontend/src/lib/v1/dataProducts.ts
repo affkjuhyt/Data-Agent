@@ -9,8 +9,8 @@ type Schemas = components['schemas'];
 /*
  * P06 Chuẩn bị dữ liệu, second half: data marts and data products (UC-06-06) and quality rules
  * (UC-06-07). A2 has POST /v1/marts, POST /v1/data-products, POST /v1/data-products/{id}:publish,
- * GET/POST /v1/quality-rules, PATCH /v1/quality-rules/{id} and GET /v1/quality-results; every
- * read of a mart or a product below is a PROPOSAL, as are the display fields the screens need.
+ * GET/POST /v1/quality-rules and PATCH /v1/quality-rules/{id}; every read of a mart or a product
+ * below is a PROPOSAL, as are the display fields the screens need.
  */
 
 /* ─── Data mart (catalog.data_mart, a star model) ─────────────────────── */
@@ -705,9 +705,9 @@ export interface QualityRule {
   target: string;
   severity: RuleSeverity;
   owner: { id: string; name: string };
-  /** PROPOSAL: the worst result of each of the last 7 days, oldest first; null = did not run. */
+  /** The worst check of each of the last 7 UTC days, oldest first; null = did not run. */
   last_7d: (CheckState | null)[];
-  /** PROPOSAL: the latest result; null before the first run. */
+  /** The rule's last result, however old; null before the first run. */
   current: { state: CheckState; value_text: string | null } | null;
 }
 
@@ -725,8 +725,7 @@ export const RULE_KIND: Record<RuleKind, string> = {
   match_regex: 'Đúng mẫu',
 };
 
-type RuleWire = Schemas['QualityRuleView'] & { display?: QualityRule };
-type ResultRow = Schemas['QualityResultView'];
+type RuleWire = Schemas['QualityRuleSummary'] & { display?: QualityRule };
 
 const ORIGIN: Record<string, string> = {
   manual: 'Người tạo',
@@ -737,9 +736,8 @@ const ORIGIN: Record<string, string> = {
 const severityOf = (severity: string): RuleSeverity => (severity === 'high' ? 'block' : 'warn');
 
 /** A failed check is a failure where the rule blocks and a warning where it does not. */
-const stateOf = (result: ResultRow): CheckState =>
-  result.passed ? 'pass' : severityOf(result.severity) === 'block' ? 'fail' : 'warn';
-const WORST: CheckState[] = ['pass', 'warn', 'fail'];
+const stateOf = (passed: boolean, severity: string): CheckState =>
+  passed ? 'pass' : severityOf(severity) === 'block' ? 'fail' : 'warn';
 
 function ruleName(raw: Schemas['QualityRuleView']) {
   const params = (raw.params ?? {}) as Record<string, unknown>;
@@ -751,24 +749,19 @@ function ruleName(raw: Schemas['QualityRuleView']) {
 
 /*
  * A rule as the screen lists it: its name is its kind (and range), where it applies is the
- * dataset and column, the owner is who made it (A3 keeps the origin, not a person). The last
- * seven days and the current state are the rule's results of the past week, the worst of each
- * day; a day without a check stays empty.
+ * dataset and column, the owner is who made it (A3 keeps the origin, not a person). The current
+ * state is the rule's last result, however old; the last seven days are its checks per UTC day
+ * as the api counts them, a day with a failed check failed; a day without a check stays empty.
  */
-function readRule(raw: RuleWire, tables: Map<string, string>, results: ResultRow[]): QualityRule {
+function readRule(raw: RuleWire, tables: Map<string, string>): QualityRule {
   if (raw.display) return raw.display;
-  const mine = results
-    .filter((r) => r.rule_id === raw.id)
-    .sort((a, b) => b.checked_at.localeCompare(a.checked_at));
-  const today = new Date();
+  const days = new Map(raw.recent_days.map((d) => [d.day, d]));
+  const now = Date.now();
   const last_7d = Array.from({ length: 7 }, (_, i) => {
-    const day = new Date(today);
-    day.setDate(today.getDate() - (6 - i));
-    const key = day.toISOString().slice(0, 10);
-    const states = mine.filter((r) => r.checked_at.slice(0, 10) === key).map(stateOf);
-    return states.length ? WORST[Math.max(...states.map((st) => WORST.indexOf(st)))] : null;
+    const day = days.get(new Date(now - (6 - i) * 86_400_000).toISOString().slice(0, 10));
+    return day ? stateOf(day.failed === 0, raw.severity) : null;
   });
-  const latest = mine[0];
+  const latest = raw.last_result;
   const table = tables.get(raw.dataset_id) ?? raw.dataset_id;
   return {
     id: raw.id,
@@ -779,17 +772,16 @@ function readRule(raw: RuleWire, tables: Map<string, string>, results: ResultRow
     last_7d,
     current: latest
       ? {
-          state: stateOf(latest),
+          state: stateOf(latest.passed, raw.severity),
           value_text: latest.violations ? `${latest.violations} dòng vi phạm` : null,
         }
       : null,
   };
 }
 
-/** A2: GET /v1/quality-rules, with the datasets they apply to and the past week's results. */
+/** A2: GET /v1/quality-rules (each with its last result and week) and the datasets they apply to. */
 export const listQualityRules = async (): Promise<Page<QualityRule>> => {
-  const week = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const [rules, datasets, results] = await Promise.all([
+  const [rules, datasets] = await Promise.all([
     // Active rules only: a draft or a disabled rule does not run, yet its old failures were
     // counted in "N quy tắc · M đang vi phạm" (rules are created active, ingest quality_rule).
     allPages((page) =>
@@ -798,16 +790,9 @@ export const listQualityRules = async (): Promise<Page<QualityRule>> => {
       ),
     ),
     listDatasets(),
-    // A busy week holds more than one page of results, newest first: the rules that last ran
-    // early in the week would otherwise read as never run.
-    allPages((page) =>
-      ok<Page<ResultRow>>(
-        api.GET('/v1/quality-results', { params: { query: { ...page, from: week } } }),
-      ),
-    ),
   ]);
   const tables = new Map(datasets.items.map((d) => [d.id, d.display_name]));
-  return { ...rules, items: rules.items.map((r) => readRule(r, tables, results.items)) };
+  return { ...rules, items: rules.items.map((r) => readRule(r, tables)) };
 };
 
 /** A2: POST /v1/quality-rules (QualityRuleCreate); the data-quality agent runs it right away. */

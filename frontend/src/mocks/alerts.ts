@@ -185,6 +185,12 @@ export function createAlertHandlers() {
       );
       return HttpResponse.json({ items: items.map(wire), next_page_token: '' });
     }),
+    http.get('*/v1/alerts/:id', ({ params }) => {
+      const found = alerts.find((a) => a.id === params.id);
+      return found
+        ? HttpResponse.json(wire(found))
+        : problem(404, 'not_found', 'Không có cảnh báo này.');
+    }),
     http.post('*/v1/alerts/:action', async ({ params, request }) => {
       const [id, verb] = String(params.action).split(':');
       const body = (await request.json().catch(() => ({}))) as Record<string, string>;
