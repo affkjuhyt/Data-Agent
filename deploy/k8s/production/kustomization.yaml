@@ -1,0 +1,46 @@
+# The production base: every manifest the install runs, as written, with the `__NAME__`
+# install values still in it. Never apply this directory directly — an overlay under
+# ../overlays/ fills those values and pins the images (docs/RUNBOOK.md, "Argo CD").
+#
+# Left out on purpose: test/ (a NetworkPolicy probe) and the two Jobs that are run by hand,
+# `job/eval.yaml` (online eval) and `job/postgres-restore.yaml` (a restore is a decision).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - configmap.yaml
+  - networkpolicy-database.yaml
+  - networkpolicy-service.yaml
+  - database/clickhouse.yaml
+  - database/kafka.yaml
+  - database/minio.yaml
+  - database/openbao.yaml
+  - database/pgbouncer.yaml
+  - database/postgres.yaml
+  - database/qdrant.yaml
+  - database/redis.yaml
+  - job/db-init.yaml
+  - job/kong-migration.yaml
+  - job/migrate.yaml
+  - job/minio-init.yaml
+  - job/postgres-backup.yaml
+  - job/setup.yaml
+  - job/store-backup.yaml
+  - job/temporal-schema.yaml
+  - service/api.yaml
+  - service/crawler.yaml
+  - service/egress-proxy.yaml
+  - service/frontend.yaml
+  - service/keycloak.yaml
+  - service/kong.yaml
+  - service/langfuse-worker.yaml
+  - service/langfuse.yaml
+  - service/litellm.yaml
+  - service/ml-forecast.yaml
+  - service/prometheus.yaml
+  - service/python-sandbox.yaml
+  - service/temporal.yaml
+  - service/worker-agent.yaml
+  - service/worker-document.yaml
+  - service/worker-ingest.yaml

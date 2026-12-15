@@ -1,0 +1,16 @@
+# The boundary of what Argo CD may do for Data Agent: this repo, these two namespaces.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dataagent
+  namespace: argocd
+spec:
+  description: Data Agent
+  sourceRepos:
+    - git@github.com:affkjuhyt/Data-Agent.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: dataagent-service}
+    - {server: https://kubernetes.default.svc, namespace: dataagent-database}
+  # The Namespaces themselves are in the base (pod-security labels), so the project may create them.
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}

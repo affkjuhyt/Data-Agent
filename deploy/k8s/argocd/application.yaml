@@ -1,0 +1,19 @@
+# `kubectl apply -f deploy/k8s/argocd/` once; after that a commit to main is the deploy.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dataagent-production
+  namespace: argocd
+spec:
+  project: dataagent
+  source:
+    repoURL: git@github.com:affkjuhyt/Data-Agent.git
+    targetRevision: main
+    path: deploy/k8s/overlays/production
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    # Manual sync until a first install has been compared with what Ansible left running;
+    # then `automated: {prune: true, selfHeal: true}` makes Git the only way to change the cluster.
+    syncOptions:
+      - ServerSideApply=true

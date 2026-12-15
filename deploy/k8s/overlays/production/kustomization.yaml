@@ -1,0 +1,113 @@
+# One install of Data Agent. Copy this directory for another cluster. Argo CD builds it
+# (argocd/application.yaml); `kubectl kustomize deploy/k8s/overlays/production` shows the result.
+#
+# The file-backed ConfigMaps below read ../../../docker, outside this directory, so the build
+# needs `--load-restrictor LoadRestrictionsNone` (argocd/README.md: kustomize.buildOptions).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../production
+
+# What `make deploy` took from the inventory's `manifest_values` (roles/k8s_common/defaults).
+# Each is a JSON patch on the one place the base carries its `__NAME__`. A patch whose target
+# matches nothing is silent, so `make k8s-render` fails while any `__NAME__` is left.
+patches:
+  - target: {kind: ConfigMap, name: api-env}
+    patch: |-
+      - {op: replace, path: /data/DOCUMENT_EMBED_URL, value: "http://embed.example.internal/v1"}
+      - {op: replace, path: /data/DOCUMENT_RERANK_URL, value: "http://rerank.example.internal"}
+  - target: {kind: ConfigMap, name: worker-agent-env}
+    patch: |-
+      - {op: replace, path: /data/DOCUMENT_EMBED_URL, value: "http://embed.example.internal/v1"}
+      - {op: replace, path: /data/DOCUMENT_RERANK_URL, value: "http://rerank.example.internal"}
+  - target: {kind: ConfigMap, name: worker-document-env}
+    patch: |-
+      - {op: replace, path: /data/DOCUMENT_EMBED_URL, value: "http://embed.example.internal/v1"}
+  - target: {kind: ConfigMap, name: litellm-env}
+    patch: |-
+      - {op: replace, path: /data/LLM_MAIN_BASE_URL, value: "http://llm-main.example.internal/v1"}
+      - {op: replace, path: /data/LLM_FAST_BASE_URL, value: "http://llm-fast.example.internal/v1"}
+      - {op: replace, path: /data/EMBEDDING_V1_BASE_URL, value: "http://embed.example.internal/v1"}
+  - target: {kind: ConfigMap, name: setup-env}
+    patch: |-
+      - {op: replace, path: /data/FRONTEND_ORIGINS, value: "https://data-agent.example.com"}
+  - target: {kind: NetworkPolicy, name: "allow-egress-document-models|allow-egress-remote-llm"}
+    patch: |-
+      - {op: replace, path: /spec/egress/0/to/0/ipBlock/cidr, value: "203.0.113.10/32"}
+  # Order, as `make deploy` ran it: databases (wave 0), the Jobs that prepare them (hooks of the
+  # Sync phase, wave 1), then the services (wave 2). A PreSync hook would run before the
+  # databases exist on a first install. A Job is immutable once run, so a hook is recreated each sync.
+  - target: {kind: Job, name: "migrate|db-init|minio-init|temporal-schema"}
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/hook: Sync
+          argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+          argocd.argoproj.io/sync-wave: "1"
+  - target: {kind: Job, name: "setup|kong-migration"}
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/hook: PostSync
+          argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  - target: {kind: Deployment}
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          argocd.argoproj.io/sync-wave: "2"
+
+# The ConfigMaps `deploy/k8s/create-configmaps.sh` built from files. Fixed names (no hash
+# suffix): the workloads mount them by name, so a changed file needs `kubectl rollout restart`,
+# as before. The demo seeds (SEED_DEMO) are not here; an install that wants them adds them.
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: postgres-initdb
+    namespace: dataagent-database
+    files:
+      - 01-create-dbs.sql=../../../docker/sql/create-extra-dbs.sql
+      - 03-app-schema.sql=../../../docker/sql/init.sql
+  - name: db-init-sql
+    namespace: dataagent-service
+    files:
+      - 01-grants.sql=../../../docker/sql/grant-roles.sql
+  - name: keycloak-realm
+    namespace: dataagent-service
+    files:
+      - aeroflow-realm.json=../../../docker/keycloak/realm-export.json
+  - name: keycloak-scripts
+    namespace: dataagent-service
+    files:
+      - ../../../docker/keycloak/setup-audience-mappers.sh
+  - name: kong-scripts
+    namespace: dataagent-service
+    files:
+      - ../../../docker/kong/kong-setup.sh
+  - name: litellm-config
+    namespace: dataagent-service
+    files:
+      - config.yaml=../../../docker/litellm/config.yaml
+  - name: prometheus-config
+    namespace: dataagent-service
+    files:
+      - ../../../docker/monitoring/prometheus.yml
+      - ../../../docker/monitoring/rules.yml
+
+# Pin every built image to a commit tag: CI writes it with `kustomize edit set image`.
+# `latest` is never deployed.
+images:
+  - {name: dataagent/api, newName: registry.example.com/dataagent/api, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/crawler, newName: registry.example.com/dataagent/crawler, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/frontend, newName: registry.example.com/dataagent/frontend, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/keycloak, newName: registry.example.com/dataagent/keycloak, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/kong, newName: registry.example.com/dataagent/kong, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/migrate, newName: registry.example.com/dataagent/migrate, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/ml-forecast, newName: registry.example.com/dataagent/ml-forecast, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/python-sandbox, newName: registry.example.com/dataagent/python-sandbox, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/setup, newName: registry.example.com/dataagent/setup, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/worker-agent, newName: registry.example.com/dataagent/worker-agent, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/worker-document, newName: registry.example.com/dataagent/worker-document, newTag: REPLACE_WITH_COMMIT}
+  - {name: dataagent/worker-ingest, newName: registry.example.com/dataagent/worker-ingest, newTag: REPLACE_WITH_COMMIT}

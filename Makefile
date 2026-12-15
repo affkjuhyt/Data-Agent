@@ -12,7 +12,7 @@ DOCKER_RUN_DEV = docker run --rm --user 0 -v "$(PWD):/src" -w /src -e PYTHONPATH
 
 .PHONY: help lint type test test-unit test-integration test-changed test-related deadcode frontend-lint frontend-test ci e2e \
         deploy deploy-local fmt bench bench-gate  design-checklist design-audit api-types dev-tools fmt-files \
-        type-v3 lint-imports
+        type-v3 lint-imports tilt k8s-render
 
 help:  ## List targets
 	@grep -hE '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -547,8 +547,18 @@ LLM_ROLE_MODELS_ARG = $(if $(LLM_ROLE_MODELS),-e '{"litellm_role_models":$(LLM_R
 deploy:  ## deploy to the k8s-local inventory (Ansible is the only deploy path; LLM_ROLE_MODELS)
 	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml $(LLM_ROLE_MODELS_ARG)
 
+K8S_RENDER_OUT ?= /tmp/dataagent-production.yaml
 LOCAL_DATABASES = ["postgres","pgbouncer","redis","minio","kafka","openbao","qdrant","clickhouse"]
 LOCAL_DATABASE_WORKLOADS = ["redis","minio","kafka","openbao","qdrant","clickhouse"]
+
+tilt:  ## dev loop on the local cluster: rebuild only the service you edit, sync the frontend live (Tiltfile)
+	tilt up
+
+# A patch whose target matches nothing is silent, so this is what notices an install value left in.
+k8s-render:  ## build the production overlay; fail while an __INSTALL_VALUE__ is left in it
+	kubectl kustomize deploy/k8s/overlays/production --load-restrictor LoadRestrictionsNone > $(K8S_RENDER_OUT)
+	@if grep -E '__[A-Z]+(_[A-Z]+)*__' $(K8S_RENDER_OUT) | grep -v QDRANT; then echo "unfilled install value"; exit 1; fi
+	@echo "ok: $$(grep -c '^kind:' $(K8S_RENDER_OUT)) objects in $(K8S_RENDER_OUT)"
 
 deploy-local:  ## deploy the V3 local slice (api, worker-agent, worker-ingest, worker-document, python-sandbox, ml-forecast, crawler, egress-proxy, temporal, web, migrate, gateway, litellm, mailpit)
 	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml \
