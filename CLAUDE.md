@@ -174,6 +174,22 @@ docs                RUNBOOK, SECURITY, v3/ (product direction, agent core, R0 de
   (never straight to `main` while it is unfinished), and when it passes its gates merge the branch
   into `main`. Nothing finished stays uncommitted in a worktree, and `main` only gets finished work.
 
+## 8b. How a piece of work is done
+
+Standing rules of the owner (16/12/2026), for any non-trivial change:
+
+1. **Half the code, same accuracy.** Aim to cut the lines of what you touch by about half and keep
+   accuracy and completeness; report lines before/after. Never at the price of a test (§2 still
+   holds: delete only with evidence).
+2. **Spec first, reviewable.** Write the spec the owner reviews: goal, design and pattern chosen and
+   why, files, invariants, test plan, what is deleted.
+3. **Follow system design and design patterns** for code and architecture, and name the pattern.
+4. **A cleanup agent** removes redundant code and optimises what the work touched.
+5. **A supervisor agent** checks the diff against the spec, these rules and the gates, and returns
+   a short notice for the owner (done, risky, needs a decision), relayed in the final reply.
+
+A one-line edit skips 4 and 5.
+
 ## 9. Product work (Data Agent V3)
 
 Since 06/10/2026 Data Agent is an enterprise product, not a POC. Any product, agent-core or
