@@ -60,8 +60,8 @@ python -m model.eval.run  --tier all --answers agent-eval.json --out eval-report
 python -m model.eval.gate --report eval-report.json --tier offline --tier online
 
 # or in the stack's own network. A deploy does not build the eval image (it is
-# on demand, deploy/ansible README): build it first, then apply the Job.
-(cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml -e images_only=eval)
+# on demand, deploy/rollout README): build it first, then apply the Job.
+(cd deploy/rollout && ansible-playbook -i inventories/k8s-local deploy.yml -e images_only=eval)
 kubectl apply -f deploy/k8s/production/job/eval.yaml
 ```
 

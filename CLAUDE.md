@@ -41,7 +41,7 @@ so a green `make ci` is a green pipeline.
 | Real-data snapshot (alternative) | `make nyc311-snapshot`, `make nyc311-drift` | NYC 311 (erm2-nwe9) pulled into a fixed, hashed snapshot for the real-data evaluation (`tests/e2e/nyc311/collect.py`, standard library): rows in `NYC311_CACHE` outside the repo (terms to be confirmed), the manifest in `model/eval/snapshots/`. `NYC311_SNAPSHOT` (default `S3-2025Q1`), `NYC311_START`, `NYC311_END`, `SOCRATA_APP_TOKEN` from the environment. Same id, other rows: refused. The portal answered 403 to the dev machine on 16/11/2026: pull from a host it accepts |
 | Frontend API types | `make api-types` | dumps the api's OpenAPI to `frontend/src/lib/v1/openapi.json` and generates `schema.ts` (`frontend/scripts/api-types.mjs`, openapi-typescript: a defaulted field is required in an answer, optional in a request body); rerun when an api schema changes, never edit either file. `lib/v1` calls the api through the typed `api.GET('/v1/…')` of `client.ts` |
 | Design coverage | `make design-checklist`, `make design-audit` | what of the V3 system design exists: `docs/v3/10-design-checklist.md`, generated from the design snapshot, code evidence and `docs/v3/checklist/status.tsv`. Tag a test with the acceptance criterion it proves (`pytest.mark.req("AC-01-01-04")`), declare what code cannot show in `status.tsv`, regenerate in the same commit; CI fails a stale file or a status the evidence contradicts (`docs/v3/checklist/README.md`) |
-| Deploy | `make deploy-local` (OrbStack), `make deploy` (full stack) | Ansible is the only deploy path. The local cluster runs only the V3 slice: use `make deploy-local`. The git diff since the last deploy picks **which** images to rebuild, but each is built from the **working tree**, uncommitted edits included: to ship exactly a commit, deploy from a clean worktree. Check which branch the cluster runs first (`~/.dataagent-deploy/k8s-local/last_deployed_sha.txt`). `LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'` points LiteLLM roles at models of `deploy/docker/litellm/models.yaml` for that deploy only (inventory `litellm_role_models` to keep it; unset = today's Qwen3.6-35B-A3B; RUNBOOK "Đổi model cho agent"). See `deploy/ansible/README.md` |
+| Deploy | `make deploy-local` (OrbStack), `make deploy` (full stack) | Ansible is the only deploy path. The local cluster runs only the V3 slice: use `make deploy-local`. The git diff since the last deploy picks **which** images to rebuild, but each is built from the **working tree**, uncommitted edits included: to ship exactly a commit, deploy from a clean worktree. Check which branch the cluster runs first (`~/.dataagent-deploy/k8s-local/last_deployed_sha.txt`). `LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'` points LiteLLM roles at models of `deploy/docker/litellm/models.yaml` for that deploy only (inventory `litellm_role_models` to keep it; unset = today's Qwen3.6-35B-A3B; RUNBOOK "Đổi model cho agent"). See `deploy/rollout/README.md` |
 | Dev loop / production render | `make tilt`, `make k8s-render` | `make tilt` (Tiltfile) rebuilds only the service image you edit and syncs the frontend into the running Vite server, on top of the base layer `make deploy-local` laid down. Production is meant to be deployed by Argo CD from `deploy/k8s/overlays/production` (Kustomize over `deploy/k8s/production`; `deploy/k8s/argocd/README.md`): `make k8s-render` builds the overlay and fails while an `__INSTALL_VALUE__` is left. Ansible still owns secrets, OpenBao and the hosts until those move |
 
 ### Gates that are currently red
@@ -112,7 +112,7 @@ broke, what the fix is tied to). Write them in the language the surrounding file
 No new `.sh` for orchestration. A new operational step goes, in order of preference:
 
 1. a `make` target,
-2. an Ansible task/role (`deploy/ansible/`) — it already owns deploy, secrets, OpenBao,
+2. an Ansible task/role (`deploy/rollout/`) — it already owns deploy, secrets, OpenBao,
 3. declarative config consumed by an existing tool (Kong → decK, Kafka topics → a topic
    spec, k8s → a manifest/Job),
 4. a small Python CLI under the service that owns it.
@@ -123,7 +123,7 @@ plan is appendix A "Kế hoạch bỏ script" of [`docs/v3/09-target-deploy-and-
 ## 6. Secrets
 
 Never commit secrets. Application secrets live in OpenBao; deploy-time secrets come from
-`ansible-vault` (`deploy/ansible/inventories/*/.secrets/`). `.env`, `secrets.env` and
+`ansible-vault` (`deploy/rollout/inventories/*/.secrets/`). `.env`, `secrets.env` and
 `*.key` stay untracked. When a script needs a credential it reads it from the vault, not
 from a literal.
 
@@ -150,7 +150,7 @@ backend/schema      the V3 database generator: design export → definitions.jso
                     hand-written routines/ (docs/v3/07-database.md)
 backend/alembic     Postgres migrations (the `migrate` image); alembic/sql holds the generated DDL
 frontend/src        React app (features/, components/, lib/)
-deploy/ansible      the deploy path (k8s-local inventory)
+deploy/rollout      the deploy path (k8s-local inventory)
 deploy/k8s          manifests: dev/ and production/
 deploy/docker       build contexts for the keycloak, kong and setup images; files the
                     ConfigMaps and Jobs read (sql, kong, keycloak, litellm, monitoring)

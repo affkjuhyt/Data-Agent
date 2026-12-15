@@ -152,7 +152,7 @@ another cluster. Credentials come from the environment, never from a file
 account (`E2E_USER` helios-engineer, `E2E_ADMIN_USER` platform-admin,
 `E2E_T2_ADMIN_USER` helios-admin, `E2E_VIEWER_USER` helios-viewer). The load test goes through Kong as `E2E_USER`. The demo
 accounts' passwords are the vault's `vault_demo_password_*`
-(`deploy/ansible/inventories/<env>/group_vars/all/vault.yml.example`), which the
+(`deploy/rollout/inventories/<env>/group_vars/all/vault.yml.example`), which the
 setup Job writes into Keycloak on a deploy with `-e apply_setup=true`; an unset
 one leaves that account's password as it is.
 

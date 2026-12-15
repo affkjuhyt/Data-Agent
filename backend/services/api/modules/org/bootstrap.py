@@ -3,7 +3,7 @@
 Before this, the organisation row and every role came only from the demo seed, so an install
 without it resolved nobody (identity.py needs an active organisation) and could seat nobody (a
 Data Space member needs a role). Run where the api runs, with its svc_org credentials; the
-deploy (deploy/ansible/roles/k8s_org) calls it after creating the admin in Keycloak:
+deploy (deploy/rollout/roles/k8s_org) calls it after creating the admin in Keycloak:
 
     python -m services.api.modules.org.bootstrap --org <id> --code <code> --name <name> \
         --locale vi-VN --time-zone Asia/Ho_Chi_Minh --currency VND \

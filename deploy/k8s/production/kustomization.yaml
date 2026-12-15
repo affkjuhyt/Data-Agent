@@ -1,4 +1,4 @@
-# The production base: every manifest the install runs, as written, with the `__NAME__`
+# The production base: every manifest the install runs, as written, with the `__<VALUE>__`
 # install values still in it. Never apply this directory directly — an overlay under
 # ../overlays/ fills those values and pins the images (docs/RUNBOOK.md, "Argo CD").
 #

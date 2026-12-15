@@ -1,7 +1,7 @@
 ---
 # Decides what this run rebuilds and which Jobs it reruns, from changed_paths
 # and full_deploy alone — no cluster, no Docker. That is what lets it run on
-# its own against a sample diff (deploy/ansible/README.md → Checking a plan).
+# its own against a sample diff (deploy/rollout/README.md → Checking a plan).
 # The decisions themselves are in filter_plugins/deploy_plan.py.
 
 - name: List every image directory in the repo

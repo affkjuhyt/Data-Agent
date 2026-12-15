@@ -545,7 +545,7 @@ LLM_ROLE_MODELS ?=
 LLM_ROLE_MODELS_ARG = $(if $(LLM_ROLE_MODELS),-e '{"litellm_role_models":$(LLM_ROLE_MODELS)}')
 
 deploy:  ## deploy to the k8s-local inventory (Ansible is the only deploy path; LLM_ROLE_MODELS)
-	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml $(LLM_ROLE_MODELS_ARG)
+	cd deploy/rollout && ansible-playbook -i inventories/k8s-local deploy.yml $(LLM_ROLE_MODELS_ARG)
 
 K8S_RENDER_OUT ?= /tmp/dataagent-production.yaml
 LOCAL_DATABASES = ["postgres","pgbouncer","redis","minio","kafka","openbao","qdrant","clickhouse"]
@@ -561,7 +561,7 @@ k8s-render:  ## build the production overlay; fail while an __INSTALL_VALUE__ is
 	@echo "ok: $$(grep -c '^kind:' $(K8S_RENDER_OUT)) objects in $(K8S_RENDER_OUT)"
 
 deploy-local:  ## deploy the V3 local slice (api, worker-agent, worker-ingest, worker-document, python-sandbox, ml-forecast, crawler, egress-proxy, temporal, web, migrate, gateway, litellm, mailpit)
-	cd deploy/ansible && ansible-playbook -i inventories/k8s-local deploy.yml \
+	cd deploy/rollout && ansible-playbook -i inventories/k8s-local deploy.yml \
 		-e apply_jobs=true -e image_registry=$(IMAGE_REGISTRY) -e image_push=true $(LLM_ROLE_MODELS_ARG) \
 		-e '{"database_manifests":$(LOCAL_DATABASES),"database_workloads":$(LOCAL_DATABASE_WORKLOADS)}' \
 		-e '{"deploy_image_allowlist":["api","worker-agent","worker-ingest","worker-document","python-sandbox","ml-forecast","crawler","migrate","frontend","kong","keycloak"],"service_manifests":["api","worker-agent","worker-ingest","worker-document","python-sandbox","ml-forecast","crawler","egress-proxy","temporal","frontend","kong","keycloak","prometheus","litellm","mailpit"],"service_workloads":["api","worker-agent","worker-ingest","worker-document","python-sandbox","ml-forecast","crawler","egress-proxy","temporal","temporal-ui","frontend","kong","keycloak","prometheus","litellm","mailpit"]}'

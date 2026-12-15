@@ -18,7 +18,7 @@ so a green `make ci` is a green pipeline.
 | End-to-end | `make e2e` | `pytest -m e2e` against the **deployed dev cluster** over its LAN NodePorts (override with `E2E_KONG_URL` / `E2E_KEYCLOAK_URL`); `E2E_USER` / `E2E_PASS` from the environment. It **writes data**: agent turns create conversations, the tenant-isolation test deletes, revokes and rotates API keys. Needs the `seed_demo` data. See `tests/README.md` |
 | Serving benchmark | `make bench` | TTFT / decode / throughput per LLM role against the GPU tiers (`model/bench/`). Needs `LLM_MAIN_BASE_URL` + `LLM_FAST_BASE_URL` reachable; pass args with `BENCH_ARGS="…"`. Measures cost, not quality — `model/eval` owns quality |
 | Serving gate | `make bench-gate` | judges a bench report against `model/bench/thresholds.json`. Exit 0 pass / 1 fail / **2 inconclusive** — 2 means a budget could not be judged (shared GPU, missing metrics), re-run rather than widen |
-| Deploy | `make deploy-local` (OrbStack), `make deploy` (full stack) | Ansible is the only deploy path. The local cluster runs only the V3 slice: use `make deploy-local`. The git diff since the last deploy picks **which** images to rebuild, but each is built from the **working tree**, uncommitted edits included: to ship exactly a commit, deploy from a clean worktree. Check which branch the cluster runs first (`~/.dataagent-deploy/k8s-local/last_deployed_sha.txt`). See `deploy/ansible/README.md` |
+| Deploy | `make deploy-local` (OrbStack), `make deploy` (full stack) | Ansible is the only deploy path. The local cluster runs only the V3 slice: use `make deploy-local`. The git diff since the last deploy picks **which** images to rebuild, but each is built from the **working tree**, uncommitted edits included: to ship exactly a commit, deploy from a clean worktree. Check which branch the cluster runs first (`~/.dataagent-deploy/k8s-local/last_deployed_sha.txt`). See `deploy/rollout/README.md` |
 
 ### Gates that are currently red
 
@@ -88,7 +88,7 @@ broke, what the fix is tied to). Write them in the language the surrounding file
 No new `.sh` for orchestration. A new operational step goes, in order of preference:
 
 1. a `make` target,
-2. an Ansible task/role (`deploy/ansible/`) — it already owns deploy, secrets, OpenBao,
+2. an Ansible task/role (`deploy/rollout/`) — it already owns deploy, secrets, OpenBao,
 3. declarative config consumed by an existing tool (Kong → decK, Kafka topics → a topic
    spec, k8s → a manifest/Job),
 4. a small Python CLI under the service that owns it.
@@ -99,7 +99,7 @@ plan is appendix A "Kế hoạch bỏ script" of [`docs/v3/09-target-deploy-and-
 ## 6. Secrets
 
 Never commit secrets. Application secrets live in OpenBao; deploy-time secrets come from
-`ansible-vault` (`deploy/ansible/inventories/*/.secrets/`). `.env`, `secrets.env` and
+`ansible-vault` (`deploy/rollout/inventories/*/.secrets/`). `.env`, `secrets.env` and
 `*.key` stay untracked. When a script needs a credential it reads it from the vault, not
 from a literal.
 
@@ -126,7 +126,7 @@ backend/schema      the V3 database generator: design export → definitions.jso
                     hand-written routines/ (docs/v3/07-database.md)
 backend/alembic     Postgres migrations (the `migrate` image); alembic/sql holds the generated DDL
 frontend/src        React app (features/, components/, lib/)
-deploy/ansible      the deploy path (k8s-local inventory)
+deploy/rollout      the deploy path (k8s-local inventory)
 deploy/k8s          manifests: dev/ and production/
 deploy/docker       build contexts for the keycloak, kong and setup images; files the
                     ConfigMaps and Jobs read (sql, kong, keycloak, litellm, monitoring)

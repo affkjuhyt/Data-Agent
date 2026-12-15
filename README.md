@@ -27,7 +27,7 @@ model/       eval/ (release gate: cases, scorers incl. RAGAS faithfulness, thres
 | [`backend/services/`](./backend/services) | Backend services: the V3 blocks `api`, `worker_agent`, `worker_ingest`, `worker_document`, `crawler`. Each owns its `Dockerfile` (build context = repo root) |
 | [`backend/libs/`](./backend/libs) | Shared cross-service layer: `libs/shared` (PII detection, embeddings, freshness and aggregation checks), `libs/contracts` (V2 wire contract), `libs/dataagent_db` (V3 ORM), `libs/semantic` (metric contracts), `libs/indicator` (numeric core). Innermost architecture layer |
 | [`backend/alembic/`](./backend/alembic) | Database migrations (`alembic -c backend/alembic/alembic.ini upgrade head`) |
-| [`deploy/ansible/`](./deploy/ansible) | The deploy pipeline — `deploy.yml` builds what changed, renders Secrets from the vault, applies the manifests, reruns Jobs, restarts what changed |
+| [`deploy/rollout/`](./deploy/rollout) | The deploy pipeline — `deploy.yml` builds what changed, renders Secrets from the vault, applies the manifests, reruns Jobs, restarts what changed |
 | [`deploy/k8s/`](./deploy/k8s) | Kubernetes manifests: `production/` (hardened) and `dev/` (the single-node dev server) |
 | [`deploy/docker/`](./deploy/docker) | Image build contexts (`keycloak`, `setup`) and the files the k8s ConfigMaps and Jobs read (`kong`, `sql`, `litellm`, `monitoring`…) |
 | [`tests/`](./tests) | `pytest` unit/integration, one suite per service (`pythonpath = [".", "backend"]`), e2e tests against the dev cluster — see [`tests/README.md`](./tests/README.md) |
@@ -46,7 +46,7 @@ from `/home/ndip/Data-Agent` with the Ansible pipeline:
 
 ```bash
 git commit ...                                   # only committed changes are deployed
-cd deploy/ansible && ansible-playbook deploy.yml
+cd deploy/rollout && ansible-playbook deploy.yml
 ```
 
 | Dev server | URL |
@@ -59,7 +59,7 @@ cd deploy/ansible && ansible-playbook deploy.yml
 | Read | For |
 |---|---|
 | [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) | **Start here** — URLs, logins, deploying a change, demo data, OpenBao, disk, troubleshooting |
-| [`deploy/ansible/README.md`](./deploy/ansible/README.md) | How the pipeline decides what to build/apply/restart, its flags, secrets, server-only state |
+| [`deploy/rollout/README.md`](./deploy/rollout/README.md) | How the pipeline decides what to build/apply/restart, its flags, secrets, server-only state |
 | [`deploy/k8s/README.md`](./deploy/k8s/README.md) | Manifest design: namespaces, network policy, ports, dev vs production |
 
 ---

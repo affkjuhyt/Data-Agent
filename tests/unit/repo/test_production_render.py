@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.unit]
 
 REPO = pathlib.Path(__file__).parents[3]
 PRODUCTION = REPO / "deploy" / "k8s" / "production"
-DEFAULTS = REPO / "deploy" / "ansible" / "roles" / "k8s_common" / "defaults" / "main.yml"
+DEFAULTS = REPO / "deploy" / "rollout" / "roles" / "k8s_common" / "defaults" / "main.yml"
 # A whole placeholder, not a double underscore inside a name (QDRANT__SERVICE__HTTP_PORT).
 PLACEHOLDER = re.compile(r"(?<![A-Za-z0-9_])__([A-Z][A-Z0-9_]*)__(?![A-Za-z0-9_])")
 
@@ -43,7 +43,7 @@ def test_a_production_deploy_stops_on_a_missing_address() -> None:
     named = re.findall(r"\{\{ (\w+)", " ".join(defaults["manifest_values"].values()))
     assert all(defaults[name] in ("", []) for name in named), "an address has a default"
     preflight = yaml.safe_load(
-        (REPO / "deploy/ansible/roles/k8s_preflight/tasks/main.yml").read_text()
+        (REPO / "deploy/rollout/roles/k8s_preflight/tasks/main.yml").read_text()
     )
     check = next(t for t in preflight if t["name"] == "Check the addresses of a production install")
     assert check["when"] == "k8s_env == 'production'"

@@ -192,7 +192,7 @@ body; `schema_crawler/metadata.py:115 _password` đọc env `WAREHOUSE_PASSWORD_
   `SANDBOX_ALLOWED_SERVICES`. Health không cần.
 - `ExecuteSQLRequest`: thay `password` bằng `connection_ref` (id của `KBWarehouseConfig`/connection);
   sandbox đọc secret từ OpenBao bằng token của nó (role riêng, chỉ đọc path `warehouse/*`). Ansible
-  thêm policy OpenBao cho sandbox (deploy/ansible, không script).
+  thêm policy OpenBao cho sandbox (deploy/rollout, không script).
 - Schema crawler: `_password` → `warehouse_secrets.resolve(engine, warehouse_id)` cùng pattern; xoá
   các biến `*_CRAWLER_PASSWORD` khỏi manifest và `secrets.env.example`.
 

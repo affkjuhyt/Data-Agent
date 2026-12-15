@@ -113,7 +113,7 @@ secrets_env_file: "{{ k8s_dir }}/secrets.env"
 secret_paths:
   - deploy/k8s/create-secrets.sh
   - deploy/docker/kafka/kafka-broker-jaas.config.example
-  - "deploy/ansible/inventories/{{ env_name }}/group_vars"
+  - "deploy/rollout/inventories/{{ env_name }}/group_vars"
 
 config_paths:
   - deploy/k8s/create-configmaps.sh

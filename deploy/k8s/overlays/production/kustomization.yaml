@@ -9,8 +9,8 @@ resources:
   - ../../production
 
 # What `make deploy` took from the inventory's `manifest_values` (roles/k8s_common/defaults).
-# Each is a JSON patch on the one place the base carries its `__NAME__`. A patch whose target
-# matches nothing is silent, so `make k8s-render` fails while any `__NAME__` is left.
+# Each is a JSON patch on the one place the base carries its `__<VALUE>__`. A patch whose target
+# matches nothing is silent, so `make k8s-render` fails while any `__<VALUE>__` is left.
 patches:
   - target: {kind: ConfigMap, name: api-env}
     patch: |-

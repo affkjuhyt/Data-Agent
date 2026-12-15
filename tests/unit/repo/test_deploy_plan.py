@@ -1,4 +1,4 @@
-"""deploy.yml's change detection (deploy/ansible/filter_plugins/deploy_plan.py).
+"""deploy.yml's change detection (deploy/rollout/filter_plugins/deploy_plan.py).
 
 These decide what a deploy rebuilds, pushes, restarts and reruns. Getting one
 wrong in the cheap direction ships a stale image or skips a migration without
@@ -17,7 +17,7 @@ import yaml
 pytestmark = pytest.mark.unit
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ANSIBLE = REPO_ROOT / "deploy" / "ansible"
+ANSIBLE = REPO_ROOT / "deploy" / "rollout"
 
 _spec = importlib.util.spec_from_file_location(
     "deploy_plan", ANSIBLE / "filter_plugins" / "deploy_plan.py"

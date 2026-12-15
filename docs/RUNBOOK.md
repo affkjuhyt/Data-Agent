@@ -4,7 +4,7 @@ How to run, check and fix the Data Agent stack on the dev server. Start here.
 
 | For | Read |
 | --- | --- |
-| How the deploy pipeline works, its flags, secrets, server-only state | [`deploy/ansible/README.md`](../deploy/ansible/README.md) |
+| How the deploy pipeline works, its flags, secrets, server-only state | [`deploy/rollout/README.md`](../deploy/rollout/README.md) |
 | Manifest design: namespaces, ports, network policy, dev vs production | [`deploy/k8s/README.md`](../deploy/k8s/README.md) |
 | Security posture | [`SECURITY.md`](./SECURITY.md) |
 
@@ -16,12 +16,12 @@ How to run, check and fix the Data Agent stack on the dev server. Start here.
 | --- | --- |
 | Dev server | `ndip`, `10.10.55.101`, single-node k3s |
 | Deploy checkout | `/home/ndip/Data-Agent` — deploy from here, and only from here |
-| Deploy command | `cd deploy/ansible && ansible-playbook deploy.yml` |
+| Deploy command | `cd deploy/rollout && ansible-playbook deploy.yml` |
 | Manifests applied | `deploy/k8s/dev/` |
 | Image registry | `localhost:5000` (Docker container `registry` on the server) |
 | Namespaces | `dataagent-database` (stores), `dataagent-service` (everything else) |
 | LLM / embed / rerank | GPU services on `10.10.55.101`: vLLM main `:8001` (Qwen3.6-35B-A3B-AWQ since 11/12/2026, Qwen3-14B before), vLLM fast `:8002` (Qwen3-4B), TEI embed `:8003`, TEI rerank `:8004` |
-| Server-only secrets | `deploy/ansible/inventories/k8s-local/.secrets/`, `deploy/k8s/dev/{secrets.env,.openbao-keys.json,.openbao-env.yml}` — git-ignored, back them up |
+| Server-only secrets | `deploy/rollout/inventories/k8s-local/.secrets/`, `deploy/k8s/dev/{secrets.env,.openbao-keys.json,.openbao-env.yml}` — git-ignored, back them up |
 
 ## 2. URLs and logins
 
@@ -72,7 +72,7 @@ stops loading demo data but does not delete what is already there.
 ### The organisation (GEN-07)
 
 Every deploy makes sure the install has its organisation, its default roles and a first admin
-(`deploy/ansible/roles/k8s_org`). An inventory other than k8s-local sets, with no default for any of
+(`deploy/rollout/roles/k8s_org`). An inventory other than k8s-local sets, with no default for any of
 them: `org_id` (the uuid users carry as Keycloak's `tenant_id`), `org_code`, `org_name`, `org_locale`
 (e.g. `vi-VN`), `org_time_zone` (e.g. `Asia/Ho_Chi_Minh`), `org_currency` (e.g. `VND`, kept in
 `org.organization.settings`), `org_admin_username`, `org_admin_email`, and in the vault
@@ -139,7 +139,7 @@ that did not happen: check the object before acting on it.
    diffs commits), and the run still reports success.
 2. Run the pipeline from the deploy checkout:
    ```bash
-   cd /home/ndip/Data-Agent/deploy/ansible
+   cd /home/ndip/Data-Agent/deploy/rollout
    ansible-playbook deploy.yml
    ```
 3. Read the report near the top — `changed: N file(s)`, `secrets: … configmaps: …`,
@@ -326,7 +326,7 @@ was reset, run `ansible-playbook deploy.yml` once.
 Needed when the server's IP or hostname changes, or when putting an ingress in front.
 
 1. Edit `public_api_url`, `keycloak_public_url`, `langfuse_public_url` in
-   `deploy/ansible/inventories/k8s-local/group_vars/all/main.yml`.
+   `deploy/rollout/inventories/k8s-local/group_vars/all/main.yml`.
 2. Add the new frontend origin where it is hard-coded:
    - Kong CORS: the `origins` lists in `deploy/docker/kong/kong-setup.sh`.
    - Keycloak client `aeroflow-frontend` redirect URIs and web origins:
@@ -345,9 +345,9 @@ Needed when the server's IP or hostname changes, or when putting an ingress in f
 ## 7. Secrets
 
 - Passwords live in the ansible-vault file
-  `deploy/ansible/inventories/k8s-local/.secrets/vault.yml`:
-  `ansible-vault edit deploy/ansible/inventories/k8s-local/.secrets/vault.yml`
-  (from `deploy/ansible/`, the vault password is picked up automatically).
+  `deploy/rollout/inventories/k8s-local/.secrets/vault.yml`:
+  `ansible-vault edit deploy/rollout/inventories/k8s-local/.secrets/vault.yml`
+  (from `deploy/rollout/`, the vault password is picked up automatically).
 - The vault is outside git, so apply an edit with
   `ansible-playbook deploy.yml -e secrets_changed=true`.
 - **Do not change** the Postgres admin, Keycloak admin, MinIO or
@@ -356,7 +356,7 @@ Needed when the server's IP or hostname changes, or when putting an ingress in f
 - Never run `deploy/k8s/create-secrets.sh` by hand from an env file you haven't
   compared with the cluster. It overwrites every Secret.
 
-Details and the full flow: [`deploy/ansible/README.md` → Secrets](../deploy/ansible/README.md#secrets).
+Details and the full flow: [`deploy/rollout/README.md` → Secrets](../deploy/rollout/README.md#secrets).
 
 ## 8. OpenBao
 
@@ -372,7 +372,7 @@ kubectl -n dataagent-database exec statefulset/openbao -- bao status   # Sealed:
 Unseal by running the pipeline once (any normal run unseals):
 
 ```bash
-cd /home/ndip/Data-Agent/deploy/ansible && ansible-playbook deploy.yml
+cd /home/ndip/Data-Agent/deploy/rollout && ansible-playbook deploy.yml
 ```
 
 or by hand:
@@ -964,7 +964,7 @@ tokens. The turn's budgets
 
 **Switching a role to Claude:**
 
-1. Put the key in the ansible-vault (`deploy/ansible/inventories/k8s-local/.secrets/vault.yml`,
+1. Put the key in the ansible-vault (`deploy/rollout/inventories/k8s-local/.secrets/vault.yml`,
    `ansible-vault edit`): `vault_anthropic_api_key: sk-ant-…` (OpenAI: `vault_openai_api_key`). The
    deploy renders it into `secrets.env`, and `create-secrets.sh` puts it in the `litellm-secrets`
    Secret as `ANTHROPIC_API_KEY`, which `models.yaml` reads as `os.environ/ANTHROPIC_API_KEY`. It
@@ -974,7 +974,7 @@ tokens. The turn's budgets
    The deploy checks every name, swaps those roles' entries of `config.yaml` for `models.yaml`'s
    under the role's own name, applies `litellm-config` and restarts LiteLLM. The make variable
    lasts one deploy: the next deploy without it puts every role back on `config.yaml`. To keep a
-   switch, set `litellm_role_models` in `deploy/ansible/inventories/k8s-local/group_vars/all/main.yml`.
+   switch, set `litellm_role_models` in `deploy/rollout/inventories/k8s-local/group_vars/all/main.yml`.
 3. Restart worker-agent (`kubectl -n dataagent-service rollout restart deploy/worker-agent`): it
    reads the profiles once, when its gateway starts.
 4. Check one turn: `make agent-eval AGENT_EVAL_ARGS="--limit 3"`. The report's first line names

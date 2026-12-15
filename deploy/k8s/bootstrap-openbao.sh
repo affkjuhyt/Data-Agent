@@ -2,14 +2,14 @@
 # Init/unseal OpenBao and mint the workload AppRoles, then patch the
 # OpenBao credential lines in deploy/k8s/secrets.env in place.
 #
-# The manual counterpart of deploy/ansible/roles/k8s_openbao (the deploy path)
+# The manual counterpart of deploy/rollout/roles/k8s_openbao (the deploy path)
 # — same steps, addressed at the openbao Service's ClusterIP, and the result
 # lands in secrets.env.
 # There is no k8s Job for this on purpose: it would need RBAC to write
 # Secrets, and deploy/k8s/README.md's identity model gives every workload
 # (openbao excepted, for a narrower reason) zero API-server access. This is a
 # control-plane step, run from the operator's machine — which is what
-# deploy/ansible/k8s.yml calls it from.
+# deploy/rollout/k8s.yml calls it from.
 #
 #   bash deploy/k8s/bootstrap-openbao.sh
 set -euo pipefail

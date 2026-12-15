@@ -2,7 +2,7 @@
 
 One workload per file, in three tiers, in two manifest sets.
 
-Deploy with [`deploy/ansible/deploy.yml`](../ansible/README.md) — it applies
+Deploy with [`deploy/rollout/deploy.yml`](../ansible/README.md) — it applies
 these in the right order, builds images, renders Secrets and reruns Jobs. The
 manual commands further down document what it does. Day-to-day operation of the
 dev server is in [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
@@ -140,7 +140,7 @@ upstream reads it.
 [`create-secrets.sh`](create-secrets.sh) reads one env file and creates every
 Secret in the right namespace with the right subset. The deploy pipeline renders
 that file from the ansible vault and runs the script for you — see
-[`deploy/ansible/README.md` → Secrets](../ansible/README.md#secrets). By hand:
+[`deploy/rollout/README.md` → Secrets](../ansible/README.md#secrets). By hand:
 
 ```bash
 set -a; . deploy/k8s/dev/secrets.env; set +a     # the file the pipeline rendered
@@ -200,7 +200,7 @@ pod. After editing one of these files, re-run the script and restart:
 
 ## Apply
 
-`deploy/ansible/deploy.yml` performs these steps. This is the manual equivalent
+`deploy/rollout/deploy.yml` performs these steps. This is the manual equivalent
 for the production set; order matters once, on a fresh cluster.
 
 ```bash
@@ -257,7 +257,7 @@ and `.openbao-env.yml` live inside it and are git-ignored.
 Deploy it with the pipeline (inventory `k8s-local` sets `k8s_env: dev`):
 
 ```bash
-cd deploy/ansible && ansible-playbook deploy.yml
+cd deploy/rollout && ansible-playbook deploy.yml
 kubectl -n dataagent-service get secret dataagent-dev-token -o jsonpath='{.data.token}' | base64 -d
 ```
 

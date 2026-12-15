@@ -1329,5 +1329,5 @@ class TestTheStatelessTrainerHasNowhereToGo:
     def test_the_local_deploy_lists_name_it(self):
         makefile = (REPO_ROOT / "Makefile").read_text()
         assert makefile.count('"ml-forecast"') == 3, "allowlist, manifests and workloads"
-        defaults = (REPO_ROOT / "deploy/ansible/roles/k8s_common/defaults/main.yml").read_text()
+        defaults = (REPO_ROOT / "deploy/rollout/roles/k8s_common/defaults/main.yml").read_text()
         assert "  - ml-forecast\n" in defaults

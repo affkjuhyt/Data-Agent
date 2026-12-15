@@ -8,7 +8,7 @@ document.received in the same transaction for worker-document to preprocess. A d
 file is gone from the source, or that a changed file replaces, is removed (soft-deleted).
 
 It runs here rather than in worker-document because worker-agent is the worker with an OpenBao
-AppRole (deploy/ansible/roles/k8s_openbao): the source's account is read with the same reader,
+AppRole (deploy/rollout/roles/k8s_openbao): the source's account is read with the same reader,
 and the same org check, as a database source's. Only object stores (S3, MinIO) are wired; the api
 refuses a sync of any other kind at once (501 not_available).
 

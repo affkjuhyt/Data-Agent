@@ -194,12 +194,12 @@
         databases_changed: >-
           {{ (full_deploy | bool) or (git_diff.stdout_lines | default([])
              | select('match', '^(' ~ ((k8s_manifests | relpath(project_dir)) ~ '/database/') | regex_escape
-                               ~ '|deploy/ansible/)')
+                               ~ '|deploy/rollout/)')
              | list | length) > 0 }}
         services_changed: >-
           {{ (full_deploy | bool) or (git_diff.stdout_lines | default([])
              | select('match', '^(' ~ ((k8s_manifests | relpath(project_dir)) ~ '/service/') | regex_escape
-                               ~ '|deploy/ansible/)')
+                               ~ '|deploy/rollout/)')
              | list | length) > 0 }}
         # The gateway setup Job (kong-setup.sh, the Keycloak scripts and realm) used to run only
         # with -e apply_setup=true, so an edit to kong-setup.sh deployed without reaching Kong.

@@ -12,7 +12,7 @@ import yaml
 pytestmark = [pytest.mark.unit]
 
 REPO = pathlib.Path(__file__).parents[3]
-ANSIBLE = REPO / "deploy" / "ansible"
+ANSIBLE = REPO / "deploy" / "rollout"
 ORG_VARS = (
     "org_id",
     "org_code",

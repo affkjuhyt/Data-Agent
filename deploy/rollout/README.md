@@ -11,7 +11,7 @@ what that change touches.
   [`deploy/k8s/README.md`](../k8s/README.md)
 
 ```bash
-cd deploy/ansible
+cd deploy/rollout
 ansible-playbook deploy.yml                                         # normal run
 ansible-playbook deploy.yml -e apply_jobs=true -e apply_setup=true  # also allow Jobs + gateway setup
 
@@ -57,9 +57,9 @@ overridden by the inventory's `group_vars/all/`.
 | 4b | **Build** (`k8s_build`): `build_parallelism` images at a time (default 6), one log per image in `build_log_dir`; a failure prints the tail of that image's log. Tagged `dataagent/<name>:latest`, re-tagged for `image_registry` and pushed **only if the registry does not already serve that digest** | something to build |
 | 5 | **Secrets**: render `secrets.env` from the vault (every run), then reapply every Secret and `kafka-jaas` | reapply only when a path in `secret_paths` changed |
 | 6 | **Base manifests**: namespaces, RBAC, NetworkPolicies, `configmap.yaml` (every run); rerun `create-configmaps.sh` | file-backed ConfigMaps only when a path in `config_paths` changed |
-| 7 | **Database tier**: apply `database/`, wait for every store and pgbouncer | `apply_databases` **and** a file under `database/` or `deploy/ansible/` changed (or `deploy_full`) |
-| 8 | **OpenBao** (`k8s_openbao`): status and unseal on every run; then KV v2 + transit, read policy, demo warehouse password (if `seed_demo`), AppRole (`configure.yml`). A secret-id is minted only on the first run or with `openbao_rotate_approle` | `apply_databases`; the configure half only when OpenBao was uninitialised or sealed, the database tier or `deploy/ansible/` changed, `secrets_changed`, `openbao_rotate_approle`, or the minted credentials file is missing |
-| 9 | **Service tier**: apply `service/`, wait for Keycloak and Kong | `apply_services` **and** a file under `service/` or `deploy/ansible/` changed (or `deploy_full`); a new image is restarted by digest in step 11 either way |
+| 7 | **Database tier**: apply `database/`, wait for every store and pgbouncer | `apply_databases` **and** a file under `database/` or `deploy/rollout/` changed (or `deploy_full`) |
+| 8 | **OpenBao** (`k8s_openbao`): status and unseal on every run; then KV v2 + transit, read policy, demo warehouse password (if `seed_demo`), AppRole (`configure.yml`). A secret-id is minted only on the first run or with `openbao_rotate_approle` | `apply_databases`; the configure half only when OpenBao was uninitialised or sealed, the database tier or `deploy/rollout/` changed, `secrets_changed`, `openbao_rotate_approle`, or the minted credentials file is missing |
+| 9 | **Service tier**: apply `service/`, wait for Keycloak and Kong | `apply_services` **and** a file under `service/` or `deploy/rollout/` changed (or `deploy_full`); a new image is restarted by digest in step 11 either way |
 | 10 | **Jobs**: delete and rerun, migrations (`kong-migration`, `migrate`) first, then the init Jobs (`db-init`, `minio-init`, `temporal-schema`) — **only the ones whose inputs changed**: the Job's own manifest or an entry in `job_inputs` (e.g. `migrate` ← `backend/alembic`, `kong-migration` ← the kong image, `db-init` ← `deploy/docker/sql/` and a `migrate` rerun). Each wait ends at `Complete` **or** `Failed` (polled every `job_poll` s), so a failing Job shows its logs within seconds instead of after `wait_job` | `apply_jobs` **and** (a Job's inputs changed, a full deploy, or `jobs_force`) |
 | 11 | **Restart** every Deployment/StatefulSet running a rebuilt image **whose running pods are on a different digest** — a rebuild that came out identical restarts nothing | an image was built |
 | 12 | **Restart for config**: the service tier's Secrets and ConfigMaps are hashed before step 5 and after step 9; only the Deployments that read one whose content changed (`envFrom`, `env.valueFrom`, volumes) are restarted | `apply_services` and some content changed |
@@ -151,7 +151,7 @@ outside the server fail with "Connecting to Keycloak…" and
 ```
 
 - The vault lives in `inventories/k8s-local/.secrets/` and is **not in git**
-  (`.gitignore`: `deploy/ansible/inventories/*/.secrets/`). The `.gitignore`
+  (`.gitignore`: `deploy/rollout/inventories/*/.secrets/`). The `.gitignore`
   comment about committing an encrypted `vault.yml` describes an older layout.
 - Keys are listed in [`group_vars/all/vault.yml.example`](inventories/k8s-local/group_vars/all/vault.yml.example).
   Edit with `ansible-vault edit inventories/k8s-local/.secrets/vault.yml`.
@@ -177,8 +177,8 @@ None of this is in git. Losing the first three means losing the stack's secrets.
 
 | Path | Holds | If lost |
 | --- | --- | --- |
-| `deploy/ansible/inventories/k8s-local/.secrets/vault.yml` | every password | unrecoverable — back it up |
-| `deploy/ansible/inventories/k8s-local/.secrets/vault_pass` | the vault password | the vault can't be opened |
+| `deploy/rollout/inventories/k8s-local/.secrets/vault.yml` | every password | unrecoverable — back it up |
+| `deploy/rollout/inventories/k8s-local/.secrets/vault_pass` | the vault password | the vault can't be opened |
 | `deploy/k8s/dev/.openbao-keys.json` | OpenBao unseal key + root token | **the vault can never be unsealed again**; the only way out is wiping the OpenBao PVC and every secret in it |
 | `deploy/k8s/dev/.openbao-env.yml` | minted AppRole role-id / secret-id | regenerate with `-e openbao_rotate_approle=true` |
 | `deploy/k8s/dev/secrets.env` | rendered Secrets source | regenerated on every run |
@@ -207,13 +207,13 @@ either: commit them before relying on the pipeline again.
 
 When the checkout has uncommitted work that must not ship, build from a worktree of the
 commit. `project_dir` is derived from the inventory's location, so running the playbook
-from the worktree's `deploy/ansible` makes the worktree the build context. The vault and
+from the worktree's `deploy/rollout` makes the worktree the build context. The vault and
 the OpenBao state are git-ignored and live only in the main checkout: link them, do not
 copy them, so the run reads and updates the same files.
 
 ```bash
 git worktree add ../release <commit-or-branch>
-for f in deploy/ansible/inventories/k8s-local/.secrets deploy/k8s/dev/.openbao-env.yml \
+for f in deploy/rollout/inventories/k8s-local/.secrets deploy/k8s/dev/.openbao-env.yml \
          deploy/k8s/dev/.openbao-keys.json deploy/k8s/dev/secrets.env; do
   ln -s "$PWD/$f" "../release/$f"
 done

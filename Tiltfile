@@ -12,7 +12,7 @@ NS = 'dataagent-service'
 DEV = 'deploy/k8s/dev/service/'
 
 # Image name in the manifests -> (Dockerfile, build context). Backend images build from the repo
-# root, as `deploy/ansible/roles/k8s_build` does; `.dockerignore` keeps the context small.
+# root, as `deploy/rollout/roles/k8s_build` does; `.dockerignore` keeps the context small.
 BACKEND = {
     'api': 'backend/services/api/Dockerfile',
     'worker-agent': 'backend/services/worker_agent/Dockerfile',
