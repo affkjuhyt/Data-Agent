@@ -188,6 +188,13 @@ Standing rules of the owner (16/12/2026), for any non-trivial change:
 5. **A supervisor agent** checks the diff against the spec, these rules and the gates, and returns
    a short notice for the owner (done, risky, needs a decision), relayed in the final reply.
 
+6. **No stale design.** Remove old docs and old design/architecture when work makes them obsolete, in
+   the same commit (git history keeps them), so an agent never builds from a design that is gone.
+   `docs/v3/` is the only design; flag any other doc you find instead of following it.
+7. **Frontend follows the new design on a popular kit.** Screens come from the current design
+   (`docs/v3/05-ui-v3.md`, Figma) and are built with the kit in use (Tailwind 4 + HeroUI) before any
+   custom CSS; no second UI kit beside it without the owner's say-so.
+
 A one-line edit skips 4 and 5.
 
 ## 9. Product work (Data Agent V3)
