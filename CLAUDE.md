@@ -170,6 +170,9 @@ docs                RUNBOOK, SECURITY, v3/ (product direction, agent core, R0 de
 - No new `# TODO` without an owner and a follow-up issue.
 - Docs updated in the same commit when behaviour, commands or layout change.
 - Deleted code is deleted, not commented out.
+- Work done in a git worktree ends on `main`: commit it on the worktree's branch as you go
+  (never straight to `main` while it is unfinished), and when it passes its gates merge the branch
+  into `main`. Nothing finished stays uncommitted in a worktree, and `main` only gets finished work.
 
 ## 9. Product work (Data Agent V3)
 
