@@ -58,7 +58,6 @@ BUDGET = datetime.timedelta(minutes=30)
 MAX_CARDS = 50
 ORPHAN_AFTER = datetime.timedelta(days=90)
 SERVED = ("active", "stale")
-RUNNING = ("queued", "analyzing", "writing", "checking")
 CARDED = ("medium", "high")
 REQUESTED = "knowledge_run.requested"
 HANDLED = (

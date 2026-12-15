@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 
 ROLE = "svc_agent"
 CREATED = "task.created"
-CANCELLED = "task.cancelled"
 MEMBER_REMOVED = "data_space_member.removed"
 SOURCE = "task"
 KIND = "clarification"

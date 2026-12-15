@@ -5,7 +5,7 @@
  */
 export type AreaId = 'home' | 'needs-you' | 'agents' | 'analysis' | 'data' | 'admin' | 'account';
 
-export interface AreaDef {
+interface AreaDef {
   id: AreaId;
   label: string;
   /** Stays in the top bar under 1280px; the others fold into "☰". */

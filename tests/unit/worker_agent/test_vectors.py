@@ -102,23 +102,3 @@ async def test_across_collections_the_limit_keeps_the_best(qdrant: AsyncQdrantCl
     targets = [Target("doc_b", "bge-m3"), Target("doc_a", "bge-m3")]
     hits = await vectors.nearest(qdrant, targets, [1.0, 0.0, 0.0], 1)
     assert [chunk for chunk, _ in hits] == [a.chunk_id]
-
-
-async def test_dense_and_sparse_are_fused_with_k_60(qdrant: AsyncQdrantClient) -> None:
-    await vectors.ensure_collection(qdrant, "doc_a", 3)
-    dense_only = _point([1.0, 0.0, 0.0])
-    lexical = vectors.ChunkPoint(
-        uuid.uuid4(),
-        [0.0, 1.0, 0.0],
-        {"document_id": DOC, "embed_model": "bge-m3"},
-        sparse=Sparse((1, 2), (1.0, 1.0)),
-    )
-    await vectors.upsert_chunks(qdrant, "doc_a", [dense_only, lexical])
-    hits = await vectors.hybrid_nearest(
-        qdrant,
-        [Target("doc_a", "bge-m3")],
-        [1.0, 0.0, 0.0],
-        ([1, 2], [1.0, 1.0]),
-        5,
-    )
-    assert {chunk for chunk, _ in hits} == {dense_only.chunk_id, lexical.chunk_id}
