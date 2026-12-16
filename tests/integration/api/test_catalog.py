@@ -661,6 +661,48 @@ async def test_patch_updates_fields_and_status_rules(o: Org) -> None:
         assert clash.status_code == 409
 
 
+async def test_the_chosen_sslmode_is_kept_and_changing_it_needs_a_new_test(o: Org) -> None:
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _create_source(api, o, sslmode="require")
+        assert made["conn_options"] == {"sslmode": "require"}
+        # FreeTDS cannot verify a certificate: refused up front, not at test time.
+        mssql = await api.post(
+            "/v1/sources",
+            json=_source_body(o, name="ERP", kind="sqlserver", port=1433, sslmode="verify-full"),
+            headers=h,
+        )
+        assert mssql.status_code == 422 and mssql.json()["errors"][0]["field"] == "sslmode"
+
+        url = f"/v1/sources/{made['id']}"
+        o.seed.conn.cursor().execute(
+            "UPDATE catalog.source SET status = 'active', last_checked_at = now(),"
+            ' conn_options = conn_options || \'{"schema": "credit"}\' WHERE id = %s',
+            (made["id"],),
+        )
+        same = await api.patch(url, json={"sslmode": "require"}, headers=h)
+        assert same.json()["status"] == "active"
+        changed = await api.patch(url, json={"sslmode": "verify-full"}, headers=h)
+        assert changed.status_code == 200, changed.text
+        view = changed.json()
+        assert (view["status"], view["status_reason"], view["last_checked_at"]) == (
+            "draft",
+            "tls_changed",
+            None,
+        )
+        assert view["conn_options"] == {"schema": "credit", "sslmode": "verify-full"}
+        assert [p for e, p in o.events(made["id"]) if e == "source.updated"][-1]["fields"] == [
+            "sslmode"
+        ]
+        assert (await api.patch(url, json={"sslmode": None}, headers=h)).status_code == 422
+
+        erp = await _create_source(api, o, name="ERP", kind="sqlserver", port=1433)
+        verify = await api.patch(
+            f"/v1/sources/{erp['id']}", json={"sslmode": "verify-ca"}, headers=h
+        )
+        assert verify.status_code == 422
+
+
 async def test_connection_test_is_202_through_the_connector_worker(o: Org) -> None:
     async with client(o) as api:
         made = await _create_source(api, o)

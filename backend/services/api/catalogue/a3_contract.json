@@ -1326,11 +1326,12 @@
     "scan_schemas": false,
     "scan_window": false,
     "work_calendar_id": false,
+    "sslmode": false,
     "credentials": false,
     "writeback_credentials": false
    },
    "query": [],
-   "returns": "Source. credentials được lưu vào OpenBao, không lưu CSDL (BR-14)",
+   "returns": "Source. credentials được lưu vào OpenBao, không lưu CSDL (BR-14); sslmode lưu vào conn_options",
    "errors": [
     [
      409,
@@ -1339,9 +1340,13 @@
     [
      422,
      "business_rule_violated"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
-   "request_text": "name*, kind*, host, port, database_name, mode, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, work_calendar_id, credentials, writeback_credentials"
+   "request_text": "name*, kind*, host, port, database_name, mode, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, work_calendar_id, sslmode, credentials, writeback_credentials"
   },
   "PUT /v1/sources/{id}/api-config": {
    "group": "Nguồn và danh mục",
@@ -1380,12 +1385,13 @@
     "scan_schemas": false,
     "scan_window": false,
     "status": false,
+    "sslmode": false,
     "credentials": false,
     "writeback_tables": false,
     "role_mapping": false
    },
    "query": [],
-   "returns": "Source",
+   "returns": "Source. Đổi credentials hoặc sslmode thì nguồn về draft, phải kiểm tra lại",
    "errors": [
     [
      412,
@@ -1396,7 +1402,7 @@
      "validation_failed"
     ]
    ],
-   "request_text": "name, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, status, credentials, writeback_tables, role_mapping"
+   "request_text": "name, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, status, sslmode, credentials, writeback_tables, role_mapping"
   },
   "POST /v1/sources/{id}:test": {
    "group": "Nguồn và danh mục",

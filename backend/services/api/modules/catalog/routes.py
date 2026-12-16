@@ -527,6 +527,7 @@ async def create_source(
             "business_rule_violated",
             f"A {body.kind} source cannot be queried in place; use mode ingest (UC-04-01).",
         )
+    _refuse_tls(body.kind, body.sslmode)
     source_id = uuid7()
     values: dict[str, Any] = {
         "name": body.name.strip(),
@@ -539,6 +540,8 @@ async def create_source(
         "scan_window": body.scan_window,
         "work_calendar_id": body.work_calendar_id,
     }
+    if body.sslmode is not None:
+        values["conn_options"] = {"sslmode": body.sslmode}
     # Unset optional columns keep their DDL defaults (BR-99: 4 concurrent queries, …).
     for name in ("authority_level", "max_concurrency", "query_timeout_s", "scan_schemas"):
         value = getattr(body, name)
@@ -608,6 +611,7 @@ async def update_source(
         "query_timeout_s",
         "scan_schemas",
         "writeback_tables",
+        "sslmode",
     ):
         if name in sent and getattr(body, name) is None:
             raise Problem(422, "validation_failed", f"{name} cannot be null.")
@@ -631,6 +635,12 @@ async def update_source(
             new_ref = await _credentials_path(body.credentials, principal, source_id, "credentials")
         previous = row.status
         changed: list[str] = []
+        options = dict(row.conn_options) if isinstance(row.conn_options, dict) else {}
+        tls_changed = body.sslmode is not None and body.sslmode != options.get("sslmode")
+        if tls_changed:
+            _refuse_tls(row.kind, body.sslmode)
+            row.conn_options = {**options, "sslmode": body.sslmode}
+            changed.append("sslmode")
         for name in (
             "name",
             "authority_level",
@@ -664,16 +674,17 @@ async def update_source(
             row.status = body.status
             changed.append("status")
         if new_ref is not None and new_ref != row.secret_ref:
-            if row.status == "archived":
-                raise Problem(409, "invalid_state", "An archived source cannot change account.")
             row.secret_ref = new_ref
-            # Another account may hold other privileges (UC-04-01 E1): nothing is read with it
-            # until it passes a connection test again.
+            changed.append("credentials")
+        if "credentials" in changed or tls_changed:
+            if row.status == "archived":
+                raise Problem(409, "invalid_state", "An archived source cannot change connection.")
+            # Another account may hold other privileges, another sslmode reach the source in
+            # clear (UC-04-01 E1): nothing is read until a connection test passes again.
             row.status = "draft"
-            row.status_reason = "credentials_changed"
+            row.status_reason = "credentials_changed" if "credentials" in changed else "tls_changed"
             row.last_checked_at = None
             row.db_version = None
-            changed.append("credentials")
         if changed:
             row.updated_at, row.updated_by = _now(), principal.user_id
             session.add(
@@ -692,6 +703,17 @@ async def update_source(
         await session.flush()
         await session.refresh(row)
         return SourceView.of(row)
+
+
+def _refuse_tls(kind: str, sslmode: str | None) -> None:
+    refused = rules.tls_refused(kind, sslmode)
+    if refused:
+        raise Problem(
+            422,
+            "validation_failed",
+            refused,
+            errors=[FieldError(field="sslmode", code="unsupported", message=refused)],
+        )
 
 
 async def _role_mapping(

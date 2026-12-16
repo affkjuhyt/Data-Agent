@@ -34,6 +34,7 @@ SourceKind = Literal[
     "other",
 ]
 SourceMode = Literal["federated", "ingest"]
+SslMode = Literal["disable", "require", "verify-ca", "verify-full"]
 AuthorityLevel = Literal["level_1", "level_2", "level_3", "reference"]
 # What a person may set; draft, testing and needs_fix follow from tests and checks.
 SettableSourceStatus = Literal["active", "paused", "archived"]
@@ -89,6 +90,8 @@ class SourceCreate(_Limits):
     scan_schemas: list[str] | None = Field(default=None, max_length=1000)
     scan_window: dict[str, Any] | None = None
     work_calendar_id: uuid.UUID | None = None
+    # Stored in conn_options; none keeps the driver's fail-closed default (verify-full).
+    sslmode: SslMode | None = None
     credentials: SecretReference | None = None
     # A separate write account, only for write-back (UC-06-04); none means no write-back.
     writeback_credentials: SecretReference | None = None
@@ -115,6 +118,7 @@ class SourcePatch(_Limits):
     scan_schemas: list[str] | None = Field(default=None, max_length=1000)
     scan_window: dict[str, Any] | None = None
     status: SettableSourceStatus | None = None
+    sslmode: SslMode | None = None
     credentials: SecretReference | None = None
     # UC-06-04: the tables a writeback may target, schema.table each; [] allows none.
     writeback_tables: (

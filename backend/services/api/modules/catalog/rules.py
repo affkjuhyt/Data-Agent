@@ -23,6 +23,13 @@ def default_mode(kind: str) -> str:
     return "federated" if kind in QUERYABLE_KINDS else "ingest"
 
 
+def tls_refused(kind: str, sslmode: str | None) -> str | None:
+    """FreeTDS cannot check a server certificate: SQL Server takes require or disable only."""
+    if kind == "sqlserver" and sslmode in ("verify-ca", "verify-full"):
+        return "A SQL Server source takes sslmode require or disable; it cannot verify the certificate."
+    return None
+
+
 # --- OpenBao references (BR-14) -----------------------------------------------------------------
 
 # tab 1 §8.5: source accounts live in KV v2 `secret/`, under `tenants/{tenant_id}/` so one
