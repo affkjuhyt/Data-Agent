@@ -23,7 +23,7 @@ import asyncpg
 import httpx
 from sqlalchemy import null, select
 
-from libs import pii
+from libs import pii, source_drivers
 from libs.dataagent_db import scoped_session, space_schema, uuid7
 from libs.dataagent_db.models import catalog, context
 from libs.source_drivers import registry
@@ -32,7 +32,7 @@ from services.worker_agent import rule_proposals as proposed_rules
 from services.worker_agent import schema_changes, source_meta
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.questions import secrets
-from services.worker_agent.source_tests import _clickhouse_sql, _clickhouse_url, _ssl_mode
+from services.worker_agent.source_tests import _clickhouse_sql
 from services.worker_agent.understand.value_retrieval import (
     MAX_CATEGORY_CARDINALITY,
     IndexDimension,
@@ -352,7 +352,7 @@ async def _scan_clickhouse(
 ) -> list[dict[str, Any]]:
     credentials = await secrets().read(source.org_id, source.secret_ref)
     schemas = _clickhouse_schemas(source)
-    url = _clickhouse_url(source)
+    url = source_drivers.clickhouse_url(source)
     schema_sql = ", ".join(f"'{name}'" for name in schemas)
     requested = ""
     if tables:
@@ -428,7 +428,7 @@ async def _scan_source(source: catalog.Source, tables: list[str] | None) -> list
         database=source.database_name,
         user=credentials.user,
         password=credentials.password,
-        ssl=_ssl_mode(source),
+        ssl=source_drivers.ssl_mode(source),
         timeout=30,
         statement_cache_size=0,
         server_settings={"application_name": "dataagent-schema-scan"},
@@ -887,7 +887,7 @@ async def _profile_source(
         ) as client:
             run = source_meta.clickhouse_run(
                 client,
-                _clickhouse_url(source),
+                source_drivers.clickhouse_url(source),
                 _clickhouse_schemas(source)[0],
                 (credentials.user, credentials.password),
             )
@@ -903,7 +903,7 @@ async def _profile_source(
         database=source.database_name,
         user=credentials.user,
         password=credentials.password,
-        ssl=_ssl_mode(source),
+        ssl=source_drivers.ssl_mode(source),
         timeout=30,
         statement_cache_size=0,
         server_settings={"application_name": "dataagent-schema-profile"},

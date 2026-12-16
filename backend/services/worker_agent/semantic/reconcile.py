@@ -37,6 +37,7 @@ from typing import Any
 import asyncpg
 from sqlalchemy import select
 
+from libs import source_drivers
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, org
 from services.worker_agent.semantic import compiler as c
@@ -122,7 +123,6 @@ def differences(
 
 async def _connection(org_id: uuid.UUID, space_code: str) -> Any:
     from services.worker_agent.questions import secrets
-    from services.worker_agent.source_tests import _ssl_mode
 
     async with scoped_session("svc_catalog", org_id) as session:
         source = await session.scalar(
@@ -144,7 +144,7 @@ async def _connection(org_id: uuid.UUID, space_code: str) -> Any:
         database=source.database_name,
         user=credentials.user,
         password=credentials.password,
-        ssl=_ssl_mode(source),
+        ssl=source_drivers.ssl_mode(source),
         timeout=30,
         statement_cache_size=0,
         server_settings={"application_name": "dataagent-reconcile"},
