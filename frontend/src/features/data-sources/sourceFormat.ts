@@ -53,9 +53,14 @@ export function sourceTone(source: SourceRow): DotTone {
   return 'idle';
 }
 
+/** How a source is read, without the schedule: the facet groups "Nạp về, CDC" with "Nạp về, hằng ngày". */
+export const readMode = (source: Pick<SourceRow, 'mode'>) =>
+  source.mode === 'federated' ? 'Truy vấn tại chỗ' : 'Nạp về';
+
 export function modeLabel(source: Pick<SourceRow, 'mode' | 'refresh_text'>): string {
-  if (source.mode === 'federated') return 'Truy vấn tại chỗ';
-  return source.refresh_text ? `Nạp về · ${source.refresh_text}` : 'Nạp về';
+  return source.mode !== 'federated' && source.refresh_text
+    ? `${readMode(source)} · ${source.refresh_text}`
+    : readMode(source);
 }
 
 /** "Dữ liệu mới nhất": a federated source with no copy reads "theo nguồn". */

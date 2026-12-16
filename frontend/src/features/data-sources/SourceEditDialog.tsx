@@ -24,6 +24,8 @@ const AUTHORITY = [
   { value: 'reference', label: 'Tham chiếu ngoài' },
 ] as const;
 
+const NUMBER = { type: 'number', inputMode: 'numeric' } as const;
+
 const settings = z.object({
   name: z.string().trim().min(1, 'Nhập tên nguồn.').max(200, 'Tối đa 200 ký tự.'),
   authority_level: z.enum(['level_1', 'level_2', 'level_3', 'reference']).nullable(),
@@ -85,15 +87,7 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
       error={save.error?.message ?? current.error?.message}
     >
       <FormRow label="Tên" error={errors.name?.message}>
-        {(ids) => (
-          <Input
-            id={ids.id}
-            aria-describedby={ids.describedBy}
-            aria-invalid={ids.invalid}
-            autoComplete="off"
-            {...form.register('name')}
-          />
-        )}
+        {(field) => <Input {...field} autoComplete="off" {...form.register('name')} />}
       </FormRow>
       <FormRow label="Thẩm quyền" hint="Nguồn cấp cao hơn thắng khi hai nguồn lệch số.">
         {() => (
@@ -106,7 +100,7 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
                 placeholder="Chưa xếp"
                 value={field.value ?? null}
                 onChange={field.onChange}
-                options={AUTHORITY.map((option) => ({ ...option }))}
+                options={[...AUTHORITY]}
               />
             )}
           />
@@ -117,40 +111,19 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
         error={errors.freshness_hours?.message}
         hint="Quá hạn này, số liệu từ nguồn được ghi là cũ. Để trống: không hạn."
       >
-        {(ids) => (
+        {(field) => (
           <Input
-            id={ids.id}
-            type="number"
-            inputMode="numeric"
-            aria-describedby={ids.describedBy}
-            aria-invalid={ids.invalid}
+            {...field}
+            {...NUMBER}
             {...form.register('freshness_hours', { setValueAs: (v) => (v === '' ? null : v) })}
           />
         )}
       </FormRow>
       <FormRow label="Giới hạn truy vấn (giây)" error={errors.query_timeout_s?.message}>
-        {(ids) => (
-          <Input
-            id={ids.id}
-            type="number"
-            inputMode="numeric"
-            aria-describedby={ids.describedBy}
-            aria-invalid={ids.invalid}
-            {...form.register('query_timeout_s')}
-          />
-        )}
+        {(field) => <Input {...field} {...NUMBER} {...form.register('query_timeout_s')} />}
       </FormRow>
       <FormRow label="Truy vấn song song" error={errors.max_concurrency?.message}>
-        {(ids) => (
-          <Input
-            id={ids.id}
-            type="number"
-            inputMode="numeric"
-            aria-describedby={ids.describedBy}
-            aria-invalid={ids.invalid}
-            {...form.register('max_concurrency')}
-          />
-        )}
+        {(field) => <Input {...field} {...NUMBER} {...form.register('max_concurrency')} />}
       </FormRow>
     </Dialog>
   );

@@ -20,9 +20,8 @@ import { askAbout, tableQuestion } from './askAbout';
 import { dataSpacesText, freshnessText, modeLabel, sourceTone } from './sourceFormat';
 
 /*
- * The right-hand inspector: the source stays selected on this screen, the way DeepEye keeps a
- * datasource open beside the list. The full page (tables, drift, the connect form) is one step
- * further; asking uses the same ?q= handoff as the home bar.
+ * The panel beside the list (pattern A). The full page (tables, drift, the connect form) is one
+ * step further; asking uses the same ?q= handoff as the home bar.
  */
 export function SourceInspector({
   source,

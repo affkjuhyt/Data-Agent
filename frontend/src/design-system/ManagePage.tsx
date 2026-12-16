@@ -6,7 +6,14 @@ import { Checkbox } from './Checkbox';
 import { Input } from './Input';
 import { Menu, type MenuEntry } from './Menu';
 import { SkeletonRows } from './SkeletonRow';
-import { SortableTh, tableEmptyRow, TablePager, toggled, type TableView } from './tableView';
+import {
+  ALL_OPTION,
+  SortableTh,
+  tableEmptyRow,
+  TablePager,
+  toggled,
+  type TableView,
+} from './tableView';
 
 const FACET_PREVIEW = 6;
 const TEXT_BUTTON =
@@ -78,6 +85,7 @@ export function ManagePage<T>({
   const viewKey = `${view.page}|${view.query}|${view.activeFilters}`;
   useEffect(() => setSelected(new Set()), [viewKey]);
   const hasFacets = view.filters.length > 0;
+  const columnCount = columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0);
   const pageKeys = view.rows.map(rowKey);
   const allOnPage = pageKeys.length > 0 && pageKeys.every((key) => selected.has(key));
   const someOnPage = pageKeys.some((key) => selected.has(key));
@@ -119,7 +127,7 @@ export function ManagePage<T>({
             </button>
           </div>
           {view.filters.map((spec) => (
-            <Facet key={spec.id} view={view} id={spec.id} label={spec.label} text={spec.text} />
+            <Facet key={spec.id} view={view} spec={spec} />
           ))}
         </aside>
       )}
@@ -248,17 +256,14 @@ export function ManagePage<T>({
                 })}
                 {loading && view.sourceTotal === 0 && (
                   <tr>
-                    <td colSpan={columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0)}>
+                    <td colSpan={columnCount}>
                       <SkeletonRows count={5} />
                     </td>
                   </tr>
                 )}
                 {!loading &&
                   view.total === 0 &&
-                  tableEmptyRow(
-                    columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0),
-                    `Không có ${noun} nào khớp tìm kiếm và bộ lọc.`,
-                  )}
+                  tableEmptyRow(columnCount, `Không có ${noun} nào khớp tìm kiếm và bộ lọc.`)}
               </tbody>
             </table>
           </div>
@@ -270,22 +275,13 @@ export function ManagePage<T>({
   );
 }
 
-function Facet<T>({
-  view,
-  id,
-  label,
-  text,
-}: {
-  view: TableView<T>;
-  id: string;
-  label: string;
-  text?: (value: string) => string;
-}) {
+function Facet<T>({ view, spec }: { view: TableView<T>; spec: TableView<T>['filters'][number] }) {
+  const { id, label, text } = spec;
   const [expanded, setExpanded] = useState(false);
   const picked = view.facet[id];
   const values = (view.options[id] ?? [])
     .map((option) => option.value)
-    .filter((value) => value !== '_all');
+    .filter((value) => value !== ALL_OPTION);
   const shown = expanded ? values : values.slice(0, FACET_PREVIEW);
   return (
     <fieldset className="flex flex-col gap-1">

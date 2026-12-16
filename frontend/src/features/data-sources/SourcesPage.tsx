@@ -25,12 +25,15 @@ import { DataDoors } from './DataDoors';
 import { SourceEditDialog } from './SourceEditDialog';
 import { SourceInspector } from './SourceInspector';
 import { offerable } from './sourceDoors';
-import { dataSpacesText, freshnessText, sourceTone, sourcesSummary } from './sourceFormat';
+import {
+  dataSpacesText,
+  freshnessText,
+  readMode,
+  sourceTone,
+  sourcesSummary,
+} from './sourceFormat';
 
-// The facets group what the rows spell out: "Nạp về, CDC" and "Nạp về, hằng ngày" are both Nạp về.
-const readsBy = (source: SourceRow) =>
-  source.mode === 'federated' ? 'Truy vấn tại chỗ' : 'Nạp về';
-const STATE: Record<ReturnType<typeof sourceTone>, string> = {
+const STATE_OF_TONE: Record<ReturnType<typeof sourceTone>, string> = {
   success: 'Hoạt động',
   info: 'Đang kiểm tra',
   warning: 'Chờ duyệt cấu trúc',
@@ -54,12 +57,16 @@ export default function SourcesPage() {
     [sources.data],
   );
   const doors = (connectors.data?.items ?? []).filter(offerable);
+  const openDoor = (target: { page: string; id?: string }) => {
+    setAddOpen(false);
+    navigate('data', target.page, target.id);
+  };
   const view = useTableView(items, {
     search: (s) => `${s.name} ${s.endpoint} ${s.connector_label} ${s.connector}`,
     filters: [
       { id: 'connector', label: 'Loại kết nối', value: (s) => s.connector_label },
-      { id: 'mode', label: 'Cách đọc', value: readsBy },
-      { id: 'status', label: 'Trạng thái', value: (s) => STATE[sourceTone(s)] },
+      { id: 'mode', label: 'Cách đọc', value: readMode },
+      { id: 'status', label: 'Trạng thái', value: (s) => STATE_OF_TONE[sourceTone(s)] },
     ],
     sorts: [
       { id: 'name', value: (s) => s.name },
@@ -175,10 +182,7 @@ export default function SourcesPage() {
               title="Chưa có dữ liệu để hỏi"
               description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
             />
-            <DataDoors
-              connectors={doors}
-              onOpen={(target) => navigate('data', target.page, target.id)}
-            />
+            <DataDoors connectors={doors} onOpen={openDoor} />
           </div>
         }
         onCreate={() => setAddOpen(true)}
@@ -224,7 +228,7 @@ export default function SourcesPage() {
             cell: (s) => (
               <div className="flex flex-col">
                 <span>
-                  {readsBy(s)}
+                  {readMode(s)}
                   {s.mode !== 'federated' && s.refresh_text ? `, ${s.refresh_text}` : ''}
                 </span>
                 <span className="text-[12px] text-muted-foreground">{freshnessText(s)}</span>
@@ -256,13 +260,7 @@ export default function SourcesPage() {
         size="md"
         onClose={() => setAddOpen(false)}
       >
-        <DataDoors
-          connectors={doors}
-          onOpen={(target) => {
-            setAddOpen(false);
-            navigate('data', target.page, target.id);
-          }}
-        />
+        <DataDoors connectors={doors} onOpen={openDoor} />
       </Dialog>
       {editing && <SourceEditDialog source={editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog

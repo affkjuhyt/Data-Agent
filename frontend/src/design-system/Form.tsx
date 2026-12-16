@@ -29,7 +29,12 @@ export function FormRow({
   label: string;
   error?: string;
   hint?: string;
-  children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode;
+  /** Renders the control with `field` spread on it: its id, description and invalid state. */
+  children: (field: {
+    id: string;
+    'aria-describedby'?: string;
+    'aria-invalid': boolean;
+  }) => ReactNode;
 }) {
   const id = useId();
   const messageId = useId();
@@ -40,7 +45,11 @@ export function FormRow({
         {label}
       </label>
       <div className="flex min-w-0 flex-col gap-1">
-        {children({ id, describedBy: message ? messageId : undefined, invalid: Boolean(error) })}
+        {children({
+          id,
+          'aria-describedby': message ? messageId : undefined,
+          'aria-invalid': Boolean(error),
+        })}
         {message && (
           <p
             id={messageId}

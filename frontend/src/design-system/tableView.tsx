@@ -16,12 +16,9 @@ import { Pagination } from './Pagination';
 import { Select } from './Select';
 import { folds } from '../lib/fold';
 
-/**
- * Client-side search, filter, sort and pagination for a record table.
- * Pages keep their own cells; this owns the four controls every list must have.
- */
 const TABLE_PAGE_SIZE = 20;
-const ALL = '_all';
+/** The option of a filter that keeps every row. */
+export const ALL_OPTION = '_all';
 const FILTER = 'filter:';
 const SORT = 'sort:';
 
@@ -87,6 +84,10 @@ function compareValues(
   return String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
 }
 
+/**
+ * Client-side search, filter, sort and pagination for a record table.
+ * Pages keep their own cells; this owns the four controls every list must have.
+ */
 export function useTableView<T>(
   source: readonly T[],
   config: {
@@ -147,7 +148,8 @@ export function useTableView<T>(
   const columnFilters = useMemo<ColumnFiltersState>(
     () =>
       filters.flatMap((spec) => {
-        const single = filter[spec.id] && filter[spec.id] !== ALL ? filter[spec.id] : undefined;
+        const single =
+          filter[spec.id] && filter[spec.id] !== ALL_OPTION ? filter[spec.id] : undefined;
         const picked = [...(facet[spec.id] ?? [])];
         return single || picked.length
           ? [{ id: FILTER + spec.id, value: { single, picked } satisfies ColumnWanted }]
@@ -181,7 +183,7 @@ export function useTableView<T>(
         (a, b) => a.localeCompare(b, 'vi'),
       );
       out[spec.id] = [
-        { value: ALL, label: `${spec.label}: tất cả` },
+        { value: ALL_OPTION, label: `${spec.label}: tất cả` },
         ...values.map((value) => ({
           value,
           label: `${spec.label}: ${spec.text ? spec.text(value) : value}`,
@@ -226,7 +228,7 @@ export function useTableView<T>(
   };
   const activeFilters =
     Object.values(facet).reduce((sum, values) => sum + values.size, 0) +
-    Object.values(filter).filter((value) => value !== ALL).length;
+    Object.values(filter).filter((value) => value !== ALL_OPTION).length;
 
   return {
     rows: matched.slice(start, start + pageSize).map((row) => row.original),
@@ -309,9 +311,9 @@ export function TableToolbar<T>({
           className="w-[220px] max-[639px]:w-full"
           size="sm"
           label={spec.control ?? `Lọc theo ${spec.label}`}
-          value={view.filter[spec.id] ?? ALL}
+          value={view.filter[spec.id] ?? ALL_OPTION}
           onChange={(value) => view.setFilter(spec.id, value)}
-          options={view.options[spec.id] ?? [{ value: ALL, label: `${spec.label}: tất cả` }]}
+          options={view.options[spec.id] ?? [{ value: ALL_OPTION, label: `${spec.label}: tất cả` }]}
         />
       ))}
       {children}
