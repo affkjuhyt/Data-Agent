@@ -63,7 +63,7 @@ export function FieldList({
         </FieldGroup>
       )}
       {[...groups].map(([group, dims]) => (
-        <FieldGroup key={group} title={`Chiều · ${group}`}>
+        <FieldGroup key={group} title={`Chiều: ${group}`}>
           {dims.map((d) => {
             const clash = d.incompatible_metric_ids.some((id) => metricIds.includes(id));
             return (
@@ -89,7 +89,7 @@ export function FieldList({
 function FieldGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-da-md" aria-label={title}>
-      <h3 className="uppercase text-muted-foreground da-overline">{title}</h3>
+      <h3 className="text-[12px] font-medium text-muted-foreground">{title}</h3>
       <ul className="flex flex-col gap-da-md">{children}</ul>
     </section>
   );

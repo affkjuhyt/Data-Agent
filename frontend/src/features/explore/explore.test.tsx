@@ -203,8 +203,8 @@ describe('ExplorePage', () => {
     wrap(<ExplorePage />);
     await waitFor(() => expect(within(shelf('Chỉ số')).getByText('Nợ xấu (%)')).toBeInTheDocument());
     const time = shelf('Thời gian');
-    expect(within(time).getByRole('combobox', { name: 'Chia theo thời gian' })).toHaveValue('month');
-    expect(within(time).getByRole('combobox', { name: 'Kỳ' })).toHaveValue('2026');
+    expect(within(time).getByRole('button', { name: /Chia theo thời gian/ })).toHaveTextContent('Tháng');
+    expect(within(time).getByRole('button', { name: /Kỳ/ })).toHaveTextContent('Năm 2026');
     // The month is read as the metric's own time, not left behind.
     expect(screen.queryByText(/chưa chia theo tháng hay quý/)).not.toBeInTheDocument();
   });

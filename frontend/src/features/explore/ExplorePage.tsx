@@ -115,15 +115,21 @@ function Explorer({ model: base }: { model: ExploreModel }) {
   const seq = useRef(0);
 
   // A metric and a cut: a dimension, or a grain along the metric's own time (K1).
-  const ready = shelves.metric_ids.length > 0 && (shelves.dimension_ids.length > 0 || !!shelves.grain);
+  const ready =
+    shelves.metric_ids.length > 0 && (shelves.dimension_ids.length > 0 || !!shelves.grain);
   // The years the first metric has data in, for the period picker: one small reading by year.
   const firstMetric = shelves.metric_ids[0];
   const yearsRead = useV1(
     ['exploreYears', firstMetric],
     firstMetric
       ? () =>
-          runExploreQuery({ metric_ids: [firstMetric], dimension_ids: [], filters: [], grain: 'year' }, base).then(
-            (r) => [...new Set(r.rows.map((row) => row.key.slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort(),
+          runExploreQuery(
+            { metric_ids: [firstMetric], dimension_ids: [], filters: [], grain: 'year' },
+            base,
+          ).then((r) =>
+            [
+              ...new Set(r.rows.map((row) => row.key.slice(0, 4)).filter((y) => /^\d{4}$/.test(y))),
+            ].sort(),
           )
       : null,
   );
@@ -162,7 +168,11 @@ function Explorer({ model: base }: { model: ExploreModel }) {
     if (!opened || told.current) return;
     told.current = true;
     if (!opened.result)
-      toast({ tone: 'error', message: 'Chỉ số của câu trả lời không có trong Khám phá (chưa chứng nhận hoặc bạn không có quyền).' });
+      toast({
+        tone: 'error',
+        message:
+          'Chỉ số của câu trả lời không có trong Khám phá (chưa chứng nhận hoặc bạn không có quyền).',
+      });
     else if (opened.result.left.length)
       toast({
         tone: 'info',
@@ -247,9 +257,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
     const lines = [
       header.map(csvCell).join(','),
       ...result.rows.map((r) =>
-        [r.label, ...r.values, ...(result.has_delta ? [r.delta] : [])]
-          .map(csvCell)
-          .join(','),
+        [r.label, ...r.values, ...(result.has_delta ? [r.delta] : [])].map(csvCell).join(','),
       ),
     ];
     const blob = new Blob([`﻿${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
@@ -409,7 +417,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
         <Shelves model={model} state={shelves} onChange={setShelves} years={years} />
 
         {!ready ? (
-          <p className="rounded-lg border border-dashed border-border-strong px-da-xl py-da-2xl text-center text-muted-foreground da-body">
+          <p className="px-1 py-6 text-[14px] text-muted-foreground">
             Kéo một chỉ số và một chiều vào kệ, hoặc hỏi bằng lời.
           </p>
         ) : view.kind === 'locked' ? (

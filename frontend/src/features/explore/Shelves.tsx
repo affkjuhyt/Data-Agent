@@ -3,6 +3,7 @@ import { Button } from '../../design-system/Button';
 import { Checkbox } from '../../design-system/Checkbox';
 import { Icon } from '../../design-system/Icon';
 import { Menu } from '../../design-system/Menu';
+import { Select } from '../../design-system/Select';
 import type { ExploreDimension, ExploreFilter, ExploreModel, Grain } from '../../lib/v1/explore';
 import { cn } from '../../lib/utils';
 import { Dialog } from '../../design-system/Dialog';
@@ -25,6 +26,7 @@ export interface ShelfState {
   grain?: Grain | null;
 }
 
+const ANY = '_any';
 const GRAINS: { value: Grain; label: string }[] = [
   { value: 'day', label: 'Ngày' },
   { value: 'week', label: 'Tuần' },
@@ -129,38 +131,30 @@ export function Shelves({
       {/* K1: the period and the grain of a cut along time; Khám phá read every period summed. */}
       <div role="group" aria-label="Kệ Thời gian" className="flex flex-wrap items-center gap-da-md">
         <span className="w-[56px] shrink-0 text-muted-foreground da-caption">Thời gian</span>
-        <label className="inline-flex items-center gap-da-xs text-muted-foreground da-caption">
-          Kỳ
-          <select
-            aria-label="Kỳ"
-            value={state.period ?? ''}
-            onChange={(e) => onChange({ ...state, period: e.target.value || null })}
-            className="rounded-sm border border-border bg-card px-da-sm py-[3px] text-foreground da-body-small"
-          >
-            <option value="">Mọi kỳ</option>
-            {[...new Set([...years, ...(state.period ? [state.period] : [])])].map((y) => (
-              <option key={y} value={y}>
-                {/^\d{4}$/.test(y) ? `Năm ${y}` : y}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline-flex items-center gap-da-xs text-muted-foreground da-caption">
-          Chia theo
-          <select
-            aria-label="Chia theo thời gian"
-            value={state.grain ?? ''}
-            onChange={(e) => onChange({ ...state, grain: (e.target.value || null) as Grain | null })}
-            className="rounded-sm border border-border bg-card px-da-sm py-[3px] text-foreground da-body-small"
-          >
-            <option value="">Không chia</option>
-            {GRAINS.map((g) => (
-              <option key={g.value} value={g.value}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          size="sm"
+          label="Kỳ"
+          value={state.period ?? ANY}
+          onChange={(value) => onChange({ ...state, period: value === ANY ? null : value })}
+          options={[
+            { value: ANY, label: 'Mọi kỳ' },
+            ...[...new Set([...years, ...(state.period ? [state.period] : [])])].map((y) => ({
+              value: y,
+              label: /^\d{4}$/.test(y) ? `Năm ${y}` : y,
+            })),
+          ]}
+          className="w-[140px]"
+        />
+        <Select
+          size="sm"
+          label="Chia theo thời gian"
+          value={state.grain ?? ANY}
+          onChange={(value) =>
+            onChange({ ...state, grain: value === ANY ? null : (value as Grain) })
+          }
+          options={[{ value: ANY, label: 'Không chia' }, ...GRAINS]}
+          className="w-[140px]"
+        />
       </div>
 
       {editing && (

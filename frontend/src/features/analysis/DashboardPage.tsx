@@ -6,7 +6,6 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { BuildBoard, YourBoards } from './DashboardBoards';
-import { StatusChip } from '../../design-system/StatusChip';
 import { folds } from '../../lib/fold';
 import { formatCompact, formatPercent } from '../../lib/formatVN';
 import { type KpiTile, getKpiBoard, whyQuestion } from '../../lib/v1/kpiBoard';
@@ -46,27 +45,29 @@ function CertifiedMetricCard({
   onDefine: () => void;
 }) {
   const why = tile ? whyQuestion(metric.name, tile) : null;
+  // Every metric here is certified, so the card does not say so; the figure leads.
   return (
-    <article className="flex h-full flex-col items-start gap-da-sm rounded-lg border border-border bg-card p-da-xl">
-      <span className="text-muted-foreground da-caption">{metric.code}</span>
-      <span className="text-foreground da-heading-3">{metric.name}</span>
+    <article className="flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4">
+      <header className="flex items-baseline gap-2">
+        <h3 className="min-w-0 flex-1 truncate text-[14px] font-semibold">{metric.name}</h3>
+        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{metric.code}</span>
+      </header>
       <Figure tile={tile} loading={loading} />
-      <StatusChip tone="success">Chứng nhận</StatusChip>
       {metric.usage_text && (
-        <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
+        <p className="text-[12px] text-muted-foreground">{metric.usage_text}</p>
       )}
-      <div className="mt-auto flex flex-wrap items-center gap-da-sm pt-da-sm">
-        <Button kind="primary" size="sm" onClick={onAsk}>
+      <div className="mt-auto flex flex-wrap items-center gap-1 border-t border-border pt-3">
+        <Button kind="ghost" size="sm" onClick={onAsk}>
           Hỏi chỉ số này
-        </Button>
-        <Button kind="ghost" size="sm" onClick={onDefine}>
-          Xem định nghĩa
         </Button>
         {why && (
           <Button kind="ghost" size="sm" onClick={() => onAskWhy(why)}>
             Vì sao thay đổi?
           </Button>
         )}
+        <Button kind="ghost" size="sm" onClick={onDefine} className="ml-auto text-muted-foreground">
+          Xem định nghĩa
+        </Button>
       </div>
     </article>
   );
@@ -85,8 +86,9 @@ export default function DashboardPage() {
   const ask = (name: string) => handOver(askQuestion(name));
 
   return (
-    <div className="flex flex-col gap-[20px] px-da-3xl py-da-xl max-[767px]:px-da-lg">
+    <div className="flex flex-col gap-6 px-8 py-6 max-[767px]:px-3">
       <PageHeader
+        kind="model"
         title="Dashboard"
         description="Các chỉ số đã chứng nhận của Data Space này, với số tháng gần nhất. Hỏi một chỉ số để xem chi tiết."
       />
@@ -165,7 +167,7 @@ function Board({
   return (
     <ul
       aria-label="Chỉ số đã chứng nhận"
-      className="grid grid-cols-3 gap-da-lg max-[1023px]:grid-cols-2 max-[767px]:grid-cols-1"
+      className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3"
     >
       {shown.map((metric) => (
         <li key={metric.id} className="h-full">
@@ -186,32 +188,35 @@ function Board({
 function Figure({ tile, loading }: { tile: KpiTile | undefined; loading: boolean }) {
   if (!tile || tile.value === null) {
     return (
-      <span className="text-muted-foreground da-caption">
-        {loading ? 'Đang đọc số…' : 'Chưa đọc được số theo tháng'}
-      </span>
+      <p className="text-[13px] text-muted-foreground">
+        {loading ? 'Đang đọc số…' : 'Chưa đọc được số theo tháng.'}
+      </p>
     );
   }
   const up = tile.change !== null && tile.change > 0;
   const down = tile.change !== null && tile.change < 0;
   return (
-    <span className="flex w-full flex-col gap-da-xs" aria-label={`Số tháng ${tile.period}`}>
-      <span className="flex items-baseline gap-da-sm">
-        <span className="text-foreground da-heading-2 tabular-nums">
+    <div className="flex flex-col gap-1" aria-label={`Số tháng ${tile.period}`}>
+      <div className="flex items-baseline gap-2">
+        <span className="text-[28px] font-semibold leading-9 tracking-tight tabular-nums">
           {formatCompact(tile.value)}
         </span>
-        <span className="text-muted-foreground da-caption">tháng {tile.period}</span>
-      </span>
+        <span className="text-[12px] text-muted-foreground">tháng {tile.period}</span>
+      </div>
       {tile.change !== null && (
-        <span className="text-muted-foreground da-caption tabular-nums">
-          {up ? '▲' : down ? '▼' : '■'} {formatPercent(Math.abs(tile.change))} so với tháng{' '}
-          {tile.previous_period}
-        </span>
+        <p className="text-[12px] tabular-nums text-muted-foreground">
+          <span className={up ? 'text-success' : down ? 'text-destructive' : undefined}>
+            {up ? '+' : down ? '−' : ''}
+            {formatPercent(Math.abs(tile.change))}
+          </span>{' '}
+          so với tháng {tile.previous_period}
+        </p>
       )}
       <Spark values={tile.series} />
       {tile.partial_note && (
-        <span className="text-muted-foreground da-caption">{tile.partial_note}</span>
+        <p className="text-[12px] text-muted-foreground">{tile.partial_note}</p>
       )}
-    </span>
+    </div>
   );
 }
 
@@ -230,7 +235,7 @@ function Spark({ values }: { values: number[] }) {
             y={24 - h}
             width={4}
             height={h}
-            className={i === values.length - 1 ? 'fill-primary' : 'fill-muted-foreground/40'}
+            className={i === values.length - 1 ? 'fill-chart-1' : 'fill-chart-1/35'}
           />
         );
       })}
