@@ -1,15 +1,11 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { toast as sonner, Toaster } from 'sonner';
-import { cn } from '../lib/utils';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 
 /*
- * Figma "Toast" (2080:689) and "Spec · Component · Toast": inverted (foreground) surface,
- * radius-lg, shadow-lg, 360–440 wide, bottom-right 24px from the edges.
- * Auto-dismiss after 2.5 s, 5 s when it carries an action (Hoàn tác); hovering pauses the count.
- * At most three stacked; a new toast pushes the older ones up. Sonner keeps the stack and the
- * clock; the surface is ours, drawn with toast.custom.
+ * shadcn's sonner toast: a light card bottom-right, 2.5 s, 5 s with an action (Hoàn tác), hover
+ * pauses, three at most. Sonner keeps the stack and the clock; the body is ours for its roles.
  */
 type ToastTone = 'success' | 'error' | 'info';
 
@@ -24,12 +20,6 @@ const ICON: Record<ToastTone, { name: IconName; className: string }> = {
   success: { name: 'check', className: 'text-success' },
   error: { name: 'alert', className: 'text-error' },
   info: { name: 'info', className: 'text-info' },
-};
-
-const ACTION: Record<ToastTone, string> = {
-  success: 'text-success',
-  error: 'text-error',
-  info: 'text-info',
 };
 
 const MAX_STACK = 3;
@@ -69,10 +59,10 @@ function ToastBody({ id, tone, message, action }: ToastOptions & { id: number | 
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className="flex w-[420px] [--icon-fill:transparent] max-w-[calc(100vw-48px)] items-center gap-da-md rounded-lg bg-foreground px-da-lg py-da-md shadow-lg"
+      className="flex w-[420px] [--icon-fill:transparent] max-w-[calc(100vw-48px)] items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 shadow-lg"
     >
       <Icon name={icon.name} className={icon.className} />
-      <p className="min-w-0 flex-1 text-card da-body-small">{message}</p>
+      <p className="min-w-0 flex-1 text-[13px] leading-5 text-foreground">{message}</p>
       {action && (
         <Button
           kind="ghost"
@@ -81,7 +71,7 @@ function ToastBody({ id, tone, message, action }: ToastOptions & { id: number | 
             action.onClick();
             sonner.dismiss(id);
           }}
-          className={cn('h-auto shrink-0 px-0 hover:bg-transparent da-body-strong', ACTION[tone])}
+          className="shrink-0 font-medium"
         >
           {action.label}
         </Button>
@@ -91,7 +81,7 @@ function ToastBody({ id, tone, message, action }: ToastOptions & { id: number | 
         size="sm"
         aria-label="Đóng thông báo"
         onClick={() => sonner.dismiss(id)}
-        className="size-7 shrink-0 p-0 text-muted-foreground hover:bg-transparent hover:text-card"
+        className="size-7 shrink-0 p-0 text-muted-foreground"
       >
         <Icon name="x" />
       </Button>

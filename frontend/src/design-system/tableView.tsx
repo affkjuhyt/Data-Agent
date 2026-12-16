@@ -1,4 +1,15 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import {
+  getCoreRowModel,
+  getFacetedRowModel,
+  getFacetedUniqueValues,
+  getFilteredRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type SortingState,
+} from '@tanstack/react-table';
+import { useMemo, useState, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { Input } from './Input';
 import { Pagination } from './Pagination';
@@ -11,6 +22,10 @@ import { folds } from '../lib/fold';
  */
 const TABLE_PAGE_SIZE = 20;
 const ALL = '_all';
+const FILTER = 'filter:';
+const SORT = 'sort:';
+
+type ColumnWanted = { single?: string; picked: string[] };
 
 type SortDir = 'asc' | 'desc';
 
@@ -91,6 +106,68 @@ export function useTableView<T>(
   const [page, setPage] = useState(1);
   const [facet, setFacet] = useState<Record<string, ReadonlySet<string>>>({});
 
+  const { predicate, search, sorts } = config;
+  const data = useMemo(
+    () => (predicate ? source.filter(predicate) : [...source]),
+    [predicate, source],
+  );
+  // TanStack Table does the work (the shadcn data-table): one column per filter and per sort.
+  const columns = useMemo<ColumnDef<T>[]>(
+    () => [
+      ...filters.map(
+        (spec): ColumnDef<T> => ({
+          id: FILTER + spec.id,
+          accessorFn: spec.value,
+          filterFn: (row, id, wanted: ColumnWanted) => {
+            const value = row.getValue<string>(id);
+            return (
+              (!wanted.single || value === wanted.single) &&
+              (wanted.picked.length === 0 || wanted.picked.includes(value))
+            );
+          },
+        }),
+      ),
+      ...sorts.map(
+        (spec): ColumnDef<T> => ({
+          id: SORT + spec.id,
+          accessorFn: spec.value,
+          sortingFn: (a, b, id) => compareValues(a.getValue(id), b.getValue(id)),
+          sortUndefined: 'last',
+        }),
+      ),
+    ],
+    [filters, sorts],
+  );
+  const columnFilters = useMemo<ColumnFiltersState>(
+    () =>
+      filters.flatMap((spec) => {
+        const single = filter[spec.id] && filter[spec.id] !== ALL ? filter[spec.id] : undefined;
+        const picked = [...(facet[spec.id] ?? [])];
+        return single || picked.length
+          ? [{ id: FILTER + spec.id, value: { single, picked } satisfies ColumnWanted }]
+          : [];
+      }),
+    [facet, filter, filters],
+  );
+  const sorting = useMemo<SortingState>(
+    () => (sort ? [{ id: SORT + sort.id, desc: sort.dir === 'desc' }] : []),
+    [sort],
+  );
+  const table = useReactTable({
+    data,
+    columns,
+    state: { globalFilter: query.trim(), columnFilters, sorting },
+    // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
+    globalFilterFn: (row, _column, wanted: string) => folds(search(row.original), wanted),
+    getColumnCanGlobalFilter: () => true,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
+  });
+  const matched = table.getSortedRowModel().rows;
+
   const options = useMemo(() => {
     const out: Record<string, { value: string; label: string }[]> = {};
     for (const spec of filters) {
@@ -108,47 +185,11 @@ export function useTableView<T>(
     return out;
   }, [filters, source]);
 
-  // Every condition but one facet: what that facet's counts are taken over.
-  const keeps = useCallback(
-    (row: T, skipFacet?: string) => {
-      // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
-      const q = query.trim();
-      if (q && !folds(config.search(row), q)) return false;
-      if (config.predicate && !config.predicate(row)) return false;
-      return filters.every((spec) => {
-        const chosen = filter[spec.id] ?? ALL;
-        if (chosen !== ALL && spec.value(row) !== chosen) return false;
-        const picked = facet[spec.id];
-        return spec.id === skipFacet || !picked?.size || picked.has(spec.value(row));
-      });
-    },
-    [config, facet, filter, filters, query],
-  );
-
-  const facetCounts = useMemo(() => {
-    const out: Record<string, Map<string, number>> = {};
-    for (const spec of filters) {
-      const counts = new Map<string, number>();
-      for (const row of source) {
-        if (!keeps(row, spec.id)) continue;
-        const value = spec.value(row);
-        if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
-      }
-      out[spec.id] = counts;
-    }
-    return out;
-  }, [filters, keeps, source]);
-
-  const matched = useMemo(() => {
-    const rows = source.filter((row) => keeps(row));
-    if (!sort) return rows;
-    const spec = config.sorts.find((item) => item.id === sort.id);
-    if (!spec) return rows;
-    return [...rows].sort((a, b) => {
-      const order = compareValues(spec.value(a), spec.value(b));
-      return sort.dir === 'asc' ? order : -order;
-    });
-  }, [config.sorts, keeps, sort, source]);
+  // A facet counts over every condition but its own (TanStack's faceted row model).
+  const facetCounts: Record<string, Map<string, number>> = {};
+  for (const spec of filters) {
+    facetCounts[spec.id] = table.getColumn(FILTER + spec.id)?.getFacetedUniqueValues() ?? new Map();
+  }
 
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const current = Math.min(page, pageCount);
@@ -168,7 +209,6 @@ export function useTableView<T>(
     );
     setPage(1);
   };
-
   const toggleFacet = (id: string, value: string) => {
     setFacet((prev) => ({ ...prev, [id]: toggled(prev[id], value) }));
     setPage(1);
@@ -183,7 +223,7 @@ export function useTableView<T>(
     Object.values(filter).filter((value) => value !== ALL).length;
 
   return {
-    rows: matched.slice(start, start + pageSize),
+    rows: matched.slice(start, start + pageSize).map((row) => row.original),
     sourceTotal: source.length,
     facet,
     toggleFacet,
