@@ -101,7 +101,7 @@ The only inventory. It deploys the single-node dev server from
 | --- | --- | --- |
 | `k8s_env` | `dev` | applies `deploy/k8s/dev/` |
 | `secrets_env_file`, `openbao_keys_file`, `openbao_env_file` | under `deploy/k8s/dev/` | server-only state, git-ignored |
-| `image_registry` / `image_push` | `localhost:5001` / `true` | OrbStack pulls from the local registry |
+| `image_registry` / `image_push` | `localhost:5001` / `true` | OrbStack pulls from the local registry; `make` passes the registry it finds (5001 if it answers, else the LAN server's 5000) |
 | `git_sync_enabled` | `false` | people edit code in this same checkout; a sync would `git switch main` and pull into their working tree |
 | `git_branch` | `main` | used only if sync is turned on |
 | `apply_databases` / `apply_services` | `true` | |
