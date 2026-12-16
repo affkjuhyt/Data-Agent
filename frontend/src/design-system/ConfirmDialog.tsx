@@ -1,10 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Modal } from '@heroui/react';
+import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { cn } from '../lib/utils';
 import { Button } from './Button';
 
 /*
- * Irreversible confirm on HeroUI Modal (alertdialog). Focus starts on Huỷ; Esc cancels.
+ * Irreversible confirm: an alertdialog on React Aria's Modal, shadcn's look. Focus starts on Huỷ;
+ * Esc cancels.
  */
 export function ConfirmDialog({
   open,
@@ -31,39 +32,35 @@ export function ConfirmDialog({
   onCancel: () => void;
   size?: 'sm' | 'md';
 }) {
-  if (!open) return null;
   return (
-    <Modal>
-      <Modal.Backdrop
-        isOpen={open}
-        onOpenChange={(next) => !next && onCancel()}
-        isDismissable
-        className="z-[var(--z-dialog)] bg-scrim"
+    <ModalOverlay
+      isOpen={open}
+      onOpenChange={(next) => !next && onCancel()}
+      isDismissable
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-scrim p-4"
+    >
+      <Modal
+        className={cn(
+          'max-w-[calc(100vw-32px)] rounded-lg border border-border bg-card shadow-lg outline-none',
+          size === 'md' ? 'w-[560px]' : 'w-[440px]',
+        )}
       >
-        <Modal.Container
-          placement="center"
-          className={cn('max-w-[calc(100vw-32px)]', size === 'md' ? 'w-[560px]' : 'w-[440px]')}
-        >
-          <Modal.Dialog
-            role="alertdialog"
-            className="flex flex-col gap-da-md rounded-xl bg-card p-da-xl shadow-lg outline-none"
+        <Dialog role="alertdialog" className="flex flex-col gap-3 p-5 outline-none">
+          <ConfirmBody
+            title={title}
+            confirmLabel={confirmLabel}
+            cancelLabel={cancelLabel}
+            tone={tone}
+            loading={loading}
+            error={error}
+            onConfirm={onConfirm}
+            onCancel={onCancel}
           >
-            <ConfirmBody
-              title={title}
-              confirmLabel={confirmLabel}
-              cancelLabel={cancelLabel}
-              tone={tone}
-              loading={loading}
-              error={error}
-              onConfirm={onConfirm}
-              onCancel={onCancel}
-            >
-              {children}
-            </ConfirmBody>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+            {children}
+          </ConfirmBody>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
 
@@ -93,19 +90,19 @@ function ConfirmBody({
 
   return (
     <>
-      <Modal.Header className="p-0">
-        <Modal.Heading className="text-foreground da-heading-2">{title}</Modal.Heading>
-      </Modal.Header>
-      <Modal.Body className="p-0 text-muted-foreground da-body-small">{children}</Modal.Body>
-      {error && <p className="text-error da-caption">{error}</p>}
-      <Modal.Footer className="justify-end gap-da-sm p-0">
+      <Heading slot="title" className="text-[16px] font-semibold leading-6 text-foreground">
+        {title}
+      </Heading>
+      <div className="text-[13px] leading-5 text-muted-foreground">{children}</div>
+      {error && <p className="text-[13px] text-destructive">{error}</p>}
+      <div className="flex justify-end gap-2 pt-2">
         <Button ref={cancelRef} kind="ghost" onClick={onCancel}>
           {cancelLabel}
         </Button>
         <Button kind={tone} loading={loading} onClick={onConfirm}>
           {confirmLabel}
         </Button>
-      </Modal.Footer>
+      </div>
     </>
   );
 }

@@ -2,9 +2,7 @@ import { Tab, TabList, Tabs as AriaTabs } from 'react-aria-components';
 import { cn } from '../lib/utils';
 
 /*
- * Tab list on React Aria Components 1.23 (HeroUI peer). HeroUI Tabs 3.2.9 needs
- * element.getAnimations for its indicator; jsdom does not provide it, so the list stays on RAC
- * until the test environment does. The caller keeps the value in the URL and draws the panel.
+ * Tab list on React Aria Components. The caller keeps the value in the URL and draws the panel.
  */
 interface TabItem<V extends string> {
   value: V;

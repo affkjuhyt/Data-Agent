@@ -1,21 +1,29 @@
 import React from 'react';
-import { Button as HeroButton, buttonVariants } from '@heroui/react';
+import { cva } from 'class-variance-authority';
 import { cn } from '../lib/utils';
 import { Icon, type IconName } from './Icon';
 
 /*
- * Product Button API (kind / size / loading / icon) on HeroUI 3.2.9.
- * At most one Primary per region; Danger only behind ConfirmDialog.
- * Inactive stays focusable (aria-disabled / isPending) so a tooltip can explain why.
+ * shadcn's Button with the product API (kind / size / loading / icon). At most one primary per
+ * region; danger only behind ConfirmDialog. An inactive button stays focusable (aria-disabled,
+ * never native disabled) so a tooltip can still say why.
  */
 export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger';
 
-const VARIANT: Record<ButtonKind, 'primary' | 'secondary' | 'ghost' | 'danger'> = {
-  primary: 'primary',
-  secondary: 'secondary',
-  ghost: 'ghost',
-  danger: 'danger',
-};
+const variants = cva(
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0',
+  {
+    variants: {
+      kind: {
+        primary: 'bg-primary text-primary-foreground hover:bg-primary-hover',
+        secondary: 'border border-input bg-card text-foreground hover:bg-accent',
+        ghost: 'text-foreground hover:bg-accent',
+        danger: 'bg-destructive text-primary-foreground hover:bg-destructive/90',
+      },
+      size: { md: 'h-8 px-3 text-[13px]', sm: 'h-7 px-2 text-[12px]' },
+    },
+  },
+);
 
 /** The look of a Button, for an element that must be something else (a link: LinkButton). */
 export const buttonClass = ({
@@ -31,18 +39,13 @@ export const buttonClass = ({
   loading?: boolean;
   className?: string;
 }) =>
-  cn(
-    buttonVariants({ variant: VARIANT[kind], size }),
-    (disabled || loading) && 'cursor-not-allowed opacity-85',
-    className,
-  );
+  cn(variants({ kind, size }), (disabled || loading) && 'cursor-not-allowed opacity-55', className);
 
-interface ButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
+interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   kind?: ButtonKind;
   size?: 'md' | 'sm';
   icon?: IconName;
   loading?: boolean;
-  onClick?: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -57,34 +60,33 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       children,
       type = 'button',
       onClick,
+      'aria-busy': ariaBusy,
       ...rest
     },
     ref,
   ) => {
     const inactive = Boolean(disabled || loading);
-    const { 'aria-busy': ariaBusy, ...heroRest } = rest;
-    // SqlPage keeps the label still and marks busy without HeroUI isPending's spinner.
+    // A page can mark busy without the spinner (SqlPage keeps its label still).
     const busy = Boolean(loading || ariaBusy);
     return (
-      <HeroButton
+      <button
         ref={ref}
         type={type}
-        variant={VARIANT[kind]}
-        size={size}
-        // isPending marks data-pending + aria-disabled and keeps the button focusable.
-        // Do not pass isDisabled: that sets native disabled and drops the reason tooltip.
-        isPending={loading || undefined}
-        aria-disabled={!loading && disabled ? true : undefined}
-        onClick={inactive ? (event) => event.preventDefault() : onClick}
-        className={cn(className)}
-        {...heroRest}
-        // HeroUI 3.2 drops aria-busy on the root; data-busy keeps SqlPage's still-label busy state.
+        aria-disabled={inactive || undefined}
+        data-pending={loading || undefined}
         data-busy={busy || undefined}
         aria-busy={busy || undefined}
+        onClick={inactive ? (event) => event.preventDefault() : onClick}
+        className={cn(variants({ kind, size }), className)}
+        {...rest}
       >
-        {loading ? <Icon name="refresh" className="animate-spin" /> : icon ? <Icon name={icon} /> : null}
+        {loading ? (
+          <Icon name="refresh" className="animate-spin" />
+        ) : icon ? (
+          <Icon name={icon} />
+        ) : null}
         {children}
-      </HeroButton>
+      </button>
     );
   },
 );
