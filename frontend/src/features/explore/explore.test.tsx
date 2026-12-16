@@ -59,7 +59,7 @@ async function nplByRegion() {
   await field('Nợ xấu (%)');
   await field('Vùng');
   await field('Quý');
-  return screen.findByRole('heading', { name: 'Nợ xấu (%) theo vùng · Q2/2026 so với Q3/2026' });
+  return screen.findByRole('heading', { name: 'Nợ xấu (%) theo vùng, Q2/2026 so với Q3/2026' });
 }
 
 describe('format', () => {
@@ -102,7 +102,7 @@ describe('ExplorePage', () => {
     await field('Quý');
     expect(
       await screen.findByRole('heading', {
-        name: 'Nợ xấu (%) theo vùng · Q2/2026 so với Q3/2026',
+        name: 'Nợ xấu (%) theo vùng, Q2/2026 so với Q3/2026',
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^NPL_RATIO v4/)).toBeInTheDocument();
@@ -203,8 +203,8 @@ describe('ExplorePage', () => {
     wrap(<ExplorePage />);
     await waitFor(() => expect(within(shelf('Chỉ số')).getByText('Nợ xấu (%)')).toBeInTheDocument());
     const time = shelf('Thời gian');
-    expect(within(time).getByRole('combobox', { name: 'Chia theo thời gian' })).toHaveValue('month');
-    expect(within(time).getByRole('combobox', { name: 'Kỳ' })).toHaveValue('2026');
+    expect(within(time).getByRole('button', { name: /Chia theo thời gian/ })).toHaveTextContent('Tháng');
+    expect(within(time).getByRole('button', { name: /Kỳ/ })).toHaveTextContent('Năm 2026');
     // The month is read as the metric's own time, not left behind.
     expect(screen.queryByText(/chưa chia theo tháng hay quý/)).not.toBeInTheDocument();
   });

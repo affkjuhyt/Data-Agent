@@ -98,8 +98,8 @@ describe('readExploreResult', () => {
       { metric_ids: ['m-npl'], dimension_ids: ['d-region', 'd-quarter'], filters: [] },
       model,
     );
-    expect(result.title).toBe('Nợ xấu (%) theo vùng · Q2 so với Q3');
-    expect(result.subtitle_text).toBe('NPL_RATIO v4 · 0,8 giây');
+    expect(result.title).toBe('Nợ xấu (%) theo vùng, Q2 so với Q3');
+    expect(result.subtitle_text).toBe('NPL_RATIO v4 trong 0,8 giây');
     expect(result.series.map((s) => s.key)).toEqual(['Q2', 'Q3']);
     expect(result.rows[0]).toMatchObject({ key: 'Bắc', values: [1.5, 2], delta: 0.5 });
     expect(result.rows[1]).toMatchObject({ key: 'Nam', values: [1, null], delta: null });

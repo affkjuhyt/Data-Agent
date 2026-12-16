@@ -425,31 +425,18 @@ function runOf(run: PipelineDetailWire['last_run'] | null): Pipeline['last_run']
   return { started_at: run.started_at, duration_s: Math.max(0, seconds) };
 }
 
-/**
- * A2: POST /v1/pipelines (PipelineCreate) — a draft on its input datasets; the conversation starts
- * empty. The screen names the input table ("raw.ld_loans"), so it is found among the datasets
- * first; 422 when no dataset has that name.
- */
-export const createPipeline = async (body: { name: string; input_table: string }) => {
-  const wanted = body.input_table.trim();
-  const found = await ok<Page<DatasetRow>>(
-    api.GET('/v1/datasets', {
-      params: {
-        query: {
-          q: wanted.split('.').pop(),
-          page_size: 50,
-        },
-      },
-    }),
-  );
-  const dataset = found.items.find((d) => tableName(d) === wanted || d.table_name === wanted);
-  if (!dataset) throw new V1Error(422, 'validation_failed', `Không tìm thấy bảng ${wanted}.`);
-  const created = await v1Send<PipelineWire>('POST', '/pipelines', {
-    name: body.name,
-    input_dataset_ids: [dataset.id],
-  } satisfies Omit<components['schemas']['PipelineCreate'], 'scope'>);
-  return readPipeline(created, new Map([[dataset.id, tableName(dataset)]]));
-};
+/** A2: POST /v1/pipelines, a draft on its input datasets; `names` reads the inputs back by name. */
+export const createPipeline = async (
+  body: Pick<
+    components['schemas']['PipelineCreate'],
+    'name' | 'input_dataset_ids' | 'instruction' | 'scope'
+  >,
+  names: Map<string, string>,
+) => readPipeline(await v1Send<PipelineWire>('POST', '/pipelines', body), names);
+
+/** PATCH /v1/pipelines/{id}: turn on or pause (back to draft is refused, 409). */
+export const setPipelineStatus = async (id: string, status: 'active' | 'paused') =>
+  ok(api.PATCH('/v1/pipelines/{id}', { params: { path: { id } }, body: { status } }));
 
 /** A2: POST /v1/pipelines/{id}/runs (202); 409 while a run is going (no overlapping runs). */
 export const runPipeline = async (id: string) =>
