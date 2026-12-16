@@ -71,8 +71,8 @@ describe('SqlPage', () => {
     expect(sqlText()).toBe(before);
 
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
-    expect(screen.getByText('Quyền: Rủi ro tín dụng · cột customer_id đã che')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
+    expect(screen.getByText(/Quyền: Rủi ro tín dụng; cột customer_id đã che/)).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'ĐB sông Hồng' })).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: 'Dùng NPL_RATIO v4' })).not.toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('SqlPage', () => {
     expect(run).toHaveAttribute('data-busy', 'true');
     expect(run.querySelector('.animate-spin')).toBeNull();
     expect(document.querySelector('.sql-run-bar')).not.toBeNull();
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
     expect(run).not.toHaveAttribute('data-busy');
     expect(document.querySelector('.sql-run-bar')).toBeNull();
   });
@@ -139,7 +139,7 @@ describe('SqlPage', () => {
     wrap(<SqlPage />);
     await waitFor(() => expect(sqlText()).toContain('FROM mart.loans_dedup_0930'));
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Biểu đồ' }));
     expect(await screen.findByText('npl theo region')).toBeInTheDocument();
 
@@ -174,9 +174,11 @@ describe('SqlPage', () => {
     expect(await screen.findByRole('treeitem', { name: 'balance' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Lọc theo region' })).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Câu đã chạy' })).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: 'Lịch sử (1)' }));
+    expect(screen.getByRole('region', { name: 'Câu đã chạy' })).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bảng' }));
     fireEvent.change(screen.getByLabelText('Tìm trong kết quả'), { target: { value: 'song' } });
     expect(screen.getByText('ĐB sông Hồng')).toBeInTheDocument();
     expect(screen.queryByText('Tây Nguyên')).not.toBeInTheDocument();
@@ -192,7 +194,7 @@ describe('SqlPage', () => {
 
     placeCaret(0);
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
   });
 
   it('opens a certified metric when the statement names its code', async () => {

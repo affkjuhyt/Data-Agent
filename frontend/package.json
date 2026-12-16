@@ -47,6 +47,7 @@
     "react-error-boundary": "6.1.6",
     "react-hook-form": "^7.93.0",
     "react-markdown": "10.1.0",
+    "react-resizable-panels": "^4.27.4",
     "react-stately": "3.51.0",
     "recharts": "^3.8.1",
     "rehype-sanitize": "6.0.0",
