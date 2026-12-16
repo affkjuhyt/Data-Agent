@@ -5,9 +5,11 @@ import { Button } from './Button';
 import { Checkbox } from './Checkbox';
 import { Input } from './Input';
 import { Menu, type MenuEntry } from './Menu';
-import { SortableTh, tableEmptyRow, TablePager, type TableView } from './tableView';
+import { SortableTh, tableEmptyRow, TablePager, toggled, type TableView } from './tableView';
 
 const FACET_PREVIEW = 6;
+const TEXT_BUTTON =
+  'text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline';
 
 interface ManageColumn<T> {
   /** A sort id from useTableView's `sorts`; without it the header does not sort. */
@@ -61,13 +63,7 @@ export function ManagePage<T>({
   const allOnPage = pageKeys.length > 0 && pageKeys.every((key) => selected.has(key));
   const someOnPage = pageKeys.some((key) => selected.has(key));
   const selectedRows = view.rows.filter((row) => selected.has(rowKey(row)));
-  const toggleRow = (key: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggleRow = (key: string) => setSelected((prev) => toggled(prev, key));
   const togglePage = () =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -90,11 +86,7 @@ export function ManagePage<T>({
           <div className="flex items-center gap-2">
             <h2 className="flex-1 text-[14px] font-semibold">Bộ lọc</h2>
             {view.activeFilters > 0 && (
-              <button
-                type="button"
-                onClick={view.clearFacets}
-                className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
+              <button type="button" onClick={view.clearFacets} className={TEXT_BUTTON}>
                 Bỏ lọc ({view.activeFilters})
               </button>
             )}
@@ -245,7 +237,7 @@ function Facet<T>({
 }) {
   const [expanded, setExpanded] = useState(false);
   const picked = view.facet[id];
-  const values = [...(view.options[id] ?? [])]
+  const values = (view.options[id] ?? [])
     .map((option) => option.value)
     .filter((value) => value !== '_all');
   const shown = expanded ? values : values.slice(0, FACET_PREVIEW);
@@ -278,7 +270,7 @@ function Facet<T>({
         <button
           type="button"
           onClick={() => setExpanded((open) => !open)}
-          className="self-start text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          className={cn('self-start', TEXT_BUTTON)}
         >
           {expanded ? 'Thu gọn' : `Thêm ${values.length - FACET_PREVIEW}`}
         </button>

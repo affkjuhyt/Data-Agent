@@ -22,8 +22,6 @@ export function StatusChip({
 }: {
   tone: StatusTone;
   children: ReactNode;
-  /** Kept for callers of the old dot; the chip always colours its words. */
-  colorText?: boolean;
   className?: string;
 }) {
   return (

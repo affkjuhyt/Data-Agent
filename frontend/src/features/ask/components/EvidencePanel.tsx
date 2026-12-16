@@ -93,7 +93,7 @@ function RunDetail({ run, index, total }: { run: EvidenceRun; index: number; tot
       </KV>
       {fresh && (
         <KV k="Độ mới">
-          <StatusChip tone={FRESH_TONE[fresh.tone]} colorText>
+          <StatusChip tone={FRESH_TONE[fresh.tone]}>
             {fresh.label}{typeof prov?.age_seconds === 'number' ? ` · ${formatDuration(prov.age_seconds * 1000)}` : ''}
           </StatusChip>
         </KV>

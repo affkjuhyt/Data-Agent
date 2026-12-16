@@ -454,7 +454,7 @@ function TileRow({
             onClick={onSelect}
             className="h-auto self-start px-0 py-0 underline-offset-2 hover:underline"
           >
-            <StatusChip tone="primary" colorText className="da-caption">
+            <StatusChip tone="primary" className="da-caption">
               {activity.join(' · ')}
             </StatusChip>
           </Button>

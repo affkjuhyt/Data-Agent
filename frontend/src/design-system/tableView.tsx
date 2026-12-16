@@ -14,6 +14,14 @@ const ALL = '_all';
 
 type SortDir = 'asc' | 'desc';
 
+/** A copy of `set` with `value` added, or removed if it was there. */
+export function toggled<V>(set: ReadonlySet<V> | undefined, value: V): Set<V> {
+  const next = new Set(set);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+}
+
 type TableFilter<T> = {
   id: string;
   /** Shown in the option, as "Chế độ: truy vấn tại chỗ". */
@@ -162,12 +170,7 @@ export function useTableView<T>(
   };
 
   const toggleFacet = (id: string, value: string) => {
-    setFacet((prev) => {
-      const next = new Set(prev[id]);
-      if (next.has(value)) next.delete(value);
-      else next.add(value);
-      return { ...prev, [id]: next };
-    });
+    setFacet((prev) => ({ ...prev, [id]: toggled(prev[id], value) }));
     setPage(1);
   };
   const clearFacets = () => {

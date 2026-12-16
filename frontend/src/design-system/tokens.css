@@ -71,7 +71,6 @@
   --kind-document: var(--palette-4);
   --kind-agent: var(--palette-7);
 
-  /* space/* */
   --space-xs: 4px;
   --space-sm: 6px;
   --space-md: 8px;
@@ -88,17 +87,14 @@
   --radius-lg: 8px;
   --radius-xl: 8px;
   --radius-2xl: 10px;
-  --radius-3xl: 12px;
-  --radius-4xl: 16px;
   --radius-full: 9999px;
 
-  /* DA/Shadow/* — only for floating layers: popover, dialog, toast */
+  /* Only for floating layers: popover, dialog, toast. */
   --shadow-md: 0 8px 20px 0 rgb(15 23 42 / 0.08);
   --shadow-lg: 0 16px 40px 0 rgb(15 23 42 / 0.08);
 
   --focus-ring: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
 
-  /* Z-index scale from "Spec · Khung trang" */
   --z-topbar: 30;
   --z-drawer: 40;
   --z-dialog: 50;
@@ -107,7 +103,7 @@
   --z-tooltip: 80;
 }
 
-/* DA / Spacing "Compact" mode: one step smaller, for dense tables (≥ 50 rows/page). */
+/* Compact density: one step smaller, for dense tables (≥ 50 rows/page). */
 [data-density='compact'] {
   --space-sm: 4px;
   --space-md: 6px;
@@ -188,18 +184,13 @@
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
   --radius-2xl: var(--radius-2xl);
-  --radius-3xl: var(--radius-3xl);
-  --radius-4xl: var(--radius-4xl);
   --radius-full: var(--radius-full);
 
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
 }
 
-/*
- * Text styles DA/* (page "DA · Foundations", frame "Kiểu chữ"). One class per Figma text
- * style so a layer's style name maps to exactly one class: DA/Body Strong → .da-body-strong.
- */
+/* Text styles, one class per style of the type scale (docs/v3/05-ui-v3.md §1). */
 @layer components {
   .da-display {
     font: 600 24px/32px var(--font-sans);
@@ -269,7 +260,7 @@
   animation: da-reveal 200ms ease-out both;
 }
 
-/* "Chuyển động": hover/focus 120 ms, popover 150 ms, drawer/dialog 200 ms; reduced motion → 0. */
+/* Reduced motion: every transition and animation ends at once. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

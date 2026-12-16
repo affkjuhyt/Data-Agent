@@ -1,12 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
+import { Dialog, Heading } from 'react-aria-components';
 import { cn } from '../lib/utils';
 import { Button } from './Button';
+import { DIALOG_TITLE, DIALOG_WIDTH, ModalFrame } from './Dialog';
 
-/*
- * Irreversible confirm: an alertdialog on React Aria's Modal, shadcn's look. Focus starts on Huỷ;
- * Esc cancels.
- */
+/** Irreversible confirm: an alertdialog whose focus starts on Huỷ; Esc cancels. */
 export function ConfirmDialog({
   open,
   title,
@@ -33,76 +31,56 @@ export function ConfirmDialog({
   size?: 'sm' | 'md';
 }) {
   return (
-    <ModalOverlay
-      isOpen={open}
-      onOpenChange={(next) => !next && onCancel()}
-      isDismissable
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-scrim p-4"
+    <ModalFrame
+      open={open}
+      onClose={onCancel}
+      className={cn('max-w-[calc(100vw-32px)]', DIALOG_WIDTH[size])}
     >
-      <Modal
-        className={cn(
-          'max-w-[calc(100vw-32px)] rounded-lg border border-border bg-card shadow-lg outline-none',
-          size === 'md' ? 'w-[560px]' : 'w-[440px]',
-        )}
-      >
-        <Dialog role="alertdialog" className="flex flex-col gap-3 p-5 outline-none">
-          <ConfirmBody
-            title={title}
-            confirmLabel={confirmLabel}
-            cancelLabel={cancelLabel}
-            tone={tone}
-            loading={loading}
-            error={error}
-            onConfirm={onConfirm}
-            onCancel={onCancel}
-          >
-            {children}
-          </ConfirmBody>
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+      <Dialog role="alertdialog" className="flex flex-col gap-3 p-5 outline-none">
+        <Heading slot="title" className={DIALOG_TITLE}>
+          {title}
+        </Heading>
+        <div className="text-[13px] leading-5 text-muted-foreground">{children}</div>
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
+        <ConfirmActions
+          confirmLabel={confirmLabel}
+          cancelLabel={cancelLabel}
+          tone={tone}
+          loading={loading}
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+        />
+      </Dialog>
+    </ModalFrame>
   );
 }
 
-function ConfirmBody({
-  title,
-  children,
+// Its own component so Huỷ takes focus each time the modal mounts it.
+function ConfirmActions({
   confirmLabel,
   cancelLabel,
   tone,
   loading,
-  error,
   onConfirm,
   onCancel,
 }: {
-  title: string;
-  children: ReactNode;
   confirmLabel: string;
   cancelLabel: string;
   tone: 'danger' | 'primary';
   loading: boolean;
-  error?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => cancelRef.current?.focus(), []);
-
   return (
-    <>
-      <Heading slot="title" className="text-[16px] font-semibold leading-6 text-foreground">
-        {title}
-      </Heading>
-      <div className="text-[13px] leading-5 text-muted-foreground">{children}</div>
-      {error && <p className="text-[13px] text-destructive">{error}</p>}
-      <div className="flex justify-end gap-2 pt-2">
-        <Button ref={cancelRef} kind="ghost" onClick={onCancel}>
-          {cancelLabel}
-        </Button>
-        <Button kind={tone} loading={loading} onClick={onConfirm}>
-          {confirmLabel}
-        </Button>
-      </div>
-    </>
+    <div className="flex justify-end gap-2 pt-2">
+      <Button ref={cancelRef} kind="ghost" onClick={onCancel}>
+        {cancelLabel}
+      </Button>
+      <Button kind={tone} loading={loading} onClick={onConfirm}>
+        {confirmLabel}
+      </Button>
+    </div>
   );
 }
