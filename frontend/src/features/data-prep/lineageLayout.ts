@@ -8,7 +8,7 @@ import type { LineageGraph, LineageNode } from '../../lib/v1/dataPrep';
  * down when it would overlap a neighbour. Edges are elbows: right, down/up 20px before the
  * target, right again; consumer edges are vertical. Nothing here is drawn from fixed positions.
  */
-export const NODE_W = 140;
+export const NODE_W = 176;
 export const NODE_H = 54;
 const COL_GAP = 40;
 const ROW_GAP = 160;

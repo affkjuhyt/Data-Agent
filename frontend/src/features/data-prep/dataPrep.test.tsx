@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
 import LineagePage from './LineagePage';
-import { layoutLineage } from './lineageLayout';
+import { NODE_W, layoutLineage } from './lineageLayout';
 import PipelinePage from './PipelinePage';
 import PipelineSavePage from './PipelineSavePage';
 import PipelinesPage from './PipelinesPage';
@@ -418,11 +418,11 @@ describe('LineagePage', () => {
     const layout = layoutLineage(await getLineage('metric-npl'));
     const at = (id: string) => layout.nodes.find((n) => n.id === id);
     expect(at('src-core')?.x).toBe(20);
-    expect(at('raw-sales')?.x).toBe(200);
-    expect(at('mart-credit')?.x).toBe(560);
-    expect(at('metric-npl')?.x).toBe(740);
+    expect(at('raw-sales')?.x).toBe(20 + NODE_W + 40);
+    expect(at('mart-credit')?.x).toBe(20 + 3 * (NODE_W + 40));
+    expect(at('metric-npl')?.x).toBe(20 + 4 * (NODE_W + 40));
     // Consumers share the focus column, one above and one below.
-    expect(at('report-t9')?.x).toBe(740);
+    expect(at('report-t9')?.x).toBe(20 + 4 * (NODE_W + 40));
     expect(at('report-t9')!.y).toBeLessThan(at('metric-npl')!.y);
     expect(at('agent-risk')!.y).toBeGreaterThan(at('metric-npl')!.y);
     // The mart sits between its two inputs.

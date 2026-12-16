@@ -1,41 +1,7 @@
-import {
-  Bot,
-  Box,
-  Database,
-  FileText,
-  ShieldCheck,
-  Table2,
-  Workflow,
-  type LucideIcon,
-} from 'lucide-react';
 import { useContext, useLayoutEffect, type ReactNode } from 'react';
+import { KindTile, type ObjectKind } from '../../design-system/KindTile';
 import { cn } from '../../lib/utils';
 import { BreadcrumbTail, CrumbNav, crumbKey, crumbsFromLabels, tailFromKey } from './breadcrumb';
-
-type ObjectKind = 'source' | 'dataset' | 'pipeline' | 'model' | 'quality' | 'document' | 'agent';
-
-const KIND: Record<ObjectKind, { icon: LucideIcon; tone: string }> = {
-  source: { icon: Database, tone: 'text-kind-source bg-kind-source/12' },
-  dataset: { icon: Table2, tone: 'text-kind-dataset bg-kind-dataset/12' },
-  pipeline: { icon: Workflow, tone: 'text-kind-pipeline bg-kind-pipeline/12' },
-  model: { icon: Box, tone: 'text-kind-model bg-kind-model/12' },
-  quality: { icon: ShieldCheck, tone: 'text-kind-quality bg-kind-quality/12' },
-  document: { icon: FileText, tone: 'text-kind-document bg-kind-document/12' },
-  agent: { icon: Bot, tone: 'text-kind-agent bg-kind-agent/12' },
-};
-
-/** The tile that says what kind of object the page is. */
-function KindTile({ kind }: { kind: ObjectKind }) {
-  const { icon: KindIcon, tone } = KIND[kind];
-  return (
-    <span
-      aria-hidden
-      className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-md', tone)}
-    >
-      <KindIcon className="size-5" strokeWidth={1.5} />
-    </span>
-  );
-}
 
 /**
  * Title, one line of description, the page's own tabs and at most one primary action
@@ -80,7 +46,7 @@ export function PageHeader({
         <CrumbNav crumbs={crumbsFromLabels(breadcrumb)} />
       )}
       <div className="flex flex-wrap items-center gap-3">
-        {kind && <KindTile kind={kind} />}
+        {kind && <KindTile kind={kind} size="lg" />}
         <div className="min-w-0 flex-1">
           <h1 className="text-[20px] font-semibold leading-7 tracking-tight text-foreground">
             {title}

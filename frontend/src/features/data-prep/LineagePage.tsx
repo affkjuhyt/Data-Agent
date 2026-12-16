@@ -6,11 +6,13 @@ import { Button } from '../../design-system/Button';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
+import { KindTile, type ObjectKind } from '../../design-system/KindTile';
 import { cn } from '../../lib/utils';
 import {
   getLineage,
   listLineageTargets,
   type LineageGraph,
+  type LineageNode,
   type LineageTarget,
 } from '../../lib/v1/dataPrep';
 import { useV1 } from '../../lib/v1/useV1';
@@ -27,6 +29,16 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
  * back from the API. Opened without an object, it asks for one rather than drawing the first
  * table of the Data Space, which has nothing to do with where the reader came from.
  */
+const NODE_KIND: Record<LineageNode['kind'], ObjectKind> = {
+  source: 'source',
+  raw_table: 'dataset',
+  pipeline_table: 'pipeline',
+  mart: 'dataset',
+  metric: 'model',
+  report: 'document',
+  agent: 'agent',
+};
+
 export default function LineagePage() {
   const { navigate, routeId } = useAppState();
   const graph = useV1(['getLineage', routeId], routeId ? () => getLineage(routeId) : null);
@@ -86,6 +98,12 @@ export default function LineagePage() {
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 2;
 
+const EDGE = {
+  plain: 'var(--border-strong)',
+  late: 'var(--warning)',
+  picked: 'var(--ring)',
+} as const;
+
 function nextScale(current: number, delta: number) {
   const stepped = Math.round((current + delta) * 4) / 4;
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, stepped));
@@ -94,6 +112,13 @@ function nextScale(current: number, delta: number) {
 function LineageView({ graph }: { graph: LineageGraph }) {
   const layout = useMemo<LineageLayout>(() => layoutLineage(graph), [graph]);
   const [scale, setScale] = useState(1);
+  const canvas = useRef<HTMLDivElement>(null);
+  // Opens fitted to the frame (never larger than life), so the focus at the far end is in view.
+  const fit = () => {
+    const width = canvas.current?.clientWidth ?? 0;
+    if (width > 0) setScale(Math.max(MIN_SCALE, Math.min(1, (width - 16) / layout.width)));
+  };
+  useEffect(fit, [layout.width]);
   const [selected, setSelected] = useState<
     { kind: 'node'; id: string } | { kind: 'edge'; from: string; to: string }
   >({ kind: 'node', id: graph.focus_id });
@@ -126,8 +151,14 @@ function LineageView({ graph }: { graph: LineageGraph }) {
           >
             Phóng to
           </Button>
+          <Button kind="ghost" onClick={fit}>
+            Vừa khung
+          </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div
+          ref={canvas}
+          className="min-h-0 flex-1 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px]"
+        >
           <div style={{ width: layout.width * scale, height: layout.height * scale }}>
             <div
               role="group"
@@ -141,6 +172,22 @@ function LineageView({ graph }: { graph: LineageGraph }) {
               }}
             >
               <svg width={layout.width} height={layout.height} className="absolute inset-0">
+                <defs>
+                  {(['plain', 'late', 'picked'] as const).map((tone) => (
+                    <marker
+                      key={tone}
+                      id={`lineage-arrow-${tone}`}
+                      viewBox="0 0 8 8"
+                      refX="7"
+                      refY="4"
+                      markerWidth="8"
+                      markerHeight="8"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L8,4 L0,8 z" style={{ fill: EDGE[tone] }} />
+                    </marker>
+                  ))}
+                </defs>
                 {layout.edges.map((e) => {
                   const pressed =
                     selected.kind === 'edge' && selected.from === e.from && selected.to === e.to;
@@ -163,14 +210,9 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                       <path
                         d={e.d}
                         fill="none"
-                        strokeWidth={pressed ? 2.5 : 1.5}
-                        style={{
-                          stroke: pressed
-                            ? 'var(--ring)'
-                            : e.late
-                              ? 'var(--warning)'
-                              : 'var(--border-strong)',
-                        }}
+                        strokeWidth={pressed ? 2 : 1.25}
+                        markerEnd={`url(#lineage-arrow-${pressed ? 'picked' : e.late ? 'late' : 'plain'})`}
+                        style={{ stroke: EDGE[pressed ? 'picked' : e.late ? 'late' : 'plain'] }}
                       />
                     </g>
                   );
@@ -184,7 +226,7 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                   onClick={() => setSelected({ kind: 'node', id: n.id })}
                   style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
                   className={cn(
-                    'absolute h-auto flex-col items-start gap-[2px] overflow-hidden rounded-sm border bg-card px-da-lg py-da-md text-left',
+                    'absolute h-auto flex-row items-center gap-2 overflow-hidden rounded-md border bg-card px-2 py-1.5 text-left shadow-sm',
                     n.focus
                       ? 'border-foreground shadow-[inset_0_0_0_0.5px_var(--foreground)]'
                       : n.late
@@ -193,14 +235,19 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                     n.id === node?.id && !n.focus && 'ring-2 ring-ring',
                   )}
                 >
-                  <span className="w-full truncate text-foreground da-body-strong">{n.label}</span>
-                  <span
-                    className={cn(
-                      'w-full truncate da-caption',
-                      n.late ? 'text-warning' : 'text-muted-foreground',
-                    )}
-                  >
-                    {n.detail_text}
+                  <KindTile kind={NODE_KIND[n.kind]} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[13px] font-medium text-foreground">
+                      {n.label}
+                    </span>
+                    <span
+                      className={cn(
+                        'truncate text-[12px]',
+                        n.late ? 'text-warning' : 'text-muted-foreground',
+                      )}
+                    >
+                      {n.detail_text}
+                    </span>
                   </span>
                 </Button>
               ))}

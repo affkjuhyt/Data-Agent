@@ -1,0 +1,47 @@
+import {
+  Bot,
+  Box,
+  Database,
+  FileText,
+  ShieldCheck,
+  Table2,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react';
+import { cn } from '../lib/utils';
+
+export type ObjectKind =
+  | 'source'
+  | 'dataset'
+  | 'pipeline'
+  | 'model'
+  | 'quality'
+  | 'document'
+  | 'agent';
+
+const KIND: Record<ObjectKind, { icon: LucideIcon; tone: string }> = {
+  source: { icon: Database, tone: 'text-kind-source bg-kind-source/12' },
+  dataset: { icon: Table2, tone: 'text-kind-dataset bg-kind-dataset/12' },
+  pipeline: { icon: Workflow, tone: 'text-kind-pipeline bg-kind-pipeline/12' },
+  model: { icon: Box, tone: 'text-kind-model bg-kind-model/12' },
+  quality: { icon: ShieldCheck, tone: 'text-kind-quality bg-kind-quality/12' },
+  document: { icon: FileText, tone: 'text-kind-document bg-kind-document/12' },
+  agent: { icon: Bot, tone: 'text-kind-agent bg-kind-agent/12' },
+};
+
+/** The tile that says what kind of object a page or a node is (the palette's only job here). */
+export function KindTile({ kind, size = 'sm' }: { kind: ObjectKind; size?: 'sm' | 'lg' }) {
+  const { icon: KindIcon, tone } = KIND[kind];
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center rounded-md',
+        size === 'lg' ? 'size-10' : 'size-7',
+        tone,
+      )}
+    >
+      <KindIcon className={size === 'lg' ? 'size-5' : 'size-4'} strokeWidth={1.5} />
+    </span>
+  );
+}
