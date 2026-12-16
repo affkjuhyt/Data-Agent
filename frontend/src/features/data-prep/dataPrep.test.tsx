@@ -255,15 +255,27 @@ describe('PipelinesPage', () => {
     expect(navigate).toHaveBeenLastCalledWith('data', 'LINEAGE', undefined);
   });
 
+  it('asks for every field PipelineCreate needs before creating one', async () => {
+    wrap(<PipelinesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pipeline mới' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pipeline mới' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo và mô tả bước' }));
+    expect(await within(dialog).findByText('Đặt tên pipeline.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Chọn ít nhất một bảng đầu vào.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Ai thấy/ })).toHaveTextContent(
+      'Chỉ mình tôi',
+    );
+  });
+
   it('lists pipelines, refuses to run one waiting for its input, and saves a schedule', async () => {
     wrap(<PipelinesPage />);
     expect(
       await screen.findByText(
-        '5 pipeline · chạy bằng Temporal · 4 thành công lần gần nhất · 1 đang chờ job nạp',
+        '5 pipeline chạy theo phụ thuộc: 4 thành công lần gần nhất, 1 đang chờ job nạp đầu vào thay vì chạy trên dữ liệu cũ.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('raw.customers + crm → prep.customers')).toBeInTheDocument();
-    expect(screen.getByText('06:12 · 4 phút')).toBeInTheDocument();
+    expect(screen.getByText('06:12, 4 phút')).toBeInTheDocument();
     expect(screen.getByText('01/10')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Giao dịch thẻ theo ngày' }));
@@ -281,9 +293,9 @@ describe('PipelinesPage', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Hằng ngày lúc 06:30' }));
     expect(await within(dialog).findByText(/Chạy lúc 06:30/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu lịch' }));
-    expect(await screen.findByText('Đã lên lịch · Chạy lúc 06:30.')).toBeInTheDocument();
+    expect(await screen.findByText('Đã lên lịch: Chạy lúc 06:30.')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Gộp khách hàng trùng' }));
+    fireEvent.click(screen.getByRole('row', { name: 'Mở Gộp khách hàng trùng' }));
     expect(navigate).toHaveBeenCalledWith('data', 'PIPELINE', 'pl-customers');
   });
 });

@@ -444,12 +444,23 @@ export const createPipeline = async (body: { name: string; input_table: string }
   );
   const dataset = found.items.find((d) => tableName(d) === wanted || d.table_name === wanted);
   if (!dataset) throw new V1Error(422, 'validation_failed', `Không tìm thấy bảng ${wanted}.`);
-  const created = await v1Send<PipelineWire>('POST', '/pipelines', {
-    name: body.name,
-    input_dataset_ids: [dataset.id],
-  } satisfies Omit<components['schemas']['PipelineCreate'], 'scope'>);
-  return readPipeline(created, new Map([[dataset.id, tableName(dataset)]]));
+  return createPipelineFrom(
+    { name: body.name, input_dataset_ids: [dataset.id] },
+    new Map([[dataset.id, tableName(dataset)]]),
+  );
 };
+
+type PipelineCreate = components['schemas']['PipelineCreate'];
+
+/** POST /v1/pipelines with what the form holds; `names` reads the inputs back by name. */
+export const createPipelineFrom = async (
+  body: Pick<PipelineCreate, 'name' | 'input_dataset_ids' | 'instruction' | 'scope'>,
+  names: Map<string, string>,
+) => readPipeline(await v1Send<PipelineWire>('POST', '/pipelines', body), names);
+
+/** PATCH /v1/pipelines/{id}: turn on, pause, or back to draft. */
+export const setPipelineStatus = async (id: string, status: 'draft' | 'active' | 'paused') =>
+  ok(api.PATCH('/v1/pipelines/{id}', { params: { path: { id } }, body: { status } }));
 
 /** A2: POST /v1/pipelines/{id}/runs (202); 409 while a run is going (no overlapping runs). */
 export const runPipeline = async (id: string) =>
