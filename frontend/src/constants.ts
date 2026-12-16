@@ -122,15 +122,14 @@ export type Surface = 'ask' | 'prepare';
 
 const ASKER_ANALYSIS_HIDDEN = new Set(['DASHBOARD', 'EXPLORE', 'FORECAST', 'ALERTS', 'REPORTS']);
 const ASKER_DATA_HIDDEN = new Set(['SQL', 'METRIC_CATALOG', 'PERIOD']);
-const PREPARE_AGENTS = new Set(['TEAM', 'RUNS']);
 
-/** The rail the shell draws. Askers see the four analysis doors and the three data doors.
- *  Dữ liệu adds SQL, Chỉ số, Kỳ chốt and keeps only Đội agent and Lượt chạy. */
+/** The rail the shell draws. Someone who only asks sees a short list; whoever prepares data
+ *  (admin_data, admin, compliance) sees every page, and capabilities still hide what they lack. */
 export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | undefined {
   const groups = AREA_RAILS[area];
   if (!groups) return undefined;
   const hidden = (id: string) => {
-    if (surface === 'prepare') return area === 'agents' && !PREPARE_AGENTS.has(id);
+    if (surface === 'prepare') return false;
     if (area === 'analysis') return ASKER_ANALYSIS_HIDDEN.has(id);
     if (area === 'data') return ASKER_DATA_HIDDEN.has(id);
     return false;
