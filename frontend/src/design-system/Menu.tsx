@@ -13,7 +13,7 @@ import { Icon, type IconName } from './Icon';
 /*
  * Product Menu on React Aria Components. Esc or a click outside closes. When entries say which one is `selected`, items are radios.
  */
-type MenuEntry =
+export type MenuEntry =
   | {
       kind?: 'item';
       label: string;

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { Input } from './Input';
 import { Pagination } from './Pagination';
@@ -29,7 +29,7 @@ type TableSort<T> = {
   value: (row: T) => string | number | null | undefined;
 };
 
-type TableView<T> = {
+export type TableView<T> = {
   rows: T[];
   total: number;
   page: number;
@@ -43,6 +43,14 @@ type TableView<T> = {
   options: Record<string, { value: string; label: string }[]>;
   sort: { id: string; dir: SortDir } | null;
   toggleSort: (id: string) => void;
+  /** Rows before search and filters: "Tìm thấy 23 / 96". */
+  sourceTotal: number;
+  /** Facets: several values of one filter at once, each with how many rows it would leave. */
+  facet: Record<string, ReadonlySet<string>>;
+  toggleFacet: (id: string, value: string) => void;
+  clearFacets: () => void;
+  facetCounts: Record<string, Map<string, number>>;
+  activeFilters: number;
 };
 
 function compareValues(
@@ -73,6 +81,7 @@ export function useTableView<T>(
   const [filter, setFilterState] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(null);
   const [page, setPage] = useState(1);
+  const [facet, setFacet] = useState<Record<string, ReadonlySet<string>>>({});
 
   const options = useMemo(() => {
     const out: Record<string, { value: string; label: string }[]> = {};
@@ -91,17 +100,39 @@ export function useTableView<T>(
     return out;
   }, [filters, source]);
 
-  const matched = useMemo(() => {
-    // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
-    const q = query.trim();
-    const rows = source.filter((row) => {
+  // Every condition but one facet: what that facet's counts are taken over.
+  const keeps = useCallback(
+    (row: T, skipFacet?: string) => {
+      // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
+      const q = query.trim();
       if (q && !folds(config.search(row), q)) return false;
       if (config.predicate && !config.predicate(row)) return false;
       return filters.every((spec) => {
         const chosen = filter[spec.id] ?? ALL;
-        return chosen === ALL || spec.value(row) === chosen;
+        if (chosen !== ALL && spec.value(row) !== chosen) return false;
+        const picked = facet[spec.id];
+        return spec.id === skipFacet || !picked?.size || picked.has(spec.value(row));
       });
-    });
+    },
+    [config, facet, filter, filters, query],
+  );
+
+  const facetCounts = useMemo(() => {
+    const out: Record<string, Map<string, number>> = {};
+    for (const spec of filters) {
+      const counts = new Map<string, number>();
+      for (const row of source) {
+        if (!keeps(row, spec.id)) continue;
+        const value = spec.value(row);
+        if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+      }
+      out[spec.id] = counts;
+    }
+    return out;
+  }, [filters, keeps, source]);
+
+  const matched = useMemo(() => {
+    const rows = source.filter((row) => keeps(row));
     if (!sort) return rows;
     const spec = config.sorts.find((item) => item.id === sort.id);
     if (!spec) return rows;
@@ -109,7 +140,7 @@ export function useTableView<T>(
       const order = compareValues(spec.value(a), spec.value(b));
       return sort.dir === 'asc' ? order : -order;
     });
-  }, [config, filter, filters, query, sort, source]);
+  }, [config.sorts, keeps, sort, source]);
 
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const current = Math.min(page, pageCount);
@@ -130,8 +161,32 @@ export function useTableView<T>(
     setPage(1);
   };
 
+  const toggleFacet = (id: string, value: string) => {
+    setFacet((prev) => {
+      const next = new Set(prev[id]);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
+      return { ...prev, [id]: next };
+    });
+    setPage(1);
+  };
+  const clearFacets = () => {
+    setFacet({});
+    setFilterState({});
+    setPage(1);
+  };
+  const activeFilters =
+    Object.values(facet).reduce((sum, values) => sum + values.size, 0) +
+    Object.values(filter).filter((value) => value !== ALL).length;
+
   return {
     rows: matched.slice(start, start + pageSize),
+    sourceTotal: source.length,
+    facet,
+    toggleFacet,
+    clearFacets,
+    facetCounts,
+    activeFilters,
     total: matched.length,
     page: current,
     pageSize,
