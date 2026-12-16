@@ -399,7 +399,7 @@ describe('QualityRulesPage', () => {
     fireEvent.click(within(dialog).getByLabelText('Cảnh báo'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm quy tắc' }));
     expect(
-      await screen.findByText('Đã tạo “Trong khoảng · Thu hồi nợ.rate”, bạn là chủ sở hữu.'),
+      await screen.findByText('Đã tạo “Trong khoảng (Thu hồi nợ.rate)”, bạn là chủ sở hữu.'),
     ).toBeInTheDocument();
     expect(await screen.findByText('Thu hồi nợ.rate')).toBeInTheDocument();
   });

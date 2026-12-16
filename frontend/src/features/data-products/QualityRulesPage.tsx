@@ -11,6 +11,7 @@ import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
   listQualityRules,
+  RULE_SEVERITY,
   updateQualityRule,
   type CheckState,
   type QualityRule,
@@ -22,19 +23,16 @@ import { AddRuleDialog } from './AddRuleDialog';
  * Pattern E (docs/v3/05-ui-v3.md §3): where the rules stand at a glance, then every rule run after
  * each load and pipeline run, with its level, the last seven days and the current result.
  */
-const CURRENT: Record<CheckState, { tone: 'success' | 'warning' | 'error'; label: string }> = {
-  pass: { tone: 'success', label: 'Đạt' },
-  warn: { tone: 'warning', label: 'Cảnh báo' },
-  fail: { tone: 'error', label: 'Vi phạm' },
+const CURRENT: Record<
+  CheckState,
+  { tone: 'success' | 'warning' | 'error'; label: string; bar: string; day: string }
+> = {
+  pass: { tone: 'success', label: 'Đạt', bar: 'bg-success', day: 'bg-success/50' },
+  warn: { tone: 'warning', label: 'Cảnh báo', bar: 'bg-warning', day: 'bg-warning' },
+  fail: { tone: 'error', label: 'Vi phạm', bar: 'bg-destructive', day: 'bg-destructive' },
 };
+const STATES = ['pass', 'warn', 'fail'] as const;
 const NOT_RUN = 'Chưa chạy';
-const LEVEL: Record<QualityRule['severity'], string> = { block: 'Chặn', warn: 'Cảnh báo' };
-
-const DAY: Record<CheckState, string> = {
-  pass: 'bg-success/50',
-  warn: 'bg-warning',
-  fail: 'bg-destructive',
-};
 
 const stateOf = (rule: QualityRule) => (rule.current ? CURRENT[rule.current.state].label : NOT_RUN);
 
@@ -45,10 +43,11 @@ export default function QualityRulesPage() {
   const [disabling, setDisabling] = useState<QualityRule | null>(null);
   const items = useMemo(() => rules.data?.items ?? [], [rules.data]);
   const view = useTableView(items, {
-    search: (r) => `${r.name} ${r.target} ${LEVEL[r.severity]} ${r.owner.name} ${stateOf(r)}`,
+    search: (r) =>
+      `${r.name} ${r.target} ${RULE_SEVERITY[r.severity]} ${r.owner.name} ${stateOf(r)}`,
     filters: [
       { id: 'current', label: 'Hiện tại', value: stateOf },
-      { id: 'severity', label: 'Mức', value: (r) => LEVEL[r.severity] },
+      { id: 'severity', label: 'Mức', value: (r) => RULE_SEVERITY[r.severity] },
       { id: 'owner', label: 'Người phụ trách', value: (r) => r.owner.name },
     ],
     sorts: [
@@ -71,7 +70,7 @@ export default function QualityRulesPage() {
           message:
             change.status === 'disabled'
               ? `Đã tắt “${rule.name}”.`
-              : `“${rule.name}” giờ ở mức ${LEVEL[change.severity ?? rule.severity]}.`,
+              : `“${rule.name}” giờ ở mức ${RULE_SEVERITY[change.severity ?? rule.severity]}.`,
         });
       },
       onError: (e) => toast({ tone: 'error', message: e.message }),
@@ -87,7 +86,7 @@ export default function QualityRulesPage() {
         title="Chất lượng dữ liệu"
         description="Quy tắc chạy sau mỗi lần nạp và mỗi lần pipeline chạy. Chặn: dữ liệu mới không được dùng, chỉ số giữ số lần đạt gần nhất. Cảnh báo: dữ liệu vẫn dùng, người phụ trách được báo."
       />
-      {rules.data && items.length > 0 && <Summary rules={items} />}
+      {items.length > 0 && <Summary rules={items} />}
       <ManagePage
         view={view}
         noun="quy tắc"
@@ -156,7 +155,7 @@ export default function QualityRulesPage() {
             header: 'Mức',
             cell: (r) => (
               <span className={r.severity === 'block' ? 'font-medium' : 'text-muted-foreground'}>
-                {LEVEL[r.severity]}
+                {RULE_SEVERITY[r.severity]}
               </span>
             ),
           },
@@ -180,15 +179,15 @@ export default function QualityRulesPage() {
           },
         ]}
       />
-      <AddRuleDialog
-        open={adding}
-        onClose={() => setAdding(false)}
-        onAdded={(name) => {
-          setAdding(false);
-          toast({ tone: 'success', message: `Đã tạo “${name}”, bạn là chủ sở hữu.` });
-          rules.reload();
-        }}
-      />
+      {adding && (
+        <AddRuleDialog
+          onClose={() => setAdding(false)}
+          onAdded={(name) => {
+            setAdding(false);
+            toast({ tone: 'success', message: `Đã tạo “${name}”, bạn là chủ sở hữu.` });
+          }}
+        />
+      )}
       <ConfirmDialog
         open={disabling !== null}
         title={`Tắt “${disabling?.name ?? ''}”?`}
@@ -211,9 +210,7 @@ function Summary({ rules }: { rules: QualityRule[] }) {
   const count = (state: CheckState | null) =>
     rules.filter((r) => (r.current?.state ?? null) === state).length;
   const split = [
-    { label: 'Đạt', count: count('pass'), className: 'bg-success' },
-    { label: 'Cảnh báo', count: count('warn'), className: 'bg-warning' },
-    { label: 'Vi phạm', count: count('fail'), className: 'bg-destructive' },
+    ...STATES.map((s) => ({ label: CURRENT[s].label, count: count(s), className: CURRENT[s].bar })),
     { label: NOT_RUN, count: count(null), className: 'bg-border-strong' },
   ];
   const broken = count('fail') + count('warn');
@@ -260,21 +257,19 @@ function Summary({ rules }: { rules: QualityRule[] }) {
   );
 }
 
+// The strip is colour only, so screen readers get the count in words.
 function WeekStrip({ days }: { days: (CheckState | null)[] }) {
+  const counts = STATES.map(
+    (s) => `${days.filter((d) => d === s).length} ${CURRENT[s].label.toLowerCase()}`,
+  );
   return (
-    <span className="flex gap-[3px]" aria-label={dayLabel(days)} role="img">
+    <span className="flex gap-[3px]" aria-label={`7 ngày: ${counts.join(', ')}`} role="img">
       {days.map((state, i) => (
         <span
           key={i}
-          className={cn('h-3 w-[14px] rounded-[2px]', state ? DAY[state] : 'bg-muted')}
+          className={cn('h-3 w-[14px] rounded-[2px]', state ? CURRENT[state].day : 'bg-muted')}
         />
       ))}
     </span>
   );
-}
-
-// The strip is colour only, so screen readers get the count in words.
-function dayLabel(days: (CheckState | null)[]) {
-  const n = (s: CheckState) => days.filter((d) => d === s).length;
-  return `7 ngày: ${n('pass')} đạt, ${n('warn')} cảnh báo, ${n('fail')} vi phạm`;
 }

@@ -697,6 +697,11 @@ export const requestProductUse = (body: { product_ids: string[]; data_space_id: 
 
 export type RuleSeverity = 'block' | 'warn';
 
+export const RULE_SEVERITY: Record<RuleSeverity, string> = { block: 'Chặn', warn: 'Cảnh báo' };
+
+/** The api's levels: high blocks the report (BR-116); medium and low warn. */
+const wireSeverity = (severity: RuleSeverity) => (severity === 'block' ? 'high' : 'medium');
+
 export interface QualityRule {
   id: string;
   /** "Dư nợ không âm" */
@@ -732,7 +737,6 @@ const ORIGIN: Record<string, string> = {
   agent_suggested: 'Agent đề xuất',
 };
 
-/** high blocks the report (BR-116); medium and low warn. */
 const severityOf = (severity: string): RuleSeverity => (severity === 'high' ? 'block' : 'warn');
 
 /** A failed check is a failure where the rule blocks and a warning where it does not. */
@@ -805,7 +809,7 @@ export const updateQualityRule = (
       params: { path: { id } },
       body: {
         ...(change.status && { status: change.status }),
-        ...(change.severity && { severity: change.severity === 'block' ? 'high' : 'medium' }),
+        ...(change.severity && { severity: wireSeverity(change.severity) }),
       },
     }),
   );
@@ -821,9 +825,6 @@ export const createQualityRule = (body: {
 }) =>
   ok<Schemas['QualityRuleView']>(
     api.POST('/v1/quality-rules', {
-      body: {
-        ...body,
-        severity: body.severity === 'block' ? 'high' : 'medium',
-      },
+      body: { ...body, severity: wireSeverity(body.severity) },
     }),
   );
