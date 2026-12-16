@@ -22,6 +22,7 @@ import {
   type MetricProfile,
 } from '../../lib/v1/metricCatalog';
 import { getMetricTree } from '../../lib/v1/metrics';
+import { V1Error } from '../../lib/v1/client';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CreateMetricDialog } from './CreateMetricDialog';
 import { MetricTreeList } from './MetricTreeList';
@@ -86,7 +87,7 @@ export default function MetricCatalogPage() {
         kind="model"
         breadcrumb={['Dữ liệu', 'Chỉ số']}
         title="Chỉ số"
-        description="Định nghĩa dùng chung trên bảng của kho đã nối: hỏi bằng lời, kéo thả hay agent đều tính theo cùng công thức."
+        description="Định nghĩa dùng chung trên bảng của kho đã nối: hỏi bằng lời, kéo thả hay agent đều tính theo cùng công thức. Văn bản không thành chỉ số ở màn này."
       />
       <ManagePage
         view={view}
@@ -115,8 +116,13 @@ export default function MetricCatalogPage() {
         openKey={id}
         rowActions={(m) => [
           { label: 'Mở định nghĩa', onSelect: () => navigate('data', 'METRIC', m.id) },
-          { kind: 'separator' },
-          { label: 'Ngừng dùng', danger: true, onSelect: () => setRetiring(m) },
+          // A metric in a filed report stays: the api refuses to retire it (409 in_use).
+          ...(m.in_filed_report
+            ? []
+            : [
+                { kind: 'separator' as const },
+                { label: 'Ngừng dùng', danger: true, onSelect: () => setRetiring(m) },
+              ]),
         ]}
         toolbar={
           <Segmented<'list' | 'tree'>
@@ -131,27 +137,32 @@ export default function MetricCatalogPage() {
           />
         }
         body={
-          byTree && tree.data ? (
+          !byTree ? undefined : tree.error ? (
+            <Notice tone="error">Không tải được cây chỉ số. {tree.error.message}</Notice>
+          ) : !tree.data ? (
+            <p className="text-[13px] text-muted-foreground">Đang dựng cây chỉ số…</p>
+          ) : (
             <MetricTreeList
-              metrics={view.rows}
+              metrics={view.matchedRows}
               identities={tree.data}
               render={(m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-current={m.id === id ? 'true' : undefined}
-                  onClick={() => setOpenId(m.id)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted aria-[current=true]:bg-muted"
-                >
-                  <span className="font-mono text-[12px]">
-                    {m.code} v{m.version}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                  <StatusOf status={m.status} />
-                </button>
+                <li key={m.id} className="list-none">
+                  <button
+                    type="button"
+                    aria-current={m.id === id ? 'true' : undefined}
+                    onClick={() => setOpenId(m.id)}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted aria-[current=true]:bg-muted"
+                  >
+                    <span className="font-mono text-[12px]">
+                      {m.code} v{m.version}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                    <StatusOf status={m.status} />
+                  </button>
+                </li>
               )}
             />
-          ) : undefined
+          )
         }
         columns={[
           {
@@ -200,10 +211,11 @@ export default function MetricCatalogPage() {
         title={`Ngừng dùng ${retiring?.code ?? ''}?`}
         confirmLabel="Ngừng dùng"
         loading={retire.pending}
-        error={retire.error?.message}
+        error={retire.error && retireError(retire.error)}
         onConfirm={() => retiring && retire.run(retiring)}
         onCancel={() => setRetiring(null)}
       >
+        {retiring?.usage_text && <p>Đang dùng: {retiring.usage_text}.</p>}
         Câu hỏi mới không tính theo chỉ số này nữa. Các phiên bản, câu trả lời cũ và lịch sử vẫn
         giữ.
       </ConfirmDialog>
@@ -388,10 +400,17 @@ function LineageBody({ node }: { node: MetricProfile['lineage'][number] }) {
   );
 }
 
+const retireError = (error: Error) =>
+  error instanceof V1Error && error.code === 'in_use'
+    ? 'Chỉ số nằm trong một báo cáo đã nộp nên không ngừng dùng được.'
+    : error instanceof V1Error && error.code === 'invalid_state'
+      ? 'Chỉ số này đã ngừng dùng.'
+      : error.message;
+
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-da-md rounded-md border border-border bg-card p-da-md">
-      <h2 className="text-foreground da-heading-3">{title}</h2>
+      <h3 className="text-[14px] font-semibold">{title}</h3>
       {children}
     </section>
   );

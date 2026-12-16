@@ -51,6 +51,8 @@ type TableSort<T> = {
 
 export type TableView<T> = {
   rows: T[];
+  /** Every row the search and filters keep, across pages (a tree draws them all). */
+  matchedRows: T[];
   total: number;
   page: number;
   pageSize: number;
@@ -245,6 +247,7 @@ export function useTableView<T>(
 
   return {
     rows: matched.slice(start, start + pageSize).map((row) => row.original),
+    matchedRows: matched.map((row) => row.original),
     sourceTotal: source.length,
     facet,
     toggleFacet,

@@ -19,7 +19,16 @@ export function DetailPanel({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => ref.current?.focus(), [title]);
+  // Focus follows a row someone opened (focus was in the page), never a page that opens one on
+  // load; closing gives it back to where it came from.
+  useEffect(() => {
+    const from = document.activeElement;
+    if (!(from instanceof HTMLElement) || from === document.body) return;
+    ref.current?.focus();
+    return () => {
+      if (from.isConnected) from.focus();
+    };
+  }, [title]);
   return (
     <aside
       ref={ref}
