@@ -40,6 +40,10 @@ const readCatalogMetric = (raw: CatalogMetricWire): CatalogMetric => ({
   usage_text: raw.usage_text || (raw.in_filed_report ? 'Dùng trong báo cáo đã nộp' : ''),
 });
 
+/** DELETE /v1/metrics/{id}: the metric stops being used (its versions and history stay). */
+export const retireMetric = async (id: string) =>
+  ok<void>(api.DELETE('/v1/metrics/{id}', { params: { path: { id } } }));
+
 /** `view=catalog` (PROPOSAL) asks for the catalog fields; the api ignores it and sends MetricView. */
 export const listCatalogMetrics = async () => {
   const page = await ok<Page<CatalogMetricWire>>(

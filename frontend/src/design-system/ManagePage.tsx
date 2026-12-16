@@ -49,6 +49,8 @@ export function ManagePage<T>({
   error,
   detail,
   openKey,
+  toolbar,
+  body,
 }: {
   view: TableView<T>;
   columns: ManageColumn<T>[];
@@ -75,6 +77,10 @@ export function ManagePage<T>({
   detail?: ReactNode;
   /** Which row the detail panel shows, so the table marks it. */
   openKey?: string | null;
+  /** The page's own controls beside the search (a view switch). */
+  toolbar?: ReactNode;
+  /** Another drawing of the same rows in place of the table (a tree); search and facets still apply. */
+  body?: ReactNode;
 }) {
   const [facetsOpen, setFacetsOpen] = useState(
     () =>
@@ -168,6 +174,7 @@ export function ManagePage<T>({
             value={view.query}
             onChange={(event) => view.setQuery(event.target.value)}
           />
+          {toolbar}
           {selectedRows.length > 0 && bulkActions && (
             <div className="flex items-center gap-2 rounded-md bg-muted px-2 py-1">
               <span className="text-[13px]">Đã chọn {selectedRows.length}</span>
@@ -178,6 +185,8 @@ export function ManagePage<T>({
 
         {error ? (
           error
+        ) : body ? (
+          body
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
             <table className="w-full border-collapse text-[13px]">
@@ -268,7 +277,7 @@ export function ManagePage<T>({
             </table>
           </div>
         )}
-        {!error && <TablePager view={view} />}
+        {!error && !body && <TablePager view={view} />}
       </section>
       {detail}
     </div>

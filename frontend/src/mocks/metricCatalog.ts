@@ -165,10 +165,20 @@ function lineageFixture(id: string, code: string): Schemas['LineageGraph'] {
 }
 
 export function createMetricCatalogHandlers() {
+  // DELETE /v1/metrics/{id} retires a metric for this server's life (a test's).
+  const retired = new Set<string>();
   return [
+    http.delete('*/v1/metrics/:id', ({ params }) => {
+      retired.add(String(params.id));
+      return new HttpResponse(null, { status: 204 });
+    }),
     // POST /v1/metrics (steward): the metric and its first draft version; the code is unique.
     http.post('*/v1/metrics', async ({ request }) => {
-      const body = (await request.json()) as { code: string; owner_id: string; definition?: object };
+      const body = (await request.json()) as {
+        code: string;
+        owner_id: string;
+        definition?: object;
+      };
       if (catalogFixture().some((m) => m.code === body.code))
         return HttpResponse.json(
           { status: 409, code: 'conflict', title: 'Mã chỉ số đã có.', detail: 'Mã chỉ số đã có.' },
@@ -182,25 +192,27 @@ export function createMetricCatalogHandlers() {
     http.get('*/v1/metrics', ({ request }) => {
       if (new URL(request.url).searchParams.get('view') !== 'catalog') return undefined;
       // MetricView as the api sends it, with the PROPOSAL catalog fields.
-      const items: CatalogMetricWire[] = catalogFixture().map((m) => ({
-        id: m.id,
-        code: m.code,
-        display_name: m.name,
-        name: m.name,
-        version: m.version,
-        domain: m.domain,
-        usage_text: m.usage_text,
-        status: 'active',
-        certified: m.status === 'certified',
-        current_version: m.version,
-        data_space_id: 'ds-rui-ro-tin-dung',
-        owner_id: 'u-long',
-        canonical_dataset_id: null,
-        consumer_group: null,
-        in_filed_report: false,
-        created_at: '2026-01-05T09:00:00+07:00',
-        updated_at: '2026-10-08T09:00:00+07:00',
-      }));
+      const items: CatalogMetricWire[] = catalogFixture()
+        .filter((m) => !retired.has(m.id))
+        .map((m) => ({
+          id: m.id,
+          code: m.code,
+          display_name: m.name,
+          name: m.name,
+          version: m.version,
+          domain: m.domain,
+          usage_text: m.usage_text,
+          status: 'active',
+          certified: m.status === 'certified',
+          current_version: m.version,
+          data_space_id: 'ds-rui-ro-tin-dung',
+          owner_id: 'u-long',
+          canonical_dataset_id: null,
+          consumer_group: null,
+          in_filed_report: false,
+          created_at: '2026-01-05T09:00:00+07:00',
+          updated_at: '2026-10-08T09:00:00+07:00',
+        }));
       return HttpResponse.json({ items, next_page_token: '' });
     }),
     http.get('*/v1/metrics/:id', ({ params }) => {
