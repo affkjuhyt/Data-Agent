@@ -1,43 +1,30 @@
-import { Controller } from 'react-hook-form';
-import { z } from 'zod';
-import { FormRow, useSchemaForm } from '../../design-system/Form';
-import { ManagePage } from '../../design-system/ManagePage';
-import { Select } from '../../design-system/Select';
-import { Textarea } from '../../design-system/Textarea';
-import { listDatasets } from '../../lib/v1/api';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentProps } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { Input } from '../../design-system/Input';
+import { ManagePage } from '../../design-system/ManagePage';
 import { Notice } from '../../design-system/Notice';
-import { useTableView } from '../../design-system/tableView';
 import { StatusChip } from '../../design-system/StatusChip';
+import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { formatDate, formatTime } from '../../lib/formatVN';
 import {
-  createPipelineFrom,
-  setPipelineStatus,
   listPipelines,
   runPipeline,
+  setPipelineStatus,
   type Pipeline,
   type PipelineStatus,
 } from '../../lib/v1/dataPrep';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { Dialog } from '../../design-system/Dialog';
+import { NEW_PIPELINE, NewPipelineDialog } from './NewPipelineDialog';
 import { ScheduleDialog } from './ScheduleDialog';
 
 /*
- * "P06 · Pipeline · Danh sách" (2288:17612, UC-06-03): every transformation pipeline with its
- * inputs and output, schedule, last run and state. Pipelines run on Temporal after their inputs
- * load; when an input job has not finished they wait instead of running on stale data. A row's
- * name opens the conversation that builds it; its menu runs it now or edits its schedule.
+ * Pipelines run after their inputs load; when an input job has not finished they wait instead of
+ * running on stale data.
  */
-const STATUS: Record<
-  PipelineStatus,
-  { tone: 'success' | 'error' | 'info' | 'warning' | 'idle'; label: string }
-> = {
+const STATUS = {
   succeeded: { tone: 'success', label: 'Thành công' },
   failed: { tone: 'error', label: 'Lỗi' },
   running: { tone: 'info', label: 'Đang chạy' },
@@ -45,7 +32,10 @@ const STATUS: Record<
   draft: { tone: 'idle', label: 'Bản nháp' },
   active: { tone: 'success', label: 'Đang bật' },
   paused: { tone: 'warning', label: 'Tạm dừng' },
-};
+} satisfies Record<
+  PipelineStatus,
+  { tone: ComponentProps<typeof StatusChip>['tone']; label: string }
+>;
 
 const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 
@@ -63,6 +53,7 @@ export default function PipelinesPage() {
   const toast = useToast();
   const [scheduling, setScheduling] = useState<Pipeline | null>(null);
   const [creating, setCreating] = useState(false);
+  const open = (p: Pipeline) => navigate('data', 'PIPELINE', p.id);
   const items = useMemo(() => pipelines.data?.items ?? [], [pipelines.data]);
   const count = (status: PipelineStatus) => items.filter((p) => p.status === status).length;
   const view = useTableView(items, {
@@ -138,21 +129,17 @@ export default function PipelinesPage() {
               description="Mô tả việc cần làm với một bảng, Agent Chuẩn bị dữ liệu sẽ dựng các bước."
               action={
                 <Button kind="primary" onClick={() => setCreating(true)}>
-                  Pipeline mới
+                  {NEW_PIPELINE}
                 </Button>
               }
             />
           </div>
         }
         onCreate={() => setCreating(true)}
-        createLabel="Pipeline mới"
-        onOpen={(p) => navigate('data', 'PIPELINE', p.id)}
+        createLabel={NEW_PIPELINE}
+        onOpen={open}
         rowActions={(p) => [
-          {
-            label: 'Mở',
-            icon: 'external-link',
-            onSelect: () => navigate('data', 'PIPELINE', p.id),
-          },
+          { label: 'Mở', icon: 'external-link', onSelect: () => open(p) },
           { label: 'Chạy ngay', icon: 'play', onSelect: () => runNow.run(p) },
           { label: 'Lịch chạy…', icon: 'calendar', onSelect: () => setScheduling(p) },
           {
@@ -161,21 +148,18 @@ export default function PipelinesPage() {
             // Without a table to start from, the lineage screen asks for one.
             onSelect: () => navigate('data', 'LINEAGE', p.lineage_id ?? undefined),
           },
-          ...(p.status === 'paused'
-            ? [
+          ...(p.status === 'draft'
+            ? []
+            : [
                 {
-                  label: 'Bật lại',
-                  onSelect: () => setStatus.run({ pipeline: p, status: 'active' }),
+                  label: p.status === 'paused' ? 'Bật lại' : 'Tạm dừng',
+                  onSelect: () =>
+                    setStatus.run({
+                      pipeline: p,
+                      status: p.status === 'paused' ? 'active' : 'paused',
+                    }),
                 },
-              ]
-            : p.status === 'draft'
-              ? []
-              : [
-                  {
-                    label: 'Tạm dừng',
-                    onSelect: () => setStatus.run({ pipeline: p, status: 'paused' }),
-                  },
-                ]),
+              ]),
         ]}
         columns={[
           {
@@ -227,147 +211,10 @@ export default function PipelinesPage() {
           onClose={() => setCreating(false)}
           onCreated={(p) => {
             setCreating(false);
-            navigate('data', 'PIPELINE', p.id);
+            open(p);
           }}
         />
       )}
     </div>
-  );
-}
-
-/* What PipelineCreate takes from a person: steps are the agent's, from the instruction. */
-const newPipeline = z.object({
-  name: z.string().trim().min(1, 'Đặt tên pipeline.').max(200, 'Tối đa 200 ký tự.'),
-  inputs: z
-    .array(z.string())
-    .transform((ids) => ids.filter(Boolean))
-    .pipe(z.array(z.string()).min(1, 'Chọn ít nhất một bảng đầu vào.').max(50, 'Tối đa 50 bảng.')),
-  instruction: z.string().max(4000, 'Tối đa 4000 ký tự.'),
-  scope: z.enum(['personal', 'data_space']),
-});
-
-function NewPipelineDialog({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (p: Pipeline) => void;
-}) {
-  const datasets = useV1(['listDatasets'], listDatasets);
-  const form = useSchemaForm(newPipeline, {
-    name: '',
-    inputs: [''],
-    instruction: '',
-    scope: 'personal',
-  });
-  const inputs = form.watch('inputs');
-  const options = (datasets.data?.items ?? []).map((d) => ({
-    value: d.id,
-    label: `${d.schema_name}.${d.table_name}`,
-  }));
-  const create = useV1Mutation(
-    (values: z.output<typeof newPipeline>) =>
-      createPipelineFrom(
-        {
-          name: values.name,
-          input_dataset_ids: values.inputs,
-          instruction: values.instruction.trim() || null,
-          scope: values.scope,
-        },
-        new Map(options.map((o) => [o.value, o.label])),
-      ),
-    { invalidates: [['listPipelines']], onSuccess: onCreated },
-  );
-  const errors = form.formState.errors;
-
-  return (
-    <Dialog
-      open
-      title="Pipeline mới"
-      description="Agent Chuẩn bị dữ liệu dựng các bước từ mô tả; agent chỉ đọc bảng đầu vào, không ghi vào nguồn."
-      onClose={onClose}
-      onSubmit={form.handleSubmit((values) => create.run(values))}
-      submitLabel="Tạo và mô tả bước"
-      submitting={create.pending}
-      error={create.error?.message ?? datasets.error?.message}
-    >
-      <FormRow label="Tên" error={errors.name?.message}>
-        {(field) => <Input {...field} autoComplete="off" {...form.register('name')} />}
-      </FormRow>
-      <FormRow label="Bảng đầu vào" error={errors.inputs?.message ?? errors.inputs?.root?.message}>
-        {() => (
-          <div className="flex flex-col gap-2">
-            {inputs.map((value, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <Select
-                  className="min-w-0 flex-1"
-                  label={`Bảng đầu vào ${index + 1}`}
-                  placeholder={datasets.data ? 'Chọn bảng…' : 'Đang tải bảng…'}
-                  value={value || null}
-                  options={options}
-                  onChange={(id) => {
-                    const next = [...inputs];
-                    next[index] = id;
-                    form.setValue('inputs', next, { shouldDirty: true, shouldValidate: true });
-                  }}
-                />
-                {inputs.length > 1 && (
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    aria-label={`Bỏ bảng đầu vào ${index + 1}`}
-                    onClick={() =>
-                      form.setValue(
-                        'inputs',
-                        inputs.filter((_, at) => at !== index),
-                        { shouldDirty: true },
-                      )
-                    }
-                  >
-                    Bỏ
-                  </Button>
-                )}
-              </div>
-            ))}
-            {inputs.length < 50 && (
-              <Button
-                kind="ghost"
-                size="sm"
-                className="self-start"
-                onClick={() => form.setValue('inputs', [...inputs, ''])}
-              >
-                Thêm bảng đầu vào
-              </Button>
-            )}
-          </div>
-        )}
-      </FormRow>
-      <FormRow
-        label="Việc cần làm"
-        error={errors.instruction?.message}
-        hint="Không bắt buộc. Ví dụ: bỏ khoản vay trùng, quy dư nợ về triệu đồng."
-      >
-        {(field) => <Textarea {...field} rows={3} {...form.register('instruction')} />}
-      </FormRow>
-      <FormRow label="Ai thấy">
-        {() => (
-          <Controller
-            control={form.control}
-            name="scope"
-            render={({ field }) => (
-              <Select
-                label="Ai thấy"
-                value={field.value}
-                onChange={field.onChange}
-                options={[
-                  { value: 'personal', label: 'Chỉ mình tôi' },
-                  { value: 'data_space', label: 'Cả Data Space' },
-                ]}
-              />
-            )}
-          />
-        )}
-      </FormRow>
-    </Dialog>
   );
 }
