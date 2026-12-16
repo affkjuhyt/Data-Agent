@@ -2,10 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 
-/**
- * The open row's panel beside a manage table (pattern A). Under 1280px it floats over the table:
- * focus goes in with it and Esc closes it.
- */
+/** The open row's panel beside a manage table (pattern A); under 1280px it floats over the table. */
 export function DetailPanel({
   label,
   title,
@@ -14,7 +11,6 @@ export function DetailPanel({
   width = 'md',
   children,
 }: {
-  /** Accessible name of the panel ("Chi tiết chỉ số"). */
   label: string;
   title: ReactNode;
   actions?: ReactNode;
@@ -38,7 +34,7 @@ export function DetailPanel({
       )}
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
-        <div className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</div>
+        <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
         {actions}
         <button
           type="button"

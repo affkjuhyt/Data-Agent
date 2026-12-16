@@ -1,7 +1,7 @@
-import { X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
+import { DetailPanel } from '../../design-system/DetailPanel';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
@@ -35,9 +35,6 @@ export function SourceInspector({
   onClose: () => void;
 }) {
   const { navigate } = useAppState();
-  // Under 1280px the panel covers the table: focus goes in with it, and Esc closes it.
-  const panelRef = useRef<HTMLElement>(null);
-  useEffect(() => panelRef.current?.focus(), [source.id]);
   // Not the previous source's answer while this one loads: its tables would sit under this
   // source's header.
   const detail = useV1(['getSource', source.id], () => getSource(source.id), {
@@ -53,81 +50,66 @@ export function SourceInspector({
     );
 
   return (
-    <aside
-      aria-label="Chi tiết nguồn"
-      ref={panelRef}
-      tabIndex={-1}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
-      className="flex w-[420px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4 max-[1279px]:fixed max-[1279px]:inset-y-12 max-[1279px]:right-0 max-[1279px]:z-[var(--z-drawer)] max-[1279px]:shadow-lg max-[767px]:w-full"
+    <DetailPanel
+      label="Chi tiết nguồn"
+      title={source.name}
+      actions={<StatusChip tone={tone}>{source.status_label}</StatusChip>}
+      onClose={onClose}
     >
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold leading-6">
-            {source.name}
-          </h2>
-          <StatusChip tone={tone}>{source.status_label}</StatusChip>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng chi tiết"
-            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <X className="size-4" strokeWidth={1.5} aria-hidden />
-          </button>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-1 text-[13px]">
+            <dt className="text-muted-foreground">Loại kết nối</dt>
+            <dd>{source.connector_label}</dd>
+            <dt className="text-muted-foreground">Cách đọc</dt>
+            <dd>
+              {modeLabel(source)}, {freshnessText(source)}
+            </dd>
+            <dt className="text-muted-foreground">Data Space</dt>
+            <dd>{dataSpacesText(source)}</dd>
+          </dl>
+          {source.endpoint && (
+            <p className="truncate text-muted-foreground da-mono">{source.endpoint}</p>
+          )}
         </div>
-        <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-1 text-[13px]">
-          <dt className="text-muted-foreground">Loại kết nối</dt>
-          <dd>{source.connector_label}</dd>
-          <dt className="text-muted-foreground">Cách đọc</dt>
-          <dd>
-            {modeLabel(source)}, {freshnessText(source)}
-          </dd>
-          <dt className="text-muted-foreground">Data Space</dt>
-          <dd>{dataSpacesText(source)}</dd>
-        </dl>
-        {source.endpoint && (
-          <p className="truncate text-muted-foreground da-mono">{source.endpoint}</p>
+        {source.status_reason && (tone === 'error' || tone === 'warning') && (
+          <Notice tone={tone}>{source.status_reason}</Notice>
         )}
-      </div>
-      {source.status_reason && (tone === 'error' || tone === 'warning') && (
-        <Notice tone={tone}>{source.status_reason}</Notice>
-      )}
-      <div className="flex flex-wrap gap-da-sm">
-        <Button kind="primary" onClick={() => ask()}>
-          Hỏi nguồn này
-        </Button>
-        <Button kind="secondary" onClick={onCheck} loading={checking}>
-          Kiểm tra kết nối
-        </Button>
-        <Button kind="ghost" onClick={() => navigate('data', 'SOURCE', source.id)}>
-          Mở trang nguồn
-        </Button>
-        {source.drift_id && (
-          <Button kind="ghost" onClick={() => navigate('data', 'DRIFT', source.drift_id!)}>
-            Duyệt thay đổi cấu trúc
+        <div className="flex flex-wrap gap-da-sm">
+          <Button kind="primary" onClick={() => ask()}>
+            Hỏi nguồn này
           </Button>
-        )}
+          <Button kind="secondary" onClick={onCheck} loading={checking}>
+            Kiểm tra kết nối
+          </Button>
+          <Button kind="ghost" onClick={() => navigate('data', 'SOURCE', source.id)}>
+            Mở trang nguồn
+          </Button>
+          {source.drift_id && (
+            <Button kind="ghost" onClick={() => navigate('data', 'DRIFT', source.drift_id!)}>
+              Duyệt thay đổi cấu trúc
+            </Button>
+          )}
+        </div>
+        <AsyncRegion state={detail} what="bảng của nguồn" skeletonRows={4}>
+          {(data) =>
+            data.tables.length === 0 ? (
+              <EmptyState
+                icon="table"
+                title="Chưa có bảng nào"
+                description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
+              />
+            ) : (
+              <SourceTables
+                tables={data.tables}
+                onAsk={ask}
+                onOpen={(id) => navigate('data', 'TABLE', id)}
+              />
+            )
+          }
+        </AsyncRegion>
       </div>
-      <AsyncRegion state={detail} what="bảng của nguồn" skeletonRows={4}>
-        {(data) =>
-          data.tables.length === 0 ? (
-            <EmptyState
-              icon="table"
-              title="Chưa có bảng nào"
-              description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
-            />
-          ) : (
-            <SourceTables
-              tables={data.tables}
-              onAsk={ask}
-              onOpen={(id) => navigate('data', 'TABLE', id)}
-            />
-          )
-        }
-      </AsyncRegion>
-    </aside>
+    </DetailPanel>
   );
 }
 

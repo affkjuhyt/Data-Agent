@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { DetailPanel } from '../../design-system/DetailPanel';
@@ -10,9 +9,8 @@ import { Segmented } from '../../design-system/Segmented';
 import { useToast } from '../../design-system/Toast';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Icon } from '../../design-system/Icon';
-import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { RecordTable, TableToolbar, useTableView } from '../../design-system/tableView';
 import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { cn } from '../../lib/utils';
@@ -39,12 +37,12 @@ type Tab = 'definition' | 'versions' | 'usage' | 'quality';
 const STATUS = {
   certified: { label: 'Chứng nhận', tone: 'success' },
   draft: { label: 'Nháp', tone: 'warning' },
+  archived: { label: 'Lưu trữ', tone: 'neutral' },
 } as const;
-const VERSION = {
-  certified: <StatusChip tone="success">Chứng nhận</StatusChip>,
-  draft: <StatusChip tone="warning">Nháp</StatusChip>,
-  archived: <Badge tone="neutral">Lưu trữ</Badge>,
-};
+
+function StatusOf({ status }: { status: keyof typeof STATUS }) {
+  return <StatusChip tone={STATUS[status].tone}>{STATUS[status].label}</StatusChip>;
+}
 
 export default function MetricCatalogPage() {
   const { navigate, routeId } = useAppState();
@@ -149,7 +147,7 @@ export default function MetricCatalogPage() {
                     {m.code} v{m.version}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                  <StatusChip tone={STATUS[m.status].tone}>{STATUS[m.status].label}</StatusChip>
+                  <StatusOf status={m.status} />
                 </button>
               )}
             />
@@ -173,9 +171,7 @@ export default function MetricCatalogPage() {
           },
           {
             header: 'Trạng thái',
-            cell: (m) => (
-              <StatusChip tone={STATUS[m.status].tone}>{STATUS[m.status].label}</StatusChip>
-            ),
+            cell: (m) => <StatusOf status={m.status} />,
           },
         ]}
         detail={
@@ -238,7 +234,7 @@ function ProfileView({ id }: { id: string }) {
             <div className="flex min-w-0 flex-1 flex-col gap-da-xs">
               <h2 className="flex items-center gap-[10px] text-[18px] font-semibold leading-7">
                 {p.name}
-                <StatusChip tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusChip>
+                <StatusOf status={p.status} />
               </h2>
               <p className="text-muted-foreground da-mono">{p.meta_line}</p>
             </div>
@@ -324,20 +320,12 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
                   <Button
                     kind="ghost"
                     onClick={() => navigate('data', l.open!.page, l.open!.id)}
-                    className={cn(
-                      'h-auto w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
-                      l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
-                    )}
+                    className={cn('h-auto text-left', lineageBox(l.current))}
                   >
                     <LineageBody node={l} />
                   </Button>
                 ) : (
-                  <span
-                    className={cn(
-                      'flex w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm',
-                      l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
-                    )}
-                  >
+                  <span className={cn('flex', lineageBox(l.current))}>
                     <LineageBody node={l} />
                   </span>
                 )}
@@ -380,6 +368,12 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
   );
 }
 
+const lineageBox = (current: boolean | undefined) =>
+  cn(
+    'w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm',
+    current ? 'border-primary bg-card' : 'border-border bg-subtle',
+  );
+
 function LineageBody({ node }: { node: MetricProfile['lineage'][number] }) {
   return (
     <>
@@ -403,52 +397,40 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-const VERSION_LABEL = { certified: 'Chứng nhận', draft: 'Nháp', archived: 'Lưu trữ' } as const;
+// The profile's tables keep the panel's denser cells.
+const HEAD = 'bg-subtle px-da-sm py-da-sm';
+const CELL = 'px-da-sm py-[7px] text-foreground';
+const TABLE =
+  'w-full border-collapse overflow-hidden rounded-md border border-border da-body-small';
+const ROW = 'border-b border-border last:border-b-0';
 
 function VersionTable({ versions }: { versions: MetricProfile['versions'] }) {
   const view = useTableView(versions, {
-    search: (v) => `v${v.version} ${v.change} ${v.effective} ${VERSION_LABEL[v.status]}`,
-    filters: [{ id: 'status', label: 'Trạng thái', value: (v) => VERSION_LABEL[v.status] }],
+    search: (v) => `v${v.version} ${v.change} ${v.effective} ${STATUS[v.status].label}`,
+    filters: [{ id: 'status', label: 'Trạng thái', value: (v) => STATUS[v.status].label }],
     sorts: [
       { id: 'version', value: (v) => v.version },
       { id: 'change', value: (v) => v.change },
       { id: 'effective', value: (v) => v.effective },
-      { id: 'status', value: (v) => VERSION_LABEL[v.status] },
+      { id: 'status', value: (v) => STATUS[v.status].label },
     ],
     pageSize: 50,
   });
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản chỉ số" />
-      <table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="version" className="px-da-sm py-da-sm font-normal">
-              Phiên bản
-            </SortableTh>
-            <SortableTh view={view} column="change" className="px-da-sm py-da-sm font-normal">
-              Thay đổi
-            </SortableTh>
-            <SortableTh view={view} column="effective" className="px-da-sm py-da-sm font-normal">
-              Hiệu lực
-            </SortableTh>
-            <SortableTh view={view} column="status" className="px-da-sm py-da-sm font-normal">
-              Trạng thái
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((v) => (
-            <tr key={v.version} className="border-b border-border text-foreground last:border-b-0">
-              <td className="px-da-sm py-[7px]">{`v${v.version}`}</td>
-              <td className="px-da-sm py-[7px]">{v.change}</td>
-              <td className="px-da-sm py-[7px]">{v.effective}</td>
-              <td className="px-da-sm py-[7px]">{VERSION[v.status]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <TablePager view={view} />
+      <RecordTable
+        view={view}
+        className={TABLE}
+        rowClassName={ROW}
+        rowKey={(v) => String(v.version)}
+        columns={[
+          { id: 'version', header: 'Phiên bản', cell: (v) => `v${v.version}` },
+          { id: 'change', header: 'Thay đổi', cell: (v) => v.change },
+          { id: 'effective', header: 'Hiệu lực', cell: (v) => v.effective },
+          { id: 'status', header: 'Trạng thái', cell: (v) => <StatusOf status={v.status} /> },
+        ].map((column) => ({ ...column, headerClassName: HEAD, className: CELL }))}
+      />
     </>
   );
 }
@@ -468,38 +450,18 @@ function UsageTable({ rows }: { rows: MetricProfile['usage'] }) {
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm nơi dùng…" searchLabel="Tìm nơi dùng" />
-      <table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="place" className="px-da-sm py-da-sm font-normal">
-              Nơi dùng
-            </SortableTh>
-            <SortableTh view={view} column="kind" className="px-da-sm py-da-sm font-normal">
-              Loại
-            </SortableTh>
-            <SortableTh view={view} column="version" className="px-da-sm py-da-sm font-normal">
-              Phiên bản
-            </SortableTh>
-            <SortableTh view={view} column="last" className="px-da-sm py-da-sm font-normal">
-              Lần cuối
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((u) => (
-            <tr
-              key={`${u.place}-${u.kind}`}
-              className="border-b border-border text-foreground last:border-b-0"
-            >
-              <td className="px-da-sm py-[7px]">{u.place}</td>
-              <td className="px-da-sm py-[7px]">{u.kind}</td>
-              <td className="px-da-sm py-[7px]">{u.version}</td>
-              <td className="px-da-sm py-[7px]">{u.last}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <TablePager view={view} />
+      <RecordTable
+        view={view}
+        className={TABLE}
+        rowClassName={ROW}
+        rowKey={(u) => `${u.place}-${u.kind}`}
+        columns={[
+          { id: 'place', header: 'Nơi dùng', cell: (u) => u.place },
+          { id: 'kind', header: 'Loại', cell: (u) => u.kind },
+          { id: 'version', header: 'Phiên bản', cell: (u) => u.version },
+          { id: 'last', header: 'Lần cuối', cell: (u) => u.last },
+        ].map((column) => ({ ...column, headerClassName: HEAD, className: CELL }))}
+      />
     </>
   );
 }
