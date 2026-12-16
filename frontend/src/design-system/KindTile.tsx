@@ -29,6 +29,9 @@ const KIND: Record<ObjectKind, { icon: LucideIcon; tone: string }> = {
   agent: { icon: Bot, tone: 'text-kind-agent bg-kind-agent/12' },
 };
 
+/** The icon a kind's tile carries, for drawings made outside the DOM (an exported file). */
+export const kindIcon = (kind: ObjectKind): LucideIcon => KIND[kind].icon;
+
 /** The tile that says what kind of object a page or a node is (the palette's only job here). */
 export function KindTile({ kind, size = 'sm' }: { kind: ObjectKind; size?: 'sm' | 'lg' }) {
   const { icon: KindIcon, tone } = KIND[kind];

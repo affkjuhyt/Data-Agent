@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -6,7 +8,7 @@ import { Button } from '../../design-system/Button';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
-import { KindTile, type ObjectKind } from '../../design-system/KindTile';
+import { KindTile, kindIcon, type ObjectKind } from '../../design-system/KindTile';
 import { cn } from '../../lib/utils';
 import {
   getLineage,
@@ -18,16 +20,20 @@ import {
 import { useV1 } from '../../lib/v1/useV1';
 import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
-import { NODE_H, NODE_W, layoutLineage, lineageToSvg, type LineageLayout } from './lineageLayout';
+import {
+  NODE_H,
+  NODE_W,
+  layoutLineage,
+  lineageToSvg,
+  type LineageLayout,
+  type LineageSvgTheme,
+} from './lineageLayout';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 
 /*
- * "P06 · Dòng dữ liệu" (2290:17979, UC-06-05): what a table, metric or report is built from and
- * what uses it. The graph is laid out from the API's nodes and edges (lineageLayout.ts); edges
- * leaving a late source are drawn in warning so the affected path stands out. Zoom scales the
- * diagram; a node or an edge opens its detail in the panel. Only objects the viewer may see come
- * back from the API. Opened without an object, it asks for one rather than drawing the first
- * table of the Data Space, which has nothing to do with where the reader came from.
+ * What a table, metric or report is built from and what uses it (pattern D). Opened without an
+ * object it asks for one rather than drawing the Data Space's first table, which has nothing to do
+ * with where the reader came from.
  */
 const NODE_KIND: Record<LineageNode['kind'], ObjectKind> = {
   source: 'source',
@@ -44,7 +50,6 @@ export default function LineagePage() {
   const graph = useV1(['getLineage', routeId], routeId ? () => getLineage(routeId) : null);
   const [picking, setPicking] = useState(false);
 
-  // A graph in a Data Space the viewer may not read: the designed "Thiếu quyền" state.
   const forbidden = forbiddenOf(graph.error);
   if (forbidden) return <AccessDenied access={forbidden} />;
   return (
@@ -73,7 +78,7 @@ export default function LineagePage() {
         </AsyncRegion>
       ) : (
         <EmptyState
-          className="m-da-3xl"
+          className="m-8"
           icon="lineage"
           title="Chọn một đối tượng để xem dòng dữ liệu"
           description="Dòng dữ liệu vẽ những nguồn và bước tạo ra một bảng, và những gì đang dùng nó."
@@ -135,7 +140,7 @@ function LineageView({ graph }: { graph: LineageGraph }) {
   return (
     <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
       <div className="flex min-w-0 flex-1 flex-col bg-background">
-        <div className="flex items-center gap-da-sm border-b border-border px-da-lg py-da-sm">
+        <div className="flex items-center gap-1.5 border-b border-border px-3 py-1.5">
           <Button
             kind="ghost"
             disabled={scale <= MIN_SCALE}
@@ -191,6 +196,8 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                 {layout.edges.map((e) => {
                   const pressed =
                     selected.kind === 'edge' && selected.from === e.from && selected.to === e.to;
+                  const tone = pressed ? 'picked' : e.late ? 'late' : 'plain';
+                  const pick = () => setSelected({ kind: 'edge', from: e.from, to: e.to });
                   return (
                     <g
                       key={`${e.from}-${e.to}`}
@@ -199,11 +206,11 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                       aria-pressed={pressed}
                       aria-label={`Từ ${labelOf(e.from)} đến ${labelOf(e.to)}`}
                       className="cursor-pointer"
-                      onClick={() => setSelected({ kind: 'edge', from: e.from, to: e.to })}
+                      onClick={pick}
                       onKeyDown={(event) => {
                         if (event.key !== 'Enter' && event.key !== ' ') return;
                         event.preventDefault();
-                        setSelected({ kind: 'edge', from: e.from, to: e.to });
+                        pick();
                       }}
                     >
                       <path d={e.d} fill="none" stroke="transparent" strokeWidth={12} />
@@ -211,8 +218,8 @@ function LineageView({ graph }: { graph: LineageGraph }) {
                         d={e.d}
                         fill="none"
                         strokeWidth={pressed ? 2 : 1.25}
-                        markerEnd={`url(#lineage-arrow-${pressed ? 'picked' : e.late ? 'late' : 'plain'})`}
-                        style={{ stroke: EDGE[pressed ? 'picked' : e.late ? 'late' : 'plain'] }}
+                        markerEnd={`url(#lineage-arrow-${tone})`}
+                        style={{ stroke: EDGE[tone] }}
                       />
                     </g>
                   );
@@ -257,7 +264,7 @@ function LineageView({ graph }: { graph: LineageGraph }) {
       </div>
       <aside
         aria-label="Chi tiết"
-        className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border px-da-2xl pt-[20px] max-[1023px]:w-full"
+        className="flex w-[340px] shrink-0 flex-col gap-2.5 border-l border-border px-6 pt-5 max-[1023px]:w-full"
       >
         {edge && (
           <>
@@ -278,9 +285,9 @@ function LineageView({ graph }: { graph: LineageGraph }) {
             {node.facts.length === 0 && (
               <p className="text-muted-foreground da-body-small">{node.detail_text}</p>
             )}
-            <dl className="flex flex-col gap-[10px]">
+            <dl className="flex flex-col gap-2.5">
               {node.facts.map((f) => (
-                <div key={f.label} className="flex flex-col gap-[2px] pb-da-sm">
+                <div key={f.label} className="flex flex-col gap-0.5 pb-1.5">
                   <dt className="text-muted-foreground da-caption">{f.label}</dt>
                   <dd className="text-foreground da-body-small">{f.text}</dd>
                 </div>
@@ -299,6 +306,12 @@ function LineageView({ graph }: { graph: LineageGraph }) {
 function exportSvg(graph: LineageGraph) {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => css.getPropertyValue(name).trim() || 'currentColor';
+  const tiles = Object.fromEntries(
+    Object.entries(NODE_KIND).map(([nodeKind, kind]) => [
+      nodeKind,
+      { color: token(`--kind-${kind}`), icon: iconMarkup(kind) },
+    ]),
+  ) as LineageSvgTheme['tiles'];
   const svg = lineageToSvg(layoutLineage(graph), {
     card: token('--card'),
     border: token('--border-strong'),
@@ -306,6 +319,8 @@ function exportSvg(graph: LineageGraph) {
     muted: token('--muted-foreground'),
     warning: token('--warning'),
     background: token('--background'),
+    font: token('--font-sans'),
+    tiles,
   });
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   const a = document.createElement('a');
@@ -313,6 +328,17 @@ function exportSvg(graph: LineageGraph) {
   a.download = `dong-du-lieu-${graph.target_id}.svg`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// The icons are React components; rendering one off-screen is how its SVG becomes text.
+function iconMarkup(kind: ObjectKind) {
+  const Icon = kindIcon(kind);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  flushSync(() => root.render(<Icon size={16} strokeWidth={1.5} />));
+  const markup = host.innerHTML;
+  root.unmount();
+  return markup;
 }
 
 // Typing waits this long before it searches, so a word costs one call, not one per key.
@@ -424,7 +450,7 @@ function TargetDialog({
       <ul
         role="listbox"
         aria-label="Đối tượng"
-        className="flex max-h-72 flex-col overflow-y-auto rounded-md border border-border p-da-xs"
+        className="flex max-h-72 flex-col overflow-y-auto rounded-md border border-border p-1"
       >
         {list.items.map((t) => (
           <li
@@ -439,7 +465,7 @@ function TargetDialog({
               setValue(t.id);
             }}
             className={cn(
-              'flex h-8 cursor-pointer items-center rounded-sm px-da-md da-body-small',
+              'flex h-8 cursor-pointer items-center rounded-sm px-2 da-body-small',
               t.id === chosen ? 'bg-accent text-primary' : 'text-foreground hover:bg-subtle',
             )}
           >
@@ -447,9 +473,7 @@ function TargetDialog({
           </li>
         ))}
         {!list.loading && !list.failed && list.items.length === 0 && (
-          <li className="px-da-md py-da-sm text-muted-foreground da-caption">
-            Không có đối tượng khớp
-          </li>
+          <li className="px-2 py-1.5 text-muted-foreground da-caption">Không có đối tượng khớp</li>
         )}
       </ul>
       {list.failed && <Notice tone="error">Không tải được danh sách đối tượng.</Notice>}
