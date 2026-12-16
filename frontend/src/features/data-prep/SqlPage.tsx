@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { MatrixTable } from '../../design-system/tableView';
@@ -13,10 +13,8 @@ import {
   formatSql,
   getSqlCatalog,
   listSqlMetrics,
-  loadSqlColumns,
   runSql,
   saveSqlToSession,
-  type SqlColumn,
   type SqlResult,
 } from '../../lib/v1/dataPrep';
 import { useV1 } from '../../lib/v1/useV1';
@@ -24,7 +22,6 @@ import {
   chartFromGrid,
   columnKinds,
   mentionedMetric,
-  sqlBrowseTree,
   sqlDefaultSchema,
   sqlErrorLine,
   sqlSchemaTree,
@@ -36,18 +33,16 @@ import { SaveToSessionDialog } from '../explore/SaveToSessionDialog';
 import { SqlAssistBar } from './SqlAssistBar';
 import { SqlCatalog } from './SqlCatalog';
 import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
+import { useSqlColumns } from './useSqlColumns';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 
 /*
- * "v3.1 · Dữ liệu · SQL" (2082:6880, UC-06-01 SQL branch, UC-06-02): an analyst workbench.
- * The catalog is a schema tree (react-arborist): a click selects and opens a branch.
- * It does not write into the statement. CodeMirror completes names as the analyst types.
- * Columns load when a table is opened.
- * ⌘↵ runs the selection, or the statement under the caret. The result is a table, a chart when the grid has a category
- * and a number, and the SQL the policy actually ran. A certified metric named in the text opens
- * that definition. Runs stay in this browser session because GET /v1/query-runs does not list them.
+ * The SQL workbench (UC-06-01, UC-06-02). Browsing the catalog never writes into the statement;
+ * CodeMirror completes names instead. History stays in this browser session because
+ * GET /v1/query-runs does not list the runs.
  */
 const HISTORY_KEY = 'da.sql.history';
+const HISTORY_SIZE = 8;
 const NO_TABLES: SqlBrowseTable[] = [];
 
 interface SqlHistoryEntry {
@@ -87,22 +82,29 @@ const starterFor = (table: { name: string; columns: { name: string }[] }) => {
 
 const readHistory = (): SqlHistoryEntry[] => {
   try {
-    const raw = sessionStorage.getItem(HISTORY_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SqlHistoryEntry[]) : [];
-    return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(HISTORY_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.slice(0, HISTORY_SIZE) : [];
   } catch {
     return [];
   }
 };
 
-const remember = (entry: SqlHistoryEntry) => {
-  const next = [entry, ...readHistory().filter((item) => item.id !== entry.id)].slice(0, 8);
-  try {
-    sessionStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-  } catch {
-    /* a private window that refuses storage still shows the result */
-  }
-  return next;
+/** The runs of this session, newest first; `record` adds one. */
+const useSqlHistory = () => {
+  const [history, setHistory] = useState(readHistory);
+  const record = (entry: SqlHistoryEntry) => {
+    const next = [entry, ...readHistory().filter((item) => item.id !== entry.id)].slice(
+      0,
+      HISTORY_SIZE,
+    );
+    try {
+      sessionStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    } catch {
+      /* a private window that refuses storage still shows the result */
+    }
+    setHistory(next);
+  };
+  return [history, record] as const;
 };
 
 type ResultTab = 'table' | 'chart' | 'sql' | 'history';
@@ -113,8 +115,9 @@ export default function SqlPage() {
   const metrics = useV1(['listSqlMetrics'], listSqlMetrics);
   const toast = useToast();
   const [sql, setSql] = useState('');
-  const [columns, setColumns] = useState<Record<string, SqlColumn[]>>({});
-  const [failedColumns, setFailedColumns] = useState<Set<string>>(new Set());
+  const { columns, failedIds, ensure } = useSqlColumns(catalog.data?.tables, (table, loaded) =>
+    setSql((current) => current || starterFor({ name: table.qualified, columns: loaded })),
+  );
   const [result, setResult] = useState<SqlResult>();
   const [tab, setTab] = useState<ResultTab>('table');
   const [category, setCategory] = useState<string | null>(null);
@@ -124,76 +127,20 @@ export default function SqlPage() {
   const [selection, setSelection] = useState(false);
   const [saving, setSaving] = useState(false);
   const [session, setSession] = useState(false);
-  const [history, setHistory] = useState<SqlHistoryEntry[]>(readHistory);
+  const [history, recordRun] = useSqlHistory();
   const [pickedId, setPickedId] = useState<string | null>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
   const editorRef = useRef<SqlEditorHandle>(null);
-  const columnsRef = useRef(columns);
-  const inflight = useRef(new Set<string>());
-  columnsRef.current = columns;
 
-  useEffect(() => {
-    const tables = catalog.data?.tables;
-    if (!tables?.length) return;
-    const first = sqlBrowseTree(tables)[0]?.schemas[0]?.tables[0];
-    const todo = (
-      first ? [first, ...tables.filter((table) => table.id !== first.id)] : tables
-    ).filter((table) => !columnsRef.current[table.id] && !inflight.current.has(table.id));
-    if (!todo.length) return;
-    for (const table of todo) inflight.current.add(table.id);
-    let live = true;
-    const loadOne = async (table: SqlBrowseTable) => {
-      try {
-        const loaded = await loadSqlColumns(table.id);
-        if (!live) return;
-        setColumns((current) => (current[table.id] ? current : { ...current, [table.id]: loaded }));
-        if (table.id === first?.id) {
-          setSql((current) =>
-            current ? current : starterFor({ name: table.qualified, columns: loaded }),
-          );
-        }
-      } catch {
-        if (!live) return;
-        setFailedColumns((current) => new Set(current).add(table.id));
-        if (table.id === first?.id) {
-          setSql((current) =>
-            current ? current : starterFor({ name: table.qualified, columns: [] }),
-          );
-        }
-      } finally {
-        inflight.current.delete(table.id);
-      }
-    };
-    // The statement needs the first table at once. The rest load so a column search can see them
-    // before anyone opens the folder. Four at a time keeps a wide catalog from flooding the api.
-    const queue = [...todo];
-    const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
-      while (live && queue.length > 0) {
-        const table = queue.shift();
-        if (table) await loadOne(table);
-      }
+  /** Swap the statement, with an undo when it replaces text the analyst had. */
+  const replaceSql = (next: string, message: string) => {
+    const before = sql;
+    setSql(next);
+    toast({
+      tone: 'success',
+      message,
+      ...(before.trim() ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } } : {}),
     });
-    void Promise.all(workers);
-    return () => {
-      live = false;
-    };
-  }, [catalog.data]);
-
-  const ensureColumns = (id: string) => {
-    if (columnsRef.current[id] || inflight.current.has(id)) return;
-    inflight.current.add(id);
-    setFailedColumns((current) => {
-      if (!current.has(id)) return current;
-      const next = new Set(current);
-      next.delete(id);
-      return next;
-    });
-    void loadSqlColumns(id)
-      .then((loaded) => setColumns((current) => ({ ...current, [id]: loaded })))
-      .catch(() => setFailedColumns((current) => new Set(current).add(id)))
-      .finally(() => {
-        inflight.current.delete(id);
-      });
   };
 
   const textToRun = () => {
@@ -215,15 +162,13 @@ export default function SqlPage() {
       const kinds = columnKinds(res.columns, res.rows);
       setCategory(kinds.text[0] ?? null);
       setMeasure(kinds.numeric[0] ?? null);
-      setHistory(
-        remember({
-          id: res.id,
-          sql: statement,
-          at: new Date().toISOString(),
-          rowCount: res.row_count,
-          durationMs: res.duration_ms,
-        }),
-      );
+      recordRun({
+        id: res.id,
+        sql: statement,
+        at: new Date().toISOString(),
+        rowCount: res.row_count,
+        durationMs: res.duration_ms,
+      });
       toast({
         tone: 'success',
         message: `Truy vấn xong: ${res.capped ? `${res.row_count} dòng đầu (giới hạn)` : `${res.row_count} dòng`} trong ${seconds(res.duration_ms)} giây`,
@@ -237,15 +182,8 @@ export default function SqlPage() {
 
   const format = async () => {
     caret.current = null;
-    const before = sql;
     try {
-      const { sql: formatted } = await formatSql(sql);
-      setSql(formatted);
-      toast({
-        tone: 'success',
-        message: 'Đã định dạng SQL',
-        action: { label: 'Hoàn tác', onClick: () => setSql(before) },
-      });
+      replaceSql((await formatSql(sql)).sql, 'Đã định dạng SQL');
     } catch (e) {
       toast({ tone: 'error', message: `Không định dạng được: ${(e as Error).message}` });
     }
@@ -272,28 +210,19 @@ export default function SqlPage() {
       : null;
 
   const picked = tables.find((item) => item.id === pickedId);
-  const composeFrom = () => {
-    if (!picked) return;
-    const before = sql;
-    setSql(starterFor({ name: picked.qualified, columns: columns[picked.id] ?? [] }));
-    toast({
-      tone: 'success',
-      message: `Đã soạn câu đọc ${picked.name}.`,
-      ...(before.trim() ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } } : {}),
-    });
-  };
+  const policy = result ? policyText(result) : '';
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
       <SqlCatalog
         tables={tables}
         columns={columns}
-        failedIds={failedColumns}
+        failedIds={failedIds}
         loading={catalog.loading}
         error={catalog.error?.message}
-        onExpand={ensureColumns}
+        onExpand={ensure}
         onPickTable={(id) => {
-          ensureColumns(id);
+          ensure(id);
           setPickedId(id);
         }}
       />
@@ -307,7 +236,15 @@ export default function SqlPage() {
           )}
           <span className="flex-1" />
           {picked && (
-            <Button kind="ghost" onClick={composeFrom}>
+            <Button
+              kind="ghost"
+              onClick={() =>
+                replaceSql(
+                  starterFor({ name: picked.qualified, columns: columns[picked.id] ?? [] }),
+                  `Đã soạn câu đọc ${picked.name}.`,
+                )
+              }
+            >
               Soạn từ {picked.name}
             </Button>
           )}
@@ -353,17 +290,12 @@ export default function SqlPage() {
               </Notice>
             )}
             <SqlAssistBar
-              onDraft={(draft, request) => {
-                const before = sql;
-                setSql(`-- ${request.replace(/\s+/g, ' ')}\n${draft}`);
-                toast({
-                  tone: 'success',
-                  message: 'Đã nạp câu SQL agent viết. Đọc lại rồi chạy.',
-                  ...(before.trim()
-                    ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } }
-                    : {}),
-                });
-              }}
+              onDraft={(draft, request) =>
+                replaceSql(
+                  `-- ${request.replace(/\s+/g, ' ')}\n${draft}`,
+                  'Đã nạp câu SQL agent viết. Đọc lại rồi chạy.',
+                )
+              }
               onOpenAnswer={(id) => navigate('analysis', 'ASK', id)}
             />
             <SqlEditor
@@ -408,7 +340,7 @@ export default function SqlPage() {
                       : `${result.row_count} dòng`}
                   </span>{' '}
                   trong {seconds(result.duration_ms)} giây
-                  {policyText(result) ? `. ${policyText(result)}` : ''}
+                  {policy ? `. ${policy}` : ''}
                 </p>
               )}
             </div>
