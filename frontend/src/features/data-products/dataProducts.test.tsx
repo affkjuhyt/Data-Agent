@@ -375,12 +375,10 @@ describe('DataMartPage', () => {
 describe('QualityRulesPage', () => {
   it('lists the rules with their current result and adds one', async () => {
     wrap(<QualityRulesPage />);
-    expect(
-      await screen.findByText(
-        '5 quy tắc · chạy sau mỗi lần nạp và mỗi lần pipeline chạy · 2 đang vi phạm',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Vi phạm · 0,12%')).toBeInTheDocument();
+    const summary = await screen.findByRole('region', { name: 'Tóm tắt chất lượng' });
+    expect(within(summary).getByText('2 không đạt')).toBeInTheDocument();
+    expect(within(summary).getByText('trên 5 quy tắc đang bật')).toBeInTheDocument();
+    expect(screen.getByText('Vi phạm: 0,12%')).toBeInTheDocument();
     expect(
       screen.getByRole('img', { name: '7 ngày: 5 đạt, 0 cảnh báo, 2 vi phạm' }),
     ).toBeInTheDocument();
@@ -401,8 +399,23 @@ describe('QualityRulesPage', () => {
     fireEvent.click(within(dialog).getByLabelText('Cảnh báo'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm quy tắc' }));
     expect(
-      await screen.findByText('Đã tạo “Trong khoảng · Thu hồi nợ.rate” · bạn là chủ sở hữu'),
+      await screen.findByText('Đã tạo “Trong khoảng · Thu hồi nợ.rate”, bạn là chủ sở hữu.'),
     ).toBeInTheDocument();
     expect(await screen.findByText('Thu hồi nợ.rate')).toBeInTheDocument();
+  });
+
+  it('turns a rule off after a confirm', async () => {
+    let patched: unknown;
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PATCH') patched = await request.clone().json();
+    });
+    wrap(<QualityRulesPage />);
+    await screen.findByRole('region', { name: 'Tóm tắt chất lượng' });
+    fireEvent.click(screen.getAllByRole('button', { name: /^Thao tác với / })[0]);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tắt quy tắc' }));
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Tắt quy tắc' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'disabled' }));
+    server.events.removeAllListeners();
   });
 });

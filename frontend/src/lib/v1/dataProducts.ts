@@ -795,6 +795,21 @@ export const listQualityRules = async (): Promise<Page<QualityRule>> => {
   return { ...rules, items: rules.items.map((r) => readRule(r, tables)) };
 };
 
+/** PATCH /v1/quality-rules/{id}: change the level, or turn the rule off (its results stay). */
+export const updateQualityRule = (
+  id: string,
+  change: { severity?: RuleSeverity; status?: 'active' | 'disabled' },
+) =>
+  ok<Schemas['QualityRuleView']>(
+    api.PATCH('/v1/quality-rules/{id}', {
+      params: { path: { id } },
+      body: {
+        ...(change.status && { status: change.status }),
+        ...(change.severity && { severity: change.severity === 'block' ? 'high' : 'medium' }),
+      },
+    }),
+  );
+
 /** A2: POST /v1/quality-rules (QualityRuleCreate); the data-quality agent runs it right away. */
 export const createQualityRule = (body: {
   dataset_id: string;

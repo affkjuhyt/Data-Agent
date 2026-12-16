@@ -1,194 +1,275 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PageHeader } from '../../components/shell/PageHeader';
-import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
+import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Notice } from '../../design-system/Notice';
+import { useTableView } from '../../design-system/tableView';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
-import { listQualityRules, type CheckState, type QualityRule } from '../../lib/v1/dataProducts';
-import { useV1 } from '../../lib/v1/useV1';
+import {
+  listQualityRules,
+  updateQualityRule,
+  type CheckState,
+  type QualityRule,
+} from '../../lib/v1/dataProducts';
+import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AddRuleDialog } from './AddRuleDialog';
 
 /*
- * "P06 · Quy tắc chất lượng" (2290:18318, UC-06-07): every rule run after each load and each
- * pipeline run, with its level (Chặn / Cảnh báo), the last seven days as a strip, the current
- * result and its owner. "Agent gợi ý quy tắc" is not drawn: there is no suggestion endpoint and
- * no dialog for it in the design.
+ * Pattern E (docs/v3/05-ui-v3.md §3): where the rules stand at a glance, then every rule run after
+ * each load and pipeline run, with its level, the last seven days and the current result.
  */
 const CURRENT: Record<CheckState, { tone: 'success' | 'warning' | 'error'; label: string }> = {
   pass: { tone: 'success', label: 'Đạt' },
   warn: { tone: 'warning', label: 'Cảnh báo' },
   fail: { tone: 'error', label: 'Vi phạm' },
 };
+const NOT_RUN = 'Chưa chạy';
+const LEVEL: Record<QualityRule['severity'], string> = { block: 'Chặn', warn: 'Cảnh báo' };
 
 const DAY: Record<CheckState, string> = {
-  pass: 'bg-success opacity-50',
+  pass: 'bg-success/50',
   warn: 'bg-warning',
-  fail: 'bg-error',
+  fail: 'bg-destructive',
 };
+
+const stateOf = (rule: QualityRule) => (rule.current ? CURRENT[rule.current.state].label : NOT_RUN);
 
 export default function QualityRulesPage() {
   const rules = useV1(['listQualityRules'], listQualityRules);
   const toast = useToast();
   const [adding, setAdding] = useState(false);
-  const items = rules.data?.items ?? [];
-  const failing = items.filter((r) => r.current && r.current.state !== 'pass').length;
+  const [disabling, setDisabling] = useState<QualityRule | null>(null);
+  const items = useMemo(() => rules.data?.items ?? [], [rules.data]);
   const view = useTableView(items, {
-    search: (r) =>
-      `${r.name} ${r.target} ${r.severity === 'block' ? 'Chặn' : 'Cảnh báo'} ${r.owner.name} ${r.current ? CURRENT[r.current.state].label : 'Chưa chạy'}`,
+    search: (r) => `${r.name} ${r.target} ${LEVEL[r.severity]} ${r.owner.name} ${stateOf(r)}`,
     filters: [
-      {
-        id: 'severity',
-        label: 'Mức',
-        value: (r) => (r.severity === 'block' ? 'Chặn' : 'Cảnh báo'),
-      },
+      { id: 'current', label: 'Hiện tại', value: stateOf },
+      { id: 'severity', label: 'Mức', value: (r) => LEVEL[r.severity] },
+      { id: 'owner', label: 'Người phụ trách', value: (r) => r.owner.name },
     ],
     sorts: [
       { id: 'name', value: (r) => r.name },
       { id: 'target', value: (r) => r.target },
-      { id: 'severity', value: (r) => (r.severity === 'block' ? 'Chặn' : 'Cảnh báo') },
-      {
-        id: 'week',
-        value: (r) => r.last_7d.filter((s) => s === 'fail').length,
-      },
-      { id: 'current', value: (r) => (r.current ? CURRENT[r.current.state].label : 'Chưa chạy') },
-      { id: 'owner', value: (r) => r.owner.name },
+      { id: 'week', value: (r) => r.last_7d.filter((day) => day === 'fail').length },
+      { id: 'current', value: stateOf },
     ],
-    pageSize: 50,
+    url: true,
   });
+  const update = useV1Mutation(
+    ({ rule, change }: { rule: QualityRule; change: Parameters<typeof updateQualityRule>[1] }) =>
+      updateQualityRule(rule.id, change),
+    {
+      invalidates: [['listQualityRules']],
+      onSuccess: (_, { rule, change }) => {
+        setDisabling(null);
+        toast({
+          tone: 'success',
+          message:
+            change.status === 'disabled'
+              ? `Đã tắt “${rule.name}”.`
+              : `“${rule.name}” giờ ở mức ${LEVEL[change.severity ?? rule.severity]}.`,
+        });
+      },
+      onError: (e) => toast({ tone: 'error', message: e.message }),
+    },
+  );
 
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
+        kind="quality"
         breadcrumb={['Dữ liệu', 'Chất lượng']}
-        title="Quy tắc chất lượng dữ liệu"
-        description={
-          rules.data
-            ? `${items.length} quy tắc · chạy sau mỗi lần nạp và mỗi lần pipeline chạy · ${failing} đang vi phạm`
-            : undefined
-        }
-        actions={
-          <Button kind="primary" onClick={() => setAdding(true)}>
-            Thêm quy tắc
-          </Button>
-        }
+        title="Chất lượng dữ liệu"
+        description="Quy tắc chạy sau mỗi lần nạp và mỗi lần pipeline chạy. Chặn: dữ liệu mới không được dùng, chỉ số giữ số lần đạt gần nhất. Cảnh báo: dữ liệu vẫn dùng, người phụ trách được báo."
       />
-      <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
-        <AsyncRegion
-          state={rules}
-          what="quy tắc chất lượng"
-          skeletonRows={5}
-          isEmpty={(d) => d.items.length === 0}
-          empty={
+      {rules.data && items.length > 0 && <Summary rules={items} />}
+      <ManagePage
+        view={view}
+        noun="quy tắc"
+        searchPlaceholder="Tìm quy tắc, bảng hoặc cột"
+        rowKey={(r) => r.id}
+        rowLabel={(r) => r.name}
+        loading={rules.loading && !rules.data}
+        error={
+          rules.error && !rules.data ? (
+            <Notice
+              tone="error"
+              action={
+                <Button kind="secondary" size="sm" onClick={rules.reload}>
+                  Thử lại
+                </Button>
+              }
+            >
+              Không tải được quy tắc chất lượng. {rules.error.message}
+            </Notice>
+          ) : undefined
+        }
+        empty={
+          <div className="px-6 py-6">
             <EmptyState
               icon="shield"
               title="Chưa có quy tắc chất lượng"
               description="Thêm quy tắc để kiểm tra dữ liệu sau mỗi lần nạp."
+              action={
+                <Button kind="primary" onClick={() => setAdding(true)}>
+                  Thêm quy tắc
+                </Button>
+              }
             />
-          }
-        >
-          {() => (
-            <>
-              <TableToolbar view={view} placeholder="Tìm quy tắc…" searchLabel="Tìm quy tắc" />
-              <table className="w-full table-fixed border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
-                      Quy tắc
-                    </SortableTh>
-                    <SortableTh view={view} column="target" className="w-[232px] px-da-lg py-da-md font-normal">
-                      Áp vào
-                    </SortableTh>
-                    <SortableTh view={view} column="severity" className="w-[102px] px-da-lg py-da-md font-normal">
-                      Mức
-                    </SortableTh>
-                    <SortableTh view={view} column="week" className="w-[142px] px-da-lg py-da-md font-normal">
-                      7 ngày
-                    </SortableTh>
-                    <SortableTh view={view} column="current" className="w-[182px] px-da-lg py-da-md font-normal">
-                      Hiện tại
-                    </SortableTh>
-                    <SortableTh view={view} column="owner" className="w-[154px] px-da-lg py-da-md font-normal">
-                      Người phụ trách
-                    </SortableTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.rows.map((r) => (
-                    <RuleRow key={r.id} rule={r} />
-                  ))}
-                </tbody>
-              </table>
-              <TablePager view={view} />
-            </>
-          )}
-        </AsyncRegion>
-        <div className="flex flex-col gap-da-sm rounded-md bg-background px-da-xl py-da-lg text-foreground da-body-small">
-          <p className="da-body-strong">Mức “Chặn” và “Cảnh báo” khác nhau thế nào</p>
-          <p>
-            Chặn: dữ liệu mới không được dùng; chỉ số giữ giá trị lần đạt gần nhất và ghi rõ “chưa
-            cập nhật”. Cảnh báo: dữ liệu vẫn dùng, người phụ trách nhận thông báo, số liệu liên quan
-            có dấu cảnh báo.
-          </p>
-        </div>
-        <p className="text-muted-foreground da-caption">
-          UC-06-07 · agent kiểm tra sau mỗi lần nạp và báo bất thường
-        </p>
-      </div>
+          </div>
+        }
+        onCreate={() => setAdding(true)}
+        createLabel="Thêm quy tắc"
+        rowActions={(r) => [
+          {
+            label: r.severity === 'block' ? 'Đổi thành Cảnh báo' : 'Đổi thành Chặn',
+            onSelect: () =>
+              update.run({
+                rule: r,
+                change: { severity: r.severity === 'block' ? 'warn' : 'block' },
+              }),
+          },
+          { kind: 'separator' },
+          { label: 'Tắt quy tắc', danger: true, onSelect: () => setDisabling(r) },
+        ]}
+        columns={[
+          {
+            id: 'name',
+            header: 'Quy tắc',
+            cell: (r) => <span className="font-medium">{r.name}</span>,
+          },
+          {
+            id: 'target',
+            header: 'Áp vào',
+            cell: (r) => (
+              <span className="break-words font-mono text-[12px] text-muted-foreground">
+                {r.target}
+              </span>
+            ),
+          },
+          {
+            header: 'Mức',
+            cell: (r) => (
+              <span className={r.severity === 'block' ? 'font-medium' : 'text-muted-foreground'}>
+                {LEVEL[r.severity]}
+              </span>
+            ),
+          },
+          { id: 'week', header: '7 ngày', cell: (r) => <WeekStrip days={r.last_7d} /> },
+          {
+            id: 'current',
+            header: 'Hiện tại',
+            cell: (r) =>
+              r.current ? (
+                <StatusChip tone={CURRENT[r.current.state].tone}>
+                  {CURRENT[r.current.state].label}
+                  {r.current.value_text ? `: ${r.current.value_text}` : ''}
+                </StatusChip>
+              ) : (
+                <StatusChip tone="idle">{NOT_RUN}</StatusChip>
+              ),
+          },
+          {
+            header: 'Người phụ trách',
+            cell: (r) => <span className="text-muted-foreground">{r.owner.name}</span>,
+          },
+        ]}
+      />
       <AddRuleDialog
         open={adding}
         onClose={() => setAdding(false)}
         onAdded={(name) => {
           setAdding(false);
-          // Figma Toast · created (2094:8224); the rule appears in the table, so no "Mở".
-          toast({ tone: 'success', message: `Đã tạo “${name}” · bạn là chủ sở hữu` });
+          toast({ tone: 'success', message: `Đã tạo “${name}”, bạn là chủ sở hữu.` });
           rules.reload();
         }}
       />
+      <ConfirmDialog
+        open={disabling !== null}
+        title={`Tắt “${disabling?.name ?? ''}”?`}
+        confirmLabel="Tắt quy tắc"
+        loading={update.pending}
+        error={update.error?.message}
+        onConfirm={() =>
+          disabling && update.run({ rule: disabling, change: { status: 'disabled' } })
+        }
+        onCancel={() => setDisabling(null)}
+      >
+        Quy tắc thôi chạy sau mỗi lần nạp. Kết quả cũ vẫn giữ để đối chiếu.
+      </ConfirmDialog>
     </div>
   );
 }
 
-function RuleRow({ rule }: { rule: QualityRule }) {
-  const current = rule.current ? CURRENT[rule.current.state] : null;
+/** Three figures before the table: where the rules stand now, how they split, at what level. */
+function Summary({ rules }: { rules: QualityRule[] }) {
+  const count = (state: CheckState | null) =>
+    rules.filter((r) => (r.current?.state ?? null) === state).length;
+  const split = [
+    { label: 'Đạt', count: count('pass'), className: 'bg-success' },
+    { label: 'Cảnh báo', count: count('warn'), className: 'bg-warning' },
+    { label: 'Vi phạm', count: count('fail'), className: 'bg-destructive' },
+    { label: NOT_RUN, count: count(null), className: 'bg-border-strong' },
+  ];
+  const broken = count('fail') + count('warn');
+  const blocking = rules.filter((r) => r.severity === 'block').length;
   return (
-    <tr className="border-b border-border">
-      <td className="px-da-lg py-[9px] text-foreground da-body-strong">{rule.name}</td>
-      <td className="break-words px-da-lg py-[9px] text-muted-foreground da-mono">{rule.target}</td>
-      <td
-        className={cn(
-          'px-da-lg py-[9px] da-body-small',
-          rule.severity === 'block' ? 'text-foreground' : 'text-muted-foreground',
-        )}
-      >
-        {rule.severity === 'block' ? 'Chặn' : 'Cảnh báo'}
-      </td>
-      <td className="px-da-lg py-[9px]">
-        <span className="flex gap-[3px]" aria-label={dayLabel(rule.last_7d)} role="img">
-          {rule.last_7d.map((state, i) => (
-            <span
-              key={i}
-              className={cn('h-3 w-[14px] rounded-[2px]', state ? DAY[state] : 'bg-subtle')}
-            />
+    <section
+      aria-label="Tóm tắt chất lượng"
+      className="grid grid-cols-3 gap-3 border-b border-border px-6 py-4 max-[1023px]:grid-cols-1"
+    >
+      <div className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
+        <h2 className="text-[13px] text-muted-foreground">Hiện tại</h2>
+        <p className="text-[24px] font-semibold leading-8 tabular-nums">
+          {broken === 0 ? 'Tất cả đạt' : `${broken} không đạt`}
+        </p>
+        <p className="text-[12px] text-muted-foreground">trên {rules.length} quy tắc đang bật</p>
+      </div>
+      <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+        <h2 className="text-[13px] text-muted-foreground">Phân bố</h2>
+        <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+          {split.map((part) =>
+            part.count ? (
+              <span
+                key={part.label}
+                className={part.className}
+                style={{ width: `${(part.count / rules.length) * 100}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+          {split.map((part) => (
+            <li key={part.label} className="tabular-nums">
+              {part.label} <span className="font-medium">{part.count}</span>
+            </li>
           ))}
-        </span>
-      </td>
-      <td className="px-da-lg py-[9px]">
-        {current ? (
-          <StatusChip tone={current.tone}>
-            {current.label}
-            {rule.current?.value_text ? ` · ${rule.current.value_text}` : ''}
-          </StatusChip>
-        ) : (
-          // copy: provisional, the design has no rule that has not run yet.
-          <StatusChip tone="idle">Chưa chạy</StatusChip>
-        )}
-      </td>
-      <td className="px-da-lg py-[9px] text-muted-foreground da-body-small">{rule.owner.name}</td>
-    </tr>
+        </ul>
+      </div>
+      <div className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
+        <h2 className="text-[13px] text-muted-foreground">Theo mức</h2>
+        <p className="text-[24px] font-semibold leading-8 tabular-nums">{blocking} chặn</p>
+        <p className="text-[12px] text-muted-foreground">{rules.length - blocking} chỉ cảnh báo</p>
+      </div>
+    </section>
+  );
+}
+
+function WeekStrip({ days }: { days: (CheckState | null)[] }) {
+  return (
+    <span className="flex gap-[3px]" aria-label={dayLabel(days)} role="img">
+      {days.map((state, i) => (
+        <span
+          key={i}
+          className={cn('h-3 w-[14px] rounded-[2px]', state ? DAY[state] : 'bg-muted')}
+        />
+      ))}
+    </span>
   );
 }
 
