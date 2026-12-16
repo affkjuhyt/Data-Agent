@@ -4,7 +4,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Segmented } from '../../design-system/Segmented';
 import { Tabs } from '../../design-system/Tabs';
@@ -324,9 +324,9 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
                   {c.valid_text}
                 </td>
                 <td className="px-da-lg py-[10px]">
-                  <StatusDot tone={expired ? 'neutral' : 'success'}>
+                  <StatusChip tone={expired ? 'neutral' : 'success'}>
                     {expired ? 'Hết hạn' : 'Hiệu lực'}
-                  </StatusDot>
+                  </StatusChip>
                 </td>
               </tr>
             );
@@ -356,9 +356,9 @@ function Versions({ pageId }: { pageId: string }) {
                 <span className="min-w-0 flex-1 text-foreground da-body-small">
                   {[v.change_note, formatDate(v.created_at)].filter(Boolean).join(' · ')}
                 </span>
-                <StatusDot tone={v.status === 'certified' ? 'success' : 'neutral'}>
+                <StatusChip tone={v.status === 'certified' ? 'success' : 'neutral'}>
                   {v.status === 'certified' ? 'Đang phục vụ' : 'Đã thay'}
-                </StatusDot>
+                </StatusChip>
               </li>
             ))}
           </ul>

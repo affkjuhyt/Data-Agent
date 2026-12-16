@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import type { CallRecording, DocumentView } from '../../lib/v1/documents';
@@ -63,7 +63,7 @@ export function CallViewer({ doc, call }: { doc: DocumentView; call: CallRecordi
           </nav>
           <div className="flex flex-wrap items-center gap-da-md">
             <h1 className="text-foreground da-heading-1">{call.title}</h1>
-            <StatusDot tone={call.policy.tone}>{call.policy.text}</StatusDot>
+            <StatusChip tone={call.policy.tone}>{call.policy.text}</StatusChip>
           </div>
         </header>
 

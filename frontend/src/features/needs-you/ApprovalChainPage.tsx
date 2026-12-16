@@ -9,7 +9,7 @@ import { Dialog } from '../../design-system/Dialog';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { Input } from '../../design-system/Input';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
@@ -161,7 +161,7 @@ function ChainBody({ collaboration, open }: { collaboration: Collaboration; open
                   </span>
                 </span>
                 {look ? (
-                  <StatusDot tone={look.tone}>{look.label}</StatusDot>
+                  <StatusChip tone={look.tone}>{look.label}</StatusChip>
                 ) : (
                   <Badge tone="neutral">Đã gửi</Badge>
                 )}

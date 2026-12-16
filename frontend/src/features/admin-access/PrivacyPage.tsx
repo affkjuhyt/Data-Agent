@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import {
   SortableTh,
   TablePager,
@@ -183,7 +183,7 @@ function DsrList() {
                         {d.handler_name}
                       </td>
                       <td className="px-da-lg py-da-md">
-                        <StatusDot tone={STATUS[d.status].tone}>{STATUS[d.status].label}</StatusDot>
+                        <StatusChip tone={STATUS[d.status].tone}>{STATUS[d.status].label}</StatusChip>
                       </td>
                     </tr>
                   ))}
@@ -277,7 +277,7 @@ function DsrDetail({ id }: { id: string }) {
                 title={
                   <span className="flex items-center gap-[10px]">
                     {d.title}
-                    <StatusDot tone={STATUS[d.status].tone}>{STATUS[d.status].label}</StatusDot>
+                    <StatusChip tone={STATUS[d.status].tone}>{STATUS[d.status].label}</StatusChip>
                   </span>
                 }
                 description={`Nhận ${dayMonth(d.received_at)} · hạn xử lý ${dayMonth(d.due_at)} · người xử lý ${d.handler_name}`}

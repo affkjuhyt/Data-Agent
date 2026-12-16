@@ -5,7 +5,7 @@ import { Icon } from '../../design-system/Icon';
 import { Menu } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import { updateRunPlan, type PlanEdit } from '../../lib/v1/runPlan';
 import type { AgentRun } from '../../lib/v1/types';
@@ -239,7 +239,7 @@ export function PlanEditDrawer({
                 ) : (
                   <StepText title={label} agent={s.agent_name} muted={s.change === 'removed'} />
                 )}
-                {tag && editing !== s.key && <StatusDot tone={tag.tone}>{tag.label}</StatusDot>}
+                {tag && editing !== s.key && <StatusChip tone={tag.tone}>{tag.label}</StatusChip>}
                 {editing !== s.key && (
                   <Menu
                     label={`Thao tác với bước ${label}`}

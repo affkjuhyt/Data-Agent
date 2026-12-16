@@ -9,7 +9,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { FilterChips } from '../../design-system/FilterChips';
 import { Input } from '../../design-system/Input';
 import { Menu } from '../../design-system/Menu';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { folds } from '../../lib/fold';
 import {
@@ -286,7 +286,7 @@ function Workspace({
                           {modeLabel(source)} · {freshnessText(source)} · {dataSpacesText(source)}
                         </span>
                       </Button>
-                      <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
+                      <StatusChip tone={sourceTone(source)}>{source.status_label}</StatusChip>
                       <Menu
                         label={`Thao tác với ${source.name}`}
                         items={[

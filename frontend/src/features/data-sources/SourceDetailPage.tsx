@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatTime } from '../../lib/formatVN';
 import { getSource, testSource, type SourceDetail } from '../../lib/v1/sources';
@@ -114,7 +114,7 @@ function SourceView({ source }: { source: SourceDetail }) {
       />
       <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
         <div className="flex items-center gap-da-md">
-          <StatusDot tone={tone}>{source.status_label}</StatusDot>
+          <StatusChip tone={tone}>{source.status_label}</StatusChip>
         </div>
         {source.status_reason && (tone === 'error' || tone === 'warning') && (
           <Notice tone={tone}>{source.status_reason}</Notice>

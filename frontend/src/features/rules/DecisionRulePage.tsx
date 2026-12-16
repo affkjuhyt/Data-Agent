@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { formatDate } from '../../lib/formatVN';
@@ -109,7 +109,7 @@ function RuleBody({ rule }: { rule: DecisionRule }) {
         title={
           <span className="flex items-center gap-[10px]">
             {rule.title}
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
         description={`${rule.origin_label} · ${formatDate(rule.created_at)}`}

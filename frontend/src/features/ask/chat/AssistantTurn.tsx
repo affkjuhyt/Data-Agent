@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { Notice } from '../../../design-system/Notice';
-import { StatusDot } from '../../../design-system/StatusDot';
+import { StatusChip } from '../../../design-system/StatusChip';
 import { exportAnswer } from '../../../lib/v1/exports';
 import type { ExploreHandoff } from '../../explore/handoff';
 import { hasReceipt } from '../answerMessage';
@@ -220,7 +220,7 @@ export function AssistantTurn({
                 title={trust.meaning}
                 className="inline-flex items-center gap-da-sm"
               >
-                <StatusDot tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusDot>
+                <StatusChip tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusChip>
                 {trust.breakdown && (
                   <span className="text-muted-foreground da-caption">({trust.breakdown})</span>
                 )}

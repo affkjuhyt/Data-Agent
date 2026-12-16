@@ -8,7 +8,7 @@ import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { cn } from '../../lib/utils';
 import {
@@ -38,8 +38,8 @@ const STATUS = {
   draft: { label: 'Nháp', tone: 'warning' },
 } as const;
 const VERSION = {
-  certified: <StatusDot tone="success">Chứng nhận</StatusDot>,
-  draft: <StatusDot tone="warning">Nháp</StatusDot>,
+  certified: <StatusChip tone="success">Chứng nhận</StatusChip>,
+  draft: <StatusChip tone="warning">Nháp</StatusChip>,
   archived: <Badge tone="neutral">Lưu trữ</Badge>,
 };
 
@@ -176,7 +176,7 @@ function MetricCard({
             {metric.code} v{metric.version}
           </span>
           <span className="ml-auto">
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         </span>
         <span className="text-foreground da-body-small">{metric.name}</span>
@@ -211,7 +211,7 @@ function ProfileView({ id }: { id: string }) {
             <div className="flex min-w-0 flex-1 flex-col gap-da-xs">
               <h1 className="flex items-center gap-[10px] text-foreground da-heading-1">
                 {p.name}
-                <StatusDot tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusDot>
+                <StatusChip tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusChip>
               </h1>
               <p className="text-muted-foreground da-mono">{p.meta_line}</p>
             </div>
@@ -263,7 +263,7 @@ function ProfileView({ id }: { id: string }) {
               <ul className="flex flex-col gap-da-sm da-body-small">
                 {p.quality.map((q) => (
                   <li key={q.text} className="flex items-center gap-da-md text-foreground">
-                    <StatusDot tone={q.ok ? 'success' : 'warning'}>{q.label}</StatusDot>
+                    <StatusChip tone={q.ok ? 'success' : 'warning'}>{q.label}</StatusChip>
                     {q.text}
                   </li>
                 ))}
@@ -327,7 +327,7 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
                 <Icon name="agent" className="text-muted-foreground" />
                 <span className="flex flex-col">
                   <span className="text-foreground da-body-small">{a.name}</span>
-                  <StatusDot tone={a.tone}>{a.state}</StatusDot>
+                  <StatusChip tone={a.tone}>{a.state}</StatusChip>
                 </span>
               </li>
             ))}

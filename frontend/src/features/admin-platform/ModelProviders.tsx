@@ -8,7 +8,7 @@ import { Field } from '../../design-system/Field';
 import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import {
   SortableTh,
   TablePager,
@@ -34,7 +34,7 @@ import {
 import { useV1, useV1Mutation, type V1State } from '../../lib/v1/useV1';
 import { formatHour, formatLatency, pct } from './format';
 
-type StatusTone = ComponentProps<typeof StatusDot>['tone'];
+type StatusTone = ComponentProps<typeof StatusChip>['tone'];
 
 /*
  * The Provider and "Nhật ký định tuyến" tabs of P11 (2436:15566, UC-11-05). Calls run on the
@@ -363,13 +363,13 @@ function ProviderTable({
                   </td>
                   <td className={`${TD} text-foreground da-body-small`}>
                     {retention ? (
-                      <StatusDot tone={retention.tone}>{retention.label}</StatusDot>
+                      <StatusChip tone={retention.tone}>{retention.label}</StatusChip>
                     ) : (
                       'Không áp dụng'
                     )}
                   </td>
                   <td className={TD}>
-                    <StatusDot tone={ac06.tone}>{ac06.label}</StatusDot>
+                    <StatusChip tone={ac06.tone}>{ac06.label}</StatusChip>
                   </td>
                   <td className={TD}>
                     <ProviderCost provider={provider} />
@@ -464,7 +464,7 @@ function RoutingTable({ entries, full = false }: { entries: RoutingLogEntry[]; f
                   </td>
                   <td className={TD}>{entry.task}</td>
                   <td className={TD}>
-                    <StatusDot tone={decision.tone}>{decision.label}</StatusDot>
+                    <StatusChip tone={decision.tone}>{decision.label}</StatusChip>
                   </td>
                   <td className={TD}>{entry.reason}</td>
                   <td className={TD}>{entry.provider_name}</td>

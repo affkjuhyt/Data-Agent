@@ -1,5 +1,5 @@
 import { Button } from '../../design-system/Button';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { formatElapsed } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import type { HitlRequest } from '../../lib/v1/types';
@@ -40,7 +40,7 @@ export function RequestList({
               active ? 'border-border' : 'border-transparent hover:bg-subtle',
             )}
           >
-            <StatusDot tone={DECISION[kind].dot}>{LIST_LABEL[kind]}</StatusDot>
+            <StatusChip tone={DECISION[kind].dot}>{LIST_LABEL[kind]}</StatusChip>
             <span className="text-foreground da-body-strong">{request.title}</span>
             <span className="text-muted-foreground da-caption">
               {[request.agent?.name, formatElapsed(waited)].filter(Boolean).join(' · ')}

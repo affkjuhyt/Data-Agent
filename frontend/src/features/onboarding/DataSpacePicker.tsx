@@ -3,7 +3,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Checkbox } from '../../design-system/Checkbox';
 import { EmptyState } from '../../design-system/EmptyState';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { requestAccess } from '../../lib/v1/adminAccess';
 import {
@@ -154,11 +154,11 @@ function Choices({
               <div className="flex flex-wrap items-center gap-da-md">
                 <h2 className="text-[15px] font-semibold text-foreground">{space.name}</h2>
                 {space.access === 'member' ? (
-                  <StatusDot tone={TONE[space.role_kind ?? 'viewer']}>
+                  <StatusChip tone={TONE[space.role_kind ?? 'viewer']}>
                     {[space.role_label, space.scope_text].filter(Boolean).join(' · ')}
-                  </StatusDot>
+                  </StatusChip>
                 ) : (
-                  <StatusDot tone="warning">Chưa có quyền</StatusDot>
+                  <StatusChip tone="warning">Chưa có quyền</StatusChip>
                 )}
               </div>
               <p className="text-muted-foreground da-caption">

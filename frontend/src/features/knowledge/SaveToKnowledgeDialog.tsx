@@ -101,7 +101,7 @@ export function SaveToKnowledgeDialog({
           />
         </div>
         {draft.data && <Field label="Câu trả lời" value={draft.data.answer_text} />}
-        {/* StatusDot does not wrap; this sentence is longer than one line of the dialog. */}
+        {/* StatusChip does not wrap; this sentence is longer than one line of the dialog. */}
         <p className="flex items-start gap-[6px] text-foreground da-body-small">
           <span className="mt-[6px] size-[7px] shrink-0 rounded-full bg-info" aria-hidden />
           Phiên bản mới ở trạng thái nháp; người phụ trách khác bạn duyệt rồi mới được phục vụ.

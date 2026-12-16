@@ -7,7 +7,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { decideProposal, getProposal, listInbox } from '../../lib/v1/api';
@@ -115,7 +115,7 @@ export default function ProposalPage() {
                   title={
                     <span className="flex items-center gap-[10px]">
                       {p.title}
-                      {open && <StatusDot tone="warning">Chờ bạn</StatusDot>}
+                      {open && <StatusChip tone="warning">Chờ bạn</StatusChip>}
                     </span>
                   }
                   description={[

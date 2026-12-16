@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { formatNumber } from '../../lib/formatVN';
@@ -124,7 +124,7 @@ function RunBody({ run, view, onView }: { run: AgentRun; view: View; onView: (v:
         title={
           <span className="flex items-center gap-[10px]">
             {run.title}
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
         description={[
@@ -357,9 +357,9 @@ function Suggestions({ steps }: { steps: NonNullable<AgentRun['steps']> }) {
           return (
             <li key={r.key} className="flex items-center gap-da-md border-b border-border py-[9px]">
               <span className="min-w-0 flex-1 text-foreground da-body-small">{r.text}</span>
-              <StatusDot tone={r.severity === 'block' ? 'error' : 'warning'}>
+              <StatusChip tone={r.severity === 'block' ? 'error' : 'warning'}>
                 {r.severity === 'block' ? 'Chặn báo cáo' : 'Cảnh báo'}
-              </StatusDot>
+              </StatusChip>
               {st === 'done' ? (
                 <span className="text-muted-foreground da-body-small">Đã tạo</span>
               ) : (
@@ -395,7 +395,7 @@ function PlanPanel({ run }: { run: AgentRun }) {
                 >
                   <span className="w-4 shrink-0 text-muted-foreground da-mono">{i + 1}</span>
                   <span className="min-w-0 flex-1 text-foreground da-body-small">{step.title}</span>
-                  <StatusDot tone={look.tone}>{look.label}</StatusDot>
+                  <StatusChip tone={look.tone}>{look.label}</StatusChip>
                 </li>
               );
             })}

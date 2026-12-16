@@ -6,7 +6,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { Button } from '../../design-system/Button';
 import { formatNumber } from '../../lib/formatVN';
@@ -140,7 +140,7 @@ function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
     >
       <span className="flex w-full items-center gap-da-sm">
         <span className="min-w-0 flex-1 text-foreground da-heading-3">{skill.name}</span>
-        <StatusDot tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusDot>
+        <StatusChip tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusChip>
       </span>
       <span className="text-muted-foreground da-body-small">{skill.description}</span>
       <span className="flex gap-da-sm da-caption">
@@ -209,7 +209,7 @@ function ToolsByLevel({ tools }: { tools: Tool[] }) {
         return (
           <div key={l.level} className="flex flex-col gap-da-xs border-t border-border py-da-md">
             <div className="flex items-center">
-              <StatusDot tone={l.tone}>{l.label}</StatusDot>
+              <StatusChip tone={l.tone}>{l.label}</StatusChip>
               <span className="flex-1" />
               <span className="text-muted-foreground da-caption">{own.length} công cụ</span>
             </div>
@@ -273,7 +273,7 @@ function ToolTable({ tools }: { tools: Tool[] }) {
                 <tr key={t.name} className="border-t border-border">
                   <td className="px-da-md py-[6px] text-foreground da-mono">{t.name}</td>
                   <td className="px-da-md py-[6px]">
-                    <StatusDot tone={level.tone}>{level.short}</StatusDot>
+                    <StatusChip tone={level.tone}>{level.short}</StatusChip>
                   </td>
                   <td className="px-da-md py-[6px] text-foreground da-body-small">{t.description}</td>
                   <td className="px-da-md py-[6px] text-foreground da-mono">{t.executed_by}</td>

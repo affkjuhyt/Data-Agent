@@ -2,7 +2,7 @@ import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { EmptyState } from '../../design-system/EmptyState';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Button } from '../../design-system/Button';
 import {
   SortableTh,
@@ -146,7 +146,7 @@ function DataSpaceList() {
                         {s.member_count === null ? '—' : count(s.member_count)}
                       </td>
                       <td className="px-da-lg py-da-md">
-                        <StatusDot tone={STATUS[s.status].tone}>{STATUS[s.status].label}</StatusDot>
+                        <StatusChip tone={STATUS[s.status].tone}>{STATUS[s.status].label}</StatusChip>
                       </td>
                     </tr>
                   ))}

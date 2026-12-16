@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -169,9 +169,9 @@ function Versions({ data }: { data: Loaded }) {
           <span className="flex items-center gap-[10px]">
             {skill.name}
             {pending && (
-              <StatusDot tone="warning" className="font-normal">
+              <StatusChip tone="warning" className="font-normal">
                 v{pending.version} chờ duyệt
-              </StatusDot>
+              </StatusChip>
             )}
           </span>
         }
@@ -240,7 +240,7 @@ function Versions({ data }: { data: Loaded }) {
                       {v.eval_total > 0 ? `${v.eval_passed}/${v.eval_total} đạt` : '–'}
                     </td>
                     <td className="px-da-lg py-da-md">
-                      <StatusDot tone={VERSION_TONE[v.status]}>{v.status_text}</StatusDot>
+                      <StatusChip tone={VERSION_TONE[v.status]}>{v.status_text}</StatusChip>
                     </td>
                   </tr>
                 ))}

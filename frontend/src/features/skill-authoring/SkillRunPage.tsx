@@ -7,7 +7,7 @@ import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import {
   addRunToSession,
@@ -126,7 +126,7 @@ function Runner({ form, latest }: { form: SkillRunForm; latest: V1State<Page<Ski
         title={
           <span className="inline-flex items-center gap-[10px]">
             {form.name}
-            {certified && <StatusDot tone="success">Đã chứng nhận</StatusDot>}
+            {certified && <StatusChip tone="success">Đã chứng nhận</StatusChip>}
           </span>
         }
         description="Chạy trực tiếp hoặc để agent gọi khi điều tra · kết quả có thể thêm vào phiên"
@@ -272,7 +272,7 @@ function ContributionTable({
 
 function Outcome({ outcome }: { outcome: NonNullable<SkillRun['outcome']> }) {
   if (outcome.status === 'running')
-    return <StatusDot tone="info">Đang chạy · kết quả hiện khi lượt chạy xong</StatusDot>;
+    return <StatusChip tone="info">Đang chạy · kết quả hiện khi lượt chạy xong</StatusChip>;
   if (outcome.status === 'failed')
     return <Notice tone="error">Lượt chạy lỗi{outcome.error ? `: ${outcome.error}` : ''}</Notice>;
   return (

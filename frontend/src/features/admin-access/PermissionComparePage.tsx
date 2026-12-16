@@ -6,7 +6,7 @@ import { Avatar } from '../../design-system/Avatar';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Field } from '../../design-system/Field';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import {
   listMembers,
@@ -161,10 +161,10 @@ function ViewCard({ view, name }: { view: PermissionView; name: string }) {
         <Avatar name={name.replace(/^(Vai trò|Người) · /, '')} />
         <h2 className="flex-1 text-foreground da-body-strong">{name}</h2>
       </div>
-      <StatusDot tone={limited ? 'warning' : 'primary'}>
+      <StatusChip tone={limited ? 'warning' : 'primary'}>
         {limited ? `Chỉ các dòng thoả ${view.row_conditions.join(' và ')}` : 'Mọi dòng'}
         {view.policy_ids.length > 0 && ` · ${view.policy_ids.length} chính sách áp dụng`}
-      </StatusDot>
+      </StatusChip>
       <table className="w-full table-fixed border-collapse border-b border-border">
         <thead>
           <tr className="bg-subtle text-left text-muted-foreground da-caption">

@@ -6,7 +6,7 @@ import { Dialog } from '../../design-system/Dialog';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -143,12 +143,12 @@ export default function GlossaryPage() {
                         </Button>
                       </td>
                       <td className="truncate px-da-sm py-[7px]">
-                        <StatusDot tone="success">{t.maps_to}</StatusDot>{' '}
+                        <StatusChip tone="success">{t.maps_to}</StatusChip>{' '}
                         <span className="text-muted-foreground">{t.synonyms}</span>
                       </td>
                       <td className="truncate px-da-sm py-[7px]">{t.data_space_text}</td>
                       <td className="px-da-sm py-[7px]">
-                        <StatusDot tone={STATUS[t.status].tone}>{STATUS[t.status].label}</StatusDot>
+                        <StatusChip tone={STATUS[t.status].tone}>{STATUS[t.status].label}</StatusChip>
                       </td>
                     </tr>
                   ))}
@@ -242,7 +242,7 @@ function TermPanel({ term }: { term: GlossaryEntry }) {
     >
       <div className="flex items-center gap-da-sm">
         <h2 className="min-w-0 flex-1 text-foreground da-heading-2">{term.term}</h2>
-        <StatusDot tone={status.tone}>{status.label}</StatusDot>
+        <StatusChip tone={status.tone}>{status.label}</StatusChip>
       </div>
       {term.meanings.length > 0 ? (
         <>
@@ -259,7 +259,7 @@ function TermPanel({ term }: { term: GlossaryEntry }) {
             >
               <div className="flex items-center gap-da-sm">
                 <span className="min-w-0 flex-1 text-foreground da-body-small">{m.label}</span>
-                {m.default && <StatusDot tone="success">Mặc định</StatusDot>}
+                {m.default && <StatusChip tone="success">Mặc định</StatusChip>}
               </div>
               <span className="text-foreground da-mono">{m.expression}</span>
             </div>

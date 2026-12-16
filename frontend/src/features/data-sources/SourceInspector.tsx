@@ -3,7 +3,7 @@ import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { formatNumber, formatPercent, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -55,7 +55,7 @@ export function SourceInspector({
       <div className="flex flex-col gap-da-sm">
         <div className="flex flex-wrap items-center gap-da-md">
           <h2 className="text-foreground da-heading-2">{source.name}</h2>
-          <StatusDot tone={tone}>{source.status_label}</StatusDot>
+          <StatusChip tone={tone}>{source.status_label}</StatusChip>
         </div>
         <p className="text-muted-foreground da-caption">
           {source.connector_label} · {modeLabel(source)} · {freshnessText(source)} ·{' '}

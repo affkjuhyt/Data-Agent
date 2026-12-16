@@ -12,7 +12,7 @@ import {
   tableEmptyRow,
   useTableView,
 } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { formatElapsed, formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
@@ -295,9 +295,9 @@ function OpsBody({
               key={issue.id}
               className="flex flex-col items-start gap-da-sm rounded-lg border border-border bg-card px-da-lg py-da-md"
             >
-              <StatusDot tone={ISSUE_TONE[issue.severity]} className="whitespace-normal">
+              <StatusChip tone={ISSUE_TONE[issue.severity]} className="whitespace-normal">
                 <span className="font-medium">{issue.title}</span>
-              </StatusDot>
+              </StatusChip>
               <p className="text-muted-foreground da-caption">{issue.detail}</p>
               <Button onClick={() => onIssue(issue)}>{issue.action.label}</Button>
             </article>

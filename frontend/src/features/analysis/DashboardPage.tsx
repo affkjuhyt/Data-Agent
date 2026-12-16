@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { BuildBoard, YourBoards } from './DashboardBoards';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { folds } from '../../lib/fold';
 import { formatCompact, formatPercent } from '../../lib/formatVN';
 import { type KpiTile, getKpiBoard, whyQuestion } from '../../lib/v1/kpiBoard';
@@ -51,7 +51,7 @@ function CertifiedMetricCard({
       <span className="text-muted-foreground da-caption">{metric.code}</span>
       <span className="text-foreground da-heading-3">{metric.name}</span>
       <Figure tile={tile} loading={loading} />
-      <StatusDot tone="success">Chứng nhận</StatusDot>
+      <StatusChip tone="success">Chứng nhận</StatusChip>
       {metric.usage_text && (
         <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
       )}

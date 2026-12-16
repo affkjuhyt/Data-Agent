@@ -115,7 +115,7 @@ export function Select<V extends string>({
         className={({ isPressed }) =>
           cn(
             'flex w-full items-center rounded-md border bg-card px-da-md text-left da-body-small',
-            size === 'sm' ? 'h-7' : 'h-9',
+            size === 'sm' ? 'h-7' : 'h-8',
             isPressed
               ? 'border-ring shadow-[inset_0_0_0_1px_var(--ring)]'
               : error

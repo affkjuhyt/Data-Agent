@@ -4,7 +4,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -149,7 +149,7 @@ function EvalBody({ evaluation }: { evaluation: ContextEval }) {
                 {r.delta > 0 ? `+${r.delta}` : `${r.delta}`.replace('-', '−')}
               </td>
               <td className="px-da-md py-[9px]">
-                <StatusDot tone={RESULT[r.result].tone}>{RESULT[r.result].label}</StatusDot>
+                <StatusChip tone={RESULT[r.result].tone}>{RESULT[r.result].label}</StatusChip>
               </td>
             </tr>
           ))}

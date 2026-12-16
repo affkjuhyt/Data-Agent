@@ -7,7 +7,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { RunStep } from '../../design-system/RunStep';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import {
   MatrixTable,
@@ -477,9 +477,9 @@ function LibraryTable({
                 ) : row.validity.ended ? (
                   <Badge>{row.validity.text}</Badge>
                 ) : (
-                  <StatusDot tone={row.validity.tone} className="max-w-full truncate">
+                  <StatusChip tone={row.validity.tone} className="max-w-full truncate">
                     {row.validity.text}
-                  </StatusDot>
+                  </StatusChip>
                 )}
               </td>
               {hasClauses && (

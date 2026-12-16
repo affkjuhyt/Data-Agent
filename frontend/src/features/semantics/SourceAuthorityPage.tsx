@@ -5,7 +5,7 @@ import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -157,7 +157,7 @@ export default function SourceAuthorityPage() {
                             />
                           </Button>
                           {a.status === 'draft' && (
-                            <StatusDot tone="info">Bản nháp · chờ duyệt</StatusDot>
+                            <StatusChip tone="info">Bản nháp · chờ duyệt</StatusChip>
                           )}
                         </td>
                         <td className="px-da-lg py-da-md text-foreground da-body-small">

@@ -7,7 +7,7 @@ import { Avatar } from '../../design-system/Avatar';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import {
   SortableTh,
   TablePager,
@@ -176,7 +176,7 @@ function Cell({ value }: { value: PermissionCell }) {
         <Icon name="check" label="Được" />
       </span>
     );
-  if (value === 'approval') return <StatusDot tone="warning">cần duyệt</StatusDot>;
+  if (value === 'approval') return <StatusChip tone="warning">cần duyệt</StatusChip>;
   if (value === 'never')
     return <span className="text-muted-foreground da-caption">không bao giờ</span>;
   return (

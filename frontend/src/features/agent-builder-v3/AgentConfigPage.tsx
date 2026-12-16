@@ -9,7 +9,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Tabs } from '../../design-system/Tabs';
 import { useToast } from '../../design-system/Toast';
@@ -201,7 +201,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
         title={
           <span className="flex items-center gap-[10px]">
             {agent.name}
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
         actions={actions}
@@ -402,7 +402,7 @@ function RunsTable({ runs, onOpen }: { runs: AgentRun[]; onOpen: (id: string) =>
                   </Button>
                 </td>
                 <td className="px-da-lg py-[9px]">
-                  <StatusDot tone={s.tone}>{s.label}</StatusDot>
+                  <StatusChip tone={s.tone}>{s.label}</StatusChip>
                 </td>
               </tr>
             );

@@ -7,7 +7,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -110,7 +110,7 @@ function ValidityView({ v }: { v: DocumentValidity }) {
               >
                 {v.title}
               </Button>
-              <StatusDot tone={v.status.tone}>{v.status.text}</StatusDot>
+              <StatusChip tone={v.status.tone}>{v.status.text}</StatusChip>
             </span>
           }
           description={v.owner_text ?? (proposal ? `Chờ duyệt: ${proposal.text}` : undefined)}
@@ -185,7 +185,7 @@ function ValidityView({ v }: { v: DocumentValidity }) {
         >
           <h2 className="text-foreground da-heading-3">Agent phát hiện</h2>
           <p className="text-foreground da-body-small">{v.finding.text}</p>
-          {!v.pending && !proposal && <StatusDot tone="success">Đã xác nhận</StatusDot>}
+          {!v.pending && !proposal && <StatusChip tone="success">Đã xác nhận</StatusChip>}
           <p className="text-muted-foreground da-caption">{v.finding.footnote}</p>
         </SidePanel>
       )}

@@ -9,7 +9,7 @@ import { Input } from '../../design-system/Input';
 import { Menu } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatDate, formatTime } from '../../lib/formatVN';
 import {
@@ -169,7 +169,7 @@ export default function PipelinesPage() {
                     <td className="px-da-lg py-[9px] text-foreground">{p.schedule_text}</td>
                     <td className="px-da-lg py-[9px] text-muted-foreground">{lastRunText(p)}</td>
                     <td className="px-da-lg py-[9px]">
-                      <StatusDot tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusDot>
+                      <StatusChip tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusChip>
                     </td>
                     <td className="px-da-lg py-[9px]">
                       <Menu

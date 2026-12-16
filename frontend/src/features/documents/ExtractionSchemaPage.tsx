@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { formatNumber, formatPercent } from '../../lib/formatVN';
@@ -134,7 +134,7 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
           description="Lược đồ biến tài liệu thành bảng có cấu trúc. Sau khi xuất bản, bảng kết quả xuất hiện như một nguồn có cấu trúc để agent truy vấn và đối chiếu."
           actions={
             published ? (
-              <StatusDot tone="success">Đã xuất bản</StatusDot>
+              <StatusChip tone="success">Đã xuất bản</StatusChip>
             ) : (
               <>
                 <Button
@@ -171,9 +171,9 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
           </p>
         )}
         {schema.status === 'testing' && (
-          <StatusDot tone="info">
+          <StatusChip tone="info">
             Đang chạy thử trên {schema.test_size === null ? 'tệp mẫu' : `${sample} mẫu`}
-          </StatusDot>
+          </StatusChip>
         )}
         <TableToolbar view={fields} placeholder="Tìm trường…" searchLabel="Tìm trường" />
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
@@ -213,15 +213,15 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
                     {f.accuracy === null ? (
                       <span className="text-muted-foreground da-body-small">—</span>
                     ) : (
-                      <StatusDot tone={ACCURACY_TONE[f.accuracy_state]}>
+                      <StatusChip tone={ACCURACY_TONE[f.accuracy_state]}>
                         {formatPercent(f.accuracy, 0)}
-                      </StatusDot>
+                      </StatusChip>
                     )}
                   </td>
                   <td className={CELL}>
-                    <StatusDot tone="primary" className="max-w-full truncate">
+                    <StatusChip tone="primary" className="max-w-full truncate">
                       {f.target_column}
-                    </StatusDot>
+                    </StatusChip>
                   </td>
                 </tr>
               ))}

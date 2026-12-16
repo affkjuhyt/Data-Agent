@@ -26,7 +26,7 @@ import { Radio } from './Radio';
 import { RunStep } from './RunStep';
 import { Select } from './Select';
 import { SkeletonRows } from './SkeletonRow';
-import { StatusDot } from './StatusDot';
+import { StatusChip } from './StatusChip';
 import { SuggestionChip } from './SuggestionChip';
 import { Tabs } from './Tabs';
 import { ToastProvider, useToast } from './Toast';
@@ -403,7 +403,7 @@ describe('Data Agent components', () => {
     render(
       <>
         <Badge tone="warning">Cần duyệt</Badge>
-        <StatusDot tone="success">Chứng nhận</StatusDot>
+        <StatusChip tone="success">Chứng nhận</StatusChip>
         <DataFreshness state="stale" label="Dữ liệu cũ · đến 27/09" />
         <Avatar name="Nguyễn Hải Yến" />
         <SuggestionChip label="Phân tích nhóm này" onSelect={onSuggest} />

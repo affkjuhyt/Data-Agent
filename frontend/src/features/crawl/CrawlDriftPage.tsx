@@ -6,7 +6,7 @@ import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
@@ -256,7 +256,7 @@ function DriftBody({ drift }: { drift: SchemaDrift }) {
               <ul className="flex flex-col gap-da-lg">
                 {drift.impact.map((i) => (
                   <li key={i.text}>
-                    <StatusDot tone={i.tone}>{i.text}</StatusDot>
+                    <StatusChip tone={i.tone}>{i.text}</StatusChip>
                   </li>
                 ))}
               </ul>

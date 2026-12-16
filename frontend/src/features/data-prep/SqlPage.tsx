@@ -6,7 +6,7 @@ import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { ChartRenderer } from '../ask/components/ChartRenderer';
 import {
@@ -388,12 +388,12 @@ export default function SqlPage() {
         {result && (
           <div className="flex min-h-0 flex-1 basis-0 flex-col gap-da-md overflow-hidden">
             <div className="flex shrink-0 flex-wrap items-center gap-da-md">
-              <StatusDot tone="success">
+              <StatusChip tone="success">
                 {result.capped
                   ? `${result.row_count} dòng đầu, có thể còn nữa`
                   : `${result.row_count} dòng`}{' '}
                 · {seconds(result.duration_ms)} s
-              </StatusDot>
+              </StatusChip>
               {policyText(result) && (
                 <p className="text-muted-foreground da-caption">{policyText(result)}</p>
               )}

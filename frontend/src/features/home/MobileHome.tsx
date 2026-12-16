@@ -1,6 +1,6 @@
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import type { MyHome } from '../../lib/v1/home';
 import type { AgentRun, HitlRequest } from '../../lib/v1/types';
@@ -51,7 +51,7 @@ export function MobileHome({
         <section className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md">
           <h2 className="flex items-center gap-da-sm text-foreground da-heading-3">
             {home.briefing.title}
-            <StatusDot tone="success">AI</StatusDot>
+            <StatusChip tone="success">AI</StatusChip>
           </h2>
           <ul className="flex flex-col gap-da-xs text-foreground da-body-small">
             {home.briefing.lines.map((l) => (

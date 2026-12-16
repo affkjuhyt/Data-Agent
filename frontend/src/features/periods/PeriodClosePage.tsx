@@ -5,7 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import { resolveHitl } from '../../lib/v1/api';
@@ -114,7 +114,7 @@ function PeriodBody({
         title={
           <span className="flex items-center gap-[10px]">
             {period.title}
-            <StatusDot tone={PERIOD_STATUS[period.status].tone}>{status}</StatusDot>
+            <StatusChip tone={PERIOD_STATUS[period.status].tone}>{status}</StatusChip>
           </span>
         }
         description={[
@@ -168,7 +168,7 @@ function PeriodBody({
               >
                 {p.code}
               </span>
-              <StatusDot tone={PERIOD_STATUS[p.status].tone}>{periodLabel(p)}</StatusDot>
+              <StatusChip tone={PERIOD_STATUS[p.status].tone}>{periodLabel(p)}</StatusChip>
             </Button>
           ))}
         </nav>
@@ -212,7 +212,7 @@ function Step({ n, step }: { n: number; step: CloseStep }) {
         {step.issue && <Issue issue={step.issue} />}
       </div>
       <span className="w-[110px] shrink-0">
-        <StatusDot tone={look.tone}>{look.label}</StatusDot>
+        <StatusChip tone={look.tone}>{look.label}</StatusChip>
       </span>
     </li>
   );

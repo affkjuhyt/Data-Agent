@@ -7,7 +7,7 @@ import { Dialog } from '../../design-system/Dialog';
 import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import {
   SortableTh,
   TablePager,
@@ -227,7 +227,7 @@ export default function IntegrationsPage() {
                             {formatExpiry(client.expires_at)}
                           </td>
                           <td className="py-da-md pr-da-lg">
-                            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+                            <StatusChip tone={status.tone}>{status.label}</StatusChip>
                           </td>
                         </tr>
                       );

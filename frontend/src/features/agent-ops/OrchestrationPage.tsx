@@ -4,7 +4,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatMoneyShort, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -118,7 +118,7 @@ function OrchestrationView({
         title={
           <span className="flex items-center gap-[10px]">
             Lượt điều phối của {o.lead_agent_name}
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
         description={`${o.lead_agent_name} dẫn dắt, giao việc cho ${helpers} agent khác${
@@ -187,7 +187,7 @@ function TaskRow({ task: t }: { task: DelegatedTask }) {
         {t.result_text && <p className="text-muted-foreground da-body-small">→ {t.result_text}</p>}
       </div>
       <span className="w-[110px] shrink-0">
-        <StatusDot tone={status.tone}>{status.label}</StatusDot>
+        <StatusChip tone={status.tone}>{status.label}</StatusChip>
       </span>
     </li>
   );

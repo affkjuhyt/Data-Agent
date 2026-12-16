@@ -19,7 +19,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     <span className={cn('inline-flex flex-col gap-da-xs', className)}>
       <span
         className={cn(
-          'flex h-9 items-center gap-da-md rounded-md border px-da-lg',
+          'flex h-8 items-center gap-da-md rounded-md border px-da-lg',
           'focus-within:border-ring focus-within:shadow-[inset_0_0_0_1px_var(--ring)]',
           disabled ? 'bg-subtle border-border' : 'bg-card',
           error ? 'border-error' : 'border-border',

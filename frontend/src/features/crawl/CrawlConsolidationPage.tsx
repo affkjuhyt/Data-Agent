@@ -5,7 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
 import { MatrixTable } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
@@ -129,7 +129,7 @@ function ConsolidationBody({ run }: { run: ConsolidationRun }) {
                 key={s.label}
                 className="min-w-[120px] flex-1 rounded-sm border border-border bg-card px-da-md py-[5px] da-caption"
               >
-                <StatusDot tone={STEP_TONE[s.state]}>{stepLabel(run, s.label, s.state)}</StatusDot>
+                <StatusChip tone={STEP_TONE[s.state]}>{stepLabel(run, s.label, s.state)}</StatusChip>
               </li>
             ))}
           </ol>

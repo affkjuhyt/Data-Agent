@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { Field } from '../../design-system/Field';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -123,7 +123,7 @@ function ThreadMeta({ thread }: { thread: NonNullable<DocumentRow['thread']> }) 
       {level === 'low' ? (
         <Badge>{text}</Badge>
       ) : (
-        <StatusDot tone={level === 'high' ? 'error' : 'warning'}>{text}</StatusDot>
+        <StatusChip tone={level === 'high' ? 'error' : 'warning'}>{text}</StatusChip>
       )}
     </span>
   );

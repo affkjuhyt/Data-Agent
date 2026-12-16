@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { confirmMyClient, listMyClients, type MyClient } from '../../lib/v1/adminPlatform';
 import { V1Error } from '../../lib/v1/client';
@@ -79,7 +79,7 @@ export function MyClients() {
                       · {spaces} Data Space · hạn {formatExpiry(client.expires_at)}
                     </span>
                   </div>
-                  <StatusDot tone={status.tone}>{status.label}</StatusDot>
+                  <StatusChip tone={status.tone}>{status.label}</StatusChip>
                   {client.status === 'pending_owner' && (
                     <Button
                       size="sm"

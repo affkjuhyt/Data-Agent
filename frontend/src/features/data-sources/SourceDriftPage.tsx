@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatTime } from '../../lib/formatVN';
 import {
@@ -70,7 +70,7 @@ function FirstOpenDrift() {
   );
 }
 
-type StatusTone = Parameters<typeof StatusDot>[0]['tone'];
+type StatusTone = Parameters<typeof StatusChip>[0]['tone'];
 
 const CHANGE: Record<ColumnChange['kind'], { label: string; tone: StatusTone }> = {
   add_column: { label: 'Thêm cột', tone: 'info' },
@@ -185,9 +185,9 @@ function DriftView({ drift }: { drift: SourceDrift }) {
         title={
           <span className="flex items-center gap-[10px]">
             {drift.title}
-            <StatusDot tone={status.tone} className="da-body-small font-normal">
+            <StatusChip tone={status.tone} className="da-body-small font-normal">
               {status.label}
-            </StatusDot>
+            </StatusChip>
           </span>
         }
         description={facts.join(' · ')}
@@ -267,9 +267,9 @@ function DriftView({ drift }: { drift: SourceDrift }) {
                         {change.after ?? '—'}
                       </td>
                       <td className="px-da-md py-[9px]">
-                        <StatusDot tone={kind.tone}>
+                        <StatusChip tone={kind.tone}>
                           {change.note ? `${kind.label} · ${change.note}` : kind.label}
-                        </StatusDot>
+                        </StatusChip>
                       </td>
                     </tr>
                   );
