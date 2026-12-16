@@ -1,20 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
 import { PanelLeftOpen } from 'lucide-react';
-import {
-  AREAS,
-  firstPageOf,
-  railFor,
-  railItemOf,
-  visibleRails,
-  type Surface,
-} from '../../constants';
+import { AREAS, firstPageOf, railFor, railItemOf, visibleRails } from '../../constants';
 import { AgentPanel } from './AgentPanel';
 import { AppTopBar } from './AppTopBar';
 import { AreaSidebar } from './AreaSidebar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
-import { surfaceOfRoute } from './routeSurface';
 import { holds, type AreaId } from './areas';
 import { useRailCounts } from './useRailCounts';
 import { useCapabilities } from './useCapabilities';
@@ -36,13 +28,13 @@ const SIDEBAR_KEY = 'da.sidebar.collapsed';
 const AGENT_KEY = 'da.agent.open';
 const stored = (key: string) =>
   typeof window !== 'undefined' && window.localStorage.getItem(key) === '1';
-const MOBILE_ROUTES: Record<MobileTab, { surface: Surface; area: AreaId; page?: string }> = {
-  ask: { surface: 'ask', area: 'analysis', page: 'ASK' },
-  pinned: { surface: 'ask', area: 'analysis', page: 'DASHBOARD' },
-  mine: { surface: 'ask', area: 'analysis', page: 'SESSIONS' },
-  digest: { surface: 'ask', area: 'analysis', page: 'DIGEST' },
-  sources: { surface: 'prepare', area: 'data', page: 'SOURCES' },
-  'needs-you': { surface: 'prepare', area: 'needs-you' },
+const MOBILE_ROUTES: Record<MobileTab, { area: AreaId; page?: string }> = {
+  ask: { area: 'analysis', page: 'ASK' },
+  pinned: { area: 'analysis', page: 'DASHBOARD' },
+  mine: { area: 'analysis', page: 'SESSIONS' },
+  digest: { area: 'analysis', page: 'DIGEST' },
+  sources: { area: 'data', page: 'SOURCES' },
+  'needs-you': { area: 'needs-you' },
 };
 
 export function AppShell({
@@ -53,8 +45,7 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId, setSurface } =
-    useAppState();
+  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   const page = subTab[area] ?? firstPageOf(area);
@@ -65,7 +56,7 @@ export function AppShell({
   const held = useCapabilities();
   const capabilities = useMemo(() => [...held], [held]);
   const canPrepare = held.has('admin_data') || held.has('admin') || held.has('compliance');
-  const shownSurface = canPrepare ? 'prepare' : 'ask';
+  const shownSurface = canPrepare ? ('prepare' as const) : ('ask' as const);
   const areas = AREAS.filter(
     (entry) => !entry.hidden && (entry.id !== 'admin' || holds(held, ADMIN_CAPABILITIES)),
   );
@@ -190,7 +181,7 @@ export function AppShell({
                     type="button"
                     onClick={() => toggle(SIDEBAR_KEY, setSidebarCollapsed)}
                     aria-label="Mở danh sách trang"
-                    className="ml-2 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="ml-2 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <PanelLeftOpen className="size-4" strokeWidth={1.5} aria-hidden />
                   </button>
@@ -207,7 +198,7 @@ export function AppShell({
             </div>
           )}
         </main>
-        {agentOpen && (
+        {agentOpen && spaceReady && (
           <AgentPanel
             area={area}
             pageLabel={pageLabel}
@@ -221,7 +212,6 @@ export function AppShell({
         canPrepare={canPrepare}
         onSelect={(tab) => {
           const route = MOBILE_ROUTES[tab];
-          setSurface(route.surface);
           navigate(route.area, route.page);
         }}
       />
@@ -240,8 +230,6 @@ export function AppShell({
         onNavigate={(target, page) => {
           setPaletteOpen(false);
           const nextPage = page ?? firstPageOf(target);
-          const next = surfaceOfRoute(target as AreaId, nextPage);
-          if (next) setSurface(next);
           navigate(target, nextPage);
         }}
       />

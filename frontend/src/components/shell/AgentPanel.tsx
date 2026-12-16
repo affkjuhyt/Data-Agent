@@ -39,7 +39,9 @@ export function AgentPanel({
   const { messages, sending, conversationId, send, stop } = useQuestionStream();
   const [draft, setDraft] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => endRef.current?.scrollIntoView({ block: 'end' }), [messages]);
+  useEffect(() => inputRef.current?.focus(), []);
 
   const ask = (text: string) => {
     const question = text.trim();
@@ -51,7 +53,10 @@ export function AgentPanel({
   return (
     <aside
       aria-label="Agent"
-      className="flex w-[380px] shrink-0 flex-col border-l border-border bg-card max-[1023px]:fixed max-[1023px]:inset-y-12 max-[1023px]:right-0 max-[1023px]:z-[var(--z-drawer)] max-[1023px]:shadow-lg"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
+      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-card max-[1023px]:fixed max-[1023px]:inset-y-12 max-[1023px]:right-0 max-[1023px]:z-[var(--z-drawer)] max-[1023px]:shadow-lg max-[767px]:bottom-[calc(57px+env(safe-area-inset-bottom))] max-[767px]:w-full max-[767px]:border-l-0"
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
         <div className="min-w-0 flex-1">
@@ -129,6 +134,7 @@ export function AgentPanel({
       >
         <div className="flex items-end gap-2 rounded-lg border border-input bg-card p-2 focus-within:outline-2 focus-within:outline-ring">
           <textarea
+            ref={inputRef}
             name="question"
             aria-label="Câu hỏi cho agent"
             rows={2}

@@ -9,7 +9,6 @@ import { CommandPalette } from './CommandPalette';
 import { PageHeader } from './PageHeader';
 import { SideRail } from './SideRail';
 import { AreaSidebar } from './AreaSidebar';
-import { surfaceOfRoute } from './routeSurface';
 
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate: vi.fn() }) }));
 
@@ -124,6 +123,11 @@ describe('AreaSidebar', () => {
     expect(screen.getByRole('link', { name: 'Job nạp' })).toBeInTheDocument();
   });
 
+  it('lights the page a detail screen belongs to', () => {
+    render(sidebar({ page: 'SOURCE' }));
+    expect(screen.getByRole('link', { name: 'Nguồn' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('leaves out what the viewer may not open', () => {
     render(sidebar({ capabilities: [] }));
     expect(screen.queryByRole('link', { name: 'Nguồn' })).toBeNull();
@@ -140,17 +144,6 @@ describe('AreaSidebar', () => {
     render(sidebar({ onCollapse }));
     fireEvent.click(screen.getByRole('button', { name: 'Thu gọn' }));
     expect(onCollapse).toHaveBeenCalled();
-  });
-});
-
-describe('surfaceOfRoute', () => {
-  it('puts data and explore under Dữ liệu, and ask doors under Báo cáo', () => {
-    expect(surfaceOfRoute('data', 'SOURCES')).toBe('prepare');
-    expect(surfaceOfRoute('needs-you', undefined)).toBe('prepare');
-    expect(surfaceOfRoute('analysis', 'EXPLORE')).toBe('prepare');
-    expect(surfaceOfRoute('analysis', 'ASK')).toBe('ask');
-    expect(surfaceOfRoute('analysis', 'DIGEST')).toBe('ask');
-    expect(surfaceOfRoute('admin', 'USERS')).toBeUndefined();
   });
 });
 

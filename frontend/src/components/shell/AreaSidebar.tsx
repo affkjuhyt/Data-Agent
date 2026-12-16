@@ -1,5 +1,5 @@
 import { PanelLeftClose } from 'lucide-react';
-import { doorLinksFor, railFor, type Surface, visibleRails } from '../../constants';
+import { doorLinksFor, railFor, railItemOf, type Surface, visibleRails } from '../../constants';
 import { cn } from '../../lib/utils';
 import { AppLink } from './AppLink';
 import type { AreaId } from './areas';
@@ -20,12 +20,25 @@ export function AreaSidebar({
   counts: Record<string, number>;
   onCollapse: () => void;
 }) {
-  const groups = railFor(visibleRails(area, surface), capabilities);
+  const groups = railFor(visibleRails(area, surface), capabilities)?.map((group) => ({
+    ...group,
+    items: group.items.map((item) => ({
+      ...item,
+      children: doorLinksFor(area, item.id, capabilities),
+    })),
+  }));
   if (!groups) return null;
+  const listed = new Set(
+    groups.flatMap((group) =>
+      group.items.flatMap((item) => [item.id, ...item.children.map((child) => child.id)]),
+    ),
+  );
+  // A detail page (one source, one table) lights the page it belongs to.
+  const activeId = page && listed.has(page) ? page : railItemOf(area, page);
   return (
     <nav
       aria-label="Trang của khu vực"
-      className="flex w-[232px] shrink-0 flex-col border-r border-border bg-muted max-[959px]:hidden"
+      className="flex w-[220px] shrink-0 flex-col border-r border-border bg-muted max-[767px]:hidden"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
         {groups.map((group) => (
@@ -39,16 +52,16 @@ export function AreaSidebar({
                   area={area}
                   id={item.id}
                   label={item.label}
-                  active={page === item.id}
+                  active={activeId === item.id}
                   count={counts[item.id]}
                 />
-                {doorLinksFor(area, item.id, capabilities).map((child) => (
+                {item.children.map((child) => (
                   <SidebarLink
                     key={child.id}
                     area={area}
                     id={child.id}
                     label={child.label}
-                    active={page === child.id}
+                    active={activeId === child.id}
                     nested
                   />
                 ))}

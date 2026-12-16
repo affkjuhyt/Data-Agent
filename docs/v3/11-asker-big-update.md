@@ -57,17 +57,11 @@ Sửa test cho khớp:
   worker bỏ qua cho đến khi có hành vi riêng. Không chặn lượt hỏi vì trường mới.
 - Câu làm rõ (`ClarificationCard`) giữ. Nó phải hiện trước khi có số, không sau timeline.
 
-## 3. Thanh bên của người hỏi
+## 3. Khung trang
 
-Catalogue `AREA_RAILS` giữ nguyên (`navigation.test.ts` đọc cả danh sách). ⌘K vẫn lọc bằng `visibleRails`. Thanh trên không còn sáu khu. Khung là `ViewerSidebar`: Tìm, Hỏi, Ghim, Của tôi, Bản tin. Mở `/` vào Hỏi (`landingFor` → `/analysis/ask`). Cửa thứ hai trong cùng lượt thành một tab phía trên trang.
-
-Ghim mở danh sách chỉ số đã chứng nhận (`DASHBOARD`). Của tôi mở phiên (`SESSIONS`). Bản tin mở `DIGEST`. Theo dõi và cảnh báo gom vào Ghim khi đang ở các trang đó.
-
-Điện thoại (`MobileTabBar`, dưới 768px): Hỏi, Ghim, Của tôi, Bản tin. Người phụ trách thấy Hỏi, Dữ liệu, Cần bạn, Bản tin. Tab Dữ liệu mở Nguồn.
-
-## 4. Chế độ dữ liệu
-
-`surface` trong `AppStateContext` vẫn là `'ask' | 'prepare'`. Người có `admin_data`, `admin` hoặc `compliance` thấy hai chế độ trên đầu thanh bên: **Báo cáo** và **Dữ liệu**. Đó là Reporting và Development của Holistics 4.0 (ghi chú điều hướng 16/09/2026): một thanh, nội dung đổi theo chế độ. Dữ liệu gồm đúng các mục rail dữ liệu đang có, nhóm Kết nối / Mô hình / Duyệt: Nguồn, Tệp, Tài liệu, Chỉ số, SQL, Kỳ chốt, Khám phá và Cần bạn. Mở một trang dữ liệu (⌘K, deep link, tab điện thoại) tự chuyển sang Dữ liệu; mở Hỏi tự về Báo cáo. Đổi chế độ mà trang hiện tại không thuộc chế độ đó thì mở Nguồn hoặc Hỏi. SQL là cửa của editor; pipeline, lineage và mart nằm dưới cửa đó, không thành sản phẩm thứ hai. Không thêm AML, AQL, embed, Sheets hay SFTP. Các màn steward khác vẫn mở từ ⌘K. Không tạo route mới.
+Khung (thanh trên, cột trang của khu vực, bảng Agent) là của `05-ui-v3.md` §2 từ 17/12/2026; mô hình
+"cửa" (`ViewerSidebar`, hai chế độ Báo cáo / Dữ liệu) đã bỏ. Điện thoại (`MobileTabBar`, dưới 768px):
+Hỏi, Ghim, Của tôi, Bản tin; người phụ trách thấy Hỏi, Dữ liệu, Cần bạn, Bản tin.
 
 ## 5. Tài liệu trên câu trả lời
 
@@ -82,6 +76,4 @@ Khi mở từ trích dẫn (`AskDataPage` điều hướng `data` / `DOCUMENT`):
 
 ## 6. Nhận diện
 
-Token trong `frontend/src/design-system/tokens.css` không còn nền ấm và màu teal của Figma. Nền là trường lạnh, nút là xanh thép, tiêu đề trang và con số dùng Literata, chữ giao diện dùng Be Vietnam Pro. Thanh bên dùng lớp `.da-rail` (nền mực). Số trên câu trả lời dùng `.da-metric`. Màn đăng nhập Keycloak lặp lại cùng màu và cùng chữ.
-
-Lớp `design-system` chạy trên HeroUI 3.2.9 và `react-aria` 3.54.0 (đã kiểm npm 13/12/2026). `Button` và `Dialog` / `ConfirmDialog` bọc HeroUI; `Menu`, `Tabs`, `Select` còn trên React Aria Components 1.23 (peer của HeroUI) khi HeroUI chưa đủ separator / indicator trong jsdom. Màn hình vẫn import từ `design-system/*`, không import HeroUI trực tiếp.
+Hệ thiết kế (token, chữ, kit) là của `05-ui-v3.md` §1.
