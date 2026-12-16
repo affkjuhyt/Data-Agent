@@ -382,6 +382,21 @@ describe('WritebackPage', () => {
 });
 
 describe('LineagePage', () => {
+  it('finds a node by name and opens it or its own lineage from the panel', async () => {
+    routeId = 'metric-npl';
+    wrap(<LineagePage />);
+    await screen.findByRole('heading', { name: 'NPL_RATIO v4 đi từ đâu' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm trong sơ đồ' }), {
+      target: { value: 'loans_retail' },
+    });
+    const panel = screen.getByRole('complementary', { name: 'Chi tiết' });
+    expect(within(panel).getByRole('heading', { name: 'prep.loans_retail' })).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Mở' }));
+    expect(navigate).toHaveBeenLastCalledWith('data', 'TABLE', 'prep-loans');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Dòng dữ liệu từ đây' }));
+    expect(navigate).toHaveBeenLastCalledWith('data', 'LINEAGE', 'prep-loans');
+  });
+
   it('draws the graph from the API and explains the selected node', async () => {
     routeId = 'metric-npl';
     wrap(<LineagePage />);

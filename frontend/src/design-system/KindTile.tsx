@@ -20,13 +20,13 @@ export type ObjectKind =
   | 'agent';
 
 const KIND: Record<ObjectKind, { icon: LucideIcon; tone: string }> = {
-  source: { icon: Database, tone: 'text-kind-source bg-kind-source/12' },
-  dataset: { icon: Table2, tone: 'text-kind-dataset bg-kind-dataset/12' },
-  pipeline: { icon: Workflow, tone: 'text-kind-pipeline bg-kind-pipeline/12' },
-  model: { icon: Box, tone: 'text-kind-model bg-kind-model/12' },
-  quality: { icon: ShieldCheck, tone: 'text-kind-quality bg-kind-quality/12' },
-  document: { icon: FileText, tone: 'text-kind-document bg-kind-document/12' },
-  agent: { icon: Bot, tone: 'text-kind-agent bg-kind-agent/12' },
+  source: { icon: Database, tone: 'text-kind-source-ink bg-kind-source/12' },
+  dataset: { icon: Table2, tone: 'text-kind-dataset-ink bg-kind-dataset/12' },
+  pipeline: { icon: Workflow, tone: 'text-kind-pipeline-ink bg-kind-pipeline/12' },
+  model: { icon: Box, tone: 'text-kind-model-ink bg-kind-model/12' },
+  quality: { icon: ShieldCheck, tone: 'text-kind-quality-ink bg-kind-quality/12' },
+  document: { icon: FileText, tone: 'text-kind-document-ink bg-kind-document/12' },
+  agent: { icon: Bot, tone: 'text-kind-agent-ink bg-kind-agent/12' },
 };
 
 /** The icon a kind's tile carries, for drawings made outside the DOM (an exported file). */
