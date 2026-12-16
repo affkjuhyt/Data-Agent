@@ -9,7 +9,7 @@ import { CommandPalette } from './CommandPalette';
 import { PageHeader } from './PageHeader';
 import { SideRail } from './SideRail';
 import { AreaSidebar } from './AreaSidebar';
-import { surfaceOfRoute } from './viewerNav';
+import { surfaceOfRoute } from './routeSurface';
 
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate: vi.fn() }) }));
 

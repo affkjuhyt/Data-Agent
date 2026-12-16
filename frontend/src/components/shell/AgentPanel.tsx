@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUp, Square, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuestionStream } from '../../features/ask/hooks/useQuestionStream';
 import { cn } from '../../lib/utils';
 import { AppLink } from './AppLink';
@@ -46,10 +46,6 @@ export function AgentPanel({
     if (!question) return;
     setDraft('');
     void send(question);
-  };
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    ask(draft);
   };
 
   return (
@@ -124,7 +120,13 @@ export function AgentPanel({
         )}
       </div>
 
-      <form onSubmit={onSubmit} className="shrink-0 border-t border-border p-3">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          ask(draft);
+        }}
+        className="shrink-0 border-t border-border p-3"
+      >
         <div className="flex items-end gap-2 rounded-lg border border-input bg-card p-2 focus-within:outline-2 focus-within:outline-ring">
           <textarea
             name="question"

@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
 import { PanelLeftOpen } from 'lucide-react';
-import { AREAS, firstPageOf, railFor, railItemOf, visibleRails } from '../../constants';
+import {
+  AREAS,
+  firstPageOf,
+  railFor,
+  railItemOf,
+  visibleRails,
+  type Surface,
+} from '../../constants';
 import { AgentPanel } from './AgentPanel';
 import { AppTopBar } from './AppTopBar';
 import { AreaSidebar } from './AreaSidebar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
-import { surfaceOfRoute } from './viewerNav';
+import { surfaceOfRoute } from './routeSurface';
 import { holds, type AreaId } from './areas';
 import { useRailCounts } from './useRailCounts';
 import { useCapabilities } from './useCapabilities';
@@ -16,7 +23,7 @@ import { useInitialSpace } from './useInitialSpace';
 import { listDataSpaces } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 import { setOpenLastUsed } from '../../lib/v1/explore';
-import { MobileTabBar, mobileTabOf } from './MobileTabBar';
+import { MobileTabBar, mobileTabOf, type MobileTab } from './MobileTabBar';
 import { NotificationDrawer } from '../../features/notifications/NotificationDrawer';
 import { useAuth } from '../../lib/AuthProvider';
 
@@ -29,6 +36,14 @@ const SIDEBAR_KEY = 'da.sidebar.collapsed';
 const AGENT_KEY = 'da.agent.open';
 const stored = (key: string) =>
   typeof window !== 'undefined' && window.localStorage.getItem(key) === '1';
+const MOBILE_ROUTES: Record<MobileTab, { surface: Surface; area: AreaId; page?: string }> = {
+  ask: { surface: 'ask', area: 'analysis', page: 'ASK' },
+  pinned: { surface: 'ask', area: 'analysis', page: 'DASHBOARD' },
+  mine: { surface: 'ask', area: 'analysis', page: 'SESSIONS' },
+  digest: { surface: 'ask', area: 'analysis', page: 'DIGEST' },
+  sources: { surface: 'prepare', area: 'data', page: 'SOURCES' },
+  'needs-you': { surface: 'prepare', area: 'needs-you' },
+};
 
 export function AppShell({
   children,
@@ -38,17 +53,8 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const {
-    activeModule,
-    subTab,
-    navigate,
-    user,
-    dataSpace,
-    setDataSpace,
-    routeId,
-
-    setSurface,
-  } = useAppState();
+  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId, setSurface } =
+    useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   const page = subTab[area] ?? firstPageOf(area);
@@ -141,7 +147,6 @@ export function AppShell({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- toggle only writes state
   }, []);
 
   return (
@@ -215,25 +220,9 @@ export function AppShell({
         needsYouCount={counts.needsYou}
         canPrepare={canPrepare}
         onSelect={(tab) => {
-          if (tab === 'ask') {
-            setSurface('ask');
-            navigate('analysis', 'ASK');
-          } else if (tab === 'pinned') {
-            setSurface('ask');
-            navigate('analysis', 'DASHBOARD');
-          } else if (tab === 'mine') {
-            setSurface('ask');
-            navigate('analysis', 'SESSIONS');
-          } else if (tab === 'digest') {
-            setSurface('ask');
-            navigate('analysis', 'DIGEST');
-          } else if (tab === 'sources') {
-            setSurface('prepare');
-            navigate('data', 'SOURCES');
-          } else if (tab === 'needs-you') {
-            setSurface('prepare');
-            navigate('needs-you');
-          } else navigate(tab, firstPageOf(tab));
+          const route = MOBILE_ROUTES[tab];
+          setSurface(route.surface);
+          navigate(route.area, route.page);
         }}
       />
       <NotificationDrawer

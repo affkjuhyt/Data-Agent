@@ -269,17 +269,6 @@
   animation: da-reveal 200ms ease-out both;
 }
 
-/* The viewer sidebar. Tokens inside flip so links, icons and the search field stay legible. */
-.da-rail {
-  background: var(--shell);
-  color: var(--shell-foreground);
-  --foreground: var(--shell-foreground);
-  --muted-foreground: var(--shell-muted);
-  --subtle: var(--shell-hover);
-  --card: var(--shell-hover);
-  --border: oklch(0.3 0 0);
-}
-
 /*
  * HeroUI 3.2.9 reads --accent as the brand action colour. Ours --accent is the pale field tint
  * (bg-accent). Point surfaces and focus at our tokens, and paint .button--* with --primary /

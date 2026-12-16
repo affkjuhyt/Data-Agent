@@ -1,14 +1,10 @@
 import { PanelLeftClose } from 'lucide-react';
-import { doorLinksFor, railFor, railItemOf, type Surface, visibleRails } from '../../constants';
+import { doorLinksFor, railFor, type Surface, visibleRails } from '../../constants';
 import { cn } from '../../lib/utils';
 import { AppLink } from './AppLink';
 import type { AreaId } from './areas';
 
-/*
- * Every page of the open area, grouped as AREA_RAILS has it, each rail page followed by the pages
- * that hang off it (DOOR_LINKS), so Pipeline, Dòng dữ liệu or Chất lượng are one click away
- * instead of behind ⌘K. Areas without a rail (Trang chủ, Cần bạn) draw no sidebar.
- */
+/** Every page of the open area, each rail page followed by the pages that hang off it. */
 export function AreaSidebar({
   area,
   page,
@@ -26,7 +22,6 @@ export function AreaSidebar({
 }) {
   const groups = railFor(visibleRails(area, surface), capabilities);
   if (!groups) return null;
-  const current = railItemOf(area, page);
   return (
     <nav
       aria-label="Trang của khu vực"
@@ -44,7 +39,7 @@ export function AreaSidebar({
                   area={area}
                   id={item.id}
                   label={item.label}
-                  active={item.id === current && page === item.id}
+                  active={page === item.id}
                   count={counts[item.id]}
                 />
                 {doorLinksFor(area, item.id, capabilities).map((child) => (

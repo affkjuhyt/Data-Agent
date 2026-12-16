@@ -12,14 +12,7 @@ import { useContext, useLayoutEffect, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { BreadcrumbTail, CrumbNav, crumbKey, crumbsFromLabels, tailFromKey } from './breadcrumb';
 
-type ObjectKind =
-  | 'source'
-  | 'dataset'
-  | 'pipeline'
-  | 'model'
-  | 'quality'
-  | 'document'
-  | 'agent';
+type ObjectKind = 'source' | 'dataset' | 'pipeline' | 'model' | 'quality' | 'document' | 'agent';
 
 const KIND: Record<ObjectKind, { icon: LucideIcon; tone: string }> = {
   source: { icon: Database, tone: 'text-kind-source bg-kind-source/12' },
@@ -31,19 +24,15 @@ const KIND: Record<ObjectKind, { icon: LucideIcon; tone: string }> = {
   agent: { icon: Bot, tone: 'text-kind-agent bg-kind-agent/12' },
 };
 
-/** The 24px or 40px tile that says what kind of object a row or a page is. */
-function KindTile({ kind, size = 'sm' }: { kind: ObjectKind; size?: 'sm' | 'lg' }) {
+/** The tile that says what kind of object the page is. */
+function KindTile({ kind }: { kind: ObjectKind }) {
   const { icon: KindIcon, tone } = KIND[kind];
   return (
     <span
       aria-hidden
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-md',
-        size === 'lg' ? 'size-10' : 'size-6',
-        tone,
-      )}
+      className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-md', tone)}
     >
-      <KindIcon className={size === 'lg' ? 'size-5' : 'size-3.5'} strokeWidth={1.5} />
+      <KindIcon className="size-5" strokeWidth={1.5} />
     </span>
   );
 }
@@ -91,7 +80,7 @@ export function PageHeader({
         <CrumbNav crumbs={crumbsFromLabels(breadcrumb)} />
       )}
       <div className="flex flex-wrap items-center gap-3">
-        {kind && <KindTile kind={kind} size="lg" />}
+        {kind && <KindTile kind={kind} />}
         <div className="min-w-0 flex-1">
           <h1 className="text-[20px] font-semibold leading-7 tracking-tight text-foreground">
             {title}
