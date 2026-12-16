@@ -48,14 +48,14 @@ describe('sourceFormat', () => {
   });
 
   it('names the mode and the Data Spaces of a source', () => {
-    expect(modeLabel(byName('Core banking'))).toBe('Nạp về · CDC');
+    expect(modeLabel(byName('Core banking'))).toBe('Nạp về, CDC');
     expect(modeLabel(byName('DWH bán lẻ'))).toBe('Truy vấn tại chỗ');
     expect(dataSpacesText(byName('Core banking'))).toBe('Rủi ro tín dụng +2');
     expect(dataSpacesText(byName('Kho dữ liệu doanh nghiệp'))).toBe('4 Data Space');
   });
 
   it('summarises sources and jobs', () => {
-    expect(sourcesSummary(sourceRowsFixture())).toBe('12 nguồn · 11 đúng lịch · 1 cần sửa');
+    expect(sourcesSummary(sourceRowsFixture())).toBe('12 nguồn, 11 đúng lịch, 1 cần sửa');
     const job = (status: IngestionJob['status'], late = false) =>
       ({ status, late }) as IngestionJob;
     expect(
@@ -66,6 +66,6 @@ describe('sourceFormat', () => {
         job('paused', true),
         job('on_time', true),
       ]),
-    ).toBe('5 job · 2 đúng hạn · 1 trễ · 1 lỗi · 1 tạm dừng');
+    ).toBe('5 job, 2 đúng hạn, 1 trễ, 1 lỗi, 1 tạm dừng');
   });
 });

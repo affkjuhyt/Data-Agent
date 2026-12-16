@@ -661,6 +661,21 @@ async def test_patch_updates_fields_and_status_rules(o: Org) -> None:
         assert clash.status_code == 409
 
 
+async def test_a_source_edit_over_a_version_someone_changed_is_refused(o: Org) -> None:
+    """OCC, not last-write-wins: two people edit one source from the same read; the second gets
+    412 and nothing of theirs is written."""
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _create_source(api, o)
+        url = f"/v1/sources/{made['id']}"
+        read = (await api.get(url, headers=h)).headers["etag"]
+        first = await api.patch(url, json={"query_timeout_s": 90}, headers={**h, "If-Match": read})
+        assert first.status_code == 200
+        second = await api.patch(url, json={"query_timeout_s": 30}, headers={**h, "If-Match": read})
+        assert second.status_code == 412
+        assert (await api.get(url, headers=h)).json()["query_timeout_s"] == 90
+
+
 async def test_connection_test_is_202_through_the_connector_worker(o: Org) -> None:
     async with client(o) as api:
         made = await _create_source(api, o)

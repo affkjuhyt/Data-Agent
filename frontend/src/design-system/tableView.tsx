@@ -109,9 +109,18 @@ export function useTableView<T>(
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(null);
   const [page, setPage] = useState(initial?.page ?? 1);
   const [facet, setFacet] = useState<Record<string, ReadonlySet<string>>>(initial?.facet ?? {});
+  // Back and forward move through addresses another screen wrote: read them again.
   useEffect(() => {
-    if (config.url) writeUrlState(query, page, facet);
-  }, [config.url, facet, page, query]);
+    if (!config.url) return;
+    const onPop = () => {
+      const next = readUrlState();
+      setQueryState(next.query);
+      setPage(next.page);
+      setFacet(next.facet);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [config.url]);
 
   const { predicate, search, sorts } = config;
   const data = useMemo(
@@ -137,7 +146,8 @@ export function useTableView<T>(
       ...sorts.map(
         (spec): ColumnDef<T> => ({
           id: SORT + spec.id,
-          accessorFn: spec.value,
+          // TanStack puts undefined last in both directions; null is made undefined to join it.
+          accessorFn: (row) => spec.value(row) ?? undefined,
           sortingFn: (a, b, id) => compareValues(a.getValue(id), b.getValue(id)),
           sortUndefined: 'last',
         }),
@@ -201,6 +211,9 @@ export function useTableView<T>(
 
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const current = Math.min(page, pageCount);
+  useEffect(() => {
+    if (config.url) writeUrlState(query, current, facet);
+  }, [config.url, current, facet, query]);
   const start = (current - 1) * pageSize;
 
   const setQuery = (next: string) => {
@@ -260,7 +273,7 @@ function readUrlState() {
   const facet: Record<string, ReadonlySet<string>> = {};
   for (const [key, value] of params) {
     if (key.startsWith(FACET_PARAM))
-      facet[key.slice(FACET_PARAM.length)] = new Set(value.split(','));
+      facet[key.slice(FACET_PARAM.length)] = new Set(value.split(',').map(decodeURIComponent));
   }
   return { query: params.get('q') ?? '', page: Number(params.get('page')) || 1, facet };
 }
@@ -274,7 +287,7 @@ function writeUrlState(query: string, page: number, facet: Record<string, Readon
   if (page > 1) params.set('page', String(page));
   else params.delete('page');
   for (const [id, values] of Object.entries(facet)) {
-    if (values.size) params.set(FACET_PARAM + id, [...values].join(','));
+    if (values.size) params.set(FACET_PARAM + id, [...values].map(encodeURIComponent).join(','));
   }
   const search = params.toString();
   const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
@@ -400,7 +413,7 @@ export function MatrixTable({
         : [],
     sorts: columns.map((name, index) => ({
       id: name || String(index),
-      value: (row) => row.cells[index] ?? '',
+      value: (row) => row.cells[index],
     })),
   });
   return (

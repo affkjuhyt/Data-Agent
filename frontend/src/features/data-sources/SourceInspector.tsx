@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
@@ -35,6 +35,9 @@ export function SourceInspector({
   onClose: () => void;
 }) {
   const { navigate } = useAppState();
+  // Under 1280px the panel covers the table: focus goes in with it, and Esc closes it.
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => panelRef.current?.focus(), [source.id]);
   // Not the previous source's answer while this one loads: its tables would sit under this
   // source's header.
   const detail = useV1(['getSource', source.id], () => getSource(source.id), {
@@ -52,6 +55,11 @@ export function SourceInspector({
   return (
     <aside
       aria-label="Chi tiết nguồn"
+      ref={panelRef}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
       className="flex w-[420px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4 max-[1279px]:fixed max-[1279px]:inset-y-12 max-[1279px]:right-0 max-[1279px]:z-[var(--z-drawer)] max-[1279px]:shadow-lg max-[767px]:w-full"
     >
       <div className="flex flex-col gap-1">

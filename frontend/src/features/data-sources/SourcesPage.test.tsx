@@ -85,16 +85,15 @@ describe('SourcesPage', () => {
     await screen.findByRole('row', { name: 'Mở Core banking' });
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Core banking' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa thiết lập' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Sửa Core banking' });
-    const timeout = within(dialog).getByRole('spinbutton', { name: 'Giới hạn truy vấn (giây)' });
+    // The form opens once the source's current settings are read.
+    const timeout = await screen.findByRole('spinbutton', { name: 'Giới hạn truy vấn (giây)' });
+    const dialog = screen.getByRole('dialog', { name: 'Sửa Core banking' });
     fireEvent.change(timeout, { target: { value: '2' } });
     fireEvent.blur(timeout);
     expect(await within(dialog).findByText('Ít nhất 5 giây.')).toBeInTheDocument();
     fireEvent.change(timeout, { target: { value: '120' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
-    await waitFor(() =>
-      expect(patched).toMatchObject({ name: 'Core banking', query_timeout_s: 120 }),
-    );
+    await waitFor(() => expect(patched).toEqual({ query_timeout_s: 120 }));
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Sửa Core banking' })).toBeNull(),
     );
@@ -187,7 +186,7 @@ describe('JobsPage', () => {
   it('shows each job with its 24-hour strip and filters problems', async () => {
     renderPage(<JobsPage />);
     expect(await screen.findByText('retail_sales')).toBeInTheDocument();
-    expect(screen.getByText('Lỗi · đăng nhập')).toBeInTheDocument();
+    expect(screen.getByText('Lỗi, đăng nhập')).toBeInTheDocument();
     expect(screen.getByText('1,28 tr')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Có vấn đề 2' }));
     expect(screen.queryByText('ld_loans')).toBeNull();

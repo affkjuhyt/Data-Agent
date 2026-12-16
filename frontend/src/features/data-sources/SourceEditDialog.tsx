@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { Dialog } from '../../design-system/Dialog';
@@ -28,49 +27,75 @@ const NUMBER = { type: 'number', inputMode: 'numeric' } as const;
 
 const settings = z.object({
   name: z.string().trim().min(1, 'Nhập tên nguồn.').max(200, 'Tối đa 200 ký tự.'),
-  authority_level: z.enum(['level_1', 'level_2', 'level_3', 'reference']).nullable(),
-  freshness_hours: z.coerce
-    .number({ error: 'Nhập số giờ.' })
-    .int('Số giờ là số nguyên.')
-    .min(1, 'Ít nhất 1 giờ.')
-    .max(24 * 31, 'Tối đa 744 giờ.')
+  // The api refuses null here (422): a source always has an authority.
+  authority_level: z.enum(['level_1', 'level_2', 'level_3', 'reference']),
+  freshness_minutes: z.coerce
+    .number({ error: 'Nhập số phút.' })
+    .int('Số phút là số nguyên.')
+    .min(1, 'Ít nhất 1 phút.')
+    .max(60 * 24 * 31, 'Tối đa 31 ngày.')
     .nullable(),
   query_timeout_s: z.coerce.number().int().min(5, 'Ít nhất 5 giây.').max(3600, 'Tối đa 3600 giây.'),
   max_concurrency: z.coerce.number().int().min(1, 'Ít nhất 1.').max(64, 'Tối đa 64.'),
 });
+type Settings = z.output<typeof settings>;
 
+/** The form opens on the source as it is now: nothing is sent from a guess, nothing typed is reset. */
 export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClose: () => void }) {
   const current = useV1(['getSourceSettings', source.id], () => getSourceSettings(source.id));
-  const form = useSchemaForm(settings, {
-    name: source.name,
-    authority_level: null,
-    freshness_hours: null,
-    query_timeout_s: 60,
-    max_concurrency: 4,
-  });
-  const { reset } = form;
-  useEffect(() => {
-    const now = current.data;
-    if (!now) return;
-    const sla = durationSeconds(now.freshness_sla);
-    reset({
-      name: now.name,
-      authority_level: (now.authority_level ?? null) as z.input<typeof settings>['authority_level'],
-      freshness_hours: sla === null ? null : Math.round(sla / 3600),
-      query_timeout_s: now.query_timeout_s,
-      max_concurrency: now.max_concurrency,
-    });
-  }, [current.data, reset]);
+  const now = current.data;
+  if (!now)
+    return (
+      <Dialog
+        open
+        title={`Sửa ${source.name}`}
+        onClose={onClose}
+        error={current.error ? `Không đọc được thiết lập. ${current.error.message}` : undefined}
+      >
+        {!current.error && <p className="text-[13px] text-muted-foreground">Đang đọc thiết lập…</p>}
+      </Dialog>
+    );
+  const sla = durationSeconds(now.freshness_sla);
+  return (
+    <SettingsForm
+      source={source}
+      onClose={onClose}
+      initial={{
+        name: now.name,
+        authority_level: now.authority_level as Settings['authority_level'],
+        freshness_minutes: sla === null ? null : Math.round(sla / 60),
+        query_timeout_s: now.query_timeout_s,
+        max_concurrency: now.max_concurrency,
+      }}
+    />
+  );
+}
 
+function SettingsForm({
+  source,
+  initial,
+  onClose,
+}: {
+  source: SourceRow;
+  initial: Settings;
+  onClose: () => void;
+}) {
+  const form = useSchemaForm(settings, initial);
   const save = useV1Mutation(
-    (values: z.output<typeof settings>) =>
-      patchSource(source.id, {
-        name: values.name,
-        authority_level: values.authority_level,
-        freshness_sla: values.freshness_hours === null ? null : `PT${values.freshness_hours}H`,
-        query_timeout_s: values.query_timeout_s,
-        max_concurrency: values.max_concurrency,
-      }),
+    (values: Settings) => {
+      // Only what changed: a field another person edited meanwhile is not written back blind.
+      const dirty = form.formState.dirtyFields;
+      return patchSource(source.id, {
+        ...(dirty.name && { name: values.name }),
+        ...(dirty.authority_level && { authority_level: values.authority_level }),
+        ...(dirty.freshness_minutes && {
+          freshness_sla:
+            values.freshness_minutes === null ? null : `PT${values.freshness_minutes}M`,
+        }),
+        ...(dirty.query_timeout_s && { query_timeout_s: values.query_timeout_s }),
+        ...(dirty.max_concurrency && { max_concurrency: values.max_concurrency }),
+      });
+    },
     { invalidates: [['listSourceRows'], ['getSource'], ['getSourceSettings']], onSuccess: onClose },
   );
   const errors = form.formState.errors;
@@ -84,7 +109,8 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
       onSubmit={form.handleSubmit((values) => save.run(values))}
       submitLabel="Lưu"
       submitting={save.pending}
-      error={save.error?.message ?? current.error?.message}
+      canSubmit={form.formState.isDirty}
+      error={save.error?.message}
     >
       <FormRow label="Tên" error={errors.name?.message}>
         {(field) => <Input {...field} autoComplete="off" {...form.register('name')} />}
@@ -97,8 +123,7 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
             render={({ field }) => (
               <Select
                 label="Thẩm quyền"
-                placeholder="Chưa xếp"
-                value={field.value ?? null}
+                value={field.value}
                 onChange={field.onChange}
                 options={[...AUTHORITY]}
               />
@@ -107,15 +132,15 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
         )}
       </FormRow>
       <FormRow
-        label="Hạn làm mới (giờ)"
-        error={errors.freshness_hours?.message}
+        label="Hạn làm mới (phút)"
+        error={errors.freshness_minutes?.message}
         hint="Quá hạn này, số liệu từ nguồn được ghi là cũ. Để trống: không hạn."
       >
         {(field) => (
           <Input
             {...field}
             {...NUMBER}
-            {...form.register('freshness_hours', { setValueAs: (v) => (v === '' ? null : v) })}
+            {...form.register('freshness_minutes', { setValueAs: (v) => (v === '' ? null : v) })}
           />
         )}
       </FormRow>

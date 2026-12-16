@@ -598,7 +598,11 @@ async def create_source(
     **endpoint("PATCH", "/v1/sources/{id}", operation_id="updateSource"),
 )
 async def update_source(
-    body: SourcePatch, source_id: PathId, principal: CurrentPrincipal, space: CurrentDataSpace
+    body: SourcePatch,
+    source_id: PathId,
+    principal: CurrentPrincipal,
+    space: CurrentDataSpace,
+    request: Request,
 ) -> SourceView:
     sent = body.model_fields_set
     for name in (
@@ -624,6 +628,7 @@ async def update_source(
     )
     async with transaction(ROLE, principal) as session:
         row = await _source(session, principal, space, source_id, lock=True)
+        still_current(request, row.updated_at)
         new_ref = checked_ref
         if body.credentials is not None and body.credentials.secret_ref is None:
             if row.status == "archived":

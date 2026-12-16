@@ -37,7 +37,7 @@ from services.api.kernel.problems import Problem, problem_response
 _VERB = re.compile(r"^(?P<resource>/v1/.+/[^/:]+):[a-z][a-z-]*$")
 # DF-18: the PATCH routes that require If-Match. A monitor is not here: the api has no GET
 # /v1/monitors/{id}, so there is no version to compare an If-Match with.
-REQUIRED = re.compile(r"^/v1/(pipelines|data-products|datasets|metrics|workspaces)/[^/:]+$")
+REQUIRED = re.compile(r"^/v1/(pipelines|data-products|datasets|metrics|workspaces|sources)/[^/:]+$")
 _WRITES = ("PATCH", "PUT")
 # Read back with the caller's own identity and Data Space, nothing else of the write.
 _FORWARDED = ("authorization", "x-data-space", "accept-language")

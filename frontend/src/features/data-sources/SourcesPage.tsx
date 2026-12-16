@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -105,19 +105,36 @@ export default function SourcesPage() {
       onError: (e) => toast({ tone: 'error', message: e.message }),
     },
   );
+  // Each source on its own: one refusal does not hide which ones were archived.
   const archive = useV1Mutation(
-    async (rows: SourceRow[]) => {
-      for (const source of rows) await patchSource(source.id, { status: 'archived' });
-    },
+    (rows: SourceRow[]) =>
+      Promise.allSettled(rows.map((source) => patchSource(source.id, { status: 'archived' }))),
     {
       invalidates: [['listSourceRows']],
-      onSuccess: (_, rows) => {
-        setArchiving([]);
-        if (rows.some((row) => row.id === openId)) setOpenId(null);
-        toast({ tone: 'success', message: `Đã lưu trữ ${rows.length} nguồn.` });
+      onSuccess: (results, rows) => {
+        const failed = rows.filter((_, index) => results[index].status === 'rejected');
+        const done = rows.length - failed.length;
+        if (rows.some((row) => row.id === openId && !failed.includes(row))) setOpenId(null);
+        clearSelection.current?.();
+        if (failed.length === 0) {
+          setArchiving([]);
+          toast({ tone: 'success', message: `Đã lưu trữ ${done} nguồn.` });
+          return;
+        }
+        // What is left to archive stays in the dialog with its reason, to retry or cancel.
+        setArchiving(failed);
+        const reason = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
+          .reason as Error;
+        toast({
+          tone: 'error',
+          message: `Đã lưu trữ ${done}/${rows.length} nguồn. Chưa được: ${failed
+            .map((row) => row.name)
+            .join(', ')}. ${reason.message}`,
+        });
       },
     },
   );
+  const clearSelection = useRef<(() => void) | null>(null);
 
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
@@ -132,9 +149,12 @@ export default function SourcesPage() {
           },
         ]
       : []),
-    source.status === 'paused'
-      ? { label: 'Chạy lại', onSelect: () => setStatus.run({ source, status: 'active' }) }
-      : { label: 'Tạm dừng', onSelect: () => setStatus.run({ source, status: 'paused' }) },
+    // Only a running or paused source changes between the two; the api refuses the others.
+    ...(source.status === 'paused'
+      ? [{ label: 'Chạy lại', onSelect: () => setStatus.run({ source, status: 'active' }) }]
+      : source.status === 'active'
+        ? [{ label: 'Tạm dừng', onSelect: () => setStatus.run({ source, status: 'paused' }) }]
+        : []),
     { kind: 'separator' },
     { label: 'Lưu trữ', danger: true, onSelect: () => setArchiving([source]) },
   ];
@@ -190,12 +210,26 @@ export default function SourcesPage() {
         onOpen={(source) => setOpenId(source.id)}
         openKey={openId}
         rowActions={rowActions}
-        bulkActions={(rows) => (
+        bulkActions={(rows, clear) => (
           <>
-            <Button size="sm" kind="ghost" onClick={() => rows.forEach((row) => check.run(row))}>
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => {
+                rows.forEach((row) => check.run(row));
+                clear();
+              }}
+            >
               Kiểm tra kết nối
             </Button>
-            <Button size="sm" kind="ghost" onClick={() => setArchiving(rows)}>
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => {
+                clearSelection.current = clear;
+                setArchiving(rows);
+              }}
+            >
               Lưu trữ
             </Button>
           </>
