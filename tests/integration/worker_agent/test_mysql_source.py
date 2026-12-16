@@ -28,6 +28,8 @@ CREATE TABLE orders (
 );
 INSERT INTO customers VALUES (1, 'An', 'HN'), (2, 'Bình', 'HN'), (3, NULL, NULL);
 INSERT INTO orders VALUES (10, 1, 5.5), (11, 1, 7), (12, 2, NULL);
+CREATE USER 'ro'@'%' IDENTIFIED BY 'pw';
+GRANT SELECT ON shop.* TO 'ro'@'%';
 """
 
 
