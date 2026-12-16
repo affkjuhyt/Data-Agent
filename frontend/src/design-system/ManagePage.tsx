@@ -40,6 +40,8 @@ export function ManagePage<T>({
   empty,
   loading = false,
   error,
+  detail,
+  openKey,
 }: {
   view: TableView<T>;
   columns: ManageColumn<T>[];
@@ -62,6 +64,10 @@ export function ManagePage<T>({
   loading?: boolean;
   /** What failed and what to do (a Notice with Thử lại), in place of the table. */
   error?: ReactNode;
+  /** The open row's panel, beside the table (pattern A: a row opens here, not on a new page). */
+  detail?: ReactNode;
+  /** Which row the detail panel shows, so the table marks it. */
+  openKey?: string | null;
 }) {
   const [facetsOpen, setFacetsOpen] = useState(
     () =>
@@ -217,7 +223,7 @@ export function ManagePage<T>({
                         'h-10 border-b border-border align-middle last:border-b-0',
                         onOpen &&
                           'cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                        selected.has(key) && 'bg-muted',
+                        (selected.has(key) || openKey === key) && 'bg-muted',
                       )}
                     >
                       {bulkActions && (
@@ -259,6 +265,7 @@ export function ManagePage<T>({
         )}
         {!error && <TablePager view={view} />}
       </section>
+      {detail}
     </div>
   );
 }

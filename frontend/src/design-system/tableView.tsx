@@ -9,7 +9,7 @@ import {
   type ColumnFiltersState,
   type SortingState,
 } from '@tanstack/react-table';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { Input } from './Input';
 import { Pagination } from './Pagination';
@@ -96,15 +96,21 @@ export function useTableView<T>(
     predicate?: (row: T) => boolean;
     sorts: TableSort<T>[];
     pageSize?: number;
+    /** Keep the search, page and facets in the address (one such table per page). */
+    url?: boolean;
   },
 ): TableView<T> {
   const filters = config.filters ?? [];
   const pageSize = config.pageSize ?? TABLE_PAGE_SIZE;
-  const [query, setQueryState] = useState('');
+  const [initial] = useState(() => (config.url ? readUrlState() : undefined));
+  const [query, setQueryState] = useState(initial?.query ?? '');
   const [filter, setFilterState] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(null);
-  const [page, setPage] = useState(1);
-  const [facet, setFacet] = useState<Record<string, ReadonlySet<string>>>({});
+  const [page, setPage] = useState(initial?.page ?? 1);
+  const [facet, setFacet] = useState<Record<string, ReadonlySet<string>>>(initial?.facet ?? {});
+  useEffect(() => {
+    if (config.url) writeUrlState(query, page, facet);
+  }, [config.url, facet, page, query]);
 
   const { predicate, search, sorts } = config;
   const data = useMemo(
@@ -243,6 +249,36 @@ export function useTableView<T>(
     sort,
     toggleSort,
   };
+}
+
+const FACET_PARAM = 'f.';
+
+function readUrlState() {
+  const params = new URLSearchParams(window.location.search);
+  const facet: Record<string, ReadonlySet<string>> = {};
+  for (const [key, value] of params) {
+    if (key.startsWith(FACET_PARAM))
+      facet[key.slice(FACET_PARAM.length)] = new Set(value.split(','));
+  }
+  return { query: params.get('q') ?? '', page: Number(params.get('page')) || 1, facet };
+}
+
+/** replaceState, not a history entry per keystroke; other parameters of the page are kept. */
+function writeUrlState(query: string, page: number, facet: Record<string, ReadonlySet<string>>) {
+  const params = new URLSearchParams(window.location.search);
+  for (const key of [...params.keys()]) if (key.startsWith(FACET_PARAM)) params.delete(key);
+  if (query.trim()) params.set('q', query);
+  else params.delete('q');
+  if (page > 1) params.set('page', String(page));
+  else params.delete('page');
+  for (const [id, values] of Object.entries(facet)) {
+    if (values.size) params.set(FACET_PARAM + id, [...values].join(','));
+  }
+  const search = params.toString();
+  const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+  if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+    window.history.replaceState(window.history.state, '', next);
+  }
 }
 
 export function TableToolbar<T>({

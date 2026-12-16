@@ -75,14 +75,14 @@ const MARK_TONE: Record<Mark['tone'], string> = {
   warning: 'bg-warning-subtle text-warning',
 };
 
-export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 40 }) {
+export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 24 | 32 | 40 }) {
   const mark = MARK[code] ?? { icon: 'database' as const, tone: 'subtle' as const };
   return (
     <span
       aria-hidden
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-md font-bold da-label',
-        size === 40 ? 'size-10' : 'size-8',
+        size === 40 ? 'size-10' : size === 32 ? 'size-8' : 'size-6 text-[10px]',
         MARK_TONE[mark.tone],
       )}
     >

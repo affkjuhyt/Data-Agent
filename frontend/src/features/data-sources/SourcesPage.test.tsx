@@ -24,6 +24,8 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => server.use(...createHandlers()));
 afterEach(() => {
+  // The manage pages keep their filters in the address; each test starts from a clean one.
+  window.history.replaceState(null, '', '/');
   server.resetHandlers();
   app.navigate.mockReset();
   app.routeId = undefined;
@@ -33,54 +35,77 @@ afterAll(() => server.close());
 const renderPage = (page: ReactNode) => render(<ToastProvider>{page}</ToastProvider>);
 
 describe('SourcesPage', () => {
-  it('groups sources under their connector and inspects the one selected', async () => {
+  it('lists the sources as a table and opens the one chosen beside it', async () => {
     renderPage(<SourcesPage />);
-    const core = await screen.findByRole('button', { name: 'Chọn Core banking' });
+    const core = await screen.findByRole('row', { name: 'Mở Core banking' });
     expect(core).toHaveTextContent('core-db.noibo');
-    expect(core).toHaveTextContent('Nạp về · CDC');
-    expect(core).toHaveTextContent(/trễ 12 giây/);
-    expect(core).toHaveTextContent('Rủi ro tín dụng +2');
-    expect(screen.getByRole('heading', { name: 'Oracle' })).toBeInTheDocument();
-    expect(within(core.closest('li')!).getByText('Đang đồng bộ')).toBeInTheDocument();
+    expect(core).toHaveTextContent('Oracle');
+    expect(core).toHaveTextContent('Đang đồng bộ');
     expect(screen.getByText('Cần sửa · đăng nhập lỗi')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '12 nguồn · 11 đúng lịch · 1 cần sửa · tài khoản chỉ đọc. Văn bản còn hiệu lực ở Tài liệu.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Cần sửa/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Truy vấn tại chỗ' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Nạp về' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Thêm Oracle' })).toBeNull();
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 12 / 12 nguồn');
 
     fireEvent.click(core);
     const panel = await screen.findByRole('complementary', { name: 'Chi tiết nguồn' });
     expect(within(panel).getByRole('heading', { name: 'Core banking' })).toBeInTheDocument();
     expect(await within(panel).findByRole('button', { name: /LD_LOANS/ })).toBeInTheDocument();
-    expect(await within(panel).findByText('loan_id')).toBeInTheDocument();
-    expect(within(panel).getByText(/Khoá chính/)).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Đóng chi tiết' }));
+    expect(screen.queryByRole('complementary', { name: 'Chi tiết nguồn' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Đưa dữ liệu vào' }));
     const dialog = await screen.findByRole('dialog', { name: 'Đưa dữ liệu vào' });
-    expect(within(dialog).queryByRole('button', { name: /Oracle/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /SharePoint/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: /MySQL/ }));
     expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'mysql');
   });
 
-  it('filters by search and mode', async () => {
+  it('narrows by search and by the facets', async () => {
     renderPage(<SourcesPage />);
-    await screen.findByText('Core banking');
-    fireEvent.change(screen.getByLabelText('Tìm nguồn'), { target: { value: 'edw' } });
-    expect(screen.queryByText('Core banking')).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Chọn Kho dữ liệu doanh nghiệp' }),
-    ).toBeInTheDocument();
+    await screen.findByRole('row', { name: 'Mở Core banking' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm nguồn' }), {
+      target: { value: 'edw' },
+    });
+    expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
+    expect(screen.getByRole('row', { name: 'Mở Kho dữ liệu doanh nghiệp' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm nguồn' }), { target: { value: '' } });
 
-    fireEvent.change(screen.getByLabelText('Tìm nguồn'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('radio', { name: 'Truy vấn tại chỗ' }));
-    expect(screen.queryByRole('button', { name: 'Chọn Core banking' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Chọn DWH bán lẻ' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
+    const mode = screen.getByRole('group', { name: 'Cách đọc' });
+    fireEvent.click(within(mode).getByRole('checkbox', { name: 'Truy vấn tại chỗ' }));
+    expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
+    expect(screen.getByRole('row', { name: 'Mở DWH bán lẻ' })).toBeInTheDocument();
+  });
+
+  it('edits the settings the api takes, and archives after a confirm', async () => {
+    let patched: Record<string, unknown> | undefined;
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PATCH')
+        patched = (await request.clone().json()) as Record<string, unknown>;
+    });
+    renderPage(<SourcesPage />);
+    await screen.findByRole('row', { name: 'Mở Core banking' });
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa thiết lập' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sửa Core banking' });
+    const timeout = within(dialog).getByRole('spinbutton', { name: 'Giới hạn truy vấn (giây)' });
+    fireEvent.change(timeout, { target: { value: '2' } });
+    fireEvent.blur(timeout);
+    expect(await within(dialog).findByText('Ít nhất 5 giây.')).toBeInTheDocument();
+    fireEvent.change(timeout, { target: { value: '120' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() =>
+      expect(patched).toMatchObject({ name: 'Core banking', query_timeout_s: 120 }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Sửa Core banking' })).toBeNull(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Lưu trữ Core banking?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Lưu trữ' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'archived' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
+    server.events.removeAllListeners();
   });
 
   it('shows the connector catalogue when there is no source yet', async () => {

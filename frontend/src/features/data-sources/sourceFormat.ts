@@ -65,7 +65,7 @@ export function freshnessText(source: SourceRow): string {
   if (source.lag_seconds) parts.push(`trễ ${formatLag(source.lag_seconds)}`);
   else if (source.late_by_minutes) parts.push(`trễ ${formatLag(source.late_by_minutes * 60)}`);
   if (source.held_records) parts.push(`giữ ${formatNumber(source.held_records)} bản ghi`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /** One or two spaces by name, then "+N"; four or more as a count. */
@@ -124,7 +124,9 @@ export function jobsSummary(jobs: IngestionJob[]): string {
   const paused = count((j) => j.status === 'paused');
   const errors = count((j) => j.status === 'error');
   const drafts = count((j) => j.status === 'draft');
-  const late = count((j) => j.late && j.status !== 'error' && j.status !== 'paused' && j.status !== 'draft');
+  const late = count(
+    (j) => j.late && j.status !== 'error' && j.status !== 'paused' && j.status !== 'draft',
+  );
   const parts = [`${jobs.length} job`, `${jobs.length - paused - errors - late - drafts} đúng hạn`];
   if (late) parts.push(`${late} trễ`);
   if (errors) parts.push(`${errors} lỗi`);
