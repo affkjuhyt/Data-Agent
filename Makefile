@@ -3,7 +3,11 @@
 # .github/workflows/ci.yml does, so a green `make ci` means a green pipeline.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-PY_IMAGE ?= localhost:5001/dataagent/api:latest
+# The laptop's OrbStack registry listens on 5001, the LAN server's (its k3s mirror) on 5000.
+ifndef IMAGE_REGISTRY
+IMAGE_REGISTRY := $(shell curl -sf -o /dev/null -m 1 http://localhost:5001/v2/ && echo localhost:5001 || echo localhost:5000)
+endif
+PY_IMAGE ?= $(IMAGE_REGISTRY)/dataagent/api:latest
 DOCKER_RUN_PY = docker run --rm --user 0 -v "$(PWD):/src" -w /src -e PYTHONPATH=/src/backend:/src $(PY_IMAGE)
 # ruff, mypy and import-linter preinstalled (tests/dev-tools.Dockerfile): a cache hit after
 # the first build, so lint runs in seconds instead of re-installing tools from PyPI each time.
@@ -53,7 +57,6 @@ type:  ## mypy strict on libs + services (same set as CI python-type)
 # tests/unit/<suite> and tests/integration/<suite> are the directories. `repo` (deploy/,
 # k8s, Ansible, model/, cross-service policy) belongs to no service and runs on the local
 # dev-tools image: an image naming a `/` is used as given, not looked up in the registry.
-IMAGE_REGISTRY ?= localhost:5001
 UNIT_SUITES ?= contracts:api api:api worker_agent:worker-agent worker_ingest:worker-ingest \
                worker_document:worker-document crawler:crawler ml_forecast:ml-forecast repo:$(DEV_TOOLS_IMAGE)
 INTEGRATION_SUITES ?= api:api migrate:migrate worker_agent:worker-agent worker_ingest:worker-ingest \
