@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useTableView, RecordTable, SortableTh, TablePager, TableToolbar } from './tableView';
 
@@ -82,6 +82,29 @@ describe('table view', () => {
       .slice(1)
       .map((row) => row.textContent);
     expect(names).toEqual(['rates', 'countries']);
+  });
+
+  it('settles when rows arrive after the first render, with filters written inline', async () => {
+    let renders = 0;
+    function Page({ rows }: { rows: Row[] }) {
+      if (++renders > 30) throw new Error('render loop');
+      const view = useTableView(rows, {
+        search: (row) => row.name,
+        filters: [{ id: 'kind', label: 'Loại', value: (row) => row.kind }],
+        sorts: [{ id: 'name', value: (row) => row.name }],
+      });
+      return <p>{view.total}</p>;
+    }
+    const { rerender } = render(<Page rows={[]} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    rerender(<Page rows={ROWS} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(renders).toBeLessThan(10);
   });
 
   it('draws a record table from columns and cells', () => {

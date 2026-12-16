@@ -180,6 +180,9 @@ export function useTableView<T>(
     // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
     globalFilterFn: (row, _column, wanted: string) => folds(search(row.original), wanted),
     getColumnCanGlobalFilter: () => true,
+    // The page is ours (slice below). Left on, each recomputed row model queues a page reset that
+    // re-renders, and the inline filters rebuild columnFilters: an endless loop that froze the tab.
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
