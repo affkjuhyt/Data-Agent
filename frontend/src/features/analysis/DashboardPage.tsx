@@ -194,7 +194,9 @@ function Figure({ tile, loading }: { tile: KpiTile | undefined; loading: boolean
       </div>
       {tile.change !== null && (
         <p className="text-[12px] tabular-nums text-muted-foreground">
-          <span className={up ? 'text-success' : down ? 'text-destructive' : undefined}>
+          {/* Neutral on purpose: up is good for revenue and bad for a bad-debt ratio, and
+              MetricView does not say which (no direction). */}
+          <span className="font-medium text-foreground">
             {up ? '+' : down ? '−' : ''}
             {formatPercent(Math.abs(tile.change))}
           </span>{' '}

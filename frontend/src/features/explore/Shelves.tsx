@@ -130,8 +130,10 @@ export function Shelves({
 
       <div role="group" aria-label="Kệ Thời gian" className="flex flex-wrap items-center gap-da-md">
         <span className={SHELF_LABEL}>Thời gian</span>
+        <span aria-hidden className="text-[12px] text-muted-foreground">
+          Kỳ
+        </span>
         <Select
-          size="sm"
           label="Kỳ"
           value={state.period ?? ANY}
           onChange={(value) => onChange({ ...state, period: value === ANY ? null : value })}
@@ -144,8 +146,10 @@ export function Shelves({
           ]}
           className="w-[140px]"
         />
+        <span aria-hidden className="text-[12px] text-muted-foreground">
+          Chia theo
+        </span>
         <Select
-          size="sm"
           label="Chia theo thời gian"
           value={state.grain ?? ANY}
           onChange={(value) =>

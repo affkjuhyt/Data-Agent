@@ -59,7 +59,7 @@ async function nplByRegion() {
   await field('Nợ xấu (%)');
   await field('Vùng');
   await field('Quý');
-  return screen.findByRole('heading', { name: 'Nợ xấu (%) theo vùng · Q2/2026 so với Q3/2026' });
+  return screen.findByRole('heading', { name: 'Nợ xấu (%) theo vùng, Q2/2026 so với Q3/2026' });
 }
 
 describe('format', () => {
@@ -102,7 +102,7 @@ describe('ExplorePage', () => {
     await field('Quý');
     expect(
       await screen.findByRole('heading', {
-        name: 'Nợ xấu (%) theo vùng · Q2/2026 so với Q3/2026',
+        name: 'Nợ xấu (%) theo vùng, Q2/2026 so với Q3/2026',
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^NPL_RATIO v4/)).toBeInTheDocument();
