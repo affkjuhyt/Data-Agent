@@ -1,0 +1,109 @@
+import { PanelLeftClose } from 'lucide-react';
+import { doorLinksFor, railFor, railItemOf, type Surface, visibleRails } from '../../constants';
+import { cn } from '../../lib/utils';
+import { AppLink } from './AppLink';
+import type { AreaId } from './areas';
+
+/*
+ * Every page of the open area, grouped as AREA_RAILS has it, each rail page followed by the pages
+ * that hang off it (DOOR_LINKS), so Pipeline, Dòng dữ liệu or Chất lượng are one click away
+ * instead of behind ⌘K. Areas without a rail (Trang chủ, Cần bạn) draw no sidebar.
+ */
+export function AreaSidebar({
+  area,
+  page,
+  surface,
+  capabilities,
+  counts,
+  onCollapse,
+}: {
+  area: AreaId;
+  page: string | undefined;
+  surface: Surface;
+  capabilities: string[];
+  counts: Record<string, number>;
+  onCollapse: () => void;
+}) {
+  const groups = railFor(visibleRails(area, surface), capabilities);
+  if (!groups) return null;
+  const current = railItemOf(area, page);
+  return (
+    <nav
+      aria-label="Trang của khu vực"
+      className="flex w-[232px] shrink-0 flex-col border-r border-border bg-muted max-[959px]:hidden"
+    >
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
+        {groups.map((group) => (
+          <div key={group.label} className="flex flex-col">
+            <span className="px-2 pb-1 text-[12px] leading-4 text-muted-foreground">
+              {group.label}
+            </span>
+            {group.items.map((item) => (
+              <div key={item.id} className="flex flex-col">
+                <SidebarLink
+                  area={area}
+                  id={item.id}
+                  label={item.label}
+                  active={item.id === current && page === item.id}
+                  count={counts[item.id]}
+                />
+                {doorLinksFor(area, item.id, capabilities).map((child) => (
+                  <SidebarLink
+                    key={child.id}
+                    area={area}
+                    id={child.id}
+                    label={child.label}
+                    active={page === child.id}
+                    nested
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={onCollapse}
+        className="flex h-10 shrink-0 items-center gap-2 border-t border-border px-4 text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <PanelLeftClose className="size-4" strokeWidth={1.5} aria-hidden />
+        Thu gọn
+      </button>
+    </nav>
+  );
+}
+
+function SidebarLink({
+  area,
+  id,
+  label,
+  active,
+  count,
+  nested = false,
+}: {
+  area: AreaId;
+  id: string;
+  label: string;
+  active: boolean;
+  count?: number;
+  nested?: boolean;
+}) {
+  return (
+    <AppLink
+      area={area}
+      page={id}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex h-8 items-center gap-2 rounded-md px-2 text-[13px] leading-5 transition-colors duration-150',
+        nested && 'pl-5',
+        active
+          ? 'bg-card font-medium text-foreground shadow-[inset_0_0_0_1px_var(--border)]'
+          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+      )}
+    >
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count !== undefined && <span className="shrink-0 text-[12px] tabular-nums">{count}</span>}
+    </AppLink>
+  );
+}

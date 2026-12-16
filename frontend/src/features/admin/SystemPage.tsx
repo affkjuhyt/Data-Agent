@@ -2,7 +2,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 
 /*
  * The one Hệ thống door. Mô hình AI, Tích hợp and Giám sát stay their own pages; the strip
- * above this header (DoorLinks) opens them.
+ * in the sidebar opens them.
  */
 export default function SystemPage() {
   return (
