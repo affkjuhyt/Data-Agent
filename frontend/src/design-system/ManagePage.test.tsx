@@ -57,6 +57,8 @@ describe('ManagePage', () => {
   it('counts what each facet value would leave and narrows the rows', () => {
     render(<Sources />);
     expect(found()).toBe('Tìm thấy 4 / 4 nguồn');
+    // A narrow screen (the test window) starts with the filters closed, one button away.
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
     const engine = screen.getByRole('group', { name: 'Loại' });
     const oracle = within(engine).getByText('oracle').closest('div') as HTMLElement;
     expect(oracle).toHaveTextContent('2');
@@ -94,5 +96,18 @@ describe('ManagePage', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Xoá đã chọn' }));
     expect(onBulk).toHaveBeenCalledWith([SOURCES[1]]);
+  });
+
+  it('opens a row from the keyboard and clears the selection on a new search', () => {
+    const onOpen = vi.fn();
+    render(<Sources onOpen={onOpen} />);
+    fireEvent.keyDown(screen.getByRole('row', { name: 'Mở Kho dữ liệu' }), { key: 'Enter' });
+    expect(onOpen).toHaveBeenCalledWith(SOURCES[2]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Core banking' }));
+    expect(screen.getByText('Đã chọn 1')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm nguồn' }), {
+      target: { value: 'core' },
+    });
+    expect(screen.queryByText(/Đã chọn/)).toBeNull();
   });
 });

@@ -196,8 +196,8 @@ Standing rules of the owner (16/12/2026), for any non-trivial change:
    the same commit (git history keeps them), so an agent never builds from a design that is gone.
    `docs/v3/` is the only design; flag any other doc you find instead of following it.
 7. **Frontend follows the new design on a popular kit.** Screens come from the current design
-   (`docs/v3/05-ui-v3.md`) and are built with Tailwind 4 + shadcn/ui (Radix) behind
-   `frontend/src/design-system/`, which replaces HeroUI screen by screen (owner's decision, 17/12/2026);
+   (`docs/v3/05-ui-v3.md`) and are built with Tailwind 4 in shadcn/ui's look behind
+   `frontend/src/design-system/` (React Aria for overlay behaviour; HeroUI removed 17/12/2026);
    no other UI kit.
 
 A one-line edit skips 4 and 5.

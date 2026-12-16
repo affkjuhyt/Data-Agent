@@ -18,17 +18,21 @@ export function ModalFrame({
   onClose,
   className,
   children,
+  locked = false,
 }: {
   open: boolean;
   onClose: () => void;
   className: string;
   children: ReactNode;
+  /** While an action runs: neither Esc nor a click outside closes it. */
+  locked?: boolean;
 }) {
   return (
     <ModalOverlay
       isOpen={open}
-      onOpenChange={(next) => !next && onClose()}
-      isDismissable
+      onOpenChange={(next) => !next && !locked && onClose()}
+      isDismissable={!locked}
+      isKeyboardDismissDisabled={locked}
       className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-scrim p-4"
     >
       <Modal

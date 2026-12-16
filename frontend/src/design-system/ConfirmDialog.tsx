@@ -34,6 +34,7 @@ export function ConfirmDialog({
     <ModalFrame
       open={open}
       onClose={onCancel}
+      locked={loading}
       className={cn('max-w-[calc(100vw-32px)]', DIALOG_WIDTH[size])}
     >
       <Dialog role="alertdialog" className="flex flex-col gap-3 p-5 outline-none">

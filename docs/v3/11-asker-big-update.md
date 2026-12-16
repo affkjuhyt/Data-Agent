@@ -26,7 +26,7 @@ Thứ tự mới, trên xuống:
 
 1. Khối số và biểu đồ (`AnswerBlocks`), ngay khi block đầu tiên tới, kể cả khi `running`.
 2. Một dòng trạng thái khi chưa có block: chữ «Đang tính · N giây». Không mở danh sách bước.
-3. Nhãn tin cậy (`StatusDot`, `data-testid="trust-label"`) cùng hàng với số, trong
+3. Nhãn tin cậy (`StatusChip`, `data-testid="trust-label"`) cùng hàng với số, trong
    `frontend/src/features/ask/chat/blocks/MetricCards.tsx`, cạnh `da-heading-3`.
 4. Một câu «Vì sao» (`DecompositionCard`) và trích dẫn đang có trong `AnswerBlocks`.
 5. Nút «Cách tính», đóng mặc định. Bên trong: tên chỉ số, kỳ, bộ lọc, rồi SQL.

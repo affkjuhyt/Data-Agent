@@ -134,6 +134,15 @@ describe('AreaSidebar', () => {
     expect(screen.queryByRole('link', { name: 'Job nạp' })).toBeNull();
   });
 
+  it('shows whoever prepares data every page of Agents, and someone who asks the short list', () => {
+    const { unmount } = render(sidebar({ area: 'agents', page: 'TEAM' }));
+    expect(screen.getByRole('link', { name: 'Điều phối' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Vận hành' })).toBeInTheDocument();
+    unmount();
+    render(sidebar({ area: 'data', page: 'UPLOAD', surface: 'ask' }));
+    expect(screen.queryByRole('link', { name: 'SQL' })).toBeNull();
+  });
+
   it('draws nothing for an area without pages', () => {
     const { container } = render(sidebar({ area: 'home', page: undefined }));
     expect(container).toBeEmptyDOMElement();

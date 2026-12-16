@@ -1,10 +1,11 @@
 import { PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
 import { Input } from './Input';
 import { Menu, type MenuEntry } from './Menu';
+import { SkeletonRows } from './SkeletonRow';
 import { SortableTh, tableEmptyRow, TablePager, toggled, type TableView } from './tableView';
 
 const FACET_PREVIEW = 6;
@@ -37,6 +38,8 @@ export function ManagePage<T>({
   rowActions,
   bulkActions,
   empty,
+  loading = false,
+  error,
 }: {
   view: TableView<T>;
   columns: ManageColumn<T>[];
@@ -55,9 +58,19 @@ export function ManagePage<T>({
   bulkActions?: (rows: T[], clear: () => void) => ReactNode;
   /** Shown instead of the table when there is nothing at all, before any filter. */
   empty?: ReactNode;
+  /** The rows have not arrived yet: skeleton rows, not the empty state. */
+  loading?: boolean;
+  /** What failed and what to do (a Notice with Thử lại), in place of the table. */
+  error?: ReactNode;
 }) {
-  const [facetsOpen, setFacetsOpen] = useState(true);
+  const [facetsOpen, setFacetsOpen] = useState(
+    () =>
+      typeof window === 'undefined' || window.matchMedia?.('(min-width: 1024px)').matches !== false,
+  );
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // A selection belongs to the rows in view: a new page, search or filter starts it again.
+  const viewKey = `${view.page}|${view.query}|${view.activeFilters}`;
+  useEffect(() => setSelected(new Set()), [viewKey]);
   const hasFacets = view.filters.length > 0;
   const pageKeys = view.rows.map(rowKey);
   const allOnPage = pageKeys.length > 0 && pageKeys.every((key) => selected.has(key));
@@ -74,14 +87,14 @@ export function ManagePage<T>({
       return next;
     });
 
-  if (view.sourceTotal === 0 && empty) return <>{empty}</>;
+  if (!loading && !error && view.sourceTotal === 0 && empty) return <>{empty}</>;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1 max-[767px]:flex-col">
       {hasFacets && facetsOpen && (
         <aside
           aria-label="Bộ lọc"
-          className="flex w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-card px-4 py-4 max-[1023px]:hidden"
+          className="flex w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-card px-4 py-4 max-[767px]:w-full max-[767px]:border-b max-[767px]:border-r-0"
         >
           <div className="flex items-center gap-2">
             <h2 className="flex-1 text-[14px] font-semibold">Bộ lọc</h2>
@@ -149,76 +162,102 @@ export function ManagePage<T>({
           )}
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full border-collapse text-[13px]">
-            <thead>
-              <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
-                {bulkActions && (
-                  <th className="w-10 px-3 py-2.5">
-                    <Checkbox
-                      checked={allOnPage}
-                      indeterminate={someOnPage && !allOnPage}
-                      onChange={togglePage}
+        {error ? (
+          error
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+            <table className="w-full border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
+                  {bulkActions && (
+                    <th className="w-10 px-3 py-2.5">
+                      <Checkbox
+                        checked={allOnPage}
+                        indeterminate={someOnPage && !allOnPage}
+                        onChange={togglePage}
+                      >
+                        <span className="sr-only">Chọn cả trang</span>
+                      </Checkbox>
+                    </th>
+                  )}
+                  {columns.map((column, index) => (
+                    <SortableTh
+                      key={column.id ?? index}
+                      view={view}
+                      column={column.id}
+                      className="px-3 py-2.5 font-normal"
                     >
-                      <span className="sr-only">Chọn cả trang</span>
-                    </Checkbox>
-                  </th>
-                )}
-                {columns.map((column, index) => (
-                  <SortableTh
-                    key={column.id ?? index}
-                    view={view}
-                    column={column.id}
-                    className="px-3 py-2.5 font-normal"
-                  >
-                    {column.header}
-                  </SortableTh>
-                ))}
-                {rowActions && <th className="w-10" aria-label="Thao tác" />}
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map((row) => {
-                const key = rowKey(row);
-                return (
-                  <tr
-                    key={key}
-                    onClick={onOpen ? () => onOpen(row) : undefined}
-                    className={cn(
-                      'h-10 border-b border-border align-middle last:border-b-0',
-                      onOpen && 'cursor-pointer hover:bg-muted',
-                      selected.has(key) && 'bg-muted',
-                    )}
-                  >
-                    {bulkActions && (
-                      <td className="px-3" onClick={(event) => event.stopPropagation()}>
-                        <Checkbox checked={selected.has(key)} onChange={() => toggleRow(key)}>
-                          <span className="sr-only">Chọn {rowLabel(row)}</span>
-                        </Checkbox>
-                      </td>
-                    )}
-                    {columns.map((column, index) => (
-                      <td key={column.id ?? index} className={cn('px-3 py-2', column.className)}>
-                        {column.cell(row)}
-                      </td>
-                    ))}
-                    {rowActions && (
-                      <td className="px-2" onClick={(event) => event.stopPropagation()}>
-                        <Menu label={`Thao tác với ${rowLabel(row)}`} items={rowActions(row)} />
-                      </td>
-                    )}
+                      {column.header}
+                    </SortableTh>
+                  ))}
+                  {rowActions && <th className="w-10" aria-label="Thao tác" />}
+                </tr>
+              </thead>
+              <tbody>
+                {view.rows.map((row) => {
+                  const key = rowKey(row);
+                  return (
+                    <tr
+                      key={key}
+                      onClick={onOpen ? () => onOpen(row) : undefined}
+                      tabIndex={onOpen ? 0 : undefined}
+                      aria-label={onOpen ? `Mở ${rowLabel(row)}` : undefined}
+                      onKeyDown={
+                        onOpen
+                          ? (event) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                onOpen(row);
+                              }
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        'h-10 border-b border-border align-middle last:border-b-0',
+                        onOpen &&
+                          'cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                        selected.has(key) && 'bg-muted',
+                      )}
+                    >
+                      {bulkActions && (
+                        <td className="px-3" onClick={(event) => event.stopPropagation()}>
+                          <Checkbox checked={selected.has(key)} onChange={() => toggleRow(key)}>
+                            <span className="sr-only">Chọn {rowLabel(row)}</span>
+                          </Checkbox>
+                        </td>
+                      )}
+                      {columns.map((column, index) => (
+                        <td key={column.id ?? index} className={cn('px-3 py-2', column.className)}>
+                          {column.cell(row)}
+                        </td>
+                      ))}
+                      {rowActions && (
+                        <td className="px-2" onClick={(event) => event.stopPropagation()}>
+                          <Menu label={`Thao tác với ${rowLabel(row)}`} items={rowActions(row)} />
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+                {loading && view.sourceTotal === 0 && (
+                  <tr>
+                    <td colSpan={columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0)}>
+                      <SkeletonRows count={5} />
+                    </td>
                   </tr>
-                );
-              })}
-              {view.total === 0 &&
-                tableEmptyRow(
-                  columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0),
-                  `Không có ${noun} nào khớp tìm kiếm và bộ lọc.`,
                 )}
-            </tbody>
-          </table>
-        </div>
-        <TablePager view={view} />
+                {!loading &&
+                  view.total === 0 &&
+                  tableEmptyRow(
+                    columns.length + (bulkActions ? 1 : 0) + (rowActions ? 1 : 0),
+                    `Không có ${noun} nào khớp tìm kiếm và bộ lọc.`,
+                  )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!error && <TablePager view={view} />}
       </section>
     </div>
   );
