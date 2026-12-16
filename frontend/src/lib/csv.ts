@@ -22,3 +22,14 @@ export function csvCell(value: unknown): string {
   const safe = FORMULA_START.test(text) ? `'${text}` : text;
   return `"${safe.replace(/"/g, '""')}"`;
 }
+
+/** Downloads the rows as a CSV file; the BOM makes Excel read the Vietnamese text as UTF-8. */
+export function downloadCsv(fileName: string, rows: unknown[][]): void {
+  const text = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([`﻿${text}`], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}

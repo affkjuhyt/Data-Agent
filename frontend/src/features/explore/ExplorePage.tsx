@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
-import { MatrixTable } from '../../design-system/tableView';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
@@ -10,7 +9,7 @@ import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
 import { SkeletonRows } from '../../design-system/SkeletonRow';
 import { useToast } from '../../design-system/Toast';
-import { csvCell } from '../../lib/csv';
+import { downloadCsv } from '../../lib/csv';
 import { requestAccess } from '../../lib/v1/adminAccess';
 import { V1Error } from '../../lib/v1/client';
 import {
@@ -29,27 +28,31 @@ import {
 import { sampleQuestion } from '../../lib/sampleQuestion';
 import { useV1 } from '../../lib/v1/useV1';
 import { cn } from '../../lib/utils';
+import { DetailRows } from './DetailRows';
 import { ExplainPanel } from './ExplainPanel';
 import { FieldList, type FieldRef } from './FieldList';
 import { clearHandoff, pendingHandoff, shelvesOf } from './handoff';
 import { ResultChart, ValueTable, type ChartKind } from './ResultChart';
 import { SaveToSessionDialog } from './SaveToSessionDialog';
 import { Shelves, type ShelfState } from './Shelves';
+import { useMetricYears } from './useMetricYears';
 
 /*
- * "v3.1 · Khám phá" (2140:15461, UC-01-04): self-service exploration over the certified semantic
- * layer. Left the certified metrics and their dimensions (280px), right "Agent giải thích"
- * (340px), in between
- * the mode switch, the shelves, the chart card and the value table. States: "Khám phá · Đang
- * tải" (2165:17536), "Lỗi truy vấn" (2165:17822), "Thiếu quyền" (2165:18122); interactions as
- * "Tương tác · Khám phá" (2168:18414) and its "Đặc tả" (2168:18624).
- *
- * Under 1280px ("Khám phá · 1024", 2167:18020) both side columns fold away: "Chỉ số và chiều"
- * opens the field list and "Agent giải thích" opens the explanation, each as an overlay.
- * A result is kept as a tile of a session ("Lưu vào phiên"): the design has no dashboards.
+ * Self-service exploration over the certified semantic layer (UC-01-04), pattern C: fields left,
+ * shelves and chart in the middle, the agent's explanation right. Under 1280px both side columns
+ * open as overlays from their buttons.
  */
 type Mode = 'drag' | 'ask';
 const EMPTY: ShelfState = { metric_ids: [], dimension_ids: [], filters: [] };
+
+/** A side column: in the flow from 1280px, an overlay below it while open, hidden otherwise. */
+const sideColumn = (open: boolean, side: 'left' | 'right') =>
+  open
+    ? cn(
+        'max-[1279px]:absolute max-[1279px]:inset-y-0 max-[1279px]:z-[var(--z-popover)] max-[1279px]:shadow-lg',
+        side === 'left' ? 'max-[1279px]:left-0' : 'max-[1279px]:right-0',
+      )
+    : 'max-[1279px]:hidden';
 
 export default function ExplorePage() {
   const model = useV1(['getExploreModel'], getExploreModel);
@@ -114,26 +117,10 @@ function Explorer({ model: base }: { model: ExploreModel }) {
   const askRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
 
-  // A metric and a cut: a dimension, or a grain along the metric's own time (K1).
+  // A metric and a cut: a dimension, or a grain along the metric's own time.
   const ready =
     shelves.metric_ids.length > 0 && (shelves.dimension_ids.length > 0 || !!shelves.grain);
-  // The years the first metric has data in, for the period picker: one small reading by year.
-  const firstMetric = shelves.metric_ids[0];
-  const yearsRead = useV1(
-    ['exploreYears', firstMetric],
-    firstMetric
-      ? () =>
-          runExploreQuery(
-            { metric_ids: [firstMetric], dimension_ids: [], filters: [], grain: 'year' },
-            base,
-          ).then((r) =>
-            [
-              ...new Set(r.rows.map((row) => row.key.slice(0, 4)).filter((y) => /^\d{4}$/.test(y))),
-            ].sort(),
-          )
-      : null,
-  );
-  const years = Array.isArray(yearsRead.data) ? yearsRead.data : [];
+  const years = useMetricYears(shelves.metric_ids[0], base);
   const queryKey = JSON.stringify(shelves);
 
   useEffect(() => {
@@ -184,7 +171,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
 
   const explanation = useV1(
     ['getExploreExplanation', result?.id, running],
-    result && !running && base ? () => getExploreExplanation(result, shelves, base) : null,
+    result && !running ? () => getExploreExplanation(result, shelves, base) : null,
   );
 
   const selected = useMemo(
@@ -239,7 +226,10 @@ function Explorer({ model: base }: { model: ExploreModel }) {
 
   const whyThisNumber = () => navigate('data', 'METRIC', shelves.metric_ids[0]);
 
-  const watch = () => navigate('agents', 'BUILDER');
+  const openAsk = () => {
+    setMode('ask');
+    window.setTimeout(() => askRef.current?.focus(), 0);
+  };
 
   const onStep = (step: NextStep) => {
     setExplainOpen(false);
@@ -247,27 +237,14 @@ function Explorer({ model: base }: { model: ExploreModel }) {
       drill(step.filter.dimension_id, step.filter.values[0], step.dimension_ids);
     else if (step.kind === 'rows') void openRows();
     else if (step.kind === 'lineage') whyThisNumber();
-    else watch();
+    else navigate('agents', 'BUILDER');
   };
 
-  const downloadCsv = () => {
-    if (!result) return;
-    const header = [result.category_label, ...result.series.map((s) => s.label)];
-    if (result.has_delta) header.push('Thay đổi');
-    const lines = [
-      header.map(csvCell).join(','),
-      ...result.rows.map((r) =>
-        [r.label, ...r.values, ...(result.has_delta ? [r.delta] : [])].map(csvCell).join(','),
-      ),
-    ];
-    const blob = new Blob([`﻿${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${result.title}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const downloadResult = (r: ExploreResult) =>
+    downloadCsv(`${r.title}.csv`, [
+      [r.category_label, ...r.series.map((s) => s.label), ...(r.has_delta ? ['Thay đổi'] : [])],
+      ...r.rows.map((row) => [row.label, ...row.values, ...(r.has_delta ? [row.delta] : [])]),
+    ]);
 
   const ask = async () => {
     const text = question.trim();
@@ -315,11 +292,13 @@ function Explorer({ model: base }: { model: ExploreModel }) {
           : `Xem ${result.row_count.toLocaleString('vi-VN')} dòng kết quả`}
       </LinkButton>
       <LinkButton onClick={whyThisNumber}>Vì sao số này?</LinkButton>
-      <LinkButton onClick={downloadCsv}>Tải CSV</LinkButton>
+      <LinkButton onClick={() => downloadResult(result)}>Tải CSV</LinkButton>
     </>
   );
 
   const queryError = error instanceof V1Error && error.status === 422;
+  const sample = sampleQuestion(base, 'compare_quarter');
+  const categoryLabel = (result?.category_label ?? 'chiều đã chọn').toLowerCase();
 
   return (
     <div className="relative flex min-h-0 w-full flex-1">
@@ -327,9 +306,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
         aria-label="Chỉ số và chiều"
         className={cn(
           'w-[280px] shrink-0 overflow-y-auto border-r border-border bg-card p-da-lg',
-          fieldsOpen
-            ? 'max-[1279px]:absolute max-[1279px]:inset-y-0 max-[1279px]:left-0 max-[1279px]:z-[var(--z-popover)] max-[1279px]:shadow-lg'
-            : 'max-[1279px]:hidden',
+          sideColumn(fieldsOpen, 'left'),
         )}
       >
         <FieldList model={model} selected={selected} metricIds={shelves.metric_ids} onAdd={add} />
@@ -350,10 +327,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
           <Segmented<Mode>
             label="Cách khám phá"
             value={mode}
-            onChange={(m) => {
-              setMode(m);
-              if (m === 'ask') window.setTimeout(() => askRef.current?.focus(), 0);
-            }}
+            onChange={(m) => (m === 'ask' ? openAsk() : setMode(m))}
             items={[
               { value: 'drag', label: 'Kéo thả' },
               { value: 'ask', label: 'Hỏi bằng lời' },
@@ -362,16 +336,11 @@ function Explorer({ model: base }: { model: ExploreModel }) {
           {mode === 'drag' ? (
             <Button
               kind="secondary"
-              onClick={() => {
-                setMode('ask');
-                window.setTimeout(() => askRef.current?.focus(), 0);
-              }}
+              onClick={openAsk}
               className="h-auto min-w-0 flex-1 justify-start gap-da-md px-da-md py-da-sm text-left text-muted-foreground da-body-small"
             >
               <Icon name="agent" className="text-foreground" />
-              <span className="truncate">
-                hoặc hỏi: “{sampleQuestion(base, 'compare_quarter')}”
-              </span>
+              <span className="truncate">hoặc hỏi: “{sample}”</span>
             </Button>
           ) : (
             <form
@@ -386,7 +355,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
                   ref={askRef}
                   icon="agent"
                   aria-label="Hỏi bằng lời"
-                  placeholder={sampleQuestion(base, 'compare_quarter')}
+                  placeholder={sample}
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                 />
@@ -424,15 +393,13 @@ function Explorer({ model: base }: { model: ExploreModel }) {
           <EmptyState
             icon="lock"
             title="Bạn chỉ xem được số tổng hợp"
-            description={`${view.reason.replace(/\.$/, '')}. Biểu đồ theo ${(result?.category_label ?? 'chiều đã chọn').toLowerCase()} vẫn dùng được.`}
+            description={`${view.reason.replace(/\.$/, '')}. Biểu đồ theo ${categoryLabel} vẫn dùng được.`}
             action={
               <div className="flex gap-da-md">
                 <Button kind="primary" onClick={() => void requestDetail(view.reason)}>
                   Yêu cầu quyền
                 </Button>
-                <Button onClick={() => setView({ kind: 'chart' })}>
-                  Xem theo {(result?.category_label ?? 'chiều đã chọn').toLowerCase()}
-                </Button>
+                <Button onClick={() => setView({ kind: 'chart' })}>Xem theo {categoryLabel}</Button>
               </div>
             }
           />
@@ -470,9 +437,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
         aria-label="Agent giải thích"
         className={cn(
           'w-[340px] shrink-0 overflow-y-auto border-l border-border bg-card px-da-xl py-da-lg',
-          explainOpen
-            ? 'max-[1279px]:absolute max-[1279px]:inset-y-0 max-[1279px]:right-0 max-[1279px]:z-[var(--z-popover)] max-[1279px]:shadow-lg'
-            : 'max-[1279px]:hidden',
+          sideColumn(explainOpen, 'right'),
         )}
       >
         <ExplainPanel result={result} explanation={explanation} onStep={onStep} />
@@ -509,28 +474,5 @@ function LinkButton({ onClick, children }: { onClick: () => void; children: Reac
     >
       {children}
     </Button>
-  );
-}
-
-function DetailRows({ rows, onBack }: { rows: ExploreRows; onBack: () => void }) {
-  return (
-    <section aria-label="Dòng gốc" className="flex flex-col gap-da-md">
-      <div className="flex items-center gap-da-md">
-        <p className="flex-1 text-muted-foreground da-caption">
-          {rows.total === null
-            ? `${rows.rows.length.toLocaleString('vi-VN')} dòng đầu`
-            : `${rows.total.toLocaleString('vi-VN')} dòng`}
-        </p>
-        <Button size="sm" onClick={onBack}>
-          Quay lại biểu đồ
-        </Button>
-      </div>
-      <MatrixTable
-        columns={rows.columns}
-        rows={rows.rows}
-        className="w-full border-separate border-spacing-0"
-        searchLabel="Tìm dòng gốc"
-      />
-    </section>
   );
 }

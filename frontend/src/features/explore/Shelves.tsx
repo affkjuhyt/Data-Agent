@@ -11,22 +11,22 @@ import { FIELD_MIME, type FieldRef } from './FieldList';
 import { filterText } from './format';
 
 /*
- * The shelves of "v3.1 · Khám phá" (2140:15603): Chỉ số (accent pills), Chiều (info-subtle
- * pills), Lọc (subtle pills "Phân khúc = Bán lẻ"), each ending in a dashed "+ kéo vào đây" drop
- * target. The drop target is also a button listing the fields that fit, for keyboard users.
- * A dimension dropped on Lọc, or a filter pill clicked, opens the value picker.
+ * The shelves Chỉ số, Chiều, Lọc and Thời gian. Each drop target is also a menu of the fields
+ * that fit, for keyboard users. A dimension dropped on Lọc, or a filter pill clicked, opens the
+ * value picker.
  */
 export interface ShelfState {
   metric_ids: string[];
   dimension_ids: string[];
   filters: ExploreFilter[];
-  /** K1: the period read ("2013"); none reads every period. */
+  /** The period read ("2013"); none reads every period. */
   period?: string | null;
-  /** K1: cut along time at this grain; with no time dimension on the shelf, the metric's own. */
+  /** Cut along time at this grain; with no time dimension on the shelf, the metric's own. */
   grain?: Grain | null;
 }
 
 const ANY = '_any';
+const SHELF_LABEL = 'w-16 shrink-0 text-muted-foreground da-label';
 const GRAINS: { value: Grain; label: string }[] = [
   { value: 'day', label: 'Ngày' },
   { value: 'week', label: 'Tuần' },
@@ -128,9 +128,8 @@ export function Shelves({
         })}
       </ShelfRow>
 
-      {/* K1: the period and the grain of a cut along time; Khám phá read every period summed. */}
       <div role="group" aria-label="Kệ Thời gian" className="flex flex-wrap items-center gap-da-md">
-        <span className="w-[56px] shrink-0 text-muted-foreground da-caption">Thời gian</span>
+        <span className={SHELF_LABEL}>Thời gian</span>
         <Select
           size="sm"
           label="Kỳ"
@@ -221,7 +220,7 @@ function ShelfRow({
         }
       }}
     >
-      <span className="w-16 shrink-0 text-muted-foreground da-label">{label}</span>
+      <span className={SHELF_LABEL}>{label}</span>
       {children}
       <AddTarget label={label} choices={choices} onPick={(field) => onDrop(shelf, field)} />
     </div>

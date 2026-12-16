@@ -4,11 +4,9 @@ import type { ExploreModel } from '../../lib/v1/explore';
 import { cn } from '../../lib/utils';
 
 /*
- * The left column of "v3.1 · Khám phá" (2140:15509): a search over the fields, then the
- * certified metrics of the Data Space (ƒ, ✓) and the dimensions by entity (#). Khám phá works
- * on metrics, not tables (SCR-02), so there is no dataset picker. A field is dragged onto a shelf, or added with a
- * double click / Enter; one on a shelf sits on accent. A dimension that cannot split a chosen
- * metric is dimmed with the reason.
+ * Khám phá's fields: the certified metrics and the dimensions by entity. It works on metrics, not
+ * tables, so there is no dataset picker. A field is dragged onto a shelf or added with a double
+ * click or Enter; a dimension that cannot split a chosen metric is dimmed with the reason.
  */
 export const FIELD_MIME = 'application/x-explore-field';
 

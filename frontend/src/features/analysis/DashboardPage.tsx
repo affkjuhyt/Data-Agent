@@ -13,21 +13,11 @@ import { listCatalogMetrics, type CatalogMetric } from '../../lib/v1/metricCatal
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
- * The analysis board: the Data Space's certified metrics, each asked as a question, with its
- * latest complete month, the change from the month before and the last twelve months (AN-11,
- * lib/v1/kpiBoard: read through the explorer; a month the data stops in, or a total newer than
- * one of its parts, is named instead of shown). A moved metric also asks why it moved. A pin and
- * a refresh schedule are sessions' (Lưu vào phiên → Phiên mới).
+ * The Data Space's certified metrics, each with its latest complete month, the change from the
+ * month before and the last twelve months (lib/v1/kpiBoard names a partial month instead of
+ * showing it). Pinning and refreshing belong to sessions, not to this page.
  */
 const SEARCH_AFTER = 6;
-
-function askQuestion(name: string): string {
-  return `Cho tôi ${name}`;
-}
-
-function matchesQuery(metric: CatalogMetric, query: string): boolean {
-  return folds(`${metric.name} ${metric.code}`, query);
-}
 
 function CertifiedMetricCard({
   metric,
@@ -83,7 +73,7 @@ export default function DashboardPage() {
     window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
     navigate('analysis', 'ASK');
   };
-  const ask = (name: string) => handOver(askQuestion(name));
+  const ask = (name: string) => handOver(`Cho tôi ${name}`);
 
   return (
     <div className="flex flex-col gap-6 px-8 py-6 max-[767px]:px-3">
@@ -114,10 +104,10 @@ export default function DashboardPage() {
           const searchable = certified.length > SEARCH_AFTER;
           const shown =
             searchable && query.trim()
-              ? certified.filter((metric) => matchesQuery(metric, query))
+              ? certified.filter((metric) => folds(`${metric.name} ${metric.code}`, query))
               : certified;
           return (
-            <div className="flex flex-col gap-da-lg">
+            <div className="flex flex-col gap-3">
               {searchable && (
                 <Input
                   className="w-[300px] max-[639px]:w-full"
@@ -130,7 +120,7 @@ export default function DashboardPage() {
                 />
               )}
               {shown.length === 0 ? (
-                <p className="text-muted-foreground da-body">Không có chỉ số khớp.</p>
+                <p className="text-[14px] text-muted-foreground">Không có chỉ số khớp.</p>
               ) : (
                 <Board
                   certified={certified}
@@ -161,9 +151,8 @@ function Board({
   onAskWhy: (question: string) => void;
   onDefine: (id: string) => void;
 }) {
-  // Every certified metric's figures, read once: a search narrows the cards, not the reads.
-  const ids = certified.map((m) => m.id);
-  const board = useV1(['kpiBoard', ...ids], () => getKpiBoard(certified));
+  // Read once for every certified metric: a search narrows the cards, not the reads.
+  const board = useV1(['kpiBoard', ...certified.map((m) => m.id)], () => getKpiBoard(certified));
   return (
     <ul
       aria-label="Chỉ số đã chứng nhận"
