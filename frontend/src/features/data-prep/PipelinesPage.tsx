@@ -96,7 +96,7 @@ export default function PipelinesPage() {
         title="Pipeline"
         description={
           pipelines.data
-            ? `${items.length} pipeline chạy theo phụ thuộc: ${count('succeeded')} thành công lần gần nhất, ${count('waiting_input')} đang chờ job nạp đầu vào thay vì chạy trên dữ liệu cũ.`
+            ? `${items.length} pipeline, ${count('paused')} tạm dừng. Pipeline chạy theo phụ thuộc: khi job nạp đầu vào chưa xong, nó chờ thay vì chạy trên dữ liệu cũ.`
             : undefined
         }
       />
@@ -148,16 +148,21 @@ export default function PipelinesPage() {
             // Without a table to start from, the lineage screen asks for one.
             onSelect: () => navigate('data', 'LINEAGE', p.lineage_id ?? undefined),
           },
-          ...(p.status === 'draft'
+          // A draft has nothing to pause; a paused one without its output table cannot be
+          // turned on (the api's 409): it is materialised from its own page first.
+          ...(p.status === 'draft' || (p.status === 'paused' && !p.output_table)
             ? []
             : [
                 {
                   label: p.status === 'paused' ? 'Bật lại' : 'Tạm dừng',
-                  onSelect: () =>
+                  icon: p.status === 'paused' ? ('play' as const) : ('clock' as const),
+                  onSelect: () => {
+                    if (setStatus.pending) return;
                     setStatus.run({
                       pipeline: p,
                       status: p.status === 'paused' ? 'active' : 'paused',
-                    }),
+                    });
+                  },
                 },
               ]),
         ]}

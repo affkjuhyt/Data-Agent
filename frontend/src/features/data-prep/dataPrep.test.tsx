@@ -270,9 +270,7 @@ describe('PipelinesPage', () => {
   it('lists pipelines, refuses to run one waiting for its input, and saves a schedule', async () => {
     wrap(<PipelinesPage />);
     expect(
-      await screen.findByText(
-        '5 pipeline chạy theo phụ thuộc: 4 thành công lần gần nhất, 1 đang chờ job nạp đầu vào thay vì chạy trên dữ liệu cũ.',
-      ),
+      await screen.findByText(/^5 pipeline, \d+ tạm dừng\. Pipeline chạy theo phụ thuộc/),
     ).toBeInTheDocument();
     expect(screen.getByText('raw.customers + crm → prep.customers')).toBeInTheDocument();
     expect(screen.getByText('06:12, 4 phút')).toBeInTheDocument();

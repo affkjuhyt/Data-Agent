@@ -434,8 +434,8 @@ export const createPipeline = async (
   names: Map<string, string>,
 ) => readPipeline(await v1Send<PipelineWire>('POST', '/pipelines', body), names);
 
-/** PATCH /v1/pipelines/{id}: turn on, pause, or back to draft. */
-export const setPipelineStatus = async (id: string, status: 'draft' | 'active' | 'paused') =>
+/** PATCH /v1/pipelines/{id}: turn on or pause (back to draft is refused, 409). */
+export const setPipelineStatus = async (id: string, status: 'active' | 'paused') =>
   ok(api.PATCH('/v1/pipelines/{id}', { params: { path: { id } }, body: { status } }));
 
 /** A2: POST /v1/pipelines/{id}/runs (202); 409 while a run is going (no overlapping runs). */
