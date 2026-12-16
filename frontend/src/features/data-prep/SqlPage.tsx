@@ -174,6 +174,8 @@ export default function SqlPage() {
         message: `Truy vấn xong: ${res.capped ? `${res.row_count} dòng đầu (giới hạn)` : `${res.row_count} dòng`} trong ${seconds(res.duration_ms)} giây`,
       });
     } catch (e) {
+      // The last run's rows under a new error would read as this run's.
+      setResult(undefined);
       setError((e as Error).message);
     } finally {
       setRunning(false);
@@ -227,7 +229,7 @@ export default function SqlPage() {
         }}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+        <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
           <h1 className="min-w-0 truncate text-[14px] font-semibold">Truy vấn chưa lưu</h1>
           {result?.permission_scope && (
             <span className="truncate text-[12px] text-muted-foreground">
@@ -319,7 +321,7 @@ export default function SqlPage() {
             className="h-1.5 shrink-0 border-y border-border bg-muted transition-colors hover:bg-accent data-[separator=active]:bg-accent"
           />
           <Panel minSize="20%" className="flex min-h-0 flex-col">
-            <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3">
+            <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1">
               <Segmented<ResultTab>
                 variant="outline"
                 label="Cách xem kết quả"
@@ -415,7 +417,7 @@ export default function SqlPage() {
                               {item.sql.replace(/\s+/g, ' ')}
                             </span>
                             <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
-                              {item.rowCount} dòng, {seconds(item.durationMs)} giây
+                              {item.rowCount} dòng trong {seconds(item.durationMs)} giây
                             </span>
                           </button>
                         </li>

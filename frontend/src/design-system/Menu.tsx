@@ -57,7 +57,7 @@ export function Menu({
             ? triggerClassName
             : triggerKind === 'button'
               ? 'inline-flex h-9 items-center gap-da-sm rounded-md px-da-lg text-foreground da-body-strong hover:bg-subtle'
-              : 'inline-flex size-7 items-center justify-center rounded-md text-foreground hover:bg-subtle'
+              : 'inline-flex size-8 items-center justify-center rounded-md text-foreground hover:bg-subtle'
         }
       >
         {triggerKind === 'button' ? (
