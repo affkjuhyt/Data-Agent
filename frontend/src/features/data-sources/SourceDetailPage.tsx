@@ -9,7 +9,7 @@ import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design
 import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatTime } from '../../lib/formatVN';
-import { getSource, testSource, type SourceDetail } from '../../lib/v1/sources';
+import { checkFailed, getSource, testSource, type SourceDetail } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import {
   dataSpacesText,
@@ -19,6 +19,7 @@ import {
   sourceTone,
 } from './sourceFormat';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
+import { ResumeConnectButton } from './ResumeConnectButton';
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
@@ -46,7 +47,7 @@ function SourceView({ source }: { source: SourceDetail }) {
   const check = useV1Mutation(() => testSource(source.id), {
     invalidates: [['getSource']],
     onSuccess: (result) => {
-      const failed = result.checks.filter((c) => !c.ok);
+      const failed = result.checks.filter(checkFailed);
       toast(
         failed.length === 0
           ? {
@@ -124,6 +125,7 @@ function SourceView({ source }: { source: SourceDetail }) {
             icon="table"
             title="Chưa có bảng nào"
             description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
+            action={<ResumeConnectButton source={source} />}
           />
         ) : (
           <>

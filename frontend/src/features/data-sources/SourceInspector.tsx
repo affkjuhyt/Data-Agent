@@ -17,6 +17,7 @@ import {
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { askAbout, tableQuestion } from './askAbout';
+import { ResumeConnectButton } from './ResumeConnectButton';
 import { dataSpacesText, freshnessText, modeLabel, sourceTone } from './sourceFormat';
 
 /*
@@ -98,6 +99,7 @@ export function SourceInspector({
                 icon="table"
                 title="Chưa có bảng nào"
                 description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
+                action={<ResumeConnectButton source={source} />}
               />
             ) : (
               <SourceTables

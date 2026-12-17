@@ -1,6 +1,8 @@
 import { useId } from 'react';
 import {
   Select as AriaSelect,
+  type Key,
+  type SelectProps as AriaSelectProps,
   Autocomplete,
   Button,
   Input,
@@ -28,20 +30,8 @@ interface SelectOption<V extends string> {
 
 const SEARCH_THRESHOLD = 8;
 
-export function Select<V extends string>({
-  options,
-  value,
-  onChange,
-  label,
-  placeholder = 'Chọn…',
-  error,
-  disabled,
-  size = 'md',
-  className,
-}: {
+interface FieldProps<V extends string> {
   options: SelectOption<V>[];
-  value: V | null;
-  onChange: (value: V) => void;
   /** Accessible name; render a visible label with <Field> around the Select. */
   label: string;
   placeholder?: string;
@@ -50,6 +40,53 @@ export function Select<V extends string>({
   /** sm = the 28px filter pills of page headers ("Kỳ: tuần 41"); md = the 36px form field. */
   size?: 'md' | 'sm';
   className?: string;
+}
+
+export function Select<V extends string>({
+  value,
+  onChange,
+  ...field
+}: FieldProps<V> & { value: V | null; onChange: (value: V) => void }) {
+  return (
+    <SelectField
+      {...field}
+      selection={{ value, onChange: (key) => key !== null && onChange(key as V) }}
+    />
+  );
+}
+
+/** The same field picking several options; the button lists the chosen ones, comma-separated. */
+export function MultiSelect<V extends string>({
+  values,
+  onChange,
+  ...field
+}: FieldProps<V> & { values: V[]; onChange: (values: V[]) => void }) {
+  return (
+    <SelectField
+      {...field}
+      selection={{
+        selectionMode: 'multiple',
+        value: values,
+        onChange: (keys: Key[]) => onChange(keys as V[]),
+      }}
+    />
+  );
+}
+
+function SelectField<V extends string>({
+  options,
+  label,
+  placeholder = 'Chọn…',
+  error,
+  disabled,
+  size = 'md',
+  className,
+  selection,
+}: FieldProps<V> & {
+  selection: Pick<
+    AriaSelectProps<object, 'single' | 'multiple'>,
+    'selectionMode' | 'value' | 'onChange'
+  >;
 }) {
   // React Aria names the button "<value> <label>"; the field is named by its label alone, as the
   // Field around it shows, and the value is the button's text.
@@ -95,8 +132,7 @@ export function Select<V extends string>({
 
   return (
     <AriaSelect
-      selectedKey={value}
-      onSelectionChange={(key) => key !== null && onChange(key as V)}
+      {...selection}
       isDisabled={disabled}
       isInvalid={Boolean(error)}
       // Options often arrive after the page draws; the list opens anyway and shows them when they do.
@@ -132,7 +168,18 @@ export function Select<V extends string>({
               isPlaceholder ? 'text-muted-foreground' : 'text-foreground',
             )
           }
-        />
+        >
+          {/* Several chosen names do not fit a table cell: the first, the count, all on hover. */}
+          {({ selectedItems, selectedText, defaultChildren }) =>
+            selectedItems.length > 1 ? (
+              <span title={selectedText}>
+                {(selectedItems[0] as { label: string } | null)?.label} +{selectedItems.length - 1}
+              </span>
+            ) : (
+              defaultChildren
+            )
+          }
+        </SelectValue>
         <Icon name="chevron-down" className="text-foreground" />
       </Button>
       {error && (

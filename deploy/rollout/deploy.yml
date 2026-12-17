@@ -701,6 +701,23 @@
           changed_when: false
           failed_when: "'Complete' not in job_state.stdout"
 
+        # db-init's ALTER ROLE … PASSWORD writes a new SCRAM verifier even for the same password;
+        # PgBouncer keeps the old one and Postgres refuses every service login it passes on (500s).
+        - name: Restart PgBouncer after db-init set the role passwords
+          ansible.builtin.command:
+            cmd: >-
+              {{ kubectl }} -n {{ ns_database }} rollout restart deployment/pgbouncer
+          when: "'db-init' in rerun_inits"
+          changed_when: true
+
+        - name: Wait for PgBouncer
+          ansible.builtin.command:
+            cmd: >-
+              {{ kubectl }} -n {{ ns_database }} rollout status deployment/pgbouncer
+              --timeout={{ wait_rollout }}s
+          when: "'db-init' in rerun_inits"
+          changed_when: false
+
       rescue:
         - name: Get the Job logs
           ansible.builtin.shell:

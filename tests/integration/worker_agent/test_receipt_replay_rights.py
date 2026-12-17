@@ -44,12 +44,12 @@ async def _replayed(seed: Seed, bank: Any, receipt: Any, by: Any) -> uuid.UUID:
     return replay_id
 
 
-@pytest.mark.req("AC-01-07-06")
-async def test_a_replay_by_someone_who_lost_the_data_keeps_no_figure(
+async def _answered(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
+) -> Any:
+    """An answer's receipt, asked by a person of the Data Space; their bank and id with it."""
     bank = build(seed, warehouse, monkeypatch)
     asker = seed.row(
         "org.app_user", org_id=bank.org, external_id="kc-ra", username="ra", display_name="RA"
@@ -68,7 +68,16 @@ async def test_a_replay_by_someone_who_lost_the_data_keeps_no_figure(
         q,
     )
     assert receipt is not None
+    return bank, asker, receipt
 
+
+@pytest.mark.req("AC-01-07-06")
+async def test_a_replay_by_someone_who_lost_the_data_keeps_no_figure(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank, asker, receipt = await _answered(seed, warehouse, monkeypatch)
     # While they may read the data, the replay gives the figures back.
     kept = await _replayed(seed, bank, receipt, asker)
     status, outcome, results = seed.one(
@@ -88,3 +97,31 @@ async def test_a_replay_by_someone_who_lost_the_data_keeps_no_figure(
         " WHERE id = %s",
         lost,
     ) == ("failed", None, replay.POLICY_DENIED, "[]")
+
+
+async def test_a_replay_never_reaches_a_deleted_source(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank, asker, receipt = await _answered(seed, warehouse, monkeypatch)
+    # The warehouse still answers: only the deletion keeps the replay away from it.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.source SET status = 'archived', deleted_at = now() WHERE id IN"
+            " (SELECT r.source_id FROM query.query_run r JOIN qa.answer_receipt_figure f"
+            " ON f.query_run_id = r.id WHERE f.receipt_id = %s)",
+            (str(receipt),),
+        )
+        assert cur.rowcount == 1
+    gone = await _replayed(seed, bank, receipt, asker)
+    status, outcome, cause, runs = seed.one(
+        "SELECT status, outcome, cause_summary, query_run_ids FROM qa.receipt_replay WHERE id = %s",
+        gone,
+    )
+    assert (status, outcome, cause, runs) == (
+        "completed",
+        "not_reproducible",
+        replay.SOURCE_DELETED,
+        [],
+    )

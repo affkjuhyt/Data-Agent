@@ -58,8 +58,8 @@ describe('SourcesPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Đóng chi tiết' }));
     expect(screen.queryByRole('complementary', { name: 'Chi tiết nguồn' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đưa dữ liệu vào' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Đưa dữ liệu vào' });
+    fireEvent.click(screen.getByRole('button', { name: 'Kết nối nguồn' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Kết nối nguồn' });
     expect(within(dialog).queryByRole('button', { name: /SharePoint/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: /MySQL/ }));
     expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'mysql');
@@ -111,6 +111,42 @@ describe('SourcesPage', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Lưu trữ' }));
     await waitFor(() => expect(patched).toEqual({ status: 'archived' }));
     await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
+
+    // The archive is its own list, and a source leaves it back to draft.
+    fireEvent.click(await screen.findByRole('button', { name: /Đã lưu trữ \(\d+\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Khôi phục' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'draft' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Nguồn đang dùng' }));
+    expect(await screen.findByRole('row', { name: 'Mở Core banking' })).toBeInTheDocument();
+
+    // Archived again, it is deleted from the archive for good.
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Lưu trữ Core banking?' })).getByRole(
+        'button',
+        { name: 'Lưu trữ' },
+      ),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Đã lưu trữ \(\d+\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Xoá Core banking?' })).getByRole(
+        'button',
+        { name: 'Xoá' },
+      ),
+    );
+    // The archive left empty says so, not the first-run connector catalogue.
+    expect(
+      await screen.findByRole('heading', { name: 'Không có nguồn nào trong lưu trữ' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Chưa có dữ liệu để hỏi' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Về nguồn đang dùng' }));
+    expect(await screen.findAllByRole('row', { name: /Mở / })).not.toHaveLength(0);
+    expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
     server.events.removeAllListeners();
   });
 

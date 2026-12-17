@@ -55,6 +55,9 @@ EVENT_TYPE = "receipt_replay.requested"
 # get_receipt_replay) and answers 403 policy_denied.
 POLICY_DENIED = "policy_denied"
 LIVE_ONLY = "Nguồn chỉ được truy vấn trên dữ liệu hiện hành; số khác vì dữ liệu nguồn đã thay đổi từ lúc trả lời."
+SOURCE_DELETED = (
+    "Nguồn của số này đã bị xoá, không đọc lại được; hãy hỏi lại để có câu trả lời mới."
+)
 AT_VERSION = "Đã đọc lại đúng phiên bản dữ liệu lúc trả lời mà số vẫn khác."
 CODE_CHANGED = (
     "Mã tính số dẫn xuất đã đổi kể từ lúc trả lời (mã băm của lần tính khác mã hiện hành)."
@@ -273,8 +276,13 @@ async def replay_receipt(event: Event) -> None:
 
     reruns: dict[uuid.UUID, QueryOutcome | None] = {}
     historic: set[uuid.UUID] = set()
+    gone: set[uuid.UUID] = set()
     for run_id, original in originals.items():
         source = sources.get(original.source_id) if original.source_id else None
+        # A deleted source left the product: replay never reaches it, even while it still answers.
+        if source is not None and source.deleted_at is not None:
+            gone.add(run_id)
+            source = None
         workspace = _internal_workspace_source(original.data_space_id, event.org_id)
         # The workspace is no catalog.source row: one fixed id stands for it (questions.py).
         if source is None and original.source_id == workspace.id:
@@ -335,6 +343,8 @@ async def replay_receipt(event: Event) -> None:
                     "result_sha256_match": False,
                     "cause": rerun.error
                     if rerun is not None
+                    else SOURCE_DELETED
+                    if f.query_run_id in gone
                     else "the query is no longer available",
                 }
             )
@@ -426,6 +436,8 @@ async def replay_receipt(event: Event) -> None:
         replay.cause_summary = (
             next((r["cause"] for r in results if r["cause"]), LIVE_ONLY)
             if outcome == "differs"
+            else SOURCE_DELETED
+            if gone
             else None
         )
         replay.query_run_ids = [r.query_run_id for r in reruns.values() if r is not None]

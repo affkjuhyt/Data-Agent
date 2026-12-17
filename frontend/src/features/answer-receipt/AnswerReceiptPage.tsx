@@ -19,6 +19,7 @@ import {
   type RerunMode,
 } from '../../lib/v1/answerReceipts';
 import { V1Error } from '../../lib/v1/client';
+import { getAnswer, getQuestion } from '../../lib/v1/questions';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 
@@ -51,8 +52,17 @@ const RERUN_NOTE: Record<RerunMode, string> = {
     'Câu chữ đã sinh lại và có thể khác bản gốc vì mô hình ngôn ngữ không tất định; số giữ nguyên.',
 };
 
+/** Asks the receipt's question again as a new turn; the page's own way unless the host has one. */
+type AskAgain = (question: string) => void;
+
 /** The receipt of one answer: empty when the server never stored it, Thiếu quyền when refused. */
-function ReceiptView({ answerId }: { answerId: string | undefined }) {
+function ReceiptView({
+  answerId,
+  onAskAgain,
+}: {
+  answerId: string | undefined;
+  onAskAgain?: AskAgain;
+}) {
   const receipt = useV1(
     ['getAnswerReceipt', answerId],
     answerId ? () => getAnswerReceipt(answerId) : null,
@@ -73,7 +83,7 @@ function ReceiptView({ answerId }: { answerId: string | undefined }) {
     />
   ) : (
     <AsyncRegion state={receipt} what="biên nhận" skeletonRows={6}>
-      {(r) => <ReceiptBody receipt={r} />}
+      {(r) => <ReceiptBody receipt={r} onAskAgain={onAskAgain} />}
     </AsyncRegion>
   );
 }
@@ -85,9 +95,11 @@ function ReceiptView({ answerId }: { answerId: string | undefined }) {
 export function ReceiptDrawer({
   answerId,
   onClose,
+  onAskAgain,
 }: {
   answerId: string | null;
   onClose: () => void;
+  onAskAgain?: AskAgain;
 }) {
   return (
     <Drawer
@@ -97,7 +109,7 @@ export function ReceiptDrawer({
       onClose={onClose}
     >
       <div className="flex flex-col gap-da-lg">
-        <ReceiptView answerId={answerId ?? undefined} />
+        <ReceiptView answerId={answerId ?? undefined} onAskAgain={onAskAgain} />
       </div>
     </Drawer>
   );
@@ -123,9 +135,14 @@ export default function AnswerReceiptPage() {
   );
 }
 
-function ReceiptBody({ receipt }: { receipt: AnswerReceipt }) {
+function ReceiptBody({ receipt, onAskAgain }: { receipt: AnswerReceipt; onAskAgain?: AskAgain }) {
   const toast = useToast();
   const { navigate } = useAppState();
+  // The ask page reads ?q= once and asks it, as from Trang chủ.
+  const askOnPage: AskAgain = (question) => {
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
+    navigate('analyst', 'ASK');
+  };
   const external = receipt.models.filter((m) => m.external).map((m) => m.provider_label);
   const copyHash = async () => {
     try {
@@ -202,7 +219,7 @@ function ReceiptBody({ receipt }: { receipt: AnswerReceipt }) {
         </p>
       )}
 
-      <Rerun receipt={receipt} />
+      <Rerun receipt={receipt} onAskAgain={onAskAgain ?? askOnPage} />
     </>
   );
 }
@@ -296,7 +313,10 @@ function FigureCard({ figure }: { figure: ReceiptFigure }) {
 function rerunSummary(run: ReceiptRerun): string {
   // copy: provisional — Figma draws only the matching outcome.
   if (run.failed) return 'Lượt chạy lại không hoàn tất';
-  if (run.outcome === 'not_reproducible') return 'Không tái lập được số tại thời điểm cũ';
+  if (run.outcome === 'not_reproducible')
+    return ['Không tái lập được số tại thời điểm cũ', run.cause_summary]
+      .filter(Boolean)
+      .join(' · ');
   const head =
     run.figures_matched === run.figures_total
       ? `${run.figures_matched}/${run.figures_total} số tái lập y hệt (${run.values_text.join('; ')})`
@@ -311,7 +331,7 @@ function rerunSummary(run: ReceiptRerun): string {
   return [head, hashes, run.cause_summary].filter(Boolean).join(' · ');
 }
 
-function Rerun({ receipt }: { receipt: AnswerReceipt }) {
+function Rerun({ receipt, onAskAgain }: { receipt: AnswerReceipt; onAskAgain: AskAgain }) {
   const toast = useToast();
   const [mode, setMode] = useState<RerunMode>('figures');
   // The receipt does not say whether it was re-run before: only this visit's re-run is shown.
@@ -321,6 +341,15 @@ function Rerun({ receipt }: { receipt: AnswerReceipt }) {
     onSuccess: setRun,
     onError: (e) => toast({ tone: 'error', message: `Không chạy lại được: ${e.message}` }),
   });
+  // A receipt that cannot be replayed (its source deleted) is still answerable anew: the agent
+  // picks from the sources there are now, and the new answer gets its own receipt.
+  const askAgain = useV1Mutation(
+    async () => (await getQuestion((await getAnswer(receipt.answer_id)).question_id)).text,
+    {
+      onSuccess: onAskAgain,
+      onError: (e) => toast({ tone: 'error', message: `Không mở được câu hỏi: ${e.message}` }),
+    },
+  );
   const busy = rerun.pending;
 
   const reproduced =
@@ -378,6 +407,15 @@ function Rerun({ receipt }: { receipt: AnswerReceipt }) {
             </blockquote>
           )}
           <p className="text-muted-foreground da-caption">{RERUN_NOTE[run.mode]}</p>
+          {run.outcome === 'not_reproducible' && (
+            <Button
+              className="self-start"
+              loading={askAgain.pending}
+              onClick={() => askAgain.run()}
+            >
+              Hỏi lại câu này
+            </Button>
+          )}
         </div>
       )}
     </section>

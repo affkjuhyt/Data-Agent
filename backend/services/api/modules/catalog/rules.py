@@ -9,6 +9,7 @@ import re
 import uuid
 from typing import Any
 
+from libs import source_drivers
 from libs.source_drivers import registry
 
 # DF-12: the kinds a federated query can reach in place are those a driver reads in place
@@ -21,6 +22,13 @@ REGISTRABLE_KINDS = frozenset(registry.REGISTRY) | NON_DRIVER_KINDS
 
 def default_mode(kind: str) -> str:
     return "federated" if kind in QUERYABLE_KINDS else "ingest"
+
+
+def tls_refused(kind: str, sslmode: str | None) -> str | None:
+    if sslmode is None or sslmode in source_drivers.ssl_modes(kind):
+        return None
+    allowed = " or ".join(source_drivers.ssl_modes(kind))
+    return f"A {kind} source takes sslmode {allowed}; its driver cannot verify the certificate."
 
 
 # --- OpenBao references (BR-14) -----------------------------------------------------------------
@@ -61,11 +69,14 @@ def status_change(current: str, target: str, *, tested: bool) -> str | None:
     """Why a caller may not move a source from `current` to `target`, or None when allowed.
 
     Only a passed connection test makes a source active (UC-04-01 step 2): a person pauses,
-    resumes a paused source that had passed its test, or archives; archived is final."""
+    resumes a paused source that had passed its test, archives, or restores an archived source to
+    draft, which is read again only once a new connection test passes."""
     if current == target:
         return None
     if current == "archived":
-        return "An archived source cannot change status."
+        if target == "draft":
+            return None
+        return "An archived source is restored to draft, then tested; it cannot change status."
     if target == "archived":
         return None
     if target == "paused":

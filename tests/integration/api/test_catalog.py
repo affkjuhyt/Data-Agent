@@ -647,7 +647,7 @@ async def test_patch_updates_fields_and_status_rules(o: Org) -> None:
             == f"secret/tenants/{o.org}/core-v2"
         )
 
-        # Archived is final.
+        # Archived: it leaves the list and changes nothing but its way back to draft.
         archived = await api.patch(url, json={"status": "archived"}, headers=h)
         assert archived.status_code == 200 and archived.json()["status"] == "archived"
         back = await api.patch(url, json={"status": "paused"}, headers=h)
@@ -658,6 +658,90 @@ async def test_patch_updates_fields_and_status_rules(o: Org) -> None:
         # Renaming onto another source's name is the UNIQUE's 409.
         second = await _create_source(api, o, name="DWH")
         clash = await api.patch(f"/v1/sources/{second['id']}", json={"name": "Core T24"}, headers=h)
+        assert clash.status_code == 409
+
+
+async def test_the_chosen_sslmode_is_kept_and_changing_it_needs_a_new_test(o: Org) -> None:
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _create_source(api, o, sslmode="require")
+        assert made["conn_options"] == {"sslmode": "require"}
+        # FreeTDS cannot verify a certificate: refused up front, not at test time.
+        mssql = await api.post(
+            "/v1/sources",
+            json=_source_body(o, name="ERP", kind="sqlserver", port=1433, sslmode="verify-full"),
+            headers=h,
+        )
+        assert mssql.status_code == 422 and mssql.json()["errors"][0]["field"] == "sslmode"
+
+        url = f"/v1/sources/{made['id']}"
+        o.seed.conn.cursor().execute(
+            "UPDATE catalog.source SET status = 'active', last_checked_at = now(),"
+            ' conn_options = conn_options || \'{"schema": "credit"}\' WHERE id = %s',
+            (made["id"],),
+        )
+        same = await api.patch(url, json={"sslmode": "require"}, headers=h)
+        assert same.json()["status"] == "active"
+        changed = await api.patch(url, json={"sslmode": "verify-full"}, headers=h)
+        assert changed.status_code == 200, changed.text
+        view = changed.json()
+        assert (view["status"], view["status_reason"], view["last_checked_at"]) == (
+            "draft",
+            "tls_changed",
+            None,
+        )
+        assert view["conn_options"] == {"schema": "credit", "sslmode": "verify-full"}
+        assert [p for e, p in o.events(made["id"]) if e == "source.updated"][-1]["fields"] == [
+            "sslmode"
+        ]
+        assert (await api.patch(url, json={"sslmode": None}, headers=h)).status_code == 422
+
+        erp = await _create_source(api, o, name="ERP", kind="sqlserver", port=1433)
+        verify = await api.patch(
+            f"/v1/sources/{erp['id']}", json={"sslmode": "verify-ca"}, headers=h
+        )
+        assert verify.status_code == 422
+
+
+async def test_an_archived_source_is_restored_to_draft_and_tested_again(o: Org) -> None:
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _create_source(api, o)
+        url = f"/v1/sources/{made['id']}"
+        o.seed.conn.cursor().execute(
+            "UPDATE catalog.source SET status = 'active', last_checked_at = now(),"
+            " db_version = '16.4' WHERE id = %s",
+            (made["id"],),
+        )
+        assert (await api.patch(url, json={"status": "archived"}, headers=h)).status_code == 200
+        # Only draft leads out of the archive; a person never sets draft otherwise.
+        assert (await api.patch(url, json={"status": "active"}, headers=h)).status_code == 409
+        restored = await api.patch(url, json={"status": "draft"}, headers=h)
+        assert restored.status_code == 200, restored.text
+        view = restored.json()
+        assert (view["status"], view["status_reason"], view["last_checked_at"]) == (
+            "draft",
+            "restored",
+            None,
+        )
+        event = [p for e, p in o.events(made["id"]) if e == "source.updated"][-1]
+        assert (event["status"], event["previous_status"]) == ("draft", "archived")
+        assert (await api.patch(url, json={"status": "draft"}, headers=h)).status_code == 200
+        assert (await api.patch(url, json={"status": "paused"}, headers=h)).status_code == 409
+
+        # Deleted only from the archive, then gone from every read; the row stays for history.
+        assert (await api.delete(url, headers=h)).status_code == 409
+        assert (await api.patch(url, json={"status": "archived"}, headers=h)).status_code == 200
+        assert (await api.delete(url, headers=h)).status_code == 204
+        assert (await api.get(url, headers=h)).status_code == 404
+        listed = (await api.get("/v1/sources", headers=h)).json()["items"]
+        assert made["id"] not in [s["id"] for s in listed]
+        assert o.one("SELECT deleted_at IS NOT NULL FROM catalog.source WHERE id = %s", made["id"])
+        assert [e for e, _ in o.events(made["id"])][-1] == "source.deleted"
+        # Its name is free again, and still unique among the sources not deleted.
+        again = await _create_source(api, o)
+        assert again["name"] == made["name"]
+        clash = await api.post("/v1/sources", json=_source_body(o), headers=h)
         assert clash.status_code == 409
 
 
@@ -1507,11 +1591,25 @@ async def test_activation_assigns_tables_only_where_the_caller_administers_data(
         # UC-04-04 E1: a table may go to another Data Space the caller also administers.
         done = await api.post(
             url,
-            json={"tables": [table("du_no"), table("ty_gia", data_space_id=str(o.other))]},
+            json={
+                "tables": [
+                    table("du_no"),
+                    # One table, two Data Spaces in one save.
+                    table("du_no", data_space_id=str(o.other)),
+                    table("ty_gia", data_space_id=str(o.other)),
+                ]
+            },
             headers=h,
         )
         assert done.status_code == 200, done.text
         assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", plain) is True
+        assert (
+            o.one(
+                "SELECT enabled FROM catalog.dataset WHERE data_space_id = %s AND table_name = 'du_no'",
+                o.other,
+            )
+            is True
+        )
         assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", personal) is False
         assert o.one("SELECT data_space_id FROM catalog.dataset WHERE id = %s", plain) == str(
             o.space

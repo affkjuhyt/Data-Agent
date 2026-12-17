@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -9,7 +9,7 @@ import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Radio } from '../../design-system/Radio';
-import { Select } from '../../design-system/Select';
+import { MultiSelect, Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatTime } from '../../lib/formatVN';
@@ -17,23 +17,36 @@ import { cn } from '../../lib/utils';
 import { listDataSpaces, listUsers } from '../../lib/v1/api';
 import {
   activateSource,
+  checkFailed,
   confirmMasking,
   createSource,
+  defaultTls,
   listConnectors,
   getScanRun,
   listScannedTables,
+  listSourceRows,
   startSourceScan,
+  testFromSource,
   testSource,
+  tlsOptions,
   updateSource,
   type ActivateSource,
   type ConnectionTest,
   type Connector,
   type NewSource,
+  type SslMode,
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { ConnectorPicker } from './ConnectorPicker';
+import {
+  DEFAULT_SCHEDULE,
+  clearDraft,
+  readDraft,
+  writeDraft,
+  type DraftStep,
+  type TableAssignment,
+} from './connectDraft';
 import { firstLoadLabel, scanText } from './sourceFormat';
-import { LinkButton } from '../../components/shell/AppLink';
 
 /*
  * "Kết nối nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connector
@@ -43,12 +56,12 @@ import { LinkButton } from '../../components/shell/AppLink';
  *   3 "Kiểm tra" (2279:16968) — five checks; a write grant blocks the flow (the account must
  *     not be able to change the source) and shows the REVOKE that fixes it;
  *   4 "Chọn dữ liệu" — no frame in Figma: a checklist of the tables the test found;
- *   5 "Data Space & lịch" (2280:16726) — each table's Data Space and owner, scan and
+ *   5 "Gán Data Space" (2280:16726) — each table's Data Space and owner, scan and
  *     profiling schedules, and what happens after saving.
  */
-type Step = 2 | 3 | 4 | 5;
+type Step = DraftStep;
 
-const STEPS = ['Chọn nguồn', 'Kết nối', 'Kiểm tra', 'Chọn dữ liệu', 'Data Space & lịch'];
+const STEPS = ['Chọn nguồn', 'Kết nối', 'Kiểm tra', 'Chọn dữ liệu', 'Gán Data Space'];
 
 export default function ConnectPage() {
   const { routeId } = useAppState();
@@ -64,7 +77,7 @@ export default function ConnectPage() {
               <Notice tone="error">Connector “{routeId}” chưa có màn thiết lập.</Notice>
             </div>
           );
-        return <ConnectFlow connector={connector} />;
+        return <ConnectFlowHost connector={connector} />;
       }}
     </AsyncRegion>
   );
@@ -74,34 +87,89 @@ function fill(template: string, values: Record<string, string | number>) {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
 }
 
-function ConnectFlow({ connector }: { connector: Connector }) {
+/** "Bắt đầu lại" drops the draft and mounts the flow afresh. */
+function ConnectFlowHost({ connector }: { connector: Connector }) {
+  const [round, setRound] = useState(0);
+  return (
+    <ConnectFlow
+      key={round}
+      connector={connector}
+      restart={() => {
+        clearDraft(connector.code);
+        setRound((r) => r + 1);
+      }}
+    />
+  );
+}
+
+function ConnectFlow({ connector, restart }: { connector: Connector; restart: () => void }) {
   const { navigate } = useAppState();
   const toast = useToast();
   const form0 = connector.form!;
-  const [step, setStep] = useState<Step>(2);
+  const [resumed] = useState(() => readDraft(connector.code));
+  const [step, setStep] = useState<Step>(resumed?.step ?? 2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [sourceId, setSourceId] = useState<string | null>(resumed?.sourceId ?? null);
   const [test, setTest] = useState<ConnectionTest | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<FormState>({
     name: '',
     host: '',
     port: String(form0.default_port),
     database: '',
     username: '',
+    sslmode: defaultTls(connector.code),
+    mode: 'ingest',
+    ...resumed?.form,
     password: '',
-    mode: 'ingest' as NewSource['mode'],
   });
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const [maskConfirmed, setMaskConfirmed] = useState(false);
-  const [assign, setAssign] = useState<Record<string, { data_space_id: string; owner_id: string }>>(
-    {},
-  );
+  const [chosen, setChosen] = useState<Set<string>>(new Set(resumed?.chosen));
+  const [maskConfirmed, setMaskConfirmed] = useState(resumed?.maskConfirmed ?? false);
+  const [assign, setAssign] = useState<Record<string, TableAssignment>>(resumed?.assign ?? {});
   const [schedule, setSchedule] = useState({
-    schema_scan: 'daily_0200',
-    profiling: 'weekly_sun_0300',
-    on_schema_change: 'pause_and_ask' as ActivateSource['on_schema_change'],
-  });
+    ...DEFAULT_SCHEDULE,
+    ...resumed?.schedule,
+  } as Pick<ActivateSource, 'schema_scan' | 'profiling' | 'on_schema_change'>);
+  // A source made before a reload keeps its stored account unless a new password is typed.
+  const keepsAccount = sourceId !== null && !form.password;
+
+  useEffect(() => {
+    if (!sourceId && !form.name && !form.host && !form.username) return;
+    const { password: _password, ...kept } = form;
+    writeDraft(connector.code, {
+      sourceId,
+      step,
+      form: kept,
+      chosen: [...chosen],
+      assign,
+      schedule,
+      maskConfirmed,
+    });
+  }, [connector.code, sourceId, step, form, chosen, assign, schedule, maskConfirmed]);
+
+  // After a reload the test and the tables are read again from the source; a source gone or
+  // archived meanwhile starts the flow over.
+  useEffect(() => {
+    if (!resumed?.sourceId || resumed.step < 3) return;
+    void run(async () => {
+      const row = (await listSourceRows()).items.find((r) => r.id === resumed.sourceId);
+      if (!row || row.status === 'archived') {
+        toast({ tone: 'info', message: 'Nguồn đang kết nối dở không còn; bắt đầu lại.' });
+        restart();
+        return;
+      }
+      const checked = testFromSource(row);
+      const tables = resumed.step >= 4 ? await listScannedTables(row.id) : [];
+      if (resumed.step >= 4 && tables.length === 0) setStep(3);
+      setTest({
+        ...checked,
+        schema: tables[0]?.name.split('.')[0] ?? '',
+        table_count: tables.length,
+        tables,
+      });
+    });
+    // Once, on the draft this flow was opened with.
+  }, []);
 
   const set = (key: keyof typeof form) => (value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -115,10 +183,14 @@ function ConnectFlow({ connector }: { connector: Connector }) {
       database: form.database.trim(),
       username: form.username.trim(),
       password: form.password,
+      sslmode: form.sslmode,
     },
   });
   const formReady =
-    form.name.trim() && form.host.trim() && form.username.trim() && Number(form.port) > 0;
+    form.name.trim() &&
+    form.host.trim() &&
+    (keepsAccount || form.username.trim()) &&
+    Number(form.port) > 0;
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -141,7 +213,12 @@ function ConnectFlow({ connector }: { connector: Connector }) {
   const toTest = () =>
     run(async () => {
       const id = sourceId ?? (await createSource(body())).id;
-      if (sourceId) await updateSource(sourceId, body());
+      if (sourceId) {
+        const changed = body();
+        // No username sends no credentials: the source keeps the account it has.
+        if (keepsAccount) changed.config.username = '';
+        await updateSource(sourceId, changed);
+      }
       setSourceId(id);
       setTest(await testSource(id));
       setStep(3);
@@ -181,24 +258,34 @@ function ConnectFlow({ connector }: { connector: Connector }) {
             pending.map((c) => c.id),
           );
       }
-      const tables = picked.map((t) => ({ name: t.name, ...assign[t.name] }));
+      const tables = picked.flatMap(({ name }) => {
+        const { data_space_ids = [], owner_id = '' } = assign[name] ?? {};
+        return data_space_ids.map((data_space_id) => ({ name, data_space_id, owner_id }));
+      });
       await activateSource(sourceId, { tables, ...schedule });
+      clearDraft(connector.code);
       toast({ tone: 'success', message: `Đã lưu ${form.name}. Đang quét cấu trúc.` });
       navigate('data', 'SOURCE', sourceId);
     });
 
-  const passed = test?.checks.every((c) => c.ok) ?? false;
+  const passed = test?.checks.every((c) => !checkFailed(c)) ?? false;
   const needsMask = (test?.tables ?? []).some(
     (t) => chosen.has(t.name) && (t.personal_columns ?? []).some((c) => !c.confirmed),
   );
   const actions: Record<Step, ReactNode> = {
     2: (
       <>
-        <LinkButton area="data" page="SOURCES" kind="ghost">
+        <Button
+          kind="ghost"
+          onClick={() => {
+            clearDraft(connector.code);
+            navigate('data', 'SOURCES');
+          }}
+        >
           Huỷ
-        </LinkButton>
+        </Button>
         <Button kind="primary" loading={busy} disabled={!formReady} onClick={() => void toTest()}>
-          Tiếp: kiểm tra
+          Kiểm tra
         </Button>
       </>
     ),
@@ -216,7 +303,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           disabled={!passed}
           onClick={() => void chooseTables()}
         >
-          Tiếp: chọn dữ liệu
+          Chọn dữ liệu
         </Button>
       </>
     ),
@@ -226,7 +313,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           Quay lại
         </Button>
         <Button kind="primary" disabled={chosen.size === 0} onClick={() => setStep(5)}>
-          Tiếp: Data Space & lịch
+          Gán Data Space
         </Button>
       </>
     ),
@@ -239,7 +326,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           kind="primary"
           loading={busy}
           disabled={
-            [...chosen].some((t) => !assign[t]?.data_space_id || !assign[t]?.owner_id) ||
+            [...chosen].some((t) => !assign[t]?.data_space_ids?.length || !assign[t]?.owner_id) ||
             (needsMask && !maskConfirmed)
           }
           onClick={() => void save()}
@@ -259,12 +346,29 @@ function ConnectFlow({ connector }: { connector: Connector }) {
         actions={actions[step]}
       />
       <StepBar current={step} />
+      {resumed && (
+        <div className="px-da-3xl pt-da-lg">
+          <Notice
+            tone="info"
+            action={
+              <Button kind="secondary" size="sm" onClick={restart}>
+                Bắt đầu lại
+              </Button>
+            }
+          >
+            Đang tiếp tục kết nối làm dở.
+            {keepsAccount && ' Tài khoản và mật khẩu đã lưu được giữ, trừ khi bạn nhập mới.'}
+          </Notice>
+        </div>
+      )}
       {error && (
         <div className="px-da-3xl pt-da-lg">
           <Notice tone="error">{error}</Notice>
         </div>
       )}
-      {step === 2 && <ConnectionForm connector={connector} form={form} set={set} />}
+      {step === 2 && (
+        <ConnectionForm connector={connector} form={form} set={set} keepsAccount={keepsAccount} />
+      )}
       {step === 3 && test && <TestResult test={test} />}
       {step === 4 && test && (
         <ChooseTables
@@ -349,6 +453,7 @@ type FormState = {
   database: string;
   username: string;
   password: string;
+  sslmode: SslMode;
   mode: NewSource['mode'];
 };
 
@@ -356,10 +461,12 @@ function ConnectionForm({
   connector,
   form,
   set,
+  keepsAccount,
 }: {
   connector: Connector;
   form: FormState;
   set: (key: keyof FormState) => (value: string) => void;
+  keepsAccount: boolean;
 }) {
   const values = { host: form.host || '…', port: form.port, user: form.username || '…' };
   const modes: { value: NewSource['mode']; title: string; text: string }[] = [
@@ -419,7 +526,7 @@ function ConnectionForm({
               <Input
                 value={form.username}
                 onChange={(e) => set('username')(e.target.value)}
-                placeholder="agent_ro"
+                placeholder={keepsAccount ? 'Giữ tài khoản đã lưu' : 'agent_ro'}
               />
             </Field>
           </div>
@@ -433,12 +540,24 @@ function ConnectionForm({
                 type="password"
                 autoComplete="new-password"
                 value={form.password}
-                placeholder="Để trống nếu không có"
+                placeholder={keepsAccount ? 'Giữ mật khẩu đã lưu' : 'Để trống nếu không có'}
                 onChange={(e) => set('password')(e.target.value)}
               />
             </Field>
           </div>
         </div>
+        <Field
+          labelTone="muted"
+          label="Mã hoá TLS"
+          hint="Tắt chỉ khi nguồn nằm trong mạng nội bộ không có TLS: kết quả kiểm tra sẽ ghi lại, không chặn."
+        >
+          <Select
+            label="Mã hoá TLS"
+            value={form.sslmode}
+            onChange={set('sslmode')}
+            options={tlsOptions(connector.code)}
+          />
+        </Field>
         <fieldset className="flex flex-col gap-da-md">
           <legend className="mb-da-md text-foreground da-label">Chế độ dùng dữ liệu</legend>
           <div className="flex gap-da-md max-[767px]:flex-col">
@@ -465,7 +584,7 @@ function ConnectionForm({
           </div>
         </fieldset>
         <p className="text-muted-foreground da-caption">
-          UC-04-01 · tài khoản phải chỉ đọc; mật khẩu chỉ lưu trong kho bí mật
+          Tài khoản phải chỉ đọc; mật khẩu chỉ lưu trong kho bí mật.
         </p>
       </div>
       <aside className="flex min-w-0 flex-1 flex-col gap-[10px] bg-background px-da-3xl pt-[20px] max-[1023px]:pb-da-xl">
@@ -487,6 +606,28 @@ function ConnectionForm({
     </div>
   );
 }
+
+// A check that failed without blocking (TLS the owner turned off) is a warning, not an error.
+const toneOf = (c: ConnectionTest['checks'][number]) =>
+  c.ok ? 'ok' : c.blocking === false ? 'warning' : 'error';
+
+const CHECK_TONE = {
+  ok: { row: '', icon: 'check', mark: 'text-success', label: 'Đạt', text: 'text-muted-foreground' },
+  error: {
+    row: 'bg-error-subtle',
+    icon: 'x',
+    mark: 'text-error',
+    label: 'Không đạt',
+    text: 'text-error',
+  },
+  warning: {
+    row: 'bg-warning-subtle',
+    icon: 'alert',
+    mark: 'text-warning',
+    label: 'Cần chú ý',
+    text: 'text-warning',
+  },
+} as const;
 
 function TestResult({ test }: { test: ConnectionTest }) {
   const toast = useToast();
@@ -511,28 +652,22 @@ function TestResult({ test }: { test: ConnectionTest }) {
         </span>
       </div>
       <ul className="overflow-hidden rounded-md border border-border">
-        {test.checks.map((check) => (
-          <li
-            key={check.key}
-            className={cn(
-              'flex items-center gap-da-lg border-b border-border px-da-xl py-da-lg last:border-b-0',
-              !check.ok && 'bg-error-subtle',
-            )}
-          >
-            <Icon
-              name={check.ok ? 'check' : 'x'}
-              size={14}
-              className={check.ok ? 'text-success' : 'text-error'}
-              label={check.ok ? 'Đạt' : 'Không đạt'}
-            />
-            <span className="min-w-0 flex-1 text-foreground da-body-strong">{check.title}</span>
-            <span
-              className={cn('da-body-small', check.ok ? 'text-muted-foreground' : 'text-error')}
+        {test.checks.map((check) => {
+          const tone = CHECK_TONE[toneOf(check)];
+          return (
+            <li
+              key={check.key}
+              className={cn(
+                'flex items-center gap-da-lg border-b border-border px-da-xl py-da-lg last:border-b-0',
+                tone.row,
+              )}
             >
-              {check.detail}
-            </span>
-          </li>
-        ))}
+              <Icon name={tone.icon} size={14} className={tone.mark} label={tone.label} />
+              <span className="min-w-0 flex-1 text-foreground da-body-strong">{check.title}</span>
+              <span className={cn('da-body-small', tone.text)}>{check.detail}</span>
+            </li>
+          );
+        })}
       </ul>
       {test.fix && (
         <section className="flex flex-col gap-da-md">
@@ -553,9 +688,6 @@ function TestResult({ test }: { test: ConnectionTest }) {
           </div>
         </section>
       )}
-      <p className="text-muted-foreground da-caption">
-        UC-04-01 · ngoại lệ: tài khoản có quyền ghi → chặn, không cho lưu kết nối
-      </p>
     </div>
   );
 }
@@ -677,12 +809,8 @@ function Assign({
   test: ConnectionTest;
   mode: NewSource['mode'];
   chosen: Set<string>;
-  assign: Record<string, { data_space_id: string; owner_id: string }>;
-  setAssign: (
-    fn: (
-      a: Record<string, { data_space_id: string; owner_id: string }>,
-    ) => Record<string, { data_space_id: string; owner_id: string }>,
-  ) => void;
+  assign: Record<string, TableAssignment>;
+  setAssign: (fn: (a: Record<string, TableAssignment>) => Record<string, TableAssignment>) => void;
   schedule: Omit<ActivateSource, 'tables'>;
   setSchedule: (fn: (s: Omit<ActivateSource, 'tables'>) => Omit<ActivateSource, 'tables'>) => void;
   needsMask: boolean;
@@ -714,11 +842,13 @@ function Assign({
       { id: 'personal', value: (t) => t.personal_data ?? '' },
     ],
   });
-  const pick = (table: string, key: 'data_space_id' | 'owner_id') => (value: string) =>
-    setAssign((a) => ({
-      ...a,
-      [table]: { ...(a[table] ?? { data_space_id: '', owner_id: '' }), [key]: value },
-    }));
+  const pick =
+    <K extends keyof TableAssignment>(table: string, key: K) =>
+    (value: TableAssignment[K]) =>
+      setAssign((a) => ({
+        ...a,
+        [table]: { ...(a[table] ?? { data_space_ids: [], owner_id: '' }), [key]: value },
+      }));
 
   return (
     <div className="flex flex-1 max-[1023px]:flex-col">
@@ -764,11 +894,11 @@ function Assign({
                     </div>
                   </td>
                   <td className="px-da-md py-[9px]">
-                    <Select
+                    <MultiSelect
                       label={`Data Space của ${t.name}`}
                       placeholder="Chọn Data Space"
-                      value={assign[t.name]?.data_space_id || null}
-                      onChange={pick(t.name, 'data_space_id')}
+                      values={assign[t.name]?.data_space_ids ?? []}
+                      onChange={pick(t.name, 'data_space_ids')}
                       options={(spaces.data?.items ?? []).map((d) => ({
                         value: d.id,
                         label: d.name,
@@ -870,7 +1000,6 @@ function Assign({
           </>
         )}
         <After label="Thông báo">Người phụ trách nhận tin khi nạp xong hoặc lỗi</After>
-        <p className="text-muted-foreground da-caption">UC-04-04 · UC-04-05</p>
       </aside>
     </div>
   );

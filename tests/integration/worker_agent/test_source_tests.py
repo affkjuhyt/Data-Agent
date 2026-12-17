@@ -1,4 +1,4 @@
-"""UC-04-01: a PostgreSQL source's connection test, check by check, against a real database
+"""UC-04-01: a source's connection test, check by check, against a real PostgreSQL and MySQL
 (worker_agent/source_tests.py): a read-only account passes and its first scan is queued; an
 account that may INSERT is refused, naming the check and the statement that revokes it."""
 
@@ -19,6 +19,7 @@ from services.worker_agent.query.secrets import StaticReader
 from .conftest import Seed
 from .test_answers import PASSWORD
 from .test_answers import warehouse as warehouse
+from .test_mysql_source import mysql as mysql
 
 pytestmark = [pytest.mark.integration]
 
@@ -39,11 +40,32 @@ def _writer(dsn: str) -> None:
     conn.close()
 
 
+def _postgres(warehouse: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
+    return {
+        "kind": "postgresql",
+        "host": warehouse["host"],
+        "port": warehouse["port"],
+        "database_name": warehouse["database"],
+        "conn_options": json.dumps({"schema": "bank", "sslmode": "disable"}),
+    }
+
+
+def _mysql(box: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "kind": "mysql",
+        "host": box["host"],
+        "port": box["port"],
+        "database_name": "shop",
+        "conn_options": json.dumps({"sslmode": "disable"}),
+    }
+
+
 def _source(
     seed: Seed,
-    warehouse: dict[str, Any],  # noqa: F811
+    target: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
     user: str,
+    password: str = PASSWORD,
 ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Ngân hàng")
     admin = seed.row(
@@ -56,19 +78,15 @@ def _source(
         org_id=org,
         data_space_id=space,
         name="Core banking",
-        kind="postgresql",
-        host=warehouse["host"],
-        port=warehouse["port"],
-        database_name=warehouse["database"],
-        conn_options=json.dumps({"schema": "bank", "sslmode": "disable"}),
         secret_ref=ref,
         mode="federated",
         authority_level="level_1",
         freshness_sla="1 day",
         status="testing",
+        **target,
     )
     monkeypatch.setattr(
-        questions, "_secrets", StaticReader({ref: {"user": user, "password": PASSWORD}})
+        questions, "_secrets", StaticReader({ref: {"user": user, "password": password}})
     )
     return org, admin, source
 
@@ -100,7 +118,7 @@ async def test_a_read_only_account_passes_each_check_and_queues_the_first_scan(
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    org, admin, source = _source(seed, warehouse, monkeypatch, "loans_reader")
+    org, admin, source = _source(seed, _postgres(warehouse), monkeypatch, "loans_reader")
     await _test(org, admin, source)
     status, mode, authority, sla, last_test, version = _row(seed, source)
     assert (status, mode, authority) == ("active", "federated", "level_1") and sla is not None
@@ -137,7 +155,7 @@ async def test_an_account_that_may_insert_is_refused_with_the_revoke_statement(
     ddl_server: dict[str, str],
 ) -> None:
     _writer(ddl_server["dataagent"])
-    org, admin, source = _source(seed, warehouse, monkeypatch, WRITER)
+    org, admin, source = _source(seed, _postgres(warehouse), monkeypatch, WRITER)
     await _test(org, admin, source)
     status, _, _, _, last_test, _ = _row(seed, source)
     assert status == "needs_fix"
@@ -149,3 +167,49 @@ async def test_an_account_that_may_insert_is_refused_with_the_revoke_statement(
     )
     # Not usable, so not scanned.
     assert seed.one("SELECT count(*) FROM catalog.scan_run WHERE source_id = %s", source) == 0
+
+
+async def test_a_read_only_mysql_account_passes_each_check(
+    seed: Seed,
+    mysql: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    org, admin, source = _source(seed, _mysql(mysql), monkeypatch, "ro", "pw")
+    await _test(org, admin, source)
+    status, _, _, _, last_test, version = _row(seed, source)
+    assert status == "active", last_test
+    checks = {c["key"]: c for c in last_test["checks"]}
+    assert set(checks) == {"login", "tls", "catalog", "select", "read_only", "version"}
+    assert all(checks[k]["ok"] for k in ("login", "catalog", "select", "read_only", "version"))
+    assert checks["tls"]["blocking"] is False and last_test["fix"] is None
+    assert version and version.startswith("8.4")
+
+
+async def test_a_mysql_account_that_may_write_is_refused_with_the_revoke_statement(
+    seed: Seed,
+    mysql: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The container's own user holds ALL on its database.
+    org, admin, source = _source(seed, _mysql(mysql), monkeypatch, "reader", "pw")
+    await _test(org, admin, source)
+    status, _, _, _, last_test, _ = _row(seed, source)
+    assert status == "needs_fix"
+    read_only = next(c for c in last_test["checks"] if c["key"] == "read_only")
+    assert read_only["ok"] is False and "shop.*" in read_only["detail"]
+    fix = last_test["fix"]["sql"]
+    assert "REVOKE " in fix and "INSERT" in fix and "ON `shop`.* FROM 'reader'@'%';" in fix
+    assert seed.one("SELECT count(*) FROM catalog.scan_run WHERE source_id = %s", source) == 0
+
+
+async def test_an_account_that_sees_every_grant_is_judged_on_its_own(
+    seed: Seed,
+    mysql: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # root may read mysql.*, so the privilege views list every account's grants.
+    org, admin, source = _source(seed, _mysql(mysql), monkeypatch, "root", mysql["root_password"])
+    await _test(org, admin, source)
+    fix = _row(seed, source)[4]["fix"]["sql"]
+    assert "FROM 'root'@'%';" in fix
+    assert "'reader'@" not in fix and "mysql." not in fix

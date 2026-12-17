@@ -68,6 +68,22 @@ def ssl_mode(source: Source) -> str:
     return mode
 
 
+def ssl_modes(kind: str) -> tuple[str, ...]:
+    """The sslmodes a kind's driver honours. FreeTDS encrypts but cannot be made to check the
+    server's certificate: a verify mode would be a silent downgrade, so SQL Server refuses it."""
+    return ("disable", "require") if kind == "sqlserver" else SSL_MODES
+
+
+def _sqlserver_mode(source: Source) -> str:
+    mode = ssl_mode(source)
+    if mode not in ssl_modes("sqlserver"):
+        raise DriverError(
+            "sqlserver cannot verify the server certificate; set conn_options.sslmode to"
+            " require or disable"
+        )
+    return mode
+
+
 def _columns(cursor: Any) -> list[dict[str, str]]:
     return [
         {"name": str(item[0]), "type": str(item[1] or "unknown")}
@@ -94,6 +110,18 @@ def _rows(cursor: Any) -> Rows:
     description = cursor.description or ()
     columns = [{"name": str(item[0]), "type": str(item[1] or "unknown")} for item in description]
     return columns, [list(row) for row in cursor.fetchall()]
+
+
+def postgres_tls(mode: str, options: Any = None) -> str | ssl.SSLContext:
+    """asyncpg's ssl for `mode`. Given a verify mode as text, asyncpg looks only for
+    ~/.postgresql/root.crt, which no pod has, so verify-ca and verify-full could never connect: they
+    check against conn_options.ssl_ca, else the system's CA bundle, as libpq's sslrootcert=system."""
+    if mode not in ("verify-ca", "verify-full"):
+        return mode
+    ca = (options or {}).get("ssl_ca")
+    context = ssl.create_default_context(cafile=str(ca) if ca else None)
+    context.check_hostname = mode == "verify-full"
+    return context
 
 
 def _mysql_tls(mode: str, ca: Any) -> dict[str, Any]:
@@ -192,15 +220,7 @@ def sqlserver(
 ) -> Rows:
     """`sql` in a transaction that is rolled back: T-SQL has no READ ONLY transaction, so the
     rollback undoes a write a guard missed, and the login is expected to be db_datareader."""
-    mode = ssl_mode(source)
-    if mode in ("verify-ca", "verify-full"):
-        # FreeTDS encrypts but cannot be made to check the server's certificate from here: a
-        # verify mode would be a silent downgrade, so it is refused and the source must say
-        # `require` (encrypted, unverified) or `disable` in conn_options.
-        raise DriverError(
-            "sqlserver cannot verify the server certificate; set conn_options.sslmode to"
-            " require or disable"
-        )
+    mode = _sqlserver_mode(source)
     try:
         import pymssql
 
@@ -238,12 +258,7 @@ def sqlserver_batches(
 ) -> Iterator[Batch]:
     """`sql` read `batch` rows at a time (FreeTDS streams the result set), in a transaction rolled
     back at the end."""
-    mode = ssl_mode(source)
-    if mode in ("verify-ca", "verify-full"):
-        raise DriverError(
-            "sqlserver cannot verify the server certificate; set conn_options.sslmode to"
-            " require or disable"
-        )
+    mode = _sqlserver_mode(source)
     try:
         import pymssql
 

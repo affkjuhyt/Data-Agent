@@ -8,9 +8,13 @@ import {
   durationSeconds,
   getSourceSettings,
   patchSource,
+  SSL_MODES,
+  tlsOptions,
   type SourceRow,
+  type SslMode,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { doorOf } from './sourceDoors';
 
 /*
  * The settings SourcePatch takes that a person edits here. Host, database and the account are
@@ -37,6 +41,8 @@ const settings = z.object({
     .nullable(),
   query_timeout_s: z.coerce.number().int().min(5, 'Ít nhất 5 giây.').max(3600, 'Tối đa 3600 giây.'),
   max_concurrency: z.coerce.number().int().min(1, 'Ít nhất 1.').max(64, 'Tối đa 64.'),
+  // Null: the source never chose one, and the driver keeps its own default.
+  sslmode: z.enum(SSL_MODES).nullable(),
 });
 type Settings = z.output<typeof settings>;
 
@@ -66,6 +72,7 @@ export function SourceEditDialog({ source, onClose }: { source: SourceRow; onClo
         freshness_minutes: sla === null ? null : Math.round(sla / 60),
         query_timeout_s: now.query_timeout_s,
         max_concurrency: now.max_concurrency,
+        sslmode: (now.conn_options as { sslmode?: SslMode } | null)?.sslmode ?? null,
       }}
     />
   );
@@ -94,6 +101,7 @@ function SettingsForm({
         }),
         ...(dirty.query_timeout_s && { query_timeout_s: values.query_timeout_s }),
         ...(dirty.max_concurrency && { max_concurrency: values.max_concurrency }),
+        ...(dirty.sslmode && values.sslmode && { sslmode: values.sslmode }),
       });
     },
     { invalidates: [['listSourceRows'], ['getSource'], ['getSourceSettings']], onSuccess: onClose },
@@ -150,6 +158,25 @@ function SettingsForm({
       <FormRow label="Truy vấn song song" error={errors.max_concurrency?.message}>
         {(field) => <Input {...field} {...NUMBER} {...form.register('max_concurrency')} />}
       </FormRow>
+      {doorOf(source.connector) === 'warehouse' && (
+        <FormRow label="Mã hoá TLS" hint="Đổi thì nguồn về nháp và phải kiểm tra kết nối lại.">
+          {() => (
+            <Controller
+              control={form.control}
+              name="sslmode"
+              render={({ field }) => (
+                <Select
+                  label="Mã hoá TLS"
+                  placeholder="Mặc định của nguồn"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={tlsOptions(source.connector)}
+                />
+              )}
+            />
+          )}
+        </FormRow>
+      )}
     </Dialog>
   );
 }

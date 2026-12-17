@@ -109,6 +109,13 @@ const STATUS_LABEL: Record<Source['status'], string> = {
   archived: 'Đã lưu trữ',
 };
 
+/** The api's reason codes for a source sent back to draft; a test's reason is already a sentence. */
+const REASON_LABEL: Record<string, string> = {
+  credentials_changed: 'đổi tài khoản, cần kiểm tra lại',
+  tls_changed: 'đổi mã hoá TLS, cần kiểm tra lại',
+  restored: 'vừa khôi phục, cần kiểm tra lại',
+};
+
 /** "core-db.noibo:1521/CORE"; empty for a source without a host (files, SharePoint). */
 const endpointOf = (raw: SourceWire) =>
   raw.host
@@ -207,7 +214,15 @@ function readSourceRow(
     refresh_text: raw.refresh_text ?? live?.refresh_text ?? null,
     status_label:
       raw.status_label ??
-      [STATUS_LABEL[source.status], source.status_reason].filter(Boolean).join(', '),
+      // Why a source is fine says nothing: the reason is kept for what needs a look.
+      [
+        STATUS_LABEL[source.status],
+        source.status === 'active' || source.status === 'archived' || !source.status_reason
+          ? null
+          : (REASON_LABEL[source.status_reason] ?? source.status_reason),
+      ]
+        .filter(Boolean)
+        .join(', '),
     schema_drift: raw.schema_drift ?? driftId !== null,
     drift_id: driftId,
     lag_seconds: raw.lag_seconds ?? live?.lag_seconds ?? null,
@@ -496,12 +511,43 @@ export interface SecretRef {
  */
 export const listSecretRefs = () => ok<Page<SecretRef>>(api.GET('/v1/secret-refs'));
 
+export type SslMode = NonNullable<components['schemas']['SourceCreate']['sslmode']>;
+
 export interface NewSource {
   name: string;
   connector: string;
   mode: 'federated' | 'ingest';
-  config: { host: string; port: number; database: string; username: string; password: string };
+  config: {
+    host: string;
+    port: number;
+    database: string;
+    username: string;
+    password: string;
+    /** Unset: the api keeps the driver's fail-closed default (verify-full). */
+    sslmode?: SslMode;
+  };
 }
+
+export const SSL_MODES = [
+  'disable',
+  'require',
+  'verify-ca',
+  'verify-full',
+] as const satisfies SslMode[];
+
+const TLS: { value: SslMode; label: string }[] = [
+  { value: 'verify-full', label: 'Xác minh đầy đủ' },
+  { value: 'verify-ca', label: 'Xác minh CA' },
+  { value: 'require', label: 'Bắt buộc, không xác minh chứng chỉ' },
+  { value: 'disable', label: 'Tắt' },
+];
+
+/** SQL Server's driver cannot check a certificate: the api refuses verify-* for it (422). */
+export const tlsOptions = (connector: string) =>
+  connector === 'sqlserver' ? TLS.filter((o) => !o.value.startsWith('verify')) : TLS;
+
+export const defaultTls = (connector: string): SslMode =>
+  connector === 'sqlserver' ? 'require' : 'verify-full';
 
 type SourceKind = components['schemas']['SourceCreate']['kind'];
 
@@ -529,6 +575,7 @@ const sourceBody = (body: Partial<NewSource>) => ({
         host: body.config.host || null,
         port: body.config.port || null,
         database_name: body.config.database || null,
+        sslmode: body.config.sslmode,
         credentials: body.config.username
           ? { username: body.config.username, password: body.config.password ?? '' }
           : null,
@@ -536,31 +583,54 @@ const sourceBody = (body: Partial<NewSource>) => ({
     : {}),
 });
 
+/** The api answers a taken name with a bare 409 `conflict`: the database's unique index. */
+const nameTaken = async <T>(name: string | undefined, send: () => Promise<T>): Promise<T> => {
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof V1Error && error.code === 'conflict')) throw error;
+    throw new V1Error(
+      409,
+      'conflict',
+      `Đã có nguồn tên "${name ?? ''}" trong Data Space này (có thể ở mục Đã lưu trữ). Hãy đặt tên khác.`,
+    );
+  }
+};
+
 /** POST /v1/sources creates the source as draft; nothing is read before :test passes. */
 export const createSource = async (body: NewSource) =>
   readSourceRow(
-    await ok<SourceWire>(
-      api.POST('/v1/sources', {
-        body: {
-          ...sourceBody(body),
-          name: body.name,
-          kind: kindOf(body.connector),
-          mode: body.mode,
-        },
-      }),
+    await nameTaken(body.name, () =>
+      ok<SourceWire>(
+        api.POST('/v1/sources', {
+          body: {
+            ...sourceBody(body),
+            name: body.name,
+            kind: kindOf(body.connector),
+            mode: body.mode,
+          },
+        }),
+      ),
     ),
     [],
   );
 
-/** SourcePatch keeps the kind, host and database; the name and the secret can change. */
+/** SourcePatch keeps the kind, host and database; the name, the secret and TLS can change. */
 export const updateSource = async (id: string, body: Partial<NewSource>) => {
-  const { name, credentials } = sourceBody(body) as {
+  const { name, credentials, sslmode } = sourceBody(body) as {
     name?: string;
     credentials?: { username: string; password: string } | null;
+    sslmode?: SslMode;
   };
   return readSourceRow(
-    await ok<SourceWire>(
-      api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body: { name, credentials } }),
+    await nameTaken(name, () =>
+      ok<SourceWire>(
+        api.PATCH('/v1/sources/{id}', {
+          params: { path: { id } },
+          // No credentials keeps the stored account; the api refuses null.
+          body: { name, credentials: credentials ?? undefined, sslmode },
+        }),
+      ),
     ),
     [],
   );
@@ -572,7 +642,13 @@ type SourcePatch = components['schemas']['SourcePatch'];
 /** What the edit form shows: the fields SourcePatch takes, as the source has them now. */
 type SourceSettings = Pick<
   SourceView,
-  'name' | 'authority_level' | 'freshness_sla' | 'query_timeout_s' | 'max_concurrency' | 'status'
+  | 'name'
+  | 'authority_level'
+  | 'freshness_sla'
+  | 'query_timeout_s'
+  | 'max_concurrency'
+  | 'status'
+  | 'conn_options'
 >;
 
 export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
@@ -582,12 +658,20 @@ export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
 export const patchSource = async (id: string, body: SourcePatch) =>
   ok<SourceView>(api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body }));
 
+/** DELETE /v1/sources/{id}: an archived source leaves for good; its tables and history stay. */
+export const deleteSource = (id: string) =>
+  ok<void>(api.DELETE('/v1/sources/{id}', { params: { path: { id } } }));
+
 export interface ConnectionCheck {
   key: 'network' | 'login' | 'tls' | 'catalog' | 'select' | 'read_only' | 'version';
   title: string;
   ok: boolean;
   detail: string;
+  /** false: a failed check that is shown, not held against the source (TLS the owner turned off). */
+  blocking?: boolean;
 }
+
+export const checkFailed = (c: ConnectionCheck) => !c.ok && c.blocking !== false;
 
 /** POST /v1/sources/{id}:test. PROPOSAL: the shape of the result. */
 export interface ConnectionTest {
@@ -631,7 +715,7 @@ const CHECK_KEYS: ConnectionCheck['key'][] = [
   'version',
 ];
 
-function testFromSource(row: SourceRow): ConnectionTest {
+export function testFromSource(row: SourceRow): ConnectionTest {
   const ok = row.status !== 'needs_fix';
   const tested = row.last_test?.checks ?? [];
   return {
@@ -646,6 +730,7 @@ function testFromSource(row: SourceRow): ConnectionTest {
             title: c.title,
             ok: c.ok,
             detail: c.detail,
+            blocking: c.blocking,
           }))
         : [
             {
