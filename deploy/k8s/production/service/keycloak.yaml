@@ -169,6 +169,6 @@ spec:
   - port: 8111
     targetPort: 8111
     name: health
-  # Browsers need to reach Keycloak directly for the login redirect —
-  # single-node appliance mode, no ingress controller — see kong.yaml.
+  # The browser's login redirect reaches Keycloak here when no Ingress fronts it; an install with an
+  # app_domain (and the Argo overlay) makes this a ClusterIP behind ingress.yaml.
   type: NodePort

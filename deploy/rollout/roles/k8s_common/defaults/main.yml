@@ -260,6 +260,10 @@ minio_user: minio
 
 public_api_url: "{{ 'https://api.' ~ app_domain if app_domain | length > 0 else 'https://dataagent.example.vn' }}"
 keycloak_public_url: "{{ 'https://auth.' ~ app_domain if app_domain | length > 0 else 'https://sso.example.vn' }}"
+# Behind the Ingress Keycloak is reached on its paths there only (/realms/aeroflow, /resources):
+# its NodePort would open the admin console and the master realm on every node.
+keycloak_behind_ingress: "{{ k8s_env == 'production' and app_domain | length > 0 }}"
+keycloak_clusterip_sed: "sed -e '/nodePort: 30110/d' -e 's/^  type: NodePort$/  type: ClusterIP/'"
 langfuse_public_url: https://langfuse.example.vn
 keycloak_admin_user: admin
 clickhouse_user: clickhouse

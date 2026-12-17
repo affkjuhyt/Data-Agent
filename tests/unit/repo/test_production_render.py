@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import shlex
+import subprocess
 
 import pytest
 import yaml
@@ -120,3 +122,42 @@ def test_the_overlay_allows_every_app_host_as_a_frontend_origin() -> None:
     hosts = json.loads(_overlay_patch_value("frontend-env", "/data/VITE_APP_HOSTS"))
     origins = _overlay_patch_value("setup-env", "/data/FRONTEND_ORIGINS").split(",")
     assert sorted(origins) == sorted(f"https://{host}" for host in hosts.values())
+
+
+def _keycloak_service(text: str) -> dict:
+    return next(
+        d
+        for d in yaml.safe_load_all(text)
+        if d and d["kind"] == "Service" and d["metadata"]["name"] == "keycloak"
+    )
+
+
+def test_behind_the_ingress_keycloak_is_reached_only_through_it() -> None:
+    manifest = PRODUCTION / "service" / "keycloak.yaml"
+    assert _keycloak_service(manifest.read_text())["spec"]["ports"][0]["nodePort"] == 30110
+    defaults = yaml.safe_load(DEFAULTS.read_text())
+    assert defaults["keycloak_behind_ingress"] == (
+        "{{ k8s_env == 'production' and app_domain | length > 0 }}"
+    )
+    rewritten = subprocess.run(
+        [*shlex.split(defaults["keycloak_clusterip_sed"]), str(manifest)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    service = _keycloak_service(rewritten)
+    assert service["spec"]["type"] == "ClusterIP"
+    assert not any("nodePort" in port for port in service["spec"]["ports"])
+    play = (REPO / "deploy" / "rollout" / "deploy.yml").read_text()
+    assert "{% if keycloak_behind_ingress | bool %}" in play
+    assert "{{ keycloak_clusterip_sed }}" in play
+    overlay = yaml.safe_load(
+        (REPO / "deploy/k8s/overlays/production/kustomization.yaml").read_text()
+    )
+    (patch,) = (
+        p for p in overlay["patches"] if p["target"] == {"kind": "Service", "name": "keycloak"}
+    )
+    assert yaml.safe_load(patch["patch"]) == [
+        {"op": "replace", "path": "/spec/type", "value": "ClusterIP"},
+        {"op": "remove", "path": "/spec/ports/0/nodePort"},
+    ]
