@@ -112,31 +112,31 @@ describe('AreaSidebar', () => {
   it('lists the area pages with the pages that hang off them', () => {
     render(sidebar());
     expect(screen.getByRole('link', { name: 'SQL' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Pipeline' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Pipelines' })).toHaveAttribute(
       'href',
       '/data/pipelines',
     );
-    expect(screen.getByRole('link', { name: 'Dòng dữ liệu' })).toHaveAttribute(
-      'href',
-      '/data/lineage',
-    );
-    expect(screen.getByRole('link', { name: 'Job nạp' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Lineage' })).toHaveAttribute('href', '/data/lineage');
+    expect(screen.getByRole('link', { name: 'Lượt nạp' })).toBeInTheDocument();
   });
 
   it('lights the page a detail screen belongs to', () => {
     render(sidebar({ page: 'SOURCE' }));
-    expect(screen.getByRole('link', { name: 'Nguồn' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Cơ sở dữ liệu' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   it('leaves out what the viewer may not open', () => {
     render(sidebar({ capabilities: [] }));
-    expect(screen.queryByRole('link', { name: 'Nguồn' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Job nạp' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cơ sở dữ liệu' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Lượt nạp' })).toBeNull();
   });
 
   it('shows whoever prepares data every page of Agents, and someone who asks the short list', () => {
     const { unmount } = render(sidebar({ area: 'agents', page: 'TEAM' }));
-    expect(screen.getByRole('link', { name: 'Điều phối' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Agent → Agent' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Vận hành' })).toBeInTheDocument();
     unmount();
     render(sidebar({ area: 'data', page: 'UPLOAD', surface: 'ask' }));

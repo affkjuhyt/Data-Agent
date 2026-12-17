@@ -6,15 +6,15 @@ constraint's old name.
 
 Fresh installs get the same from the generated dataagent.sql; every statement is idempotent.
 
-Revision ID: v3_0083
-Revises: v3_0082
+Revision ID: v3_0084
+Revises: v3_0083
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "v3_0083"
-down_revision = "v3_0082"
+revision = "v3_0084"
+down_revision = "v3_0083"
 branch_labels = None
 depends_on = None
 

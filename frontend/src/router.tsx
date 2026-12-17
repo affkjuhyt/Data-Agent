@@ -4,67 +4,134 @@ import {
   createRoute,
   createRouter,
   redirect,
+  type LocationRewrite,
   type RouterHistory,
 } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 import App from './App';
-import { canonicalArea } from './appHosts';
+import {
+  appHosts,
+  appOfArea,
+  appOfHost,
+  canonicalArea,
+  resolveLegacy,
+  type AppHosts,
+  type AppKey,
+} from './appHosts';
 import { landingFor } from './AppStateContext';
+import { firstPageOf } from './constants';
 import { routePath } from './routePath';
 
 /*
  * The app's URLs: /<area>[/<page>[/<id>]], the page lowercased (/admin/data_spaces/<id>). The
- * routes only match and canonicalise an upper-case page to its lower-case form. Which screen a page draws stays in ROUTE_MAP, read by App
- * through useAppState(), so the screens did not change when the router did.
+ * routes only match and canonicalise an upper-case page to its lower-case form. Which screen a page
+ * draws stays in ROUTE_MAP, read by App through useAppState(), so the screens did not change when
+ * the router did. On an app's own host the address drops the area (agents.<domain>/run/1): a
+ * rewrite adds it back before matching, so the routes and the router's location keep it.
  */
 type Params = { area: string; page?: string; id?: string };
+type AppArea = Exclude<AppKey, 'root'>;
+// `area` is the app whose host this is; `onRoot` is the root domain of a host table.
+type Host = { hosts: AppHosts | null; hostname: string; area: AppArea | null; onRoot: boolean };
 
-function canonical({ area, page, id }: Params): void {
+function canonical({ area, page, id }: Params, search: string, host: Host): void {
   const current = canonicalArea(area);
-  if (current !== area || (page !== undefined && page !== page.toLowerCase()))
+  // A link built on the root domain (email, Slack, bookmark) for a page of an app with its own host.
+  const legacy =
+    host.onRoot && appOfArea(current) !== 'root'
+      ? resolveLegacy(routePath(area, page, id), host)
+      : null;
+  if (legacy?.external) {
+    window.location.replace(legacy.href);
+    return;
+  }
+  const firstPage =
+    host.area === current && page === undefined ? firstPageOf(host.area) : undefined;
+  if (current !== area || firstPage || (page !== undefined && page !== page.toLowerCase()))
     throw redirect({
-      href: `${routePath(current, page?.toUpperCase(), id)}${window.location.search}`,
+      href: `${routePath(current, (page ?? firstPage)?.toUpperCase(), id)}${search}`,
       replace: true,
     });
 }
 
-function routeTreeOf(layout: () => ReactElement) {
+function landingOf(host: Host): string {
+  if (host.area) return routePath(host.area, firstPageOf(host.area));
+  if (host.onRoot) return routePath('home');
+  return routePath(landingFor().module, landingFor().sub);
+}
+
+function routeTreeOf(layout: () => ReactElement, host: Host) {
   const rootRoute = createRootRoute({ component: layout, notFoundComponent: layout });
+  const toCanonical = ({ params, location }: { params: Params; location: { searchStr: string } }) =>
+    canonical(params, location.searchStr, host);
 
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    beforeLoad: () => {
-      throw redirect({
-        href: `${routePath(landingFor().module, landingFor().sub)}${window.location.search}`,
-        replace: true,
-      });
+    beforeLoad: ({ location }) => {
+      throw redirect({ href: `${landingOf(host)}${location.searchStr}`, replace: true });
     },
   });
   const areaRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '$area',
-    beforeLoad: ({ params }) => canonical(params),
+    beforeLoad: toCanonical,
   });
   const pageRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '$area/$page',
-    beforeLoad: ({ params }) => canonical(params),
+    beforeLoad: toCanonical,
   });
   const recordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '$area/$page/$id',
-    beforeLoad: ({ params }) => canonical(params),
+    beforeLoad: toCanonical,
   });
   return rootRoute.addChildren([indexRoute, areaRoute, pageRoute, recordRoute]);
 }
 
-/** The app's router; tests pass a memory history and a small layout in place of App. */
+/** Adds the app's area to a path of its host before matching and takes it off before history. */
+function hostRewrite(app: AppArea): LocationRewrite {
+  const prefix = `/${app}`;
+  const firstSegment = (pathname: string) => pathname.split('/')[1] ?? '';
+  return {
+    input: ({ url }) => {
+      // /analysis/... on the analyst host is the old alias, redirected by canonical().
+      if (canonicalArea(firstSegment(url.pathname)) !== app)
+        url.pathname = `${prefix}${url.pathname === '/' ? '' : url.pathname}`;
+      return url;
+    },
+    output: ({ url }) => {
+      if (firstSegment(url.pathname) === app)
+        url.pathname = url.pathname.slice(prefix.length) || '/';
+      return url;
+    },
+  };
+}
+
+/**
+ * The app's router. Tests pass a memory history, a small layout in place of App, and the host
+ * table and hostname the browser would give.
+ */
 export function createAppRouter({
   history = createBrowserHistory(),
   layout = App,
-}: { history?: RouterHistory; layout?: () => ReactElement } = {}) {
-  return createRouter({ routeTree: routeTreeOf(layout), history });
+  hosts = appHosts(),
+  hostname = window.location.hostname,
+}: {
+  history?: RouterHistory;
+  layout?: () => ReactElement;
+  hosts?: AppHosts | null;
+  hostname?: string;
+} = {}) {
+  const app = appOfHost(hostname, hosts);
+  const area = app && app !== 'root' ? app : null;
+  const host: Host = { hosts, hostname, area, onRoot: app === 'root' };
+  return createRouter({
+    routeTree: routeTreeOf(layout, host),
+    history,
+    rewrite: area ? hostRewrite(area) : undefined,
+  });
 }
 
 type AppRouter = ReturnType<typeof createAppRouter>;

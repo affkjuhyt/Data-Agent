@@ -1,5 +1,6 @@
 import { Button } from '../../design-system/Button';
 import keycloak from '../../lib/keycloak';
+import { signedOutAddress } from '../../appHosts';
 import { AuthScreen } from './AuthScreen';
 
 /*
@@ -19,7 +20,7 @@ export function NoAccount({ email, onRetry }: { email?: string; onRetry: () => v
         <Button icon="refresh" onClick={onRetry}>
           Kiểm tra lại
         </Button>
-        <Button kind="secondary" onClick={() => keycloak.logout({ redirectUri: window.location.origin })}>
+        <Button kind="secondary" onClick={() => keycloak.logout({ redirectUri: signedOutAddress() })}>
           Đăng xuất
         </Button>
       </div>

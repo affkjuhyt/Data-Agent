@@ -74,14 +74,9 @@ describe('rail capabilities', () => {
     expect(result.current).not.toHaveProperty('USERS');
   });
 
-  it('keeps Ghi ngược under SQL and only when the viewer may write back', () => {
-    expect(ids(railFor(AREA_RAILS.data, ['writeback']))).not.toContain('WRITEBACK');
-    expect(doorLinksFor('data', 'SQL', ['admin']).map((link) => link.id)).not.toContain(
-      'WRITEBACK',
-    );
-    expect(doorLinksFor('data', 'LINEAGE', ['writeback']).map((link) => link.id)).toContain(
-      'WRITEBACK',
-    );
+  it('lists Ghi ngược in Chuẩn bị and only when the viewer may write back', () => {
+    expect(ids(railFor(AREA_RAILS.data, ['admin']))).not.toContain('WRITEBACK');
+    expect(ids(railFor(AREA_RAILS.data, ['writeback']))).toContain('WRITEBACK');
   });
 
   it('loads no counter for an item the viewer does not see', async () => {

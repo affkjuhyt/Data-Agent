@@ -9218,11 +9218,25 @@ CREATE TRIGGER knowledge_page_version_count_run AFTER INSERT ON context.knowledg
 
 -- covers: context.knowledge_source_link#1
 -- Sources are fixed once the version leaves draft (BR-164); exec_publication sources belong to
--- hypothesis pages only (BR-194).
+-- hypothesis pages only (BR-194). A document or page source is kept at least as classified as
+-- what it cites (BR-163), whoever writes it: a collection that keeps personal data for authorised
+-- readers holds it unmasked, and a page is as classified as its own sources.
 CREATE FUNCTION context.knowledge_source_link_guard()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE v_status text; v_kind text;
+DECLARE v_status text; v_kind text; v_floor text;
 BEGIN
+  IF NEW.source_kind = 'document_version' THEN
+    SELECT CASE WHEN c.pii_policy = 'keep_for_authorized' THEN 'confidential' ELSE 'internal' END
+      INTO v_floor
+      FROM document.document d JOIN document.collection c ON c.id = d.collection_id
+     WHERE d.id = NEW.source_ref;
+  ELSIF NEW.source_kind = 'knowledge_page' THEN
+    SELECT classification INTO v_floor FROM context.knowledge_page WHERE id = NEW.source_ref;
+  END IF;
+  IF v_floor IS NOT NULL
+     AND context.classification_rank(v_floor) > context.classification_rank(NEW.classification) THEN
+    NEW.classification := v_floor;
+  END IF;
   SELECT v.status, p.kind INTO v_status, v_kind
     FROM context.knowledge_page_version v JOIN context.knowledge_page p ON p.id = v.page_id
    WHERE v.id = NEW.page_version_id;
