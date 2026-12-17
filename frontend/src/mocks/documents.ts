@@ -1076,7 +1076,7 @@ export const documentApi = (id: string, title: string, display: unknown) => ({
   progress: { chunks: 0, chunks_indexed: 0, pages_read: 0, pages_total: null, pages_usable: 0 },
   blocking_quality_issues: 0,
   open_quality_issues: 0,
-  sha256: '',
+  sha256: 'd0c5'.repeat(16),
   size_bytes: 0,
   page_count: null,
   doc_no: null,

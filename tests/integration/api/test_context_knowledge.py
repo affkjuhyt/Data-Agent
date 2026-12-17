@@ -841,6 +841,14 @@ async def test_a_saved_answer_over_personal_data_is_confidential_and_a_personal_
             (saved.json()["version_id"],),
         )
         assert cur.fetchone() == ("confidential", ["ws.tien_gui.so_cccd"])
+    # The editor carries these columns into the next version, so the reader returns them.
+    async with client(wiki) as api:
+        read = await api.get(
+            f"/v1/knowledge-page-versions/{saved.json()['version_id']}",
+            headers=wiki.headers("author"),
+        )
+    assert read.status_code == 200, read.text
+    assert read.json()["sources"][0]["pii_column_refs"] == ["ws.tien_gui.so_cccd"]
 
 
 async def test_an_ingest_run_reads_only_the_latest_version_of_a_dataset_of_its_data_space(

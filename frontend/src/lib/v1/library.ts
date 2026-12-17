@@ -56,6 +56,8 @@ export interface LibraryDocument {
   page_count: number | null;
   size_bytes: number;
   supersedes_id: string | null;
+  /** The file's hash: a knowledge page citing it records which content it read. */
+  sha256: string;
   error: string | null;
   updated_at: string;
 }
@@ -102,6 +104,7 @@ function readLibraryDocument(raw: Schemas['DocumentListItem']): LibraryDocument 
     page_count: raw.page_count,
     size_bytes: raw.size_bytes,
     supersedes_id: raw.supersedes_id,
+    sha256: raw.sha256,
     error: raw.error,
     updated_at: raw.updated_at,
   };

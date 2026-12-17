@@ -178,30 +178,37 @@ function EditorForm({
 
   const errors = form.formState.errors;
   const added = new Set(sources.map((s) => s.source_ref));
+  const source = (
+    kind: KnowledgeSource['source_kind'],
+    ref: string,
+    label: string,
+    content_sha256?: string,
+  ): KnowledgeSource => ({
+    source_key: ref,
+    source_kind: kind,
+    source_ref: ref,
+    source_label: label,
+    content_sha256,
+    classification: 'internal',
+  });
+  // A document is itself a version: a new edition is a new document that supersedes it.
   const candidates = [
     ...(documents.data?.items ?? []).map((d) => ({
-      value: `document_version:${d.id}`,
       label: `Tài liệu: ${d.title}`,
+      source: source('document_version', d.id, d.title, d.sha256 || undefined),
     })),
     ...(pages.data?.items ?? [])
       .filter((p) => p.id !== page?.id && p.status !== 'retired')
-      .map((p) => ({ value: `knowledge_page:${p.id}`, label: `Trang: ${p.title}` })),
-  ].filter((option) => !added.has(option.value.split(':')[1]));
-  const addSource = (value: string) => {
-    const option = candidates.find((c) => c.value === value);
-    if (!option) return;
-    const [kind, ref] = value.split(':') as [KnowledgeSource['source_kind'], string];
-    setSources((list) => [
-      ...list,
-      {
-        source_key: ref,
-        source_kind: kind,
-        source_ref: ref,
-        source_label: option.label.replace(/^(Tài liệu|Trang): /, ''),
-        external: false,
-        classification: 'internal',
-      },
-    ]);
+      .map((p) => ({
+        label: `Trang: ${p.title}`,
+        source: source('knowledge_page', p.id, p.title),
+      })),
+  ]
+    .filter((option) => !added.has(option.source.source_ref))
+    .map((option) => ({ ...option, value: option.source.source_ref }));
+  const addSource = (ref: string) => {
+    const option = candidates.find((c) => c.value === ref);
+    if (option) setSources((list) => [...list, option.source]);
   };
   const noSource = form.formState.isSubmitted && sources.length === 0;
   // A source a claim or figure cites stays: the version would name no source for it.

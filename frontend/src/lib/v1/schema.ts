@@ -25347,6 +25347,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Pii Column Refs */
+            pii_column_refs: string[];
             /** Source Kind */
             source_kind: string;
             /** Source Label */

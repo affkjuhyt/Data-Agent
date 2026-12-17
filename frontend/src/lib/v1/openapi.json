@@ -50602,6 +50602,13 @@
       "title": "Id",
       "type": "string"
      },
+     "pii_column_refs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Pii Column Refs",
+      "type": "array"
+     },
      "source_kind": {
       "title": "Source Kind",
       "type": "string"
@@ -50625,7 +50632,8 @@
      "external",
      "content_sha256",
      "data_space_id",
-     "classification"
+     "classification",
+     "pii_column_refs"
     ],
     "title": "SourceView",
     "type": "object"

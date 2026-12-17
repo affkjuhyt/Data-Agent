@@ -216,13 +216,27 @@ export const getKnowledgePage = async (id: string) => {
   return readRendered(raw, pages?.items ?? [], people);
 };
 
+/** Every version, newest first: the api pages them oldest first. */
+const readVersions = async (id: string) => {
+  const items: Schemas['KnowledgeVersionView'][] = [];
+  let page_token: string | undefined;
+  do {
+    const page = await ok<Page<Schemas['KnowledgeVersionView']>>(
+      api.GET('/v1/knowledge-pages/{id}/versions', {
+        params: { path: { id }, query: { page_size: 500, page_token } },
+      }),
+    );
+    items.push(...page.items);
+    page_token = page.next_page_token || undefined;
+  } while (page_token);
+  return items.sort((a, b) => b.version - a.version);
+};
+
 export const listKnowledgePageVersions = async (id: string) => {
-  const page = await ok<Page<Schemas['KnowledgeVersionView']>>(
-    api.GET('/v1/knowledge-pages/{id}/versions', { params: { path: { id } } }),
-  );
+  const versions = await readVersions(id);
   return {
-    ...page,
-    items: page.items.map(
+    next_page_token: '',
+    items: versions.map(
       (v): KnowledgePageVersion => ({
         id: v.id,
         version: v.version,
@@ -264,10 +278,7 @@ const SUBJECT: Record<KnowledgeKind, Schemas['KnowledgePageCreate']['subject_kin
  * source_key, so they still cite the same sources in the new version.
  */
 export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDraftBase> {
-  const versions = await ok<Page<Schemas['KnowledgeVersionView']>>(
-    api.GET('/v1/knowledge-pages/{id}/versions', { params: { path: { id: pageId } } }),
-  );
-  const latest = [...versions.items].sort((a, b) => b.version - a.version)[0];
+  const [latest] = await readVersions(pageId);
   if (!latest) return { open: null, body: '', summary: '', sources: [], rest: { claims: [] } };
   const raw = await ok<Schemas['RenderedKnowledgePage']>(
     api.GET('/v1/knowledge-page-versions/{id}', { params: { path: { id: latest.id } } }),
@@ -289,6 +300,7 @@ export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDr
       content_sha256: s.content_sha256,
       data_space_id: s.data_space_id,
       classification: s.classification as KnowledgeSource['classification'],
+      pii_column_refs: s.pii_column_refs,
     })),
     rest: {
       claims: (raw.claims ?? []).map((c) => ({

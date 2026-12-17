@@ -591,6 +591,8 @@ class SourceView(View):
     content_sha256: str
     data_space_id: uuid.UUID
     classification: str
+    # Carried into the next version, whose policy masks these columns of the source.
+    pii_column_refs: list[str]
 
 
 class ClaimView(View):

@@ -105,12 +105,16 @@ describe('Trang tri thức, the list', () => {
     const body = within(dialog).getByRole('textbox', { name: 'Nội dung' });
     fireEvent.change(body, { target: { value: 'Biểu phí: ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Thêm nguồn/ }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Trang: Ngân hàng B' }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Tài liệu: Quy chế trích lập dự phòng nội bộ' }),
+    );
     const statement = within(dialog).getByRole('textbox', { name: 'Câu khẳng định' });
     // BR-162 holds for a claim too.
     fireEvent.change(statement, { target: { value: 'Phí là 5 nghìn đồng.' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Nguồn của khẳng định/ }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Ngân hàng B' }));
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Quy chế trích lập dự phòng nội bộ' }),
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm khẳng định' }));
     expect(within(dialog).getByText(/Câu khẳng định không có số/)).toBeInTheDocument();
     fireEvent.change(statement, { target: { value: 'Chuyển khoản online miễn phí.' } });
@@ -137,6 +141,14 @@ describe('Trang tri thức, the list', () => {
       await fetch(`http://localhost/v1/knowledge-pages/${pageId}/versions`)
     ).json();
     expect(versions.items[0].status).toBe('pending_review');
+    const sent = await (
+      await fetch(`http://localhost/v1/knowledge-page-versions/${versions.items[0].id}`)
+    ).json();
+    // A document is cited as the edition it is, with the hash of its file.
+    expect(sent.sources[0]).toMatchObject({
+      source_kind: 'document_version',
+      content_sha256: 'd0c5'.repeat(16),
+    });
   });
 
   it('does not open the editor on a page whose draft is still open', async () => {
@@ -226,6 +238,8 @@ describe('Trang tri thức, the reader', () => {
     expect(draft.version.status).toBe('draft');
     expect(draft.claims).toHaveLength(1);
     expect(draft.claims[0].source_link_id).toBe(draft.sources[0].id);
+    // The masked columns go with the source, so the new version's policy still masks them.
+    expect(draft.sources[0].pii_column_refs).toEqual(['ws.khach_hang.so_cccd']);
 
     const notice = await screen.findByText(/Bản nháp v6 chưa gửi duyệt\./);
     expect(notice).toHaveTextContent('Ghi chú: Lãi suất tuần mới');

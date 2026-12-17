@@ -355,7 +355,7 @@ const problem = (status: number, code: string, detail: string) =>
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
 
-const source = (id: string, label: string): SourceView => ({
+const source = (id: string, label: string, pii_column_refs: string[] = []): SourceView => ({
   id,
   source_kind: 'document_version',
   source_ref: id,
@@ -365,6 +365,7 @@ const source = (id: string, label: string): SourceView => ({
   content_sha256: '0'.repeat(64),
   data_space_id: DS,
   classification: 'internal',
+  pii_column_refs,
 });
 
 const versionView = ({ sources: _s, claims: _c, ...version }: MockVersion) => version;
@@ -403,7 +404,7 @@ const BANK_B_NOTES: Record<number, string> = { 5: 'Biểu phí tháng 10', 4: 'L
  * the owner accepted, waiting for a third person to certify it; the others one served version.
  */
 function versionsFixture(pages: KnowledgePageSummary[]): Record<string, MockVersion[]> {
-  const fee = source('src-bieu-phi', 'Biểu phí 07/10/2026');
+  const fee = source('src-bieu-phi', 'Biểu phí 07/10/2026', ['ws.khach_hang.so_cccd']);
   const bankB = [1, 2, 3, 4, 5].map((n) =>
     version('kp-bank-b', n, {
       status: n === 5 ? 'certified' : 'superseded',
@@ -545,12 +546,15 @@ export function createKnowledgeHandlers() {
         next_page_token: '',
       }),
     ),
-    http.get('*/v1/knowledge-pages/:id/versions', ({ params }) =>
-      HttpResponse.json({
-        items: [...(versions[String(params.id)] ?? [])].reverse().map(versionView),
-        next_page_token: '',
-      }),
-    ),
+    // Oldest first and two to a page, as the api's keyset pages them, so readers follow the token.
+    http.get('*/v1/knowledge-pages/:id/versions', ({ params, request }) => {
+      const from = Number(new URL(request.url).searchParams.get('page_token') ?? 0);
+      const all = versions[String(params.id)] ?? [];
+      return HttpResponse.json({
+        items: all.slice(from, from + 2).map(versionView),
+        next_page_token: from + 2 < all.length ? String(from + 2) : '',
+      });
+    }),
     http.get('*/v1/knowledge-pages/:id', ({ params }) => {
       const page = pages.find((p) => p.id === params.id);
       if (!page) return problem(404, 'not_found', 'Không có trang hoặc bạn thiếu quyền.');
@@ -595,6 +599,10 @@ export function createKnowledgeHandlers() {
       const body = (await request.json()) as Schemas['KnowledgeVersionCreate'];
       if (body.sources.length === 0)
         return problem(422, 'validation_failed', 'Một phiên bản cần ít nhất một nguồn.');
+      if (
+        body.sources.some((src) => src.content_sha256 && !/^[0-9a-f]{64}$/.test(src.content_sha256))
+      )
+        return problem(422, 'validation_failed', 'content_sha256 is not a SHA-256.');
       // The api's rules: one open (draft or waiting) version per page; no hand-written number.
       if (versions[page.id].some((v) => v.status === 'draft' || v.status === 'pending_review'))
         return problem(409, 'conflict', 'Trang đang có một phiên bản nháp hoặc chờ duyệt.');
@@ -619,7 +627,12 @@ export function createKnowledgeHandlers() {
         change_size: body.change_size ?? 'minor',
         origin: 'manual',
         created_at: new Date().toISOString(),
-        sources: body.sources.map((src) => source(ids.get(src.source_key)!, src.source_label)),
+        sources: body.sources.map((src) => ({
+          ...source(ids.get(src.source_key)!, src.source_label, src.pii_column_refs),
+          source_kind: src.source_kind,
+          source_ref: src.source_ref,
+          content_sha256: src.content_sha256 ?? '0'.repeat(64),
+        })),
         claims: body.claims.map((c, i) => ({
           id: `kc-${page.id}-${n}-${i}`,
           anchor: c.anchor,
