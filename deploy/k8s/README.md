@@ -343,11 +343,17 @@ containerPort` for every workload.
 
 ## Ingress
 
-Not included — it is cluster-specific. Point one at `kong:8100`; that is the only
-service meant to receive outside traffic. The dev set has no ingress: browsers
-use the NodePorts (frontend `30280`, Kong `30100`, Keycloak `30110`), and those
-URLs must match `public_api_url` / `keycloak_public_url` in the Ansible inventory. `kong-admin:8101` is a separate
-ClusterIP Service and must never be exposed.
+`production/ingress.yaml` is one Ingress with seven hosts and one certificate (`data-agent-tls`):
+the site root and `agents.`, `data.`, `analyst.`, `admin.` of the domain go to `frontend:8280`
+(the app is chosen by host, `VITE_APP_HOSTS` of the frontend ConfigMap), `api.` to `kong:8100`,
+`auth.` to `keycloak:8110`. `kong-admin:8101` is a separate ClusterIP Service with no rule and
+must never be exposed.
+
+A cluster changes three install values: `__APP_DOMAIN__` (also builds `__APP_HOSTS__`),
+`__INGRESS_CLASS__` and `__TLS_CLUSTER_ISSUER__` (inventory `app_domain`, `ingress_class`,
+`tls_cluster_issuer`; the Argo overlay patches them). The dev set has no ingress: browsers use the
+NodePorts (frontend `30280`, Kong `30100`, Keycloak `30110`), those URLs must match
+`public_api_url` / `keycloak_public_url`, and the frontend stays in prefix mode.
 
 ## Deliberately absent
 

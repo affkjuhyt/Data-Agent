@@ -56,7 +56,8 @@
     fail_msg: >-
       {{ item.key }} is empty or holds '|' or '&': set it in the inventory
       (llm_main_base_url, llm_fast_base_url, embedding_base_url, document_embed_url,
-      document_rerank_url, gpu_egress_cidr, frontend_origins; roles/k8s_common/defaults/main.yml).
+      document_rerank_url, gpu_egress_cidr, frontend_origins, app_domain, ingress_class,
+      tls_cluster_issuer; roles/k8s_common/defaults/main.yml).
     quiet: true
   loop: "{{ manifest_values | dict2items }}"
   loop_control:

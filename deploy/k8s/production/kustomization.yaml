@@ -12,6 +12,7 @@ resources:
   - configmap.yaml
   - networkpolicy-database.yaml
   - networkpolicy-service.yaml
+  - ingress.yaml
   - database/clickhouse.yaml
   - database/kafka.yaml
   - database/minio.yaml
