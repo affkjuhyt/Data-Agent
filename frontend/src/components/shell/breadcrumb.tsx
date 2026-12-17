@@ -21,6 +21,8 @@ const TARGET = new Map<string, { area: AreaId; page?: string }>();
 const remember = (label: string, target: { area: AreaId; page?: string }) => {
   const previous = TARGET.get(label);
   if (!previous) TARGET.set(label, target);
+  // An app's first page may share the app's name (Agents): the app keeps the word.
+  else if (previous.page === undefined && previous.area === target.area) return;
   else if (previous.area !== target.area || previous.page !== target.page) TARGET.delete(label);
 };
 

@@ -72,25 +72,24 @@ describe('navigation', () => {
     expect(landingFor()).toEqual({ module: 'analyst', sub: 'ASK' });
   });
 
-  it('opens Agents on Đội agent and the other areas on their landing', () => {
+  it('opens each app on its first sidebar page and Trang chủ on its landing', () => {
     expect(firstPageOf('agents')).toBe('TEAM');
-    expect(firstPageOf('analyst')).toBeUndefined();
+    expect(firstPageOf('analyst')).toBe('ASK');
     expect(firstPageOf('home')).toBeUndefined();
     expect(firstPageOf('account')).toBe('PROFILE');
   });
 
-  it('keeps Phân tích, Dữ liệu and Quản trị to their doors', () => {
-    const ids = (area: 'analyst' | 'data' | 'admin') =>
+  it('lists the sections of Dữ liệu and keeps Quản trị as it was', () => {
+    const ids = (area: 'data' | 'admin') =>
       (AREA_RAILS[area] ?? []).flatMap((group) => group.items.map((item) => item.id));
-    expect(ids('analyst')).toContain('DASHBOARD');
-    expect(ids('data')).toEqual([
-      'SOURCES',
-      'UPLOAD',
-      'COLLECTIONS',
-      'SQL',
-      'METRIC_CATALOG',
-      'PERIOD',
+    expect((AREA_RAILS.data ?? []).map((group) => group.label)).toEqual([
+      'Nguồn',
+      'Tài liệu',
+      'Ngữ nghĩa',
+      'Chuẩn bị',
+      'Kỳ chốt',
     ]);
+    expect(ids('data')).toContain('ENTITIES');
     expect(ids('admin')).toEqual([
       'USERS',
       'DATA_SPACES',
@@ -106,9 +105,9 @@ describe('navigation', () => {
 
   it('keeps a page that left the rail under its door', () => {
     expect(railItemOf('data', 'DRIFT')).toBe('SOURCES');
-    expect(railItemOf('data', 'PIPELINES')).toBe('SQL');
-    expect(railItemOf('data', 'GLOSSARY')).toBe('METRIC_CATALOG');
-    expect(railItemOf('data', 'DOC_QUALITY')).toBe('COLLECTIONS');
+    expect(railItemOf('data', 'PIPELINE')).toBe('PIPELINES');
+    expect(railItemOf('data', 'CATALOG')).toBe('METRIC_CATALOG');
+    expect(railItemOf('data', 'DOC_VALIDITY')).toBe('COLLECTIONS');
     expect(railItemOf('data', 'COMPARE')).toBe('PERIOD');
     expect(railItemOf('admin', 'MODELS')).toBe('SYSTEM');
     expect(isRailPage('data', 'LINEAGE')).toBe(true);

@@ -3,88 +3,119 @@ import { holds, type AreaId, type RailGroup, type Requires } from './components/
 export { AREAS } from './components/shell/areas';
 
 /*
- * Secondary rail per area (v3.1). The rail is drawn on its pages only: an area with a landing
- * (AREA_LANDING) opens on that full-width page and shows the rail once one of its pages is open,
- * as in Figma, where "v3.1 · Phân tích" has no rail and the detail screens do.
+ * The sidebar of each app (spec §5): sections of pages, drawn on every page of the app.
  * Page ids are upper-case internally and lower-case in the URL (/agents/runs ↔ RUNS);
  * routes.tsx maps every id below to a screen.
- * Rail items follow the Figma rails, minus the items that have no screen yet.
  */
 export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
   agents: [
     {
-      label: 'Agents',
+      label: 'Xây dựng',
       items: [
-        { id: 'TEAM', label: 'Đội agent' },
-        { id: 'RUNS', label: 'Lượt chạy' },
-        { id: 'EVALUATE', label: 'Đánh giá & triển khai' },
-        { id: 'ORCHESTRATION', label: 'Điều phối' },
-        { id: 'OPERATIONS', label: 'Vận hành' },
+        { id: 'TEAM', label: 'Agents', icon: 'agent' },
+        { id: 'BUILDER', label: 'Prompt → Agent', icon: 'sparkles' },
+        { id: 'TOOLS', label: 'Tools', icon: 'plug' },
+        { id: 'SKILLS', label: 'Skills', icon: 'layers' },
+        { id: 'SKILL_SUGGESTIONS', label: 'Đề xuất kỹ năng', icon: 'bookmark' },
       ],
     },
     {
-      label: 'Kỹ năng',
+      label: 'Phối hợp & chất lượng',
       items: [
-        { id: 'SKILLS', label: 'Thư viện' },
-        { id: 'SKILL_SUGGESTIONS', label: 'Đề xuất từ agent' },
-        { id: 'SKILL_VERSIONS', label: 'Đang chờ duyệt' },
-        { id: 'TOOLS', label: 'Công cụ' },
+        { id: 'ORCHESTRATION', label: 'Agent → Agent', icon: 'stream' },
+        { id: 'RUNS', label: 'Lượt chạy', icon: 'play' },
+        { id: 'EVALUATE', label: 'Agent Review', icon: 'approve' },
+        { id: 'SKILL_VERSIONS', label: 'Kỹ năng chờ duyệt', icon: 'clock' },
+        { id: 'OPERATIONS', label: 'Vận hành', icon: 'sliders' },
       ],
     },
   ],
   analyst: [
     {
+      label: 'Hỏi',
+      items: [
+        { id: 'ASK', label: 'Agent Chat', icon: 'chat' },
+        { id: 'SESSIONS', label: 'Phiên làm việc', icon: 'message' },
+      ],
+    },
+    {
       label: 'Phân tích',
       items: [
-        { id: 'ASK', label: 'Hỏi đáp' },
-        { id: 'DASHBOARD', label: 'Dashboard' },
-        { id: 'EXPLORE', label: 'Khám phá' },
+        { id: 'DASHBOARD', label: 'Dashboard', icon: 'chart' },
+        { id: 'EXPLORE', label: 'Khám phá', icon: 'search' },
         // P16 Kho riêng is out of navigation: publishing a thesis answers 501 until its page
         // drafter exists (deferred, docs/blueprint/STRATEGY.md §6, PL-03); features/vault stays.
-        // Hub of models + latest forecasts; create lives on the hub empty state, not the rail.
-        { id: 'FORECAST', label: 'Dự báo' },
-        { id: 'SESSIONS', label: 'Phiên làm việc' },
+        { id: 'FORECAST', label: 'Dự báo', icon: 'trending-up' },
       ],
     },
     {
       label: 'Theo dõi & báo cáo',
       items: [
-        { id: 'WATCH', label: 'Theo dõi' },
-        { id: 'ALERTS', label: 'Cảnh báo' },
-        { id: 'REPORTS', label: 'Báo cáo định kỳ' },
-        { id: 'DIGEST', label: 'Bản tin' },
+        { id: 'WATCH', label: 'Theo dõi', icon: 'eye' },
+        { id: 'ALERTS', label: 'Cảnh báo', icon: 'alert' },
+        { id: 'REPORTS', label: 'Báo cáo định kỳ', icon: 'calendar' },
+        { id: 'DIGEST', label: 'Bản tin', icon: 'mail' },
       ],
     },
   ],
   data: [
     {
-      label: 'Cơ sở dữ liệu',
-      items: [{ id: 'SOURCES', label: 'Nguồn', requires: 'admin_data' }],
-    },
-    {
-      label: 'Tệp số',
-      items: [{ id: 'UPLOAD', label: 'Tải tệp' }],
+      label: 'Nguồn',
+      items: [
+        { id: 'SOURCES', label: 'Cơ sở dữ liệu', icon: 'database', requires: 'admin_data' },
+        { id: 'CRAWL', label: 'Thu thập ngoài', icon: 'globe' },
+        { id: 'UPLOAD', label: 'Tải tệp', icon: 'upload' },
+        { id: 'JOBS', label: 'Lượt nạp', icon: 'refresh', requires: 'admin_data' },
+      ],
     },
     {
       label: 'Tài liệu',
-      items: [{ id: 'COLLECTIONS', label: 'Thư viện tài liệu' }],
+      items: [
+        { id: 'COLLECTIONS', label: 'Thư viện', icon: 'folder' },
+        { id: 'DOC_QUALITY', label: 'Hàng đợi chất lượng', icon: 'check' },
+        {
+          id: 'DOC_HEALTH',
+          label: 'Sức khỏe kho tài liệu',
+          icon: 'shield',
+          requires: 'admin_data',
+        },
+        { id: 'EXTRACTION_SCHEMAS', label: 'Schema trích xuất', icon: 'sheet' },
+      ],
     },
     {
-      label: 'Trên dữ liệu đã có',
+      label: 'Ngữ nghĩa',
       items: [
-        { id: 'SQL', label: 'SQL' },
-        { id: 'METRIC_CATALOG', label: 'Chỉ số' },
-        { id: 'PERIOD', label: 'Kỳ chốt' },
+        { id: 'ENTITIES', label: 'Semantic models', icon: 'directory' },
+        { id: 'METRIC_CATALOG', label: 'Chỉ số', icon: 'trending-up' },
+        { id: 'GLOSSARY', label: 'Thuật ngữ', icon: 'file' },
+        { id: 'KNOWLEDGE', label: 'Tri thức', icon: 'bookmark' },
+        { id: 'EXAMPLES', label: 'Câu hỏi mẫu', icon: 'info' },
       ],
+    },
+    {
+      label: 'Chuẩn bị',
+      items: [
+        { id: 'SQL', label: 'SQL', icon: 'table' },
+        { id: 'PIPELINES', label: 'Pipelines', icon: 'stream' },
+        { id: 'DATA_MARTS', label: 'Data mart', icon: 'server' },
+        { id: 'DATA_PRODUCTS', label: 'Data products', icon: 'layers' },
+        { id: 'QUALITY', label: 'Quy tắc chất lượng', icon: 'approve' },
+        { id: 'LINEAGE', label: 'Lineage', icon: 'lineage' },
+        { id: 'WRITEBACK', label: 'Ghi ngược', icon: 'rollback', requires: 'writeback' },
+      ],
+    },
+    {
+      label: 'Kỳ chốt',
+      items: [{ id: 'PERIOD', label: 'Kỳ chốt', icon: 'calendar' }],
     },
   ],
   account: [
     {
       label: 'Cá nhân',
       items: [
-        { id: 'PROFILE', label: 'Hồ sơ' },
-        { id: 'NOTIFICATIONS', label: 'Thông báo' },
-        { id: 'SHORTCUTS', label: 'Phím tắt' },
+        { id: 'PROFILE', label: 'Hồ sơ', icon: 'users' },
+        { id: 'NOTIFICATIONS', label: 'Thông báo', icon: 'bell' },
+        { id: 'SHORTCUTS', label: 'Phím tắt', icon: 'key' },
       ],
     },
   ],
@@ -94,25 +125,25 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       items: [
         // GET /v1/admin/users is admin's; Data Space, policies and access requests answer any
         // member their own share, so a steward still reaches them here.
-        { id: 'USERS', label: 'Người dùng & vai trò', requires: 'admin' },
-        { id: 'DATA_SPACES', label: 'Data Space' },
-        { id: 'POLICIES', label: 'Chính sách dữ liệu', requires: 'ask' },
-        { id: 'ACCESS_REQUESTS', label: 'Yêu cầu quyền' },
+        { id: 'USERS', label: 'Người dùng & vai trò', icon: 'users', requires: 'admin' },
+        { id: 'DATA_SPACES', label: 'Data Space', icon: 'database' },
+        { id: 'POLICIES', label: 'Chính sách dữ liệu', icon: 'lock', requires: 'ask' },
+        { id: 'ACCESS_REQUESTS', label: 'Yêu cầu quyền', icon: 'key' },
       ],
     },
     {
       label: 'Hệ thống',
       // Models, integrations and health are admin's (GET /v1/admin/*); compliance comes for the
       // model routing log (GET /v1/admin/model-route-decisions), a tab of Mô hình AI.
-      items: [{ id: 'SYSTEM', label: 'Hệ thống', requires: ['admin', 'compliance'] }],
+      items: [{ id: 'SYSTEM', label: 'Hệ thống', icon: 'cpu', requires: ['admin', 'compliance'] }],
     },
     {
       label: 'Tuân thủ',
       items: [
         // Separation of duties: the org admin holds `admin` only, so the audit log (audit_read)
         // and data-subject requests (compliance) are offered to the roles that may read them.
-        { id: 'AUDIT', label: 'Kiểm toán', requires: 'audit_read' },
-        { id: 'PRIVACY', label: 'Quyền riêng tư', requires: 'compliance' },
+        { id: 'AUDIT', label: 'Kiểm toán', icon: 'eye', requires: 'audit_read' },
+        { id: 'PRIVACY', label: 'Quyền riêng tư', icon: 'shield', requires: 'compliance' },
       ],
     },
   ],
@@ -121,7 +152,27 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
 export type Surface = 'ask' | 'prepare';
 
 const ASKER_ANALYSIS_HIDDEN = new Set(['DASHBOARD', 'EXPLORE', 'FORECAST', 'ALERTS', 'REPORTS']);
-const ASKER_DATA_HIDDEN = new Set(['SQL', 'METRIC_CATALOG', 'PERIOD']);
+// An asker sees in Dữ liệu what they saw before the sidebar grew: every page since listed is a preparer's.
+const ASKER_DATA_HIDDEN = new Set([
+  'CRAWL',
+  'JOBS',
+  'DOC_QUALITY',
+  'DOC_HEALTH',
+  'EXTRACTION_SCHEMAS',
+  'ENTITIES',
+  'METRIC_CATALOG',
+  'GLOSSARY',
+  'KNOWLEDGE',
+  'EXAMPLES',
+  'SQL',
+  'PIPELINES',
+  'DATA_MARTS',
+  'DATA_PRODUCTS',
+  'QUALITY',
+  'LINEAGE',
+  'WRITEBACK',
+  'PERIOD',
+]);
 
 /** The rail the shell draws. Someone who only asks sees a short list; whoever prepares data
  *  (admin_data, admin, compliance) sees every page, and capabilities still hide what they lack. */
@@ -140,25 +191,28 @@ export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | unde
   return next.length > 0 ? next : undefined;
 }
 
-/** Areas that open on a landing page (route key SINGLE_SCREEN) rather than on a rail page. */
-export const AREA_LANDING: ReadonlySet<AreaId> = new Set([
-  'home',
-  'needs-you',
-  'analyst',
-  'data',
-  'admin',
-]);
+/** Areas that open on their own full-width page rather than on a sidebar page. */
+export const AREA_LANDING: ReadonlySet<AreaId> = new Set(['home', 'needs-you']);
 
-/** The page an area opens on: undefined = its landing; otherwise the first rail item. */
-export const firstPageOf = (area: AreaId): string | undefined =>
-  AREA_LANDING.has(area) ? undefined : AREA_RAILS[area]?.[0]?.items[0]?.id;
+/**
+ * The page an app opens on: the first sidebar item the viewer sees (undefined = the area's
+ * landing). Without `capabilities` none is checked, so the first item of the surface.
+ */
+export function firstPageOf(
+  area: AreaId,
+  surface: Surface = 'prepare',
+  capabilities?: string[],
+): string | undefined {
+  if (AREA_LANDING.has(area)) return undefined;
+  const groups = visibleRails(area, surface);
+  return (capabilities ? railFor(groups, capabilities) : groups)?.[0]?.items[0]?.id;
+}
 
 /** Detail pages that live under a rail item: /agents/run/<id> keeps "Lượt chạy" selected. */
-const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
+export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
   agents: {
     RUN: 'RUNS',
     AGENT: 'TEAM',
-    BUILDER: 'TEAM',
     SKILL_EDITOR: 'SKILLS',
     SKILL_RUN: 'SKILLS',
     SKILL_FROM_SESSION: 'SKILLS',
@@ -180,43 +234,27 @@ const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     SOURCE: 'SOURCES',
     TABLE: 'SOURCES',
     CONNECT: 'SOURCES',
-    JOBS: 'SOURCES',
-    JOB_NEW: 'SOURCES',
     DRIFT: 'SOURCES',
     ERRORS: 'SOURCES',
-    CRAWL: 'SOURCES',
-    CRAWL_NEW: 'SOURCES',
-    CRAWL_SOURCE: 'SOURCES',
-    CRAWL_DRIFT: 'SOURCES',
-    CRAWL_RUN: 'SOURCES',
-    CRAWL_MERGE: 'SOURCES',
     EXPLORE: 'SOURCES',
     CONNECT_API: 'SOURCES',
+    JOB_NEW: 'JOBS',
+    CRAWL_NEW: 'CRAWL',
+    CRAWL_SOURCE: 'CRAWL',
+    CRAWL_DRIFT: 'CRAWL',
+    CRAWL_RUN: 'CRAWL',
+    CRAWL_MERGE: 'CRAWL',
     COLLECTION: 'COLLECTIONS',
     DOCUMENTS: 'COLLECTIONS',
     DOCUMENT: 'COLLECTIONS',
-    DOC_QUALITY: 'COLLECTIONS',
-    // RG-09: GET /v1/document-health is admin_data's, as the quality queue it opens.
-    DOC_HEALTH: 'COLLECTIONS',
     DOC_VALIDITY: 'COLLECTIONS',
-    EXTRACTION_SCHEMAS: 'COLLECTIONS',
-    PIPELINES: 'SQL',
-    PIPELINE: 'SQL',
-    PIPELINE_SAVE: 'SQL',
-    DATA_MARTS: 'SQL',
-    DATA_MART: 'SQL',
-    DATA_PRODUCTS: 'SQL',
-    QUALITY: 'SQL',
-    WRITEBACK: 'SQL',
-    LINEAGE: 'SQL',
+    PIPELINE: 'PIPELINES',
+    PIPELINE_SAVE: 'PIPELINES',
+    DATA_MART: 'DATA_MARTS',
     RETRO: 'PERIOD',
     COMPARE: 'PERIOD',
     CATALOG: 'METRIC_CATALOG',
-    ENTITIES: 'METRIC_CATALOG',
     METRIC: 'METRIC_CATALOG',
-    GLOSSARY: 'METRIC_CATALOG',
-    EXAMPLES: 'METRIC_CATALOG',
-    KNOWLEDGE: 'METRIC_CATALOG',
     AUTHORITY: 'METRIC_CATALOG',
     RULE: 'METRIC_CATALOG',
     KNOWLEDGE_REVIEW: 'METRIC_CATALOG',
@@ -250,34 +288,15 @@ export const isRailPage = (area: AreaId, page: string | undefined): boolean => {
 /** Pages that left the rail, listed on the door they now belong to. */
 type DoorLink = { id: string; label: string; requires?: Requires };
 
-const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
+export const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
   data: {
     SOURCES: [
-      { id: 'JOBS', label: 'Job nạp', requires: 'admin_data' },
       { id: 'DRIFT', label: 'Lệch cấu trúc' },
       { id: 'ERRORS', label: 'Bản ghi lỗi' },
-      { id: 'CRAWL', label: 'Thu thập ngoài' },
     ],
-    COLLECTIONS: [
-      { id: 'DOC_QUALITY', label: 'Hàng chờ chất lượng' },
-      { id: 'DOC_HEALTH', label: 'Sức khoẻ kho tài liệu', requires: 'admin_data' },
-      { id: 'DOC_VALIDITY', label: 'Hiệu lực văn bản' },
-      { id: 'EXTRACTION_SCHEMAS', label: 'Lược đồ trích xuất' },
-    ],
-    SQL: [
-      { id: 'PIPELINES', label: 'Pipeline' },
-      { id: 'DATA_MARTS', label: 'Data mart' },
-      { id: 'DATA_PRODUCTS', label: 'Sản phẩm dữ liệu' },
-      { id: 'QUALITY', label: 'Chất lượng' },
-      { id: 'WRITEBACK', label: 'Ghi ngược', requires: 'writeback' },
-      { id: 'LINEAGE', label: 'Dòng dữ liệu' },
-    ],
+    COLLECTIONS: [{ id: 'DOC_VALIDITY', label: 'Hiệu lực văn bản' }],
     METRIC_CATALOG: [
       { id: 'CATALOG', label: 'Danh mục' },
-      { id: 'ENTITIES', label: 'Mô hình thực thể' },
-      { id: 'GLOSSARY', label: 'Từ điển nghiệp vụ' },
-      { id: 'EXAMPLES', label: 'Câu hỏi mẫu' },
-      { id: 'KNOWLEDGE', label: 'Trang tri thức' },
       { id: 'AUTHORITY', label: 'Thẩm quyền nguồn' },
       { id: 'RULE', label: 'Quy tắc từ quyết định' },
       { id: 'KNOWLEDGE_REVIEW', label: 'Rà soát tri thức' },
