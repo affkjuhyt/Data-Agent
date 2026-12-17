@@ -4,16 +4,21 @@ import { Popover } from '../../design-system/Popover';
 import { cn } from '../../lib/utils';
 import type { AreaDef, AreaId } from './areas';
 
-/** The button at the top of the icon column: every app the viewer may open, with one line each. */
+/**
+ * The button at the top of the icon column: every app the viewer may open, with one line each.
+ * Each row is a real link (a new tab, a copied address); a plain click goes through `onPick`.
+ */
 export function AppSwitcher({
   apps,
   active,
   onPick,
+  hrefOf,
   triggerClassName,
 }: {
   apps: AreaDef[];
   active: AreaId;
   onPick: (app: AreaId) => void;
+  hrefOf: (app: AreaId) => string;
   triggerClassName?: string;
 }) {
   return (
@@ -31,11 +36,20 @@ export function AppSwitcher({
             Chuyển app
           </p>
           {apps.map((app) => (
-            <button
+            <a
               key={app.id}
-              type="button"
+              href={hrefOf(app.id)}
               aria-current={app.id === active ? 'page' : undefined}
-              onClick={() => {
+              onClick={(event) => {
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
                 close();
                 onPick(app.id);
               }}
@@ -55,7 +69,7 @@ export function AppSwitcher({
                   {app.description}
                 </span>
               </span>
-            </button>
+            </a>
           ))}
         </div>
       )}

@@ -14,14 +14,16 @@ const RAIL_ACTIVE = 'bg-shell-hover text-shell-foreground';
 
 /**
  * The dark column on every screen: the app switcher and Trang chủ on top; search, notifications,
- * the agent and the account at the bottom. Under 768px it lies flat as a bar along the top,
- * carrying `phoneExtra` (the Data Space picker, which the hidden sidebar holds on a desktop).
+ * the agent and the account at the bottom. Under 768px it lies flat as a bar along the top.
+ * `spaceMenu` shows on a phone always, and on a desktop only when no sidebar holds one
+ * (`spaceInSidebar` false: Trang chủ, a collapsed sidebar).
  */
 export function AppRail({
   apps,
   active,
   needsYouCount,
   onPickApp,
+  appHref,
   onOpenCommand,
   onOpenNotifications,
   agentOpen,
@@ -29,12 +31,14 @@ export function AppRail({
   userName,
   onOpenAccount,
   onLogout,
-  phoneExtra,
+  spaceMenu,
+  spaceInSidebar = false,
 }: {
   apps: AreaDef[];
   active: AreaId;
   needsYouCount?: number;
   onPickApp: (app: AreaId) => void;
+  appHref: (app: AreaId) => string;
   onOpenCommand: () => void;
   onOpenNotifications: () => void;
   agentOpen: boolean;
@@ -42,7 +46,8 @@ export function AppRail({
   userName: string;
   onOpenAccount?: (page: string) => void;
   onLogout?: () => void;
-  phoneExtra?: ReactNode;
+  spaceMenu?: ReactNode;
+  spaceInSidebar?: boolean;
 }) {
   const unread = needsYouCount !== undefined && needsYouCount > 0 ? needsYouCount : 0;
   return (
@@ -54,6 +59,7 @@ export function AppRail({
         apps={apps}
         active={active}
         onPick={onPickApp}
+        hrefOf={appHref}
         triggerClassName={RAIL_BUTTON}
       />
       <AppLink
@@ -64,7 +70,11 @@ export function AppRail({
       >
         <Home {...ICON} />
       </AppLink>
-      {phoneExtra && <div className="min-w-0 min-[768px]:hidden">{phoneExtra}</div>}
+      {spaceMenu && (
+        <div data-rail-space className={cn('min-w-0', spaceInSidebar && 'min-[768px]:hidden')}>
+          {spaceMenu}
+        </div>
+      )}
       <span className="flex-1" aria-hidden />
       <button
         type="button"
@@ -78,7 +88,7 @@ export function AppRail({
       <button
         type="button"
         onClick={onOpenNotifications}
-        aria-label={unread ? `Thông báo, ${unread} mới` : 'Thông báo'}
+        aria-label={unread ? `Thông báo, ${unread} việc chờ bạn` : 'Thông báo'}
         title="Thông báo"
         className={RAIL_BUTTON}
       >

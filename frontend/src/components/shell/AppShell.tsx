@@ -16,6 +16,7 @@ import { AreaSidebar } from './AreaSidebar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
 import { holds, type AreaId } from './areas';
+import { hrefOf } from '../../appHosts';
 import { SpaceMenu } from './SpaceMenu';
 import { useRailCounts } from './useRailCounts';
 import { useCapabilities } from './useCapabilities';
@@ -54,7 +55,8 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
+  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, spaceScope, routeId } =
+    useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   // The Data Space switcher ("v3.1 · Chọn Data Space"): the spaces the viewer belongs to
@@ -103,7 +105,11 @@ export function AppShell({
     spaces.data?.items[0]?.id ||
     '';
 
-  const { markChosen } = useInitialSpace(candidateId, spaces.data?.items, setDataSpace);
+  const { markChosen, settled: spaceSettled } = useInitialSpace(
+    candidateId,
+    spaces.data?.items,
+    setDataSpace,
+  );
   const chooseSpace = (id: string) => {
     markChosen();
     const ds = spaces.data?.items.find((s) => s.id === id);
@@ -131,8 +137,11 @@ export function AppShell({
   const railCounts = useRailCounts(area, rail, dataSpaceReady, dataSpace?.id);
 
   // An app host's "/" lands on the first page before capabilities are known: once they are, a
-  // sidebar page this viewer does not see gives way to their own first page.
-  const capabilitiesKnown = Boolean(me) && spaceReady;
+  // sidebar page this viewer does not see gives way to their own first page. They are known
+  // only once the opening space is applied: a stored Toàn tổ chức makes spaceReady true a render
+  // before the space (and the capabilities it grants, admin_data among them) is in place.
+  const capabilitiesKnown =
+    Boolean(me) && spaceReady && (spaceSettled || spaces.data?.items.length === 0);
   const hiddenRailPage =
     page !== undefined &&
     Boolean(AREA_RAILS[area]?.some((group) => group.items.some((item) => item.id === page))) &&
@@ -168,6 +177,7 @@ export function AppShell({
         active={area}
         needsYouCount={counts.needsYou}
         onPickApp={(app) => navigate(app, landingOf(app))}
+        appHref={(app) => hrefOf(app, landingOf(app), undefined, { space: spaceScope }).href}
         onOpenCommand={() => setPaletteOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenAccount={(accountPage) => navigate('account', accountPage)}
@@ -175,12 +185,14 @@ export function AppShell({
         agentOpen={agentOpen}
         onToggleAgent={() => toggle(AGENT_KEY, setAgentOpen)}
         userName={user.name}
-        phoneExtra={
+        spaceInSidebar={Boolean(rail) && !sidebarCollapsed}
+        spaceMenu={
           <SpaceMenu
             name={spaceName}
             options={spaceOptions}
             onSelect={chooseSpace}
-            className="flex h-8 max-w-[160px] items-center gap-1 rounded-md px-2 text-[13px] text-shell-muted hover:bg-shell-hover hover:text-shell-foreground"
+            iconOnDesktop
+            className="flex h-8 max-w-[160px] items-center gap-1 rounded-md px-2 text-[13px] text-shell-muted hover:bg-shell-hover hover:text-shell-foreground focus-visible:outline-2 focus-visible:outline-shell-foreground min-[768px]:size-10 min-[768px]:justify-center min-[768px]:px-0"
           />
         }
       />

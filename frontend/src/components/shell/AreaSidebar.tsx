@@ -50,7 +50,7 @@ export function AreaSidebar({
   const activeId = page && listed.has(page) ? page : railItemOf(area, page);
   return (
     <nav
-      aria-label="Trang của khu vực"
+      aria-label="Trang của app"
       className="flex w-[220px] shrink-0 flex-col border-r border-border bg-muted max-[767px]:hidden"
     >
       <div className="flex shrink-0 flex-col gap-1 border-b border-border px-2 pb-3 pt-3">

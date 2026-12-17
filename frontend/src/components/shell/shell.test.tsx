@@ -12,14 +12,22 @@ import { PageHeader } from './PageHeader';
 import { SideRail } from './SideRail';
 import { AreaSidebar } from './AreaSidebar';
 import { firstPageOf } from '../../constants';
+import { routePath } from '../../routePath';
 
 const shell = vi.hoisted(() => ({
   area: 'agents',
   subTab: {} as Record<string, string>,
   held: new Set<string>(),
+  dataSpace: { id: 'aw', name: 'AdventureWorks' } as { id: string; name: string } | null,
+  // What the Data Space adds once it is applied (its my_capabilities).
+  spaceHeld: null as string[] | null,
   navigate: vi.fn(),
   setDataSpace: vi.fn(),
 }));
+shell.setDataSpace.mockImplementation((space: { id: string; name: string } | null) => {
+  shell.dataSpace = space;
+  if (shell.spaceHeld) shell.held = new Set(shell.spaceHeld);
+});
 
 vi.mock('../../AppStateContext', () => ({
   DATA_SPACE_STORAGE_KEY: 'dataagent.data-space',
@@ -29,7 +37,7 @@ vi.mock('../../AppStateContext', () => ({
     activeModule: shell.area,
     subTab: shell.subTab,
     user: { name: 'Nguyễn Hải Yến' },
-    dataSpace: { id: 'aw', name: 'AdventureWorks' },
+    dataSpace: shell.dataSpace,
     setDataSpace: shell.setDataSpace,
     routeId: undefined,
   }),
@@ -55,11 +63,20 @@ vi.mock('../../features/notifications/NotificationDrawer', () => ({
   NotificationDrawer: () => null,
 }));
 
-const openShell = (area: string, held: string[] = [], subTab: Record<string, string> = {}) => {
+const openShell = (
+  area: string,
+  held: string[] = [],
+  subTab: Record<string, string> = {},
+  opening: Partial<Pick<typeof shell, 'dataSpace' | 'spaceHeld'>> = {},
+) => {
   shell.area = area;
   shell.subTab = subTab;
   shell.held = new Set(held);
+  shell.dataSpace = { id: 'aw', name: 'AdventureWorks' };
+  shell.spaceHeld = null;
+  Object.assign(shell, opening);
   shell.navigate.mockClear();
+  shell.setDataSpace.mockClear();
   return render(
     <AppShell>
       <p>trang</p>
@@ -73,12 +90,12 @@ describe('AppShell', () => {
     const { unmount } = openShell('agents');
     await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
     const list = screen.getByRole('dialog', { name: 'Chuyển app' });
-    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual([
+    expect(within(list).getAllByRole('link').map((b) => b.textContent)).toEqual([
       expect.stringContaining('Agents'),
       expect.stringContaining('Phân tích'),
       expect.stringContaining('Dữ liệu'),
     ]);
-    expect(within(list).getByRole('button', { name: /Agents/ })).toHaveAttribute(
+    expect(within(list).getByRole('link', { name: /Agents/ })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -86,7 +103,7 @@ describe('AppShell', () => {
     openShell('agents', ['admin']);
     await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
     expect(
-      within(screen.getByRole('dialog', { name: 'Chuyển app' })).getByRole('button', {
+      within(screen.getByRole('dialog', { name: 'Chuyển app' })).getByRole('link', {
         name: /Quản trị/,
       }),
     ).toBeInTheDocument();
@@ -96,9 +113,11 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     openShell('agents');
     await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
-    await user.click(screen.getByRole('button', { name: /Dữ liệu/ }));
     const landing = firstPageOf('data', 'ask', []);
     expect(landing).not.toBe('SOURCES');
+    const link = screen.getByRole('link', { name: /Dữ liệu/ });
+    expect(link).toHaveAttribute('href', routePath('data', landing));
+    await user.click(link);
     expect(shell.navigate).toHaveBeenCalledWith('data', landing);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
@@ -110,17 +129,29 @@ describe('AppShell', () => {
       'aria-current',
       'page',
     );
-    expect(screen.queryByRole('navigation', { name: 'Trang của khu vực' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Trang của app' })).toBeNull();
+    // No sidebar, so the Data Space menu sits in the icon column on a desktop too.
+    const spaceMenu = within(screen.getByRole('complementary', { name: 'Ứng dụng' })).getByRole(
+      'button',
+      { name: 'Data Space: AdventureWorks' },
+    );
+    expect(spaceMenu.closest('[data-rail-space]')).not.toHaveClass('min-[768px]:hidden');
   });
 
   it('heads the sidebar with the app and its Data Space, with no top bar', () => {
     openShell('agents', [], { agents: 'TEAM' });
-    const sidebar = screen.getByRole('navigation', { name: 'Trang của khu vực' });
+    const sidebar = screen.getByRole('navigation', { name: 'Trang của app' });
     expect(within(sidebar).getByRole('heading', { name: 'Agents' })).toBeInTheDocument();
     expect(
       within(sidebar).getByRole('button', { name: 'Data Space: AdventureWorks' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('banner')).toBeNull();
+    // The sidebar holds the menu on a desktop; the column keeps it for phones only.
+    const railMenu = within(screen.getByRole('complementary', { name: 'Ứng dụng' })).getByRole(
+      'button',
+      { name: 'Data Space: AdventureWorks' },
+    );
+    expect(railMenu.closest('[data-rail-space]')).toHaveClass('min-[768px]:hidden');
   });
 
   it('moves the viewer off a landing page they may not open once their capabilities are known', async () => {
@@ -130,6 +161,18 @@ describe('AppShell', () => {
         replace: true,
       }),
     );
+  });
+
+  it('waits for the opening Data Space, and what it grants, before judging the page', async () => {
+    window.localStorage.setItem('dataagent.data-space', '__organisation__');
+    try {
+      openShell('data', [], { data: 'SOURCES' }, { dataSpace: null, spaceHeld: ['admin_data'] });
+      await waitFor(() => expect(shell.setDataSpace).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(shell.navigate).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem('dataagent.data-space');
+    }
   });
 
   it('leaves a page the viewer may open where it is', () => {
@@ -144,6 +187,7 @@ describe('AppRail', () => {
       apps={AREAS.filter((app) => app.description)}
       active="data"
       onPickApp={() => {}}
+      appHref={(app) => `/${app}`}
       onOpenCommand={() => {}}
       onOpenNotifications={() => {}}
       agentOpen={false}
@@ -155,7 +199,9 @@ describe('AppRail', () => {
 
   it('counts the notifications only when there is something', () => {
     const { rerender } = render(rail({ needsYouCount: 4 }));
-    expect(screen.getByRole('button', { name: 'Thông báo, 4 mới' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Thông báo, 4 việc chờ bạn' }),
+    ).toBeInTheDocument();
     rerender(rail({ needsYouCount: 0 }));
     expect(screen.getByRole('button', { name: 'Thông báo' })).toBeInTheDocument();
   });

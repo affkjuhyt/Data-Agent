@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ORGANISATION_SCOPE } from '../../AppStateContext';
 
 interface SpaceRef {
@@ -25,19 +25,24 @@ function dropSpaceFromUrl(): void {
  * AdventureWorks again). Once a space is applied, or the viewer picks one, the list's reloads
  * change nothing. A space in the URL comes first (ORGANISATION_SCOPE: Toàn tổ chức); one the
  * viewer does not have is ignored.
- * `markChosen` is for the viewer's own pick.
+ * `markChosen` is for the viewer's own pick; `settled` says the opening space is in place.
  */
 export function useInitialSpace(
   candidateId: string,
   items: SpaceRef[] | undefined,
   apply: (space: SpaceRef | null) => void,
-): { markChosen: () => void } {
-  const settled = useRef(false);
+): { markChosen: () => void; settled: boolean } {
+  const settledRef = useRef(false);
+  const [settled, setSettled] = useState(false);
+  const settle = useCallback(() => {
+    settledRef.current = true;
+    setSettled(true);
+  }, []);
   useEffect(() => {
-    if (settled.current || !items) return;
+    if (settledRef.current || !items) return;
     const fromUrl = spaceFromUrl(window.location.search);
     if (fromUrl === ORGANISATION_SCOPE) {
-      settled.current = true;
+      settle();
       dropSpaceFromUrl();
       apply(null);
       return;
@@ -46,13 +51,10 @@ export function useInitialSpace(
       items.find((s) => s.id === fromUrl) ??
       (candidateId ? items.find((s) => s.id === candidateId) : undefined);
     if (space) {
-      settled.current = true;
+      settle();
       dropSpaceFromUrl();
       apply({ id: space.id, name: space.name });
     }
-  }, [candidateId, items, apply]);
-  const markChosen = useCallback(() => {
-    settled.current = true;
-  }, []);
-  return { markChosen };
+  }, [candidateId, items, apply, settle]);
+  return { markChosen: settle, settled };
 }
