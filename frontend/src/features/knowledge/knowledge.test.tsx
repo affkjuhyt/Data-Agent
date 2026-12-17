@@ -121,6 +121,13 @@ describe('Trang tri thức, the list', () => {
     expect((body as HTMLTextAreaElement).value).toBe('Biểu phí: {{claim:c1}}');
     // The source a claim cites stays.
     expect(within(dialog).queryByRole('button', { name: /Bỏ nguồn/ })).toBeNull();
+    // Review refuses a citation of a claim that is not written.
+    fireEvent.change(body, { target: { value: 'Biểu phí: {{claim:c1}} {{claim:ghost}}' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' }));
+    expect(
+      await within(dialog).findByText('Nội dung trích khẳng định không có: ghost.'),
+    ).toBeInTheDocument();
+    fireEvent.change(body, { target: { value: 'Biểu phí: {{claim:c1}}' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' }));
     expect(
       await screen.findByText('Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'),

@@ -211,24 +211,33 @@ function EditorForm({
   ]);
   // BR-161: a version goes to review with at least one claim.
   const claimed = claims.length > 0;
-  const touch = { shouldValidate: form.formState.isSubmitted };
+  const setValueOptions = { shouldValidate: form.formState.isSubmitted };
   const addClaim = (claim: ClaimDraft) => {
     setClaims((list) => [...list, claim]);
     const text = form.getValues('body');
     const at = bodyBox.current?.selectionEnd ?? text.length;
-    form.setValue('body', text.slice(0, at) + claimToken(claim.anchor) + text.slice(at), touch);
+    form.setValue(
+      'body',
+      text.slice(0, at) + claimToken(claim.anchor) + text.slice(at),
+      setValueOptions,
+    );
   };
   const removeClaim = (anchor: string) => {
     setClaims((list) => list.filter((c) => c.anchor !== anchor));
-    form.setValue('body', form.getValues('body').replaceAll(claimToken(anchor), ''), touch);
+    form.setValue(
+      'body',
+      form.getValues('body').replaceAll(claimToken(anchor), ''),
+      setValueOptions,
+    );
   };
   const run = (submit: boolean) =>
     form.handleSubmit((values) => {
       if (sources.length === 0) return;
       if (submit && !claimed) return;
       const anchors = new Set(claims.map((c) => c.anchor));
+      // The api lets a draft cite a claim not yet written; review refuses it.
       const unknown = new Set(citedAnchors(values.body).filter((a) => !anchors.has(a)));
-      if (unknown.size) {
+      if (submit && unknown.size) {
         form.setError('body', {
           message: `Nội dung trích khẳng định không có: ${[...unknown].join(', ')}.`,
         });

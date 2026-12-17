@@ -607,13 +607,6 @@ export function createKnowledgeHandlers() {
       const keys = new Set(body.sources.map((src) => src.source_key));
       if (body.claims.some((c) => !keys.has(c.source_key)))
         return problem(422, 'validation_failed', 'source_key names no source.');
-      const anchors = new Set(body.claims.map((c) => c.anchor));
-      if (citedAnchors(body.body).some((anchor) => !anchors.has(anchor)))
-        return problem(
-          422,
-          'business_rule_violated',
-          'Thân trang trích khẳng định không có (BR-161).',
-        );
       const n = page.latest_version + 1;
       const ids = new Map(
         body.sources.map((src, i) => [src.source_key, `src-${page.id}-${n}-${i}`]),
@@ -668,6 +661,13 @@ export function createKnowledgeHandlers() {
             422,
             'business_rule_violated',
             'Gửi duyệt cần ít nhất một khẳng định có nguồn (BR-161).',
+          );
+        const anchors = new Set(version.claims.map((c) => c.anchor));
+        if (citedAnchors(version.body).some((anchor) => !anchors.has(anchor)))
+          return problem(
+            422,
+            'business_rule_violated',
+            'Thân trang trích khẳng định không có (BR-161).',
           );
         version.status = 'pending_review';
       } else if (verb === 'certify') {

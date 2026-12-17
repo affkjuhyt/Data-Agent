@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '../../design-system/Button';
 import { DateField } from '../../design-system/DateField';
 import { Select } from '../../design-system/Select';
@@ -14,7 +14,11 @@ import {
 
 // BR-162 holds for a claim too: its number would come from a bound figure, which is not written here.
 const NO_NUMBER = 'Câu khẳng định không có số hay dấu { }: số đến từ chỉ số, không gõ tay.';
-const today = () => new Date().toISOString().slice(0, 10);
+// The local day: toISOString is UTC, a day behind in Vietnam before seven.
+const today = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
 
 /** The next free anchor in the api's pattern: c1, c2, … */
 const nextAnchor = (claims: ClaimDraft[]) => {
@@ -43,6 +47,7 @@ export function ClaimsField({
   const [sourceKey, setSourceKey] = useState<string | null>(null);
   const [validFrom, setValidFrom] = useState(today);
   const [error, setError] = useState<string>();
+  const errorId = useId();
   const label = new Map(sources.map((s) => [s.source_key, s.source_label]));
   const source = sourceKey && label.has(sourceKey) ? sourceKey : null;
 
@@ -64,7 +69,7 @@ export function ClaimsField({
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div role="group" aria-label="Khẳng định" className="flex flex-col gap-2">
       {claims.length > 0 && (
         <ul
           aria-label="Khẳng định của trang"
@@ -102,6 +107,7 @@ export function ClaimsField({
           rows={2}
           value={statement}
           aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
           onChange={(e) => setStatement(e.target.value)}
         />
         <div className="grid grid-cols-[1fr_auto] gap-2">
@@ -114,7 +120,11 @@ export function ClaimsField({
           />
           <DateField label="Hiệu lực từ" value={validFrom} onChange={setValidFrom} />
         </div>
-        {error && <p className="text-[12px] text-destructive">{error}</p>}
+        {error && (
+          <p id={errorId} role="alert" className="text-[12px] text-destructive">
+            {error}
+          </p>
+        )}
         <Button kind="secondary" className="self-start" onClick={add}>
           Thêm khẳng định
         </Button>
