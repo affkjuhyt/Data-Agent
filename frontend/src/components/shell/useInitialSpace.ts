@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ORGANISATION_SCOPE } from '../../AppStateContext';
 
 interface SpaceRef {
@@ -9,14 +9,6 @@ interface SpaceRef {
 /** The Data Space a link from another app carries (?space=<id>): localStorage is per origin. */
 export const spaceFromUrl = (search: string): string | null =>
   new URLSearchParams(search).get('space');
-
-function dropSpaceFromUrl(): void {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has('space')) return;
-  url.searchParams.delete('space');
-  // The router keeps its own keys in history.state, so it stays as it is.
-  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-}
 
 /**
  * The Data Space the shell opens on, applied once. The list of spaces is a v1 query whose key
@@ -32,29 +24,23 @@ export function useInitialSpace(
   items: SpaceRef[] | undefined,
   apply: (space: SpaceRef | null) => void,
 ): { markChosen: () => void; settled: boolean } {
-  const settledRef = useRef(false);
   const [settled, setSettled] = useState(false);
-  const settle = useCallback(() => {
-    settledRef.current = true;
-    setSettled(true);
-  }, []);
+  const markChosen = useCallback(() => setSettled(true), []);
   useEffect(() => {
-    if (settledRef.current || !items) return;
-    const fromUrl = spaceFromUrl(window.location.search);
-    if (fromUrl === ORGANISATION_SCOPE) {
-      settle();
-      dropSpaceFromUrl();
-      apply(null);
-      return;
-    }
+    if (settled || !items) return;
+    const url = new URL(window.location.href);
+    const fromUrl = spaceFromUrl(url.search);
     const space =
       items.find((s) => s.id === fromUrl) ??
       (candidateId ? items.find((s) => s.id === candidateId) : undefined);
-    if (space) {
-      settle();
-      dropSpaceFromUrl();
-      apply({ id: space.id, name: space.name });
+    if (fromUrl !== ORGANISATION_SCOPE && !space) return;
+    setSettled(true);
+    if (fromUrl !== null) {
+      url.searchParams.delete('space');
+      // The router keeps its own keys in history.state, so it stays as it is.
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
     }
-  }, [candidateId, items, apply, settle]);
-  return { markChosen: settle, settled };
+    apply(fromUrl === ORGANISATION_SCOPE || !space ? null : { id: space.id, name: space.name });
+  }, [settled, candidateId, items, apply]);
+  return { markChosen, settled };
 }

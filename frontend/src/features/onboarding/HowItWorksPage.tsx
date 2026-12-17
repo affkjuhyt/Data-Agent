@@ -8,6 +8,7 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { listAgents, listInbox, listMetrics, listSources, listTerms } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * "v3.1 · Data Agent hoạt động thế nào [toàn cục]" (2132:15151): the two-minute guide shown
@@ -77,10 +78,7 @@ export default function HowItWorksPage() {
     },
   ];
 
-  const askSample = () => {
-    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(SAMPLE_QUESTION)}`);
-    navigate('analyst', 'ASK');
-  };
+  const askSample = () => askInAnalyst(navigate, SAMPLE_QUESTION);
 
   return (
     <div className="flex min-h-full flex-col items-center gap-[28px] px-da-3xl py-da-2xl">

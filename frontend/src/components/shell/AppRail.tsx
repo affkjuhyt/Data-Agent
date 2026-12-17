@@ -22,8 +22,7 @@ export function AppRail({
   apps,
   active,
   needsYouCount,
-  onPickApp,
-  appHref,
+  landing,
   onOpenCommand,
   onOpenNotifications,
   agentOpen,
@@ -37,8 +36,7 @@ export function AppRail({
   apps: AreaDef[];
   active: AreaId;
   needsYouCount?: number;
-  onPickApp: (app: AreaId) => void;
-  appHref: (app: AreaId) => string;
+  landing: (app: AreaId) => string | undefined;
   onOpenCommand: () => void;
   onOpenNotifications: () => void;
   agentOpen: boolean;
@@ -55,21 +53,17 @@ export function AppRail({
       aria-label="Ứng dụng"
       className="z-[var(--z-topbar)] flex w-14 shrink-0 flex-col items-center gap-1 bg-shell py-2 text-shell-foreground max-[767px]:h-12 max-[767px]:w-full max-[767px]:flex-row max-[767px]:px-2 max-[767px]:py-0"
     >
-      <AppSwitcher
-        apps={apps}
-        active={active}
-        onPick={onPickApp}
-        hrefOf={appHref}
-        triggerClassName={RAIL_BUTTON}
-      />
-      <AppLink
-        area="home"
-        aria-label="Trang chủ"
-        aria-current={active === 'home' ? 'page' : undefined}
-        className={cn(RAIL_BUTTON, active === 'home' && RAIL_ACTIVE)}
-      >
-        <Home {...ICON} />
-      </AppLink>
+      <nav aria-label="Điều hướng app" className="contents">
+        <AppSwitcher apps={apps} active={active} landing={landing} triggerClassName={RAIL_BUTTON} />
+        <AppLink
+          area="home"
+          aria-label="Trang chủ"
+          aria-current={active === 'home' ? 'page' : undefined}
+          className={cn(RAIL_BUTTON, active === 'home' && RAIL_ACTIVE)}
+        >
+          <Home {...ICON} />
+        </AppLink>
+      </nav>
       {spaceMenu && (
         <div data-rail-space className={cn('min-w-0', spaceInSidebar && 'min-[768px]:hidden')}>
           {spaceMenu}

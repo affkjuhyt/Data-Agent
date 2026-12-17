@@ -39,23 +39,31 @@ export function appOfHost(hostname: string, hosts: AppHosts | null): AppKey | nu
 export const appOfArea = (area: string): AppKey =>
   (APP_AREAS as readonly string[]).includes(area) ? (area as AppKey) : 'root';
 
-type Context = { hosts?: AppHosts | null; hostname?: string; space?: string };
+type Context = {
+  hosts?: AppHosts | null;
+  hostname?: string;
+  space?: string;
+  query?: Record<string, string>;
+};
 
 export function hrefOf(area: string, page?: string, id?: string, ctx: Context = {}): Address {
   const canonical = canonicalArea(area);
   const path = routePath(canonical, page, id);
   const hosts = ctx.hosts === undefined ? appHosts() : ctx.hosts;
-  if (!hosts) return { href: path, external: false };
+  const search = (space?: string) => {
+    const params = new URLSearchParams(space ? { space, ...ctx.query } : ctx.query).toString();
+    return params ? `?${params}` : '';
+  };
+  if (!hosts) return { href: `${path}${search()}`, external: false };
 
   const app = appOfArea(canonical);
   const host = hosts[app] ?? hosts.root;
-  const hostname = ctx.hostname ?? window.location.hostname;
   // An app missing from the table lives on the root host, keeping its prefix.
   const ownsHost = app !== 'root' && hosts[app] !== undefined;
   const hostPath = ownsHost ? path.slice(`/${canonical}`.length) || '/' : path;
-  if (host === hostname) return { href: hostPath, external: false };
-  const query = ctx.space ? `?space=${encodeURIComponent(ctx.space)}` : '';
-  return { href: `https://${host}${hostPath}${query}`, external: true };
+  if (host === (ctx.hostname ?? window.location.hostname))
+    return { href: `${hostPath}${search()}`, external: false };
+  return { href: `https://${host}${hostPath}${search(ctx.space)}`, external: true };
 }
 
 const safeDecode = (segment: string): string => {
@@ -66,16 +74,23 @@ const safeDecode = (segment: string): string => {
   }
 };
 
-export function resolveLegacy(path: string, ctx: Omit<Context, 'space'> = {}): Address | null {
-  const [area, page, rawId] = path.split('/').filter(Boolean);
+type Target = { area: string; page?: string; id?: string };
+
+/** The page a path names, old links included: the area alias and the pages folded into another. */
+export function legacyTarget(path: string): Target | null {
+  const [area, rawPage, rawId, ...rest] = path.split('/').filter(Boolean).map(safeDecode);
   if (!area) return null;
-  const id = rawId === undefined ? undefined : safeDecode(rawId);
   const canonical = canonicalArea(area);
-  if (!Object.hasOwn(ROUTE_MAP, area) && !(APP_AREAS as readonly string[]).includes(canonical)) return null;
-  // Pages the old nav had that the app sidebars folded into another page.
-  if (area === 'admin' && page === 'access' && id === 'policies') {
-    return hrefOf(canonical, 'POLICIES', undefined, ctx);
-  }
-  if (area === 'data' && page === 'datasets') return hrefOf(canonical, 'CATALOG', undefined, ctx);
-  return hrefOf(canonical, page?.toUpperCase(), id, ctx);
+  if (!Object.hasOwn(ROUTE_MAP, area) && !(APP_AREAS as readonly string[]).includes(canonical))
+    return null;
+  if (area === 'admin' && rawPage === 'access' && rawId === 'policies')
+    return { area: canonical, page: 'POLICIES' };
+  if (area === 'data' && rawPage === 'datasets') return { area: canonical, page: 'CATALOG' };
+  if (rest.length) return null;
+  return { area: canonical, page: rawPage?.toUpperCase(), id: rawId };
+}
+
+export function resolveLegacy(path: string, ctx: Omit<Context, 'space'> = {}): Address | null {
+  const target = legacyTarget(path);
+  return target && hrefOf(target.area, target.page, target.id, ctx);
 }

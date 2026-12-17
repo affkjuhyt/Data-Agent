@@ -446,6 +446,12 @@
             {{ manifest_sed }} "$f" > "$stage/$(basename "$f")"
           done
           {% endif %}
+          {% if keycloak_behind_ingress | bool %}
+          if [ -f "$stage/keycloak.yaml" ]; then
+            {{ keycloak_clusterip_sed }} "$stage/keycloak.yaml" > "$stage/keycloak.clusterip"
+            mv "$stage/keycloak.clusterip" "$stage/keycloak.yaml"
+          fi
+          {% endif %}
           {{ kubectl }} apply -f "$stage/"
         executable: /bin/bash
       register: db_apply
@@ -536,6 +542,12 @@
             case " {{ disabled_manifests | join(' ') }} " in *" $(basename "$f" .yaml) "*) continue ;; esac
             {{ manifest_sed }} "$f" > "$stage/$(basename "$f")"
           done
+          {% endif %}
+          {% if keycloak_behind_ingress | bool %}
+          if [ -f "$stage/keycloak.yaml" ]; then
+            {{ keycloak_clusterip_sed }} "$stage/keycloak.yaml" > "$stage/keycloak.clusterip"
+            mv "$stage/keycloak.clusterip" "$stage/keycloak.yaml"
+          fi
           {% endif %}
           {{ kubectl }} apply -f "$stage/"
         executable: /bin/bash

@@ -209,6 +209,32 @@ describe('router on app hosts', () => {
     expect(screen.queryByRole('status', { name: 'path' })).toBeNull();
   });
 
+  it('sends an old four-segment policy link on the root host to the admin host', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    onHost('x.com', '/admin/access/policies/5');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('https://admin.x.com/policies'));
+  });
+
+  it.each([
+    ['/admin/access/policies/5', '/admin/policies'],
+    ['/admin/access/policies', '/admin/policies'],
+    ['/data/datasets/5', '/data/catalog'],
+  ])('opens the old link %s as %s without a host table', async (path, want) => {
+    const router = onHost('localhost', path, null);
+    await waitFor(() => expect(router.history.location.pathname).toBe(want));
+  });
+
+  it('opens the old policy link on the admin host', async () => {
+    const router = onHost('admin.x.com', '/access/policies/5');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/policies'));
+  });
+
+  it('keeps a page taken from the URL one segment when it lowercases it', async () => {
+    const router = onHost('agents.x.com', '/%2F%2FEVIL.com');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/%2F%2Fevil.com'));
+  });
+
   it('keeps the landing at / without a host table', async () => {
     const router = onHost('localhost', '/', null);
     await waitFor(() => expect(router.history.location.pathname).toBe('/analyst/ask'));

@@ -15,8 +15,7 @@ import { AppRail } from './AppRail';
 import { AreaSidebar } from './AreaSidebar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
-import { holds, type AreaId } from './areas';
-import { hrefOf } from '../../appHosts';
+import { holds, type AreaId, type RailGroup } from './areas';
 import { SpaceMenu } from './SpaceMenu';
 import { useRailCounts } from './useRailCounts';
 import { useCapabilities } from './useCapabilities';
@@ -25,7 +24,7 @@ import { useInitialSpace } from './useInitialSpace';
 import { listDataSpaces } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 import { setOpenLastUsed } from '../../lib/v1/explore';
-import { MobileTabBar, mobileTabOf, type MobileTab } from './MobileTabBar';
+import { MobileTabBar, mobileTabOf } from './MobileTabBar';
 import { NotificationDrawer } from '../../features/notifications/NotificationDrawer';
 import { useAuth } from '../../lib/AuthProvider';
 
@@ -36,16 +35,10 @@ import { useAuth } from '../../lib/AuthProvider';
 const ADMIN_CAPABILITIES = ['admin', 'compliance', 'audit_read'];
 const SIDEBAR_KEY = 'da.sidebar.collapsed';
 const AGENT_KEY = 'da.agent.open';
+const inRail = (groups: RailGroup[] | undefined, page: string | undefined) =>
+  Boolean(page && groups?.some((group) => group.items.some((item) => item.id === page)));
 const stored = (key: string) =>
   typeof window !== 'undefined' && window.localStorage.getItem(key) === '1';
-const MOBILE_ROUTES: Record<MobileTab, { area: AreaId; page?: string }> = {
-  ask: { area: 'analyst', page: 'ASK' },
-  pinned: { area: 'analyst', page: 'DASHBOARD' },
-  mine: { area: 'analyst', page: 'SESSIONS' },
-  digest: { area: 'analyst', page: 'DIGEST' },
-  sources: { area: 'data', page: 'SOURCES' },
-  'needs-you': { area: 'needs-you' },
-};
 
 export function AppShell({
   children,
@@ -55,8 +48,7 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, spaceScope, routeId } =
-    useAppState();
+  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   // The Data Space switcher ("v3.1 · Chọn Data Space"): the spaces the viewer belongs to
@@ -142,15 +134,17 @@ export function AppShell({
   // before the space (and the capabilities it grants, admin_data among them) is in place.
   const capabilitiesKnown =
     Boolean(me) && spaceReady && (spaceSettled || spaces.data?.items.length === 0);
-  const hiddenRailPage =
-    page !== undefined &&
-    Boolean(AREA_RAILS[area]?.some((group) => group.items.some((item) => item.id === page))) &&
-    !rail?.some((group) => group.items.some((item) => item.id === page));
+  const hiddenRailPage = inRail(AREA_RAILS[area], page) && !inRail(rail, page);
+  // An app the switcher does not offer this viewer (Quản trị's host opened from a bookmark).
+  const closedApp =
+    Boolean(AREAS.find((entry) => entry.id === area)?.description) &&
+    !apps.some((entry) => entry.id === area);
   useEffect(() => {
-    if (!capabilitiesKnown || !hiddenRailPage) return;
-    const first = firstPageOf(area, shownSurface, capabilities);
+    if (!capabilitiesKnown) return;
+    if (closedApp) return navigate('home', undefined, undefined, { replace: true });
+    const first = hiddenRailPage && firstPageOf(area, shownSurface, capabilities);
     if (first) navigate(area, first, undefined, { replace: true });
-  }, [capabilitiesKnown, hiddenRailPage, area, shownSurface, capabilities, navigate]);
+  }, [capabilitiesKnown, closedApp, hiddenRailPage, area, shownSurface, capabilities, navigate]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -176,8 +170,7 @@ export function AppShell({
         apps={apps}
         active={area}
         needsYouCount={counts.needsYou}
-        onPickApp={(app) => navigate(app, landingOf(app))}
-        appHref={(app) => hrefOf(app, landingOf(app), undefined, { space: spaceScope }).href}
+        landing={landingOf}
         onOpenCommand={() => setPaletteOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenAccount={(accountPage) => navigate('account', accountPage)}
@@ -253,10 +246,7 @@ export function AppShell({
         active={mobileTabOf(area, page, canPrepare)}
         needsYouCount={counts.needsYou}
         canPrepare={canPrepare}
-        onSelect={(tab) => {
-          const route = MOBILE_ROUTES[tab];
-          navigate(route.area, route.page);
-        }}
+        onSelect={(tabArea, tabPage) => navigate(tabArea, tabPage)}
       />
       <NotificationDrawer
         open={notificationsOpen}

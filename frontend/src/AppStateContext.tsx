@@ -33,16 +33,14 @@ interface AppStateContextType {
   getSubTab: (moduleId: AreaId, fallback?: string) => string | undefined;
 
   /* Navigation imperatives */
-  navigate: (
-    moduleId: AreaId,
-    subId?: string,
-    id?: string,
-    options?: { replace?: boolean },
-  ) => void;
+  navigate: (moduleId: AreaId, subId?: string, id?: string, options?: NavigateOptions) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
   /** Báo cáo or Dữ liệu (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Báo cáo. */
 }
+
+/** `query` is added to the page's address, on another app's host too. */
+type NavigateOptions = { replace?: boolean; query?: Record<string, string> };
 
 const AppStateContext = createContext<AppStateContextType | undefined>(undefined);
 
@@ -110,17 +108,17 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   }, [remembered, current.module, current.sub]);
 
   const navigate = useCallback(
-    (moduleId: AreaId, subId?: string, id?: string, options: { replace?: boolean } = {}) => {
-      const resolved = { module: moduleId, sub: subId };
+    (moduleId: AreaId, subId?: string, id?: string, options: NavigateOptions = {}) => {
       setRemembered((prev) => {
         const next = { ...prev };
-        if (resolved.sub) next[resolved.module] = resolved.sub;
-        else delete next[resolved.module];
+        if (subId) next[moduleId] = subId;
+        else delete next[moduleId];
         return next;
       });
-      const page = resolved.sub ? id : undefined;
-      const address = hrefOf(resolved.module, resolved.sub, page, {
+      const page = subId ? id : undefined;
+      const address = hrefOf(moduleId, subId, page, {
         space: spaceScopeRef.current,
+        query: options.query,
       });
       // Another app's host is another origin: a real page load, carrying the Data Space.
       if (address.external) {
@@ -130,8 +128,11 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       }
       // A new page is a history entry, so Back returns from a detail page to its list. The query
       // string stays: Keycloak reads ?code=&state= from it on its redirect back.
+      const search = new URLSearchParams(window.location.search);
+      for (const [key, value] of Object.entries(options.query ?? {})) search.set(key, value);
+      const query = search.toString();
       void routerNavigate({
-        href: `${routePath(resolved.module, resolved.sub, page)}${window.location.search}`,
+        href: `${routePath(moduleId, subId, page)}${query ? `?${query}` : ''}`,
         replace: options.replace,
       });
     },

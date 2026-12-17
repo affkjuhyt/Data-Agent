@@ -48,7 +48,6 @@ function catalogItem(index: number, name: string, code: string, certified = true
 
 describe('DashboardPage', () => {
   it('asks a certified metric and can open its definition', async () => {
-    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
     render(<DashboardPage />);
 
     expect(await screen.findByText('Tỷ lệ nợ xấu')).toBeInTheDocument();
@@ -64,16 +63,12 @@ describe('DashboardPage', () => {
     expect(screen.getAllByRole('button', { name: 'Hỏi chỉ số này' })).toHaveLength(5);
 
     fireEvent.click(within(card).getByRole('button', { name: 'Hỏi chỉ số này' }));
-    expect(replaceState).toHaveBeenCalledWith(
-      null,
-      '',
-      `/analyst/ask?q=${encodeURIComponent('Cho tôi Tỷ lệ nợ xấu')}`,
-    );
-    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+      query: { q: 'Cho tôi Tỷ lệ nợ xấu' },
+    });
 
     fireEvent.click(within(card).getByRole('button', { name: 'Xem định nghĩa' }));
     expect(navigate).toHaveBeenCalledWith('data', 'METRIC', 'metric-npl-ratio');
-    replaceState.mockRestore();
   });
 
   it('points at the catalog when nothing is certified', async () => {
@@ -131,7 +126,6 @@ describe('DashboardPage', () => {
   });
 
   it('shows each metric latest complete month and asks why it moved', async () => {
-    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
     const run = (id: string) => ({ id, status: 'succeeded', data_space_id: 'ds' });
     const rows: Record<string, unknown[][]> = {
       month: [
@@ -165,12 +159,8 @@ describe('DashboardPage', () => {
     expect(figure).toHaveTextContent('2,5');
     expect(figure).toHaveTextContent('so với tháng 2026-08');
     fireEvent.click(within(card).getByRole('button', { name: 'Vì sao thay đổi?' }));
-    expect(replaceState).toHaveBeenLastCalledWith(
-      null,
-      '',
-      `/analyst/ask?q=${encodeURIComponent('Vì sao Tỷ lệ nợ xấu tháng 9/2026 tăng so với tháng 8/2026?')}`,
-    );
-    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
-    replaceState.mockRestore();
+    expect(navigate).toHaveBeenLastCalledWith('analyst', 'ASK', undefined, {
+      query: { q: 'Vì sao Tỷ lệ nợ xấu tháng 9/2026 tăng so với tháng 8/2026?' },
+    });
   });
 });

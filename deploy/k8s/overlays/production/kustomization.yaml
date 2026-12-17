@@ -30,7 +30,10 @@ patches:
       - {op: replace, path: /data/EMBEDDING_V1_BASE_URL, value: "http://embed.example.internal/v1"}
   - target: {kind: ConfigMap, name: setup-env}
     patch: |-
-      - {op: replace, path: /data/FRONTEND_ORIGINS, value: "https://data-agent.example.com"}
+      # Every app host signs in and calls the api from its own origin (Keycloak redirect, Kong CORS).
+      - op: replace
+        path: /data/FRONTEND_ORIGINS
+        value: "https://data-agent.example.com,https://agents.data-agent.example.com,https://data.data-agent.example.com,https://analyst.data-agent.example.com,https://admin.data-agent.example.com"
   - target: {kind: ConfigMap, name: frontend-env}
     patch: |-
       - op: replace
@@ -48,6 +51,12 @@ patches:
       - {op: replace, path: /spec/rules/4/host, value: admin.data-agent.example.com}
       - {op: replace, path: /spec/rules/5/host, value: api.data-agent.example.com}
       - {op: replace, path: /spec/rules/6/host, value: auth.data-agent.example.com}
+  # Behind the Ingress Keycloak is reached on /realms/aeroflow and /resources only; its NodePort
+  # would open the admin console on every node (reach it with `kubectl port-forward`).
+  - target: {kind: Service, name: keycloak}
+    patch: |-
+      - {op: replace, path: /spec/type, value: ClusterIP}
+      - {op: remove, path: /spec/ports/0/nodePort}
   - target: {kind: NetworkPolicy, name: "allow-egress-document-models|allow-egress-remote-llm"}
     patch: |-
       - {op: replace, path: /spec/egress/0/to/0/ipBlock/cidr, value: "203.0.113.10/32"}

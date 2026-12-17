@@ -54,6 +54,20 @@ test('other app host is absolute and carries the space', () => {
   ).toEqual({ href: 'https://data.x.com/sources?space=ds1', external: true });
 });
 
+test('a query rides along on either host', () => {
+  const query = { q: 'a b&c' };
+  expect(
+    hrefOf('analyst', 'ASK', undefined, { hosts, hostname: 'x.com', space: 's', query }).href,
+  ).toBe('https://analyst.x.com/ask?space=s&q=a+b%26c');
+  expect(hrefOf('analyst', 'ASK', undefined, { hosts, hostname: 'analyst.x.com', query })).toEqual({
+    href: '/ask?q=a+b%26c',
+    external: false,
+  });
+  expect(hrefOf('analyst', 'ASK', undefined, { hosts: null, query }).href).toBe(
+    '/analyst/ask?q=a+b%26c',
+  );
+});
+
 test('root areas go to the root host with their prefix', () => {
   expect(hrefOf('account', 'PROFILE', undefined, { hosts, hostname: 'agents.x.com' })).toEqual({
     href: 'https://x.com/account/profile',
@@ -74,6 +88,7 @@ test.each([
   ['/analysis/alerts/3', 'x.com', { href: 'https://analyst.x.com/alerts/3', external: true }],
   ['/needs-you/proposal/9', 'x.com', { href: '/needs-you/proposal/9', external: false }],
   ['/admin/access/policies/5', 'x.com', { href: 'https://admin.x.com/policies', external: true }],
+  ['/admin/access/policies', 'x.com', { href: 'https://admin.x.com/policies', external: true }],
   ['/data/datasets/5', 'x.com', { href: 'https://data.x.com/catalog', external: true }],
   ['/agents/run/7', 'agents.x.com', { href: '/run/7', external: false }],
 ])('resolveLegacy(%s) on %s', (path, hostname, want) => {
@@ -86,6 +101,9 @@ test('resolveLegacy in prefix mode only renames aliases', () => {
     external: false,
   });
   expect(resolveLegacy('/nope/x', { hosts: null })).toBeNull();
+  expect(resolveLegacy('/admin/access/policies/5', { hosts: null })?.href).toBe('/admin/policies');
+  expect(resolveLegacy('/data/datasets/5', { hosts: null })?.href).toBe('/data/catalog');
+  expect(resolveLegacy('/agents/run/7/extra', { hosts: null })).toBeNull();
 });
 
 describe('every route on its own host', () => {

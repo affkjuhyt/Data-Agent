@@ -128,7 +128,7 @@ spec:
     - protocol: TCP
       port: 8110
   # Keycloak is reached by the browser for the login redirect, through
-  # ingress.yaml (auth.<domain>) or its NodePort (30110, service/keycloak.yaml).
+  # ingress.yaml (auth.<domain>), or its NodePort (30110) on an install without an app_domain.
   # No `from` = all sources, same pattern as allow-ingress-controller-to-kong.
   - ports:
     - protocol: TCP

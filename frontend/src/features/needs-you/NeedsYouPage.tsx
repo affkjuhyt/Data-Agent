@@ -13,6 +13,7 @@ import { detailRouteOf, isExpiringSoon } from './decision';
 import { ResolvedList } from './ResolvedList';
 import { RulesPanel } from './RulesPanel';
 import { LinkButton } from '../../components/shell/AppLink';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * "v3.1 · Cần bạn" (2149:15763, UC-07-07, UC-07-03): what agents wait on the viewer for.
@@ -95,13 +96,13 @@ export default function NeedsYouPage() {
     [inbox, toast],
   );
 
-  const askMore = (request: HitlRequest) => {
-    const q = request.agent
-      ? `Về câu hỏi của ${request.agent.name}: ${request.title}`
-      : `Về yêu cầu: ${request.title}`;
-    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(q)}`);
-    navigate('analyst', 'ASK');
-  };
+  const askMore = (request: HitlRequest) =>
+    askInAnalyst(
+      navigate,
+      request.agent
+        ? `Về câu hỏi của ${request.agent.name}: ${request.title}`
+        : `Về yêu cầu: ${request.title}`,
+    );
 
   return (
     <div className="flex min-h-full max-[1279px]:flex-col">

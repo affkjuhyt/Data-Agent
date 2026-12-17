@@ -346,7 +346,10 @@ containerPort` for every workload.
 `production/ingress.yaml` is one Ingress with seven hosts and one certificate (`data-agent-tls`):
 the site root and `agents.`, `data.`, `analyst.`, `admin.` of the domain go to `frontend:8280`
 (the app is chosen by host, `VITE_APP_HOSTS` of the frontend ConfigMap), `api.` to `kong:8100`,
-`auth.` to `keycloak:8110` for `/realms/aeroflow` and `/resources` only: the admin console is not routed, reach it with `kubectl port-forward`. The annotations are ingress-nginx's (long read/send timeouts for the SSE answers, a 200 MiB body
+`auth.` to `keycloak:8110` for `/realms/aeroflow` and `/resources` only: the admin console is not routed, reach it with `kubectl port-forward`.
+With the Ingress, Keycloak's Service is a ClusterIP (Ansible: `keycloak_behind_ingress`, production
+with an `app_domain`; Argo: the overlay's `keycloak` Service patch), so its NodePort `30110` does not
+bypass that restriction. The annotations are ingress-nginx's (long read/send timeouts for the SSE answers, a 200 MiB body
 matching the api's upload limits, no buffering); another controller needs its own equivalents.
 `kong-admin:8101` is a separate ClusterIP Service with no rule and
 must never be exposed.

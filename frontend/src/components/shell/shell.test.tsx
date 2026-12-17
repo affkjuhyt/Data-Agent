@@ -125,7 +125,8 @@ describe('AppShell', () => {
   it('keeps the switcher on Trang chủ, which has no sidebar', () => {
     openShell('home');
     expect(screen.getByRole('button', { name: 'Chuyển app' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Trang chủ' })).toHaveAttribute(
+    const appNav = screen.getByRole('navigation', { name: 'Điều hướng app' });
+    expect(within(appNav).getByRole('link', { name: 'Trang chủ' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -175,6 +176,21 @@ describe('AppShell', () => {
     }
   });
 
+  it('sends a viewer who may not open Quản trị from its host to Trang chủ', async () => {
+    openShell('admin', [], { admin: 'USERS' });
+    await waitFor(() =>
+      expect(shell.navigate).toHaveBeenCalledWith('home', undefined, undefined, { replace: true }),
+    );
+  });
+
+  it('leaves an admin on Quản trị', async () => {
+    openShell('admin', ['admin'], { admin: 'USERS' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(shell.navigate).not.toHaveBeenCalledWith('home', undefined, undefined, {
+      replace: true,
+    });
+  });
+
   it('leaves a page the viewer may open where it is', () => {
     openShell('data', ['admin_data'], { data: 'SOURCES' });
     expect(shell.navigate).not.toHaveBeenCalled();
@@ -186,8 +202,7 @@ describe('AppRail', () => {
     <AppRail
       apps={AREAS.filter((app) => app.description)}
       active="data"
-      onPickApp={() => {}}
-      appHref={(app) => `/${app}`}
+      landing={() => undefined}
       onOpenCommand={() => {}}
       onOpenNotifications={() => {}}
       agentOpen={false}

@@ -11,6 +11,7 @@ import { formatCompact, formatPercent } from '../../lib/formatVN';
 import { type KpiTile, getKpiBoard, whyQuestion } from '../../lib/v1/kpiBoard';
 import { listCatalogMetrics, type CatalogMetric } from '../../lib/v1/metricCatalog';
 import { useV1 } from '../../lib/v1/useV1';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * The Data Space's certified metrics, each with its latest complete month, the change from the
@@ -68,11 +69,7 @@ export default function DashboardPage() {
   const metrics = useV1(['listCatalogMetrics'], listCatalogMetrics);
   const [query, setQuery] = useState('');
 
-  // Hỏi đáp asks ?q= once on arrival (AskDataPage), as Trang chủ's bar hands over.
-  const handOver = (question: string) => {
-    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
-    navigate('analyst', 'ASK');
-  };
+  const handOver = (question: string) => askInAnalyst(navigate, question);
   const ask = (name: string) => handOver(`Cho tôi ${name}`);
 
   return (

@@ -7,20 +7,30 @@ import type { AreaId } from './areas';
  * Under 768px the sidebar hides and these tabs take its place. An asker gets the four doors.
  * A steward gets Hỏi, Dữ liệu, Cần bạn and Bản tin. Dữ liệu opens Nguồn; the other data doors stay on the desktop sidebar.
  */
-export type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
+type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
 
-const TABS: { id: MobileTab; label: string; icon: IconName }[] = [
-  { id: 'ask', label: 'Hỏi', icon: 'chat' },
-  { id: 'sources', label: 'Dữ liệu', icon: 'database' },
-  { id: 'needs-you', label: 'Cần bạn', icon: 'approve' },
-  { id: 'digest', label: 'Bản tin', icon: 'file' },
+type Tab = { id: MobileTab; label: string; icon: IconName; area: AreaId; page?: string };
+const ASK: Tab = { id: 'ask', label: 'Hỏi', icon: 'chat', area: 'analyst', page: 'ASK' };
+const DIGEST: Tab = {
+  id: 'digest',
+  label: 'Bản tin',
+  icon: 'file',
+  area: 'analyst',
+  page: 'DIGEST',
+};
+
+const TABS: Tab[] = [
+  ASK,
+  { id: 'sources', label: 'Dữ liệu', icon: 'database', area: 'data', page: 'SOURCES' },
+  { id: 'needs-you', label: 'Cần bạn', icon: 'approve', area: 'needs-you' },
+  DIGEST,
 ];
 
-const ASKER_TABS: { id: MobileTab; label: string; icon: IconName }[] = [
-  { id: 'ask', label: 'Hỏi', icon: 'chat' },
-  { id: 'pinned', label: 'Ghim', icon: 'bookmark' },
-  { id: 'mine', label: 'Của tôi', icon: 'users' },
-  { id: 'digest', label: 'Bản tin', icon: 'file' },
+const ASKER_TABS: Tab[] = [
+  ASK,
+  { id: 'pinned', label: 'Ghim', icon: 'bookmark', area: 'analyst', page: 'DASHBOARD' },
+  { id: 'mine', label: 'Của tôi', icon: 'users', area: 'analyst', page: 'SESSIONS' },
+  DIGEST,
 ];
 
 /** The tab a page belongs to. A steward's Dữ liệu covers the data doors; other areas have none. */
@@ -51,7 +61,7 @@ export function MobileTabBar({
   needsYouCount?: number;
   /** A steward gets Dữ liệu and Cần bạn. Everyone else gets Ghim and Của tôi. */
   canPrepare?: boolean;
-  onSelect: (tab: MobileTab) => void;
+  onSelect: (area: AreaId, page?: string) => void;
 }) {
   const tabs = canPrepare ? TABS : ASKER_TABS;
   return (
@@ -68,7 +78,7 @@ export function MobileTabBar({
             kind="ghost"
             size="sm"
             aria-current={current ? 'page' : undefined}
-            onClick={() => onSelect(tab.id)}
+            onClick={() => onSelect(tab.area, tab.page)}
             className={cn(
               'relative h-auto w-[72px] flex-col gap-da-xs px-0 py-0 da-label',
               current ? 'text-primary' : 'text-muted-foreground',

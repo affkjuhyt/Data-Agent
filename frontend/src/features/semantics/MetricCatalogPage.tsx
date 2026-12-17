@@ -27,6 +27,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CreateMetricDialog } from './CreateMetricDialog';
 import { MetricTreeList } from './MetricTreeList';
 import { LinkButton } from '../../components/shell/AppLink';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * The metric catalogue (UC-07-01), pattern A: every metric with its code, version, certification
@@ -228,15 +229,7 @@ function ProfileView({ id }: { id: string }) {
   const profile = useV1(['getMetricProfile', id], () => getMetricProfile(id));
   const [tab, setTab] = useState<Tab>('definition');
 
-  const ask = (p: MetricProfile) => {
-    // The ask page reads ?q= once and asks it, as from Trang chủ.
-    window.history.replaceState(
-      null,
-      '',
-      `/analyst/ask?q=${encodeURIComponent(`Giải thích chỉ số ${p.code}`)}`,
-    );
-    navigate('analyst', 'ASK');
-  };
+  const ask = (p: MetricProfile) => askInAnalyst(navigate, `Giải thích chỉ số ${p.code}`);
 
   return (
     <AsyncRegion state={profile} what="chỉ số">
