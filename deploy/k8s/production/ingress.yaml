@@ -1,4 +1,5 @@
-# One host per frontend app, plus the api and the login. kong-admin (8101) has no rule on purpose.
+# One host per frontend app, plus the api and the login (only the aeroflow realm and its theme
+# resources: the admin console and the master realm stay off the ingress). kong-admin (8101) has no rule on purpose.
 # `__APP_DOMAIN__` and the two cluster values are install values (docs/RUNBOOK.md, "Subdomain theo app").
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -55,4 +56,5 @@ spec:
   - host: auth.__APP_DOMAIN__
     http:
       paths:
-      - {path: /, pathType: Prefix, backend: {service: {name: keycloak, port: {number: 8110}}}}
+      - {path: /realms/aeroflow, pathType: Prefix, backend: {service: {name: keycloak, port: {number: 8110}}}}
+      - {path: /resources, pathType: Prefix, backend: {service: {name: keycloak, port: {number: 8110}}}}
