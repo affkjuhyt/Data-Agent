@@ -389,6 +389,18 @@ async def update_collection(
                 409, "invalid_state", "A collection being reindexed cannot change status."
             )
         changed = [name for name, value in values.items() if getattr(row, name) != value]
+        # Stored text was masked (or not) and scoped under the old policy and purpose; changing
+        # them would re-scope it without reprocessing (BR-59, BR-110).
+        governed = [name for name in changed if name in ("pii_policy", "purpose")]
+        if governed and await session.scalar(
+            select(exists().where(doc.Document.collection_id == row.id))
+        ):
+            raise Problem(
+                409,
+                "invalid_state",
+                f"{', '.join(governed)} cannot change once the collection holds documents; "
+                "create a new collection instead.",
+            )
         for name in changed:
             setattr(row, name, values[name])
         if changed:

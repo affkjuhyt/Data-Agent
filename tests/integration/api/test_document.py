@@ -1588,6 +1588,27 @@ async def test_an_admin_edits_and_archives_a_collection_over_the_version_they_re
         assert other_space.status_code in (403, 404)
 
 
+async def test_a_collection_holding_documents_keeps_its_purpose_and_personal_data_policy(
+    ds: Space,
+) -> None:
+    """Its stored text was masked and scoped under them: changing either would re-scope it unread."""
+    async with client(ds) as api:
+        uploaded = await api.post(
+            "/v1/documents",
+            files={"file": ("QD-9.pdf", PDF + b" 9", "application/pdf")},
+            data={"collection_id": str(ds.laws)},
+            headers=ds.headers("uploader"),
+        )
+        assert uploaded.status_code in (200, 202), uploaded.text
+        url = f"/v1/collections/{ds.laws}"
+        admin = ds.headers("admin")
+        for change in ({"pii_policy": "keep_for_authorized"}, {"purpose": "mục đích khác"}):
+            refused = await api.patch(url, json=change, headers=admin)
+            assert refused.status_code == 409 and refused.json()["code"] == "invalid_state"
+        renamed = await api.patch(url, json={"name": "Văn bản pháp luật"}, headers=admin)
+        assert renamed.status_code == 200 and renamed.json()["pii_policy"] == "mask"
+
+
 async def test_a_collection_of_scans_names_the_languages_its_pages_are_read_in(ds: Space) -> None:
     # GEN-11: OCR in the collection's languages, not always Vietnamese and English.
     body = {"code": "scan-jp", "name": "Scans", "purpose": "tra cứu", "media_kinds": ["image"]}
