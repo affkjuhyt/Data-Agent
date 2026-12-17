@@ -57,6 +57,7 @@ def mysql() -> Iterator[dict[str, Any]]:
         yield {
             "host": box.get_container_host_ip(),
             "port": int(box.get_exposed_port(3306)),
+            "root_password": box.root_password,
         }
 
 

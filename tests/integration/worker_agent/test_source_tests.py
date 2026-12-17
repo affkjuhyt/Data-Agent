@@ -200,3 +200,16 @@ async def test_a_mysql_account_that_may_write_is_refused_with_the_revoke_stateme
     fix = last_test["fix"]["sql"]
     assert "REVOKE " in fix and "INSERT" in fix and "ON `shop`.* FROM 'reader'@'%';" in fix
     assert seed.one("SELECT count(*) FROM catalog.scan_run WHERE source_id = %s", source) == 0
+
+
+async def test_an_account_that_sees_every_grant_is_judged_on_its_own(
+    seed: Seed,
+    mysql: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # root may read mysql.*, so the privilege views list every account's grants.
+    org, admin, source = _source(seed, _mysql(mysql), monkeypatch, "root", mysql["root_password"])
+    await _test(org, admin, source)
+    fix = _row(seed, source)[4]["fix"]["sql"]
+    assert "FROM 'root'@'%';" in fix
+    assert "'reader'@" not in fix and "mysql." not in fix
