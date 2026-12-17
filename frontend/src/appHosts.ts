@@ -52,11 +52,20 @@ export function hrefOf(area: string, page?: string, id?: string, ctx: Context = 
   return { href: `https://${host}${hostPath}${query}`, external: true };
 }
 
+const safeDecode = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
 export function resolveLegacy(path: string, ctx: Omit<Context, 'space'> = {}): Address | null {
-  const [area, page, id] = path.split('/').filter(Boolean);
+  const [area, page, rawId] = path.split('/').filter(Boolean);
   if (!area) return null;
+  const id = rawId === undefined ? undefined : safeDecode(rawId);
   const canonical = canonicalArea(area);
-  if (!(area in ROUTE_MAP) && !(APP_AREAS as readonly string[]).includes(canonical)) return null;
+  if (!Object.hasOwn(ROUTE_MAP, area) && !(APP_AREAS as readonly string[]).includes(canonical)) return null;
   // Pages the old nav had that the app sidebars folded into another page.
   if (area === 'admin' && page === 'access' && id === 'policies') {
     return hrefOf(canonical, 'POLICIES', undefined, ctx);

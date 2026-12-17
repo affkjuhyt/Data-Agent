@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it, test } from 'vitest';
 import {
   appOfArea,
+  appOfHost,
   canonicalArea,
   hrefOf,
   parseAppHosts,
@@ -104,4 +105,19 @@ describe('every route on its own host', () => {
       }),
     );
   });
+});
+
+test('resolveLegacy ignores prototype keys', () => {
+  expect(resolveLegacy('/constructor/x', { hosts: null })).toBeNull();
+});
+
+test('resolveLegacy decodes the id once before hrefOf encodes it', () => {
+  expect(resolveLegacy('/agents/run/r%201', { hosts: null })?.href).toBe('/agents/run/r%201');
+});
+
+test('appOfHost names the app a hostname serves', () => {
+  expect(appOfHost('x.com', null)).toBeNull();
+  expect(appOfHost('x.com', hosts)).toBe('root');
+  expect(appOfHost('agents.x.com', hosts)).toBe('agents');
+  expect(appOfHost('other.com', hosts)).toBeNull();
 });
