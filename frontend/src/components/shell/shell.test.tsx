@@ -176,7 +176,7 @@ describe('CommandPalette', () => {
     await user.type(field(), 'theo doi');
     expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Theo dõi']);
     await user.keyboard('{Enter}');
-    expect(onNavigate).toHaveBeenCalledWith('analysis', 'WATCH');
+    expect(onNavigate).toHaveBeenCalledWith('analyst', 'WATCH');
   });
 
   it('leaves out a rail screen the viewer may not open, as the rail does', async () => {

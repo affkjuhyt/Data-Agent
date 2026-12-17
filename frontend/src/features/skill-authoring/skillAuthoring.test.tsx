@@ -189,7 +189,7 @@ describe('SkillRunPage', () => {
     // A2 has no :add-to-session: the result goes into a new session made from the run.
     fireEvent.click(await screen.findByRole('button', { name: 'Mở phiên' }));
     expect(navigate).toHaveBeenCalledWith(
-      'analysis',
+      'analyst',
       'SESSIONS',
       expect.stringMatching(/^ws-new-/),
     );

@@ -45,7 +45,7 @@ export default function SkillsToolsPage() {
         title="Kỹ năng & công cụ"
         description="Kỹ năng là cách làm có thể tái sử dụng; công cụ là hành động agent được phép gọi. Agent chỉ dùng được những gì được gán và trong mức quyền của công cụ."
         actions={
-          <LinkButton area="analysis" page="SESSIONS">
+          <LinkButton area="analyst" page="SESSIONS">
             Tạo kỹ năng từ phiên
           </LinkButton>
         }

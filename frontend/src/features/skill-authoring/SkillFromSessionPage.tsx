@@ -89,7 +89,7 @@ function FromSession({ draft }: { draft: SessionSkillDraft }) {
         title="Tạo kỹ năng từ phiên"
         actions={
           <>
-            <LinkButton area="analysis" page="SESSIONS" id={draft.session_id} kind="ghost">
+            <LinkButton area="analyst" page="SESSIONS" id={draft.session_id} kind="ghost">
               Huỷ
             </LinkButton>
             <Button kind="primary" loading={create.pending} onClick={save}>

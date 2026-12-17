@@ -51,7 +51,7 @@ const COUNTERS: Partial<Record<AreaId, Record<string, Counter>>> = {
     ),
     TOOLS: count(listTools),
   },
-  analysis: {
+  analyst: {
     SESSIONS: count(listWorkspaces),
     WATCH: count(listMonitors),
     ALERTS: count(() => listAlerts('unresolved')),

@@ -16,10 +16,10 @@ import { NotebookPage } from './NotebookPage';
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
- * Phân tích › Phiên làm việc (P02). /analysis/sessions lists the viewer's sessions, the way
- * "v3.1 · Phân tích" (2155:16027) lists the recent ones; /analysis/sessions/<workspace id> opens
+ * Phân tích › Phiên làm việc (P02). /analyst/sessions lists the viewer's sessions, the way
+ * "v3.1 · Phân tích" (2155:16027) lists the recent ones; /analyst/sessions/<workspace id> opens
  * one as a notebook ("P02 · Phiên · Notebook", 2297:18612). Its report under review is its own
- * page, /analysis/report/<report id> (ReportReviewPage), so Cần bạn can link to it.
+ * page, /analyst/report/<report id> (ReportReviewPage), so Cần bạn can link to it.
  *
  * "Hỏi mới" opens Ask (conversation). "Notebook mới" POSTs a blank workspace — not the same thing.
  */
@@ -45,7 +45,7 @@ function SessionList() {
     setCreating(true);
     try {
       const ws = await createBlankWorkspace('Notebook mới');
-      navigate('analysis', 'SESSIONS', ws.id);
+      navigate('analyst', 'SESSIONS', ws.id);
     } catch (e) {
       toast({ tone: 'error', message: (e as Error).message });
     } finally {
@@ -60,7 +60,7 @@ function SessionList() {
         description="Notebook của bạn và đồng nghiệp, cùng các agent đang làm trong đó."
         actions={
           <>
-            <LinkButton area="analysis" page="ASK">
+            <LinkButton area="analyst" page="ASK">
               Hỏi mới
             </LinkButton>
             <Button kind="primary" loading={creating} onClick={newNotebook}>
@@ -82,7 +82,7 @@ function SessionList() {
                 <Button kind="primary" loading={creating} onClick={newNotebook}>
                   Notebook mới
                 </Button>
-                <LinkButton area="analysis" page="ASK">
+                <LinkButton area="analyst" page="ASK">
                   Hỏi mới
                 </LinkButton>
               </div>
@@ -96,7 +96,7 @@ function SessionList() {
               <li key={ws.id} className="border-b border-border last:border-b-0">
                 <Button
                   kind="ghost"
-                  onClick={() => navigate('analysis', 'SESSIONS', ws.id)}
+                  onClick={() => navigate('analyst', 'SESSIONS', ws.id)}
                   className="h-auto w-full flex-row items-center gap-da-md py-da-md text-left hover:bg-subtle"
                 >
                   <span className="flex min-w-0 flex-1 flex-col">

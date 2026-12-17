@@ -63,7 +63,7 @@ function Runner({ form, latest }: { form: SkillRunForm; latest: V1State<Page<Ski
       toast({
         tone: 'success',
         message: 'Đã thêm kết quả vào phiên',
-        action: { label: 'Mở phiên', onClick: () => navigate('analysis', 'SESSIONS', session_id) },
+        action: { label: 'Mở phiên', onClick: () => navigate('analyst', 'SESSIONS', session_id) },
       }),
   });
   // One error line for both actions: starting one clears the other's.

@@ -314,7 +314,7 @@ describe('forecast screens on the api', () => {
     expect(await screen.findByRole('heading', { name: 'Chưa có mô hình dự báo' })).toBeInTheDocument();
     const create = screen.getByRole('link', { name: 'Tạo mô hình dự báo' });
     create.click();
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_MODEL_NEW'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_MODEL_NEW'));
   });
 });
 
@@ -371,7 +371,7 @@ describe('moving between forecasts', () => {
     show(<ForecastStudioPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Chạy lại backtest' }));
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_JOB', 'job-retrain'),
+      expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_JOB', 'job-retrain'),
     );
   });
 });

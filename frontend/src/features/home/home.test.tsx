@@ -88,9 +88,9 @@ describe('HomePage', () => {
     expect(fields[1]).toHaveAttribute('placeholder', 'Doanh thu kỳ gần nhất là bao nhiêu?');
     fireEvent.change(fields[1], { target: { value: '  Số đơn hôm qua là bao nhiêu?  ' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Hỏi' })[1]);
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
     expect(decodeURIComponent(window.location.pathname + window.location.search)).toBe(
-      '/analysis/ask?q=Số đơn hôm qua là bao nhiêu?',
+      '/analyst/ask?q=Số đơn hôm qua là bao nhiêu?',
     );
   });
 
@@ -119,7 +119,7 @@ describe('HomePage', () => {
     expect(screen.queryByRole('button', { name: /metric:npl/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'NPL' })).toBeNull();
     fireEvent.click(chips[0]);
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
     expect(decodeURIComponent(window.location.search)).toBe('?q=Doanh thu kỳ gần nhất là bao nhiêu?');
     for (const field of screen.getAllByLabelText('Câu hỏi')) {
       expect(field).toHaveValue('');

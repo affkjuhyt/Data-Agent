@@ -98,7 +98,7 @@ describe('ForecastLedgerPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Chuỗi' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Số dư huy động bán lẻ · mazut' }));
     expect(navigate).toHaveBeenCalledWith(
-      'analysis',
+      'analyst',
       'FORECAST_LEDGER',
       'ledger~fm-deposit-retail~mazut',
     );

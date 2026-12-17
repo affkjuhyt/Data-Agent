@@ -3,6 +3,7 @@ import { useAppState } from '../../AppStateContext';
 import { routePath } from '../../routePath';
 import { Button, buttonClass, type ButtonKind } from '../../design-system/Button';
 import { Icon, type IconName } from '../../design-system/Icon';
+import type { AreaId } from './areas';
 
 /*
  * A link to a page of the app (/<area>/<page>/<id>, router.tsx): a real href, so a page opens in
@@ -10,7 +11,7 @@ import { Icon, type IconName } from '../../design-system/Icon';
  * copied; a plain click stays in the app through navigate(), which the router serves. Pages are
  * written as ROUTE_MAP names them (DATA_SPACES); the URL lowercases them.
  */
-type Target = { area: string; page?: string; id?: string };
+type Target = { area: AreaId; page?: string; id?: string };
 
 function useOpen({ area, page, id }: Target) {
   const { navigate } = useAppState();

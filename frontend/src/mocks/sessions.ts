@@ -629,7 +629,7 @@ export function createSessionHandlers() {
       return HttpResponse.json({
         members,
         preview: sharePreview(members),
-        link: `/analysis/sessions/${ws.id}`,
+        link: `/analyst/sessions/${ws.id}`,
       });
     }),
 
@@ -651,7 +651,7 @@ export function createSessionHandlers() {
         next_page_token: '',
         members,
         preview: sharePreview(members),
-        link: `/analysis/sessions/${ws.id}`,
+        link: `/analyst/sessions/${ws.id}`,
       });
     }),
 

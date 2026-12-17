@@ -179,7 +179,7 @@ describe('TableProfilePage', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toMatch(
       /^Bảng LD_LOANS của nguồn /,
     );
-    expect(app.navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 
   it('refuses a crafted id without calling the API', async () => {

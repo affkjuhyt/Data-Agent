@@ -70,8 +70,8 @@ export default function DashboardPage() {
 
   // Hỏi đáp asks ?q= once on arrival (AskDataPage), as Trang chủ's bar hands over.
   const handOver = (question: string) => {
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
-    navigate('analysis', 'ASK');
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
+    navigate('analyst', 'ASK');
   };
   const ask = (name: string) => handOver(`Cho tôi ${name}`);
 
@@ -83,7 +83,7 @@ export default function DashboardPage() {
         description="Các chỉ số đã chứng nhận của Data Space này, với số tháng gần nhất. Hỏi một chỉ số để xem chi tiết."
       />
       <BuildBoard onAsk={handOver} />
-      <YourBoards onOpen={(id) => navigate('analysis', 'SESSIONS', id)} />
+      <YourBoards onOpen={(id) => navigate('analyst', 'SESSIONS', id)} />
       <AsyncRegion state={metrics} what="chỉ số">
         {(page) => {
           const certified = page.items.filter((metric) => metric.status === 'certified');

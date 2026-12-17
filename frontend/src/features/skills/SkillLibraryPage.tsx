@@ -71,7 +71,7 @@ export default function SkillLibraryPage() {
         description="Kỹ năng là cách làm phân tích có tham số, dùng lại được bởi người và agent · chỉ gọi chỉ số qua lớp ngữ cảnh nên không phụ thuộc cấu trúc bảng"
         actions={
           <>
-            <LinkButton area="analysis" page="SESSIONS">
+            <LinkButton area="analyst" page="SESSIONS">
               Tạo từ phiên
             </LinkButton>
             <Button kind="primary" loading={create.pending} onClick={() => create.run()}>

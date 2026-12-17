@@ -46,8 +46,8 @@ afterEach(() => window.history.replaceState(null, '', '/'));
 describe('router', () => {
   it('lands on Hỏi', async () => {
     const router = at('/');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/analysis/ask'));
-    expect(where()).toBe('analysis|ASK|');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/ask'));
+    expect(where()).toBe('analyst|ASK|');
   });
 
   it('reads the area, the page and the record from the path', async () => {

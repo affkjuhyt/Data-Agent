@@ -13,7 +13,7 @@ import { readDataset, type Dataset, type DatasetWire } from './types';
 export type CatalogKind = 'table' | 'column' | 'document' | 'series' | 'api';
 
 export type CatalogLink = {
-  area: 'data' | 'analysis';
+  area: 'data' | 'analyst';
   page: string;
   id?: string;
 };
@@ -146,8 +146,8 @@ export function catalogAssets(
     kind: 'series',
     name: item.label,
     source: 'Sổ dự báo',
-    open: { area: 'analysis', page: 'FORECAST_LEDGER', id: item.id },
-    sourceLink: { area: 'analysis', page: 'FORECAST' },
+    open: { area: 'analyst', page: 'FORECAST_LEDGER', id: item.id },
+    sourceLink: { area: 'analyst', page: 'FORECAST' },
   }));
   const apiRows: CatalogAsset[] = apis.map((api) => ({
     id: api.id,

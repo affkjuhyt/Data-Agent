@@ -71,7 +71,7 @@ export const isExpiringSoon = (request: HitlRequest, now = new Date()) =>
  * detail page yet.
  */
 export interface DetailRoute {
-  area: 'needs-you' | 'analysis';
+  area: 'needs-you' | 'analyst';
   page: string;
   id: string;
 }
@@ -81,7 +81,7 @@ export function detailRouteOf(request: HitlRequest): DetailRoute | null {
     return { area: 'needs-you', page: 'PROPOSAL', id: request.source_ref };
   if (request.kind === 'conflict') return { area: 'needs-you', page: 'CONFLICT', id: request.id };
   if (request.kind === 'report_publish' && request.source_ref)
-    return { area: 'analysis', page: 'REPORT', id: request.source_ref };
+    return { area: 'analyst', page: 'REPORT', id: request.source_ref };
   return null;
 }
 

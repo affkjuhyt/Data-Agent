@@ -14,7 +14,7 @@ const SUGGESTIONS: Partial<Record<AreaId, string[]>> = {
     'Bảng nào bị lệch cấu trúc gần đây?',
     'Dataset nào có kiểm tra chất lượng thất bại?',
   ],
-  analysis: [
+  analyst: [
     'Tóm tắt doanh thu quý gần nhất',
     'So sánh doanh thu theo khu vực năm nay và năm trước',
   ],
@@ -65,7 +65,7 @@ export function AgentPanel({
         </div>
         {conversationId && (
           <AppLink
-            area="analysis"
+            area="analyst"
             page="ASK"
             id={conversationId}
             className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"

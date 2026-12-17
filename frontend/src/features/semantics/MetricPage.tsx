@@ -161,7 +161,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
           <>
             {/* Following a metric is watching it (UC-08-01); Trang chủ shows what one follows. */}
             {inUse && (
-              <LinkButton area="analysis" page="WATCH_NEW" id={metric.id} kind="ghost" icon="bell">
+              <LinkButton area="analyst" page="WATCH_NEW" id={metric.id} kind="ghost" icon="bell">
                 Theo dõi
               </LinkButton>
             )}
