@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import pii
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import catalog, context, org, qa
+from libs.dataagent_db.models import catalog, context, document, org, qa
 from services.api.catalogue import endpoint
 from services.api.kernel.approval import two_people
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
@@ -42,6 +42,7 @@ from services.api.kernel.problems import Problem
 from services.api.modules.audit import record_self_approval
 from services.api.modules.context import saveback
 from services.api.modules.context.common import (
+    CLEARANCE,
     ROLE,
     ContextPage,
     accepted,
@@ -74,6 +75,7 @@ from services.api.modules.context.schemas import (
     RenderedKnowledgePage,
     RunVersionRef,
     SavebackAccepted,
+    SourceIn,
     SourceView,
 )
 
@@ -178,11 +180,11 @@ async def knowledge_index(
     if entity_key:
         query = query.where(page.kind == "entity", page.subject_ref == entity_key)
     if q:
-        document = func.to_tsvector("simple", page.title + " " + page.index_summary)
+        searchable = func.to_tsvector("simple", page.title + " " + page.index_summary)
         terms = func.plainto_tsquery("simple", q)
         query = query.where(
-            or_(document.op("@@")(terms), page.title.icontains(q, autoescape=True))
-        ).order_by(func.ts_rank(document, terms).desc(), page.updated_at.desc())
+            or_(searchable.op("@@")(terms), page.title.icontains(q, autoescape=True))
+        ).order_by(func.ts_rank(searchable, terms).desc(), page.updated_at.desc())
     else:
         query = query.order_by(page.updated_at.desc())
     # Always as a reader: the planner reads for the person asking.
@@ -488,6 +490,34 @@ async def _org_data_spaces(
     return set(found.all())
 
 
+async def _source_floors(session: AsyncSession, sources: list[SourceIn]) -> dict[uuid.UUID, str]:
+    """The least classification a document or page source carries (BR-163), so a writer cannot
+    cite one under a lower label: a collection that keeps personal data for authorised readers
+    holds it unmasked, and a page is as classified as its own sources."""
+    refs: dict[str, set[uuid.UUID]] = {s.source_kind: set() for s in sources}
+    for s in sources:
+        refs[s.source_kind].add(s.source_ref)
+    floors: dict[uuid.UUID, str] = {}
+    if refs.get("document_version"):
+        rows = await session.execute(
+            select(document.Document.id, document.Collection.pii_policy)
+            .join(document.Collection, document.Collection.id == document.Document.collection_id)
+            .where(document.Document.id.in_(refs["document_version"]))
+        )
+        floors.update(
+            (ref, "confidential" if policy == "keep_for_authorized" else "internal")
+            for ref, policy in rows
+        )
+    if refs.get("knowledge_page"):
+        rows = await session.execute(
+            select(context.KnowledgePage.id, context.KnowledgePage.classification).where(
+                context.KnowledgePage.id.in_(refs["knowledge_page"])
+            )
+        )
+        floors.update((ref, label) for ref, label in rows)
+    return floors
+
+
 async def _write_version(
     session: AsyncSession,
     principal: Principal,
@@ -549,7 +579,10 @@ async def _write_version(
     session.add(version)
     await session.flush()
     source_ids: dict[str, uuid.UUID] = {}
+    floors = await _source_floors(session, body.sources)
     for s in body.sources:
+        floor = floors.get(s.source_ref, "public")
+        classification = max(s.classification, floor, key=CLEARANCE.__getitem__)
         link_id = uuid7()
         source_ids[s.source_key] = link_id
         dataset_version_id = s.dataset_version_id
@@ -567,7 +600,7 @@ async def _write_version(
                 external=s.external,
                 content_sha256=s.content_sha256 or _content_hash(s.source_kind, s.source_ref),
                 data_space_id=s.data_space_id or page.data_space_id,
-                classification=s.classification,
+                classification=classification,
                 pii_column_refs=s.pii_column_refs,
             )
         )

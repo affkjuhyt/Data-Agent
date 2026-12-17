@@ -906,3 +906,68 @@ async def test_an_ingest_run_reads_only_the_latest_version_of_a_dataset_of_its_d
     stale = await run(old)
     assert stale.status_code == 422 and stale.json()["code"] == "business_rule_violated"
     assert (await run(latest)).status_code == 202
+
+
+async def test_a_source_is_kept_at_least_as_classified_as_what_it_cites(wiki: Wiki) -> None:
+    def cited_document(policy: str) -> uuid.UUID:
+        collection = wiki.seed.row(
+            "document.collection",
+            org_id=wiki.org,
+            data_space_id=wiki.space,
+            code=f"col-{policy.replace('_', '-')}",
+            name=policy,
+            purpose="tra cứu",
+            pii_policy=policy,
+            qdrant_collection=f"doc_{uuid.uuid4().hex}",
+            embed_model="bge-m3",
+        )
+        sha = uuid.uuid4().hex * 2
+        return wiki.seed.row(
+            "document.document",
+            org_id=wiki.org,
+            collection_id=collection,
+            object_key=f"{wiki.org}/{sha}",
+            size_bytes=1000,
+            status="ready",
+            media="pdf",
+            sha256=sha,
+            file_name=f"{policy}.pdf",
+            title=policy,
+        )
+
+    unmasked, masked = cited_document("keep_for_authorized"), cited_document("mask")
+    page = wiki.seed.row(
+        "context.knowledge_page",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        kind="topic",
+        subject_kind="topic",
+        slug=f"ho-so-{uuid.uuid4().hex[:8]}",
+        title="Hồ sơ khách hàng",
+        owner_id=wiki.users["author"],
+    )
+    sources = [
+        {
+            "source_key": str(ref),
+            "source_kind": "document_version",
+            "source_ref": str(ref),
+            "source_label": label,
+            "classification": "public",
+        }
+        for ref, label in ((unmasked, "giữ"), (masked, "che"))
+    ]
+    async with client(wiki) as api:
+        written = await api.post(
+            f"/v1/knowledge-pages/{page}/versions",
+            json={"body": "Hồ sơ.", "sources": sources, "claims": []},
+            headers=wiki.headers("author"),
+        )
+    assert written.status_code == 201, written.text
+    with wiki.seed.conn.cursor() as cur:
+        cur.execute(
+            "SELECT source_ref, classification FROM context.knowledge_source_link"
+            " WHERE page_version_id = %s",
+            (written.json()["id"],),
+        )
+        # A client's lower label does not stand: personal data kept unmasked is confidential.
+        assert dict(cur.fetchall()) == {unmasked: "confidential", masked: "internal"}
