@@ -14,6 +14,7 @@ import { cn } from '../../lib/utils';
 import {
   commitUpload,
   previewUpload,
+  type ReviewedUpload,
   setUploadLayout,
   type UploadAnalysis,
   type UploadColumn,
@@ -23,11 +24,6 @@ import {
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
-/*
- * The column review of one upload (UC-04-08): the header row the agent found, each column's
- * name, type, unit, an example and whether it is personal data, editable before the table is
- * created; on the right where it goes.
- */
 const TYPES: { value: UploadColumnType; label: string }[] = [
   { value: 'string', label: 'Chuỗi' },
   { value: 'number', label: 'Số' },
@@ -42,12 +38,13 @@ const typeLabel = (type: UploadColumnType) =>
 /** An upload past these states made its table or can no longer make one. */
 const SEALED = ['committed', 'rejected', 'expired'];
 
+/** One upload's columns as the agent read them, editable before the table is created. */
 export function UploadReview({
   upload,
   onBack,
   onDelete,
 }: {
-  upload: UploadAnalysis & { status?: string | null };
+  upload: ReviewedUpload;
   onBack: () => void;
   onDelete: () => void;
 }) {
@@ -76,7 +73,7 @@ export function UploadReview({
       navigate('data', 'JOBS');
     },
   });
-  // DA-06: an operation turned on or off reads the file again; the columns follow the new read.
+  // A layout operation turned on or off reads the file again; the columns follow the new read.
   const relayout = useV1Mutation(
     (choice: Partial<UploadLayoutChoice>) => setUploadLayout(analysis.id, choice),
     {
@@ -280,7 +277,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * DA-06: what the first read found of a sheet laid out for reading (a title above, a header on
+ * What the first read found of a sheet laid out for reading (a title above, a header on
  * merged rows, totals, periods across), each operation that changes the rows with its switch, and
  * the first rows as the load will write them. Found by the cells, never by a model: a total is a
  * row that is the sum of the rows above it.

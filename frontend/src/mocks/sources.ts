@@ -1948,12 +1948,8 @@ export function createSourcesHandlers() {
     http.get('*/v1/uploads', () =>
       page(
         Object.values(uploads).map((upload) => ({
-          id: upload.id,
-          file_name: upload.file_name,
-          size_bytes: upload.size_bytes,
-          status: upload.status,
+          ...upload,
           target_dataset_id: null,
-          created_at: upload.created_at,
           expires_at: '2026-12-31T00:00:00Z',
         })),
       ),

@@ -11,7 +11,8 @@ import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { formatDate, formatNumber } from '../../lib/formatVN';
+import { formatDate } from '../../lib/formatVN';
+import { settleEach, settledToast } from '../../lib/settleEach';
 import { cn } from '../../lib/utils';
 import {
   createUpload,
@@ -19,7 +20,7 @@ import {
   listUploads,
   openUpload,
   type RecentUpload,
-  type UploadAnalysis,
+  type ReviewedUpload,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { sizeText } from '../documents/UploadDocumentsDialog';
@@ -39,16 +40,12 @@ const statusOf = (status: string) => STATUS[status] ?? { text: status };
 type UploadRef = { id: string; file_name: string };
 const kindOf = (name: string) => name.split('.').pop()?.toUpperCase() ?? '';
 
-/*
- * Tải tệp, pattern A: every file uploaded to the Data Space, with search, facets, paging, open
- * and delete; a new file, or a row opened, goes to its column review (UploadReview). The route's
- * id (UPLOAD/:id) opens that upload's review directly.
- */
+/** Every file uploaded to the Data Space; a new or opened one, or UPLOAD/:id, shows its review. */
 export default function UploadPage() {
   const { navigate, routeId } = useAppState();
   const toast = useToast();
   const uploads = useV1(['listUploads'], listUploads);
-  const [review, setReview] = useState<(UploadAnalysis & { status?: string | null }) | null>(null);
+  const [review, setReview] = useState<ReviewedUpload | null>(null);
   const [removing, setRemoving] = useState<UploadRef[]>([]);
   const clearSelection = useRef<(() => void) | null>(null);
   const view = useTableView(uploads.data?.items ?? [], {
@@ -75,32 +72,14 @@ export default function UploadPage() {
     if (routeId) reopen.run(routeId);
   }, [routeId]);
   const remove = useV1Mutation(
-    (files: UploadRef[]) => Promise.allSettled(files.map((f) => deleteUpload(f.id))),
+    (files: UploadRef[]) => settleEach(files, (f) => deleteUpload(f.id)),
     {
       invalidates: [['listUploads']],
-      onSuccess: (results, files) => {
-        const failed = files.filter((_, index) => results[index].status === 'rejected');
+      onSuccess: (outcome) => {
         clearSelection.current?.();
-        setRemoving(failed);
-        if (
-          review &&
-          files.some((f) => f.id === review.id) &&
-          !failed.some((f) => f.id === review.id)
-        )
-          back();
-        const done = files.length - failed.length;
-        if (failed.length === 0) {
-          toast({ tone: 'success', message: `Đã xoá ${formatNumber(done)} tệp.` });
-          return;
-        }
-        const reason = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
-          .reason as Error;
-        toast({
-          tone: 'error',
-          message: `Đã xoá ${done}/${files.length} tệp. Chưa được: ${failed
-            .map((f) => f.file_name)
-            .join(', ')}. ${reason.message}`,
-        });
+        setRemoving(outcome.failed);
+        if (outcome.done.some((f) => f.id === review?.id)) back();
+        toast(settledToast(outcome, 'xoá', 'tệp', (f) => f.file_name));
       },
     },
   );
@@ -109,7 +88,7 @@ export default function UploadPage() {
     setReview(null);
     if (routeId) navigate('data', 'UPLOAD');
   };
-  const read = (files: File[]) => {
+  const uploadFirst = (files: File[]) => {
     if (files[0]) upload.run(files[0]);
   };
   const busy = upload.pending || reopen.pending;
@@ -117,7 +96,7 @@ export default function UploadPage() {
   const picker = (
     <FilePicker
       acceptedFileTypes={ACCEPTED}
-      onFiles={read}
+      onFiles={uploadFirst}
       loading={busy}
       className={buttonClass({ kind: 'primary', loading: busy })}
     >
@@ -197,7 +176,7 @@ export default function UploadPage() {
           <div className="px-da-3xl pt-da-xl">
             <FileDropZone
               label="Thả tệp CSV hoặc Excel"
-              onFiles={read}
+              onFiles={uploadFirst}
               className={({ isDropTarget }) =>
                 cn(
                   'flex flex-col items-center gap-da-lg rounded-lg border border-dashed px-da-2xl py-da-3xl text-center',

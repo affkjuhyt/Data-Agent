@@ -19,6 +19,7 @@ import {
   testSource,
   type SourceRow,
 } from '../../lib/v1/sources';
+import { settleEach, settledToast } from '../../lib/settleEach';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { ConnectorIcon } from './ConnectorPicker';
 import { DataDoors } from './DataDoors';
@@ -105,32 +106,17 @@ export default function SourcesPage() {
       onError: (e) => toast({ tone: 'error', message: e.message }),
     },
   );
-  // Each source on its own: one refusal does not hide which ones were archived.
   const archive = useV1Mutation(
     (rows: SourceRow[]) =>
-      Promise.allSettled(rows.map((source) => patchSource(source.id, { status: 'archived' }))),
+      settleEach(rows, (source) => patchSource(source.id, { status: 'archived' })),
     {
       invalidates: [['listSourceRows']],
-      onSuccess: (results, rows) => {
-        const failed = rows.filter((_, index) => results[index].status === 'rejected');
-        const done = rows.length - failed.length;
-        if (rows.some((row) => row.id === openId && !failed.includes(row))) setOpenId(null);
+      onSuccess: (outcome) => {
+        if (outcome.done.some((row) => row.id === openId)) setOpenId(null);
         clearSelection.current?.();
-        if (failed.length === 0) {
-          setArchiving([]);
-          toast({ tone: 'success', message: `Đã lưu trữ ${done} nguồn.` });
-          return;
-        }
         // What is left to archive stays in the dialog with its reason, to retry or cancel.
-        setArchiving(failed);
-        const reason = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
-          .reason as Error;
-        toast({
-          tone: 'error',
-          message: `Đã lưu trữ ${done}/${rows.length} nguồn. Chưa được: ${failed
-            .map((row) => row.name)
-            .join(', ')}. ${reason.message}`,
-        });
+        setArchiving(outcome.failed);
+        toast(settledToast(outcome, 'lưu trữ', 'nguồn', (row) => row.name));
       },
     },
   );

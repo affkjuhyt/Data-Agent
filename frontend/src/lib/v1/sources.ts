@@ -1012,15 +1012,13 @@ export interface UploadAnalysis {
   };
 }
 
-export interface RecentUpload {
-  id: Uuid;
-  file_name: string;
-  size_bytes: number;
-  status: string;
-  target_dataset_id: Uuid | null;
-  created_at: Timestamp;
-  expires_at: Timestamp;
-}
+/** An upload as its review opens it; a file just uploaded has no status yet. */
+export type ReviewedUpload = UploadAnalysis & { status?: string | null };
+
+export type RecentUpload = Pick<
+  FileUploadWire,
+  'id' | 'file_name' | 'size_bytes' | 'status' | 'created_at' | 'expires_at'
+>;
 
 interface UploadPreview {
   file_name: string;
@@ -1129,19 +1127,18 @@ export const createUpload = async (file: File) => {
   return 'columns' in row && 'target' in row ? (row as unknown as UploadAnalysis) : readUpload(row);
 };
 
-/** GET /v1/uploads: real upload history for the active Data Space. */
+/** GET /v1/uploads: the files uploaded to the active Data Space. */
 export const listUploads = async (): Promise<Page<RecentUpload>> => {
   const page = await ok<Page<FileUploadWire>>(api.GET('/v1/uploads', { params: { query: ALL } }));
   return {
     ...page,
-    items: page.items.map((row) => ({
-      id: row.id,
-      file_name: row.file_name,
-      size_bytes: row.size_bytes,
-      status: row.status,
-      target_dataset_id: row.target_dataset_id,
-      created_at: row.created_at,
-      expires_at: row.expires_at,
+    items: page.items.map(({ id, file_name, size_bytes, status, created_at, expires_at }) => ({
+      id,
+      file_name,
+      size_bytes,
+      status,
+      created_at,
+      expires_at,
     })),
   };
 };
@@ -1150,9 +1147,7 @@ export const listUploads = async (): Promise<Page<RecentUpload>> => {
  * GET /v1/uploads/{id} as the column review reads it. The mock returns that review already; the
  * api returns the stored file, which is read the same way as a new upload.
  */
-export const openUpload = async (
-  id: string,
-): Promise<UploadAnalysis & { status: string | null }> => {
+export const openUpload = async (id: string): Promise<ReviewedUpload> => {
   const row = await ok<FileUploadWire | (UploadAnalysis & { status?: string })>(
     api.GET('/v1/uploads/{id}', { params: { path: { id } } }),
   );
@@ -1163,7 +1158,7 @@ export const openUpload = async (
   return { ...(await readUpload(stored)), status: stored.status };
 };
 
-/** GET /v1/uploads/{id}/preview: a bounded real sample read from the stored CSV/XLSX. */
+/** GET /v1/uploads/{id}/preview: the first rows of the stored file, as the load will write them. */
 export const previewUpload = (id: string, limit = 25) =>
   ok<UploadPreview>(
     api.GET('/v1/uploads/{id}/preview', { params: { path: { id }, query: { limit } } }),
@@ -1182,7 +1177,7 @@ export const setUploadLayout = async (id: string, choice: Partial<UploadLayoutCh
 export const deleteUpload = (id: string) =>
   ok<void>(api.DELETE('/v1/uploads/{id}', { params: { path: { id } } }));
 
-/** PROPOSAL: POST /v1/uploads/{id}:commit creates the table with the columns as edited. */
+/** POST /v1/uploads/{id}:commit creates the table with the columns as edited. */
 export const commitUpload = async (id: string, columns: UploadColumn[]) => {
   const row = await ok<{ table_name?: string | null; display_name?: string | null }>(
     api.POST('/v1/uploads/{id}:commit', {

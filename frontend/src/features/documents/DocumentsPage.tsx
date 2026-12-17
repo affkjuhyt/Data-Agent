@@ -15,6 +15,7 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { formatDate, formatNumber, formatPercent } from '../../lib/formatVN';
+import { settleEach, settledToast } from '../../lib/settleEach';
 import { cn } from '../../lib/utils';
 import { getDocumentView } from '../../lib/v1/documents';
 import {
@@ -97,27 +98,14 @@ export default function DocumentsPage() {
   });
 
   const remove = useV1Mutation(
-    (docs: LibraryDocument[]) => Promise.allSettled(docs.map((d) => removeDocument(d.id))),
+    (docs: LibraryDocument[]) => settleEach(docs, (d) => removeDocument(d.id)),
     {
       invalidates: [['listLibraryDocuments']],
-      onSuccess: (results, docs) => {
-        const failed = docs.filter((_, index) => results[index].status === 'rejected');
-        if (docs.some((d) => d.id === openId && !failed.includes(d))) setOpenId(null);
+      onSuccess: (outcome) => {
+        if (outcome.done.some((d) => d.id === openId)) setOpenId(null);
         clearSelection.current?.();
-        setRemoving(failed);
-        const done = docs.length - failed.length;
-        if (failed.length === 0) {
-          toast({ tone: 'success', message: `Đã xoá ${formatNumber(done)} tài liệu.` });
-          return;
-        }
-        const reason = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
-          .reason as Error;
-        toast({
-          tone: 'error',
-          message: `Đã xoá ${done}/${docs.length} tài liệu. Chưa được: ${failed
-            .map((d) => d.title)
-            .join(', ')}. ${reason.message}`,
-        });
+        setRemoving(outcome.failed);
+        toast(settledToast(outcome, 'xoá', 'tài liệu', (d) => d.title));
       },
     },
   );
