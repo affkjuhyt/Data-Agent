@@ -272,7 +272,14 @@ export default function AskDataPage() {
 
       <BusinessNotesDrawer open={notesOpen} notes={noteList} onClose={() => setNotesOpen(false)} />
       {/* The receipt opens over the conversation, so the turns stay. */}
-      <ReceiptDrawer answerId={receiptFor} onClose={() => setReceiptFor(null)} />
+      <ReceiptDrawer
+        answerId={receiptFor}
+        onClose={() => setReceiptFor(null)}
+        onAskAgain={(question) => {
+          setReceiptFor(null);
+          ask(question);
+        }}
+      />
       {knowledgeFor && (
         <SaveToKnowledgeDialog answerId={knowledgeFor} onClose={() => setKnowledgeFor(null)} />
       )}
