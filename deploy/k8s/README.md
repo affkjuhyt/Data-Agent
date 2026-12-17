@@ -346,7 +346,9 @@ containerPort` for every workload.
 `production/ingress.yaml` is one Ingress with seven hosts and one certificate (`data-agent-tls`):
 the site root and `agents.`, `data.`, `analyst.`, `admin.` of the domain go to `frontend:8280`
 (the app is chosen by host, `VITE_APP_HOSTS` of the frontend ConfigMap), `api.` to `kong:8100`,
-`auth.` to `keycloak:8110`. `kong-admin:8101` is a separate ClusterIP Service with no rule and
+`auth.` to `keycloak:8110`. The annotations are ingress-nginx's (long read/send timeouts for the SSE answers, a 200 MiB body
+matching the api's upload limits, no buffering); another controller needs its own equivalents.
+`kong-admin:8101` is a separate ClusterIP Service with no rule and
 must never be exposed.
 
 A cluster changes three install values: `__APP_DOMAIN__` (also builds `__APP_HOSTS__`),

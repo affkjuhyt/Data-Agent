@@ -177,6 +177,7 @@ class TestManifestsMatchTheApiSchema:
             ("batch/v1", "Job"): "V1Job",
             ("batch/v1", "CronJob"): "V1CronJob",
             ("networking.k8s.io/v1", "NetworkPolicy"): "V1NetworkPolicy",
+            ("networking.k8s.io/v1", "Ingress"): "V1Ingress",
         }
 
         errors: list[str] = []

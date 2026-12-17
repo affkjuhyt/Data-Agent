@@ -9,6 +9,12 @@ metadata:
     app.kubernetes.io/part-of: dataagent
   annotations:
     cert-manager.io/cluster-issuer: __TLS_CLUSTER_ISSUER__
+    # ingress-nginx: agent answers stream over SSE; uploads reach 200 MiB (MAX_UPLOAD_BYTES of
+    # api ingest and MAX_DOCUMENT_BYTES of api document). Another controller needs its own.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: 200m
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
 spec:
   ingressClassName: __INGRESS_CLASS__
   tls:

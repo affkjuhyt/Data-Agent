@@ -348,6 +348,7 @@ Mỗi app của frontend (agents, data, analyst, admin) chạy trên subdomain r
 
 1. Trong inventory đặt `app_domain` (ví dụ `data-agent.example.com`), `ingress_class` và `tls_cluster_issuer` (ClusterIssuer của cert-manager). `frontend_origins`, `public_api_url`, `keycloak_public_url` tự suy ra từ `app_domain` nếu inventory không đặt (CORS của Kong và redirect URI của Keycloak lấy theo `frontend_origins`). Bản Argo: sửa các patch ví dụ trong `deploy/k8s/overlays/production/kustomization.yaml` (`frontend-env`, Ingress `data-agent`).
 2. DNS: bảy bản ghi trỏ về ingress controller: `<domain>`, `agents.`, `data.`, `analyst.`, `admin.`, `api.`, `auth.`. Chứng chỉ `data-agent-tls` do cert-manager cấp cho cả bảy host.
+2b. `make deploy` (Ansible, bước "Apply the ingress") áp `ingress.yaml` khi môi trường là production và `app_domain` đã đặt; bản Argo có sẵn Ingress trong overlay.
 3. Không đặt `app_domain` (k8s-local) thì frontend giữ chế độ tiền tố đường dẫn như cũ.
 
 ## 7. Secrets
