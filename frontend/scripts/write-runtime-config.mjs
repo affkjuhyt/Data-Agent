@@ -10,6 +10,7 @@ const NAMES = [
   'VITE_KEYCLOAK_CLIENT',
   'VITE_KEYCLOAK_ENTRA_IDP',
   'VITE_ENVIRONMENT_LABEL',
+  'VITE_APP_HOSTS',
 ];
 const settings = Object.fromEntries(
   NAMES.filter((name) => process.env[name]).map((name) => [name, process.env[name]]),
