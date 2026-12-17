@@ -212,10 +212,9 @@ describe('TableProfilePage', () => {
       screen.queryByRole('link', { name: 'Hỏi về bảng này' }) ??
         screen.getByRole('button', { name: 'Hỏi về bảng này' }),
     );
-    expect(new URLSearchParams(window.location.search).get('q')).toMatch(
-      /^Bảng LD_LOANS của nguồn /,
-    );
-    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK');
+    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+      query: { q: expect.stringMatching(/^Bảng LD_LOANS của nguồn /) },
+    });
   });
 
   it('refuses a crafted id without calling the API', async () => {

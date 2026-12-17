@@ -3,6 +3,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  notFound,
   redirect,
   type LocationRewrite,
   type RouterHistory,
@@ -14,7 +15,8 @@ import {
   appOfArea,
   appOfHost,
   canonicalArea,
-  resolveLegacy,
+  hrefOf,
+  legacyTarget,
   type AppHosts,
   type AppKey,
 } from './appHosts';
@@ -29,28 +31,32 @@ import { routePath } from './routePath';
  * the router did. On an app's own host the address drops the area (agents.<domain>/run/1): a
  * rewrite adds it back before matching, so the routes and the router's location keep it.
  */
-type Params = { area: string; page?: string; id?: string };
+type Params = { area: string; page?: string; id?: string; _splat?: string };
 type AppArea = Exclude<AppKey, 'root'>;
 // `area` is the app whose host this is; `onRoot` is the root domain of a host table.
 type Host = { hosts: AppHosts | null; hostname: string; area: AppArea | null; onRoot: boolean };
 
-function canonical({ area, page, id }: Params, search: string, host: Host): Promise<never> | void {
-  const current = canonicalArea(area);
+function canonical({ area, page, id, _splat }: Params, search: string, host: Host) {
+  const target = legacyTarget(`${routePath(area, page, id)}${_splat ? `/${_splat}` : ''}`);
+  if (!target) {
+    if (_splat) throw notFound();
+    return;
+  }
   // A link built on the root domain (email, Slack, bookmark) for a page of an app with its own host.
-  const legacy =
-    host.onRoot && appOfArea(current) !== 'root'
-      ? resolveLegacy(routePath(area, page, id), host)
+  const away =
+    host.onRoot && appOfArea(target.area) !== 'root'
+      ? hrefOf(target.area, target.page, target.id, host)
       : null;
-  if (legacy?.external) {
-    window.location.replace(`${legacy.href}${search}`);
+  if (away?.external) {
+    window.location.replace(`${away.href}${search}`);
     // The page is leaving: never settle, so this app's screen does not mount and call the api.
     return new Promise<never>(() => {});
   }
-  const firstPage =
-    host.area === current && page === undefined ? firstPageOf(host.area) : undefined;
-  if (current !== area || firstPage || (page !== undefined && page !== page.toLowerCase()))
+  const shownPage =
+    target.page ?? (host.area === target.area ? firstPageOf(host.area)?.toUpperCase() : undefined);
+  if (target.area !== area || shownPage?.toLowerCase() !== page || target.id !== id || _splat)
     throw redirect({
-      href: `${routePath(current, (page ?? firstPage)?.toUpperCase(), id)}${search}`,
+      href: `${routePath(target.area, shownPage, target.id)}${search}`,
       replace: true,
     });
 }
@@ -88,7 +94,13 @@ function routeTreeOf(layout: () => ReactElement, host: Host) {
     path: '$area/$page/$id',
     beforeLoad: toCanonical,
   });
-  return rootRoute.addChildren([indexRoute, areaRoute, pageRoute, recordRoute]);
+  // Old links one segment deeper (/admin/access/policies/<id>); anything else there is not found.
+  const deeperRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '$area/$page/$id/$',
+    beforeLoad: toCanonical,
+  });
+  return rootRoute.addChildren([indexRoute, areaRoute, pageRoute, recordRoute, deeperRoute]);
 }
 
 /** Adds the app's area to a path of its host before matching and takes it off before history. */

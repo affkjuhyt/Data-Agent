@@ -146,11 +146,16 @@ export function AppShell({
     page !== undefined &&
     Boolean(AREA_RAILS[area]?.some((group) => group.items.some((item) => item.id === page))) &&
     !rail?.some((group) => group.items.some((item) => item.id === page));
+  // An app the switcher does not offer this viewer (Quản trị's host opened from a bookmark).
+  const closedApp =
+    Boolean(AREAS.find((entry) => entry.id === area)?.description) &&
+    !apps.some((entry) => entry.id === area);
   useEffect(() => {
-    if (!capabilitiesKnown || !hiddenRailPage) return;
-    const first = firstPageOf(area, shownSurface, capabilities);
+    if (!capabilitiesKnown) return;
+    if (closedApp) return navigate('home', undefined, undefined, { replace: true });
+    const first = hiddenRailPage && firstPageOf(area, shownSurface, capabilities);
     if (first) navigate(area, first, undefined, { replace: true });
-  }, [capabilitiesKnown, hiddenRailPage, area, shownSurface, capabilities, navigate]);
+  }, [capabilitiesKnown, closedApp, hiddenRailPage, area, shownSurface, capabilities, navigate]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

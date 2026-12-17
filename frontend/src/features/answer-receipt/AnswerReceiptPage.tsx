@@ -22,6 +22,7 @@ import { V1Error } from '../../lib/v1/client';
 import { getAnswer, getQuestion } from '../../lib/v1/questions';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * "P01 · Biên nhận câu trả lời" (2420:15098, UC-01-07, SCR-68). Figma draws it as a 480px drawer
@@ -138,11 +139,7 @@ export default function AnswerReceiptPage() {
 function ReceiptBody({ receipt, onAskAgain }: { receipt: AnswerReceipt; onAskAgain?: AskAgain }) {
   const toast = useToast();
   const { navigate } = useAppState();
-  // The ask page reads ?q= once and asks it, as from Trang chủ.
-  const askOnPage: AskAgain = (question) => {
-    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
-    navigate('analyst', 'ASK');
-  };
+  const askOnPage: AskAgain = (question) => askInAnalyst(navigate, question);
   const external = receipt.models.filter((m) => m.external).map((m) => m.provider_label);
   const copyHash = async () => {
     try {

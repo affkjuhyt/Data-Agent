@@ -80,9 +80,8 @@ describe('TableExplorePage', () => {
       screen.queryByRole('link', { name: 'Hỏi agent về bảng này' }) ??
       screen.getByRole('button', { name: 'Hỏi agent về bảng này' });
     fireEvent.click(ask);
-    expect(new URLSearchParams(window.location.search).get('q')).toMatch(
-      /^Bảng LD_LOANS của nguồn /,
-    );
-    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK');
+    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+      query: { q: expect.stringMatching(/^Bảng LD_LOANS của nguồn /) },
+    });
   });
 });

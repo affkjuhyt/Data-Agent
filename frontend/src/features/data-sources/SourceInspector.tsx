@@ -16,7 +16,8 @@ import {
   type SourceTable,
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
-import { askAbout, tableQuestion } from './askAbout';
+import { askInAnalyst } from '../ask/askInAnalyst';
+import { tableQuestion } from './tableQuestion';
 import { ResumeConnectButton } from './ResumeConnectButton';
 import { dataSpacesText, freshnessText, modeLabel, sourceTone } from './sourceFormat';
 
@@ -43,7 +44,7 @@ export function SourceInspector({
   });
   const tone = sourceTone(source);
   const ask = (table?: SourceTable) =>
-    askAbout(
+    askInAnalyst(
       navigate,
       table
         ? tableQuestion(table.name, source.name)

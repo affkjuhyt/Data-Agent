@@ -172,6 +172,22 @@ describe('navigate across app hosts', () => {
     expect(router.history.length).toBe(before);
   });
 
+  it('carries a query to another app with the Data Space', async () => {
+    const { assign, state } = onAgentsHost();
+    await waitFor(() => expect(state.current).toBeDefined());
+    act(() => state.current!.setDataSpace({ id: 'ds1', name: 'AW' }));
+    act(() => state.current!.navigate('analyst', 'ASK', undefined, { query: { q: 'a b' } }));
+    expect(assign).toHaveBeenCalledWith('https://analyst.x.com/ask?space=ds1&q=a+b');
+  });
+
+  it('carries a query to a page of its own app', async () => {
+    const { router, state } = onAgentsHost();
+    await waitFor(() => expect(router.history.location.pathname).toBe('/team'));
+    act(() => state.current!.navigate('agents', 'RUNS', undefined, { query: { q: 'a b' } }));
+    await waitFor(() => expect(router.history.location.pathname).toBe('/runs'));
+    expect(new URLSearchParams(router.history.location.search).get('q')).toBe('a b');
+  });
+
   it('carries Toàn tổ chức to another app', async () => {
     const { assign, state } = onAgentsHost();
     await waitFor(() => expect(state.current).toBeDefined());

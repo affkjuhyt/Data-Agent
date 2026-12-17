@@ -11,6 +11,7 @@ import { MobileHome } from './MobileHome';
 import { MyMetrics } from './MyMetrics';
 import { NeedsYouCard } from './NeedsYouCard';
 import { recentQuestions } from './api';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * "v3.1 · Trang chủ" (2132:15338, UC-01-01, UC-08-05): the page everyone lands on.
@@ -47,10 +48,7 @@ export default function HomePage() {
   const now = new Date();
   const dateLine = `${WEEKDAYS[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-  const ask = (question: string) => {
-    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
-    navigate('analyst', 'ASK');
-  };
+  const ask = (question: string) => askInAnalyst(navigate, question);
   // The phone layout stays mounted. Focus the field only when the desktop column is the one
   // on screen, so a phone does not open the keyboard on a hidden input.
   const focusAsk = window.matchMedia('(min-width: 768px)').matches;

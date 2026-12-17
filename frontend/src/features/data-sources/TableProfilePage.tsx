@@ -19,7 +19,8 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
 import { ContractPanel } from '../data/ContractPanel';
-import { askAbout, tableQuestion } from './askAbout';
+import { askInAnalyst } from '../ask/askInAnalyst';
+import { tableQuestion } from './tableQuestion';
 
 /*
  * "P04 · Nguồn · Hồ sơ bảng" (2280:16974, UC-04-02): the profile of one table — per column its
@@ -80,7 +81,9 @@ function ProfileView({ profile }: { profile: TableProfile }) {
               Lập hồ sơ lại
             </Button>
             <Button
-              onClick={() => askAbout(navigate, tableQuestion(profile.name, profile.source.name))}
+              onClick={() =>
+                askInAnalyst(navigate, tableQuestion(profile.name, profile.source.name))
+              }
             >
               Hỏi về bảng này
             </Button>

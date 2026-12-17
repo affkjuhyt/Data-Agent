@@ -31,6 +31,7 @@ import { ShareDialog } from './ShareDialog';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import type { AskMessage } from '../ask/types';
 import { LinkButton } from '../../components/shell/AppLink';
+import { askInAnalyst } from '../ask/askInAnalyst';
 
 /*
  * "P02 · Phiên · Notebook" (2297:18612, UC-02-01, 02, 04, 05, 06): a bordered header with who is
@@ -238,16 +239,8 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
       {ws.investigation && (
         <InvestigationPlan
           investigation={ws.investigation}
-          onRun={(question) => {
-            // As Home and Phân tích hand a question to Ask: Ask asks it on arrival, in a
-            // conversation put in this session, so the agent runs the plan shown here.
-            window.history.replaceState(
-              null,
-              '',
-              `/analyst/ask?q=${encodeURIComponent(question)}&session=${encodeURIComponent(ws.id)}`,
-            );
-            navigate('analyst', 'ASK');
-          }}
+          // In a conversation put in this session, so the agent runs the plan shown here.
+          onRun={(question) => askInAnalyst(navigate, question, ws.id)}
         />
       )}
 
