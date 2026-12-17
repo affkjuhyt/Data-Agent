@@ -1576,10 +1576,16 @@ async def test_an_admin_edits_and_archives_a_collection_over_the_version_they_re
         assert (await api.get(url, headers=admin)).json()["status"] == "archived"
 
         fresh = (await api.get(url, headers=admin)).headers["etag"]
+        no_name = await api.patch(url, json={"name": None}, headers={**admin, "If-Match": fresh})
+        assert no_name.status_code == 422
         cleared = await api.patch(
-            url, json={"retention_days": None, "name": None}, headers={**admin, "If-Match": fresh}
+            url,
+            json={"retention_days": None, "status": "active"},
+            headers={**admin, "If-Match": fresh},
         )
-        assert cleared.status_code == 422
+        assert cleared.status_code == 200, cleared.text
+        assert (cleared.json()["retention_days"], cleared.json()["status"]) == (None, "active")
+        fresh = cleared.headers.get("etag") or (await api.get(url, headers=admin)).headers["etag"]
         analyst = await api.patch(
             url, json={"name": "y"}, headers={**ds.headers("analyst"), "If-Match": fresh}
         )
@@ -1607,6 +1613,17 @@ async def test_a_collection_holding_documents_keeps_its_purpose_and_personal_dat
             assert refused.status_code == 409 and refused.json()["code"] == "invalid_state"
         renamed = await api.patch(url, json={"name": "Văn bản pháp luật"}, headers=admin)
         assert renamed.status_code == 200 and renamed.json()["pii_policy"] == "mask"
+
+        with ds.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE document.collection SET status = 'reindexing' WHERE id = %s", (ds.laws,)
+            )
+        reindexing = await api.patch(url, json={"status": "archived"}, headers=admin)
+        assert reindexing.status_code == 409 and reindexing.json()["code"] == "invalid_state"
+        with ds.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE document.collection SET status = 'active' WHERE id = %s", (ds.laws,)
+            )
 
 
 async def test_a_collection_of_scans_names_the_languages_its_pages_are_read_in(ds: Space) -> None:
