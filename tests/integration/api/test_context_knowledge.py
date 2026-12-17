@@ -971,3 +971,37 @@ async def test_a_source_is_kept_at_least_as_classified_as_what_it_cites(wiki: Wi
         )
         # A client's lower label does not stand: personal data kept unmasked is confidential.
         assert dict(cur.fetchall()) == {unmasked: "confidential", masked: "internal"}
+
+
+async def test_a_cited_document_or_page_that_does_not_exist_is_refused(wiki: Wiki) -> None:
+    page = wiki.seed.row(
+        "context.knowledge_page",
+        org_id=wiki.org,
+        data_space_id=wiki.space,
+        kind="topic",
+        subject_kind="topic",
+        slug=f"ma-{uuid.uuid4().hex[:8]}",
+        title="Trang",
+        owner_id=wiki.users["author"],
+    )
+    sources = [
+        {
+            "source_key": kind,
+            "source_kind": kind,
+            "source_ref": str(uuid.uuid4()),
+            "source_label": "Không có",
+        }
+        for kind in ("document_version", "knowledge_page")
+    ]
+    async with client(wiki) as api:
+        refused = await api.post(
+            f"/v1/knowledge-pages/{page}/versions",
+            json={"body": "Trang.", "sources": sources, "claims": []},
+            headers=wiki.headers("author"),
+        )
+    assert refused.status_code == 422, refused.text
+    assert "document_version, knowledge_page" in refused.text
+    assert (
+        _one(wiki, "SELECT count(*) FROM context.knowledge_page_version WHERE page_id = %s", page)
+        == 0
+    )
