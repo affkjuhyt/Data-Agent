@@ -609,7 +609,8 @@ async def _source_batches(
 async def _no_batches() -> AsyncIterator[tuple[Columns, list[list[Any]]]]:
     """An incremental run with nothing above the cursor reads nothing: a generator over no
     batches (not `return; yield`, which a reader and vulture take for unreachable code)."""
-    for batch in ():
+    nothing: tuple[tuple[Columns, list[list[Any]]], ...] = ()
+    for batch in nothing:
         yield batch
 
 
@@ -1067,8 +1068,9 @@ async def handle(event: Event) -> None:
                 ).all()
             )
             added = [column for column in columns if column["name"] not in known]
-            versioned_full = dataset is not None and new_version is not None
-            if versioned_full:
+            versioned_full = False
+            if dataset is not None and new_version is not None:
+                versioned_full = True
                 # A full run's new version: its own table, the one before ended.
                 kind, diff = versioning.change_kind(known, [c["name"] for c in columns])
                 if legacy is not None and start is not None:

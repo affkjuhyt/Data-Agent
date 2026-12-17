@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import datetime
 import os
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import unquote, urlsplit
 
 import aioboto3
@@ -38,7 +38,7 @@ class S3RawStore:
         self._key, self._secret = unquote(parts.username or ""), unquote(parts.password or "")
         self._session = aioboto3.Session()
 
-    def _client(self):  # type: ignore[no-untyped-def]
+    def _client(self) -> Any:
         return self._session.client(
             "s3",
             endpoint_url=self._endpoint,

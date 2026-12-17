@@ -310,7 +310,7 @@ def page_key(url: str) -> str:
     """What makes two links one page: w3lib's canonical form (scheme and host case, default
     port, percent-encoding, query order, no fragment). Only the key: the link is fetched as
     written, since a site may read its query in order."""
-    return canonicalize_url(url)
+    return str(canonicalize_url(url))
 
 
 async def crawl(

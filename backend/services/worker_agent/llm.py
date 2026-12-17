@@ -352,7 +352,8 @@ class LiteLLMGateway:
             for attempt in range(OUTPUT_RETRIES + 1):
                 completion = await self._client.chat.completions.create(
                     model=role,
-                    messages=messages,  # type: ignore[arg-type]
+                    # openai's message types are absent from the api image, where mypy sees Any.
+                    messages=messages,  # type: ignore[arg-type, unused-ignore]
                     max_tokens=max_tokens,
                     timeout=profile.timeout_s or THINKING_TIMEOUT_S,
                     **extra,

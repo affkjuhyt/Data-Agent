@@ -110,8 +110,9 @@ class VectorIndex:
                 base_url=self._embed_url,
                 api_key=self._embed_key,
             )
-            if sparse is None:
-                sparse = [None] * len(batch)
+            weights_per_chunk: list[vectors.Sparse | None] = (
+                [None] * len(batch) if sparse is None else list(sparse)
+            )
             await vectors.upsert_chunks(
                 self._qdrant,
                 collection,
@@ -128,6 +129,6 @@ class VectorIndex:
                         },
                         sparse=weights,
                     )
-                    for p, vector, weights in zip(batch, embedded, sparse, strict=True)
+                    for p, vector, weights in zip(batch, embedded, weights_per_chunk, strict=True)
                 ],
             )

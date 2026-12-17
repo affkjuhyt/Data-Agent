@@ -220,8 +220,9 @@ def limits_of(raw: Any, default: Limits | None = None) -> Limits:
 
     def number(key: str) -> float | None:
         value = raw.get(key)
-        ok = isinstance(value, int | float) and not isinstance(value, bool) and value > 0
-        return float(value) if ok else None
+        if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+            return None
+        return float(value)
 
     timeout = number("timeout_s")
     timeout_s = int(min(timeout, SKILL_LIMITS.timeout_s)) if timeout else base.timeout_s

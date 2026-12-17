@@ -379,7 +379,7 @@ def _check_totals(table: Table) -> None:
             continue
         for col, total in cells.items():
             parts = [
-                r[col].numeric_value for r in above if col in r and r[col].numeric_value is not None
+                value for r in above if col in r and (value := r[col].numeric_value) is not None
             ]
             if total.numeric_value is None or len(parts) < 2 or total.unit == "percent":
                 continue

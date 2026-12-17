@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import urlparse
 
 BUCKET = os.environ.get("SNAPSHOT_BUCKET", "da-snapshots")
@@ -46,7 +46,7 @@ class MinioStore:
     def from_env(cls) -> MinioStore:
         return cls(os.environ.get("MINIO_URL", ""))
 
-    def _client(self):  # type: ignore[no-untyped-def]
+    def _client(self) -> Any:
         import aioboto3
         from botocore.config import Config
 

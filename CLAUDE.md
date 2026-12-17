@@ -12,7 +12,7 @@ so a green `make ci` is a green pipeline.
 | --- | --- | --- |
 | Lint / format | `make lint`, `make fmt` | ruff 0.6.9 (pinned in `pyproject.toml`), run inside the service image. `make lint` and CI's `python-lint` are a **ratchet** (`tests/ruff_ratchet.py`): they fail only on findings, per file and rule, that the change adds against its base (`LINT_BASE`, default `main`), and on files it leaves unformatted that were formatted before or are new. `make fmt` rewrites the whole tree — do not commit its output with a behaviour change. Import sorting (`I001`) is on and `combine-as-imports` is off, so ruff writes one `from x import (y as z,)` statement per alias — that is its output, not churn; do not hand-collapse it |
 | Fast lint / types on V3 code | `make fmt-files FILES="…"`, `make type-v3`, `make lint-imports` | run in the cached `dataagent/dev-tools:local` image (`tests/dev-tools.Dockerfile`: ruff, mypy, import-linter and the V3 services' requirements, pinned), built once by `make dev-tools`; seconds per run instead of a PyPI install per run. `make lint` and `make fmt` use the same image |
-| Types | `make type` | mypy 2.4.0 (pinned; `pyproject.toml` config, not strict) on the whole of `backend/libs` + `backend/services` — red, see below. CI's blocking step is the strict per-surface list in `.github/workflows/ci.yml` |
+| Types | `make type` | mypy 2.4.0 (pinned; `pyproject.toml` config, not strict) on the whole of `backend/libs` + `backend/services` — clean, see below. CI's blocking step is the strict per-surface list in `.github/workflows/ci.yml` |
 | Tests | `make test-related`, `make test-changed`, `make test-unit`, `make test-integration`, `make test` | one pytest suite per service (`tests/unit/<service>/`, `tests/integration/<service>/`), each run in **that service's image** (plus the cached test tooling, `tests/test-image.Dockerfile`) — no single image can import every service. Suites run in parallel (`TEST_JOBS=1` to serialise), and the api, worker_agent and ml_forecast unit suites on four pytest-xdist workers each (two workers, one suite at a time, and 3 CPUs per suite when the Docker daemon has 8 GiB or less — the laptop OrbStack VM also runs the cluster) (`PYTEST_ARGS="-n 0"` for one process, e.g. with `-s`; a parametrized id must not be random, or the workers collect different tests); `make test-related` runs only the test files the changes since `main` touch (changed tests, tests importing a changed module, an api module's `test_<module>*.py`) — use it while iterating; `make test-changed` runs those suites whole; `make test` before a merge. Test paths in `PYTEST_ARGS` replace the suite directory. **Host Python is 3.10, the code targets 3.11**: never run tests with the host interpreter (`tests/run_suites.py` only drives docker). One suite: `make test-unit UNIT_SUITES=worker_agent:worker-agent` |
 | Dead code | `make deadcode` | vulture (python, in the dev-tools image, `min_confidence = 60`, the generated ORM excluded, vetted exceptions with their reason in `backend/.vulture_whitelist.py`, set in `pyproject.toml`) + knip (frontend, run from the root by `knip.json` so the hoisted binaries resolve); both run and the target fails if either finds something. CI runs both as a report |
 | Frontend | `make frontend-lint`, `make frontend-test` | tsc + vitest. There is **no ESLint**: the config was v8-format, unreferenced and never ran, so it and its five devDeps were removed. Correctness is tsc's job, style is prettier's, unused code is knip's. Reintroducing ESLint means a flat `eslint.config.js`, an npm script and a CI step — all three or none |
@@ -44,32 +44,21 @@ so a green `make ci` is a green pipeline.
 | Deploy | `make deploy-local` (OrbStack), `make deploy` (full stack) | Ansible is the only deploy path. The local cluster runs only the V3 slice: use `make deploy-local`. The git diff since the last deploy picks **which** images to rebuild, but each is built from the **working tree**, uncommitted edits included: to ship exactly a commit, deploy from a clean worktree. Check which branch the cluster runs first (`~/.dataagent-deploy/k8s-local/last_deployed_sha.txt`). `LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'` points LiteLLM roles at models of `deploy/docker/litellm/models.yaml` for that deploy only (inventory `litellm_role_models` to keep it; unset = today's Qwen3.6-35B-A3B; RUNBOOK "Đổi model cho agent"). See `deploy/rollout/README.md` |
 | Dev loop / production render | `make tilt`, `make k8s-render` | `make tilt` (Tiltfile) rebuilds only the service image you edit and syncs the frontend into the running Vite server, on top of the base layer `make deploy-local` laid down. Production is meant to be deployed by Argo CD from `deploy/k8s/overlays/production` (Kustomize over `deploy/k8s/production`; `deploy/k8s/argocd/README.md`): `make k8s-render` builds the overlay and fails while an `__INSTALL_VALUE__` is left. Ansible still owns secrets, OpenBao and the hosts until those move |
 
-### Gates that are currently red
+### Gate state
 
-Do not claim "the tree is lint-clean" — it is not, and it is not your change that did it.
-CI's `python-lint` job is green because it only blocks new findings (the ratchet above);
-the whole tree, measured on 06/10/2026 with ruff 0.6.9 over the tracked files:
+Measured on 18/12/2026 (ruff 0.6.9, mypy 2.4.0 in the dev-tools image): `ruff check .`,
+`ruff format --check .` and whole-tree `mypy backend/libs backend/services` report **zero**
+findings. CI still blocks only through the ruff ratchet and the strict per-surface mypy list,
+and reports whole-tree mypy with `|| true`; a new finding is yours to fix, not pre-existing.
 
-| Gate | State | Meaning |
-| --- | --- | --- |
-| `ruff check .` | 1386 errors (752 auto-fixable) | never enforced on the whole tree; the ratchet holds it from growing |
-| `ruff format --check .` | 517 of 717 files differ | the tree was never formatted with ruff |
-| `mypy` (whole tree) | 311 errors in 66 files on 28/09/2026; reported only (`|| true`) | only the strict per-surface list in `ci.yml` blocks |
-
-Tests are **not** on this list: `make test-unit` is green (8 suites, 2120 passed on
-28/09/2026) and `make test-integration` is green (4 suites). A failing test is a real
+`make test-unit` and `make test-integration` are green. A failing test is a real
 regression — fix it or explain it, do not wave it through as pre-existing.
-
-Fixing the lint gates is worth doing, but as its own commit: a repo-wide `ruff format .`
-touches ~517 files and must not ride along with a behaviour change. Until then, judge your work
-by "no *new* findings", which `make lint` checks for ruff; for whole-tree mypy, verify it
-against a baseline worktree.
 
 ## 2. Before you delete anything
 
 The test suites are green per service, so a test that fails after your change is
-evidence against it. Lint and whole-tree mypy are not clean (§1), so for those
-"there are findings" proves nothing — compare against a baseline instead:
+evidence against it, and so is a new ruff or mypy finding (§1). When a gate needs a
+before/after comparison, compare against a baseline:
 
 ```bash
 git worktree add --detach /tmp/base <commit-before-your-change>
@@ -168,8 +157,8 @@ docs                RUNBOOK, SECURITY, v3/ (product direction, agent core, R0 de
 
 ## 8. Definition of done
 
-- While lint is red (§1): no new ruff or mypy findings in the files you touched
-  (baseline worktree, §2); the strict mypy surfaces and `make frontend-lint` clean;
+- `make lint` (ruff), whole-tree mypy (`make type`), the strict mypy surfaces and
+  `make frontend-lint` clean;
   `make test-unit` (and `make test-integration` when you touched what it covers) green.
 - No new `# TODO` without an owner and a follow-up issue.
 - Docs updated in the same commit when behaviour, commands or layout change.

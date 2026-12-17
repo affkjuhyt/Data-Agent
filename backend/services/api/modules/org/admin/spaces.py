@@ -11,7 +11,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Path
-from sqlalchemy import delete, func, literal, select
+from sqlalchemy import Select, delete, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
@@ -357,7 +357,7 @@ async def _validate_members(
     return roles
 
 
-def _members_query(space_id: uuid.UUID):  # type: ignore[no-untyped-def]
+def _members_query(space_id: uuid.UUID) -> Select[tuple[org.DataSpaceMember]]:
     return (
         select(org.DataSpaceMember)
         .where(org.DataSpaceMember.data_space_id == space_id)
