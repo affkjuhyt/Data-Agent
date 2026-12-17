@@ -7,7 +7,7 @@ import type {
   LintRunWire,
   RenderedWire,
 } from '../lib/v1/knowledge';
-import { hasHandwrittenNumber } from '../lib/v1/knowledge';
+import { citedAnchors, hasHandwrittenNumber } from '../lib/v1/knowledge';
 import type { components } from '../lib/v1/schema';
 
 /* The knowledge pages of "P07 · Trang tri thức" (2405:14761). */
@@ -608,7 +608,7 @@ export function createKnowledgeHandlers() {
       if (body.claims.some((c) => !keys.has(c.source_key)))
         return problem(422, 'validation_failed', 'source_key names no source.');
       const anchors = new Set(body.claims.map((c) => c.anchor));
-      if ([...body.body.matchAll(/\{\{claim:([a-z0-9_]+)\}\}/g)].some((m) => !anchors.has(m[1])))
+      if (citedAnchors(body.body).some((anchor) => !anchors.has(anchor)))
         return problem(
           422,
           'business_rule_violated',

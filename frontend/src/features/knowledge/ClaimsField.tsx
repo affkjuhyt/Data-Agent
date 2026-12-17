@@ -6,6 +6,7 @@ import { Select } from '../../design-system/Select';
 import { Textarea } from '../../design-system/Textarea';
 import { formatDate } from '../../lib/formatVN';
 import {
+  claimToken,
   hasHandwrittenNumber,
   type ClaimDraft,
   type KnowledgeSource,
@@ -77,7 +78,7 @@ export function ClaimsField({
               <div className="min-w-0 flex-1">
                 <p>{c.statement}</p>
                 <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-muted-foreground">
-                  <code>{`{{claim:${c.anchor}}}`}</code>
+                  <code>{claimToken(c.anchor)}</code>
                   <span>{label.get(c.source_key) ?? 'Nguồn đã bỏ'}</span>
                   <span>từ {formatDate(c.valid_from)}</span>
                 </p>

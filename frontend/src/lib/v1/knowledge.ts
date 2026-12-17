@@ -119,6 +119,12 @@ const TOKEN =
 
 export const hasHandwrittenNumber = (text: string) => /[0-9{}]/.test(text.replace(TOKEN, ''));
 
+export const claimToken = (anchor: string) => `{{claim:${anchor}}}`;
+
+/** The anchors a body cites, in order, repeats kept. */
+export const citedAnchors = (body: string) =>
+  [...body.matchAll(/\{\{claim:([a-z0-9_]+)\}\}/g)].map((match) => match[1]);
+
 /** The body as a reader reads it: a claim by its statement, a page by its title, a figure named. */
 function readBody(
   body: string,
@@ -231,8 +237,7 @@ export const listKnowledgePageVersions = async (id: string) => {
 
 /* ─── Viết trang ─────────────────────────────────────────────────────── */
 
-type SourceIn = Schemas['SourceIn'];
-export type KnowledgeSource = SourceIn;
+export type KnowledgeSource = Schemas['SourceIn'];
 /** A claim as a version sends it: its source by the source's key in the same version. */
 export type ClaimDraft = Schemas['ClaimIn'];
 
@@ -276,14 +281,14 @@ export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDr
     summary: raw.version?.summary ?? '',
     sources: (raw.sources ?? []).map((s) => ({
       source_key: s.id,
-      source_kind: s.source_kind as SourceIn['source_kind'],
+      source_kind: s.source_kind as KnowledgeSource['source_kind'],
       source_ref: s.source_ref,
       source_label: s.source_label,
       dataset_version_id: s.dataset_version_id,
       external: s.external,
       content_sha256: s.content_sha256,
       data_space_id: s.data_space_id,
-      classification: s.classification as SourceIn['classification'],
+      classification: s.classification as KnowledgeSource['classification'],
     })),
     rest: {
       claims: (raw.claims ?? []).map((c) => ({
