@@ -239,8 +239,9 @@ export default function SourcesPage() {
           {
             id: 'name',
             header: 'Nguồn',
+            className: 'max-w-[360px]',
             cell: (s) => (
-              <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 flex-col" title={s.endpoint}>
                 <span className="font-medium">{s.name}</span>
                 <span className="truncate font-mono text-[12px] text-muted-foreground">
                   {s.endpoint}
@@ -260,6 +261,7 @@ export default function SourcesPage() {
           },
           {
             header: 'Cách đọc',
+            className: 'whitespace-nowrap',
             cell: (s) => (
               <div className="flex flex-col">
                 <span>

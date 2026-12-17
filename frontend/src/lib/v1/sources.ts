@@ -207,7 +207,10 @@ function readSourceRow(
     refresh_text: raw.refresh_text ?? live?.refresh_text ?? null,
     status_label:
       raw.status_label ??
-      [STATUS_LABEL[source.status], source.status_reason].filter(Boolean).join(', '),
+      // Why a source is fine says nothing: the reason is kept for what needs a look.
+      [STATUS_LABEL[source.status], source.status === 'active' ? null : source.status_reason]
+        .filter(Boolean)
+        .join(', '),
     schema_drift: raw.schema_drift ?? driftId !== null,
     drift_id: driftId,
     lag_seconds: raw.lag_seconds ?? live?.lag_seconds ?? null,
