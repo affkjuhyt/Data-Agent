@@ -1,4 +1,5 @@
 import { type Page, api, ok } from './client';
+import { allPages } from './dataPrep';
 import { getMe, personNames } from './me';
 import { nameCode } from '../nameCode';
 import type { components } from './schema';
@@ -85,16 +86,10 @@ const readSummary = (raw: Schemas['KnowledgePageView']): KnowledgePageSummary =>
 
 /** Every page of the Data Space, page after page. */
 export const listKnowledgePages = async () => {
-  const items: KnowledgePageSummary[] = [];
-  let page_token: string | undefined;
-  do {
-    const page = await ok<Page<Schemas['KnowledgePageView']>>(
-      api.GET('/v1/knowledge-pages', { params: { query: { page_size: 500, page_token } } }),
-    );
-    items.push(...page.items.map(readSummary));
-    page_token = page.next_page_token || undefined;
-  } while (page_token);
-  return { items, next_page_token: '' };
+  const { items } = await allPages((query) =>
+    ok<Page<Schemas['KnowledgePageView']>>(api.GET('/v1/knowledge-pages', { params: { query } })),
+  );
+  return { items: items.map(readSummary), next_page_token: '' };
 };
 
 /** PROPOSAL: the summary with its figures filled, the claims, policy and links in words. */
@@ -217,20 +212,14 @@ export const getKnowledgePage = async (id: string) => {
 };
 
 /** Every version, newest first: the api pages them oldest first. */
-const readVersions = async (id: string) => {
-  const items: Schemas['KnowledgeVersionView'][] = [];
-  let page_token: string | undefined;
-  do {
-    const page = await ok<Page<Schemas['KnowledgeVersionView']>>(
-      api.GET('/v1/knowledge-pages/{id}/versions', {
-        params: { path: { id }, query: { page_size: 500, page_token } },
-      }),
-    );
-    items.push(...page.items);
-    page_token = page.next_page_token || undefined;
-  } while (page_token);
-  return items.sort((a, b) => b.version - a.version);
-};
+const readVersions = async (id: string) =>
+  (
+    await allPages((query) =>
+      ok<Page<Schemas['KnowledgeVersionView']>>(
+        api.GET('/v1/knowledge-pages/{id}/versions', { params: { path: { id }, query } }),
+      ),
+    )
+  ).items.sort((a, b) => b.version - a.version);
 
 export const listKnowledgePageVersions = async (id: string) => {
   const versions = await readVersions(id);

@@ -1,4 +1,5 @@
 import { api, ok, pathId, v1Send, type Page } from './client';
+import { allPages } from './dataPrep';
 import type { components } from './schema';
 import { DOCUMENT_STATUS, type Tone } from './sources';
 
@@ -113,14 +114,11 @@ function readLibraryDocument(raw: Schemas['DocumentListItem']): LibraryDocument 
 /** Every document of the Data Space that is not removed; the page filters and pages them. */
 /** Every document of the Data Space that is not removed, page after page; the screen pages them. */
 export const listLibraryDocuments = async (): Promise<Page<LibraryDocument>> => {
-  const items: LibraryDocument[] = [];
-  let page_token: string | undefined;
-  do {
-    const page = await ok(api.GET('/v1/documents', { params: { query: { ...ALL, page_token } } }));
-    items.push(...page.items.filter((raw) => raw.status !== 'removed').map(readLibraryDocument));
-    page_token = page.next_page_token || undefined;
-  } while (page_token);
-  return { items, next_page_token: '' };
+  const { items } = await allPages((query) => ok(api.GET('/v1/documents', { params: { query } })));
+  return {
+    items: items.filter((raw) => raw.status !== 'removed').map(readLibraryDocument),
+    next_page_token: '',
+  };
 };
 
 export const listLibraryCollections = async (): Promise<CollectionView[]> =>

@@ -178,37 +178,35 @@ function EditorForm({
 
   const errors = form.formState.errors;
   const added = new Set(sources.map((s) => s.source_ref));
-  const source = (
+  const option = (
     kind: KnowledgeSource['source_kind'],
-    ref: string,
-    label: string,
+    prefix: string,
+    { id, title }: { id: string; title: string },
     content_sha256?: string,
-  ): KnowledgeSource => ({
-    source_key: ref,
-    source_kind: kind,
-    source_ref: ref,
-    source_label: label,
-    content_sha256,
-    classification: 'internal',
+  ) => ({
+    value: id,
+    label: `${prefix}: ${title}`,
+    source: {
+      source_key: id,
+      source_kind: kind,
+      source_ref: id,
+      source_label: title,
+      content_sha256,
+      classification: 'internal',
+    } satisfies KnowledgeSource,
   });
-  // A document is itself a version: a new edition is a new document that supersedes it.
+  // A document row is itself the edition cited: a new edition is a new document.
   const candidates = [
-    ...(documents.data?.items ?? []).map((d) => ({
-      label: `Tài liệu: ${d.title}`,
-      source: source('document_version', d.id, d.title, d.sha256 || undefined),
-    })),
+    ...(documents.data?.items ?? []).map((d) =>
+      option('document_version', 'Tài liệu', d, d.sha256 || undefined),
+    ),
     ...(pages.data?.items ?? [])
       .filter((p) => p.id !== page?.id && p.status !== 'retired')
-      .map((p) => ({
-        label: `Trang: ${p.title}`,
-        source: source('knowledge_page', p.id, p.title),
-      })),
-  ]
-    .filter((option) => !added.has(option.source.source_ref))
-    .map((option) => ({ ...option, value: option.source.source_ref }));
+      .map((p) => option('knowledge_page', 'Trang', p)),
+  ].filter((candidate) => !added.has(candidate.value));
   const addSource = (ref: string) => {
-    const option = candidates.find((c) => c.value === ref);
-    if (option) setSources((list) => [...list, option.source]);
+    const candidate = candidates.find((c) => c.value === ref);
+    if (candidate) setSources((list) => [...list, candidate.source]);
   };
   const noSource = form.formState.isSubmitted && sources.length === 0;
   // A source a claim or figure cites stays: the version would name no source for it.
