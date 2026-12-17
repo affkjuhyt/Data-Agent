@@ -10,6 +10,7 @@ import { RadioGroup, RadioOption } from '../../design-system/Radio';
 import { Segmented } from '../../design-system/Segmented';
 import { Select } from '../../design-system/Select';
 import { Textarea } from '../../design-system/Textarea';
+import { useToast } from '../../design-system/Toast';
 import {
   createKnowledgePage,
   createKnowledgeVersion,
@@ -48,20 +49,18 @@ const fields = z.object({
 });
 type Fields = z.output<typeof fields>;
 
-/**
- * A new page with its first version (no `page`), or a new version of the page named, which starts
- * from its newest version: text, sources and the claims, figures and links that cite them. Saving
- * writes a draft; "Gửi duyệt" also sends it to the page owner in Cần bạn.
- */
-export function KnowledgeEditorDialog({
-  page,
-  onClose,
-  onSaved,
-}: {
+interface EditorProps {
+  /** Absent: a new page with its first version. */
   page?: { id: string; title: string };
   onClose: () => void;
-  onSaved: (result: { pageId: string; submitted: boolean }) => void;
-}) {
+  onCreated?: (pageId: string) => void;
+}
+
+/**
+ * A new version starts from the page's newest one: text, sources and the claims, figures and links
+ * that cite them. Saving writes a draft; "Lưu và gửi duyệt" also sends it to the owner in Cần bạn.
+ */
+export function KnowledgeEditorDialog({ page, onClose, onCreated }: EditorProps) {
   const base = useV1(
     ['getKnowledgeDraftBase', page?.id],
     page ? () => getKnowledgeDraftBase(page.id) : null,
@@ -71,7 +70,7 @@ export function KnowledgeEditorDialog({
       <EditorForm
         base={{ body: '', summary: '', sources: [], rest: { claims: [] } }}
         onClose={onClose}
-        onSaved={onSaved}
+        onCreated={onCreated}
       />
     );
   if (!base.data)
@@ -86,20 +85,16 @@ export function KnowledgeEditorDialog({
         {!base.error && <p className="text-[13px] text-muted-foreground">Đang đọc…</p>}
       </Dialog>
     );
-  return <EditorForm page={page} base={base.data} onClose={onClose} onSaved={onSaved} />;
+  return <EditorForm page={page} base={base.data} onClose={onClose} />;
 }
 
 function EditorForm({
   page,
   base,
   onClose,
-  onSaved,
-}: {
-  page?: { id: string; title: string };
-  base: KnowledgeDraftBase;
-  onClose: () => void;
-  onSaved: (result: { pageId: string; submitted: boolean }) => void;
-}) {
+  onCreated,
+}: EditorProps & { base: KnowledgeDraftBase }) {
+  const toast = useToast();
   const form = useSchemaForm(fields, {
     title: '',
     kind: 'topic',
@@ -121,12 +116,18 @@ function EditorForm({
         ? await createKnowledgeVersion(page.id, input)
         : await createKnowledgePage(values, { ...input, change_note: '' });
       if (submit) await submitKnowledgeVersion(version.id);
-      return { pageId: version.page_id, submitted: submit };
+      return version.page_id;
     },
     {
       invalidates: INVALIDATES,
-      onSuccess: (result) => {
-        onSaved(result);
+      onSuccess: (pageId, { submit }) => {
+        toast({
+          tone: 'success',
+          message: submit
+            ? 'Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'
+            : 'Đã lưu bản nháp.',
+        });
+        if (!page) onCreated?.(pageId);
         onClose();
       },
     },

@@ -4,12 +4,10 @@ import { nameCode } from '../nameCode';
 import type { components } from './schema';
 
 /*
- * The knowledge layer of the context service (A2 "/v1/knowledge*", UC-07-10…12): compiled pages
- * about a metric, an entity, a source or a topic, each a chain of certified versions whose claims
- * cite sources and whose figures are filled by the system at read time under the reader's
- * permissions (never written by the model, BR-162). Fields marked PROPOSAL are what the screens
- * need in a form A3 does not fix yet. The api's shapes are read into the screens' below; without
- * the PROPOSAL fields the screens get what the api's rows say.
+ * Knowledge pages (A2 "/v1/knowledge*"): compiled pages about a metric, an entity, a source or a
+ * topic, each a chain of certified versions whose claims cite sources and whose figures the system
+ * fills at read time under the reader's permissions, never the model (BR-162). Fields marked
+ * PROPOSAL are ones the api does not send; the screens then show what its rows say.
  */
 
 type Schemas = components['schemas'];
@@ -53,13 +51,11 @@ export interface KnowledgePage extends KnowledgePageSummary {
   /** The served version's Markdown; empty while no version is served. */
   body: string;
   certified_at: string | null;
-  /** PROPOSAL: the certifier's name for the line under the title. */
   certified_by_name: string | null;
-  /** PROPOSAL: a page citing an external source carries the "Nguồn ngoài" badge. */
+  /** A page citing an external source carries the "Nguồn ngoài" badge. */
   external_source: boolean;
   summary: SummarySegment[];
   claims: KnowledgeClaim[];
-  /** PROPOSAL: the page's access policy in words. */
   policy: { data_spaces_text: string; classification: string; viewer_rule: string };
   links: { direction: 'out' | 'in'; title: string; page_id: string | null }[];
   version_count: number;
@@ -99,7 +95,7 @@ export const listKnowledgePages = async () => {
   return { items, next_page_token: '' };
 };
 
-/** PROPOSAL: the page as the screen draws it, which the mock sends alongside the api's fields. */
+/** PROPOSAL: the summary with its figures filled, the claims, policy and links in words. */
 export type RenderedWire = Schemas['RenderedKnowledgePage'] & {
   display?: Pick<KnowledgePage, 'summary' | 'claims' | 'policy' | 'links' | 'certified_by_name'>;
 };

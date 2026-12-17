@@ -9,7 +9,6 @@ import type { MenuEntry } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
-import { useToast } from '../../design-system/Toast';
 import { formatDate } from '../../lib/formatVN';
 import { listKnowledgePages, type KnowledgePageSummary } from '../../lib/v1/knowledge';
 import { useV1 } from '../../lib/v1/useV1';
@@ -20,7 +19,6 @@ import { RetirePageDialog } from './RetirePageDialog';
 /** Every knowledge page of the Data Space (pattern A); a row opens its reader, KNOWLEDGE/:id. */
 export function KnowledgeLibraryPage() {
   const { navigate } = useAppState();
-  const toast = useToast();
   const canWrite = useCapabilities().has('steward');
   const pages = useV1(['listKnowledgePages'], listKnowledgePages);
   const [dialog, setDialog] = useState<
@@ -151,21 +149,12 @@ export function KnowledgeLibraryPage() {
         <KnowledgeEditorDialog
           page={dialog.kind === 'edit' ? dialog.page : undefined}
           onClose={() => setDialog(null)}
-          onSaved={({ pageId, submitted }) => {
-            toast({
-              tone: 'success',
-              message: submitted
-                ? 'Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'
-                : 'Đã lưu bản nháp.',
-            });
-            if (dialog.kind === 'create') navigate('data', 'KNOWLEDGE', pageId);
-          }}
+          onCreated={(pageId) => navigate('data', 'KNOWLEDGE', pageId)}
         />
       )}
       <RetirePageDialog
         page={dialog?.kind === 'retire' ? dialog.page : null}
         onClose={() => setDialog(null)}
-        onRetired={(title) => toast({ tone: 'success', message: `Đã ngừng trang ${title}.` })}
       />
     </div>
   );

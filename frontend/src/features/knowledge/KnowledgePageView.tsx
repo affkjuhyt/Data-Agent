@@ -59,14 +59,13 @@ function Reader({ id }: { id: string }) {
   const page = useV1(['getKnowledgePage', id], () => getKnowledgePage(id));
   const versions = useV1(['listKnowledgePageVersions', id], () => listKnowledgePageVersions(id));
   const [dialog, setDialog] = useState<'edit' | 'retire' | null>(null);
-  const invalidates = [['getKnowledgePage'], ['listKnowledgePageVersions'], ['listKnowledgePages']];
   const step = useV1Mutation(
     ({ version, action }: { version: KnowledgePageVersion; action: 'submit' | 'certify' }) =>
       action === 'submit'
         ? submitKnowledgeVersion(version.id)
         : certifyKnowledgeVersion(version.id),
     {
-      invalidates,
+      invalidates: [['getKnowledgePage'], ['listKnowledgePageVersions'], ['listKnowledgePages']],
       onSuccess: (_, { version, action }) =>
         toast({
           tone: 'success',
@@ -140,24 +139,10 @@ function Reader({ id }: { id: string }) {
           {(loaded) => <Body page={loaded} />}
         </AsyncRegion>
       </div>
-      {dialog === 'edit' && p && (
-        <KnowledgeEditorDialog
-          page={p}
-          onClose={() => setDialog(null)}
-          onSaved={({ submitted }) =>
-            toast({
-              tone: 'success',
-              message: submitted
-                ? 'Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'
-                : 'Đã lưu bản nháp.',
-            })
-          }
-        />
-      )}
+      {dialog === 'edit' && p && <KnowledgeEditorDialog page={p} onClose={() => setDialog(null)} />}
       <RetirePageDialog
         page={dialog === 'retire' && p ? p : null}
         onClose={() => setDialog(null)}
-        onRetired={(title) => toast({ tone: 'success', message: `Đã ngừng trang ${title}.` })}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Textarea } from '../../design-system/Textarea';
+import { useToast } from '../../design-system/Toast';
 import { retireKnowledgePage } from '../../lib/v1/knowledge';
 import { useV1Mutation } from '../../lib/v1/useV1';
 
@@ -8,17 +9,16 @@ import { useV1Mutation } from '../../lib/v1/useV1';
 export function RetirePageDialog({
   page,
   onClose,
-  onRetired,
 }: {
   page: { id: string; title: string } | null;
   onClose: () => void;
-  onRetired: (title: string) => void;
 }) {
+  const toast = useToast();
   const [reason, setReason] = useState('');
   const retire = useV1Mutation((id: string) => retireKnowledgePage(id, reason.trim()), {
     invalidates: [['listKnowledgePages'], ['getKnowledgePage']],
     onSuccess: () => {
-      if (page) onRetired(page.title);
+      if (page) toast({ tone: 'success', message: `Đã ngừng trang ${page.title}.` });
       setReason('');
       onClose();
     },

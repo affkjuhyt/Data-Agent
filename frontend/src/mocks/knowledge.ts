@@ -3,9 +3,7 @@ import type {
   FindingWire,
   KnowledgeFinding,
   KnowledgeLintRun,
-  KnowledgePage,
   KnowledgePageSummary,
-  KnowledgePageVersion,
   LintRunWire,
   RenderedWire,
 } from '../lib/v1/knowledge';
@@ -48,101 +46,63 @@ function pagesFixture(): KnowledgePageSummary[] {
 const BANK_B_BODY =
   '## Hồ sơ\n\nNgân hàng TMCP quy mô vừa, công bố biểu lãi suất hằng tuần.\n\n## Phí\n\n- Chuyển khoản liên ngân hàng online miễn phí từ 01/09/2026.';
 
-function bankB(): KnowledgePage {
-  return {
-    ...pagesFixture()[0],
-    body: BANK_B_BODY,
-    version: 5,
-    certified_at: '2026-10-08T10:00:00+07:00',
-    certified_by_name: 'Lê Thu Hà',
-    external_source: true,
-    summary: [
-      {
-        text: 'Ngân hàng B là ngân hàng TMCP quy mô vừa, công bố biểu lãi suất huy động trên website và tệp PDF hằng tuần. Lãi suất 12 tháng tại quầy tuần 41 là ',
-      },
-      { figure: '4,90%/năm', query_run_id: 'qr-8841', source_title: 'Dataset hợp nhất v42' },
-      { text: ', cao hơn bình quân 29 ngân hàng ' },
-      { figure: '0,05 điểm', query_run_id: 'qr-8842', source_title: 'Dataset hợp nhất v42' },
-      { text: '; kỳ hạn 6 tháng là ' },
-      { figure: '4,70%/năm', query_run_id: 'qr-8843', source_title: 'Dataset hợp nhất v42' },
-      { text: '. Chuyển khoản liên ngân hàng trên kênh online miễn phí từ 01/09/2026.' },
-    ],
-    claims: [
-      {
-        text: 'Lãi suất 12 tháng tại quầy {lai_suat_12t}',
-        source_title: 'Dataset hợp nhất v42',
-        source_detail: 'Lãi suất huy động · tuần 41',
-        valid_text: '07/10 – 13/10/2026',
-        status: 'valid',
-      },
-      {
-        text: 'Chuyển khoản liên ngân hàng online miễn phí',
-        source_title: 'Biểu phí 07/10/2026',
-        source_detail: 'PDF · trang 3',
-        valid_text: 'Từ 01/09/2026',
-        status: 'valid',
-      },
-      {
-        text: 'Mã ngân hàng và tên miền chính thức',
-        source_title: 'Danh mục thực thể chuẩn',
-        source_detail: 'reference_entity',
-        valid_text: 'Không thời hạn',
-        status: 'valid',
-      },
-      {
-        text: 'Sáp nhập công ty tài chính con',
-        source_title: 'Tin công bố 12/03/2025',
-        source_detail: 'nganhangb.vn',
-        valid_text: '12/03 – 31/12/2025',
-        status: 'expired',
-      },
-    ],
-    policy: {
-      data_spaces_text: 'Thị trường (nguồn ngoài), Sản phẩm',
-      classification: 'Nội bộ',
-      viewer_rule: 'Cần quyền trên mọi nguồn của trang',
+/** Ngân hàng B as the screen draws it: figures filled in the summary, which the api does not do yet. */
+const BANK_B_DISPLAY: NonNullable<RenderedWire['display']> = {
+  certified_by_name: 'Lê Thu Hà',
+  summary: [
+    {
+      text: 'Ngân hàng B là ngân hàng TMCP quy mô vừa, công bố biểu lãi suất huy động trên website và tệp PDF hằng tuần. Lãi suất 12 tháng tại quầy tuần 41 là ',
     },
-    links: [
-      {
-        direction: 'out',
-        title: 'Lãi suất huy động 12 tháng bình quân',
-        page_id: 'kp-deposit-12m',
-      },
-      { direction: 'out', title: 'Biểu phí dịch vụ ngân hàng', page_id: 'kp-fees' },
-      { direction: 'in', title: 'Ngân hàng K (so sánh)', page_id: 'kp-bank-k' },
-      { direction: 'in', title: 'Câu trả lời đã lưu: “So sánh lãi suất B với K”', page_id: null },
-    ],
-    version_count: 5,
-  };
-}
+    { figure: '4,90%/năm', query_run_id: 'qr-8841', source_title: 'Dataset hợp nhất v42' },
+    { text: ', cao hơn bình quân 29 ngân hàng ' },
+    { figure: '0,05 điểm', query_run_id: 'qr-8842', source_title: 'Dataset hợp nhất v42' },
+    { text: '; kỳ hạn 6 tháng là ' },
+    { figure: '4,70%/năm', query_run_id: 'qr-8843', source_title: 'Dataset hợp nhất v42' },
+    { text: '. Chuyển khoản liên ngân hàng trên kênh online miễn phí từ 01/09/2026.' },
+  ],
+  claims: [
+    {
+      text: 'Lãi suất 12 tháng tại quầy {lai_suat_12t}',
+      source_title: 'Dataset hợp nhất v42',
+      source_detail: 'Lãi suất huy động · tuần 41',
+      valid_text: '07/10 – 13/10/2026',
+      status: 'valid',
+    },
+    {
+      text: 'Chuyển khoản liên ngân hàng online miễn phí',
+      source_title: 'Biểu phí 07/10/2026',
+      source_detail: 'PDF · trang 3',
+      valid_text: 'Từ 01/09/2026',
+      status: 'valid',
+    },
+    {
+      text: 'Mã ngân hàng và tên miền chính thức',
+      source_title: 'Danh mục thực thể chuẩn',
+      source_detail: 'reference_entity',
+      valid_text: 'Không thời hạn',
+      status: 'valid',
+    },
+    {
+      text: 'Sáp nhập công ty tài chính con',
+      source_title: 'Tin công bố 12/03/2025',
+      source_detail: 'nganhangb.vn',
+      valid_text: '12/03 – 31/12/2025',
+      status: 'expired',
+    },
+  ],
+  policy: {
+    data_spaces_text: 'Thị trường (nguồn ngoài), Sản phẩm',
+    classification: 'Nội bộ',
+    viewer_rule: 'Cần quyền trên mọi nguồn của trang',
+  },
+  links: [
+    { direction: 'out', title: 'Lãi suất huy động 12 tháng bình quân', page_id: 'kp-deposit-12m' },
+    { direction: 'out', title: 'Biểu phí dịch vụ ngân hàng', page_id: 'kp-fees' },
+    { direction: 'in', title: 'Ngân hàng K (so sánh)', page_id: 'kp-bank-k' },
+    { direction: 'in', title: 'Câu trả lời đã lưu: “So sánh lãi suất B với K”', page_id: null },
+  ],
+};
 
-/** The other pages read as short pages with no claims yet. */
-function plain(summary: KnowledgePageSummary): KnowledgePage {
-  return {
-    ...summary,
-    body: '',
-    version: 1,
-    certified_at: null,
-    certified_by_name: null,
-    external_source: false,
-    summary: [{ text: `Trang ${summary.title} đang được biên soạn.` }],
-    claims: [],
-    policy: { data_spaces_text: 'Rủi ro tín dụng', classification: 'Nội bộ', viewer_rule: '—' },
-    links: [],
-    version_count: 1,
-  };
-}
-
-const VERSIONS: KnowledgePageVersion[] = [5, 4, 3, 2, 1].map((v) => ({
-  id: `kpv-bank-b-${v}`,
-  version: v,
-  status: v === 5 ? 'certified' : 'superseded',
-  change_size: 'minor',
-  change_note: v === 5 ? 'Biểu phí tháng 10' : v === 4 ? 'Lãi suất tuần 40' : null,
-  created_at: new Date(2026, 9, 8 - (5 - v) * 7).toISOString(),
-}));
-
-// "P07 · Rà soát tri thức" (2405:15078): the latest lint run and its open findings.
 const LINT_RUN: KnowledgeLintRun = {
   id: 'kr-lint-1010',
   finished_at: '2026-10-10T01:30:00+07:00',
@@ -237,18 +197,20 @@ function findingsFixture(): KnowledgeFinding[] {
   ];
 }
 
-/*
- * The pages, runs and findings are kept in the screens' shapes and answered in the api's
- * (KnowledgePageView, RenderedKnowledgePage, KnowledgeRunView, FindingView), with the PROPOSAL
- * display fields alongside.
- */
 const DS = 'ds-thi-truong';
 const AT = '2026-10-08T10:00:00+07:00';
 
+type Schemas = components['schemas'];
+type SourceView = NonNullable<Schemas['RenderedKnowledgePage']['sources']>[number];
+type MockVersion = Schemas['KnowledgeVersionView'] & {
+  sources: SourceView[];
+  claims: NonNullable<Schemas['RenderedKnowledgePage']['claims']>;
+};
+
 const pageView = (
   p: KnowledgePageSummary,
-  current: string | null = `kpv-${p.id}-${p.latest_version}`,
-): components['schemas']['KnowledgePageView'] => ({
+  current: string | null,
+): Schemas['KnowledgePageView'] => ({
   id: p.id,
   title: p.title,
   kind: p.kind,
@@ -260,7 +222,7 @@ const pageView = (
   tags: [],
   classification: 'internal',
   current_version_id: current,
-  has_external_source: false,
+  has_external_source: p.id === 'kp-bank-b',
   certification_suspended: p.status === 'decertified',
   data_space_id: DS,
   owner_id: 'u-ha',
@@ -274,57 +236,6 @@ const pageView = (
   stale_reason: null,
   created_at: AT,
   updated_at: p.updated_at,
-});
-
-const renderedWire = (page: KnowledgePage): RenderedWire => ({
-  page: { ...pageView(page), has_external_source: page.external_source },
-  version: {
-    id: `kpv-${page.id}-${page.version}`,
-    page_id: page.id,
-    version: page.version,
-    status: page.certified_at ? 'certified' : 'draft',
-    summary: '',
-    body: '',
-    body_sha256: '0'.repeat(64),
-    change_note: null,
-    change_size: 'minor',
-    origin: 'ingest',
-    certified_at: page.certified_at,
-    certified_by: null,
-    reviewed_at: null,
-    reviewed_by: null,
-    parent_version_id: null,
-    proposal_id: null,
-    agent_run_id: null,
-    knowledge_run_id: null,
-    source_answer_id: null,
-    created_at: AT,
-  },
-  claims: [],
-  figures: [],
-  links: [],
-  sources: [],
-  labels: [],
-  render: 'template',
-  as_of: AT,
-  diff: null,
-  parent_body: null,
-  display: {
-    summary: page.summary,
-    claims: page.claims,
-    policy: page.policy,
-    links: page.links,
-    certified_by_name: page.certified_by_name,
-  },
-});
-
-const versionWire = (v: KnowledgePageVersion) => ({
-  ...renderedWire(plain(pagesFixture()[0])).version!,
-  id: v.id,
-  version: v.version,
-  status: v.status,
-  change_note: v.change_note,
-  created_at: v.created_at,
 });
 
 const runWire = (r: KnowledgeLintRun): LintRunWire => ({
@@ -440,15 +351,6 @@ const problem = (status: number, code: string, detail: string) =>
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
 
-type Schemas = components['schemas'];
-type KnowledgePageCreate = Schemas['KnowledgePageCreate'];
-type KnowledgeVersionCreate = Schemas['KnowledgeVersionCreate'];
-type SourceView = NonNullable<Schemas['RenderedKnowledgePage']['sources']>[number];
-type MockVersion = Schemas['KnowledgeVersionView'] & {
-  sources: SourceView[];
-  claims: NonNullable<Schemas['RenderedKnowledgePage']['claims']>;
-};
-
 const source = (id: string, label: string): SourceView => ({
   id,
   source_kind: 'document_version',
@@ -463,61 +365,80 @@ const source = (id: string, label: string): SourceView => ({
 
 const versionView = ({ sources: _s, claims: _c, ...version }: MockVersion) => version;
 
+const version = (
+  page_id: string,
+  n: number,
+  fields: Partial<MockVersion> & Pick<MockVersion, 'status' | 'body' | 'sources'>,
+): MockVersion => ({
+  id: `kpv-${page_id}-${n}`,
+  page_id,
+  version: n,
+  summary: '',
+  body_sha256: '0'.repeat(64),
+  change_note: null,
+  change_size: 'minor',
+  origin: 'ingest',
+  certified_at: fields.status === 'certified' ? AT : null,
+  certified_by: null,
+  reviewed_at: null,
+  reviewed_by: null,
+  parent_version_id: null,
+  proposal_id: null,
+  agent_run_id: null,
+  knowledge_run_id: null,
+  source_answer_id: null,
+  created_at: AT,
+  claims: [],
+  ...fields,
+});
+
+const BANK_B_NOTES: Record<number, string> = { 5: 'Biểu phí tháng 10', 4: 'Lãi suất tuần 40' };
+
 /**
  * Every page's versions, oldest first. Ngân hàng B has five, the last served; Tỷ lệ CASA has one
  * the owner accepted, waiting for a third person to certify it; the others one served version.
  */
 function versionsFixture(pages: KnowledgePageSummary[]): Record<string, MockVersion[]> {
-  const base = renderedWire(plain(pages[0])).version!;
   const fee = source('src-bieu-phi', 'Biểu phí 07/10/2026');
-  return Object.fromEntries(
-    pages.map((p) => {
-      if (p.id === 'kp-bank-b')
-        return [
-          p.id,
-          [...VERSIONS].reverse().map((v) => ({
-            ...versionWire(v),
-            page_id: p.id,
-            certified_at: v.status === 'certified' ? AT : null,
-            body: v.version === 5 ? BANK_B_BODY : `Bản ${v.version}.`,
-            sources: [fee],
-            claims:
-              v.version === 5
-                ? [
-                    {
-                      id: 'kc-fee',
-                      anchor: 'phi_chuyen_khoan',
-                      statement: 'Chuyển khoản liên ngân hàng online miễn phí',
-                      subject_key: null,
-                      attribute: null,
-                      period: null,
-                      source_link_id: fee.id,
-                      valid_from: '2026-09-01',
-                      valid_to: null,
-                      figure_condition: null,
-                    },
-                  ]
-                : [],
-          })),
-        ];
-      const status = p.status === 'draft' ? 'reviewed' : 'certified';
-      return [
-        p.id,
-        [
-          {
-            ...base,
-            id: `kpv-${p.id}-1`,
-            page_id: p.id,
-            version: 1,
-            status,
-            certified_at: status === 'certified' ? AT : null,
-            body: `Trang ${p.title} đang được biên soạn.`,
-            sources: [source(`src-${p.id}`, `Nguồn của ${p.title}`)],
-            claims: [],
-          },
-        ],
-      ];
+  const bankB = [1, 2, 3, 4, 5].map((n) =>
+    version('kp-bank-b', n, {
+      status: n === 5 ? 'certified' : 'superseded',
+      change_note: BANK_B_NOTES[n] ?? null,
+      created_at: new Date(2026, 9, 8 - (5 - n) * 7).toISOString(),
+      body: n === 5 ? BANK_B_BODY : `Bản ${n}.`,
+      sources: [fee],
+      claims:
+        n === 5
+          ? [
+              {
+                id: 'kc-fee',
+                anchor: 'phi_chuyen_khoan',
+                statement: 'Chuyển khoản liên ngân hàng online miễn phí',
+                subject_key: null,
+                attribute: null,
+                period: null,
+                source_link_id: fee.id,
+                valid_from: '2026-09-01',
+                valid_to: null,
+                figure_condition: null,
+              },
+            ]
+          : [],
     }),
+  );
+  return Object.fromEntries(
+    pages.map((p) => [
+      p.id,
+      p.id === 'kp-bank-b'
+        ? bankB
+        : [
+            version(p.id, 1, {
+              status: p.status === 'draft' ? 'reviewed' : 'certified',
+              body: `Trang ${p.title} đang được biên soạn.`,
+              sources: [source(`src-${p.id}`, `Nguồn của ${p.title}`)],
+            }),
+          ],
+    ]),
   );
 }
 
@@ -528,6 +449,19 @@ export function createKnowledgeHandlers() {
     pages.map((p) => [p.id, versions[p.id].find((v) => v.status === 'certified')?.id ?? null]),
   );
   let findings = findingsFixture();
+  const rendered = (page: KnowledgePageSummary, shown: MockVersion | undefined) => ({
+    page: pageView(page, current[page.id]),
+    version: shown ? versionView(shown) : null,
+    sources: shown?.sources ?? [],
+    claims: shown?.claims ?? [],
+    figures: [],
+    links: [],
+    labels: [],
+    render: 'template',
+    as_of: AT,
+    diff: null,
+    parent_body: null,
+  });
   return [
     // AnswerView of the two answers the save dialog is opened on; other ids fall through.
     http.get('*/v1/answers/:id', ({ params }) => {
@@ -611,14 +545,12 @@ export function createKnowledgeHandlers() {
       }),
     ),
     http.get('*/v1/knowledge-pages/:id', ({ params }) => {
-      const summary = pages.find((p) => p.id === params.id);
-      if (!summary) return problem(404, 'not_found', 'Không có trang hoặc bạn thiếu quyền.');
-      const served = versions[summary.id].find((v) => v.id === current[summary.id]);
-      const wire = renderedWire(summary.id === 'kp-bank-b' ? bankB() : plain(summary));
+      const page = pages.find((p) => p.id === params.id);
+      if (!page) return problem(404, 'not_found', 'Không có trang hoặc bạn thiếu quyền.');
+      const served = versions[page.id].find((v) => v.id === current[page.id]);
       return HttpResponse.json({
-        ...wire,
-        page: { ...wire.page, current_version_id: current[summary.id] },
-        version: served ? versionView(served) : null,
+        ...rendered(page, served),
+        ...(page.id === 'kp-bank-b' && { display: BANK_B_DISPLAY }),
       });
     }),
     http.get('*/v1/knowledge-page-versions/:id', ({ params }) => {
@@ -626,23 +558,10 @@ export function createKnowledgeHandlers() {
         .flat()
         .find((v) => v.id === params.id);
       if (!version) return problem(404, 'not_found', 'Không có phiên bản này.');
-      const page = pages.find((p) => p.id === version.page_id)!;
-      return HttpResponse.json({
-        page: pageView(page, current[page.id]),
-        version: versionView(version),
-        sources: version.sources,
-        claims: version.claims,
-        figures: [],
-        links: [],
-        labels: [],
-        render: 'template',
-        as_of: AT,
-        diff: null,
-        parent_body: null,
-      });
+      return HttpResponse.json(rendered(pages.find((p) => p.id === version.page_id)!, version));
     }),
     http.post('*/v1/knowledge-pages', async ({ request }) => {
-      const body = (await request.json()) as KnowledgePageCreate;
+      const body = (await request.json()) as Schemas['KnowledgePageCreate'];
       if (pages.some((p) => p.id === body.slug))
         return problem(409, 'conflict', `Đã có trang ${body.slug}.`);
       const page: KnowledgePageSummary = {
@@ -664,18 +583,14 @@ export function createKnowledgeHandlers() {
       if (!page) return problem(404, 'not_found', 'Không có trang này.');
       if (page.status === 'retired')
         return problem(409, 'invalid_state', 'Trang đã ngừng không nhận phiên bản mới.');
-      const body = (await request.json()) as KnowledgeVersionCreate;
+      const body = (await request.json()) as Schemas['KnowledgeVersionCreate'];
       if (body.sources.length === 0)
         return problem(422, 'validation_failed', 'Một phiên bản cần ít nhất một nguồn.');
       const n = page.latest_version + 1;
       const ids = new Map(
         body.sources.map((src, i) => [src.source_key, `src-${page.id}-${n}-${i}`]),
       );
-      const version: MockVersion = {
-        ...versionView(versions['kp-bank-b'][0]),
-        id: `kpv-${page.id}-${n}`,
-        page_id: page.id,
-        version: n,
+      const draft = version(page.id, n, {
         status: 'draft',
         body: body.body,
         summary: body.summary ?? '',
@@ -696,10 +611,10 @@ export function createKnowledgeHandlers() {
           valid_to: c.valid_to ?? null,
           figure_condition: null,
         })),
-      };
-      versions[page.id].push(version);
+      });
+      versions[page.id].push(draft);
       page.latest_version = n;
-      return HttpResponse.json(versionView(version), { status: 201 });
+      return HttpResponse.json(versionView(draft), { status: 201 });
     }),
     http.post('*/v1/knowledge-pages/:action', async ({ params, request }) => {
       const [id, verb] = String(params.action).split(':');
