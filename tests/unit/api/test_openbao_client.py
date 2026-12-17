@@ -99,6 +99,22 @@ class _Bao(BaseHTTPRequestHandler):
         else:
             self._send(404, {"errors": []})
 
+    def do_LIST(self) -> None:
+        if not self._token_ok():
+            return
+        folder = self.path.removeprefix("/v1/secret/metadata/").split("?")[0].rstrip("/") + "/"
+        keys = sorted({p.removeprefix(folder) for p in self.kv if p.startswith(folder)})
+        if not keys:
+            self._send(404, {"errors": []})
+            return
+        self._send(200, {"data": {"keys": keys}})
+
+    def do_DELETE(self) -> None:
+        if not self._token_ok():
+            return
+        self.kv.pop(self.path.removeprefix("/v1/secret/metadata/"), None)
+        self._send(204)
+
     def log_message(self, *args: Any) -> None:
         return None
 
@@ -196,3 +212,15 @@ def test_from_env_needs_an_address_and_an_approle_or_a_token(
     assert openbao.from_env() is None
     monkeypatch.setenv("OPENBAO_TOKEN", "static")
     assert openbao.from_env() is not None
+
+
+def test_a_folder_is_listed_and_each_secret_purged_with_its_versions(bao: str) -> None:
+    client = OpenBao(bao, token="tok")
+    for key in ("account-1", "writeback-2"):
+        client.write_kv(f"tenants/o/sources/s/{key}", {"user": "u", "password": "p"})
+    assert client.list_kv("tenants/o/sources/s/") == ["account-1", "writeback-2"]
+    client.purge_kv("tenants/o/sources/s/account-1")
+    # Through the metadata path: every version goes, not only the latest.
+    assert ("DELETE", "/v1/secret/metadata/tenants/o/sources/s/account-1", "tok") in _Bao.seen
+    assert client.list_kv("tenants/o/sources/s/") == ["writeback-2"]
+    assert client.list_kv("tenants/o/sources/none/") == []

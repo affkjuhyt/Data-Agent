@@ -124,7 +124,7 @@ frontend-test:  ## vitest
 # forbidden one (tools/licenses.json). Scans the images last built (make deploy-local builds
 # them), so rerun after a requirements change and commit THIRD-PARTY-NOTICES.md with it.
 LICENSE_IMAGES = api worker-agent worker-ingest worker-document crawler ml-forecast python-sandbox
-.PHONY: licenses tlc-reconcile tlc-cases tlc-documents tlc-tables golden-eval
+.PHONY: licenses tlc-reconcile tlc-cases tlc-documents tlc-tables purge-deleted-sources golden-eval
 
 licenses:  ## write THIRD-PARTY-NOTICES.md from the service images and the npm lock; fail on a forbidden licence
 	@out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
@@ -480,6 +480,11 @@ tlc-documents:  ## upload the cached TLC data dictionaries to DS-TLC's documents
 tlc-tables:  ## enable DS-TLC's scanned tables through POST /v1/sources/{id}:activate (RECONCILE_ORG, TLC_DOCUMENTS_AS)
 	@kubectl -n dataagent-service exec deploy/api -c api -- python -m services.api.modules.catalog.activate_tables \
 		--org "$(RECONCILE_ORG)" --space DS-TLC --as "$(TLC_DOCUMENTS_AS)"
+
+PURGE_APPLY ?=
+purge-deleted-sources:  ## purge the OpenBao accounts deleted sources left behind (RECONCILE_ORG); a list unless PURGE_APPLY=1
+	@kubectl -n dataagent-service exec deploy/api -c api -- python -m services.api.modules.catalog.purge_deleted \
+		--org "$(RECONCILE_ORG)" $(if $(filter 1,$(PURGE_APPLY)),--apply)
 
 # EV-09: the golden cases of a dataset (model/eval/cases/golden/<GOLDEN_SET>/) asked through the
 # real POST /v1/questions on the cluster's NodePorts, as a person: EVAL_USER/EVAL_PASS (a password

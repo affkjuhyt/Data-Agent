@@ -1,4 +1,5 @@
-"""Write a source account into OpenBao. The database keeps only the path (BR-14)."""
+"""A source's accounts in OpenBao: written by the api, purged with the source. The database keeps
+only the path (BR-14)."""
 
 from __future__ import annotations
 
@@ -46,3 +47,27 @@ def put_account(
     except openbao.OpenBaoError as exc:
         raise SecretStoreError("the secret store rejected the account or is unavailable") from exc
     return ref
+
+
+def accounts_folder(org_id: uuid.UUID, source_id: uuid.UUID) -> str:
+    """The KV folder that holds only this source's accounts (account_ref, without the mount)."""
+    return f"tenants/{org_id}/sources/{source_id}/"
+
+
+def purge_accounts(
+    org_id: uuid.UUID, source_id: uuid.UUID, *, vault: openbao.OpenBao | None = None
+) -> int:
+    """Remove every account the source ever stored (one path per write, writeback included) with
+    all their versions; how many. A path the source only referred to is not under its folder and
+    stays. The api lists and deletes metadata there, and still reads no secret."""
+    store = vault if vault is not None else openbao.vault()
+    if store is None:
+        return 0
+    folder = accounts_folder(org_id, source_id)
+    try:
+        keys = store.list_kv(folder)
+        for key in keys:
+            store.purge_kv(folder + key)
+    except openbao.OpenBaoError as exc:
+        raise SecretStoreError("the secret store did not remove the source's accounts") from exc
+    return len(keys)

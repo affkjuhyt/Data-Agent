@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import logging
 import uuid
 from dataclasses import asdict
 from typing import Annotated, Any
@@ -99,6 +100,8 @@ from services.api.modules.catalog.schemas import (
 from services.api.modules.catalog.snapshot_links import snapshot_links
 from services.api.modules.governance.public import dataset_has_access_policies
 from services.api.modules.org import capabilities_of
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 ROLE = "svc_catalog"
@@ -747,6 +750,13 @@ async def delete_source(
                 data_space_id=row.data_space_id,
             )
         )
+    # After the commit: a store that fails leaves accounts behind, never a source undeleted.
+    from services.api.modules.catalog.vault import SecretStoreError, purge_accounts
+
+    try:
+        await asyncio.to_thread(purge_accounts, principal.org_id, source_id)
+    except SecretStoreError as exc:
+        logger.warning("source %s deleted; its accounts stay in OpenBao: %s", source_id, exc)
     return Response(status_code=204)
 
 
