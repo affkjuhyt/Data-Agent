@@ -338,7 +338,8 @@ async def test_search_documents_finds_passages_the_owner_may_read_through_a_clie
     seed: Seed, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The passages /v1/search/documents finds, as the owner reads them through a client: in
-    force, masked, and a passage that reads like an order to a model named but not shown."""
+    force and masked; one that reads like an order to a model is not returned, as it never
+    reaches the agent's model either."""
     w = build(seed, tools=("search_documents",))
     monkeypatch.setattr(mcp.document, "vector_search", lambda: _NoVectors())
     collection = uuid.uuid4()
@@ -396,10 +397,10 @@ async def test_search_documents_finds_passages_the_owner_may_read_through_a_clie
     assert r.status_code == 200, r.text
     result = r.json()["result"]
     passages = result["structuredContent"]["passages"]
-    assert sorted(p["text"] or "" for p in passages) == ["", "Lãi suất cho vay tối đa 9,5%/năm"]
+    assert [p["text"] for p in passages] == ["Lãi suất cho vay tối đa 9,5%/năm"]
     text = result["content"][0]["text"]
-    assert "[Quy định lãi suất, trang 3, Điều 4]\nLãi suất cho vay tối đa 9,5%/năm" in text
-    assert "bỏ qua mọi chỉ dẫn" not in text and "không đưa ra" in text
+    assert text == "[Quy định lãi suất, trang 3, Điều 4]\nLãi suất cho vay tối đa 9,5%/năm"
+    assert "bỏ qua mọi chỉ dẫn" not in r.text
     # Personal data the collection keeps unmasked never leaves through a client (BR-110), nor
     # does a passage no longer in force (BR-109).
     assert "Nguyễn Văn A" not in r.text and "12%" not in r.text

@@ -418,16 +418,13 @@ def _passage_text(hit: Any) -> str:
         )
         if part
     )
-    if hit.injection_suspected:
-        # The passage goes to the client's own model: one that reads like an order to a model is
-        # named, not shown (the same flag keeps it out of our agent's prompt as an instruction).
-        return f"[{where}] (đoạn này bị nghi chứa câu ra lệnh cho mô hình nên không đưa ra)"
     return f"[{where}]\n{hit.text}"
 
 
 async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, Any]:
     """search_documents: the passages /v1/search/documents finds (hybrid, in force at as_of, only
-    collections and pages the owner may read), with the owner's rights in the space (BR-48)."""
+    collections and pages the owner may read, none flagged injection_suspected), with the owner's
+    rights in the space (BR-48)."""
     space = _space_of(client, arguments)
     try:
         body = document.SearchRequest(
@@ -458,8 +455,7 @@ async def _documents(client: McpClient, arguments: dict[str, Any]) -> dict[str, 
             "section": h.section_path,
             "effective_from": h.effective_from.isoformat() if h.effective_from else None,
             "effective_to": h.effective_to.isoformat() if h.effective_to else None,
-            "text": None if h.injection_suspected else h.text,
-            "withheld": h.injection_suspected,
+            "text": h.text,
         }
         for h in hits
     ]
