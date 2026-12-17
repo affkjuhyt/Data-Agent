@@ -144,7 +144,7 @@ export default function DataPage() {
                 id: upload.id,
                 label: upload.file_name,
                 meta: UPLOAD_STATUS[upload.status] ?? upload.status,
-                onOpen: () => navigate('data', 'UPLOAD'),
+                onOpen: () => navigate('data', 'UPLOAD', upload.id),
               }))}
               onOpen={() => navigate('data', 'UPLOAD')}
             />

@@ -1267,7 +1267,10 @@ export function createSourcesHandlers() {
     { id: string; name: string; pii_label: string; pii_confirmed: boolean }[]
   > = {};
   let jobs = jobsFixture();
-  const uploads: Record<string, UploadAnalysis> = {};
+  const uploads: Record<
+    string,
+    UploadAnalysis & { status: string; size_bytes: number; created_at: string }
+  > = {};
   const collections = collectionsFixture();
   const collectionEdits: Record<string, Record<string, unknown>> = {};
   const collectionView = (c: Collection) => ({
@@ -1947,24 +1950,36 @@ export function createSourcesHandlers() {
         Object.values(uploads).map((upload) => ({
           id: upload.id,
           file_name: upload.file_name,
-          size_bytes: 0,
-          status: 'analyzed',
+          size_bytes: upload.size_bytes,
+          status: upload.status,
           target_dataset_id: null,
-          created_at: new Date().toISOString(),
+          created_at: upload.created_at,
+          expires_at: '2026-12-31T00:00:00Z',
         })),
       ),
     ),
     http.get('*/v1/uploads/:id', ({ params }) => {
       const upload = uploads[String(params.id)];
       if (!upload) return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
-      return HttpResponse.json({ ...upload, status: 'analyzed' });
+      return HttpResponse.json(upload);
+    }),
+    http.delete('*/v1/uploads/:id', ({ params }) => {
+      if (!uploads[String(params.id)])
+        return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
+      delete uploads[String(params.id)];
+      return new HttpResponse(null, { status: 204 });
     }),
     http.post('*/v1/uploads', async ({ request }) => {
       const fileName = request.headers.get('X-Upload-Filename') ?? '';
       if (!/\.(xlsx|xls|csv)$/i.test(fileName))
         return problem(415, 'unsupported_media_type', 'Chỉ nhận tệp CSV hoặc Excel.');
       const analysis = uploadAnalysis(fileName);
-      uploads[analysis.id] = analysis;
+      uploads[analysis.id] = {
+        ...analysis,
+        status: 'analyzed',
+        size_bytes: Number(request.headers.get('Content-Length')) || 48_000,
+        created_at: new Date().toISOString(),
+      };
       return HttpResponse.json(analysis, { status: 201 });
     }),
     http.post('*/v1/uploads/:action', ({ params }) => {
@@ -1972,6 +1987,7 @@ export function createSourcesHandlers() {
       const upload = uploads[id];
       if (verb !== 'commit' || !upload)
         return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
+      upload.status = 'committed';
       return HttpResponse.json({ table: upload.target.table });
     }),
 

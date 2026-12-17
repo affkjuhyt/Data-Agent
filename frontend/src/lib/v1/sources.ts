@@ -914,10 +914,6 @@ export type UploadColumn = {
   issue: string | null;
 };
 
-/**
- * PROPOSAL: POST /v1/uploads registers a file and returns the agent's reading of it. The bytes
- * go to the presigned `upload_url` it returns; the mock skips that step.
- */
 /** DA-06: what the first read found of a sheet laid out for reading, and what it applies. */
 export interface UploadLayout {
   /** rows above the table (a title, units) */
@@ -1023,18 +1019,7 @@ export interface RecentUpload {
   status: string;
   target_dataset_id: Uuid | null;
   created_at: Timestamp;
-}
-
-export interface UploadDetail extends RecentUpload {
-  sheet: string | null;
-  header_row: number | null;
-  encoding: string | null;
-  decimal_sep: string | null;
-  column_map: unknown;
-  validation: unknown;
-  error_ratio: number | string | null;
   expires_at: Timestamp;
-  updated_at: Timestamp;
 }
 
 interface UploadPreview {
@@ -1156,6 +1141,7 @@ export const listUploads = async (): Promise<Page<RecentUpload>> => {
       status: row.status,
       target_dataset_id: row.target_dataset_id,
       created_at: row.created_at,
+      expires_at: row.expires_at,
     })),
   };
 };
@@ -1175,28 +1161,6 @@ export const openUpload = async (
   }
   const stored = row as FileUploadWire;
   return { ...(await readUpload(stored)), status: stored.status };
-};
-
-/** GET /v1/uploads/{id}: reopen the real upload state from the document library. */
-export const getUpload = async (id: string): Promise<UploadDetail> => {
-  const row = await ok<FileUploadWire>(api.GET('/v1/uploads/{id}', { params: { path: { id } } }));
-  return {
-    id: row.id,
-    file_name: row.file_name,
-    size_bytes: row.size_bytes,
-    status: row.status,
-    target_dataset_id: row.target_dataset_id,
-    created_at: row.created_at,
-    sheet: row.sheet,
-    header_row: row.header_row,
-    encoding: row.encoding,
-    decimal_sep: row.decimal_sep,
-    column_map: row.column_map,
-    validation: row.validation,
-    error_ratio: row.error_ratio,
-    expires_at: row.expires_at,
-    updated_at: row.updated_at,
-  };
 };
 
 /** GET /v1/uploads/{id}/preview: a bounded real sample read from the stored CSV/XLSX. */

@@ -271,6 +271,32 @@ describe('DocumentsPage, the library', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Nạp tài liệu' })).not.toBeInTheDocument(),
     );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Thao tác với Văn bản pháp/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Mở lại' }));
+    expect(await screen.findByText('Văn bản pháp luật: mở lại.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Nạp tài liệu' })).toBeInTheDocument();
+  });
+
+  it('says why a collection could not be archived when someone changed it first', async () => {
+    server.use(
+      http.patch('*/v1/collections/:id', () =>
+        HttpResponse.json(
+          { code: 'precondition_failed', title: 'Bộ sưu tập vừa được người khác sửa.' },
+          { status: 412 },
+        ),
+      ),
+    );
+    routeId = 'col-regulation';
+    wrap(<DocumentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Văn bản pháp quy' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Lưu trữ' }),
+    );
+    expect(await screen.findByText(/Không đổi được Văn bản pháp quy\./)).toBeInTheDocument();
+    // The confirmation stays open to try again or cancel.
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 
   it('edits a document and removes the ones selected', async () => {
