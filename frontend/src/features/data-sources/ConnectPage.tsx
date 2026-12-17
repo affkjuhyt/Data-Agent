@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -24,7 +24,9 @@ import {
   listConnectors,
   getScanRun,
   listScannedTables,
+  listSourceRows,
   startSourceScan,
+  testFromSource,
   testSource,
   tlsOptions,
   updateSource,
@@ -36,8 +38,14 @@ import {
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { ConnectorPicker } from './ConnectorPicker';
+import {
+  DEFAULT_SCHEDULE,
+  clearDraft,
+  readDraft,
+  writeDraft,
+  type DraftStep,
+} from './connectDraft';
 import { firstLoadLabel, scanText } from './sourceFormat';
-import { LinkButton } from '../../components/shell/AppLink';
 
 /*
  * "Kết nối nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connector
@@ -50,7 +58,7 @@ import { LinkButton } from '../../components/shell/AppLink';
  *   5 "Gán Data Space" (2280:16726) — each table's Data Space and owner, scan and
  *     profiling schedules, and what happens after saving.
  */
-type Step = 2 | 3 | 4 | 5;
+type Step = DraftStep;
 
 const STEPS = ['Chọn nguồn', 'Kết nối', 'Kiểm tra', 'Chọn dữ liệu', 'Gán Data Space'];
 
@@ -68,7 +76,7 @@ export default function ConnectPage() {
               <Notice tone="error">Connector “{routeId}” chưa có màn thiết lập.</Notice>
             </div>
           );
-        return <ConnectFlow connector={connector} />;
+        return <ConnectFlowHost connector={connector} />;
       }}
     </AsyncRegion>
   );
@@ -78,35 +86,91 @@ function fill(template: string, values: Record<string, string | number>) {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
 }
 
-function ConnectFlow({ connector }: { connector: Connector }) {
+/** "Bắt đầu lại" drops the draft and mounts the flow afresh. */
+function ConnectFlowHost({ connector }: { connector: Connector }) {
+  const [round, setRound] = useState(0);
+  return (
+    <ConnectFlow
+      key={round}
+      connector={connector}
+      restart={() => {
+        clearDraft(connector.code);
+        setRound((r) => r + 1);
+      }}
+    />
+  );
+}
+
+function ConnectFlow({ connector, restart }: { connector: Connector; restart: () => void }) {
   const { navigate } = useAppState();
   const toast = useToast();
   const form0 = connector.form!;
-  const [step, setStep] = useState<Step>(2);
+  const [resumed] = useState(() => readDraft(connector.code));
+  const [step, setStep] = useState<Step>(resumed?.step ?? 2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [sourceId, setSourceId] = useState<string | null>(resumed?.sourceId ?? null);
   const [test, setTest] = useState<ConnectionTest | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<FormState>({
     name: '',
     host: '',
     port: String(form0.default_port),
     database: '',
     username: '',
-    password: '',
     sslmode: defaultTls(connector.code),
-    mode: 'ingest' as NewSource['mode'],
+    mode: 'ingest',
+    ...resumed?.form,
+    password: '',
   });
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const [maskConfirmed, setMaskConfirmed] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(new Set(resumed?.chosen));
+  const [maskConfirmed, setMaskConfirmed] = useState(resumed?.maskConfirmed ?? false);
   const [assign, setAssign] = useState<Record<string, { data_space_id: string; owner_id: string }>>(
-    {},
+    resumed?.assign ?? {},
   );
   const [schedule, setSchedule] = useState({
-    schema_scan: 'daily_0200',
-    profiling: 'weekly_sun_0300',
-    on_schema_change: 'pause_and_ask' as ActivateSource['on_schema_change'],
-  });
+    ...DEFAULT_SCHEDULE,
+    ...resumed?.schedule,
+  } as Pick<ActivateSource, 'schema_scan' | 'profiling' | 'on_schema_change'>);
+  // A source made before a reload keeps its stored account unless a new password is typed.
+  const keepsAccount = sourceId !== null && !form.password;
+
+  useEffect(() => {
+    if (!sourceId && !form.name && !form.host && !form.username) return;
+    const { password: _password, ...kept } = form;
+    writeDraft(connector.code, {
+      sourceId,
+      step,
+      form: kept,
+      chosen: [...chosen],
+      assign,
+      schedule,
+      maskConfirmed,
+    });
+  }, [connector.code, sourceId, step, form, chosen, assign, schedule, maskConfirmed]);
+
+  // After a reload the test and the tables are read again from the source; a source gone or
+  // archived meanwhile starts the flow over.
+  useEffect(() => {
+    if (!resumed?.sourceId || resumed.step < 3) return;
+    void run(async () => {
+      const row = (await listSourceRows()).items.find((r) => r.id === resumed.sourceId);
+      if (!row || row.status === 'archived') {
+        toast({ tone: 'info', message: 'Nguồn đang kết nối dở không còn; bắt đầu lại.' });
+        restart();
+        return;
+      }
+      const checked = testFromSource(row);
+      const tables = resumed.step >= 4 ? await listScannedTables(row.id) : [];
+      if (resumed.step >= 4 && tables.length === 0) setStep(3);
+      setTest({
+        ...checked,
+        schema: tables[0]?.name.split('.')[0] ?? '',
+        table_count: tables.length,
+        tables,
+      });
+    });
+    // Once, on the draft this flow was opened with.
+  }, []);
 
   const set = (key: keyof typeof form) => (value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -124,7 +188,10 @@ function ConnectFlow({ connector }: { connector: Connector }) {
     },
   });
   const formReady =
-    form.name.trim() && form.host.trim() && form.username.trim() && Number(form.port) > 0;
+    form.name.trim() &&
+    form.host.trim() &&
+    (keepsAccount || form.username.trim()) &&
+    Number(form.port) > 0;
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -147,7 +214,12 @@ function ConnectFlow({ connector }: { connector: Connector }) {
   const toTest = () =>
     run(async () => {
       const id = sourceId ?? (await createSource(body())).id;
-      if (sourceId) await updateSource(sourceId, body());
+      if (sourceId) {
+        const changed = body();
+        // No username sends no credentials: the source keeps the account it has.
+        if (keepsAccount) changed.config.username = '';
+        await updateSource(sourceId, changed);
+      }
       setSourceId(id);
       setTest(await testSource(id));
       setStep(3);
@@ -189,6 +261,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
       }
       const tables = picked.map((t) => ({ name: t.name, ...assign[t.name] }));
       await activateSource(sourceId, { tables, ...schedule });
+      clearDraft(connector.code);
       toast({ tone: 'success', message: `Đã lưu ${form.name}. Đang quét cấu trúc.` });
       navigate('data', 'SOURCE', sourceId);
     });
@@ -200,9 +273,15 @@ function ConnectFlow({ connector }: { connector: Connector }) {
   const actions: Record<Step, ReactNode> = {
     2: (
       <>
-        <LinkButton area="data" page="SOURCES" kind="ghost">
+        <Button
+          kind="ghost"
+          onClick={() => {
+            clearDraft(connector.code);
+            navigate('data', 'SOURCES');
+          }}
+        >
           Huỷ
-        </LinkButton>
+        </Button>
         <Button kind="primary" loading={busy} disabled={!formReady} onClick={() => void toTest()}>
           Kiểm tra
         </Button>
@@ -265,12 +344,29 @@ function ConnectFlow({ connector }: { connector: Connector }) {
         actions={actions[step]}
       />
       <StepBar current={step} />
+      {resumed && (
+        <div className="px-da-3xl pt-da-lg">
+          <Notice
+            tone="info"
+            action={
+              <Button kind="secondary" size="sm" onClick={restart}>
+                Bắt đầu lại
+              </Button>
+            }
+          >
+            Đang tiếp tục kết nối làm dở.
+            {keepsAccount && ' Tài khoản và mật khẩu đã lưu được giữ, trừ khi bạn nhập mới.'}
+          </Notice>
+        </div>
+      )}
       {error && (
         <div className="px-da-3xl pt-da-lg">
           <Notice tone="error">{error}</Notice>
         </div>
       )}
-      {step === 2 && <ConnectionForm connector={connector} form={form} set={set} />}
+      {step === 2 && (
+        <ConnectionForm connector={connector} form={form} set={set} keepsAccount={keepsAccount} />
+      )}
       {step === 3 && test && <TestResult test={test} />}
       {step === 4 && test && (
         <ChooseTables
@@ -363,10 +459,12 @@ function ConnectionForm({
   connector,
   form,
   set,
+  keepsAccount,
 }: {
   connector: Connector;
   form: FormState;
   set: (key: keyof FormState) => (value: string) => void;
+  keepsAccount: boolean;
 }) {
   const values = { host: form.host || '…', port: form.port, user: form.username || '…' };
   const modes: { value: NewSource['mode']; title: string; text: string }[] = [
@@ -426,7 +524,7 @@ function ConnectionForm({
               <Input
                 value={form.username}
                 onChange={(e) => set('username')(e.target.value)}
-                placeholder="agent_ro"
+                placeholder={keepsAccount ? 'Giữ tài khoản đã lưu' : 'agent_ro'}
               />
             </Field>
           </div>
@@ -440,7 +538,7 @@ function ConnectionForm({
                 type="password"
                 autoComplete="new-password"
                 value={form.password}
-                placeholder="Để trống nếu không có"
+                placeholder={keepsAccount ? 'Giữ mật khẩu đã lưu' : 'Để trống nếu không có'}
                 onChange={(e) => set('password')(e.target.value)}
               />
             </Field>

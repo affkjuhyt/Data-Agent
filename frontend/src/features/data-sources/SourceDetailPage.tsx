@@ -19,6 +19,7 @@ import {
   sourceTone,
 } from './sourceFormat';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
+import { ResumeConnectButton } from './ResumeConnectButton';
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
@@ -124,6 +125,7 @@ function SourceView({ source }: { source: SourceDetail }) {
             icon="table"
             title="Chưa có bảng nào"
             description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
+            action={<ResumeConnectButton source={source} />}
           />
         ) : (
           <>

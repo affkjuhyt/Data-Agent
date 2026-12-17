@@ -19,6 +19,8 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => server.use(...createHandlers()));
 afterEach(() => {
+  // The flow keeps its draft in the tab's sessionStorage; each test starts without one.
+  window.sessionStorage.clear();
   server.resetHandlers();
   app.navigate.mockReset();
   app.routeId = 'oracle';
@@ -31,6 +33,40 @@ const pick = (combobox: string, option: string) => {
 };
 
 describe('ConnectPage', () => {
+  it('takes up a flow left by a reload, at its test, keeping the stored account', async () => {
+    const page = () => (
+      <ToastProvider>
+        <ConnectPage />
+      </ToastProvider>
+    );
+    const first = render(page());
+    await screen.findByRole('heading', { name: 'Kết nối Oracle' });
+    fireEvent.change(screen.getByLabelText('Tên hiển thị'), { target: { value: 'Thẻ' } });
+    fireEvent.change(screen.getByLabelText('Máy chủ'), { target: { value: 'card-db.noibo' } });
+    fireEvent.change(screen.getByLabelText('Tài khoản'), { target: { value: 'agent_ro' } });
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'secret' } });
+    first.unmount();
+
+    // Before the test: the form is back, the password is not.
+    const second = render(page());
+    expect(await screen.findByText(/Đang tiếp tục kết nối làm dở/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Tên hiển thị')).toHaveValue('Thẻ');
+    expect(screen.getByLabelText('Mật khẩu')).toHaveValue('');
+    expect(window.sessionStorage.getItem('connect-draft:oracle')).not.toContain('secret');
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
+    expect(await screen.findByText('Kết quả kiểm tra')).toBeInTheDocument();
+    second.unmount();
+
+    // After it: the source made is read again at its test, and its account is kept.
+    render(page());
+    expect(await screen.findByText('Kết quả kiểm tra')).toBeInTheDocument();
+    expect(screen.getByText(/Tài khoản và mật khẩu đã lưu được giữ/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu lại' }));
+    expect(await screen.findByLabelText('Tên hiển thị')).toHaveValue('');
+    expect(window.sessionStorage.getItem('connect-draft:oracle')).toBeNull();
+  });
+
   it('blocks a write-capable account, then saves once it is read-only', async () => {
     render(
       <ToastProvider>
