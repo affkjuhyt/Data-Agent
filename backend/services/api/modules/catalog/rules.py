@@ -69,11 +69,14 @@ def status_change(current: str, target: str, *, tested: bool) -> str | None:
     """Why a caller may not move a source from `current` to `target`, or None when allowed.
 
     Only a passed connection test makes a source active (UC-04-01 step 2): a person pauses,
-    resumes a paused source that had passed its test, or archives; archived is final."""
+    resumes a paused source that had passed its test, archives, or restores an archived source to
+    draft, which is read again only once a new connection test passes."""
     if current == target:
         return None
     if current == "archived":
-        return "An archived source cannot change status."
+        if target == "draft":
+            return None
+        return "An archived source is restored to draft, then tested; it cannot change status."
     if target == "archived":
         return None
     if target == "paused":

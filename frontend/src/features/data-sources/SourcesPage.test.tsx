@@ -104,6 +104,15 @@ describe('SourcesPage', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Lưu trữ' }));
     await waitFor(() => expect(patched).toEqual({ status: 'archived' }));
     await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
+
+    // The archive is its own list, and a source leaves it back to draft.
+    fireEvent.click(await screen.findByRole('button', { name: /Đã lưu trữ \(\d+\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Khôi phục' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'draft' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Nguồn đang dùng' }));
+    expect(await screen.findByRole('row', { name: 'Mở Core banking' })).toBeInTheDocument();
     server.events.removeAllListeners();
   });
 

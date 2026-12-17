@@ -37,7 +37,8 @@ SourceMode = Literal["federated", "ingest"]
 SslMode = Literal["disable", "require", "verify-ca", "verify-full"]
 AuthorityLevel = Literal["level_1", "level_2", "level_3", "reference"]
 # What a person may set; draft, testing and needs_fix follow from tests and checks.
-SettableSourceStatus = Literal["active", "paused", "archived"]
+# draft restores an archived source: it is read again only once a connection test passes.
+SettableSourceStatus = Literal["active", "paused", "archived", "draft"]
 DescriptionStatus = Literal["none", "suggested", "approved"]
 PiiLabel = Literal["national_id", "phone", "email", "account_no", "name", "address", "other"]
 

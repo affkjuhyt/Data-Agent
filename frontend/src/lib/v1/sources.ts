@@ -109,6 +109,13 @@ const STATUS_LABEL: Record<Source['status'], string> = {
   archived: 'Đã lưu trữ',
 };
 
+/** The api's reason codes for a source sent back to draft; a test's reason is already a sentence. */
+const REASON_LABEL: Record<string, string> = {
+  credentials_changed: 'đổi tài khoản, cần kiểm tra lại',
+  tls_changed: 'đổi mã hoá TLS, cần kiểm tra lại',
+  restored: 'vừa khôi phục, cần kiểm tra lại',
+};
+
 /** "core-db.noibo:1521/CORE"; empty for a source without a host (files, SharePoint). */
 const endpointOf = (raw: SourceWire) =>
   raw.host
@@ -208,7 +215,12 @@ function readSourceRow(
     status_label:
       raw.status_label ??
       // Why a source is fine says nothing: the reason is kept for what needs a look.
-      [STATUS_LABEL[source.status], source.status === 'active' ? null : source.status_reason]
+      [
+        STATUS_LABEL[source.status],
+        source.status === 'active' || !source.status_reason
+          ? null
+          : (REASON_LABEL[source.status_reason] ?? source.status_reason),
+      ]
         .filter(Boolean)
         .join(', '),
     schema_drift: raw.schema_drift ?? driftId !== null,
@@ -598,7 +610,8 @@ export const updateSource = async (id: string, body: Partial<NewSource>) => {
     await ok<SourceWire>(
       api.PATCH('/v1/sources/{id}', {
         params: { path: { id } },
-        body: { name, credentials, sslmode },
+        // No credentials keeps the stored account; the api refuses null.
+        body: { name, credentials: credentials ?? undefined, sslmode },
       }),
     ),
     [],
@@ -680,7 +693,7 @@ const CHECK_KEYS: ConnectionCheck['key'][] = [
   'version',
 ];
 
-function testFromSource(row: SourceRow): ConnectionTest {
+export function testFromSource(row: SourceRow): ConnectionTest {
   const ok = row.status !== 'needs_fix';
   const tested = row.last_test?.checks ?? [];
   return {

@@ -1391,8 +1391,12 @@
     "role_mapping": false
    },
    "query": [],
-   "returns": "Source. Đổi credentials hoặc sslmode thì nguồn về draft, phải kiểm tra lại",
+   "returns": "Source. Đổi credentials hoặc sslmode thì nguồn về draft, phải kiểm tra lại. status draft khôi phục nguồn đã lưu trữ (archived), cũng phải kiểm tra lại",
    "errors": [
+    [
+     409,
+     "invalid_state"
+    ],
     [
      412,
      "precondition_failed"

@@ -1406,6 +1406,8 @@ export function createSourcesHandlers() {
       ]) {
         if (body[key] !== undefined) Object.assign(source, { [key]: body[key] });
       }
+      // As the api: a restored source waits for a new test.
+      if (body.status === 'draft') Object.assign(source, { status_reason: 'restored' });
       return HttpResponse.json(source);
     }),
     // The structure scan before activation finishes at once here.

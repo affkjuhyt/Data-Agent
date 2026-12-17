@@ -647,7 +647,7 @@ async def test_patch_updates_fields_and_status_rules(o: Org) -> None:
             == f"secret/tenants/{o.org}/core-v2"
         )
 
-        # Archived is final.
+        # Archived: it leaves the list and changes nothing but its way back to draft.
         archived = await api.patch(url, json={"status": "archived"}, headers=h)
         assert archived.status_code == 200 and archived.json()["status"] == "archived"
         back = await api.patch(url, json={"status": "paused"}, headers=h)
@@ -701,6 +701,33 @@ async def test_the_chosen_sslmode_is_kept_and_changing_it_needs_a_new_test(o: Or
             f"/v1/sources/{erp['id']}", json={"sslmode": "verify-ca"}, headers=h
         )
         assert verify.status_code == 422
+
+
+async def test_an_archived_source_is_restored_to_draft_and_tested_again(o: Org) -> None:
+    async with client(o) as api:
+        h = o.headers("admin")
+        made = await _create_source(api, o)
+        url = f"/v1/sources/{made['id']}"
+        o.seed.conn.cursor().execute(
+            "UPDATE catalog.source SET status = 'active', last_checked_at = now(),"
+            " db_version = '16.4' WHERE id = %s",
+            (made["id"],),
+        )
+        assert (await api.patch(url, json={"status": "archived"}, headers=h)).status_code == 200
+        # Only draft leads out of the archive; a person never sets draft otherwise.
+        assert (await api.patch(url, json={"status": "active"}, headers=h)).status_code == 409
+        restored = await api.patch(url, json={"status": "draft"}, headers=h)
+        assert restored.status_code == 200, restored.text
+        view = restored.json()
+        assert (view["status"], view["status_reason"], view["last_checked_at"]) == (
+            "draft",
+            "restored",
+            None,
+        )
+        event = [p for e, p in o.events(made["id"]) if e == "source.updated"][-1]
+        assert (event["status"], event["previous_status"]) == ("draft", "archived")
+        assert (await api.patch(url, json={"status": "draft"}, headers=h)).status_code == 200
+        assert (await api.patch(url, json={"status": "paused"}, headers=h)).status_code == 409
 
 
 async def test_a_source_edit_over_a_version_someone_changed_is_refused(o: Org) -> None:

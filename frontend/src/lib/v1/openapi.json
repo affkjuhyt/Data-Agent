@@ -44269,7 +44269,8 @@
         "enum": [
          "active",
          "paused",
-         "archived"
+         "archived",
+         "draft"
         ],
         "type": "string"
        },

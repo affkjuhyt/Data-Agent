@@ -681,13 +681,21 @@ async def update_source(
         if new_ref is not None and new_ref != row.secret_ref:
             row.secret_ref = new_ref
             changed.append("credentials")
-        if "credentials" in changed or tls_changed:
+        restored = previous == "archived" and row.status == "draft"
+        if "credentials" in changed or tls_changed or restored:
             if row.status == "archived":
                 raise Problem(409, "invalid_state", "An archived source cannot change connection.")
             # Another account may hold other privileges, another sslmode reach the source in
-            # clear (UC-04-01 E1): nothing is read until a connection test passes again.
+            # clear, an archived account may have changed meanwhile (UC-04-01 E1): nothing is
+            # read until a connection test passes again.
             row.status = "draft"
-            row.status_reason = "credentials_changed" if "credentials" in changed else "tls_changed"
+            row.status_reason = (
+                "credentials_changed"
+                if "credentials" in changed
+                else "tls_changed"
+                if tls_changed
+                else "restored"
+            )
             row.last_checked_at = None
             row.db_version = None
         if changed:

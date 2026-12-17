@@ -22965,7 +22965,7 @@ export interface components {
             /** Sslmode */
             sslmode?: ("disable" | "require" | "verify-ca" | "verify-full") | null;
             /** Status */
-            status?: ("active" | "paused" | "archived") | null;
+            status?: ("active" | "paused" | "archived" | "draft") | null;
             /** Writeback Tables */
             writeback_tables?: string[] | null;
         };

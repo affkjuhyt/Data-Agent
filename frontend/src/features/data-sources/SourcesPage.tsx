@@ -52,10 +52,14 @@ export default function SourcesPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   const [archiving, setArchiving] = useState<SourceRow[]>([]);
+  // The archive is its own list: an archived source reads nothing and is only restored.
+  const [archiveShown, setArchiveShown] = useState(false);
 
+  const all = sources.data?.items ?? [];
+  const archivedCount = all.filter((s) => s.status === 'archived').length;
   const items = useMemo(
-    () => (sources.data?.items ?? []).filter((s) => s.status !== 'archived'),
-    [sources.data],
+    () => (sources.data?.items ?? []).filter((s) => (s.status === 'archived') === archiveShown),
+    [sources.data, archiveShown],
   );
   const doors = (connectors.data?.items ?? []).filter(offerable);
   const openDoor = (target: { page: string; id?: string }) => {
@@ -136,7 +140,26 @@ export default function SourcesPage() {
     },
   );
   const clearSelection = useRef<(() => void) | null>(null);
+  const restore = useV1Mutation(
+    (rows: SourceRow[]) =>
+      Promise.all(rows.map((source) => patchSource(source.id, { status: 'draft' }))),
+    {
+      invalidates: [['listSourceRows'], ['getSource']],
+      onSuccess: (_, rows) => {
+        clearSelection.current?.();
+        toast({
+          tone: 'success',
+          message: `Đã khôi phục ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`} về nháp. Kiểm tra kết nối để dùng lại.`,
+        });
+      },
+      onError: (e) => toast({ tone: 'error', message: e.message }),
+    },
+  );
 
+  const archivedActions = (source: SourceRow): MenuEntry[] => [
+    { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
+    { label: 'Khôi phục', icon: 'refresh', onSelect: () => restore.run([source]) },
+  ];
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
     { label: 'Sửa thiết lập', onSelect: () => setEditing(source) },
@@ -168,11 +191,24 @@ export default function SourcesPage() {
         kind="source"
         breadcrumb={['Dữ liệu', 'Nguồn']}
         title="Nguồn dữ liệu"
-        description={sources.data ? `${sourcesSummary(items)}, tài khoản chỉ đọc.` : undefined}
+        description={
+          !sources.data
+            ? undefined
+            : archiveShown
+              ? `${items.length} nguồn đã lưu trữ: không đọc gì, khôi phục về nháp rồi kiểm tra lại.`
+              : `${sourcesSummary(items)}, tài khoản chỉ đọc.`
+        }
         actions={
-          <LinkButton area="data" page="UPLOAD" kind="ghost">
-            Tải tệp
-          </LinkButton>
+          <>
+            {(archiveShown || archivedCount > 0) && (
+              <Button kind="ghost" onClick={() => setArchiveShown((shown) => !shown)}>
+                {archiveShown ? 'Nguồn đang dùng' : `Đã lưu trữ (${archivedCount})`}
+              </Button>
+            )}
+            <LinkButton area="data" page="UPLOAD" kind="ghost">
+              Tải tệp
+            </LinkButton>
+          </>
         }
       />
       <ManagePage
@@ -210,31 +246,44 @@ export default function SourcesPage() {
         createLabel="Kết nối nguồn"
         onOpen={(source) => setOpenId(source.id)}
         openKey={openId}
-        rowActions={rowActions}
-        bulkActions={(rows, clear) => (
-          <>
-            <Button
-              size="sm"
-              kind="ghost"
-              onClick={() => {
-                rows.forEach((row) => check.run(row));
-                clear();
-              }}
-            >
-              Kiểm tra kết nối
-            </Button>
+        rowActions={archiveShown ? archivedActions : rowActions}
+        bulkActions={(rows, clear) =>
+          archiveShown ? (
             <Button
               size="sm"
               kind="ghost"
               onClick={() => {
                 clearSelection.current = clear;
-                setArchiving(rows);
+                restore.run(rows);
               }}
             >
-              Lưu trữ
+              Khôi phục
             </Button>
-          </>
-        )}
+          ) : (
+            <>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  rows.forEach((row) => check.run(row));
+                  clear();
+                }}
+              >
+                Kiểm tra kết nối
+              </Button>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  clearSelection.current = clear;
+                  setArchiving(rows);
+                }}
+              >
+                Lưu trữ
+              </Button>
+            </>
+          )
+        }
         columns={[
           {
             id: 'name',
@@ -313,8 +362,8 @@ export default function SourcesPage() {
         onConfirm={() => archive.run(archiving)}
         onCancel={() => setArchiving([])}
       >
-        Nguồn ngừng đọc và rời danh sách. Bảng đã đọc và lịch sử vẫn giữ; người quản trị khôi phục
-        được.
+        Nguồn ngừng đọc và rời danh sách. Bảng đã đọc và lịch sử vẫn giữ; khôi phục được ở mục “Đã
+        lưu trữ”.
       </ConfirmDialog>
     </div>
   );
