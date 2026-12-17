@@ -1591,11 +1591,25 @@ async def test_activation_assigns_tables_only_where_the_caller_administers_data(
         # UC-04-04 E1: a table may go to another Data Space the caller also administers.
         done = await api.post(
             url,
-            json={"tables": [table("du_no"), table("ty_gia", data_space_id=str(o.other))]},
+            json={
+                "tables": [
+                    table("du_no"),
+                    # One table, two Data Spaces in one save.
+                    table("du_no", data_space_id=str(o.other)),
+                    table("ty_gia", data_space_id=str(o.other)),
+                ]
+            },
             headers=h,
         )
         assert done.status_code == 200, done.text
         assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", plain) is True
+        assert (
+            o.one(
+                "SELECT enabled FROM catalog.dataset WHERE data_space_id = %s AND table_name = 'du_no'",
+                o.other,
+            )
+            is True
+        )
         assert o.one("SELECT enabled FROM catalog.dataset WHERE id = %s", personal) is False
         assert o.one("SELECT data_space_id FROM catalog.dataset WHERE id = %s", plain) == str(
             o.space

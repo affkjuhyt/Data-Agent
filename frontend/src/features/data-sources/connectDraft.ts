@@ -17,12 +17,16 @@ export type DraftForm = {
   mode: NewSource['mode'];
 };
 
+/** Where a chosen table goes: one or more Data Spaces, each with its own copy of the table's
+ *  settings (the api's tables[] repeats the name once per space), and the person in charge. */
+export type TableAssignment = { data_space_ids: string[]; owner_id: string };
+
 export type ConnectDraft = {
   sourceId: string | null;
   step: DraftStep;
   form: DraftForm;
   chosen: string[];
-  assign: Record<string, { data_space_id: string; owner_id: string }>;
+  assign: Record<string, TableAssignment>;
   schedule: { schema_scan: string; profiling: string; on_schema_change: string };
   maskConfirmed: boolean;
 };

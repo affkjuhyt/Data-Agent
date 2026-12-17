@@ -9,7 +9,7 @@ import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Radio } from '../../design-system/Radio';
-import { Select } from '../../design-system/Select';
+import { MultiSelect, Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatTime } from '../../lib/formatVN';
@@ -44,6 +44,7 @@ import {
   readDraft,
   writeDraft,
   type DraftStep,
+  type TableAssignment,
 } from './connectDraft';
 import { firstLoadLabel, scanText } from './sourceFormat';
 
@@ -124,9 +125,7 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
   });
   const [chosen, setChosen] = useState<Set<string>>(new Set(resumed?.chosen));
   const [maskConfirmed, setMaskConfirmed] = useState(resumed?.maskConfirmed ?? false);
-  const [assign, setAssign] = useState<Record<string, { data_space_id: string; owner_id: string }>>(
-    resumed?.assign ?? {},
-  );
+  const [assign, setAssign] = useState<Record<string, TableAssignment>>(resumed?.assign ?? {});
   const [schedule, setSchedule] = useState({
     ...DEFAULT_SCHEDULE,
     ...resumed?.schedule,
@@ -259,7 +258,10 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
             pending.map((c) => c.id),
           );
       }
-      const tables = picked.map((t) => ({ name: t.name, ...assign[t.name] }));
+      const tables = picked.flatMap(({ name }) => {
+        const { data_space_ids = [], owner_id = '' } = assign[name] ?? {};
+        return data_space_ids.map((data_space_id) => ({ name, data_space_id, owner_id }));
+      });
       await activateSource(sourceId, { tables, ...schedule });
       clearDraft(connector.code);
       toast({ tone: 'success', message: `Đã lưu ${form.name}. Đang quét cấu trúc.` });
@@ -324,7 +326,7 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
           kind="primary"
           loading={busy}
           disabled={
-            [...chosen].some((t) => !assign[t]?.data_space_id || !assign[t]?.owner_id) ||
+            [...chosen].some((t) => !assign[t]?.data_space_ids?.length || !assign[t]?.owner_id) ||
             (needsMask && !maskConfirmed)
           }
           onClick={() => void save()}
@@ -807,12 +809,8 @@ function Assign({
   test: ConnectionTest;
   mode: NewSource['mode'];
   chosen: Set<string>;
-  assign: Record<string, { data_space_id: string; owner_id: string }>;
-  setAssign: (
-    fn: (
-      a: Record<string, { data_space_id: string; owner_id: string }>,
-    ) => Record<string, { data_space_id: string; owner_id: string }>,
-  ) => void;
+  assign: Record<string, TableAssignment>;
+  setAssign: (fn: (a: Record<string, TableAssignment>) => Record<string, TableAssignment>) => void;
   schedule: Omit<ActivateSource, 'tables'>;
   setSchedule: (fn: (s: Omit<ActivateSource, 'tables'>) => Omit<ActivateSource, 'tables'>) => void;
   needsMask: boolean;
@@ -844,11 +842,13 @@ function Assign({
       { id: 'personal', value: (t) => t.personal_data ?? '' },
     ],
   });
-  const pick = (table: string, key: 'data_space_id' | 'owner_id') => (value: string) =>
-    setAssign((a) => ({
-      ...a,
-      [table]: { ...(a[table] ?? { data_space_id: '', owner_id: '' }), [key]: value },
-    }));
+  const pick =
+    <K extends keyof TableAssignment>(table: string, key: K) =>
+    (value: TableAssignment[K]) =>
+      setAssign((a) => ({
+        ...a,
+        [table]: { ...(a[table] ?? { data_space_ids: [], owner_id: '' }), [key]: value },
+      }));
 
   return (
     <div className="flex flex-1 max-[1023px]:flex-col">
@@ -894,11 +894,11 @@ function Assign({
                     </div>
                   </td>
                   <td className="px-da-md py-[9px]">
-                    <Select
+                    <MultiSelect
                       label={`Data Space của ${t.name}`}
                       placeholder="Chọn Data Space"
-                      value={assign[t.name]?.data_space_id || null}
-                      onChange={pick(t.name, 'data_space_id')}
+                      values={assign[t.name]?.data_space_ids ?? []}
+                      onChange={pick(t.name, 'data_space_ids')}
                       options={(spaces.data?.items ?? []).map((d) => ({
                         value: d.id,
                         label: d.name,

@@ -927,23 +927,19 @@ async def activate_source(
                 + "; ".join(sorted(unconfirmed)),
             )
         for dataset in datasets:
-            selected = f"{dataset.schema_name}.{dataset.table_name}" in names
-            assignment = next(
-                (
-                    item
-                    for item in body.tables
-                    if item.name == f"{dataset.schema_name}.{dataset.table_name}"
-                ),
-                None,
-            )
-            if selected and assignment is not None and assignment.data_space_id != space:
+            name = f"{dataset.schema_name}.{dataset.table_name}"
+            # A table may be assigned to several Data Spaces at once: tables[] names it once each.
+            assignments = {item.data_space_id: item for item in body.tables if item.name == name}
+            for elsewhere in (a for target, a in assignments.items() if target != space):
                 # AC-04-04-03: another Data Space gets a dataset of its own for the table, which
-                # it enables, masks and describes on its own; this one is left as it is.
-                await _share_table(session, principal, dataset, assignment)
-                continue
-            dataset.enabled = selected
-            if selected and assignment is not None:
-                dataset.steward_id = assignment.owner_id
+                # it enables, masks and describes on its own.
+                await _share_table(session, principal, dataset, elsewhere)
+            here = assignments.get(space)
+            if assignments and here is None:
+                continue  # assigned only elsewhere: this space's dataset is left as it is
+            dataset.enabled = here is not None
+            if here is not None:
+                dataset.steward_id = here.owner_id
                 dataset.updated_by = principal.user_id
         # An empty schedule is none, as PUT /v1/sources/{id}/scan-schedule stores it.
         source.scan_cron = body.schema_scan or None

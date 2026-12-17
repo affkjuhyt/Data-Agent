@@ -129,6 +129,8 @@ describe('ConnectPage', () => {
     );
     await screen.findAllByText('Chọn người');
     pick('Data Space của dbo.card_accounts', 'Rủi ro tín dụng');
+    // Several Data Spaces may be picked: the list stays open until Esc.
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
     // Any person from the user list will do; the fixture's names are not what this test checks.
     fireEvent.click(screen.getByRole('button', { name: 'Người phụ trách dbo.card_accounts' }));
     fireEvent.click((await screen.findAllByRole('option'))[0]);
