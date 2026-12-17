@@ -24,6 +24,12 @@ export function parseAppHosts(raw: string | undefined): AppHosts | null {
 
 export const appHosts = (): AppHosts | null => parseAppHosts(setting('VITE_APP_HOSTS'));
 
+/** Where signing out lands: the root domain, so every app's session ends at one sign-in page. */
+export const signedOutAddress = (): string => {
+  const hosts = appHosts();
+  return hosts ? `https://${hosts.root}` : window.location.origin;
+};
+
 export function appOfHost(hostname: string, hosts: AppHosts | null): AppKey | null {
   if (!hosts) return null;
   const match = (Object.keys(hosts) as AppKey[]).find((app) => hosts[app] === hostname);

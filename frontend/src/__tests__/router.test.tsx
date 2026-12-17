@@ -4,8 +4,9 @@
  * is a history entry that Back undoes.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, RouterProvider, useRouterState } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AppHosts } from '../appHosts';
 import { AppStateProvider, useAppState } from '../AppStateContext';
 import { SideRail } from '../components/shell/SideRail';
 import { createAppRouter } from '../router';
@@ -39,9 +40,39 @@ const at = (path: string) => {
   return router;
 };
 
+const hosts: AppHosts = {
+  root: 'x.com',
+  agents: 'agents.x.com',
+  data: 'data.x.com',
+  analyst: 'analyst.x.com',
+  admin: 'admin.x.com',
+};
+
+function Path() {
+  return (
+    <output aria-label="path">{useRouterState({ select: (s) => s.location.pathname })}</output>
+  );
+}
+
+const onHost = (hostname: string, path: string, appHosts: AppHosts | null = hosts) => {
+  const router = createAppRouter({
+    history: createMemoryHistory({ initialEntries: [path] }),
+    layout: Path,
+    hosts: appHosts,
+    hostname,
+  });
+  render(<RouterProvider router={router} />);
+  return router;
+};
+
+const shown = () => screen.getByRole('status', { name: 'path' }).textContent;
+
 const where = () => screen.getByRole('status', { name: 'where' }).textContent;
 
-afterEach(() => window.history.replaceState(null, '', '/'));
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+});
 
 describe('router', () => {
   it('lands on Hỏi', async () => {
@@ -126,5 +157,55 @@ describe('router', () => {
     expect(router.state.location.pathname).toBe('/admin/users');
     fireEvent.click(link);
     await waitFor(() => expect(where()).toBe('admin|DATA_SPACES|'));
+  });
+});
+
+describe('router on app hosts', () => {
+  it('reads a path on an app host as a page of that app', async () => {
+    const router = onHost('agents.x.com', '/run/1');
+    await waitFor(() => expect(shown()).toBe('/agents/run/1'));
+    expect(router.history.location.pathname).toBe('/run/1');
+  });
+
+  it("opens an app host's root on the first item of its sidebar", async () => {
+    const router = onHost('agents.x.com', '/');
+    await waitFor(() => expect(shown()).toBe('/agents/team'));
+    expect(router.history.location.pathname).toBe('/team');
+  });
+
+  it('lowercases a page on an app host, keeping the query', async () => {
+    const router = onHost('agents.x.com', '/RUN/1?code=a&state=b');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/run/1'));
+    expect(router.history.location.search).toBe('?code=a&state=b');
+    expect(shown()).toBe('/agents/run/1');
+  });
+
+  it("strips the app's own prefix from a path on its host", async () => {
+    const router = onHost('agents.x.com', '/agents/run/1');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/run/1'));
+    expect(shown()).toBe('/agents/run/1');
+  });
+
+  it('redirects the legacy analysis prefix on the analyst host', async () => {
+    const router = onHost('analyst.x.com', '/analysis/alerts/3');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/alerts/3'));
+    expect(shown()).toBe('/analyst/alerts/3');
+  });
+
+  it('opens Trang chủ at the root host', async () => {
+    const router = onHost('x.com', '/');
+    await waitFor(() => expect(router.history.location.pathname).toBe('/home'));
+  });
+
+  it("sends a root-host path of another app's area to that app's host", async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    onHost('x.com', '/agents/run/7');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('https://agents.x.com/run/7'));
+  });
+
+  it('keeps the landing at / without a host table', async () => {
+    const router = onHost('localhost', '/', null);
+    await waitFor(() => expect(router.history.location.pathname).toBe('/analyst/ask'));
   });
 });

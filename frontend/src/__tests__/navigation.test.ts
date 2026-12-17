@@ -3,10 +3,16 @@
  */
 import fc from 'fast-check';
 import type { AreaId } from '../components/shell/areas';
-import { describe, expect, it } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AREA_LANDING, AREA_RAILS, AREAS, firstPageOf, isRailPage, railItemOf } from '../constants';
 import { ROUTE_MAP, screenOf, SINGLE_SCREEN } from '../routes';
-import { landingFor } from '../AppStateContext';
+import { AppStateProvider, landingFor, useAppState } from '../AppStateContext';
+import { createAppRouter } from '../router';
+
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, me: null }) }));
 
 describe('navigation', () => {
   it('shows the six v3.1 areas in order, with Cài đặt only behind the avatar', () => {
@@ -124,5 +130,58 @@ describe('screenOf', () => {
       for (const page of Object.keys(ROUTE_MAP[area])) expect(screenOf(area, page)).toBeDefined();
     expect(screenOf('data', 'FOO')).toBeUndefined();
     expect(screenOf('analyst', 'VAULT')).toBeUndefined();
+  });
+});
+
+describe('navigate across app hosts', () => {
+  const hosts = {
+    root: 'x.com',
+    agents: 'agents.x.com',
+    data: 'data.x.com',
+    analyst: 'analyst.x.com',
+    admin: 'admin.x.com',
+  };
+  type Config = { __DATA_AGENT_CONFIG__?: Record<string, string> };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (window as Window & Config).__DATA_AGENT_CONFIG__;
+  });
+
+  function onAgentsHost() {
+    (window as Window & Config).__DATA_AGENT_CONFIG__ = { VITE_APP_HOSTS: JSON.stringify(hosts) };
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, hostname: 'agents.x.com', search: '', assign });
+    const state: { current?: ReturnType<typeof useAppState> } = {};
+    const Probe = () => {
+      state.current = useAppState();
+      return null;
+    };
+    const router = createAppRouter({
+      history: createMemoryHistory({ initialEntries: ['/team'] }),
+      layout: () => createElement(AppStateProvider, null, createElement(Probe)),
+      hosts,
+      hostname: 'agents.x.com',
+    });
+    render(createElement(RouterProvider, { router }));
+    return { assign, router, state };
+  }
+
+  it('opens another app on its host with the Data Space, outside the router', async () => {
+    const { assign, router, state } = onAgentsHost();
+    await waitFor(() => expect(state.current).toBeDefined());
+    act(() => state.current!.setDataSpace({ id: 'ds1', name: 'AW' }));
+    const before = router.history.length;
+    act(() => state.current!.navigate('data', 'SOURCES'));
+    expect(assign).toHaveBeenCalledWith('https://data.x.com/sources?space=ds1');
+    expect(router.history.length).toBe(before);
+  });
+
+  it('stays in the router for a page of its own app', async () => {
+    const { assign, router, state } = onAgentsHost();
+    await waitFor(() => expect(router.history.location.pathname).toBe('/team'));
+    act(() => state.current!.navigate('agents', 'RUNS'));
+    await waitFor(() => expect(router.history.location.pathname).toBe('/runs'));
+    expect(assign).not.toHaveBeenCalled();
   });
 });

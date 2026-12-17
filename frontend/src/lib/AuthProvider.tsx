@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import keycloak from './keycloak';
+import { signedOutAddress } from '../appHosts';
 import { V1Error } from './v1/client';
 import { setNumberLocale } from './formatVN';
 import { getMe, type Me } from './v1/me';
@@ -111,7 +112,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       keycloak.updateToken(30).catch(() => keycloak.login());
   }, []);
 
-  const logout = () => keycloak.logout({ redirectUri: window.location.origin });
+  const logout = () => keycloak.logout({ redirectUri: signedOutAddress() });
 
   if (loading) {
     return (

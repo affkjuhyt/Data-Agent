@@ -4,8 +4,8 @@
  * viewer back to their default.
  */
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { useInitialSpace } from './useInitialSpace';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { spaceFromUrl, useInitialSpace } from './useInitialSpace';
 
 const AW = { id: 'aw', name: 'AdventureWorks' };
 const TLC = { id: 'tlc', name: 'NYC Taxi' };
@@ -45,5 +45,33 @@ describe('useInitialSpace', () => {
     result.current.markChosen();
     rerender({ items: [AW, TLC] });
     expect(apply).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Data Space carried in the URL', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('reads space from a query string', () => {
+    expect(spaceFromUrl('?space=ds2&x=1')).toBe('ds2');
+    expect(spaceFromUrl('?x=1')).toBeNull();
+  });
+
+  it('opens on the space of the URL before the stored one, and drops it from the URL', () => {
+    window.localStorage.setItem('dataagent.data-space', 'aw');
+    window.history.replaceState({ key: 'k' }, '', '/sources?space=tlc&x=1');
+    const apply = vi.fn();
+    renderHook(() => useInitialSpace('aw', [AW, TLC], apply));
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledWith(TLC);
+    expect(window.location.search).toBe('?x=1');
+    expect(window.history.state).toEqual({ key: 'k' });
+  });
+
+  it('falls back to the candidate on a space the viewer does not have', () => {
+    window.history.replaceState(null, '', '/sources?space=gone');
+    const apply = vi.fn();
+    renderHook(() => useInitialSpace('aw', [AW, TLC], apply));
+    expect(apply).toHaveBeenCalledWith(AW);
+    expect(window.location.search).toBe('');
   });
 });
