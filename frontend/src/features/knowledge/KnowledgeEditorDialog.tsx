@@ -18,6 +18,7 @@ import {
   getKnowledgeDraftBase,
   listKnowledgePages,
   submitKnowledgeVersion,
+  type ClaimDraft,
   type KnowledgeDraftBase,
   type KnowledgeKind,
   type KnowledgeSource,
@@ -25,6 +26,7 @@ import {
 import { listLibraryDocuments } from '../../lib/v1/library';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { MarkdownContent } from '../ask/components/MarkdownContent';
+import { ClaimsField } from './ClaimsField';
 import { KIND_LABEL } from './knowledgeLabels';
 
 const INVALIDATES = [
@@ -38,9 +40,9 @@ const KINDS = (Object.keys(KIND_LABEL) as KnowledgeKind[]).map((value) => ({
   label: KIND_LABEL[value],
 }));
 
-// BR-162: a number is a fact with a source, so it lives in a claim the text cites, never typed.
+// BR-162: a number only comes from a bound figure; a fact goes in a claim the text cites.
 const NUMBER_RULE =
-  'Không gõ số hay dấu { } vào nội dung: đưa số vào một khẳng định có nguồn rồi trích bằng {{claim:tên}}.';
+  'Không gõ số hay dấu { } vào nội dung: viết sự kiện thành khẳng định có nguồn, trích bằng {{claim:tên}}.';
 const TOKENS_HINT = 'Markdown. Trích khẳng định bằng {{claim:tên}}, trang khác bằng [[mã-trang]].';
 
 /* KnowledgePageCreate (title, kind, index line) for a new page, KnowledgeVersionCreate for both. */
@@ -130,6 +132,9 @@ function EditorForm({
     change_size: 'minor',
   });
   const [sources, setSources] = useState<KnowledgeSource[]>(base.sources);
+  const [claims, setClaims] = useState<ClaimDraft[]>(base.rest.claims);
+  const bodyField = form.register('body');
+  const bodyBox = useRef<HTMLTextAreaElement | null>(null);
   const [preview, setPreview] = useState<'write' | 'preview'>('write');
   const documents = useV1(['listLibraryDocuments'], listLibraryDocuments);
   const pages = useV1(['listKnowledgePages'], listKnowledgePages);
@@ -144,6 +149,7 @@ function EditorForm({
       );
       const rest = {
         ...base.rest,
+        claims,
         links: base.rest.links?.filter((l) => !pages.data || live.has(l.to_page_id ?? '')),
       };
       const input = { ...values, sources, rest };
@@ -192,17 +198,43 @@ function EditorForm({
         source_label: option.label.replace(/^(Tài liệu|Trang): /, ''),
         external: false,
         classification: 'internal',
-        cited: false,
       },
     ]);
   };
   const noSource = form.formState.isSubmitted && sources.length === 0;
-  // BR-161: a version goes to review with at least one claim; claims are carried, not yet written here.
-  const claimed = base.rest.claims.length > 0;
+  // A source a claim or figure cites stays: the version would name no source for it.
+  const cited = new Set([
+    ...claims.map((c) => c.source_key),
+    ...(base.rest.figures ?? []).map((f) => f.source_key),
+  ]);
+  // BR-161: a version goes to review with at least one claim.
+  const claimed = claims.length > 0;
+  const token = (anchor: string) => `{{claim:${anchor}}}`;
+  const touch = { shouldValidate: form.formState.isSubmitted };
+  const addClaim = (claim: ClaimDraft) => {
+    setClaims((list) => [...list, claim]);
+    const text = form.getValues('body');
+    const at = bodyBox.current?.selectionEnd ?? text.length;
+    form.setValue('body', text.slice(0, at) + token(claim.anchor) + text.slice(at), touch);
+  };
+  const removeClaim = (anchor: string) => {
+    setClaims((list) => list.filter((c) => c.anchor !== anchor));
+    form.setValue('body', form.getValues('body').replaceAll(token(anchor), ''), touch);
+  };
   const run = (submit: boolean) =>
     form.handleSubmit((values) => {
       if (sources.length === 0) return;
       if (submit && !claimed) return;
+      const anchors = new Set(claims.map((c) => c.anchor));
+      const unknown = [...values.body.matchAll(/\{\{claim:([a-z0-9_]+)\}\}/g)]
+        .map((m) => m[1])
+        .filter((a) => !anchors.has(a));
+      if (unknown.length) {
+        form.setError('body', {
+          message: `Nội dung trích khẳng định không có: ${[...new Set(unknown)].join(', ')}.`,
+        });
+        return;
+      }
       if (!page && !values.title) {
         form.setError('title', { message: 'Đặt tên trang.' });
         return;
@@ -227,7 +259,7 @@ function EditorForm({
         <>
           {!claimed && (
             <p className="mr-auto self-center text-[12px] text-muted-foreground">
-              Gửi duyệt cần ít nhất một khẳng định có nguồn.
+              Gửi duyệt cần ít nhất một khẳng định.
             </p>
           )}
           <Button kind="ghost" onClick={onClose}>
@@ -295,7 +327,16 @@ function EditorForm({
               ]}
             />
             {preview === 'write' ? (
-              <Textarea {...field} rows={12} className="font-mono" {...form.register('body')} />
+              <Textarea
+                {...field}
+                rows={12}
+                className="font-mono"
+                {...bodyField}
+                ref={(box) => {
+                  bodyField.ref(box);
+                  bodyBox.current = box;
+                }}
+              />
             ) : (
               <div
                 aria-label="Xem trước nội dung"
@@ -332,7 +373,7 @@ function EditorForm({
                     className="flex h-9 items-center gap-2 border-b border-border px-3 text-[13px] last:border-b-0"
                   >
                     <span className="min-w-0 flex-1 truncate">{s.source_label}</span>
-                    {s.cited ? (
+                    {cited.has(s.source_key) ? (
                       <span className="text-[12px] text-muted-foreground">có khẳng định dẫn</span>
                     ) : (
                       <button
@@ -358,6 +399,14 @@ function EditorForm({
               options={candidates}
             />
           </div>
+        )}
+      </FormRow>
+      <FormRow
+        label="Khẳng định"
+        hint="Mỗi khẳng định dẫn một nguồn; thêm vào thì nội dung trích nó ở chỗ con trỏ."
+      >
+        {() => (
+          <ClaimsField claims={claims} sources={sources} onAdd={addClaim} onRemove={removeClaim} />
         )}
       </FormRow>
       {page && (

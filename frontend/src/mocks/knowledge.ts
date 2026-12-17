@@ -598,8 +598,22 @@ export function createKnowledgeHandlers() {
       // The api's rules: one open (draft or waiting) version per page; no hand-written number.
       if (versions[page.id].some((v) => v.status === 'draft' || v.status === 'pending_review'))
         return problem(409, 'conflict', 'Trang đang có một phiên bản nháp hoặc chờ duyệt.');
-      if (hasHandwrittenNumber(body.body) || hasHandwrittenNumber(body.summary ?? ''))
+      if (
+        [body.body, body.summary ?? '', ...body.claims.map((c) => c.statement)].some(
+          hasHandwrittenNumber,
+        )
+      )
         return problem(422, 'business_rule_violated', 'Nội dung có số gõ tay (BR-162).');
+      const keys = new Set(body.sources.map((src) => src.source_key));
+      if (body.claims.some((c) => !keys.has(c.source_key)))
+        return problem(422, 'validation_failed', 'source_key names no source.');
+      const anchors = new Set(body.claims.map((c) => c.anchor));
+      if ([...body.body.matchAll(/\{\{claim:([a-z0-9_]+)\}\}/g)].some((m) => !anchors.has(m[1])))
+        return problem(
+          422,
+          'business_rule_violated',
+          'Thân trang trích khẳng định không có (BR-161).',
+        );
       const n = page.latest_version + 1;
       const ids = new Map(
         body.sources.map((src, i) => [src.source_key, `src-${page.id}-${n}-${i}`]),

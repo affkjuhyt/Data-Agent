@@ -1,7 +1,7 @@
 /**
  * Trang tri thức against the v1 mock: the list (search, facets, open), the reader with filled
  * figures, the Markdown body and claims, and the write path: a new page, a new version carrying
- * the sources and claims forward, submit, certify and retire.
+ * the sources and claims forward, writing and dropping claims, submit, certify and retire.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { setupServer } from 'msw/node';
@@ -56,7 +56,7 @@ describe('Trang tri thức, the list', () => {
     expect(navigate).toHaveBeenCalledWith('data', 'KNOWLEDGE', 'kp-bank-b');
   });
 
-  it('creates a page with its first version and a source, as a draft until it has a claim', async () => {
+  it('creates a page that stays a draft while it has no claim', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo trang' }));
     const dialog = await screen.findByRole('dialog', { name: 'Tạo trang tri thức' });
@@ -93,6 +93,43 @@ describe('Trang tri thức, the list', () => {
       ),
     );
     expect(await screen.findByText('Đã lưu bản nháp.')).toBeInTheDocument();
+  });
+
+  it('writes a claim on its source, cites it in the text and sends the page to review', async () => {
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo trang' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo trang tri thức' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên trang' }), {
+      target: { value: 'Phí chuyển khoản' },
+    });
+    const body = within(dialog).getByRole('textbox', { name: 'Nội dung' });
+    fireEvent.change(body, { target: { value: 'Biểu phí: ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Thêm nguồn/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Trang: Ngân hàng B' }));
+    const statement = within(dialog).getByRole('textbox', { name: 'Câu khẳng định' });
+    // BR-162 holds for a claim too.
+    fireEvent.change(statement, { target: { value: 'Phí là 5 nghìn đồng.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Nguồn của khẳng định/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Ngân hàng B' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm khẳng định' }));
+    expect(within(dialog).getByText(/Câu khẳng định không có số/)).toBeInTheDocument();
+    fireEvent.change(statement, { target: { value: 'Chuyển khoản online miễn phí.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm khẳng định' }));
+    expect(within(dialog).getByRole('list', { name: 'Khẳng định của trang' })).toHaveTextContent(
+      'Chuyển khoản online miễn phí.',
+    );
+    expect((body as HTMLTextAreaElement).value).toBe('Biểu phí: {{claim:c1}}');
+    // The source a claim cites stays.
+    expect(within(dialog).queryByRole('button', { name: /Bỏ nguồn/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' }));
+    expect(
+      await screen.findByText('Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'),
+    ).toBeInTheDocument();
+    const pageId = navigate.mock.calls.at(-1)?.[2] as string;
+    const versions = await (
+      await fetch(`http://localhost/v1/knowledge-pages/${pageId}/versions`)
+    ).json();
+    expect(versions.items[0].status).toBe('pending_review');
   });
 
   it('does not open the editor on a page whose draft is still open', async () => {
@@ -193,6 +230,22 @@ describe('Trang tri thức, the reader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }));
     expect(await screen.findByText(/Đã gửi duyệt v6/)).toBeInTheDocument();
     expect(await screen.findByText(/v6 đang chờ người sở hữu trang duyệt/)).toBeInTheDocument();
+  });
+
+  it('drops a carried claim with its citation, which frees its source', async () => {
+    routeId = 'kp-bank-b';
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa trang' }));
+    const body = await screen.findByRole('textbox', { name: 'Nội dung' });
+    const dialog = screen.getByRole('dialog', { name: 'Sửa Ngân hàng B' });
+    expect((body as HTMLTextAreaElement).value).toContain('{{claim:phi_chuyen_khoan}}');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bỏ khẳng định phi_chuyen_khoan' }));
+    expect((body as HTMLTextAreaElement).value).not.toContain('{{claim:');
+    expect(within(dialog).getByRole('button', { name: /Bỏ nguồn/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('certifies the reviewed version the page already serves', async () => {

@@ -232,8 +232,9 @@ export const listKnowledgePageVersions = async (id: string) => {
 /* ─── Viết trang ─────────────────────────────────────────────────────── */
 
 type SourceIn = Schemas['SourceIn'];
-/** A source as the editor lists it: what the version sends, and whether a claim cites it. */
-export type KnowledgeSource = SourceIn & { cited: boolean };
+export type KnowledgeSource = SourceIn;
+/** A claim as a version sends it: its source by the source's key in the same version. */
+export type ClaimDraft = Schemas['ClaimIn'];
 
 /** What a new version starts from: the latest version's text, sources, claims, figures, links. */
 export interface KnowledgeDraftBase {
@@ -266,10 +267,6 @@ export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDr
   const raw = await ok<Schemas['RenderedKnowledgePage']>(
     api.GET('/v1/knowledge-page-versions/{id}', { params: { path: { id: latest.id } } }),
   );
-  const cited = new Set([
-    ...(raw.claims ?? []).map((c) => c.source_link_id),
-    ...(raw.figures ?? []).map((f) => f.source_link_id),
-  ]);
   return {
     open:
       latest.status === 'draft' || latest.status === 'pending_review'
@@ -287,7 +284,6 @@ export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDr
       content_sha256: s.content_sha256,
       data_space_id: s.data_space_id,
       classification: s.classification as SourceIn['classification'],
-      cited: cited.has(s.id),
     })),
     rest: {
       claims: (raw.claims ?? []).map((c) => ({
@@ -334,7 +330,7 @@ const versionBody = (input: KnowledgeVersionInput): Schemas['KnowledgeVersionCre
   change_note: input.change_note || null,
   change_size: input.change_size,
   origin: 'manual',
-  sources: input.sources.map(({ cited: _cited, ...source }) => source),
+  sources: input.sources,
   ...input.rest,
 });
 
