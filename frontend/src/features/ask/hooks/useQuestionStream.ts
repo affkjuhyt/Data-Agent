@@ -365,7 +365,7 @@ export function useQuestionStream() {
           (aborted
             ? 'Đã dừng theo dõi; câu hỏi vẫn được lưu trong hội thoại.'
             : err instanceof V1Error && err.code === 'data_space_required'
-              ? 'Chọn một Data Space ở thanh trên trước khi hỏi.'
+              ? 'Chọn một Data Space ở đầu thanh bên trước khi hỏi.'
               : err instanceof V1Error
                 ? err.message
                 : 'Không kết nối được máy chủ.'),

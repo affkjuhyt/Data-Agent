@@ -8,9 +8,12 @@ import { cn } from '../lib/utils';
  * portalled and placed next to its button (flipped when there is no room), Esc or a click
  * outside closes it and focus goes back to the button. For a list of actions use Menu instead.
  */
+type Placement = 'bottom start' | 'bottom end' | 'right top' | 'right bottom';
+
 export function Popover({
   trigger,
   triggerClassName,
+  triggerLabel,
   label,
   placement = 'bottom end',
   className,
@@ -19,16 +22,21 @@ export function Popover({
   /** The button's content; it names the button. */
   trigger: ReactNode;
   triggerClassName?: string;
+  /** Names an icon-only button. */
+  triggerLabel?: string;
   /** The panel's accessible name. */
   label: string;
-  placement?: 'bottom start' | 'bottom end';
+  placement?: Placement;
   /** Size of the panel, e.g. w-64. */
   className?: string;
-  children: ReactNode;
+  /** A function gets `close`, for a panel whose choice ends it. */
+  children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   return (
     <DialogTrigger>
-      <Button className={triggerClassName}>{trigger}</Button>
+      <Button aria-label={triggerLabel} className={triggerClassName}>
+        {trigger}
+      </Button>
       <AriaPopover
         placement={placement}
         offset={4}
@@ -38,7 +46,7 @@ export function Popover({
         )}
       >
         <Dialog aria-label={label} className="outline-none">
-          {children}
+          {({ close }) => (typeof children === 'function' ? children(close) : children)}
         </Dialog>
       </AriaPopover>
     </DialogTrigger>

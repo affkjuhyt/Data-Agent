@@ -1,0 +1,64 @@
+import { LayoutGrid } from 'lucide-react';
+import { Icon } from '../../design-system/Icon';
+import { Popover } from '../../design-system/Popover';
+import { cn } from '../../lib/utils';
+import type { AreaDef, AreaId } from './areas';
+
+/** The button at the top of the icon column: every app the viewer may open, with one line each. */
+export function AppSwitcher({
+  apps,
+  active,
+  onPick,
+  triggerClassName,
+}: {
+  apps: AreaDef[];
+  active: AreaId;
+  onPick: (app: AreaId) => void;
+  triggerClassName?: string;
+}) {
+  return (
+    <Popover
+      label="Chuyển app"
+      triggerLabel="Chuyển app"
+      triggerClassName={triggerClassName}
+      trigger={<LayoutGrid className="size-5" strokeWidth={1.5} aria-hidden />}
+      placement="right top"
+      className="w-80 p-da-xs"
+    >
+      {(close) => (
+        <div className="flex flex-col">
+          <p className="px-da-md pb-da-xs pt-da-sm text-[12px] font-medium text-muted-foreground">
+            Chuyển app
+          </p>
+          {apps.map((app) => (
+            <button
+              key={app.id}
+              type="button"
+              aria-current={app.id === active ? 'page' : undefined}
+              onClick={() => {
+                close();
+                onPick(app.id);
+              }}
+              className={cn(
+                'flex items-start gap-da-md rounded-sm px-da-md py-da-sm text-left outline-none hover:bg-subtle focus-visible:bg-subtle',
+                app.id === active && 'bg-accent',
+              )}
+            >
+              {app.icon && (
+                <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground">
+                  <Icon name={app.icon} />
+                </span>
+              )}
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[13px] font-medium text-foreground">{app.label}</span>
+                <span className="text-[12px] leading-4 text-muted-foreground">
+                  {app.description}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Popover>
+  );
+}

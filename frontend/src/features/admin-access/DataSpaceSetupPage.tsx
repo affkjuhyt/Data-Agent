@@ -13,7 +13,7 @@ import { useV1 } from '../../lib/v1/useV1';
  * their 10–20 questions, the sources holding the answers, the metrics that compute them, and the
  * eval run that proves it — each with where it stands, what is left by name, and the screen that
  * does the work. No frame in the design: it is made of the screens it points to. Those screens act
- * on the Data Space of the top bar, so going to one first selects this Data Space there.
+ * on the Data Space of the app sidebar, so going to one first selects this Data Space there.
  */
 const STEPS: Record<SetupStepKey, { title: string; cta: string; page: string }> = {
   questions: { title: 'Câu hỏi của khách', cta: 'Thêm câu hỏi', page: 'CONTEXT_EVAL' },

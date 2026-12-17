@@ -38,7 +38,7 @@ export function Menu({
   trigger?: ReactNode;
   triggerKind?: 'icon' | 'button' | 'custom';
   triggerClassName?: string;
-  placement?: 'bottom start' | 'bottom end';
+  placement?: 'bottom start' | 'bottom end' | 'right bottom';
   disabled?: boolean;
   items: MenuEntry[];
   label: string;

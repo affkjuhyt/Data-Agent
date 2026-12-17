@@ -27,10 +27,6 @@ describe('navigation', () => {
     expect(AREAS.filter((a) => a.hidden).map((a) => a.id)).toEqual(['account']);
   });
 
-  it('keeps Trang chủ and Cần bạn in the bar on narrow screens', () => {
-    expect(AREAS.filter((a) => a.pinnedOnNarrow).map((a) => a.id)).toEqual(['home', 'needs-you']);
-  });
-
   it('routes every landing and every rail item to a real screen', () => {
     for (const area of AREAS) {
       if (AREA_LANDING.has(area.id))

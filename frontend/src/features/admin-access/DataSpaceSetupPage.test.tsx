@@ -151,7 +151,7 @@ describe('Thiết lập Data Space', () => {
     expect(evaluation.getByText(/10\/12 câu đạt \(83,3%\), cần 90%/)).toBeInTheDocument();
     expect(evaluation.getByText(/2 câu chưa đạt/)).toBeInTheDocument();
     expect(screen.getByText(/Còn 2 bước/)).toBeInTheDocument();
-    // Every read names the Data Space being set up, not the one of the top bar.
+    // Every read names the Data Space being set up, not the one of the app sidebar.
     expect(asked).toEqual(['ds-1', 'ds-1', 'ds-1']);
 
     fireEvent.click(metrics.getByRole('button', { name: 'Duyệt chỉ số' }));

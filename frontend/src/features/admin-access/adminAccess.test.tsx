@@ -155,7 +155,7 @@ describe('DataSpacesPage', () => {
       await screen.findByText('Đã thêm GRP_RISK_ANALYST vào Rủi ro tín dụng'),
     ).toBeInTheDocument();
     const put = sent.find((s) => s.path === '/data-spaces/ds-rui-ro-tin-dung/members');
-    // The space's own calls name it in X-Data-Space, whatever the top bar holds (same_space).
+    // The space's own calls name it in X-Data-Space, whatever the app sidebar holds (same_space).
     expect(spaces.get('/data-spaces/ds-rui-ro-tin-dung/members')).toBe('ds-rui-ro-tin-dung');
     expect(spaces.get('/data-spaces/ds-rui-ro-tin-dung/permissions')).toBe('ds-rui-ro-tin-dung');
     const members = (put?.body as { members: { row_scope: unknown }[] }).members;

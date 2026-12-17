@@ -104,7 +104,7 @@ function safePath(path: string): string {
 
 let dataSpace: string | null = null;
 
-/** The Data Space the user works in (top bar switcher); null = the whole organisation. */
+/** The Data Space the user works in (the app sidebar's menu); null = the whole organisation. */
 export function setDataSpace(id: string | null) {
   dataSpace = id;
 }

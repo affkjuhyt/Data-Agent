@@ -7,21 +7,19 @@ import type { IconName } from '../../design-system/Icon';
 
 export type AreaId = 'home' | 'needs-you' | 'agents' | 'analyst' | 'data' | 'admin' | 'account';
 
-interface AreaDef {
+export interface AreaDef {
   id: AreaId;
   label: string;
   /** One line shown in the app switcher. */
   description?: string;
   icon?: IconName;
-  /** Stays in the top bar under 1280px; the others fold into "☰". */
-  pinnedOnNarrow?: boolean;
-  /** Not in the top bar: Cài đặt opens from the avatar menu (Figma "Popover · Tài khoản"). */
+  /** Not offered as a place to go: Cài đặt opens from the account menu. */
   hidden?: boolean;
 }
 
 export const AREAS: AreaDef[] = [
-  { id: 'home', label: 'Trang chủ', pinnedOnNarrow: true },
-  { id: 'needs-you', label: 'Cần bạn', pinnedOnNarrow: true },
+  { id: 'home', label: 'Trang chủ' },
+  { id: 'needs-you', label: 'Cần bạn' },
   {
     id: 'agents',
     label: 'Agents',

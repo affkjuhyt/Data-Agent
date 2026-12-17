@@ -98,7 +98,7 @@ describe('useQuestionStream', () => {
       await result.current.send('Doanh thu tháng này');
     });
     expect(result.current.messages[1].status).toBe('error');
-    expect(result.current.messages[1].content).toBe('Chọn một Data Space ở thanh trên trước khi hỏi.');
+    expect(result.current.messages[1].content).toBe('Chọn một Data Space ở đầu thanh bên trước khi hỏi.');
   });
 
   it('R1-13 hydrates a conversation URL into messages with answer ids', async () => {

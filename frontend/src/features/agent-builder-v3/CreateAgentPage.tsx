@@ -36,8 +36,8 @@ import { LinkButton } from '../../components/shell/AppLink';
 const DRAFT_DELAY_MS = 800;
 const MIN_DESCRIPTION = 20;
 const NEED_DESCRIPTION = 'Mô tả việc bạn muốn giao trước.';
-// An agent belongs to one Data Space (R1-11): the one in the top bar, sent as X-Data-Space.
-const NEED_SPACE = 'Chọn một Data Space ở thanh trên: agent làm việc trong một Data Space.';
+// An agent belongs to one Data Space (R1-11): the one in the app sidebar, sent as X-Data-Space.
+const NEED_SPACE = 'Chọn một Data Space ở đầu thanh bên: agent làm việc trong một Data Space.';
 
 /*
  * "Biến phiên thành agent" (UC-03-03 → UC-13-01) hands the description over as

@@ -95,7 +95,7 @@ const AREA_PREVIEW: Partial<Record<AreaId, string>> = {
 };
 
 /*
- * "Đi tới": every area of the top bar and every rail screen the viewer may open, built from the
+ * "Đi tới": every app and every rail screen the viewer may open, built from the
  * rails the shell draws (railFor). A hand-written list of four had left most screens out of ⌘K
  * and could drift from the rails.
  */

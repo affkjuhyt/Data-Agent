@@ -6,7 +6,7 @@ import { Notice } from './Notice';
 
 /*
  * A render error used to blank the whole app: nothing caught it, so React unmounted the tree from
- * the root. PageBoundary keeps the shell (top bar, rail) and shows the page's failure with a retry;
+ * the root. PageBoundary keeps the shell (icon column, sidebar) and shows the page's failure with a retry;
  * it starts over when the page changes (resetKeys). BlockBoundary does the same for one block of
  * an answer, so a chart or a table that cannot be drawn leaves the rest of the answer readable.
  * Data errors (a 4xx/5xx) are AsyncRegion's to show; these catch what rendering itself throws.

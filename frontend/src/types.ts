@@ -1,4 +1,4 @@
-/** The Data Space the user works in, as the top bar shows it. */
+/** The Data Space the user works in, as the app sidebar shows it. */
 export interface DataSpaceRef {
   id: string;
   name: string;

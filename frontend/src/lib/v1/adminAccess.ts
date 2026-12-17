@@ -225,7 +225,7 @@ export interface CreateDataSpace {
 /*
  * The members, sources and permission matrix of a Data Space act on the space named by
  * X-Data-Space and answer 404 for any other (org/admin/common.py same_space): the admin pages
- * open a space that need not be the one picked in the top bar, or one just created.
+ * open a space that need not be the one picked in the app sidebar, or one just created.
  */
 const inSpace = (id: string) => ({ 'X-Data-Space': id });
 

@@ -41,7 +41,7 @@ export function MobileHome({
   const live = (runs ?? []).filter((r) => r.status === 'running' || r.status === 'waiting_human');
   const lead = live[0];
   const expiring = (inbox ?? []).filter((r) => isExpiringSoon(r)).length;
-  // Agents, not runs: an agent with two runs is one agent, as the top bar counts them.
+  // Agents, not runs: an agent with two runs is one agent, as the shell counts them.
   const agents = new Set(live.map((r) => r.agent_id)).size;
   return (
     <div className="flex flex-col gap-da-md px-da-md py-da-lg">

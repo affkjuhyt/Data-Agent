@@ -91,7 +91,7 @@ describe('CreateAgentPage', () => {
       wrap(<CreateAgentPage />);
       fireEvent.click(await screen.findByRole('button', { name: /Agent Báo cáo định kỳ/ }));
       expect(await screen.findByText('Phải hỏi bạn khi')).toBeInTheDocument();
-      expect(screen.getAllByText(/Chọn một Data Space ở thanh trên/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Chọn một Data Space ở đầu thanh bên/).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute(
         'aria-disabled',
         'true',

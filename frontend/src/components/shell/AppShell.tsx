@@ -3,11 +3,12 @@ import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../A
 import { PanelLeftOpen } from 'lucide-react';
 import { AREAS, firstPageOf, railFor, railItemOf, visibleRails } from '../../constants';
 import { AgentPanel } from './AgentPanel';
-import { AppTopBar } from './AppTopBar';
+import { AppRail } from './AppRail';
 import { AreaSidebar } from './AreaSidebar';
 import { BreadcrumbBar, BreadcrumbTail, combineCrumbs, routeCrumbs } from './breadcrumb';
 import { CommandPalette } from './CommandPalette';
 import { holds, type AreaId } from './areas';
+import { SpaceMenu } from './SpaceMenu';
 import { useRailCounts } from './useRailCounts';
 import { useCapabilities } from './useCapabilities';
 import { useShellCounts } from './useShellCounts';
@@ -20,8 +21,8 @@ import { NotificationDrawer } from '../../features/notifications/NotificationDra
 import { useAuth } from '../../lib/AuthProvider';
 
 /*
- * The frame (docs/v3/05-ui-v3.md §2): the dark top bar with the areas, the open area's pages on
- * the left, the page, and the agent on the right. ⌘K opens the command palette, "." the agent.
+ * The frame: the dark icon column (app switcher, search, notifications, agent, account), the open
+ * app's sidebar, the page, and the agent on the right. ⌘K opens the command palette, "." the agent.
  */
 const ADMIN_CAPABILITIES = ['admin', 'compliance', 'audit_read'];
 const SIDEBAR_KEY = 'da.sidebar.collapsed';
@@ -57,8 +58,8 @@ export function AppShell({
   const capabilities = useMemo(() => [...held], [held]);
   const canPrepare = held.has('admin_data') || held.has('admin') || held.has('compliance');
   const shownSurface = canPrepare ? ('prepare' as const) : ('ask' as const);
-  const areas = AREAS.filter(
-    (entry) => !entry.hidden && (entry.id !== 'admin' || holds(held, ADMIN_CAPABILITIES)),
+  const apps = AREAS.filter(
+    (entry) => entry.description && (entry.id !== 'admin' || holds(held, ADMIN_CAPABILITIES)),
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => stored(SIDEBAR_KEY));
   const [agentOpen, setAgentOpen] = useState(() => stored(AGENT_KEY));
@@ -141,14 +142,12 @@ export function AppShell({
   }, []);
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
-      <AppTopBar
-        areas={areas}
-        activeArea={area}
+    <div className="flex h-screen bg-background text-foreground max-[767px]:flex-col">
+      <AppRail
+        apps={apps}
+        active={area}
         needsYouCount={counts.needsYou}
-        workspaceName={spaceName}
-        workspaces={spaceOptions}
-        onWorkspace={chooseSpace}
+        onPickApp={(app) => navigate(app, firstPageOf(app, shownSurface, capabilities))}
         onOpenCommand={() => setPaletteOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenAccount={(accountPage) => navigate('account', accountPage)}
@@ -156,8 +155,16 @@ export function AppShell({
         agentOpen={agentOpen}
         onToggleAgent={() => toggle(AGENT_KEY, setAgentOpen)}
         userName={user.name}
+        phoneExtra={
+          <SpaceMenu
+            name={spaceName}
+            options={spaceOptions}
+            onSelect={chooseSpace}
+            className="flex h-8 max-w-[160px] items-center gap-1 rounded-md px-2 text-[13px] text-shell-muted hover:bg-shell-hover hover:text-shell-foreground"
+          />
+        }
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1">
         {rail && !sidebarCollapsed && (
           <AreaSidebar
             area={area}
@@ -166,6 +173,10 @@ export function AppShell({
             capabilities={capabilities}
             counts={railCounts}
             onCollapse={() => toggle(SIDEBAR_KEY, setSidebarCollapsed)}
+            appLabel={AREAS.find((entry) => entry.id === area)?.label ?? ''}
+            workspaceName={spaceName}
+            workspaces={spaceOptions}
+            onWorkspace={chooseSpace}
           />
         )}
         {/* The page is the scrollport, so a workbench can be h-full and scroll its own panes. */}

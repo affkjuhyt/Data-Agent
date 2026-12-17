@@ -6,7 +6,7 @@ import type { components } from './schema';
  * Hỏi đáp (A2, UC-01-01): a question is recorded with 202 and answered by worker-agent; the
  * stream (A1.6) sends understood → progress → answer/clarification/error → done. Types are
  * generated from the api (make api-types). Every call here belongs to a Data Space, so the
- * X-Data-Space header the top bar sets must be present (400 data_space_required otherwise).
+ * X-Data-Space header the app sidebar sets must be present (400 data_space_required otherwise).
  */
 
 type QuestionCreate = components['schemas']['QuestionCreate'];

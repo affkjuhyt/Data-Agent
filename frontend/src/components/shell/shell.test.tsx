@@ -1,98 +1,171 @@
 /**
- * The v3.1 frame: top bar areas and counts, the ⌘K palette, the rail and the page header.
+ * The frame: the icon column and app switcher, the ⌘K palette, the rail and the page header.
  */
-import { fireEvent, render, screen, waitFor } from '../../test-utils/render';
+import { fireEvent, render, screen, waitFor, within } from '../../test-utils/render';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { AppTopBar } from './AppTopBar';
+import { AREAS } from './areas';
+import { AppRail } from './AppRail';
+import { AppShell } from './AppShell';
 import { CommandPalette } from './CommandPalette';
 import { PageHeader } from './PageHeader';
 import { SideRail } from './SideRail';
 import { AreaSidebar } from './AreaSidebar';
+import { firstPageOf } from '../../constants';
 
-vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate: vi.fn() }) }));
+const shell = vi.hoisted(() => ({
+  area: 'agents',
+  subTab: {} as Record<string, string>,
+  held: new Set<string>(),
+  navigate: vi.fn(),
+  setDataSpace: vi.fn(),
+}));
 
-const topBar = (props: Partial<Parameters<typeof AppTopBar>[0]> = {}) => (
-  <AppTopBar
-    areas={[
-      { id: 'home', label: 'Trang chủ' },
-      { id: 'needs-you', label: 'Cần bạn' },
-      { id: 'data', label: 'Dữ liệu' },
-    ]}
-    activeArea="data"
-    agentOpen={false}
-    onToggleAgent={() => {}}
-    workspaceName="Rủi ro tín dụng"
-    workspaces={[]}
-    onWorkspace={() => {}}
-    onOpenCommand={() => {}}
-    userName="Nguyễn Hải Yến"
-    {...props}
-  />
-);
+vi.mock('../../AppStateContext', () => ({
+  DATA_SPACE_STORAGE_KEY: 'dataagent.data-space',
+  ORGANISATION_SCOPE: '__organisation__',
+  useAppState: () => ({
+    navigate: shell.navigate,
+    activeModule: shell.area,
+    subTab: shell.subTab,
+    user: { name: 'Nguyễn Hải Yến' },
+    dataSpace: { id: 'aw', name: 'AdventureWorks' },
+    setDataSpace: shell.setDataSpace,
+    routeId: undefined,
+  }),
+}));
+vi.mock('../../lib/AuthProvider', () => ({
+  useAuth: () => ({ logout: vi.fn(), me: { id: 'u1', capabilities: [] } }),
+}));
+vi.mock('../../lib/v1/useV1', () => ({
+  useV1: () => ({
+    data: {
+      items: [
+        { id: 'aw', name: 'AdventureWorks' },
+        { id: 'tlc', name: 'NYC Taxi' },
+      ],
+    },
+  }),
+}));
+vi.mock('./useCapabilities', () => ({ useCapabilities: () => shell.held }));
+vi.mock('./useShellCounts', () => ({ useShellCounts: () => ({ needsYou: 3 }) }));
+vi.mock('./useRailCounts', () => ({ useRailCounts: () => ({}) }));
+vi.mock('./AgentPanel', () => ({ AgentPanel: () => null }));
+vi.mock('../../features/notifications/NotificationDrawer', () => ({
+  NotificationDrawer: () => null,
+}));
 
-describe('AppTopBar', () => {
-  it('links every area and marks the open one', () => {
-    render(topBar());
-    const nav = screen.getByRole('navigation', { name: 'Khu vực' });
-    expect(nav).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Dữ liệu' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Dữ liệu' })).toHaveAttribute('href', '/data');
+const openShell = (area: string, held: string[] = [], subTab: Record<string, string> = {}) => {
+  shell.area = area;
+  shell.subTab = subTab;
+  shell.held = new Set(held);
+  shell.navigate.mockClear();
+  return render(
+    <AppShell>
+      <p>trang</p>
+    </AppShell>,
+  );
+};
+
+describe('AppShell', () => {
+  it('opens the app switcher on the four apps, Quản trị only for an admin', async () => {
+    const user = userEvent.setup();
+    const { unmount } = openShell('agents');
+    await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
+    const list = screen.getByRole('dialog', { name: 'Chuyển app' });
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Agents'),
+      expect.stringContaining('Phân tích'),
+      expect.stringContaining('Dữ liệu'),
+    ]);
+    expect(within(list).getByRole('button', { name: /Agents/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    unmount();
+    openShell('agents', ['admin']);
+    await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Chuyển app' })).getByRole('button', {
+        name: /Quản trị/,
+      }),
+    ).toBeInTheDocument();
   });
 
-  it('counts what waits in Cần bạn only when there is something', () => {
-    const { rerender } = render(topBar({ needsYouCount: 4 }));
-    expect(screen.getByRole('link', { name: 'Cần bạn 4' })).toBeInTheDocument();
-    rerender(topBar({ needsYouCount: 0 }));
-    expect(screen.getByRole('link', { name: 'Cần bạn' })).toBeInTheDocument();
+  it("opens the picked app on the first page the viewer sees, and closes", async () => {
+    const user = userEvent.setup();
+    openShell('agents');
+    await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
+    await user.click(screen.getByRole('button', { name: /Dữ liệu/ }));
+    const landing = firstPageOf('data', 'ask', []);
+    expect(landing).not.toBe('SOURCES');
+    expect(shell.navigate).toHaveBeenCalledWith('data', landing);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the switcher on Trang chủ, which has no sidebar', () => {
+    openShell('home');
+    expect(screen.getByRole('button', { name: 'Chuyển app' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Trang chủ' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.queryByRole('navigation', { name: 'Trang của khu vực' })).toBeNull();
+  });
+
+  it('heads the sidebar with the app and its Data Space, with no top bar', () => {
+    openShell('agents', [], { agents: 'TEAM' });
+    const sidebar = screen.getByRole('navigation', { name: 'Trang của khu vực' });
+    expect(within(sidebar).getByRole('heading', { name: 'Agents' })).toBeInTheDocument();
+    expect(
+      within(sidebar).getByRole('button', { name: 'Data Space: AdventureWorks' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('banner')).toBeNull();
+  });
+
+});
+
+describe('AppRail', () => {
+  const rail = (props: Partial<Parameters<typeof AppRail>[0]> = {}) => (
+    <AppRail
+      apps={AREAS.filter((app) => app.description)}
+      active="data"
+      onPickApp={() => {}}
+      onOpenCommand={() => {}}
+      onOpenNotifications={() => {}}
+      agentOpen={false}
+      onToggleAgent={() => {}}
+      userName="Nguyễn Hải Yến"
+      {...props}
+    />
+  );
+
+  it('counts the notifications only when there is something', () => {
+    const { rerender } = render(rail({ needsYouCount: 4 }));
+    expect(screen.getByRole('button', { name: 'Thông báo, 4 mới' })).toBeInTheDocument();
+    rerender(rail({ needsYouCount: 0 }));
+    expect(screen.getByRole('button', { name: 'Thông báo' })).toBeInTheDocument();
   });
 
   it('toggles the agent and says when it is open', () => {
     const onToggleAgent = vi.fn();
-    const { rerender } = render(topBar({ onToggleAgent }));
+    const { rerender } = render(rail({ onToggleAgent }));
     fireEvent.click(screen.getByRole('button', { name: /Agent/ }));
     expect(onToggleAgent).toHaveBeenCalled();
-    rerender(topBar({ agentOpen: true }));
+    rerender(rail({ agentOpen: true }));
     expect(screen.getByRole('button', { name: /Agent/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('switches Data Space when there is more than one', () => {
-    const onWorkspace = vi.fn();
-    render(
-      topBar({
-        workspaces: [
-          { id: 'a', name: 'Rủi ro tín dụng' },
-          { id: 'b', name: 'Bán lẻ' },
-        ],
-        onWorkspace,
-      }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: /Rủi ro tín dụng/ }));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Bán lẻ' }));
-    expect(onWorkspace).toHaveBeenCalledWith('b');
-  });
-
-  it('checks the current Data Space and closes on Esc, back on its button', async () => {
+  it('opens the command palette and the account menu', async () => {
     const user = userEvent.setup();
-    const onWorkspace = vi.fn();
-    render(
-      topBar({
-        workspaces: [
-          { id: 'a', name: 'Rủi ro tín dụng' },
-          { id: 'b', name: 'Bán lẻ' },
-        ],
-        onWorkspace,
-      }),
-    );
-    const button = screen.getByRole('button', { name: /Rủi ro tín dụng/ });
-    await user.click(button);
-    expect(screen.getByRole('menu', { name: 'Data Space: Rủi ro tín dụng' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', { name: 'Rủi ro tín dụng' })).toBeChecked();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).toBeNull();
-    // React Aria hands focus back to the trigger a frame after the popover goes.
-    await waitFor(() => expect(button).toHaveFocus());
-    expect(onWorkspace).not.toHaveBeenCalled();
+    const onOpenCommand = vi.fn();
+    const onOpenAccount = vi.fn();
+    render(rail({ onOpenCommand, onOpenAccount }));
+    await user.click(screen.getByRole('button', { name: 'Tìm mọi thứ (⌘K)' }));
+    expect(onOpenCommand).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Tài khoản' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Hồ sơ' }));
+    expect(onOpenAccount).toHaveBeenCalledWith('PROFILE');
   });
 });
 
@@ -105,9 +178,44 @@ describe('AreaSidebar', () => {
       capabilities={['admin_data']}
       counts={{}}
       onCollapse={() => {}}
+      appLabel="Dữ liệu"
+      workspaceName="AdventureWorks"
+      workspaces={[
+        { id: '', name: 'Toàn tổ chức' },
+        { id: 'aw', name: 'AdventureWorks' },
+      ]}
+      onWorkspace={() => {}}
       {...props}
     />
   );
+
+  it('heads the list with the app and its Data Space, sections titled in small capitals', () => {
+    render(sidebar());
+    expect(screen.getByRole('heading', { name: 'Dữ liệu' })).toBeInTheDocument();
+    expect(screen.getByText('Chuẩn bị')).toHaveClass('uppercase');
+  });
+
+  it('switches Data Space, the current one checked, and closes on Esc back on its button', async () => {
+    const user = userEvent.setup();
+    const onWorkspace = vi.fn();
+    render(sidebar({ onWorkspace }));
+    const button = screen.getByRole('button', { name: 'Data Space: AdventureWorks' });
+    await user.click(button);
+    expect(screen.getByRole('menuitemradio', { name: 'AdventureWorks' })).toBeChecked();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    // React Aria hands focus back to the trigger a frame after the popover goes.
+    await waitFor(() => expect(button).toHaveFocus());
+    await user.click(button);
+    await user.click(screen.getByRole('menuitemradio', { name: 'Toàn tổ chức' }));
+    expect(onWorkspace).toHaveBeenCalledWith('');
+  });
+
+  it('names the Data Space without a menu when there is only one choice', () => {
+    render(sidebar({ workspaces: [{ id: '', name: 'Toàn tổ chức' }], workspaceName: 'Toàn tổ chức' }));
+    expect(screen.queryByRole('button', { name: /Data Space/ })).toBeNull();
+    expect(screen.getByText('Toàn tổ chức')).toBeInTheDocument();
+  });
 
   it('lists the area pages with the pages that hang off them', () => {
     render(sidebar());

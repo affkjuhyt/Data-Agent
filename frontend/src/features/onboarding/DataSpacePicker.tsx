@@ -17,7 +17,7 @@ import { BrandBar } from './BrandBar';
 
 /*
  * "v3.1 · Chọn Data Space [UC-11-08]" (2230:14988): a full page after sign-in, before the app
- * shell — not the top-bar switcher (AppTopBar's WorkspaceSwitcher stays for changing space
+ * shell — not the sidebar's Data Space menu (SpaceMenu stays for changing space
  * later). One card per space: name, the viewer's role (blue = may ask and run, grey = viewer,
  * brown = no access), its size and last use, and "Mở"; the most recently used space has the
  * primary button. A space without access names its owner and offers "Yêu cầu quyền".

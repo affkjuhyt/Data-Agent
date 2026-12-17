@@ -16,7 +16,7 @@ import { routePath } from './routePath';
 import { setDataSpace as setV1DataSpace } from './lib/v1/client';
 
 interface AppStateContextType {
-  /** The Data Space chosen in the top bar; null = Toàn tổ chức (no X-Data-Space, A1.2). */
+  /** The Data Space chosen in the app sidebar; null = Toàn tổ chức (no X-Data-Space, A1.2). */
   dataSpace: DataSpaceRef | null;
   setDataSpace: (space: DataSpaceRef | null) => void;
   user: User;
@@ -37,7 +37,7 @@ interface AppStateContextType {
 
 const AppStateContext = createContext<AppStateContextType | undefined>(undefined);
 
-/** Keep the top-bar selection stable across a full page reload. */
+/** Keep the Data Space selection stable across a full page reload. */
 export const DATA_SPACE_STORAGE_KEY = 'dataagent.data-space';
 export const ORGANISATION_SCOPE = '__organisation__';
 

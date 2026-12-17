@@ -45,7 +45,7 @@ function AppContent() {
           <EmptyState
             icon="alert"
             title="Không có màn hình này"
-            description="Đường dẫn này không còn dùng. Chọn một khu vực ở thanh trên."
+            description="Đường dẫn này không còn dùng. Chọn một app ở cột bên trái."
           />
         </div>
       );
