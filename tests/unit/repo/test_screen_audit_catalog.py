@@ -36,8 +36,8 @@ def test_access_denied_wiring_is_scanned() -> None:
     for key in (
         "data/SOURCE",
         "data/DOCUMENT",
-        "analysis/FORECAST",
-        "analysis/REPORT",
+        "analyst/FORECAST",
+        "analyst/REPORT",
         "agents/TEAM",
     ):
         assert key in wired, key

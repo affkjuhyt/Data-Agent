@@ -67,62 +67,58 @@ screens:
     id_from: "/v1/skills"
     primary_gets: ["/v1/skills/{id}"]
 
-  analysis/_:
-    primary_gets: ["/v1/conversations", "/v1/datasets"]
-  analysis/ASK:
+  analyst/ASK:
     primary_gets: ["/v1/conversations"]
-  analysis/SESSIONS:
+  analyst/SESSIONS:
     primary_gets: ["/v1/workspaces"]
-  analysis/REPORT:
+  analyst/REPORT:
     needs_id: true
     seed_id: a0000000-0000-0000-0000-000000aa1f15
     primary_gets: ["/v1/session-reports/{id}"]
-  analysis/DASHBOARD:
+  analyst/DASHBOARD:
     primary_gets: ["/v1/metrics"]
-  analysis/EXPLORE:
+  analyst/EXPLORE:
     primary_gets: ["/v1/metrics", "/v1/entities"]
-  analysis/ARTIFACT:
+  analyst/ARTIFACT:
     # No list endpoint for answers; stays no_seed_id until a conversation leaves one.
     needs_id: true
     primary_gets: ["/v1/answers/{id}"]
-  analysis/FORECAST:
+  analyst/FORECAST:
     primary_gets: ["/v1/forecast-models"]
-  analysis/FORECAST_MODEL_NEW:
+  analyst/FORECAST_MODEL_NEW:
     primary_gets: ["/v1/metrics"]
-  analysis/FORECAST_JOB:
+  analyst/FORECAST_JOB:
     needs_id: true
     seed_id: a0000000-0000-0000-0000-000000aa1f04
     primary_gets: ["/v1/forecasts/{id}"]
-  analysis/FORECAST_STUDIO:
+  analyst/FORECAST_STUDIO:
     primary_gets: ["/v1/forecast-models"]
-  analysis/FORECAST_MODEL:
+  analyst/FORECAST_MODEL:
     needs_id: true
     seed_id: a0000000-0000-0000-0000-000000aa1f01
     primary_gets: ["/v1/forecast-models/{id}"]
-  analysis/FORECAST_LEDGER:
+  analyst/FORECAST_LEDGER:
     primary_gets: ["/v1/forecast-ledger"]
-  analysis/DASHBOARD:
+  analyst/DASHBOARD:
     # The certified metrics; each tile's figure is a POST /v1/explore/queries, not a GET.
     primary_gets: ["/v1/metrics"]
-  analysis/RECEIPT:
+  analyst/RECEIPT:
     needs_id: true
     primary_gets: ["/v1/answers/{id}"]
-  analysis/DOC_ASK:
+  analyst/DOC_ASK:
     primary_gets: ["/v1/documents"]
-  analysis/WATCH:
+  analyst/WATCH:
     primary_gets: ["/v1/monitors"]
-  analysis/WATCH_NEW:
+  analyst/WATCH_NEW:
     primary_gets: ["/v1/metrics"]
-  analysis/ALERTS:
+  analyst/ALERTS:
     primary_gets: ["/v1/monitors"]
-  analysis/REPORTS:
+  analyst/REPORTS:
     primary_gets: ["/v1/monitors"]
-  analysis/DIGEST:
+  analyst/DIGEST:
     # UI uses GET /v1/me/digests (404 → notifications?kind=digest); PUT /v1/me/digest is prefs.
     primary_gets: ["/v1/me/notifications?kind=digest"]
 
-  data/_:
-    primary_gets: ["/v1/sources", "/v1/datasets"]
   data/SOURCES:
     primary_gets: ["/v1/sources"]
   data/SOURCE:
@@ -259,8 +255,6 @@ screens:
   data/LINEAGE:
     primary_gets: ["/v1/datasets"]
 
-  admin/_:
-    primary_gets: ["/v1/admin/organization"]
   admin/USERS:
     primary_gets: ["/v1/admin/users", "/v1/admin/roles"]
   admin/SYSTEM:
