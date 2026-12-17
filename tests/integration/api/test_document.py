@@ -1538,6 +1538,56 @@ def _schema(ds: Space, collection: uuid.UUID, version: int, **values: Any) -> uu
     )
 
 
+async def test_an_admin_edits_and_archives_a_collection_over_the_version_they_read(
+    ds: Space,
+) -> None:
+    body = {"code": "occ-hop-dong", "name": "Hợp đồng", "purpose": "tra cứu hợp đồng"}
+    async with client(ds) as api:
+        admin = ds.headers("admin")
+        made = (await api.post("/v1/collections", json=body, headers=admin)).json()
+        url = f"/v1/collections/{made['id']}"
+        read = await api.get(url, headers=admin)
+        assert read.status_code == 200 and read.json()["name"] == "Hợp đồng"
+        blind = await api.request("PATCH", url, json={"name": "x"}, headers=admin)
+        assert blind.status_code == 428
+        etag = read.headers["etag"]
+
+        edited = await api.patch(
+            url,
+            json={"name": " Hợp đồng vay ", "retention_days": 30, "status": "archived"},
+            headers={**admin, "If-Match": etag},
+        )
+        assert edited.status_code == 200, edited.text
+        shown = edited.json()
+        assert (shown["name"], shown["retention_days"], shown["status"]) == (
+            "Hợp đồng vay",
+            30,
+            "archived",
+        )
+        assert (
+            shown["code"] == "occ-hop-dong"
+            and shown["qdrant_collection"] == made["qdrant_collection"]
+        )
+        kinds = [kind for kind, _ in ds.events(made["id"])]
+        assert kinds == ["collection.created", "collection.updated"]
+
+        stale = await api.patch(url, json={"status": "active"}, headers={**admin, "If-Match": etag})
+        assert stale.status_code == 412
+        assert (await api.get(url, headers=admin)).json()["status"] == "archived"
+
+        fresh = (await api.get(url, headers=admin)).headers["etag"]
+        cleared = await api.patch(
+            url, json={"retention_days": None, "name": None}, headers={**admin, "If-Match": fresh}
+        )
+        assert cleared.status_code == 422
+        analyst = await api.patch(
+            url, json={"name": "y"}, headers={**ds.headers("analyst"), "If-Match": fresh}
+        )
+        assert analyst.status_code == 403
+        other_space = await api.get(url, headers=ds.headers("admin", space=uuid.uuid4()))
+        assert other_space.status_code in (403, 404)
+
+
 async def test_a_collection_of_scans_names_the_languages_its_pages_are_read_in(ds: Space) -> None:
     # GEN-11: OCR in the collection's languages, not always Vietnamese and English.
     body = {"code": "scan-jp", "name": "Scans", "purpose": "tra cứu", "media_kinds": ["image"]}

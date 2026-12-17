@@ -70,6 +70,23 @@ class CollectionCreate(BaseModel):
     _texts = field_validator("name", "purpose")(_text)
 
 
+class CollectionPatch(BaseModel):
+    """Only the fields sent change; the code, index and embedding model stay (BR-18)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    media_kinds: list[Media] | None = Field(default=None, max_length=6)
+    purpose: str | None = Field(default=None, min_length=1, max_length=500)
+    pii_policy: Literal["mask", "keep_for_authorized", "reject"] | None = None
+    retention_days: int | None = Field(default=None, ge=1, le=36_500)
+    ingest_profile: IngestProfile | None = None
+    status: Literal["active", "archived"] | None = None
+
+    @field_validator("name", "purpose")
+    @classmethod
+    def _texts(cls, value: str | None) -> str | None:
+        return None if value is None else _text(value)
+
+
 class DocumentSourceView(BaseModel):
     id: uuid.UUID
     collection_id: uuid.UUID

@@ -22,7 +22,18 @@ from collections.abc import Callable, Sequence
 from typing import Annotated, Any, TypeVar
 from urllib.parse import unquote, urlsplit
 
-from fastapi import APIRouter, Depends, File, Form, Header, Path, Query, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    Path,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from sqlalchemy import (
     ColumnClause,
     ColumnElement,
@@ -48,6 +59,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel import ingest_profile
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -78,6 +90,7 @@ from services.api.modules.document.schemas import (
     ChunkHit,
     ChunkView,
     CollectionCreate,
+    CollectionPatch,
     CollectionView,
     DocTableView,
     DocumentBlockView,
@@ -329,6 +342,68 @@ async def create_collection(
                 status=row.status,
             )
         )
+        return CollectionView.model_validate(row, from_attributes=True)
+
+
+@router.get(
+    "/v1/collections/{id}",
+    response_model=CollectionView,
+    **endpoint("GET", "/v1/collections/{id}", operation_id="getCollection"),
+)
+async def get_collection(
+    collection_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> CollectionView:
+    async with transaction(ROLE, principal) as session:
+        row = await _collection(session, collection_id, principal, data_space)
+        return CollectionView.model_validate(row, from_attributes=True)
+
+
+@router.patch(
+    "/v1/collections/{id}",
+    response_model=CollectionView,
+    **endpoint("PATCH", "/v1/collections/{id}", operation_id="updateCollection"),
+)
+async def update_collection(
+    body: CollectionPatch,
+    collection_id: IdPath,
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    request: Request,
+) -> CollectionView:
+    sent = body.model_fields_set - {"retention_days"}
+    for name in sent:
+        if getattr(body, name) is None:
+            raise Problem(422, "validation_failed", f"{name} cannot be null.")
+    values: dict[str, Any] = body.model_dump(
+        include=body.model_fields_set, exclude={"ingest_profile"}
+    )
+    if "media_kinds" in values:
+        values["media_kinds"] = list(dict.fromkeys(values["media_kinds"]))
+    if body.ingest_profile is not None:
+        values["ingest_profile"] = ingest_profile.stored(body.ingest_profile)
+    async with transaction(ROLE, principal) as session:
+        row = await _collection(session, collection_id, principal, data_space, lock=True)
+        still_current(request, row.updated_at)
+        if "status" in values and row.status == "reindexing":
+            raise Problem(
+                409, "invalid_state", "A collection being reindexed cannot change status."
+            )
+        changed = [name for name, value in values.items() if getattr(row, name) != value]
+        for name in changed:
+            setattr(row, name, values[name])
+        if changed:
+            row.updated_by, row.updated_at = principal.user_id, _now()
+            session.add(
+                _event(
+                    principal,
+                    "collection",
+                    row.id,
+                    "collection.updated",
+                    collection_id=row.id,
+                    changed=changed,
+                    status=row.status,
+                )
+            )
         return CollectionView.model_validate(row, from_attributes=True)
 
 
