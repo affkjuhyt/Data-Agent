@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import math
+import os
 import struct
 import wave
 from collections.abc import Iterable
@@ -86,6 +87,8 @@ async def test_a_recording_is_its_timed_transcript(
 
 async def test_a_recording_without_speech_fails_with_the_reason(seed: Seed) -> None:
     pytest.importorskip("faster_whisper")
+    if not os.path.isdir(audio_path._model_dir()):
+        pytest.skip("the whisper model is fetched into the image, not into a checkout")
     u = upload(seed, "audio", "tieng-on.wav")
     Files.content = tone()
     await handler.process_document(event(u))

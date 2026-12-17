@@ -34,7 +34,8 @@ def _probe(env: dict[str, str]) -> dict[str, object]:
     base = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
     done = subprocess.run(
         [sys.executable, "-c", PROBE],
-        env={**base, **env},
+        # The suite's own import paths: CI runs it from a checkout, not an image with PYTHONPATH.
+        env={**base, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p), **env},
         capture_output=True,
         text=True,
         timeout=60,
