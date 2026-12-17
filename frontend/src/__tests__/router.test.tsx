@@ -62,6 +62,18 @@ describe('router', () => {
     await waitFor(() => expect(upper.state.location.pathname).toBe('/admin/data_spaces/ds-1'));
   });
 
+  it('redirects the legacy analysis area to analyst, keeping the query', async () => {
+    window.history.replaceState(null, '', '/analysis/ask?x=1');
+    const router = at('/analysis/ask?x=1');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/ask'));
+    expect(router.state.location.href).toBe('/analyst/ask?x=1');
+  });
+
+  it('redirects a legacy analysis record', async () => {
+    const router = at('/analysis/alerts/3');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/alerts/3'));
+  });
+
   it('navigates as a history entry that Back undoes', async () => {
     const router = at('/home');
     await waitFor(() => expect(where()).toBe('home||'));
