@@ -124,6 +124,6 @@ describe('DigestPage', () => {
     );
     expect(navigate).toHaveBeenCalledWith('needs-you');
     fireEvent.click(screen.getByRole('button', { name: /Danh mục cho vay · tháng 9/ }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'DIGEST', 'rr-board-09');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'DIGEST', 'rr-board-09');
   });
 });

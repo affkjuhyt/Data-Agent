@@ -145,7 +145,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
       // Draft + :check run in the client: the api only queues the worker, and an empty seed
       // draft must not block a real create (openOrCreateSessionReport).
       const report = await openOrCreateSessionReport(ws.id, ws.title);
-      navigate('analysis', 'REPORT', report.id);
+      navigate('analyst', 'REPORT', report.id);
     } catch (e) {
       setError(`Không tạo được báo cáo: ${(e as Error).message}`);
       setBusy(null);
@@ -169,7 +169,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
         actions={
           <>
             {ws.created_from === 'conversation' && ws.created_from_ref && (
-              <LinkButton area="analysis" page="ASK" id={ws.created_from_ref} kind="ghost">
+              <LinkButton area="analyst" page="ASK" id={ws.created_from_ref} kind="ghost">
                 Dạng hội thoại
               </LinkButton>
             )}
@@ -196,7 +196,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
           onScheduled={(reportId) => {
             setScheduling(false);
             toast({ tone: 'success', message: `Đã lên lịch gửi ${ws.title}` });
-            navigate('analysis', 'REPORTS', reportId);
+            navigate('analyst', 'REPORTS', reportId);
           }}
         />
       )}
@@ -244,9 +244,9 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
             window.history.replaceState(
               null,
               '',
-              `/analysis/ask?q=${encodeURIComponent(question)}&session=${encodeURIComponent(ws.id)}`,
+              `/analyst/ask?q=${encodeURIComponent(question)}&session=${encodeURIComponent(ws.id)}`,
             );
-            navigate('analysis', 'ASK');
+            navigate('analyst', 'ASK');
           }}
         />
       )}
@@ -259,7 +259,7 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
               title="Phiên chưa có ô nào"
               description="Hỏi một câu ở Hỏi đáp, agent sẽ thêm ô đầu tiên vào phiên này."
               action={
-                <LinkButton area="analysis" page="ASK">
+                <LinkButton area="analyst" page="ASK">
                   Hỏi đáp
                 </LinkButton>
               }

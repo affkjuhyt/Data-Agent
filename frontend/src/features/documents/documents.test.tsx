@@ -422,6 +422,6 @@ describe('ExtractionSchemaPage', () => {
 describe('DOC_ASK redirect', () => {
   it('sends the legacy document ask URL to Ask', () => {
     wrap(<RedirectToAsk />);
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 });

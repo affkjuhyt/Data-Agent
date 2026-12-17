@@ -42,12 +42,10 @@ from services.api.kernel.problems import Problem
 from services.api.modules.audit import record_self_approval
 from services.api.modules.context import saveback
 from services.api.modules.context.common import (
-    CLEARANCE,
     ROLE,
     ContextPage,
     accepted,
     audit,
-    collection_classification,
     emit,
     field_error,
     keyset_page,
@@ -491,27 +489,29 @@ async def _org_data_spaces(
     return set(found.all())
 
 
-async def _source_floors(session: AsyncSession, sources: list[SourceIn]) -> dict[uuid.UUID, str]:
-    """The least classification each cited document or page carries (BR-163), so a writer
-    cannot cite one under a lower label."""
-    documents = {s.source_ref for s in sources if s.source_kind == "document_version"}
-    pages = {s.source_ref for s in sources if s.source_kind == "knowledge_page"}
-    floors: dict[uuid.UUID, str] = {}
-    if documents:
-        policies = await session.execute(
-            select(document.Document.id, document.Collection.pii_policy)
-            .join(document.Collection, document.Collection.id == document.Document.collection_id)
-            .where(document.Document.id.in_(documents))
-        )
-        floors.update((ref, collection_classification(policy)) for ref, policy in policies)
-    if pages:
-        labels = await session.execute(
-            select(context.KnowledgePage.id, context.KnowledgePage.classification).where(
-                context.KnowledgePage.id.in_(pages)
+async def _missing_sources(
+    session: AsyncSession, principal: Principal, sources: list[SourceIn]
+) -> list[str]:
+    """The source_keys of cited documents and pages this organisation does not have. The guard
+    trigger reads each found one's classification as the source's floor (BR-163)."""
+    cited = {
+        "document_version": (document.Document.id, document.Document.org_id),
+        "knowledge_page": (context.KnowledgePage.id, context.KnowledgePage.org_id),
+    }
+    missing: list[str] = []
+    for kind, (id_column, org_column) in cited.items():
+        refs = {s.source_ref for s in sources if s.source_kind == kind}
+        if not refs:
+            continue
+        found = set(
+            await session.scalars(
+                select(id_column).where(id_column.in_(refs), org_column == principal.org_id)
             )
         )
-        floors.update((ref, label) for ref, label in labels)
-    return floors
+        missing += [
+            s.source_key for s in sources if s.source_kind == kind and s.source_ref not in found
+        ]
+    return missing
 
 
 async def _write_version(
@@ -529,6 +529,8 @@ async def _write_version(
     for i, figure in enumerate(body.figures or []):
         if figure.source_key not in keys:
             raise field_error(f"figures[{i}].source_key", "source_key names no source.")
+    if missing := await _missing_sources(session, principal, body.sources):
+        raise field_error("sources", f"No such document or page: {', '.join(missing)}.")
     spaces = {s.data_space_id for s in body.sources if s.data_space_id is not None}
     if spaces - await _org_data_spaces(session, principal, spaces):
         raise field_error("sources", "A source names a Data Space outside this organisation.")
@@ -575,10 +577,7 @@ async def _write_version(
     session.add(version)
     await session.flush()
     source_ids: dict[str, uuid.UUID] = {}
-    floors = await _source_floors(session, body.sources)
     for s in body.sources:
-        floor = floors.get(s.source_ref, "public")
-        classification = max(s.classification, floor, key=CLEARANCE.__getitem__)
         link_id = uuid7()
         source_ids[s.source_key] = link_id
         dataset_version_id = s.dataset_version_id
@@ -596,7 +595,7 @@ async def _write_version(
                 external=s.external,
                 content_sha256=s.content_sha256 or _content_hash(s.source_kind, s.source_ref),
                 data_space_id=s.data_space_id or page.data_space_id,
-                classification=classification,
+                classification=s.classification,
                 pii_column_refs=s.pii_column_refs,
             )
         )

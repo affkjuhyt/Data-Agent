@@ -20,7 +20,7 @@ describe('decision cards', () => {
       id: 'proposal-214',
     });
     expect(detailRouteOf(byId('hitl-report-sept'))).toEqual({
-      area: 'analysis',
+      area: 'analyst',
       page: 'REPORT',
       id: 'report-risk-sept',
     });

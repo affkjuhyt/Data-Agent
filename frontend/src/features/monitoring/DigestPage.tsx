@@ -36,7 +36,7 @@ export default function DigestPage() {
                   <Button
                     kind="ghost"
                     aria-current={d.id === id ? 'page' : undefined}
-                    onClick={() => navigate('analysis', 'DIGEST', d.id)}
+                    onClick={() => navigate('analyst', 'DIGEST', d.id)}
                     className={cn(
                       'h-auto w-full flex-col gap-[2px] rounded-none px-da-xl py-da-md text-left',
                       d.id === id ? 'bg-subtle' : 'hover:bg-subtle',

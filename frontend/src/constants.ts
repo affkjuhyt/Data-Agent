@@ -32,7 +32,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       ],
     },
   ],
-  analysis: [
+  analyst: [
     {
       label: 'Phân tích',
       items: [
@@ -130,7 +130,7 @@ export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | unde
   if (!groups) return undefined;
   const hidden = (id: string) => {
     if (surface === 'prepare') return false;
-    if (area === 'analysis') return ASKER_ANALYSIS_HIDDEN.has(id);
+    if (area === 'analyst') return ASKER_ANALYSIS_HIDDEN.has(id);
     if (area === 'data') return ASKER_DATA_HIDDEN.has(id);
     return false;
   };
@@ -144,7 +144,7 @@ export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | unde
 export const AREA_LANDING: ReadonlySet<AreaId> = new Set([
   'home',
   'needs-you',
-  'analysis',
+  'analyst',
   'data',
   'admin',
 ]);
@@ -164,7 +164,7 @@ const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     SKILL_FROM_SESSION: 'SKILLS',
     SKILL_TESTS: 'SKILL_VERSIONS',
   },
-  analysis: {
+  analyst: {
     REPORT: 'SESSIONS',
     ARTIFACT: 'SESSIONS',
     FORECAST_JOB: 'SESSIONS',

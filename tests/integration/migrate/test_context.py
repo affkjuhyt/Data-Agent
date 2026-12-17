@@ -3,11 +3,16 @@ BR-178) of routines/context.sql, checked against the D5.4 rows "Lớp tri thức
 product, biên nhận" of tab 3: CHECKs written as prose, the append-only grants of D5.2, the reader
 row-level security (app.knowledge_reader, app.data_space_ids, app.clearance), triggers, functions."""
 
+import importlib.util
+from pathlib import Path
+
 import pytest
 
 from tests.integration.migrate._ddl import as_admin, as_role, fails, new_id, new_org, one
 
 pytestmark = pytest.mark.integration
+
+ALEMBIC_VERSIONS = Path(__file__).resolve().parents[3] / "backend" / "alembic" / "versions"
 
 SHA = "a" * 64
 TOKEN = "{{metric:lai_suat_12t|period=2026-W41}}"
@@ -1294,3 +1299,86 @@ def test_freshness_can_follow_an_external_event_calendar(ctx):
         )
         == 0
     )
+
+
+def _cited_document(db, org, ds, pii_policy):
+    """A document of a collection with `pii_policy`: the document service's rows, written as admin."""
+    collection, document = new_id(), new_id()
+    as_admin(db)
+    _x(
+        db,
+        "INSERT INTO document.collection (id, org_id, data_space_id, code, name, purpose, pii_policy, "
+        "qdrant_collection, embed_model) VALUES (%s, %s, %s, %s, 'Bộ', 'tra cứu', %s, %s, 'bge-m3')",
+        (collection, org, ds, f"bo-{collection.hex[:8]}", pii_policy, f"doc_{collection.hex}"),
+    )
+    _x(
+        db,
+        "INSERT INTO document.document (id, org_id, collection_id, object_key, size_bytes, status, media, "
+        "sha256, file_name) VALUES (%s, %s, %s, %s, 1000, 'ready', 'pdf', %s, 'tep.pdf')",
+        (document, org, collection, f"{org}/{document.hex}", document.hex * 2),
+    )
+    as_role(db, "svc_context", org, AUTHOR)
+    return document
+
+
+def _classify_page(db, org, page, label):
+    as_admin(db)
+    _x(db, "UPDATE context.knowledge_page SET classification = %s WHERE id = %s", (label, page))
+    as_role(db, "svc_context", org, AUTHOR)
+
+
+def _label(db, source):
+    return one(
+        db, "SELECT classification FROM context.knowledge_source_link WHERE id = %s", (str(source),)
+    )
+
+
+def test_a_source_is_kept_at_least_as_classified_as_what_it_cites(ctx):
+    db, org, ds = ctx
+    unmasked = _cited_document(db, org, ds, "keep_for_authorized")
+    masked = _cited_document(db, org, ds, "mask")
+    cited_page = _page(db, org, ds, "trang-mat", kind="topic", subject_kind="topic")
+    _classify_page(db, org, cited_page, "restricted")
+    version = _version(
+        db, org, _page(db, org, ds, "trang-viet", kind="topic", subject_kind="topic")
+    )
+
+    def written(kind, ref, label):
+        return _label(db, _source(db, org, version, ds, kind, ref, label))
+
+    # Written as svc_context, as every writer is: a lower label is raised, a higher one kept.
+    assert written("document_version", unmasked, "public") == "confidential"
+    assert written("document_version", masked, "public") == "internal"
+    assert written("knowledge_page", cited_page, "internal") == "restricted"
+    assert written("document_version", new_id(), "public") == "public"
+    assert written("metric_version", None, "confidential") == "confidential"
+
+
+def test_the_backfill_raises_links_written_before_the_guard(ctx):
+    db, org, ds = ctx
+    spec = importlib.util.spec_from_file_location(
+        "v3_0083", ALEMBIC_VERSIONS / "v3_0083_knowledge_source_floor.py"
+    )
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    unmasked = _cited_document(db, org, ds, "keep_for_authorized")
+    first = _page(db, org, ds, "trang-mot", kind="topic", subject_kind="topic")
+    second = _page(db, org, ds, "trang-hai", kind="topic", subject_kind="topic")
+    on_document = _source(db, org, _version(db, org, first), ds, "document_version", unmasked)
+    on_page = _source(db, org, _version(db, org, second), ds, "knowledge_page", first)
+    # Links written before the guard keep their writer's label, under what they cite.
+    as_admin(db)
+    _x(
+        db,
+        "UPDATE context.knowledge_source_link SET classification = 'public' WHERE id IN (%s, %s)",
+        (on_document, on_page),
+    )
+    _x(
+        db,
+        "UPDATE context.knowledge_page SET classification = 'confidential' WHERE id = %s",
+        (first,),
+    )
+    with db.cursor() as cur:
+        cur.execute(migration.BACKFILL)
+    assert _label(db, on_document) == "confidential"
+    assert _label(db, on_page) == "confidential"

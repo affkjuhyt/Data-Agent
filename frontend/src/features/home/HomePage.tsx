@@ -48,8 +48,8 @@ export default function HomePage() {
   const dateLine = `${WEEKDAYS[now.getDay()]}, ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   const ask = (question: string) => {
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
-    navigate('analysis', 'ASK');
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
+    navigate('analyst', 'ASK');
   };
   // The phone layout stays mounted. Focus the field only when the desktop column is the one
   // on screen, so a phone does not open the keyboard on a hidden input.

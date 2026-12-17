@@ -65,7 +65,7 @@ describe('WatchListPage', () => {
     const row = await screen.findByRole('row', { name: /Nợ xấu bán lẻ · DH Bắc Bộ/ });
     fireEvent.click(within(row).getByRole('button', { name: /Thao tác với/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Mở cảnh báo gần nhất' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ALERTS', 'alert-npl-north');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ALERTS', 'alert-npl-north');
   });
 });
 
@@ -107,7 +107,7 @@ describe('WatchCreatePage', () => {
     expect(screen.queryByRole('radio', { name: 'Dự báo' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tạo theo dõi' }));
     expect(await screen.findByText('Đã tạo theo dõi NPL_RATIO')).toBeInTheDocument();
-    expect(navigate).toHaveBeenCalledWith('analysis', 'WATCH');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'WATCH');
     expect(sent).toMatchObject({
       metric_id: 'metric-npl-ratio',
       scope_filter: { split: 'vung' },
@@ -140,7 +140,7 @@ describe('AlertPage', () => {
     expect(screen.getByText(/FROM mart.npl_daily/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mở điều tra' }));
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('analysis', 'SESSIONS', 'ws-alert-alert-npl-north'),
+      expect(navigate).toHaveBeenCalledWith('analyst', 'SESSIONS', 'ws-alert-alert-npl-north'),
     );
   });
 

@@ -23,7 +23,7 @@ describe('AnalysisPage', () => {
     render(<AnalysisPage />);
     expect(await screen.findByRole('link', { name: 'Hỏi mới' })).toHaveAttribute(
       'href',
-      '/analysis/ask',
+      '/analyst/ask',
     );
     expect(screen.queryByRole('button', { name: /Khám phá kéo thả/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Dashboard/ })).toBeNull();
@@ -36,6 +36,6 @@ describe('AnalysisPage', () => {
     render(<AnalysisPage />);
     expect(await screen.findByText('Chưa có phiên nào')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: /^Hỏi$/ }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 });

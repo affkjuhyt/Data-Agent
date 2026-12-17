@@ -83,7 +83,7 @@ export default function WatchListPage() {
         }
         actions={
           // No monitor template library exists in the api, so "Nhập từ mẫu" is not offered.
-          <LinkButton area="analysis" page="WATCH_NEW" kind="primary">
+          <LinkButton area="analyst" page="WATCH_NEW" kind="primary">
             Tạo theo dõi
           </LinkButton>
         }
@@ -253,7 +253,7 @@ function WatchList({ items }: { items: Monitor[] }) {
                                 label: 'Mở cảnh báo gần nhất',
                                 icon: 'bell' as const,
                                 onSelect: () =>
-                                  navigate('analysis', 'ALERTS', m.last_alert_id ?? undefined),
+                                  navigate('analyst', 'ALERTS', m.last_alert_id ?? undefined),
                               },
                             ]
                           : []),
