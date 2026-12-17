@@ -56,19 +56,22 @@ describe('Trang tri thức, the list', () => {
     expect(navigate).toHaveBeenCalledWith('data', 'KNOWLEDGE', 'kp-bank-b');
   });
 
-  it('creates a page with its first version and a source, and sends it for review', async () => {
+  it('creates a page with its first version and a source, as a draft until it has a claim', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo trang' }));
     const dialog = await screen.findByRole('dialog', { name: 'Tạo trang tri thức' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên trang' }), {
       target: { value: 'Lãi suất cho vay' },
     });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Nội dung' }), {
+    const body = within(dialog).getByRole('textbox', { name: 'Nội dung' });
+    // BR-162: a typed number is refused before it reaches the api.
+    fireEvent.change(body, { target: { value: 'Lãi suất năm 2024.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu nháp' }));
+    expect(await within(dialog).findByText(/Không gõ số hay dấu/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Thêm ít nhất một nguồn.')).toBeInTheDocument();
+    fireEvent.change(body, {
       target: { value: '## Định nghĩa\n\nLãi suất bình quân các khoản vay mới.' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' }));
-    expect(await within(dialog).findByText('Thêm ít nhất một nguồn.')).toBeInTheDocument();
-
     fireEvent.click(within(dialog).getByRole('button', { name: /Thêm nguồn/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'Trang: Tỷ lệ CASA' }));
     expect(within(dialog).getByRole('list', { name: 'Nguồn của trang' })).toHaveTextContent(
@@ -76,11 +79,49 @@ describe('Trang tri thức, the list', () => {
     );
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Xem trước' }));
     expect(within(dialog).getByText('Định nghĩa')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' }));
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('data', 'KNOWLEDGE', 'lai-suat-cho-vay'),
+    // BR-161: nothing to review without a claim.
+    expect(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
     );
-    expect(await screen.findByText(/Đã lưu và gửi duyệt/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu nháp' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        'data',
+        'KNOWLEDGE',
+        expect.stringMatching(/^lai-suat-cho-vay-[a-z0-9]{4}$/),
+      ),
+    );
+    expect(await screen.findByText('Đã lưu bản nháp.')).toBeInTheDocument();
+  });
+
+  it('does not open the editor on a page whose draft is still open', async () => {
+    await fetch('http://localhost/v1/knowledge-pages/kp-sbv-rate/versions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        body: 'Bản mới.',
+        sources: [
+          {
+            source_key: 'a',
+            source_kind: 'knowledge_page',
+            source_ref: 'kp-casa',
+            source_label: 'Tỷ lệ CASA',
+          },
+        ],
+        claims: [],
+      }),
+    });
+    page();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Thao tác với Lãi suất điều hành NHNN' }),
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa trang' }));
+    expect(
+      await screen.findByText(
+        'Trang đang có bản nháp v2. Gửi duyệt bản đó trước, rồi viết bản tiếp.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('offers no writing to someone without the steward capability', async () => {
@@ -105,6 +146,10 @@ describe('Trang tri thức, the reader', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '4,90%/năm' })).toHaveClass('text-info');
     expect(screen.getByText('Hồ sơ')).toBeInTheDocument();
+    // {{claim:…}} in the body reads as the claim's statement.
+    expect(
+      screen.getByText('Chuyển khoản liên ngân hàng online miễn phí.', { selector: 'li' }),
+    ).toBeInTheDocument();
     expect(
       within(screen.getByRole('row', { name: /Sáp nhập/ })).getByText('Hết hạn'),
     ).toBeInTheDocument();
@@ -124,9 +169,9 @@ describe('Trang tri thức, the reader', () => {
     expect(sources).toHaveTextContent('Biểu phí 07/10/2026');
     expect(within(sources).getByText('có khẳng định dẫn')).toBeInTheDocument();
     expect(within(sources).queryByRole('button', { name: /Bỏ nguồn/ })).toBeNull();
-    fireEvent.change(body, { target: { value: '## Hồ sơ\n\nCập nhật tuần 42.' } });
+    fireEvent.change(body, { target: { value: '## Hồ sơ\n\nCập nhật tuần này.' } });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Ghi chú thay đổi' }), {
-      target: { value: 'Lãi suất tuần 42' },
+      target: { value: 'Lãi suất tuần mới' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu nháp' }));
     expect(await screen.findByText('Đã lưu bản nháp.')).toBeInTheDocument();
@@ -139,20 +184,25 @@ describe('Trang tri thức, the reader', () => {
     expect(draft.claims[0].source_link_id).toBe(draft.sources[0].id);
 
     const notice = await screen.findByText(/Bản nháp v6 chưa gửi duyệt\./);
-    expect(notice).toHaveTextContent('Ghi chú: Lãi suất tuần 42');
+    expect(notice).toHaveTextContent('Ghi chú: Lãi suất tuần mới');
+    // One open version per page: the next edit waits.
+    expect(screen.getByRole('button', { name: 'Sửa trang' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }));
     expect(await screen.findByText(/Đã gửi duyệt v6/)).toBeInTheDocument();
     expect(await screen.findByText(/v6 đang chờ người sở hữu trang duyệt/)).toBeInTheDocument();
   });
 
-  it('certifies a reviewed version, which the page then serves', async () => {
+  it('certifies the reviewed version the page already serves', async () => {
     routeId = 'kp-casa';
     page();
-    expect(await screen.findByText(/v1 đã được duyệt\./)).toBeInTheDocument();
-    expect(screen.getByText(/Chưa có phiên bản được chứng nhận/)).toBeInTheDocument();
+    expect(await screen.findByText(/v1 đang phục vụ, chưa chứng nhận\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Chỉ số\. v1 đang phục vụ\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Chứng nhận' }));
     expect(await screen.findByText(/Đã chứng nhận v1/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText(/v1 đã được duyệt\./)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/chưa chứng nhận\./)).toBeNull());
     expect(await screen.findByText(/^Chỉ số\. v1 chứng nhận/)).toBeInTheDocument();
   });
 
@@ -164,6 +214,8 @@ describe('Trang tri thức, the reader', () => {
     );
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Ngừng trang' }));
     const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Ngừng trang' }));
+    expect(await within(confirm).findByText('Ghi lý do ngừng trang.')).toBeInTheDocument();
     fireEvent.change(within(confirm).getByRole('textbox', { name: 'Lý do ngừng' }), {
       target: { value: 'Gộp vào trang Ngân hàng B' },
     });

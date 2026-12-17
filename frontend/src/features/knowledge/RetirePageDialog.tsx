@@ -15,6 +15,7 @@ export function RetirePageDialog({
 }) {
   const toast = useToast();
   const [reason, setReason] = useState('');
+  const [missing, setMissing] = useState(false);
   const retire = useV1Mutation((id: string) => retireKnowledgePage(id, reason.trim()), {
     invalidates: [['listKnowledgePages'], ['getKnowledgePage']],
     onSuccess: () => {
@@ -29,12 +30,14 @@ export function RetirePageDialog({
       title={`Ngừng trang ${page?.title ?? ''}?`}
       confirmLabel="Ngừng trang"
       loading={retire.pending}
-      error={retire.error?.message}
+      error={missing ? 'Ghi lý do ngừng trang.' : retire.error?.message}
       onConfirm={() => {
-        if (page && reason.trim()) retire.run(page.id);
+        if (!reason.trim()) setMissing(true);
+        else if (page) retire.run(page.id);
       }}
       onCancel={() => {
         setReason('');
+        setMissing(false);
         retire.reset();
         onClose();
       }}
@@ -48,7 +51,10 @@ export function RetirePageDialog({
         placeholder="Lý do ngừng (bắt buộc)"
         rows={2}
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
+        onChange={(e) => {
+          setReason(e.target.value);
+          setMissing(false);
+        }}
       />
     </ConfirmDialog>
   );

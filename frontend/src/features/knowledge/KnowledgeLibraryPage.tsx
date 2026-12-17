@@ -13,7 +13,7 @@ import { formatDate } from '../../lib/formatVN';
 import { listKnowledgePages, type KnowledgePageSummary } from '../../lib/v1/knowledge';
 import { useV1 } from '../../lib/v1/useV1';
 import { KnowledgeEditorDialog } from './KnowledgeEditorDialog';
-import { KIND_LABEL, PAGE_STATUS } from './knowledgeLabels';
+import { KIND_LABEL, pageState } from './knowledgeLabels';
 import { RetirePageDialog } from './RetirePageDialog';
 
 /** Every knowledge page of the Data Space (pattern A); a row opens its reader, KNOWLEDGE/:id. */
@@ -28,11 +28,11 @@ export function KnowledgeLibraryPage() {
     search: (p) => `${p.title} ${p.index_summary}`,
     filters: [
       { id: 'kind', label: 'Loại trang', value: (p) => KIND_LABEL[p.kind] },
-      { id: 'status', label: 'Trạng thái', value: (p) => PAGE_STATUS[p.status].label },
+      { id: 'status', label: 'Trạng thái', value: (p) => pageState(p).label },
     ],
     sorts: [
       { id: 'title', value: (p) => p.title },
-      { id: 'status', value: (p) => PAGE_STATUS[p.status].label },
+      { id: 'status', value: (p) => pageState(p).label },
       { id: 'version', value: (p) => p.latest_version },
       { id: 'updated', value: (p) => p.updated_at },
     ],
@@ -121,7 +121,7 @@ export function KnowledgeLibraryPage() {
             id: 'status',
             header: 'Trạng thái',
             cell: (p) => {
-              const status = PAGE_STATUS[p.status];
+              const status = pageState(p);
               return status.tone ? (
                 <StatusChip tone={status.tone}>{status.label}</StatusChip>
               ) : (

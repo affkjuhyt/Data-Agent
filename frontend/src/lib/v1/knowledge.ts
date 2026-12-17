@@ -12,20 +12,17 @@ import type { components } from './schema';
 
 type Schemas = components['schemas'];
 export type KnowledgeKind = 'metric' | 'entity' | 'source' | 'topic';
-export type KnowledgePageStatus =
-  | 'draft'
-  | 'pending_review'
-  | 'approved'
-  | 'certified'
-  | 'decertified'
-  | 'needs_review'
-  | 'retired';
+/** knowledge_page.status: active once a version is reviewed (served), stale when a source moved. */
+export type KnowledgePageStatus = 'draft' | 'active' | 'stale' | 'retired';
 
 export interface KnowledgePageSummary {
   id: string;
   title: string;
   kind: KnowledgeKind;
   status: KnowledgePageStatus;
+  slug: string;
+  /** A source the page cites lost its certification: the page answers, uncertified (BR-165). */
+  certification_suspended: boolean;
   /** The index line under the title. */
   index_summary: string;
   latest_version: number;
@@ -48,8 +45,11 @@ export interface KnowledgeClaim {
 /** GET /v1/knowledge-pages/{id} — RenderedKnowledgePage. */
 export interface KnowledgePage extends KnowledgePageSummary {
   version: number;
-  /** The served version's Markdown; empty while no version is served. */
+  /** The served version's Markdown, its tokens read as text; empty while none is served. */
   body: string;
+  /** reviewed: served but not certified yet; certified: a third person signed it (BR-164). */
+  version_status: KnowledgePageVersion['status'] | null;
+  version_id: string | null;
   certified_at: string | null;
   certified_by_name: string | null;
   /** A page citing an external source carries the "Nguồn ngoài" badge. */
@@ -76,6 +76,8 @@ const readSummary = (raw: Schemas['KnowledgePageView']): KnowledgePageSummary =>
   title: raw.title,
   kind: raw.kind as KnowledgeKind,
   status: raw.status as KnowledgePageStatus,
+  slug: raw.slug,
+  certification_suspended: raw.certification_suspended,
   index_summary: raw.index_summary,
   latest_version: raw.latest_version_no,
   updated_at: raw.updated_at,
@@ -107,6 +109,33 @@ const CLASSIFICATION: Record<string, string> = {
   restricted: 'Hạn chế',
 };
 
+/*
+ * A body holds no hand-written number (BR-162): figures are {{metric:…}}/{{agg:…}} placeholders,
+ * facts are {{claim:anchor}} of a claim with a source, other pages are [[slug]]. The same pattern
+ * as context.knowledge_strip_tokens, so the editor refuses what the database would.
+ */
+const TOKEN =
+  /\{\{(?:metric|agg):[a-z0-9_]+(?:\|[a-z_]+=[^|{}]+)*\}\}|\{\{claim:[a-z][a-z0-9_]{0,31}\}\}|\{\{hyp:[a-z_]+\}\}|\[\[[a-z0-9][a-z0-9-]{1,79}\]\]/g;
+
+export const hasHandwrittenNumber = (text: string) => /[0-9{}]/.test(text.replace(TOKEN, ''));
+
+/** The body as a reader reads it: a claim by its statement, a page by its title, a figure named. */
+function readBody(
+  body: string,
+  claims: Schemas['RenderedKnowledgePage']['claims'],
+  titleBySlug: Map<string, string>,
+): string {
+  const statement = new Map((claims ?? []).map((c) => [c.anchor, c.statement]));
+  return body.replace(TOKEN, (token) => {
+    const claim = /^\{\{claim:(.+)\}\}$/.exec(token);
+    if (claim) return statement.get(claim[1]) ?? '';
+    const link = /^\[\[(.+)\]\]$/.exec(token);
+    if (link) return titleBySlug.get(link[1]) ?? link[1];
+    const figure = /^\{\{(?:metric|agg):([a-z0-9_]+)/.exec(token);
+    return figure ? `‹${figure[1]}›` : '';
+  });
+}
+
 /** "2026-10-07" → "07/10/2026" */
 const day = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 
@@ -116,9 +145,10 @@ const day = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
  */
 function readRendered(
   raw: RenderedWire,
-  titles: Map<string, string>,
+  pages: KnowledgePageSummary[],
   people: Map<string, string> = new Map(),
 ): KnowledgePage {
+  const titles = new Map(pages.map((p) => [p.id, p.title]));
   const page = raw.page;
   const today = new Date().toISOString().slice(0, 10);
   const derived: NonNullable<RenderedWire['display']> = {
@@ -154,7 +184,13 @@ function readRendered(
   return {
     ...readSummary(page),
     ...(raw.display ?? derived),
-    body: raw.version?.body ?? '',
+    body: readBody(
+      raw.version?.body ?? '',
+      raw.claims,
+      new Map(pages.map((p) => [p.slug, p.title])),
+    ),
+    version_status: (raw.version?.status as KnowledgePageVersion['status']) ?? null,
+    version_id: raw.version?.id ?? null,
     version: raw.version?.version ?? page.latest_version_no,
     certified_at: raw.version?.certified_at ?? null,
     external_source: page.has_external_source,
@@ -171,11 +207,7 @@ export const getKnowledgePage = async (id: string) => {
     raw.version?.certified_by && !raw.display
       ? await personNames([raw.version.certified_by])
       : new Map<string, string>();
-  return readRendered(
-    raw,
-    new Map<string, string>(pages?.items.map((p) => [p.id, p.title]) ?? []),
-    people,
-  );
+  return readRendered(raw, pages?.items ?? [], people);
 };
 
 export const listKnowledgePageVersions = async (id: string) => {
@@ -205,6 +237,8 @@ export type KnowledgeSource = SourceIn & { cited: boolean };
 
 /** What a new version starts from: the latest version's text, sources, claims, figures, links. */
 export interface KnowledgeDraftBase {
+  /** A draft or waiting version blocks a new one (one per page); a new page has none. */
+  open: { version: number; status: string } | null;
   body: string;
   summary: string;
   sources: KnowledgeSource[];
@@ -228,7 +262,7 @@ export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDr
     api.GET('/v1/knowledge-pages/{id}/versions', { params: { path: { id: pageId } } }),
   );
   const latest = [...versions.items].sort((a, b) => b.version - a.version)[0];
-  if (!latest) return { body: '', summary: '', sources: [], rest: { claims: [] } };
+  if (!latest) return { open: null, body: '', summary: '', sources: [], rest: { claims: [] } };
   const raw = await ok<Schemas['RenderedKnowledgePage']>(
     api.GET('/v1/knowledge-page-versions/{id}', { params: { path: { id: latest.id } } }),
   );
@@ -237,6 +271,10 @@ export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDr
     ...(raw.figures ?? []).map((f) => f.source_link_id),
   ]);
   return {
+    open:
+      latest.status === 'draft' || latest.status === 'pending_review'
+        ? { version: latest.version, status: latest.status }
+        : null,
     body: raw.version?.body ?? '',
     summary: raw.version?.summary ?? '',
     sources: (raw.sources ?? []).map((s) => ({
@@ -320,7 +358,8 @@ export async function createKnowledgePage(
       body: {
         kind: page.kind,
         subject_kind: SUBJECT[page.kind],
-        slug: nameCode(page.title, 'trang', { separator: '-' }),
+        // Unique per Data Space, retired pages included: a short suffix keeps a reused title apart.
+        slug: `${nameCode(page.title, 'trang', { separator: '-' }).slice(0, 70)}-${Math.random().toString(36).slice(2, 6)}`,
         title: page.title,
         index_summary: page.index_summary || null,
         owner_id: me.id,

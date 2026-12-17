@@ -27,7 +27,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { MarkdownContent } from '../ask/components/MarkdownContent';
 import { KnowledgeEditorDialog } from './KnowledgeEditorDialog';
 import { KnowledgeLibraryPage } from './KnowledgeLibraryPage';
-import { KIND_LABEL, PAGE_STATUS } from './knowledgeLabels';
+import { KIND_LABEL, pageState } from './knowledgeLabels';
 import { RetirePageDialog } from './RetirePageDialog';
 
 /*
@@ -37,6 +37,8 @@ import { RetirePageDialog } from './RetirePageDialog';
  * waiting for review, reviewed) is announced above, with the step it needs next.
  */
 type Tab = 'content' | 'versions' | 'links' | 'policy';
+type Step = Pick<KnowledgePageVersion, 'id' | 'version'>;
+const OPEN_OR_RETURNED: KnowledgePageVersion['status'][] = ['draft', 'pending_review', 'rejected'];
 
 const VERSION_STATUS: Record<KnowledgePageVersion['status'], string> = {
   draft: 'Nháp',
@@ -60,7 +62,7 @@ function Reader({ id }: { id: string }) {
   const versions = useV1(['listKnowledgePageVersions', id], () => listKnowledgePageVersions(id));
   const [dialog, setDialog] = useState<'edit' | 'retire' | null>(null);
   const step = useV1Mutation(
-    ({ version, action }: { version: KnowledgePageVersion; action: 'submit' | 'certify' }) =>
+    ({ version, action }: { version: Step; action: 'submit' | 'certify' }) =>
       action === 'submit'
         ? submitKnowledgeVersion(version.id)
         : certifyKnowledgeVersion(version.id),
@@ -81,8 +83,15 @@ function Reader({ id }: { id: string }) {
   const p = page.data;
   const retired = p?.status === 'retired';
   const latest = [...(versions.data?.items ?? [])].sort((a, b) => b.version - a.version)[0];
+  // A reviewed version is already the served one (the review publishes it); what comes after it
+  // is a draft, one waiting for review, or one sent back.
   const coming =
-    latest && latest.status !== 'certified' && latest.status !== 'superseded' ? latest : null;
+    latest && OPEN_OR_RETURNED.includes(latest.status) && latest.id !== p?.version_id
+      ? latest
+      : null;
+  // One draft or waiting version per page (a unique index): the next edit waits for it.
+  const blocked = coming !== null && coming.status !== 'rejected';
+  const state = p ? pageState(p) : null;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -93,11 +102,7 @@ function Reader({ id }: { id: string }) {
           p ? (
             <span className="flex items-center gap-[10px]">
               {p.title}
-              {PAGE_STATUS[p.status].tone && (
-                <StatusChip tone={PAGE_STATUS[p.status].tone!}>
-                  {PAGE_STATUS[p.status].label}
-                </StatusChip>
-              )}
+              {state?.tone && <StatusChip tone={state.tone}>{state.label}</StatusChip>}
               {p.external_source && <Badge tone="warning">Nguồn ngoài</Badge>}
             </span>
           ) : (
@@ -118,7 +123,7 @@ function Reader({ id }: { id: string }) {
                     { label: 'Ngừng trang', danger: true, onSelect: () => setDialog('retire') },
                   ]}
                 />
-                <Button kind="primary" onClick={() => setDialog('edit')}>
+                <Button kind="primary" disabled={blocked} onClick={() => setDialog('edit')}>
                   Sửa trang
                 </Button>
               </>
@@ -127,12 +132,37 @@ function Reader({ id }: { id: string }) {
         }
       />
       <div className="flex min-h-0 flex-1 flex-col gap-da-lg px-da-3xl pb-da-2xl pt-da-xl">
+        {p && !retired && p.version_status === 'reviewed' && p.version_id && (
+          <Notice
+            tone="info"
+            action={
+              canWrite && (
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  loading={step.pending}
+                  onClick={() =>
+                    step.run({
+                      version: { id: p.version_id!, version: p.version },
+                      action: 'certify',
+                    })
+                  }
+                >
+                  Chứng nhận
+                </Button>
+              )
+            }
+          >
+            v{p.version} đang phục vụ, chưa chứng nhận. Người chứng nhận phải khác người viết và
+            người duyệt.
+          </Notice>
+        )}
         {coming && !retired && (
           <ComingVersion
             version={coming}
             canWrite={canWrite}
             busy={step.pending}
-            onStep={(action) => step.run({ version: coming, action })}
+            onSubmit={() => step.run({ version: coming, action: 'submit' })}
           />
         )}
         <AsyncRegion state={page} what="trang tri thức">
@@ -153,44 +183,38 @@ function headline(page: KnowledgePage): string {
   const expired = page.claims.length - valid;
   const served = page.certified_at
     ? `v${page.version} chứng nhận ${formatDate(page.certified_at)}${page.certified_by_name ? ` bởi ${page.certified_by_name}` : ''}`
-    : page.body
-      ? `v${page.version}`
-      : 'Chưa có phiên bản được chứng nhận';
+    : page.version_id
+      ? `v${page.version} đang phục vụ`
+      : 'Chưa có phiên bản đang phục vụ';
   const claims = `${valid} khẳng định còn hiệu lực${expired > 0 ? `, ${expired} hết hiệu lực` : ''}`;
   return `${KIND_LABEL[page.kind]}. ${served}. ${claims}.`;
 }
 
-/** The next step of a version newer than the served one, and who takes it. */
+/** A version after the served one: its state, and the step the writer takes next. */
 function ComingVersion({
   version,
   canWrite,
   busy,
-  onStep,
+  onSubmit,
 }: {
   version: KnowledgePageVersion;
   canWrite: boolean;
   busy: boolean;
-  onStep: (action: 'submit' | 'certify') => void;
+  onSubmit: () => void;
 }) {
-  const action =
-    canWrite && version.status === 'draft'
-      ? { label: 'Gửi duyệt', run: 'submit' as const }
-      : canWrite && version.status === 'reviewed'
-        ? { label: 'Chứng nhận', run: 'certify' as const }
-        : null;
   const text = {
-    draft: `Bản nháp v${version.version} chưa gửi duyệt.`,
+    draft: `Bản nháp v${version.version} chưa gửi duyệt. Gửi duyệt hoặc chờ xong mới viết được bản tiếp.`,
     pending_review: `v${version.version} đang chờ người sở hữu trang duyệt ở Cần bạn.`,
-    reviewed: `v${version.version} đã được duyệt. Người chứng nhận phải khác người viết và người duyệt.`,
     rejected: `v${version.version} bị trả lại. Sửa trang để viết phiên bản mới.`,
-  }[version.status as 'draft' | 'pending_review' | 'reviewed' | 'rejected'];
+  }[version.status as (typeof OPEN_OR_RETURNED)[number]];
   return (
     <Notice
       tone={version.status === 'rejected' ? 'warning' : 'info'}
       action={
-        action && (
-          <Button kind="secondary" size="sm" loading={busy} onClick={() => onStep(action.run)}>
-            {action.label}
+        canWrite &&
+        version.status === 'draft' && (
+          <Button kind="secondary" size="sm" loading={busy} onClick={onSubmit}>
+            Gửi duyệt
           </Button>
         )
       }

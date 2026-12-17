@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Controller } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '../../design-system/Button';
@@ -12,6 +12,7 @@ import { Select } from '../../design-system/Select';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import {
+  hasHandwrittenNumber,
   createKnowledgePage,
   createKnowledgeVersion,
   getKnowledgeDraftBase,
@@ -37,13 +38,27 @@ const KINDS = (Object.keys(KIND_LABEL) as KnowledgeKind[]).map((value) => ({
   label: KIND_LABEL[value],
 }));
 
+// BR-162: a number is a fact with a source, so it lives in a claim the text cites, never typed.
+const NUMBER_RULE =
+  'Không gõ số hay dấu { } vào nội dung: đưa số vào một khẳng định có nguồn rồi trích bằng {{claim:tên}}.';
+const TOKENS_HINT = 'Markdown. Trích khẳng định bằng {{claim:tên}}, trang khác bằng [[mã-trang]].';
+
 /* KnowledgePageCreate (title, kind, index line) for a new page, KnowledgeVersionCreate for both. */
 const fields = z.object({
   title: z.string().trim().max(300, 'Tối đa 300 ký tự.'),
   kind: z.enum(['metric', 'entity', 'source', 'topic']),
   index_summary: z.string().trim().max(300, 'Tối đa 300 ký tự.'),
-  body: z.string().trim().min(1, 'Viết nội dung trang.').max(20_000, 'Tối đa 20.000 ký tự.'),
-  summary: z.string().trim().max(2_000, 'Tối đa 2.000 ký tự.'),
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Viết nội dung trang.')
+    .max(20_000, 'Tối đa 20.000 ký tự.')
+    .refine((text) => !hasHandwrittenNumber(text), NUMBER_RULE),
+  summary: z
+    .string()
+    .trim()
+    .max(2_000, 'Tối đa 2.000 ký tự.')
+    .refine((text) => !hasHandwrittenNumber(text), NUMBER_RULE),
   change_note: z.string().trim().max(2_000, 'Tối đa 2.000 ký tự.'),
   change_size: z.enum(['minor', 'major']),
 });
@@ -68,10 +83,20 @@ export function KnowledgeEditorDialog({ page, onClose, onCreated }: EditorProps)
   if (!page)
     return (
       <EditorForm
-        base={{ body: '', summary: '', sources: [], rest: { claims: [] } }}
+        base={{ open: null, body: '', summary: '', sources: [], rest: { claims: [] } }}
         onClose={onClose}
         onCreated={onCreated}
       />
+    );
+  if (base.data?.open)
+    return (
+      <Dialog open title={`Sửa ${page.title}`} onClose={onClose}>
+        <p className="text-[13px]">
+          {base.data.open.status === 'draft'
+            ? `Trang đang có bản nháp v${base.data.open.version}. Gửi duyệt bản đó trước, rồi viết bản tiếp.`
+            : `v${base.data.open.version} đang chờ duyệt. Viết bản tiếp khi bản đó được duyệt hoặc trả lại.`}
+        </p>
+      </Dialog>
     );
   if (!base.data)
     return (
@@ -109,14 +134,24 @@ function EditorForm({
   const documents = useV1(['listLibraryDocuments'], listLibraryDocuments);
   const pages = useV1(['listKnowledgePages'], listKnowledgePages);
 
+  // What a failed submit left written: trying again only submits, never writes the page twice.
+  const written = useRef<{ id: string; page_id: string } | null>(null);
   const save = useV1Mutation(
     async ({ values, submit }: { values: Fields; submit: boolean }) => {
-      const input = { ...values, sources, rest: base.rest };
-      const version = page
+      // A link to a page retired since the last version would refuse the whole version.
+      const live = new Set(
+        pages.data?.items.filter((p) => p.status !== 'retired').map((p) => p.id),
+      );
+      const rest = {
+        ...base.rest,
+        links: base.rest.links?.filter((l) => !pages.data || live.has(l.to_page_id ?? '')),
+      };
+      const input = { ...values, sources, rest };
+      written.current ??= page
         ? await createKnowledgeVersion(page.id, input)
         : await createKnowledgePage(values, { ...input, change_note: '' });
-      if (submit) await submitKnowledgeVersion(version.id);
-      return version.page_id;
+      if (submit) await submitKnowledgeVersion(written.current.id);
+      return written.current.page_id;
     },
     {
       invalidates: INVALIDATES,
@@ -162,9 +197,12 @@ function EditorForm({
     ]);
   };
   const noSource = form.formState.isSubmitted && sources.length === 0;
+  // BR-161: a version goes to review with at least one claim; claims are carried, not yet written here.
+  const claimed = base.rest.claims.length > 0;
   const run = (submit: boolean) =>
     form.handleSubmit((values) => {
       if (sources.length === 0) return;
+      if (submit && !claimed) return;
       if (!page && !values.title) {
         form.setError('title', { message: 'Đặt tên trang.' });
         return;
@@ -179,14 +217,19 @@ function EditorForm({
       title={page ? `Sửa ${page.title}` : 'Tạo trang tri thức'}
       description={
         page
-          ? 'Lưu thành phiên bản mới; trang vẫn phục vụ phiên bản đã chứng nhận cho đến khi bản mới được chứng nhận.'
-          : 'Trang mới ở trạng thái nháp; người đọc chỉ thấy khi một phiên bản được chứng nhận.'
+          ? 'Lưu thành phiên bản nháp; người đọc vẫn thấy phiên bản đang dùng cho đến khi bản mới được duyệt.'
+          : 'Trang mới ở trạng thái nháp; người đọc chỉ thấy khi một phiên bản được duyệt.'
       }
       onClose={onClose}
       onSubmit={() => void run(true)()}
       error={save.error?.message}
       footer={
         <>
+          {!claimed && (
+            <p className="mr-auto self-center text-[12px] text-muted-foreground">
+              Gửi duyệt cần ít nhất một khẳng định có nguồn.
+            </p>
+          )}
           <Button kind="ghost" onClick={onClose}>
             Huỷ
           </Button>
@@ -202,7 +245,7 @@ function EditorForm({
             kind="primary"
             type="submit"
             loading={save.pending && save.variables?.submit === true}
-            disabled={save.pending}
+            disabled={save.pending || !claimed}
           >
             Lưu và gửi duyệt
           </Button>
@@ -239,11 +282,7 @@ function EditorForm({
           </FormRow>
         </>
       )}
-      <FormRow
-        label="Nội dung"
-        error={errors.body?.message}
-        hint="Markdown: ## tiêu đề, - danh sách, **đậm**."
-      >
+      <FormRow label="Nội dung" error={errors.body?.message} hint={TOKENS_HINT}>
         {(field) => (
           <div className="flex flex-col gap-2">
             <Segmented<'write' | 'preview'>

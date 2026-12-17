@@ -7,6 +7,7 @@ import type {
   LintRunWire,
   RenderedWire,
 } from '../lib/v1/knowledge';
+import { hasHandwrittenNumber } from '../lib/v1/knowledge';
 import type { components } from '../lib/v1/schema';
 
 /* The knowledge pages of "P07 · Trang tri thức" (2405:14761). */
@@ -18,33 +19,36 @@ function pagesFixture(): KnowledgePageSummary[] {
     status: KnowledgePageSummary['status'],
     index_summary: string,
     latest_version = 1,
+    certification_suspended = false,
   ): KnowledgePageSummary => ({
     id,
     title,
     kind,
     status,
+    slug: id,
+    certification_suspended,
     index_summary,
     latest_version,
     updated_at: '2026-10-08T10:00:00+07:00',
   });
   return [
-    page('kp-bank-b', 'Ngân hàng B', 'entity', 'certified', 'Hồ sơ, lãi suất và biểu phí.', 5),
+    page('kp-bank-b', 'Ngân hàng B', 'entity', 'active', 'Hồ sơ, lãi suất và biểu phí.', 5),
     page(
       'kp-deposit-12m',
       'Lãi suất huy động 12 tháng bình quân',
       'metric',
-      'approved',
-      'Bình quân 29 ngân hàng, cập nhật hằng tuần.',
+      'active',
+      'Bình quân các ngân hàng, cập nhật hằng tuần.',
     ),
-    page('kp-bank-k', 'Ngân hàng K', 'entity', 'decertified', 'Hồ sơ và lãi suất.'),
-    page('kp-sbv-rate', 'Lãi suất điều hành NHNN', 'source', 'certified', 'Các mức lãi suất NHNN.'),
-    page('kp-fees', 'Biểu phí dịch vụ ngân hàng', 'topic', 'needs_review', 'So sánh phí.'),
-    page('kp-casa', 'Tỷ lệ CASA', 'metric', 'draft', 'Tiền gửi không kỳ hạn trên tổng tiền gửi.'),
+    page('kp-bank-k', 'Ngân hàng K', 'entity', 'active', 'Hồ sơ và lãi suất.', 1, true),
+    page('kp-sbv-rate', 'Lãi suất điều hành NHNN', 'source', 'active', 'Các mức lãi suất NHNN.'),
+    page('kp-fees', 'Biểu phí dịch vụ ngân hàng', 'topic', 'stale', 'So sánh phí.'),
+    page('kp-casa', 'Tỷ lệ CASA', 'metric', 'active', 'Tiền gửi không kỳ hạn trên tổng tiền gửi.'),
   ];
 }
 
 const BANK_B_BODY =
-  '## Hồ sơ\n\nNgân hàng TMCP quy mô vừa, công bố biểu lãi suất hằng tuần.\n\n## Phí\n\n- Chuyển khoản liên ngân hàng online miễn phí từ 01/09/2026.';
+  '## Hồ sơ\n\nNgân hàng TMCP quy mô vừa, công bố biểu lãi suất hằng tuần.\n\n## Phí\n\n- {{claim:phi_chuyen_khoan}}.';
 
 /** Ngân hàng B as the screen draws it: figures filled in the summary, which the api does not do yet. */
 const BANK_B_DISPLAY: NonNullable<RenderedWire['display']> = {
@@ -215,7 +219,7 @@ const pageView = (
   title: p.title,
   kind: p.kind,
   status: p.status,
-  slug: p.id,
+  slug: p.slug,
   subject_kind: p.kind === 'source' ? 'dataset' : p.kind === 'entity' ? 'organization' : p.kind,
   subject_ref: null,
   index_summary: p.index_summary,
@@ -223,7 +227,7 @@ const pageView = (
   classification: 'internal',
   current_version_id: current,
   has_external_source: p.id === 'kp-bank-b',
-  certification_suspended: p.status === 'decertified',
+  certification_suspended: p.certification_suspended,
   data_space_id: DS,
   owner_id: 'u-ha',
   latest_version_no: p.latest_version,
@@ -433,7 +437,7 @@ function versionsFixture(pages: KnowledgePageSummary[]): Record<string, MockVers
         ? bankB
         : [
             version(p.id, 1, {
-              status: p.status === 'draft' ? 'reviewed' : 'certified',
+              status: p.id === 'kp-casa' ? 'reviewed' : 'certified',
               body: `Trang ${p.title} đang được biên soạn.`,
               sources: [source(`src-${p.id}`, `Nguồn của ${p.title}`)],
             }),
@@ -446,7 +450,10 @@ export function createKnowledgeHandlers() {
   const pages = pagesFixture();
   const versions = versionsFixture(pages);
   const current: Record<string, string | null> = Object.fromEntries(
-    pages.map((p) => [p.id, versions[p.id].find((v) => v.status === 'certified')?.id ?? null]),
+    pages.map((p) => [
+      p.id,
+      versions[p.id].find((v) => v.status === 'certified' || v.status === 'reviewed')?.id ?? null,
+    ]),
   );
   let findings = findingsFixture();
   const rendered = (page: KnowledgePageSummary, shown: MockVersion | undefined) => ({
@@ -562,10 +569,12 @@ export function createKnowledgeHandlers() {
     }),
     http.post('*/v1/knowledge-pages', async ({ request }) => {
       const body = (await request.json()) as Schemas['KnowledgePageCreate'];
-      if (pages.some((p) => p.id === body.slug))
+      if (pages.some((p) => p.slug === body.slug))
         return problem(409, 'conflict', `Đã có trang ${body.slug}.`);
       const page: KnowledgePageSummary = {
         id: body.slug,
+        slug: body.slug,
+        certification_suspended: false,
         title: body.title,
         kind: body.kind as KnowledgePageSummary['kind'],
         status: 'draft',
@@ -586,6 +595,11 @@ export function createKnowledgeHandlers() {
       const body = (await request.json()) as Schemas['KnowledgeVersionCreate'];
       if (body.sources.length === 0)
         return problem(422, 'validation_failed', 'Một phiên bản cần ít nhất một nguồn.');
+      // The api's rules: one open (draft or waiting) version per page; no hand-written number.
+      if (versions[page.id].some((v) => v.status === 'draft' || v.status === 'pending_review'))
+        return problem(409, 'conflict', 'Trang đang có một phiên bản nháp hoặc chờ duyệt.');
+      if (hasHandwrittenNumber(body.body) || hasHandwrittenNumber(body.summary ?? ''))
+        return problem(422, 'business_rule_violated', 'Nội dung có số gõ tay (BR-162).');
       const n = page.latest_version + 1;
       const ids = new Map(
         body.sources.map((src, i) => [src.source_key, `src-${page.id}-${n}-${i}`]),
@@ -635,17 +649,19 @@ export function createKnowledgeHandlers() {
       if (verb === 'submit') {
         if (version.status !== 'draft')
           return problem(409, 'invalid_state', 'Chỉ gửi duyệt được bản nháp.');
+        if (version.claims.length === 0)
+          return problem(
+            422,
+            'business_rule_violated',
+            'Gửi duyệt cần ít nhất một khẳng định có nguồn (BR-161).',
+          );
         version.status = 'pending_review';
       } else if (verb === 'certify') {
         if (version.status !== 'reviewed')
           return problem(409, 'invalid_state', 'Chỉ chứng nhận được phiên bản đã duyệt.');
-        const page = pages.find((p) => p.id === version.page_id)!;
-        for (const other of versions[page.id])
-          if (other.status === 'certified') other.status = 'superseded';
+        // Reviewing already served it; certifying only signs it.
         version.status = 'certified';
         version.certified_at = new Date().toISOString();
-        current[page.id] = version.id;
-        page.status = 'certified';
       } else return problem(404, 'not_found', 'Không có thao tác này.');
       return HttpResponse.json(versionView(version));
     }),
