@@ -1,13 +1,8 @@
-"""A document or page source is kept at least as classified as what it cites (18/12/2026).
+"""A document or page source is kept at least as classified as what it cites (BR-163).
 
-The guard trigger of context.knowledge_source_link now raises a document source to its
-collection's floor (keep_for_authorized: confidential, else internal) and a page source to that
-page's classification, whoever writes it (BR-163): the api took the writer's label, and the lint
-fix and the composer copy labels forward. BACKFILL raises the links written before, pages citing
-pages until nothing moves; each update re-scopes its page through knowledge_source_link_policy.
-tests/integration/migrate/test_context.py runs BACKFILL on under-labelled links.
-
-Fresh installs get the function from the generated dataagent.sql.
+GUARD moves the floor into the source-link trigger so every writer gets it (the lint fix and the
+composer copy labels forward); BACKFILL raises links written before, pages citing pages until
+nothing moves. Fresh installs get GUARD from the generated dataagent.sql.
 
 Revision ID: v3_0083
 Revises: v3_0082
