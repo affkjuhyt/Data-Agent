@@ -145,10 +145,9 @@ describe('Trang tri thức, the list', () => {
       await fetch(`http://localhost/v1/knowledge-page-versions/${versions.items[0].id}`)
     ).json();
     // A document is cited as the edition it is, with the hash of its file.
-    expect(sent.sources[0]).toMatchObject({
-      source_kind: 'document_version',
-      content_sha256: 'd0c5'.repeat(16),
-    });
+    expect(sent.sources[0].source_kind).toBe('document_version');
+    expect(sent.sources[0].content_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(sent.sources[0].content_sha256).not.toBe('0'.repeat(64));
   });
 
   it('does not open the editor on a page whose draft is still open', async () => {

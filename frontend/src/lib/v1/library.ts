@@ -111,7 +111,6 @@ function readLibraryDocument(raw: Schemas['DocumentListItem']): LibraryDocument 
   };
 }
 
-/** Every document of the Data Space that is not removed; the page filters and pages them. */
 /** Every document of the Data Space that is not removed, page after page; the screen pages them. */
 export const listLibraryDocuments = async (): Promise<Page<LibraryDocument>> => {
   const { items } = await allPages((query) => ok(api.GET('/v1/documents', { params: { query } })));
