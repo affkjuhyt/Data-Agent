@@ -51,8 +51,8 @@ describe('SourcesPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Đóng chi tiết' }));
     expect(screen.queryByRole('complementary', { name: 'Chi tiết nguồn' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đưa dữ liệu vào' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Đưa dữ liệu vào' });
+    fireEvent.click(screen.getByRole('button', { name: 'Kết nối nguồn' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Kết nối nguồn' });
     expect(within(dialog).queryByRole('button', { name: /SharePoint/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: /MySQL/ }));
     expect(app.navigate).toHaveBeenCalledWith('data', 'CONNECT', 'mysql');

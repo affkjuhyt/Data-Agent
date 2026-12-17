@@ -83,7 +83,7 @@ async def test_a_writable_clickhouse_account_is_refused(monkeypatch: pytest.Monk
     monkeypatch.setattr(source_tests, "_clickhouse_sql", _sql)
     outcome = await source_tests._check_clickhouse(_source(), ORG)  # type: ignore[arg-type]
     assert outcome.passed is False
-    assert outcome.reason == "the source account has write privileges"
+    assert outcome.reason == source_tests.WRITES
     assert outcome.version == "26.9"
 
 
@@ -187,7 +187,7 @@ async def test_a_mysql_account_that_may_insert_is_refused_with_the_revoke_statem
     _fake(monkeypatch, _mysql(writes=writes))
     outcome = await source_tests._check_information_schema(_source("mysql"), ORG)  # type: ignore[arg-type]
     assert outcome.passed is False
-    assert outcome.reason == "the source account has write privileges"
+    assert outcome.reason == source_tests.WRITES
     read_only = _checks(outcome)["read_only"]
     assert read_only["ok"] is False and "shop.*" in read_only["detail"]
     assert outcome.fix is not None

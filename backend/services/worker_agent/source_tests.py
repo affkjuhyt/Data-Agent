@@ -38,8 +38,9 @@ EVENT_TYPE = "source.test_requested"
 ROLE = "svc_catalog"
 TIMEOUT_SECONDS = 30
 LOGIN = "Kết nối và đăng nhập"
-PASSED = "connection, login, catalog and read-only checks passed"
-WRITES = "the source account has write privileges"
+PASSED = "Kết nối được, tài khoản chỉ đọc."
+WRITES = "Tài khoản nguồn có quyền ghi."
+READ_ONLY = "Không có quyền ghi, tạo hay xoá."
 FIX_REASON = "Tài khoản kết nối phải chỉ đọc (BR-14): thu hồi quyền ghi rồi kiểm tra lại."
 
 
@@ -62,6 +63,10 @@ class Outcome:
 
 def _item(key: str, title: str, ok: bool, detail: str, blocking: bool = True) -> dict[str, Any]:
     return {"key": key, "title": title, "ok": ok, "detail": detail, "blocking": blocking}
+
+
+def _unreachable(exc: BaseException | str) -> str:
+    return f"Không kết nối được ({exc if isinstance(exc, str) else type(exc).__name__})."
 
 
 def _login_failed(reason: str) -> Outcome:
@@ -121,7 +126,7 @@ def _verdict(
     if fix:
         reason = WRITES
     elif not (readable or unknown):
-        reason = "the source account cannot SELECT any table"
+        reason = "Tài khoản nguồn không SELECT được bảng nào."
     else:
         reason = PASSED
     passed = all(c["ok"] for c in checks if c["blocking"])
@@ -146,7 +151,7 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
         credentials = await secrets().read(org_id, source.secret_ref)
         url = source_drivers.clickhouse_url(source)
     except (SecretUnavailable, source_drivers.DriverError) as exc:
-        return _login_failed(f"connection failed ({type(exc).__name__})")
+        return _login_failed(_unreachable(exc))
     auth = (credentials.user, credentials.password)
     database = source.database_name or None
     try:
@@ -154,7 +159,7 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
             answer = await _clickhouse_sql(client, url, database, "SELECT version()", auth)
             # Only a 2xx is an answer: a redirect (a proxy, a web page) is not.
             if not answer.is_success:
-                return _login_failed("connection failed (HTTPStatusError)")
+                return _login_failed(_unreachable("HTTPStatusError"))
             version = answer.text.strip()[:80] or None
             created = await _clickhouse_sql(
                 client, url, database, "CREATE DATABASE da_connector_probe", auth
@@ -168,12 +173,12 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
             else:
                 read = await _clickhouse_sql(client, url, database, "SELECT 1", auth)
                 passed = read.is_success
-                reason = PASSED if passed else "read-only check failed (HTTPStatusError)"
+                reason = PASSED if passed else "Không kiểm tra được quyền (HTTPStatusError)."
     except (httpx.HTTPError, OSError, TimeoutError) as exc:
-        return _login_failed(f"connection failed ({type(exc).__name__})")
+        return _login_failed(_unreachable(exc))
     checks = [
         _item("login", LOGIN, True, "Đăng nhập được."),
-        _item("read_only", "Không có quyền ghi", passed, reason),
+        _item("read_only", "Không có quyền ghi", passed, READ_ONLY if passed else reason),
         _item("version", "Phiên bản", True, version or "không rõ"),
     ]
     return Outcome(passed, reason, version, checks)
@@ -292,7 +297,7 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
     except (SecretUnavailable, source_drivers.DriverError) as exc:
         # A DriverError names the engine and what to change, never the account or the SQL.
         reason = str(exc) if isinstance(exc, source_drivers.DriverError) else None
-        return _login_failed(reason or f"connection failed ({type(exc).__name__})")
+        return _login_failed(reason or _unreachable(exc))
     latency = int((time.monotonic() - started) * 1000)
     schemas = source_meta.schemas_of(source)
     try:
@@ -311,7 +316,7 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
         selectable = await source_meta.can_select(source, schemas, run)
         written, fix_sql = await writes(run, schemas)
     except source_drivers.DriverError as exc:
-        return _catalog_failed(f"read-only check failed ({exc})")
+        return _catalog_failed(f"Không kiểm tra được quyền ({exc}).")
     answers = [selectable(str(s), str(t)) for s, t in tables]
     more = f" và {len(written) - 5} mục khác" if len(written) > 5 else ""
     return _verdict(
@@ -323,7 +328,7 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
         unknown=answers.count(None),
         write_detail=f"Tài khoản ghi hoặc tạo được trên {', '.join(written[:5])}{more}."
         if written
-        else "Không có quyền ghi, tạo hay xoá.",
+        else READ_ONLY,
         fix_sql=fix_sql,
         engine=registry.driver(source.kind).name,
         version=version,
@@ -380,7 +385,7 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
         OSError,
         TimeoutError,
     ) as exc:
-        return _login_failed(f"connection failed ({type(exc).__name__})")
+        return _login_failed(_unreachable(exc))
 
     try:
         async with conn.transaction(readonly=True):
@@ -437,7 +442,7 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
             )
             await conn.fetchval("SELECT 1 FROM information_schema.tables LIMIT 1")
     except (asyncpg.PostgresError, OSError, TimeoutError) as exc:
-        return _catalog_failed(f"read-only check failed ({type(exc).__name__})")
+        return _catalog_failed(f"Không kiểm tra được quyền ({type(exc).__name__}).")
     finally:
         await conn.close()
 
@@ -455,7 +460,7 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
         write_schemas = sorted({r[0] for r in writable})
         fix_sql = revoke_sql(str(user), str(database), can_create_db, create_schemas, write_schemas)
     else:
-        write_detail, fix_sql = "Không có quyền ghi, tạo hay xoá.", None
+        write_detail, fix_sql = READ_ONLY, None
     return _verdict(
         latency=latency,
         sslmode=sslmode,

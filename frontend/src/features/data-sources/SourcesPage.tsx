@@ -207,7 +207,7 @@ export default function SourcesPage() {
           </div>
         }
         onCreate={() => setAddOpen(true)}
-        createLabel="Đưa dữ liệu vào"
+        createLabel="Kết nối nguồn"
         onOpen={(source) => setOpenId(source.id)}
         openKey={openId}
         rowActions={rowActions}
@@ -292,7 +292,7 @@ export default function SourcesPage() {
       />
       <Dialog
         open={addOpen}
-        title="Đưa dữ liệu vào"
+        title="Kết nối nguồn"
         description="Chọn cách đọc. Chỉ những cách sản phẩm đọc được."
         size="md"
         onClose={() => setAddOpen(false)}
