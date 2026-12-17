@@ -402,7 +402,7 @@ function readSharing(raw: unknown, workspaceId: string): WorkspaceSharing {
     scope_limited: false,
     role: share.permission === 'edit' ? ('editor' as const) : ('viewer' as const),
   }));
-  return { members, preview: '', link: `/analysis/sessions/${workspaceId}` };
+  return { members, preview: '', link: `/analyst/sessions/${workspaceId}` };
 }
 
 export const getSharing = async (id: string) =>

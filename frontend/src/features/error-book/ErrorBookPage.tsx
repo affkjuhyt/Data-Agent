@@ -481,7 +481,7 @@ function EntryBody({ entry }: { entry: ErrorBookEntry }) {
           </>
         )}
         {!open && entry.status !== 'dismissed' && entry.receipt && (
-          <LinkButton area="analysis" page="RECEIPT" id={entry.receipt.answer_id}>
+          <LinkButton area="analyst" page="RECEIPT" id={entry.receipt.answer_id}>
             Mở biên nhận
           </LinkButton>
         )}

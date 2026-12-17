@@ -51,7 +51,7 @@ const ACTIONS: Command[] = [
     slash: '/hoi',
     preview:
       'Mở Hỏi đáp; agent trả lời bằng số liệu đã chứng nhận, tài liệu có trích dẫn hoặc dự báo có khoảng tin cậy, và hỏi lại khi câu hỏi mơ hồ.',
-    area: 'analysis',
+    area: 'analyst',
     page: 'ASK',
   },
   {
@@ -79,7 +79,7 @@ const AREA_ICON: Record<AreaId, IconName> = {
   home: 'home',
   'needs-you': 'approve',
   agents: 'agent',
-  analysis: 'chart',
+  analyst: 'chart',
   data: 'database',
   admin: 'settings',
   account: 'settings',
@@ -89,7 +89,7 @@ const AREA_PREVIEW: Partial<Record<AreaId, string>> = {
   home: 'Việc cần bạn, agent đang làm gì và dữ liệu hôm nay.',
   'needs-you': 'Các việc agent đang chờ bạn quyết định.',
   agents: 'Đội agent, lượt chạy, đánh giá và kỹ năng.',
-  analysis: 'Hỏi đáp, dashboard, khám phá, dự báo, theo dõi và báo cáo.',
+  analyst: 'Hỏi đáp, dashboard, khám phá, dự báo, theo dõi và báo cáo.',
   data: 'Nguồn đã kết nối, dữ liệu đã chuẩn bị và định nghĩa nghiệp vụ.',
   admin: 'Người dùng, quyền, mô hình AI và nhật ký.',
 };

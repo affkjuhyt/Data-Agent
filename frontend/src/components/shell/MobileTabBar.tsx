@@ -30,7 +30,7 @@ export const mobileTabOf = (
   canPrepare = false,
 ): MobileTab | undefined => {
   if (area === 'needs-you') return canPrepare ? 'needs-you' : undefined;
-  if (area === 'analysis') {
+  if (area === 'analyst') {
     if (page === 'ASK' || page === 'RECEIPT') return 'ask';
     if (page === 'DIGEST') return 'digest';
     if (!canPrepare && (page === 'DASHBOARD' || page === 'WATCH')) return 'pinned';

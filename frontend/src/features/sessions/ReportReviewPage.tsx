@@ -22,7 +22,7 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
- * "P02 · Phiên · Duyệt & phát hành báo cáo" (2297:18812, UC-02-07), at /analysis/report/<id>:
+ * "P02 · Phiên · Duyệt & phát hành báo cáo" (2297:18812, UC-02-07), at /analyst/report/<id>:
  * the report Agent Báo cáo drafted from a session, shown as the page recipients will get, and on
  * the right the checks it must pass (grounded numbers, match with filed figures, recipients'
  * rights, no personal data) and who it goes to. Phát hành opens only when every check passes;
@@ -117,7 +117,7 @@ function Review({ report: loaded }: { report: SessionReport }) {
         description={drafted(report)}
         actions={
           <>
-            <LinkButton area="analysis" page="SESSIONS" id={report.workspace_id} kind="ghost">
+            <LinkButton area="analyst" page="SESSIONS" id={report.workspace_id} kind="ghost">
               Mở phiên
             </LinkButton>
             {open && (

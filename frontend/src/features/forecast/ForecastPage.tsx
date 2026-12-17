@@ -133,10 +133,10 @@ function ForecastHub({
         actions={
           <>
             {/* The ledger is under "Dự báo" (routes.tsx) and nothing else opens it. */}
-            <LinkButton area="analysis" page="FORECAST_LEDGER">
+            <LinkButton area="analyst" page="FORECAST_LEDGER">
               Sổ dự báo
             </LinkButton>
-            <LinkButton area="analysis" page="FORECAST_MODEL_NEW" kind="primary">
+            <LinkButton area="analyst" page="FORECAST_MODEL_NEW" kind="primary">
               Tạo mô hình dự báo
             </LinkButton>
           </>
@@ -151,7 +151,7 @@ function ForecastHub({
                 {[m.frequency_label, m.status_text].filter(Boolean).join(' · ')}
               </span>
             </span>
-            <Button onClick={() => navigate('analysis', 'FORECAST_MODEL', m.id)}>Thẻ mô hình</Button>
+            <Button onClick={() => navigate('analyst', 'FORECAST_MODEL', m.id)}>Thẻ mô hình</Button>
             <Button kind="primary" onClick={() => onOpenForecast(m.id)}>
               Xem dự báo
             </Button>
@@ -226,7 +226,7 @@ function ForecastBody({
                 kind="ghost"
                 size="sm"
                 className="h-auto px-0 py-0 text-primary underline-offset-2 hover:underline"
-                onClick={() => navigate('analysis', 'FORECAST_MODEL', f.model.id)}
+                onClick={() => navigate('analyst', 'FORECAST_MODEL', f.model.id)}
               >
                 Mô hình {f.model.version_label}
               </Button>

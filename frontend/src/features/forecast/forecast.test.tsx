@@ -47,9 +47,9 @@ describe('ForecastJobPage', () => {
     expect(screen.getByRole('radio', { name: 'Giữ nguyên 4,50% (mặc định)' })).toBeChecked();
 
     fireEvent.click(screen.getByRole('link', { name: 'Xem dự báo cũ' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST', 'fc-deposit-2026-09-v6');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST', 'fc-deposit-2026-09-v6');
     fireEvent.click(screen.getByRole('button', { name: 'Sửa bộ biến' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_STUDIO', 'fj-2026-1010-03');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_STUDIO', 'fj-2026-1010-03');
   });
 
   it('confirms the chosen assumption and moves the job on to backtest', async () => {
@@ -69,7 +69,7 @@ describe('ForecastJobPage', () => {
     await getForecastJob('fj-2026-1010-03');
     show(<ForecastJobPage />);
     fireEvent.click(await screen.findByRole('link', { name: 'Xem kết quả dự báo' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST', 'fc-deposit-2026-11');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST', 'fc-deposit-2026-11');
   });
 });
 
@@ -92,7 +92,7 @@ describe('ForecastPage', () => {
     show(<ForecastPage />);
     const ledger = await screen.findByRole('link', { name: 'Sổ dự báo' });
     ledger.click();
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_LEDGER'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_LEDGER'));
   });
 
   it('opens a forecast with its model version, cut-off and intervals', async () => {
@@ -111,7 +111,7 @@ describe('ForecastPage', () => {
     expect(within(table).getByText('+3,6')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Mô hình v7' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_MODEL', 'fm-deposit-retail');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_MODEL', 'fm-deposit-retail');
   });
 
   it('shows the saved scenario and offers only variables the model uses', async () => {
@@ -161,7 +161,7 @@ describe('ForecastStudioPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tạo thẻ mô hình v7' }));
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_MODEL', 'fm-deposit-retail'),
+      expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_MODEL', 'fm-deposit-retail'),
     );
   });
 });

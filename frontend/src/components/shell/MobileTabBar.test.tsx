@@ -20,9 +20,9 @@ describe('MobileTabBar', () => {
   });
 
   it('maps pages to tabs', () => {
-    expect(mobileTabOf('analysis', 'ASK')).toBe('ask');
-    expect(mobileTabOf('analysis', 'SESSIONS')).toBe('mine');
-    expect(mobileTabOf('analysis', 'FORECAST')).toBeUndefined();
+    expect(mobileTabOf('analyst', 'ASK')).toBe('ask');
+    expect(mobileTabOf('analyst', 'SESSIONS')).toBe('mine');
+    expect(mobileTabOf('analyst', 'FORECAST')).toBeUndefined();
     expect(mobileTabOf('needs-you', undefined, true)).toBe('needs-you');
     expect(mobileTabOf('data', 'SOURCES', true)).toBe('sources');
     expect(mobileTabOf('data', 'SOURCES')).toBeUndefined();

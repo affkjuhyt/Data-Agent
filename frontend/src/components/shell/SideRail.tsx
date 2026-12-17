@@ -1,6 +1,6 @@
 import { cn } from '../../lib/utils';
 import { AppLink } from './AppLink';
-import type { RailGroup } from './areas';
+import type { AreaId, RailGroup } from './areas';
 
 /*
  * The secondary rail of detail screens, as drawn on "P13 · Đội agent" (2309:19811):
@@ -22,7 +22,7 @@ export function SideRail({
 }: {
   groups: RailGroup[];
   active: string;
-  area?: string;
+  area?: AreaId;
   onSelect?: (id: string) => void;
   /** Right-aligned caption per item: "7", "3 đang chạy". */
   counts?: Record<string, string | number | undefined>;

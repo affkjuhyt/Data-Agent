@@ -11,7 +11,8 @@ type SettingName =
   | 'VITE_KEYCLOAK_REALM'
   | 'VITE_KEYCLOAK_CLIENT'
   | 'VITE_KEYCLOAK_ENTRA_IDP'
-  | 'VITE_ENVIRONMENT_LABEL';
+  | 'VITE_ENVIRONMENT_LABEL'
+  | 'VITE_APP_HOSTS';
 
 type Settings = Partial<Record<SettingName, string>>;
 

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { DataSpaceRef, User } from './types';
 import { useAuth } from './lib/AuthProvider';
+import type { AreaId } from './components/shell/areas';
 import { routePath } from './routePath';
 import { setDataSpace as setV1DataSpace } from './lib/v1/client';
 
@@ -21,13 +22,13 @@ interface AppStateContextType {
 
   /* Navigation routing — single source of truth */
   activeModule: string;
-  setActiveModule: (id: string) => void;
+  setActiveModule: (id: AreaId) => void;
   subTab: Record<string, string>;
-  setSubTab: (moduleId: string, subId: string) => void;
-  getSubTab: (moduleId: string, fallback?: string) => string | undefined;
+  setSubTab: (moduleId: AreaId, subId: string) => void;
+  getSubTab: (moduleId: AreaId, fallback?: string) => string | undefined;
 
   /* Navigation imperatives */
-  navigate: (moduleId: string, subId?: string, id?: string) => void;
+  navigate: (moduleId: AreaId, subId?: string, id?: string) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
   /** Báo cáo or Dữ liệu (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Báo cáo. */
@@ -41,8 +42,8 @@ export const ORGANISATION_SCOPE = '__organisation__';
 
 /* ─── URL route helpers ────────────────────────────────────────────── */
 /** Everyone lands on Hỏi: the number and the box, not a menu of areas. */
-export const landingFor = (): { module: string; sub?: string } => ({
-  module: 'analysis',
+export const landingFor = (): { module: AreaId; sub?: string } => ({
+  module: 'analyst',
   sub: 'ASK',
 });
 
@@ -95,7 +96,7 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   }, [remembered, current.module, current.sub]);
 
   const navigate = useCallback(
-    (moduleId: string, subId?: string, id?: string) => {
+    (moduleId: AreaId, subId?: string, id?: string) => {
       const resolved = { module: moduleId, sub: subId };
       setRemembered((prev) => {
         const next = { ...prev };
@@ -112,10 +113,10 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
     [routerNavigate],
   );
 
-  const setActiveModule = useCallback((id: string) => navigate(id, subTab[id]), [navigate, subTab]);
+  const setActiveModule = useCallback((id: AreaId) => navigate(id, subTab[id]), [navigate, subTab]);
 
   const setSubTab = useCallback(
-    (moduleId: string, subId: string) => {
+    (moduleId: AreaId, subId: string) => {
       if (moduleId === activeModule) navigate(moduleId, subId);
       else setRemembered((prev) => ({ ...prev, [moduleId]: subId }));
     },
@@ -123,7 +124,7 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const getSubTab = useCallback(
-    (moduleId: string, fallback?: string) => subTab[moduleId] ?? fallback,
+    (moduleId: AreaId, fallback?: string) => subTab[moduleId] ?? fallback,
     [subTab],
   );
 

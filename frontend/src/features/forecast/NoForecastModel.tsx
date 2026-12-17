@@ -10,7 +10,7 @@ export function NoForecastModel() {
         title="Chưa có mô hình dự báo"
         description="Định nghĩa một mô hình trên chỉ số đã chứng nhận. Việc huấn luyện mở ngay sau khi tạo."
         action={
-          <LinkButton area="analysis" page="FORECAST_MODEL_NEW" kind="primary">
+          <LinkButton area="analyst" page="FORECAST_MODEL_NEW" kind="primary">
             Tạo mô hình dự báo
           </LinkButton>
         }

@@ -103,7 +103,7 @@ describe('AskDataPage', () => {
     expect(await within(panel).findByText('Tồn kho năm 2011')).toBeInTheDocument();
     expect(within(panel).queryByText('Doanh thu Internet 2013')).not.toBeInTheDocument();
     fireEvent.click(within(panel).getByText('Tồn kho cuối kỳ'));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK', 'c-2');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK', 'c-2');
   });
 
   it('draws the thread: the question, the steps, the answer and its next question', () => {
@@ -134,6 +134,6 @@ describe('AskDataPage', () => {
     wrap(<AskDataPage />);
     const panel = screen.getByRole('navigation', { name: 'Cuộc trò chuyện' });
     fireEvent.click(within(panel).getByRole('button', { name: 'Cuộc trò chuyện mới' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 });

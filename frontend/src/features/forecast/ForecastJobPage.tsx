@@ -164,7 +164,7 @@ function JobBody({ job, onChanged }: { job: ForecastJob; onChanged: () => void }
                 tone="success"
                 action={
                   <LinkButton
-                    area="analysis"
+                    area="analyst"
                     page="FORECAST"
                     id={job.forecast_id ?? undefined}
                     kind="primary"
@@ -182,7 +182,7 @@ function JobBody({ job, onChanged }: { job: ForecastJob; onChanged: () => void }
                   Cần xu hướng ngay? Dự báo cũ từ {job.stale_forecast.version_label} có sẵn, gắn
                   nhãn “{job.stale_forecast.note}”.
                 </p>
-                <LinkButton area="analysis" page="FORECAST" id={job.stale_forecast?.id}>
+                <LinkButton area="analyst" page="FORECAST" id={job.stale_forecast?.id}>
                   Xem dự báo cũ
                 </LinkButton>
               </div>
@@ -193,7 +193,7 @@ function JobBody({ job, onChanged }: { job: ForecastJob; onChanged: () => void }
           {job.assumption_request && (
             <AssumptionCard
               request={job.assumption_request}
-              onEditVariables={() => navigate('analysis', 'FORECAST_STUDIO', job.id)}
+              onEditVariables={() => navigate('analyst', 'FORECAST_STUDIO', job.id)}
               onAnswered={onChanged}
             />
           )}

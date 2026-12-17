@@ -72,7 +72,7 @@ function StudioBody({ bench }: { bench: ForecastWorkbench }) {
       // :retrain queues a new job; this bench is the old job's, so the new one is followed there.
       const job = await rerunBacktest(bench.forecast_model_id);
       toast({ tone: 'success', message: 'Agent Dự báo đang chạy lại backtest' });
-      navigate('analysis', 'FORECAST_JOB', job.id);
+      navigate('analyst', 'FORECAST_JOB', job.id);
     } catch (e) {
       toast({ tone: 'error', message: (e as Error).message });
     } finally {
@@ -85,14 +85,14 @@ function StudioBody({ bench }: { bench: ForecastWorkbench }) {
     setBusy('card');
     try {
       const { model_id } = await createModelCard(bench.version_id);
-      navigate('analysis', 'FORECAST_MODEL', model_id);
+      navigate('analyst', 'FORECAST_MODEL', model_id);
     } catch (e) {
       toast({ tone: 'error', message: (e as Error).message });
       setBusy(null);
     }
   };
 
-  const openModel = () => bench.model_id && navigate('analysis', 'FORECAST_MODEL', bench.model_id);
+  const openModel = () => bench.model_id && navigate('analyst', 'FORECAST_MODEL', bench.model_id);
   const cardButton = bench.model_id ? (
     <Button kind="primary" onClick={openModel}>
       Mở {cardLabel}

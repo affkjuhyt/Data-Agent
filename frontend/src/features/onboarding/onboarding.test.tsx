@@ -98,7 +98,7 @@ describe('HowItWorksPage', () => {
     expect(await screen.findByText(/^148 chỉ số · \d+ thuật ngữ$/)).toBeInTheDocument();
     const steps = screen.getAllByRole('listitem').filter((li) => li.querySelector('button'));
     fireEvent.click(within(steps[2]).getByRole('button'));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'EXPLORE');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'EXPLORE');
     fireEvent.click(screen.getByRole('link', { name: 'Bắt đầu: kết nối nguồn đầu tiên' }));
     expect(navigate).toHaveBeenLastCalledWith('data', 'CONNECT');
   });

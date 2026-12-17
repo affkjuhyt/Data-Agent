@@ -46,8 +46,8 @@ afterEach(() => window.history.replaceState(null, '', '/'));
 describe('router', () => {
   it('lands on Hỏi', async () => {
     const router = at('/');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/analysis/ask'));
-    expect(where()).toBe('analysis|ASK|');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/ask'));
+    expect(where()).toBe('analyst|ASK|');
   });
 
   it('reads the area, the page and the record from the path', async () => {
@@ -60,6 +60,18 @@ describe('router', () => {
   it('lowercases a page', async () => {
     const upper = at('/admin/DATA_SPACES/ds-1');
     await waitFor(() => expect(upper.state.location.pathname).toBe('/admin/data_spaces/ds-1'));
+  });
+
+  it('redirects the legacy analysis area to analyst, keeping the query', async () => {
+    window.history.replaceState(null, '', '/analysis/ask?x=1');
+    const router = at('/analysis/ask?x=1');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/ask'));
+    expect(router.state.location.href).toBe('/analyst/ask?x=1');
+  });
+
+  it('redirects a legacy analysis record', async () => {
+    const router = at('/analysis/alerts/3');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/alerts/3'));
   });
 
   it('navigates as a history entry that Back undoes', async () => {
