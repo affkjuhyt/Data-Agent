@@ -127,13 +127,18 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'invalid upload row';
   END IF;
-  -- One INSERT ... SELECT for the batch (13/12/2026): each value is its JSON element's text, ''
-  -- or null is NULL, and the column's type reads the text as the quoted literal of the earlier
-  -- row-by-row INSERTs was read: the same table, 6.5x faster on 5 000 rows of 8 columns
-  -- (tests/integration/migrate/test_materialize_upload.py holds both to the same rows).
-  SELECT string_agg(format('NULLIF(r.row_item->>%s, '''')::%s', i - 1, c->>'type'), ', ' ORDER BY i)
+  -- One INSERT ... SELECT for the batch: each value is its JSON element's text, '' or null is
+  -- NULL, read as the table's own column type, as a quoted literal of a row-by-row INSERT was.
+  -- Not the payload's type: a held DLQ row comes back all text into a typed table.
+  SELECT string_agg(
+           format('NULLIF(r.row_item->>%s, '''')::%s', i - 1,
+                  format_type(a.atttypid, a.atttypmod)),
+           ', ' ORDER BY i)
     INTO select_list
-    FROM jsonb_array_elements(p_columns) WITH ORDINALITY AS t(c, i);
+    FROM jsonb_array_elements(p_columns) WITH ORDINALITY AS t(c, i)
+    JOIN pg_attribute a
+      ON a.attrelid = to_regclass(format('%I.%I', sch, p_table_name))
+     AND a.attname = c->>'name' AND a.attnum > 0 AND NOT a.attisdropped;
   EXECUTE format(
     'INSERT INTO %I.%I (%s) SELECT %s FROM jsonb_array_elements($1) WITH ORDINALITY'
     ' AS r(row_item, n) ORDER BY r.n',

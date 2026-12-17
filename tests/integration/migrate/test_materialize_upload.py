@@ -73,14 +73,16 @@ def batches(draw: st.DrawFn) -> tuple[list[dict[str, str]], list[Any]]:
     return columns, rows
 
 
-def _write(db: Any, function: str, table: str, columns: Any, rows: Any) -> str | None:
+def _write(
+    db: Any, function: str, table: str, columns: Any, rows: Any, replace: bool = True
+) -> str | None:
     """The function's error, or None when it wrote the table."""
     with db.cursor() as cur:
         cur.execute("SAVEPOINT batch")
         try:
             cur.execute(
-                f"SELECT {function}(%s, %s::jsonb, %s::jsonb, true)",
-                (table, Json(columns), Json(rows)),
+                f"SELECT {function}(%s, %s::jsonb, %s::jsonb, %s)",
+                (table, Json(columns), Json(rows), replace),
             )
         except psycopg2.Error as exc:
             cur.execute("ROLLBACK TO SAVEPOINT batch")
@@ -110,6 +112,31 @@ def test_one_insert_for_the_batch_writes_what_one_insert_per_row_wrote(
     old, new = f"old_{new_id().hex[:10]}", f"new_{new_id().hex[:10]}"
     refused_old = _write(db, "pg_temp.materialize_row_by_row", old, columns, rows)
     refused_new = _write(db, "public.da_materialize_upload", new, columns, rows)
+    assert (refused_old is None) == (refused_new is None), (refused_old, refused_new, rows)
+    if refused_old is None:
+        assert _rows(db, new) == _rows(db, old), json.dumps(rows, ensure_ascii=False)
+
+
+@settings(
+    max_examples=100,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture, HealthCheck.too_slow],
+)
+@given(batch=batches())
+def test_an_append_sent_as_text_is_read_as_the_tables_types(
+    db: Any, batch: tuple[list[dict[str, str]], list[Any]]
+) -> None:
+    """A held DLQ row comes back with every column as text: appended to the typed table, it is
+    read as the row-by-row INSERT read its literals, the table's own types."""
+    with db.cursor() as cur:
+        cur.execute(REFERENCE)
+    columns, rows = batch
+    as_text = [{**c, "type": "text"} for c in columns]
+    old, new = f"old_{new_id().hex[:10]}", f"new_{new_id().hex[:10]}"
+    assert _write(db, "pg_temp.materialize_row_by_row", old, columns, []) is None
+    assert _write(db, "public.da_materialize_upload", new, columns, []) is None
+    refused_old = _write(db, "pg_temp.materialize_row_by_row", old, as_text, rows, replace=False)
+    refused_new = _write(db, "public.da_materialize_upload", new, as_text, rows, replace=False)
     assert (refused_old is None) == (refused_new is None), (refused_old, refused_new, rows)
     if refused_old is None:
         assert _rows(db, new) == _rows(db, old), json.dumps(rows, ensure_ascii=False)
