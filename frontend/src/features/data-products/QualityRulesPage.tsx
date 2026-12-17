@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { ManagePage } from '../../design-system/ManagePage';
@@ -58,6 +59,18 @@ export default function QualityRulesPage() {
     ],
     url: true,
   });
+  // Changing a rule needs admin_data (the api's 403 otherwise): readers see the board only.
+  const canEdit = useCapabilities().has('admin_data');
+  const disable = useV1Mutation(
+    (rule: QualityRule) => updateQualityRule(rule.id, { status: 'disabled' }),
+    {
+      invalidates: [['listQualityRules']],
+      onSuccess: (_, rule) => {
+        setDisabling(null);
+        toast({ tone: 'success', message: `Đã tắt “${rule.name}”.` });
+      },
+    },
+  );
   const update = useV1Mutation(
     ({ rule, change }: { rule: QualityRule; change: Parameters<typeof updateQualityRule>[1] }) =>
       updateQualityRule(rule.id, change),
@@ -84,7 +97,7 @@ export default function QualityRulesPage() {
         kind="quality"
         breadcrumb={['Dữ liệu', 'Chất lượng']}
         title="Chất lượng dữ liệu"
-        description="Quy tắc chạy sau mỗi lần nạp và mỗi lần pipeline chạy. Chặn: dữ liệu mới không được dùng, chỉ số giữ số lần đạt gần nhất. Cảnh báo: dữ liệu vẫn dùng, người phụ trách được báo."
+        description="Quy tắc chạy sau mỗi lần nạp và mỗi lần pipeline chạy."
       />
       {items.length > 0 && <Summary rules={items} />}
       <ManagePage
@@ -122,20 +135,24 @@ export default function QualityRulesPage() {
             />
           </div>
         }
-        onCreate={() => setAdding(true)}
+        onCreate={canEdit ? () => setAdding(true) : undefined}
         createLabel="Thêm quy tắc"
-        rowActions={(r) => [
-          {
-            label: r.severity === 'block' ? 'Đổi thành Cảnh báo' : 'Đổi thành Chặn',
-            onSelect: () =>
-              update.run({
-                rule: r,
-                change: { severity: r.severity === 'block' ? 'warn' : 'block' },
-              }),
-          },
-          { kind: 'separator' },
-          { label: 'Tắt quy tắc', danger: true, onSelect: () => setDisabling(r) },
-        ]}
+        rowActions={
+          canEdit
+            ? (r) => [
+                {
+                  label: r.severity === 'block' ? 'Đổi thành Cảnh báo' : 'Đổi thành Chặn',
+                  onSelect: () =>
+                    update.run({
+                      rule: r,
+                      change: { severity: r.severity === 'block' ? 'warn' : 'block' },
+                    }),
+                },
+                { kind: 'separator' },
+                { label: 'Tắt quy tắc', danger: true, onSelect: () => setDisabling(r) },
+              ]
+            : undefined
+        }
         columns={[
           {
             id: 'name',
@@ -192,11 +209,9 @@ export default function QualityRulesPage() {
         open={disabling !== null}
         title={`Tắt “${disabling?.name ?? ''}”?`}
         confirmLabel="Tắt quy tắc"
-        loading={update.pending}
-        error={update.error?.message}
-        onConfirm={() =>
-          disabling && update.run({ rule: disabling, change: { status: 'disabled' } })
-        }
+        loading={disable.pending}
+        error={disable.error?.message}
+        onConfirm={() => disabling && disable.run(disabling)}
         onCancel={() => setDisabling(null)}
       >
         Quy tắc thôi chạy sau mỗi lần nạp. Kết quả cũ vẫn giữ để đối chiếu.
@@ -214,6 +229,7 @@ function Summary({ rules }: { rules: QualityRule[] }) {
     { label: NOT_RUN, count: count(null), className: 'bg-border-strong' },
   ];
   const broken = count('fail') + count('warn');
+  const notRun = count(null);
   const blocking = rules.filter((r) => r.severity === 'block').length;
   return (
     <section
@@ -223,7 +239,13 @@ function Summary({ rules }: { rules: QualityRule[] }) {
       <div className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
         <h2 className="text-[13px] text-muted-foreground">Hiện tại</h2>
         <p className="text-[24px] font-semibold leading-8 tabular-nums">
-          {broken === 0 ? 'Tất cả đạt' : `${broken} không đạt`}
+          {broken > 0
+            ? `${broken} không đạt`
+            : notRun === rules.length
+              ? 'Chưa chạy'
+              : notRun > 0
+                ? `${notRun} chưa chạy`
+                : 'Tất cả đạt'}
         </p>
         <p className="text-[12px] text-muted-foreground">trên {rules.length} quy tắc đang bật</p>
       </div>
@@ -251,7 +273,10 @@ function Summary({ rules }: { rules: QualityRule[] }) {
       <div className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
         <h2 className="text-[13px] text-muted-foreground">Theo mức</h2>
         <p className="text-[24px] font-semibold leading-8 tabular-nums">{blocking} chặn</p>
-        <p className="text-[12px] text-muted-foreground">{rules.length - blocking} chỉ cảnh báo</p>
+        <p className="text-[12px] text-muted-foreground">
+          {rules.length - blocking} chỉ cảnh báo. Chặn: dữ liệu mới không được dùng, chỉ số giữ số
+          lần đạt gần nhất. Cảnh báo: dữ liệu vẫn dùng, người phụ trách được báo.
+        </p>
       </div>
     </section>
   );
@@ -267,6 +292,7 @@ function WeekStrip({ days }: { days: (CheckState | null)[] }) {
       {days.map((state, i) => (
         <span
           key={i}
+          title={`${7 - i === 1 ? 'Hôm nay' : `${7 - i - 1} ngày trước`}: ${state ? CURRENT[state].label : NOT_RUN}`}
           className={cn('h-3 w-[14px] rounded-[2px]', state ? CURRENT[state].day : 'bg-muted')}
         />
       ))}

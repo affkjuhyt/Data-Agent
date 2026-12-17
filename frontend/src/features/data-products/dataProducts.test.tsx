@@ -17,6 +17,12 @@ const navigate = vi.fn();
 let routeId: string | undefined;
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
 
+// Data stewards by default; a test that is a reader empties it.
+const held = vi.hoisted(() => ({ capabilities: new Set(['admin_data']) as Set<string> }));
+vi.mock('../../components/shell/useCapabilities', () => ({
+  useCapabilities: () => held.capabilities,
+}));
+
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
@@ -402,6 +408,15 @@ describe('QualityRulesPage', () => {
       await screen.findByText('Đã tạo “Trong khoảng (Thu hồi nợ.rate)”, bạn là chủ sở hữu.'),
     ).toBeInTheDocument();
     expect(await screen.findByText('Thu hồi nợ.rate')).toBeInTheDocument();
+  });
+
+  it('shows a reader the board without the steward actions', async () => {
+    held.capabilities = new Set(['ask']);
+    wrap(<QualityRulesPage />);
+    await screen.findByRole('region', { name: 'Tóm tắt chất lượng' });
+    expect(screen.queryByRole('button', { name: 'Thêm quy tắc' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Thao tác với / })).toBeNull();
+    held.capabilities = new Set(['admin_data']);
   });
 
   it('turns a rule off after a confirm', async () => {
