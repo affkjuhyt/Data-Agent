@@ -132,8 +132,13 @@ describe('SourcesPage', () => {
         { name: 'Xoá' },
       ),
     );
-    await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Nguồn đang dùng' }));
+    // The archive left empty says so, not the first-run connector catalogue.
+    expect(
+      await screen.findByRole('heading', { name: 'Không có nguồn nào trong lưu trữ' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Chưa có dữ liệu để hỏi' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Về nguồn đang dùng' }));
+    expect(await screen.findAllByRole('row', { name: /Mở / })).not.toHaveLength(0);
     expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
     server.events.removeAllListeners();
   });

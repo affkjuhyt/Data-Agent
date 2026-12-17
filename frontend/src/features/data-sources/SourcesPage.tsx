@@ -213,7 +213,9 @@ export default function SourcesPage() {
           !sources.data
             ? undefined
             : archiveShown
-              ? `${items.length} nguồn đã lưu trữ: không đọc gì, khôi phục về nháp rồi kiểm tra lại.`
+              ? items.length === 0
+                ? 'Không có nguồn nào đã lưu trữ.'
+                : `${items.length} nguồn đã lưu trữ: không đọc gì, khôi phục về nháp rồi kiểm tra lại.`
               : `${sourcesSummary(items)}, tài khoản chỉ đọc.`
         }
         actions={
@@ -251,14 +253,29 @@ export default function SourcesPage() {
           ) : undefined
         }
         empty={
-          <div className="flex flex-col gap-4 px-6 py-6">
-            <EmptyState
-              icon="database"
-              title="Chưa có dữ liệu để hỏi"
-              description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
-            />
-            <DataDoors connectors={doors} onOpen={openDoor} />
-          </div>
+          archiveShown ? (
+            <div className="px-6 py-6">
+              <EmptyState
+                icon="trash"
+                title="Không có nguồn nào trong lưu trữ"
+                description="Nguồn đã lưu trữ hiện ở đây, để khôi phục hoặc xoá hẳn."
+                action={
+                  <Button kind="secondary" onClick={() => setArchiveShown(false)}>
+                    Về nguồn đang dùng
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4 px-6 py-6">
+              <EmptyState
+                icon="database"
+                title="Chưa có dữ liệu để hỏi"
+                description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
+              />
+              <DataDoors connectors={doors} onOpen={openDoor} />
+            </div>
+          )
         }
         onCreate={() => setAddOpen(true)}
         createLabel="Kết nối nguồn"
