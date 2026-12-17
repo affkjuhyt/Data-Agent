@@ -7,6 +7,7 @@ made here (the worker-document image carries it and its models, DI-03)."""
 from __future__ import annotations
 
 import io
+import os
 import uuid
 from typing import Any, ClassVar
 
@@ -183,6 +184,8 @@ async def test_a_docx_is_read_into_elements_tables_cells_and_chunks(seed: Seed) 
 
 
 async def test_a_scanned_table_keeps_its_page_its_boxes_and_its_ocr(seed: Seed) -> None:
+    if not os.path.isdir(os.environ.get("DOCLING_ARTIFACTS_PATH", "")):
+        pytest.skip("Docling's layout models are fetched into the image, not into a checkout")
     u = upload(seed, "pdf", "bang.pdf")
     Files.content = scanned_table_pdf()
     await handler.process_document(event(u))
