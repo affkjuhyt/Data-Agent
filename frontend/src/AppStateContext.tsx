@@ -11,6 +11,7 @@ import {
 import type { DataSpaceRef, User } from './types';
 import { useAuth } from './lib/AuthProvider';
 import type { AreaId } from './components/shell/areas';
+import { hrefOf } from './appHosts';
 import { routePath } from './routePath';
 import { setDataSpace as setV1DataSpace } from './lib/v1/client';
 
@@ -104,13 +105,20 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
         else delete next[resolved.module];
         return next;
       });
+      const page = resolved.sub ? id : undefined;
+      const address = hrefOf(resolved.module, resolved.sub, page, { space: dataSpace?.id });
+      // Another app's host is another origin: a real page load, carrying the Data Space.
+      if (address.external) {
+        window.location.assign(address.href);
+        return;
+      }
       // A new page is a history entry, so Back returns from a detail page to its list. The query
       // string stays: Keycloak reads ?code=&state= from it on its redirect back.
       void routerNavigate({
-        href: `${routePath(resolved.module, resolved.sub, resolved.sub ? id : undefined)}${window.location.search}`,
+        href: `${routePath(resolved.module, resolved.sub, page)}${window.location.search}`,
       });
     },
-    [routerNavigate],
+    [routerNavigate, dataSpace?.id],
   );
 
   const setActiveModule = useCallback((id: AreaId) => navigate(id, subTab[id]), [navigate, subTab]);

@@ -1405,6 +1405,14 @@ export function createSourcesHandlers() {
       sources = [created, ...sources];
       return HttpResponse.json(created, { status: 201 });
     }),
+    http.delete('*/v1/sources/:id', ({ params }) => {
+      const index = sources.findIndex((s) => s.id === params.id);
+      if (index < 0) return problem(404, 'not_found', 'Không tìm thấy nguồn.');
+      if (sources[index].status !== 'archived')
+        return problem(409, 'invalid_state', 'Only an archived source is deleted.');
+      sources.splice(index, 1);
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.patch('*/v1/sources/:id', async ({ params, request }) => {
       const source = sources.find((s) => s.id === params.id);
       if (!source) return problem(404, 'not_found', 'Không tìm thấy nguồn.');
@@ -1420,6 +1428,8 @@ export function createSourcesHandlers() {
       ]) {
         if (body[key] !== undefined) Object.assign(source, { [key]: body[key] });
       }
+      // As the api: a restored source waits for a new test.
+      if (body.status === 'draft') Object.assign(source, { status_reason: 'restored' });
       return HttpResponse.json(source);
     }),
     // The structure scan before activation finishes at once here.

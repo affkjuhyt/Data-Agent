@@ -4,6 +4,7 @@
  * reports what reproduced, and an answer without a receipt or behind a Data Space reads as such.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
@@ -11,7 +12,8 @@ import { createHandlers } from '../../mocks/handlers';
 import AnswerReceiptPage from './AnswerReceiptPage';
 
 let routeId = '';
-vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate: vi.fn(), routeId }) }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -80,6 +82,46 @@ describe('AnswerReceiptPage', () => {
       screen.getByText('2/2 số tái lập y hệt (19.730; 1.055) · SHA-256 SQL và kết quả khớp'),
     ).toBeInTheDocument();
     expect(screen.getByText(/Câu chữ đã sinh lại/)).toBeInTheDocument();
+  });
+
+  it('offers to ask again when the source of a figure was deleted', async () => {
+    const gone =
+      'Nguồn của số này đã bị xoá, không đọc lại được; hãy hỏi lại để có câu trả lời mới.';
+    server.use(
+      http.get('*/v1/receipt-replays/:id', ({ params }) =>
+        HttpResponse.json({
+          id: params.id,
+          receipt_id: 'r',
+          requested_by: 'u',
+          reason: null,
+          mode: 'figures',
+          compiler_version_used: 'none',
+          status: 'completed',
+          outcome: 'not_reproducible',
+          figure_results: [],
+          differs_count: 0,
+          cause_summary: gone,
+          retro_change_ids: [],
+          replay_text: null,
+          replay_model: null,
+          query_run_ids: [],
+          error_book_entry_id: null,
+          started_at: '2026-12-17T00:00:00Z',
+          finished_at: '2026-12-17T00:00:01Z',
+          created_at: '2026-12-17T00:00:00Z',
+        }),
+      ),
+      http.get('*/v1/answers/:id', () => HttpResponse.json({ question_id: 'q-1' })),
+      http.get('*/v1/questions/:id', () => HttpResponse.json({ text: 'Giá xăng E5 hôm nay?' })),
+    );
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy lại' }));
+    expect(
+      await screen.findByText(`Không tái lập được số tại thời điểm cũ · ${gone}`),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hỏi lại câu này' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analyst', 'ASK'));
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('Giá xăng E5 hôm nay?');
   });
 
   it('says when a figure is past its window, missing, or the model ran outside', async () => {

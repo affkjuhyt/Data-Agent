@@ -7,6 +7,7 @@ import {
   hrefOf,
   parseAppHosts,
   resolveLegacy,
+  signedOutAddress,
   type AppHosts,
 } from '../appHosts';
 import { routePath } from '../routePath';
@@ -120,4 +121,15 @@ test('appOfHost names the app a hostname serves', () => {
   expect(appOfHost('x.com', hosts)).toBe('root');
   expect(appOfHost('agents.x.com', hosts)).toBe('agents');
   expect(appOfHost('other.com', hosts)).toBeNull();
+});
+
+test('signing out lands on the root domain, or this origin without a host table', () => {
+  expect(signedOutAddress()).toBe(window.location.origin);
+  const config = window as Window & { __DATA_AGENT_CONFIG__?: Record<string, string> };
+  config.__DATA_AGENT_CONFIG__ = { VITE_APP_HOSTS: JSON.stringify(hosts) };
+  try {
+    expect(signedOutAddress()).toBe('https://x.com');
+  } finally {
+    delete config.__DATA_AGENT_CONFIG__;
+  }
 });

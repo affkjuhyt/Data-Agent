@@ -13,6 +13,8 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import {
+  checkFailed,
+  deleteSource,
   listConnectors,
   listSourceRows,
   patchSource,
@@ -52,10 +54,15 @@ export default function SourcesPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   const [archiving, setArchiving] = useState<SourceRow[]>([]);
+  const [deleting, setDeleting] = useState<SourceRow[]>([]);
+  // The archive is its own list: an archived source reads nothing and is only restored.
+  const [archiveShown, setArchiveShown] = useState(false);
 
+  const all = sources.data?.items ?? [];
+  const archivedCount = all.filter((s) => s.status === 'archived').length;
   const items = useMemo(
-    () => (sources.data?.items ?? []).filter((s) => s.status !== 'archived'),
-    [sources.data],
+    () => (sources.data?.items ?? []).filter((s) => (s.status === 'archived') === archiveShown),
+    [sources.data, archiveShown],
   );
   const doors = (connectors.data?.items ?? []).filter(offerable);
   const openDoor = (target: { page: string; id?: string }) => {
@@ -80,7 +87,7 @@ export default function SourcesPage() {
   const check = useV1Mutation((source: SourceRow) => testSource(source.id), {
     invalidates: [['listSourceRows'], ['getSource']],
     onSuccess: (result, source) => {
-      const failed = result.checks.filter((c) => !c.ok);
+      const failed = result.checks.filter(checkFailed);
       toast(
         failed.length === 0
           ? {
@@ -121,7 +128,42 @@ export default function SourcesPage() {
     },
   );
   const clearSelection = useRef<(() => void) | null>(null);
+  const restore = useV1Mutation(
+    (rows: SourceRow[]) =>
+      Promise.all(rows.map((source) => patchSource(source.id, { status: 'draft' }))),
+    {
+      invalidates: [['listSourceRows'], ['getSource']],
+      onSuccess: (_, rows) => {
+        clearSelection.current?.();
+        toast({
+          tone: 'success',
+          message: `Đã khôi phục ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`} về nháp. Kiểm tra kết nối để dùng lại.`,
+        });
+      },
+      onError: (e) => toast({ tone: 'error', message: e.message }),
+    },
+  );
 
+  const remove = useV1Mutation(
+    (rows: SourceRow[]) => Promise.all(rows.map((source) => deleteSource(source.id))),
+    {
+      invalidates: [['listSourceRows']],
+      onSuccess: (_, rows) => {
+        clearSelection.current?.();
+        setDeleting([]);
+        toast({
+          tone: 'success',
+          message: `Đã xoá ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`}.`,
+        });
+      },
+    },
+  );
+  const archivedActions = (source: SourceRow): MenuEntry[] => [
+    { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
+    { label: 'Khôi phục', icon: 'refresh', onSelect: () => restore.run([source]) },
+    { kind: 'separator' },
+    { label: 'Xoá', danger: true, onSelect: () => setDeleting([source]) },
+  ];
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
     { label: 'Sửa thiết lập', onSelect: () => setEditing(source) },
@@ -153,11 +195,26 @@ export default function SourcesPage() {
         kind="source"
         breadcrumb={['Dữ liệu', 'Nguồn']}
         title="Nguồn dữ liệu"
-        description={sources.data ? `${sourcesSummary(items)}, tài khoản chỉ đọc.` : undefined}
+        description={
+          !sources.data
+            ? undefined
+            : archiveShown
+              ? items.length === 0
+                ? 'Không có nguồn nào đã lưu trữ.'
+                : `${items.length} nguồn đã lưu trữ: không đọc gì, khôi phục về nháp rồi kiểm tra lại.`
+              : `${sourcesSummary(items)}, tài khoản chỉ đọc.`
+        }
         actions={
-          <LinkButton area="data" page="UPLOAD" kind="ghost">
-            Tải tệp
-          </LinkButton>
+          <>
+            {(archiveShown || archivedCount > 0) && (
+              <Button kind="ghost" onClick={() => setArchiveShown((shown) => !shown)}>
+                {archiveShown ? 'Nguồn đang dùng' : `Đã lưu trữ (${archivedCount})`}
+              </Button>
+            )}
+            <LinkButton area="data" page="UPLOAD" kind="ghost">
+              Tải tệp
+            </LinkButton>
+          </>
         }
       />
       <ManagePage
@@ -182,50 +239,91 @@ export default function SourcesPage() {
           ) : undefined
         }
         empty={
-          <div className="flex flex-col gap-4 px-6 py-6">
-            <EmptyState
-              icon="database"
-              title="Chưa có dữ liệu để hỏi"
-              description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
-            />
-            <DataDoors connectors={doors} onOpen={openDoor} />
-          </div>
+          archiveShown ? (
+            <div className="px-6 py-6">
+              <EmptyState
+                icon="trash"
+                title="Không có nguồn nào trong lưu trữ"
+                description="Nguồn đã lưu trữ hiện ở đây, để khôi phục hoặc xoá hẳn."
+                action={
+                  <Button kind="secondary" onClick={() => setArchiveShown(false)}>
+                    Về nguồn đang dùng
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4 px-6 py-6">
+              <EmptyState
+                icon="database"
+                title="Chưa có dữ liệu để hỏi"
+                description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
+              />
+              <DataDoors connectors={doors} onOpen={openDoor} />
+            </div>
+          )
         }
         onCreate={() => setAddOpen(true)}
-        createLabel="Đưa dữ liệu vào"
+        createLabel="Kết nối nguồn"
         onOpen={(source) => setOpenId(source.id)}
         openKey={openId}
-        rowActions={rowActions}
-        bulkActions={(rows, clear) => (
-          <>
-            <Button
-              size="sm"
-              kind="ghost"
-              onClick={() => {
-                rows.forEach((row) => check.run(row));
-                clear();
-              }}
-            >
-              Kiểm tra kết nối
-            </Button>
-            <Button
-              size="sm"
-              kind="ghost"
-              onClick={() => {
-                clearSelection.current = clear;
-                setArchiving(rows);
-              }}
-            >
-              Lưu trữ
-            </Button>
-          </>
-        )}
+        rowActions={archiveShown ? archivedActions : rowActions}
+        bulkActions={(rows, clear) =>
+          archiveShown ? (
+            <>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  clearSelection.current = clear;
+                  restore.run(rows);
+                }}
+              >
+                Khôi phục
+              </Button>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  clearSelection.current = clear;
+                  setDeleting(rows);
+                }}
+              >
+                Xoá
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  rows.forEach((row) => check.run(row));
+                  clear();
+                }}
+              >
+                Kiểm tra kết nối
+              </Button>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  clearSelection.current = clear;
+                  setArchiving(rows);
+                }}
+              >
+                Lưu trữ
+              </Button>
+            </>
+          )
+        }
         columns={[
           {
             id: 'name',
             header: 'Nguồn',
+            className: 'max-w-[360px]',
             cell: (s) => (
-              <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 flex-col" title={s.endpoint}>
                 <span className="font-medium">{s.name}</span>
                 <span className="truncate font-mono text-[12px] text-muted-foreground">
                   {s.endpoint}
@@ -245,6 +343,7 @@ export default function SourcesPage() {
           },
           {
             header: 'Cách đọc',
+            className: 'whitespace-nowrap',
             cell: (s) => (
               <div className="flex flex-col">
                 <span>
@@ -275,7 +374,7 @@ export default function SourcesPage() {
       />
       <Dialog
         open={addOpen}
-        title="Đưa dữ liệu vào"
+        title="Kết nối nguồn"
         description="Chọn cách đọc. Chỉ những cách sản phẩm đọc được."
         size="md"
         onClose={() => setAddOpen(false)}
@@ -296,8 +395,22 @@ export default function SourcesPage() {
         onConfirm={() => archive.run(archiving)}
         onCancel={() => setArchiving([])}
       >
-        Nguồn ngừng đọc và rời danh sách. Bảng đã đọc và lịch sử vẫn giữ; người quản trị khôi phục
-        được.
+        Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn
+        thuộc Data Space và vẫn dùng để trả lời.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={deleting.length > 0}
+        title={
+          deleting.length === 1 ? `Xoá ${deleting[0]?.name}?` : `Xoá ${deleting.length} nguồn?`
+        }
+        confirmLabel="Xoá"
+        loading={remove.pending}
+        error={remove.error?.message}
+        onConfirm={() => remove.run(deleting)}
+        onCancel={() => setDeleting([])}
+      >
+        Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và
+        vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.
       </ConfirmDialog>
     </div>
   );

@@ -9,10 +9,7 @@ const ApprovalChainPage = React.lazy(() => import('./features/needs-you/Approval
 const AgentTeamPage = React.lazy(() => import('./features/agents/AgentTeamPage'));
 const RunsPage = React.lazy(() => import('./features/agents/RunsPage'));
 const RunDetailPage = React.lazy(() => import('./features/agents/RunDetailPage'));
-const AnalysisPage = React.lazy(() => import('./features/analysis/AnalysisPage'));
 const DashboardPage = React.lazy(() => import('./features/analysis/DashboardPage'));
-const DataPage = React.lazy(() => import('./features/data/DataPage'));
-const AdminPage = React.lazy(() => import('./features/admin/AdminPage'));
 const SystemPage = React.lazy(() => import('./features/admin/SystemPage'));
 const AskDataPage = React.lazy(() => import('./features/ask/AskDataPage'));
 const UsersPage = React.lazy(() => import('./features/admin-access/UsersPage'));
@@ -128,7 +125,7 @@ type RouteEntry = { render: () => React.ReactNode };
 export const SINGLE_SCREEN = '_';
 
 /**
- * area → page → screen, for the six v3.1 areas and Cài đặt (constants.ts AREA_RAILS, AREA_LANDING).
+ * area → page → screen, for the apps and Cài đặt (constants.ts AREA_RAILS, AREA_LANDING).
  * SINGLE_SCREEN is an area's landing.
  * Nothing here is a placeholder: every entry is a real screen.
  */
@@ -171,7 +168,6 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
   },
 
   analyst: {
-    [SINGLE_SCREEN]: { render: () => <AnalysisPage /> },
     ASK: { render: () => <AskDataPage /> },
     DASHBOARD: { render: () => <DashboardPage /> },
     // /analyst/sessions lists sessions, /analyst/sessions/<id> opens one as a notebook.
@@ -206,7 +202,6 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
   },
 
   data: {
-    [SINGLE_SCREEN]: { render: () => <DataPage /> },
     SOURCES: { render: () => <SourcesPage /> },
     SOURCE: { render: () => <SourceDetailPage /> },
     TABLE: { render: () => <TableProfilePage /> },
@@ -269,7 +264,6 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
   },
 
   admin: {
-    [SINGLE_SCREEN]: { render: () => <AdminPage /> },
     USERS: { render: () => <UsersPage /> },
     DATA_SPACES: { render: () => <DataSpacesPage /> },
     DATA_SPACE_NEW: { render: () => <CreateDataSpacePage /> },

@@ -39,7 +39,7 @@ TOP_VALUES = 10
 _CLICKHOUSE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def _in_list(values: Sequence[str], dialect: str) -> str:
+def in_list(values: Sequence[str], dialect: str) -> str:
     """String literals rendered by sqlglot in the source's dialect: on MySQL a backslash escapes,
     so doubling quotes alone would let a schema name like `a\\' OR 1=1 --` close the string."""
     return ", ".join(exp.Literal.string(v).sql(dialect=dialect) for v in values)
@@ -62,7 +62,7 @@ def _columns_sql(kind: str, schemas: Sequence[str]) -> str:
         FROM INFORMATION_SCHEMA.COLUMNS c
         JOIN INFORMATION_SCHEMA.TABLES t
           ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-        WHERE c.TABLE_SCHEMA IN ({_in_list(schemas, dialect)})
+        WHERE c.TABLE_SCHEMA IN ({in_list(schemas, dialect)})
         ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION
     """
 
@@ -77,7 +77,7 @@ def _keys_sql(kind: str, schemas: Sequence[str]) -> str:
           ON k.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
          AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME
         WHERE tc.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE')
-          AND tc.TABLE_SCHEMA IN ({_in_list(schemas, dialect)})
+          AND tc.TABLE_SCHEMA IN ({in_list(schemas, dialect)})
     """
 
 
@@ -88,7 +88,7 @@ def _foreign_keys_sql(kind: str, schemas: Sequence[str]) -> str:
             SELECT k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME,
                    k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME
             FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k
-            WHERE k.REFERENCED_TABLE_NAME IS NOT NULL AND k.TABLE_SCHEMA IN ({_in_list(schemas, dialect)})
+            WHERE k.REFERENCED_TABLE_NAME IS NOT NULL AND k.TABLE_SCHEMA IN ({in_list(schemas, dialect)})
             ORDER BY k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION
         """
     # SQL Server keeps the referenced side as the unique constraint the key points at.
@@ -101,7 +101,7 @@ def _foreign_keys_sql(kind: str, schemas: Sequence[str]) -> str:
         JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE p
           ON p.CONSTRAINT_SCHEMA = r.UNIQUE_CONSTRAINT_SCHEMA
          AND p.CONSTRAINT_NAME = r.UNIQUE_CONSTRAINT_NAME AND p.ORDINAL_POSITION = k.ORDINAL_POSITION
-        WHERE k.TABLE_SCHEMA IN ({_in_list(schemas, dialect)})
+        WHERE k.TABLE_SCHEMA IN ({in_list(schemas, dialect)})
         ORDER BY k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION
     """
 
@@ -116,7 +116,7 @@ def _select_sql(kind: str, schemas: Sequence[str]) -> str | None:
                    HAS_PERMS_BY_NAME(QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME),
                                      'OBJECT', 'SELECT')
             FROM INFORMATION_SCHEMA.TABLES
-            WHERE TABLE_SCHEMA IN ({_in_list(schemas, dialect)})
+            WHERE TABLE_SCHEMA IN ({in_list(schemas, dialect)})
         """
     if kind == "mysql":
         return """

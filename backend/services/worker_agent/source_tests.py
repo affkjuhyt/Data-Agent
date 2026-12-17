@@ -1,8 +1,9 @@
 """Connection tests requested by the catalog API.
 
-The API deliberately records ``source.test_requested`` and returns 202.  This handler is the
-small connector-worker boundary for the first V3 connector: PostgreSQL.  It never stores source
-credentials; OpenBao is read through the same SecretReader used by in-place queries.
+The API records ``source.test_requested`` and returns 202; this handler opens the source with the
+account at its OpenBao path, runs read-only checks one by one and writes the verdict back. One
+check per kind of the driver registry (``CHECKS``); credentials are never stored, and a stored
+reason is never a driver's own message.
 """
 
 from __future__ import annotations
@@ -10,18 +11,24 @@ from __future__ import annotations
 import contextlib
 import datetime
 import logging
+import ssl
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import asyncpg
 import httpx
 from sqlalchemy import select
+from sqlglot import exp
 
 from libs import source_drivers
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog
+from libs.source_drivers import registry
+from libs.sql_guard import dialect_of
+from services.worker_agent import source_meta
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.secrets import SecretUnavailable
 from services.worker_agent.questions import secrets
@@ -31,66 +38,15 @@ logger = logging.getLogger(__name__)
 EVENT_TYPE = "source.test_requested"
 ROLE = "svc_catalog"
 TIMEOUT_SECONDS = 30
-
-
-def _ssl_mode(source: catalog.Source) -> str:
-    """The source's sslmode, one rule for every driver (libs/source_drivers.ssl_mode)."""
-    try:
-        return source_drivers.ssl_mode(source)
-    except source_drivers.DriverError as exc:
-        raise SecretUnavailable(str(exc)) from exc
-
-
-def _clickhouse_url(source: catalog.Source) -> str:
-    """https unless the source says disable; a host with a path or userinfo is refused."""
-    try:
-        return source_drivers.clickhouse_url(source)
-    except source_drivers.DriverError as exc:
-        raise ValueError("host") from exc
-
-
-async def _clickhouse_sql(
-    client: httpx.AsyncClient, url: str, database: str | None, sql: str, auth: tuple[str, str]
-) -> httpx.Response:
-    params = {"database": database} if database else None
-    return await client.post(url, params=params, content=sql.encode(), auth=auth)
-
-
-async def _check_clickhouse(
-    source: catalog.Source, org_id: uuid.UUID
-) -> tuple[bool, str, str | None]:
-    """HTTP ping, a read, and a refused write. The reason never includes the driver text."""
-    try:
-        credentials = await secrets().read(org_id, source.secret_ref)
-        url = _clickhouse_url(source)
-    except (SecretUnavailable, ValueError) as exc:
-        return False, f"connection failed ({type(exc).__name__})", None
-    auth = (credentials.user, credentials.password)
-    database = source.database_name or None
-    try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, verify=True) as client:
-            version_response = await _clickhouse_sql(
-                client, url, database, "SELECT version()", auth
-            )
-            if version_response.status_code >= 400:
-                return False, "connection failed (HTTPStatusError)", None
-            version = version_response.text.strip()[:80] or None
-            # Drop the probe if the account can create it: the check must not leave a database.
-            created = await _clickhouse_sql(
-                client, url, database, "CREATE DATABASE da_connector_probe", auth
-            )
-            if created.status_code < 400:
-                with contextlib.suppress(httpx.HTTPError, OSError, TimeoutError):
-                    await _clickhouse_sql(
-                        client, url, database, "DROP DATABASE IF EXISTS da_connector_probe", auth
-                    )
-                return False, "the source account has write privileges", version
-            read = await _clickhouse_sql(client, url, database, "SELECT 1", auth)
-            if read.status_code >= 400:
-                return False, "read-only check failed (HTTPStatusError)", None
-    except (httpx.HTTPError, OSError, TimeoutError) as exc:
-        return False, f"connection failed ({type(exc).__name__})", None
-    return True, "connection, login, catalog and read-only checks passed", version
+LOGIN = "Kết nối và đăng nhập"
+PASSED = "Kết nối được, tài khoản chỉ đọc."
+WRITES = "Tài khoản nguồn có quyền ghi."
+READ_ONLY = "Không có quyền ghi, tạo hay xoá."
+TLS_UNVERIFIED = (
+    "Chứng chỉ TLS của nguồn không xác minh được. Kiểm tra chứng chỉ hoặc chọn chế độ TLS khác."
+)
+TLS_REFUSED = "Nguồn không bật TLS. Bật TLS trên máy chủ, hoặc chọn Tắt nếu nguồn ở mạng nội bộ."
+FIX_REASON = "Tài khoản kết nối phải chỉ đọc (BR-14): thu hồi quyền ghi rồi kiểm tra lại."
 
 
 @dataclass
@@ -114,55 +70,312 @@ def _item(key: str, title: str, ok: bool, detail: str, blocking: bool = True) ->
     return {"key": key, "title": title, "ok": ok, "detail": detail, "blocking": blocking}
 
 
+def _unreachable(exc: BaseException | str) -> str:
+    # Drivers word a TLS failure each their own way (PyMySQL wraps it in OperationalError).
+    text = str(exc)
+    if isinstance(exc, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in text:
+        return TLS_UNVERIFIED
+    if "rejected SSL upgrade" in text or "doesn't support SSL" in text:
+        return TLS_REFUSED
+    return f"Không kết nối được ({exc if isinstance(exc, str) else type(exc).__name__})."
+
+
+def _login_failed(reason: str) -> Outcome:
+    return Outcome(False, reason, None, [_item("login", LOGIN, False, reason)])
+
+
+def _catalog_failed(reason: str) -> Outcome:
+    return Outcome(
+        False,
+        reason,
+        None,
+        [
+            _item("login", LOGIN, True, "Đăng nhập được."),
+            _item("catalog", "Đọc danh mục", False, reason),
+        ],
+    )
+
+
+def _quote(name: str, kind: str) -> str:
+    return exp.to_identifier(name, quoted=True).sql(dialect=dialect_of(kind))
+
+
+def _verdict(
+    *,
+    latency: int,
+    sslmode: str,
+    tls: bool,
+    catalog_detail: str,
+    readable: int,
+    unknown: int,
+    write_detail: str,
+    fix_sql: str | None,
+    engine: str,
+    version: str,
+) -> Outcome:
+    """The six checks every SQL engine reports, and the verdict: a fix means a write privilege."""
+    if readable:
+        select_detail = f"SELECT được {readable} bảng."
+    elif unknown:
+        select_detail = (
+            f"Chưa xác định được quyền SELECT trên {unknown} bảng; lần quét sẽ cho biết."
+        )
+    else:
+        select_detail = "Không SELECT được bảng nào."
+    tls_detail = "Kết nối dùng TLS." if tls else f"Kết nối không dùng TLS (sslmode={sslmode})."
+    checks = [
+        _item("login", LOGIN, True, f"Đăng nhập được, {latency} ms."),
+        # A source declared without TLS (sslmode disable) is the owner's choice: shown, not
+        # blocking; one that asked for TLS and did not get it is refused.
+        _item("tls", "Mã hoá TLS", tls, tls_detail, blocking=sslmode != "disable"),
+        _item("catalog", "Đọc danh mục", True, catalog_detail),
+        _item("select", "Quyền SELECT", bool(readable or unknown), select_detail),
+        _item("read_only", "Không có quyền ghi", fix_sql is None, write_detail),
+        _item("version", "Phiên bản", True, f"{engine} {version}"),
+    ]
+    fix = {"reason": FIX_REASON, "sql": fix_sql} if fix_sql else None
+    if fix:
+        reason = WRITES
+    elif not (readable or unknown):
+        reason = "Tài khoản nguồn không SELECT được bảng nào."
+    else:
+        reason = PASSED
+    passed = all(c["ok"] for c in checks if c["blocking"])
+    return Outcome(passed, reason, version, checks, fix, latency)
+
+
+# --- ClickHouse ----------------------------------------------------------------------------------
+
+
+async def _clickhouse_sql(
+    client: httpx.AsyncClient, url: str, database: str | None, sql: str, auth: tuple[str, str]
+) -> httpx.Response:
+    # Always a query string: ClickHouse's own playground redirects a bare POST to its web page.
+    params = {"default_format": "TabSeparated", **({"database": database} if database else {})}
+    return await client.post(url, params=params, content=sql.encode(), auth=auth)
+
+
+async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
+    """HTTP ping, a read, and a refused write: ClickHouse has no privilege view a read-only
+    profile can query, so the write is tried on a probe database and dropped if it was made."""
+    try:
+        credentials = await secrets().read(org_id, source.secret_ref)
+        url = source_drivers.clickhouse_url(source)
+    except (SecretUnavailable, source_drivers.DriverError) as exc:
+        return _login_failed(_unreachable(exc))
+    auth = (credentials.user, credentials.password)
+    database = source.database_name or None
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, verify=True) as client:
+            answer = await _clickhouse_sql(client, url, database, "SELECT version()", auth)
+            # Only a 2xx is an answer: a redirect (a proxy, a web page) is not.
+            if not answer.is_success:
+                return _login_failed(_unreachable("HTTPStatusError"))
+            version = answer.text.strip()[:80] or None
+            created = await _clickhouse_sql(
+                client, url, database, "CREATE DATABASE da_connector_probe", auth
+            )
+            if created.is_success:
+                with contextlib.suppress(httpx.HTTPError, OSError, TimeoutError):
+                    await _clickhouse_sql(
+                        client, url, database, "DROP DATABASE IF EXISTS da_connector_probe", auth
+                    )
+                passed, reason = False, WRITES
+            else:
+                read = await _clickhouse_sql(client, url, database, "SELECT 1", auth)
+                passed = read.is_success
+                reason = PASSED if passed else "Không kiểm tra được quyền (HTTPStatusError)."
+    except (httpx.HTTPError, OSError, TimeoutError) as exc:
+        return _login_failed(_unreachable(exc))
+    checks = [
+        _item("login", LOGIN, True, "Đăng nhập được."),
+        _item("read_only", "Không có quyền ghi", passed, READ_ONLY if passed else reason),
+        _item("version", "Phiên bản", True, version or "không rõ"),
+    ]
+    return Outcome(passed, reason, version, checks)
+
+
+# --- MySQL and SQL Server ------------------------------------------------------------------------
+
+_MYSQL_WRITES = ", ".join(
+    f"'{p}'"
+    for p in "INSERT,UPDATE,DELETE,CREATE,DROP,ALTER,INDEX,CREATE VIEW,TRIGGER,EVENT,CREATE ROUTINE,"
+    "ALTER ROUTINE,FILE,SUPER".split(",")
+)
+# The account's own grants only: an account that may read mysql.* sees every account's rows.
+# CURRENT_USER() is user@host, GRANTEE is 'user'@'host'; the host never holds an @.
+_MYSQL_ME = (
+    "CONCAT('''', LEFT(CURRENT_USER(), CHAR_LENGTH(CURRENT_USER())"
+    " - CHAR_LENGTH(SUBSTRING_INDEX(CURRENT_USER(), '@', -1)) - 1),"
+    " '''@''', SUBSTRING_INDEX(CURRENT_USER(), '@', -1), '''')"
+)
+_MYSQL_MINE = f"PRIVILEGE_TYPE IN ({_MYSQL_WRITES}) AND GRANTEE = {_MYSQL_ME}"
+MYSQL_WRITES_SQL = (
+    "SELECT 'global', GRANTEE, NULL, NULL, PRIVILEGE_TYPE FROM INFORMATION_SCHEMA.USER_PRIVILEGES"
+    f" WHERE {_MYSQL_MINE}"
+    " UNION ALL SELECT 'schema', GRANTEE, TABLE_SCHEMA, NULL, PRIVILEGE_TYPE"
+    f" FROM INFORMATION_SCHEMA.SCHEMA_PRIVILEGES WHERE {_MYSQL_MINE}"
+    " UNION ALL SELECT 'table', GRANTEE, TABLE_SCHEMA, TABLE_NAME, PRIVILEGE_TYPE"
+    f" FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES WHERE {_MYSQL_MINE}"
+)
+SQLSERVER_ROLES_SQL = (
+    "SELECT USER_NAME(), SUSER_SNAME(), IS_SRVROLEMEMBER('sysadmin'), IS_ROLEMEMBER('db_owner'),"
+    " IS_ROLEMEMBER('db_datawriter'), IS_ROLEMEMBER('db_ddladmin'),"
+    " HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE')"
+)
+Writes = tuple[list[str], str | None]  # what the account may change, the statements that stop it
+
+
+async def _mysql_writes(run: source_meta.Run, schemas: list[str]) -> Writes:
+    _, rows = await run(MYSQL_WRITES_SQL)
+    grants: dict[tuple[str, str, str, str], set[str]] = {}
+    for level, grantee, schema, table, privilege in rows:
+        key = (str(level), str(grantee), str(schema or ""), str(table or ""))
+        grants.setdefault(key, set()).add(str(privilege))
+    objects, statements = [], []
+    for (level, grantee, schema, table), privileges in sorted(grants.items()):
+        if level == "global":
+            name, target = "mọi database", "*.*"
+        elif level == "schema":
+            name, target = f"{schema}.*", f"{_quote(schema, 'mysql')}.*"
+        else:
+            name, target = (
+                f"{schema}.{table}",
+                f"{_quote(schema, 'mysql')}.{_quote(table, 'mysql')}",
+            )
+        objects.append(name)
+        statements.append(f"REVOKE {', '.join(sorted(privileges))} ON {target} FROM {grantee};")
+    return objects, "\n".join(statements) or None
+
+
+async def _sqlserver_writes(run: source_meta.Run, schemas: list[str]) -> Writes:
+    """A role that writes is named first: revoking a table grant it covers would change nothing."""
+    _, [[user, login, sysadmin, *roles, create_table]] = await run(SQLSERVER_ROLES_SQL)
+    who = _quote(str(user), "sqlserver")
+    objects, statements = [], []
+    if sysadmin == 1:
+        objects.append("vai trò sysadmin")
+        statements.append(
+            f"ALTER SERVER ROLE [sysadmin] DROP MEMBER {_quote(str(login), 'sqlserver')};"
+        )
+    for role, member in zip(("db_owner", "db_datawriter", "db_ddladmin"), roles, strict=True):
+        if member == 1:
+            objects.append(f"vai trò {role}")
+            statements.append(f"ALTER ROLE [{role}] DROP MEMBER {who};")
+    if not statements and create_table == 1:
+        objects.append("quyền CREATE TABLE")
+        statements.append(f"REVOKE CREATE TABLE FROM {who};")
+    if not statements:
+        writable = " OR ".join(
+            "HAS_PERMS_BY_NAME(QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME), 'OBJECT',"
+            f" '{p}') = 1"
+            for p in ("INSERT", "UPDATE", "DELETE")
+        )
+        _, tables = await run(
+            "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE ="
+            f" 'BASE TABLE' AND TABLE_SCHEMA IN ({source_meta.in_list(schemas, 'tsql')})"
+            f" AND ({writable}) ORDER BY 1, 2"
+        )
+        for schema, table in tables:
+            objects.append(f"{schema}.{table}")
+            statements.append(
+                f"REVOKE INSERT, UPDATE, DELETE ON {_quote(str(schema), 'sqlserver')}."
+                f"{_quote(str(table), 'sqlserver')} FROM {who};"
+            )
+    return objects, "\n".join(statements) or None
+
+
+# The engine's version query and the account's write privileges, per kind.
+PROBES: dict[str, tuple[str, Callable[[source_meta.Run, list[str]], Awaitable[Writes]]]] = {
+    "mysql": ("SELECT VERSION()", _mysql_writes),
+    "sqlserver": (
+        "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128))",
+        _sqlserver_writes,
+    ),
+}
+
+
+async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
+    """MySQL and SQL Server: PostgreSQL's checks, read from INFORMATION_SCHEMA and the engine's
+    privilege views, through the executor's driver (its read-only transaction, timeout, TLS)."""
+    version_sql, writes = PROBES[source.kind]
+    started = time.monotonic()
+    try:
+        sslmode = source_drivers.ssl_mode(source)
+        credentials = await secrets().read(org_id, source.secret_ref)
+        run = source_meta.driver_run(source, credentials.user, credentials.password)
+        await run("SELECT 1")
+    except (SecretUnavailable, source_drivers.DriverError) as exc:
+        # A DriverError names the engine and what to change, never the account or the SQL.
+        reason = str(exc) if isinstance(exc, source_drivers.DriverError) else None
+        return _login_failed(reason or _unreachable(exc))
+    latency = int((time.monotonic() - started) * 1000)
+    schemas = source_meta.schemas_of(source)
+    try:
+        version = str((await run(version_sql))[1][0][0])
+        if source.kind == "mysql":
+            # PyMySQL goes on in clear when the server offers no TLS, so the session is asked.
+            _, cipher = await run("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
+            tls = bool(cipher and cipher[0][1])
+        else:
+            # FreeTDS with encryption=require does not open a session it cannot encrypt.
+            tls = sslmode != "disable"
+        _, tables = await run(
+            "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA IN"
+            f" ({source_meta.in_list(schemas, dialect_of(source.kind))})"
+        )
+        selectable = await source_meta.can_select(source, schemas, run)
+        written, fix_sql = await writes(run, schemas)
+    except source_drivers.DriverError as exc:
+        return _catalog_failed(f"Không kiểm tra được quyền ({exc}).")
+    answers = [selectable(str(s), str(t)) for s, t in tables]
+    more = f" và {len(written) - 5} mục khác" if len(written) > 5 else ""
+    return _verdict(
+        latency=latency,
+        sslmode=sslmode,
+        tls=tls,
+        catalog_detail=f"{len(tables)} bảng trong {', '.join(schemas)}.",
+        readable=answers.count(True),
+        unknown=answers.count(None),
+        write_detail=f"Tài khoản ghi hoặc tạo được trên {', '.join(written[:5])}{more}."
+        if written
+        else READ_ONLY,
+        fix_sql=fix_sql,
+        engine=registry.driver(source.kind).name,
+        version=version,
+    )
+
+
+# --- PostgreSQL ----------------------------------------------------------------------------------
+
 # The schemas a source's system keeps for itself: never what the account is checked on.
 SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "pg_toast")
 WRITE_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE")
-
-
-def _ident(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
 
 
 def revoke_sql(
     user: str, database: str, create_db: bool, create_schemas: list[str], write_schemas: list[str]
 ) -> str:
     """The statements that take the account's write privileges away (AC-04-01-03)."""
-    who = _ident(user)
+    who = _quote(user, "postgresql")
     lines = []
     if create_db:
-        lines.append(f"REVOKE CREATE ON DATABASE {_ident(database)} FROM {who};")
-    lines += [f"REVOKE CREATE ON SCHEMA {_ident(s)} FROM {who};" for s in create_schemas]
+        lines.append(f"REVOKE CREATE ON DATABASE {_quote(database, 'postgresql')} FROM {who};")
     lines += [
-        f"REVOKE {', '.join(WRITE_PRIVILEGES)} ON ALL TABLES IN SCHEMA {_ident(s)} FROM {who};"
+        f"REVOKE CREATE ON SCHEMA {_quote(s, 'postgresql')} FROM {who};" for s in create_schemas
+    ]
+    lines += [
+        f"REVOKE {', '.join(WRITE_PRIVILEGES)} ON ALL TABLES IN SCHEMA {_quote(s, 'postgresql')}"
+        f" FROM {who};"
         for s in write_schemas
     ]
     return "\n".join(lines)
 
 
-async def _check_clickhouse_outcome(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
-    passed, reason, version = await _check_clickhouse(source, org_id)
-    connected = version is not None or passed
-    checks = [
-        _item(
-            "login", "Kết nối và đăng nhập", connected, "Đăng nhập được." if connected else reason
-        )
-    ]
-    if connected:
-        checks.append(_item("read_only", "Không có quyền ghi", passed, reason))
-        checks.append(_item("version", "Phiên bản", True, version or "không rõ"))
-    return Outcome(passed, reason, version, checks)
-
-
-async def _check(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
-    """Open the source, run read-only capability checks, and return a safe failure reason."""
-    if source.kind == "clickhouse":
-        return await _check_clickhouse_outcome(source, org_id)
-    if source.kind != "postgresql":
-        reason = f"connector {source.kind} is not wired yet"
-        return Outcome(False, reason, None, [_item("login", "Kết nối và đăng nhập", False, reason)])
+async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
     started = time.monotonic()
     try:
-        sslmode = _ssl_mode(source)
+        sslmode = source_drivers.ssl_mode(source)
         credentials = await secrets().read(org_id, source.secret_ref)
         conn = await asyncpg.connect(
             host=source.host,
@@ -170,21 +383,20 @@ async def _check(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
             database=source.database_name,
             user=credentials.user,
             password=credentials.password,
-            ssl=sslmode,
+            ssl=source_drivers.postgres_tls(sslmode, source.conn_options),
             timeout=TIMEOUT_SECONDS,
             statement_cache_size=0,
             server_settings={"application_name": "dataagent-connector-test"},
         )
     except (
         SecretUnavailable,
+        source_drivers.DriverError,
         asyncpg.ClientConfigurationError,
         asyncpg.PostgresError,
         OSError,
         TimeoutError,
     ) as exc:
-        # Do not persist driver messages: they can contain usernames, host details or SQL.
-        reason = f"connection failed ({type(exc).__name__})"
-        return Outcome(False, reason, None, [_item("login", "Kết nối và đăng nhập", False, reason)])
+        return _login_failed(_unreachable(exc))
 
     try:
         async with conn.transaction(readonly=True):
@@ -241,69 +453,56 @@ async def _check(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
             )
             await conn.fetchval("SELECT 1 FROM information_schema.tables LIMIT 1")
     except (asyncpg.PostgresError, OSError, TimeoutError) as exc:
-        reason = f"read-only check failed ({type(exc).__name__})"
-        return Outcome(
-            False,
-            reason,
-            None,
-            [
-                _item("login", "Kết nối và đăng nhập", True, "Đăng nhập được."),
-                _item("catalog", "Đọc danh mục", False, reason),
-            ],
-        )
+        return _catalog_failed(f"Không kiểm tra được quyền ({type(exc).__name__}).")
     finally:
         await conn.close()
 
-    write_schemas = sorted({r[0] for r in writable})
-    read_only = not (superuser or can_create_db or create_schemas or writable)
     if superuser:
         write_detail = "Tài khoản là superuser: có mọi quyền ghi."
-    elif writable:
+        fix_sql: str | None = f"ALTER ROLE {_quote(str(user), 'postgresql')} NOSUPERUSER;"
+    elif writable or can_create_db or create_schemas:
         names = ", ".join(f"{r[0]}.{r[1]}" for r in writable[:5])
         more = f" và {len(writable) - 5} bảng khác" if len(writable) > 5 else ""
         write_detail = (
             f"Tài khoản ghi được (INSERT, UPDATE, DELETE hoặc TRUNCATE) vào {names}{more}."
+            if writable
+            else "Tài khoản tạo được đối tượng (CREATE) trong cơ sở dữ liệu hoặc schema."
         )
-    elif can_create_db or create_schemas:
-        write_detail = "Tài khoản tạo được đối tượng (CREATE) trong cơ sở dữ liệu hoặc schema."
+        write_schemas = sorted({r[0] for r in writable})
+        fix_sql = revoke_sql(str(user), str(database), can_create_db, create_schemas, write_schemas)
     else:
-        write_detail = "Không có quyền ghi, tạo hay xoá."
-    checks = [
-        _item("login", "Kết nối và đăng nhập", True, f"Đăng nhập được, {latency} ms."),
-        _item(
-            "tls",
-            "Mã hoá TLS",
-            tls,
-            "Kết nối dùng TLS." if tls else f"Kết nối không dùng TLS (sslmode={sslmode}).",
-            # A source declared without TLS (sslmode disable) is the owner's choice: shown, not
-            # blocking; one that asked for TLS and did not get it never connects.
-            blocking=False,
-        ),
-        _item("catalog", "Đọc danh mục", True, f"{len(schemas)} schema đọc được."),
-        _item(
-            "select",
-            "Quyền SELECT",
-            readable > 0,
-            f"SELECT được {readable} bảng." if readable else "Không SELECT được bảng nào.",
-        ),
-        _item("read_only", "Không có quyền ghi", read_only, write_detail),
-        _item("version", "Phiên bản", True, f"PostgreSQL {version}"),
-    ]
-    fix = None
-    if not read_only:
-        fix = {
-            "reason": "Tài khoản kết nối phải chỉ đọc (BR-14): thu hồi quyền ghi rồi kiểm tra lại.",
-            "sql": "ALTER ROLE " + _ident(str(user)) + " NOSUPERUSER;"
-            if superuser
-            else revoke_sql(str(user), str(database), can_create_db, create_schemas, write_schemas),
-        }
-        reason = "the source account has write privileges"
-    elif readable == 0:
-        reason = "the source account cannot SELECT any table"
-    else:
-        reason = "connection, login, catalog and read-only checks passed"
-    passed = all(c["ok"] for c in checks if c["blocking"])
-    return Outcome(passed, reason, version, checks, fix, latency)
+        write_detail, fix_sql = READ_ONLY, None
+    return _verdict(
+        latency=latency,
+        sslmode=sslmode,
+        tls=tls,
+        catalog_detail=f"{len(schemas)} schema đọc được.",
+        readable=readable,
+        unknown=0,
+        write_detail=write_detail,
+        fix_sql=fix_sql,
+        engine=registry.driver(source.kind).name,
+        version=version,
+    )
+
+
+# --- dispatch ------------------------------------------------------------------------------------
+
+Check = Callable[[catalog.Source, uuid.UUID], Awaitable[Outcome]]
+# One check per kind of libs/source_drivers/registry.py (a unit test holds the two together).
+CHECKS: dict[str, Check] = {
+    "postgresql": _check_postgres,
+    "clickhouse": _check_clickhouse,
+    "mysql": _check_information_schema,
+    "sqlserver": _check_information_schema,
+}
+
+
+async def _check(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
+    check = CHECKS.get(source.kind)
+    if check is None:
+        return _login_failed(f"connector {source.kind} is not wired yet")
+    return await check(source, org_id)
 
 
 async def test_source(event: Event) -> None:

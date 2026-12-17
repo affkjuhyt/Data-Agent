@@ -137,6 +137,15 @@ describe('sources from the api', () => {
     });
   });
 
+  it('says why a source waits for a test, and nothing of why an active one passed', async () => {
+    rows = [
+      source({ status: 'draft', status_reason: 'restored' }),
+      source({ id: 's-2', status: 'active', status_reason: 'Kết nối được, tài khoản chỉ đọc.' }),
+    ];
+    const labels = (await listSourceRows()).items.map((row) => row.status_label);
+    expect(labels).toEqual(['Nháp, vừa khôi phục, cần kiểm tra lại', 'Đang hoạt động']);
+  });
+
   it('reads a source as its row and the datasets read from it', async () => {
     const detail = await getSource('s-1');
     expect(detail.name).toBe('Core banking');
@@ -186,6 +195,22 @@ describe('sources from the api', () => {
       database_name: null,
       credentials: { username: 'agent_ro', password: '' },
     });
+  });
+
+  it('says a taken name in words, not as a bare conflict', async () => {
+    server.use(
+      http.post('*/v1/sources', () =>
+        HttpResponse.json({ code: 'conflict', detail: 'Conflict' }, { status: 409 }),
+      ),
+    );
+    await expect(
+      createSource({
+        name: 'test-mysql',
+        connector: 'mysql',
+        mode: 'federated',
+        config: { host: 'h', port: 3306, database: 'shop', username: 'ro', password: 'pw' },
+      }),
+    ).rejects.toThrow('Đã có nguồn tên "test-mysql"');
   });
 
   it('reads the connection test back from the source once the worker wrote it', async () => {

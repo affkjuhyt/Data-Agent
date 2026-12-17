@@ -37,6 +37,7 @@ from typing import Any
 
 import asyncpg
 
+from libs import source_drivers
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog
 from libs.dataagent_db.models import pipeline as pl
@@ -238,7 +239,7 @@ async def _connect(org: uuid.UUID, source: catalog.Source) -> asyncpg.Connection
         database=source.database_name,
         user=credentials.user,
         password=credentials.password,
-        ssl=sslmode,
+        ssl=source_drivers.postgres_tls(sslmode, options),
         timeout=30,
         statement_cache_size=0,
         server_settings={"application_name": "dataagent-writeback"},

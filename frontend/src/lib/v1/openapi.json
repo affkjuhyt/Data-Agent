@@ -44042,6 +44042,23 @@
       ],
       "title": "Scan Window"
      },
+     "sslmode": {
+      "anyOf": [
+       {
+        "enum": [
+         "disable",
+         "require",
+         "verify-ca",
+         "verify-full"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sslmode"
+     },
      "work_calendar_id": {
       "anyOf": [
        {
@@ -44341,13 +44358,31 @@
       ],
       "title": "Scan Window"
      },
+     "sslmode": {
+      "anyOf": [
+       {
+        "enum": [
+         "disable",
+         "require",
+         "verify-ca",
+         "verify-full"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sslmode"
+     },
      "status": {
       "anyOf": [
        {
         "enum": [
          "active",
          "paused",
-         "archived"
+         "archived",
+         "draft"
         ],
         "type": "string"
        },
@@ -123289,6 +123324,141 @@
    }
   },
   "/v1/sources/{id}": {
+   "delete": {
+    "description": "A soft delete, of an archived source only: it leaves every list and lookup (they read\ndeleted_at IS NULL) and cannot be restored; its tables and runs stay for the answers built\non them.",
+    "operationId": "deleteSource",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Xoá mềm nguồn đã lưu trữ: rời mọi danh sách, không khôi phục được; bảng đã đọc và lịch sử giữ để truy nguồn (thêm 17/12/2026)",
+    "tags": [
+     "Nguồn và danh mục"
+    ],
+    "x-capability": [
+     "admin_data"
+    ],
+    "x-use-cases": [
+     "UC-04-01"
+    ]
+   },
    "get": {
     "operationId": "getSource",
     "parameters": [

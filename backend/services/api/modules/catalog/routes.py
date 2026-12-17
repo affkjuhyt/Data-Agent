@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import logging
 import uuid
 from dataclasses import asdict
 from typing import Annotated, Any
@@ -99,6 +100,8 @@ from services.api.modules.catalog.schemas import (
 from services.api.modules.catalog.snapshot_links import snapshot_links
 from services.api.modules.governance.public import dataset_has_access_policies
 from services.api.modules.org import capabilities_of
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 ROLE = "svc_catalog"
@@ -527,6 +530,7 @@ async def create_source(
             "business_rule_violated",
             f"A {body.kind} source cannot be queried in place; use mode ingest (UC-04-01).",
         )
+    _refuse_tls(body.kind, body.sslmode)
     source_id = uuid7()
     values: dict[str, Any] = {
         "name": body.name.strip(),
@@ -539,6 +543,8 @@ async def create_source(
         "scan_window": body.scan_window,
         "work_calendar_id": body.work_calendar_id,
     }
+    if body.sslmode is not None:
+        values["conn_options"] = {"sslmode": body.sslmode}
     # Unset optional columns keep their DDL defaults (BR-99: 4 concurrent queries, …).
     for name in ("authority_level", "max_concurrency", "query_timeout_s", "scan_schemas"):
         value = getattr(body, name)
@@ -612,6 +618,7 @@ async def update_source(
         "query_timeout_s",
         "scan_schemas",
         "writeback_tables",
+        "sslmode",
     ):
         if name in sent and getattr(body, name) is None:
             raise Problem(422, "validation_failed", f"{name} cannot be null.")
@@ -636,6 +643,12 @@ async def update_source(
             new_ref = await _credentials_path(body.credentials, principal, source_id, "credentials")
         previous = row.status
         changed: list[str] = []
+        options = row.conn_options if isinstance(row.conn_options, dict) else {}
+        tls_changed = body.sslmode is not None and body.sslmode != options.get("sslmode")
+        if tls_changed:
+            _refuse_tls(row.kind, body.sslmode)
+            row.conn_options = {**options, "sslmode": body.sslmode}
+            changed.append("sslmode")
         for name in (
             "name",
             "authority_level",
@@ -669,16 +682,25 @@ async def update_source(
             row.status = body.status
             changed.append("status")
         if new_ref is not None and new_ref != row.secret_ref:
-            if row.status == "archived":
-                raise Problem(409, "invalid_state", "An archived source cannot change account.")
             row.secret_ref = new_ref
-            # Another account may hold other privileges (UC-04-01 E1): nothing is read with it
-            # until it passes a connection test again.
+            changed.append("credentials")
+        restored = previous == "archived" and row.status == "draft"
+        if "credentials" in changed or tls_changed or restored:
+            if row.status == "archived":
+                raise Problem(409, "invalid_state", "An archived source cannot change connection.")
+            # Another account may hold other privileges, another sslmode reach the source in
+            # clear, an archived account may have changed meanwhile (UC-04-01 E1): nothing is
+            # read until a connection test passes again.
             row.status = "draft"
-            row.status_reason = "credentials_changed"
+            row.status_reason = (
+                "credentials_changed"
+                if "credentials" in changed
+                else "tls_changed"
+                if tls_changed
+                else "restored"
+            )
             row.last_checked_at = None
             row.db_version = None
-            changed.append("credentials")
         if changed:
             row.updated_at, row.updated_by = _now(), principal.user_id
             session.add(
@@ -697,6 +719,55 @@ async def update_source(
         await session.flush()
         await session.refresh(row)
         return SourceView.of(row)
+
+
+@router.delete(
+    "/v1/sources/{id}",
+    status_code=204,
+    **endpoint("DELETE", "/v1/sources/{id}", operation_id="deleteSource"),
+)
+async def delete_source(
+    source_id: PathId, principal: CurrentPrincipal, space: CurrentDataSpace
+) -> Response:
+    """A soft delete, of an archived source only: it leaves every list and lookup (they read
+    deleted_at IS NULL) and cannot be restored; its tables and runs stay for the answers built
+    on them."""
+    async with transaction(ROLE, principal) as session:
+        row = await _source(session, principal, space, source_id, lock=True)
+        if row.status != "archived":
+            raise Problem(
+                409, "invalid_state", "Only an archived source is deleted; archive it first."
+            )
+        now = _now()
+        row.deleted_at, row.updated_at, row.updated_by = now, now, principal.user_id
+        session.add(
+            _event(
+                principal,
+                "source",
+                row.id,
+                "source.deleted",
+                source_id=row.id,
+                data_space_id=row.data_space_id,
+            )
+        )
+    # After the commit: a store that fails leaves accounts behind, never a source undeleted.
+    from services.api.modules.catalog.vault import SecretStoreError, purge_accounts
+
+    try:
+        await asyncio.to_thread(purge_accounts, principal.org_id, source_id)
+    except SecretStoreError as exc:
+        logger.warning("source %s deleted; its accounts stay in OpenBao: %s", source_id, exc)
+    return Response(status_code=204)
+
+
+def _refuse_tls(kind: str, sslmode: str | None) -> None:
+    if refused := rules.tls_refused(kind, sslmode):
+        raise Problem(
+            422,
+            "validation_failed",
+            refused,
+            errors=[FieldError(field="sslmode", code="unsupported", message=refused)],
+        )
 
 
 async def _role_mapping(
@@ -866,23 +937,19 @@ async def activate_source(
                 + "; ".join(sorted(unconfirmed)),
             )
         for dataset in datasets:
-            selected = f"{dataset.schema_name}.{dataset.table_name}" in names
-            assignment = next(
-                (
-                    item
-                    for item in body.tables
-                    if item.name == f"{dataset.schema_name}.{dataset.table_name}"
-                ),
-                None,
-            )
-            if selected and assignment is not None and assignment.data_space_id != space:
+            name = f"{dataset.schema_name}.{dataset.table_name}"
+            # A table may be assigned to several Data Spaces at once: tables[] names it once each.
+            assignments = {item.data_space_id: item for item in body.tables if item.name == name}
+            for elsewhere in (a for target, a in assignments.items() if target != space):
                 # AC-04-04-03: another Data Space gets a dataset of its own for the table, which
-                # it enables, masks and describes on its own; this one is left as it is.
-                await _share_table(session, principal, dataset, assignment)
-                continue
-            dataset.enabled = selected
-            if selected and assignment is not None:
-                dataset.steward_id = assignment.owner_id
+                # it enables, masks and describes on its own.
+                await _share_table(session, principal, dataset, elsewhere)
+            here = assignments.get(space)
+            if assignments and here is None:
+                continue  # assigned only elsewhere: this space's dataset is left as it is
+            dataset.enabled = here is not None
+            if here is not None:
+                dataset.steward_id = here.owner_id
                 dataset.updated_by = principal.user_id
         # An empty schedule is none, as PUT /v1/sources/{id}/scan-schedule stores it.
         source.scan_cron = body.schema_scan or None

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from libs.openbao import OpenBaoError
 from services.api.modules.catalog.schemas import SecretReference
-from services.api.modules.catalog.vault import SecretStoreError, put_account
+from services.api.modules.catalog.vault import SecretStoreError, purge_accounts, put_account
 
 pytestmark = [pytest.mark.unit]
 
@@ -86,3 +86,36 @@ def test_put_account_without_openbao_does_not_call_the_store(
     monkeypatch.setattr(openbao, "vault", lambda: None)
     with pytest.raises(SecretStoreError):
         put_account(uuid.uuid4(), uuid.uuid4(), "explorer", "", writeback=False)
+
+
+class _Folder:
+    """Stands in for OpenBao's KV v2 listing and metadata delete."""
+
+    def __init__(self, keys: list[str], fail: bool = False) -> None:
+        self.keys, self.fail = keys, fail
+        self.purged: list[str] = []
+
+    def list_kv(self, path: str, *, mount: str = "secret") -> list[str]:
+        if self.fail:
+            raise OpenBaoError("list secrets: OpenBao answered 403")
+        return list(self.keys)
+
+    def purge_kv(self, path: str, *, mount: str = "secret") -> None:
+        self.purged.append(path)
+
+
+def test_a_deleted_source_purges_every_account_it_ever_stored() -> None:
+    org, source = uuid.uuid4(), uuid.uuid4()
+    store = _Folder(["account-1", "account-2", "writeback-3"])
+    assert purge_accounts(org, source, vault=store) == 3  # type: ignore[arg-type]
+    folder = f"tenants/{org}/sources/{source}/"
+    assert store.purged == [folder + k for k in ("account-1", "account-2", "writeback-3")]
+
+
+def test_a_source_with_no_stored_account_purges_nothing() -> None:
+    assert purge_accounts(uuid.uuid4(), uuid.uuid4(), vault=_Folder([])) == 0  # type: ignore[arg-type]
+
+
+def test_a_refused_purge_is_a_store_error() -> None:
+    with pytest.raises(SecretStoreError):
+        purge_accounts(uuid.uuid4(), uuid.uuid4(), vault=_Folder(["account-1"], fail=True))  # type: ignore[arg-type]

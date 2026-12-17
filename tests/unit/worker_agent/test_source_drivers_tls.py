@@ -47,3 +47,16 @@ def test_mysql_checks_the_certificate_in_every_verify_mode(monkeypatch: pytest.M
     monkeypatch.setattr(ssl, "get_default_verify_paths", lambda: type("P", (), {"cafile": None})())
     with pytest.raises(source_drivers.DriverError, match="ssl_ca"):
         source_drivers._mysql_tls("verify-ca", None)
+
+
+def test_postgres_verifies_against_the_system_bundle_not_a_root_crt() -> None:
+    import ssl
+
+    # Text would send asyncpg looking for ~/.postgresql/root.crt, which no pod has.
+    full = source_drivers.postgres_tls("verify-full")
+    assert isinstance(full, ssl.SSLContext)
+    assert full.verify_mode == ssl.CERT_REQUIRED and full.check_hostname is True
+    ca_only = source_drivers.postgres_tls("verify-ca")
+    assert isinstance(ca_only, ssl.SSLContext) and ca_only.check_hostname is False
+    assert source_drivers.postgres_tls("require") == "require"
+    assert source_drivers.postgres_tls("disable") == "disable"

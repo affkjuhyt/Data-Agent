@@ -375,7 +375,7 @@ async def _run_postgres(
         database=source.database_name,
         user=user,
         password=password,
-        ssl=sslmode,
+        ssl=source_drivers.postgres_tls(sslmode, options),
         timeout=min(timeout_s, 30),
         statement_cache_size=0,
         server_settings={"application_name": "dataagent-worker-agent"},

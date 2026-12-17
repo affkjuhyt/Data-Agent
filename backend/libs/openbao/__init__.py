@@ -25,7 +25,7 @@ from typing import Any, TypeVar
 
 import hvac
 import requests
-from hvac.exceptions import Forbidden, VaultError
+from hvac.exceptions import Forbidden, InvalidPath, VaultError
 
 T = TypeVar("T")
 
@@ -125,6 +125,27 @@ class OpenBao:
             "write secret",
             lambda client: client.secrets.kv.v2.create_or_update_secret(
                 path=path, secret=data, mount_point=mount
+            ),
+        )
+
+    def list_kv(self, path: str, *, mount: str = "secret") -> list[str]:
+        """The keys under the KV v2 folder `mount`/`path`; none when it does not exist."""
+
+        def keys(client: hvac.Client) -> list[str]:
+            try:
+                answer = client.secrets.kv.v2.list_secrets(path=path, mount_point=mount)
+            except InvalidPath:
+                return []
+            return [str(key) for key in answer["data"]["keys"]]
+
+        return self._call("list secrets", keys)
+
+    def purge_kv(self, path: str, *, mount: str = "secret") -> None:
+        """Remove the KV v2 secret at `mount`/`path` with every version: nothing can undelete it."""
+        self._call(
+            "purge secret",
+            lambda client: client.secrets.kv.v2.delete_metadata_and_all_versions(
+                path=path, mount_point=mount
             ),
         )
 

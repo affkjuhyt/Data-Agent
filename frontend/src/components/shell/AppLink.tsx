@@ -1,22 +1,22 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
-import { routePath } from '../../routePath';
+import { hrefOf } from '../../appHosts';
 import { Button, buttonClass, type ButtonKind } from '../../design-system/Button';
 import { Icon, type IconName } from '../../design-system/Icon';
 import type { AreaId } from './areas';
 
 /*
- * A link to a page of the app (/<area>/<page>/<id>, router.tsx): a real href, so a page opens in
- * a new tab with Ctrl/Cmd-click, a middle click or the context menu, and its address can be
- * copied; a plain click stays in the app through navigate(), which the router serves. Pages are
- * written as ROUTE_MAP names them (DATA_SPACES); the URL lowercases them.
+ * A link to a page of the app: a real href (hrefOf, another app's page on its own host), so a
+ * page opens in a new tab with Ctrl/Cmd-click, a middle click or the context menu, and its
+ * address can be copied; a plain click stays in the app through navigate(), which the router
+ * serves. Pages are written as ROUTE_MAP names them (DATA_SPACES); the URL lowercases them.
  */
 type Target = { area: AreaId; page?: string; id?: string };
 
 function useOpen({ area, page, id }: Target) {
-  const { navigate } = useAppState();
+  const { navigate, dataSpace } = useAppState();
   return {
-    href: routePath(area, page, id),
+    href: hrefOf(area, page, id, { space: dataSpace?.id }).href,
     onClick: (event: MouseEvent<HTMLAnchorElement>) => {
       // A modified click, or any button but the main one, is the browser's: a new tab or window.
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)

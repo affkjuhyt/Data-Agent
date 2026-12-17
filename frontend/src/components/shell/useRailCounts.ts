@@ -58,7 +58,7 @@ const COUNTERS: Partial<Record<AreaId, Record<string, Counter>>> = {
     REPORTS: count(listReports),
   },
   data: {
-    SOURCES: count(listSourceRows),
+    SOURCES: count(listSourceRows, (s) => s.status !== 'archived'),
     DRIFT: count(listSourceDrifts),
     ERRORS: count(listErrorGroups),
     COLLECTIONS: count(listCollections),
