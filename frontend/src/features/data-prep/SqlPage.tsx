@@ -260,7 +260,7 @@ export default function SqlPage() {
             label="Thêm thao tác với truy vấn"
             items={[
               { label: 'Lưu vào phiên', onSelect: () => setSession(true) },
-              { label: 'Mở trong Khám phá', onSelect: () => navigate('analysis', 'EXPLORE') },
+              { label: 'Mở trong Khám phá', onSelect: () => navigate('analyst', 'EXPLORE') },
             ]}
             disabled={!result}
           />
@@ -298,7 +298,7 @@ export default function SqlPage() {
                   'Đã nạp câu SQL agent viết. Đọc lại rồi chạy.',
                 )
               }
-              onOpenAnswer={(id) => navigate('analysis', 'ASK', id)}
+              onOpenAnswer={(id) => navigate('analyst', 'ASK', id)}
             />
             <SqlEditor
               ref={editorRef}
@@ -457,7 +457,7 @@ export default function SqlPage() {
               message: `Đã lưu vào ${title}`,
               action: {
                 label: 'Mở phiên',
-                onClick: () => navigate('analysis', 'SESSIONS', workspaceId),
+                onClick: () => navigate('analyst', 'SESSIONS', workspaceId),
               },
             });
           }}

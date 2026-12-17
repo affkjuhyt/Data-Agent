@@ -7,10 +7,8 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
-  createCollection,
   decideValidityProposal,
   getDocumentPage,
-  getDocumentCounts,
   getDocumentView,
   getSchema,
   getValidity,
@@ -26,7 +24,7 @@ import {
   uploadDocuments,
   waitForSchemaTest,
 } from './documents';
-import { getDocument, listCollections } from './sources';
+import { listCollections } from './sources';
 
 const at = '2026-10-12T08:00:00Z';
 const doc = {
@@ -112,23 +110,6 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('documents from the api', () => {
-  it('reads a document for the collection page: steps, validity, status', async () => {
-    const d = await getDocument('d-1');
-    expect(d).toMatchObject({
-      title: 'HD_0187.pdf',
-      type_text: 'PDF · 12 trang',
-      validity: { text: 'Từ 01/01/2026', warn: false },
-      status: { tone: 'warning', text: 'Chờ người xem' },
-    });
-    // Chunks made: every step up to "chia đoạn" ran; the check waits on a person.
-    expect(d.steps).toEqual(['done', 'done', 'done', 'done', 'done', 'done', 'todo', 'warn']);
-    expect(d.processing.map((s) => [s.title, s.state, s.detail])).toEqual([
-      ['Đọc trang', 'done', '12/12 trang, 11 trang dùng được'],
-      ['Chia đoạn và lập chỉ mục', 'waiting', '0/40 đoạn đã lập chỉ mục'],
-      ['Chờ người xem', 'pendingApproval', '2 vấn đề chất lượng đang mở'],
-    ]);
-  });
-
   it('reads the viewer’s document with its collection and signals', async () => {
     const v = await getDocumentView('d-1');
     expect(v).toMatchObject({
@@ -162,35 +143,18 @@ describe('documents from the api', () => {
     ]);
   });
 
-  it('lists collections and creates one as CollectionCreate', async () => {
+  it('lists collections', async () => {
     const [c] = (await listCollections()).items;
     expect(c).toMatchObject({
       icon: 'file',
       content_text: 'PDF, ảnh',
       extraction_text: 'Chưa có lược đồ trích',
     });
-    await createCollection({
-      name: 'Biên bản kiểm tra',
-      file_types: 'PDF, Word',
-      purpose: 'thẩm định tín dụng',
-      pii_policy: 'keep_for_authorized',
-      retention_days: 365,
-    });
-    expect(bodies[0]).toEqual({
-      code: 'bien_ban_kiem_tra',
-      name: 'Biên bản kiểm tra',
-      purpose: 'thẩm định tín dụng',
-      media_kinds: ['pdf', 'docx'],
-      pii_policy: 'keep_for_authorized',
-      retention_days: 365,
-    });
   });
 
   it('uploads one request per file and counts a held one as skipped', async () => {
     const result = await uploadDocuments({
       collection_id: 'c-1',
-      schema_id: null,
-      pii: 'mask',
       files: [new File(['x'], 'a.pdf'), new File(['y'], 'b.pdf')],
     });
     expect(result).toEqual({ accepted: 1, skipped: 1 });
@@ -251,13 +215,6 @@ describe('documents from the api', () => {
       ended: true,
     });
     expect(items[2].processing?.step_text).toBe('Chờ người xem');
-    expect(await getDocumentCounts()).toEqual({
-      all: 3,
-      regulation: undefined,
-      internal: undefined,
-      processing: 2,
-    });
-    expect((await listLibrary({ category: 'regulation' })).items).toEqual([]);
   });
 
   it('says a row’s links from the supersession and the parent the api sends', async () => {

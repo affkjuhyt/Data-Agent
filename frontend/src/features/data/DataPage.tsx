@@ -93,7 +93,7 @@ export default function DataPage() {
               else navigate('data', 'CATALOG');
             } else if (key === 'metrics') navigate('data', 'METRIC_CATALOG');
             else if (key === 'examples') navigate('data', 'EXAMPLES');
-            else navigate('analysis', 'ASK');
+            else navigate('analyst', 'ASK');
           }}
         />
       </div>
@@ -144,7 +144,7 @@ export default function DataPage() {
                 id: upload.id,
                 label: upload.file_name,
                 meta: UPLOAD_STATUS[upload.status] ?? upload.status,
-                onOpen: () => navigate('data', 'UPLOAD'),
+                onOpen: () => navigate('data', 'UPLOAD', upload.id),
               }))}
               onOpen={() => navigate('data', 'UPLOAD')}
             />

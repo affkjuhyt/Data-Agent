@@ -67,9 +67,9 @@ describe('DashboardPage', () => {
     expect(replaceState).toHaveBeenCalledWith(
       null,
       '',
-      `/analysis/ask?q=${encodeURIComponent('Cho tôi Tỷ lệ nợ xấu')}`,
+      `/analyst/ask?q=${encodeURIComponent('Cho tôi Tỷ lệ nợ xấu')}`,
     );
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
 
     fireEvent.click(within(card).getByRole('button', { name: 'Xem định nghĩa' }));
     expect(navigate).toHaveBeenCalledWith('data', 'METRIC', 'metric-npl-ratio');
@@ -168,9 +168,9 @@ describe('DashboardPage', () => {
     expect(replaceState).toHaveBeenLastCalledWith(
       null,
       '',
-      `/analysis/ask?q=${encodeURIComponent('Vì sao Tỷ lệ nợ xấu tháng 9/2026 tăng so với tháng 8/2026?')}`,
+      `/analyst/ask?q=${encodeURIComponent('Vì sao Tỷ lệ nợ xấu tháng 9/2026 tăng so với tháng 8/2026?')}`,
     );
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
     replaceState.mockRestore();
   });
 });

@@ -1,3 +1,4 @@
+import { nameCode } from '../nameCode';
 import { listDatasets } from './api';
 import { allPages } from './dataPrep';
 import { type Page, V1Error, api, ok, okAs } from './client';
@@ -604,17 +605,6 @@ export async function draftNextVersion(id: string) {
   );
 }
 
-/** "Biên LN theo ngành hàng" → "bien_ln_theo_nganh_hang" */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'data_product';
-
 /**
  * A2: POST /v1/data-products with layer=published — a product made from a mart. A product has a
  * named owner (decision of 12/10/2026): whoever publishes it from the mart, until reassigned.
@@ -634,7 +624,7 @@ export const createDataProduct = async (body: {
   return ok<{ id: string }>(
     api.POST('/v1/data-products', {
       body: {
-        code: codeOf(body.name),
+        code: nameCode(body.name, 'data_product'),
         name: body.name,
         layer: 'published',
         data_mart_id: body.mart_id,
@@ -697,6 +687,11 @@ export const requestProductUse = (body: { product_ids: string[]; data_space_id: 
 
 export type RuleSeverity = 'block' | 'warn';
 
+export const RULE_SEVERITY: Record<RuleSeverity, string> = { block: 'Chặn', warn: 'Cảnh báo' };
+
+/** The api's levels: high blocks the report (BR-116); medium and low warn. */
+const wireSeverity = (severity: RuleSeverity) => (severity === 'block' ? 'high' : 'medium');
+
 export interface QualityRule {
   id: string;
   /** "Dư nợ không âm" */
@@ -732,7 +727,6 @@ const ORIGIN: Record<string, string> = {
   agent_suggested: 'Agent đề xuất',
 };
 
-/** high blocks the report (BR-116); medium and low warn. */
 const severityOf = (severity: string): RuleSeverity => (severity === 'high' ? 'block' : 'warn');
 
 /** A failed check is a failure where the rule blocks and a warning where it does not. */
@@ -795,6 +789,21 @@ export const listQualityRules = async (): Promise<Page<QualityRule>> => {
   return { ...rules, items: rules.items.map((r) => readRule(r, tables)) };
 };
 
+/** PATCH /v1/quality-rules/{id}: change the level, or turn the rule off (its results stay). */
+export const updateQualityRule = (
+  id: string,
+  change: { severity?: RuleSeverity; status?: 'active' | 'disabled' },
+) =>
+  ok<Schemas['QualityRuleView']>(
+    api.PATCH('/v1/quality-rules/{id}', {
+      params: { path: { id } },
+      body: {
+        ...(change.status && { status: change.status }),
+        ...(change.severity && { severity: wireSeverity(change.severity) }),
+      },
+    }),
+  );
+
 /** A2: POST /v1/quality-rules (QualityRuleCreate); the data-quality agent runs it right away. */
 export const createQualityRule = (body: {
   dataset_id: string;
@@ -806,9 +815,6 @@ export const createQualityRule = (body: {
 }) =>
   ok<Schemas['QualityRuleView']>(
     api.POST('/v1/quality-rules', {
-      body: {
-        ...body,
-        severity: body.severity === 'block' ? 'high' : 'medium',
-      },
+      body: { ...body, severity: wireSeverity(body.severity) },
     }),
   );

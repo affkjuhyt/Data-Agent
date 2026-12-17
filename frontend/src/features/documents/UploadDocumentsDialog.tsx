@@ -1,161 +1,101 @@
-import { useEffect, useState } from 'react';
-import { Field } from '../../design-system/Field';
+import { useState } from 'react';
+import { Dialog } from '../../design-system/Dialog';
 import { FileDropZone, FilePicker } from '../../design-system/FileDropZone';
+import { FormRow } from '../../design-system/Form';
 import { Select } from '../../design-system/Select';
 import { formatNumber } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
-import { listSchemas, uploadDocuments, type PiiPolicy } from '../../lib/v1/documents';
-import { listCollections } from '../../lib/v1/sources';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { Dialog } from '../../design-system/Dialog';
+import { uploadDocuments } from '../../lib/v1/documents';
+import type { CollectionView } from '../../lib/v1/library';
+import { useV1Mutation } from '../../lib/v1/useV1';
 
-/*
- * "Hộp thoại · upload" (2095:8532, UC-05-01): files into a collection, read with its extraction
- * schema, personal data masked before chunking. A file the collection already holds (same hash)
- * is answered with that document and counted as skipped after the upload (A3), so there is no
- * check beforehand.
- */
-const NO_SCHEMA = '__none';
-
-const PII: { value: PiiPolicy; label: string }[] = [
-  { value: 'mask', label: 'Tự che CCCD, số tài khoản' },
-  { value: 'mask_and_review', label: 'Che và đưa vào hàng chờ chất lượng' },
-];
-
-const sizeText = (bytes: number) =>
+export const sizeText = (bytes: number) =>
   bytes >= 1024 * 1024
-    ? `${formatNumber(Math.round(bytes / 1024 / 1024))} MB`
+    ? `${formatNumber(bytes / 1024 / 1024, { maxFractionDigits: 1 })} MB`
     : `${formatNumber(Math.max(1, Math.round(bytes / 1024)))} KB`;
 
+/*
+ * Files into a collection (UC-05-01). The extraction schema and the personal-data policy are the
+ * collection's, so they are not asked here. A file the collection already holds (same hash) is
+ * answered with that document and counted as skipped.
+ */
 export function UploadDocumentsDialog({
-  open,
+  collections,
   collectionId,
   onClose,
   onUploaded,
 }: {
-  open: boolean;
-  /** preselected collection, e.g. when opened from a collection. */
+  collections: CollectionView[];
   collectionId?: string;
   onClose: () => void;
   onUploaded: (result: { accepted: number; skipped: number }) => void;
 }) {
-  const collections = useV1(['listCollections', open], open ? listCollections : null);
-  const schemas = useV1(['listSchemas', open], open ? listSchemas : null);
+  const open = collections.filter((c) => c.status !== 'archived');
   const [files, setFiles] = useState<File[]>([]);
-  const [collection, setCollection] = useState<string | null>(collectionId ?? null);
-  const [schema, setSchema] = useState<string>(NO_SCHEMA);
-  const [pii, setPii] = useState<PiiPolicy>('mask');
-  // Nothing picked is caught here; the server's answer lands in the mutation.
-  const [invalid, setInvalid] = useState<string>();
+  const [collection, setCollection] = useState<string | null>(
+    collectionId ?? (open.length === 1 ? open[0].id : null),
+  );
+  const [tried, setTried] = useState(false);
   const upload = useV1Mutation(
-    ({ collection_id }: { collection_id: string }) =>
-      uploadDocuments({
-        collection_id,
-        schema_id: schema === NO_SCHEMA ? null : schema,
-        pii,
-        files,
-      }),
-    {
-      invalidates: [['getDocumentCounts'], ['listLibrary'], ['listUploads']],
-      onSuccess: (result) => onUploaded(result),
-    },
+    (collection_id: string) => uploadDocuments({ collection_id, files }),
+    { invalidates: [['listLibraryDocuments']], onSuccess: onUploaded },
   );
-
-  useEffect(() => {
-    if (!open) return;
-    setFiles([]);
-    setCollection(collectionId ?? null);
-    setPii('mask');
-    setInvalid(undefined);
-    upload.reset();
-  }, [open, collectionId]);
-
-  const collectionSchemas = (schemas.data?.items ?? []).filter(
-    (s) => s.collection.id === collection && s.status !== 'superseded',
-  );
-
-  // The collection's active schema (or its draft) is what new files are read with.
-  useEffect(() => {
-    const preferred =
-      collectionSchemas.find((s) => s.status === 'active') ?? collectionSchemas[0] ?? null;
-    setSchema(preferred?.id ?? NO_SCHEMA);
-    // collectionSchemas is derived from these two.
-  }, [collection, schemas.data]);
-
-  const submit = () => {
-    if (files.length === 0) return setInvalid('Chọn ít nhất một tệp.');
-    if (!collection) return setInvalid('Chọn bộ sưu tập.');
-    setInvalid(undefined);
-    upload.run({ collection_id: collection });
-  };
-
-  const total = files.reduce((n, f) => n + f.size, 0);
+  const missingFiles = files.length === 0 ? 'Chọn ít nhất một tệp.' : undefined;
+  const missingCollection = collection ? undefined : 'Chọn bộ sưu tập.';
+  const total = files.reduce((sum, file) => sum + file.size, 0);
 
   return (
     <Dialog
-      open={open}
-      title="Nạp tệp vào bộ sưu tập"
-      description="Tệp đi qua pipeline: nhận dạng, trích trường, lập chỉ mục, che dữ liệu cá nhân."
-      submitLabel="Nạp"
+      open
+      title="Nạp tài liệu"
+      description="Agent Tài liệu đọc trang, che dữ liệu cá nhân, cắt đoạn và lập chỉ mục."
+      submitLabel={files.length > 1 ? `Nạp ${formatNumber(files.length)} tệp` : 'Nạp'}
       submitting={upload.pending}
-      error={invalid ?? upload.error?.message}
+      error={upload.error?.message}
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={() => {
+        setTried(true);
+        if (!missingFiles && collection) upload.run(collection);
+      }}
     >
-      <div className="flex flex-col gap-da-xs">
-        <span className="text-muted-foreground da-label">Tệp</span>
-        <FileDropZone
-          label="Thả tệp để nạp"
-          onFiles={setFiles}
-          className={({ isDropTarget }) =>
-            cn(
-              'flex rounded-md border border-dashed',
-              isDropTarget ? 'border-primary bg-accent' : 'border-border-strong bg-subtle',
-            )
-          }
-        >
-          <FilePicker
-            allowsMultiple
+      <FormRow label="Tệp" error={tried ? missingFiles : undefined}>
+        {() => (
+          <FileDropZone
+            label="Thả tệp để nạp"
             onFiles={setFiles}
-            className={cn(
-              'flex flex-1 items-center rounded-md p-da-md text-left da-body-small outline-none focus-visible:shadow-[var(--focus-ring)]',
-              files.length ? 'text-foreground' : 'text-muted-foreground',
-            )}
+            className={({ isDropTarget }) =>
+              cn(
+                'flex rounded-md border border-dashed',
+                isDropTarget ? 'border-primary bg-accent' : 'border-border-strong bg-subtle',
+              )
+            }
           >
-            {files.length
-              ? `Kéo thả hoặc chọn · ${formatNumber(files.length)} tệp · ${sizeText(total)}`
-              : 'Kéo thả hoặc chọn tệp'}
-          </FilePicker>
-        </FileDropZone>
-      </div>
-      <Field labelTone="muted" label="Bộ sưu tập">
-        <Select
-          label="Bộ sưu tập"
-          placeholder="Chọn bộ sưu tập"
-          options={(collections.data?.items ?? [])
-            .filter((c) => !c.archived)
-            .map((c) => ({ value: c.id, label: c.name }))}
-          value={collection}
-          onChange={setCollection}
-        />
-      </Field>
-      <Field labelTone="muted" label="Lược đồ trích xuất">
-        <Select
-          label="Lược đồ trích xuất"
-          options={[
-            ...collectionSchemas.map((s) => ({
-              value: s.id,
-              label: `${s.collection.name} · v${s.version}`,
-            })),
-            { value: NO_SCHEMA, label: 'Chưa dùng lược đồ · chỉ chia đoạn' },
-          ]}
-          value={schema}
-          onChange={setSchema}
-        />
-      </Field>
-      <Field labelTone="muted" label="Dữ liệu cá nhân">
-        <Select<PiiPolicy> label="Dữ liệu cá nhân" options={PII} value={pii} onChange={setPii} />
-      </Field>
+            <FilePicker
+              allowsMultiple
+              onFiles={setFiles}
+              className={cn(
+                'flex min-h-16 flex-1 items-center rounded-md px-3 py-2 text-left text-[13px] outline-none focus-visible:shadow-[var(--focus-ring)]',
+                files.length ? 'text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {files.length
+                ? `${formatNumber(files.length)} tệp, ${sizeText(total)}. Chọn lại để đổi.`
+                : 'Kéo thả tệp vào đây hoặc bấm để chọn'}
+            </FilePicker>
+          </FileDropZone>
+        )}
+      </FormRow>
+      <FormRow label="Bộ sưu tập" error={tried ? missingCollection : undefined}>
+        {() => (
+          <Select
+            label="Bộ sưu tập"
+            placeholder="Chọn bộ sưu tập"
+            options={open.map((c) => ({ value: c.id, label: c.name }))}
+            value={collection}
+            onChange={setCollection}
+          />
+        )}
+      </FormRow>
     </Dialog>
   );
 }

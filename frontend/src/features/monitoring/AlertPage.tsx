@@ -127,7 +127,7 @@ function AlertBody({ alert }: { alert: Alert }) {
     },
   );
   const investigation = useV1Mutation(() => investigateAlert(alert), {
-    onSuccess: ({ workspace_id }) => navigate('analysis', 'SESSIONS', workspace_id),
+    onSuccess: ({ workspace_id }) => navigate('analyst', 'SESSIONS', workspace_id),
   });
   const busy = action.pending
     ? (action.variables?.key ?? null)

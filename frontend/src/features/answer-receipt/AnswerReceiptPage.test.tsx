@@ -120,7 +120,7 @@ describe('AnswerReceiptPage', () => {
       await screen.findByText(`Không tái lập được số tại thời điểm cũ · ${gone}`),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi lại câu này' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analysis', 'ASK'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('analyst', 'ASK'));
     expect(new URLSearchParams(window.location.search).get('q')).toBe('Giá xăng E5 hôm nay?');
   });
 

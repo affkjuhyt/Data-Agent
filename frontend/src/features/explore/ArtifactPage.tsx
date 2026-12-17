@@ -22,7 +22,7 @@ import { LinkButton } from '../../components/shell/AppLink';
 
 /*
  * "v3.1 · Chi tiết · Artifact toàn màn" (2074:4442, UC-01-01): one answer opened full screen at
- * /analysis/artifact/<answer id> (GET /v1/answers/{id}). The question as title with "Đã kiểm tra
+ * /analyst/artifact/<answer id> (GET /v1/answers/{id}). The question as title with "Đã kiểm tra
  * số", the provenance line, Lưu · Theo dõi · Xuất · Chia sẻ; Biểu đồ / Bảng / SQL; the
  * horizontal bars of the figures (chart-1 for a decrease) and the table. "Lưu" keeps it as a
  * tile of a session, "Theo dõi" opens Tạo theo dõi (POST /v1/monitors needs a rule), SQL is the
@@ -107,7 +107,7 @@ function ArtifactView({ artifact }: { artifact: Artifact }) {
           <Button kind="ghost" icon="bookmark" onClick={() => setSaving(true)}>
             Lưu
           </Button>
-          <LinkButton area="analysis" page="WATCH_NEW" kind="ghost" icon="bell">
+          <LinkButton area="analyst" page="WATCH_NEW" kind="ghost" icon="bell">
             Theo dõi
           </LinkButton>
           <Button onClick={exportCsv}>Xuất</Button>
@@ -144,7 +144,7 @@ function ArtifactView({ artifact }: { artifact: Artifact }) {
               message: `Đã lưu vào ${title}`,
               action: {
                 label: 'Mở phiên',
-                onClick: () => navigate('analysis', 'SESSIONS', workspaceId),
+                onClick: () => navigate('analyst', 'SESSIONS', workspaceId),
               },
             });
           }}

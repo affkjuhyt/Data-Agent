@@ -1,14 +1,11 @@
 import type { LineageGraph, LineageNode } from '../../lib/v1/dataPrep';
 
 /*
- * Lays out a lineage graph from the API, left to right as in "P06 · Dòng dữ liệu" (2290:17979):
- * everything the focus is built from sits in columns by its longest distance from a root, the
- * focus in the last of them, and what uses the focus stacks above and below it in the same
- * column. A node sits at the average height of its inputs (roots in order, 160px apart), pushed
- * down when it would overlap a neighbour. Edges are elbows: right, down/up 20px before the
- * target, right again; consumer edges are vertical. Nothing here is drawn from fixed positions.
+ * Left to right: what the focus is built from sits in columns by its longest distance from a root,
+ * the focus in the last one, and what uses the focus stacks above and below it. A node sits at the
+ * mean height of its inputs, pushed down when it would overlap a neighbour; edges are elbows.
  */
-export const NODE_W = 140;
+export const NODE_W = 176;
 export const NODE_H = 54;
 const COL_GAP = 40;
 const ROW_GAP = 160;
@@ -148,41 +145,50 @@ export function layoutLineage(graph: LineageGraph): LineageLayout {
 
 const escapeXml = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/**
- * The same layout as a standalone SVG file for "Xuất sơ đồ". Colours are passed in already
- * resolved from the theme tokens, since a file opened elsewhere has no CSS variables.
- */
-export function lineageToSvg(
-  layout: LineageLayout,
-  colors: {
-    card: string;
-    border: string;
-    foreground: string;
-    muted: string;
-    warning: string;
-    background: string;
-  },
-): string {
+/** Resolved theme values: a file opened elsewhere has no CSS variables. */
+export interface LineageSvgTheme {
+  card: string;
+  border: string;
+  foreground: string;
+  muted: string;
+  warning: string;
+  background: string;
+  font: string;
+  /** Per node kind, the tile's colour and its icon as SVG markup. */
+  tiles: Record<LineageNode['kind'], { color: string; icon: string }>;
+}
+
+/** The layout as a standalone SVG file for "Xuất sơ đồ", drawn as the screen draws it. */
+export function lineageToSvg(layout: LineageLayout, theme: LineageSvgTheme): string {
+  const arrow = (tone: 'plain' | 'late', color: string) =>
+    `<marker id="${tone}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="${color}"/></marker>`;
+  const font = `font-family="${escapeXml(theme.font)}"`;
   const edges = layout.edges
     .map(
       (e) =>
-        `<path d="${e.d}" fill="none" stroke="${e.late ? colors.warning : colors.border}" stroke-width="1.5"/>`,
+        `<path d="${e.d}" fill="none" stroke="${e.late ? theme.warning : theme.border}" stroke-width="1.25" marker-end="url(#${e.late ? 'late' : 'plain'})"/>`,
     )
     .join('');
   const nodes = layout.nodes
     .map((n) => {
-      const stroke = n.focus ? colors.foreground : n.late ? colors.warning : colors.border;
+      const stroke = n.focus ? theme.foreground : n.late ? theme.warning : theme.border;
+      const tile = theme.tiles[n.kind];
+      // Text sits in its own viewport so a long name is cut at the node's edge, as on screen.
       return (
         `<g transform="translate(${n.x} ${n.y})">` +
-        `<rect width="${NODE_W}" height="${NODE_H}" rx="6" fill="${colors.card}" stroke="${stroke}" stroke-width="${n.focus ? 1.5 : 1}"/>` +
-        `<text x="12" y="23" font-family="Inter, sans-serif" font-size="13" font-weight="500" fill="${colors.foreground}">${escapeXml(n.label)}</text>` +
-        `<text x="12" y="41" font-family="Inter, sans-serif" font-size="12" fill="${n.late ? colors.warning : colors.muted}">${escapeXml(n.detail_text)}</text>` +
-        `</g>`
+        `<rect width="${NODE_W}" height="${NODE_H}" rx="6" fill="${theme.card}" stroke="${stroke}" stroke-width="${n.focus ? 1.5 : 1}"/>` +
+        `<rect x="8" y="13" width="28" height="28" rx="6" fill="${tile.color}" fill-opacity="0.12"/>` +
+        `<g transform="translate(14 19)" color="${tile.color}">${tile.icon}</g>` +
+        `<svg x="44" width="${NODE_W - 52}" height="${NODE_H}">` +
+        `<text y="23" ${font} font-size="13" font-weight="500" fill="${theme.foreground}">${escapeXml(n.label)}</text>` +
+        `<text y="41" ${font} font-size="12" fill="${n.late ? theme.warning : theme.muted}">${escapeXml(n.detail_text)}</text>` +
+        `</svg></g>`
       );
     })
     .join('');
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}">` +
-    `<rect width="100%" height="100%" fill="${colors.background}"/>${edges}${nodes}</svg>`
+    `<defs>${arrow('plain', theme.border)}${arrow('late', theme.warning)}</defs>` +
+    `<rect width="100%" height="100%" fill="${theme.background}"/>${edges}${nodes}</svg>`
   );
 }

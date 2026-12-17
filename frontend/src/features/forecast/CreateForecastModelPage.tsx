@@ -92,7 +92,7 @@ function CreateForm({ metrics }: { metrics: CertifiedMetricOption[] }) {
         scope: cuts,
       });
       toast({ tone: 'success', message: 'Đã tạo mô hình và xếp hàng việc huấn luyện' });
-      navigate('analysis', 'FORECAST_JOB', created.job_id);
+      navigate('analyst', 'FORECAST_JOB', created.job_id);
     } catch (e) {
       sending.current = false;
       setError((e as Error).message);

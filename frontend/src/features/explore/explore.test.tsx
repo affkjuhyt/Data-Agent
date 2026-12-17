@@ -245,7 +245,7 @@ describe('ArtifactPage', () => {
     expect(await screen.findByText(/FROM semantic\.credit_risk_retail/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'Theo dõi' }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'WATCH_NEW');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'WATCH_NEW');
 
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Phiên đích' }));

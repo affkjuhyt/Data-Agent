@@ -271,7 +271,7 @@ function LedgerBody({
             trigger={`Chuỗi: ${l.product_label}`}
             items={l.products.map((p) => ({
               label: p.label,
-              onSelect: () => navigate('analysis', 'FORECAST_LEDGER', p.series_id),
+              onSelect: () => navigate('analyst', 'FORECAST_LEDGER', p.series_id),
             }))}
           />
           <Menu

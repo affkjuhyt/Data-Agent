@@ -83,6 +83,6 @@ describe('TableExplorePage', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toMatch(
       /^Bảng LD_LOANS của nguồn /,
     );
-    expect(app.navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 });

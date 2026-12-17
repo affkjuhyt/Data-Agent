@@ -454,7 +454,7 @@ function Explorer({ model: base }: { model: ExploreModel }) {
               message: `Đã lưu vào ${title}`,
               action: {
                 label: 'Mở phiên',
-                onClick: () => navigate('analysis', 'SESSIONS', workspaceId),
+                onClick: () => navigate('analyst', 'SESSIONS', workspaceId),
               },
             });
           }}

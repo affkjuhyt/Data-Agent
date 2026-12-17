@@ -1,158 +1,154 @@
-import { useEffect, useState } from 'react';
-import { Field } from '../../design-system/Field';
+import { Controller } from 'react-hook-form';
+import { z } from 'zod';
+import { Dialog } from '../../design-system/Dialog';
+import { FormRow, useSchemaForm } from '../../design-system/Form';
 import { Input } from '../../design-system/Input';
-import { Radio } from '../../design-system/Radio';
+import { RadioGroup, RadioOption } from '../../design-system/Radio';
 import { Select } from '../../design-system/Select';
+import { parseNumber } from '../../lib/formatVN';
 import { listDatasets } from '../../lib/v1/api';
 import {
   createQualityRule,
   RULE_KIND,
-  type RuleKind,
+  RULE_SEVERITY,
   type RuleSeverity,
 } from '../../lib/v1/dataProducts';
-import { useV1 } from '../../lib/v1/useV1';
-import { Dialog } from '../../design-system/Dialog';
-import { parseNumber } from '../../lib/formatVN';
+import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 /*
- * "Thêm quy tắc" of "P06 · Quy tắc chất lượng". The design has no dialog for it, so the fields are
- * what A3's QualityRuleCreate takes: the table from the catalog, the column, the check and its
- * level. Only the checks whose parameters the dialog asks for are offered; the others (a list, a
- * sum, freshness, SQL) need their own parameters and are added by the data-quality agent.
+ * What QualityRuleCreate takes. Only the checks whose parameters this form asks for are offered;
+ * the others (a list, a sum, freshness, SQL) need their own and are added by the data-quality agent.
  */
-const KINDS: RuleKind[] = ['not_null', 'unique', 'range'];
+const KINDS = ['not_null', 'unique', 'range'] as const;
+const BOUNDS_MISSING = 'Nhập giá trị nhỏ nhất và lớn nhất.';
+
+const newRule = z
+  .object({
+    dataset_id: z.string().min(1, 'Chọn bảng.'),
+    column_name: z.string().trim().min(1, 'Nhập cột.'),
+    kind: z.enum(KINDS),
+    min: z.string(),
+    max: z.string(),
+    severity: z.enum(['block', 'warn']),
+  })
+  .superRefine((rule, ctx) => {
+    if (rule.kind !== 'range') return;
+    const missing = (['min', 'max'] as const).find((end) => parseNumber(rule[end]) === null);
+    if (missing) ctx.addIssue({ code: 'custom', path: [missing], message: BOUNDS_MISSING });
+  })
+  .transform(({ min, max, ...rule }) => ({
+    ...rule,
+    ...(rule.kind === 'range' && { params: { min: parseNumber(min), max: parseNumber(max) } }),
+  }));
 
 export function AddRuleDialog({
-  open,
   onClose,
   onAdded,
 }: {
-  open: boolean;
   onClose: () => void;
   onAdded: (name: string) => void;
 }) {
-  const datasets = useV1(['listDatasets', open], open ? listDatasets : null);
-  const [datasetId, setDatasetId] = useState<string | null>(null);
-  const [column, setColumn] = useState('');
-  const [kind, setKind] = useState<RuleKind>('not_null');
-  const [min, setMin] = useState('');
-  const [max, setMax] = useState('');
-  const [severity, setSeverity] = useState<RuleSeverity>('block');
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
-
-  useEffect(() => {
-    if (!open) return;
-    setDatasetId(null);
-    setColumn('');
-    setKind('not_null');
-    setMin('');
-    setMax('');
-    setSeverity('block');
-    setError(undefined);
-  }, [open]);
-
-  const submit = async () => {
-    const table = datasets.data?.items.find((d) => d.id === datasetId);
-    if (!table || !column.trim()) {
-      setError('Chọn bảng và nhập cột.');
-      return;
-    }
-    const bounds = { min: parseNumber(min) ?? NaN, max: parseNumber(max) ?? NaN };
-    if (
-      kind === 'range' &&
-      (!min.trim() || !max.trim() || isNaN(bounds.min) || isNaN(bounds.max))
-    ) {
-      setError('Nhập giá trị nhỏ nhất và lớn nhất.');
-      return;
-    }
-    setSending(true);
-    setError(undefined);
-    try {
-      await createQualityRule({
-        dataset_id: table.id,
-        kind,
-        column_name: column.trim(),
-        ...(kind === 'range' ? { params: bounds } : {}),
-        severity,
-      });
-      onAdded(`${RULE_KIND[kind]} · ${table.display_name}.${column.trim()}`);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSending(false);
-    }
-  };
+  const datasets = useV1(['listDatasets'], listDatasets);
+  const form = useSchemaForm(newRule, {
+    dataset_id: '',
+    column_name: '',
+    kind: 'not_null',
+    min: '',
+    max: '',
+    severity: 'block',
+  });
+  const create = useV1Mutation(createQualityRule, {
+    invalidates: [['listQualityRules']],
+    onSuccess: (_, rule) => {
+      const table = datasets.data?.items.find((d) => d.id === rule.dataset_id)?.display_name;
+      onAdded(`${RULE_KIND[rule.kind]} (${table}.${rule.column_name})`);
+    },
+  });
+  const errors = form.formState.errors;
+  const kind = form.watch('kind');
 
   return (
     <Dialog
-      open={open}
+      open
       title="Thêm quy tắc"
       description="Quy tắc chạy sau mỗi lần nạp và mỗi lần pipeline chạy."
       submitLabel="Thêm quy tắc"
-      submitting={sending}
-      error={error}
-      onSubmit={submit}
+      submitting={create.pending}
+      error={create.error?.message}
+      onSubmit={form.handleSubmit((rule) => create.run(rule))}
       onClose={onClose}
     >
-      <Field label="Bảng">
-        <Select
-          label="Bảng"
-          value={datasetId}
-          placeholder="Chọn bảng"
-          onChange={setDatasetId}
-          options={(datasets.data?.items ?? []).map((d) => ({
-            value: d.id,
-            label: d.display_name,
-          }))}
-        />
-      </Field>
-      <Field label="Cột">
-        <Input
-          value={column}
-          onChange={(e) => setColumn(e.target.value)}
-          placeholder="outstanding_amt"
-        />
-      </Field>
-      <Field label="Kiểm tra">
-        <Select<RuleKind>
-          label="Kiểm tra"
-          value={kind}
-          onChange={setKind}
-          options={KINDS.map((k) => ({ value: k, label: RULE_KIND[k] }))}
-        />
-      </Field>
+      <FormRow label="Bảng" error={errors.dataset_id?.message}>
+        {() => (
+          <Controller
+            control={form.control}
+            name="dataset_id"
+            render={({ field }) => (
+              <Select
+                label="Bảng"
+                value={field.value || null}
+                placeholder="Chọn bảng"
+                onChange={field.onChange}
+                options={(datasets.data?.items ?? []).map((d) => ({
+                  value: d.id,
+                  label: d.display_name,
+                }))}
+              />
+            )}
+          />
+        )}
+      </FormRow>
+      <FormRow label="Cột" error={errors.column_name?.message}>
+        {(field) => (
+          <Input {...field} placeholder="outstanding_amt" {...form.register('column_name')} />
+        )}
+      </FormRow>
+      <FormRow label="Kiểm tra">
+        {() => (
+          <Controller
+            control={form.control}
+            name="kind"
+            render={({ field }) => (
+              <Select
+                label="Kiểm tra"
+                value={field.value}
+                onChange={field.onChange}
+                options={KINDS.map((k) => ({ value: k, label: RULE_KIND[k] }))}
+              />
+            )}
+          />
+        )}
+      </FormRow>
       {kind === 'range' && (
-        <div className="flex gap-da-md">
-          <Field label="Nhỏ nhất">
-            <Input value={min} onChange={(e) => setMin(e.target.value)} placeholder="0" />
-          </Field>
-          <Field label="Lớn nhất">
-            <Input value={max} onChange={(e) => setMax(e.target.value)} placeholder="100" />
-          </Field>
-        </div>
+        <>
+          <FormRow label="Nhỏ nhất" error={errors.min?.message}>
+            {(field) => <Input {...field} placeholder="0" {...form.register('min')} />}
+          </FormRow>
+          <FormRow label="Lớn nhất" error={errors.max?.message}>
+            {(field) => <Input {...field} placeholder="100" {...form.register('max')} />}
+          </FormRow>
+        </>
       )}
-      <fieldset className="flex flex-col gap-da-xs">
-        <legend className="text-foreground da-label">Mức</legend>
-        <div className="flex gap-da-xl pt-da-xs">
-          <Radio
+      <FormRow label="Mức">
+        {() => (
+          <Controller
+            control={form.control}
             name="severity"
-            value="block"
-            checked={severity === 'block'}
-            onChange={() => setSeverity('block')}
-          >
-            Chặn
-          </Radio>
-          <Radio
-            name="severity"
-            value="warn"
-            checked={severity === 'warn'}
-            onChange={() => setSeverity('warn')}
-          >
-            Cảnh báo
-          </Radio>
-        </div>
-      </fieldset>
+            render={({ field }) => (
+              <RadioGroup<RuleSeverity>
+                label="Mức"
+                orientation="horizontal"
+                value={field.value}
+                onChange={field.onChange}
+                className="pt-1.5"
+              >
+                <RadioOption value="block">{RULE_SEVERITY.block}</RadioOption>
+                <RadioOption value="warn">{RULE_SEVERITY.warn}</RadioOption>
+              </RadioGroup>
+            )}
+          />
+        )}
+      </FormRow>
     </Dialog>
   );
 }

@@ -36,11 +36,11 @@ describe('navigation', () => {
   });
 
   it('draws the rail on rail pages only', () => {
-    expect(isRailPage('analysis', undefined)).toBe(false);
-    expect(isRailPage('analysis', 'ASK')).toBe(true);
+    expect(isRailPage('analyst', undefined)).toBe(false);
+    expect(isRailPage('analyst', 'ASK')).toBe(true);
     // A detail page draws its parent's rail: Tạo agent sits under Đội agent, as in Figma.
     expect(isRailPage('agents', 'BUILDER')).toBe(true);
-    expect(isRailPage('analysis', 'REPORT')).toBe(true);
+    expect(isRailPage('analyst', 'REPORT')).toBe(true);
     expect(isRailPage('agents', 'UNKNOWN')).toBe(false);
   });
 
@@ -63,20 +63,20 @@ describe('navigation', () => {
   });
 
   it('lands everyone on Hỏi', () => {
-    expect(landingFor()).toEqual({ module: 'analysis', sub: 'ASK' });
+    expect(landingFor()).toEqual({ module: 'analyst', sub: 'ASK' });
   });
 
   it('opens Agents on Đội agent and the other areas on their landing', () => {
     expect(firstPageOf('agents')).toBe('TEAM');
-    expect(firstPageOf('analysis')).toBeUndefined();
+    expect(firstPageOf('analyst')).toBeUndefined();
     expect(firstPageOf('home')).toBeUndefined();
     expect(firstPageOf('account')).toBe('PROFILE');
   });
 
   it('keeps Phân tích, Dữ liệu and Quản trị to their doors', () => {
-    const ids = (area: 'analysis' | 'data' | 'admin') =>
+    const ids = (area: 'analyst' | 'data' | 'admin') =>
       (AREA_RAILS[area] ?? []).flatMap((group) => group.items.map((item) => item.id));
-    expect(ids('analysis')).toContain('DASHBOARD');
+    expect(ids('analyst')).toContain('DASHBOARD');
     expect(ids('data')).toEqual([
       'SOURCES',
       'UPLOAD',
@@ -95,7 +95,7 @@ describe('navigation', () => {
       'PRIVACY',
     ]);
     expect(ROUTE_MAP.admin?.SYSTEM).toBeDefined();
-    expect(ROUTE_MAP.analysis?.DASHBOARD).toBeDefined();
+    expect(ROUTE_MAP.analyst?.DASHBOARD).toBeDefined();
   });
 
   it('keeps a page that left the rail under its door', () => {
@@ -113,7 +113,7 @@ describe('navigation', () => {
 describe('screenOf', () => {
   it('opens every route of the map and nothing else', () => {
     // An unknown page used to fall back to the area's landing, so /data/foo or an old bookmark
-    // (/analysis/vault) silently showed Dữ liệu or Phân tích as if the link had worked.
+    // (/analyst/vault) silently showed Dữ liệu or Phân tích as if the link had worked.
     const areas = Object.keys(ROUTE_MAP) as AreaId[];
     fc.assert(
       fc.property(fc.constantFrom(...areas), fc.string({ minLength: 1 }), (area, page) => {
@@ -123,6 +123,6 @@ describe('screenOf', () => {
     for (const area of areas)
       for (const page of Object.keys(ROUTE_MAP[area])) expect(screenOf(area, page)).toBeDefined();
     expect(screenOf('data', 'FOO')).toBeUndefined();
-    expect(screenOf('analysis', 'VAULT')).toBeUndefined();
+    expect(screenOf('analyst', 'VAULT')).toBeUndefined();
   });
 });

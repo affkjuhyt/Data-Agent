@@ -29,10 +29,10 @@ const AGENT_KEY = 'da.agent.open';
 const stored = (key: string) =>
   typeof window !== 'undefined' && window.localStorage.getItem(key) === '1';
 const MOBILE_ROUTES: Record<MobileTab, { area: AreaId; page?: string }> = {
-  ask: { area: 'analysis', page: 'ASK' },
-  pinned: { area: 'analysis', page: 'DASHBOARD' },
-  mine: { area: 'analysis', page: 'SESSIONS' },
-  digest: { area: 'analysis', page: 'DIGEST' },
+  ask: { area: 'analyst', page: 'ASK' },
+  pinned: { area: 'analyst', page: 'DASHBOARD' },
+  mine: { area: 'analyst', page: 'SESSIONS' },
+  digest: { area: 'analyst', page: 'DIGEST' },
   sources: { area: 'data', page: 'SOURCES' },
   'needs-you': { area: 'needs-you' },
 };

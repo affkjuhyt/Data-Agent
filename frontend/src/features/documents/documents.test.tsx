@@ -9,7 +9,6 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
-import { CreateCollectionDialog } from './CollectionDialogs';
 import RedirectToAsk from '../ask/RedirectToAsk';
 import DocumentsPage from './DocumentsPage';
 import DocumentViewerPage from './DocumentViewerPage';
@@ -20,6 +19,9 @@ import ValidityPage from './ValidityPage';
 const navigate = vi.fn();
 let routeId: string | undefined;
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+vi.mock('../../components/shell/useCapabilities', () => ({
+  useCapabilities: () => new Set(['admin_data']),
+}));
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -42,7 +44,7 @@ describe('DocumentViewerPage', () => {
     expect(screen.getByRole('heading', { name: 'Hợp đồng tín dụng' })).toBeInTheDocument();
     expect(screen.getByText('Trang 3 / 12')).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: /Số tiền vay/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Trường · 14' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Trường (14)' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -57,14 +59,41 @@ describe('DocumentViewerPage', () => {
     expect(screen.queryByText('Số tiền vay: độ tin thấp do chữ viết tay đè lên số in')).toBeNull();
   });
 
-  it('turns pages and switches to the OCR text', async () => {
+  it('turns pages, switches to the text and edits it in place', async () => {
     routeId = 'doc-hs-0187';
     wrap(<DocumentViewerPage />);
     await screen.findByText('Trang 3 / 12');
-    fireEvent.click(screen.getByRole('radio', { name: 'Văn bản OCR' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Văn bản' }));
     expect(await screen.findByText(/Bên B đồng ý cho Bên A vay/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
     expect(await screen.findByText('Trang 4 / 12')).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Các trang' })).getByRole('button', {
+        name: 'Trang 3',
+      }),
+    );
+    expect(await screen.findByText('Trang 3 / 12')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa văn bản trang' }));
+    const text = await screen.findByRole('textbox', { name: 'Văn bản trang 3' });
+    fireEvent.change(text, { target: { value: 'Bên B đồng ý cho Bên A vay 1.250.000.000 đồng.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu trang' }));
+    expect(
+      await screen.findByText('Đã lưu trang 3. Các đoạn sẽ được chia lại.'),
+    ).toBeInTheDocument();
+  });
+
+  it('removes the document and goes back to its collection', async () => {
+    routeId = 'doc-hs-0187';
+    wrap(<DocumentViewerPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Thao tác khác với/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá tài liệu' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xoá' }),
+    );
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('data', 'COLLECTION', expect.any(String)),
+    );
   });
 
   it('lists chunks and history in their tabs', async () => {
@@ -72,17 +101,15 @@ describe('DocumentViewerPage', () => {
     wrap(<DocumentViewerPage />);
     // Chunks come with each page (A2), numbered in the document's order.
     fireEvent.click(await screen.findByRole('tab', { name: 'Đoạn văn' }));
-    expect(await screen.findByText('tr.3 · đoạn 1')).toBeInTheDocument();
-    expect(screen.getByText('tr.5 · đoạn 3')).toBeInTheDocument();
+    expect(await screen.findByText('Trang 3, đoạn 1')).toBeInTheDocument();
+    expect(screen.getByText('Trang 5, đoạn 3')).toBeInTheDocument();
     expect(screen.getByText(/412 đoạn trong bộ sưu tập/)).toBeInTheDocument();
     // Figma's Liên kết tab is not in the design.
     expect(screen.queryByRole('tab', { name: 'Liên kết' })).toBeNull();
 
     // The versions, then who read or changed it from the audit log.
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử' }));
-    expect(
-      await screen.findByText(/^08\/10 \d\d:42 · Người dùng xem tài liệu$/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Người dùng xem tài liệu')).toBeInTheDocument();
     expect(screen.getByText(/Agent sửa thông tin tài liệu/)).toBeInTheDocument();
     expect(screen.getByText(/Nạp Hợp đồng tín dụng/)).toBeInTheDocument();
   });
@@ -129,51 +156,172 @@ describe('DocumentViewerPage', () => {
   });
 });
 
-describe('DocumentsPage', () => {
-  it('lists documents by tab and opens one in the viewer', async () => {
+describe('DocumentsPage, the library', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('lists every document, narrows to a collection and opens one in the viewer', async () => {
     wrap(<DocumentsPage />);
-    expect(await screen.findByRole('tab', { name: 'Quy định · 4' })).toBeInTheDocument();
     expect(await screen.findByText('Thông tư phân loại nợ (2024)')).toBeInTheDocument();
-    expect(screen.getByText('Hết hiệu lực 30/09')).toBeInTheDocument();
-    // The panel shows the first document until another is picked.
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 9 / 9 tài liệu');
+    expect(screen.getByText('Hết hiệu lực 30/09/2026')).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { name: 'Thông tư phân loại nợ (sửa đổi 2026)' }),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Nội bộ · 5' }));
-    fireEvent.click(await screen.findByRole('row', { name: /Quy chế trích lập dự phòng nội bộ/ }));
-    fireEvent.click(await screen.findByRole('link', { name: 'Mở tài liệu' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('data', 'DOCUMENT', 'doc-provision'));
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Đang xử lý · 3' }));
-    expect(
-      await screen.findByRole('progressbar', { name: 'Tiến độ Công văn hướng dẫn trích lập 2026' }),
+      screen.getByRole('progressbar', { name: 'Tiến độ Công văn hướng dẫn trích lập 2026' }),
     ).toHaveAttribute('aria-valuenow', '62');
+
+    // Under 1024px (jsdom) the column with the collections starts folded.
+    const unfold = screen.queryByRole('button', { name: 'Hiện bộ lọc' });
+    if (unfold) fireEvent.click(unfold);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm tài liệu' }), {
+      target: { value: 'TT 31' },
+    });
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 / 9 tài liệu');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm tài liệu' }), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Hết hiệu lực/ }));
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 2 / 9 tài liệu, 1 bộ lọc');
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
+    const nav = screen.getByRole('navigation', { name: 'Bộ sưu tập' });
+    fireEvent.click(within(nav).getByRole('button', { name: /Văn bản pháp quy/ }));
+    expect(navigate).toHaveBeenCalledWith('data', 'COLLECTION', 'col-regulation');
+
+    fireEvent.click(screen.getByRole('row', { name: 'Mở Thông tư phân loại nợ (2024)' }));
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết tài liệu' });
+    expect(within(panel).getByText('TT 31/2024/TT-NHNN')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('link', { name: 'Mở tài liệu' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('data', 'DOCUMENT', 'doc-tt31'));
   });
 
-  it('uploads files and warns about duplicates first', async () => {
+  it('shows only the collection in the route, with its purpose', async () => {
+    routeId = 'col-regulation';
+    wrap(<DocumentsPage />);
+    expect(await screen.findByRole('heading', { name: 'Văn bản pháp quy' })).toBeInTheDocument();
+    expect(screen.getByText(/Tra cứu văn bản pháp quy/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 4 / 4 tài liệu'),
+    );
+    expect(screen.queryByText('Quy chế trích lập dự phòng nội bộ')).not.toBeInTheDocument();
+  });
+
+  it('uploads files into the collection in view', async () => {
+    routeId = 'col-regulation';
     wrap(<DocumentsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Nạp tài liệu' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nạp tệp vào bộ sưu tập' });
-    // The file input behind "Kéo thả hoặc chọn tệp" is hidden from the accessibility tree.
+    const dialog = await screen.findByRole('dialog', { name: 'Nạp tài liệu' });
     fireEvent.change(dialog.querySelector('input[type="file"]') as HTMLInputElement, {
       target: {
         files: [
-          new File(['x'], 'HS_LD2409_0187.pdf', { type: 'application/pdf' }),
-          new File(['y'], 'HS_LD2410_0001.pdf', { type: 'application/pdf' }),
+          new File(['x'], 'TT_01.pdf', { type: 'application/pdf' }),
+          new File(['y'], 'TT_02.pdf', { type: 'application/pdf' }),
         ],
       },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Bộ sưu tập' }));
-    fireEvent.click((await screen.findAllByRole('option'))[0]);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Nạp' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Nạp 2 tệp' }));
     expect(
-      // One request per file (A2); a duplicate is only known from the answer to its upload.
-      await screen.findByText('Đã nhận 2 tệp. Agent Tài liệu đang tiền xử lý.'),
+      await screen.findByText('Đã nhận 2 tệp. Agent Tài liệu đang xử lý.'),
     ).toBeInTheDocument();
   });
-});
 
+  it('creates a collection with the media kinds ticked and opens it', async () => {
+    wrap(<DocumentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo bộ sưu tập' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo bộ sưu tập' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên' }), {
+      target: { value: 'Biên bản kiểm tra' },
+    });
+    expect(within(dialog).getByText('Mã: bien_ban_kiem_tra')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo' }));
+    expect(await within(dialog).findByText('Ghi mục đích sử dụng.')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Mục đích sử dụng' }), {
+      target: { value: 'kiểm tra sau cho vay' },
+    });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'PDF' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        'data',
+        'COLLECTION',
+        expect.stringMatching(/^col-new-/),
+      ),
+    );
+  });
+
+  it('edits a collection that holds documents without its purpose, and archives it', async () => {
+    routeId = 'col-regulation';
+    wrap(<DocumentsPage />);
+    await screen.findByRole('heading', { name: 'Văn bản pháp quy' });
+    await screen.findByText('Thông tư phân loại nợ (2024)');
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Văn bản pháp quy' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa bộ sưu tập' }));
+    // The form replaces the dialog that waited for the read.
+    const purpose = await screen.findByRole('textbox', { name: 'Mục đích sử dụng' });
+    const dialog = screen.getByRole('dialog', { name: 'Sửa Văn bản pháp quy' });
+    expect(purpose).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên' }), {
+      target: { value: 'Văn bản pháp luật' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Đã lưu bộ sưu tập Văn bản pháp luật.')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Thao tác với Văn bản pháp/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Lưu trữ' }));
+    expect(await screen.findByText('Văn bản pháp luật: đã lưu trữ.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Nạp tài liệu' })).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Thao tác với Văn bản pháp/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Mở lại' }));
+    expect(await screen.findByText('Văn bản pháp luật: mở lại.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Nạp tài liệu' })).toBeInTheDocument();
+  });
+
+  it('says why a collection could not be archived when someone changed it first', async () => {
+    server.use(
+      http.patch('*/v1/collections/:id', () =>
+        HttpResponse.json(
+          { code: 'precondition_failed', title: 'Bộ sưu tập vừa được người khác sửa.' },
+          { status: 412 },
+        ),
+      ),
+    );
+    routeId = 'col-regulation';
+    wrap(<DocumentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Văn bản pháp quy' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Lưu trữ' }),
+    );
+    expect(await screen.findByText(/Không đổi được Văn bản pháp quy\./)).toBeInTheDocument();
+    // The confirmation stays open to try again or cancel.
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  it('edits a document and removes the ones selected', async () => {
+    wrap(<DocumentsPage />);
+    await screen.findByText('Biểu phí dịch vụ thẻ Q4');
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Biểu phí dịch vụ thẻ Q4' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa thông tin' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sửa thông tin tài liệu' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Số hiệu' }), {
+      target: { value: 'BP-04' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Đã lưu thông tin tài liệu.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Biểu phí dịch vụ thẻ Q4' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Quy trình thẩm định cho vay v7' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Xoá 2 tài liệu?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Xoá' }));
+    expect(await screen.findByText('Đã xoá 2 tài liệu.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText('Biểu phí dịch vụ thẻ Q4')).not.toBeInTheDocument(),
+    );
+  });
+});
 describe('QualityQueuePage', () => {
   it('confirms a page and moves to the next one', async () => {
     wrap(<QualityQueuePage />);
@@ -274,27 +422,6 @@ describe('ExtractionSchemaPage', () => {
 describe('DOC_ASK redirect', () => {
   it('sends the legacy document ask URL to Ask', () => {
     wrap(<RedirectToAsk />);
-    expect(navigate).toHaveBeenCalledWith('analysis', 'ASK');
-  });
-});
-
-describe('Collection dialogs', () => {
-  it('creates a collection', async () => {
-    const onCreated = vi.fn();
-    wrap(<CreateCollectionDialog open onClose={() => {}} onCreated={onCreated} />);
-    const dialog = await screen.findByRole('dialog', { name: 'Tạo bộ sưu tập' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Tên' }), {
-      target: { value: 'Biên bản kiểm tra sau cho vay' },
-    });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Mục đích sử dụng' }), {
-      target: { value: 'thẩm định tín dụng' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo' }));
-    await waitFor(() =>
-      expect(onCreated).toHaveBeenCalledWith({
-        id: 'col-new-1',
-        name: 'Biên bản kiểm tra sau cho vay',
-      }),
-    );
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 });

@@ -3,8 +3,8 @@ import { useAppState } from '../../AppStateContext';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { Field } from '../../design-system/Field';
-import { Input } from '../../design-system/Input';
+import { ConfirmDialog } from '../../design-system/ConfirmDialog';
+import { Menu } from '../../design-system/Menu';
 import { Textarea } from '../../design-system/Textarea';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
@@ -28,7 +28,10 @@ import {
   type FieldIssue,
   type PageBox,
 } from '../../lib/v1/documents';
+import { removeDocument } from '../../lib/v1/library';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { PageHeader } from '../../components/shell/PageHeader';
+import { DocumentEditDialog } from './DocumentEditDialog';
 import { CallViewer } from './CallViewer';
 import { EmailViewer } from './EmailViewer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
@@ -51,10 +54,10 @@ export default function DocumentViewerPage() {
   if (!routeId)
     return (
       <EmptyState
-        className="m-da-3xl"
+        className="m-8"
         icon="file"
         title="Chưa chọn tài liệu"
-        description="Mở một tài liệu từ bộ sưu tập hoặc danh sách tài liệu."
+        description="Mở một tài liệu từ thư viện tài liệu."
       />
     );
   return (
@@ -92,10 +95,16 @@ function normalize(doc: DocumentView): DocumentView {
 }
 
 type Tab = 'fields' | 'chunks' | 'history';
-type Mode = 'original' | 'ocr';
+type Mode = 'original' | 'text';
 
+/*
+ * Pattern G: the document's header with its actions, the pages on the left, the page in the
+ * middle (its original, or its text, which is edited in place) and what the agent read of it on
+ * the right.
+ */
 function FileViewer({ doc }: { doc: DocumentView }) {
   const { navigate } = useAppState();
+  const toast = useToast();
   const hasPages = doc.page_count > 0;
   // A citation opens the page it cites (focusPage.ts), with the cited cell's box when it names
   // one (DI-12); otherwise the document's focus page.
@@ -103,7 +112,6 @@ function FileViewer({ doc }: { doc: DocumentView }) {
   const [pageNo, setPageNo] = useState(() =>
     Math.min(Math.max(focus?.page ?? doc.focus_page, 1), Math.max(doc.page_count, 1)),
   );
-  /** The page with the cited cell outlined, when the citation named one on this page. */
   const cited = (p: DocumentPage): DocumentPage =>
     focus?.box && focus.page === p.number
       ? {
@@ -117,59 +125,104 @@ function FileViewer({ doc }: { doc: DocumentView }) {
   const [mode, setMode] = useState<Mode>('original');
   const [tab, setTab] = useState<Tab>('fields');
   const [editingPage, setEditingPage] = useState(false);
-  const [editingInfo, setEditingInfo] = useState(false);
-  // Newly uploaded documents have no pages until the ingest worker finishes. Do not send page 0
-  // to the API: its schema correctly rejects it, but the viewer should show the designed waiting
-  // state instead of leaking a 422 to the user.
+  const [dialog, setDialog] = useState<'edit' | 'remove' | null>(null);
+  // A new upload has no pages until the worker finishes; page 0 is never asked for (422).
   const page = useV1(
     ['getDocumentPage', doc.id, pageNo],
     hasPages ? () => getDocumentPage(doc.id, pageNo) : null,
   );
-  // Only a PDF is embedded as itself. Any other original (an uploaded HTML page above all) would
-  // run in the app's origin from a blob: URL and lose the styles it links to; it is shown as the
-  // text the worker extracted, in the document's own structure.
+  // Only a PDF is embedded as itself: any other original (HTML above all) would run in the app's
+  // origin from a blob: URL; it is shown as the text the worker extracted.
   const pdf = doc.media === 'pdf';
   const original = useV1(
     ['getDocumentOriginal', doc.id, pdf],
     pdf ? () => getDocumentOriginal(doc.id) : null,
   );
   const paged = pdf || doc.media === 'image';
-  const canEditText = hasPages && (!paged || mode === 'ocr');
+  const showText = !paged || mode === 'text';
   const collection = doc.collection;
+  const back = () =>
+    collection ? navigate('data', 'COLLECTION', collection.id) : navigate('data', 'COLLECTIONS');
+  const remove = useV1Mutation(() => removeDocument(doc.id), {
+    invalidates: [['listLibraryDocuments']],
+    onSuccess: () => {
+      toast({ tone: 'success', message: `Đã xoá ${doc.title}.` });
+      back();
+    },
+  });
+  const download = useV1Mutation(() => getDocumentOriginal(doc.id), {
+    onSuccess: (url) => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = doc.file_name;
+      link.click();
+    },
+    onError: (e) => toast({ tone: 'error', message: `Không tải được bản gốc. ${e.message}` }),
+  });
+  const goTo = (n: number) => {
+    setEditingPage(false);
+    setPageNo(n);
+  };
 
   return (
-    <div className="flex min-h-full">
-      <section
-        aria-label="Trang tài liệu"
-        className="flex min-w-0 flex-1 flex-col items-center bg-subtle pb-da-3xl"
-      >
-        {doc.summary_text && <Notice tone="info">{doc.summary_text}</Notice>}
-        <div className="flex w-full flex-wrap items-center gap-da-md border-b border-border bg-card px-da-xl py-da-md">
-          <span className="whitespace-nowrap text-muted-foreground da-caption">
-            Phi cấu trúc ›{' '}
-            {collection ? (
-              <Button
-                kind="ghost"
-                size="sm"
-                className="h-auto px-0 py-0 text-inherit underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => navigate('data', 'COLLECTION', collection.id)}
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        bordered
+        kind="document"
+        breadcrumb={['Dữ liệu', 'Tài liệu', ...(collection ? [collection.name] : [])]}
+        title={doc.title}
+        description={[doc.file_name, doc.validity?.text ?? 'chưa ghi hiệu lực'].join(', ')}
+        actions={
+          <>
+            <Button kind="ghost" loading={download.pending} onClick={() => download.run()}>
+              Tải bản gốc
+            </Button>
+            <Button kind="secondary" onClick={() => setDialog('edit')}>
+              Sửa thông tin
+            </Button>
+            <Menu
+              label={`Thao tác khác với ${doc.title}`}
+              items={[{ label: 'Xoá tài liệu', danger: true, onSelect: () => setDialog('remove') }]}
+            />
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1">
+        {doc.page_count > 1 && (
+          <nav
+            aria-label="Các trang"
+            className="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-card p-2 max-[1023px]:hidden"
+          >
+            {Array.from({ length: doc.page_count }, (_, index) => index + 1).map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-current={n === pageNo ? 'page' : undefined}
+                aria-label={`Trang ${n}`}
+                onClick={() => goTo(n)}
+                className={cn(
+                  'flex h-16 items-end justify-center rounded-md border pb-1 text-[12px] tabular-nums',
+                  n === pageNo
+                    ? 'border-foreground text-foreground'
+                    : 'border-border text-muted-foreground hover:border-border-strong',
+                )}
               >
-                {collection.name}
-              </Button>
-            ) : null}{' '}
-            ›
-          </span>
-          <span className="truncate text-foreground da-mono">{doc.file_name}</span>
-          <span className="flex-1" />
-          <span className="flex items-center gap-da-xs">
+                {n}
+              </button>
+            ))}
+          </nav>
+        )}
+        <section aria-label="Trang tài liệu" className="flex min-w-0 flex-1 flex-col bg-subtle">
+          {doc.summary_text && <Notice tone="info">{doc.summary_text}</Notice>}
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-2">
             <PageButton
               label="Trang trước"
               disabled={pageNo <= 1}
-              onClick={() => setPageNo((n) => n - 1)}
+              onClick={() => goTo(pageNo - 1)}
               flip
             />
             <span
-              className="whitespace-nowrap text-muted-foreground da-body-small"
+              className="whitespace-nowrap text-[13px] text-muted-foreground"
               aria-live="polite"
             >
               {hasPages ? `Trang ${pageNo} / ${doc.page_count}` : 'Đang chuẩn bị trang'}
@@ -177,111 +230,123 @@ function FileViewer({ doc }: { doc: DocumentView }) {
             <PageButton
               label="Trang sau"
               disabled={!hasPages || pageNo >= doc.page_count}
-              onClick={() => setPageNo((n) => n + 1)}
+              onClick={() => goTo(pageNo + 1)}
             />
-          </span>
-          {canEditText && (
-            <Button kind="secondary" onClick={() => setEditingPage((on) => !on)}>
-              {editingPage ? 'Đóng sửa trang' : 'Sửa trang này'}
-            </Button>
-          )}
-          {paged && (
-            <Segmented<Mode>
-              label="Cách xem trang"
-              value={mode}
-              onChange={setMode}
-              items={[
-                { value: 'original', label: 'Bản gốc' },
-                { value: 'ocr', label: 'Văn bản OCR' },
-              ]}
-            />
-          )}
-        </div>
-        <div className="h-da-2xl shrink-0" />
-        {hasPages ? (
-          <AsyncRegion state={page} what="trang" skeletonRows={8}>
-            {(p) =>
-              !paged ? (
-                <PageText page={p} />
-              ) : mode === 'original' && original.data && cited(p) === p ? (
-                <OriginalPdf url={original.data} fileName={doc.file_name} />
-              ) : mode === 'original' && hasGeometry(cited(p)) ? (
-                // A cited cell is outlined on the page image: an embedded PDF cannot be drawn on.
-                <PageImage page={cited(p)} />
-              ) : (
-                <PageText page={p} />
-              )
-            }
-          </AsyncRegion>
-        ) : (
-          <EmptyState
-            className="m-da-3xl"
-            icon="file"
-            title="Tài liệu đang được chuẩn bị"
-            description="Agent đang nhận dạng và tạo các trang đọc. Bạn có thể quay lại sau ít phút."
-          />
-        )}
-        {editingPage && canEditText && page.data && (
-          <PageEditor
-            documentId={doc.id}
-            pageNo={pageNo}
-            text={page.data.text}
-            onClose={() => setEditingPage(false)}
-          />
-        )}
-      </section>
-
-      <aside
-        aria-label="Agent đã đọc"
-        className="flex w-[460px] shrink-0 flex-col gap-da-lg border-l border-border bg-card p-da-xl max-[1023px]:hidden"
-      >
-        <div className="flex flex-col gap-da-xs">
-          <div className="flex items-start justify-between gap-da-md">
-            <h1 className="text-foreground da-heading-2">{doc.type_label}</h1>
-            <Button kind="ghost" onClick={() => setEditingInfo((on) => !on)}>
-              {editingInfo ? 'Đóng' : 'Sửa thông tin'}
-            </Button>
+            <span className="flex-1" />
+            {paged && (
+              <Segmented<Mode>
+                label="Cách xem trang"
+                value={mode}
+                onChange={(next) => {
+                  setEditingPage(false);
+                  setMode(next);
+                }}
+                items={[
+                  { value: 'original', label: 'Bản gốc' },
+                  { value: 'text', label: 'Văn bản' },
+                ]}
+              />
+            )}
+            {hasPages && showText && !editingPage && (
+              <Button kind="secondary" size="sm" onClick={() => setEditingPage(true)}>
+                Sửa văn bản trang
+              </Button>
+            )}
           </div>
-          <p
-            className={
-              doc.validity?.warn
-                ? 'text-warning da-body-small'
-                : 'text-muted-foreground da-body-small'
-            }
-          >
-            {doc.validity?.text ?? 'Chưa ghi hiệu lực'}
-          </p>
-          {editingInfo && <InfoEditor doc={doc} onClose={() => setEditingInfo(false)} />}
-          {doc.signals.length > 0 && (
-            <div className="flex flex-wrap gap-x-da-sm gap-y-da-xs">
-              {doc.signals.map((s) => (
-                <StatusChip key={s.text} tone={s.tone}>
-                  {s.text}
-                </StatusChip>
-              ))}
-            </div>
-          )}
-        </div>
-        <Tabs<Tab>
-          label="Nội dung agent đọc"
-          value={tab}
-          onChange={setTab}
-          items={[
-            {
-              value: 'fields',
+          <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
+            {!hasPages ? (
+              <EmptyState
+                icon="file"
+                title="Tài liệu đang được chuẩn bị"
+                description="Agent đang nhận dạng và tạo các trang đọc. Quay lại sau ít phút."
+              />
+            ) : (
+              <AsyncRegion state={page} what="trang" skeletonRows={8}>
+                {(p) =>
+                  editingPage ? (
+                    <PageEditor
+                      documentId={doc.id}
+                      pageNo={pageNo}
+                      text={p.text}
+                      onClose={() => setEditingPage(false)}
+                    />
+                  ) : showText ? (
+                    <PageText page={p} />
+                  ) : original.data && cited(p) === p ? (
+                    <OriginalPdf url={original.data} fileName={doc.file_name} />
+                  ) : hasGeometry(cited(p)) ? (
+                    // A cited cell is outlined on the page image: an embedded PDF cannot be drawn on.
+                    <PageImage page={cited(p)} />
+                  ) : (
+                    <PageText page={p} />
+                  )
+                }
+              </AsyncRegion>
+            )}
+          </div>
+        </section>
+        <aside
+          aria-label="Agent đã đọc"
+          className="flex w-[400px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4 max-[1023px]:hidden"
+        >
+          <div className="flex flex-col gap-2">
+            <h2 className="text-[14px] font-semibold">{doc.type_label}</h2>
+            {doc.signals.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {doc.signals.map((s) => (
+                  <StatusChip key={s.text} tone={s.tone}>
+                    {s.text}
+                  </StatusChip>
+                ))}
+              </div>
+            )}
+          </div>
+          <Tabs<Tab>
+            label="Nội dung agent đọc"
+            value={tab}
+            onChange={setTab}
+            items={[
               // No fields read is not "0 fields": the count shows only when there are some.
-              label: doc.fields.length ? `Trường · ${formatNumber(doc.fields.length)}` : 'Trường',
-            },
-            { value: 'chunks', label: 'Đoạn văn' },
-            { value: 'history', label: 'Lịch sử' },
-          ]}
+              {
+                value: 'fields',
+                label: doc.fields.length ? `Trường (${formatNumber(doc.fields.length)})` : 'Trường',
+              },
+              { value: 'chunks', label: 'Đoạn văn' },
+              { value: 'history', label: 'Lịch sử' },
+            ]}
+          />
+          <div role="tabpanel" className="flex flex-col gap-4">
+            {tab === 'fields' && <FieldsTab doc={doc} onJump={goTo} />}
+            {tab === 'chunks' && <ChunksTab doc={doc} onJump={goTo} />}
+            {tab === 'history' && <HistoryTab id={doc.id} />}
+          </div>
+        </aside>
+      </div>
+      {dialog === 'edit' && (
+        <DocumentEditDialog
+          document={{
+            id: doc.id,
+            title: doc.title,
+            doc_no: doc.doc_no ?? null,
+            issued_on: doc.issued_on ?? null,
+            effective_from: doc.effective_from ?? null,
+            effective_to: doc.effective_to ?? null,
+          }}
+          onClose={() => setDialog(null)}
         />
-        <div role="tabpanel" className="flex flex-col gap-da-lg">
-          {tab === 'fields' && <FieldsTab doc={doc} onJump={setPageNo} />}
-          {tab === 'chunks' && <ChunksTab doc={doc} onJump={setPageNo} />}
-          {tab === 'history' && <HistoryTab id={doc.id} />}
-        </div>
-      </aside>
+      )}
+      <ConfirmDialog
+        open={dialog === 'remove'}
+        title={`Xoá ${doc.title}?`}
+        confirmLabel="Xoá"
+        loading={remove.pending}
+        error={remove.error?.message}
+        onConfirm={() => remove.run()}
+        onCancel={() => setDialog(null)}
+      >
+        Tài liệu rời thư viện và không còn được tìm hay trích dẫn. Tệp gốc vẫn được giữ theo thời
+        hạn lưu của bộ sưu tập.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -404,63 +469,7 @@ function tableRows(text: string): string[][] | null {
   return lines.map((line) => line.split(' | '));
 }
 
-function InfoEditor({ doc, onClose }: { doc: DocumentView; onClose: () => void }) {
-  const toast = useToast();
-  const [title, setTitle] = useState(doc.title);
-  const [docNo, setDocNo] = useState(doc.doc_no ?? '');
-  const [issuedOn, setIssuedOn] = useState(doc.issued_on ?? '');
-  const save = useV1Mutation(
-    () =>
-      updateDocument(doc.id, {
-        title,
-        ...(docNo ? { doc_no: docNo } : {}),
-        ...(issuedOn ? { issued_on: issuedOn } : {}),
-      }),
-    {
-      invalidates: [['getDocumentView']],
-      onSuccess: () => {
-        toast({ tone: 'success', message: 'Đã lưu thông tin tài liệu.' });
-        onClose();
-      },
-      onError: (e) => toast({ tone: 'error', message: `Không lưu được. ${e.message}` }),
-    },
-  );
-  return (
-    <form
-      className="flex flex-col gap-da-md"
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.run(undefined);
-      }}
-    >
-      <Field label="Tiêu đề">
-        <Input
-          className="w-full"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </Field>
-      <Field label="Số hiệu">
-        <Input
-          className="w-full"
-          value={docNo}
-          onChange={(event) => setDocNo(event.target.value)}
-        />
-      </Field>
-      <Field label="Ngày ban hành" hint="YYYY-MM-DD">
-        <Input
-          className="w-full"
-          value={issuedOn}
-          onChange={(event) => setIssuedOn(event.target.value)}
-        />
-      </Field>
-      <Button type="submit" kind="primary" loading={save.pending}>
-        Lưu thông tin
-      </Button>
-    </form>
-  );
-}
-
+/** The page's stored text, edited where it is read; saving splits its chunks again. */
 function PageEditor({
   documentId,
   pageNo,
@@ -474,35 +483,46 @@ function PageEditor({
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState(text);
+  const empty = !draft.trim();
   const save = useV1Mutation(
     () => updateDocument(documentId, { page_no: pageNo, page_text: draft }),
     {
       invalidates: [['getDocumentPage'], ['listChunks'], ['listActivity']],
       onSuccess: () => {
-        toast({ tone: 'success', message: 'Đã lưu trang. Các đoạn sẽ được chia lại.' });
+        toast({ tone: 'success', message: `Đã lưu trang ${pageNo}. Các đoạn sẽ được chia lại.` });
         onClose();
       },
-      onError: (e) => toast({ tone: 'error', message: `Không lưu được. ${e.message}` }),
     },
   );
   return (
     <form
-      className="flex w-[560px] max-w-full flex-col gap-da-md px-da-xl pb-da-xl"
+      aria-label={`Sửa văn bản trang ${pageNo}`}
+      className="flex w-[720px] max-w-full flex-col gap-3 self-start rounded-lg border border-border bg-card p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!draft.trim()) {
-          toast({ tone: 'error', message: 'Trang không được để trống.' });
-          return;
-        }
-        save.run(undefined);
+        if (!empty) save.run();
       }}
     >
-      <Field label={`Văn bản trang ${pageNo}`}>
-        <Textarea rows={8} value={draft} onChange={(event) => setDraft(event.target.value)} />
-      </Field>
-      <Button type="submit" kind="primary" loading={save.pending}>
-        Lưu trang
-      </Button>
+      <Textarea
+        aria-label={`Văn bản trang ${pageNo}`}
+        rows={20}
+        value={draft}
+        error={empty ? 'Trang không được để trống.' : save.error?.message}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <div className="flex justify-end gap-2">
+        <Button kind="secondary" onClick={onClose}>
+          Huỷ
+        </Button>
+        <Button
+          type="submit"
+          kind="primary"
+          loading={save.pending}
+          disabled={empty || draft === text}
+        >
+          Lưu trang
+        </Button>
+      </div>
     </form>
   );
 }
@@ -608,14 +628,21 @@ function FieldRow({ field, onJump }: { field: ExtractedField; onJump: (page: num
           field.review ? 'border border-border' : 'border-b border-border',
         )}
       >
-        <span className="w-[110px] shrink-0 truncate text-muted-foreground da-mono">
+        <span className="w-[110px] shrink-0 truncate font-mono text-[12px] text-muted-foreground">
           {field.name}
         </span>
-        <span className="min-w-0 flex-1 text-foreground da-body-strong">{field.value}</span>
-        <span className="shrink-0 text-muted-foreground da-caption">tr.{field.page}</span>
-        <StatusChip tone={field.review ? 'warning' : 'success'}>
-          {field.confidence.toFixed(2).replace('.', ',')}
-        </StatusChip>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={field.value}>
+          {field.value}
+        </span>
+        <span className="shrink-0 text-[12px] text-muted-foreground">trang {field.page}</span>
+        {/* Only an uncertain value is marked; the others' confidence is plain. */}
+        {field.review ? (
+          <StatusChip tone="warning">{field.confidence.toFixed(2).replace('.', ',')}</StatusChip>
+        ) : (
+          <span className="w-9 shrink-0 text-right text-[12px] text-muted-foreground tabular-nums">
+            {field.confidence.toFixed(2).replace('.', ',')}
+          </span>
+        )}
       </Button>
     </li>
   );
@@ -673,8 +700,8 @@ function ChunksTab({ doc, onJump }: { doc: DocumentView; onJump: (page: number) 
                   onClick={() => onJump(c.page)}
                   className="h-auto w-full flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
                 >
-                  <span className="text-muted-foreground da-mono">
-                    tr.{c.page} · đoạn {c.ordinal}
+                  <span className="text-[12px] text-muted-foreground">
+                    Trang {c.page}, đoạn {c.ordinal}
                   </span>
                   <span className="text-foreground da-body-small">{c.text}</span>
                 </Button>
@@ -701,8 +728,9 @@ function HistoryTab({ id }: { id: string }) {
       {(p) => (
         <ul className="flex flex-col gap-da-lg">
           {p.items.map((a) => (
-            <li key={a.id} className="text-foreground da-body-small">
-              {a.when_text} · {a.text}
+            <li key={a.id} className="flex flex-col text-[13px]">
+              <span className="text-[12px] text-muted-foreground">{a.when_text}</span>
+              {a.text}
             </li>
           ))}
         </ul>

@@ -1,3 +1,4 @@
+import { nameCode } from '../nameCode';
 import { V1Error, type Page, api, ok, okAs, pathId } from './client';
 import { personNames } from './me';
 import type { components } from './schema';
@@ -308,16 +309,6 @@ export const listDataSpaceSummaries = async () => {
   return { ...page, items: page.items.map(readSummary) };
 };
 
-/** "Rủi ro tín dụng" → "RUI_RO_TIN_DUNG" (org.data_space.code). */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'D')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'DATA_SPACE';
 /** A2 has no GET /v1/data-spaces/{id}: one space is read from the list (the organisation's for
  *  an admin, the caller's own otherwise). */
 export const getDataSpace = async (id: string) => {
@@ -336,7 +327,7 @@ export const createDataSpace = async (body: CreateDataSpace) => {
   const created = await ok<Schemas['DataSpaceView']>(
     api.POST('/v1/data-spaces', {
       body: {
-        code: codeOf(body.name),
+        code: nameCode(body.name, 'DATA_SPACE', { upper: true }),
         name: body.name,
         description: body.description ?? null,
         steward_id: body.steward_id,

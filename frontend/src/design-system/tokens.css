@@ -70,6 +70,8 @@
   --kind-quality: var(--palette-8);
   --kind-document: var(--palette-4);
   --kind-agent: var(--palette-7);
+  /* The icon on a kind's 12% tile: the hue darkened to 3:1 or more on that tint. */
+  --kind-ink-mix: 55%;
 
   --space-xs: 4px;
   --space-sm: 6px;
@@ -155,12 +157,19 @@
   --color-shell-muted: var(--shell-muted);
   --color-shell-hover: var(--shell-hover);
   --color-kind-source: var(--kind-source);
+  --color-kind-source-ink: color-mix(in oklch, var(--kind-source) var(--kind-ink-mix), black);
   --color-kind-dataset: var(--kind-dataset);
+  --color-kind-dataset-ink: color-mix(in oklch, var(--kind-dataset) var(--kind-ink-mix), black);
   --color-kind-pipeline: var(--kind-pipeline);
+  --color-kind-pipeline-ink: color-mix(in oklch, var(--kind-pipeline) var(--kind-ink-mix), black);
   --color-kind-model: var(--kind-model);
+  --color-kind-model-ink: color-mix(in oklch, var(--kind-model) var(--kind-ink-mix), black);
   --color-kind-quality: var(--kind-quality);
+  --color-kind-quality-ink: color-mix(in oklch, var(--kind-quality) var(--kind-ink-mix), black);
   --color-kind-document: var(--kind-document);
+  --color-kind-document-ink: color-mix(in oklch, var(--kind-document) var(--kind-ink-mix), black);
   --color-kind-agent: var(--kind-agent);
+  --color-kind-agent-ink: color-mix(in oklch, var(--kind-agent) var(--kind-ink-mix), black);
   --color-scrim: var(--scrim);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);

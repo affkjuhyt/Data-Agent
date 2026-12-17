@@ -1,183 +1,234 @@
 import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
+import { Menu } from '../../design-system/Menu';
+import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { Segmented } from '../../design-system/Segmented';
 import { Tabs } from '../../design-system/Tabs';
+import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { formatDate } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
+  certifyKnowledgeVersion,
   getKnowledgePage,
-  listKnowledgePages,
   listKnowledgePageVersions,
+  submitKnowledgeVersion,
   type KnowledgeClaim,
-  type KnowledgeKind,
   type KnowledgePage,
-  type KnowledgePageStatus,
-  type KnowledgePageSummary,
+  type KnowledgePageVersion,
 } from '../../lib/v1/knowledge';
-import { useV1 } from '../../lib/v1/useV1';
+import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { MarkdownContent } from '../ask/components/MarkdownContent';
+import { KnowledgeEditorDialog } from './KnowledgeEditorDialog';
+import { KnowledgeLibraryPage } from './KnowledgeLibraryPage';
+import { KIND_LABEL, pageState } from './knowledgeLabels';
+import { RetirePageDialog } from './RetirePageDialog';
 
 /*
- * "P07 · Trang tri thức" (2405:14761, UC-07-10, UC-07-12): the compiled knowledge pages. The
- * index on the left (search, kind filter, each page with its kind and state), the page in the
- * middle under four tabs, its policy and links on the right. Figures in the summary are filled by
- * the system from a query when the page opens, under the reader's permissions — never written by
- * the model (BR-162) — and say which query and source they came from.
+ * Trang tri thức: KNOWLEDGE lists the pages, KNOWLEDGE/:id reads one (pattern G). The reader shows
+ * the served (certified) version; figures in its summary are filled by the system from a query
+ * under the reader's permissions, never written by the model. A newer version on its way (draft,
+ * waiting for review, reviewed) is announced above, with the step it needs next.
  */
 type Tab = 'content' | 'versions' | 'links' | 'policy';
-type Filter = 'all' | KnowledgeKind;
-type Tone = 'success' | 'info' | 'warning' | 'neutral' | 'error';
+type Step = Pick<KnowledgePageVersion, 'id' | 'version'>;
+const OPEN_OR_RETURNED: KnowledgePageVersion['status'][] = ['draft', 'pending_review', 'rejected'];
 
-const KIND: Record<KnowledgeKind, string> = {
-  metric: 'Chỉ số',
-  entity: 'Thực thể',
-  source: 'Nguồn',
-  topic: 'Chủ đề',
-};
-
-const STATUS: Record<KnowledgePageStatus, { label: string; tone: Tone }> = {
-  certified: { label: 'đã chứng nhận', tone: 'success' },
-  approved: { label: 'đã duyệt', tone: 'info' },
-  decertified: { label: 'tạm mất chứng nhận', tone: 'warning' },
-  needs_review: { label: 'cần xem lại', tone: 'warning' },
-  pending_review: { label: 'chờ duyệt', tone: 'info' },
-  draft: { label: 'nháp', tone: 'neutral' },
-  retired: { label: 'đã ngừng', tone: 'neutral' },
+const VERSION_STATUS: Record<KnowledgePageVersion['status'], string> = {
+  draft: 'Nháp',
+  pending_review: 'Chờ duyệt',
+  reviewed: 'Đã duyệt, chờ chứng nhận',
+  certified: 'Đang phục vụ',
+  superseded: 'Đã thay',
+  rejected: 'Bị trả lại',
 };
 
 export default function KnowledgePageView() {
-  const { routeId, navigate } = useAppState();
-  const pages = useV1(['listKnowledgePages'], listKnowledgePages);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
-  const items = pages.data?.items ?? [];
-  const id = routeId || items[0]?.id;
-  const page = useV1(['getKnowledgePage', id], id ? () => getKnowledgePage(id) : null);
+  const { routeId } = useAppState();
+  return routeId ? <Reader key={routeId} id={routeId} /> : <KnowledgeLibraryPage />;
+}
 
-  const shown = items.filter(
-    (p) =>
-      (filter === 'all' || p.kind === filter) &&
-      p.title.toLowerCase().includes(query.trim().toLowerCase()),
+function Reader({ id }: { id: string }) {
+  const { navigate } = useAppState();
+  const toast = useToast();
+  const canWrite = useCapabilities().has('steward');
+  const page = useV1(['getKnowledgePage', id], () => getKnowledgePage(id));
+  const versions = useV1(['listKnowledgePageVersions', id], () => listKnowledgePageVersions(id));
+  const [dialog, setDialog] = useState<'edit' | 'retire' | null>(null);
+  const step = useV1Mutation(
+    ({ version, action }: { version: Step; action: 'submit' | 'certify' }) =>
+      action === 'submit'
+        ? submitKnowledgeVersion(version.id)
+        : certifyKnowledgeVersion(version.id),
+    {
+      invalidates: [['getKnowledgePage'], ['listKnowledgePageVersions'], ['listKnowledgePages']],
+      onSuccess: (_, { version, action }) =>
+        toast({
+          tone: 'success',
+          message:
+            action === 'submit'
+              ? `Đã gửi duyệt v${version.version}. Người sở hữu trang duyệt ở Cần bạn.`
+              : `Đã chứng nhận v${version.version}. Trang phục vụ phiên bản này.`,
+        }),
+      onError: (e) => toast({ tone: 'error', message: e.message }),
+    },
   );
-  const count = (kind: KnowledgeKind) => items.filter((p) => p.kind === kind).length;
+
+  const p = page.data;
+  const retired = p?.status === 'retired';
+  const latest = [...(versions.data?.items ?? [])].sort((a, b) => b.version - a.version)[0];
+  // A reviewed version is already the served one (the review publishes it); what comes after it
+  // is a draft, one waiting for review, or one sent back.
+  const coming =
+    latest && OPEN_OR_RETURNED.includes(latest.status) && latest.id !== p?.version_id
+      ? latest
+      : null;
+  // One draft or waiting version per page (a unique index): the next edit waits for it.
+  const blocked = coming !== null && coming.status !== 'rejected';
+  const state = p ? pageState(p) : null;
 
   return (
     <div className="flex min-h-full flex-col">
-      <AsyncRegion state={page} what="trang tri thức">
-        {(p) => <Header page={p} />}
-      </AsyncRegion>
-      <div className="flex min-h-0 flex-1 gap-da-xl px-da-3xl pb-da-2xl pt-da-xl">
-        <nav aria-label="Trang tri thức" className="flex w-[300px] shrink-0 flex-col gap-[10px]">
-          <input
-            type="search"
-            aria-label="Tìm trang"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm trang, chỉ số, thuật ngữ…"
-            className="rounded-sm border border-border-strong bg-card px-[10px] py-da-md text-foreground da-body-small"
-          />
-          <Segmented<Filter>
-            label="Loại trang"
-            variant="pills"
-            value={filter}
-            onChange={setFilter}
-            items={(['all', 'metric', 'entity', 'source', 'topic'] as Filter[]).map((f) => ({
-              value: f,
-              label: f === 'all' ? `Tất cả ${items.length}` : `${KIND[f]} ${count(f)}`,
-            }))}
-          />
-          <ul className="flex flex-col gap-[10px]">
-            {shown.map((p) => (
-              <li key={p.id}>
-                <PageCard
-                  page={p}
-                  active={p.id === id}
-                  onOpen={() => navigate('data', 'KNOWLEDGE', p.id)}
+      <PageHeader
+        bordered
+        breadcrumb={['Dữ liệu', 'Trang tri thức', p?.title ?? '']}
+        title={
+          p ? (
+            <span className="flex items-center gap-[10px]">
+              {p.title}
+              {state?.tone && <StatusChip tone={state.tone}>{state.label}</StatusChip>}
+              {p.external_source && <Badge tone="warning">Nguồn ngoài</Badge>}
+            </span>
+          ) : (
+            'Trang tri thức'
+          )
+        }
+        description={p ? headline(p) : undefined}
+        actions={
+          <>
+            <Button kind="ghost" onClick={() => navigate('data', 'KNOWLEDGE')}>
+              Danh sách trang
+            </Button>
+            {p && canWrite && !retired && (
+              <>
+                <Menu
+                  label={`Thao tác khác với ${p.title}`}
+                  items={[
+                    { label: 'Ngừng trang', danger: true, onSelect: () => setDialog('retire') },
+                  ]}
                 />
-              </li>
-            ))}
-            {shown.length === 0 && (
-              <li className="text-muted-foreground da-body-small">Không có trang nào khớp.</li>
+                <Button kind="primary" disabled={blocked} onClick={() => setDialog('edit')}>
+                  Sửa trang
+                </Button>
+              </>
             )}
-          </ul>
-        </nav>
-        {page.data && <Body key={page.data.id} page={page.data} />}
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-da-lg px-da-3xl pb-da-2xl pt-da-xl">
+        {p && !retired && p.version_status === 'reviewed' && p.version_id && (
+          <Notice
+            tone="info"
+            action={
+              canWrite && (
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  loading={step.pending}
+                  onClick={() =>
+                    step.run({
+                      version: { id: p.version_id!, version: p.version },
+                      action: 'certify',
+                    })
+                  }
+                >
+                  Chứng nhận
+                </Button>
+              )
+            }
+          >
+            v{p.version} đang phục vụ, chưa chứng nhận. Người chứng nhận phải khác người viết và
+            người duyệt.
+          </Notice>
+        )}
+        {coming && !retired && (
+          <ComingVersion
+            version={coming}
+            canWrite={canWrite}
+            busy={step.pending}
+            onSubmit={() => step.run({ version: coming, action: 'submit' })}
+          />
+        )}
+        <AsyncRegion state={page} what="trang tri thức">
+          {(loaded) => <Body page={loaded} />}
+        </AsyncRegion>
       </div>
+      {dialog === 'edit' && p && <KnowledgeEditorDialog page={p} onClose={() => setDialog(null)} />}
+      <RetirePageDialog
+        page={dialog === 'retire' && p ? p : null}
+        onClose={() => setDialog(null)}
+      />
     </div>
   );
 }
 
-function PageCard({
-  page,
-  active,
-  onOpen,
-}: {
-  page: KnowledgePageSummary;
-  active: boolean;
-  onOpen: () => void;
-}) {
-  const status = STATUS[page.status];
-  return (
-    <Button
-      kind="ghost"
-      aria-current={active ? 'page' : undefined}
-      onClick={onOpen}
-      className={cn(
-        'h-auto w-full flex-col items-start gap-da-xs rounded-md border px-da-lg py-[10px] text-left',
-        active ? 'border-ring bg-accent' : 'border-border bg-card hover:bg-subtle',
-      )}
-    >
-      <span className="text-foreground da-body-strong">{page.title}</span>
-      <Badge tone={status.tone}>
-        {KIND[page.kind]} · {status.label}
-      </Badge>
-    </Button>
-  );
-}
-
-function Header({ page }: { page: KnowledgePage }) {
-  const status = STATUS[page.status];
+function headline(page: KnowledgePage): string {
   const valid = page.claims.filter((c) => c.status === 'valid').length;
   const expired = page.claims.length - valid;
+  const served = page.certified_at
+    ? `v${page.version} chứng nhận ${formatDate(page.certified_at)}${page.certified_by_name ? ` bởi ${page.certified_by_name}` : ''}`
+    : page.version_id
+      ? `v${page.version} đang phục vụ`
+      : 'Chưa có phiên bản đang phục vụ';
+  const claims = `${valid} khẳng định còn hiệu lực${expired > 0 ? `, ${expired} hết hiệu lực` : ''}`;
+  return `${KIND_LABEL[page.kind]}. ${served}. ${claims}.`;
+}
 
+/** A version after the served one: its state, and the step the writer takes next. */
+function ComingVersion({
+  version,
+  canWrite,
+  busy,
+  onSubmit,
+}: {
+  version: KnowledgePageVersion;
+  canWrite: boolean;
+  busy: boolean;
+  onSubmit: () => void;
+}) {
+  const text = {
+    draft: `Bản nháp v${version.version} chưa gửi duyệt. Gửi duyệt hoặc chờ xong mới viết được bản tiếp.`,
+    pending_review: `v${version.version} đang chờ người sở hữu trang duyệt ở Cần bạn.`,
+    rejected: `v${version.version} bị trả lại. Sửa trang để viết phiên bản mới.`,
+  }[version.status as (typeof OPEN_OR_RETURNED)[number]];
   return (
-    <PageHeader
-      bordered
-      breadcrumb={['Dữ liệu', 'Trang tri thức', KIND[page.kind], page.title]}
-      title={
-        <span className="flex items-center gap-[10px]">
-          {page.title}
-          <Badge tone={status.tone}>
-            {status.label[0].toUpperCase() + status.label.slice(1)} · v{page.version}
-          </Badge>
-          {page.external_source && <Badge tone="warning">Nguồn ngoài</Badge>}
-        </span>
+    <Notice
+      tone={version.status === 'rejected' ? 'warning' : 'info'}
+      action={
+        canWrite &&
+        version.status === 'draft' && (
+          <Button kind="secondary" size="sm" loading={busy} onClick={onSubmit}>
+            Gửi duyệt
+          </Button>
+        )
       }
-      description={[
-        `Trang ${KIND[page.kind].toLowerCase()}`,
-        page.certified_at
-          ? `v${page.version} chứng nhận ${formatDate(page.certified_at)}${page.certified_by_name ? ` bởi ${page.certified_by_name}` : ''}`
-          : `v${page.version}`,
-        `${valid} khẳng định còn hiệu lực`,
-        expired > 0 ? `${expired} hết hiệu lực` : null,
-        'số điền theo quyền của bạn lúc mở trang',
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-    />
+    >
+      {text}
+      {version.change_note ? ` Ghi chú: ${version.change_note}` : ''}
+    </Notice>
   );
 }
 
 function Body({ page }: { page: KnowledgePage }) {
   const [tab, setTab] = useState<Tab>('content');
   return (
-    <>
+    <div className="flex min-h-0 flex-1 gap-da-xl">
       <div className="flex min-w-0 flex-1 flex-col gap-da-lg">
         <Tabs<Tab>
           label="Nội dung trang"
@@ -185,7 +236,7 @@ function Body({ page }: { page: KnowledgePage }) {
           onChange={setTab}
           items={[
             { value: 'content', label: 'Nội dung' },
-            { value: 'versions', label: 'Phiên bản', count: page.version_count },
+            { value: 'versions', label: 'Phiên bản', count: page.latest_version },
             { value: 'links', label: 'Liên kết', count: page.links.length },
             { value: 'policy', label: 'Chính sách' },
           ]}
@@ -199,7 +250,7 @@ function Body({ page }: { page: KnowledgePage }) {
         <PolicyCard page={page} />
         <LinksCard page={page} />
       </aside>
-    </>
+    </div>
   );
 }
 
@@ -214,15 +265,16 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 function Content({ page }: { page: KnowledgePage }) {
   const valid = page.claims.filter((c) => c.status === 'valid').length;
+  const figures = page.summary.some((segment) => 'figure' in segment);
   return (
     <>
       <Card title="Tóm tắt">
-        <p className="max-w-[520px] text-foreground da-body-small">
+        <p className="max-w-[640px] text-foreground da-body-small">
           {page.summary.map((segment, i) =>
             'figure' in segment ? (
               <Tooltip
                 key={i}
-                content={`Điền từ lượt truy vấn ${segment.query_run_id} · ${segment.source_title}`}
+                content={`Điền từ lượt truy vấn ${segment.query_run_id}, nguồn ${segment.source_title}`}
               >
                 <Button
                   kind="ghost"
@@ -237,13 +289,22 @@ function Content({ page }: { page: KnowledgePage }) {
             ),
           )}
         </p>
-        <p className="max-w-[520px] text-muted-foreground da-caption">
-          Số màu xanh do hệ thống điền từ truy vấn lúc mở trang, không do mô hình viết; trỏ vào số
-          để xem lượt truy vấn và nguồn.
-        </p>
+        {figures && (
+          <p className="max-w-[640px] text-muted-foreground da-caption">
+            Số màu xanh do hệ thống điền từ truy vấn lúc mở trang, không do mô hình viết; trỏ vào số
+            để xem lượt truy vấn và nguồn.
+          </p>
+        )}
       </Card>
+      {page.body && (
+        <Card title="Nội dung">
+          <div className="max-w-[720px]">
+            <MarkdownContent text={page.body} />
+          </div>
+        </Card>
+      )}
       {page.claims.length > 0 && (
-        <Card title={`Khẳng định · ${valid} còn hiệu lực`}>
+        <Card title={`Khẳng định (${valid} còn hiệu lực)`}>
           <ClaimsTable claims={page.claims} />
         </Card>
       )}
@@ -266,7 +327,6 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
       { id: 'text', value: (row) => row.text },
       { id: 'source', value: (row) => row.source_title },
       { id: 'valid', value: (row) => row.valid_text },
-      { id: 'status', value: (row) => row.status },
     ],
     pageSize: 50,
   });
@@ -285,16 +345,9 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
             <SortableTh
               view={view}
               column="valid"
-              className="w-[120px] px-da-lg py-da-md font-normal"
+              className="w-[160px] px-da-lg py-da-md font-normal"
             >
               Hiệu lực
-            </SortableTh>
-            <SortableTh
-              view={view}
-              column="status"
-              className="w-[100px] px-da-lg py-da-md font-normal"
-            >
-              Trạng thái
             </SortableTh>
           </tr>
         </thead>
@@ -315,18 +368,16 @@ function ClaimsTable({ claims }: { claims: KnowledgeClaim[] }) {
                   <p className="text-foreground da-body-strong">{c.source_title}</p>
                   <p className="text-muted-foreground da-caption">{c.source_detail}</p>
                 </td>
-                <td
-                  className={cn(
-                    'px-da-lg py-[10px]',
-                    expired ? 'text-muted-foreground' : 'text-foreground',
-                  )}
-                >
-                  {c.valid_text}
-                </td>
                 <td className="px-da-lg py-[10px]">
-                  <StatusChip tone={expired ? 'neutral' : 'success'}>
-                    {expired ? 'Hết hạn' : 'Hiệu lực'}
-                  </StatusChip>
+                  {/* Only an expired claim is marked: the rest are in force. */}
+                  <span className={expired ? 'text-muted-foreground' : 'text-foreground'}>
+                    {c.valid_text}
+                  </span>
+                  {expired && (
+                    <span className="mt-1 block">
+                      <StatusChip tone="neutral">Hết hạn</StatusChip>
+                    </span>
+                  )}
                 </td>
               </tr>
             );
@@ -347,20 +398,33 @@ function Versions({ pageId }: { pageId: string }) {
       <AsyncRegion state={versions} what="phiên bản">
         {(page) => (
           <ul className="flex flex-col">
-            {page.items.map((v) => (
-              <li
-                key={v.id}
-                className="flex items-center gap-[10px] border-b border-border py-[6px] last:border-b-0"
-              >
-                <span className="w-[30px] text-foreground da-mono">v{v.version}</span>
-                <span className="min-w-0 flex-1 text-foreground da-body-small">
-                  {[v.change_note, formatDate(v.created_at)].filter(Boolean).join(' · ')}
-                </span>
-                <StatusChip tone={v.status === 'certified' ? 'success' : 'neutral'}>
-                  {v.status === 'certified' ? 'Đang phục vụ' : 'Đã thay'}
-                </StatusChip>
-              </li>
-            ))}
+            {[...page.items]
+              .sort((a, b) => b.version - a.version)
+              .map((v) => (
+                <li
+                  key={v.id}
+                  className="flex items-start gap-[10px] border-b border-border py-2 last:border-b-0"
+                >
+                  <span className="w-[30px] text-foreground da-mono">v{v.version}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-foreground da-body-small">
+                      {v.change_note ??
+                        (v.change_size === 'major' ? 'Thay đổi lớn' : 'Thay đổi nhỏ')}
+                    </span>
+                    <span className="text-muted-foreground da-caption">
+                      {formatDate(v.created_at)}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      'whitespace-nowrap da-caption',
+                      v.status === 'certified' ? 'text-foreground' : 'text-muted-foreground',
+                    )}
+                  >
+                    {VERSION_STATUS[v.status] ?? v.status}
+                  </span>
+                </li>
+              ))}
           </ul>
         )}
       </AsyncRegion>

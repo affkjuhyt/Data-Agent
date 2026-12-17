@@ -233,9 +233,9 @@ function ProfileView({ id }: { id: string }) {
     window.history.replaceState(
       null,
       '',
-      `/analysis/ask?q=${encodeURIComponent(`Giải thích chỉ số ${p.code}`)}`,
+      `/analyst/ask?q=${encodeURIComponent(`Giải thích chỉ số ${p.code}`)}`,
     );
-    navigate('analysis', 'ASK');
+    navigate('analyst', 'ASK');
   };
 
   return (

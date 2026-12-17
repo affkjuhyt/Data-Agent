@@ -240,12 +240,14 @@ Dịch vụ: Ingestion service (ingest). 22 endpoint.
 
 ### Tài liệu
 
-Dịch vụ: Document service (document). 20 endpoint.
+Dịch vụ: Document service (document). 22 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
 | GET | /v1/collections | Bộ sưu tập | 05-06 | ask |
 | POST | /v1/collections | Tạo bộ sưu tập | 05-06 | admin\_data |
+| GET | /v1/collections/{id} | Một bộ sưu tập (thêm 17/12/2026) | 05-06 | ask |
+| PATCH | /v1/collections/{id} | Sửa, lưu trữ hoặc mở lại bộ sưu tập (thêm 17/12/2026) | 05-06 | admin\_data |
 | POST | /v1/document-sources | Đăng ký nguồn đồng bộ | 05-01 | admin\_data |
 | POST | /v1/document-sources/{id}:sync | Đồng bộ ngay | 05-01 | admin\_data |
 | POST | /v1/documents | Tải tài liệu (multipart); 202 | 05-01 | upload |
@@ -863,6 +865,8 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | --- | --- | --- | --- |
 | GET /v1/collections | — | Danh sách Collection | — |
 | POST /v1/collections | code\*, name\*, media\_kinds, purpose\*, pii\_policy, retention\_days, ingest\_profile | Collection | — |
+| GET /v1/collections/{id} | — | Collection | 404 not\_found (không có, hoặc thuộc Data Space khác) |
+| PATCH /v1/collections/{id} | name, media\_kinds, purpose, pii\_policy, retention\_days, ingest\_profile, status | Collection | 409 invalid\_state (đang lập chỉ mục lại; đổi mục đích hoặc chính sách dữ liệu cá nhân khi đã có tài liệu), 412 precondition\_failed |
 | POST /v1/document-sources | collection\_id\*, kind\*, location\*, sync\_cron\*, credentials | DocumentSource | — |
 | POST /v1/document-sources/{id}:sync | — | 202, Location tới document\_source | — |
 | POST /v1/documents | file\*, collection\_id\*, doc\_no, effective\_from | 202, Location tới document. multipart/form-data; loại tệp theo nội dung (magic, thư mục zip), đuôi khác nội dung thì đọc theo nội dung và mở vấn đề field\_mismatch; trùng mã băm trong bộ sưu tập trả lại tài liệu đã có | 413 payload\_too\_large; 415 unsupported\_media\_type (PPTX, .msg, ghi âm, .doc, .xls) |

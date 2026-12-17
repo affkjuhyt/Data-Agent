@@ -144,7 +144,7 @@ function WatchForm({ options }: { options: MonitorOptions }) {
   const create = useV1Mutation(() => createMonitor(draft), {
     onSuccess: () => {
       toast({ tone: 'success', message: `Đã tạo theo dõi ${metric?.name ?? ''}` });
-      navigate('analysis', 'WATCH');
+      navigate('analyst', 'WATCH');
     },
   });
   const busy = create.pending;
@@ -169,7 +169,7 @@ function WatchForm({ options }: { options: MonitorOptions }) {
         title="Tạo theo dõi"
         actions={
           <>
-            <LinkButton area="analysis" page="WATCH" kind="ghost">
+            <LinkButton area="analyst" page="WATCH" kind="ghost">
               Huỷ
             </LinkButton>
             {blocker ? <Tooltip content={blocker}>{createButton}</Tooltip> : createButton}

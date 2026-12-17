@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 import App from './App';
+import { canonicalArea } from './appHosts';
 import { landingFor } from './AppStateContext';
 import { routePath } from './routePath';
 
@@ -19,9 +20,10 @@ import { routePath } from './routePath';
 type Params = { area: string; page?: string; id?: string };
 
 function canonical({ area, page, id }: Params): void {
-  if (page !== undefined && page !== page.toLowerCase())
+  const current = canonicalArea(area);
+  if (current !== area || (page !== undefined && page !== page.toLowerCase()))
     throw redirect({
-      href: `${routePath(area, page.toUpperCase(), id)}${window.location.search}`,
+      href: `${routePath(current, page?.toUpperCase(), id)}${window.location.search}`,
       replace: true,
     });
 }

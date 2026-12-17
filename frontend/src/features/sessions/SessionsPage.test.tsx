@@ -31,7 +31,7 @@ describe('SessionsPage', () => {
   it('lists the sessions and opens one by its id', async () => {
     renderWithToast(<SessionsPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Điều tra nợ xấu bán lẻ T9/ }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'SESSIONS', 'ws-npl-sept');
+    expect(navigate).toHaveBeenCalledWith('analyst', 'SESSIONS', 'ws-npl-sept');
   });
 
   it('says there is no session yet when the list is empty', async () => {
@@ -47,7 +47,7 @@ describe('SessionsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Notebook mới' }));
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith(
-        'analysis',
+        'analyst',
         'SESSIONS',
         expect.stringMatching(/^ws-new-/),
       ),
@@ -59,7 +59,7 @@ describe('SessionsPage', () => {
     renderWithToast(<SessionsPage />);
     expect(await screen.findByRole('link', { name: 'Dạng hội thoại' })).toHaveAttribute(
       'href',
-      expect.stringContaining('/analysis/ask/conv-reconcile-sept'),
+      expect.stringContaining('/analyst/ask/conv-reconcile-sept'),
     );
   });
 
@@ -140,7 +140,7 @@ describe('SessionsPage', () => {
     renderWithToast(<SessionsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo báo cáo' }));
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('analysis', 'REPORT', 'report-risk-sept'),
+      expect(navigate).toHaveBeenCalledWith('analyst', 'REPORT', 'report-risk-sept'),
     );
   });
 

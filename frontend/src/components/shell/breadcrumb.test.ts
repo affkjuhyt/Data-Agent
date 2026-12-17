@@ -32,7 +32,7 @@ describe('breadcrumb', () => {
   });
 
   it('is a single crumb on an area landing', () => {
-    expect(combineCrumbs(routeCrumbs('analysis', undefined), null)).toEqual([
+    expect(combineCrumbs(routeCrumbs('analyst', undefined), null)).toEqual([
       { label: 'Phân tích', current: true },
     ]);
   });

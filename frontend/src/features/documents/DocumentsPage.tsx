@@ -1,640 +1,533 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
+import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
+import { DetailPanel } from '../../design-system/DetailPanel';
 import { EmptyState } from '../../design-system/EmptyState';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Menu, type MenuEntry } from '../../design-system/Menu';
+import { Notice } from '../../design-system/Notice';
 import { RunStep } from '../../design-system/RunStep';
 import { StatusChip } from '../../design-system/StatusChip';
-import { Tabs } from '../../design-system/Tabs';
-import {
-  MatrixTable,
-  SortableTh,
-  TablePager,
-  TableToolbar,
-  useTableView,
-} from '../../design-system/tableView';
+import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { formatNumber, formatPercent, formatTime } from '../../lib/formatVN';
+import { formatDate, formatNumber, formatPercent } from '../../lib/formatVN';
+import { settleEach, settledToast } from '../../lib/settleEach';
 import { cn } from '../../lib/utils';
+import { getDocumentView } from '../../lib/v1/documents';
 import {
-  getDocumentCounts,
-  getDocumentView,
-  listLibrary,
-  type DocumentRow,
-  type DocumentView,
-  type LibraryQuery,
-} from '../../lib/v1/documents';
-import {
-  deleteUpload,
-  getUpload,
-  listUploads,
-  previewUpload,
-  type UploadDetail,
-  type RecentUpload,
-} from '../../lib/v1/sources';
+  getCollectionView,
+  listLibraryCollections,
+  listLibraryDocuments,
+  MEDIA_LABEL,
+  PII_LABEL,
+  removeDocument,
+  updateCollection,
+  type CollectionView,
+  type LibraryDocument,
+  type MediaKind,
+  type PiiPolicy,
+} from '../../lib/v1/library';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { HEAD_ROW, KeyValue, ROW } from './parts';
-import { UploadDocumentsDialog } from './UploadDocumentsDialog';
-import { LinkButton } from '../../components/shell/AppLink';
+import { useCapabilities } from '../../components/shell/useCapabilities';
+import { CollectionDialog } from './CollectionDialog';
+import { DocumentEditDialog } from './DocumentEditDialog';
+import { KeyValue } from './parts';
+import { sizeText, UploadDocumentsDialog } from './UploadDocumentsDialog';
 
-/*
- * "v3.1 · Phi cấu trúc · Tệp & tài liệu" (2065:2161) with its tabs Quy định (2102:13656), Nội bộ
- * (2102:13857) and Đang xử lý (2102:14058): every document across collections, its validity,
- * clauses and links. A row opens what the Document agent did on the right (400px); "Mở tài liệu"
- * goes to the viewer. "Nạp tài liệu" opens "Hộp thoại · upload".
- */
-type Tab = 'all' | 'regulation' | 'internal' | 'processing' | 'data_uploads';
-
-const QUERY: Record<Exclude<Tab, 'data_uploads'>, LibraryQuery> = {
-  all: {},
-  regulation: { category: 'regulation' },
-  internal: { category: 'internal' },
-  processing: { state: 'processing' },
+const VALIDITY_FACET = {
+  current: 'Còn hiệu lực',
+  future: 'Chưa có hiệu lực',
+  ended: 'Hết hiệu lực',
 };
 
+/*
+ * Thư viện tài liệu, pattern A with the collections as the first column: every document of the
+ * Data Space, or of the collection in the route (COLLECTION/:id). A row opens its panel; "Mở"
+ * goes to the viewer (pattern G), where pages are read and edited.
+ */
 export default function DocumentsPage() {
+  const { navigate, routeId } = useAppState();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('all');
-  const [selected, setSelected] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const remove = useV1Mutation(deleteUpload, {
-    invalidates: [['listUploads']],
-    onSuccess: () => {
-      setDeleting(null);
-      setSelected(null);
-      toast({ tone: 'success', message: 'Đã xóa tệp dữ liệu.' });
-    },
-    onError: (error) =>
-      toast({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Không thể xóa tệp dữ liệu.',
-      }),
-  });
-  const counts = useV1(['getDocumentCounts'], getDocumentCounts);
-  const rows = useV1(['listLibrary', tab], tab === 'data_uploads' ? null : () => listLibrary(QUERY[tab]));
-  const uploads = useV1(['listUploads'], listUploads);
-  // The panel opens on the first document until the reader picks one, as the frame draws it.
-  const shown =
-    selected ??
-    (tab === 'data_uploads' ? uploads.data?.items[0]?.id : rows.data?.items[0]?.id) ??
-    null;
+  // Collections need admin_data (the api's 403 otherwise); documents are anyone's who reads them.
+  const canAdmin = useCapabilities().has('admin_data');
+  const documents = useV1(['listLibraryDocuments'], listLibraryDocuments);
+  const collections = useV1(['listLibraryCollections'], listLibraryCollections);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<
+    | { kind: 'upload' | 'create-collection' }
+    | { kind: 'edit-collection' | 'archive-collection'; collection: CollectionView }
+    | { kind: 'edit-document'; document: LibraryDocument }
+    | null
+  >(null);
+  const [removing, setRemoving] = useState<LibraryDocument[]>([]);
+  const clearSelection = useRef<(() => void) | null>(null);
 
-  const categorised = !counts.data || counts.data.regulation !== undefined;
-  const label = (text: string, n: number | undefined) =>
-    n === undefined ? text : `${text} · ${formatNumber(n)}`;
+  const allCollections = collections.data ?? [];
+  const collection = allCollections.find((c) => c.id === routeId) ?? null;
+  const collectionName = useMemo(
+    () => new Map(allCollections.map((c) => [c.id, c.name])),
+    [allCollections],
+  );
+  const all = documents.data?.items ?? [];
+  const rows = useMemo(
+    () => (collection ? all.filter((d) => d.collection_id === collection.id) : all),
+    [all, collection],
+  );
+  const view = useTableView(rows, {
+    search: (d) => `${d.title} ${d.file_name} ${d.doc_no ?? ''}`,
+    filters: [
+      { id: 'status', label: 'Trạng thái', value: (d) => d.status.text },
+      { id: 'media', label: 'Loại tệp', value: (d) => d.media_label },
+      {
+        id: 'validity',
+        label: 'Hiệu lực',
+        value: (d) => (d.validity ? VALIDITY_FACET[d.validity.value] : 'Không ghi'),
+      },
+    ],
+    sorts: [
+      { id: 'title', value: (d) => d.title },
+      { id: 'status', value: (d) => d.status.text },
+      { id: 'validity', value: (d) => d.effective_from },
+      { id: 'updated', value: (d) => d.updated_at },
+    ],
+    url: true,
+  });
+
+  const remove = useV1Mutation(
+    (docs: LibraryDocument[]) => settleEach(docs, (d) => removeDocument(d.id)),
+    {
+      invalidates: [['listLibraryDocuments']],
+      onSuccess: (outcome) => {
+        if (outcome.done.some((d) => d.id === openId)) setOpenId(null);
+        clearSelection.current?.();
+        setRemoving(outcome.failed);
+        toast(settledToast(outcome, 'xoá', 'tài liệu', (d) => d.title));
+      },
+    },
+  );
+  const setStatus = useV1Mutation(
+    // Read first: the PATCH then carries this read's ETag, not one taken at write time.
+    async ({ target, status }: { target: CollectionView; status: 'active' | 'archived' }) => {
+      await getCollectionView(target.id);
+      return updateCollection(target.id, { status });
+    },
+    {
+      invalidates: [['listLibraryCollections'], ['getCollectionView']],
+      onSuccess: (saved) => {
+        setDialog(null);
+        toast({
+          tone: 'success',
+          message: `${saved.name}: ${saved.status === 'archived' ? 'đã lưu trữ' : 'mở lại'}.`,
+        });
+      },
+      onError: (e, { target }) =>
+        toast({ tone: 'error', message: `Không đổi được ${target.name}. ${e.message}` }),
+    },
+  );
+
+  const rowActions = (d: LibraryDocument): MenuEntry[] => [
+    { label: 'Mở tài liệu', onSelect: () => navigate('data', 'DOCUMENT', d.id) },
+    { label: 'Sửa thông tin', onSelect: () => setDialog({ kind: 'edit-document', document: d }) },
+    { kind: 'separator' },
+    { label: 'Xoá', danger: true, onSelect: () => setRemoving([d]) },
+  ];
+  const open = rows.find((d) => d.id === openId) ?? null;
+  const loading =
+    (documents.loading && !documents.data) || (collections.loading && !collections.data);
+  const failure = documents.error ?? collections.error;
 
   return (
-    <div className="flex min-h-full">
-      <div className="flex min-w-0 flex-1 flex-col gap-da-lg px-da-2xl py-da-xl">
-        <PageHeader
-          breadcrumb={['Dữ liệu & tri thức › Tài liệu']}
-          title="Tài liệu"
-          description="Quy định và văn bản còn hiệu lực. Agent đọc, trích điều khoản và theo dõi hiệu lực. Tệp CSV hoặc Excel vào Tải tệp."
-          actions={
-            <Button kind="primary" onClick={() => setUploading(true)}>
-              Nạp tài liệu
-            </Button>
-          }
-        />
-        <Tabs<Tab>
-          label="Lọc tài liệu"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { value: 'all' as const, label: label('Tất cả', counts.data?.all) },
-            // The category is the agent's (PROPOSAL): without it on the rows, no category tabs.
-            ...(categorised
-              ? [
+    <div className="flex min-h-full flex-col">
+      <PageHeader
+        bordered
+        kind="document"
+        breadcrumb={collection ? ['Dữ liệu', 'Tài liệu', collection.name] : ['Dữ liệu', 'Tài liệu']}
+        title={collection?.name ?? 'Thư viện tài liệu'}
+        description={
+          collection
+            ? collectionText(collection)
+            : 'Văn bản agent đọc, trích và trả lời từ đó. Bảng số liệu vào Tải tệp.'
+        }
+        actions={
+          <>
+            {collection && canAdmin && (
+              <Menu
+                label={`Thao tác với ${collection.name}`}
+                items={[
                   {
-                    value: 'regulation' as const,
-                    label: label('Quy định', counts.data?.regulation),
+                    label: 'Sửa bộ sưu tập',
+                    onSelect: () => setDialog({ kind: 'edit-collection', collection }),
                   },
-                  { value: 'internal' as const, label: label('Nội bộ', counts.data?.internal) },
-                ]
-              : []),
-            { value: 'processing' as const, label: label('Đang xử lý', counts.data?.processing) },
-            {
-              value: 'data_uploads' as const,
-              label: `Tệp dữ liệu${uploads.data ? ` · ${formatNumber(uploads.data.items.length)}` : ''}`,
-            },
-          ]}
-        />
-        <div role="tabpanel">
-          {tab === 'data_uploads' ? (
-            <AsyncRegion
-              state={uploads}
-              what="tệp dữ liệu"
-              skeletonRows={5}
-              isEmpty={(p) => p.items.length === 0}
-              empty={
-                <EmptyState
-                  icon="file"
-                  title="Chưa có tệp dữ liệu"
-                  description="CSV và Excel đã tải lên trong Data Space sẽ xuất hiện ở đây."
-                />
-              }
-            >
-              {(p) => <UploadsTable rows={p.items} selected={shown} onSelect={setSelected} />}
-            </AsyncRegion>
-          ) : (
-            <AsyncRegion
-              state={rows}
-              what="tài liệu"
-              skeletonRows={5}
-              isEmpty={(p) => p.items.length === 0}
-              empty={
-                <EmptyState
-                  icon="file"
-                  title={tab === 'processing' ? 'Không có tài liệu đang xử lý' : 'Chưa có tài liệu'}
-                  description="Tài liệu xuất hiện khi nguồn đồng bộ hoặc khi bạn nạp tệp."
-                />
-              }
-            >
-              {(p) =>
-                tab === 'processing' ? (
-                  <ProcessingTable rows={p.items} selected={shown} onSelect={setSelected} />
-                ) : (
-                  <LibraryTable rows={p.items} selected={shown} onSelect={setSelected} />
-                )
-              }
-            </AsyncRegion>
-          )}
-        </div>
-      </div>
-      {shown &&
-        (tab === 'data_uploads' ? (
-          <UploadPanel key={shown} id={shown} onDelete={() => setDeleting(shown)} />
-        ) : (
-          <DocumentPanel key={shown} id={shown} />
-        ))}
-      <UploadDocumentsDialog
-        open={uploading}
-        onClose={() => setUploading(false)}
-        onUploaded={({ accepted, skipped }) => {
-          setUploading(false);
-          toast({
-            tone: 'success',
-            message: `Đã nhận ${formatNumber(accepted)} tệp${skipped ? `, bỏ qua ${formatNumber(skipped)} tệp trùng` : ''}. Agent Tài liệu đang tiền xử lý.`,
-          });
-        }}
+                  collection.status === 'archived'
+                    ? {
+                        label: 'Mở lại',
+                        onSelect: () => setStatus.run({ target: collection, status: 'active' }),
+                      }
+                    : {
+                        label: 'Lưu trữ',
+                        danger: true,
+                        onSelect: () => setDialog({ kind: 'archive-collection', collection }),
+                      },
+                ]}
+              />
+            )}
+            {!collection && canAdmin && (
+              <Button kind="ghost" onClick={() => setDialog({ kind: 'create-collection' })}>
+                Tạo bộ sưu tập
+              </Button>
+            )}
+          </>
+        }
       />
+      <ManagePage
+        view={view}
+        noun="tài liệu"
+        searchPlaceholder="Tìm tiêu đề, tên tệp hoặc số hiệu"
+        rowKey={(d) => d.id}
+        rowLabel={(d) => d.title}
+        loading={loading}
+        error={
+          failure && !(documents.data && collections.data) ? (
+            <Notice
+              tone="error"
+              action={
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  onClick={() => {
+                    documents.reload();
+                    collections.reload();
+                  }}
+                >
+                  Thử lại
+                </Button>
+              }
+            >
+              Không tải được thư viện. {failure.message}
+            </Notice>
+          ) : undefined
+        }
+        empty={
+          allCollections.length === 0 ? (
+            <EmptyState
+              icon="folder"
+              title="Chưa có bộ sưu tập"
+              description="Tài liệu nằm trong một bộ sưu tập theo mục đích. Tạo bộ đầu tiên rồi nạp tệp."
+              action={
+                canAdmin ? (
+                  <Button kind="primary" onClick={() => setDialog({ kind: 'create-collection' })}>
+                    Tạo bộ sưu tập
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : undefined
+        }
+        facetsTop={
+          <CollectionNav
+            collections={allCollections}
+            documents={all}
+            selected={collection?.id ?? null}
+            onSelect={(id) => {
+              // Another collection starts unfiltered: its facets differ from this one's.
+              view.clearFacets();
+              view.setQuery('');
+              setOpenId(null);
+              if (id) navigate('data', 'COLLECTION', id);
+              else navigate('data', 'COLLECTIONS');
+            }}
+          />
+        }
+        onCreate={
+          collection?.status === 'archived' ? undefined : () => setDialog({ kind: 'upload' })
+        }
+        createLabel="Nạp tài liệu"
+        onOpen={(d) => setOpenId(d.id)}
+        openKey={openId}
+        rowActions={rowActions}
+        bulkActions={(selected, clear) => (
+          <Button
+            size="sm"
+            kind="ghost"
+            onClick={() => {
+              clearSelection.current = clear;
+              setRemoving(selected);
+            }}
+          >
+            Xoá
+          </Button>
+        )}
+        columns={[
+          {
+            id: 'title',
+            header: 'Tài liệu',
+            cell: (d) => (
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-medium">{d.title}</span>
+                <span className="truncate text-[12px] text-muted-foreground">
+                  {[d.doc_no, d.file_name !== d.title ? d.file_name : null, d.media_label]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
+              </div>
+            ),
+          },
+          ...(collection
+            ? []
+            : [
+                {
+                  header: 'Bộ sưu tập',
+                  cell: (d: LibraryDocument) => (
+                    <span className="block max-w-[180px] truncate whitespace-nowrap">
+                      {collectionName.get(d.collection_id) ?? '—'}
+                    </span>
+                  ),
+                },
+              ]),
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            cell: (d) => (
+              <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <StatusChip tone={d.status.tone}>{d.status.text}</StatusChip>
+                {d.running && (
+                  <span
+                    role="progressbar"
+                    aria-label={`Tiến độ ${d.title}`}
+                    aria-valuetext={`${d.running.step}, ${formatPercent(d.running.share, 0)}`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(d.running.share * 100)}
+                    title={d.running.step}
+                    className="text-[12px] text-muted-foreground tabular-nums"
+                  >
+                    {formatPercent(d.running.share, 0)}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+          {
+            id: 'validity',
+            header: 'Hiệu lực',
+            // Only what is not in force now is marked; the rest is plain text.
+            cell: (d) =>
+              !d.validity ? (
+                <span className="text-muted-foreground">—</span>
+              ) : d.validity.value === 'current' ? (
+                <span className="whitespace-nowrap">{d.validity.text}</span>
+              ) : (
+                <StatusChip tone={d.validity.tone}>{d.validity.text}</StatusChip>
+              ),
+          },
+          {
+            id: 'updated',
+            header: 'Cập nhật',
+            cell: (d) => <span className="tabular-nums">{formatDate(d.updated_at)}</span>,
+          },
+        ]}
+        detail={
+          open && (
+            <DocumentInspector
+              document={open}
+              collectionName={collectionName.get(open.collection_id) ?? null}
+              onEdit={() => setDialog({ kind: 'edit-document', document: open })}
+              onClose={() => setOpenId(null)}
+            />
+          )
+        }
+      />
+      {dialog?.kind === 'upload' && (
+        <UploadDocumentsDialog
+          collections={allCollections}
+          collectionId={collection?.id}
+          onClose={() => setDialog(null)}
+          onUploaded={({ accepted, skipped }) => {
+            setDialog(null);
+            toast({
+              tone: 'success',
+              message: `Đã nhận ${formatNumber(accepted)} tệp${skipped ? `, bỏ qua ${formatNumber(skipped)} tệp đã có` : ''}. Agent Tài liệu đang xử lý.`,
+            });
+          }}
+        />
+      )}
+      {(dialog?.kind === 'create-collection' || dialog?.kind === 'edit-collection') && (
+        <CollectionDialog
+          collection={dialog.kind === 'edit-collection' ? dialog.collection : undefined}
+          holdsDocuments={
+            dialog.kind === 'edit-collection' &&
+            all.some((d) => d.collection_id === dialog.collection.id)
+          }
+          onClose={() => setDialog(null)}
+          onSaved={(saved) => {
+            toast({ tone: 'success', message: `Đã lưu bộ sưu tập ${saved.name}.` });
+            if (dialog.kind === 'create-collection') navigate('data', 'COLLECTION', saved.id);
+          }}
+        />
+      )}
+      {dialog?.kind === 'edit-document' && (
+        <DocumentEditDialog document={dialog.document} onClose={() => setDialog(null)} />
+      )}
       <ConfirmDialog
-        open={deleting !== null}
-        title="Xóa tệp dữ liệu?"
-        confirmLabel="Xóa tệp"
-        loading={remove.pending}
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => deleting && remove.run(deleting)}
+        open={dialog?.kind === 'archive-collection'}
+        title={`Lưu trữ ${dialog?.kind === 'archive-collection' ? dialog.collection.name : ''}?`}
+        confirmLabel="Lưu trữ"
+        loading={setStatus.pending}
+        onConfirm={() =>
+          dialog?.kind === 'archive-collection' &&
+          setStatus.run({ target: dialog.collection, status: 'archived' })
+        }
+        onCancel={() => setDialog(null)}
       >
-        Tệp sẽ bị xóa khỏi danh sách và kho lưu trữ. Thao tác này không thể hoàn tác.
+        Bộ sưu tập ngừng nhận tệp mới. Tài liệu đã có vẫn đọc và tìm được; mở lại bất cứ lúc nào.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={removing.length > 0}
+        title={
+          removing.length === 1 ? `Xoá ${removing[0]?.title}?` : `Xoá ${removing.length} tài liệu?`
+        }
+        confirmLabel="Xoá"
+        loading={remove.pending}
+        onConfirm={() => remove.run(removing)}
+        onCancel={() => setRemoving([])}
+      >
+        Tài liệu rời thư viện và không còn được tìm hay trích dẫn. Tệp gốc vẫn được giữ theo thời
+        hạn lưu của bộ sưu tập.
       </ConfirmDialog>
     </div>
   );
 }
 
-function UploadsTable({
-  rows,
+function collectionText(c: CollectionView): string {
+  const kinds = c.media_kinds.length
+    ? c.media_kinds.map((k) => MEDIA_LABEL[k as MediaKind] ?? k).join(', ')
+    : 'mọi loại tệp';
+  const kept = c.retention_days
+    ? `giữ ${formatNumber(c.retention_days)} ngày`
+    : 'giữ không thời hạn';
+  const archived = c.status === 'archived' ? 'Đã lưu trữ. ' : '';
+  return `${archived}${c.purpose}. ${kinds}; ${PII_LABEL[c.pii_policy as PiiPolicy]?.toLowerCase() ?? c.pii_policy}; ${kept}.`;
+}
+
+function CollectionNav({
+  collections,
+  documents,
   selected,
   onSelect,
 }: {
-  rows: RecentUpload[];
+  collections: CollectionView[];
+  documents: LibraryDocument[];
   selected: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
 }) {
-  const view = useTableView(rows, {
-    search: (row) => `${row.file_name} ${uploadStatusLabel(row.status)}`,
-    filters: [{ id: 'status', label: 'Trạng thái', value: (row) => uploadStatusLabel(row.status) }],
-    sorts: [
-      { id: 'name', value: (row) => row.file_name },
-      { id: 'status', value: (row) => uploadStatusLabel(row.status) },
-      { id: 'created', value: (row) => row.created_at },
-    ],
-    pageSize: 50,
-  });
-  return (
-    <div className="flex flex-col gap-da-md">
-      <TableToolbar view={view} placeholder="Tìm tệp…" searchLabel="Tìm tệp dữ liệu" />
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <table className="w-full table-fixed border-collapse">
-        <thead>
-          <tr className={HEAD_ROW}>
-            <SortableTh view={view} column="name" className={cn(LIB_CELL, 'py-da-sm font-medium')}>
-              Tệp dữ liệu
-            </SortableTh>
-            <SortableTh view={view} column="status" className={cn(LIB_CELL, 'w-[140px] py-da-sm font-medium')}>
-              Trạng thái
-            </SortableTh>
-            <SortableTh view={view} column="created" className={cn(LIB_CELL, 'w-[180px] py-da-sm font-medium')}>
-              Tải lên
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((row) => (
-            <tr
-              key={row.id}
-              tabIndex={0}
-              aria-selected={selected === row.id}
-              onClick={() => onSelect(row.id)}
-              onKeyDown={(e) => e.key === 'Enter' && onSelect(row.id)}
-              className={cn(
-                ROW,
-                'cursor-pointer hover:bg-subtle focus-visible:bg-subtle',
-                selected === row.id && 'bg-subtle',
-              )}
-            >
-              <td className={cn(LIB_CELL, 'truncate py-da-md text-foreground da-body-strong')}>
-                {row.file_name}
-              </td>
-              <td className={cn(LIB_CELL, 'py-da-md text-muted-foreground da-body-small')}>
-                {uploadStatusLabel(row.status)}
-              </td>
-              <td className={cn(LIB_CELL, 'py-da-md text-muted-foreground da-body-small')}>
-                {new Date(row.created_at).toLocaleString('vi-VN')}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      <TablePager view={view} />
-    </div>
+  const counts = new Map<string, number>();
+  for (const d of documents) counts.set(d.collection_id, (counts.get(d.collection_id) ?? 0) + 1);
+  const ordered = [...collections].sort(
+    (a, b) =>
+      Number(a.status === 'archived') - Number(b.status === 'archived') ||
+      a.name.localeCompare(b.name, 'vi'),
   );
-}
-
-function UploadPanel({ id, onDelete }: { id: string; onDelete: () => void }) {
-  const upload = useV1(['getUpload', id], () => getUpload(id));
-  return (
-    <aside
-      aria-label="Chi tiết tệp dữ liệu"
-      className="flex w-[400px] shrink-0 flex-col gap-da-lg border-l border-border bg-card p-da-xl max-[1023px]:hidden"
-    >
-      <AsyncRegion state={upload} what="tệp dữ liệu" skeletonRows={5}>
-        {(data) => <UploadPanelBody upload={data} onDelete={onDelete} />}
-      </AsyncRegion>
-    </aside>
-  );
-}
-
-function UploadPanelBody({ upload, onDelete }: { upload: UploadDetail; onDelete: () => void }) {
-  const columns = Array.isArray(upload.column_map) ? upload.column_map : [];
-  const preview = useV1(['previewUpload', upload.id], () => previewUpload(upload.id));
-  return (
-    <>
-      <div className="flex items-start justify-between gap-da-md">
-        <h2 className="truncate text-foreground da-heading-2">{upload.file_name}</h2>
-        <Button
-          kind="danger"
-          size="sm"
-          icon="trash"
-          aria-label="Xóa tệp dữ liệu"
-          onClick={onDelete}
-        />
-      </div>
-      <p className="text-muted-foreground da-caption">
-        Tệp CSV/Excel · {formatNumber(upload.size_bytes)} byte
-      </p>
-      <section className="flex flex-col gap-da-sm">
-        <h3 className="text-muted-foreground da-overline">Trạng thái nạp</h3>
-        <KeyValue label="Trạng thái">{uploadStatusLabel(upload.status)}</KeyValue>
-        <KeyValue label="Sheet">{upload.sheet ?? '—'}</KeyValue>
-        <KeyValue label="Dòng tiêu đề">{upload.header_row ?? '—'}</KeyValue>
-        <KeyValue label="Tỷ lệ lỗi">
-          {upload.error_ratio == null ? 'Chưa phân tích' : `${Number(upload.error_ratio) * 100}%`}
-        </KeyValue>
-        <KeyValue label="Hết hạn">{new Date(upload.expires_at).toLocaleString('vi-VN')}</KeyValue>
-      </section>
-      <section className="flex min-h-0 flex-col gap-da-sm">
-        <h3 className="text-muted-foreground da-overline">Xem trước nội dung</h3>
-        <AsyncRegion state={preview} what="bản xem trước" skeletonRows={3}>
-          {(data) => (
-            <div className="max-h-[360px] overflow-auto rounded-md border border-border">
-              <MatrixTable
-                columns={data.columns}
-                rows={data.rows.map((row) =>
-                  row.map((cell) =>
-                    typeof cell === 'number' || typeof cell === 'string' ? cell : cell == null ? '' : String(cell),
-                  ),
-                )}
-                className="min-w-full border-collapse text-left text-xs"
-                searchLabel="Tìm trong bản xem trước"
-              />
-              {data.truncated && (
-                <p className="border-t border-border px-2 py-2 text-muted-foreground">
-                  Hiển thị 25 dòng đầu tiên.
-                </p>
-              )}
-            </div>
-          )}
-        </AsyncRegion>
-      </section>
-      <section className="flex flex-col gap-da-sm">
-        <h3 className="text-muted-foreground da-overline">Ánh xạ cột thực tế</h3>
-        {columns.length === 0 ? (
-          <p className="text-muted-foreground da-body-small">Worker chưa trả về ánh xạ cột.</p>
-        ) : (
-          columns.map((column, index) => (
-            <div
-              key={index}
-              className="flex justify-between gap-da-md border-b border-border py-da-xs text-sm"
-            >
-              <span className="truncate text-foreground">
-                {String(
-                  (column as Record<string, unknown>).header ??
-                    (column as Record<string, unknown>).source ??
-                    'Cột',
-                )}
-              </span>
-              <span className="truncate text-muted-foreground">
-                {String((column as Record<string, unknown>).type ?? '—')}
-              </span>
-            </div>
-          ))
+  const item = (id: string | null, name: string, count: number, archived = false) => (
+    <li key={id ?? 'all'}>
+      <button
+        type="button"
+        aria-current={selected === id ? 'page' : undefined}
+        onClick={() => onSelect(id)}
+        className={cn(
+          'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-accent',
+          selected === id ? 'bg-accent font-medium text-foreground' : 'text-foreground',
+          archived && 'text-muted-foreground',
         )}
-      </section>
-    </>
+      >
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {archived && <span className="text-[12px]">lưu trữ</span>}
+        <span className="text-[12px] text-muted-foreground tabular-nums">
+          {formatNumber(count)}
+        </span>
+      </button>
+    </li>
   );
-}
-
-function uploadStatusLabel(status: string): string {
   return (
-    {
-      uploaded: 'Đã tải lên',
-      analyzed: 'Đã phân tích',
-      mapped: 'Đã ánh xạ',
-      committed: 'Đã tạo bảng',
-      rejected: 'Bị từ chối',
-      expired: 'Hết hạn',
-    }[status] ?? status
+    <nav aria-label="Bộ sưu tập" className="flex flex-col gap-1 border-b border-border pb-4">
+      <h2 className="px-2 pb-1 text-[14px] font-semibold">Bộ sưu tập</h2>
+      <ul className="flex flex-col">
+        {item(null, 'Tất cả tài liệu', documents.length)}
+        {ordered.map((c) => item(c.id, c.name, counts.get(c.id) ?? 0, c.status === 'archived'))}
+      </ul>
+    </nav>
   );
 }
 
-/* The library table: 12px side padding, 8px between cells; the processing table: 8px and 12px. */
-const LIB_CELL = 'px-da-xs first:pl-da-lg last:pr-da-lg';
-const RUN_CELL = 'px-[6px] py-da-sm first:pl-da-md last:pr-da-md';
-
-function SelectableRow({
-  row,
-  selected,
-  onSelect,
-  children,
+function DocumentInspector({
+  document,
+  collectionName,
+  onEdit,
+  onClose,
 }: {
-  row: DocumentRow;
-  selected: boolean;
-  onSelect: (id: string) => void;
-  children: ReactNode;
+  document: LibraryDocument;
+  collectionName: string | null;
+  onEdit: () => void;
+  onClose: () => void;
 }) {
+  const view = useV1(['getDocumentView', document.id], () => getDocumentView(document.id));
   return (
-    <tr
-      tabIndex={0}
-      aria-selected={selected}
-      onClick={() => onSelect(row.id)}
-      onKeyDown={(e) => e.key === 'Enter' && onSelect(row.id)}
-      className={cn(
-        ROW,
-        'cursor-pointer hover:bg-subtle focus-visible:bg-subtle',
-        selected && 'bg-subtle',
-      )}
+    <DetailPanel
+      label="Chi tiết tài liệu"
+      title={document.title}
+      onClose={onClose}
+      actions={
+        <Button size="sm" kind="ghost" onClick={onEdit}>
+          Sửa
+        </Button>
+      }
     >
-      {children}
-    </tr>
-  );
-}
-
-function LibraryTable({
-  rows,
-  selected,
-  onSelect,
-}: {
-  rows: DocumentRow[];
-  selected: string | null;
-  onSelect: (id: string) => void;
-}) {
-  // The api counts no clauses and links only supersessions and annexes: a column no row fills
-  // is left out rather than drawn as a column of "—".
-  const hasClauses = rows.some((row) => row.clause_count !== null);
-  const hasLinks = rows.some((row) => row.links_text);
-  const view = useTableView(rows, {
-    search: (row) => `${row.title} ${row.category_label} ${row.validity?.text ?? ''} ${row.links_text ?? ''}`,
-    filters: [{ id: 'kind', label: 'Loại', value: (row) => row.category_label }],
-    sorts: [
-      { id: 'title', value: (row) => row.title },
-      { id: 'kind', value: (row) => row.category_label },
-      { id: 'validity', value: (row) => row.validity?.text ?? '' },
-      { id: 'clauses', value: (row) => row.clause_count ?? 0 },
-    ],
-    pageSize: 50,
-  });
-  return (
-    <div className="flex flex-col gap-da-md">
-      <TableToolbar view={view} placeholder="Tìm tài liệu…" searchLabel="Tìm tài liệu" />
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <table className="w-full table-fixed border-collapse">
-        <thead>
-          <tr className={HEAD_ROW}>
-            <SortableTh view={view} column="title" className={cn(LIB_CELL, 'py-da-sm font-medium')}>
-              Tài liệu
-            </SortableTh>
-            <SortableTh view={view} column="kind" className={cn(LIB_CELL, 'w-[108px] py-da-sm font-medium')}>
-              Loại
-            </SortableTh>
-            <SortableTh view={view} column="validity" className={cn(LIB_CELL, 'w-[128px] py-da-sm font-medium')}>
-              Hiệu lực
-            </SortableTh>
-            {hasClauses && (
-              <SortableTh view={view} column="clauses" className={cn(LIB_CELL, 'w-[88px] py-da-sm font-medium max-[1279px]:hidden')}>
-                Điều khoản
-              </SortableTh>
-            )}
-            {hasLinks && (
-              <th className={cn(LIB_CELL, 'w-[166px] py-da-sm font-medium max-[1279px]:hidden')}>
-                Liên kết
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((row) => (
-            <SelectableRow
-              key={row.id}
-              row={row}
-              selected={selected === row.id}
-              onSelect={onSelect}
-            >
-              <td className={cn(LIB_CELL, 'truncate py-da-md text-foreground da-body-strong')}>
-                {row.title}
-              </td>
-              <td className={cn(LIB_CELL, 'py-da-md text-foreground da-body-small')}>
-                {row.category_label}
-              </td>
-              <td className={cn(LIB_CELL, 'py-da-md')}>
-                {!row.validity ? (
-                  <span className="text-muted-foreground da-body-small">—</span>
-                ) : row.validity.ended ? (
-                  <Badge>{row.validity.text}</Badge>
-                ) : (
-                  <StatusChip tone={row.validity.tone} className="max-w-full truncate">
-                    {row.validity.text}
-                  </StatusChip>
-                )}
-              </td>
-              {hasClauses && (
-                <td className={cn(LIB_CELL, 'py-da-md text-foreground da-mono max-[1279px]:hidden')}>
-                  {row.clause_count ?? '—'}
-                </td>
-              )}
-              {hasLinks && (
-                <td
-                  className={cn(
-                    LIB_CELL,
-                    'truncate py-da-md text-foreground da-body-small max-[1279px]:hidden',
-                  )}
-                >
-                  {row.links_text ?? '—'}
-                </td>
-              )}
-            </SelectableRow>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      <TablePager view={view} />
-    </div>
-  );
-}
-
-function ProcessingTable({
-  rows,
-  selected,
-  onSelect,
-}: {
-  rows: DocumentRow[];
-  selected: string | null;
-  onSelect: (id: string) => void;
-}) {
-  const view = useTableView(rows, {
-    search: (row) => `${row.title} ${row.processing?.step_text ?? ''}`,
-    filters: [{ id: 'step', label: 'Bước', value: (row) => row.processing?.step_text ?? '—' }],
-    sorts: [
-      { id: 'title', value: (row) => row.title },
-      { id: 'step', value: (row) => row.processing?.step_text ?? '' },
-      { id: 'progress', value: (row) => row.processing?.progress ?? 0 },
-      { id: 'started', value: (row) => row.processing?.started_at ?? '' },
-    ],
-    pageSize: 50,
-  });
-  return (
-    <div className="flex flex-col gap-da-md">
-      <TableToolbar view={view} placeholder="Tìm tài liệu đang xử lý…" searchLabel="Tìm tài liệu đang xử lý" />
-      <div className="overflow-hidden rounded-md border border-border bg-card">
-      <table className="w-full table-fixed border-collapse">
-        <thead>
-          <tr className={HEAD_ROW}>
-            <SortableTh view={view} column="title" className={cn(RUN_CELL, 'font-medium')}>
-              Tài liệu
-            </SortableTh>
-            <SortableTh view={view} column="step" className={cn(RUN_CELL, 'w-[212px] font-medium')}>
-              Bước hiện tại
-            </SortableTh>
-            <SortableTh view={view} column="progress" className={cn(RUN_CELL, 'w-[132px] font-medium')}>
-              Tiến độ
-            </SortableTh>
-            <SortableTh view={view} column="started" className={cn(RUN_CELL, 'w-[104px] font-medium')}>
-              Bắt đầu
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((row) => (
-            <SelectableRow
-              key={row.id}
-              row={row}
-              selected={selected === row.id}
-              onSelect={onSelect}
-            >
-              <td className={cn(RUN_CELL, 'truncate text-foreground da-body-strong')}>
-                {row.title}
-              </td>
-              <td className={cn(RUN_CELL, 'text-foreground da-body-small')}>
-                {row.processing?.step_text ?? '—'}
-              </td>
-              <td className={cn(RUN_CELL, 'text-foreground da-mono')}>
-                {row.processing && (
-                  // Figma draws the progress as a plain percentage; the role keeps it a progress.
-                  <span
-                    role="progressbar"
-                    aria-label={`Tiến độ ${row.title}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(row.processing.progress * 100)}
-                  >
-                    {formatPercent(row.processing.progress, 0)}
-                  </span>
-                )}
-              </td>
-              <td className={cn(RUN_CELL, 'text-foreground da-mono')}>
-                {row.processing ? formatTime(row.processing.started_at) : '—'}
-              </td>
-            </SelectableRow>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      <TablePager view={view} />
-    </div>
-  );
-}
-
-/* What the Document agent did, as the panel of 2065:2161 draws it (same as the collection panel). */
-function DocumentPanel({ id }: { id: string }) {
-  const doc = useV1(['getDocumentView', id], () => getDocumentView(id));
-  return (
-    <aside
-      aria-label="Chi tiết tài liệu"
-      className="flex w-[400px] shrink-0 flex-col gap-da-lg border-l border-border bg-card p-da-xl max-[1023px]:hidden"
-    >
-      <AsyncRegion state={doc} what="tài liệu" skeletonRows={4}>
-        {(d) => <PanelBody doc={d} />}
-      </AsyncRegion>
-    </aside>
-  );
-}
-
-function PanelBody({ doc }: { doc: DocumentView }) {
-  const { navigate } = useAppState();
-  return (
-    <>
-      <h2 className="text-foreground da-heading-2">{doc.title}</h2>
-      <p className="text-muted-foreground da-caption">{doc.origin_text}</p>
-      <section className="flex flex-col gap-da-xs">
-        <h3 className="text-muted-foreground da-overline">Agent Tài liệu đã xử lý</h3>
-        {doc.processing.map((step) => (
-          <RunStep
-            key={step.title}
-            state={step.state}
-            title={step.title}
-            detail={step.detail}
-            duration={step.duration ?? undefined}
-          />
-        ))}
-      </section>
-      {doc.excerpt && (
-        <blockquote className="flex flex-col gap-da-xs rounded-md border-l-2 border-border-strong px-da-lg py-da-md">
-          <span className="text-muted-foreground da-label">{doc.excerpt.label}</span>
-          <span className="text-foreground da-body-small">{doc.excerpt.text}</span>
-        </blockquote>
-      )}
-      {doc.effective_text && <KeyValue label="Hiệu lực">{doc.effective_text}</KeyValue>}
-      {doc.impact_text && <KeyValue label="Ảnh hưởng">{doc.impact_text}</KeyValue>}
-      <div>
-        <LinkButton area="data" page="DOCUMENT" id={doc.id} kind="ghost" icon="external-link">
+      <div className="flex flex-col gap-5 overflow-y-auto p-4">
+        <LinkButton area="data" page="DOCUMENT" id={document.id} kind="secondary">
           Mở tài liệu
         </LinkButton>
+        <section className="flex flex-col gap-1.5">
+          <KeyValue label="Bộ sưu tập">{collectionName ?? '—'}</KeyValue>
+          <KeyValue label="Số hiệu">{document.doc_no ?? '—'}</KeyValue>
+          <KeyValue label="Ban hành">
+            {document.issued_on ? formatDate(document.issued_on) : '—'}
+          </KeyValue>
+          <KeyValue label="Hiệu lực">{document.validity?.text ?? 'Không ghi'}</KeyValue>
+          <KeyValue label="Tệp">
+            {`${document.media_label}, ${sizeText(document.size_bytes)}${
+              document.page_count ? `, ${formatNumber(document.page_count)} trang` : ''
+            }`}
+          </KeyValue>
+        </section>
+        {document.error && <Notice tone="error">{document.error}</Notice>}
+        <AsyncRegion state={view} what="tiến trình xử lý" skeletonRows={4}>
+          {(doc) => (
+            <>
+              <section className="flex flex-col gap-1">
+                <h3 className="text-[13px] font-semibold">Agent Tài liệu đã xử lý</h3>
+                {doc.processing.map((step) => (
+                  <RunStep
+                    key={step.title}
+                    state={step.state}
+                    title={step.title}
+                    detail={step.detail}
+                    duration={step.duration ?? undefined}
+                  />
+                ))}
+              </section>
+              {doc.excerpt && (
+                <blockquote className="flex flex-col gap-1 border-l-2 border-border-strong pl-3">
+                  <span className="text-[12px] text-muted-foreground">{doc.excerpt.label}</span>
+                  <span className="text-[13px]">{doc.excerpt.text}</span>
+                </blockquote>
+              )}
+            </>
+          )}
+        </AsyncRegion>
       </div>
-    </>
+    </DetailPanel>
   );
 }

@@ -999,10 +999,6 @@ export type UploadColumn = {
   issue: string | null;
 };
 
-/**
- * PROPOSAL: POST /v1/uploads registers a file and returns the agent's reading of it. The bytes
- * go to the presigned `upload_url` it returns; the mock skips that step.
- */
 /** DA-06: what the first read found of a sheet laid out for reading, and what it applies. */
 export interface UploadLayout {
   /** rows above the table (a title, units) */
@@ -1101,26 +1097,13 @@ export interface UploadAnalysis {
   };
 }
 
-export interface RecentUpload {
-  id: Uuid;
-  file_name: string;
-  size_bytes: number;
-  status: string;
-  target_dataset_id: Uuid | null;
-  created_at: Timestamp;
-}
+/** An upload as its review opens it; a file just uploaded has no status yet. */
+export type ReviewedUpload = UploadAnalysis & { status?: string | null };
 
-export interface UploadDetail extends RecentUpload {
-  sheet: string | null;
-  header_row: number | null;
-  encoding: string | null;
-  decimal_sep: string | null;
-  column_map: unknown;
-  validation: unknown;
-  error_ratio: number | string | null;
-  expires_at: Timestamp;
-  updated_at: Timestamp;
-}
+export type RecentUpload = Pick<
+  FileUploadWire,
+  'id' | 'file_name' | 'size_bytes' | 'status' | 'created_at' | 'expires_at'
+>;
 
 interface UploadPreview {
   file_name: string;
@@ -1226,21 +1209,25 @@ export const createUpload = async (file: File) => {
   const form = new FormData();
   form.append('file', file);
   const row = await v1Upload<FileUploadWire>('/uploads', form, { fileName: file.name });
-  return 'columns' in row && 'target' in row ? (row as unknown as UploadAnalysis) : readUpload(row);
+  const analysis =
+    'columns' in row && 'target' in row
+      ? (row as unknown as UploadAnalysis)
+      : await readUpload(row);
+  return { ...analysis, status: row.status } as ReviewedUpload;
 };
 
-/** GET /v1/uploads: real upload history for the active Data Space. */
+/** GET /v1/uploads: the files uploaded to the active Data Space. */
 export const listUploads = async (): Promise<Page<RecentUpload>> => {
   const page = await ok<Page<FileUploadWire>>(api.GET('/v1/uploads', { params: { query: ALL } }));
   return {
     ...page,
-    items: page.items.map((row) => ({
-      id: row.id,
-      file_name: row.file_name,
-      size_bytes: row.size_bytes,
-      status: row.status,
-      target_dataset_id: row.target_dataset_id,
-      created_at: row.created_at,
+    items: page.items.map(({ id, file_name, size_bytes, status, created_at, expires_at }) => ({
+      id,
+      file_name,
+      size_bytes,
+      status,
+      created_at,
+      expires_at,
     })),
   };
 };
@@ -1249,9 +1236,7 @@ export const listUploads = async (): Promise<Page<RecentUpload>> => {
  * GET /v1/uploads/{id} as the column review reads it. The mock returns that review already; the
  * api returns the stored file, which is read the same way as a new upload.
  */
-export const openUpload = async (
-  id: string,
-): Promise<UploadAnalysis & { status: string | null }> => {
+export const openUpload = async (id: string): Promise<ReviewedUpload> => {
   const row = await ok<FileUploadWire | (UploadAnalysis & { status?: string })>(
     api.GET('/v1/uploads/{id}', { params: { path: { id } } }),
   );
@@ -1262,29 +1247,7 @@ export const openUpload = async (
   return { ...(await readUpload(stored)), status: stored.status };
 };
 
-/** GET /v1/uploads/{id}: reopen the real upload state from the document library. */
-export const getUpload = async (id: string): Promise<UploadDetail> => {
-  const row = await ok<FileUploadWire>(api.GET('/v1/uploads/{id}', { params: { path: { id } } }));
-  return {
-    id: row.id,
-    file_name: row.file_name,
-    size_bytes: row.size_bytes,
-    status: row.status,
-    target_dataset_id: row.target_dataset_id,
-    created_at: row.created_at,
-    sheet: row.sheet,
-    header_row: row.header_row,
-    encoding: row.encoding,
-    decimal_sep: row.decimal_sep,
-    column_map: row.column_map,
-    validation: row.validation,
-    error_ratio: row.error_ratio,
-    expires_at: row.expires_at,
-    updated_at: row.updated_at,
-  };
-};
-
-/** GET /v1/uploads/{id}/preview: a bounded real sample read from the stored CSV/XLSX. */
+/** GET /v1/uploads/{id}/preview: the first rows of the stored file, as the load will write them. */
 export const previewUpload = (id: string, limit = 25) =>
   ok<UploadPreview>(
     api.GET('/v1/uploads/{id}/preview', { params: { path: { id }, query: { limit } } }),
@@ -1303,7 +1266,7 @@ export const setUploadLayout = async (id: string, choice: Partial<UploadLayoutCh
 export const deleteUpload = (id: string) =>
   ok<void>(api.DELETE('/v1/uploads/{id}', { params: { path: { id } } }));
 
-/** PROPOSAL: POST /v1/uploads/{id}:commit creates the table with the columns as edited. */
+/** POST /v1/uploads/{id}:commit creates the table with the columns as edited. */
 export const commitUpload = async (id: string, columns: UploadColumn[]) => {
   const row = await ok<{ table_name?: string | null; display_name?: string | null }>(
     api.POST('/v1/uploads/{id}:commit', {
@@ -1330,20 +1293,6 @@ export interface Collection {
   /** null when archived. */
   status: { tone: Tone; text: string } | null;
   archived: boolean;
-}
-
-/**
- * The pipeline strip above the collection grid, said from A2's documents (their status and
- * indexing progress) and the open quality issues; null where nothing is counted yet.
- */
-export interface CollectionsSummary {
-  ingesting_files: number;
-  /** Documents with an open recognition issue (low OCR confidence, garbled text). */
-  recognition_errors: number;
-  /** Open personal-data issues waiting for a person. */
-  pii_issues_pending: number;
-  /** Chunks indexed over chunks made; null before any chunk. */
-  index_coverage: number | null;
 }
 
 export interface CollectionDetail extends Collection {
@@ -1432,28 +1381,6 @@ type DocumentRowWire = components['schemas']['DocumentListItem'] & {
 };
 type IssueWire = components['schemas']['QualityIssueView'];
 
-const RECOGNITION = new Set(['low_ocr', 'garbled_text']);
-
-export const getCollectionsSummary = async (): Promise<CollectionsSummary> => {
-  const [docs, issues] = await Promise.all([
-    ok<Page<DocumentRowWire>>(api.GET('/v1/documents', { params: { query: ALL } })),
-    ok<Page<IssueWire>>(
-      api.GET('/v1/quality-issues', { params: { query: { ...ALL, status: 'open' } } }),
-    ),
-  ]);
-  const chunks = docs.items.reduce((n, d) => n + d.progress.chunks, 0);
-  const indexed = docs.items.reduce((n, d) => n + d.progress.chunks_indexed, 0);
-  return {
-    ingesting_files: docs.items.filter((d) => d.status === 'received' || d.status === 'processing')
-      .length,
-    recognition_errors: new Set(
-      issues.items.filter((i) => RECOGNITION.has(i.kind)).map((i) => i.document_id),
-    ).size,
-    pii_issues_pending: issues.items.filter((i) => i.kind === 'pii_unmasked').length,
-    index_coverage: chunks ? indexed / chunks : null,
-  };
-};
-
 /**
  * "đồng bộ từ SharePoint “Pháp chế/Tín dụng” · Hằng ngày, 03:00", from the collection's
  * document sources (GET /v1/document-sources); null when it has none.
@@ -1466,10 +1393,7 @@ function syncText(feeds: components['schemas']['DocumentSourceView'][] | undefin
   return `đồng bộ từ ${kind} “${feed.location}” · ${cronText(feed.sync_cron)}${more}`;
 }
 
-/*
- * A2 has no GET /v1/collections/{id}: the collection is its row of the list, with its documents
- * counted, its Data Space named and the pages of its documents that wait on a quality issue.
- */
+/** A collection's row of the list, its documents counted, Data Space named, pages awaiting review. */
 export const getCollection = async (id: string): Promise<CollectionDetail> => {
   const [page, docs, issues, spaces, feeds] = await Promise.all([
     ok<Page<CollectionWire>>(api.GET('/v1/collections', { params: { query: ALL } })),
@@ -1637,27 +1561,6 @@ export function readCollectionDocument(
     impact_text: null,
   };
 }
-
-type DocumentWire = DocumentApi & { display?: DocumentDetail };
-
-export const getDocument = async (id: string) => {
-  const raw = await ok<DocumentWire>(api.GET('/v1/documents/{id}', { params: { path: { id } } }));
-  return raw.display ?? readCollectionDocument(raw);
-};
-
-/**
- * POST /v1/documents (multipart, A2): the file into the collection; it then runs the 8 steps. A
- * file the collection already holds answers with that document instead of 202.
- */
-export const addDocument = async (collectionId: string, file: File) => {
-  const form = new FormData();
-  form.append('collection_id', collectionId);
-  form.append('file', file, file.name);
-  return v1Upload<components['schemas']['services__api__modules__document__schemas__Accepted']>(
-    '/documents',
-    form,
-  );
-};
 
 /* ─── Lệch cấu trúc · Duyệt thay đổi (UC-04-03) ───────────────────────── */
 

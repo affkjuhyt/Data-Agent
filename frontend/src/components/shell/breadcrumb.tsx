@@ -38,7 +38,7 @@ for (const area of AREAS) {
 // Words the screens already write that are not the rail's own label.
 const ALIAS: Record<string, { area: AreaId; page?: string }> = {
   'Ngữ nghĩa': { area: 'data', page: 'METRIC_CATALOG' },
-  Phiên: { area: 'analysis', page: 'SESSIONS' },
+  Phiên: { area: 'analyst', page: 'SESSIONS' },
   'Kỹ năng': { area: 'agents', page: 'SKILLS' },
   'Kỹ năng & công cụ': { area: 'agents', page: 'TOOLS' },
   'Tài liệu': { area: 'data', page: 'COLLECTIONS' },

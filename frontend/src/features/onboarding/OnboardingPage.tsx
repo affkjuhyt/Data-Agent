@@ -6,6 +6,7 @@ import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
+import type { AreaId } from '../../components/shell/areas';
 import {
   getOnboarding,
   completeOnboarding,
@@ -27,7 +28,7 @@ import { BrandBar } from './BrandBar';
  * (Kết nối nguồn, Người dùng & vai trò). "Bỏ qua, làm sau" records the skip on the server.
  */
 interface OnboardingExit {
-  area: string;
+  area: AreaId;
   page: string;
   id?: string;
 }

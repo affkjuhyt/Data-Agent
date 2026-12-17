@@ -59,7 +59,7 @@ export default function HowItWorksPage() {
       title: 'Khám phá',
       text: 'Hỏi bằng lời hoặc kéo thả chỉ số, chiều. Bấm vào số để xem nguồn gốc.',
       badge: 'Không cần SQL',
-      open: () => navigate('analysis', 'EXPLORE'),
+      open: () => navigate('analyst', 'EXPLORE'),
     },
     {
       icon: 'agent',
@@ -78,8 +78,8 @@ export default function HowItWorksPage() {
   ];
 
   const askSample = () => {
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(SAMPLE_QUESTION)}`);
-    navigate('analysis', 'ASK');
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(SAMPLE_QUESTION)}`);
+    navigate('analyst', 'ASK');
   };
 
   return (

@@ -25,7 +25,7 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 
 /*
  * "P01 · Biên nhận câu trả lời" (2420:15098, UC-01-07, SCR-68). Figma draws it as a 480px drawer
- * over the session; here it is its own page (/analysis/receipt/<answer id>) so a receipt can be
+ * over the session; here it is its own page (/analyst/receipt/<answer id>) so a receipt can be
  * linked and audited without the conversation. Order as drawn: code + lock, date · data product,
  * the receipt hash, one card per figure (F1, F2…) back to its query or compute run, the models
  * that wrote the words, and "Chạy lại tại thời điểm cũ". The frame's "who asked" and the dataset's
@@ -115,7 +115,7 @@ export function ReceiptDrawer({
   );
 }
 
-/** /analysis/receipt/<answer id>: the same receipt on its own page, for a shared link or a notification. */
+/** /analyst/receipt/<answer id>: the same receipt on its own page, for a shared link or a notification. */
 export default function AnswerReceiptPage() {
   const { routeId } = useAppState();
   return (
@@ -140,8 +140,8 @@ function ReceiptBody({ receipt, onAskAgain }: { receipt: AnswerReceipt; onAskAga
   const { navigate } = useAppState();
   // The ask page reads ?q= once and asks it, as from Trang chủ.
   const askOnPage: AskAgain = (question) => {
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
-    navigate('analysis', 'ASK');
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
+    navigate('analyst', 'ASK');
   };
   const external = receipt.models.filter((m) => m.external).map((m) => m.provider_label);
   const copyHash = async () => {

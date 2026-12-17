@@ -2,15 +2,13 @@
  * Dữ liệu · Nguồn against the v1 mock: the workspace (list beside the inspector), the empty
  * state that only offers doors the product can read, the table profile, jobs and a collection.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
-import CollectionPage from './CollectionPage';
-import CollectionsPage from './CollectionsPage';
 import JobsPage from './JobsPage';
 import SourceDetailPage from './SourceDetailPage';
 import SourcesPage from './SourcesPage';
@@ -33,6 +31,15 @@ afterEach(() => {
 afterAll(() => server.close());
 
 const renderPage = (page: ReactNode) => render(<ToastProvider>{page}</ToastProvider>);
+
+/** Picks a file in the header's chooser and waits for its column review. */
+async function uploadFile(name: string) {
+  // The file input behind "Tải tệp" is hidden from the accessibility tree.
+  fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+    target: { files: [new File(['x'], name)] },
+  });
+  await screen.findByRole('heading', { name });
+}
 
 describe('SourcesPage', () => {
   it('lists the sources as a table and opens the one chosen beside it', async () => {
@@ -208,7 +215,7 @@ describe('TableProfilePage', () => {
     expect(new URLSearchParams(window.location.search).get('q')).toMatch(
       /^Bảng LD_LOANS của nguồn /,
     );
-    expect(app.navigate).toHaveBeenCalledWith('analysis', 'ASK');
+    expect(app.navigate).toHaveBeenCalledWith('analyst', 'ASK');
   });
 
   it('refuses a crafted id without calling the API', async () => {
@@ -238,30 +245,6 @@ describe('JobsPage', () => {
   });
 });
 
-describe('CollectionsPage', () => {
-  it('reads the documents of the collection that is selected', async () => {
-    renderPage(<CollectionsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Chọn Văn bản pháp quy' }));
-    const panel = screen.getByRole('complementary', { name: 'Chi tiết bộ sưu tập' });
-    expect(await within(panel).findByText('TT 31/2024/TT-NHNN · phân loại nợ')).toBeInTheDocument();
-    expect(await within(panel).findByText('Trích điều khoản')).toBeInTheDocument();
-    expect(within(panel).getByText(/Điều 10, khoản 2/)).toBeInTheDocument();
-  });
-});
-
-describe('CollectionPage', () => {
-  it('lists documents and opens one on the side', async () => {
-    app.routeId = 'col-regulation';
-    renderPage(<CollectionPage />);
-    expect(await screen.findByRole('heading', { name: 'Văn bản pháp quy' })).toBeInTheDocument();
-    expect(screen.getByText(/412 tài liệu · đồng bộ từ SharePoint/)).toBeInTheDocument();
-    fireEvent.click(await screen.findByText('TT 31/2024/TT-NHNN · phân loại nợ'));
-    const panel = await screen.findByRole('complementary', { name: 'Chi tiết tài liệu' });
-    expect(await within(panel).findByText('Đề xuất NPL_RATIO v5')).toBeInTheDocument();
-    expect(within(panel).getByText('1 chỉ số · 4 báo cáo · 3 agent')).toBeInTheDocument();
-  });
-});
-
 describe('UploadPage', () => {
   it('reads a spreadsheet, lets the columns be edited, and creates the table', async () => {
     renderPage(<UploadPage />);
@@ -277,7 +260,7 @@ describe('UploadPage', () => {
       screen.getByText(/Agent nhận ra dòng tiêu đề ở dòng 3 \(dòng 1–2 là tiêu đề báo cáo\)/),
     ).toBeInTheDocument();
     expect(screen.getByText('upload.chi_tieu_chi_nhanh (mới)')).toBeInTheDocument();
-    expect(screen.getByText(/01\/10\/2026 · 3 dòng sai/)).toBeInTheDocument();
+    expect(screen.getByText('3 dòng sai')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Tên cột cho “Mã CN”'), { target: { value: 'Ma CN' } });
     expect(screen.getByLabelText('Tên cột cho “Mã CN”')).toHaveValue('ma_cn');
     fireEvent.click(screen.getByRole('button', { name: 'Tạo bảng' }));
@@ -443,18 +426,112 @@ describe('UploadPage', () => {
 
   it('reopens a file already uploaded and shows the same columns', async () => {
     renderPage(<UploadPage />);
-    const file = new File(['x'], 'chi_tieu_chi_nhanh_Q4.xlsx');
-    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
-      target: { files: [file] },
-    });
-    expect(
-      await screen.findByRole('heading', { name: 'chi_tieu_chi_nhanh_Q4.xlsx' }),
-    ).toBeInTheDocument();
+    await uploadFile('chi_tieu_chi_nhanh_Q4.xlsx');
     fireEvent.click(screen.getByRole('button', { name: 'Danh sách tệp' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'chi_tieu_chi_nhanh_Q4.xlsx' }));
+    const row = await screen.findByRole('row', { name: 'Mở chi_tieu_chi_nhanh_Q4.xlsx' });
+    expect(row).toHaveTextContent('Chờ kiểm tra cột');
+    fireEvent.click(row);
     expect(
       await screen.findByRole('heading', { name: 'chi_tieu_chi_nhanh_Q4.xlsx' }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Tên cột cho “Mã CN”')).toHaveValue('branch_code');
+  });
+
+  it('lists the uploads with search and facets, and deletes the ones chosen', async () => {
+    renderPage(<UploadPage />);
+    expect(await screen.findByText('Kéo tệp vào đây, hoặc chọn từ máy.')).toBeInTheDocument();
+    for (const name of ['chi_tieu_Q4.xlsx', 'ke_hoach.csv', 'doanh_so.xlsx']) {
+      await uploadFile(name);
+      fireEvent.click(screen.getByRole('button', { name: 'Danh sách tệp' }));
+    }
+    await screen.findByRole('row', { name: 'Mở doanh_so.xlsx' });
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 3 / 3 tệp');
+
+    fireEvent.change(screen.getByRole('textbox', { name: /Tìm/ }), { target: { value: 'ke_' } });
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 / 3 tệp');
+    fireEvent.change(screen.getByRole('textbox', { name: /Tìm/ }), { target: { value: '' } });
+    const showFacets = screen.queryByRole('button', { name: 'Hiện bộ lọc' });
+    if (showFacets) fireEvent.click(showFacets);
+    fireEvent.click(screen.getByRole('checkbox', { name: /XLSX/ }));
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 2 / 3 tệp, 1 bộ lọc');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn chi_tieu_Q4.xlsx' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn doanh_so.xlsx' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Xoá 2 tệp?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá' }));
+    expect(await screen.findByText('Đã xoá 2 tệp.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
+    await waitFor(() =>
+      expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 / 1 tệp'),
+    );
+  });
+
+  it('puts the open review in the address and closes it when the address drops the id', async () => {
+    const view = renderPage(<UploadPage />);
+    await uploadFile('chi_tieu_Q4.xlsx');
+    const id = app.navigate.mock.calls.at(-1)?.[2] as string;
+    expect(app.navigate).toHaveBeenLastCalledWith('data', 'UPLOAD', id);
+    app.routeId = id;
+    view.rerender(
+      <ToastProvider>
+        <UploadPage />
+      </ToastProvider>,
+    );
+    // Clicking Tải tệp in the nav: same page, no id.
+    app.routeId = undefined;
+    view.rerender(
+      <ToastProvider>
+        <UploadPage />
+      </ToastProvider>,
+    );
+    expect(await screen.findByRole('row', { name: 'Mở chi_tieu_Q4.xlsx' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'chi_tieu_Q4.xlsx' })).toBeNull();
+  });
+
+  it('keeps Tạo bảng off and says why while the agent has not read the file', async () => {
+    server.use(
+      http.get('*/v1/uploads/:id', () =>
+        HttpResponse.json({
+          id: 'up-1',
+          file_name: 'moi_tai.csv',
+          size_bytes: 10,
+          sheet: null,
+          header_row: null,
+          column_map: [],
+          validation: {},
+          encoding: null,
+          decimal_sep: null,
+          error_ratio: null,
+          target_dataset_id: null,
+          expires_at: '2026-12-31T00:00:00Z',
+          status: 'uploaded',
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+        }),
+      ),
+    );
+    app.routeId = 'up-1';
+    renderPage(<UploadPage />);
+    expect(await screen.findByText(/Agent đang đọc tệp/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo bảng' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('opens the upload the route names, and deletes it from its review', async () => {
+    renderPage(<UploadPage />);
+    await uploadFile('chi_tieu_Q4.xlsx');
+    const id = (await (await fetch('http://localhost/v1/uploads')).json()).items[0].id;
+    cleanup();
+    app.routeId = id;
+    renderPage(<UploadPage />);
+    expect(await screen.findByRole('heading', { name: 'chi_tieu_Q4.xlsx' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác với chi_tieu_Q4.xlsx' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá tệp' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Xoá chi_tieu_Q4.xlsx?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá' }));
+    await waitFor(() => expect(app.navigate).toHaveBeenCalledWith('data', 'UPLOAD'));
   });
 });

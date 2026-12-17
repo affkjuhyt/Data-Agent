@@ -99,8 +99,8 @@ export default function NeedsYouPage() {
     const q = request.agent
       ? `Về câu hỏi của ${request.agent.name}: ${request.title}`
       : `Về yêu cầu: ${request.title}`;
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(q)}`);
-    navigate('analysis', 'ASK');
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(q)}`);
+    navigate('analyst', 'ASK');
   };
 
   return (

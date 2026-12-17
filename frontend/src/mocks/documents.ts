@@ -11,7 +11,6 @@ import type {
   EmailThread,
   ExtractedField,
   ExtractionSchema,
-  NewCollection,
   QualityIssue,
   ResolveIssue,
 } from '../lib/v1/documents';
@@ -1021,6 +1020,51 @@ const AT = '2026-10-08T08:00:00+07:00';
  * GET /v1/documents/{id} as the api sends it (DocumentDetail), with the screen's row under
  * `display`; the collection page's mock uses it too.
  */
+/* The A2 fields of the library rows: the collection, the number and the validity dates. */
+const LIBRARY_WIRE: Record<string, Record<string, unknown>> = {
+  'doc-tt-2026': {
+    collection_id: 'col-regulation',
+    doc_no: 'TT 06/2026/TT-NHNN',
+    effective_from: '2027-01-01',
+    page_count: 18,
+    size_bytes: 412_000,
+  },
+  'doc-tt31': {
+    collection_id: 'col-regulation',
+    doc_no: 'TT 31/2024/TT-NHNN',
+    issued_on: '2024-05-15',
+    effective_from: '2024-07-01',
+    page_count: 42,
+    size_bytes: 1_240_000,
+  },
+  'doc-provision': {
+    collection_id: 'col-committee',
+    effective_from: '2025-01-01',
+    media: 'docx',
+    page_count: 12,
+    size_bytes: 96_000,
+  },
+  'doc-stat-t9': { collection_id: 'col-regulation', page_count: 6, size_bytes: 210_000 },
+  'doc-rate-q3': {
+    collection_id: 'col-committee',
+    effective_from: '2026-07-01',
+    effective_to: '2026-09-30',
+    page_count: 4,
+    size_bytes: 88_000,
+  },
+  'doc-qd1120': {
+    collection_id: 'col-credit-files',
+    doc_no: 'QĐ 1120/2023',
+    effective_from: '2023-03-01',
+    effective_to: '2026-09-01',
+    page_count: 31,
+    size_bytes: 905_000,
+  },
+  'doc-cv-2026': { collection_id: 'col-regulation', size_bytes: 330_000 },
+  'doc-qt-v7': { collection_id: 'col-credit-files', media: 'image', size_bytes: 2_400_000 },
+  'doc-fee-q4': { collection_id: 'col-contracts', media: 'xlsx', size_bytes: 54_000 },
+};
+
 export const documentApi = (id: string, title: string, display: unknown) => ({
   id,
   collection_id: 'col-mock',
@@ -1032,7 +1076,11 @@ export const documentApi = (id: string, title: string, display: unknown) => ({
   progress: { chunks: 0, chunks_indexed: 0, pages_read: 0, pages_total: null, pages_usable: 0 },
   blocking_quality_issues: 0,
   open_quality_issues: 0,
-  sha256: '',
+  // One hash per document, as UNIQUE(collection_id, sha256) holds in the api.
+  sha256: [...id.padEnd(32, '-')]
+    .slice(0, 32)
+    .map((c) => (c.charCodeAt(0) % 256).toString(16).padStart(2, '0'))
+    .join(''),
   size_bytes: 0,
   page_count: null,
   doc_no: null,
@@ -1071,7 +1119,6 @@ export function createDocumentHandlers(approvals: ApprovalSource[] = []) {
       ),
   );
   let schemas = schemasFixture();
-  const created: { id: string; name: string }[] = [];
   // Questions recorded with the documents purpose, and the answer each one gets.
   const asked = new Map<string, DocumentAnswer>();
 
@@ -1109,9 +1156,26 @@ export function createDocumentHandlers(approvals: ApprovalSource[] = []) {
       return page(
         rows.map((r) => ({
           ...documentApi(r.id, r.title, r),
-          status: r.processing ? 'processing' : 'ready',
+          ...LIBRARY_WIRE[r.id],
+          ...(r.processing && {
+            status: 'processing',
+            step: 'chunking',
+            progress: {
+              pages_total: 100,
+              pages_read: Math.round(r.processing.progress * 100),
+              pages_usable: Math.round(r.processing.progress * 100),
+              chunks: 100,
+              chunks_indexed: Math.round(r.processing.progress * 100),
+            },
+          }),
         })),
       );
+    }),
+    http.delete('*/v1/documents/:id', ({ params }) => {
+      const id = String(params.id);
+      if (!library.some((r) => r.id === id) && !findView(id)) return undefined;
+      library = library.filter((r) => r.id !== id);
+      return new HttpResponse(null, { status: 204 });
     }),
     // Multipart, one file per request (A2). The body is not read: under MSW in the jsdom unit
     // tests a multipart body never settles, so the mock accepts each file; the real api answers a
@@ -1489,20 +1553,6 @@ export function createDocumentHandlers(approvals: ApprovalSource[] = []) {
       return verb === 'test'
         ? HttpResponse.json({ id, status: 'testing' }, { status: 202 })
         : HttpResponse.json(schemaWire(next));
-    }),
-
-    // CollectionCreate: code, name, purpose and the media kinds.
-    http.post('*/v1/collections', async ({ request }) => {
-      const body = (await request.json()) as { code: string; name: string; purpose: string };
-      if (!body.name?.trim()) return problem(422, 'validation_failed', 'Đặt tên bộ sưu tập.');
-      if (!body.code || !body.purpose)
-        return problem(422, 'validation_failed', 'Thiếu mã hoặc mục đích.');
-      const item = { id: `col-new-${created.length + 1}`, name: body.name.trim() };
-      created.push(item);
-      return HttpResponse.json(
-        { ...item, code: body.code, purpose: body.purpose },
-        { status: 201 },
-      );
     }),
 
     // The thread's review is answered with the ordinary HITL :resolve; other ids fall through.

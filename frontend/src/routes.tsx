@@ -45,8 +45,6 @@ const CatalogPage = React.lazy(() => import('./features/data/CatalogPage'));
 const ConnectPage = React.lazy(() => import('./features/data-sources/ConnectPage'));
 const JobsPage = React.lazy(() => import('./features/data-sources/JobsPage'));
 const UploadPage = React.lazy(() => import('./features/data-sources/UploadPage'));
-const CollectionsPage = React.lazy(() => import('./features/data-sources/CollectionsPage'));
-const CollectionPage = React.lazy(() => import('./features/data-sources/CollectionPage'));
 const PeriodClosePage = React.lazy(() => import('./features/periods/PeriodClosePage'));
 const RetroChangePage = React.lazy(() => import('./features/periods/RetroChangePage'));
 const CompareVersionsPage = React.lazy(() => import('./features/periods/CompareVersionsPage'));
@@ -172,19 +170,19 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     SKILL_RUN: { render: () => <SkillRunPage /> },
   },
 
-  analysis: {
+  analyst: {
     [SINGLE_SCREEN]: { render: () => <AnalysisPage /> },
     ASK: { render: () => <AskDataPage /> },
     DASHBOARD: { render: () => <DashboardPage /> },
-    // /analysis/sessions lists sessions, /analysis/sessions/<id> opens one as a notebook.
+    // /analyst/sessions lists sessions, /analyst/sessions/<id> opens one as a notebook.
     SESSIONS: { render: () => <SessionsPage /> },
-    // /analysis/report/<id>, under "Phiên làm việc"; Cần bạn report_publish cards open it.
+    // /analyst/report/<id>, under "Phiên làm việc"; Cần bạn report_publish cards open it.
     REPORT: { render: () => <ReportReviewPage /> },
     // P16 Kho riêng (VAULT) has no route: the action it exists for answers 501 (a thesis
     // publication) until its worker does (docs/blueprint/STRATEGY.md §6, PL-03). P15's fuel price
     // forecast screen, unrouted for its 501 pre-period bulletin, was deleted; its ledger stays.
     EXPLORE: { render: () => <ExplorePage /> },
-    // /analysis/artifact/<id>: an answer's or notebook's artifact, full screen.
+    // /analyst/artifact/<id>: an answer's or notebook's artifact, full screen.
     ARTIFACT: { render: () => <ArtifactPage /> },
     FORECAST: { render: () => <ForecastPage /> },
     FORECAST_MODEL_NEW: { render: () => <CreateForecastModelPage /> },
@@ -194,14 +192,14 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     FORECAST_MODEL: { render: () => <ForecastModelPage /> },
     // The forecast ledger, under "Dự báo".
     FORECAST_LEDGER: { render: () => <ForecastLedgerPage /> },
-    // /analysis/receipt/<answer id>: an answer's receipt on its own page (shared link, notification);
+    // /analyst/receipt/<answer id>: an answer's receipt on its own page (shared link, notification);
     // from Hỏi đáp it opens as a drawer over the conversation.
     RECEIPT: { render: () => <AnswerReceiptPage /> },
     // Legacy bookmark: document Q&A lives on Ask (search_documents / citations panel).
     DOC_ASK: { render: () => <RedirectToAsk /> },
     WATCH: { render: () => <WatchListPage /> },
     WATCH_NEW: { render: () => <WatchCreatePage /> },
-    // /analysis/alerts opens the newest open alert, /analysis/alerts/<id> one alert.
+    // /analyst/alerts opens the newest open alert, /analyst/alerts/<id> one alert.
     ALERTS: { render: () => <AlertPage /> },
     REPORTS: { render: () => <ReportSetupPage /> },
     DIGEST: { render: () => <DigestPage /> },
@@ -216,8 +214,8 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     CONNECT: { render: () => <ConnectPage /> },
     JOBS: { render: () => <JobsPage /> },
     UPLOAD: { render: () => <UploadPage /> },
-    COLLECTIONS: { render: () => <CollectionsPage /> },
-    COLLECTION: { render: () => <CollectionPage /> },
+    COLLECTIONS: { render: () => <DocumentsPage /> },
+    COLLECTION: { render: () => <DocumentsPage /> },
     // Thu thập ngoài (P14): the list, registering a source, one source's schema (/data/crawl_source/<id>).
     CRAWL: { render: () => <CrawlSourcesPage /> },
     CRAWL_NEW: { render: () => <CrawlRegisterPage /> },
@@ -239,7 +237,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     // Ngữ nghĩa (lớp ngữ cảnh): /data/metric/<id>, /data/rule/<id>.
     METRIC: { render: () => <MetricPage /> },
     EXAMPLES: { render: () => <ExamplesPage /> },
-    // /data/knowledge/<id>; without an id the first page of the index.
+    // /data/knowledge lists the pages, /data/knowledge/<id> reads one.
     KNOWLEDGE: { render: () => <KnowledgePageView /> },
     AUTHORITY: { render: () => <SourceAuthorityPage /> },
     RULE: { render: () => <DecisionRulePage /> },

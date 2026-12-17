@@ -1,5 +1,6 @@
 import { pathId, v1GetBlob, v1Send, v1Upload, type Page, api, ok } from './client';
 import { formatNumber, formatPercent } from '../formatVN';
+import { MEDIA_LABEL, progressShare, STEP_LABEL, type MediaKind } from './library';
 import type { components } from './schema';
 import { listCollections, readCollectionDocument, type DocumentDetail, type Tone } from './sources';
 
@@ -21,11 +22,11 @@ type Timestamp = string;
 
 const ALL = { page_size: 500 };
 
-/* ─── Tệp & tài liệu: the document library ────────────────────────────── */
+/* ─── The library rows the validity page and the email viewer read ────── */
 
 export type DocumentCategory = 'regulation' | 'internal' | 'contract' | 'correspondence';
 
-/** A row of "v3.1 · Phi cấu trúc · Tệp & tài liệu" (GET /v1/documents, A2 since 12/10/2026). */
+/** A row of GET /v1/documents with the PROPOSAL fields a mock may send under `display`. */
 export interface DocumentRow {
   id: Uuid;
   title: string;
@@ -53,17 +54,7 @@ export interface DocumentRow {
   validity_pending?: boolean;
 }
 
-/** The counts on the library tabs; a category count is absent when no row carries a category. */
-interface DocumentCounts {
-  all: number;
-  regulation?: number;
-  internal?: number;
-  processing: number;
-}
-
-export interface LibraryQuery {
-  /** PROPOSAL: filtered here, on the rows that carry a category. */
-  category?: DocumentCategory;
+interface LibraryQuery {
   /** `processing` = pre-processing not finished (A2 ?status=processing). */
   state?: 'processing';
   collection_id?: string;
@@ -74,39 +65,9 @@ export interface LibraryQuery {
 /** GET /v1/documents as A2 sends it; the screen's richer row travels under `display`. */
 type LibraryWire = Schemas['DocumentListItem'] & { display?: DocumentRow };
 
-const MEDIA_LABEL: Record<string, string> = {
-  pdf: 'PDF',
-  image: 'Ảnh',
-  docx: 'Word',
-  xlsx: 'Excel',
-  text: 'Văn bản',
-  email: 'Thư điện tử',
-  audio: 'Ghi âm',
-  html: 'Trang web',
-};
-
-/** DocumentListItem.step in words (UC-05-02). */
-const STEP_LABEL: Record<string, string> = {
-  queued: 'Chờ xử lý',
-  reading_pages: 'Đọc trang',
-  chunking: 'Cắt đoạn',
-  indexing: 'Lập chỉ mục',
-  quality_review: 'Chờ người xem',
-  done: 'Xong',
-  failed: 'Lỗi',
-  removed: 'Đã gỡ',
-};
-
 const FINISHED = new Set(['ready', 'failed', 'removed']);
 
 const ddmmyyyy = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
-
-/** How far the pre-processing got: pages read, then chunks indexed, as one share. */
-function progressOf(p: Schemas['Progress']): number {
-  const pages = p.pages_total ? p.pages_read / p.pages_total : 0;
-  const chunks = p.chunks ? p.chunks_indexed / p.chunks : 0;
-  return Math.min(1, pages / 2 + chunks / 2);
-}
 
 /** The other document a row names, by its title when it is on the same page. */
 function linksOf(raw: LibraryWire, titles: Map<string, string>): string | null {
@@ -130,7 +91,7 @@ function readLibraryRow(raw: LibraryWire, titles: Map<string, string>): Document
     id: raw.id,
     title: raw.title ?? raw.file_name,
     category: null,
-    category_label: MEDIA_LABEL[raw.media] ?? raw.media,
+    category_label: MEDIA_LABEL[raw.media as MediaKind] ?? raw.media,
     validity: raw.effective_to
       ? {
           tone: ended ? 'idle' : 'success',
@@ -145,7 +106,7 @@ function readLibraryRow(raw: LibraryWire, titles: Map<string, string>): Document
     processing: running
       ? {
           step_text: STEP_LABEL[raw.step] ?? raw.step,
-          progress: progressOf(raw.progress),
+          progress: progressShare(raw.progress),
           started_at: raw.created_at,
         }
       : null,
@@ -165,7 +126,8 @@ async function openValidityProposals(): Promise<Schemas['ProposalDetail'][]> {
   );
   const proposalIds = requests.items
     .filter(
-      (r) => (r.context as { proposal_kind?: string } | null)?.proposal_kind === 'document_validity',
+      (r) =>
+        (r.context as { proposal_kind?: string } | null)?.proposal_kind === 'document_validity',
     )
     .flatMap((r) => (r.source_ref ? [r.source_ref] : []));
   return Promise.all(
@@ -178,10 +140,7 @@ async function pendingValidityDocuments(): Promise<Set<string>> {
   return new Set(proposals.flatMap((p) => (p.target_ref ? [p.target_ref] : [])));
 }
 
-/*
- * GET /v1/documents takes the collection and the status; the category is PROPOSAL and is
- * filtered here on the rows that carry it, the validity review from the open proposals.
- */
+/** GET /v1/documents by collection and status; the validity review is read from the open proposals. */
 export const listLibrary = async (query: LibraryQuery = {}): Promise<Page<DocumentRow>> => {
   const page = await ok<Page<LibraryWire>>(
     api.GET('/v1/documents', {
@@ -196,28 +155,11 @@ export const listLibrary = async (query: LibraryQuery = {}): Promise<Page<Docume
   );
   const titles = new Map(page.items.map((raw) => [raw.id, raw.title ?? raw.file_name]));
   let items = page.items.map((raw) => readLibraryRow(raw, titles));
-  if (query.category) items = items.filter((r) => r.category === query.category);
   if (query.validity_review) {
     const pending = await pendingValidityDocuments();
-    items = items
-      .filter((r) => pending.has(r.id))
-      .map((r) => ({ ...r, validity_pending: true }));
+    items = items.filter((r) => pending.has(r.id)).map((r) => ({ ...r, validity_pending: true }));
   }
   return { ...page, items };
-};
-
-/** The tab counts, from one read of the library (A1.4 pages carry no total). */
-export const getDocumentCounts = async (): Promise<DocumentCounts> => {
-  const { items } = await listLibrary();
-  const categorised = items.some((r) => r.category !== null);
-  const count = (c: DocumentCategory) =>
-    categorised ? items.filter((r) => r.category === c).length : undefined;
-  return {
-    all: items.length,
-    regulation: count('regulation'),
-    internal: count('internal'),
-    processing: items.filter((r) => r.processing).length,
-  };
 };
 
 /* ─── Trình xem: one document ─────────────────────────────────────────── */
@@ -334,13 +276,18 @@ export interface DocumentView extends DocumentDetail {
   /** Số hiệu and ngày ban hành, when the document row has them. */
   doc_no?: string | null;
   issued_on?: string | null;
+  effective_from?: string | null;
+  effective_to?: string | null;
   original_url: string | null;
   email: EmailThread | null;
   call: CallRecording | null;
 }
 
 /** GET /v1/documents/{id} as the api sends it, with the viewer's row under `display`. */
-type DocumentWire = Schemas['DocumentDetail'] & { original_url?: string | null; display?: DocumentView };
+type DocumentWire = Schemas['DocumentDetail'] & {
+  original_url?: string | null;
+  display?: DocumentView;
+};
 
 const KIND: Record<string, DocumentKind> = { email: 'email', audio: 'call' };
 
@@ -392,6 +339,8 @@ function readDocumentView(
     index_text: p.chunks ? `${p.chunks_indexed}/${p.chunks} đoạn đã lập chỉ mục` : null,
     doc_no: raw.doc_no,
     issued_on: raw.issued_on,
+    effective_from: raw.effective_from,
+    effective_to: raw.effective_to,
     original_url: raw.original_url ?? null,
     email: null,
     call: null,
@@ -457,7 +406,8 @@ export function recordingOf(
     const from = (i / BARS) * duration;
     const to = ((i + 1) / BARS) * duration;
     const spoken = segments.some(
-      (s) => (s.time_from_ms ?? 0) / 1000 < to && (s.time_to_ms ?? s.time_from_ms ?? 0) / 1000 > from,
+      (s) =>
+        (s.time_from_ms ?? 0) / 1000 < to && (s.time_to_ms ?? s.time_from_ms ?? 0) / 1000 > from,
     );
     return spoken ? 1 : 0.15;
   });
@@ -480,8 +430,7 @@ export function recordingOf(
   };
 }
 
-export const getDocumentOriginal = (id: string) =>
-  v1GetBlob(`/documents/${pathId(id)}/file`);
+export const getDocumentOriginal = (id: string) => v1GetBlob(`/documents/${pathId(id)}/file`);
 
 /** PATCH /v1/documents/{id}: title and number now, validity as a proposal, a page as stored text. */
 export const updateDocument = (id: string, body: Schemas['DocumentPatch']) =>
@@ -533,7 +482,13 @@ export interface DocumentPage {
 type PageWire = Schemas['DocumentPageView'] & {
   width?: number | null;
   height?: number | null;
-  blocks?: { kind: DocumentPage['blocks'][number]['kind']; text: string; box: number[]; level?: number | null; image_url?: string | null }[];
+  blocks?: {
+    kind: DocumentPage['blocks'][number]['kind'];
+    text: string;
+    box: number[];
+    level?: number | null;
+    image_url?: string | null;
+  }[];
   display?: DocumentPage;
 };
 
@@ -586,7 +541,12 @@ export const listChunks = async (doc: {
   );
   return {
     next_page_token: '',
-    items: page.items.map((c, i) => ({ id: c.id, page: c.page_from, ordinal: i + 1, text: c.text })),
+    items: page.items.map((c, i) => ({
+      id: c.id,
+      page: c.page_from,
+      ordinal: i + 1,
+      text: c.text,
+    })),
   };
 };
 
@@ -928,9 +888,7 @@ export const getValidity = async (id: string): Promise<DocumentValidity> => {
   if (raw.display) return raw.display;
   const validity = readValidity(id, raw.items);
   // The inbox lists only what the caller may decide: a proposal found there is theirs to confirm.
-  const proposals = await openValidityProposals().catch(
-    (): Schemas['ProposalDetail'][] => [],
-  );
+  const proposals = await openValidityProposals().catch((): Schemas['ProposalDetail'][] => []);
   const proposal = proposals.find((p) => p.target_ref === id);
   if (!proposal) return validity;
   const diff = (proposal.diff ?? {}) as { excerpt?: unknown; detected?: unknown };
@@ -1318,81 +1276,11 @@ export const activateSchema = async (id: string) =>
     api.POST('/v1/extraction-schemas/{id}:activate', { params: { path: { id } } }),
   );
 
-/* ─── Hộp thoại: upload, createCollection, suggestCollection ─────────── */
-
-/** POST /v1/collections. Sources and extraction schemas are configured after creation. */
-export interface NewCollection {
-  name: string;
-  file_types: string;
-  purpose: string;
-  pii_policy?: 'mask' | 'keep_for_authorized' | 'reject';
-  retention_days?: number;
-}
-
-/** "Hợp đồng tín dụng" → "hop_dong_tin_dung" (document.collection.code). */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'collection';
-
-type MediaKind = NonNullable<Schemas['CollectionCreate']['media_kinds']>[number];
-const MEDIA: MediaKind[] = ['pdf', 'image', 'docx', 'xlsx', 'text', 'email', 'audio', 'html'];
-
-/** The kinds named in "PDF, ảnh, Word" as media kinds; none named takes every kind. */
-const mediaOf = (fileTypes: string): MediaKind[] => {
-  const text = fileTypes.toLowerCase();
-  const words: Record<MediaKind, string[]> = {
-    pdf: ['pdf'],
-    image: ['ảnh', 'image', 'jpg', 'png', 'scan'],
-    docx: ['word', 'docx', 'doc'],
-    xlsx: ['excel', 'xlsx', 'bảng tính'],
-    text: ['txt', 'markdown', 'văn bản thuần'],
-    email: ['email', 'thư', 'mail'],
-    audio: ['ghi âm', 'audio', 'cuộc gọi', 'mp3', 'wav'],
-    html: ['html', 'web'],
-  };
-  return MEDIA.filter((m) => words[m].some((w) => text.includes(w)));
-};
-
-/**
- * POST /v1/collections (CollectionCreate). A source is bound separately through
- * POST /v1/document-sources, and an extraction schema is created after sample documents exist.
- */
-export const createCollection = async (body: NewCollection) => {
-  const media = mediaOf(body.file_types);
-  const created = await ok<Schemas['CollectionView']>(
-    api.POST('/v1/collections', {
-      body: {
-        code: codeOf(body.name),
-        name: body.name,
-        purpose: body.purpose,
-        ...(media.length ? { media_kinds: media } : {}),
-        ...(body.pii_policy ? { pii_policy: body.pii_policy } : {}),
-        ...(body.retention_days ? { retention_days: body.retention_days } : {}),
-      } satisfies Schemas['CollectionCreate'],
-    }),
-  );
-  return { id: created.id, name: created.name };
-};
-
-export type PiiPolicy = 'mask' | 'mask_and_review' | 'none';
-
 /**
  * POST /v1/documents: multipart, one file per request (A2). A file already in the collection
- * answers with that document instead of 202 — its status is not "received" — and counts as
- * skipped. The schema and the PII policy belong to the collection, not to the upload.
+ * answers with that document instead of 202 (its status is not "received") and counts as skipped.
  */
-export const uploadDocuments = async (body: {
-  collection_id: string;
-  schema_id: string | null;
-  pii: PiiPolicy;
-  files: File[];
-}) => {
+export const uploadDocuments = async (body: { collection_id: string; files: File[] }) => {
   const results = await Promise.all(
     body.files.map((file) => {
       const form = new FormData();

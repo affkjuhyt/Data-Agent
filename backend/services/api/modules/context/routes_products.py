@@ -43,6 +43,7 @@ from services.api.modules.context.common import (
     ContextPage,
     accepted,
     audit,
+    collection_classification,
     emit,
     field_error,
     keyset_page,
@@ -847,8 +848,7 @@ async def _check_member(
         )
         if policy is None:
             raise field_error("member_ref", "Document collection not found in this Data Space.")
-        # A collection that keeps personal data for authorised readers holds it unmasked.
-        return "confidential" if policy == "keep_for_authorized" else "internal"
+        return collection_classification(policy)
     if not await shared_product_usable(principal, data_space, ref):
         raise field_error(
             "member_ref", "No published shared product of or for this Data Space has that id."

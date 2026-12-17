@@ -1,32 +1,33 @@
 import { type Page, api, ok } from './client';
-import { personNames } from './me';
+import { allPages } from './dataPrep';
+import { getMe, personNames } from './me';
+import { nameCode } from '../nameCode';
 import type { components } from './schema';
 
 /*
- * The knowledge layer of the context service (A2 "/v1/knowledge*", UC-07-10…12): compiled pages
- * about a metric, an entity, a source or a topic, each a chain of certified versions whose claims
- * cite sources and whose figures are filled by the system at read time under the reader's
- * permissions (never written by the model, BR-162). Fields marked PROPOSAL are what the screens
- * need in a form A3 does not fix yet. The api's shapes are read into the screens' below; without
- * the PROPOSAL fields the screens get what the api's rows say.
+ * Knowledge pages (A2 "/v1/knowledge*"): compiled pages about a metric, an entity, a source or a
+ * topic, each a chain of certified versions whose claims cite sources and whose figures the system
+ * fills at read time under the reader's permissions, never the model (BR-162). Fields marked
+ * PROPOSAL are ones the api does not send; the screens then show what its rows say.
  */
 
 type Schemas = components['schemas'];
 export type KnowledgeKind = 'metric' | 'entity' | 'source' | 'topic';
-export type KnowledgePageStatus =
-  | 'draft'
-  | 'pending_review'
-  | 'approved'
-  | 'certified'
-  | 'decertified'
-  | 'needs_review'
-  | 'retired';
+/** knowledge_page.status: active once a version is reviewed (served), stale when a source moved. */
+export type KnowledgePageStatus = 'draft' | 'active' | 'stale' | 'retired';
 
 export interface KnowledgePageSummary {
   id: string;
   title: string;
   kind: KnowledgeKind;
   status: KnowledgePageStatus;
+  slug: string;
+  /** A source the page cites lost its certification: the page answers, uncertified (BR-165). */
+  certification_suspended: boolean;
+  /** The index line under the title. */
+  index_summary: string;
+  latest_version: number;
+  updated_at: string;
 }
 
 /** One run of the rendered summary: plain text, or a figure the system filled from a query. */
@@ -45,14 +46,17 @@ export interface KnowledgeClaim {
 /** GET /v1/knowledge-pages/{id} — RenderedKnowledgePage. */
 export interface KnowledgePage extends KnowledgePageSummary {
   version: number;
+  /** The served version's Markdown, its tokens read as text; empty while none is served. */
+  body: string;
+  /** reviewed: served but not certified yet; certified: a third person signed it (BR-164). */
+  version_status: KnowledgePageVersion['status'] | null;
+  version_id: string | null;
   certified_at: string | null;
-  /** PROPOSAL: the certifier's name for the line under the title. */
   certified_by_name: string | null;
-  /** PROPOSAL: a page citing an external source carries the "Nguồn ngoài" badge. */
+  /** A page citing an external source carries the "Nguồn ngoài" badge. */
   external_source: boolean;
   summary: SummarySegment[];
   claims: KnowledgeClaim[];
-  /** PROPOSAL: the page's access policy in words. */
   policy: { data_spaces_text: string; classification: string; viewer_rule: string };
   links: { direction: 'out' | 'in'; title: string; page_id: string | null }[];
   version_count: number;
@@ -61,8 +65,10 @@ export interface KnowledgePage extends KnowledgePageSummary {
 export interface KnowledgePageVersion {
   id: string;
   version: number;
-  status: 'draft' | 'pending_review' | 'certified' | 'superseded';
+  /** reviewed: the owner accepted it in Cần bạn; certifying is a third person's step (BR-164). */
+  status: 'draft' | 'pending_review' | 'reviewed' | 'certified' | 'superseded' | 'rejected';
   change_note: string | null;
+  change_size: 'minor' | 'major';
   created_at: string;
 }
 
@@ -71,22 +77,22 @@ const readSummary = (raw: Schemas['KnowledgePageView']): KnowledgePageSummary =>
   title: raw.title,
   kind: raw.kind as KnowledgeKind,
   status: raw.status as KnowledgePageStatus,
+  slug: raw.slug,
+  certification_suspended: raw.certification_suspended,
+  index_summary: raw.index_summary,
+  latest_version: raw.latest_version_no,
+  updated_at: raw.updated_at,
 });
 
+/** Every page of the Data Space, page after page. */
 export const listKnowledgePages = async () => {
-  const page = await ok<Page<Schemas['KnowledgePageView']>>(
-    api.GET('/v1/knowledge-pages', {
-      params: {
-        query: {
-          page_size: 500,
-        },
-      },
-    }),
+  const { items } = await allPages((query) =>
+    ok<Page<Schemas['KnowledgePageView']>>(api.GET('/v1/knowledge-pages', { params: { query } })),
   );
-  return { ...page, items: page.items.map(readSummary) };
+  return { items: items.map(readSummary), next_page_token: '' };
 };
 
-/** PROPOSAL: the page as the screen draws it, which the mock sends alongside the api's fields. */
+/** PROPOSAL: the summary with its figures filled, the claims, policy and links in words. */
 export type RenderedWire = Schemas['RenderedKnowledgePage'] & {
   display?: Pick<KnowledgePage, 'summary' | 'claims' | 'policy' | 'links' | 'certified_by_name'>;
 };
@@ -98,6 +104,39 @@ const CLASSIFICATION: Record<string, string> = {
   restricted: 'Hạn chế',
 };
 
+/*
+ * A body holds no hand-written number (BR-162): figures are {{metric:…}}/{{agg:…}} placeholders,
+ * facts are {{claim:anchor}} of a claim with a source, other pages are [[slug]]. The same pattern
+ * as context.knowledge_strip_tokens, so the editor refuses what the database would.
+ */
+const TOKEN =
+  /\{\{(?:metric|agg):[a-z0-9_]+(?:\|[a-z_]+=[^|{}]+)*\}\}|\{\{claim:[a-z][a-z0-9_]{0,31}\}\}|\{\{hyp:[a-z_]+\}\}|\[\[[a-z0-9][a-z0-9-]{1,79}\]\]/g;
+
+export const hasHandwrittenNumber = (text: string) => /[0-9{}]/.test(text.replace(TOKEN, ''));
+
+export const claimToken = (anchor: string) => `{{claim:${anchor}}}`;
+
+/** The anchors a body cites, in order, repeats kept. */
+export const citedAnchors = (body: string) =>
+  [...body.matchAll(/\{\{claim:([a-z0-9_]+)\}\}/g)].map((match) => match[1]);
+
+/** The body as a reader reads it: a claim by its statement, a page by its title, a figure named. */
+function readBody(
+  body: string,
+  claims: Schemas['RenderedKnowledgePage']['claims'],
+  titleBySlug: Map<string, string>,
+): string {
+  const statement = new Map((claims ?? []).map((c) => [c.anchor, c.statement]));
+  return body.replace(TOKEN, (token) => {
+    const claim = /^\{\{claim:(.+)\}\}$/.exec(token);
+    if (claim) return statement.get(claim[1]) ?? '';
+    const link = /^\[\[(.+)\]\]$/.exec(token);
+    if (link) return titleBySlug.get(link[1]) ?? link[1];
+    const figure = /^\{\{(?:metric|agg):([a-z0-9_]+)/.exec(token);
+    return figure ? `‹${figure[1]}›` : '';
+  });
+}
+
 /** "2026-10-07" → "07/10/2026" */
 const day = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 
@@ -107,9 +146,10 @@ const day = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
  */
 function readRendered(
   raw: RenderedWire,
-  titles: Map<string, string>,
+  pages: KnowledgePageSummary[],
   people: Map<string, string> = new Map(),
 ): KnowledgePage {
+  const titles = new Map(pages.map((p) => [p.id, p.title]));
   const page = raw.page;
   const today = new Date().toISOString().slice(0, 10);
   const derived: NonNullable<RenderedWire['display']> = {
@@ -145,6 +185,13 @@ function readRendered(
   return {
     ...readSummary(page),
     ...(raw.display ?? derived),
+    body: readBody(
+      raw.version?.body ?? '',
+      raw.claims,
+      new Map(pages.map((p) => [p.slug, p.title])),
+    ),
+    version_status: (raw.version?.status as KnowledgePageVersion['status']) ?? null,
+    version_id: raw.version?.id ?? null,
     version: raw.version?.version ?? page.latest_version_no,
     certified_at: raw.version?.certified_at ?? null,
     external_source: page.has_external_source,
@@ -161,30 +208,189 @@ export const getKnowledgePage = async (id: string) => {
     raw.version?.certified_by && !raw.display
       ? await personNames([raw.version.certified_by])
       : new Map<string, string>();
-  return readRendered(
-    raw,
-    new Map<string, string>(pages?.items.map((p) => [p.id, p.title]) ?? []),
-    people,
-  );
+  return readRendered(raw, pages?.items ?? [], people);
 };
 
+/** Every version, newest first: the api pages them oldest first. */
+const readVersions = async (id: string) =>
+  (
+    await allPages((query) =>
+      ok<Page<Schemas['KnowledgeVersionView']>>(
+        api.GET('/v1/knowledge-pages/{id}/versions', { params: { path: { id }, query } }),
+      ),
+    )
+  ).items.sort((a, b) => b.version - a.version);
+
 export const listKnowledgePageVersions = async (id: string) => {
-  const page = await ok<Page<Schemas['KnowledgeVersionView']>>(
-    api.GET('/v1/knowledge-pages/{id}/versions', { params: { path: { id } } }),
-  );
+  const versions = await readVersions(id);
   return {
-    ...page,
-    items: page.items.map(
+    next_page_token: '',
+    items: versions.map(
       (v): KnowledgePageVersion => ({
         id: v.id,
         version: v.version,
         status: v.status as KnowledgePageVersion['status'],
         change_note: v.change_note,
+        change_size: v.change_size === 'major' ? 'major' : 'minor',
         created_at: v.created_at,
       }),
     ),
   };
 };
+
+/* ─── Viết trang ─────────────────────────────────────────────────────── */
+
+export type KnowledgeSource = Schemas['SourceIn'];
+/** A claim as a version sends it: its source by the source's key in the same version. */
+export type ClaimDraft = Schemas['ClaimIn'];
+
+/** What a new version starts from: the latest version's text, sources, claims, figures, links. */
+export interface KnowledgeDraftBase {
+  /** A draft or waiting version blocks a new one (one per page); a new page has none. */
+  open: { version: number; status: string } | null;
+  body: string;
+  summary: string;
+  sources: KnowledgeSource[];
+  rest: Pick<Schemas['KnowledgeVersionCreate'], 'claims' | 'figures' | 'links'>;
+}
+
+const SUBJECT: Record<KnowledgeKind, Schemas['KnowledgePageCreate']['subject_kind']> = {
+  metric: 'metric',
+  entity: 'organization',
+  source: 'dataset',
+  topic: 'topic',
+};
+
+/**
+ * The newest version, whatever its state, so a second edit builds on the first draft. Its claims,
+ * figures and links are carried as they are: each names its source by the link's id, kept as the
+ * source_key, so they still cite the same sources in the new version.
+ */
+export async function getKnowledgeDraftBase(pageId: string): Promise<KnowledgeDraftBase> {
+  const [latest] = await readVersions(pageId);
+  if (!latest) return { open: null, body: '', summary: '', sources: [], rest: { claims: [] } };
+  const raw = await ok<Schemas['RenderedKnowledgePage']>(
+    api.GET('/v1/knowledge-page-versions/{id}', { params: { path: { id: latest.id } } }),
+  );
+  return {
+    open:
+      latest.status === 'draft' || latest.status === 'pending_review'
+        ? { version: latest.version, status: latest.status }
+        : null,
+    body: raw.version?.body ?? '',
+    summary: raw.version?.summary ?? '',
+    sources: (raw.sources ?? []).map((s) => ({
+      source_key: s.id,
+      source_kind: s.source_kind as KnowledgeSource['source_kind'],
+      source_ref: s.source_ref,
+      source_label: s.source_label,
+      dataset_version_id: s.dataset_version_id,
+      external: s.external,
+      content_sha256: s.content_sha256,
+      data_space_id: s.data_space_id,
+      classification: s.classification as KnowledgeSource['classification'],
+      pii_column_refs: s.pii_column_refs,
+    })),
+    rest: {
+      claims: (raw.claims ?? []).map((c) => ({
+        anchor: c.anchor,
+        statement: c.statement,
+        subject_key: c.subject_key,
+        attribute: c.attribute,
+        period: c.period,
+        source_key: c.source_link_id,
+        valid_from: c.valid_from,
+        valid_to: c.valid_to,
+        figure_condition: c.figure_condition as Record<string, unknown> | null,
+      })),
+      figures: (raw.figures ?? []).map((f) => ({
+        token: f.token,
+        binding_kind: f.binding_kind as 'metric' | 'aggregate',
+        metric_code: f.metric_code,
+        aggregate_code: f.aggregate_code,
+        dataset_id: f.dataset_id,
+        params: (f.params ?? {}) as Record<string, unknown>,
+        display_format: f.display_format as Schemas['FigureIn']['display_format'],
+        source_key: f.source_link_id,
+      })),
+      links: (raw.links ?? []).map((l) => ({
+        to_page_id: l.to_page_id,
+        link_kind: l.link_kind as Schemas['LinkIn']['link_kind'],
+      })),
+    },
+  };
+}
+
+interface KnowledgeVersionInput {
+  body: string;
+  summary: string;
+  change_note: string;
+  change_size: 'minor' | 'major';
+  sources: KnowledgeSource[];
+  rest: KnowledgeDraftBase['rest'];
+}
+
+const versionBody = (input: KnowledgeVersionInput): Schemas['KnowledgeVersionCreate'] => ({
+  body: input.body,
+  summary: input.summary || null,
+  change_note: input.change_note || null,
+  change_size: input.change_size,
+  origin: 'manual',
+  sources: input.sources,
+  ...input.rest,
+});
+
+/** POST /v1/knowledge-pages/{id}/versions: a draft; nothing is served until it is certified. */
+export const createKnowledgeVersion = (pageId: string, input: KnowledgeVersionInput) =>
+  ok<Schemas['KnowledgeVersionView']>(
+    api.POST('/v1/knowledge-pages/{id}/versions', {
+      params: { path: { id: pageId } },
+      body: versionBody(input),
+    }),
+  );
+
+/** A new page (draft, owned by the writer); answers its first version. */
+export async function createKnowledgePage(
+  page: { title: string; kind: KnowledgeKind; index_summary: string },
+  first: KnowledgeVersionInput,
+) {
+  const me = await getMe();
+  const created = await ok<Schemas['KnowledgePageView']>(
+    api.POST('/v1/knowledge-pages', {
+      body: {
+        kind: page.kind,
+        subject_kind: SUBJECT[page.kind],
+        // Unique per Data Space, retired pages included: a short suffix keeps a reused title apart.
+        slug: `${nameCode(page.title, 'trang', { separator: '-' }).slice(0, 70)}-${Math.random().toString(36).slice(2, 6)}`,
+        title: page.title,
+        index_summary: page.index_summary || null,
+        owner_id: me.id,
+      },
+    }),
+  );
+  return createKnowledgeVersion(created.id, first);
+}
+
+/** Sent for review: the page owner gets a knowledge_page proposal in Cần bạn. */
+export const submitKnowledgeVersion = (id: string) =>
+  ok<Schemas['KnowledgeVersionView']>(
+    api.POST('/v1/knowledge-page-versions/{id}:submit', { params: { path: { id } } }),
+  );
+
+/** A reviewed version becomes the served one; the certifier is neither author nor reviewer. */
+export const certifyKnowledgeVersion = (id: string, note?: string) =>
+  ok<Schemas['KnowledgeVersionView']>(
+    api.POST('/v1/knowledge-page-versions/{id}:certify', {
+      params: { path: { id } },
+      body: note ? { note } : {},
+    }),
+  );
+
+/** Pages are never deleted: a retired one leaves the index, its versions stay citable. */
+export const retireKnowledgePage = (id: string, reason: string) =>
+  ok<Schemas['KnowledgePageView']>(
+    api.POST('/v1/knowledge-pages/{id}:retire', { params: { path: { id } }, body: { reason } }),
+  );
 
 /* ─── Rà soát tri thức (UC-07-11) ─────────────────────────────────────── */
 

@@ -51,6 +51,7 @@ export function ManagePage<T>({
   openKey,
   toolbar,
   body,
+  facetsTop,
 }: {
   view: TableView<T>;
   columns: ManageColumn<T>[];
@@ -81,6 +82,8 @@ export function ManagePage<T>({
   toolbar?: ReactNode;
   /** Another drawing of the same rows in place of the table (a tree); search and facets still apply. */
   body?: ReactNode;
+  /** Above the facets, in the same column: the page's own navigation (a collection list). */
+  facetsTop?: ReactNode;
 }) {
   const [facetsOpen, setFacetsOpen] = useState(
     () =>
@@ -116,6 +119,7 @@ export function ManagePage<T>({
           aria-label="Bộ lọc"
           className="flex w-[248px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-border bg-card px-4 py-4 max-[767px]:w-full max-[767px]:border-b max-[767px]:border-r-0"
         >
+          {facetsTop}
           <div className="flex items-center gap-2">
             <h2 className="flex-1 text-[14px] font-semibold">Bộ lọc</h2>
             {view.activeFilters > 0 && (

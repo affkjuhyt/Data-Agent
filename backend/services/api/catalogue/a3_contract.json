@@ -2265,6 +2265,46 @@
    "errors": [],
    "request_text": "code*, name*, media_kinds, purpose*, pii_policy, retention_days, ingest_profile"
   },
+  "GET /v1/collections/{id}": {
+   "group": "Tài liệu",
+   "groups": [
+    "Tài liệu"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "Collection",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "PATCH /v1/collections/{id}": {
+   "group": "Tài liệu",
+   "groups": [
+    "Tài liệu"
+   ],
+   "body": {
+    "name": false,
+    "media_kinds": false,
+    "purpose": false,
+    "pii_policy": false,
+    "retention_days": false,
+    "ingest_profile": false,
+    "status": false
+   },
+   "query": [],
+   "returns": "Collection",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "name, media_kinds, purpose, pii_policy, retention_days, ingest_profile, status"
+  },
   "POST /v1/document-sources": {
    "group": "Tài liệu",
    "groups": [

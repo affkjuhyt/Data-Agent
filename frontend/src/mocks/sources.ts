@@ -17,7 +17,6 @@ import type {
   Collection,
   CollectionDetail,
   CollectionDocument,
-  CollectionsSummary,
   ColumnProfile,
   ConnectionTest,
   Connector,
@@ -784,13 +783,6 @@ function collectionsFixture(): Collection[] {
   ];
 }
 
-const SUMMARY: CollectionsSummary = {
-  ingesting_files: 312,
-  recognition_errors: 4,
-  pii_issues_pending: 2,
-  index_coverage: 0.992,
-};
-
 const STEP_NAMES = [
   'Định danh',
   'Trích xuất',
@@ -1275,8 +1267,30 @@ export function createSourcesHandlers() {
     { id: string; name: string; pii_label: string; pii_confirmed: boolean }[]
   > = {};
   let jobs = jobsFixture();
-  const uploads: Record<string, UploadAnalysis> = {};
+  const uploads: Record<
+    string,
+    UploadAnalysis & { status: string; size_bytes: number; created_at: string }
+  > = {};
   const collections = collectionsFixture();
+  const collectionEdits: Record<string, Record<string, unknown>> = {};
+  const collectionView = (c: Collection) => ({
+    id: c.id,
+    code: c.id,
+    name: c.name,
+    purpose: `Tra cứu ${c.name.toLowerCase()}`,
+    media_kinds: c.icon === 'mail' ? ['email'] : c.icon === 'phone' ? ['audio'] : ['pdf', 'docx'],
+    status: c.archived ? 'archived' : 'active',
+    extraction_schema_id: null,
+    pii_policy: 'mask',
+    embed_model: 'bge-m3',
+    qdrant_collection: c.id,
+    retention_days: null,
+    ingest_profile: {},
+    data_space_id: 'ds-rui-ro-tin-dung',
+    created_at: '2026-09-01T09:00:00+07:00',
+    updated_at: '2026-10-01T09:00:00+07:00',
+    ...collectionEdits[c.id],
+  });
   const documents = documentsFixture();
   const connectors = connectorsFixture();
   let drift = sourceDriftFixture();
@@ -1744,7 +1758,11 @@ export function createSourcesHandlers() {
             status: 'active',
             paused_reason: null,
             lag_seconds: 0,
-            last_run: { status: 'succeeded', rows_written: 0, started_at: new Date().toISOString() },
+            last_run: {
+              status: 'succeeded',
+              rows_written: 0,
+              started_at: new Date().toISOString(),
+            },
           },
         ]);
       return page(
@@ -1804,7 +1822,9 @@ export function createSourcesHandlers() {
                     status: cell === 'ok' ? 'succeeded' : 'failed',
                     // The last hour's run a second ago, so its rows count as today's.
                     started_at: new Date(
-                      index === 23 ? start + 24 * 3_600_000 - 1_000 : start + index * 3_600_000 + 1_800_000,
+                      index === 23
+                        ? start + 24 * 3_600_000 - 1_000
+                        : start + index * 3_600_000 + 1_800_000,
                     ).toISOString(),
                     rows_written: index === last ? job.rows_today : 0,
                   },
@@ -1938,111 +1958,97 @@ export function createSourcesHandlers() {
     http.get('*/v1/uploads', () =>
       page(
         Object.values(uploads).map((upload) => ({
-          id: upload.id,
-          file_name: upload.file_name,
-          size_bytes: 0,
-          status: 'analyzed',
+          ...upload,
           target_dataset_id: null,
-          created_at: new Date().toISOString(),
+          expires_at: '2026-12-31T00:00:00Z',
         })),
       ),
     ),
     http.get('*/v1/uploads/:id', ({ params }) => {
       const upload = uploads[String(params.id)];
       if (!upload) return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
-      return HttpResponse.json({ ...upload, status: 'analyzed' });
+      return HttpResponse.json(upload);
+    }),
+    http.delete('*/v1/uploads/:id', ({ params }) => {
+      if (!uploads[String(params.id)])
+        return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
+      delete uploads[String(params.id)];
+      return new HttpResponse(null, { status: 204 });
     }),
     http.post('*/v1/uploads', async ({ request }) => {
       const fileName = request.headers.get('X-Upload-Filename') ?? '';
-      if (!/\.(xlsx|xls|csv)$/i.test(fileName))
-        return problem(415, 'unsupported_media_type', 'Chỉ nhận tệp CSV hoặc Excel.');
+      if (!/\.(xlsx|xls|csv|json|xml)$/i.test(fileName))
+        return problem(415, 'unsupported_media_type', 'Chỉ nhận tệp CSV, Excel, JSON hoặc XML.');
       const analysis = uploadAnalysis(fileName);
-      uploads[analysis.id] = analysis;
-      return HttpResponse.json(analysis, { status: 201 });
+      uploads[analysis.id] = {
+        ...analysis,
+        status: 'analyzed',
+        size_bytes: Number(request.headers.get('Content-Length')) || 48_000,
+        created_at: new Date().toISOString(),
+      };
+      return HttpResponse.json(uploads[analysis.id], { status: 201 });
     }),
     http.post('*/v1/uploads/:action', ({ params }) => {
       const [id, verb] = String(params.action).split(':');
       const upload = uploads[id];
       if (verb !== 'commit' || !upload)
         return problem(404, 'not_found', 'Không tìm thấy tệp đã tải.');
+      upload.status = 'committed';
       return HttpResponse.json({ table: upload.target.table });
     }),
 
-    // CollectionView with the screen's card under display.
+    // CollectionView; the card listCollections reads still travels under display.
     http.get('*/v1/collections', () =>
       page(
         collections.map((c) => ({
-          id: c.id,
-          code: c.id,
-          name: c.name,
-          purpose: c.name,
-          media_kinds: [],
-          status: c.archived ? 'archived' : 'active',
-          extraction_schema_id: null,
-          pii_policy: 'mask',
-          embed_model: 'bge-m3',
-          qdrant_collection: c.id,
-          retention_days: null,
-          data_space_id: 'ds-rui-ro-tin-dung',
-          created_at: '2026-09-01T09:00:00+07:00',
-          updated_at: '2026-10-01T09:00:00+07:00',
+          ...collectionView(c),
           display: { ...c, ...(COLLECTION_DETAIL[c.id] ?? {}) },
         })),
       ),
     ),
-    http.get('*/v1/document-pipeline', () => HttpResponse.json(SUMMARY)),
     http.get('*/v1/collections/:id', ({ params }) => {
       const collection = collections.find((c) => c.id === params.id);
+      return collection
+        ? HttpResponse.json(collectionView(collection))
+        : problem(404, 'not_found', 'Không tìm thấy bộ sưu tập.');
+    }),
+    http.post('*/v1/collections', async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      if (!String(body.name ?? '').trim() || !body.code || !body.purpose)
+        return problem(422, 'validation_failed', 'Thiếu tên, mã hoặc mục đích.');
+      if (collections.some((c) => collectionEdits[c.id]?.code === body.code || c.id === body.code))
+        return problem(409, 'conflict', `Đã có bộ sưu tập mã ${String(body.code)}.`);
+      const id = `col-new-${collections.length + 1}`;
+      collections.push({
+        id,
+        name: String(body.name),
+        icon: 'file',
+        content_text: '',
+        extraction_text: 'Chưa có lược đồ trích',
+        status: { tone: 'success', text: 'Đang hoạt động' },
+        archived: false,
+      });
+      collectionEdits[id] = { ...body, created_at: new Date().toISOString() };
+      return HttpResponse.json(collectionView(collections.at(-1)!), { status: 201 });
+    }),
+    http.patch('*/v1/collections/:id', async ({ params, request }) => {
+      const collection = collections.find((c) => c.id === params.id);
       if (!collection) return problem(404, 'not_found', 'Không tìm thấy bộ sưu tập.');
-      const detail = COLLECTION_DETAIL[collection.id] ?? {
-        document_count: (documents[collection.id] ?? []).length,
-        sync_text: 'tải lên thủ công',
-        data_space_name: 'Rủi ro tín dụng',
-        pages_pending_review: 0,
+      const body = (await request.json()) as Record<string, unknown>;
+      collectionEdits[collection.id] = {
+        ...collectionEdits[collection.id],
+        ...body,
+        updated_at: new Date().toISOString(),
       };
-      return HttpResponse.json({ ...collection, ...detail });
+      if (typeof body.name === 'string') collection.name = body.name;
+      if (body.status) collection.archived = body.status === 'archived';
+      return HttpResponse.json(collectionView(collection));
     }),
     http.get('*/v1/document-sources', () => page([])),
     http.get('*/v1/documents', ({ request }) => {
       const collection = new URL(request.url).searchParams.get('collection_id');
       if (!collection) return undefined;
       return page((documents[collection] ?? []).map((doc) => documentApi(doc.id, doc.title, doc)));
-    }),
-    http.get('*/v1/collections/:id/documents', ({ params }) => {
-      const list = documents[String(params.id)] ?? [];
-      return page(
-        list.map(({ id, title, type_text, steps: s, validity, status }) => ({
-          id,
-          title,
-          type_text,
-          steps: s,
-          validity,
-          status,
-        })),
-      );
-    }),
-    http.post('*/v1/collections/:id/documents', async ({ params, request }) => {
-      const id = String(params.id);
-      if (!collections.some((c) => c.id === id))
-        return problem(404, 'not_found', 'Không tìm thấy bộ sưu tập.');
-      const body = (await request.json()) as { file_name: string };
-      const created: DocumentDetail = {
-        id: `doc-${Math.random().toString(36).slice(2, 8)}`,
-        title: body.file_name,
-        type_text: body.file_name.split('.').pop()?.toUpperCase() ?? 'Tệp',
-        steps: steps(1),
-        validity: null,
-        status: { tone: 'info', text: 'Đang xử lý · bước 2' },
-        origin_text: 'Tải lên thủ công · vừa xong',
-        processing: [
-          { state: 'running', title: 'Trích xuất', detail: 'đang đọc tệp', duration: null },
-        ],
-        excerpt: null,
-        effective_text: null,
-        impact_text: null,
-      };
-      documents[id] = [created, ...(documents[id] ?? [])];
-      return HttpResponse.json(created, { status: 201 });
     }),
     http.get('*/v1/documents/:id', ({ params }) => {
       const doc = Object.values(documents)

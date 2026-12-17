@@ -8,7 +8,7 @@
  * takes "@" for a metric or dimension and "/" for the chat commands.
  *
  * Questions go to POST /v1/questions and are followed on their stream (useQuestionStream). The
- * thread is durable on the server: `/analysis/ask/<conversation_id>` reopens it (R1-13).
+ * thread is durable on the server: `/analyst/ask/<conversation_id>` reopens it (R1-13).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
@@ -97,7 +97,7 @@ export default function AskDataPage() {
   } = useQuestionStream();
   const recent = useRecentChats(conversationId);
 
-  // Reopen from /analysis/ask/<conversation_id> (R1-13).
+  // Reopen from /analyst/ask/<conversation_id> (R1-13).
   useEffect(() => {
     if (routeId) void hydrate(routeId);
   }, [routeId, hydrate]);
@@ -105,7 +105,7 @@ export default function AskDataPage() {
   // Put the conversation id in the URL once the first question is accepted.
   useEffect(() => {
     if (!conversationId || routeId === conversationId) return;
-    navigate('analysis', 'ASK', conversationId);
+    navigate('analyst', 'ASK', conversationId);
   }, [conversationId, routeId, navigate]);
 
   const ask = useCallback(
@@ -115,7 +115,7 @@ export default function AskDataPage() {
       const parsed = parseChatInput(text);
       if (parsed.command?.name === 'new') {
         resetConversation();
-        navigate('analysis', 'ASK');
+        navigate('analyst', 'ASK');
         return;
       }
       if (parsed.command?.name === 'help') {
@@ -175,7 +175,7 @@ export default function AskDataPage() {
   };
   const newConversation = () => {
     resetConversation();
-    navigate('analysis', 'ASK');
+    navigate('analyst', 'ASK');
   };
   const exportCsv = (m: AskMessage) => {
     const run = m.evidence?.runs[0];
@@ -194,7 +194,7 @@ export default function AskDataPage() {
         recent={recent}
         activeId={conversationId}
         onNew={newConversation}
-        onOpen={(id) => navigate('analysis', 'ASK', id)}
+        onOpen={(id) => navigate('analyst', 'ASK', id)}
       />
       <section aria-label="Hỏi đáp" className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-da-md border-b border-border px-da-xl py-da-md">
@@ -227,7 +227,7 @@ export default function AskDataPage() {
               recent={recent}
               composer={composer}
               onAsk={ask}
-              onOpen={(id) => navigate('analysis', 'ASK', id)}
+              onOpen={(id) => navigate('analyst', 'ASK', id)}
             />
           ) : (
             <Thread
@@ -247,7 +247,7 @@ export default function AskDataPage() {
                 onExportCsv: exportCsv,
                 onOpenExplore: (handoff) => {
                   handOffToExplore(handoff);
-                  navigate('analysis', 'EXPLORE');
+                  navigate('analyst', 'EXPLORE');
                 },
               }}
             />
@@ -307,7 +307,7 @@ export default function AskDataPage() {
               message: `Đã thêm vào ${sessionTitle}`,
               action: {
                 label: 'Mở phiên',
-                onClick: () => navigate('analysis', 'SESSIONS', workspaceId),
+                onClick: () => navigate('analyst', 'SESSIONS', workspaceId),
               },
             });
           }}

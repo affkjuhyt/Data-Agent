@@ -230,7 +230,7 @@ describe('CreateForecastModelPage', () => {
       horizon: 4,
       scope: { product_category: ['Bikes'] },
     }));
-    expect(navigate).toHaveBeenCalledWith('analysis', 'FORECAST_JOB', JOB_ID);
+    expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_JOB', JOB_ID);
   });
 
   it('clears the previous metric cuts when the metric changes', async () => {

@@ -38,8 +38,8 @@ export default function AnalysisPage() {
   const certified = (datasets.data?.items ?? []).filter((d) => d.certified === true);
 
   const ask = (question: string) => {
-    window.history.replaceState(null, '', `/analysis/ask?q=${encodeURIComponent(question)}`);
-    navigate('analysis', 'ASK');
+    window.history.replaceState(null, '', `/analyst/ask?q=${encodeURIComponent(question)}`);
+    navigate('analyst', 'ASK');
   };
 
   return (
@@ -49,10 +49,10 @@ export default function AnalysisPage() {
         description="Hỏi trên các chỉ số đã chứng nhận. Phiên làm việc giữ những câu đã hỏi."
         actions={
           <>
-            <LinkButton area="analysis" page="SESSIONS">
+            <LinkButton area="analyst" page="SESSIONS">
               Phiên làm việc
             </LinkButton>
-            <LinkButton area="analysis" page="ASK" kind="primary">
+            <LinkButton area="analyst" page="ASK" kind="primary">
               Hỏi mới
             </LinkButton>
           </>
@@ -73,7 +73,7 @@ export default function AnalysisPage() {
           className="rounded-lg border border-border bg-card"
           action={
             <div className="flex gap-da-sm">
-              <LinkButton area="analysis" page="ASK" kind="primary">
+              <LinkButton area="analyst" page="ASK" kind="primary">
                 Hỏi
               </LinkButton>
               <LinkButton area="home" page="HOW_IT_WORKS">
@@ -100,7 +100,7 @@ export default function AnalysisPage() {
                   <li key={ws.id}>
                     <Button
                       kind="ghost"
-                      onClick={() => navigate('analysis', 'SESSIONS', ws.id)}
+                      onClick={() => navigate('analyst', 'SESSIONS', ws.id)}
                       className="h-auto w-full items-center gap-da-md rounded-none border-b border-border py-da-sm text-left hover:bg-subtle"
                     >
                       <span className="flex min-w-0 flex-1 flex-col">

@@ -3,7 +3,7 @@
  * approved 08/10/2026) and the secondary rail of the areas that have one.
  * URL: /<area>/<page>, both kebab-case; an area's first page is its landing.
  */
-export type AreaId = 'home' | 'needs-you' | 'agents' | 'analysis' | 'data' | 'admin' | 'account';
+export type AreaId = 'home' | 'needs-you' | 'agents' | 'analyst' | 'data' | 'admin' | 'account';
 
 interface AreaDef {
   id: AreaId;
@@ -18,7 +18,7 @@ export const AREAS: AreaDef[] = [
   { id: 'home', label: 'Trang chủ', pinnedOnNarrow: true },
   { id: 'needs-you', label: 'Cần bạn', pinnedOnNarrow: true },
   { id: 'agents', label: 'Agents' },
-  { id: 'analysis', label: 'Phân tích' },
+  { id: 'analyst', label: 'Phân tích' },
   { id: 'data', label: 'Dữ liệu' },
   { id: 'admin', label: 'Quản trị' },
   { id: 'account', label: 'Cài đặt', hidden: true },

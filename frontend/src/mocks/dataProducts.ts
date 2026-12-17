@@ -476,6 +476,17 @@ export function createDataProductsHandlers() {
         })),
       ),
     ),
+    // QualityRulePatch: a disabled rule leaves the active list; a new level is kept.
+    http.patch('*/v1/quality-rules/:id', async ({ params, request }) => {
+      const body = (await request.json()) as { status?: string; severity?: string };
+      const at = rules.findIndex((r) => r.id === params.id);
+      if (at < 0) return HttpResponse.json({ code: 'not_found' }, { status: 404 });
+      if (body.severity)
+        rules[at] = { ...rules[at], severity: body.severity === 'high' ? 'block' : 'warn' };
+      const view = { id: rules[at].id, kind: 'not_null', severity: body.severity ?? 'medium' };
+      if (body.status === 'disabled') rules.splice(at, 1);
+      return HttpResponse.json(view);
+    }),
     // QualityRuleCreate: a catalog dataset, the check, the column and its parameters.
     http.post('*/v1/quality-rules', async ({ request }) => {
       const body = (await request.json()) as {

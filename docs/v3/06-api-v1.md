@@ -120,7 +120,7 @@ thì không). PATCH, PUT và POST `…/{id}:{động từ}` có If-Match đượ
 hoặc không gửi If-Match thì không kiểm (A1 ghi "nên gửi"); route bắt buộc If-Match tự kiểm (POST
 `/v1/me/clients/{id}:confirm`). Đây không phải khoá: hai người đọc cùng ETag vẫn có thể cùng qua trong vài mili
 giây; bảng cần chặt hơn giữ OCC của riêng nó. PATCH của pipeline, data product, dataset, metric, workspace và
-nguồn (`/v1/sources/{id}`, từ 17/12/2026) bắt buộc If-Match (thiếu: 428), và route so `updated_at` của hàng đã khoá
+nguồn (`/v1/sources/{id}`), bộ sưu tập (`/v1/collections/{id}`, cả hai từ 17/12/2026) bắt buộc If-Match (thiếu: 428), và route so `updated_at` của hàng đã khoá
 (`still_current`), nên hai người sửa cùng một bản đọc thì người sau nhận 412.
 
 Sắp xếp `?order_by=<trường> asc|desc` (A1.4) dùng `order_by(...)` và `keyset(...)` của `kernel/pagination.py`: route
