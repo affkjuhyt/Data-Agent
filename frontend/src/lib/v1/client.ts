@@ -194,6 +194,8 @@ const v1Middleware: Middleware = {
       else if (request.method !== 'GET') etags.delete(path);
       return undefined;
     }
+    // A stale tag would refuse every retry: the next write reads the resource again.
+    if (response.status === 412) etags.delete(path);
     const error = await failure(response);
     // A refused write is told once, app-wide (useForbiddenToast); a refused read is drawn by its screen.
     if (response.status === 403 && request.method !== 'GET')

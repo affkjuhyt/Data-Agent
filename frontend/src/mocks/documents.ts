@@ -1168,9 +1168,10 @@ export function createDocumentHandlers(approvals: ApprovalSource[] = []) {
       );
     }),
     http.delete('*/v1/documents/:id', ({ params }) => {
-      const before = library.length;
-      library = library.filter((r) => r.id !== params.id);
-      return library.length < before ? new HttpResponse(null, { status: 204 }) : undefined;
+      const id = String(params.id);
+      if (!library.some((r) => r.id === id) && !findView(id)) return undefined;
+      library = library.filter((r) => r.id !== id);
+      return new HttpResponse(null, { status: 204 });
     }),
     // Multipart, one file per request (A2). The body is not read: under MSW in the jsdom unit
     // tests a multipart body never settles, so the mock accepts each file; the real api answers a

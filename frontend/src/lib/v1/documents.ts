@@ -22,11 +22,11 @@ type Timestamp = string;
 
 const ALL = { page_size: 500 };
 
-/* ─── Tệp & tài liệu: the document library ────────────────────────────── */
+/* ─── The library rows the validity page and the email viewer read ────── */
 
 export type DocumentCategory = 'regulation' | 'internal' | 'contract' | 'correspondence';
 
-/** A row of "v3.1 · Phi cấu trúc · Tệp & tài liệu" (GET /v1/documents, A2 since 12/10/2026). */
+/** A row of GET /v1/documents with the PROPOSAL fields a mock may send under `display`. */
 export interface DocumentRow {
   id: Uuid;
   title: string;
@@ -276,6 +276,8 @@ export interface DocumentView extends DocumentDetail {
   /** Số hiệu and ngày ban hành, when the document row has them. */
   doc_no?: string | null;
   issued_on?: string | null;
+  effective_from?: string | null;
+  effective_to?: string | null;
   original_url: string | null;
   email: EmailThread | null;
   call: CallRecording | null;
@@ -337,6 +339,8 @@ function readDocumentView(
     index_text: p.chunks ? `${p.chunks_indexed}/${p.chunks} đoạn đã lập chỉ mục` : null,
     doc_no: raw.doc_no,
     issued_on: raw.issued_on,
+    effective_from: raw.effective_from,
+    effective_to: raw.effective_to,
     original_url: raw.original_url ?? null,
     email: null,
     call: null,

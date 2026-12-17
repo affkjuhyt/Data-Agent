@@ -18,6 +18,7 @@ import { formatDate, formatNumber, formatPercent } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { getDocumentView } from '../../lib/v1/documents';
 import {
+  getCollectionView,
   listLibraryCollections,
   listLibraryDocuments,
   MEDIA_LABEL,
@@ -121,8 +122,11 @@ export default function DocumentsPage() {
     },
   );
   const setStatus = useV1Mutation(
-    ({ target, status }: { target: CollectionView; status: 'active' | 'archived' }) =>
-      updateCollection(target.id, { status }),
+    // Read first: the PATCH then carries this read's ETag, not one taken at write time.
+    async ({ target, status }: { target: CollectionView; status: 'active' | 'archived' }) => {
+      await getCollectionView(target.id);
+      return updateCollection(target.id, { status });
+    },
     {
       invalidates: [['listLibraryCollections'], ['getCollectionView']],
       onSuccess: (saved) => {
@@ -132,6 +136,8 @@ export default function DocumentsPage() {
           message: `${saved.name}: ${saved.status === 'archived' ? 'đã lưu trữ' : 'mở lại'}.`,
         });
       },
+      onError: (e, { target }) =>
+        toast({ tone: 'error', message: `Không đổi được ${target.name}. ${e.message}` }),
     },
   );
 
@@ -238,9 +244,14 @@ export default function DocumentsPage() {
             collections={allCollections}
             documents={all}
             selected={collection?.id ?? null}
-            onSelect={(id) =>
-              id ? navigate('data', 'COLLECTION', id) : navigate('data', 'COLLECTIONS')
-            }
+            onSelect={(id) => {
+              // Another collection starts unfiltered: its facets differ from this one's.
+              view.clearFacets();
+              view.setQuery('');
+              setOpenId(null);
+              if (id) navigate('data', 'COLLECTION', id);
+              else navigate('data', 'COLLECTIONS');
+            }}
           />
         }
         onCreate={
@@ -378,7 +389,6 @@ export default function DocumentsPage() {
         title={`Lưu trữ ${dialog?.kind === 'archive-collection' ? dialog.collection.name : ''}?`}
         confirmLabel="Lưu trữ"
         loading={setStatus.pending}
-        error={setStatus.error?.message}
         onConfirm={() =>
           dialog?.kind === 'archive-collection' &&
           setStatus.run({ target: dialog.collection, status: 'archived' })

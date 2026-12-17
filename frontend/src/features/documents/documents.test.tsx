@@ -44,7 +44,7 @@ describe('DocumentViewerPage', () => {
     expect(screen.getByRole('heading', { name: 'Hợp đồng tín dụng' })).toBeInTheDocument();
     expect(screen.getByText('Trang 3 / 12')).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: /Số tiền vay/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Trường · 14' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Trường (14)' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -59,14 +59,41 @@ describe('DocumentViewerPage', () => {
     expect(screen.queryByText('Số tiền vay: độ tin thấp do chữ viết tay đè lên số in')).toBeNull();
   });
 
-  it('turns pages and switches to the OCR text', async () => {
+  it('turns pages, switches to the text and edits it in place', async () => {
     routeId = 'doc-hs-0187';
     wrap(<DocumentViewerPage />);
     await screen.findByText('Trang 3 / 12');
-    fireEvent.click(screen.getByRole('radio', { name: 'Văn bản OCR' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Văn bản' }));
     expect(await screen.findByText(/Bên B đồng ý cho Bên A vay/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
     expect(await screen.findByText('Trang 4 / 12')).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Các trang' })).getByRole('button', {
+        name: 'Trang 3',
+      }),
+    );
+    expect(await screen.findByText('Trang 3 / 12')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa văn bản trang' }));
+    const text = await screen.findByRole('textbox', { name: 'Văn bản trang 3' });
+    fireEvent.change(text, { target: { value: 'Bên B đồng ý cho Bên A vay 1.250.000.000 đồng.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu trang' }));
+    expect(
+      await screen.findByText('Đã lưu trang 3. Các đoạn sẽ được chia lại.'),
+    ).toBeInTheDocument();
+  });
+
+  it('removes the document and goes back to its collection', async () => {
+    routeId = 'doc-hs-0187';
+    wrap(<DocumentViewerPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Thao tác khác với/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá tài liệu' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xoá' }),
+    );
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('data', 'COLLECTION', expect.any(String)),
+    );
   });
 
   it('lists chunks and history in their tabs', async () => {
@@ -74,17 +101,15 @@ describe('DocumentViewerPage', () => {
     wrap(<DocumentViewerPage />);
     // Chunks come with each page (A2), numbered in the document's order.
     fireEvent.click(await screen.findByRole('tab', { name: 'Đoạn văn' }));
-    expect(await screen.findByText('tr.3 · đoạn 1')).toBeInTheDocument();
-    expect(screen.getByText('tr.5 · đoạn 3')).toBeInTheDocument();
+    expect(await screen.findByText('Trang 3, đoạn 1')).toBeInTheDocument();
+    expect(screen.getByText('Trang 5, đoạn 3')).toBeInTheDocument();
     expect(screen.getByText(/412 đoạn trong bộ sưu tập/)).toBeInTheDocument();
     // Figma's Liên kết tab is not in the design.
     expect(screen.queryByRole('tab', { name: 'Liên kết' })).toBeNull();
 
     // The versions, then who read or changed it from the audit log.
     fireEvent.click(screen.getByRole('tab', { name: 'Lịch sử' }));
-    expect(
-      await screen.findByText(/^08\/10 \d\d:42 · Người dùng xem tài liệu$/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Người dùng xem tài liệu')).toBeInTheDocument();
     expect(screen.getByText(/Agent sửa thông tin tài liệu/)).toBeInTheDocument();
     expect(screen.getByText(/Nạp Hợp đồng tín dụng/)).toBeInTheDocument();
   });
@@ -146,6 +171,16 @@ describe('DocumentsPage, the library', () => {
     // Under 1024px (jsdom) the column with the collections starts folded.
     const unfold = screen.queryByRole('button', { name: 'Hiện bộ lọc' });
     if (unfold) fireEvent.click(unfold);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm tài liệu' }), {
+      target: { value: 'TT 31' },
+    });
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 1 / 9 tài liệu');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tìm tài liệu' }), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Hết hiệu lực/ }));
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent('Tìm thấy 2 / 9 tài liệu, 1 bộ lọc');
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc (1)' }));
     const nav = screen.getByRole('navigation', { name: 'Bộ sưu tập' });
     fireEvent.click(within(nav).getByRole('button', { name: /Văn bản pháp quy/ }));
     expect(navigate).toHaveBeenCalledWith('data', 'COLLECTION', 'col-regulation');
