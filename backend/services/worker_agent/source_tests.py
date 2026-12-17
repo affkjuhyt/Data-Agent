@@ -134,7 +134,8 @@ def _verdict(
 async def _clickhouse_sql(
     client: httpx.AsyncClient, url: str, database: str | None, sql: str, auth: tuple[str, str]
 ) -> httpx.Response:
-    params = {"database": database} if database else None
+    # Always a query string: ClickHouse's own playground redirects a bare POST to its web page.
+    params = {"default_format": "TabSeparated", **({"database": database} if database else {})}
     return await client.post(url, params=params, content=sql.encode(), auth=auth)
 
 
@@ -151,13 +152,14 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, verify=True) as client:
             answer = await _clickhouse_sql(client, url, database, "SELECT version()", auth)
-            if answer.status_code >= 400:
+            # Only a 2xx is an answer: a redirect (a proxy, a web page) is not.
+            if not answer.is_success:
                 return _login_failed("connection failed (HTTPStatusError)")
             version = answer.text.strip()[:80] or None
             created = await _clickhouse_sql(
                 client, url, database, "CREATE DATABASE da_connector_probe", auth
             )
-            if created.status_code < 400:
+            if created.is_success:
                 with contextlib.suppress(httpx.HTTPError, OSError, TimeoutError):
                     await _clickhouse_sql(
                         client, url, database, "DROP DATABASE IF EXISTS da_connector_probe", auth
@@ -165,7 +167,7 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
                 passed, reason = False, WRITES
             else:
                 read = await _clickhouse_sql(client, url, database, "SELECT 1", auth)
-                passed = read.status_code < 400
+                passed = read.is_success
                 reason = PASSED if passed else "read-only check failed (HTTPStatusError)"
     except (httpx.HTTPError, OSError, TimeoutError) as exc:
         return _login_failed(f"connection failed ({type(exc).__name__})")

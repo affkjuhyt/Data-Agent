@@ -204,7 +204,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           Huỷ
         </LinkButton>
         <Button kind="primary" loading={busy} disabled={!formReady} onClick={() => void toTest()}>
-          Tiếp: kiểm tra
+          Kiểm tra
         </Button>
       </>
     ),
@@ -222,7 +222,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           disabled={!passed}
           onClick={() => void chooseTables()}
         >
-          Tiếp: chọn dữ liệu
+          Chọn dữ liệu
         </Button>
       </>
     ),
@@ -232,7 +232,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           Quay lại
         </Button>
         <Button kind="primary" disabled={chosen.size === 0} onClick={() => setStep(5)}>
-          Tiếp: Data Space & lịch
+          Data Space & lịch
         </Button>
       </>
     ),
@@ -484,7 +484,7 @@ function ConnectionForm({
           </div>
         </fieldset>
         <p className="text-muted-foreground da-caption">
-          UC-04-01 · tài khoản phải chỉ đọc; mật khẩu chỉ lưu trong kho bí mật
+          Tài khoản phải chỉ đọc; mật khẩu chỉ lưu trong kho bí mật.
         </p>
       </div>
       <aside className="flex min-w-0 flex-1 flex-col gap-[10px] bg-background px-da-3xl pt-[20px] max-[1023px]:pb-da-xl">
@@ -588,9 +588,6 @@ function TestResult({ test }: { test: ConnectionTest }) {
           </div>
         </section>
       )}
-      <p className="text-muted-foreground da-caption">
-        UC-04-01 · ngoại lệ: tài khoản có quyền ghi → chặn, không cho lưu kết nối
-      </p>
     </div>
   );
 }
@@ -905,7 +902,6 @@ function Assign({
           </>
         )}
         <After label="Thông báo">Người phụ trách nhận tin khi nạp xong hoặc lỗi</After>
-        <p className="text-muted-foreground da-caption">UC-04-04 · UC-04-05</p>
       </aside>
     </div>
   );

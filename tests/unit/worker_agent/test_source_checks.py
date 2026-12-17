@@ -87,6 +87,17 @@ async def test_a_writable_clickhouse_account_is_refused(monkeypatch: pytest.Monk
     assert outcome.version == "26.9"
 
 
+async def test_a_redirect_is_not_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _sql(
+        client: httpx.AsyncClient, url: str, database: str | None, sql: str, auth: tuple[str, str]
+    ) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "/play"})
+
+    monkeypatch.setattr(source_tests, "_clickhouse_sql", _sql)
+    outcome = await source_tests._check_clickhouse(_source(), ORG)  # type: ignore[arg-type]
+    assert outcome.passed is False and outcome.checks[0]["key"] == "login"
+
+
 @pytest.mark.parametrize(
     "host", ["play.clickhouse.com/evil", "user:pw@evil.example", "evil.example?x=1", "a b", ""]
 )

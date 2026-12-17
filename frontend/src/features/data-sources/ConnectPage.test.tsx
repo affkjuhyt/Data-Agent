@@ -38,7 +38,7 @@ describe('ConnectPage', () => {
       </ToastProvider>,
     );
     expect(await screen.findByRole('heading', { name: 'Kết nối Oracle' })).toBeInTheDocument();
-    const next = screen.getByRole('button', { name: 'Tiếp: kiểm tra' });
+    const next = screen.getByRole('button', { name: 'Kiểm tra' });
     expect(next).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByLabelText('Tên hiển thị'), {
@@ -63,24 +63,24 @@ describe('ConnectPage', () => {
     expect(
       screen.getByText('REVOKE INSERT, UPDATE ON CARD.CARD_LIMITS FROM agent_ro;'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tiếp: chọn dữ liệu' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Chọn dữ liệu' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra lại' }));
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Tiếp: chọn dữ liệu' })).not.toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Chọn dữ liệu' })).not.toHaveAttribute(
         'aria-disabled',
         'true',
       ),
     );
     expect(screen.queryByText('Vì sao không đi tiếp được')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp: chọn dữ liệu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn dữ liệu' }));
 
     // The tables appear once the structure scan has listed them.
     fireEvent.click(await screen.findByRole('checkbox', { name: /card_accounts/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp: Data Space & lịch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Data Space & lịch' }));
 
     const save = screen.getByRole('button', { name: 'Lưu và bắt đầu' });
     expect(save).toHaveAttribute('aria-disabled', 'true');
@@ -146,13 +146,13 @@ describe('ConnectPage', () => {
     fireEvent.change(screen.getByLabelText('Tên hiển thị'), { target: { value: 'ERP' } });
     fireEvent.change(screen.getByLabelText('Máy chủ'), { target: { value: 'erp-db.noibo' } });
     fireEvent.change(screen.getByLabelText('Tài khoản'), { target: { value: 'agent_ro' } });
-    const next = screen.getByRole('button', { name: 'Tiếp: kiểm tra' });
+    const next = screen.getByRole('button', { name: 'Kiểm tra' });
     await waitFor(() => expect(next).not.toHaveAttribute('aria-disabled', 'true'));
     fireEvent.click(next);
 
     expect(await screen.findByLabelText('Cần chú ý')).toBeInTheDocument();
     expect(sent?.sslmode).toBe('disable');
-    expect(screen.getByRole('button', { name: 'Tiếp: chọn dữ liệu' })).not.toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Chọn dữ liệu' })).not.toHaveAttribute(
       'aria-disabled',
       'true',
     );
