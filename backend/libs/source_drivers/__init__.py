@@ -112,6 +112,18 @@ def _rows(cursor: Any) -> Rows:
     return columns, [list(row) for row in cursor.fetchall()]
 
 
+def postgres_tls(mode: str, options: Any = None) -> str | ssl.SSLContext:
+    """asyncpg's ssl for `mode`. Given a verify mode as text, asyncpg looks only for
+    ~/.postgresql/root.crt, which no pod has, so verify-ca and verify-full could never connect: they
+    check against conn_options.ssl_ca, else the system's CA bundle, as libpq's sslrootcert=system."""
+    if mode not in ("verify-ca", "verify-full"):
+        return mode
+    ca = (options or {}).get("ssl_ca")
+    context = ssl.create_default_context(cafile=str(ca) if ca else None)
+    context.check_hostname = mode == "verify-full"
+    return context
+
+
 def _mysql_tls(mode: str, ca: Any) -> dict[str, Any]:
     """PyMySQL's ssl options for `mode`. PyMySQL checks nothing unless it is given a CA (no
     certificate and no host name), so a verify mode without conn_options.ssl_ca uses the system's

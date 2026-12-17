@@ -144,7 +144,7 @@ async def _connection(org_id: uuid.UUID, space_code: str) -> Any:
         database=source.database_name,
         user=credentials.user,
         password=credentials.password,
-        ssl=source_drivers.ssl_mode(source),
+        ssl=source_drivers.postgres_tls(source_drivers.ssl_mode(source), source.conn_options),
         timeout=30,
         statement_cache_size=0,
         server_settings={"application_name": "dataagent-reconcile"},

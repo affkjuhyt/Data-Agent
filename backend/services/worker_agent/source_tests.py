@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import logging
+import ssl
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -41,6 +42,10 @@ LOGIN = "Kết nối và đăng nhập"
 PASSED = "Kết nối được, tài khoản chỉ đọc."
 WRITES = "Tài khoản nguồn có quyền ghi."
 READ_ONLY = "Không có quyền ghi, tạo hay xoá."
+TLS_UNVERIFIED = (
+    "Chứng chỉ TLS của nguồn không xác minh được. Kiểm tra chứng chỉ hoặc chọn chế độ TLS khác."
+)
+TLS_REFUSED = "Nguồn không bật TLS. Bật TLS trên máy chủ, hoặc chọn Tắt nếu nguồn ở mạng nội bộ."
 FIX_REASON = "Tài khoản kết nối phải chỉ đọc (BR-14): thu hồi quyền ghi rồi kiểm tra lại."
 
 
@@ -66,6 +71,12 @@ def _item(key: str, title: str, ok: bool, detail: str, blocking: bool = True) ->
 
 
 def _unreachable(exc: BaseException | str) -> str:
+    # Drivers word a TLS failure each their own way (PyMySQL wraps it in OperationalError).
+    text = str(exc)
+    if isinstance(exc, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in text:
+        return TLS_UNVERIFIED
+    if "rejected SSL upgrade" in text or "doesn't support SSL" in text:
+        return TLS_REFUSED
     return f"Không kết nối được ({exc if isinstance(exc, str) else type(exc).__name__})."
 
 
@@ -372,7 +383,7 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
             database=source.database_name,
             user=credentials.user,
             password=credentials.password,
-            ssl=sslmode,
+            ssl=source_drivers.postgres_tls(sslmode, source.conn_options),
             timeout=TIMEOUT_SECONDS,
             statement_cache_size=0,
             server_settings={"application_name": "dataagent-connector-test"},

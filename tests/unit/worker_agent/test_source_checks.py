@@ -3,6 +3,7 @@ write; MySQL's and SQL Server's checks over a fake driver; every registry kind h
 
 from __future__ import annotations
 
+import ssl
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -256,3 +257,20 @@ async def test_sql_server_with_a_verify_mode_says_what_to_set() -> None:
     assert outcome.passed is False
     assert "set conn_options.sslmode to require or disable" in outcome.reason
     assert "explorer" not in outcome.reason
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (ssl.SSLCertVerificationError("certificate verify failed"), source_tests.TLS_UNVERIFIED),
+        # PyMySQL wraps the certificate failure in its OperationalError.
+        (
+            OSError(2003, "[SSL: CERTIFICATE_VERIFY_FAILED] self-signed"),
+            source_tests.TLS_UNVERIFIED,
+        ),
+        (ConnectionError('server at "db:5432" rejected SSL upgrade'), source_tests.TLS_REFUSED),
+        (TimeoutError(), "Không kết nối được (TimeoutError)."),
+    ],
+)
+def test_a_tls_failure_is_said_in_words_not_a_driver_class(error: Exception, said: str) -> None:
+    assert source_tests._unreachable(error) == said
