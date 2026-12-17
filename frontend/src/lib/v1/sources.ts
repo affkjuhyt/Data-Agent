@@ -496,12 +496,36 @@ export interface SecretRef {
  */
 export const listSecretRefs = () => ok<Page<SecretRef>>(api.GET('/v1/secret-refs'));
 
+export type SslMode = NonNullable<components['schemas']['SourceCreate']['sslmode']>;
+
 export interface NewSource {
   name: string;
   connector: string;
   mode: 'federated' | 'ingest';
-  config: { host: string; port: number; database: string; username: string; password: string };
+  config: {
+    host: string;
+    port: number;
+    database: string;
+    username: string;
+    password: string;
+    /** Unset: the api keeps the driver's fail-closed default (verify-full). */
+    sslmode?: SslMode;
+  };
 }
+
+const TLS: { value: SslMode; label: string }[] = [
+  { value: 'verify-full', label: 'Xác minh đầy đủ' },
+  { value: 'verify-ca', label: 'Xác minh CA' },
+  { value: 'require', label: 'Bắt buộc, không xác minh chứng chỉ' },
+  { value: 'disable', label: 'Tắt' },
+];
+
+/** SQL Server's driver cannot check a certificate: the api refuses verify-* for it (422). */
+export const tlsOptions = (connector: string) =>
+  connector === 'sqlserver' ? TLS.filter((o) => !o.value.startsWith('verify')) : TLS;
+
+export const defaultTls = (connector: string): SslMode =>
+  connector === 'sqlserver' ? 'require' : 'verify-full';
 
 type SourceKind = components['schemas']['SourceCreate']['kind'];
 
@@ -529,6 +553,7 @@ const sourceBody = (body: Partial<NewSource>) => ({
         host: body.config.host || null,
         port: body.config.port || null,
         database_name: body.config.database || null,
+        sslmode: body.config.sslmode,
         credentials: body.config.username
           ? { username: body.config.username, password: body.config.password ?? '' }
           : null,
@@ -552,15 +577,19 @@ export const createSource = async (body: NewSource) =>
     [],
   );
 
-/** SourcePatch keeps the kind, host and database; the name and the secret can change. */
+/** SourcePatch keeps the kind, host and database; the name, the secret and TLS can change. */
 export const updateSource = async (id: string, body: Partial<NewSource>) => {
-  const { name, credentials } = sourceBody(body) as {
+  const { name, credentials, sslmode } = sourceBody(body) as {
     name?: string;
     credentials?: { username: string; password: string } | null;
+    sslmode?: SslMode;
   };
   return readSourceRow(
     await ok<SourceWire>(
-      api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body: { name, credentials } }),
+      api.PATCH('/v1/sources/{id}', {
+        params: { path: { id } },
+        body: { name, credentials, sslmode },
+      }),
     ),
     [],
   );
@@ -572,7 +601,13 @@ type SourcePatch = components['schemas']['SourcePatch'];
 /** What the edit form shows: the fields SourcePatch takes, as the source has them now. */
 type SourceSettings = Pick<
   SourceView,
-  'name' | 'authority_level' | 'freshness_sla' | 'query_timeout_s' | 'max_concurrency' | 'status'
+  | 'name'
+  | 'authority_level'
+  | 'freshness_sla'
+  | 'query_timeout_s'
+  | 'max_concurrency'
+  | 'status'
+  | 'conn_options'
 >;
 
 export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
@@ -587,7 +622,11 @@ export interface ConnectionCheck {
   title: string;
   ok: boolean;
   detail: string;
+  /** false: a failed check that is shown, not held against the source (TLS the owner turned off). */
+  blocking?: boolean;
 }
+
+export const checkFailed = (c: ConnectionCheck) => !c.ok && c.blocking !== false;
 
 /** POST /v1/sources/{id}:test. PROPOSAL: the shape of the result. */
 export interface ConnectionTest {
@@ -646,6 +685,7 @@ function testFromSource(row: SourceRow): ConnectionTest {
             title: c.title,
             ok: c.ok,
             detail: c.detail,
+            blocking: c.blocking,
           }))
         : [
             {

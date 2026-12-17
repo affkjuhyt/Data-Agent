@@ -22881,6 +22881,8 @@ export interface components {
             scan_window?: {
                 [key: string]: unknown;
             } | null;
+            /** Sslmode */
+            sslmode?: ("disable" | "require" | "verify-ca" | "verify-full") | null;
             /** Work Calendar Id */
             work_calendar_id?: string | null;
             writeback_credentials?: components["schemas"]["SecretReference"] | null;
@@ -22960,6 +22962,8 @@ export interface components {
             scan_window?: {
                 [key: string]: unknown;
             } | null;
+            /** Sslmode */
+            sslmode?: ("disable" | "require" | "verify-ca" | "verify-full") | null;
             /** Status */
             status?: ("active" | "paused" | "archived") | null;
             /** Writeback Tables */

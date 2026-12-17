@@ -43930,6 +43930,23 @@
       ],
       "title": "Scan Window"
      },
+     "sslmode": {
+      "anyOf": [
+       {
+        "enum": [
+         "disable",
+         "require",
+         "verify-ca",
+         "verify-full"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sslmode"
+     },
      "work_calendar_id": {
       "anyOf": [
        {
@@ -44228,6 +44245,23 @@
        }
       ],
       "title": "Scan Window"
+     },
+     "sslmode": {
+      "anyOf": [
+       {
+        "enum": [
+         "disable",
+         "require",
+         "verify-ca",
+         "verify-full"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sslmode"
      },
      "status": {
       "anyOf": [

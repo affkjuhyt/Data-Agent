@@ -17,18 +17,22 @@ import { cn } from '../../lib/utils';
 import { listDataSpaces, listUsers } from '../../lib/v1/api';
 import {
   activateSource,
+  checkFailed,
   confirmMasking,
   createSource,
+  defaultTls,
   listConnectors,
   getScanRun,
   listScannedTables,
   startSourceScan,
   testSource,
+  tlsOptions,
   updateSource,
   type ActivateSource,
   type ConnectionTest,
   type Connector,
   type NewSource,
+  type SslMode,
 } from '../../lib/v1/sources';
 import { useV1 } from '../../lib/v1/useV1';
 import { ConnectorPicker } from './ConnectorPicker';
@@ -90,6 +94,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
     database: '',
     username: '',
     password: '',
+    sslmode: defaultTls(connector.code),
     mode: 'ingest' as NewSource['mode'],
   });
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -115,6 +120,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
       database: form.database.trim(),
       username: form.username.trim(),
       password: form.password,
+      sslmode: form.sslmode,
     },
   });
   const formReady =
@@ -187,7 +193,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
       navigate('data', 'SOURCE', sourceId);
     });
 
-  const passed = test?.checks.every((c) => c.ok) ?? false;
+  const passed = test?.checks.every((c) => !checkFailed(c)) ?? false;
   const needsMask = (test?.tables ?? []).some(
     (t) => chosen.has(t.name) && (t.personal_columns ?? []).some((c) => !c.confirmed),
   );
@@ -349,6 +355,7 @@ type FormState = {
   database: string;
   username: string;
   password: string;
+  sslmode: SslMode;
   mode: NewSource['mode'];
 };
 
@@ -439,6 +446,18 @@ function ConnectionForm({
             </Field>
           </div>
         </div>
+        <Field
+          labelTone="muted"
+          label="Mã hoá TLS"
+          hint="Tắt chỉ khi nguồn nằm trong mạng nội bộ không có TLS: kết quả kiểm tra sẽ ghi lại, không chặn."
+        >
+          <Select
+            label="Mã hoá TLS"
+            value={form.sslmode}
+            onChange={set('sslmode')}
+            options={tlsOptions(connector.code)}
+          />
+        </Field>
         <fieldset className="flex flex-col gap-da-md">
           <legend className="mb-da-md text-foreground da-label">Chế độ dùng dữ liệu</legend>
           <div className="flex gap-da-md max-[767px]:flex-col">
@@ -488,6 +507,34 @@ function ConnectionForm({
   );
 }
 
+// A check that failed without blocking (TLS the owner turned off) is a warning, not an error.
+const toneOf = (c: ConnectionTest['checks'][number]) =>
+  c.ok ? 'ok' : checkFailed(c) ? 'error' : 'warning';
+
+const CHECK_TONE = {
+  ok: {
+    row: '',
+    icon: 'check',
+    iconClass: 'text-success',
+    label: 'Đạt',
+    detail: 'text-muted-foreground',
+  },
+  error: {
+    row: 'bg-error-subtle',
+    icon: 'x',
+    iconClass: 'text-error',
+    label: 'Không đạt',
+    detail: 'text-error',
+  },
+  warning: {
+    row: 'bg-warning-subtle',
+    icon: 'alert',
+    iconClass: 'text-warning',
+    label: 'Cần chú ý',
+    detail: 'text-warning',
+  },
+} as const;
+
 function TestResult({ test }: { test: ConnectionTest }) {
   const toast = useToast();
   const ok = test.checks.filter((c) => c.ok).length;
@@ -516,19 +563,17 @@ function TestResult({ test }: { test: ConnectionTest }) {
             key={check.key}
             className={cn(
               'flex items-center gap-da-lg border-b border-border px-da-xl py-da-lg last:border-b-0',
-              !check.ok && 'bg-error-subtle',
+              CHECK_TONE[toneOf(check)].row,
             )}
           >
             <Icon
-              name={check.ok ? 'check' : 'x'}
+              name={CHECK_TONE[toneOf(check)].icon}
               size={14}
-              className={check.ok ? 'text-success' : 'text-error'}
-              label={check.ok ? 'Đạt' : 'Không đạt'}
+              className={CHECK_TONE[toneOf(check)].iconClass}
+              label={CHECK_TONE[toneOf(check)].label}
             />
             <span className="min-w-0 flex-1 text-foreground da-body-strong">{check.title}</span>
-            <span
-              className={cn('da-body-small', check.ok ? 'text-muted-foreground' : 'text-error')}
-            >
+            <span className={cn('da-body-small', CHECK_TONE[toneOf(check)].detail)}>
               {check.detail}
             </span>
           </li>

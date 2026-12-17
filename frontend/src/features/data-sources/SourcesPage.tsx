@@ -13,6 +13,7 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import {
+  checkFailed,
   listConnectors,
   listSourceRows,
   patchSource,
@@ -79,7 +80,7 @@ export default function SourcesPage() {
   const check = useV1Mutation((source: SourceRow) => testSource(source.id), {
     invalidates: [['listSourceRows'], ['getSource']],
     onSuccess: (result, source) => {
-      const failed = result.checks.filter((c) => !c.ok);
+      const failed = result.checks.filter(checkFailed);
       toast(
         failed.length === 0
           ? {
