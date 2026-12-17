@@ -168,7 +168,18 @@ function SelectField<V extends string>({
               isPlaceholder ? 'text-muted-foreground' : 'text-foreground',
             )
           }
-        />
+        >
+          {/* Several chosen names do not fit a table cell: the first, the count, all on hover. */}
+          {({ selectedItems, selectedText, defaultChildren }) =>
+            selectedItems.length > 1 ? (
+              <span title={selectedText}>
+                {(selectedItems[0] as { label: string } | null)?.label} +{selectedItems.length - 1}
+              </span>
+            ) : (
+              defaultChildren
+            )
+          }
+        </SelectValue>
         <Icon name="chevron-down" className="text-foreground" />
       </Button>
       {error && (
