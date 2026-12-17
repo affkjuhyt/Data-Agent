@@ -56,3 +56,158 @@ regression — fix it or explain it, do not wave it through as pre-existing.
 
 **GitHub CI is green** (all 20 jobs on `main` at 74c168a0, 18/12/2026) and runs on Python 3.12,
 each job with the packages it imports; whole-tree mypy blocks. A red job is a regression.
+
+## 2. Before you delete anything
+
+The test suites are green per service, so a test that fails after your change is
+evidence against it, and so is a new ruff or mypy finding (§1). When a gate needs a
+before/after comparison, compare against a baseline:
+
+```bash
+git worktree add --detach /tmp/base <commit-before-your-change>
+# run the same command in /tmp/base and in the working tree, diff the summary lines
+```
+
+Delete only with evidence: `ruff --select F401,F811,F841`, `vulture`, `knip`, plus a
+repo-wide grep for the symbol **and** for its string form (dynamic imports, Kafka topic
+names, k8s manifests, shell scripts, docs). Deleted code is recoverable from git —
+commented-out code is not allowed to stay.
+
+## 3. Naming
+
+| Thing | Convention | Example |
+| --- | --- | --- |
+| Python modules, packages, functions, vars | `snake_case` | `warehouse_secrets.py`, `run_input_refine` |
+| Python classes | `PascalCase` | `AnalyticalSlots` |
+| Private helpers | leading `_`, module-local; do **not** re-export them from `__init__.py` | `_parse_source` |
+| React components | `PascalCase.tsx`, one component per file | `AgentTeamPage.tsx` |
+| Hooks | `useThing.ts` | `useAgentStream.ts` |
+| Other TS modules | `camelCase.ts` | `apiClient.ts`, `formatVN.ts` |
+| Kubernetes manifests, k8s objects, Kafka topics | `kebab-case` | `worker-agent.yaml`, `observation.published` |
+| Docs | `SCREAMING-KEBAB.md` at `docs/`, lowercase inside feature folders | `docs/RUNBOOK.md` |
+| Env vars | `SCREAMING_SNAKE`, prefixed by subsystem | `LITELLM_BASE_URL` |
+
+Container images and k8s objects are kebab (`dataagent/worker-agent`); only Python packages
+are snake_case (`services/worker_agent`).
+
+Names say what the thing is, not how it is implemented; no Vietnamese identifiers, no
+abbreviations that are not already in the domain (`kb`, `llm`, `dw` are fine).
+
+## 4. Comments and names
+
+Names carry the meaning: a variable, function or constant says what it holds or does without a
+comment (`remaining_nodes`, not `budget`; `_finite_number`, not `_number`; no one-letter names
+outside a short comprehension). Comments are rare and short, and only for **why**: a hidden
+constraint, a workaround (what broke), a surprising choice. Never restate the code, never narrate
+history or ticket ids, keep docstrings to a line or three. When you touch a file, shorten the
+comments and rename the unclear names you pass; do not leave a note where a better name would do.
+Write comments in the language the surrounding file uses.
+
+## 5. Shell scripts
+
+No new `.sh` for orchestration. A new operational step goes, in order of preference:
+
+1. a `make` target,
+2. an Ansible task/role (`deploy/rollout/`) — it already owns deploy, secrets, OpenBao,
+3. declarative config consumed by an existing tool (Kong → decK, Kafka topics → a topic
+   spec, k8s → a manifest/Job),
+4. a small Python CLI under the service that owns it.
+
+Bash stays only for host bootstrap that runs before those tools exist. The per-script
+plan is appendix A "Kế hoạch bỏ script" of [`docs/v3/09-target-deploy-and-cleanup.md`](docs/v3/09-target-deploy-and-cleanup.md).
+
+## 6. Secrets
+
+Never commit secrets. Application secrets live in OpenBao; deploy-time secrets come from
+`ansible-vault` (`deploy/rollout/inventories/*/.secrets/`). `.env`, `secrets.env` and
+`*.key` stay untracked. When a script needs a credential it reads it from the vault, not
+from a literal.
+
+## 7. Repo layout
+
+```
+backend/libs        shared libraries (shared, contracts, semantic, indicator, sql_guard, cron;
+                    dataagent_db = generated V3 models + scoped_session)
+backend/services    one deployable per directory, Dockerfile inside. `api` is the V3 modular monolith
+                    (ADR-28, docs/v3/06-api-v1.md): every /v1 module goes there, one package per schema,
+                    and its routes take their metadata and capability check from the A2 snapshot
+                    (catalogue/). worker_agent, worker_ingest, worker_document and crawler are the
+                    other V3 blocks; every legacy service they replace has been removed (the last ones
+                    on 01/11/2026, docs/v3/08-legacy-cutover.md). A new queue consumer goes into
+                    the worker that owns its schema, not into a new service
+
+                    Events go through the outbox (ADR-06, docs/RUNBOOK.md §10b): a module writes the
+                    event to its <schema>.outbox in the transaction that changes the data, and
+                    worker-agent's relay (services/worker_agent/events.py) claims it. Do not add a
+                    direct publish after a commit.
+                    Concurrent writers of one aggregate lock the parent row (FOR UPDATE) and the
+                    "at most one active/published" rules are partial unique indexes
+backend/schema      the V3 database generator: design export → definitions.json → DDL and ORM, plus the
+                    hand-written routines/ (docs/v3/07-database.md)
+backend/alembic     Postgres migrations (the `migrate` image); alembic/sql holds the generated DDL
+frontend/src        React app (features/, components/, lib/)
+deploy/rollout      the deploy path (k8s-local inventory)
+deploy/k8s          manifests: dev/ and production/
+deploy/docker       build contexts for the keycloak, kong and setup images; files the
+                    ConfigMaps and Jobs read (sql, kong, keycloak, litellm, monitoring)
+model/eval          release gate: cases, scorers, thresholds
+model/bench         serving benchmark + gate
+tests/unit/<service>/, tests/integration/<service>/   one suite per service image
+tests/integration/test_*.py                         e2e tests (make e2e)
+docs                RUNBOOK, SECURITY, v3/ (product direction, agent core, R0 design,
+                    backlog — the only design; start here)
+```
+
+## 8. Definition of done
+
+- `make lint` (ruff), whole-tree mypy (`make type`), the strict mypy surfaces and
+  `make frontend-lint` clean;
+  `make test-unit` (and `make test-integration` when you touched what it covers) green.
+- No new `# TODO` without an owner and a follow-up issue.
+- Docs updated in the same commit when behaviour, commands or layout change.
+- Deleted code is deleted, not commented out.
+- Work done in a git worktree ends on `main`: commit it on the worktree's branch as you go
+  (never straight to `main` while it is unfinished), and when it passes its gates merge the branch
+  into `main`. Nothing finished stays uncommitted in a worktree, and `main` only gets finished work.
+
+## 8b. How a piece of work is done
+
+Standing rules of the owner (16/12/2026), for any non-trivial change:
+
+1. **Half the code, same accuracy.** Aim to cut the lines of what you touch by about half and keep
+   accuracy and completeness; report lines before/after. Never at the price of a test (§2 still
+   holds: delete only with evidence).
+2. **Spec first, reviewable.** Write the spec the owner reviews: goal, design and pattern chosen and
+   why, files, invariants, test plan, what is deleted.
+3. **Follow system design and design patterns** for code and architecture, and name the pattern.
+4. **A cleanup agent** removes redundant code and optimises what the work touched.
+5. **A supervisor agent** checks the diff against the spec, these rules and the gates, and returns
+   a short notice for the owner (done, risky, needs a decision), relayed in the final reply.
+
+6. **No stale design.** Remove old docs and old design/architecture when work makes them obsolete, in
+   the same commit (git history keeps them), so an agent never builds from a design that is gone.
+   `docs/v3/` is the only design; flag any other doc you find instead of following it.
+7. **Frontend follows the new design on a popular kit.** Screens come from the current design
+   (`docs/v3/05-ui-v3.md`) and are built with Tailwind 4 in shadcn/ui's look behind
+   `frontend/src/design-system/` (React Aria for overlay behaviour; HeroUI removed 17/12/2026);
+   no other UI kit.
+
+A one-line edit skips 4 and 5.
+
+## 9. Product work (Data Agent V3)
+
+Since 06/10/2026 Data Agent is an enterprise product, not a POC. Any product, agent-core or
+frontend work starts at `docs/v3/README.md`: `docs/v3/00-product-strategy.md` is the source of truth
+for scope and architecture, `docs/v3/01-agent-core-and-ui.md` for the agent core and screens,
+`docs/v3/03-r0-technical-design.md` for the R0 code fixes, and `docs/v3/04-backlog.md` holds the
+backlog with the `TT` column (`todo` → `doing` → `done <commit>`), updated in the same commit that
+finishes an item. Pick the first `todo` whose dependencies are `done`.
+
+The invariants are listed in `docs/v3/00-product-strategy.md` §5: the twelve carried over from V2
+(immutable raw, structured data never goes through chunk/embedding, LLM proposes and deterministic
+checks plus a human decide, point-in-time by `available_at`, OCC instead of last-write-wins, …) and
+V3's 13–17 (permissions checked before generation, a trust label on every answer, query in place by
+default, an output contract before execution, a statically validated plan DAG). `docs/v3/` is the
+only design: the V2 documents (`docs/v2/`) were removed on 01/11/2026 and are in git history only.
+A V2 ID still written in code (`ADR-V2-…`, `NC-…`, a `05` step) names a decision of that history,
+not a document to read.
