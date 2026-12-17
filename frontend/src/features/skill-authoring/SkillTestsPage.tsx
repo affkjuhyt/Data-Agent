@@ -7,7 +7,7 @@ import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -139,11 +139,11 @@ function Tests({ initial }: { initial: SkillTestRun }) {
           <span className="inline-flex items-center gap-[10px]">
             Kiểm định · {run.skill_name} v{run.version}
             {run.cases.length === 0 ? (
-              <StatusDot tone="idle">chưa chạy</StatusDot>
+              <StatusChip tone="idle">chưa chạy</StatusChip>
             ) : (
-              <StatusDot tone={failing.length ? 'warning' : 'success'}>
+              <StatusChip tone={failing.length ? 'warning' : 'success'}>
                 {passed}/{run.cases.length} đạt
-              </StatusDot>
+              </StatusChip>
             )}
           </span>
         }
@@ -285,9 +285,9 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                     {c.actual}
                   </td>
                   <td className="px-da-lg py-[9px]">
-                    <StatusDot tone={c.passed ? 'success' : 'error'}>
+                    <StatusChip tone={c.passed ? 'success' : 'error'}>
                       {c.passed ? 'Đạt' : 'Lỗi'}
-                    </StatusDot>
+                    </StatusChip>
                   </td>
                 </tr>
               ))}

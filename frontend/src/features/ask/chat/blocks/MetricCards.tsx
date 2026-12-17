@@ -1,4 +1,4 @@
-import { StatusDot } from '../../../../design-system/StatusDot';
+import { StatusChip } from '../../../../design-system/StatusChip';
 import type { AnswerTrust } from '../../trust';
 
 /** A metric block of the answer (answer_blocks.py): one figure, its unit and the cut it is for. */
@@ -58,7 +58,7 @@ export function MetricCards({ metrics, trust }: { metrics: MetricBlock[]; trust?
                   title={trust.meaning}
                   className="inline-flex items-center gap-da-sm"
                 >
-                  <StatusDot tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusDot>
+                  <StatusChip tone={TRUST_DOT[trust.tone]}>{trust.label}</StatusChip>
                 </span>
               )}
             </span>

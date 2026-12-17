@@ -1,6 +1,6 @@
 /**
  * Pipelines as the api sends them (PipelineView): inputs named from the datasets, the schedule
- * said from cron or what it follows, and a new pipeline created on the dataset its table names.
+ * said from cron or what it follows, and a new pipeline read back with its inputs by name.
  */
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -25,13 +25,12 @@ const pipeline = (extra: object = {}) => ({
 let created: unknown;
 const server = setupServer(
   http.get('*/v1/pipelines', () => HttpResponse.json({ items: [pipeline()], next_page_token: '' })),
-  http.get('*/v1/datasets', ({ request }) => {
-    const q = new URL(request.url).searchParams.get('q');
-    return HttpResponse.json({
-      items: q === 'missing' ? [] : [{ id: 'd-1', schema_name: 'raw', table_name: 'ld_loans' }],
+  http.get('*/v1/datasets', () =>
+    HttpResponse.json({
+      items: [{ id: 'd-1', schema_name: 'raw', table_name: 'ld_loans' }],
       next_page_token: '',
-    });
-  }),
+    }),
+  ),
   http.post('*/v1/pipelines', async ({ request }) => {
     created = await request.json();
     return HttpResponse.json(pipeline({ id: 'pl-2', status: 'draft', cron: null, steps: [] }), {
@@ -55,16 +54,19 @@ describe('pipelines from the api', () => {
     });
   });
 
-  it('creates a pipeline on the dataset its table names, and refuses an unknown table', async () => {
-    const p = await createPipeline({ name: 'Khoản vay', input_table: 'raw.ld_loans' });
-    expect(created).toEqual({ name: 'Khoản vay', input_dataset_ids: ['d-1'] });
+  it('creates a pipeline on its input datasets and names them back', async () => {
+    const body = {
+      name: 'Khoản vay',
+      input_dataset_ids: ['d-1'],
+      instruction: null,
+      scope: 'personal' as const,
+    };
+    const p = await createPipeline(body, new Map([['d-1', 'raw.ld_loans']]));
+    expect(created).toEqual(body);
     expect(p).toMatchObject({
       status: 'draft',
       inputs: ['raw.ld_loans'],
       schedule_text: 'Chạy tay',
-    });
-    await expect(createPipeline({ name: 'x', input_table: 'raw.missing' })).rejects.toMatchObject({
-      status: 422,
     });
   });
 });

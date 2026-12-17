@@ -7,7 +7,7 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -202,7 +202,6 @@ function Notebook({ ws: loaded, onChanged }: { ws: WorkspaceDetail; onChanged: (
       )}
       {stale.length > 0 && (
         <div className="flex items-center gap-[10px] border-b border-border bg-background px-da-3xl py-da-md">
-          <StatusDot tone="warning" />
           <p className="min-w-0 flex-1 text-foreground da-body-small">
             {ws.refresh &&
               `Dữ liệu ${ws.refresh.source_name} cập nhật lúc ${hhmm(ws.refresh.refreshed_at)}. `}
@@ -422,11 +421,11 @@ function TileRow({
           >
             {tile.title || KIND_LABEL[tile.kind]}
           </Button>
-          {tile.state === 'stale' && <StatusDot tone="warning">Cần chạy lại</StatusDot>}
+          {tile.state === 'stale' && <StatusChip tone="warning">Cần chạy lại</StatusChip>}
           {tile.definitionChanged && (
-            <StatusDot tone="primary">Đã tính theo định nghĩa mới</StatusDot>
+            <StatusChip tone="primary">Đã tính theo định nghĩa mới</StatusChip>
           )}
-          {tile.staleData && <StatusDot tone="warning">Dữ liệu cũ</StatusDot>}
+          {tile.staleData && <StatusChip tone="warning">Dữ liệu cũ</StatusChip>}
           {tile.author.name && (
             <span className="shrink-0 text-muted-foreground da-caption">{tile.author.name}</span>
           )}
@@ -447,7 +446,7 @@ function TileRow({
           (tile.kind === 'chart' || tile.kind === 'sql') && (
             <TileResult tileId={tile.id} snapshotId={tile.snapshotId} title={tile.title} />
           )}
-        {tile.denied && <StatusDot tone="error">Không có quyền xem dữ liệu của ô này</StatusDot>}
+        {tile.denied && <StatusChip tone="error">Không có quyền xem dữ liệu của ô này</StatusChip>}
         {activity.length > 0 && (
           <Button
             kind="ghost"
@@ -455,9 +454,9 @@ function TileRow({
             onClick={onSelect}
             className="h-auto self-start px-0 py-0 underline-offset-2 hover:underline"
           >
-            <StatusDot tone="primary" colorText className="da-caption">
+            <StatusChip tone="primary" className="da-caption">
               {activity.join(' · ')}
-            </StatusDot>
+            </StatusChip>
           </Button>
         )}
         {proposed && (
@@ -571,7 +570,7 @@ function CommentPanel({
                   <span className="text-muted-foreground da-caption">{hhmm(c.created_at)}</span>
                 </div>
                 <p className="text-foreground da-body-small">{c.body}</p>
-                {c.tileChanged && <StatusDot tone="warning">Ô đã thay đổi</StatusDot>}
+                {c.tileChanged && <StatusChip tone="warning">Ô đã thay đổi</StatusChip>}
               </div>
             ))}
             {t.tasks.map((task) => (

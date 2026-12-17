@@ -9,7 +9,7 @@ import { Textarea } from '../../design-system/Textarea';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
@@ -255,9 +255,9 @@ function FileViewer({ doc }: { doc: DocumentView }) {
           {doc.signals.length > 0 && (
             <div className="flex flex-wrap gap-x-da-sm gap-y-da-xs">
               {doc.signals.map((s) => (
-                <StatusDot key={s.text} tone={s.tone}>
+                <StatusChip key={s.text} tone={s.tone}>
                   {s.text}
-                </StatusDot>
+                </StatusChip>
               ))}
             </div>
           )}
@@ -613,9 +613,9 @@ function FieldRow({ field, onJump }: { field: ExtractedField; onJump: (page: num
         </span>
         <span className="min-w-0 flex-1 text-foreground da-body-strong">{field.value}</span>
         <span className="shrink-0 text-muted-foreground da-caption">tr.{field.page}</span>
-        <StatusDot tone={field.review ? 'warning' : 'success'}>
+        <StatusChip tone={field.review ? 'warning' : 'success'}>
           {field.confidence.toFixed(2).replace('.', ',')}
-        </StatusDot>
+        </StatusChip>
       </Button>
     </li>
   );

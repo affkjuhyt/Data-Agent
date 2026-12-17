@@ -4,7 +4,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Segmented } from '../../design-system/Segmented';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
@@ -255,7 +255,7 @@ function FindingsTable({
               )}
             >
               <td className="px-da-lg py-[10px]">
-                <StatusDot tone={SEVERITY[f.severity].tone}>{SEVERITY[f.severity].label}</StatusDot>
+                <StatusChip tone={SEVERITY[f.severity].tone}>{SEVERITY[f.severity].label}</StatusChip>
               </td>
               <td className="px-da-lg py-[10px] text-foreground">{KIND[f.kind]}</td>
               <td className="px-da-lg py-[10px]">

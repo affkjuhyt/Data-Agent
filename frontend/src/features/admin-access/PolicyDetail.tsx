@@ -5,7 +5,7 @@ import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
@@ -57,9 +57,9 @@ export default function PolicyDetail({ id }: { id: string }) {
               title={
                 <span className="flex items-center gap-[10px]">
                   {p.name}
-                  <StatusDot tone={POLICY_STATUS[p.status].tone}>
+                  <StatusChip tone={POLICY_STATUS[p.status].tone}>
                     {POLICY_STATUS[p.status].label}
-                  </StatusDot>
+                  </StatusChip>
                 </span>
               }
               description={[

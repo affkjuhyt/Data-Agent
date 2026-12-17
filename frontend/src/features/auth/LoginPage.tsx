@@ -1,6 +1,6 @@
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import keycloak from '../../lib/keycloak';
 import { setting } from '../../lib/runtimeConfig';
 
@@ -54,7 +54,7 @@ export function LoginPage() {
           </p>
         </div>
         <div className="flex flex-col gap-da-sm">
-          <StatusDot tone="success">Triển khai tại chỗ</StatusDot>
+          <StatusChip tone="success">Triển khai tại chỗ</StatusChip>
           <p className="da-caption text-muted-foreground">
             Dữ liệu và mô hình AI chạy trong trung tâm dữ liệu của tổ chức
           </p>

@@ -71,8 +71,8 @@ describe('SqlPage', () => {
     expect(sqlText()).toBe(before);
 
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
-    expect(screen.getByText('Quyền: Rủi ro tín dụng · cột customer_id đã che')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
+    expect(screen.getByText(/Quyền: Rủi ro tín dụng; cột customer_id đã che/)).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'ĐB sông Hồng' })).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: 'Dùng NPL_RATIO v4' })).not.toBeInTheDocument();
@@ -111,11 +111,10 @@ describe('SqlPage', () => {
     await screen.findByRole('treeitem', { name: 'loans_dedup_0930' });
     const run = screen.getByRole('button', { name: /Chạy/ });
     fireEvent.click(run);
-    // HeroUI Button does not keep aria-busy on the DOM; data-busy is the product mark.
     expect(run).toHaveAttribute('data-busy', 'true');
     expect(run.querySelector('.animate-spin')).toBeNull();
     expect(document.querySelector('.sql-run-bar')).not.toBeNull();
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
     expect(run).not.toHaveAttribute('data-busy');
     expect(document.querySelector('.sql-run-bar')).toBeNull();
   });
@@ -140,7 +139,7 @@ describe('SqlPage', () => {
     wrap(<SqlPage />);
     await waitFor(() => expect(sqlText()).toContain('FROM mart.loans_dedup_0930'));
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Biểu đồ' }));
     expect(await screen.findByText('npl theo region')).toBeInTheDocument();
 
@@ -175,9 +174,11 @@ describe('SqlPage', () => {
     expect(await screen.findByRole('treeitem', { name: 'balance' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Lọc theo region' })).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Câu đã chạy' })).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: 'Lịch sử (1)' }));
+    expect(screen.getByRole('region', { name: 'Câu đã chạy' })).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bảng' }));
     fireEvent.change(screen.getByLabelText('Tìm trong kết quả'), { target: { value: 'song' } });
     expect(screen.getByText('ĐB sông Hồng')).toBeInTheDocument();
     expect(screen.queryByText('Tây Nguyên')).not.toBeInTheDocument();
@@ -193,7 +194,7 @@ describe('SqlPage', () => {
 
     placeCaret(0);
     fireEvent.click(screen.getByRole('button', { name: /Chạy/ }));
-    expect(await screen.findByText('Truy vấn xong · 20 dòng · 0,8 giây')).toBeInTheDocument();
+    expect(await screen.findByText('Truy vấn xong: 20 dòng trong 0,8 giây')).toBeInTheDocument();
   });
 
   it('opens a certified metric when the statement names its code', async () => {
@@ -254,15 +255,25 @@ describe('PipelinesPage', () => {
     expect(navigate).toHaveBeenLastCalledWith('data', 'LINEAGE', undefined);
   });
 
+  it('asks for every field PipelineCreate needs before creating one', async () => {
+    wrap(<PipelinesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pipeline mới' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pipeline mới' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo và mô tả bước' }));
+    expect(await within(dialog).findByText('Đặt tên pipeline.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Chọn ít nhất một bảng đầu vào.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Ai thấy/ })).toHaveTextContent(
+      'Chỉ mình tôi',
+    );
+  });
+
   it('lists pipelines, refuses to run one waiting for its input, and saves a schedule', async () => {
     wrap(<PipelinesPage />);
     expect(
-      await screen.findByText(
-        '5 pipeline · chạy bằng Temporal · 4 thành công lần gần nhất · 1 đang chờ job nạp',
-      ),
+      await screen.findByText(/^5 pipeline, \d+ tạm dừng\. Pipeline chạy theo phụ thuộc/),
     ).toBeInTheDocument();
     expect(screen.getByText('raw.customers + crm → prep.customers')).toBeInTheDocument();
-    expect(screen.getByText('06:12 · 4 phút')).toBeInTheDocument();
+    expect(screen.getByText('06:12, 4 phút')).toBeInTheDocument();
     expect(screen.getByText('01/10')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Giao dịch thẻ theo ngày' }));
@@ -280,9 +291,9 @@ describe('PipelinesPage', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Hằng ngày lúc 06:30' }));
     expect(await within(dialog).findByText(/Chạy lúc 06:30/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu lịch' }));
-    expect(await screen.findByText('Đã lên lịch · Chạy lúc 06:30.')).toBeInTheDocument();
+    expect(await screen.findByText('Đã lên lịch: Chạy lúc 06:30.')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Gộp khách hàng trùng' }));
+    fireEvent.click(screen.getByRole('row', { name: 'Mở Gộp khách hàng trùng' }));
     expect(navigate).toHaveBeenCalledWith('data', 'PIPELINE', 'pl-customers');
   });
 });

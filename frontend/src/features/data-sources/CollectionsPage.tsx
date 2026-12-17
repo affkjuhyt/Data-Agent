@@ -8,7 +8,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
 import { RunStep } from '../../design-system/RunStep';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber, formatPercent } from '../../lib/formatVN';
 import { folds } from '../../lib/fold';
@@ -131,9 +131,9 @@ export default function CollectionsPage() {
                           {collection.name}
                         </span>
                         {collection.status ? (
-                          <StatusDot tone={collection.status.tone}>
+                          <StatusChip tone={collection.status.tone}>
                             {collection.status.text}
-                          </StatusDot>
+                          </StatusChip>
                         ) : (
                           <Badge>Lưu trữ</Badge>
                         )}
@@ -195,7 +195,7 @@ function CollectionInspector({
       <div className="flex flex-wrap items-center gap-da-md">
         <h2 className="text-foreground da-heading-2">{collection.name}</h2>
         {collection.status ? (
-          <StatusDot tone={collection.status.tone}>{collection.status.text}</StatusDot>
+          <StatusChip tone={collection.status.tone}>{collection.status.text}</StatusChip>
         ) : (
           <Badge>Lưu trữ</Badge>
         )}
@@ -363,9 +363,9 @@ function PipelineStrip({ summary }: { summary: CollectionsSummary }) {
           key={cell.label}
           className="flex items-center gap-da-sm rounded-lg border border-border bg-card px-da-lg py-da-md"
         >
-          <StatusDot tone={cell.tone} className="min-w-0 flex-1 text-muted-foreground">
+          <StatusChip tone={cell.tone} className="min-w-0 flex-1 text-muted-foreground">
             <span className="text-muted-foreground">{cell.label}</span>
-          </StatusDot>
+          </StatusChip>
           <span className="text-foreground da-body-strong">{cell.value}</span>
         </li>
       ))}

@@ -131,7 +131,7 @@ describe('sources from the api', () => {
       connector: 'oracle',
       connector_label: 'Oracle',
       endpoint: 'core-db.noibo:1521/CORE',
-      status_label: 'Cần sửa · Mật khẩu hết hạn',
+      status_label: 'Cần sửa, Mật khẩu hết hạn',
       schema_drift: false,
       data_spaces: [{ id: 'ds-1', name: 'Rủi ro tín dụng' }],
     });

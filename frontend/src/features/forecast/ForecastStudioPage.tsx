@@ -7,7 +7,7 @@ import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
 import { EmptyState } from '../../design-system/EmptyState';
 import { LinkCard } from '../../design-system/LinkCard';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -218,9 +218,9 @@ function VariablesCard({ bench, className }: { bench: ForecastWorkbench; classNa
           {
             head: 'Trạng thái',
             cell: (v) => (
-              <StatusDot tone={v.status === 'used' ? 'success' : 'error'}>
+              <StatusChip tone={v.status === 'used' ? 'success' : 'error'}>
                 {v.status_text}
-              </StatusDot>
+              </StatusChip>
             ),
           },
         ]}

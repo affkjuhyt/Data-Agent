@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Textarea } from '../../design-system/Textarea';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { RecordTable, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { Button } from '../../design-system/Button';
@@ -133,9 +133,9 @@ function PolicyList() {
                     header: 'Trạng thái',
                     headerClassName: 'w-[120px]',
                     cell: (policy) => (
-                      <StatusDot tone={POLICY_STATUS[policy.status].tone}>
+                      <StatusChip tone={POLICY_STATUS[policy.status].tone}>
                         {POLICY_STATUS[policy.status].label}
-                      </StatusDot>
+                      </StatusChip>
                     ),
                   },
                   {

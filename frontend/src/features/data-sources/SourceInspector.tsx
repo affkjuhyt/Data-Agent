@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
+import { DetailPanel } from '../../design-system/DetailPanel';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { formatNumber, formatPercent, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -19,18 +20,19 @@ import { askAbout, tableQuestion } from './askAbout';
 import { dataSpacesText, freshnessText, modeLabel, sourceTone } from './sourceFormat';
 
 /*
- * The right-hand inspector: the source stays selected on this screen, the way DeepEye keeps a
- * datasource open beside the list. The full page (tables, drift, the connect form) is one step
- * further; asking uses the same ?q= handoff as the home bar.
+ * The panel beside the list (pattern A). The full page (tables, drift, the connect form) is one
+ * step further; asking uses the same ?q= handoff as the home bar.
  */
 export function SourceInspector({
   source,
   onCheck,
   checking,
+  onClose,
 }: {
   source: SourceRow;
   onCheck: () => void;
   checking: boolean;
+  onClose: () => void;
 }) {
   const { navigate } = useAppState();
   // Not the previous source's answer while this one loads: its tables would sit under this
@@ -48,60 +50,66 @@ export function SourceInspector({
     );
 
   return (
-    <aside
-      aria-label="Chi tiết nguồn"
-      className="flex min-w-0 flex-1 flex-col gap-da-lg rounded-lg border border-border bg-card p-da-lg"
+    <DetailPanel
+      label="Chi tiết nguồn"
+      title={source.name}
+      actions={<StatusChip tone={tone}>{source.status_label}</StatusChip>}
+      onClose={onClose}
     >
-      <div className="flex flex-col gap-da-sm">
-        <div className="flex flex-wrap items-center gap-da-md">
-          <h2 className="text-foreground da-heading-2">{source.name}</h2>
-          <StatusDot tone={tone}>{source.status_label}</StatusDot>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-1 text-[13px]">
+            <dt className="text-muted-foreground">Loại kết nối</dt>
+            <dd>{source.connector_label}</dd>
+            <dt className="text-muted-foreground">Cách đọc</dt>
+            <dd>
+              {modeLabel(source)}, {freshnessText(source)}
+            </dd>
+            <dt className="text-muted-foreground">Data Space</dt>
+            <dd>{dataSpacesText(source)}</dd>
+          </dl>
+          {source.endpoint && (
+            <p className="truncate text-muted-foreground da-mono">{source.endpoint}</p>
+          )}
         </div>
-        <p className="text-muted-foreground da-caption">
-          {source.connector_label} · {modeLabel(source)} · {freshnessText(source)} ·{' '}
-          {dataSpacesText(source)}
-        </p>
-        {source.endpoint && (
-          <p className="truncate text-muted-foreground da-mono">{source.endpoint}</p>
+        {source.status_reason && (tone === 'error' || tone === 'warning') && (
+          <Notice tone={tone}>{source.status_reason}</Notice>
         )}
-      </div>
-      {source.status_reason && (tone === 'error' || tone === 'warning') && (
-        <Notice tone={tone}>{source.status_reason}</Notice>
-      )}
-      <div className="flex flex-wrap gap-da-sm">
-        <Button kind="primary" onClick={() => ask()}>
-          Hỏi nguồn này
-        </Button>
-        <Button kind="secondary" onClick={onCheck} loading={checking}>
-          Kiểm tra kết nối
-        </Button>
-        <Button kind="ghost" onClick={() => navigate('data', 'SOURCE', source.id)}>
-          Mở trang nguồn
-        </Button>
-        {source.drift_id && (
-          <Button kind="ghost" onClick={() => navigate('data', 'DRIFT', source.drift_id!)}>
-            Duyệt thay đổi cấu trúc
+        <div className="flex flex-wrap gap-da-sm">
+          <Button kind="primary" onClick={() => ask()}>
+            Hỏi nguồn này
           </Button>
-        )}
+          <Button kind="secondary" onClick={onCheck} loading={checking}>
+            Kiểm tra kết nối
+          </Button>
+          <Button kind="ghost" onClick={() => navigate('data', 'SOURCE', source.id)}>
+            Mở trang nguồn
+          </Button>
+          {source.drift_id && (
+            <Button kind="ghost" onClick={() => navigate('data', 'DRIFT', source.drift_id!)}>
+              Duyệt thay đổi cấu trúc
+            </Button>
+          )}
+        </div>
+        <AsyncRegion state={detail} what="bảng của nguồn" skeletonRows={4}>
+          {(data) =>
+            data.tables.length === 0 ? (
+              <EmptyState
+                icon="table"
+                title="Chưa có bảng nào"
+                description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
+              />
+            ) : (
+              <SourceTables
+                tables={data.tables}
+                onAsk={ask}
+                onOpen={(id) => navigate('data', 'TABLE', id)}
+              />
+            )
+          }
+        </AsyncRegion>
       </div>
-      <AsyncRegion state={detail} what="bảng của nguồn" skeletonRows={4}>
-        {(data) =>
-          data.tables.length === 0 ? (
-            <EmptyState
-              icon="table"
-              title="Chưa có bảng nào"
-              description="Bảng hiện ở đây sau khi nguồn được kiểm tra và bạn chọn dữ liệu để dùng."
-            />
-          ) : (
-            <SourceTables
-              tables={data.tables}
-              onAsk={ask}
-              onOpen={(id) => navigate('data', 'TABLE', id)}
-            />
-          )
-        }
-      </AsyncRegion>
-    </aside>
+    </DetailPanel>
   );
 }
 
@@ -165,7 +173,10 @@ function SourceTables({
               data.columns.length === 0 ? (
                 <p className="text-muted-foreground da-body-small">Bảng chưa có hồ sơ cột.</p>
               ) : (
-                <ul aria-label={`Cột của ${table.name}`} className="flex flex-col divide-y divide-border">
+                <ul
+                  aria-label={`Cột của ${table.name}`}
+                  className="flex flex-col divide-y divide-border"
+                >
                   {data.columns.map((column) => (
                     <ColumnRow key={column.name} column={column} />
                   ))}

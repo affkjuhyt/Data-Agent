@@ -6,7 +6,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { FilterChips } from '../../design-system/FilterChips';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { listRuns } from '../../lib/v1/api';
 import type { AgentRun } from '../../lib/v1/types';
@@ -202,9 +202,9 @@ export default function RunsPage() {
                         </td>
                       )}
                       <td className="whitespace-normal px-da-md py-da-md">
-                        <StatusDot tone={status.tone}>
+                        <StatusChip tone={status.tone}>
                           {run.status === 'failed' && run.error ? 'Lỗi' : status.label}
-                        </StatusDot>
+                        </StatusChip>
                         {run.status === 'failed' && run.error && (
                           <span className="mt-da-xs block text-muted-foreground da-caption">
                             {run.error}

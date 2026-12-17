@@ -6,7 +6,7 @@ import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Radio } from '../../design-system/Radio';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { formatDateTime } from '../../lib/formatVN';
@@ -270,14 +270,14 @@ function FigureCard({ figure }: { figure: ReceiptFigure }) {
       </div>
       <p className="text-muted-foreground da-caption">{figure.label}</p>
       {figure.state === 'stale' && (
-        <StatusDot tone="warning" className="whitespace-normal da-caption">
+        <StatusChip tone="warning" className="whitespace-normal da-caption">
           {figure.key} · {figure.stale_note ?? 'đã quá hạn cập nhật'}
-        </StatusDot>
+        </StatusChip>
       )}
       {figure.state === 'missing' && (
-        <StatusDot tone="neutral" className="whitespace-normal da-caption">
+        <StatusChip tone="neutral" className="whitespace-normal da-caption">
           {figure.key} · CHƯA CÓ (kỳ chưa đến hạn hoặc dataset chưa có dữ liệu)
-        </StatusDot>
+        </StatusChip>
       )}
       <dl className="m-0 flex flex-col gap-da-sm da-caption">
         {rows.map((row) => (
@@ -366,12 +366,12 @@ function Rerun({ receipt }: { receipt: AnswerReceipt }) {
       </div>
       {run && (
         <div role="status" className="flex flex-col gap-da-md">
-          <StatusDot
+          <StatusChip
             tone={reproduced ? 'success' : 'warning'}
             className="whitespace-normal da-caption"
           >
             {rerunSummary(run)}
-          </StatusDot>
+          </StatusChip>
           {run.answer_text && (
             <blockquote className="m-0 rounded-sm bg-subtle px-da-lg py-da-md text-foreground da-caption">
               {run.answer_text}

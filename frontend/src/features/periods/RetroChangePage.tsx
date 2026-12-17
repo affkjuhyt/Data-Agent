@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -140,7 +140,7 @@ function RetroBody({ change }: { change: RetroChange }) {
         title={
           <span className="flex items-center gap-[10px]">
             {change.title}
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
         description={change.detected_text}

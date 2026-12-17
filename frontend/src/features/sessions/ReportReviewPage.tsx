@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -111,7 +111,7 @@ function Review({ report: loaded }: { report: SessionReport }) {
         title={
           <span className="flex items-center gap-[10px]">
             Báo cáo · {title}
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
+            <StatusChip tone={status.tone}>{status.label}</StatusChip>
           </span>
         }
         description={drafted(report)}
@@ -179,9 +179,9 @@ function Review({ report: loaded }: { report: SessionReport }) {
               {report.document.figures.map((f) => (
                 <div key={f.value} className="flex flex-col gap-[2px]">
                   <span className="text-foreground da-metric-small">{f.value}</span>
-                  <StatusDot tone={f.grounded ? 'success' : 'warning'}>
+                  <StatusChip tone={f.grounded ? 'success' : 'warning'}>
                     {f.grounded ? 'có căn cứ' : 'chưa gắn nguồn'}
-                  </StatusDot>
+                  </StatusChip>
                 </div>
               ))}
             </div>

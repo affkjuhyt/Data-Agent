@@ -10,7 +10,7 @@ import { MatrixTable, SortableTh, TablePager, TableToolbar, useTableView } from 
 import { RadioGroup, RadioOption } from '../../design-system/Radio';
 import { Segmented } from '../../design-system/Segmented';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
@@ -104,7 +104,7 @@ function ReviewBody({ run, records }: { run: CrawlRun; records: ExtractedRecord[
         ].join(' · ')}
         actions={
           published ? (
-            <StatusDot tone="success">Đã phát hành</StatusDot>
+            <StatusChip tone="success">Đã phát hành</StatusChip>
           ) : (
             <>
               <Button disabled={records.length === 0} onClick={() => setBulkOpen(true)}>
@@ -367,7 +367,7 @@ function RecordCard({ record, runLabel }: { record: ExtractedRecord; runLabel: s
             </tbody>
           </table>
           <TablePager view={extracted} />
-          {record.evidence && <StatusDot tone="warning">{record.evidence}</StatusDot>}
+          {record.evidence && <StatusChip tone="warning">{record.evidence}</StatusChip>}
           {record.agent_note && (
             <p className="text-foreground da-body-small">Agent: {record.agent_note}</p>
           )}

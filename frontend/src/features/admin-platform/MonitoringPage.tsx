@@ -10,7 +10,7 @@ import {
   tableEmptyRow,
   useTableView,
 } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { formatNumber } from '../../lib/formatVN';
 import {
   getSystemHealth,
@@ -81,7 +81,7 @@ export default function MonitoringPage() {
                 key={alert.id}
                 className="flex flex-col gap-da-xs rounded-sm border border-border p-[10px]"
               >
-                <StatusDot tone={ALERT_TONE[alert.severity]}>{alert.title}</StatusDot>
+                <StatusChip tone={ALERT_TONE[alert.severity]}>{alert.title}</StatusChip>
                 <p className="text-muted-foreground da-caption">{alert.detail}</p>
               </div>
             ))}
@@ -242,7 +242,7 @@ function HealthBody({ data }: { data: SystemHealth }) {
                   <tr key={service.name}>
                     <Cell>{service.name}</Cell>
                     <Cell>
-                      <StatusDot tone={status.tone}>{status.label}</StatusDot>
+                      <StatusChip tone={status.tone}>{status.label}</StatusChip>
                     </Cell>
                     {showVersion && <Cell>{service.version}</Cell>}
                     {showLatency && <Cell>{formatLatency(service.latency_p95_ms)}</Cell>}

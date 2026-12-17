@@ -3,7 +3,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { getDataSpace } from '../../lib/v1/adminAccess';
 import { getSpaceSetup, type SetupStepKey } from '../../lib/v1/spaceSetup';
 import { useV1 } from '../../lib/v1/useV1';
@@ -74,9 +74,9 @@ export default function DataSpaceSetupPage() {
                         <span className="text-foreground da-body-strong">
                           {STEPS[step.key].title}
                         </span>
-                        <StatusDot tone={step.done ? 'success' : 'warning'}>
+                        <StatusChip tone={step.done ? 'success' : 'warning'}>
                           {step.done ? 'Xong' : 'Chưa xong'}
-                        </StatusDot>
+                        </StatusChip>
                       </div>
                       <span className="text-muted-foreground da-body-small">{step.summary}</span>
                       {step.pending.length > 0 && (

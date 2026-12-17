@@ -2,7 +2,7 @@ import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
 import { RunStep } from '../../design-system/RunStep';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tooltip } from '../../design-system/Tooltip';
 import { retryRun } from '../../lib/v1/api';
 import type { AgentRun, RunPlanStep } from '../../lib/v1/types';
@@ -50,7 +50,7 @@ export function FailedRun({
           </nav>
           <div className="flex items-center gap-da-md">
             <h1 className="text-foreground da-heading-1">{run.title}</h1>
-            <StatusDot tone="error">Lỗi · đã dừng an toàn</StatusDot>
+            <StatusChip tone="error">Lỗi · đã dừng an toàn</StatusChip>
           </div>
         </header>
 

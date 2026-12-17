@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { createSkill, listSkills, type Skill, type SkillScope } from '../../lib/v1/skills';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
@@ -210,7 +210,7 @@ function SkillRow({
       <td className="py-[9px] pl-da-lg text-foreground da-mono">v{skill.version}</td>
       <td className="py-[9px] pl-da-lg text-foreground da-body-small">{skill.scope_label}</td>
       <td className="py-[9px] pl-da-lg">
-        <StatusDot tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusDot>
+        <StatusChip tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusChip>
       </td>
       <td className="py-[9px] pl-da-lg text-muted-foreground da-mono">
         {runsText(skill.runs_30d)}

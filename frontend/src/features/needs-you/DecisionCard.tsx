@@ -3,7 +3,7 @@ import { AgentChip } from '../../design-system/AgentChip';
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { RadioCard, RadioGroup } from '../../design-system/Radio';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import type { HitlRequest } from '../../lib/v1/types';
 import { DECISION, decisionKindOf, dueOf } from './decision';
@@ -49,7 +49,7 @@ export function DecisionCard({
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-da-sm">
         <div className="flex items-center gap-da-md">
-          <StatusDot tone={look.dot}>{look.label(request)}</StatusDot>
+          <StatusChip tone={look.dot}>{look.label(request)}</StatusChip>
           {due && (
             <span
               className={cn('da-caption', due.urgent ? 'text-warning' : 'text-muted-foreground')}

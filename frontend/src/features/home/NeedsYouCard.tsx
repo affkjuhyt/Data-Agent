@@ -1,7 +1,7 @@
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { formatElapsed } from '../../lib/formatVN';
 import type { Page } from '../../lib/v1/client';
 import type { HitlRequest } from '../../lib/v1/types';
@@ -36,7 +36,7 @@ export function NeedsYouCard({
   return (
     <Card
       title="Cần bạn quyết định"
-      action={items.length > 0 ? <StatusDot tone="warning">{items.length}</StatusDot> : undefined}
+      action={items.length > 0 ? <StatusChip tone="warning">{items.length}</StatusChip> : undefined}
     >
       <AsyncRegion
         state={inbox}
@@ -70,7 +70,7 @@ export function NeedsYouCard({
                       <span className="min-w-0 flex-1 truncate text-muted-foreground da-caption">
                         {[request.agent?.name, formatElapsed(waited)].filter(Boolean).join(' · ')}
                       </span>
-                      <StatusDot tone={look.dot}>{ACTION[kind] || look.label(request)}</StatusDot>
+                      <StatusChip tone={look.dot}>{ACTION[kind] || look.label(request)}</StatusChip>
                     </span>
                   </Button>
                 </li>

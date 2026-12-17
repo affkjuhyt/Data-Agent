@@ -10,7 +10,7 @@ import { FilterChips } from '../../design-system/FilterChips';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { csvCell } from '../../lib/csv';
@@ -336,9 +336,9 @@ function EntryBody({ entry }: { entry: ErrorBookEntry }) {
                   →
                 </span>
               )}
-              <StatusDot tone="success">
+              <StatusChip tone="success">
                 {t.label} {t.at}
-              </StatusDot>
+              </StatusChip>
             </li>
           ))}
         </ol>
@@ -419,7 +419,7 @@ function EntryBody({ entry }: { entry: ErrorBookEntry }) {
           {entry.regression ? (
             <span className="flex flex-col gap-[2px]">
               <span>{entry.regression.text}</span>
-              <StatusDot
+              <StatusChip
                 tone={
                   entry.regression.passed
                     ? 'success'
@@ -429,7 +429,7 @@ function EntryBody({ entry }: { entry: ErrorBookEntry }) {
                 }
               >
                 {entry.regression.ci_text}
-              </StatusDot>
+              </StatusChip>
             </span>
           ) : (
             'Tự tạo khi đánh dấu đã sửa'

@@ -5,9 +5,9 @@ import { Button } from '../../design-system/Button';
 import { MatrixTable } from '../../design-system/tableView';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Segmented } from '../../design-system/Segmented';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
-import { csvCell } from '../../lib/csv';
+import { downloadCsv } from '../../lib/csv';
 import {
   getArtifact,
   getQuerySql,
@@ -67,19 +67,8 @@ function ArtifactView({ artifact }: { artifact: Artifact }) {
     mode === 'sql' && runId ? () => getQuerySql(runId) : null,
   );
 
-  const exportCsv = () => {
-    const lines = [
-      artifact.table.columns.map(csvCell).join(','),
-      ...artifact.table.rows.map((r) => r.map(csvCell).join(',')),
-    ];
-    const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${artifact.title}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportCsv = () =>
+    downloadCsv(`${artifact.title}.csv`, [artifact.table.columns, ...artifact.table.rows]);
 
   const share = async () => {
     try {
@@ -109,7 +98,7 @@ function ArtifactView({ artifact }: { artifact: Artifact }) {
             </nav>
             <div className="flex flex-wrap items-center gap-da-md">
               <h1 className="text-foreground da-heading-1">{artifact.title}</h1>
-              {artifact.checked && <StatusDot tone="success">Đã kiểm tra số</StatusDot>}
+              {artifact.checked && <StatusChip tone="success">Đã kiểm tra số</StatusChip>}
             </div>
             {artifact.meta_text && (
               <p className="text-muted-foreground da-caption">{artifact.meta_text}</p>

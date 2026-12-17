@@ -8,7 +8,7 @@ import { Dialog } from '../../design-system/Dialog';
 import { FilterChips } from '../../design-system/FilterChips';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Tabs } from '../../design-system/Tabs';
 import { Textarea } from '../../design-system/Textarea';
@@ -166,12 +166,12 @@ function ProductCard({
         )}
         <span className="text-foreground da-caption">{product.freshness_statement}</span>
         {product.readiness_text ? (
-          <StatusDot tone="warning">{product.readiness_text}</StatusDot>
+          <StatusChip tone="warning">{product.readiness_text}</StatusChip>
         ) : (
-          <StatusDot tone={fresh.tone}>
+          <StatusChip tone={fresh.tone}>
             {fresh.label}
             {product.next_due_at ? ` · hạn kế ${dueText(product.next_due_at)}` : ''}
-          </StatusDot>
+          </StatusChip>
         )}
       </Button>
     </li>
@@ -501,7 +501,7 @@ function ScopeTab({ product }: { product: AnswerProduct }) {
                 <td className="px-da-md py-[9px]">{s.question}</td>
                 <td className="px-da-md py-[9px]">{s.answer}</td>
                 <td className="px-da-md py-[9px]">
-                  <StatusDot tone={RESULT[s.result].tone}>{RESULT[s.result].label}</StatusDot>
+                  <StatusChip tone={RESULT[s.result].tone}>{RESULT[s.result].label}</StatusChip>
                 </td>
               </tr>
             ))}
@@ -537,7 +537,7 @@ function ScopeTab({ product }: { product: AnswerProduct }) {
         <section className="flex flex-col gap-da-sm rounded-md border border-border bg-card p-da-lg">
           <h2 className="text-foreground da-heading-3">Gửi duyệt</h2>
           {product.stats.eval ? (
-            <StatusDot
+            <StatusChip
               tone={
                 product.stats.eval.passed / product.stats.eval.total >= 0.95 ? 'success' : 'warning'
               }
@@ -545,9 +545,9 @@ function ScopeTab({ product }: { product: AnswerProduct }) {
               Đánh giá {product.stats.eval.passed}/{product.stats.eval.total} đạt ·{' '}
               {pct(Math.round((product.stats.eval.passed / product.stats.eval.total) * 100))}{' '}
               (ngưỡng {product.stats.eval.threshold_pct}%)
-            </StatusDot>
+            </StatusChip>
           ) : (
-            <StatusDot tone="idle">Chưa chạy đánh giá</StatusDot>
+            <StatusChip tone="idle">Chưa chạy đánh giá</StatusChip>
           )}
           <p className="text-muted-foreground da-caption">{product.reviewer_text}</p>
         </section>
@@ -671,7 +671,7 @@ function FreshnessTab({ id }: { id: string }) {
             >
               <h2 className="flex items-center gap-da-sm text-foreground da-heading-3">
                 <span className="da-mono">{d.ref}</span>
-                <StatusDot tone={FRESH[d.state].tone}>{FRESH[d.state].label}</StatusDot>
+                <StatusChip tone={FRESH[d.state].tone}>{FRESH[d.state].label}</StatusChip>
               </h2>
               <dl className="grid grid-cols-[160px_1fr] gap-x-da-md gap-y-da-xs da-body-small">
                 <dt className="text-muted-foreground">Cam kết</dt>
@@ -700,7 +700,7 @@ function FreshnessTab({ id }: { id: string }) {
                   className="flex flex-col gap-[2px] rounded-md border border-border px-da-sm py-da-xs"
                 >
                   <span className="text-foreground da-mono">{p.period}</span>
-                  <StatusDot tone={PERIOD[p.state].tone}>{PERIOD[p.state].label}</StatusDot>
+                  <StatusChip tone={PERIOD[p.state].tone}>{PERIOD[p.state].label}</StatusChip>
                   <span className="text-muted-foreground da-caption">{p.note}</span>
                 </li>
               ))}

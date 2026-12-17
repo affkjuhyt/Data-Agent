@@ -1,18 +1,38 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import {
+  getCoreRowModel,
+  getFacetedRowModel,
+  getFacetedUniqueValues,
+  getFilteredRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type SortingState,
+} from '@tanstack/react-table';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 import { Input } from './Input';
 import { Pagination } from './Pagination';
 import { Select } from './Select';
 import { folds } from '../lib/fold';
 
-/**
- * Client-side search, filter, sort and pagination for a record table.
- * Pages keep their own cells; this owns the four controls every list must have.
- */
 const TABLE_PAGE_SIZE = 20;
-const ALL = '_all';
+/** The option of a filter that keeps every row. */
+export const ALL_OPTION = '_all';
+const FILTER = 'filter:';
+const SORT = 'sort:';
+
+type ColumnWanted = { single?: string; picked: string[] };
 
 type SortDir = 'asc' | 'desc';
+
+/** A copy of `set` with `value` added, or removed if it was there. */
+export function toggled<V>(set: ReadonlySet<V> | undefined, value: V): Set<V> {
+  const next = new Set(set);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+}
 
 type TableFilter<T> = {
   id: string;
@@ -29,8 +49,10 @@ type TableSort<T> = {
   value: (row: T) => string | number | null | undefined;
 };
 
-type TableView<T> = {
+export type TableView<T> = {
   rows: T[];
+  /** Every row the search and filters keep, across pages (a tree draws them all). */
+  matchedRows: T[];
   total: number;
   page: number;
   pageSize: number;
@@ -43,6 +65,14 @@ type TableView<T> = {
   options: Record<string, { value: string; label: string }[]>;
   sort: { id: string; dir: SortDir } | null;
   toggleSort: (id: string) => void;
+  /** Rows before search and filters: "Tìm thấy 23 / 96". */
+  sourceTotal: number;
+  /** Facets: several values of one filter at once, each with how many rows it would leave. */
+  facet: Record<string, ReadonlySet<string>>;
+  toggleFacet: (id: string, value: string) => void;
+  clearFacets: () => void;
+  facetCounts: Record<string, Map<string, number>>;
+  activeFilters: number;
 };
 
 function compareValues(
@@ -56,6 +86,10 @@ function compareValues(
   return String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
 }
 
+/**
+ * Client-side search, filter, sort and pagination for a record table.
+ * Pages keep their own cells; this owns the four controls every list must have.
+ */
 export function useTableView<T>(
   source: readonly T[],
   config: {
@@ -65,14 +99,97 @@ export function useTableView<T>(
     predicate?: (row: T) => boolean;
     sorts: TableSort<T>[];
     pageSize?: number;
+    /** Keep the search, page and facets in the address (one such table per page). */
+    url?: boolean;
   },
 ): TableView<T> {
   const filters = config.filters ?? [];
   const pageSize = config.pageSize ?? TABLE_PAGE_SIZE;
-  const [query, setQueryState] = useState('');
+  const [initial] = useState(() => (config.url ? readUrlState() : undefined));
+  const [query, setQueryState] = useState(initial?.query ?? '');
   const [filter, setFilterState] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<{ id: string; dir: SortDir } | null>(null);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initial?.page ?? 1);
+  const [facet, setFacet] = useState<Record<string, ReadonlySet<string>>>(initial?.facet ?? {});
+  // Back and forward move through addresses another screen wrote: read them again.
+  useEffect(() => {
+    if (!config.url) return;
+    const onPop = () => {
+      const next = readUrlState();
+      setQueryState(next.query);
+      setPage(next.page);
+      setFacet(next.facet);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [config.url]);
+
+  const { predicate, search, sorts } = config;
+  const data = useMemo(
+    () => (predicate ? source.filter(predicate) : [...source]),
+    [predicate, source],
+  );
+  // TanStack Table does the work (the shadcn data-table): one column per filter and per sort.
+  const columns = useMemo<ColumnDef<T>[]>(
+    () => [
+      ...filters.map(
+        (spec): ColumnDef<T> => ({
+          id: FILTER + spec.id,
+          accessorFn: spec.value,
+          filterFn: (row, id, wanted: ColumnWanted) => {
+            const value = row.getValue<string>(id);
+            return (
+              (!wanted.single || value === wanted.single) &&
+              (wanted.picked.length === 0 || wanted.picked.includes(value))
+            );
+          },
+        }),
+      ),
+      ...sorts.map(
+        (spec): ColumnDef<T> => ({
+          id: SORT + spec.id,
+          // TanStack puts undefined last in both directions; null is made undefined to join it.
+          accessorFn: (row) => spec.value(row) ?? undefined,
+          sortingFn: (a, b, id) => compareValues(a.getValue(id), b.getValue(id)),
+          sortUndefined: 'last',
+        }),
+      ),
+    ],
+    [filters, sorts],
+  );
+  const columnFilters = useMemo<ColumnFiltersState>(
+    () =>
+      filters.flatMap((spec) => {
+        const single =
+          filter[spec.id] && filter[spec.id] !== ALL_OPTION ? filter[spec.id] : undefined;
+        const picked = [...(facet[spec.id] ?? [])];
+        return single || picked.length
+          ? [{ id: FILTER + spec.id, value: { single, picked } satisfies ColumnWanted }]
+          : [];
+      }),
+    [facet, filter, filters],
+  );
+  const sorting = useMemo<SortingState>(
+    () => (sort ? [{ id: SORT + sort.id, desc: sort.dir === 'desc' }] : []),
+    [sort],
+  );
+  const table = useReactTable({
+    data,
+    columns,
+    state: { globalFilter: query.trim(), columnFilters, sorting },
+    // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
+    globalFilterFn: (row, _column, wanted: string) => folds(search(row.original), wanted),
+    getColumnCanGlobalFilter: () => true,
+    // The page is ours (slice below). Left on, each recomputed row model queues a page reset that
+    // re-renders, and the inline filters rebuild columnFilters: an endless loop that froze the tab.
+    autoResetPageIndex: false,
+    getCoreRowModel: getCoreRowModel(),
+    getFilteredRowModel: getFilteredRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getFacetedRowModel: getFacetedRowModel(),
+    getFacetedUniqueValues: getFacetedUniqueValues(),
+  });
+  const matched = table.getSortedRowModel().rows;
 
   const options = useMemo(() => {
     const out: Record<string, { value: string; label: string }[]> = {};
@@ -81,7 +198,7 @@ export function useTableView<T>(
         (a, b) => a.localeCompare(b, 'vi'),
       );
       out[spec.id] = [
-        { value: ALL, label: `${spec.label}: tất cả` },
+        { value: ALL_OPTION, label: `${spec.label}: tất cả` },
         ...values.map((value) => ({
           value,
           label: `${spec.label}: ${spec.text ? spec.text(value) : value}`,
@@ -91,28 +208,17 @@ export function useTableView<T>(
     return out;
   }, [filters, source]);
 
-  const matched = useMemo(() => {
-    // Marks and case do not count: "chi nhanh" finds "Chi nhánh" (lib/fold).
-    const q = query.trim();
-    const rows = source.filter((row) => {
-      if (q && !folds(config.search(row), q)) return false;
-      if (config.predicate && !config.predicate(row)) return false;
-      return filters.every((spec) => {
-        const chosen = filter[spec.id] ?? ALL;
-        return chosen === ALL || spec.value(row) === chosen;
-      });
-    });
-    if (!sort) return rows;
-    const spec = config.sorts.find((item) => item.id === sort.id);
-    if (!spec) return rows;
-    return [...rows].sort((a, b) => {
-      const order = compareValues(spec.value(a), spec.value(b));
-      return sort.dir === 'asc' ? order : -order;
-    });
-  }, [config, filter, filters, query, sort, source]);
+  // A facet counts over every condition but its own (TanStack's faceted row model).
+  const facetCounts: Record<string, Map<string, number>> = {};
+  for (const spec of filters) {
+    facetCounts[spec.id] = table.getColumn(FILTER + spec.id)?.getFacetedUniqueValues() ?? new Map();
+  }
 
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const current = Math.min(page, pageCount);
+  useEffect(() => {
+    if (config.url) writeUrlState(query, current, facet);
+  }, [config.url, current, facet, query]);
   const start = (current - 1) * pageSize;
 
   const setQuery = (next: string) => {
@@ -129,9 +235,28 @@ export function useTableView<T>(
     );
     setPage(1);
   };
+  const toggleFacet = (id: string, value: string) => {
+    setFacet((prev) => ({ ...prev, [id]: toggled(prev[id], value) }));
+    setPage(1);
+  };
+  const clearFacets = () => {
+    setFacet({});
+    setFilterState({});
+    setPage(1);
+  };
+  const activeFilters =
+    Object.values(facet).reduce((sum, values) => sum + values.size, 0) +
+    Object.values(filter).filter((value) => value !== ALL_OPTION).length;
 
   return {
-    rows: matched.slice(start, start + pageSize),
+    rows: matched.slice(start, start + pageSize).map((row) => row.original),
+    matchedRows: matched.map((row) => row.original),
+    sourceTotal: source.length,
+    facet,
+    toggleFacet,
+    clearFacets,
+    facetCounts,
+    activeFilters,
     total: matched.length,
     page: current,
     pageSize,
@@ -145,6 +270,36 @@ export function useTableView<T>(
     sort,
     toggleSort,
   };
+}
+
+const FACET_PARAM = 'f.';
+
+function readUrlState() {
+  const params = new URLSearchParams(window.location.search);
+  const facet: Record<string, ReadonlySet<string>> = {};
+  for (const [key, value] of params) {
+    if (key.startsWith(FACET_PARAM))
+      facet[key.slice(FACET_PARAM.length)] = new Set(value.split(',').map(decodeURIComponent));
+  }
+  return { query: params.get('q') ?? '', page: Number(params.get('page')) || 1, facet };
+}
+
+/** replaceState, not a history entry per keystroke; other parameters of the page are kept. */
+function writeUrlState(query: string, page: number, facet: Record<string, ReadonlySet<string>>) {
+  const params = new URLSearchParams(window.location.search);
+  for (const key of [...params.keys()]) if (key.startsWith(FACET_PARAM)) params.delete(key);
+  if (query.trim()) params.set('q', query);
+  else params.delete('q');
+  if (page > 1) params.set('page', String(page));
+  else params.delete('page');
+  for (const [id, values] of Object.entries(facet)) {
+    if (values.size) params.set(FACET_PARAM + id, [...values].map(encodeURIComponent).join(','));
+  }
+  const search = params.toString();
+  const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+  if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+    window.history.replaceState(window.history.state, '', next);
+  }
 }
 
 export function TableToolbar<T>({
@@ -175,9 +330,9 @@ export function TableToolbar<T>({
           className="w-[220px] max-[639px]:w-full"
           size="sm"
           label={spec.control ?? `Lọc theo ${spec.label}`}
-          value={view.filter[spec.id] ?? ALL}
+          value={view.filter[spec.id] ?? ALL_OPTION}
           onChange={(value) => view.setFilter(spec.id, value)}
-          options={view.options[spec.id] ?? [{ value: ALL, label: `${spec.label}: tất cả` }]}
+          options={view.options[spec.id] ?? [{ value: ALL_OPTION, label: `${spec.label}: tất cả` }]}
         />
       ))}
       {children}
@@ -264,7 +419,7 @@ export function MatrixTable({
         : [],
     sorts: columns.map((name, index) => ({
       id: name || String(index),
-      value: (row) => row.cells[index] ?? '',
+      value: (row) => row.cells[index],
     })),
   });
   return (

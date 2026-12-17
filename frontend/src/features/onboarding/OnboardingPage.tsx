@@ -4,7 +4,7 @@ import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import {
   getOnboarding,
@@ -195,7 +195,7 @@ function FirstAgent({
               <span className="text-foreground da-heading-3">{t.title}</span>
               <span className="text-muted-foreground da-body-small">{t.description}</span>
               {t.badge.recommended ? (
-                <StatusDot tone="primary">{t.badge.label}</StatusDot>
+                <StatusChip tone="primary">{t.badge.label}</StatusChip>
               ) : (
                 <Badge>{t.badge.label}</Badge>
               )}

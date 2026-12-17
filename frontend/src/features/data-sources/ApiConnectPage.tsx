@@ -7,7 +7,7 @@ import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Select } from '../../design-system/Select';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
@@ -394,9 +394,9 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
                 <div className="flex items-center gap-da-sm">
                   <h2 className="text-muted-foreground da-label">Phản hồi mẫu</h2>
                   {response && (
-                    <StatusDot tone={response.status < 300 ? 'success' : 'error'}>
+                    <StatusChip tone={response.status < 300 ? 'success' : 'error'}>
                       {response.status} · {formatNumber(response.ms)} ms
-                    </StatusDot>
+                    </StatusChip>
                   )}
                 </div>
                 {response ? (

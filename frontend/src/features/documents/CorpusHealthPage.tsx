@@ -6,7 +6,7 @@ import { Badge } from '../../design-system/Badge';
 import { EmptyState } from '../../design-system/EmptyState';
 import { KpiCard } from '../../design-system/KpiCard';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { formatNumber, formatPercent } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { getDocumentHealth, ISSUE_KIND, type DocumentHealth } from '../../lib/v1/documents';
@@ -119,7 +119,7 @@ function Health({ health: h }: { health: DocumentHealth }) {
               return (
                 <li key={s.status} className="flex flex-col gap-da-xs">
                   <div className="flex items-center justify-between gap-da-md da-body-small">
-                    <StatusDot tone={status.tone}>{status.text}</StatusDot>
+                    <StatusChip tone={status.tone}>{status.text}</StatusChip>
                     <span className="text-foreground da-mono">{formatNumber(s.count)}</span>
                   </div>
                   <div aria-hidden="true" className="h-1 rounded-full bg-subtle">
@@ -237,7 +237,7 @@ function Health({ health: h }: { health: DocumentHealth }) {
                         </AppLink>
                       </td>
                       <td className={cn(CELL, 'da-body-small')}>
-                        <StatusDot tone={status.tone}>{status.text}</StatusDot>
+                        <StatusChip tone={status.tone}>{status.text}</StatusChip>
                       </td>
                       <td className={cn(CELL, 'text-right text-foreground da-mono')}>
                         {formatNumber(d.open_issues)}

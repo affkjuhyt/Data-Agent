@@ -289,7 +289,7 @@ export interface ExploreResult {
   /** The query_run id. */
   id: string;
   title: string;
-  /** "NPL_RATIO v4 · 0,8 giây" */
+  /** "NPL_RATIO v4 trong 0,8 giây" */
   subtitle_text: string;
   /** The dimension of the categories (columns of the chart, rows of the table). */
   category_label: string;
@@ -409,11 +409,11 @@ export function readExploreResult(
   // "Q2 so với Q3" when the series are periods; ten regions were listed "Australia so với Canada
   // so với …" and the title was cut.
   const seriesText =
-    periodSeries && series.length > 1 ? ` · ${series.map((s) => s.label).join(' so với ')}` : '';
-  const periodText = input.period ? ` · ${/^\d{4}$/.test(input.period) ? `năm ${input.period}` : input.period}` : '';
+    periodSeries && series.length > 1 ? `, ${series.map((s) => s.label).join(' so với ')}` : '';
+  const periodText = input.period ? `, ${/^\d{4}$/.test(input.period) ? `năm ${input.period}` : input.period}` : '';
   const seconds =
     run.duration_ms !== null && run.duration_ms !== undefined
-      ? ` · ${(run.duration_ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây`
+      ? ` trong ${(run.duration_ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây`
       : '';
   return {
     id: run.id,

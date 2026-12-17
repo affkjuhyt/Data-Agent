@@ -23,6 +23,8 @@ export interface CatalogMetric {
   domain: string;
   /** "5 agent · 23 artifact", "do Agent Phân tích đề xuất" */
   usage_text: string;
+  /** In a filed report: the api refuses to retire it. */
+  in_filed_report?: boolean;
 }
 
 /** GET /v1/metrics as the api sends it (MetricView), with the PROPOSAL catalog fields. */
@@ -38,7 +40,12 @@ const readCatalogMetric = (raw: CatalogMetricWire): CatalogMetric => ({
   domain: raw.domain ?? '',
   // Where it is used is PROPOSAL; the one use MetricView states is a filed report.
   usage_text: raw.usage_text || (raw.in_filed_report ? 'Dùng trong báo cáo đã nộp' : ''),
+  in_filed_report: Boolean(raw.in_filed_report),
 });
+
+/** DELETE /v1/metrics/{id}: the metric stops being used (its versions and history stay). */
+export const retireMetric = async (id: string) =>
+  ok<void>(api.DELETE('/v1/metrics/{id}', { params: { path: { id } } }));
 
 /** `view=catalog` (PROPOSAL) asks for the catalog fields; the api ignores it and sends MetricView. */
 export const listCatalogMetrics = async () => {
@@ -163,7 +170,7 @@ export function readRuleResults(rules: Schemas['QualityRuleSummary'][]): MetricP
     .map(({ rule, last }) => ({
       ok: last.passed,
       label: last.passed ? 'Đạt' : 'Cảnh báo',
-      text: `${[rule.kind, rule.column_name].filter(Boolean).join(' · ')} · ${last.passed ? 'không vi phạm' : `${last.violations} vi phạm`} · ${day(last.checked_at)}`,
+      text: `${[rule.kind, rule.column_name].filter(Boolean).join(', ')}: ${last.passed ? 'không vi phạm' : `${last.violations} vi phạm`}, ${day(last.checked_at)}`,
     }));
 }
 
@@ -205,7 +212,7 @@ export function readMetricProfile(
       current?.unit ? `đơn vị ${current.unit}` : null,
     ]
       .filter(Boolean)
-      .join(' · '),
+      .join(', '),
     definition: {
       expression: current?.expression ?? '',
       note: current?.description ?? '',

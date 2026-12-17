@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
@@ -161,7 +161,7 @@ function RequestDetail({
         title={
           <span className="flex items-center gap-[10px]">
             {r.title}
-            <StatusDot tone={pending ? 'warning' : 'neutral'}>{STATUS_LABEL[r.status]}</StatusDot>
+            <StatusChip tone={pending ? 'warning' : 'neutral'}>{STATUS_LABEL[r.status]}</StatusChip>
           </span>
         }
         description={[
@@ -334,7 +334,7 @@ function QueueRow({ item, current, onOpen }: { item: AccessRequest; current: boo
         className={cn('flex w-full items-center gap-da-md py-da-sm text-left', !current && 'hover:bg-subtle')}
       >
         <span className="min-w-0 flex-1 text-foreground da-body-small">{item.queue_label}</span>
-        <StatusDot tone={due.tone}>{due.text}</StatusDot>
+        <StatusChip tone={due.tone}>{due.text}</StatusChip>
       </Button>
     </li>
   );

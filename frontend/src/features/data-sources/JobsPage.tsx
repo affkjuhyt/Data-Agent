@@ -10,7 +10,7 @@ import { Input } from '../../design-system/Input';
 import { Menu } from '../../design-system/Menu';
 import { Segmented } from '../../design-system/Segmented';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
@@ -295,12 +295,12 @@ export default function JobsPage() {
                         {formatRows(job.rows_today)}
                       </td>
                       <td className="px-da-md py-[9px]">
-                        <StatusDot
+                        <StatusChip
                           tone={status.tone}
                           className="max-[639px]:items-start max-[639px]:whitespace-normal"
                         >
                           {status.label}
-                        </StatusDot>
+                        </StatusChip>
                       </td>
                       <td className="px-da-md py-[9px]">
                         <Menu

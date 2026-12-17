@@ -11,11 +11,10 @@ import { cn } from '../lib/utils';
 import { Icon, type IconName } from './Icon';
 
 /*
- * Product Menu on React Aria Components 1.23 (HeroUI peer). Dropdown Menu in HeroUI 3.2.9
- * does not expose a separator that keeps role=separator for our tests; RAC Separator does.
- * Esc or a click outside closes. When entries say which one is `selected`, items are radios.
+ * Product Menu on React Aria Components. Esc or a click outside closes. When entries say which
+ * one is `selected`, items are radios.
  */
-type MenuEntry =
+export type MenuEntry =
   | {
       kind?: 'item';
       label: string;
@@ -58,7 +57,7 @@ export function Menu({
             ? triggerClassName
             : triggerKind === 'button'
               ? 'inline-flex h-9 items-center gap-da-sm rounded-md px-da-lg text-foreground da-body-strong hover:bg-subtle'
-              : 'inline-flex size-7 items-center justify-center rounded-md text-foreground hover:bg-subtle'
+              : 'inline-flex size-8 items-center justify-center rounded-md text-foreground hover:bg-subtle'
         }
       >
         {triggerKind === 'button' ? (

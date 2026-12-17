@@ -5,7 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { RunStep } from '../../design-system/RunStep';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import { formatNumber } from '../../lib/formatVN';
@@ -240,9 +240,9 @@ function CollectionView({ collection }: { collection: CollectionDetail }) {
                           {doc.validity?.text ?? '—'}
                         </td>
                         <td className="px-da-md py-da-md">
-                          <StatusDot tone={doc.status.tone} className="max-w-full truncate">
+                          <StatusChip tone={doc.status.tone} className="max-w-full truncate">
                             {doc.status.text}
-                          </StatusDot>
+                          </StatusChip>
                         </td>
                       </tr>
                     ))}

@@ -53,7 +53,7 @@ describe('readExploreResult (K3: titles and the change column)', () => {
       { metric_ids: ['dti'], dimension_ids: ['vung'], filters: [], grain: 'quarter', period: '2013' },
       model,
     );
-    expect(read.title).toBe('Doanh thu Internet theo quý · năm 2013');
+    expect(read.title).toBe('Doanh thu Internet theo quý, năm 2013');
     expect(read.series.map((s) => s.label)).toEqual(['Europe', 'Pacific']);
     // Regions are no periods: no "Thay đổi".
     expect(read.has_delta).toBe(false);

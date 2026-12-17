@@ -1391,12 +1391,22 @@ export function createSourcesHandlers() {
       sources = [created, ...sources];
       return HttpResponse.json(created, { status: 201 });
     }),
-    http.patch('*/v1/sources/:id', async ({ params }) => {
-      // The mock keeps the first config; the flow only patches when the user goes back.
+    http.patch('*/v1/sources/:id', async ({ params, request }) => {
       const source = sources.find((s) => s.id === params.id);
-      return source
-        ? HttpResponse.json(source)
-        : problem(404, 'not_found', 'Không tìm thấy nguồn.');
+      if (!source) return problem(404, 'not_found', 'Không tìm thấy nguồn.');
+      // Settings, pause and archive land; the connect flow's host and account stay as first set.
+      const body = (await request.json()) as Record<string, unknown>;
+      for (const key of [
+        'name',
+        'status',
+        'authority_level',
+        'freshness_sla',
+        'query_timeout_s',
+        'max_concurrency',
+      ]) {
+        if (body[key] !== undefined) Object.assign(source, { [key]: body[key] });
+      }
+      return HttpResponse.json(source);
     }),
     // The structure scan before activation finishes at once here.
     http.post('*/v1/sources/:id/scans', ({ params }) => {

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge } from '../../design-system/Badge';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import type { Fact } from '../../lib/v1/documents';
 import { cn } from '../../lib/utils';
 
@@ -29,7 +29,7 @@ export function KeyValue({
 /** An extracted fact: plain text, a status dot, or a neutral badge, as the agent marked it. */
 export function FactValue({ fact }: { fact: Fact }) {
   if (fact.badge) return <Badge>{fact.value}</Badge>;
-  if (fact.tone) return <StatusDot tone={fact.tone}>{fact.value}</StatusDot>;
+  if (fact.tone) return <StatusChip tone={fact.tone}>{fact.value}</StatusChip>;
   return <>{fact.value}</>;
 }
 

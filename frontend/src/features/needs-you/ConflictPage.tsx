@@ -5,7 +5,7 @@ import { Button } from '../../design-system/Button';
 import { Checkbox } from '../../design-system/Checkbox';
 import { Notice } from '../../design-system/Notice';
 import { Radio } from '../../design-system/Radio';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import { getHitl, listInbox, resolveHitl } from '../../lib/v1/api';
@@ -83,9 +83,9 @@ function ConflictBody({ request, onDone }: { request: HitlRequest; onDone: () =>
       <div className="flex min-w-0 flex-1 flex-col gap-da-lg px-da-2xl py-da-xl">
         <header className="flex flex-col gap-da-sm">
           <div className="flex flex-wrap gap-da-sm">
-            <StatusDot tone="error">Xung đột nguồn</StatusDot>
+            <StatusChip tone="error">Xung đột nguồn</StatusChip>
             {request.risk === 'high' && (
-              <StatusDot tone="warning">Rủi ro cao · chỉ xử lý trong ứng dụng</StatusDot>
+              <StatusChip tone="warning">Rủi ro cao · chỉ xử lý trong ứng dụng</StatusChip>
             )}
           </div>
           <h1 className="text-foreground da-heading-1">{request.title}</h1>
@@ -109,7 +109,7 @@ function ConflictBody({ request, onDone }: { request: HitlRequest; onDone: () =>
             >
               <div className="flex items-center gap-da-md">
                 <h2 className="text-foreground da-heading-3">{source.name}</h2>
-                <StatusDot tone={source.authority_tone}>{source.authority}</StatusDot>
+                <StatusChip tone={source.authority_tone}>{source.authority}</StatusChip>
               </div>
               <span className="text-muted-foreground da-caption">{source.detail}</span>
               <span className="text-foreground da-display">{source.value}</span>

@@ -84,11 +84,21 @@ afterAll(() => server.close());
 describe('SourceInspector', () => {
   it('never draws one source’s tables under another source’s header', async () => {
     const view = render(
-      <SourceInspector source={row('a', 'Kho A')} onCheck={() => {}} checking={false} />,
+      <SourceInspector
+        source={row('a', 'Kho A')}
+        onCheck={() => {}}
+        checking={false}
+        onClose={() => {}}
+      />,
     );
     expect(await screen.findByText('public.bang_cua_a')).toBeInTheDocument();
     view.rerender(
-      <SourceInspector source={row('b', 'Kho B')} onCheck={() => {}} checking={false} />,
+      <SourceInspector
+        source={row('b', 'Kho B')}
+        onCheck={() => {}}
+        checking={false}
+        onClose={() => {}}
+      />,
     );
     expect(screen.getByRole('heading', { name: 'Kho B' })).toBeInTheDocument();
     expect(screen.queryByText('public.bang_cua_a')).toBeNull();

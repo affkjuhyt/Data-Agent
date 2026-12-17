@@ -1,85 +1,80 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
-import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
+import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
-import { FilterChips } from '../../design-system/FilterChips';
-import { Input } from '../../design-system/Input';
-import { Menu } from '../../design-system/Menu';
-import { StatusDot } from '../../design-system/StatusDot';
+import { ManagePage } from '../../design-system/ManagePage';
+import type { MenuEntry } from '../../design-system/Menu';
+import { Notice } from '../../design-system/Notice';
+import { StatusChip } from '../../design-system/StatusChip';
+import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { folds } from '../../lib/fold';
 import {
   listConnectors,
   listSourceRows,
+  patchSource,
   testSource,
-  type Connector,
   type SourceRow,
 } from '../../lib/v1/sources';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { cn } from '../../lib/utils';
 import { ConnectorIcon } from './ConnectorPicker';
 import { DataDoors } from './DataDoors';
+import { SourceEditDialog } from './SourceEditDialog';
 import { SourceInspector } from './SourceInspector';
-import { offerable, targetOf } from './sourceDoors';
+import { offerable } from './sourceDoors';
 import {
   dataSpacesText,
   freshnessText,
-  modeLabel,
+  readMode,
   sourceTone,
   sourcesSummary,
 } from './sourceFormat';
 
-/*
- * Nguồn dữ liệu as a workspace: the list stays grouped by connector (that is what can be read),
- * and the selected source opens beside it — tables, status, and a question — instead of a grid
- * of database logos. Filters keep their meaning: Cần sửa, Truy vấn tại chỗ, Nạp về.
- */
-type Scope = 'all' | 'fix' | 'federated' | 'ingest';
-
-const inScope = (source: SourceRow, scope: Scope) => {
-  if (scope === 'fix') return source.status === 'needs_fix';
-  if (scope === 'federated') return source.mode === 'federated';
-  if (scope === 'ingest') return source.mode !== 'federated';
-  return true;
+const STATE_OF_TONE: Record<ReturnType<typeof sourceTone>, string> = {
+  success: 'Hoạt động',
+  info: 'Đang kiểm tra',
+  warning: 'Chờ duyệt cấu trúc',
+  error: 'Cần sửa',
+  idle: 'Tạm dừng hoặc nháp',
 };
 
-const matchesQuery = (source: SourceRow, query: string) =>
-  !query ||
-  folds(`${source.name} ${source.endpoint} ${source.connector_label} ${source.connector}`, query);
-
+/** Nguồn dữ liệu, pattern A: facets, the table, and the selected source's panel beside it. */
 export default function SourcesPage() {
   const { navigate } = useAppState();
   const toast = useToast();
   const sources = useV1(['listSourceRows'], listSourceRows);
   const connectors = useV1(['listConnectors'], listConnectors);
-  const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<Scope>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<SourceRow | null>(null);
+  const [archiving, setArchiving] = useState<SourceRow[]>([]);
 
   const items = useMemo(
     () => (sources.data?.items ?? []).filter((s) => s.status !== 'archived'),
     [sources.data],
   );
-  const term = query.trim();
-  const shown = useMemo(
-    () => items.filter((source) => inScope(source, scope) && matchesQuery(source, term)),
-    [items, scope, term],
-  );
-  const broken = items.filter((source) => source.status === 'needs_fix').length;
-  const catalogue = connectors.data?.items ?? [];
-  const doors = catalogue.filter(offerable);
-
-  useEffect(() => {
-    if (shown.length === 0) return;
-    if (!selectedId || !shown.some((source) => source.id === selectedId)) {
-      setSelectedId(shown[0].id);
-    }
-  }, [shown, selectedId]);
+  const doors = (connectors.data?.items ?? []).filter(offerable);
+  const openDoor = (target: { page: string; id?: string }) => {
+    setAddOpen(false);
+    navigate('data', target.page, target.id);
+  };
+  const view = useTableView(items, {
+    search: (s) => `${s.name} ${s.endpoint} ${s.connector_label} ${s.connector}`,
+    filters: [
+      { id: 'connector', label: 'Loại kết nối', value: (s) => s.connector_label },
+      { id: 'mode', label: 'Cách đọc', value: readMode },
+      { id: 'status', label: 'Trạng thái', value: (s) => STATE_OF_TONE[sourceTone(s)] },
+    ],
+    sorts: [
+      { id: 'name', value: (s) => s.name },
+      { id: 'connector', value: (s) => s.connector_label },
+      { id: 'status', value: (s) => s.status_label },
+    ],
+    url: true,
+  });
 
   const check = useV1Mutation((source: SourceRow) => testSource(source.id), {
     invalidates: [['listSourceRows'], ['getSource']],
@@ -91,236 +86,233 @@ export default function SourcesPage() {
               tone: 'success',
               message: `${source.name}: ${result.checks.length}/${result.checks.length} kiểm tra đạt.`,
             }
-          : { tone: 'error', message: `${source.name}: ${failed[0].title} — không đạt.` },
+          : { tone: 'error', message: `${source.name}: ${failed[0].title} không đạt.` },
       );
     },
     onError: (e, source) =>
-      toast({
-        tone: 'error',
-        message: `Không kiểm tra được ${source.name}. ${e.message}`,
-      }),
+      toast({ tone: 'error', message: `Không kiểm tra được ${source.name}. ${e.message}` }),
   });
+  const setStatus = useV1Mutation(
+    ({ source, status }: { source: SourceRow; status: 'active' | 'paused' }) =>
+      patchSource(source.id, { status }),
+    {
+      invalidates: [['listSourceRows'], ['getSource']],
+      onSuccess: (_, { source, status }) =>
+        toast({
+          tone: 'success',
+          message: `${source.name}: ${status === 'paused' ? 'đã tạm dừng' : 'chạy lại'}.`,
+        }),
+      onError: (e) => toast({ tone: 'error', message: e.message }),
+    },
+  );
+  // Each source on its own: one refusal does not hide which ones were archived.
+  const archive = useV1Mutation(
+    (rows: SourceRow[]) =>
+      Promise.allSettled(rows.map((source) => patchSource(source.id, { status: 'archived' }))),
+    {
+      invalidates: [['listSourceRows']],
+      onSuccess: (results, rows) => {
+        const failed = rows.filter((_, index) => results[index].status === 'rejected');
+        const done = rows.length - failed.length;
+        if (rows.some((row) => row.id === openId && !failed.includes(row))) setOpenId(null);
+        clearSelection.current?.();
+        if (failed.length === 0) {
+          setArchiving([]);
+          toast({ tone: 'success', message: `Đã lưu trữ ${done} nguồn.` });
+          return;
+        }
+        // What is left to archive stays in the dialog with its reason, to retry or cancel.
+        setArchiving(failed);
+        const reason = (results.find((r) => r.status === 'rejected') as PromiseRejectedResult)
+          .reason as Error;
+        toast({
+          tone: 'error',
+          message: `Đã lưu trữ ${done}/${rows.length} nguồn. Chưa được: ${failed
+            .map((row) => row.name)
+            .join(', ')}. ${reason.message}`,
+        });
+      },
+    },
+  );
+  const clearSelection = useRef<(() => void) | null>(null);
 
-  const openDoor = (target: { page: string; id?: string }) => {
-    setAddOpen(false);
-    navigate('data', target.page, target.id);
-  };
-
-  const selected = shown.find((source) => source.id === selectedId) ?? null;
+  const rowActions = (source: SourceRow): MenuEntry[] => [
+    { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
+    { label: 'Sửa thiết lập', onSelect: () => setEditing(source) },
+    { label: 'Kiểm tra kết nối', icon: 'refresh', onSelect: () => check.run(source) },
+    ...(source.drift_id
+      ? [
+          {
+            label: 'Duyệt thay đổi cấu trúc',
+            icon: 'layers' as const,
+            onSelect: () => navigate('data', 'DRIFT', source.drift_id!),
+          },
+        ]
+      : []),
+    // Only a running or paused source changes between the two; the api refuses the others.
+    ...(source.status === 'paused'
+      ? [{ label: 'Chạy lại', onSelect: () => setStatus.run({ source, status: 'active' }) }]
+      : source.status === 'active'
+        ? [{ label: 'Tạm dừng', onSelect: () => setStatus.run({ source, status: 'paused' }) }]
+        : []),
+    { kind: 'separator' },
+    { label: 'Lưu trữ', danger: true, onSelect: () => setArchiving([source]) },
+  ];
+  const open = items.find((source) => source.id === openId) ?? null;
 
   return (
-    <div className="flex flex-col">
+    <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
+        kind="source"
         breadcrumb={['Dữ liệu', 'Nguồn']}
         title="Nguồn dữ liệu"
-        description={
-          sources.data
-            ? `${sourcesSummary(items)} · tài khoản chỉ đọc. Văn bản còn hiệu lực ở Tài liệu.`
-            : undefined
-        }
+        description={sources.data ? `${sourcesSummary(items)}, tài khoản chỉ đọc.` : undefined}
         actions={
-          <>
-            <LinkButton area="data" page="UPLOAD" kind="ghost">
-              Tải tệp
-            </LinkButton>
-            <Button kind="primary" onClick={() => setAddOpen(true)}>
-              Đưa dữ liệu vào
-            </Button>
-          </>
+          <LinkButton area="data" page="UPLOAD" kind="ghost">
+            Tải tệp
+          </LinkButton>
         }
       />
-      <div className="flex flex-col gap-da-xl px-da-3xl py-da-xl max-[767px]:px-da-lg">
-        <div className="flex flex-wrap items-center gap-da-lg">
-          <Input
-            className="w-[320px] max-[639px]:w-full"
-            icon="search"
-            placeholder="Tìm kho, tệp hoặc tên nguồn"
-            aria-label="Tìm nguồn"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <FilterChips<Scope>
-            label="Lọc nguồn"
-            value={scope}
-            onChange={setScope}
-            items={[
-              { value: 'all', label: `Tất cả · ${items.length}` },
-              { value: 'fix', label: `Cần sửa · ${broken}` },
-              { value: 'federated', label: 'Truy vấn tại chỗ' },
-              { value: 'ingest', label: 'Nạp về' },
-            ]}
-          />
-        </div>
-        <AsyncRegion state={sources} what="danh sách nguồn" skeletonRows={6}>
-          {() =>
-            items.length === 0 ? (
-              <div className="flex flex-col gap-da-xl">
-                <EmptyState
-                  icon="database"
-                  title="Chưa có dữ liệu để hỏi"
-                  description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng. Văn bản còn hiệu lực ở Tài liệu."
-                />
-                <DataDoors connectors={doors} onOpen={openDoor} />
+      <ManagePage
+        view={view}
+        noun="nguồn"
+        searchPlaceholder="Tìm tên nguồn, máy chủ hoặc loại kết nối"
+        rowKey={(s) => s.id}
+        rowLabel={(s) => s.name}
+        loading={sources.loading && !sources.data}
+        error={
+          sources.error && !sources.data ? (
+            <Notice
+              tone="error"
+              action={
+                <Button kind="secondary" size="sm" onClick={sources.reload}>
+                  Thử lại
+                </Button>
+              }
+            >
+              Không tải được danh sách nguồn. {sources.error.message}
+            </Notice>
+          ) : undefined
+        }
+        empty={
+          <div className="flex flex-col gap-4 px-6 py-6">
+            <EmptyState
+              icon="database"
+              title="Chưa có dữ liệu để hỏi"
+              description="Gắn kho đang trả lời thương phẩm, hoặc đăng ký gói Excel tháng."
+            />
+            <DataDoors connectors={doors} onOpen={openDoor} />
+          </div>
+        }
+        onCreate={() => setAddOpen(true)}
+        createLabel="Đưa dữ liệu vào"
+        onOpen={(source) => setOpenId(source.id)}
+        openKey={openId}
+        rowActions={rowActions}
+        bulkActions={(rows, clear) => (
+          <>
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => {
+                rows.forEach((row) => check.run(row));
+                clear();
+              }}
+            >
+              Kiểm tra kết nối
+            </Button>
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => {
+                clearSelection.current = clear;
+                setArchiving(rows);
+              }}
+            >
+              Lưu trữ
+            </Button>
+          </>
+        )}
+        columns={[
+          {
+            id: 'name',
+            header: 'Nguồn',
+            cell: (s) => (
+              <div className="flex min-w-0 flex-col">
+                <span className="font-medium">{s.name}</span>
+                <span className="truncate font-mono text-[12px] text-muted-foreground">
+                  {s.endpoint}
+                </span>
               </div>
-            ) : (
-              <Workspace
-                shown={shown}
-                catalogue={catalogue}
-                selected={selected}
-                onSelect={setSelectedId}
-                onCheck={(source) => check.run(source)}
-                checking={check.pending}
-                navigate={navigate}
-              />
-            )
-          }
-        </AsyncRegion>
-      </div>
+            ),
+          },
+          {
+            id: 'connector',
+            header: 'Loại kết nối',
+            cell: (s) => (
+              <span className="inline-flex items-center gap-2">
+                <ConnectorIcon code={s.connector} size={24} />
+                {s.connector_label}
+              </span>
+            ),
+          },
+          {
+            header: 'Cách đọc',
+            cell: (s) => (
+              <div className="flex flex-col">
+                <span>
+                  {readMode(s)}
+                  {s.mode !== 'federated' && s.refresh_text ? `, ${s.refresh_text}` : ''}
+                </span>
+                <span className="text-[12px] text-muted-foreground">{freshnessText(s)}</span>
+              </div>
+            ),
+          },
+          { header: 'Data Space', cell: (s) => dataSpacesText(s) },
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            cell: (s) => <StatusChip tone={sourceTone(s)}>{s.status_label}</StatusChip>,
+          },
+        ]}
+        detail={
+          open && (
+            <SourceInspector
+              source={open}
+              onCheck={() => check.run(open)}
+              checking={check.pending}
+              onClose={() => setOpenId(null)}
+            />
+          )
+        }
+      />
       <Dialog
         open={addOpen}
         title="Đưa dữ liệu vào"
         description="Chọn cách đọc. Chỉ những cách sản phẩm đọc được."
         size="md"
         onClose={() => setAddOpen(false)}
-        footer={
-          <Button kind="secondary" onClick={() => setAddOpen(false)}>
-            Đóng
-          </Button>
-        }
       >
         <DataDoors connectors={doors} onOpen={openDoor} />
       </Dialog>
-    </div>
-  );
-}
-
-function Workspace({
-  shown,
-  catalogue,
-  selected,
-  onSelect,
-  onCheck,
-  checking,
-  navigate,
-}: {
-  shown: SourceRow[];
-  catalogue: Connector[];
-  selected: SourceRow | null;
-  onSelect: (id: string) => void;
-  onCheck: (source: SourceRow) => void;
-  checking: boolean;
-  navigate: (moduleId: string, subId?: string, id?: string) => void;
-}) {
-  const byCode = new Map<string, SourceRow[]>();
-  for (const source of shown) {
-    const list = byCode.get(source.connector) ?? [];
-    list.push(source);
-    byCode.set(source.connector, list);
-  }
-  const groups = [
-    ...catalogue
-      .filter((connector) => byCode.has(connector.code))
-      .map((connector) => ({
-        code: connector.code,
-        label: connector.name,
-        connector,
-        sources: byCode.get(connector.code) ?? [],
-      })),
-    ...[...byCode.entries()]
-      .filter(([code]) => !catalogue.some((connector) => connector.code === code))
-      .map(([code, rows]) => ({
-        code,
-        label: rows[0]?.connector_label ?? code,
-        connector: null as Connector | null,
-        sources: rows,
-      })),
-  ];
-
-  return (
-    <div className="flex items-start gap-da-xl max-[1023px]:flex-col">
-      <div className="flex w-[380px] shrink-0 flex-col gap-da-2xl max-[1023px]:w-full">
-        {groups.length === 0 && (
-          <p className="text-muted-foreground da-body-small">Không có nguồn nào khớp.</p>
-        )}
-        {groups.map((group) => {
-          const target =
-            group.connector && offerable(group.connector) ? targetOf(group.connector) : null;
-          return (
-            <section key={group.code} aria-label={group.label} className="flex flex-col gap-da-md">
-              <div className="flex flex-wrap items-center gap-da-md">
-                <ConnectorIcon code={group.code} size={32} />
-                <h2 className="text-foreground da-heading-3">{group.label}</h2>
-                <span className="text-muted-foreground da-caption">
-                  {group.sources.length} kết nối
-                </span>
-                <span className="flex-1" />
-                {target && (
-                  <Button kind="ghost" onClick={() => navigate('data', target.page, target.id)}>
-                    Thêm {group.label}
-                  </Button>
-                )}
-              </div>
-              <ul className="overflow-hidden rounded-lg border border-border bg-card">
-                {group.sources.map((source) => (
-                  <li
-                    key={source.id}
-                    className={cn(
-                      'flex flex-col gap-da-sm border-b border-border px-da-lg py-da-md last:border-b-0',
-                      selected?.id === source.id && 'bg-subtle',
-                    )}
-                  >
-                    <div className="flex items-start gap-da-sm">
-                      <Button
-                        kind="ghost"
-                        aria-pressed={selected?.id === source.id}
-                        aria-label={`Chọn ${source.name}`}
-                        onClick={() => onSelect(source.id)}
-                        className="h-auto min-w-0 flex-1 flex-col items-start gap-[2px] px-0 py-0 text-left"
-                      >
-                        <span className="text-foreground da-body-strong">{source.name}</span>
-                        <span className="max-w-full truncate text-muted-foreground da-mono">
-                          {source.endpoint}
-                        </span>
-                        <span className="text-muted-foreground da-caption">
-                          {modeLabel(source)} · {freshnessText(source)} · {dataSpacesText(source)}
-                        </span>
-                      </Button>
-                      <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
-                      <Menu
-                        label={`Thao tác với ${source.name}`}
-                        items={[
-                          {
-                            label: 'Mở trang nguồn',
-                            onSelect: () => navigate('data', 'SOURCE', source.id),
-                          },
-                          {
-                            label: 'Kiểm tra kết nối',
-                            icon: 'refresh',
-                            onSelect: () => onCheck(source),
-                          },
-                          ...(source.drift_id
-                            ? [
-                                {
-                                  label: 'Duyệt thay đổi cấu trúc',
-                                  icon: 'layers' as const,
-                                  onSelect: () => navigate('data', 'DRIFT', source.drift_id!),
-                                },
-                              ]
-                            : []),
-                        ]}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-      {selected && (
-        <SourceInspector source={selected} onCheck={() => onCheck(selected)} checking={checking} />
-      )}
+      {editing && <SourceEditDialog source={editing} onClose={() => setEditing(null)} />}
+      <ConfirmDialog
+        open={archiving.length > 0}
+        title={
+          archiving.length === 1
+            ? `Lưu trữ ${archiving[0]?.name}?`
+            : `Lưu trữ ${archiving.length} nguồn?`
+        }
+        confirmLabel="Lưu trữ"
+        loading={archive.pending}
+        error={archive.error?.message}
+        onConfirm={() => archive.run(archiving)}
+        onCancel={() => setArchiving([])}
+      >
+        Nguồn ngừng đọc và rời danh sách. Bảng đã đọc và lịch sử vẫn giữ; người quản trị khôi phục
+        được.
+      </ConfirmDialog>
     </div>
   );
 }

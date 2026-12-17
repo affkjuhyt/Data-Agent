@@ -1,113 +1,119 @@
+import { Bell, Bot, ChevronDown, Search } from 'lucide-react';
 import { Avatar } from '../../design-system/Avatar';
-import { Button } from '../../design-system/Button';
-import { Icon } from '../../design-system/Icon';
 import { Menu } from '../../design-system/Menu';
-import { routePath } from '../../routePath';
+import { cn } from '../../lib/utils';
+import { AppLink } from './AppLink';
+import type { AreaId } from './areas';
 
-/*
- * The bar above the viewer sidebar: Data Space, the command field, the bell and the avatar.
- * The six areas used to live here. They are doors in the sidebar now, and ⌘K still reaches
- * every screen. A waiting review shows as one link, because that queue is not a sidebar door
- * for someone who only asks.
- */
 interface Workspace {
   id: string;
   name: string;
 }
 
+const ICON = { className: 'size-4', strokeWidth: 1.5, 'aria-hidden': true } as const;
+const SHELL_BUTTON =
+  'inline-flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-shell-muted transition-colors duration-150 hover:bg-shell-hover hover:text-shell-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-shell-foreground';
+
+/** The dark bar on every screen: Data Space, the areas, search, Cần bạn, the agent, the account. */
 export function AppTopBar({
+  areas,
+  activeArea,
   needsYouCount,
-  runningAgents,
   workspaceName,
   workspaces,
   onWorkspace,
   onOpenCommand,
   onOpenNotifications,
-  onOpenNeedsYou,
   onOpenAccount,
   onLogout,
+  agentOpen,
+  onToggleAgent,
   userName,
 }: {
+  areas: { id: AreaId; label: string }[];
+  activeArea: AreaId;
   needsYouCount?: number;
-  /** Hidden until there is a source for it; never show a made-up number. */
-  runningAgents?: number;
   workspaceName: string;
   workspaces: Workspace[];
   onWorkspace: (id: string) => void;
   onOpenCommand: () => void;
   onOpenNotifications?: () => void;
-  onOpenNeedsYou?: () => void;
-  /** Avatar menu: a Cài đặt page (PROFILE, NOTIFICATIONS, SHORTCUTS) or sign-out. */
   onOpenAccount?: (page: string) => void;
   onLogout?: () => void;
+  agentOpen: boolean;
+  onToggleAgent: () => void;
   userName: string;
 }) {
   return (
-    <header className="sticky top-0 z-[var(--z-topbar)] flex h-14 shrink-0 items-center gap-da-lg border-b border-border bg-card px-da-xl max-[767px]:h-12 max-[767px]:gap-da-md max-[767px]:px-da-lg">
-      <div className="flex shrink-0 items-center gap-da-md max-[767px]:min-w-0 max-[767px]:flex-1">
-        <span className="inline-flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground max-[767px]:hidden">
-          <Icon name="agent" />
-        </span>
-        <span className="font-serif text-foreground da-heading-3 max-[1023px]:hidden">Data Agent</span>
-        <span className="text-border-strong da-body max-[1023px]:hidden" aria-hidden>
-          /
-        </span>
-        <WorkspaceSwitcher name={workspaceName} workspaces={workspaces} onSelect={onWorkspace} />
-      </div>
-
-      {needsYouCount !== undefined && needsYouCount > 0 && (
-        <a
-          href={routePath('needs-you')}
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onOpenNeedsYou?.();
-          }}
-          className="inline-flex shrink-0 items-center gap-da-sm rounded-md px-da-md py-da-xs text-foreground da-label hover:bg-subtle"
-        >
-          Cần bạn
-          <span
-            className="rounded-full bg-warning px-da-xs text-primary-foreground da-label"
-            aria-label={`${needsYouCount} việc chờ bạn`}
-          >
-            {needsYouCount}
-          </span>
-        </a>
-      )}
-
-      <span className="min-w-2.5 flex-1 max-[767px]:hidden" aria-hidden />
-
-      <Button
-        kind="ghost"
-        size="sm"
-        icon="search"
-        onClick={onOpenCommand}
-        aria-label="Mở bảng lệnh (⌘K)"
-        className="h-8 w-[260px] shrink-0 justify-start gap-da-sm rounded-md bg-subtle px-da-md text-left max-[1439px]:w-auto max-[767px]:hidden"
+    <header className="sticky top-0 z-[var(--z-topbar)] flex h-12 shrink-0 items-center gap-1 bg-shell px-3 text-shell-foreground">
+      <AppLink
+        area="home"
+        aria-label="Data Agent, trang chủ"
+        className="mr-2 flex h-8 items-center rounded-md px-1 text-[15px] font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-shell-foreground"
       >
-        <span className="flex-1 truncate text-muted-foreground da-body-small max-[1439px]:hidden">
-          Hỏi agent hoặc tìm…
-        </span>
-        <kbd className="rounded-sm border border-border px-da-xs text-muted-foreground da-mono">
-          ⌘K
-        </kbd>
-      </Button>
+        Data Agent
+      </AppLink>
+      <WorkspaceSwitcher name={workspaceName} workspaces={workspaces} onSelect={onWorkspace} />
+      <span className="mx-2 h-5 w-px bg-shell-hover max-[767px]:hidden" aria-hidden />
 
-      {runningAgents !== undefined && runningAgents > 0 && (
-        <span className="inline-flex shrink-0 items-center gap-da-sm rounded-full bg-accent px-da-md py-da-xs text-primary da-label max-[1023px]:hidden">
-          <span className="size-1.5 rounded-full bg-primary" aria-hidden />
-          {runningAgents} agent đang chạy
-        </span>
-      )}
+      <nav
+        aria-label="Khu vực"
+        className="flex min-w-0 items-center gap-0.5 overflow-x-auto max-[767px]:hidden"
+      >
+        {areas.map((area) => (
+          <AppLink
+            key={area.id}
+            area={area.id}
+            aria-current={area.id === activeArea ? 'page' : undefined}
+            className={cn(
+              SHELL_BUTTON,
+              'shrink-0 px-2.5',
+              area.id === activeArea && 'bg-shell-hover text-shell-foreground',
+            )}
+          >
+            {area.label}
+            {area.id === 'needs-you' && needsYouCount !== undefined && needsYouCount > 0 && (
+              <span className="rounded-sm bg-shell-foreground px-1 text-[11px] font-medium leading-4 text-shell tabular-nums">
+                {needsYouCount}
+              </span>
+            )}
+          </AppLink>
+        ))}
+      </nav>
 
-      <Button
-        kind="ghost"
-        size="sm"
-        icon="bell"
+      <span className="flex-1" aria-hidden />
+
+      <button
+        type="button"
+        onClick={onOpenCommand}
+        aria-label="Tìm mọi thứ (⌘K)"
+        className={cn(SHELL_BUTTON, 'w-[240px] bg-shell-hover max-[1279px]:w-auto')}
+      >
+        <Search {...ICON} />
+        <span className="flex-1 text-left max-[1279px]:hidden">Tìm trang, dữ liệu, chỉ số…</span>
+        <kbd className="font-mono text-[11px] max-[1279px]:hidden">⌘K</kbd>
+      </button>
+      <button
+        type="button"
+        onClick={onToggleAgent}
+        aria-pressed={agentOpen}
+        aria-label="Agent (phím .)"
+        className={cn(
+          SHELL_BUTTON,
+          agentOpen && 'bg-shell-foreground text-shell hover:bg-shell-foreground hover:text-shell',
+        )}
+      >
+        <Bot {...ICON} />
+        <span className="max-[1023px]:hidden">Agent</span>
+      </button>
+      <button
+        type="button"
         onClick={onOpenNotifications}
         aria-label="Thông báo"
-        className="size-7 min-w-7 shrink-0 px-0 text-muted-foreground"
-      />
+        className={SHELL_BUTTON}
+      >
+        <Bell {...ICON} />
+      </button>
       <Menu
         label="Tài khoản"
         trigger={<Avatar name={userName} />}
@@ -123,10 +129,6 @@ export function AppTopBar({
   );
 }
 
-/*
- * The Data Space switcher is the design system's Menu (React Aria): it closes on Esc or a
- * click outside, moves with the arrow keys and returns focus to its button.
- */
 function WorkspaceSwitcher({
   name,
   workspaces,
@@ -137,19 +139,18 @@ function WorkspaceSwitcher({
   onSelect: (id: string) => void;
 }) {
   if (workspaces.length <= 1)
-    return <span className="flex items-center text-foreground da-body-strong">{name}</span>;
+    return <span className="px-2 text-[13px] text-shell-muted">{name}</span>;
   return (
     <Menu
-      // The button names the current Data Space, as its text shows; the menu is named after it.
       label={`Data Space: ${name}`}
       triggerKind="custom"
       trigger={
         <>
-          {name}
-          <Icon name="chevron-down" className="text-muted-foreground" />
+          <span className="max-w-[180px] truncate">{name}</span>
+          <ChevronDown {...ICON} />
         </>
       }
-      triggerClassName="flex items-center gap-da-xs text-foreground da-body-strong"
+      triggerClassName={SHELL_BUTTON}
       placement="bottom start"
       items={workspaces.map((ws) => ({
         label: ws.name,

@@ -4,7 +4,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { formatDate, formatTime } from '../../lib/formatVN';
@@ -314,10 +314,10 @@ function SourceRow({
             }}
             className="h-auto px-0 py-0 underline-offset-2 hover:underline"
           >
-            <StatusDot tone={HEALTH[source.health]}>{source.health_text}</StatusDot>
+            <StatusChip tone={HEALTH[source.health]}>{source.health_text}</StatusChip>
           </Button>
         ) : (
-          <StatusDot tone={HEALTH[source.health]}>{source.health_text}</StatusDot>
+          <StatusChip tone={HEALTH[source.health]}>{source.health_text}</StatusChip>
         )}
       </td>
       <td className="px-da-lg py-[10px] text-foreground">{source.last_run_text ?? '—'}</td>

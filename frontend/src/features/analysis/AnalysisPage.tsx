@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Icon } from '../../design-system/Icon';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { formatElapsed } from '../../lib/formatVN';
 import { listDatasets, listWorkspaces } from '../../lib/v1/api';
 import type { Dataset, Workspace } from '../../lib/v1/types';
@@ -163,8 +163,8 @@ function CertifiedDatasets({ datasets }: { datasets: Dataset[] }) {
 }
 
 function SessionState({ ws }: { ws: Workspace }) {
-  if (ws.agent_state === 'waiting_you') return <StatusDot tone="warning">Agent chờ bạn</StatusDot>;
-  if (ws.agent_state === 'running') return <StatusDot tone="info">Agent đang chạy</StatusDot>;
+  if (ws.agent_state === 'waiting_you') return <StatusChip tone="warning">Agent chờ bạn</StatusChip>;
+  if (ws.agent_state === 'running') return <StatusChip tone="info">Agent đang chạy</StatusChip>;
   const ago = ws.last_refreshed_at
     ? (Date.now() - new Date(ws.last_refreshed_at).getTime()) / 1000
     : null;

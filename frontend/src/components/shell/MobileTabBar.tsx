@@ -7,7 +7,7 @@ import type { AreaId } from './areas';
  * Under 768px the sidebar hides and these tabs take its place. An asker gets the four doors.
  * A steward gets Hỏi, Dữ liệu, Cần bạn and Bản tin. Dữ liệu opens Nguồn; the other data doors stay on the desktop sidebar.
  */
-type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
+export type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
 
 const TABS: { id: MobileTab; label: string; icon: IconName }[] = [
   { id: 'ask', label: 'Hỏi', icon: 'chat' },

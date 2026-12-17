@@ -4,7 +4,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import { listQualityRules, type CheckState, type QualityRule } from '../../lib/v1/dataProducts';
@@ -178,13 +178,13 @@ function RuleRow({ rule }: { rule: QualityRule }) {
       </td>
       <td className="px-da-lg py-[9px]">
         {current ? (
-          <StatusDot tone={current.tone}>
+          <StatusChip tone={current.tone}>
             {current.label}
             {rule.current?.value_text ? ` · ${rule.current.value_text}` : ''}
-          </StatusDot>
+          </StatusChip>
         ) : (
           // copy: provisional, the design has no rule that has not run yet.
-          <StatusDot tone="idle">Chưa chạy</StatusDot>
+          <StatusChip tone="idle">Chưa chạy</StatusChip>
         )}
       </td>
       <td className="px-da-lg py-[9px] text-muted-foreground da-body-small">{rule.owner.name}</td>

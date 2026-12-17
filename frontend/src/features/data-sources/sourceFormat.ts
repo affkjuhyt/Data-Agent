@@ -2,7 +2,7 @@ import { formatNumber, formatTime } from '../../lib/formatVN';
 import type { IngestionJob, JobStatus, SourceRow } from '../../lib/v1/sources';
 
 /*
- * How sources and jobs read in words on the P04 screens ("Nạp về · CDC", "10:41 · trễ 12 giây",
+ * How sources and jobs read in words on the P04 screens ("Nạp về, CDC", "10:41, trễ 12 giây",
  * "Rủi ro tín dụng +2"). The status sentence itself comes from the API (status_label); the dot's
  * tone is derived here from the structured status so colour never disagrees with the state.
  */
@@ -53,9 +53,14 @@ export function sourceTone(source: SourceRow): DotTone {
   return 'idle';
 }
 
+/** How a source is read, without the schedule: the facet groups "Nạp về, CDC" with "Nạp về, hằng ngày". */
+export const readMode = (source: Pick<SourceRow, 'mode'>) =>
+  source.mode === 'federated' ? 'Truy vấn tại chỗ' : 'Nạp về';
+
 export function modeLabel(source: Pick<SourceRow, 'mode' | 'refresh_text'>): string {
-  if (source.mode === 'federated') return 'Truy vấn tại chỗ';
-  return source.refresh_text ? `Nạp về · ${source.refresh_text}` : 'Nạp về';
+  return source.mode !== 'federated' && source.refresh_text
+    ? `${readMode(source)}, ${source.refresh_text}`
+    : readMode(source);
 }
 
 /** "Dữ liệu mới nhất": a federated source with no copy reads "theo nguồn". */
@@ -65,7 +70,7 @@ export function freshnessText(source: SourceRow): string {
   if (source.lag_seconds) parts.push(`trễ ${formatLag(source.lag_seconds)}`);
   else if (source.late_by_minutes) parts.push(`trễ ${formatLag(source.late_by_minutes * 60)}`);
   if (source.held_records) parts.push(`giữ ${formatNumber(source.held_records)} bản ghi`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /** One or two spaces by name, then "+N"; four or more as a count. */
@@ -76,13 +81,13 @@ export function dataSpacesText(source: SourceRow): string {
   return spaces.length === 1 ? spaces[0].name : `${spaces[0].name} +${spaces.length - 1}`;
 }
 
-/** "12 nguồn · 11 đúng lịch · 1 cần sửa". Drafts are not counted: they are not connected yet. */
+/** "12 nguồn, 11 đúng lịch, 1 cần sửa". Drafts are not counted: they are not connected yet. */
 export function sourcesSummary(sources: SourceRow[]): string {
   const live = sources.filter((s) => s.status !== 'draft' && s.status !== 'archived');
   const broken = live.filter((s) => s.status === 'needs_fix').length;
   const parts = [`${live.length} nguồn`, `${live.length - broken} đúng lịch`];
   if (broken) parts.push(`${broken} cần sửa`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 const METHOD: Record<IngestionJob['method'], string> = {
@@ -106,7 +111,7 @@ const JOB_STATUS: Record<JobStatus, { label: string; tone: DotTone }> = {
 
 export function jobStatus(job: IngestionJob): { label: string; tone: DotTone } {
   const s = JOB_STATUS[job.status];
-  return job.status_reason ? { ...s, label: `${s.label} · ${job.status_reason}` } : s;
+  return job.status_reason ? { ...s, label: `${s.label}, ${job.status_reason}` } : s;
 }
 
 export type JobFilter = 'all' | 'problem' | 'running' | 'paused';
@@ -118,17 +123,19 @@ export function matchesJobFilter(job: IngestionJob, filter: JobFilter): boolean 
   return job.status === 'paused';
 }
 
-/** "27 job · 24 đúng hạn · 1 trễ · 1 lỗi · 1 tạm dừng do cấu trúc nguồn thay đổi" */
+/** "27 job, 24 đúng hạn, 1 trễ, 1 lỗi, 1 tạm dừng do cấu trúc nguồn thay đổi" */
 export function jobsSummary(jobs: IngestionJob[]): string {
   const count = (pred: (j: IngestionJob) => boolean) => jobs.filter(pred).length;
   const paused = count((j) => j.status === 'paused');
   const errors = count((j) => j.status === 'error');
   const drafts = count((j) => j.status === 'draft');
-  const late = count((j) => j.late && j.status !== 'error' && j.status !== 'paused' && j.status !== 'draft');
+  const late = count(
+    (j) => j.late && j.status !== 'error' && j.status !== 'paused' && j.status !== 'draft',
+  );
   const parts = [`${jobs.length} job`, `${jobs.length - paused - errors - late - drafts} đúng hạn`];
   if (late) parts.push(`${late} trễ`);
   if (errors) parts.push(`${errors} lỗi`);
   if (paused) parts.push(`${paused} tạm dừng`);
   if (drafts) parts.push(`${drafts} nháp`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }

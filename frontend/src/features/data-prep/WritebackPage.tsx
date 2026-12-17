@@ -7,7 +7,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { Field } from '../../design-system/Field';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
@@ -108,9 +108,9 @@ export default function WritebackPage() {
           wb ? (
             <span className="flex items-center gap-[10px]">
               {wb.title}
-              <StatusDot tone={STATUS[wb.status].tone} className="da-body-small font-normal">
+              <StatusChip tone={STATUS[wb.status].tone} className="da-body-small font-normal">
                 {STATUS[wb.status].label}
-              </StatusDot>
+              </StatusChip>
             </span>
           ) : (
             'Ghi ngược'
@@ -184,7 +184,7 @@ export default function WritebackPage() {
                     <li key={a.name} className="flex flex-col gap-[2px] pb-da-md">
                       <p className="text-foreground da-body-strong">{a.name}</p>
                       <p className="text-muted-foreground da-caption">{a.role_label}</p>
-                      <StatusDot tone={APPROVER[a.state].tone}>{APPROVER[a.state].label}</StatusDot>
+                      <StatusChip tone={APPROVER[a.state].tone}>{APPROVER[a.state].label}</StatusChip>
                     </li>
                   ))}
                 </ol>

@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatMoneyShort } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -303,7 +303,7 @@ function AgentRow({
         {sevenDaysText(agent)}
       </td>
       <td className="px-da-lg py-[9px]">
-        <StatusDot tone={status.tone}>{status.label}</StatusDot>
+        <StatusChip tone={status.tone}>{status.label}</StatusChip>
       </td>
       <td className="px-da-xs py-[9px] text-right">
         <Menu

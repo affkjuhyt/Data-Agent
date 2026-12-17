@@ -7,7 +7,7 @@ import { Notice } from '../../design-system/Notice';
 import { Select } from '../../design-system/Select';
 import { SkeletonRows } from '../../design-system/SkeletonRow';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import type {
   ExternalFactor,
@@ -263,7 +263,7 @@ function FactorTable({
                   {f.test_text}
                 </td>
                 <td className="px-da-lg py-[9px]">
-                  <StatusDot tone={v.tone}>{v.label}</StatusDot>
+                  <StatusChip tone={v.tone}>{v.label}</StatusChip>
                 </td>
               </tr>
             );

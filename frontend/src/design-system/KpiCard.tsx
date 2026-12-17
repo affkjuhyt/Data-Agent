@@ -38,7 +38,7 @@ export function KpiCard({
   /** "Dữ liệu đến 30/09 · Sổ cái GL" */
   freshness?: string;
   state?: KpiState;
-  /** Optional node at the right of the header, e.g. <StatusDot>Chứng nhận</StatusDot>. */
+  /** Optional node at the right of the header, e.g. <StatusChip>Chứng nhận</StatusChip>. */
   status?: ReactNode;
   onClick?: () => void;
   onRequestAccess?: () => void;

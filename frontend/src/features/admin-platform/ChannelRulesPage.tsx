@@ -1,5 +1,5 @@
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import {
   SortableTh,
   TablePager,
@@ -127,7 +127,7 @@ function RulesTable({ data }: { data: ChannelRules }) {
                   const cell = row.cells[c.key];
                   return (
                     <td key={c.key} className="py-da-md pl-da-lg">
-                      {cell && <StatusDot tone={cell.tone}>{cell.text}</StatusDot>}
+                      {cell && <StatusChip tone={cell.tone}>{cell.text}</StatusChip>}
                     </td>
                   );
                 })}

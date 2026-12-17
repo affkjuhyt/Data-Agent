@@ -7,7 +7,7 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatDate } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
@@ -148,7 +148,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
         title={
           <span className="flex items-center gap-[10px]">
             {shown ? `${shown.display_name} · ${metric.code}` : metric.code}
-            <StatusDot tone={titleStatus.tone}>{titleStatus.label}</StatusDot>
+            <StatusChip tone={titleStatus.tone}>{titleStatus.label}</StatusChip>
           </span>
         }
         description={[
@@ -263,7 +263,7 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
-                    <StatusDot tone={look.tone}>{look.label}</StatusDot>
+                    <StatusChip tone={look.tone}>{look.label}</StatusChip>
                   </Button>
                 </li>
               );

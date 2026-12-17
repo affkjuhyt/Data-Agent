@@ -207,7 +207,7 @@ function readSourceRow(
     refresh_text: raw.refresh_text ?? live?.refresh_text ?? null,
     status_label:
       raw.status_label ??
-      [STATUS_LABEL[source.status], source.status_reason].filter(Boolean).join(' · '),
+      [STATUS_LABEL[source.status], source.status_reason].filter(Boolean).join(', '),
     schema_drift: raw.schema_drift ?? driftId !== null,
     drift_id: driftId,
     lag_seconds: raw.lag_seconds ?? live?.lag_seconds ?? null,
@@ -565,6 +565,22 @@ export const updateSource = async (id: string, body: Partial<NewSource>) => {
     [],
   );
 };
+
+type SourceView = components['schemas']['services__api__modules__catalog__schemas__SourceView'];
+type SourcePatch = components['schemas']['SourcePatch'];
+
+/** What the edit form shows: the fields SourcePatch takes, as the source has them now. */
+type SourceSettings = Pick<
+  SourceView,
+  'name' | 'authority_level' | 'freshness_sla' | 'query_timeout_s' | 'max_concurrency' | 'status'
+>;
+
+export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
+  ok<SourceView>(api.GET('/v1/sources/{id}', { params: { path: { id } } }));
+
+/** PATCH /v1/sources/{id}: settings, pause or resume, and archive (the delete of a source). */
+export const patchSource = async (id: string, body: SourcePatch) =>
+  ok<SourceView>(api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body }));
 
 export interface ConnectionCheck {
   key: 'network' | 'login' | 'tls' | 'catalog' | 'select' | 'read_only' | 'version';

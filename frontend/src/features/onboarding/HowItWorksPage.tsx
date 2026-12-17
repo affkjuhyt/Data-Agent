@@ -4,7 +4,7 @@ import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { Icon, type IconName } from '../../design-system/Icon';
 import { LinkCard } from '../../design-system/LinkCard';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { listAgents, listInbox, listMetrics, listSources, listTerms } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
@@ -85,7 +85,7 @@ export default function HowItWorksPage() {
   return (
     <div className="flex min-h-full flex-col items-center gap-[28px] px-da-3xl py-da-2xl">
       <header className="flex w-[880px] max-w-full flex-col items-center gap-da-lg text-center">
-        <StatusDot tone="primary">Hướng dẫn 2 phút</StatusDot>
+        <StatusChip tone="primary">Hướng dẫn 2 phút</StatusChip>
         <h1 className="text-foreground da-heading-1">
           Dữ liệu của bạn, các agent làm việc, bạn ra quyết định
         </h1>
@@ -130,9 +130,9 @@ export default function HowItWorksPage() {
           </Way>
           <Way icon="chart" title="Kéo thả">
             <span className="flex flex-wrap gap-da-sm">
-              <StatusDot tone="primary">Chỉ số: Doanh thu</StatusDot>
-              <StatusDot tone="primary">Chiều: Khu vực</StatusDot>
-              <StatusDot tone="primary">Lọc: Quý 3</StatusDot>
+              <StatusChip tone="primary">Chỉ số: Doanh thu</StatusChip>
+              <StatusChip tone="primary">Chiều: Khu vực</StatusChip>
+              <StatusChip tone="primary">Lọc: Quý 3</StatusChip>
             </span>
           </Way>
           <Way icon="agent" title="Agent báo cáo">

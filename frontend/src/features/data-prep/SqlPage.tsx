@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { MatrixTable } from '../../design-system/tableView';
-import { Icon } from '../../design-system/Icon';
+import { Menu } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { Segmented } from '../../design-system/Segmented';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { ChartRenderer } from '../ask/components/ChartRenderer';
 import {
   formatSql,
   getSqlCatalog,
   listSqlMetrics,
-  loadSqlColumns,
   runSql,
   saveSqlToSession,
-  type SqlColumn,
   type SqlResult,
 } from '../../lib/v1/dataPrep';
 import { useV1 } from '../../lib/v1/useV1';
@@ -24,7 +22,6 @@ import {
   chartFromGrid,
   columnKinds,
   mentionedMetric,
-  sqlBrowseTree,
   sqlDefaultSchema,
   sqlErrorLine,
   sqlSchemaTree,
@@ -36,18 +33,16 @@ import { SaveToSessionDialog } from '../explore/SaveToSessionDialog';
 import { SqlAssistBar } from './SqlAssistBar';
 import { SqlCatalog } from './SqlCatalog';
 import { SqlEditor, type SqlEditorHandle } from './SqlEditor';
-import { LinkButton } from '../../components/shell/AppLink';
+import { useSqlColumns } from './useSqlColumns';
+import { Group, Panel, Separator } from 'react-resizable-panels';
 
 /*
- * "v3.1 · Dữ liệu · SQL" (2082:6880, UC-06-01 SQL branch, UC-06-02): an analyst workbench.
- * The catalog is a schema tree (react-arborist): a click selects and opens a branch.
- * It does not write into the statement. CodeMirror completes names as the analyst types.
- * Columns load when a table is opened.
- * ⌘↵ runs the selection, or the statement under the caret. The result is a table, a chart when the grid has a category
- * and a number, and the SQL the policy actually ran. A certified metric named in the text opens
- * that definition. Runs stay in this browser session because GET /v1/query-runs does not list them.
+ * The SQL workbench (UC-06-01, UC-06-02). Browsing the catalog never writes into the statement;
+ * CodeMirror completes names instead. History stays in this browser session because
+ * GET /v1/query-runs does not list the runs.
  */
 const HISTORY_KEY = 'da.sql.history';
+const HISTORY_SIZE = 8;
 const NO_TABLES: SqlBrowseTable[] = [];
 
 interface SqlHistoryEntry {
@@ -73,7 +68,7 @@ const policyText = (result: SqlResult) =>
       `đã áp ${result.policies_applied} chính sách dữ liệu`,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join('; ');
 
 const quoteIdentifier = (value: string) => `"${value.replaceAll('"', '""')}"`;
 
@@ -87,25 +82,32 @@ const starterFor = (table: { name: string; columns: { name: string }[] }) => {
 
 const readHistory = (): SqlHistoryEntry[] => {
   try {
-    const raw = sessionStorage.getItem(HISTORY_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SqlHistoryEntry[]) : [];
-    return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(HISTORY_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.slice(0, HISTORY_SIZE) : [];
   } catch {
     return [];
   }
 };
 
-const remember = (entry: SqlHistoryEntry) => {
-  const next = [entry, ...readHistory().filter((item) => item.id !== entry.id)].slice(0, 8);
-  try {
-    sessionStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-  } catch {
-    /* a private window that refuses storage still shows the result */
-  }
-  return next;
+/** The runs of this session, newest first; `record` adds one. */
+const useSqlHistory = () => {
+  const [history, setHistory] = useState(readHistory);
+  const record = (entry: SqlHistoryEntry) => {
+    const next = [entry, ...readHistory().filter((item) => item.id !== entry.id)].slice(
+      0,
+      HISTORY_SIZE,
+    );
+    try {
+      sessionStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    } catch {
+      /* a private window that refuses storage still shows the result */
+    }
+    setHistory(next);
+  };
+  return [history, record] as const;
 };
 
-type ResultTab = 'table' | 'chart' | 'sql';
+type ResultTab = 'table' | 'chart' | 'sql' | 'history';
 
 export default function SqlPage() {
   const { navigate } = useAppState();
@@ -113,8 +115,9 @@ export default function SqlPage() {
   const metrics = useV1(['listSqlMetrics'], listSqlMetrics);
   const toast = useToast();
   const [sql, setSql] = useState('');
-  const [columns, setColumns] = useState<Record<string, SqlColumn[]>>({});
-  const [failedColumns, setFailedColumns] = useState<Set<string>>(new Set());
+  const { columns, failedIds, ensure } = useSqlColumns(catalog.data?.tables, (table, loaded) =>
+    setSql((current) => current || starterFor({ name: table.qualified, columns: loaded })),
+  );
   const [result, setResult] = useState<SqlResult>();
   const [tab, setTab] = useState<ResultTab>('table');
   const [category, setCategory] = useState<string | null>(null);
@@ -124,76 +127,20 @@ export default function SqlPage() {
   const [selection, setSelection] = useState(false);
   const [saving, setSaving] = useState(false);
   const [session, setSession] = useState(false);
-  const [history, setHistory] = useState<SqlHistoryEntry[]>(readHistory);
+  const [history, recordRun] = useSqlHistory();
   const [pickedId, setPickedId] = useState<string | null>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
   const editorRef = useRef<SqlEditorHandle>(null);
-  const columnsRef = useRef(columns);
-  const inflight = useRef(new Set<string>());
-  columnsRef.current = columns;
 
-  useEffect(() => {
-    const tables = catalog.data?.tables;
-    if (!tables?.length) return;
-    const first = sqlBrowseTree(tables)[0]?.schemas[0]?.tables[0];
-    const todo = (
-      first ? [first, ...tables.filter((table) => table.id !== first.id)] : tables
-    ).filter((table) => !columnsRef.current[table.id] && !inflight.current.has(table.id));
-    if (!todo.length) return;
-    for (const table of todo) inflight.current.add(table.id);
-    let live = true;
-    const loadOne = async (table: SqlBrowseTable) => {
-      try {
-        const loaded = await loadSqlColumns(table.id);
-        if (!live) return;
-        setColumns((current) => (current[table.id] ? current : { ...current, [table.id]: loaded }));
-        if (table.id === first?.id) {
-          setSql((current) =>
-            current ? current : starterFor({ name: table.qualified, columns: loaded }),
-          );
-        }
-      } catch {
-        if (!live) return;
-        setFailedColumns((current) => new Set(current).add(table.id));
-        if (table.id === first?.id) {
-          setSql((current) =>
-            current ? current : starterFor({ name: table.qualified, columns: [] }),
-          );
-        }
-      } finally {
-        inflight.current.delete(table.id);
-      }
-    };
-    // The statement needs the first table at once. The rest load so a column search can see them
-    // before anyone opens the folder. Four at a time keeps a wide catalog from flooding the api.
-    const queue = [...todo];
-    const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
-      while (live && queue.length > 0) {
-        const table = queue.shift();
-        if (table) await loadOne(table);
-      }
+  /** Swap the statement, with an undo when it replaces text the analyst had. */
+  const replaceSql = (next: string, message: string) => {
+    const before = sql;
+    setSql(next);
+    toast({
+      tone: 'success',
+      message,
+      ...(before.trim() ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } } : {}),
     });
-    void Promise.all(workers);
-    return () => {
-      live = false;
-    };
-  }, [catalog.data]);
-
-  const ensureColumns = (id: string) => {
-    if (columnsRef.current[id] || inflight.current.has(id)) return;
-    inflight.current.add(id);
-    setFailedColumns((current) => {
-      if (!current.has(id)) return current;
-      const next = new Set(current);
-      next.delete(id);
-      return next;
-    });
-    void loadSqlColumns(id)
-      .then((loaded) => setColumns((current) => ({ ...current, [id]: loaded })))
-      .catch(() => setFailedColumns((current) => new Set(current).add(id)))
-      .finally(() => {
-        inflight.current.delete(id);
-      });
   };
 
   const textToRun = () => {
@@ -215,20 +162,20 @@ export default function SqlPage() {
       const kinds = columnKinds(res.columns, res.rows);
       setCategory(kinds.text[0] ?? null);
       setMeasure(kinds.numeric[0] ?? null);
-      setHistory(
-        remember({
-          id: res.id,
-          sql: statement,
-          at: new Date().toISOString(),
-          rowCount: res.row_count,
-          durationMs: res.duration_ms,
-        }),
-      );
+      recordRun({
+        id: res.id,
+        sql: statement,
+        at: new Date().toISOString(),
+        rowCount: res.row_count,
+        durationMs: res.duration_ms,
+      });
       toast({
         tone: 'success',
-        message: `Truy vấn xong · ${res.capped ? `${res.row_count} dòng đầu (giới hạn)` : `${res.row_count} dòng`} · ${seconds(res.duration_ms)} giây`,
+        message: `Truy vấn xong: ${res.capped ? `${res.row_count} dòng đầu (giới hạn)` : `${res.row_count} dòng`} trong ${seconds(res.duration_ms)} giây`,
       });
     } catch (e) {
+      // The last run's rows under a new error would read as this run's.
+      setResult(undefined);
       setError((e as Error).message);
     } finally {
       setRunning(false);
@@ -237,15 +184,8 @@ export default function SqlPage() {
 
   const format = async () => {
     caret.current = null;
-    const before = sql;
     try {
-      const { sql: formatted } = await formatSql(sql);
-      setSql(formatted);
-      toast({
-        tone: 'success',
-        message: 'Đã định dạng SQL',
-        action: { label: 'Hoàn tác', onClick: () => setSql(before) },
-      });
+      replaceSql((await formatSql(sql)).sql, 'Đã định dạng SQL');
     } catch (e) {
       toast({ tone: 'error', message: `Không định dạng được: ${(e as Error).message}` });
     }
@@ -271,66 +211,59 @@ export default function SqlPage() {
       ? chartFromGrid(result.columns, result.rows, category, measure)
       : null;
 
+  const picked = tables.find((item) => item.id === pickedId);
+  const policy = result ? policyText(result) : '';
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden lg:flex-row">
       <SqlCatalog
         tables={tables}
         columns={columns}
-        failedIds={failedColumns}
+        failedIds={failedIds}
         loading={catalog.loading}
         error={catalog.error?.message}
-        onExpand={ensureColumns}
+        onExpand={ensure}
         onPickTable={(id) => {
-          ensureColumns(id);
+          ensure(id);
           setPickedId(id);
         }}
       />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-da-md overflow-hidden px-da-xl py-da-lg">
-        <div className="flex flex-wrap items-center gap-da-sm">
-          <div className="flex min-w-0 flex-col">
-            <p className="text-foreground da-body-strong">
-              Truy vấn chưa lưu{result?.permission_scope ? ` · ${result.permission_scope}` : ''}
-            </p>
-            <p className="text-muted-foreground da-caption">
-              SQL đọc kho và bảng đã nạp. Văn bản ở Bộ sưu tập.
-            </p>
-          </div>
-          {pickedId && (
-            <Button
-              kind="secondary"
-              onClick={() => {
-                const table = tables.find((item) => item.id === pickedId);
-                if (!table) return;
-                const before = sql;
-                setSql(
-                  starterFor({ name: table.qualified, columns: columns[table.id] ?? [] }),
-                );
-                toast({
-                  tone: 'success',
-                  message: `Đã soạn câu đọc ${table.name}.`,
-                  ...(before.trim()
-                    ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } }
-                    : {}),
-                });
-              }}
-            >
-              Soạn từ{' '}
-              {tables.find((item) => item.id === pickedId)?.name ?? 'bảng'}
-            </Button>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+        <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+          <h1 className="min-w-0 truncate text-[14px] font-semibold">Truy vấn chưa lưu</h1>
+          {result?.permission_scope && (
+            <span className="truncate text-[12px] text-muted-foreground">
+              trong {result.permission_scope}
+            </span>
           )}
           <span className="flex-1" />
+          {picked && (
+            <Button
+              kind="ghost"
+              onClick={() =>
+                replaceSql(
+                  starterFor({ name: picked.qualified, columns: columns[picked.id] ?? [] }),
+                  `Đã soạn câu đọc ${picked.name}.`,
+                )
+              }
+            >
+              Soạn từ {picked.name}
+            </Button>
+          )}
           <Button kind="ghost" onClick={format}>
             Định dạng
           </Button>
           <Button onClick={() => setSaving(true)} disabled={!sql.trim()}>
             Lưu thành dataset
           </Button>
-          <Button onClick={() => setSession(true)} disabled={!result}>
-            Lưu vào phiên
-          </Button>
-          <LinkButton area="analysis" page="EXPLORE" kind="ghost" disabled={!result}>
-            Mở trong Khám phá
-          </LinkButton>
+          <Menu
+            label="Thêm thao tác với truy vấn"
+            items={[
+              { label: 'Lưu vào phiên', onSelect: () => setSession(true) },
+              { label: 'Mở trong Khám phá', onSelect: () => navigate('analysis', 'EXPLORE') },
+            ]}
+            disabled={!result}
+          />
           <Button
             kind="primary"
             icon="play"
@@ -338,66 +271,57 @@ export default function SqlPage() {
             className={running ? 'pointer-events-none bg-primary-hover' : 'active:bg-primary-hover'}
             onClick={() => void run()}
           >
-            {selection ? 'Chạy vùng chọn' : 'Chạy ⌘↵'}
+            {selection ? 'Chạy vùng chọn' : 'Chạy'}
+            <kbd className="font-mono text-[11px] opacity-70">⌘↵</kbd>
           </Button>
         </div>
-        {hint && (
-          <Notice tone="info">
-            Câu này nhắc chỉ số đã chứng nhận {hint.code}
-            {hint.version != null ? ` v${hint.version}` : ''}.{' '}
-            <Button
-              kind="ghost"
-              size="sm"
-              className="h-auto px-0 py-0 underline"
-              onClick={() => navigate('data', 'METRIC', hint.id)}
-            >
-              Mở {hint.code}
-            </Button>
-          </Notice>
-        )}
-        <SqlAssistBar
-          onDraft={(draft, request) => {
-            const before = sql;
-            setSql(`-- ${request.replace(/\s+/g, ' ')}\n${draft}`);
-            toast({
-              tone: 'success',
-              message: 'Đã nạp câu SQL agent viết. Đọc lại rồi chạy.',
-              ...(before.trim()
-                ? { action: { label: 'Hoàn tác', onClick: () => setSql(before) } }
-                : {}),
-            });
-          }}
-          onOpenAnswer={(id) => navigate('analysis', 'ASK', id)}
-        />
-        <SqlEditor
-          ref={editorRef}
-          value={sql}
-          onChange={setSql}
-          onRun={() => void run()}
-          errorLine={error ? sqlErrorLine(error) : null}
-          onSelect={setSelection}
-          onCaret={(start, end) => {
-            caret.current = { start, end };
-          }}
-          schema={schema}
-          defaultSchema={defaultSchema}
-          tables={lintTables}
-          running={running}
-        />
-        {error && <Notice tone="error">{error}</Notice>}
-        {result && (
-          <div className="flex min-h-0 flex-1 basis-0 flex-col gap-da-md overflow-hidden">
-            <div className="flex shrink-0 flex-wrap items-center gap-da-md">
-              <StatusDot tone="success">
-                {result.capped
-                  ? `${result.row_count} dòng đầu, có thể còn nữa`
-                  : `${result.row_count} dòng`}{' '}
-                · {seconds(result.duration_ms)} s
-              </StatusDot>
-              {policyText(result) && (
-                <p className="text-muted-foreground da-caption">{policyText(result)}</p>
-              )}
-              <span className="flex-1" />
+        <Group orientation="vertical" className="min-h-0 flex-1">
+          <Panel defaultSize="45%" minSize="20%" className="flex min-h-0 flex-col gap-2 p-3">
+            {hint && (
+              <Notice tone="info">
+                Câu này nhắc chỉ số đã chứng nhận {hint.code}
+                {hint.version != null ? ` v${hint.version}` : ''}.{' '}
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  className="h-auto px-0 py-0 underline"
+                  onClick={() => navigate('data', 'METRIC', hint.id)}
+                >
+                  Mở {hint.code}
+                </Button>
+              </Notice>
+            )}
+            <SqlAssistBar
+              onDraft={(draft, request) =>
+                replaceSql(
+                  `-- ${request.replace(/\s+/g, ' ')}\n${draft}`,
+                  'Đã nạp câu SQL agent viết. Đọc lại rồi chạy.',
+                )
+              }
+              onOpenAnswer={(id) => navigate('analysis', 'ASK', id)}
+            />
+            <SqlEditor
+              ref={editorRef}
+              value={sql}
+              onChange={setSql}
+              onRun={() => void run()}
+              errorLine={error ? sqlErrorLine(error) : null}
+              onSelect={setSelection}
+              onCaret={(start, end) => {
+                caret.current = { start, end };
+              }}
+              schema={schema}
+              defaultSchema={defaultSchema}
+              tables={lintTables}
+              running={running}
+            />
+          </Panel>
+          <Separator
+            aria-label="Đổi chiều cao trình soạn và kết quả"
+            className="h-1.5 shrink-0 border-y border-border bg-muted transition-colors hover:bg-accent data-[separator=active]:bg-accent"
+          />
+          <Panel minSize="20%" className="flex min-h-0 flex-col">
+            <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1">
               <Segmented<ResultTab>
                 variant="outline"
                 label="Cách xem kết quả"
@@ -407,86 +331,105 @@ export default function SqlPage() {
                   { value: 'table', label: 'Bảng' },
                   { value: 'chart', label: 'Biểu đồ' },
                   { value: 'sql', label: 'SQL đã chạy' },
+                  { value: 'history', label: `Lịch sử (${history.length})` },
                 ]}
               />
+              {result && (
+                <p className="min-w-0 truncate text-[12px] text-muted-foreground">
+                  <span className="tabular-nums text-foreground">
+                    {result.capped
+                      ? `${result.row_count} dòng đầu, có thể còn nữa`
+                      : `${result.row_count} dòng`}
+                  </span>{' '}
+                  trong {seconds(result.duration_ms)} giây
+                  {policy ? `. ${policy}` : ''}
+                </p>
+              )}
             </div>
-            {tab === 'table' && (
-              <MatrixTable
-                fill
-                columnFilter={false}
-                columns={result.columns}
-                rows={result.rows}
-                className="border-collapse da-mono"
-                searchLabel="Tìm trong kết quả"
-              />
-            )}
-            {tab === 'chart' &&
-              (chart ? (
-                <div className="flex min-h-0 flex-1 flex-col gap-da-md overflow-hidden">
-                  <div className="flex shrink-0 flex-wrap gap-da-md">
-                    <Select
-                      size="sm"
-                      label="Cột nhóm"
-                      value={category}
-                      options={kinds.text.map((name) => ({ value: name, label: name }))}
-                      onChange={setCategory}
-                    />
-                    <Select
-                      size="sm"
-                      label="Cột số"
-                      value={measure}
-                      options={kinds.numeric.map((name) => ({ value: name, label: name }))}
-                      onChange={setMeasure}
-                    />
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3">
+              {error && <Notice tone="error">{error}</Notice>}
+              {!error && !result && tab !== 'history' && (
+                <p className="text-[13px] text-muted-foreground">
+                  Chạy một câu (⌘↵) để xem kết quả ở đây. Chọn một đoạn để chỉ chạy đoạn đó.
+                </p>
+              )}
+              {result && tab === 'table' && (
+                <MatrixTable
+                  fill
+                  columnFilter={false}
+                  columns={result.columns}
+                  rows={result.rows}
+                  className="border-collapse font-mono text-[12px]"
+                  searchLabel="Tìm trong kết quả"
+                />
+              )}
+              {result &&
+                tab === 'chart' &&
+                (chart ? (
+                  <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Select
+                        size="sm"
+                        label="Cột nhóm"
+                        value={category}
+                        options={kinds.text.map((name) => ({ value: name, label: name }))}
+                        onChange={setCategory}
+                      />
+                      <Select
+                        size="sm"
+                        label="Cột số"
+                        value={measure}
+                        options={kinds.numeric.map((name) => ({ value: name, label: name }))}
+                        onChange={setMeasure}
+                      />
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-auto">
+                      <ChartRenderer spec={chart} />
+                    </div>
                   </div>
-                  <div className="min-h-0 flex-1 overflow-auto">
-                    <ChartRenderer spec={chart} />
-                  </div>
-                </div>
-              ) : (
-                <Notice tone="info">Biểu đồ cần một cột chữ và một cột số.</Notice>
-              ))}
-            {tab === 'sql' && (
-              <pre className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-subtle p-da-lg text-foreground da-mono">
-                {result.sql_executed ?? 'Không đọc được SQL đã chạy sau chính sách.'}
-              </pre>
-            )}
-          </div>
-        )}
+                ) : (
+                  <Notice tone="info">Biểu đồ cần một cột chữ và một cột số.</Notice>
+                ))}
+              {result && tab === 'sql' && (
+                <pre className="min-h-0 flex-1 overflow-auto rounded-md bg-muted p-3 font-mono text-[12px]">
+                  {result.sql_executed ?? 'Không đọc được SQL đã chạy sau chính sách.'}
+                </pre>
+              )}
+              {tab === 'history' && (
+                <section aria-label="Câu đã chạy" className="min-h-0 flex-1 overflow-y-auto">
+                  {history.length === 0 ? (
+                    <p className="text-[13px] text-muted-foreground">
+                      Chưa có câu nào trong phiên này.
+                    </p>
+                  ) : (
+                    <ol className="flex flex-col">
+                      {history.map((item) => (
+                        <li key={item.id} className="border-b border-border last:border-b-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              caret.current = null;
+                              setSql(item.sql);
+                            }}
+                            className="flex w-full items-center gap-3 px-2 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                          >
+                            <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
+                              {item.sql.replace(/\s+/g, ' ')}
+                            </span>
+                            <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+                              {item.rowCount} dòng trong {seconds(item.durationMs)} giây
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              )}
+            </div>
+          </Panel>
+        </Group>
       </div>
-      <aside
-        aria-label="Câu đã chạy"
-        className="flex max-h-40 min-h-0 shrink-0 flex-col gap-da-sm overflow-hidden border-t border-border p-da-lg lg:max-h-none lg:w-[220px] lg:border-l lg:border-t-0"
-      >
-        <p className="flex shrink-0 items-center gap-da-sm text-muted-foreground da-label">
-          <Icon name="clock" />
-          Trong phiên này
-        </p>
-        <div className="flex min-h-0 flex-1 flex-col gap-da-xs overflow-y-auto">
-          {history.length === 0 && (
-            <p className="text-muted-foreground da-caption">Chưa có câu nào.</p>
-          )}
-          {history.map((item) => (
-            <Button
-              key={item.id}
-              kind="ghost"
-              size="sm"
-              onClick={() => {
-                caret.current = null;
-                setSql(item.sql);
-              }}
-              className="h-auto flex-col items-start gap-0 rounded-sm px-da-sm py-da-xs text-left"
-            >
-              <span className="block w-full truncate text-foreground da-caption">
-                {item.sql.replace(/\s+/g, ' ').slice(0, 72)}
-              </span>
-              <span className="text-muted-foreground da-caption">
-                {item.rowCount} dòng · {seconds(item.durationMs)} s
-              </span>
-            </Button>
-          ))}
-        </div>
-      </aside>
       <SaveDatasetDialog
         open={saving}
         sql={sql}

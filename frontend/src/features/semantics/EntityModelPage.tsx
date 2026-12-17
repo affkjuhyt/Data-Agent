@@ -4,7 +4,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Button } from '../../design-system/Button';
 import { cn } from '../../lib/utils';
 import { getEntity, getEntityModel, type EntityModel } from '../../lib/v1/semanticLayer';
@@ -148,7 +148,7 @@ function ModelBody({ model }: { model: EntityModel }) {
                     {s.tone === 'neutral' ? (
                       <Badge tone="neutral">{s.role}</Badge>
                     ) : (
-                      <StatusDot tone={s.tone}>{s.role}</StatusDot>
+                      <StatusChip tone={s.tone}>{s.role}</StatusChip>
                     )}
                   </li>
                 ))}
@@ -158,9 +158,9 @@ function ModelBody({ model }: { model: EntityModel }) {
                   <h3 className="text-muted-foreground da-overline">Từ đồng nghĩa</h3>
                   <p className="flex flex-wrap gap-x-da-md gap-y-da-xs da-body-small">
                     {d.synonyms.map((s) => (
-                      <StatusDot key={s} tone="success">
+                      <StatusChip key={s} tone="success">
                         {s}
-                      </StatusDot>
+                      </StatusChip>
                     ))}
                   </p>
                 </>
@@ -172,9 +172,9 @@ function ModelBody({ model }: { model: EntityModel }) {
                   </h3>
                   <p className="flex flex-wrap items-center gap-x-da-md gap-y-da-xs da-body-small">
                     {d.metrics.map((m) => (
-                      <StatusDot key={m} tone="success">
+                      <StatusChip key={m} tone="success">
                         {m}
-                      </StatusDot>
+                      </StatusChip>
                     ))}
                     {d.more_metrics > 0 && <Badge tone="neutral">+ {d.more_metrics} chỉ số</Badge>}
                   </p>

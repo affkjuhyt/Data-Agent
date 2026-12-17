@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { Card } from '../../design-system/Card';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Notice } from '../../design-system/Notice';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
@@ -178,9 +178,9 @@ function ModelBody({ model, onChanged }: { model: ForecastModel; onChanged: () =
               ]}
             />
             {candidate.limitation && (
-              <StatusDot tone="warning">
+              <StatusChip tone="warning">
                 <span className="text-foreground">{candidate.limitation}</span>
-              </StatusDot>
+              </StatusChip>
             )}
           </Card>
         )}
@@ -207,9 +207,9 @@ function ModelBody({ model, onChanged }: { model: ForecastModel; onChanged: () =
                 {
                   head: 'Trong 95%',
                   cell: (r) => (
-                    <StatusDot tone={r.inside95 ? 'success' : 'error'}>
+                    <StatusChip tone={r.inside95 ? 'success' : 'error'}>
                       {r.inside95 ? 'Có' : 'Không'}
-                    </StatusDot>
+                    </StatusChip>
                   ),
                 },
               ]}

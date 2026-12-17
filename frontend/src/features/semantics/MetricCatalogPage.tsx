@@ -1,190 +1,225 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
-import { FilterChips } from '../../design-system/FilterChips';
+import { ConfirmDialog } from '../../design-system/ConfirmDialog';
+import { DetailPanel } from '../../design-system/DetailPanel';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Segmented } from '../../design-system/Segmented';
+import { useToast } from '../../design-system/Toast';
+import { PageHeader } from '../../components/shell/PageHeader';
 import { Icon } from '../../design-system/Icon';
-import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { RecordTable, TableToolbar, useTableView } from '../../design-system/tableView';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { cn } from '../../lib/utils';
 import {
   getMetricProfile,
   listCatalogMetrics,
+  retireMetric,
   type CatalogMetric,
   type MetricProfile,
 } from '../../lib/v1/metricCatalog';
 import { getMetricTree } from '../../lib/v1/metrics';
-import { useV1 } from '../../lib/v1/useV1';
+import { V1Error } from '../../lib/v1/client';
+import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { CreateMetricDialog } from './CreateMetricDialog';
 import { MetricTreeList } from './MetricTreeList';
 import { LinkButton } from '../../components/shell/AppLink';
 
 /*
- * "v3.1 · Dữ liệu & tri thức" (2056:1150, UC-07-01): the metric catalog. Left, every metric with
- * its code, version, certification and who uses it, searched and filtered; right, the one picked:
- * its definition and lineage from source to use, the agents relying on it and a change an agent
- * drafted ("Định nghĩa & lineage"), its versions (2099:11054), where it is used (2099:11344) and
- * its quality checks (2099:11632). Editing opens the definition page (Chỉ số · Định nghĩa).
+ * The metric catalogue (UC-07-01), pattern A: every metric with its code, version, certification
+ * and who uses it; the one opened shows its definition and lineage, versions, usage and quality
+ * beside the table. Editing a definition is its own page (Chỉ số · Định nghĩa).
  */
-type Filter = 'all' | 'certified' | 'draft' | string;
 type Tab = 'definition' | 'versions' | 'usage' | 'quality';
 
 const STATUS = {
   certified: { label: 'Chứng nhận', tone: 'success' },
   draft: { label: 'Nháp', tone: 'warning' },
+  archived: { label: 'Lưu trữ', tone: 'neutral' },
 } as const;
-const VERSION = {
-  certified: <StatusDot tone="success">Chứng nhận</StatusDot>,
-  draft: <StatusDot tone="warning">Nháp</StatusDot>,
-  archived: <Badge tone="neutral">Lưu trữ</Badge>,
-};
+
+function StatusOf({ status }: { status: keyof typeof STATUS }) {
+  return <StatusChip tone={STATUS[status].tone}>{STATUS[status].label}</StatusChip>;
+}
 
 export default function MetricCatalogPage() {
   const { navigate, routeId } = useAppState();
+  const toast = useToast();
   const [creating, setCreating] = useState(false);
+  const [retiring, setRetiring] = useState<CatalogMetric | null>(null);
   const metrics = useV1(['listCatalogMetrics'], listCatalogMetrics);
-  const [picked, setPicked] = useState<string | undefined>(routeId || undefined);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [openId, setOpenId] = useState<string | null | undefined>(routeId || undefined);
   // "Theo cây" (AN-07): outcome metrics above the metrics they are made of.
   const [byTree, setByTree] = useState(false);
   const tree = useV1(['getMetricTree'], byTree ? getMetricTree : null);
-  const items = metrics.data?.items ?? [];
-  const id = picked ?? items[0]?.id;
-  // MetricView has no domain (PROPOSAL): a metric without one adds no empty "Domain: " option.
-  const domains = [...new Set(items.map((m) => m.domain).filter(Boolean))];
-  const q = query.trim().toLowerCase();
-  const shown = items.filter(
-    (m) =>
-      (filter === 'all' || m.status === filter || m.domain === filter) &&
-      (!q || `${m.code} ${m.name}`.toLowerCase().includes(q)),
-  );
+  const items = useMemo(() => metrics.data?.items ?? [], [metrics.data]);
+  // The first metric is open until someone closes the panel or opens another.
+  const id = openId === undefined ? items[0]?.id : openId;
+  const view = useTableView(items, {
+    search: (m) => `${m.code} ${m.name} ${m.domain}`,
+    filters: [
+      { id: 'status', label: 'Trạng thái', value: (m) => STATUS[m.status].label },
+      // MetricView has no domain (PROPOSAL): a metric without one adds no empty value.
+      { id: 'domain', label: 'Domain', value: (m) => m.domain },
+    ],
+    sorts: [
+      { id: 'code', value: (m) => m.code },
+      { id: 'name', value: (m) => m.name },
+    ],
+    url: true,
+  });
+  const retire = useV1Mutation((metric: CatalogMetric) => retireMetric(metric.id), {
+    invalidates: [['listCatalogMetrics'], ['getMetricTree']],
+    onSuccess: (_, metric) => {
+      setRetiring(null);
+      if (metric.id === id) setOpenId(null);
+      toast({ tone: 'success', message: `${metric.code} đã ngừng dùng.` });
+    },
+  });
 
   return (
-    <div className="flex min-h-full max-[1023px]:flex-col">
-      <div className="flex w-[360px] shrink-0 flex-col gap-da-sm border-r border-border px-da-md pt-da-md max-[1023px]:w-full">
-        <p className="text-muted-foreground da-caption">
-          Chỉ số trên bảng của kho đã nối. Văn bản không thành chỉ số ở màn này.
-        </p>
-        <Button kind="primary" icon="plus" onClick={() => setCreating(true)}>
-          Tạo chỉ số
-        </Button>
-        <CreateMetricDialog
-          open={creating}
-          onClose={() => setCreating(false)}
-          onCreated={(created) => {
-            setCreating(false);
-            navigate('data', 'METRIC', created);
-          }}
-        />
-        <Input
-          icon="search"
-          aria-label="Tìm chỉ số"
-          placeholder="Tìm chỉ số, cột, định nghĩa…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <FilterChips<Filter>
-          label="Lọc chỉ số"
-          value={filter}
-          onChange={setFilter}
-          items={[
-            { value: 'all', label: 'Tất cả' },
-            { value: 'certified', label: 'Chứng nhận' },
-            { value: 'draft', label: 'Nháp' },
-            ...domains.map((d) => ({ value: d, label: `Domain: ${d}` })),
-          ]}
-        />
-        <FilterChips<'list' | 'tree'>
-          label="Cách xếp"
-          value={byTree ? 'tree' : 'list'}
-          onChange={(v) => setByTree(v === 'tree')}
-          items={[
-            { value: 'list', label: 'Danh sách' },
-            { value: 'tree', label: 'Theo cây' },
-          ]}
-        />
-        <AsyncRegion state={metrics} what="chỉ số" skeletonRows={6}>
-          {() =>
-            byTree && tree.data ? (
-              <MetricTreeList
-                metrics={shown}
-                identities={tree.data}
-                render={(m) => (
-                  <MetricCard
-                    key={m.id}
-                    metric={m}
-                    selected={m.id === id}
-                    onSelect={() => setPicked(m.id)}
-                  />
-                )}
-              />
-            ) : (
-              <ul aria-label="Chỉ số" className="flex flex-col">
-                {shown.map((m) => (
-                  <MetricCard
-                    key={m.id}
-                    metric={m}
-                    selected={m.id === id}
-                    onSelect={() => setPicked(m.id)}
-                  />
-                ))}
-                {shown.length === 0 && (
-                  <li className="py-da-md text-muted-foreground da-body-small">
-                    Không có chỉ số khớp.
-                  </li>
-                )}
-              </ul>
-            )
-          }
-        </AsyncRegion>
-      </div>
-      <div className="min-w-0 flex-1 px-da-xl pb-da-2xl pt-da-lg">
-        {id && <ProfileView key={id} id={id} />}
-      </div>
-    </div>
-  );
-}
-
-function MetricCard({
-  metric,
-  selected,
-  onSelect,
-}: {
-  metric: CatalogMetric;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const status = STATUS[metric.status];
-  return (
-    <li>
-      <Button
-        kind="ghost"
-        aria-current={selected ? 'true' : undefined}
-        onClick={onSelect}
-        className={cn(
-          'h-auto w-full flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
-          selected ? 'border-border bg-card' : 'border-transparent hover:bg-subtle',
-        )}
+    <div className="flex min-h-full flex-col">
+      <PageHeader
+        bordered
+        kind="model"
+        breadcrumb={['Dữ liệu', 'Chỉ số']}
+        title="Chỉ số"
+        description="Định nghĩa dùng chung trên bảng của kho đã nối: hỏi bằng lời, kéo thả hay agent đều tính theo cùng công thức. Văn bản không thành chỉ số ở màn này."
+      />
+      <ManagePage
+        view={view}
+        noun="chỉ số"
+        searchPlaceholder="Tìm mã, tên hoặc domain"
+        rowKey={(m) => m.id}
+        rowLabel={(m) => `${m.code} ${m.name}`}
+        loading={metrics.loading && !metrics.data}
+        error={
+          metrics.error && !metrics.data ? (
+            <Notice
+              tone="error"
+              action={
+                <Button kind="secondary" size="sm" onClick={metrics.reload}>
+                  Thử lại
+                </Button>
+              }
+            >
+              Không tải được chỉ số. {metrics.error.message}
+            </Notice>
+          ) : undefined
+        }
+        onCreate={() => setCreating(true)}
+        createLabel="Tạo chỉ số"
+        onOpen={(m) => setOpenId(m.id)}
+        openKey={id}
+        rowActions={(m) => [
+          { label: 'Mở định nghĩa', onSelect: () => navigate('data', 'METRIC', m.id) },
+          // A metric in a filed report stays: the api refuses to retire it (409 in_use).
+          ...(m.in_filed_report
+            ? []
+            : [
+                { kind: 'separator' as const },
+                { label: 'Ngừng dùng', danger: true, onSelect: () => setRetiring(m) },
+              ]),
+        ]}
+        toolbar={
+          <Segmented<'list' | 'tree'>
+            variant="outline"
+            label="Cách xếp"
+            value={byTree ? 'tree' : 'list'}
+            onChange={(next) => setByTree(next === 'tree')}
+            items={[
+              { value: 'list', label: 'Bảng' },
+              { value: 'tree', label: 'Theo cây' },
+            ]}
+          />
+        }
+        body={
+          !byTree ? undefined : tree.error ? (
+            <Notice tone="error">Không tải được cây chỉ số. {tree.error.message}</Notice>
+          ) : !tree.data ? (
+            <p className="text-[13px] text-muted-foreground">Đang dựng cây chỉ số…</p>
+          ) : (
+            <MetricTreeList
+              metrics={view.matchedRows}
+              identities={tree.data}
+              render={(m) => (
+                <li key={m.id} className="list-none">
+                  <button
+                    type="button"
+                    aria-current={m.id === id ? 'true' : undefined}
+                    onClick={() => setOpenId(m.id)}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted aria-[current=true]:bg-muted"
+                  >
+                    <span className="font-mono text-[12px]">
+                      {m.code} v{m.version}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                    <StatusOf status={m.status} />
+                  </button>
+                </li>
+              )}
+            />
+          )
+        }
+        columns={[
+          {
+            id: 'code',
+            header: 'Mã',
+            cell: (m) => (
+              <span className="font-mono text-[12px]">
+                {m.code} v{m.version}
+              </span>
+            ),
+          },
+          { id: 'name', header: 'Tên', cell: (m) => <span className="font-medium">{m.name}</span> },
+          { header: 'Domain', cell: (m) => m.domain || '—' },
+          {
+            header: 'Dùng bởi',
+            cell: (m) => <span className="text-muted-foreground">{m.usage_text || '—'}</span>,
+          },
+          {
+            header: 'Trạng thái',
+            cell: (m) => <StatusOf status={m.status} />,
+          },
+        ]}
+        detail={
+          id && (
+            <DetailPanel
+              label="Chi tiết chỉ số"
+              title={items.find((m) => m.id === id)?.code ?? 'Chỉ số'}
+              width="lg"
+              onClose={() => setOpenId(null)}
+            >
+              <ProfileView key={id} id={id} />
+            </DetailPanel>
+          )
+        }
+      />
+      <CreateMetricDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(created) => {
+          setCreating(false);
+          navigate('data', 'METRIC', created);
+        }}
+      />
+      <ConfirmDialog
+        open={retiring !== null}
+        title={`Ngừng dùng ${retiring?.code ?? ''}?`}
+        confirmLabel="Ngừng dùng"
+        loading={retire.pending}
+        error={retire.error && retireError(retire.error)}
+        onConfirm={() => retiring && retire.run(retiring)}
+        onCancel={() => setRetiring(null)}
       >
-        <span className="flex items-center gap-da-sm">
-          <span className="text-foreground da-mono">
-            {metric.code} v{metric.version}
-          </span>
-          <span className="ml-auto">
-            <StatusDot tone={status.tone}>{status.label}</StatusDot>
-          </span>
-        </span>
-        <span className="text-foreground da-body-small">{metric.name}</span>
-        {metric.usage_text && (
-          <span className="text-muted-foreground da-caption">{metric.usage_text}</span>
-        )}
-      </Button>
-    </li>
+        {retiring?.usage_text && <p>Đang dùng: {retiring.usage_text}.</p>}
+        Câu hỏi mới không tính theo chỉ số này nữa. Các phiên bản, câu trả lời cũ và lịch sử vẫn
+        giữ.
+      </ConfirmDialog>
+    </div>
   );
 }
 
@@ -209,10 +244,10 @@ function ProfileView({ id }: { id: string }) {
         <div className="flex flex-col gap-da-md">
           <div className="flex items-start gap-da-md">
             <div className="flex min-w-0 flex-1 flex-col gap-da-xs">
-              <h1 className="flex items-center gap-[10px] text-foreground da-heading-1">
+              <h2 className="flex items-center gap-[10px] text-[18px] font-semibold leading-7">
                 {p.name}
-                <StatusDot tone={STATUS[p.status].tone}>{STATUS[p.status].label}</StatusDot>
-              </h1>
+                <StatusOf status={p.status} />
+              </h2>
               <p className="text-muted-foreground da-mono">{p.meta_line}</p>
             </div>
             <Button icon="agent" onClick={() => ask(p)}>
@@ -263,7 +298,7 @@ function ProfileView({ id }: { id: string }) {
               <ul className="flex flex-col gap-da-sm da-body-small">
                 {p.quality.map((q) => (
                   <li key={q.text} className="flex items-center gap-da-md text-foreground">
-                    <StatusDot tone={q.ok ? 'success' : 'warning'}>{q.label}</StatusDot>
+                    <StatusChip tone={q.ok ? 'success' : 'warning'}>{q.label}</StatusChip>
                     {q.text}
                   </li>
                 ))}
@@ -297,20 +332,12 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
                   <Button
                     kind="ghost"
                     onClick={() => navigate('data', l.open!.page, l.open!.id)}
-                    className={cn(
-                      'h-auto w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm text-left',
-                      l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
-                    )}
+                    className={cn('h-auto text-left', lineageBox(l.current))}
                   >
                     <LineageBody node={l} />
                   </Button>
                 ) : (
-                  <span
-                    className={cn(
-                      'flex w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm',
-                      l.current ? 'border-primary bg-card' : 'border-border bg-subtle',
-                    )}
-                  >
+                  <span className={cn('flex', lineageBox(l.current))}>
                     <LineageBody node={l} />
                   </span>
                 )}
@@ -327,7 +354,7 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
                 <Icon name="agent" className="text-muted-foreground" />
                 <span className="flex flex-col">
                   <span className="text-foreground da-body-small">{a.name}</span>
-                  <StatusDot tone={a.tone}>{a.state}</StatusDot>
+                  <StatusChip tone={a.tone}>{a.state}</StatusChip>
                 </span>
               </li>
             ))}
@@ -353,6 +380,12 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
   );
 }
 
+const lineageBox = (current: boolean | undefined) =>
+  cn(
+    'w-[136px] flex-col gap-[2px] rounded-md border px-da-sm py-da-sm',
+    current ? 'border-primary bg-card' : 'border-border bg-subtle',
+  );
+
 function LineageBody({ node }: { node: MetricProfile['lineage'][number] }) {
   return (
     <>
@@ -367,61 +400,56 @@ function LineageBody({ node }: { node: MetricProfile['lineage'][number] }) {
   );
 }
 
+const retireError = (error: Error) =>
+  error instanceof V1Error && error.code === 'in_use'
+    ? 'Chỉ số nằm trong một báo cáo đã nộp nên không ngừng dùng được.'
+    : error instanceof V1Error && error.code === 'invalid_state'
+      ? 'Chỉ số này đã ngừng dùng.'
+      : error.message;
+
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-da-md rounded-md border border-border bg-card p-da-md">
-      <h2 className="text-foreground da-heading-3">{title}</h2>
+      <h3 className="text-[14px] font-semibold">{title}</h3>
       {children}
     </section>
   );
 }
 
-const VERSION_LABEL = { certified: 'Chứng nhận', draft: 'Nháp', archived: 'Lưu trữ' } as const;
+// The profile's tables keep the panel's denser cells.
+const HEAD = 'bg-subtle px-da-sm py-da-sm';
+const CELL = 'px-da-sm py-[7px] text-foreground';
+const TABLE =
+  'w-full border-collapse overflow-hidden rounded-md border border-border da-body-small';
+const ROW = 'border-b border-border last:border-b-0';
 
 function VersionTable({ versions }: { versions: MetricProfile['versions'] }) {
   const view = useTableView(versions, {
-    search: (v) => `v${v.version} ${v.change} ${v.effective} ${VERSION_LABEL[v.status]}`,
-    filters: [{ id: 'status', label: 'Trạng thái', value: (v) => VERSION_LABEL[v.status] }],
+    search: (v) => `v${v.version} ${v.change} ${v.effective} ${STATUS[v.status].label}`,
+    filters: [{ id: 'status', label: 'Trạng thái', value: (v) => STATUS[v.status].label }],
     sorts: [
       { id: 'version', value: (v) => v.version },
       { id: 'change', value: (v) => v.change },
       { id: 'effective', value: (v) => v.effective },
-      { id: 'status', value: (v) => VERSION_LABEL[v.status] },
+      { id: 'status', value: (v) => STATUS[v.status].label },
     ],
     pageSize: 50,
   });
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản chỉ số" />
-      <table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="version" className="px-da-sm py-da-sm font-normal">
-              Phiên bản
-            </SortableTh>
-            <SortableTh view={view} column="change" className="px-da-sm py-da-sm font-normal">
-              Thay đổi
-            </SortableTh>
-            <SortableTh view={view} column="effective" className="px-da-sm py-da-sm font-normal">
-              Hiệu lực
-            </SortableTh>
-            <SortableTh view={view} column="status" className="px-da-sm py-da-sm font-normal">
-              Trạng thái
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((v) => (
-            <tr key={v.version} className="border-b border-border text-foreground last:border-b-0">
-              <td className="px-da-sm py-[7px]">{`v${v.version}`}</td>
-              <td className="px-da-sm py-[7px]">{v.change}</td>
-              <td className="px-da-sm py-[7px]">{v.effective}</td>
-              <td className="px-da-sm py-[7px]">{VERSION[v.status]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <TablePager view={view} />
+      <RecordTable
+        view={view}
+        className={TABLE}
+        rowClassName={ROW}
+        rowKey={(v) => String(v.version)}
+        columns={[
+          { id: 'version', header: 'Phiên bản', cell: (v) => `v${v.version}` },
+          { id: 'change', header: 'Thay đổi', cell: (v) => v.change },
+          { id: 'effective', header: 'Hiệu lực', cell: (v) => v.effective },
+          { id: 'status', header: 'Trạng thái', cell: (v) => <StatusOf status={v.status} /> },
+        ].map((column) => ({ ...column, headerClassName: HEAD, className: CELL }))}
+      />
     </>
   );
 }
@@ -441,38 +469,18 @@ function UsageTable({ rows }: { rows: MetricProfile['usage'] }) {
   return (
     <>
       <TableToolbar view={view} placeholder="Tìm nơi dùng…" searchLabel="Tìm nơi dùng" />
-      <table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="place" className="px-da-sm py-da-sm font-normal">
-              Nơi dùng
-            </SortableTh>
-            <SortableTh view={view} column="kind" className="px-da-sm py-da-sm font-normal">
-              Loại
-            </SortableTh>
-            <SortableTh view={view} column="version" className="px-da-sm py-da-sm font-normal">
-              Phiên bản
-            </SortableTh>
-            <SortableTh view={view} column="last" className="px-da-sm py-da-sm font-normal">
-              Lần cuối
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((u) => (
-            <tr
-              key={`${u.place}-${u.kind}`}
-              className="border-b border-border text-foreground last:border-b-0"
-            >
-              <td className="px-da-sm py-[7px]">{u.place}</td>
-              <td className="px-da-sm py-[7px]">{u.kind}</td>
-              <td className="px-da-sm py-[7px]">{u.version}</td>
-              <td className="px-da-sm py-[7px]">{u.last}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <TablePager view={view} />
+      <RecordTable
+        view={view}
+        className={TABLE}
+        rowClassName={ROW}
+        rowKey={(u) => `${u.place}-${u.kind}`}
+        columns={[
+          { id: 'place', header: 'Nơi dùng', cell: (u) => u.place },
+          { id: 'kind', header: 'Loại', cell: (u) => u.kind },
+          { id: 'version', header: 'Phiên bản', cell: (u) => u.version },
+          { id: 'last', header: 'Lần cuối', cell: (u) => u.last },
+        ].map((column) => ({ ...column, headerClassName: HEAD, className: CELL }))}
+      />
     </>
   );
 }

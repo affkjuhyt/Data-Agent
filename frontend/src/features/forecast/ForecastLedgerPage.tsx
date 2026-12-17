@@ -8,7 +8,7 @@ import { Card } from '../../design-system/Card';
 import { Checkbox } from '../../design-system/Checkbox';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { csvCell } from '../../lib/csv';
 import { cn } from '../../lib/utils';
 import {
@@ -212,11 +212,11 @@ function LedgerBody({
       head: 'Trong 80 / 95%',
       cell: (r) =>
         r.inside80 === null || r.inside95 === null ? (
-          <StatusDot tone="idle">Chờ công bố</StatusDot>
+          <StatusChip tone="idle">Chờ công bố</StatusChip>
         ) : (
-          <StatusDot tone={r.inside95 ? (r.inside80 ? 'success' : 'warning') : 'error'}>
+          <StatusChip tone={r.inside95 ? (r.inside80 ? 'success' : 'warning') : 'error'}>
             {insideText(r)}
-          </StatusDot>
+          </StatusChip>
         ),
     },
     {

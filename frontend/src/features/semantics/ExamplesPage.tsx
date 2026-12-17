@@ -6,7 +6,7 @@ import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -138,9 +138,9 @@ export default function ExamplesPage() {
                         {e.source_label}
                       </td>
                       <td className="px-da-lg py-da-md">
-                        <StatusDot tone={e.status === 'verified' ? 'success' : 'warning'}>
+                        <StatusChip tone={e.status === 'verified' ? 'success' : 'warning'}>
                           {e.status === 'verified' ? 'Đã kiểm tra' : 'Chờ xem'}
-                        </StatusDot>
+                        </StatusChip>
                       </td>
                     </tr>
                   ))}

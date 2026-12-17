@@ -15,14 +15,17 @@ vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeI
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => server.resetHandlers(...createHandlers()));
-afterEach(() => navigate.mockReset());
+afterEach(() => {
+  navigate.mockReset();
+  window.history.replaceState(null, '', '/');
+});
 afterAll(() => server.close());
 
 describe('MetricCatalogPage', () => {
   it('opens the first metric with its lineage and the drafted change', async () => {
     render(<MetricCatalogPage />);
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Nợ xấu \(%\)/ }),
+      await screen.findByRole('heading', { level: 2, name: /Nợ xấu \(%\)/ }),
     ).toBeInTheDocument();
     const lineage = await screen.findByRole('list', { name: 'Lineage' });
     // Upstream first, the metric, then its uses summed up.
@@ -59,24 +62,41 @@ describe('MetricCatalogPage', () => {
 
   it('filters and picks another metric', async () => {
     render(<MetricCatalogPage />);
-    await screen.findByRole('heading', { level: 1, name: /Nợ xấu \(%\)/ });
-    fireEvent.click(screen.getByRole('radio', { name: 'Nháp' }));
-    const list = screen.getByRole('list', { name: 'Chỉ số' });
-    expect(within(list).getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('radio', { name: 'Domain: Bán lẻ' }));
-    fireEvent.click(within(list).getByRole('button', { name: /GROSS_MARGIN/ }));
+    await screen.findByRole('heading', { level: 2, name: /Nợ xấu \(%\)/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
+    const status = screen.getByRole('group', { name: 'Trạng thái' });
+    fireEvent.click(within(status).getByRole('checkbox', { name: 'Nháp' }));
+    expect(screen.getByText(/Tìm thấy/)).toHaveTextContent(/Tìm thấy 1 \//);
+    fireEvent.click(within(status).getByRole('checkbox', { name: 'Nháp' }));
+    const domain = screen.getByRole('group', { name: 'Domain' });
+    fireEvent.click(within(domain).getByRole('checkbox', { name: 'Bán lẻ' }));
+    fireEvent.click(screen.getByRole('row', { name: /GROSS_MARGIN/ }));
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Biên lợi nhuận gộp/ }),
+      await screen.findByRole('heading', { level: 2, name: /Biên lợi nhuận gộp/ }),
     ).toBeInTheDocument();
     expect(screen.getByText('GROSS_MARGIN = …')).toBeInTheDocument();
+  });
+
+  it('retires a metric after a confirm', async () => {
+    render(<MetricCatalogPage />);
+    const row = await screen.findByRole('row', { name: /GROSS_MARGIN/ });
+    fireEvent.click(within(row).getByRole('button', { name: /Thao tác với GROSS_MARGIN/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ngừng dùng' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Ngừng dùng GROSS_MARGIN?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Ngừng dùng' }));
+    await waitFor(() => expect(screen.queryByRole('row', { name: /GROSS_MARGIN/ })).toBeNull());
   });
 
   it('R1-07 creates a metric as a draft and opens its page', async () => {
     render(<MetricCatalogPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo chỉ số' }));
     const dialog = await screen.findByRole('dialog', { name: 'Tạo chỉ số' });
-    fireEvent.change(within(dialog).getByPlaceholderText('NET_REVENUE'), { target: { value: 'loi_gop' } });
-    fireEvent.change(within(dialog).getByPlaceholderText('Doanh thu thuần'), { target: { value: 'Lãi gộp' } });
+    fireEvent.change(within(dialog).getByPlaceholderText('NET_REVENUE'), {
+      target: { value: 'loi_gop' },
+    });
+    fireEvent.change(within(dialog).getByPlaceholderText('Doanh thu thuần'), {
+      target: { value: 'Lãi gộp' },
+    });
     fireEvent.change(within(dialog).getByPlaceholderText('doanh_thu - chiet_khau'), {
       target: { value: 'doanh_thu - gia_von' },
     });
@@ -88,7 +108,9 @@ describe('MetricCatalogPage', () => {
     render(<MetricCatalogPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo chỉ số' }));
     const dialog = await screen.findByRole('dialog', { name: 'Tạo chỉ số' });
-    fireEvent.change(within(dialog).getByPlaceholderText('NET_REVENUE'), { target: { value: '1 sai' } });
+    fireEvent.change(within(dialog).getByPlaceholderText('NET_REVENUE'), {
+      target: { value: '1 sai' },
+    });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo bản nháp' }));
     expect(await within(dialog).findByText(/Mã chỉ số bắt đầu bằng chữ/)).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();

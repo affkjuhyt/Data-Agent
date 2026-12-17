@@ -7,7 +7,7 @@ import { Button } from '../../design-system/Button';
 import { FilterChips } from '../../design-system/FilterChips';
 import { Icon, type IconName } from '../../design-system/Icon';
 import { Input } from '../../design-system/Input';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tooltip } from '../../design-system/Tooltip';
 import { folds } from '../../lib/fold';
 import { cn } from '../../lib/utils';
@@ -75,14 +75,14 @@ const MARK_TONE: Record<Mark['tone'], string> = {
   warning: 'bg-warning-subtle text-warning',
 };
 
-export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 32 | 40 }) {
+export function ConnectorIcon({ code, size = 40 }: { code: string; size?: 24 | 32 | 40 }) {
   const mark = MARK[code] ?? { icon: 'database' as const, tone: 'subtle' as const };
   return (
     <span
       aria-hidden
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-md font-bold da-label',
-        size === 40 ? 'size-10' : 'size-8',
+        size === 40 ? 'size-10' : size === 32 ? 'size-8' : 'size-6 text-[10px]',
         MARK_TONE[mark.tone],
       )}
     >
@@ -185,9 +185,9 @@ function ConnectorCard({
           {connector.subtitle ?? CATEGORY[connector.category]}
         </span>
         {connector.connected_count > 0 && (
-          <StatusDot tone="success">Đã kết nối · {connector.connected_count}</StatusDot>
+          <StatusChip tone="success">Đã kết nối · {connector.connected_count}</StatusChip>
         )}
-        {connector.badge === 'new' && <StatusDot tone="info">Mới</StatusDot>}
+        {connector.badge === 'new' && <StatusChip tone="info">Mới</StatusChip>}
         {connector.badge === 'upload' && <Badge>Tải lên</Badge>}
         {connector.badge === 'engineering' && <Badge>Cho đội kỹ thuật</Badge>}
       </span>
@@ -251,7 +251,7 @@ function ConnectedList({ sources }: { sources: SourceRow[] | undefined }) {
                 <span className="min-w-0 flex-1 truncate text-foreground da-body-strong">
                   {source.name}
                 </span>
-                <StatusDot tone={sourceTone(source)}>{source.status_label}</StatusDot>
+                <StatusChip tone={sourceTone(source)}>{source.status_label}</StatusChip>
               </span>
               <span className="w-full text-foreground da-body-small">
                 {source.status_reason ?? `Mới nhất ${freshnessText(source)}`}

@@ -7,12 +7,8 @@ import { listWorkspaces } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
- * Boards on the Dashboard (AN-11, after Elton's dashboards by prompt), on what already keeps a
- * result and refreshes it: a session's tiles.
- * - "Dựng bảng": the person says what the board should show; Hỏi đáp answers it with the agent's
- *   charts, and "Lưu vào phiên → Phiên mới" keeps them as a board. Nothing is written before
- *   that choice.
- * - "Bảng của bạn": the sessions, newest first, each opened as its notebook to read or refresh.
+ * A board is a session's tiles, which already keep and refresh a result. "Dựng bảng" only asks
+ * Hỏi đáp; nothing is written until the person saves the answer to a new session.
  */
 const BOARDS_SHOWN = 6;
 
@@ -70,9 +66,8 @@ export function YourBoards({ onOpen }: { onOpen: (workspaceId: string) => void }
                     <span className="text-foreground da-body-strong">{board.title}</span>
                     <span className="text-muted-foreground da-caption">
                       {board.tile_count} ô
-                      {board.last_refreshed_at
-                        ? ` · làm mới ${formatRelative(board.last_refreshed_at)}`
-                        : ''}
+                      {board.last_refreshed_at &&
+                        `, làm mới ${formatRelative(board.last_refreshed_at)}`}
                     </span>
                   </Button>
                 </li>

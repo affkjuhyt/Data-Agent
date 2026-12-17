@@ -5,7 +5,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatElapsed } from '../../lib/formatVN';
 import { listWorkspaces } from '../../lib/v1/api';
@@ -129,7 +129,7 @@ function SessionList() {
 
 function SessionState({ ws }: { ws: Workspace }) {
   if (ws.agent_state === 'waiting_you') return <Badge tone="warning">Chờ bạn</Badge>;
-  if (ws.agent_state === 'running') return <StatusDot tone="info">Agent đang chạy</StatusDot>;
+  if (ws.agent_state === 'running') return <StatusChip tone="info">Agent đang chạy</StatusChip>;
   return (
     <span className="shrink-0 text-muted-foreground da-caption">
       {formatElapsed(ws.updated_at)}

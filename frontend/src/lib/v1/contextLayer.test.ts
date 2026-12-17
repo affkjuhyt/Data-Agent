@@ -265,12 +265,12 @@ describe('the context layer from the api', () => {
         direction: 'both',
         grouped: false,
       },
-      [{ ok: true, label: 'Đạt', text: 'not_null · không vi phạm · 01/10/2026' }],
+      [{ ok: true, label: 'Đạt', text: 'not_null: không vi phạm, 01/10/2026' }],
     );
     expect(p).toMatchObject({
       name: 'Nợ xấu (%)',
       status: 'certified',
-      meta_line: 'NPL · v4 · hiệu lực từ 01/03/2026 · đơn vị %',
+      meta_line: 'NPL, v4, hiệu lực từ 01/03/2026, đơn vị %',
       definition: { expression: 'NPL v4', note: 'Dư nợ nhóm 3–5 / tổng dư nợ' },
       change_notice: { title: 'Đang có bản nháp v5', text: 'Cơ cấu lần 2', draft_version: 5 },
       usage_note: 'Dùng ở 1 data product, 0 trang tri thức.',
@@ -317,8 +317,8 @@ describe('the context layer from the api', () => {
         rule('qr-3', 'ma_kh', result(true, 0, at)),
       ]),
     ).toEqual([
-      { ok: true, label: 'Đạt', text: 'not_null · ma_kh · không vi phạm · 01/10/2026' },
-      { ok: false, label: 'Cảnh báo', text: 'not_null · du_no · 4 vi phạm · 01/10/2025' },
+      { ok: true, label: 'Đạt', text: 'not_null, ma_kh: không vi phạm, 01/10/2026' },
+      { ok: false, label: 'Cảnh báo', text: 'not_null, du_no: 4 vi phạm, 01/10/2025' },
     ]);
   });
 });

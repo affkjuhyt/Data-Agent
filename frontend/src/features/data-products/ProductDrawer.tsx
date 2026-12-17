@@ -3,7 +3,7 @@ import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { Tabs } from '../../design-system/Tabs';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
@@ -233,7 +233,7 @@ function QualityTab({ product }: { product: DataProductDetail }) {
       </p>
       {product.checks.map((c) => (
         <div key={c.text} className="flex items-center gap-da-md">
-          <StatusDot tone={CHECK[c.state].tone}>{CHECK[c.state].label}</StatusDot>
+          <StatusChip tone={CHECK[c.state].tone}>{CHECK[c.state].label}</StatusChip>
           <span className="min-w-0 flex-1 text-foreground da-body-small">{c.text}</span>
         </div>
       ))}
@@ -347,7 +347,7 @@ function VersionsTab({ product }: { product: DataProductDetail }) {
               </td>
               <td className="border-t border-border px-da-md py-da-sm">
                 {state.dot ? (
-                  <StatusDot tone={state.dot}>{state.label}</StatusDot>
+                  <StatusChip tone={state.dot}>{state.label}</StatusChip>
                 ) : (
                   <Badge>{state.label}</Badge>
                 )}

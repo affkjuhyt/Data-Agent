@@ -1,6 +1,6 @@
 import { Button } from '../../design-system/Button';
 import { KpiCard } from '../../design-system/KpiCard';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import type { MyMetric } from '../../lib/v1/home';
 
@@ -52,7 +52,7 @@ export function MyMetrics({
           label={m.label}
           value={m.value}
           delta={m.delta}
-          status={m.certified ? <StatusDot tone="success">Chứng nhận</StatusDot> : undefined}
+          status={m.certified ? <StatusChip tone="success">Chứng nhận</StatusChip> : undefined}
         >
           {m.note && <span className="text-muted-foreground da-caption">{m.note}</span>}
           {m.series.length > 0 && (

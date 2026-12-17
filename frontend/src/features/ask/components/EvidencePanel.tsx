@@ -10,7 +10,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
-import { StatusDot } from '../../../design-system/StatusDot';
+import { StatusChip } from '../../../design-system/StatusChip';
 import { formatDateTime, formatDuration, formatNumber, formatTime } from '../../../lib/formatVN';
 import { getAnswerLineage, newerDefinitions } from '../../../lib/v1/questions';
 import { CITATION_TAGS, FRESHNESS_LABELS, GENERATED_BY_LABELS, TRUNCATION_LABELS } from '../labels';
@@ -64,7 +64,7 @@ function RunDetail({ run, index, total }: { run: EvidenceRun; index: number; tot
       {total > 1 && <span className="pb-da-sm text-foreground da-body-strong">Kết quả {index + 1} / {total}</span>}
 
       <KV k="Nhãn tin cậy">
-        <StatusDot tone={level === 'EXPLORATORY' ? 'warning' : 'success'}>{trustLabel(level)}</StatusDot>
+        <StatusChip tone={level === 'EXPLORATORY' ? 'warning' : 'success'}>{trustLabel(level)}</StatusChip>
       </KV>
 
       {governed ? (
@@ -93,9 +93,9 @@ function RunDetail({ run, index, total }: { run: EvidenceRun; index: number; tot
       </KV>
       {fresh && (
         <KV k="Độ mới">
-          <StatusDot tone={FRESH_TONE[fresh.tone]} colorText>
+          <StatusChip tone={FRESH_TONE[fresh.tone]}>
             {fresh.label}{typeof prov?.age_seconds === 'number' ? ` · ${formatDuration(prov.age_seconds * 1000)}` : ''}
-          </StatusDot>
+          </StatusChip>
         </KV>
       )}
       <KV k="Phân loại">{prov?.classification}</KV>
@@ -234,9 +234,9 @@ export function EvidencePanel({ message, onClose }: { message: AskMessage | null
       {newer.length ? (
         <KV k="Định nghĩa">
           {newer.map(d => (
-            <StatusDot key={d.name} tone="warning">
+            <StatusChip key={d.name} tone="warning">
               Đã có định nghĩa mới: {d.name} v{d.version}
-            </StatusDot>
+            </StatusChip>
           ))}
         </KV>
       ) : null}

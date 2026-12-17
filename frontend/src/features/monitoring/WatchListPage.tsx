@@ -7,7 +7,7 @@ import { EmptyState } from '../../design-system/EmptyState';
 import { Menu } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatTime } from '../../lib/formatVN';
 import {
@@ -164,7 +164,7 @@ function WatchList({ items }: { items: Monitor[] }) {
               onChange={(on) => toggle('state', s, on)}
               label={STATE[s].label}
             >
-              <StatusDot tone={STATE[s].tone}>{STATE[s].label}</StatusDot>
+              <StatusChip tone={STATE[s].tone}>{STATE[s].label}</StatusChip>
             </FilterRow>
           ))}
         </FilterGroup>
@@ -234,7 +234,7 @@ function WatchList({ items }: { items: Monitor[] }) {
                   </td>
                   <td className="px-da-md py-[10px]">{m.condition_text}</td>
                   <td className="px-da-md py-[10px]">
-                    <StatusDot tone={STATE[m.state].tone}>{STATE[m.state].label}</StatusDot>
+                    <StatusChip tone={STATE[m.state].tone}>{STATE[m.state].label}</StatusChip>
                     {m.noise_warning && (
                       <p className="text-warning da-caption">Dễ gây nhiễu (BR-32)</p>
                     )}

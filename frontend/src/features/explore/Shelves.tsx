@@ -3,6 +3,7 @@ import { Button } from '../../design-system/Button';
 import { Checkbox } from '../../design-system/Checkbox';
 import { Icon } from '../../design-system/Icon';
 import { Menu } from '../../design-system/Menu';
+import { Select } from '../../design-system/Select';
 import type { ExploreDimension, ExploreFilter, ExploreModel, Grain } from '../../lib/v1/explore';
 import { cn } from '../../lib/utils';
 import { Dialog } from '../../design-system/Dialog';
@@ -10,21 +11,22 @@ import { FIELD_MIME, type FieldRef } from './FieldList';
 import { filterText } from './format';
 
 /*
- * The shelves of "v3.1 · Khám phá" (2140:15603): Chỉ số (accent pills), Chiều (info-subtle
- * pills), Lọc (subtle pills "Phân khúc = Bán lẻ"), each ending in a dashed "+ kéo vào đây" drop
- * target. The drop target is also a button listing the fields that fit, for keyboard users.
- * A dimension dropped on Lọc, or a filter pill clicked, opens the value picker.
+ * The shelves Chỉ số, Chiều, Lọc and Thời gian. Each drop target is also a menu of the fields
+ * that fit, for keyboard users. A dimension dropped on Lọc, or a filter pill clicked, opens the
+ * value picker.
  */
 export interface ShelfState {
   metric_ids: string[];
   dimension_ids: string[];
   filters: ExploreFilter[];
-  /** K1: the period read ("2013"); none reads every period. */
+  /** The period read ("2013"); none reads every period. */
   period?: string | null;
-  /** K1: cut along time at this grain; with no time dimension on the shelf, the metric's own. */
+  /** Cut along time at this grain; with no time dimension on the shelf, the metric's own. */
   grain?: Grain | null;
 }
 
+const ANY = '_any';
+const SHELF_LABEL = 'w-16 shrink-0 text-muted-foreground da-label';
 const GRAINS: { value: Grain; label: string }[] = [
   { value: 'day', label: 'Ngày' },
   { value: 'week', label: 'Tuần' },
@@ -126,41 +128,36 @@ export function Shelves({
         })}
       </ShelfRow>
 
-      {/* K1: the period and the grain of a cut along time; Khám phá read every period summed. */}
       <div role="group" aria-label="Kệ Thời gian" className="flex flex-wrap items-center gap-da-md">
-        <span className="w-[56px] shrink-0 text-muted-foreground da-caption">Thời gian</span>
-        <label className="inline-flex items-center gap-da-xs text-muted-foreground da-caption">
+        <span className={SHELF_LABEL}>Thời gian</span>
+        <span aria-hidden className="text-[12px] text-muted-foreground">
           Kỳ
-          <select
-            aria-label="Kỳ"
-            value={state.period ?? ''}
-            onChange={(e) => onChange({ ...state, period: e.target.value || null })}
-            className="rounded-sm border border-border bg-card px-da-sm py-[3px] text-foreground da-body-small"
-          >
-            <option value="">Mọi kỳ</option>
-            {[...new Set([...years, ...(state.period ? [state.period] : [])])].map((y) => (
-              <option key={y} value={y}>
-                {/^\d{4}$/.test(y) ? `Năm ${y}` : y}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline-flex items-center gap-da-xs text-muted-foreground da-caption">
+        </span>
+        <Select
+          label="Kỳ"
+          value={state.period ?? ANY}
+          onChange={(value) => onChange({ ...state, period: value === ANY ? null : value })}
+          options={[
+            { value: ANY, label: 'Mọi kỳ' },
+            ...[...new Set([...years, ...(state.period ? [state.period] : [])])].map((y) => ({
+              value: y,
+              label: /^\d{4}$/.test(y) ? `Năm ${y}` : y,
+            })),
+          ]}
+          className="w-[140px]"
+        />
+        <span aria-hidden className="text-[12px] text-muted-foreground">
           Chia theo
-          <select
-            aria-label="Chia theo thời gian"
-            value={state.grain ?? ''}
-            onChange={(e) => onChange({ ...state, grain: (e.target.value || null) as Grain | null })}
-            className="rounded-sm border border-border bg-card px-da-sm py-[3px] text-foreground da-body-small"
-          >
-            <option value="">Không chia</option>
-            {GRAINS.map((g) => (
-              <option key={g.value} value={g.value}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        </span>
+        <Select
+          label="Chia theo thời gian"
+          value={state.grain ?? ANY}
+          onChange={(value) =>
+            onChange({ ...state, grain: value === ANY ? null : (value as Grain) })
+          }
+          options={[{ value: ANY, label: 'Không chia' }, ...GRAINS]}
+          className="w-[140px]"
+        />
       </div>
 
       {editing && (
@@ -227,7 +224,7 @@ function ShelfRow({
         }
       }}
     >
-      <span className="w-16 shrink-0 text-muted-foreground da-label">{label}</span>
+      <span className={SHELF_LABEL}>{label}</span>
       {children}
       <AddTarget label={label} choices={choices} onPick={(field) => onDrop(shelf, field)} />
     </div>

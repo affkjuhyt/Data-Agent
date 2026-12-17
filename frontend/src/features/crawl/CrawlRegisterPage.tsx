@@ -6,7 +6,7 @@ import { Checkbox } from '../../design-system/Checkbox';
 import { Notice } from '../../design-system/Notice';
 import { RadioGroup, RadioOption } from '../../design-system/Radio';
 import { Select } from '../../design-system/Select';
-import { StatusDot } from '../../design-system/StatusDot';
+import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import {
@@ -272,9 +272,9 @@ export default function CrawlRegisterPage() {
                       <td className="truncate px-da-lg py-[10px] text-foreground">{s.seed_url}</td>
                       <td className="px-da-lg py-[10px] text-foreground">{s.format_label}</td>
                       <td className="px-da-lg py-[10px]">
-                        <StatusDot tone={s.robots === 'allowed' ? 'success' : 'error'}>
+                        <StatusChip tone={s.robots === 'allowed' ? 'success' : 'error'}>
                           {s.robots === 'allowed' ? 'Cho phép' : 'Cấm thu tự động'}
-                        </StatusDot>
+                        </StatusChip>
                       </td>
                     </tr>
                   ))}
