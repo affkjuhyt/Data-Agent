@@ -30,7 +30,10 @@ patches:
       - {op: replace, path: /data/EMBEDDING_V1_BASE_URL, value: "http://embed.example.internal/v1"}
   - target: {kind: ConfigMap, name: setup-env}
     patch: |-
-      - {op: replace, path: /data/FRONTEND_ORIGINS, value: "https://data-agent.example.com"}
+      # Every app host signs in and calls the api from its own origin (Keycloak redirect, Kong CORS).
+      - op: replace
+        path: /data/FRONTEND_ORIGINS
+        value: "https://data-agent.example.com,https://agents.data-agent.example.com,https://data.data-agent.example.com,https://analyst.data-agent.example.com,https://admin.data-agent.example.com"
   - target: {kind: ConfigMap, name: frontend-env}
     patch: |-
       - op: replace

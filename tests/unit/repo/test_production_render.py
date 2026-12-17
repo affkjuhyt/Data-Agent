@@ -3,6 +3,7 @@ server; what differs per install comes from the inventory and a missing value st
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 
@@ -101,3 +102,21 @@ def test_production_serves_the_built_frontend_with_its_settings_at_runtime() -> 
 
 def test_the_eval_job_names_no_demo_data_space() -> None:
     assert "EVAL_DATA_SPACE_ID: ''" in (PRODUCTION / "job" / "eval.yaml").read_text()
+
+
+def _overlay_patch_value(target: str, path: str) -> str:
+    overlay = yaml.safe_load(
+        (REPO / "deploy/k8s/overlays/production/kustomization.yaml").read_text()
+    )
+    for patch in overlay["patches"]:
+        if patch["target"].get("name") == target:
+            for op in yaml.safe_load(patch["patch"]):
+                if op["path"] == path:
+                    return op["value"]
+    raise AssertionError(f"no patch of {path} on {target}")
+
+
+def test_the_overlay_allows_every_app_host_as_a_frontend_origin() -> None:
+    hosts = json.loads(_overlay_patch_value("frontend-env", "/data/VITE_APP_HOSTS"))
+    origins = _overlay_patch_value("setup-env", "/data/FRONTEND_ORIGINS").split(",")
+    assert sorted(origins) == sorted(f"https://{host}" for host in hosts.values())
