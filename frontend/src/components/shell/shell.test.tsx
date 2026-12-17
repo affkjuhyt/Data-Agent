@@ -202,8 +202,7 @@ describe('AppRail', () => {
     <AppRail
       apps={AREAS.filter((app) => app.description)}
       active="data"
-      onPickApp={() => {}}
-      appHref={(app) => `/${app}`}
+      landing={() => undefined}
       onOpenCommand={() => {}}
       onOpenNotifications={() => {}}
       agentOpen={false}

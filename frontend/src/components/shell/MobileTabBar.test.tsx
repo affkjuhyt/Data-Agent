@@ -9,7 +9,7 @@ describe('MobileTabBar', () => {
     expect(screen.getByRole('button', { name: /Hỏi/ })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Cần bạn/ })).toHaveTextContent('4');
     fireEvent.click(screen.getByRole('button', { name: /Dữ liệu/ }));
-    expect(onSelect).toHaveBeenCalledWith('sources');
+    expect(onSelect).toHaveBeenCalledWith('data', 'SOURCES');
   });
 
   it('gives Ghim and Của tôi to someone who does not prepare data', () => {

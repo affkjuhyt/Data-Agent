@@ -22,8 +22,7 @@ export function AppRail({
   apps,
   active,
   needsYouCount,
-  onPickApp,
-  appHref,
+  landing,
   onOpenCommand,
   onOpenNotifications,
   agentOpen,
@@ -37,8 +36,7 @@ export function AppRail({
   apps: AreaDef[];
   active: AreaId;
   needsYouCount?: number;
-  onPickApp: (app: AreaId) => void;
-  appHref: (app: AreaId) => string;
+  landing: (app: AreaId) => string | undefined;
   onOpenCommand: () => void;
   onOpenNotifications: () => void;
   agentOpen: boolean;
@@ -56,13 +54,7 @@ export function AppRail({
       className="z-[var(--z-topbar)] flex w-14 shrink-0 flex-col items-center gap-1 bg-shell py-2 text-shell-foreground max-[767px]:h-12 max-[767px]:w-full max-[767px]:flex-row max-[767px]:px-2 max-[767px]:py-0"
     >
       <nav aria-label="Điều hướng app" className="contents">
-        <AppSwitcher
-          apps={apps}
-          active={active}
-          onPick={onPickApp}
-          hrefOf={appHref}
-          triggerClassName={RAIL_BUTTON}
-        />
+        <AppSwitcher apps={apps} active={active} landing={landing} triggerClassName={RAIL_BUTTON} />
         <AppLink
           area="home"
           aria-label="Trang chủ"

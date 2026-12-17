@@ -15,8 +15,8 @@ import {
   appOfArea,
   appOfHost,
   canonicalArea,
-  hrefOf,
   legacyTarget,
+  resolveLegacy,
   type AppHosts,
   type AppKey,
 } from './appHosts';
@@ -37,16 +37,14 @@ type AppArea = Exclude<AppKey, 'root'>;
 type Host = { hosts: AppHosts | null; hostname: string; area: AppArea | null; onRoot: boolean };
 
 function canonical({ area, page, id, _splat }: Params, search: string, host: Host) {
-  const target = legacyTarget(`${routePath(area, page, id)}${_splat ? `/${_splat}` : ''}`);
+  const path = `${routePath(area, page, id)}${_splat ? `/${_splat}` : ''}`;
+  const target = legacyTarget(path);
   if (!target) {
     if (_splat) throw notFound();
     return;
   }
   // A link built on the root domain (email, Slack, bookmark) for a page of an app with its own host.
-  const away =
-    host.onRoot && appOfArea(target.area) !== 'root'
-      ? hrefOf(target.area, target.page, target.id, host)
-      : null;
+  const away = host.onRoot && appOfArea(target.area) !== 'root' ? resolveLegacy(path, host) : null;
   if (away?.external) {
     window.location.replace(`${away.href}${search}`);
     // The page is leaving: never settle, so this app's screen does not mount and call the api.
@@ -63,8 +61,8 @@ function canonical({ area, page, id, _splat }: Params, search: string, host: Hos
 
 function landingOf(host: Host): string {
   if (host.area) return routePath(host.area, firstPageOf(host.area));
-  if (host.onRoot) return routePath('home');
-  return routePath(landingFor().module, landingFor().sub);
+  const { module, sub } = host.onRoot ? { module: 'home', sub: undefined } : landingFor();
+  return routePath(module, sub);
 }
 
 function routeTreeOf(layout: () => ReactElement, host: Host) {
