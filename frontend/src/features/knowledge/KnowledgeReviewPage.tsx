@@ -255,7 +255,9 @@ function FindingsTable({
               )}
             >
               <td className="px-da-lg py-[10px]">
-                <StatusChip tone={SEVERITY[f.severity].tone}>{SEVERITY[f.severity].label}</StatusChip>
+                <StatusChip tone={SEVERITY[f.severity].tone}>
+                  {SEVERITY[f.severity].label}
+                </StatusChip>
               </td>
               <td className="px-da-lg py-[10px] text-foreground">{KIND[f.kind]}</td>
               <td className="px-da-lg py-[10px]">

@@ -237,7 +237,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     // Ngữ nghĩa (lớp ngữ cảnh): /data/metric/<id>, /data/rule/<id>.
     METRIC: { render: () => <MetricPage /> },
     EXAMPLES: { render: () => <ExamplesPage /> },
-    // /data/knowledge/<id>; without an id the first page of the index.
+    // /data/knowledge lists the pages, /data/knowledge/<id> reads one.
     KNOWLEDGE: { render: () => <KnowledgePageView /> },
     AUTHORITY: { render: () => <SourceAuthorityPage /> },
     RULE: { render: () => <DecisionRulePage /> },

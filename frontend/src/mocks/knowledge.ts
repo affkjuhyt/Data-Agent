@@ -13,24 +13,45 @@ import type { components } from '../lib/v1/schema';
 
 /* The knowledge pages of "P07 · Trang tri thức" (2405:14761). */
 function pagesFixture(): KnowledgePageSummary[] {
+  const page = (
+    id: string,
+    title: string,
+    kind: KnowledgePageSummary['kind'],
+    status: KnowledgePageSummary['status'],
+    index_summary: string,
+    latest_version = 1,
+  ): KnowledgePageSummary => ({
+    id,
+    title,
+    kind,
+    status,
+    index_summary,
+    latest_version,
+    updated_at: '2026-10-08T10:00:00+07:00',
+  });
   return [
-    { id: 'kp-bank-b', title: 'Ngân hàng B', kind: 'entity', status: 'certified' },
-    {
-      id: 'kp-deposit-12m',
-      title: 'Lãi suất huy động 12 tháng bình quân',
-      kind: 'metric',
-      status: 'approved',
-    },
-    { id: 'kp-bank-k', title: 'Ngân hàng K', kind: 'entity', status: 'decertified' },
-    { id: 'kp-sbv-rate', title: 'Lãi suất điều hành NHNN', kind: 'source', status: 'certified' },
-    { id: 'kp-fees', title: 'Biểu phí dịch vụ ngân hàng', kind: 'topic', status: 'needs_review' },
-    { id: 'kp-casa', title: 'Tỷ lệ CASA', kind: 'metric', status: 'draft' },
+    page('kp-bank-b', 'Ngân hàng B', 'entity', 'certified', 'Hồ sơ, lãi suất và biểu phí.', 5),
+    page(
+      'kp-deposit-12m',
+      'Lãi suất huy động 12 tháng bình quân',
+      'metric',
+      'approved',
+      'Bình quân 29 ngân hàng, cập nhật hằng tuần.',
+    ),
+    page('kp-bank-k', 'Ngân hàng K', 'entity', 'decertified', 'Hồ sơ và lãi suất.'),
+    page('kp-sbv-rate', 'Lãi suất điều hành NHNN', 'source', 'certified', 'Các mức lãi suất NHNN.'),
+    page('kp-fees', 'Biểu phí dịch vụ ngân hàng', 'topic', 'needs_review', 'So sánh phí.'),
+    page('kp-casa', 'Tỷ lệ CASA', 'metric', 'draft', 'Tiền gửi không kỳ hạn trên tổng tiền gửi.'),
   ];
 }
+
+const BANK_B_BODY =
+  '## Hồ sơ\n\nNgân hàng TMCP quy mô vừa, công bố biểu lãi suất hằng tuần.\n\n## Phí\n\n- Chuyển khoản liên ngân hàng online miễn phí từ 01/09/2026.';
 
 function bankB(): KnowledgePage {
   return {
     ...pagesFixture()[0],
+    body: BANK_B_BODY,
     version: 5,
     certified_at: '2026-10-08T10:00:00+07:00',
     certified_by_name: 'Lê Thu Hà',
@@ -99,6 +120,7 @@ function bankB(): KnowledgePage {
 function plain(summary: KnowledgePageSummary): KnowledgePage {
   return {
     ...summary,
+    body: '',
     version: 1,
     certified_at: null,
     certified_by_name: null,
@@ -115,6 +137,7 @@ const VERSIONS: KnowledgePageVersion[] = [5, 4, 3, 2, 1].map((v) => ({
   id: `kpv-bank-b-${v}`,
   version: v,
   status: v === 5 ? 'certified' : 'superseded',
+  change_size: 'minor',
   change_note: v === 5 ? 'Biểu phí tháng 10' : v === 4 ? 'Lãi suất tuần 40' : null,
   created_at: new Date(2026, 9, 8 - (5 - v) * 7).toISOString(),
 }));
@@ -224,7 +247,7 @@ const AT = '2026-10-08T10:00:00+07:00';
 
 const pageView = (
   p: KnowledgePageSummary,
-  versions = 1,
+  current: string | null = `kpv-${p.id}-${p.latest_version}`,
 ): components['schemas']['KnowledgePageView'] => ({
   id: p.id,
   title: p.title,
@@ -233,15 +256,15 @@ const pageView = (
   slug: p.id,
   subject_kind: p.kind === 'source' ? 'dataset' : p.kind === 'entity' ? 'organization' : p.kind,
   subject_ref: null,
-  index_summary: '',
+  index_summary: p.index_summary,
   tags: [],
   classification: 'internal',
-  current_version_id: `kpv-${p.id}-${versions}`,
+  current_version_id: current,
   has_external_source: false,
   certification_suspended: p.status === 'decertified',
   data_space_id: DS,
   owner_id: 'u-ha',
-  latest_version_no: versions,
+  latest_version_no: p.latest_version,
   last_read_at: null,
   read_count_30d: 0,
   pii_column_refs: [],
@@ -250,11 +273,11 @@ const pageView = (
   required_data_space_ids: [DS],
   stale_reason: null,
   created_at: AT,
-  updated_at: AT,
+  updated_at: p.updated_at,
 });
 
 const renderedWire = (page: KnowledgePage): RenderedWire => ({
-  page: { ...pageView(page, page.version_count), has_external_source: page.external_source },
+  page: { ...pageView(page), has_external_source: page.external_source },
   version: {
     id: `kpv-${page.id}-${page.version}`,
     page_id: page.id,
@@ -417,8 +440,93 @@ const problem = (status: number, code: string, detail: string) =>
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
 
+type Schemas = components['schemas'];
+type KnowledgePageCreate = Schemas['KnowledgePageCreate'];
+type KnowledgeVersionCreate = Schemas['KnowledgeVersionCreate'];
+type SourceView = NonNullable<Schemas['RenderedKnowledgePage']['sources']>[number];
+type MockVersion = Schemas['KnowledgeVersionView'] & {
+  sources: SourceView[];
+  claims: NonNullable<Schemas['RenderedKnowledgePage']['claims']>;
+};
+
+const source = (id: string, label: string): SourceView => ({
+  id,
+  source_kind: 'document_version',
+  source_ref: id,
+  source_label: label,
+  dataset_version_id: null,
+  external: false,
+  content_sha256: '0'.repeat(64),
+  data_space_id: DS,
+  classification: 'internal',
+});
+
+const versionView = ({ sources: _s, claims: _c, ...version }: MockVersion) => version;
+
+/**
+ * Every page's versions, oldest first. Ngân hàng B has five, the last served; Tỷ lệ CASA has one
+ * the owner accepted, waiting for a third person to certify it; the others one served version.
+ */
+function versionsFixture(pages: KnowledgePageSummary[]): Record<string, MockVersion[]> {
+  const base = renderedWire(plain(pages[0])).version!;
+  const fee = source('src-bieu-phi', 'Biểu phí 07/10/2026');
+  return Object.fromEntries(
+    pages.map((p) => {
+      if (p.id === 'kp-bank-b')
+        return [
+          p.id,
+          [...VERSIONS].reverse().map((v) => ({
+            ...versionWire(v),
+            page_id: p.id,
+            certified_at: v.status === 'certified' ? AT : null,
+            body: v.version === 5 ? BANK_B_BODY : `Bản ${v.version}.`,
+            sources: [fee],
+            claims:
+              v.version === 5
+                ? [
+                    {
+                      id: 'kc-fee',
+                      anchor: 'phi_chuyen_khoan',
+                      statement: 'Chuyển khoản liên ngân hàng online miễn phí',
+                      subject_key: null,
+                      attribute: null,
+                      period: null,
+                      source_link_id: fee.id,
+                      valid_from: '2026-09-01',
+                      valid_to: null,
+                      figure_condition: null,
+                    },
+                  ]
+                : [],
+          })),
+        ];
+      const status = p.status === 'draft' ? 'reviewed' : 'certified';
+      return [
+        p.id,
+        [
+          {
+            ...base,
+            id: `kpv-${p.id}-1`,
+            page_id: p.id,
+            version: 1,
+            status,
+            certified_at: status === 'certified' ? AT : null,
+            body: `Trang ${p.title} đang được biên soạn.`,
+            sources: [source(`src-${p.id}`, `Nguồn của ${p.title}`)],
+            claims: [],
+          },
+        ],
+      ];
+    }),
+  );
+}
+
 export function createKnowledgeHandlers() {
   const pages = pagesFixture();
+  const versions = versionsFixture(pages);
+  const current: Record<string, string | null> = Object.fromEntries(
+    pages.map((p) => [p.id, versions[p.id].find((v) => v.status === 'certified')?.id ?? null]),
+  );
   let findings = findingsFixture();
   return [
     // AnswerView of the two answers the save dialog is opened on; other ids fall through.
@@ -491,17 +599,140 @@ export function createKnowledgeHandlers() {
       return HttpResponse.json(findingWire(done));
     }),
     http.get('*/v1/knowledge-pages', () =>
-      HttpResponse.json({ items: pages.map((p) => pageView(p)), next_page_token: '' }),
+      HttpResponse.json({
+        items: pages.map((p) => pageView(p, current[p.id])),
+        next_page_token: '',
+      }),
     ),
     http.get('*/v1/knowledge-pages/:id/versions', ({ params }) =>
-      params.id === 'kp-bank-b'
-        ? HttpResponse.json({ items: VERSIONS.map(versionWire), next_page_token: '' })
-        : HttpResponse.json({ items: [], next_page_token: '' }),
+      HttpResponse.json({
+        items: [...(versions[String(params.id)] ?? [])].reverse().map(versionView),
+        next_page_token: '',
+      }),
     ),
     http.get('*/v1/knowledge-pages/:id', ({ params }) => {
       const summary = pages.find((p) => p.id === params.id);
       if (!summary) return problem(404, 'not_found', 'Không có trang hoặc bạn thiếu quyền.');
-      return HttpResponse.json(renderedWire(summary.id === 'kp-bank-b' ? bankB() : plain(summary)));
+      const served = versions[summary.id].find((v) => v.id === current[summary.id]);
+      const wire = renderedWire(summary.id === 'kp-bank-b' ? bankB() : plain(summary));
+      return HttpResponse.json({
+        ...wire,
+        page: { ...wire.page, current_version_id: current[summary.id] },
+        version: served ? versionView(served) : null,
+      });
+    }),
+    http.get('*/v1/knowledge-page-versions/:id', ({ params }) => {
+      const version = Object.values(versions)
+        .flat()
+        .find((v) => v.id === params.id);
+      if (!version) return problem(404, 'not_found', 'Không có phiên bản này.');
+      const page = pages.find((p) => p.id === version.page_id)!;
+      return HttpResponse.json({
+        page: pageView(page, current[page.id]),
+        version: versionView(version),
+        sources: version.sources,
+        claims: version.claims,
+        figures: [],
+        links: [],
+        labels: [],
+        render: 'template',
+        as_of: AT,
+        diff: null,
+        parent_body: null,
+      });
+    }),
+    http.post('*/v1/knowledge-pages', async ({ request }) => {
+      const body = (await request.json()) as KnowledgePageCreate;
+      if (pages.some((p) => p.id === body.slug))
+        return problem(409, 'conflict', `Đã có trang ${body.slug}.`);
+      const page: KnowledgePageSummary = {
+        id: body.slug,
+        title: body.title,
+        kind: body.kind as KnowledgePageSummary['kind'],
+        status: 'draft',
+        index_summary: body.index_summary ?? '',
+        latest_version: 0,
+        updated_at: new Date().toISOString(),
+      };
+      pages.push(page);
+      versions[page.id] = [];
+      current[page.id] = null;
+      return HttpResponse.json(pageView(page, null), { status: 201 });
+    }),
+    http.post('*/v1/knowledge-pages/:id/versions', async ({ params, request }) => {
+      const page = pages.find((p) => p.id === params.id);
+      if (!page) return problem(404, 'not_found', 'Không có trang này.');
+      if (page.status === 'retired')
+        return problem(409, 'invalid_state', 'Trang đã ngừng không nhận phiên bản mới.');
+      const body = (await request.json()) as KnowledgeVersionCreate;
+      if (body.sources.length === 0)
+        return problem(422, 'validation_failed', 'Một phiên bản cần ít nhất một nguồn.');
+      const n = page.latest_version + 1;
+      const ids = new Map(
+        body.sources.map((src, i) => [src.source_key, `src-${page.id}-${n}-${i}`]),
+      );
+      const version: MockVersion = {
+        ...versionView(versions['kp-bank-b'][0]),
+        id: `kpv-${page.id}-${n}`,
+        page_id: page.id,
+        version: n,
+        status: 'draft',
+        body: body.body,
+        summary: body.summary ?? '',
+        change_note: body.change_note ?? null,
+        change_size: body.change_size ?? 'minor',
+        origin: 'manual',
+        created_at: new Date().toISOString(),
+        sources: body.sources.map((src) => source(ids.get(src.source_key)!, src.source_label)),
+        claims: body.claims.map((c, i) => ({
+          id: `kc-${page.id}-${n}-${i}`,
+          anchor: c.anchor,
+          statement: c.statement,
+          subject_key: c.subject_key ?? null,
+          attribute: c.attribute ?? null,
+          period: c.period ?? null,
+          source_link_id: ids.get(c.source_key) ?? '',
+          valid_from: c.valid_from,
+          valid_to: c.valid_to ?? null,
+          figure_condition: null,
+        })),
+      };
+      versions[page.id].push(version);
+      page.latest_version = n;
+      return HttpResponse.json(versionView(version), { status: 201 });
+    }),
+    http.post('*/v1/knowledge-pages/:action', async ({ params, request }) => {
+      const [id, verb] = String(params.action).split(':');
+      const page = pages.find((p) => p.id === id);
+      if (verb !== 'retire' || !page) return problem(404, 'not_found', 'Không có trang này.');
+      const { reason } = (await request.json()) as { reason?: string };
+      if (!reason?.trim()) return problem(422, 'validation_failed', 'Ghi lý do ngừng trang.');
+      if (page.status === 'retired') return problem(409, 'invalid_state', 'Trang đã ngừng.');
+      page.status = 'retired';
+      return HttpResponse.json(pageView(page, current[page.id]));
+    }),
+    http.post('*/v1/knowledge-page-versions/:action', ({ params }) => {
+      const [id, verb] = String(params.action).split(':');
+      const version = Object.values(versions)
+        .flat()
+        .find((v) => v.id === id);
+      if (!version) return problem(404, 'not_found', 'Không có phiên bản này.');
+      if (verb === 'submit') {
+        if (version.status !== 'draft')
+          return problem(409, 'invalid_state', 'Chỉ gửi duyệt được bản nháp.');
+        version.status = 'pending_review';
+      } else if (verb === 'certify') {
+        if (version.status !== 'reviewed')
+          return problem(409, 'invalid_state', 'Chỉ chứng nhận được phiên bản đã duyệt.');
+        const page = pages.find((p) => p.id === version.page_id)!;
+        for (const other of versions[page.id])
+          if (other.status === 'certified') other.status = 'superseded';
+        version.status = 'certified';
+        version.certified_at = new Date().toISOString();
+        current[page.id] = version.id;
+        page.status = 'certified';
+      } else return problem(404, 'not_found', 'Không có thao tác này.');
+      return HttpResponse.json(versionView(version));
     }),
     http.post('*/v1/knowledge-runs', async ({ request }) => {
       const body = (await request.json()) as { data_space_id?: string };
