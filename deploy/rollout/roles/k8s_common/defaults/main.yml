@@ -65,7 +65,19 @@ document_rerank_url: ""      # the TEI reranker of document answers
 # `make deploy-local LLM_ROLE_MODELS='{…}'` sets it; docs/RUNBOOK.md "Đổi model cho agent".
 litellm_role_models: {}
 gpu_egress_cidr: ""          # where those models run, opened in the NetworkPolicies (a.b.c.d/32)
-frontend_origins: []         # the browser origins of the frontend: CORS and OIDC redirects
+app_domain: ""              # the install's domain; each frontend app is <app>.<app_domain>, the site root is the domain itself
+ingress_class: ""            # the cluster's IngressClass (nginx, traefik, ...)
+tls_cluster_issuer: ""       # the cert-manager ClusterIssuer that signs the one certificate
+# Empty app_domain keeps the dev prefix mode (the frontend reads no hosts).
+app_hosts: >-
+  {{ {'root': app_domain, 'agents': 'agents.' ~ app_domain, 'data': 'data.' ~ app_domain,
+      'analyst': 'analyst.' ~ app_domain, 'admin': 'admin.' ~ app_domain} | to_json
+     if app_domain | length > 0 else '' }}
+# The five frontend origins follow the domain unless the inventory lists others.
+frontend_origins: >-
+  {{ ['https://' ~ app_domain, 'https://agents.' ~ app_domain, 'https://data.' ~ app_domain,
+      'https://analyst.' ~ app_domain, 'https://admin.' ~ app_domain]
+     if app_domain | length > 0 else [] }}
 manifest_values:
   LLM_MAIN_BASE_URL: "{{ llm_main_base_url }}"
   LLM_FAST_BASE_URL: "{{ llm_fast_base_url }}"
@@ -74,8 +86,14 @@ manifest_values:
   DOCUMENT_RERANK_URL: "{{ document_rerank_url }}"
   GPU_EGRESS_CIDR: "{{ gpu_egress_cidr }}"
   FRONTEND_ORIGINS: "{{ frontend_origins | join(',') }}"
+  APP_DOMAIN: "{{ app_domain }}"
+  APP_HOSTS: "{{ app_hosts }}"
+  INGRESS_CLASS: "{{ ingress_class }}"
+  TLS_CLUSTER_ISSUER: "{{ tls_cluster_issuer }}"
+# The sed runs inside a shell command line in double quotes: a `"` of a value (APP_HOSTS is JSON)
+# is escaped so the shell hands sed the quote itself.
 manifest_values_sed: >-
-  {% for name, value in manifest_values.items() %} -e "s|__{{ name }}__|{{ value }}|g"{% endfor %}
+  {% for name, value in manifest_values.items() %} -e "s|__{{ name }}__|{{ value | replace('"', '\"') }}|g"{% endfor %}
 
 # Built only when images_only names them (k8s_plan): images no Deployment and no
 # deploy-run Job uses. eval is the online-eval Job, applied by hand (model/eval/README.md).
@@ -240,8 +258,8 @@ minio_host: "minio.{{ ns_database }}.svc.cluster.local"
 minio_port: 8360
 minio_user: minio
 
-public_api_url: https://dataagent.example.vn
-keycloak_public_url: https://sso.example.vn
+public_api_url: "{{ 'https://api.' ~ app_domain if app_domain | length > 0 else 'https://dataagent.example.vn' }}"
+keycloak_public_url: "{{ 'https://auth.' ~ app_domain if app_domain | length > 0 else 'https://sso.example.vn' }}"
 langfuse_public_url: https://langfuse.example.vn
 keycloak_admin_user: admin
 clickhouse_user: clickhouse

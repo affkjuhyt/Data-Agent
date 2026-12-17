@@ -31,6 +31,23 @@ patches:
   - target: {kind: ConfigMap, name: setup-env}
     patch: |-
       - {op: replace, path: /data/FRONTEND_ORIGINS, value: "https://data-agent.example.com"}
+  - target: {kind: ConfigMap, name: frontend-env}
+    patch: |-
+      - op: replace
+        path: /data/VITE_APP_HOSTS
+        value: '{"root":"data-agent.example.com","agents":"agents.data-agent.example.com","data":"data.data-agent.example.com","analyst":"analyst.data-agent.example.com","admin":"admin.data-agent.example.com"}'
+  - target: {kind: Ingress, name: data-agent}
+    patch: |-
+      - {op: replace, path: /spec/ingressClassName, value: "nginx"}
+      - {op: replace, path: /metadata/annotations/cert-manager.io~1cluster-issuer, value: "letsencrypt"}
+      - {op: replace, path: /spec/tls/0/hosts, value: [data-agent.example.com, agents.data-agent.example.com, data.data-agent.example.com, analyst.data-agent.example.com, admin.data-agent.example.com, api.data-agent.example.com, auth.data-agent.example.com]}
+      - {op: replace, path: /spec/rules/0/host, value: data-agent.example.com}
+      - {op: replace, path: /spec/rules/1/host, value: agents.data-agent.example.com}
+      - {op: replace, path: /spec/rules/2/host, value: data.data-agent.example.com}
+      - {op: replace, path: /spec/rules/3/host, value: analyst.data-agent.example.com}
+      - {op: replace, path: /spec/rules/4/host, value: admin.data-agent.example.com}
+      - {op: replace, path: /spec/rules/5/host, value: api.data-agent.example.com}
+      - {op: replace, path: /spec/rules/6/host, value: auth.data-agent.example.com}
   - target: {kind: NetworkPolicy, name: "allow-egress-document-models|allow-egress-remote-llm"}
     patch: |-
       - {op: replace, path: /spec/egress/0/to/0/ipBlock/cidr, value: "203.0.113.10/32"}

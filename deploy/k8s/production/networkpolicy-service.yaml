@@ -127,10 +127,9 @@ spec:
     ports:
     - protocol: TCP
       port: 8110
-  # keycloak is also NodePort (30110, see service/keycloak.yaml) on this
-  # single-node cluster — no ingress controller to front it, and the browser
-  # needs to reach it directly for the login redirect. No `from` = all
-  # sources, same pattern as allow-ingress-controller-to-kong.
+  # Keycloak is reached by the browser for the login redirect, through
+  # ingress.yaml (auth.<domain>) or its NodePort (30110, service/keycloak.yaml).
+  # No `from` = all sources, same pattern as allow-ingress-controller-to-kong.
   - ports:
     - protocol: TCP
       port: 8110
@@ -390,8 +389,8 @@ spec:
     ports:
     - protocol: TCP
       port: 8280
-  # frontend is also NodePort (30280, see service/frontend.yaml) on this
-  # single-node cluster — browsers load the UI directly, not through Kong.
+  # Browsers load the UI through ingress.yaml (one host per app) or the
+  # NodePort (30280, service/frontend.yaml), not through Kong.
   # No `from` = all sources, same pattern as allow-ingress-controller-to-kong.
   - ports:
     - protocol: TCP

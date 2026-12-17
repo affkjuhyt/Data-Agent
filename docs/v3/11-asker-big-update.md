@@ -59,7 +59,7 @@ Sửa test cho khớp:
 
 ## 3. Khung trang
 
-Khung (thanh trên, cột trang của khu vực, bảng Agent) là của `05-ui-v3.md` §2 từ 17/12/2026; mô hình
+Khung (cột icon, sidebar của app, bảng Agent) là của `05-ui-v3.md` §2 từ 17/12/2026; mô hình
 "cửa" (`ViewerSidebar`, hai chế độ Báo cáo / Dữ liệu) đã bỏ. Điện thoại (`MobileTabBar`, dưới 768px):
 Hỏi, Ghim, Của tôi, Bản tin; người phụ trách thấy Hỏi, Dữ liệu, Cần bạn, Bản tin.
 

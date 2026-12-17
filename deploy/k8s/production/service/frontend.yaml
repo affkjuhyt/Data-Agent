@@ -20,6 +20,7 @@ metadata:
 data:
   VITE_KEYCLOAK_REALM: aeroflow
   VITE_KEYCLOAK_CLIENT: aeroflow-frontend
+  VITE_APP_HOSTS: '__APP_HOSTS__'
 
 ---
 apiVersion: apps/v1

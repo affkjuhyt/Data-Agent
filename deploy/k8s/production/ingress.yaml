@@ -1,0 +1,60 @@
+# One host per frontend app, plus the api and the login (only the aeroflow realm and its theme
+# resources: the admin console and the master realm stay off the ingress). kong-admin (8101) has no rule on purpose.
+# `__APP_DOMAIN__` and the two cluster values are install values (docs/RUNBOOK.md, "Subdomain theo app").
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: data-agent
+  namespace: dataagent-service
+  labels:
+    app.kubernetes.io/part-of: dataagent
+  annotations:
+    cert-manager.io/cluster-issuer: __TLS_CLUSTER_ISSUER__
+    # ingress-nginx: agent answers stream over SSE; uploads reach 200 MiB (MAX_UPLOAD_BYTES of
+    # api ingest and MAX_DOCUMENT_BYTES of api document). Another controller needs its own.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: 200m
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  ingressClassName: __INGRESS_CLASS__
+  tls:
+  - secretName: data-agent-tls
+    hosts:
+    - __APP_DOMAIN__
+    - agents.__APP_DOMAIN__
+    - data.__APP_DOMAIN__
+    - analyst.__APP_DOMAIN__
+    - admin.__APP_DOMAIN__
+    - api.__APP_DOMAIN__
+    - auth.__APP_DOMAIN__
+  rules:
+  - host: __APP_DOMAIN__
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: frontend, port: {number: 8280}}}}
+  - host: agents.__APP_DOMAIN__
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: frontend, port: {number: 8280}}}}
+  - host: data.__APP_DOMAIN__
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: frontend, port: {number: 8280}}}}
+  - host: analyst.__APP_DOMAIN__
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: frontend, port: {number: 8280}}}}
+  - host: admin.__APP_DOMAIN__
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: frontend, port: {number: 8280}}}}
+  - host: api.__APP_DOMAIN__
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: kong, port: {number: 8100}}}}
+  - host: auth.__APP_DOMAIN__
+    http:
+      paths:
+      - {path: /realms/aeroflow, pathType: Prefix, backend: {service: {name: keycloak, port: {number: 8110}}}}
+      - {path: /resources, pathType: Prefix, backend: {service: {name: keycloak, port: {number: 8110}}}}

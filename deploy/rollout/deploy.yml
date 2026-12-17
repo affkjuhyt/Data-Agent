@@ -507,6 +507,19 @@
       when: openbao_minted | default(false) | bool
       changed_when: true
 
+    # Only a production install with an app_domain has hosts to route; k8s-local keeps NodePorts.
+    - name: Apply the ingress
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
+          {{ manifest_sed }} "{{ k8s_manifests }}/ingress.yaml" > "$stage/ingress.yaml"
+          {{ kubectl }} apply -f "$stage/ingress.yaml"
+        executable: /bin/bash
+      register: ingress_apply
+      changed_when: "'created' in ingress_apply.stdout or 'configured' in ingress_apply.stdout"
+      when: k8s_env == 'production' and (app_domain | length) > 0
+
     - name: Apply the service tier
       ansible.builtin.shell:
         cmd: |
