@@ -47,6 +47,7 @@ from services.api.modules.context.common import (
     ContextPage,
     accepted,
     audit,
+    collection_classification,
     emit,
     field_error,
     keyset_page,
@@ -491,30 +492,25 @@ async def _org_data_spaces(
 
 
 async def _source_floors(session: AsyncSession, sources: list[SourceIn]) -> dict[uuid.UUID, str]:
-    """The least classification a document or page source carries (BR-163), so a writer cannot
-    cite one under a lower label: a collection that keeps personal data for authorised readers
-    holds it unmasked, and a page is as classified as its own sources."""
-    refs: dict[str, set[uuid.UUID]] = {s.source_kind: set() for s in sources}
-    for s in sources:
-        refs[s.source_kind].add(s.source_ref)
+    """The least classification each cited document or page carries (BR-163), so a writer
+    cannot cite one under a lower label."""
+    documents = {s.source_ref for s in sources if s.source_kind == "document_version"}
+    pages = {s.source_ref for s in sources if s.source_kind == "knowledge_page"}
     floors: dict[uuid.UUID, str] = {}
-    if refs.get("document_version"):
-        rows = await session.execute(
+    if documents:
+        policies = await session.execute(
             select(document.Document.id, document.Collection.pii_policy)
             .join(document.Collection, document.Collection.id == document.Document.collection_id)
-            .where(document.Document.id.in_(refs["document_version"]))
+            .where(document.Document.id.in_(documents))
         )
-        floors.update(
-            (ref, "confidential" if policy == "keep_for_authorized" else "internal")
-            for ref, policy in rows
-        )
-    if refs.get("knowledge_page"):
-        rows = await session.execute(
+        floors.update((ref, collection_classification(policy)) for ref, policy in policies)
+    if pages:
+        labels = await session.execute(
             select(context.KnowledgePage.id, context.KnowledgePage.classification).where(
-                context.KnowledgePage.id.in_(refs["knowledge_page"])
+                context.KnowledgePage.id.in_(pages)
             )
         )
-        floors.update((ref, label) for ref, label in rows)
+        floors.update((ref, label) for ref, label in labels)
     return floors
 
 

@@ -49,6 +49,12 @@ DEFAULT_CLEARANCE = CLEARANCE["internal"]
 if str(DEFAULT_CLEARANCE) != READER_CLEARANCE:
     raise RuntimeError("reader clearance drifted from DEFAULT_CLEARANCE")
 
+
+def collection_classification(pii_policy: str) -> str:
+    """A collection that keeps personal data for authorised readers holds it unmasked."""
+    return "confidential" if pii_policy == "keep_for_authorized" else "internal"
+
+
 T = TypeVar("T", bound=BaseModel)
 
 
