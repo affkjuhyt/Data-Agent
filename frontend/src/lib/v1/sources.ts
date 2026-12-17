@@ -583,18 +583,34 @@ const sourceBody = (body: Partial<NewSource>) => ({
     : {}),
 });
 
+/** The api answers a taken name with a bare 409 `conflict`: the database's unique index. */
+const nameTaken = async <T>(name: string | undefined, send: () => Promise<T>): Promise<T> => {
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof V1Error && error.code === 'conflict')) throw error;
+    throw new V1Error(
+      409,
+      'conflict',
+      `Đã có nguồn tên "${name ?? ''}" trong Data Space này (có thể ở mục Đã lưu trữ). Hãy đặt tên khác.`,
+    );
+  }
+};
+
 /** POST /v1/sources creates the source as draft; nothing is read before :test passes. */
 export const createSource = async (body: NewSource) =>
   readSourceRow(
-    await ok<SourceWire>(
-      api.POST('/v1/sources', {
-        body: {
-          ...sourceBody(body),
-          name: body.name,
-          kind: kindOf(body.connector),
-          mode: body.mode,
-        },
-      }),
+    await nameTaken(body.name, () =>
+      ok<SourceWire>(
+        api.POST('/v1/sources', {
+          body: {
+            ...sourceBody(body),
+            name: body.name,
+            kind: kindOf(body.connector),
+            mode: body.mode,
+          },
+        }),
+      ),
     ),
     [],
   );
@@ -607,12 +623,14 @@ export const updateSource = async (id: string, body: Partial<NewSource>) => {
     sslmode?: SslMode;
   };
   return readSourceRow(
-    await ok<SourceWire>(
-      api.PATCH('/v1/sources/{id}', {
-        params: { path: { id } },
-        // No credentials keeps the stored account; the api refuses null.
-        body: { name, credentials: credentials ?? undefined, sslmode },
-      }),
+    await nameTaken(name, () =>
+      ok<SourceWire>(
+        api.PATCH('/v1/sources/{id}', {
+          params: { path: { id } },
+          // No credentials keeps the stored account; the api refuses null.
+          body: { name, credentials: credentials ?? undefined, sslmode },
+        }),
+      ),
     ),
     [],
   );

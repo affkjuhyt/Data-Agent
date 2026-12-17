@@ -1179,8 +1179,7 @@ CREATE TABLE catalog.source (
   CHECK (mode = 'ingest' OR kind IN ('postgresql','oracle','sqlserver','mysql','snowflake','bigquery','databricks','clickhouse')),
   CHECK (authority_level IN ('level_1','level_2','level_3','reference')),
   CHECK (status IN ('draft','testing','active','needs_fix','paused','archived')),
-  CHECK (max_concurrency BETWEEN 1 AND 64 AND query_timeout_s BETWEEN 5 AND 3600),
-  UNIQUE (data_space_id, name)
+  CHECK (max_concurrency BETWEEN 1 AND 64 AND query_timeout_s BETWEEN 5 AND 3600)
 );
 COMMENT ON TABLE catalog.source IS 'Kết nối tới một nguồn dữ liệu của tổ chức (CSDL, kho dữ liệu, API, tệp, CDC). Use case: UC-04-01, UC-04-04, UC-04-05, UC-07-05.';
 COMMENT ON COLUMN catalog.source.data_space_id IS 'Data Space sở hữu; logic → org.data_space';
@@ -1515,6 +1514,7 @@ CREATE POLICY outbox_relay_read ON catalog.outbox FOR SELECT TO svc_outbox_relay
 CREATE POLICY outbox_relay_publish ON catalog.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON catalog.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
 CREATE INDEX source_data_space_id_idx ON catalog.source (data_space_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX source_data_space_id_name_key ON catalog.source (data_space_id, name) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX scan_run_source_id_kind_key ON catalog.scan_run (source_id, kind) WHERE status = 'running';
 CREATE INDEX dataset_data_space_id_idx ON catalog.dataset (data_space_id) WHERE enabled AND deleted_at IS NULL;
 CREATE INDEX dataset_expires_at_idx ON catalog.dataset (expires_at) WHERE origin = 'upload';

@@ -197,6 +197,22 @@ describe('sources from the api', () => {
     });
   });
 
+  it('says a taken name in words, not as a bare conflict', async () => {
+    server.use(
+      http.post('*/v1/sources', () =>
+        HttpResponse.json({ code: 'conflict', detail: 'Conflict' }, { status: 409 }),
+      ),
+    );
+    await expect(
+      createSource({
+        name: 'test-mysql',
+        connector: 'mysql',
+        mode: 'federated',
+        config: { host: 'h', port: 3306, database: 'shop', username: 'ro', password: 'pw' },
+      }),
+    ).rejects.toThrow('Đã có nguồn tên "test-mysql"');
+  });
+
   it('reads the connection test back from the source once the worker wrote it', async () => {
     rows = [source({ status: 'testing' })];
     server.use(

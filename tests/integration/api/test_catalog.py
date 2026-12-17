@@ -738,6 +738,11 @@ async def test_an_archived_source_is_restored_to_draft_and_tested_again(o: Org) 
         assert made["id"] not in [s["id"] for s in listed]
         assert o.one("SELECT deleted_at IS NOT NULL FROM catalog.source WHERE id = %s", made["id"])
         assert [e for e, _ in o.events(made["id"])][-1] == "source.deleted"
+        # Its name is free again, and still unique among the sources not deleted.
+        again = await _create_source(api, o)
+        assert again["name"] == made["name"]
+        clash = await api.post("/v1/sources", json=_source_body(o), headers=h)
+        assert clash.status_code == 409
 
 
 async def test_a_source_edit_over_a_version_someone_changed_is_refused(o: Org) -> None:

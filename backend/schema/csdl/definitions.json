@@ -4910,10 +4910,6 @@
     {
      "kind": "check",
      "sql": "CHECK (max_concurrency BETWEEN 1 AND 64 AND query_timeout_s BETWEEN 5 AND 3600)"
-    },
-    {
-     "kind": "unique",
-     "sql": "UNIQUE (data_space_id, name)"
     }
    ],
    "indexes": [
@@ -4923,6 +4919,13 @@
      "expr": "data_space_id",
      "where": "deleted_at IS NULL",
      "comment": null
+    },
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "data_space_id, name",
+     "where": "deleted_at IS NULL",
+     "comment": "để tên của nguồn đã xoá dùng lại được"
     }
    ],
    "partition": null,
