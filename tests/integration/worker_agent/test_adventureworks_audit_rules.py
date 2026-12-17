@@ -33,6 +33,7 @@ from services.worker_agent.understand.resolver import (
     Vocabulary,
 )
 from services.worker_agent.understand.text import norm
+from services.worker_agent.understand.value_retrieval import dimension_column
 
 pytestmark = [pytest.mark.integration]
 
@@ -71,9 +72,11 @@ def _space(conn: Any) -> SpaceLayer:
             dims[d["name"]] = c.Dimension(
                 uuid.uuid4(), d["name"], d["label"], d["expr"], entity, d["type"] == "time"
             )
-            if d["type"] == "categorical":
+            # Members are indexed only for a dimension that is one column, as value_retrieval does.
+            column = dimension_column(d["expr"])
+            if d["type"] == "categorical" and column is not None:
                 with conn.cursor() as cur:
-                    cur.execute(f'SELECT DISTINCT "{d["expr"]}"::text FROM {sm["model"]} LIMIT 501')
+                    cur.execute(f'SELECT DISTINCT "{column}"::text FROM {sm["model"]} LIMIT 501')
                     found = [r[0] for r in cur.fetchall() if r[0]]
                 if len(found) <= 500:
                     values += [ValueEntry(d["name"], v, v) for v in found]
