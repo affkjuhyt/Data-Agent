@@ -20,10 +20,12 @@ from typing import Any
 import asyncpg
 import httpx
 from sqlalchemy import select
+from sqlglot import exp
 
 from libs import source_drivers
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog
+from libs.source_drivers import registry
 from libs.sql_guard import dialect_of
 from services.worker_agent import source_meta
 from services.worker_agent.events import Event, Handler
@@ -37,6 +39,7 @@ ROLE = "svc_catalog"
 TIMEOUT_SECONDS = 30
 LOGIN = "Kết nối và đăng nhập"
 PASSED = "connection, login, catalog and read-only checks passed"
+WRITES = "the source account has write privileges"
 FIX_REASON = "Tài khoản kết nối phải chỉ đọc (BR-14): thu hồi quyền ghi rồi kiểm tra lại."
 
 
@@ -77,59 +80,52 @@ def _catalog_failed(reason: str) -> Outcome:
     )
 
 
-def _failure(exc: BaseException) -> str:
-    """A reason safe to store: a DriverError names the engine and the error class, never the
-    account or the SQL, and says what to change (a SQL Server verify mode); others only their
-    class, as driver messages can carry user names, hosts or SQL."""
-    if isinstance(exc, source_drivers.DriverError):
-        return str(exc)
-    return f"connection failed ({type(exc).__name__})"
+def _quote(name: str, kind: str) -> str:
+    return exp.to_identifier(name, quoted=True).sql(dialect=dialect_of(kind))
 
 
 def _verdict(
-    checks: list[dict[str, Any]], fix_sql: str | None, readable: bool, version: str, latency: int
-) -> Outcome:
-    fix = {"reason": FIX_REASON, "sql": fix_sql} if fix_sql else None
-    if fix:
-        reason = "the source account has write privileges"
-    elif not readable:
-        reason = "the source account cannot SELECT any table"
-    else:
-        reason = PASSED
-    passed = all(c["ok"] for c in checks if c["blocking"])
-    return Outcome(passed, reason, version, checks, fix, latency)
-
-
-def _standard_checks(
     *,
     latency: int,
     sslmode: str,
     tls: bool,
     catalog_detail: str,
-    select_ok: bool,
-    select_detail: str,
-    read_only: bool,
+    readable: int,
+    unknown: int,
     write_detail: str,
-    version_detail: str,
-) -> list[dict[str, Any]]:
+    fix_sql: str | None,
+    engine: str,
+    version: str,
+) -> Outcome:
+    """The six checks every SQL engine reports, and the verdict: a fix means a write privilege."""
+    if readable:
+        select_detail = f"SELECT được {readable} bảng."
+    elif unknown:
+        select_detail = (
+            f"Chưa xác định được quyền SELECT trên {unknown} bảng; lần quét sẽ cho biết."
+        )
+    else:
+        select_detail = "Không SELECT được bảng nào."
     tls_detail = "Kết nối dùng TLS." if tls else f"Kết nối không dùng TLS (sslmode={sslmode})."
-    return [
+    checks = [
         _item("login", LOGIN, True, f"Đăng nhập được, {latency} ms."),
         # A source declared without TLS (sslmode disable) is the owner's choice: shown, not
         # blocking; one that asked for TLS and did not get it is refused.
         _item("tls", "Mã hoá TLS", tls, tls_detail, blocking=sslmode != "disable"),
         _item("catalog", "Đọc danh mục", True, catalog_detail),
-        _item("select", "Quyền SELECT", select_ok, select_detail),
-        _item("read_only", "Không có quyền ghi", read_only, write_detail),
-        _item("version", "Phiên bản", True, version_detail),
+        _item("select", "Quyền SELECT", bool(readable or unknown), select_detail),
+        _item("read_only", "Không có quyền ghi", fix_sql is None, write_detail),
+        _item("version", "Phiên bản", True, f"{engine} {version}"),
     ]
-
-
-def _write_detail(objects: list[str]) -> str:
-    if not objects:
-        return "Không có quyền ghi, tạo hay xoá."
-    more = f" và {len(objects) - 5} mục khác" if len(objects) > 5 else ""
-    return f"Tài khoản ghi hoặc tạo được trên {', '.join(objects[:5])}{more}."
+    fix = {"reason": FIX_REASON, "sql": fix_sql} if fix_sql else None
+    if fix:
+        reason = WRITES
+    elif not (readable or unknown):
+        reason = "the source account cannot SELECT any table"
+    else:
+        reason = PASSED
+    passed = all(c["ok"] for c in checks if c["blocking"])
+    return Outcome(passed, reason, version, checks, fix, latency)
 
 
 # --- ClickHouse ----------------------------------------------------------------------------------
@@ -166,7 +162,7 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
                     await _clickhouse_sql(
                         client, url, database, "DROP DATABASE IF EXISTS da_connector_probe", auth
                     )
-                passed, reason = False, "the source account has write privileges"
+                passed, reason = False, WRITES
             else:
                 read = await _clickhouse_sql(client, url, database, "SELECT 1", auth)
                 passed = read.status_code < 400
@@ -183,52 +179,29 @@ async def _check_clickhouse(source: catalog.Source, org_id: uuid.UUID) -> Outcom
 
 # --- MySQL and SQL Server ------------------------------------------------------------------------
 
-Run = source_meta.Run
-Writes = tuple[list[str], str | None]  # what the account may change, the statements that stop it
-
-MYSQL_WRITES = (
-    "INSERT",
-    "UPDATE",
-    "DELETE",
-    "CREATE",
-    "DROP",
-    "ALTER",
-    "INDEX",
-    "CREATE VIEW",
-    "TRIGGER",
-    "EVENT",
-    "CREATE ROUTINE",
-    "ALTER ROUTINE",
-    "FILE",
-    "SUPER",
+_MYSQL_WRITES = ", ".join(
+    f"'{p}'"
+    for p in "INSERT,UPDATE,DELETE,CREATE,DROP,ALTER,INDEX,CREATE VIEW,TRIGGER,EVENT,CREATE ROUTINE,"
+    "ALTER ROUTINE,FILE,SUPER".split(",")
 )
-_MYSQL_LISTED = ", ".join(f"'{p}'" for p in MYSQL_WRITES)
 # These views list the current account's own grants only.
 MYSQL_WRITES_SQL = (
     "SELECT 'global', GRANTEE, NULL, NULL, PRIVILEGE_TYPE FROM INFORMATION_SCHEMA.USER_PRIVILEGES"
-    f" WHERE PRIVILEGE_TYPE IN ({_MYSQL_LISTED})"
+    f" WHERE PRIVILEGE_TYPE IN ({_MYSQL_WRITES})"
     " UNION ALL SELECT 'schema', GRANTEE, TABLE_SCHEMA, NULL, PRIVILEGE_TYPE"
-    f" FROM INFORMATION_SCHEMA.SCHEMA_PRIVILEGES WHERE PRIVILEGE_TYPE IN ({_MYSQL_LISTED})"
+    f" FROM INFORMATION_SCHEMA.SCHEMA_PRIVILEGES WHERE PRIVILEGE_TYPE IN ({_MYSQL_WRITES})"
     " UNION ALL SELECT 'table', GRANTEE, TABLE_SCHEMA, TABLE_NAME, PRIVILEGE_TYPE"
-    f" FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES WHERE PRIVILEGE_TYPE IN ({_MYSQL_LISTED})"
+    f" FROM INFORMATION_SCHEMA.TABLE_PRIVILEGES WHERE PRIVILEGE_TYPE IN ({_MYSQL_WRITES})"
 )
+SQLSERVER_ROLES_SQL = (
+    "SELECT USER_NAME(), SUSER_SNAME(), IS_SRVROLEMEMBER('sysadmin'), IS_ROLEMEMBER('db_owner'),"
+    " IS_ROLEMEMBER('db_datawriter'), IS_ROLEMEMBER('db_ddladmin'),"
+    " HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE')"
+)
+Writes = tuple[list[str], str | None]  # what the account may change, the statements that stop it
 
 
-def _backtick(name: str) -> str:
-    return "`" + name.replace("`", "``") + "`"
-
-
-def _bracket(name: str) -> str:
-    return "[" + name.replace("]", "]]") + "]"
-
-
-async def _mysql_tls(run: Run, sslmode: str) -> bool:
-    # PyMySQL goes on in clear when the server offers no TLS, so the session is asked.
-    _, rows = await run("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
-    return bool(rows and rows[0][1])
-
-
-async def _mysql_writes(run: Run, schemas: list[str]) -> Writes:
+async def _mysql_writes(run: source_meta.Run, schemas: list[str]) -> Writes:
     _, rows = await run(MYSQL_WRITES_SQL)
     grants: dict[tuple[str, str, str, str], set[str]] = {}
     for level, grantee, schema, table, privilege in rows:
@@ -239,47 +212,27 @@ async def _mysql_writes(run: Run, schemas: list[str]) -> Writes:
         if level == "global":
             name, target = "mọi database", "*.*"
         elif level == "schema":
-            name, target = f"{schema}.*", f"{_backtick(schema)}.*"
+            name, target = f"{schema}.*", f"{_quote(schema, 'mysql')}.*"
         else:
-            name, target = f"{schema}.{table}", f"{_backtick(schema)}.{_backtick(table)}"
+            name, target = (
+                f"{schema}.{table}",
+                f"{_quote(schema, 'mysql')}.{_quote(table, 'mysql')}",
+            )
         objects.append(name)
         statements.append(f"REVOKE {', '.join(sorted(privileges))} ON {target} FROM {grantee};")
     return objects, "\n".join(statements) or None
 
 
-async def _sqlserver_tls(run: Run, sslmode: str) -> bool:
-    # FreeTDS with encryption=require does not open a session it cannot encrypt.
-    return sslmode != "disable"
-
-
-SQLSERVER_ROLES_SQL = (
-    "SELECT USER_NAME(), SUSER_SNAME(), IS_SRVROLEMEMBER('sysadmin'), IS_ROLEMEMBER('db_owner'),"
-    " IS_ROLEMEMBER('db_datawriter'), IS_ROLEMEMBER('db_ddladmin'),"
-    " HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE')"
-)
-
-
-def _sqlserver_writable_sql(schemas: list[str]) -> str:
-    perms = " OR ".join(
-        "HAS_PERMS_BY_NAME(QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME), 'OBJECT',"
-        f" '{p}') = 1"
-        for p in ("INSERT", "UPDATE", "DELETE")
-    )
-    return (
-        "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES"
-        f" WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA IN ({source_meta.in_list(schemas, 'tsql')})"
-        f" AND ({perms}) ORDER BY 1, 2"
-    )
-
-
-async def _sqlserver_writes(run: Run, schemas: list[str]) -> Writes:
+async def _sqlserver_writes(run: source_meta.Run, schemas: list[str]) -> Writes:
     """A role that writes is named first: revoking a table grant it covers would change nothing."""
     _, [[user, login, sysadmin, *roles, create_table]] = await run(SQLSERVER_ROLES_SQL)
-    who = _bracket(str(user))
+    who = _quote(str(user), "sqlserver")
     objects, statements = [], []
     if sysadmin == 1:
         objects.append("vai trò sysadmin")
-        statements.append(f"ALTER SERVER ROLE [sysadmin] DROP MEMBER {_bracket(str(login))};")
+        statements.append(
+            f"ALTER SERVER ROLE [sysadmin] DROP MEMBER {_quote(str(login), 'sqlserver')};"
+        )
     for role, member in zip(("db_owner", "db_datawriter", "db_ddladmin"), roles, strict=True):
         if member == 1:
             objects.append(f"vai trò {role}")
@@ -288,30 +241,30 @@ async def _sqlserver_writes(run: Run, schemas: list[str]) -> Writes:
         objects.append("quyền CREATE TABLE")
         statements.append(f"REVOKE CREATE TABLE FROM {who};")
     if not statements:
-        _, tables = await run(_sqlserver_writable_sql(schemas))
+        writable = " OR ".join(
+            "HAS_PERMS_BY_NAME(QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME), 'OBJECT',"
+            f" '{p}') = 1"
+            for p in ("INSERT", "UPDATE", "DELETE")
+        )
+        _, tables = await run(
+            "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE ="
+            f" 'BASE TABLE' AND TABLE_SCHEMA IN ({source_meta.in_list(schemas, 'tsql')})"
+            f" AND ({writable}) ORDER BY 1, 2"
+        )
         for schema, table in tables:
             objects.append(f"{schema}.{table}")
             statements.append(
-                f"REVOKE INSERT, UPDATE, DELETE ON {_bracket(str(schema))}.{_bracket(str(table))}"
-                f" FROM {who};"
+                f"REVOKE INSERT, UPDATE, DELETE ON {_quote(str(schema), 'sqlserver')}."
+                f"{_quote(str(table), 'sqlserver')} FROM {who};"
             )
     return objects, "\n".join(statements) or None
 
 
-@dataclass(frozen=True)
-class _Probe:
-    engine: str
-    version_sql: str
-    tls: Callable[[Run, str], Awaitable[bool]]
-    writes: Callable[[Run, list[str]], Awaitable[Writes]]
-
-
-PROBES = {
-    "mysql": _Probe("MySQL", "SELECT VERSION()", _mysql_tls, _mysql_writes),
-    "sqlserver": _Probe(
-        "SQL Server",
+# The engine's version query and the account's write privileges, per kind.
+PROBES: dict[str, tuple[str, Callable[[source_meta.Run, list[str]], Awaitable[Writes]]]] = {
+    "mysql": ("SELECT VERSION()", _mysql_writes),
+    "sqlserver": (
         "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128))",
-        _sqlserver_tls,
         _sqlserver_writes,
     ),
 }
@@ -320,7 +273,7 @@ PROBES = {
 async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
     """MySQL and SQL Server: PostgreSQL's checks, read from INFORMATION_SCHEMA and the engine's
     privilege views, through the executor's driver (its read-only transaction, timeout, TLS)."""
-    probe = PROBES[source.kind]
+    version_sql, writes = PROBES[source.kind]
     started = time.monotonic()
     try:
         sslmode = source_drivers.ssl_mode(source)
@@ -328,44 +281,44 @@ async def _check_information_schema(source: catalog.Source, org_id: uuid.UUID) -
         run = source_meta.driver_run(source, credentials.user, credentials.password)
         await run("SELECT 1")
     except (SecretUnavailable, source_drivers.DriverError) as exc:
-        return _login_failed(_failure(exc))
+        # A DriverError names the engine and what to change, never the account or the SQL.
+        reason = str(exc) if isinstance(exc, source_drivers.DriverError) else None
+        return _login_failed(reason or f"connection failed ({type(exc).__name__})")
     latency = int((time.monotonic() - started) * 1000)
     schemas = source_meta.schemas_of(source)
-    listed = source_meta.in_list(schemas, dialect_of(source.kind))
     try:
-        _, version_rows = await run(probe.version_sql)
-        version = str(version_rows[0][0])
-        tls = await probe.tls(run, sslmode)
+        version = str((await run(version_sql))[1][0][0])
+        if source.kind == "mysql":
+            # PyMySQL goes on in clear when the server offers no TLS, so the session is asked.
+            _, cipher = await run("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
+            tls = bool(cipher and cipher[0][1])
+        else:
+            # FreeTDS with encryption=require does not open a session it cannot encrypt.
+            tls = sslmode != "disable"
         _, tables = await run(
-            "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES"
-            f" WHERE TABLE_SCHEMA IN ({listed})"
+            "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA IN"
+            f" ({source_meta.in_list(schemas, dialect_of(source.kind))})"
         )
         selectable = await source_meta.can_select(source, schemas, run)
-        written, fix_sql = await probe.writes(run, schemas)
+        written, fix_sql = await writes(run, schemas)
     except source_drivers.DriverError as exc:
         return _catalog_failed(f"read-only check failed ({exc})")
     answers = [selectable(str(s), str(t)) for s, t in tables]
-    readable, unknown = answers.count(True), answers.count(None)
-    if readable:
-        select_detail = f"SELECT được {readable} bảng."
-    elif unknown:
-        select_detail = (
-            f"Chưa xác định được quyền SELECT trên {unknown} bảng; lần quét sẽ cho biết."
-        )
-    else:
-        select_detail = "Không SELECT được bảng nào."
-    checks = _standard_checks(
+    more = f" và {len(written) - 5} mục khác" if len(written) > 5 else ""
+    return _verdict(
         latency=latency,
         sslmode=sslmode,
         tls=tls,
         catalog_detail=f"{len(tables)} bảng trong {', '.join(schemas)}.",
-        select_ok=bool(readable or unknown),
-        select_detail=select_detail,
-        read_only=not written,
-        write_detail=_write_detail(written),
-        version_detail=f"{probe.engine} {version}",
+        readable=answers.count(True),
+        unknown=answers.count(None),
+        write_detail=f"Tài khoản ghi hoặc tạo được trên {', '.join(written[:5])}{more}."
+        if written
+        else "Không có quyền ghi, tạo hay xoá.",
+        fix_sql=fix_sql,
+        engine=registry.driver(source.kind).name,
+        version=version,
     )
-    return _verdict(checks, fix_sql, bool(readable or unknown), version, latency)
 
 
 # --- PostgreSQL ----------------------------------------------------------------------------------
@@ -375,21 +328,20 @@ SYSTEM_SCHEMAS = ("pg_catalog", "information_schema", "pg_toast")
 WRITE_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE")
 
 
-def _ident(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
 def revoke_sql(
     user: str, database: str, create_db: bool, create_schemas: list[str], write_schemas: list[str]
 ) -> str:
     """The statements that take the account's write privileges away (AC-04-01-03)."""
-    who = _ident(user)
+    who = _quote(user, "postgresql")
     lines = []
     if create_db:
-        lines.append(f"REVOKE CREATE ON DATABASE {_ident(database)} FROM {who};")
-    lines += [f"REVOKE CREATE ON SCHEMA {_ident(s)} FROM {who};" for s in create_schemas]
+        lines.append(f"REVOKE CREATE ON DATABASE {_quote(database, 'postgresql')} FROM {who};")
     lines += [
-        f"REVOKE {', '.join(WRITE_PRIVILEGES)} ON ALL TABLES IN SCHEMA {_ident(s)} FROM {who};"
+        f"REVOKE CREATE ON SCHEMA {_quote(s, 'postgresql')} FROM {who};" for s in create_schemas
+    ]
+    lines += [
+        f"REVOKE {', '.join(WRITE_PRIVILEGES)} ON ALL TABLES IN SCHEMA {_quote(s, 'postgresql')}"
+        f" FROM {who};"
         for s in write_schemas
     ]
     return "\n".join(lines)
@@ -480,41 +432,33 @@ async def _check_postgres(source: catalog.Source, org_id: uuid.UUID) -> Outcome:
     finally:
         await conn.close()
 
-    write_schemas = sorted({r[0] for r in writable})
-    read_only = not (superuser or can_create_db or create_schemas or writable)
     if superuser:
         write_detail = "Tài khoản là superuser: có mọi quyền ghi."
-    elif writable:
+        fix_sql: str | None = f"ALTER ROLE {_quote(str(user), 'postgresql')} NOSUPERUSER;"
+    elif writable or can_create_db or create_schemas:
         names = ", ".join(f"{r[0]}.{r[1]}" for r in writable[:5])
         more = f" và {len(writable) - 5} bảng khác" if len(writable) > 5 else ""
         write_detail = (
             f"Tài khoản ghi được (INSERT, UPDATE, DELETE hoặc TRUNCATE) vào {names}{more}."
+            if writable
+            else "Tài khoản tạo được đối tượng (CREATE) trong cơ sở dữ liệu hoặc schema."
         )
-    elif can_create_db or create_schemas:
-        write_detail = "Tài khoản tạo được đối tượng (CREATE) trong cơ sở dữ liệu hoặc schema."
+        write_schemas = sorted({r[0] for r in writable})
+        fix_sql = revoke_sql(str(user), str(database), can_create_db, create_schemas, write_schemas)
     else:
-        write_detail = "Không có quyền ghi, tạo hay xoá."
-    fix_sql = None
-    if not read_only:
-        fix_sql = (
-            "ALTER ROLE " + _ident(str(user)) + " NOSUPERUSER;"
-            if superuser
-            else revoke_sql(str(user), str(database), can_create_db, create_schemas, write_schemas)
-        )
-    checks = _standard_checks(
+        write_detail, fix_sql = "Không có quyền ghi, tạo hay xoá.", None
+    return _verdict(
         latency=latency,
         sslmode=sslmode,
         tls=tls,
         catalog_detail=f"{len(schemas)} schema đọc được.",
-        select_ok=readable > 0,
-        select_detail=f"SELECT được {readable} bảng."
-        if readable
-        else "Không SELECT được bảng nào.",
-        read_only=read_only,
+        readable=readable,
+        unknown=0,
         write_detail=write_detail,
-        version_detail=f"PostgreSQL {version}",
+        fix_sql=fix_sql,
+        engine=registry.driver(source.kind).name,
+        version=version,
     )
-    return _verdict(checks, fix_sql, readable > 0, version, latency)
 
 
 # --- dispatch ------------------------------------------------------------------------------------

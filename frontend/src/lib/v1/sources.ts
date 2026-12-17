@@ -513,6 +513,13 @@ export interface NewSource {
   };
 }
 
+export const SSL_MODES = [
+  'disable',
+  'require',
+  'verify-ca',
+  'verify-full',
+] as const satisfies SslMode[];
+
 const TLS: { value: SslMode; label: string }[] = [
   { value: 'verify-full', label: 'Xác minh đầy đủ' },
   { value: 'verify-ca', label: 'Xác minh CA' },

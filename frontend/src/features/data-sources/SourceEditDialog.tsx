@@ -8,6 +8,7 @@ import {
   durationSeconds,
   getSourceSettings,
   patchSource,
+  SSL_MODES,
   tlsOptions,
   type SourceRow,
   type SslMode,
@@ -41,7 +42,7 @@ const settings = z.object({
   query_timeout_s: z.coerce.number().int().min(5, 'Ít nhất 5 giây.').max(3600, 'Tối đa 3600 giây.'),
   max_concurrency: z.coerce.number().int().min(1, 'Ít nhất 1.').max(64, 'Tối đa 64.'),
   // Null: the source never chose one, and the driver keeps its own default.
-  sslmode: z.enum(['disable', 'require', 'verify-ca', 'verify-full']).nullable(),
+  sslmode: z.enum(SSL_MODES).nullable(),
 });
 type Settings = z.output<typeof settings>;
 

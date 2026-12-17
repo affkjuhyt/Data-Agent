@@ -9,6 +9,7 @@ import re
 import uuid
 from typing import Any
 
+from libs import source_drivers
 from libs.source_drivers import registry
 
 # DF-12: the kinds a federated query can reach in place are those a driver reads in place
@@ -24,10 +25,10 @@ def default_mode(kind: str) -> str:
 
 
 def tls_refused(kind: str, sslmode: str | None) -> str | None:
-    """FreeTDS cannot check a server certificate: SQL Server takes require or disable only."""
-    if kind == "sqlserver" and sslmode in ("verify-ca", "verify-full"):
-        return "A SQL Server source takes sslmode require or disable; it cannot verify the certificate."
-    return None
+    if sslmode is None or sslmode in source_drivers.ssl_modes(kind):
+        return None
+    allowed = " or ".join(source_drivers.ssl_modes(kind))
+    return f"A {kind} source takes sslmode {allowed}; its driver cannot verify the certificate."
 
 
 # --- OpenBao references (BR-14) -----------------------------------------------------------------

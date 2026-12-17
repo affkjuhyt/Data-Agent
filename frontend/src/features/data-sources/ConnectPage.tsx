@@ -509,29 +509,23 @@ function ConnectionForm({
 
 // A check that failed without blocking (TLS the owner turned off) is a warning, not an error.
 const toneOf = (c: ConnectionTest['checks'][number]) =>
-  c.ok ? 'ok' : checkFailed(c) ? 'error' : 'warning';
+  c.ok ? 'ok' : c.blocking === false ? 'warning' : 'error';
 
 const CHECK_TONE = {
-  ok: {
-    row: '',
-    icon: 'check',
-    iconClass: 'text-success',
-    label: 'Đạt',
-    detail: 'text-muted-foreground',
-  },
+  ok: { row: '', icon: 'check', mark: 'text-success', label: 'Đạt', text: 'text-muted-foreground' },
   error: {
     row: 'bg-error-subtle',
     icon: 'x',
-    iconClass: 'text-error',
+    mark: 'text-error',
     label: 'Không đạt',
-    detail: 'text-error',
+    text: 'text-error',
   },
   warning: {
     row: 'bg-warning-subtle',
     icon: 'alert',
-    iconClass: 'text-warning',
+    mark: 'text-warning',
     label: 'Cần chú ý',
-    detail: 'text-warning',
+    text: 'text-warning',
   },
 } as const;
 
@@ -558,26 +552,22 @@ function TestResult({ test }: { test: ConnectionTest }) {
         </span>
       </div>
       <ul className="overflow-hidden rounded-md border border-border">
-        {test.checks.map((check) => (
-          <li
-            key={check.key}
-            className={cn(
-              'flex items-center gap-da-lg border-b border-border px-da-xl py-da-lg last:border-b-0',
-              CHECK_TONE[toneOf(check)].row,
-            )}
-          >
-            <Icon
-              name={CHECK_TONE[toneOf(check)].icon}
-              size={14}
-              className={CHECK_TONE[toneOf(check)].iconClass}
-              label={CHECK_TONE[toneOf(check)].label}
-            />
-            <span className="min-w-0 flex-1 text-foreground da-body-strong">{check.title}</span>
-            <span className={cn('da-body-small', CHECK_TONE[toneOf(check)].detail)}>
-              {check.detail}
-            </span>
-          </li>
-        ))}
+        {test.checks.map((check) => {
+          const tone = CHECK_TONE[toneOf(check)];
+          return (
+            <li
+              key={check.key}
+              className={cn(
+                'flex items-center gap-da-lg border-b border-border px-da-xl py-da-lg last:border-b-0',
+                tone.row,
+              )}
+            >
+              <Icon name={tone.icon} size={14} className={tone.mark} label={tone.label} />
+              <span className="min-w-0 flex-1 text-foreground da-body-strong">{check.title}</span>
+              <span className={cn('da-body-small', tone.text)}>{check.detail}</span>
+            </li>
+          );
+        })}
       </ul>
       {test.fix && (
         <section className="flex flex-col gap-da-md">

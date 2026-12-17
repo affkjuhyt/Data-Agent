@@ -68,6 +68,22 @@ def ssl_mode(source: Source) -> str:
     return mode
 
 
+def ssl_modes(kind: str) -> tuple[str, ...]:
+    """The sslmodes a kind's driver honours. FreeTDS encrypts but cannot be made to check the
+    server's certificate: a verify mode would be a silent downgrade, so SQL Server refuses it."""
+    return ("disable", "require") if kind == "sqlserver" else SSL_MODES
+
+
+def _sqlserver_mode(source: Source) -> str:
+    mode = ssl_mode(source)
+    if mode not in ssl_modes("sqlserver"):
+        raise DriverError(
+            "sqlserver cannot verify the server certificate; set conn_options.sslmode to"
+            " require or disable"
+        )
+    return mode
+
+
 def _columns(cursor: Any) -> list[dict[str, str]]:
     return [
         {"name": str(item[0]), "type": str(item[1] or "unknown")}
@@ -192,15 +208,7 @@ def sqlserver(
 ) -> Rows:
     """`sql` in a transaction that is rolled back: T-SQL has no READ ONLY transaction, so the
     rollback undoes a write a guard missed, and the login is expected to be db_datareader."""
-    mode = ssl_mode(source)
-    if mode in ("verify-ca", "verify-full"):
-        # FreeTDS encrypts but cannot be made to check the server's certificate from here: a
-        # verify mode would be a silent downgrade, so it is refused and the source must say
-        # `require` (encrypted, unverified) or `disable` in conn_options.
-        raise DriverError(
-            "sqlserver cannot verify the server certificate; set conn_options.sslmode to"
-            " require or disable"
-        )
+    mode = _sqlserver_mode(source)
     try:
         import pymssql
 
@@ -238,12 +246,7 @@ def sqlserver_batches(
 ) -> Iterator[Batch]:
     """`sql` read `batch` rows at a time (FreeTDS streams the result set), in a transaction rolled
     back at the end."""
-    mode = ssl_mode(source)
-    if mode in ("verify-ca", "verify-full"):
-        raise DriverError(
-            "sqlserver cannot verify the server certificate; set conn_options.sslmode to"
-            " require or disable"
-        )
+    mode = _sqlserver_mode(source)
     try:
         import pymssql
 

@@ -640,7 +640,7 @@ async def update_source(
             new_ref = await _credentials_path(body.credentials, principal, source_id, "credentials")
         previous = row.status
         changed: list[str] = []
-        options = dict(row.conn_options) if isinstance(row.conn_options, dict) else {}
+        options = row.conn_options if isinstance(row.conn_options, dict) else {}
         tls_changed = body.sslmode is not None and body.sslmode != options.get("sslmode")
         if tls_changed:
             _refuse_tls(row.kind, body.sslmode)
@@ -711,8 +711,7 @@ async def update_source(
 
 
 def _refuse_tls(kind: str, sslmode: str | None) -> None:
-    refused = rules.tls_refused(kind, sslmode)
-    if refused:
+    if refused := rules.tls_refused(kind, sslmode):
         raise Problem(
             422,
             "validation_failed",
