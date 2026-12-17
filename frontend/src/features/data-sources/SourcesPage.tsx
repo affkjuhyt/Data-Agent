@@ -409,8 +409,8 @@ export default function SourcesPage() {
         onConfirm={() => archive.run(archiving)}
         onCancel={() => setArchiving([])}
       >
-        Nguồn ngừng đọc và rời danh sách. Bảng đã đọc và lịch sử vẫn giữ; khôi phục được ở mục “Đã
-        lưu trữ”.
+        Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn
+        thuộc Data Space và vẫn dùng để trả lời.
       </ConfirmDialog>
       <ConfirmDialog
         open={deleting.length > 0}
@@ -423,8 +423,8 @@ export default function SourcesPage() {
         onConfirm={() => remove.run(deleting)}
         onCancel={() => setDeleting([])}
       >
-        Nguồn rời hẳn sản phẩm và không khôi phục được. Bảng đã đọc và lịch sử vẫn được giữ để truy
-        lại các câu trả lời cũ.
+        Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và
+        vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.
       </ConfirmDialog>
     </div>
   );
