@@ -80,7 +80,7 @@ describe('ConnectPage', () => {
 
     // The tables appear once the structure scan has listed them.
     fireEvent.click(await screen.findByRole('checkbox', { name: /card_accounts/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Data Space & lịch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gán Data Space' }));
 
     const save = screen.getByRole('button', { name: 'Lưu và bắt đầu' });
     expect(save).toHaveAttribute('aria-disabled', 'true');

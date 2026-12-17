@@ -47,12 +47,12 @@ import { LinkButton } from '../../components/shell/AppLink';
  *   3 "Kiểm tra" (2279:16968) — five checks; a write grant blocks the flow (the account must
  *     not be able to change the source) and shows the REVOKE that fixes it;
  *   4 "Chọn dữ liệu" — no frame in Figma: a checklist of the tables the test found;
- *   5 "Data Space & lịch" (2280:16726) — each table's Data Space and owner, scan and
+ *   5 "Gán Data Space" (2280:16726) — each table's Data Space and owner, scan and
  *     profiling schedules, and what happens after saving.
  */
 type Step = 2 | 3 | 4 | 5;
 
-const STEPS = ['Chọn nguồn', 'Kết nối', 'Kiểm tra', 'Chọn dữ liệu', 'Data Space & lịch'];
+const STEPS = ['Chọn nguồn', 'Kết nối', 'Kiểm tra', 'Chọn dữ liệu', 'Gán Data Space'];
 
 export default function ConnectPage() {
   const { routeId } = useAppState();
@@ -232,7 +232,7 @@ function ConnectFlow({ connector }: { connector: Connector }) {
           Quay lại
         </Button>
         <Button kind="primary" disabled={chosen.size === 0} onClick={() => setStep(5)}>
-          Data Space & lịch
+          Gán Data Space
         </Button>
       </>
     ),
