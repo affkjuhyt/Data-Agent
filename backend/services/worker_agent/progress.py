@@ -65,7 +65,9 @@ async def request_cancel(question_id: str) -> bool:
     try:
         return bool(await client.set(f"cancel:{question_id}", "1", ex=_CANCEL_TTL_SECONDS))
     except Exception:  # noqa: BLE001 - cancellation must not break the worker
-        logger.warning("worker-agent | cancel request failed question=%s", question_id, exc_info=True)
+        logger.warning(
+            "worker-agent | cancel request failed question=%s", question_id, exc_info=True
+        )
         return False
 
 

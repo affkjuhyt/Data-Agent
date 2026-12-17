@@ -11,6 +11,7 @@ Absent metrics are not an error. The endpoint is optional (LiteLLM does not
 expose it, and vLLM can be started without it); the report then simply has no
 server section, which is honest, whereas a zero would read as "no cache hits".
 """
+
 from __future__ import annotations
 
 from typing import Any

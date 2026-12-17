@@ -64,7 +64,5 @@ async def rerank(query: str, texts: list[str]) -> list[float] | None:
 def order_reranked(
     ids: list[uuid.UUID], scores: list[float], coverages: list[float]
 ) -> list[tuple[uuid.UUID, float]]:
-    blended = keywords.blend_rerank(
-        scores, coverages, weight=RERANK_WEIGHT, minimum=MIN_RERANK
-    )
+    blended = keywords.blend_rerank(scores, coverages, weight=RERANK_WEIGHT, minimum=MIN_RERANK)
     return [(ids[i], score) for i, score in blended]

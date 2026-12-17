@@ -1,5 +1,6 @@
 """Fixtures shared by the integration suites (the Postgres container itself is in
 tests/conftest.py)."""
+
 from __future__ import annotations
 
 import psycopg2

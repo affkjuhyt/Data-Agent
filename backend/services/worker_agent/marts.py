@@ -92,7 +92,9 @@ async def _check(event: Event) -> None:
             datasets=datasets,
         )
         stamp = _now()
-        checks: list[dict[str, Any]] = list(mart.checks or []) if isinstance(mart.checks, list) else []
+        checks: list[dict[str, Any]] = (
+            list(mart.checks or []) if isinstance(mart.checks, list) else []
+        )
         checks = [c for c in checks if not (isinstance(c, dict) and c.get("kind") == "relation")]
         checks.append(
             {

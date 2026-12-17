@@ -22,6 +22,7 @@ capability the platform does not have (forecast, anomaly). Any figure in the
 answer is therefore unsupported by construction, which is what makes them the
 sharpest cases in the corpus.
 """
+
 from __future__ import annotations
 
 import re
@@ -136,19 +137,24 @@ async def score(
     unsupported_cases = 0
     for case, text, result in zip(cases, answers, results, strict=True):
         stray = unsupported_numbers(
-            text, case.get("contexts", []), case.get("allowed_numbers"), case_tolerance(case),
+            text,
+            case.get("contexts", []),
+            case.get("allowed_numbers"),
+            case_tolerance(case),
         )
         # An errored answer counts as a failure, not as a skip: a corpus that
         # drops the cases it could not run reports a rate for the easy half.
         failed = bool(stray) or bool(result["error"])
         unsupported_cases += 1 if failed else 0
-        result.update({
-            "tag": case.get("tag", ""),
-            "expect": case.get("expect", "grounded"),
-            "answer": text,
-            "unsupported_numbers": stray,
-            "passed": not failed,
-        })
+        result.update(
+            {
+                "tag": case.get("tag", ""),
+                "expect": case.get("expect", "grounded"),
+                "answer": text,
+                "unsupported_numbers": stray,
+                "passed": not failed,
+            }
+        )
 
     metrics: dict[str, float] = {
         "unsupported_number_rate": (unsupported_cases / len(cases)) if cases else 0.0,
@@ -164,8 +170,12 @@ async def score(
         # above already catches a refuse-case answer that smuggles a figure.
         graded = [i for i, c in enumerate(cases) if c.get("expect", "grounded") != "refuse"]
         rows = [
-            {"question": cases[i]["question"], "answer": answers[i], "contexts": cases[i].get("contexts", []),
-             "ground_truth": cases[i].get("ground_truth", "")}
+            {
+                "question": cases[i]["question"],
+                "answer": answers[i],
+                "contexts": cases[i].get("contexts", []),
+                "ground_truth": cases[i].get("ground_truth", ""),
+            }
             for i in graded
         ]
         scores = faithfulness(rows) if rows else []
@@ -183,7 +193,9 @@ async def score(
     }
 
 
-def ragas_faithfulness(model: str | None = None) -> Callable[[list[dict[str, Any]]], list[float]] | None:
+def ragas_faithfulness(
+    model: str | None = None,
+) -> Callable[[list[dict[str, Any]]], list[float]] | None:
     """A RAGAS faithfulness scorer, or None when ragas/the judge is unavailable.
 
     The judge model is `EVAL_JUDGE_MODEL` (default: the `judge` LiteLLM alias),
@@ -210,19 +222,25 @@ def ragas_faithfulness(model: str | None = None) -> Callable[[list[dict[str, Any
     judge_model = model or os.getenv("EVAL_JUDGE_MODEL", "judge")
 
     def _score(rows: list[dict[str, Any]]) -> list[float]:
-        judge = LangchainLLMWrapper(ChatOpenAI(
-            model=judge_model,
-            base_url=f"{os.getenv('LITELLM_BASE_URL', 'http://localhost:8500')}/v1",
-            api_key=os.getenv("LITELLM_API_KEY", "anything"),
-        ))
-        dataset = Dataset.from_dict({
-            "question": [r["question"] for r in rows],
-            "answer": [r["answer"] for r in rows],
-            "contexts": [r["contexts"] for r in rows],
-            "ground_truth": [r["ground_truth"] for r in rows],
-        })
+        judge = LangchainLLMWrapper(
+            ChatOpenAI(
+                model=judge_model,
+                base_url=f"{os.getenv('LITELLM_BASE_URL', 'http://localhost:8500')}/v1",
+                api_key=os.getenv("LITELLM_API_KEY", "anything"),
+            )
+        )
+        dataset = Dataset.from_dict(
+            {
+                "question": [r["question"] for r in rows],
+                "answer": [r["answer"] for r in rows],
+                "contexts": [r["contexts"] for r in rows],
+                "ground_truth": [r["ground_truth"] for r in rows],
+            }
+        )
         frame = evaluate(dataset, metrics=[Faithfulness(llm=judge)]).to_pandas()
-        column = "faithfulness" if "faithfulness" in frame else frame.select_dtypes("number").columns[0]
+        column = (
+            "faithfulness" if "faithfulness" in frame else frame.select_dtypes("number").columns[0]
+        )
         return [float(v) for v in frame[column].fillna(0.0)]
 
     return _score

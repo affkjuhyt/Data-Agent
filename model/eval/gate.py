@@ -16,6 +16,7 @@ dashboard:
   3. A report whose tiers do not include a tier the caller asked to enforce
      fails, for the same reason.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -45,7 +46,9 @@ def check(report: dict[str, Any], thresholds: dict[str, Any], tiers: list[str]) 
 
         for name, bound in thresholds.get(tier, {}).items():
             if name not in measured:
-                failures.append(f"{name}: required by the {tier} tier but not present in the report")
+                failures.append(
+                    f"{name}: required by the {tier} tier but not present in the report"
+                )
                 continue
             value = measured[name]
             if "min" in bound and value < bound["min"]:
@@ -60,7 +63,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Gate a release on an evaluation report.")
     parser.add_argument("--report", default="eval-report.json")
     parser.add_argument(
-        "--tier", action="append", choices=["offline", "online"],
+        "--tier",
+        action="append",
+        choices=["offline", "online"],
         help="Tier to enforce; repeatable. Defaults to whichever tiers the report says it ran.",
     )
     parser.add_argument("--thresholds", default=str(THRESHOLDS_PATH))
@@ -76,7 +81,10 @@ def main() -> int:
     thresholds = load_thresholds(Path(args.thresholds))
     tiers = args.tier or report.get("tiers", [])
     if not tiers:
-        print("GATE FAILED: the report records no tiers, so there is nothing to enforce", file=sys.stderr)
+        print(
+            "GATE FAILED: the report records no tiers, so there is nothing to enforce",
+            file=sys.stderr,
+        )
         return 1
 
     failures = check(report, thresholds, tiers)

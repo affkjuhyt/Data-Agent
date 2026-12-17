@@ -333,9 +333,7 @@ async def test_the_published_layer_is_listed_for_its_own_data_space(ds: Space) -
         context = await api.post("/v1/data-products", json=_body(ds), headers=ds.headers("steward"))
         assert context.status_code == 201, context.text
 
-        listed = await api.get(
-            "/v1/data-products?layer=published", headers=ds.headers("analyst")
-        )
+        listed = await api.get("/v1/data-products?layer=published", headers=ds.headers("analyst"))
         assert listed.status_code == 200, listed.text
         rows = {p["id"]: p for p in listed.json()["items"]}
         assert made.json()["id"] in rows and context.json()["id"] not in rows

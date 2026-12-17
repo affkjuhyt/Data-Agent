@@ -171,7 +171,5 @@ async def ledger_entry(
     return row
 
 
-def review_note(
-    row: fc.ModelVersion, principal: Principal, action: str, text: str | None
-) -> None:
+def review_note(row: fc.ModelVersion, principal: Principal, action: str, text: str | None) -> None:
     release.review_note(row, principal.user_id, action, text)

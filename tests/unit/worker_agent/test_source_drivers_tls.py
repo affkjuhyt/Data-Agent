@@ -38,10 +38,12 @@ def test_mysql_checks_the_certificate_in_every_verify_mode(monkeypatch: pytest.M
     assert full["verify_mode"] == ssl.CERT_REQUIRED and full["check_hostname"] is True
     assert full["ca"]  # the system bundle: PyMySQL checks nothing without one
     with_ca = source_drivers._mysql_tls("require", "/etc/ssl/custom.pem")
-    assert with_ca == {"ca": "/etc/ssl/custom.pem", "verify_mode": ssl.CERT_REQUIRED, "check_hostname": False}
+    assert with_ca == {
+        "ca": "/etc/ssl/custom.pem",
+        "verify_mode": ssl.CERT_REQUIRED,
+        "check_hostname": False,
+    }
     assert source_drivers._mysql_tls("require", None)["verify_mode"] == ssl.CERT_NONE
-    monkeypatch.setattr(
-        ssl, "get_default_verify_paths", lambda: type("P", (), {"cafile": None})()
-    )
+    monkeypatch.setattr(ssl, "get_default_verify_paths", lambda: type("P", (), {"cafile": None})())
     with pytest.raises(source_drivers.DriverError, match="ssl_ca"):
         source_drivers._mysql_tls("verify-ca", None)

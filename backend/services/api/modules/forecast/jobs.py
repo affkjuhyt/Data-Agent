@@ -559,7 +559,9 @@ async def get_distribution(
             raise Problem(409, "invalid_state", f"The forecast job is {row.status}, not ready.")
         query = (
             select(fc.Prediction, fc.FormulaModel.product_code)
-            .join(fc.FormulaModel, fc.FormulaModel.model_version_id == fc.Prediction.model_version_id)
+            .join(
+                fc.FormulaModel, fc.FormulaModel.model_version_id == fc.Prediction.model_version_id
+            )
             .where(fc.Prediction.job_id == row.id, fc.Prediction.scenario_id.is_(None))
             .order_by(fc.FormulaModel.product_code, fc.Prediction.period)
         )

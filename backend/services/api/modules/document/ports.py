@@ -253,9 +253,7 @@ class QdrantVectors:
             # BR-18: only points of each collection's current embedding model.
             # Sparse bge-m3 is fused with dense in Qdrant when TEI returns it. Full-text
             # stays the other list, fused in the route.
-            qdrant_targets = [
-                vectors.Target(t.qdrant_collection, t.embed_model) for t in targets
-            ]
+            qdrant_targets = [vectors.Target(t.qdrant_collection, t.embed_model) for t in targets]
             if sparse_rows and sparse_rows[0].indices:
                 return await vectors.fused(
                     self._qdrant, qdrant_targets, vector, sparse_rows[0], limit

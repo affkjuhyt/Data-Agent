@@ -86,10 +86,11 @@ def test_screen_audit_probe_writes_report(
             )
             # Rail-gated screens: annotate when the viewer is refused and the rail
             # would have hidden the entry for them.
-            if (
-                screen.rail_requires
-                and view_label in {"access_as_load_error", "access_denied_ok", "forbidden_plain"}
-            ):
+            if screen.rail_requires and view_label in {
+                "access_as_load_error",
+                "access_denied_ok",
+                "forbidden_plain",
+            }:
                 view_label = "hidden_rail"
 
             counts[f"engineer:{eng_label}"] += 1

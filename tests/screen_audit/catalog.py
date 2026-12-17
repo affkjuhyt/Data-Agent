@@ -114,7 +114,12 @@ def page_components(routes_text: str | None = None) -> dict[str, str]:
         map_body,
         re.MULTILINE,
     ):
-        area_q, area_bare, page, component = match.group(1), match.group(2), match.group(3), match.group(4)
+        area_q, area_bare, page, component = (
+            match.group(1),
+            match.group(2),
+            match.group(3),
+            match.group(4),
+        )
         if area_q or area_bare:
             current = area_q or area_bare
             continue
@@ -135,7 +140,9 @@ def component_path(import_rel: str) -> pathlib.Path:
     """Resolve `./features/...` from routes.tsx to a .tsx file."""
     base = FRONTEND_SRC / import_rel[2:]  # strip ./
     for suffix in (".tsx", ".ts", "/index.tsx", "/index.ts"):
-        candidate = pathlib.Path(str(base) + suffix) if not suffix.startswith("/") else base / suffix[1:]
+        candidate = (
+            pathlib.Path(str(base) + suffix) if not suffix.startswith("/") else base / suffix[1:]
+        )
         if candidate.is_file():
             return candidate
     # Default to .tsx for error messages.

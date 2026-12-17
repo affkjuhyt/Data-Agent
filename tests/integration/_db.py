@@ -7,6 +7,7 @@ leaves `app_user` owning default privileges in the `kb_structured` schema, so
 a reset that only dropped `public` failed "role app_user cannot be dropped"
 for every test after the first migration.
 """
+
 from __future__ import annotations
 
 import io
@@ -54,7 +55,7 @@ def reset_database(dsn: str) -> None:
 
 def _async_dsn(libpq_dsn: str) -> str:
     assert libpq_dsn.startswith("postgresql://")
-    return "postgresql+asyncpg://" + libpq_dsn[len("postgresql://"):]
+    return "postgresql+asyncpg://" + libpq_dsn[len("postgresql://") :]
 
 
 def run_alembic(dsn: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -62,7 +63,11 @@ def run_alembic(dsn: str, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "DATABASE_URL": _async_dsn(dsn), "PYTHONPATH": str(REPO_ROOT)}
     return subprocess.run(
         [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), *args],
-        capture_output=True, text=True, env=env, cwd=str(REPO_ROOT), timeout=120,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(REPO_ROOT),
+        timeout=120,
     )
 
 

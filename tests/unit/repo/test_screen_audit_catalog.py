@@ -12,13 +12,9 @@ pytestmark = [pytest.mark.unit]
 
 
 def test_apis_yaml_covers_every_route_map_page() -> None:
-    keys = {
-        f"{area}/{page}" for area, pages in route_map_keys().items() for page in pages
-    }
+    keys = {f"{area}/{page}" for area, pages in route_map_keys().items() for page in pages}
     overlay = set(load_api_overlay())
-    assert overlay == keys, (
-        f"missing={sorted(keys - overlay)} extra={sorted(overlay - keys)}"
-    )
+    assert overlay == keys, f"missing={sorted(keys - overlay)} extra={sorted(overlay - keys)}"
 
 
 def test_catalog_builds_one_screen_per_route() -> None:

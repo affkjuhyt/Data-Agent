@@ -17,6 +17,7 @@ because that is the shape production sends and therefore the shape vLLM's prefix
 cache sees. Holding the tail fixed too would report a cache hit rate no real
 traffic achieves.
 """
+
 from __future__ import annotations
 
 import json
@@ -65,7 +66,9 @@ def _cases(name: str) -> list[dict[str, Any]]:
     path = _EVAL_CASES / f"{name}.jsonl"
     if not path.exists():
         raise ProfileError(f"missing eval case file: {path}")
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
 
 
 def _cases_with_contexts() -> list[dict[str, Any]]:
@@ -86,10 +89,10 @@ def _cases_with_contexts() -> list[dict[str, Any]]:
 # context. Benchmarking at the cap is deliberate: the cap is the latency budget
 # the product has committed to, and a measurement below it says nothing about
 # the request that finally hits it.
-MAX_SCHEMA_TABLES = 12      # handlers/data.py::_MAX_SCHEMA_TABLES
-MAX_SCHEMA_CHARS = 6000     # handlers/data.py::_MAX_SCHEMA_CHARS
-CONTEXT_MAX_CHUNKS = 5      # responder.py cfg "context_max_chunks"
-CONTEXT_MAX_CHARS = 4000    # responder.py cfg "context_max_chars"
+MAX_SCHEMA_TABLES = 12  # handlers/data.py::_MAX_SCHEMA_TABLES
+MAX_SCHEMA_CHARS = 6000  # handlers/data.py::_MAX_SCHEMA_CHARS
+CONTEXT_MAX_CHUNKS = 5  # responder.py cfg "context_max_chunks"
+CONTEXT_MAX_CHARS = 4000  # responder.py cfg "context_max_chars"
 
 
 def _schema_text() -> str:
@@ -263,12 +266,8 @@ def load() -> dict[str, Profile]:
     missing prompt file fails the run that needs it with a path in the message."""
     profiles = [
         # worker-agent understander: max_tokens 400, temperature 0.
-        Profile("planner", "planner", "fast",
-                _PLANNER_SYSTEM, 400, 0.0,
-                _questions()),
+        Profile("planner", "planner", "fast", _PLANNER_SYSTEM, 400, 0.0, _questions()),
         # worker-agent narrator: max_tokens 2500, temperature 0.
-        Profile("responder", "responder", "main",
-                _RESPONDER_SYSTEM, 2500, 0.0,
-                _questions()),
+        Profile("responder", "responder", "main", _RESPONDER_SYSTEM, 2500, 0.0, _questions()),
     ]
     return {profile.name: profile for profile in profiles}

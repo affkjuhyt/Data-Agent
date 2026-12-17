@@ -14,8 +14,18 @@ def test_analysis_plan_accepts_a_dag_and_preserves_output_contract() -> None:
             "goal": "Phân tích doanh số theo khu vực",
             "steps": [
                 {"id": "understand", "type": "understand_intent", "output": "intent"},
-                {"id": "query", "type": "query_data", "depends_on": ["understand"], "output": "result"},
-                {"id": "visualize", "type": "select_visualization", "depends_on": ["query"], "output": "chart"},
+                {
+                    "id": "query",
+                    "type": "query_data",
+                    "depends_on": ["understand"],
+                    "output": "result",
+                },
+                {
+                    "id": "visualize",
+                    "type": "select_visualization",
+                    "depends_on": ["query"],
+                    "output": "chart",
+                },
             ],
             "outputs": [{"step": "query", "as": "table"}, {"step": "visualize", "as": "chart"}],
         }

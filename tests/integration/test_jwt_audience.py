@@ -40,9 +40,9 @@ def test_keycloak_issues_token_with_the_api_audience(live_stack):
     aud = _decode_jwt_payload(token).get("aud")
     # `aud` is a string when there's one value, a list when multiple.
     aud_list = [aud] if isinstance(aud, str) else (aud or [])
-    assert "dataagent-api" in aud_list, (
-        f"token aud {aud_list} lacks dataagent-api; run setup-audience-mappers.sh"
-    )
+    assert (
+        "dataagent-api" in aud_list
+    ), f"token aud {aud_list} lacks dataagent-api; run setup-audience-mappers.sh"
 
 
 def test_kong_accepts_a_token_for_the_api(live_stack):

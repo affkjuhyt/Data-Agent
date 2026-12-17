@@ -15,6 +15,7 @@ inside a built image, only by hand: `pip install pyarrow` first).
     python -m model.eval.import_bulk_parquet --dataset ./corpus.parquet \\
         --out model/eval/cases/policy.jsonl --id-field question_id
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,12 +39,21 @@ def _to_case(row: dict, id_field: str, rename: dict[str, str], row_index: int) -
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Import a parquet dataset into an eval corpus JSONL file.")
+    parser = argparse.ArgumentParser(
+        description="Import a parquet dataset into an eval corpus JSONL file."
+    )
     parser.add_argument("--dataset", required=True, help="Path to a local .parquet file")
-    parser.add_argument("--out", required=True, help="Output .jsonl path, e.g. model/eval/cases/policy.jsonl")
-    parser.add_argument("--id-field", default="id", help="Source column to use as the case id (default: 'id')")
     parser.add_argument(
-        "--rename", action="append", default=[], metavar="SRC=DST",
+        "--out", required=True, help="Output .jsonl path, e.g. model/eval/cases/policy.jsonl"
+    )
+    parser.add_argument(
+        "--id-field", default="id", help="Source column to use as the case id (default: 'id')"
+    )
+    parser.add_argument(
+        "--rename",
+        action="append",
+        default=[],
+        metavar="SRC=DST",
         help="Rename a source column before writing (repeatable)",
     )
     args = parser.parse_args()

@@ -9,6 +9,7 @@ Convention:
     pytest -m integration   → spins up containers
     pytest                  → both
 """
+
 from __future__ import annotations
 
 import json
@@ -103,12 +104,18 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Iterator[pytest.TestReport]:
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo
+) -> Iterator[pytest.TestReport]:
     report = yield
     rows = item.config.stash.get(_REQ_ROWS, None)
     # Setup/teardown only overwrite the outcome when they fail or skip; the
     # call phase decides otherwise.
-    if rows is not None and item.nodeid in rows and (report.when == "call" or report.outcome != "passed"):
+    if (
+        rows is not None
+        and item.nodeid in rows
+        and (report.when == "call" or report.outcome != "passed")
+    ):
         rows[item.nodeid]["outcome"] = report.outcome
     return report
 
@@ -129,6 +136,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
 def _testcontainers_available() -> bool:
     try:
         import testcontainers  # noqa: F401
+
         return True
     except ImportError:
         return False
@@ -204,7 +212,9 @@ def live_credentials(account: str) -> tuple[str, str]:
     user_env, default_user, pass_env = LIVE_ACCOUNTS[account]
     password = os.environ.get(pass_env)
     if not password:
-        pytest.fail(f"{pass_env} is not set — export the {account} password (see tests/README.md, e2e)")
+        pytest.fail(
+            f"{pass_env} is not set — export the {account} password (see tests/README.md, e2e)"
+        )
     return os.environ.get(user_env, default_user), password
 
 

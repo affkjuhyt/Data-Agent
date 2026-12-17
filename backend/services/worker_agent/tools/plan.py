@@ -51,15 +51,12 @@ def prompt_section(tools: list[MCPTool]) -> str:
     lines = ["MCP TOOLS:"]
     for item in tools:
         lines.append(
-            f"- {item.server_id}/{item.tool}: {item.description} "
-            f"schema={item.input_schema}"
+            f"- {item.server_id}/{item.tool}: {item.description} " f"schema={item.input_schema}"
         )
     return "\n".join(lines)
 
 
-def validate_tool_calls(
-    calls: list[dict[str, Any]], tools: list[MCPTool]
-) -> list[dict[str, Any]]:
+def validate_tool_calls(calls: list[dict[str, Any]], tools: list[MCPTool]) -> list[dict[str, Any]]:
     """Validate and normalize plan tool calls before any network call."""
     allowed = {(item.server_id, item.tool) for item in tools}
     normalized: list[dict[str, Any]] = []

@@ -149,9 +149,7 @@ def test_plan_rejects_unknown_tool_without_fallback() -> None:
 
 
 def test_plan_prompt_contains_schema_but_not_credentials() -> None:
-    section = prompt_section(
-        [MCPTool("server-1", "lookup", "Lookup", {"type": "object"})]
-    )
+    section = prompt_section([MCPTool("server-1", "lookup", "Lookup", {"type": "object"})])
     assert "server-1/lookup" in section
     assert "type" in section
     assert "Bearer" not in section

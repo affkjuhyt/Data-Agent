@@ -9,6 +9,7 @@ tell server latency from client latency cannot justify a serving change.
 *through* litellm. When the two disagree the difference is the client and proxy
 overhead, which is itself a finding — so both are kept rather than unified.
 """
+
 from __future__ import annotations
 
 import json
@@ -96,12 +97,20 @@ async def complete(
     reported: tuple[int, int] | None = None
     try:
         async with client.stream(
-            "POST", f"{base_url}/chat/completions", json=payload, headers=headers,
+            "POST",
+            f"{base_url}/chat/completions",
+            json=payload,
+            headers=headers,
         ) as response:
             if response.status_code >= 400:
                 body = (await response.aread()).decode("utf-8", "replace")
-                return Timing(None, (time.monotonic() - started) * 1000, 0, 0,
-                              error=f"HTTP {response.status_code}: {body[:200]}")
+                return Timing(
+                    None,
+                    (time.monotonic() - started) * 1000,
+                    0,
+                    0,
+                    error=f"HTTP {response.status_code}: {body[:200]}",
+                )
             async for line in response.aiter_lines():
                 if not line.startswith("data:"):
                     continue
@@ -122,8 +131,13 @@ async def complete(
                 if first_token is None:
                     first_token = time.monotonic()
     except (httpx.HTTPError, OSError, ValueError) as exc:
-        return Timing(None, (time.monotonic() - started) * 1000, 0, 0,
-                      error=f"{type(exc).__name__}: {exc}"[:200])
+        return Timing(
+            None,
+            (time.monotonic() - started) * 1000,
+            0,
+            0,
+            error=f"{type(exc).__name__}: {exc}"[:200],
+        )
 
     total_ms = (time.monotonic() - started) * 1000
     # Falling back to the chunk count keeps a run usable against a server that

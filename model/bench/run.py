@@ -23,6 +23,7 @@ There is no `gate.py` next to this the way there is in `model/eval`. Thresholds
 here would be invented numbers — this repo has no recorded serving baseline yet.
 Record one, then set bounds from it; see README.md.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -188,8 +189,13 @@ async def _scenario(
 
 
 async def _warmup(
-    http: httpx.AsyncClient, profile: bench_profiles.Profile,
-    *, base_url: str, model: str, api_key: str, count: int,
+    http: httpx.AsyncClient,
+    profile: bench_profiles.Profile,
+    *,
+    base_url: str,
+    model: str,
+    api_key: str,
+    count: int,
 ) -> None:
     """Unrecorded requests before the first measurement.
 
@@ -199,15 +205,26 @@ async def _warmup(
     """
     for i in range(count):
         await bench_client.complete(
-            http, base_url=base_url, api_key=api_key, model=model,
-            messages=profile.messages(i), max_tokens=min(profile.max_tokens, 32),
+            http,
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
+            messages=profile.messages(i),
+            max_tokens=min(profile.max_tokens, 32),
             temperature=profile.temperature,
         )
 
 
 async def run(
-    names: list[str], *, target: str, concurrencies: list[int], repeat: int,
-    warmup: int, timeout_s: float, settle_s: float, force_output: bool,
+    names: list[str],
+    *,
+    target: str,
+    concurrencies: list[int],
+    repeat: int,
+    warmup: int,
+    timeout_s: float,
+    settle_s: float,
+    force_output: bool,
     variant_offset: int,
 ) -> dict[str, Any]:
     available = bench_profiles.load()
@@ -233,17 +250,26 @@ async def run(
                 )
             base_url, model, api_key = _endpoint(profile, target)
             endpoints[name] = f"{base_url} ({model})"
-            await _warmup(http, profile, base_url=base_url, model=model,
-                          api_key=api_key, count=warmup)
+            await _warmup(
+                http, profile, base_url=base_url, model=model, api_key=api_key, count=warmup
+            )
             for index, concurrency in enumerate(concurrencies):
-                scenarios.append(await _scenario(
-                    http, profile, base_url=base_url, model=model, api_key=api_key,
-                    concurrency=concurrency, repeat=repeat, force_output=force_output,
-                    # Offsetting per level keeps a later level from replaying
-                    # the user turns an earlier one just cached; the run-level
-                    # offset does the same across separate runs.
-                    variant_offset=variant_offset + index * repeat,
-                ))
+                scenarios.append(
+                    await _scenario(
+                        http,
+                        profile,
+                        base_url=base_url,
+                        model=model,
+                        api_key=api_key,
+                        concurrency=concurrency,
+                        repeat=repeat,
+                        force_output=force_output,
+                        # Offsetting per level keeps a later level from replaying
+                        # the user turns an earlier one just cached; the run-level
+                        # offset does the same across separate runs.
+                        variant_offset=variant_offset + index * repeat,
+                    )
+                )
                 # Let the batch drain, so the next scenario's first request is
                 # not queued behind the previous one's tail.
                 await asyncio.sleep(settle_s)
@@ -265,35 +291,47 @@ def _print_summary(report: dict[str, Any]) -> None:
     forced = " · forced output length" if report.get("force_output") else ""
     offset = report.get("variant_offset") or 0
     shifted = f" · variant offset {offset}" if offset else ""
-    print(f"Serving benchmark · target: {report['target']}{forced}{shifted} · "
-          f"{report['started_at']}")
+    print(
+        f"Serving benchmark · target: {report['target']}{forced}{shifted} · "
+        f"{report['started_at']}"
+    )
     print("=" * 96)
-    header = (f"  {'profile':<22} {'tier':<5} {'conc':>4} {'prompt':>7} {'out':>5} "
-              f"{'ttft p50':>9} {'ttft p95':>9} {'tok/s':>7} {'rps':>6} {'hit%':>6} {'err':>4}")
+    header = (
+        f"  {'profile':<22} {'tier':<5} {'conc':>4} {'prompt':>7} {'out':>5} "
+        f"{'ttft p50':>9} {'ttft p95':>9} {'tok/s':>7} {'rps':>6} {'hit%':>6} {'err':>4}"
+    )
     print(header)
     print("  " + "-" * 92)
     for s in report["scenarios"]:
         hit = (s.get("server") or {}).get("prefix_cache_hit_rate")
-        print(f"  {s['profile']:<22} {s['tier']:<5} {s['concurrency']:>4} "
-              f"{_num(s['prompt_tokens_p50']):>7} {_num(s['completion_tokens_p50']):>5} "
-              f"{_num(s['ttft_ms']['p50']):>9} {_num(s['ttft_ms']['p95']):>9} "
-              f"{_num(s['decode_tps']['p50']):>7} {_num(s['throughput_rps']):>6} "
-              f"{('-' if hit is None else f'{hit * 100:.0f}'):>6} {s['errors']:>4}")
+        print(
+            f"  {s['profile']:<22} {s['tier']:<5} {s['concurrency']:>4} "
+            f"{_num(s['prompt_tokens_p50']):>7} {_num(s['completion_tokens_p50']):>5} "
+            f"{_num(s['ttft_ms']['p50']):>9} {_num(s['ttft_ms']['p95']):>9} "
+            f"{_num(s['decode_tps']['p50']):>7} {_num(s['throughput_rps']):>6} "
+            f"{('-' if hit is None else f'{hit * 100:.0f}'):>6} {s['errors']:>4}"
+        )
     for warning in report.get("warnings", []):
         print(f"\n  ! {warning}")
     contended = [s for s in report["scenarios"] if s.get("contended")]
     if contended:
-        print("\n  ! other traffic was already on the server when these started — "
-              "their latencies include somebody else's work:")
+        print(
+            "\n  ! other traffic was already on the server when these started — "
+            "their latencies include somebody else's work:"
+        )
         for s in contended:
-            print(f"      {s['profile']} @ concurrency {s['concurrency']}: "
-                  f"{s['contended']} request(s) in flight")
+            print(
+                f"      {s['profile']} @ concurrency {s['concurrency']}: "
+                f"{s['contended']} request(s) in flight"
+            )
     preempted = [s for s in report["scenarios"] if (s.get("server") or {}).get("preemptions")]
     if preempted:
         print("\n  preemption (the server ran out of KV room and evicted running requests):")
         for s in preempted:
-            print(f"    {s['profile']} @ concurrency {s['concurrency']}: "
-                  f"{s['server']['preemptions']} preemption(s)")
+            print(
+                f"    {s['profile']} @ concurrency {s['concurrency']}: "
+                f"{s['server']['preemptions']} preemption(s)"
+            )
     failed = [s for s in report["scenarios"] if s["errors"]]
     if failed:
         print("\n  errors:")
@@ -309,37 +347,58 @@ def _num(value: float | None) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Benchmark the serving tiers behind the agent.")
-    parser.add_argument("--target", choices=("direct", "litellm"), default="direct",
-                        help="direct: the vLLM tier itself. litellm: through the proxy, "
-                             "which is what the services see.")
-    parser.add_argument("--profile", action="append", default=[],
-                        help="repeatable; default is every profile")
-    parser.add_argument("--concurrency", default="1,4",
-                        help="comma-separated in-flight levels, e.g. 1,4,8")
+    parser.add_argument(
+        "--target",
+        choices=("direct", "litellm"),
+        default="direct",
+        help="direct: the vLLM tier itself. litellm: through the proxy, "
+        "which is what the services see.",
+    )
+    parser.add_argument(
+        "--profile", action="append", default=[], help="repeatable; default is every profile"
+    )
+    parser.add_argument(
+        "--concurrency", default="1,4", help="comma-separated in-flight levels, e.g. 1,4,8"
+    )
     parser.add_argument("--repeat", type=int, default=8, help="requests per level")
     parser.add_argument("--warmup", type=int, default=2, help="unrecorded requests per profile")
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--settle-seconds", type=float, default=1.0)
-    parser.add_argument("--variant-offset", type=int, default=0,
-                        help="skip this many prompts before starting. vLLM's prefix cache "
-                             "outlives a run, so a second run at offset 0 replays the first "
-                             "run's prompts and reports a hit rate it did not earn. Advance "
-                             "the offset to measure a cold cache.")
-    parser.add_argument("--force-output", action="store_true",
-                        help="generate exactly max_tokens every request (vLLM min_tokens). "
-                             "Use it to compare decode speed; leave it off to measure the "
-                             "workload as the product actually runs it.")
+    parser.add_argument(
+        "--variant-offset",
+        type=int,
+        default=0,
+        help="skip this many prompts before starting. vLLM's prefix cache "
+        "outlives a run, so a second run at offset 0 replays the first "
+        "run's prompts and reports a hit rate it did not earn. Advance "
+        "the offset to measure a cold cache.",
+    )
+    parser.add_argument(
+        "--force-output",
+        action="store_true",
+        help="generate exactly max_tokens every request (vLLM min_tokens). "
+        "Use it to compare decode speed; leave it off to measure the "
+        "workload as the product actually runs it.",
+    )
     parser.add_argument("--out", type=Path, help="write the JSON report here")
     args = parser.parse_args()
 
     names = args.profile or list(bench_profiles.load())
     concurrencies = [int(part) for part in args.concurrency.split(",") if part.strip()]
     try:
-        report = asyncio.run(run(
-            names, target=args.target, concurrencies=concurrencies, repeat=args.repeat,
-            warmup=args.warmup, timeout_s=args.timeout, settle_s=args.settle_seconds,
-            force_output=args.force_output, variant_offset=args.variant_offset,
-        ))
+        report = asyncio.run(
+            run(
+                names,
+                target=args.target,
+                concurrencies=concurrencies,
+                repeat=args.repeat,
+                warmup=args.warmup,
+                timeout_s=args.timeout,
+                settle_s=args.settle_seconds,
+                force_output=args.force_output,
+                variant_offset=args.variant_offset,
+            )
+        )
     except (BenchError, bench_profiles.ProfileError) as exc:
         print(f"bench: {exc}", file=sys.stderr)
         return 2
