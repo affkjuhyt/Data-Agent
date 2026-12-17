@@ -80,10 +80,10 @@ from services.api.modules.ingest.schemas import (
     UploadPatch,
     UploadPreview,
 )
+from services.api.modules.ingest.storage import BUCKET, ObjectStore, object_store
 
 # Table ingest: the kinds a driver loads (DF-12, libs/source_drivers/registry.py).
 INGESTABLE_KINDS = registry.ingest_kinds()
-from services.api.modules.ingest.storage import BUCKET, ObjectStore, object_store
 
 router = APIRouter()
 ROLE = "svc_ingest"

@@ -84,7 +84,7 @@ def route_map_keys(routes_text: str | None = None) -> dict[str, list[str]]:
 def lazy_imports(routes_text: str | None = None) -> dict[str, str]:
     """ComponentName → relative import path under frontend/src (without extension)."""
     text = routes_text if routes_text is not None else ROUTES_TS.read_text()
-    return {name: path for name, path in _LAZY_IMPORT.findall(text)}
+    return dict(_LAZY_IMPORT.findall(text))
 
 
 def page_components(routes_text: str | None = None) -> dict[str, str]:
@@ -133,7 +133,7 @@ def page_components(routes_text: str | None = None) -> dict[str, str]:
 def rail_requires(constants_text: str | None = None) -> dict[str, str]:
     """page id → capability required by the rail item."""
     text = constants_text if constants_text is not None else CONSTANTS_TS.read_text()
-    return {page: cap for page, cap in _REQUIRES.findall(text)}
+    return dict(_REQUIRES.findall(text))
 
 
 def component_path(import_rel: str) -> pathlib.Path:

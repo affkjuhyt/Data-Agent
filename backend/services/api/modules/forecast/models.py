@@ -78,27 +78,29 @@ async def _figures(session: AsyncSession, version_ids: list[uuid.UUID]) -> Figur
     """Per version: backtest MASE and the latest rolling MASE (A3 of GET /v1/forecast-models)."""
     if not version_ids:
         return {}
-    backtests: dict[uuid.UUID, decimal.Decimal] = {
-        v: m
-        for v, m in (
+    backtests: dict[uuid.UUID, decimal.Decimal] = dict(
+        (
             await session.execute(
                 select(fc.ModelVersion.id, fc.BacktestRun.mase)
                 .join(fc.BacktestRun, fc.BacktestRun.id == fc.ModelVersion.backtest_id)
                 .where(fc.ModelVersion.id.in_(version_ids))
             )
-        ).tuples()
-    }
-    rolling: dict[uuid.UUID, decimal.Decimal | None] = {
-        v: m
-        for v, m in (
+        )
+        .tuples()
+        .all()
+    )
+    rolling: dict[uuid.UUID, decimal.Decimal | None] = dict(
+        (
             await session.execute(
                 select(fc.AccuracyLog.model_version_id, fc.AccuracyLog.rolling_mase)
                 .where(fc.AccuracyLog.model_version_id.in_(version_ids))
                 .distinct(fc.AccuracyLog.model_version_id)
                 .order_by(fc.AccuracyLog.model_version_id, fc.AccuracyLog.period.desc())
             )
-        ).tuples()
-    }
+        )
+        .tuples()
+        .all()
+    )
     return {v: (backtests.get(v), rolling.get(v)) for v in version_ids}
 
 

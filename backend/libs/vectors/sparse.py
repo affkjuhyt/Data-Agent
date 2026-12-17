@@ -59,7 +59,7 @@ async def embed_sparse(
     *,
     base_url: str,
     api_key: str = "",
-    timeout: float = 15.0,
+    timeout: float = 15.0,  # noqa: ASYNC109 -- httpx's per-request timeout, not a cancel scope
 ) -> list[Sparse] | None:
     """Sparse vectors for `texts`, or None when the endpoint is absent or unreadable."""
     if not texts or not base_url:

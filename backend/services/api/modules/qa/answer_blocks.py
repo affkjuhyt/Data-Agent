@@ -15,7 +15,7 @@ STANDARD_TRUST = "Theo chỉ số chuẩn"
 def _json(value: Any) -> Any:
     return (
         str(value)
-        if value is not None and not isinstance(value, (str, int, float, bool, list, dict))
+        if value is not None and not isinstance(value, str | int | float | bool | list | dict)
         else value
     )
 

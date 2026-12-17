@@ -16,8 +16,7 @@ from typing import Any
 from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
-from libs.dataagent_db.models import catalog
-from libs.dataagent_db.models import context
+from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import pipeline as pl
 from libs.mart_model import relations_match_active
 from services.worker_agent.events import Event, Handler

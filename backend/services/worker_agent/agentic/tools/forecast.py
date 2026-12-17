@@ -76,7 +76,7 @@ ForecastMetricArgs.model_rebuild()
 def _plain(value: Any) -> Any:
     if isinstance(value, uuid.UUID):
         return str(value)
-    if isinstance(value, (dt.datetime, dt.date)):
+    if isinstance(value, dt.datetime | dt.date):
         return value.isoformat()
     return value
 
