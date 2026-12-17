@@ -34,7 +34,7 @@ type AppArea = Exclude<AppKey, 'root'>;
 // `area` is the app whose host this is; `onRoot` is the root domain of a host table.
 type Host = { hosts: AppHosts | null; hostname: string; area: AppArea | null; onRoot: boolean };
 
-function canonical({ area, page, id }: Params, search: string, host: Host): void {
+function canonical({ area, page, id }: Params, search: string, host: Host): Promise<never> | void {
   const current = canonicalArea(area);
   // A link built on the root domain (email, Slack, bookmark) for a page of an app with its own host.
   const legacy =
@@ -42,8 +42,9 @@ function canonical({ area, page, id }: Params, search: string, host: Host): void
       ? resolveLegacy(routePath(area, page, id), host)
       : null;
   if (legacy?.external) {
-    window.location.replace(legacy.href);
-    return;
+    window.location.replace(`${legacy.href}${search}`);
+    // The page is leaving: never settle, so this app's screen does not mount and call the api.
+    return new Promise<never>(() => {});
   }
   const firstPage =
     host.area === current && page === undefined ? firstPageOf(host.area) : undefined;

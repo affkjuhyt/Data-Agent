@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { ORGANISATION_SCOPE } from '../../AppStateContext';
 
 interface SpaceRef {
   id: string;
@@ -22,18 +23,25 @@ function dropSpaceFromUrl(): void {
  * carries the selected space, so every switch reloads it; re-applying the opening choice on each
  * reload took the viewer straight back to their default space (switching to NYC Taxi landed on
  * AdventureWorks again). Once a space is applied, or the viewer picks one, the list's reloads
- * change nothing. A space in the URL comes first; one the viewer does not have is ignored.
+ * change nothing. A space in the URL comes first (ORGANISATION_SCOPE: Toàn tổ chức); one the
+ * viewer does not have is ignored.
  * `markChosen` is for the viewer's own pick.
  */
 export function useInitialSpace(
   candidateId: string,
   items: SpaceRef[] | undefined,
-  apply: (space: SpaceRef) => void,
+  apply: (space: SpaceRef | null) => void,
 ): { markChosen: () => void } {
   const settled = useRef(false);
   useEffect(() => {
     if (settled.current || !items) return;
     const fromUrl = spaceFromUrl(window.location.search);
+    if (fromUrl === ORGANISATION_SCOPE) {
+      settled.current = true;
+      dropSpaceFromUrl();
+      apply(null);
+      return;
+    }
     const space =
       items.find((s) => s.id === fromUrl) ??
       (candidateId ? items.find((s) => s.id === candidateId) : undefined);

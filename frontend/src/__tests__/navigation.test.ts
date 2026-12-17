@@ -172,6 +172,22 @@ describe('navigate across app hosts', () => {
     expect(router.history.length).toBe(before);
   });
 
+  it('carries Toàn tổ chức to another app', async () => {
+    const { assign, state } = onAgentsHost();
+    await waitFor(() => expect(state.current).toBeDefined());
+    act(() => state.current!.setDataSpace(null));
+    act(() => state.current!.navigate('data', 'SOURCES'));
+    expect(assign).toHaveBeenCalledWith('https://data.x.com/sources?space=__organisation__');
+  });
+
+  it('keeps navigate the same function when the Data Space changes', async () => {
+    const { state } = onAgentsHost();
+    await waitFor(() => expect(state.current).toBeDefined());
+    const before = state.current!.navigate;
+    act(() => state.current!.setDataSpace({ id: 'ds1', name: 'AW' }));
+    expect(state.current!.navigate).toBe(before);
+  });
+
   it('stays in the router for a page of its own app', async () => {
     const { assign, router, state } = onAgentsHost();
     await waitFor(() => expect(router.history.location.pathname).toBe('/team'));

@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { AppLink } from './AppLink';
 import { AREAS, type AreaId } from './areas';
 import { AREA_RAILS, doorLinksFor, railItemOf } from '../../constants';
-import { routePath } from '../../routePath';
+import { hrefOf } from '../../appHosts';
 
 /*
  * A crumb is a link while it names a place the viewer can open, and plain text when it is the
@@ -140,7 +140,7 @@ function CrumbItem({ crumb, inShell }: { crumb: Crumb; inShell: boolean }) {
   const className = 'hover:text-foreground';
   if (!inShell) {
     return (
-      <a href={routePath(crumb.area, crumb.page)} className={className}>
+      <a href={hrefOf(crumb.area, crumb.page).href} className={className}>
         {crumb.label}
       </a>
     );

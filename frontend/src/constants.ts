@@ -151,6 +151,16 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
 
 export type Surface = 'ask' | 'prepare';
 
+/** Whoever prepares data (admin_data, admin, compliance) sees every page; the rest ask. */
+export function viewerOf(held: ReadonlySet<string>): {
+  capabilities: string[];
+  canPrepare: boolean;
+  surface: Surface;
+} {
+  const canPrepare = held.has('admin_data') || held.has('admin') || held.has('compliance');
+  return { capabilities: [...held], canPrepare, surface: canPrepare ? 'prepare' : 'ask' };
+}
+
 const ASKER_ANALYSIS_HIDDEN = new Set(['DASHBOARD', 'EXPLORE', 'FORECAST', 'ALERTS', 'REPORTS']);
 // An asker sees in Dữ liệu what they saw before the sidebar grew: every page since listed is a preparer's.
 const ASKER_DATA_HIDDEN = new Set([

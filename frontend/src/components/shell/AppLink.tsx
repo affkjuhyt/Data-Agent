@@ -14,9 +14,9 @@ import type { AreaId } from './areas';
 type Target = { area: AreaId; page?: string; id?: string };
 
 function useOpen({ area, page, id }: Target) {
-  const { navigate, dataSpace } = useAppState();
+  const { navigate, spaceScope } = useAppState();
   return {
-    href: hrefOf(area, page, id, { space: dataSpace?.id }).href,
+    href: hrefOf(area, page, id, { space: spaceScope }).href,
     onClick: (event: MouseEvent<HTMLAnchorElement>) => {
       // A modified click, or any button but the main one, is the browser's: a new tab or window.
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)

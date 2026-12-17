@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DATA_SPACE_STORAGE_KEY, ORGANISATION_SCOPE, useAppState } from '../../AppStateContext';
 import { PanelLeftOpen } from 'lucide-react';
-import { AREAS, firstPageOf, railFor, railItemOf, visibleRails } from '../../constants';
+import {
+  AREA_RAILS,
+  AREAS,
+  firstPageOf,
+  railFor,
+  railItemOf,
+  viewerOf,
+  visibleRails,
+} from '../../constants';
 import { AgentPanel } from './AgentPanel';
 import { AppRail } from './AppRail';
 import { AreaSidebar } from './AreaSidebar';
@@ -49,15 +57,14 @@ export function AppShell({
   const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
-  const page = subTab[area] ?? firstPageOf(area);
   // The Data Space switcher ("v3.1 · Chọn Data Space"): the spaces the viewer belongs to
   // (GET /v1/data-spaces). "Toàn tổ chức" sends no X-Data-Space; choosing a space sets the
   // header for every v1 call and remounts the page so it reloads for that space.
   const spaces = useV1(['listDataSpaces'], listDataSpaces);
   const held = useCapabilities();
-  const capabilities = useMemo(() => [...held], [held]);
-  const canPrepare = held.has('admin_data') || held.has('admin') || held.has('compliance');
-  const shownSurface = canPrepare ? ('prepare' as const) : ('ask' as const);
+  const { capabilities, canPrepare, surface: shownSurface } = useMemo(() => viewerOf(held), [held]);
+  const landingOf = (target: AreaId) => firstPageOf(target, shownSurface, capabilities);
+  const page = subTab[area] ?? landingOf(area);
   const apps = AREAS.filter(
     (entry) => entry.description && (entry.id !== 'admin' || holds(held, ADMIN_CAPABILITIES)),
   );
@@ -123,6 +130,19 @@ export function AppShell({
   const counts = useShellCounts(dataSpaceReady, dataSpace?.id);
   const railCounts = useRailCounts(area, rail, dataSpaceReady, dataSpace?.id);
 
+  // An app host's "/" lands on the first page before capabilities are known: once they are, a
+  // sidebar page this viewer does not see gives way to their own first page.
+  const capabilitiesKnown = Boolean(me) && spaceReady;
+  const hiddenRailPage =
+    page !== undefined &&
+    Boolean(AREA_RAILS[area]?.some((group) => group.items.some((item) => item.id === page))) &&
+    !rail?.some((group) => group.items.some((item) => item.id === page));
+  useEffect(() => {
+    if (!capabilitiesKnown || !hiddenRailPage) return;
+    const first = firstPageOf(area, shownSurface, capabilities);
+    if (first) navigate(area, first, undefined, { replace: true });
+  }, [capabilitiesKnown, hiddenRailPage, area, shownSurface, capabilities, navigate]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -147,7 +167,7 @@ export function AppShell({
         apps={apps}
         active={area}
         needsYouCount={counts.needsYou}
-        onPickApp={(app) => navigate(app, firstPageOf(app, shownSurface, capabilities))}
+        onPickApp={(app) => navigate(app, landingOf(app))}
         onOpenCommand={() => setPaletteOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenAccount={(accountPage) => navigate('account', accountPage)}
@@ -230,7 +250,7 @@ export function AppShell({
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
         onOpenTarget={(route) =>
-          navigate(route.area, route.page ?? firstPageOf(route.area), route.id)
+          navigate(route.area, route.page ?? landingOf(route.area), route.id)
         }
       />
       <CommandPalette
@@ -240,8 +260,7 @@ export function AppShell({
         onClose={() => setPaletteOpen(false)}
         onNavigate={(target, page) => {
           setPaletteOpen(false);
-          const nextPage = page ?? firstPageOf(target);
-          navigate(target, nextPage);
+          navigate(target, page ?? landingOf(target));
         }}
       />
     </div>

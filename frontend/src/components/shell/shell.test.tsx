@@ -123,6 +123,19 @@ describe('AppShell', () => {
     expect(screen.queryByRole('banner')).toBeNull();
   });
 
+  it('moves the viewer off a landing page they may not open once their capabilities are known', async () => {
+    openShell('data', [], { data: 'SOURCES' });
+    await waitFor(() =>
+      expect(shell.navigate).toHaveBeenCalledWith('data', firstPageOf('data', 'ask', []), undefined, {
+        replace: true,
+      }),
+    );
+  });
+
+  it('leaves a page the viewer may open where it is', () => {
+    openShell('data', ['admin_data'], { data: 'SOURCES' });
+    expect(shell.navigate).not.toHaveBeenCalled();
+  });
 });
 
 describe('AppRail', () => {

@@ -67,6 +67,15 @@ describe('a Data Space carried in the URL', () => {
     expect(window.history.state).toEqual({ key: 'k' });
   });
 
+  it('opens on Toàn tổ chức when the URL carries it', () => {
+    window.history.replaceState(null, '', '/sources?space=__organisation__');
+    const apply = vi.fn();
+    renderHook(() => useInitialSpace('aw', [AW, TLC], apply));
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledWith(null);
+    expect(window.location.search).toBe('');
+  });
+
   it('falls back to the candidate on a space the viewer does not have', () => {
     window.history.replaceState(null, '', '/sources?space=gone');
     const apply = vi.fn();

@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -19,6 +20,9 @@ interface AppStateContextType {
   /** The Data Space chosen in the app sidebar; null = Toàn tổ chức (no X-Data-Space, A1.2). */
   dataSpace: DataSpaceRef | null;
   setDataSpace: (space: DataSpaceRef | null) => void;
+  /** What a link to another app carries in ?space=: the space's id, ORGANISATION_SCOPE, or
+   *  nothing before a choice. */
+  spaceScope: string | undefined;
   user: User;
 
   /* Navigation routing — single source of truth */
@@ -29,7 +33,12 @@ interface AppStateContextType {
   getSubTab: (moduleId: AreaId, fallback?: string) => string | undefined;
 
   /* Navigation imperatives */
-  navigate: (moduleId: AreaId, subId?: string, id?: string) => void;
+  navigate: (
+    moduleId: AreaId,
+    subId?: string,
+    id?: string,
+    options?: { replace?: boolean },
+  ) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
   /** Báo cáo or Dữ liệu (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Báo cáo. */
@@ -60,12 +69,16 @@ const routeOf = (pathname: string): { module: string; sub?: string; id?: string 
 
 export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   const [dataSpace, setDataSpaceState] = useState<DataSpaceRef | null>(null);
+  const [spaceScope, setSpaceScope] = useState<string | undefined>(undefined);
+  // navigate reads the scope here, so it keeps its identity when the space changes.
+  const spaceScopeRef = useRef<string | undefined>(undefined);
   const setDataSpace = useCallback((space: DataSpaceRef | null) => {
+    const scope = space?.id ?? ORGANISATION_SCOPE;
     // Every v1 call reads the header from the client, so it changes with the selection.
     setV1DataSpace(space?.id ?? null);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(DATA_SPACE_STORAGE_KEY, space?.id ?? ORGANISATION_SCOPE);
-    }
+    if (typeof window !== 'undefined') window.localStorage.setItem(DATA_SPACE_STORAGE_KEY, scope);
+    spaceScopeRef.current = scope;
+    setSpaceScope(scope);
     setDataSpaceState(space);
   }, []);
 
@@ -97,7 +110,7 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   }, [remembered, current.module, current.sub]);
 
   const navigate = useCallback(
-    (moduleId: AreaId, subId?: string, id?: string) => {
+    (moduleId: AreaId, subId?: string, id?: string, options: { replace?: boolean } = {}) => {
       const resolved = { module: moduleId, sub: subId };
       setRemembered((prev) => {
         const next = { ...prev };
@@ -106,19 +119,23 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
         return next;
       });
       const page = resolved.sub ? id : undefined;
-      const address = hrefOf(resolved.module, resolved.sub, page, { space: dataSpace?.id });
+      const address = hrefOf(resolved.module, resolved.sub, page, {
+        space: spaceScopeRef.current,
+      });
       // Another app's host is another origin: a real page load, carrying the Data Space.
       if (address.external) {
-        window.location.assign(address.href);
+        if (options.replace) window.location.replace(address.href);
+        else window.location.assign(address.href);
         return;
       }
       // A new page is a history entry, so Back returns from a detail page to its list. The query
       // string stays: Keycloak reads ?code=&state= from it on its redirect back.
       void routerNavigate({
         href: `${routePath(resolved.module, resolved.sub, page)}${window.location.search}`,
+        replace: options.replace,
       });
     },
-    [routerNavigate, dataSpace?.id],
+    [routerNavigate],
   );
 
   const setActiveModule = useCallback((id: AreaId) => navigate(id, subTab[id]), [navigate, subTab]);
@@ -141,6 +158,7 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       value={{
         dataSpace,
         setDataSpace,
+        spaceScope,
         user,
         activeModule,
         setActiveModule,

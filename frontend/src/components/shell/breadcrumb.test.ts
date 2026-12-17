@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { combineCrumbs, routeCrumbs } from './breadcrumb';
+import { render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { combineCrumbs, CrumbNav, routeCrumbs } from './breadcrumb';
 
 describe('breadcrumb', () => {
   it('builds a trail of links down to the current page', () => {
@@ -38,5 +40,21 @@ describe('breadcrumb', () => {
     expect(combineCrumbs(routeCrumbs('analyst', undefined), null)).toEqual([
       { label: 'Phân tích', current: true },
     ]);
+  });
+});
+
+describe('breadcrumb outside the shell', () => {
+  type Config = { __DATA_AGENT_CONFIG__?: Record<string, string> };
+  afterEach(() => delete (window as Window & Config).__DATA_AGENT_CONFIG__);
+
+  it("links a crumb to its app's own host", () => {
+    (window as Window & Config).__DATA_AGENT_CONFIG__ = {
+      VITE_APP_HOSTS: JSON.stringify({ root: 'x.com', data: 'data.x.com' }),
+    };
+    render(createElement(CrumbNav, { crumbs: combineCrumbs(routeCrumbs('data', 'LINEAGE'), null) }));
+    expect(screen.getByRole('link', { name: 'Dữ liệu' })).toHaveAttribute(
+      'href',
+      'https://data.x.com/',
+    );
   });
 });

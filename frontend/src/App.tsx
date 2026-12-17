@@ -10,7 +10,8 @@ import { SkeletonRows } from './design-system/SkeletonRow';
 import { useDelayedFlag } from './design-system/useDelayedFlag';
 import { screenOf, SINGLE_SCREEN } from './routes';
 import { PageBoundary } from './design-system/ErrorBoundaries';
-import { firstPageOf } from './constants';
+import { firstPageOf, viewerOf } from './constants';
+import { useCapabilities } from './components/shell/useCapabilities';
 
 /* Under 300 ms nothing shows (no flash); after that a skeleton in the page's place. */
 const RouteLoading = () => {
@@ -31,12 +32,14 @@ function ForbiddenToasts() {
 function AppContent() {
   const { activeModule, subTab } = useAppState();
   const area = activeModule as AreaId;
+  const viewer = viewerOf(useCapabilities());
 
   // Identity is never sent from the client: the bearer token goes to Kong, which
   // injects the authoritative X-* identity headers the backend trusts.
 
   const renderView = () => {
-    const page = subTab[area] ?? firstPageOf(area) ?? SINGLE_SCREEN;
+    const page =
+      subTab[area] ?? firstPageOf(area, viewer.surface, viewer.capabilities) ?? SINGLE_SCREEN;
     const entry = screenOf(area, page);
 
     if (!entry) {

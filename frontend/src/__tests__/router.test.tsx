@@ -200,8 +200,13 @@ describe('router on app hosts', () => {
   it("sends a root-host path of another app's area to that app's host", async () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, replace });
-    onHost('x.com', '/agents/run/7');
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('https://agents.x.com/run/7'));
+    onHost('x.com', '/agents/run/7?space=aw');
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith('https://agents.x.com/run/7?space=aw'),
+    );
+    // The other app's page must not mount on the root host and call the api there.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('status', { name: 'path' })).toBeNull();
   });
 
   it('keeps the landing at / without a host table', async () => {
