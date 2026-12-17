@@ -1,5 +1,6 @@
 import { pathId, v1GetBlob, v1Send, v1Upload, type Page, api, ok } from './client';
 import { formatNumber, formatPercent } from '../formatVN';
+import { MEDIA_LABEL, progressShare, STEP_LABEL, type MediaKind } from './library';
 import type { components } from './schema';
 import { listCollections, readCollectionDocument, type DocumentDetail, type Tone } from './sources';
 
@@ -54,8 +55,6 @@ export interface DocumentRow {
 }
 
 interface LibraryQuery {
-  /** PROPOSAL: filtered here, on the rows that carry a category. */
-  category?: DocumentCategory;
   /** `processing` = pre-processing not finished (A2 ?status=processing). */
   state?: 'processing';
   collection_id?: string;
@@ -66,39 +65,9 @@ interface LibraryQuery {
 /** GET /v1/documents as A2 sends it; the screen's richer row travels under `display`. */
 type LibraryWire = Schemas['DocumentListItem'] & { display?: DocumentRow };
 
-const MEDIA_LABEL: Record<string, string> = {
-  pdf: 'PDF',
-  image: 'Ảnh',
-  docx: 'Word',
-  xlsx: 'Excel',
-  text: 'Văn bản',
-  email: 'Thư điện tử',
-  audio: 'Ghi âm',
-  html: 'Trang web',
-};
-
-/** DocumentListItem.step in words (UC-05-02). */
-const STEP_LABEL: Record<string, string> = {
-  queued: 'Chờ xử lý',
-  reading_pages: 'Đọc trang',
-  chunking: 'Cắt đoạn',
-  indexing: 'Lập chỉ mục',
-  quality_review: 'Chờ người xem',
-  done: 'Xong',
-  failed: 'Lỗi',
-  removed: 'Đã gỡ',
-};
-
 const FINISHED = new Set(['ready', 'failed', 'removed']);
 
 const ddmmyyyy = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
-
-/** How far the pre-processing got: pages read, then chunks indexed, as one share. */
-function progressOf(p: Schemas['Progress']): number {
-  const pages = p.pages_total ? p.pages_read / p.pages_total : 0;
-  const chunks = p.chunks ? p.chunks_indexed / p.chunks : 0;
-  return Math.min(1, pages / 2 + chunks / 2);
-}
 
 /** The other document a row names, by its title when it is on the same page. */
 function linksOf(raw: LibraryWire, titles: Map<string, string>): string | null {
@@ -122,7 +91,7 @@ function readLibraryRow(raw: LibraryWire, titles: Map<string, string>): Document
     id: raw.id,
     title: raw.title ?? raw.file_name,
     category: null,
-    category_label: MEDIA_LABEL[raw.media] ?? raw.media,
+    category_label: MEDIA_LABEL[raw.media as MediaKind] ?? raw.media,
     validity: raw.effective_to
       ? {
           tone: ended ? 'idle' : 'success',
@@ -137,7 +106,7 @@ function readLibraryRow(raw: LibraryWire, titles: Map<string, string>): Document
     processing: running
       ? {
           step_text: STEP_LABEL[raw.step] ?? raw.step,
-          progress: progressOf(raw.progress),
+          progress: progressShare(raw.progress),
           started_at: raw.created_at,
         }
       : null,
@@ -171,10 +140,7 @@ async function pendingValidityDocuments(): Promise<Set<string>> {
   return new Set(proposals.flatMap((p) => (p.target_ref ? [p.target_ref] : [])));
 }
 
-/*
- * GET /v1/documents takes the collection and the status; the category is PROPOSAL and is
- * filtered here on the rows that carry it, the validity review from the open proposals.
- */
+/** GET /v1/documents by collection and status; the validity review is read from the open proposals. */
 export const listLibrary = async (query: LibraryQuery = {}): Promise<Page<DocumentRow>> => {
   const page = await ok<Page<LibraryWire>>(
     api.GET('/v1/documents', {
@@ -189,7 +155,6 @@ export const listLibrary = async (query: LibraryQuery = {}): Promise<Page<Docume
   );
   const titles = new Map(page.items.map((raw) => [raw.id, raw.title ?? raw.file_name]));
   let items = page.items.map((raw) => readLibraryRow(raw, titles));
-  if (query.category) items = items.filter((r) => r.category === query.category);
   if (query.validity_review) {
     const pending = await pendingValidityDocuments();
     items = items.filter((r) => pending.has(r.id)).map((r) => ({ ...r, validity_pending: true }));

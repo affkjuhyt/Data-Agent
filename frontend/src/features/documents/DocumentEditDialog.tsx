@@ -22,8 +22,12 @@ const fields = z
     message: 'Ngày hết hiệu lực phải sau ngày có hiệu lực.',
   });
 type Fields = z.output<typeof fields>;
-const DATES = ['issued_on', 'effective_from', 'effective_to'] as const;
-const VALIDITY = new Set<keyof Fields>(['effective_from', 'effective_to']);
+const DATE_LABEL = {
+  issued_on: 'Ngày ban hành',
+  effective_from: 'Có hiệu lực từ',
+  effective_to: 'Hết hiệu lực',
+} as const;
+const DATES = Object.keys(DATE_LABEL) as (keyof typeof DATE_LABEL)[];
 
 interface EditableDocument {
   id: string;
@@ -73,12 +77,7 @@ export function DocumentEditDialog({
     },
   );
   const errors = form.formState.errors;
-  const validityChanged = [...VALIDITY].some((key) => dirty[key]);
-  const labels: Record<(typeof DATES)[number], string> = {
-    issued_on: 'Ngày ban hành',
-    effective_from: 'Có hiệu lực từ',
-    effective_to: 'Hết hiệu lực',
-  };
+  const validityChanged = dirty.effective_from || dirty.effective_to;
 
   return (
     <Dialog
@@ -103,14 +102,14 @@ export function DocumentEditDialog({
         {(field) => <Input {...field} autoComplete="off" {...form.register('doc_no')} />}
       </FormRow>
       {DATES.map((name) => (
-        <FormRow key={name} label={labels[name]} error={errors[name]?.message}>
+        <FormRow key={name} label={DATE_LABEL[name]} error={errors[name]?.message}>
           {() => (
             <Controller
               control={form.control}
               name={name}
               render={({ field }) => (
                 <DateField
-                  label={labels[name]}
+                  label={DATE_LABEL[name]}
                   value={field.value}
                   onChange={field.onChange}
                   clearable

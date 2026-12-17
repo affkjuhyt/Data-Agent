@@ -1,3 +1,4 @@
+import { nameCode } from '../nameCode';
 import { listAdminUsers } from './adminAccess';
 import { listAgents, listRuns } from './api';
 import { V1Error, v1Send, type Page, api, ok, okAs } from './client';
@@ -805,17 +806,6 @@ export const listProviders = async () => {
   return { ...page, items: page.items.map(readProvider) };
 };
 
-/** "Nhà cung cấp A (API)" → "nha-cung-cap-a-api" (governance.model_provider.code). */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'provider';
-
 /**
  * A new frontier provider starts pending AC06 and is not routed to until approved. The model is
  * the first key of its price list; the price itself is set by the admin later.
@@ -825,7 +815,7 @@ export const addProvider = async (body: NewProvider) =>
     await ok<ProviderWire>(
       api.POST('/v1/admin/model-providers', {
         body: {
-          code: codeOf(body.name),
+          code: nameCode(body.name, 'provider', { separator: '-' }),
           display_name: body.name,
           kind: body.kind === 'local' ? 'on_prem' : 'frontier',
           endpoint: body.endpoint,

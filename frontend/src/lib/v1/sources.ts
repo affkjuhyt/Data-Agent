@@ -1345,10 +1345,7 @@ function syncText(feeds: components['schemas']['DocumentSourceView'][] | undefin
   return `đồng bộ từ ${kind} “${feed.location}” · ${cronText(feed.sync_cron)}${more}`;
 }
 
-/*
- * A2 has no GET /v1/collections/{id}: the collection is its row of the list, with its documents
- * counted, its Data Space named and the pages of its documents that wait on a quality issue.
- */
+/** A collection's row of the list, its documents counted, Data Space named, pages awaiting review. */
 export const getCollection = async (id: string): Promise<CollectionDetail> => {
   const [page, docs, issues, spaces, feeds] = await Promise.all([
     ok<Page<CollectionWire>>(api.GET('/v1/collections', { params: { query: ALL } })),

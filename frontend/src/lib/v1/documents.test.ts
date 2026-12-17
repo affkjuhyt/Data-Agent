@@ -215,7 +215,6 @@ describe('documents from the api', () => {
       ended: true,
     });
     expect(items[2].processing?.step_text).toBe('Chờ người xem');
-    expect((await listLibrary({ category: 'regulation' })).items).toEqual([]);
   });
 
   it('says a row’s links from the supersession and the parent the api sends', async () => {

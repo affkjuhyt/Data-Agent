@@ -1975,7 +1975,7 @@ export function createSourcesHandlers() {
       return HttpResponse.json({ table: upload.target.table });
     }),
 
-    // CollectionView; the older screens' card still travels under display.
+    // CollectionView; the card listCollections reads still travels under display.
     http.get('*/v1/collections', () =>
       page(
         collections.map((c) => ({
@@ -2027,42 +2027,6 @@ export function createSourcesHandlers() {
       const collection = new URL(request.url).searchParams.get('collection_id');
       if (!collection) return undefined;
       return page((documents[collection] ?? []).map((doc) => documentApi(doc.id, doc.title, doc)));
-    }),
-    http.get('*/v1/collections/:id/documents', ({ params }) => {
-      const list = documents[String(params.id)] ?? [];
-      return page(
-        list.map(({ id, title, type_text, steps: s, validity, status }) => ({
-          id,
-          title,
-          type_text,
-          steps: s,
-          validity,
-          status,
-        })),
-      );
-    }),
-    http.post('*/v1/collections/:id/documents', async ({ params, request }) => {
-      const id = String(params.id);
-      if (!collections.some((c) => c.id === id))
-        return problem(404, 'not_found', 'Không tìm thấy bộ sưu tập.');
-      const body = (await request.json()) as { file_name: string };
-      const created: DocumentDetail = {
-        id: `doc-${Math.random().toString(36).slice(2, 8)}`,
-        title: body.file_name,
-        type_text: body.file_name.split('.').pop()?.toUpperCase() ?? 'Tệp',
-        steps: steps(1),
-        validity: null,
-        status: { tone: 'info', text: 'Đang xử lý · bước 2' },
-        origin_text: 'Tải lên thủ công · vừa xong',
-        processing: [
-          { state: 'running', title: 'Trích xuất', detail: 'đang đọc tệp', duration: null },
-        ],
-        excerpt: null,
-        effective_text: null,
-        impact_text: null,
-      };
-      documents[id] = [created, ...(documents[id] ?? [])];
-      return HttpResponse.json(created, { status: 201 });
     }),
     http.get('*/v1/documents/:id', ({ params }) => {
       const doc = Object.values(documents)

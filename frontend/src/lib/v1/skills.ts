@@ -1,3 +1,4 @@
+import { nameCode } from '../nameCode';
 import { personNames } from './me';
 import { type Page, api, ok, okAs } from './client';
 import type { components } from './schema';
@@ -134,17 +135,6 @@ export const getSkill = async (id: string) => {
   return readSkill(raw, await personNames([raw.owner_id]));
 };
 
-/** "Phân rã biến động" → "phan_ra_bien_dong" (skill.code). */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'skill';
-
 /**
  * POST /v1/skills (SkillCreate) — an empty draft owned by the caller, opened in the editor
  * (skillAuthoring.ts fills its definition). It starts personal and custom; sharing widens it.
@@ -154,7 +144,7 @@ export const createSkill = async (body: { name: string }) =>
     await ok<SkillWire>(
       api.POST('/v1/skills', {
         body: {
-          code: codeOf(body.name),
+          code: nameCode(body.name, 'skill'),
           name: body.name,
           category: 'custom',
           origin: 'manual',
@@ -437,9 +427,11 @@ const OCCURRENCES_SHOWN = 5;
  */
 async function occurrencesOf(sessionIds: string[]): Promise<SkillSuggestion['occurrences']> {
   const read = await Promise.all(
-    sessionIds.slice(0, OCCURRENCES_SHOWN).map((id) =>
-      ok(api.GET('/v1/workspaces/{id}', { params: { path: { id } } })).catch(() => null),
-    ),
+    sessionIds
+      .slice(0, OCCURRENCES_SHOWN)
+      .map((id) =>
+        ok(api.GET('/v1/workspaces/{id}', { params: { path: { id } } })).catch(() => null),
+      ),
   );
   return read.flatMap((ws) => (ws ? [{ at: ws.updated_at, where: ws.title }] : []));
 }

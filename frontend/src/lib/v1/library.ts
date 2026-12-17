@@ -26,12 +26,15 @@ export const PII_LABEL: Record<PiiPolicy, string> = {
   reject: 'Từ chối tệp có dữ liệu cá nhân',
 };
 
-const STEP_LABEL: Record<string, string> = {
+export const STEP_LABEL: Record<string, string> = {
   queued: 'Chờ xử lý',
   reading_pages: 'Đọc trang',
   chunking: 'Cắt đoạn',
   indexing: 'Lập chỉ mục',
   quality_review: 'Chờ người xem',
+  done: 'Xong',
+  failed: 'Lỗi',
+  removed: 'Đã gỡ',
 };
 
 /** One document of the library, as GET /v1/documents lists it, said for the table. */
@@ -69,7 +72,8 @@ function validityOf(from: string | null, to: string | null, today: string) {
   return null;
 }
 
-function shareOf(p: Schemas['Progress']): number {
+/** How far pre-processing got: pages read, then chunks indexed, as one share. */
+export function progressShare(p: Schemas['Progress']): number {
   const pages = p.pages_total ? p.pages_read / p.pages_total : 0;
   const chunks = p.chunks ? p.chunks_indexed / p.chunks : 0;
   return Math.min(1, (pages + chunks) / 2);
@@ -89,7 +93,7 @@ function readLibraryDocument(raw: Schemas['DocumentListItem']): LibraryDocument 
     doc_no: raw.doc_no,
     status: { value: raw.status, ...status },
     running: running
-      ? { step: STEP_LABEL[raw.step] ?? raw.step, share: shareOf(raw.progress) }
+      ? { step: STEP_LABEL[raw.step] ?? raw.step, share: progressShare(raw.progress) }
       : null,
     validity: validityOf(raw.effective_from, raw.effective_to, today),
     issued_on: raw.issued_on,
@@ -121,17 +125,6 @@ export const getCollectionView = (id: string) =>
 
 export const updateCollection = (id: string, body: Schemas['CollectionPatch']) =>
   ok(api.PATCH('/v1/collections/{id}', { params: { path: { id } }, body }));
-
-/** "Hợp đồng tín dụng" → "hop_dong_tin_dung" (document.collection.code). */
-export const collectionCode = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'collection';
 
 export const createCollection = (body: Schemas['CollectionCreate']) =>
   ok(api.POST('/v1/collections', { body }));

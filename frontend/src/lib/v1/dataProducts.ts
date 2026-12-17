@@ -1,3 +1,4 @@
+import { nameCode } from '../nameCode';
 import { listDatasets } from './api';
 import { allPages } from './dataPrep';
 import { type Page, V1Error, api, ok, okAs } from './client';
@@ -604,17 +605,6 @@ export async function draftNextVersion(id: string) {
   );
 }
 
-/** "Biên LN theo ngành hàng" → "bien_ln_theo_nganh_hang" */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'data_product';
-
 /**
  * A2: POST /v1/data-products with layer=published — a product made from a mart. A product has a
  * named owner (decision of 12/10/2026): whoever publishes it from the mart, until reassigned.
@@ -634,7 +624,7 @@ export const createDataProduct = async (body: {
   return ok<{ id: string }>(
     api.POST('/v1/data-products', {
       body: {
-        code: codeOf(body.name),
+        code: nameCode(body.name, 'data_product'),
         name: body.name,
         layer: 'published',
         data_mart_id: body.mart_id,

@@ -1,3 +1,4 @@
+import { nameCode } from '../nameCode';
 import { readAgent } from './api';
 import { type Page, V1Error, api, ok, okAs } from './client';
 import type { components } from './schema';
@@ -79,10 +80,7 @@ export interface AgentTrigger {
    * What the trigger was saved with that the table does not show; sent back unchanged on PUT.
    * readTrigger always sets it; a trigger made on the page (a draft) takes the api's defaults.
    */
-  kept?: Pick<
-    Schemas['TriggerIn'],
-    'work_calendar_id' | 'min_interval' | 'no_overlap' | 'combine'
-  >;
+  kept?: Pick<Schemas['TriggerIn'], 'work_calendar_id' | 'min_interval' | 'no_overlap' | 'combine'>;
 }
 
 /** GET /v1/agents/{id}: AgentDef with its running config and triggers. */
@@ -377,17 +375,6 @@ const PERMISSION_TEXT: Record<AgentTool['permission_level'], string> = {
   send_external: 'gửi ra ngoài',
 };
 
-/** A code from the name: ASCII capitals and underscores, "Đối soát dư nợ" → "DOI_SOAT_DU_NO". */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[đĐ]/g, 'D')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'AGENT';
-
 type DraftWire = Schemas['ConfigDraft'] &
   Partial<Pick<AgentDraft, 'name' | 'code' | 'kind' | 'lines' | 'warning'>> & {
     triggers?: AgentDraft['triggers'];
@@ -421,7 +408,7 @@ function readDraft(raw: DraftWire, description: string): AgentDraft {
     ].filter((l) => l.text);
   return {
     name,
-    code: raw.code ?? codeOf(name),
+    code: raw.code ?? nameCode(name, 'AGENT', { upper: true }),
     kind: raw.kind ?? 'custom',
     config,
     triggers: raw.triggers ?? [],
@@ -537,7 +524,8 @@ function readMemory(raw: MemoryWire): AgentMemory {
     status: raw.status as AgentMemory['status'],
     use_count: raw.use_count,
     created_at: raw.created_at,
-    source_text: raw.source_text || SOURCE_TEXT[raw.source_kind as AgentMemory['source_kind']] || '',
+    source_text:
+      raw.source_text || SOURCE_TEXT[raw.source_kind as AgentMemory['source_kind']] || '',
     scope_text: raw.scope_text ?? SCOPE_TEXT[raw.scope as MemoryScope] ?? raw.scope,
     last_used_at: raw.last_used_at ?? null,
     expiry: raw.expiry ?? (days === null ? 'never' : days <= 45 ? 'days_30' : 'days_90'),
@@ -711,7 +699,8 @@ const evaluateVersion = async (
     }
     await wait(every);
   }
-  if (!scored) throw new V1Error(504, 'timeout', 'Bộ đánh giá chưa chạy xong; thử kích hoạt lại sau.');
+  if (!scored)
+    throw new V1Error(504, 'timeout', 'Bộ đánh giá chưa chạy xong; thử kích hoạt lại sau.');
   throw new V1Error(
     409,
     'invalid_state',

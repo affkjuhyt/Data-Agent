@@ -6,8 +6,8 @@ import { FormRow, useSchemaForm } from '../../design-system/Form';
 import { Input } from '../../design-system/Input';
 import { Select } from '../../design-system/Select';
 import { Textarea } from '../../design-system/Textarea';
+import { nameCode } from '../../lib/nameCode';
 import {
-  collectionCode,
   createCollection,
   getCollectionView,
   MEDIA_LABEL,
@@ -112,7 +112,7 @@ function CollectionForm({
     (values: Fields) => {
       if (!existing)
         return createCollection({
-          code: collectionCode(values.name),
+          code: nameCode(values.name, 'collection'),
           name: values.name,
           purpose: values.purpose,
           pii_policy: values.pii_policy,
@@ -157,7 +157,7 @@ function CollectionForm({
       <FormRow
         label="Tên"
         error={errors.name?.message}
-        hint={!existing && name.trim() ? `Mã: ${collectionCode(name)}` : undefined}
+        hint={!existing && name.trim() ? `Mã: ${nameCode(name, 'collection')}` : undefined}
       >
         {(field) => <Input {...field} autoComplete="off" {...form.register('name')} />}
       </FormRow>
