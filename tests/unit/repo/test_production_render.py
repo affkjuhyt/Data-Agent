@@ -42,7 +42,9 @@ def test_a_production_deploy_stops_on_a_missing_address() -> None:
     defaults = yaml.safe_load(DEFAULTS.read_text())
     named = re.findall(r"\{\{ (\w+)", " ".join(defaults["manifest_values"].values()))
     derived = {"app_hosts", "frontend_origins"}  # templates over app_domain, empty while it is
-    assert all(defaults[name] in ("", []) for name in set(named) - derived), "an address has a default"
+    assert all(
+        defaults[name] in ("", []) for name in set(named) - derived
+    ), "an address has a default"
     assert defaults["app_domain"] == "", "a domain has a default"
     preflight = yaml.safe_load(
         (REPO / "deploy/rollout/roles/k8s_preflight/tasks/main.yml").read_text()
