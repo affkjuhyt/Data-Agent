@@ -45,8 +45,6 @@ const CatalogPage = React.lazy(() => import('./features/data/CatalogPage'));
 const ConnectPage = React.lazy(() => import('./features/data-sources/ConnectPage'));
 const JobsPage = React.lazy(() => import('./features/data-sources/JobsPage'));
 const UploadPage = React.lazy(() => import('./features/data-sources/UploadPage'));
-const CollectionsPage = React.lazy(() => import('./features/data-sources/CollectionsPage'));
-const CollectionPage = React.lazy(() => import('./features/data-sources/CollectionPage'));
 const PeriodClosePage = React.lazy(() => import('./features/periods/PeriodClosePage'));
 const RetroChangePage = React.lazy(() => import('./features/periods/RetroChangePage'));
 const CompareVersionsPage = React.lazy(() => import('./features/periods/CompareVersionsPage'));
@@ -216,8 +214,8 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     CONNECT: { render: () => <ConnectPage /> },
     JOBS: { render: () => <JobsPage /> },
     UPLOAD: { render: () => <UploadPage /> },
-    COLLECTIONS: { render: () => <CollectionsPage /> },
-    COLLECTION: { render: () => <CollectionPage /> },
+    COLLECTIONS: { render: () => <DocumentsPage /> },
+    COLLECTION: { render: () => <DocumentsPage /> },
     // Thu thập ngoài (P14): the list, registering a source, one source's schema (/data/crawl_source/<id>).
     CRAWL: { render: () => <CrawlSourcesPage /> },
     CRAWL_NEW: { render: () => <CrawlRegisterPage /> },

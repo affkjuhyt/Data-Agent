@@ -53,15 +53,7 @@ export interface DocumentRow {
   validity_pending?: boolean;
 }
 
-/** The counts on the library tabs; a category count is absent when no row carries a category. */
-interface DocumentCounts {
-  all: number;
-  regulation?: number;
-  internal?: number;
-  processing: number;
-}
-
-export interface LibraryQuery {
+interface LibraryQuery {
   /** PROPOSAL: filtered here, on the rows that carry a category. */
   category?: DocumentCategory;
   /** `processing` = pre-processing not finished (A2 ?status=processing). */
@@ -165,7 +157,8 @@ async function openValidityProposals(): Promise<Schemas['ProposalDetail'][]> {
   );
   const proposalIds = requests.items
     .filter(
-      (r) => (r.context as { proposal_kind?: string } | null)?.proposal_kind === 'document_validity',
+      (r) =>
+        (r.context as { proposal_kind?: string } | null)?.proposal_kind === 'document_validity',
     )
     .flatMap((r) => (r.source_ref ? [r.source_ref] : []));
   return Promise.all(
@@ -199,25 +192,9 @@ export const listLibrary = async (query: LibraryQuery = {}): Promise<Page<Docume
   if (query.category) items = items.filter((r) => r.category === query.category);
   if (query.validity_review) {
     const pending = await pendingValidityDocuments();
-    items = items
-      .filter((r) => pending.has(r.id))
-      .map((r) => ({ ...r, validity_pending: true }));
+    items = items.filter((r) => pending.has(r.id)).map((r) => ({ ...r, validity_pending: true }));
   }
   return { ...page, items };
-};
-
-/** The tab counts, from one read of the library (A1.4 pages carry no total). */
-export const getDocumentCounts = async (): Promise<DocumentCounts> => {
-  const { items } = await listLibrary();
-  const categorised = items.some((r) => r.category !== null);
-  const count = (c: DocumentCategory) =>
-    categorised ? items.filter((r) => r.category === c).length : undefined;
-  return {
-    all: items.length,
-    regulation: count('regulation'),
-    internal: count('internal'),
-    processing: items.filter((r) => r.processing).length,
-  };
 };
 
 /* ─── Trình xem: one document ─────────────────────────────────────────── */
@@ -340,7 +317,10 @@ export interface DocumentView extends DocumentDetail {
 }
 
 /** GET /v1/documents/{id} as the api sends it, with the viewer's row under `display`. */
-type DocumentWire = Schemas['DocumentDetail'] & { original_url?: string | null; display?: DocumentView };
+type DocumentWire = Schemas['DocumentDetail'] & {
+  original_url?: string | null;
+  display?: DocumentView;
+};
 
 const KIND: Record<string, DocumentKind> = { email: 'email', audio: 'call' };
 
@@ -457,7 +437,8 @@ export function recordingOf(
     const from = (i / BARS) * duration;
     const to = ((i + 1) / BARS) * duration;
     const spoken = segments.some(
-      (s) => (s.time_from_ms ?? 0) / 1000 < to && (s.time_to_ms ?? s.time_from_ms ?? 0) / 1000 > from,
+      (s) =>
+        (s.time_from_ms ?? 0) / 1000 < to && (s.time_to_ms ?? s.time_from_ms ?? 0) / 1000 > from,
     );
     return spoken ? 1 : 0.15;
   });
@@ -480,8 +461,7 @@ export function recordingOf(
   };
 }
 
-export const getDocumentOriginal = (id: string) =>
-  v1GetBlob(`/documents/${pathId(id)}/file`);
+export const getDocumentOriginal = (id: string) => v1GetBlob(`/documents/${pathId(id)}/file`);
 
 /** PATCH /v1/documents/{id}: title and number now, validity as a proposal, a page as stored text. */
 export const updateDocument = (id: string, body: Schemas['DocumentPatch']) =>
@@ -533,7 +513,13 @@ export interface DocumentPage {
 type PageWire = Schemas['DocumentPageView'] & {
   width?: number | null;
   height?: number | null;
-  blocks?: { kind: DocumentPage['blocks'][number]['kind']; text: string; box: number[]; level?: number | null; image_url?: string | null }[];
+  blocks?: {
+    kind: DocumentPage['blocks'][number]['kind'];
+    text: string;
+    box: number[];
+    level?: number | null;
+    image_url?: string | null;
+  }[];
   display?: DocumentPage;
 };
 
@@ -586,7 +572,12 @@ export const listChunks = async (doc: {
   );
   return {
     next_page_token: '',
-    items: page.items.map((c, i) => ({ id: c.id, page: c.page_from, ordinal: i + 1, text: c.text })),
+    items: page.items.map((c, i) => ({
+      id: c.id,
+      page: c.page_from,
+      ordinal: i + 1,
+      text: c.text,
+    })),
   };
 };
 
@@ -928,9 +919,7 @@ export const getValidity = async (id: string): Promise<DocumentValidity> => {
   if (raw.display) return raw.display;
   const validity = readValidity(id, raw.items);
   // The inbox lists only what the caller may decide: a proposal found there is theirs to confirm.
-  const proposals = await openValidityProposals().catch(
-    (): Schemas['ProposalDetail'][] => [],
-  );
+  const proposals = await openValidityProposals().catch((): Schemas['ProposalDetail'][] => []);
   const proposal = proposals.find((p) => p.target_ref === id);
   if (!proposal) return validity;
   const diff = (proposal.diff ?? {}) as { excerpt?: unknown; detected?: unknown };
@@ -1318,81 +1307,11 @@ export const activateSchema = async (id: string) =>
     api.POST('/v1/extraction-schemas/{id}:activate', { params: { path: { id } } }),
   );
 
-/* ─── Hộp thoại: upload, createCollection, suggestCollection ─────────── */
-
-/** POST /v1/collections. Sources and extraction schemas are configured after creation. */
-export interface NewCollection {
-  name: string;
-  file_types: string;
-  purpose: string;
-  pii_policy?: 'mask' | 'keep_for_authorized' | 'reject';
-  retention_days?: number;
-}
-
-/** "Hợp đồng tín dụng" → "hop_dong_tin_dung" (document.collection.code). */
-const codeOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || 'collection';
-
-type MediaKind = NonNullable<Schemas['CollectionCreate']['media_kinds']>[number];
-const MEDIA: MediaKind[] = ['pdf', 'image', 'docx', 'xlsx', 'text', 'email', 'audio', 'html'];
-
-/** The kinds named in "PDF, ảnh, Word" as media kinds; none named takes every kind. */
-const mediaOf = (fileTypes: string): MediaKind[] => {
-  const text = fileTypes.toLowerCase();
-  const words: Record<MediaKind, string[]> = {
-    pdf: ['pdf'],
-    image: ['ảnh', 'image', 'jpg', 'png', 'scan'],
-    docx: ['word', 'docx', 'doc'],
-    xlsx: ['excel', 'xlsx', 'bảng tính'],
-    text: ['txt', 'markdown', 'văn bản thuần'],
-    email: ['email', 'thư', 'mail'],
-    audio: ['ghi âm', 'audio', 'cuộc gọi', 'mp3', 'wav'],
-    html: ['html', 'web'],
-  };
-  return MEDIA.filter((m) => words[m].some((w) => text.includes(w)));
-};
-
-/**
- * POST /v1/collections (CollectionCreate). A source is bound separately through
- * POST /v1/document-sources, and an extraction schema is created after sample documents exist.
- */
-export const createCollection = async (body: NewCollection) => {
-  const media = mediaOf(body.file_types);
-  const created = await ok<Schemas['CollectionView']>(
-    api.POST('/v1/collections', {
-      body: {
-        code: codeOf(body.name),
-        name: body.name,
-        purpose: body.purpose,
-        ...(media.length ? { media_kinds: media } : {}),
-        ...(body.pii_policy ? { pii_policy: body.pii_policy } : {}),
-        ...(body.retention_days ? { retention_days: body.retention_days } : {}),
-      } satisfies Schemas['CollectionCreate'],
-    }),
-  );
-  return { id: created.id, name: created.name };
-};
-
-export type PiiPolicy = 'mask' | 'mask_and_review' | 'none';
-
 /**
  * POST /v1/documents: multipart, one file per request (A2). A file already in the collection
- * answers with that document instead of 202 — its status is not "received" — and counts as
- * skipped. The schema and the PII policy belong to the collection, not to the upload.
+ * answers with that document instead of 202 (its status is not "received") and counts as skipped.
  */
-export const uploadDocuments = async (body: {
-  collection_id: string;
-  schema_id: string | null;
-  pii: PiiPolicy;
-  files: File[];
-}) => {
+export const uploadDocuments = async (body: { collection_id: string; files: File[] }) => {
   const results = await Promise.all(
     body.files.map((file) => {
       const form = new FormData();

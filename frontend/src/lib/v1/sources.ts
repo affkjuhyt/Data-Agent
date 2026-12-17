@@ -1247,20 +1247,6 @@ export interface Collection {
   archived: boolean;
 }
 
-/**
- * The pipeline strip above the collection grid, said from A2's documents (their status and
- * indexing progress) and the open quality issues; null where nothing is counted yet.
- */
-export interface CollectionsSummary {
-  ingesting_files: number;
-  /** Documents with an open recognition issue (low OCR confidence, garbled text). */
-  recognition_errors: number;
-  /** Open personal-data issues waiting for a person. */
-  pii_issues_pending: number;
-  /** Chunks indexed over chunks made; null before any chunk. */
-  index_coverage: number | null;
-}
-
 export interface CollectionDetail extends Collection {
   document_count: number;
   /** PROPOSAL: "đồng bộ từ SharePoint “Pháp chế/Tín dụng” mỗi giờ"; null without it. */
@@ -1346,28 +1332,6 @@ type DocumentRowWire = components['schemas']['DocumentListItem'] & {
   display?: CollectionDocument;
 };
 type IssueWire = components['schemas']['QualityIssueView'];
-
-const RECOGNITION = new Set(['low_ocr', 'garbled_text']);
-
-export const getCollectionsSummary = async (): Promise<CollectionsSummary> => {
-  const [docs, issues] = await Promise.all([
-    ok<Page<DocumentRowWire>>(api.GET('/v1/documents', { params: { query: ALL } })),
-    ok<Page<IssueWire>>(
-      api.GET('/v1/quality-issues', { params: { query: { ...ALL, status: 'open' } } }),
-    ),
-  ]);
-  const chunks = docs.items.reduce((n, d) => n + d.progress.chunks, 0);
-  const indexed = docs.items.reduce((n, d) => n + d.progress.chunks_indexed, 0);
-  return {
-    ingesting_files: docs.items.filter((d) => d.status === 'received' || d.status === 'processing')
-      .length,
-    recognition_errors: new Set(
-      issues.items.filter((i) => RECOGNITION.has(i.kind)).map((i) => i.document_id),
-    ).size,
-    pii_issues_pending: issues.items.filter((i) => i.kind === 'pii_unmasked').length,
-    index_coverage: chunks ? indexed / chunks : null,
-  };
-};
 
 /**
  * "đồng bộ từ SharePoint “Pháp chế/Tín dụng” · Hằng ngày, 03:00", from the collection's
@@ -1552,27 +1516,6 @@ export function readCollectionDocument(
     impact_text: null,
   };
 }
-
-type DocumentWire = DocumentApi & { display?: DocumentDetail };
-
-export const getDocument = async (id: string) => {
-  const raw = await ok<DocumentWire>(api.GET('/v1/documents/{id}', { params: { path: { id } } }));
-  return raw.display ?? readCollectionDocument(raw);
-};
-
-/**
- * POST /v1/documents (multipart, A2): the file into the collection; it then runs the 8 steps. A
- * file the collection already holds answers with that document instead of 202.
- */
-export const addDocument = async (collectionId: string, file: File) => {
-  const form = new FormData();
-  form.append('collection_id', collectionId);
-  form.append('file', file, file.name);
-  return v1Upload<components['schemas']['services__api__modules__document__schemas__Accepted']>(
-    '/documents',
-    form,
-  );
-};
 
 /* ─── Lệch cấu trúc · Duyệt thay đổi (UC-04-03) ───────────────────────── */
 

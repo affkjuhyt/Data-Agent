@@ -67,7 +67,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
     },
     {
       label: 'Tài liệu',
-      items: [{ id: 'COLLECTIONS', label: 'Bộ sưu tập' }],
+      items: [{ id: 'COLLECTIONS', label: 'Thư viện tài liệu' }],
     },
     {
       label: 'Trên dữ liệu đã có',
@@ -259,7 +259,6 @@ const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
       { id: 'CRAWL', label: 'Thu thập ngoài' },
     ],
     COLLECTIONS: [
-      { id: 'DOCUMENTS', label: 'Tệp & tài liệu' },
       { id: 'DOC_QUALITY', label: 'Hàng chờ chất lượng' },
       { id: 'DOC_HEALTH', label: 'Sức khoẻ kho tài liệu', requires: 'admin_data' },
       { id: 'DOC_VALIDITY', label: 'Hiệu lực văn bản' },

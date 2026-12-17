@@ -9,8 +9,6 @@ import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
-import CollectionPage from './CollectionPage';
-import CollectionsPage from './CollectionsPage';
 import JobsPage from './JobsPage';
 import SourceDetailPage from './SourceDetailPage';
 import SourcesPage from './SourcesPage';
@@ -199,30 +197,6 @@ describe('JobsPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Thao tác với card_transactions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Tiếp tục' }));
     await waitFor(() => expect(within(row).getByText('Đang chạy')).toBeInTheDocument());
-  });
-});
-
-describe('CollectionsPage', () => {
-  it('reads the documents of the collection that is selected', async () => {
-    renderPage(<CollectionsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Chọn Văn bản pháp quy' }));
-    const panel = screen.getByRole('complementary', { name: 'Chi tiết bộ sưu tập' });
-    expect(await within(panel).findByText('TT 31/2024/TT-NHNN · phân loại nợ')).toBeInTheDocument();
-    expect(await within(panel).findByText('Trích điều khoản')).toBeInTheDocument();
-    expect(within(panel).getByText(/Điều 10, khoản 2/)).toBeInTheDocument();
-  });
-});
-
-describe('CollectionPage', () => {
-  it('lists documents and opens one on the side', async () => {
-    app.routeId = 'col-regulation';
-    renderPage(<CollectionPage />);
-    expect(await screen.findByRole('heading', { name: 'Văn bản pháp quy' })).toBeInTheDocument();
-    expect(screen.getByText(/412 tài liệu · đồng bộ từ SharePoint/)).toBeInTheDocument();
-    fireEvent.click(await screen.findByText('TT 31/2024/TT-NHNN · phân loại nợ'));
-    const panel = await screen.findByRole('complementary', { name: 'Chi tiết tài liệu' });
-    expect(await within(panel).findByText('Đề xuất NPL_RATIO v5')).toBeInTheDocument();
-    expect(within(panel).getByText('1 chỉ số · 4 báo cáo · 3 agent')).toBeInTheDocument();
   });
 });
 
