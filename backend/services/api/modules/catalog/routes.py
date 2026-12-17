@@ -718,6 +718,38 @@ async def update_source(
         return SourceView.of(row)
 
 
+@router.delete(
+    "/v1/sources/{id}",
+    status_code=204,
+    **endpoint("DELETE", "/v1/sources/{id}", operation_id="deleteSource"),
+)
+async def delete_source(
+    source_id: PathId, principal: CurrentPrincipal, space: CurrentDataSpace
+) -> Response:
+    """A soft delete, of an archived source only: it leaves every list and lookup (they read
+    deleted_at IS NULL) and cannot be restored; its tables and runs stay for the answers built
+    on them."""
+    async with transaction(ROLE, principal) as session:
+        row = await _source(session, principal, space, source_id, lock=True)
+        if row.status != "archived":
+            raise Problem(
+                409, "invalid_state", "Only an archived source is deleted; archive it first."
+            )
+        now = _now()
+        row.deleted_at, row.updated_at, row.updated_by = now, now, principal.user_id
+        session.add(
+            _event(
+                principal,
+                "source",
+                row.id,
+                "source.deleted",
+                source_id=row.id,
+                data_space_id=row.data_space_id,
+            )
+        )
+    return Response(status_code=204)
+
+
 def _refuse_tls(kind: str, sslmode: str | None) -> None:
     if refused := rules.tls_refused(kind, sslmode):
         raise Problem(

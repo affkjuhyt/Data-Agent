@@ -217,7 +217,7 @@ function readSourceRow(
       // Why a source is fine says nothing: the reason is kept for what needs a look.
       [
         STATUS_LABEL[source.status],
-        source.status === 'active' || !source.status_reason
+        source.status === 'active' || source.status === 'archived' || !source.status_reason
           ? null
           : (REASON_LABEL[source.status_reason] ?? source.status_reason),
       ]
@@ -639,6 +639,10 @@ export const getSourceSettings = async (id: string): Promise<SourceSettings> =>
 /** PATCH /v1/sources/{id}: settings, pause or resume, and archive (the delete of a source). */
 export const patchSource = async (id: string, body: SourcePatch) =>
   ok<SourceView>(api.PATCH('/v1/sources/{id}', { params: { path: { id } }, body }));
+
+/** DELETE /v1/sources/{id}: an archived source leaves for good; its tables and history stay. */
+export const deleteSource = (id: string) =>
+  ok<void>(api.DELETE('/v1/sources/{id}', { params: { path: { id } } }));
 
 export interface ConnectionCheck {
   key: 'network' | 'login' | 'tls' | 'catalog' | 'select' | 'read_only' | 'version';

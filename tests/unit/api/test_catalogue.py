@@ -30,8 +30,9 @@ def test_snapshot_holds_all_of_a2() -> None:
     # the document corpus's health (DI-21, 24/11/2026), plus the Data Space's business notes
     # listed and written, and what the agent remembers of the caller, read and forgotten (AN-07,
     # 03/12/2026), plus the Data Space's metric tree (AN-07, 12/12/2026), plus a job's DLQ
-    # records replayed and discarded in one call and one alert by its id (13/12/2026).
-    assert len(data["endpoints"]) == 480
+    # records replayed and discarded in one call and one alert by its id (13/12/2026), plus
+    # deleting an archived source softly (17/12/2026).
+    assert len(data["endpoints"]) == 481
     assert len(data["groups"]) == 21
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 

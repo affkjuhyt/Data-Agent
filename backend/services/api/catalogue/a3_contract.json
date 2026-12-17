@@ -1408,6 +1408,26 @@
    ],
    "request_text": "name, authority_level, freshness_sla, max_concurrency, query_timeout_s, scan_schemas, scan_window, status, sslmode, credentials, writeback_tables, role_mapping"
   },
+  "DELETE /v1/sources/{id}": {
+   "group": "Nguồn và danh mục",
+   "groups": [
+    "Nguồn và danh mục"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "—"
+  },
   "POST /v1/sources/{id}:test": {
    "group": "Nguồn và danh mục",
    "groups": [

@@ -14,6 +14,7 @@ import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
 import {
   checkFailed,
+  deleteSource,
   listConnectors,
   listSourceRows,
   patchSource,
@@ -52,6 +53,7 @@ export default function SourcesPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<SourceRow | null>(null);
   const [archiving, setArchiving] = useState<SourceRow[]>([]);
+  const [deleting, setDeleting] = useState<SourceRow[]>([]);
   // The archive is its own list: an archived source reads nothing and is only restored.
   const [archiveShown, setArchiveShown] = useState(false);
 
@@ -156,9 +158,25 @@ export default function SourcesPage() {
     },
   );
 
+  const remove = useV1Mutation(
+    (rows: SourceRow[]) => Promise.all(rows.map((source) => deleteSource(source.id))),
+    {
+      invalidates: [['listSourceRows']],
+      onSuccess: (_, rows) => {
+        clearSelection.current?.();
+        setDeleting([]);
+        toast({
+          tone: 'success',
+          message: `Đã xoá ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`}.`,
+        });
+      },
+    },
+  );
   const archivedActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
     { label: 'Khôi phục', icon: 'refresh', onSelect: () => restore.run([source]) },
+    { kind: 'separator' },
+    { label: 'Xoá', danger: true, onSelect: () => setDeleting([source]) },
   ];
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
@@ -249,16 +267,28 @@ export default function SourcesPage() {
         rowActions={archiveShown ? archivedActions : rowActions}
         bulkActions={(rows, clear) =>
           archiveShown ? (
-            <Button
-              size="sm"
-              kind="ghost"
-              onClick={() => {
-                clearSelection.current = clear;
-                restore.run(rows);
-              }}
-            >
-              Khôi phục
-            </Button>
+            <>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  clearSelection.current = clear;
+                  restore.run(rows);
+                }}
+              >
+                Khôi phục
+              </Button>
+              <Button
+                size="sm"
+                kind="ghost"
+                onClick={() => {
+                  clearSelection.current = clear;
+                  setDeleting(rows);
+                }}
+              >
+                Xoá
+              </Button>
+            </>
           ) : (
             <>
               <Button
@@ -364,6 +394,20 @@ export default function SourcesPage() {
       >
         Nguồn ngừng đọc và rời danh sách. Bảng đã đọc và lịch sử vẫn giữ; khôi phục được ở mục “Đã
         lưu trữ”.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={deleting.length > 0}
+        title={
+          deleting.length === 1 ? `Xoá ${deleting[0]?.name}?` : `Xoá ${deleting.length} nguồn?`
+        }
+        confirmLabel="Xoá"
+        loading={remove.pending}
+        error={remove.error?.message}
+        onConfirm={() => remove.run(deleting)}
+        onCancel={() => setDeleting([])}
+      >
+        Nguồn rời hẳn sản phẩm và không khôi phục được. Bảng đã đọc và lịch sử vẫn được giữ để truy
+        lại các câu trả lời cũ.
       </ConfirmDialog>
     </div>
   );

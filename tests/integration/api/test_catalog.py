@@ -729,6 +729,16 @@ async def test_an_archived_source_is_restored_to_draft_and_tested_again(o: Org) 
         assert (await api.patch(url, json={"status": "draft"}, headers=h)).status_code == 200
         assert (await api.patch(url, json={"status": "paused"}, headers=h)).status_code == 409
 
+        # Deleted only from the archive, then gone from every read; the row stays for history.
+        assert (await api.delete(url, headers=h)).status_code == 409
+        assert (await api.patch(url, json={"status": "archived"}, headers=h)).status_code == 200
+        assert (await api.delete(url, headers=h)).status_code == 204
+        assert (await api.get(url, headers=h)).status_code == 404
+        listed = (await api.get("/v1/sources", headers=h)).json()["items"]
+        assert made["id"] not in [s["id"] for s in listed]
+        assert o.one("SELECT deleted_at IS NOT NULL FROM catalog.source WHERE id = %s", made["id"])
+        assert [e for e, _ in o.events(made["id"])][-1] == "source.deleted"
+
 
 async def test_a_source_edit_over_a_version_someone_changed_is_refused(o: Org) -> None:
     """OCC, not last-write-wins: two people edit one source from the same read; the second gets

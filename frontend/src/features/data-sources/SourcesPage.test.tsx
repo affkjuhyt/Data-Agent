@@ -113,6 +113,28 @@ describe('SourcesPage', () => {
     await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Nguồn đang dùng' }));
     expect(await screen.findByRole('row', { name: 'Mở Core banking' })).toBeInTheDocument();
+
+    // Archived again, it is deleted from the archive for good.
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Lưu trữ' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Lưu trữ Core banking?' })).getByRole(
+        'button',
+        { name: 'Lưu trữ' },
+      ),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Đã lưu trữ \(\d+\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Core banking' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog', { name: 'Xoá Core banking?' })).getByRole(
+        'button',
+        { name: 'Xoá' },
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Nguồn đang dùng' }));
+    expect(screen.queryByRole('row', { name: 'Mở Core banking' })).toBeNull();
     server.events.removeAllListeners();
   });
 
