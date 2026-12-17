@@ -1124,7 +1124,11 @@ export const createUpload = async (file: File) => {
   const form = new FormData();
   form.append('file', file);
   const row = await v1Upload<FileUploadWire>('/uploads', form, { fileName: file.name });
-  return 'columns' in row && 'target' in row ? (row as unknown as UploadAnalysis) : readUpload(row);
+  const analysis =
+    'columns' in row && 'target' in row
+      ? (row as unknown as UploadAnalysis)
+      : await readUpload(row);
+  return { ...analysis, status: row.status } as ReviewedUpload;
 };
 
 /** GET /v1/uploads: the files uploaded to the active Data Space. */

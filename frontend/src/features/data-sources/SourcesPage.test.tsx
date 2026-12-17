@@ -431,6 +431,59 @@ describe('UploadPage', () => {
     );
   });
 
+  it('puts the open review in the address and closes it when the address drops the id', async () => {
+    const view = renderPage(<UploadPage />);
+    await uploadFile('chi_tieu_Q4.xlsx');
+    const id = app.navigate.mock.calls.at(-1)?.[2] as string;
+    expect(app.navigate).toHaveBeenLastCalledWith('data', 'UPLOAD', id);
+    app.routeId = id;
+    view.rerender(
+      <ToastProvider>
+        <UploadPage />
+      </ToastProvider>,
+    );
+    // Clicking Tải tệp in the nav: same page, no id.
+    app.routeId = undefined;
+    view.rerender(
+      <ToastProvider>
+        <UploadPage />
+      </ToastProvider>,
+    );
+    expect(await screen.findByRole('row', { name: 'Mở chi_tieu_Q4.xlsx' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'chi_tieu_Q4.xlsx' })).toBeNull();
+  });
+
+  it('keeps Tạo bảng off and says why while the agent has not read the file', async () => {
+    server.use(
+      http.get('*/v1/uploads/:id', () =>
+        HttpResponse.json({
+          id: 'up-1',
+          file_name: 'moi_tai.csv',
+          size_bytes: 10,
+          sheet: null,
+          header_row: null,
+          column_map: [],
+          validation: {},
+          encoding: null,
+          decimal_sep: null,
+          error_ratio: null,
+          target_dataset_id: null,
+          expires_at: '2026-12-31T00:00:00Z',
+          status: 'uploaded',
+          created_at: '2026-12-17T00:00:00Z',
+          updated_at: '2026-12-17T00:00:00Z',
+        }),
+      ),
+    );
+    app.routeId = 'up-1';
+    renderPage(<UploadPage />);
+    expect(await screen.findByText(/Agent đang đọc tệp/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo bảng' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
   it('opens the upload the route names, and deletes it from its review', async () => {
     renderPage(<UploadPage />);
     await uploadFile('chi_tieu_Q4.xlsx');

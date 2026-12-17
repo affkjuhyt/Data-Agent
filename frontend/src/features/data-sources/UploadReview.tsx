@@ -35,8 +35,13 @@ const TYPES: { value: UploadColumnType; label: string }[] = [
 const typeLabel = (type: UploadColumnType) =>
   TYPES.find((item) => item.value === type)?.label ?? type;
 
-/** An upload past these states made its table or can no longer make one. */
-const SEALED = ['committed', 'rejected', 'expired'];
+/** The api creates the table only from these states (409 otherwise). */
+const COMMITTABLE = ['analyzed', 'mapped'];
+const NOT_YET: Record<string, string> = {
+  uploaded: 'Agent đang đọc tệp. Tạo bảng được khi đọc xong; mở lại tệp sau ít phút.',
+  rejected: 'Tệp bị từ chối nên không tạo bảng được. Sửa tệp rồi tải lên lại.',
+  expired: 'Tệp đã hết hạn. Tải lên lại để tạo bảng.',
+};
 
 /** One upload's columns as the agent read them, editable before the table is created. */
 export function UploadReview({
@@ -86,7 +91,8 @@ export function UploadReview({
   );
   const busy = commit.pending || relayout.pending;
   const error = (commit.error ?? relayout.error)?.message ?? null;
-  const sealed = SEALED.includes(upload.status ?? '');
+  const sealed = !COMMITTABLE.includes(upload.status ?? '');
+  const notYet = NOT_YET[upload.status ?? ''];
 
   return (
     <div className="flex min-h-full flex-col">
@@ -129,6 +135,7 @@ export function UploadReview({
       />
       <div className="flex flex-1 max-[1023px]:flex-col">
         <div className="flex min-w-0 flex-1 flex-col gap-da-lg pl-da-3xl pr-da-2xl pt-da-xl">
+          {notYet && <Notice tone="warning">{notYet}</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
           {analysis.layout && (
             <LayoutReview
@@ -318,6 +325,7 @@ function LayoutReview({
             <Select<string>
               label={layout.markup ? 'Bảng trong tệp' : 'Bảng trong sheet'}
               value={String(layout.table ?? 0)}
+              disabled={disabled}
               onChange={(value) => onChange({ table: Number(value) })}
               options={layout.tables.map((t) => ({
                 value: String(t.index),

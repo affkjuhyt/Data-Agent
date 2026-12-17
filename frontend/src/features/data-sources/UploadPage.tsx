@@ -63,13 +63,29 @@ export default function UploadPage() {
     url: true,
   });
 
-  const upload = useV1Mutation(createUpload, {
-    invalidates: [['listUploads']],
-    onSuccess: setReview,
-  });
-  const reopen = useV1Mutation(openUpload, { onSuccess: setReview });
+  // The address names the open review (UPLOAD/:id), so Back, refresh and the nav all agree.
+  // `shown` is the id already read, so moving to it does not read it twice.
+  const shown = useRef<string | null>(null);
+  const show = (result: ReviewedUpload) => {
+    shown.current = result.id;
+    setReview(result);
+    if (routeId !== result.id) navigate('data', 'UPLOAD', result.id);
+  };
+  const upload = useV1Mutation(createUpload, { invalidates: [['listUploads']], onSuccess: show });
+  const reopen = useV1Mutation(openUpload, { onSuccess: show });
+  const open = (id: string) => {
+    upload.reset();
+    reopen.run(id);
+  };
   useEffect(() => {
-    if (routeId) reopen.run(routeId);
+    if (!routeId) {
+      shown.current = null;
+      setReview(null);
+      reopen.reset();
+    } else if (routeId !== shown.current) {
+      shown.current = routeId;
+      open(routeId);
+    }
   }, [routeId]);
   const remove = useV1Mutation(
     (files: UploadRef[]) => settleEach(files, (f) => deleteUpload(f.id)),
@@ -85,8 +101,10 @@ export default function UploadPage() {
   );
 
   const back = () => {
+    shown.current = null;
     setReview(null);
-    if (routeId) navigate('data', 'UPLOAD');
+    reopen.reset();
+    navigate('data', 'UPLOAD');
   };
   const uploadFirst = (files: File[]) => {
     if (files[0]) upload.run(files[0]);
@@ -132,7 +150,7 @@ export default function UploadPage() {
     );
 
   const rowActions = (u: RecentUpload): MenuEntry[] => [
-    { label: 'Kiểm tra cột', onSelect: () => reopen.run(u.id) },
+    { label: 'Kiểm tra cột', onSelect: () => open(u.id) },
     { kind: 'separator' },
     { label: 'Xoá', danger: true, onSelect: () => setRemoving([u]) },
   ];
@@ -190,7 +208,7 @@ export default function UploadPage() {
             </FileDropZone>
           </div>
         }
-        onOpen={(u) => reopen.run(u.id)}
+        onOpen={(u) => open(u.id)}
         rowActions={rowActions}
         bulkActions={(selected, clear) => (
           <Button

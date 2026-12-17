@@ -1967,8 +1967,8 @@ export function createSourcesHandlers() {
     }),
     http.post('*/v1/uploads', async ({ request }) => {
       const fileName = request.headers.get('X-Upload-Filename') ?? '';
-      if (!/\.(xlsx|xls|csv)$/i.test(fileName))
-        return problem(415, 'unsupported_media_type', 'Chỉ nhận tệp CSV hoặc Excel.');
+      if (!/\.(xlsx|xls|csv|json|xml)$/i.test(fileName))
+        return problem(415, 'unsupported_media_type', 'Chỉ nhận tệp CSV, Excel, JSON hoặc XML.');
       const analysis = uploadAnalysis(fileName);
       uploads[analysis.id] = {
         ...analysis,
@@ -1976,7 +1976,7 @@ export function createSourcesHandlers() {
         size_bytes: Number(request.headers.get('Content-Length')) || 48_000,
         created_at: new Date().toISOString(),
       };
-      return HttpResponse.json(analysis, { status: 201 });
+      return HttpResponse.json(uploads[analysis.id], { status: 201 });
     }),
     http.post('*/v1/uploads/:action', ({ params }) => {
       const [id, verb] = String(params.action).split(':');
