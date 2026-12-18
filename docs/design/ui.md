@@ -1,0 +1,423 @@
+# Giao diện
+
+Frontend như đang chạy: hệ thiết kế, khung bốn app, mẫu màn, màn Hỏi đáp, lớp gọi API và các khối còn
+chờ API. Mã ở `frontend/src`. Hợp đồng `/v1` ở [api](api.md); vòng agent, luồng bước và quy tắc nhãn tin
+cậy ở [agent](agent.md). Lệnh (`make frontend-lint`, `make api-types`, `make tilt`) ở `CLAUDE.md`.
+
+## 1. Nguyên tắc
+
+1. **Số trước, quy trình sau, quy trình cách một cú bấm.** Người hỏi thấy số và nhãn tin cậy trước;
+   cách tính, SQL và các bước của agent đóng sẵn ngay dưới.
+2. **Hệ thống nói nó đã kiểm gì**, không chỉ đánh số trích dẫn: nhãn tin cậy, phép kiểm, độ đồng thuận.
+3. **Số không bao giờ lấy từ chữ của model.** Bảng, biểu đồ và thẻ số vẽ từ khối của câu trả lời, do
+   server điền từ dữ liệu (§5.5).
+4. **Đánh giá tách khỏi sửa** trong mọi màn duyệt (§4.4).
+5. **Mọi trạng thái có URL**: app, trang, đối tượng, bộ lọc, tab, hội thoại.
+6. **Không làm giả.** API chưa có thì màn ghi rõ là chưa có, không bịa số hay trường (§6.2, §7).
+
+## 2. Hệ thiết kế
+
+### 2.1 Kit
+
+Thể loại app screen, modern-minimal: công cụ biến mất vào việc, dày đặc, bảng trước thẻ, một màu nhấn.
+Tham chiếu là cách các bàn làm việc dữ liệu (Dataiku DSS, Databricks) tổ chức màn, không phải thương
+hiệu của họ.
+
+| Lớp | Dùng |
+| --- | --- |
+| Kiểu dáng | Tailwind 4 theo giao diện shadcn/ui; biến thể bằng `class-variance-authority`, gộp lớp bằng `cn()` (`lib/utils.ts`) |
+| Lớp Adapter | `frontend/src/design-system/`: màn chỉ import từ đây (`Button`, `Dialog`, `ManagePage`, `AsyncRegion`, `StatusChip`, …) |
+| Lớp nổi | React Aria Components cho Dialog, Drawer, Select, Menu, Popover, Tooltip, Tabs, Segmented, DateField. Không dùng Radix: một dialog Radix giành focus khỏi danh sách bật lên của React Aria bên trong nó |
+| Bảng | TanStack Table v8 qua `useTableView` (`design-system/tableView.tsx`): lọc theo nhóm có số đếm, sắp xếp, phân trang |
+| Toast | `sonner` (`design-system/Toast.tsx`): thẻ sáng góc dưới phải, 2,5 giây, 5 giây khi có "Hoàn tác" |
+| Form | `react-hook-form` + `zod` (`design-system/Form.tsx`, §4.3) |
+| Biểu đồ | `recharts` |
+| Tải dữ liệu | TanStack Query qua `useV1` / `useV1Mutation` (`lib/v1/useV1.ts`) |
+
+Không có UI kit nào khác (HeroUI đã gỡ).
+
+### 2.2 Token và bảng màu
+
+Token ở `design-system/tokens.css`, tên theo shadcn để component shadcn dùng thẳng; `@theme inline`
+biến chúng thành lớp Tailwind (`bg-card`, `text-muted-foreground`, `p-da-xl`). Đen trắng làm nền.
+
+| Vai | Token |
+| --- | --- |
+| Nền trang, bảng, lớp nổi | `--background`, `--card`, `--popover` (trắng) |
+| Nền phụ: panel lọc, thanh công cụ, hàng đang rê, sidebar | `--muted`, `--accent` |
+| Cột icon | `--shell`, `--shell-foreground`, `--shell-muted`, `--shell-hover` |
+| Chữ, chữ phụ | `--foreground`, `--muted-foreground` |
+| Đường kẻ, ô nhập | `--border`, `--border-strong`, `--input` |
+| Hành động chính, mục đang chọn, vòng focus | `--primary` (đen), `--ring` |
+
+Màu chỉ đến từ **bảng màu** `--palette-1..8` (tám sắc cùng độ sáng: xanh dương, lục lam, xanh lá, vàng,
+cam, đỏ, hồng, tím), và chỉ cho bốn việc:
+
+- chuỗi biểu đồ, theo thứ tự cố định `--chart-1..6` (`chartColor()` trong `features/ask/components/AnswerTheme.tsx`);
+- ô icon theo loại đối tượng: `--kind-source|dataset|pipeline|model|quality|document|agent`, nền là sắc ở
+  12 %, icon là sắc pha đen (`--color-kind-*-ink`), vẽ bằng `KindTile`;
+- chip trạng thái: `--success`, `--warning`, `--destructive`, `--info`, mỗi cái kèm `-subtle`;
+- nhãn người dùng tự đặt.
+
+Không tô màu nút, vùng nền lớn hay chữ thường. Mã màu hex trong component bị cấm.
+
+Khoảng cách `--space-xs…5xl` (4–64px; Tailwind `*-da-*`); `[data-density='compact']` lùi một bậc cho bảng
+dày. Bo góc: control 6px, panel 8px, chip 4px. Bóng (`--shadow-md|lg`) chỉ cho lớp nổi.
+
+### 2.3 Chữ, kích thước, chuyển động
+
+- Be Vietnam Pro (đủ dấu tiếng Việt) cho mọi chữ; JetBrains Mono cho SQL, mã, tên cột, giá trị trong lưới
+  dữ liệu (`index.css`).
+- Mỗi kiểu chữ một lớp (`tokens.css`, `@layer components`): `da-display` 24, `da-heading-1` 20,
+  `da-heading-2` 16, `da-heading-3` 14, `da-body` 14, `da-body-small` 13, `da-table` 13, `da-caption` 12,
+  `da-label` 12, `da-mono` 12, `da-reading` 15 (văn bản dài), `da-metric` 28 và `da-metric-small` 20 cho
+  chỉ số. Tiêu đề một độ đậm (600). Số trong bảng và chỉ số dùng `tabular-nums`.
+- Control cao 32px (nhỏ 28px: `Button` `size="sm"`), hàng bảng 40px, vùng bấm tối thiểu 44px trên màn chạm.
+- Chuyển động chỉ để báo trạng thái: 120–200ms, `transform` hoặc `opacity`, tắt theo
+  `prefers-reduced-motion`.
+
+### 2.4 Icon
+
+Màn dùng `<Icon name>` (`design-system/Icon.tsx`): bộ SVG trong `design-system/icons/`, nét đổi sang
+`currentColor` lúc vẽ, cỡ 16 / 14 / 12. Khung (`components/shell/`) và vài component của design-system
+(`Dialog`, `ManagePage`) dùng `lucide-react` nét 1.5. Icon không có `label` thì ẩn với trình đọc màn.
+
+### 2.5 Điều cấm
+
+- Chữ in hoa giãn cách, kể cả nút và đầu bảng. Ngoại lệ duy nhất: tiêu đề nhóm của sidebar
+  (`AreaSidebar`) và của ⌘K (`CommandPalette`).
+- Chấm trạng thái trang trí; trạng thái là chip có chữ (`StatusChip`).
+- Chuỗi meta nối bằng dấu chấm giữa; emoji làm icon; thẻ trong thẻ; gradient.
+- Số liệu bịa, chỗ giữ chỗ giả làm dữ liệu.
+- Mã màu trong component (§2.2); import kit ngoài `design-system/` từ một màn.
+
+### 2.6 Bốn trạng thái của một vùng dữ liệu
+
+Mọi vùng tải dữ liệu đi qua `AsyncRegion` (`design-system/AsyncRegion.tsx`):
+
+| Trạng thái | Vẽ |
+| --- | --- |
+| Đang tải | dưới 300ms không vẽ gì, sau đó skeleton đúng hình; dữ liệu đã hiện thì giữ trong lúc tải lại |
+| Lỗi | băng lỗi trong vùng (cái gì hỏng, nút "Thử lại"); phần còn lại của trang vẫn dùng được |
+| Thiếu quyền (403) | `AccessDenied`: cái gì bị từ chối, thiếu vai trò nào, form xin quyền khi API gửi khối `access` |
+| Rỗng | `empty`: nói cái gì nằm ở đây và một hành động làm đầy nó |
+
+Một thao tác ghi bị từ chối được báo một lần trên toàn app (toast); một lần đọc bị từ chối do màn vẽ.
+
+## 3. Khung: bốn app
+
+```
+┌──┬──────────────────┬──────────────────────────────────────────┬─────────┐
+│⋮⋮│ Agents           │ [ô] Tiêu đề trang        tab · tab [+ Tạo]│ Agent   │
+│⌂ │ [Data Space ▾]   │     mô tả một dòng                       │ (bật/   │
+│  │ XÂY DỰNG         ├──────────────────────────────────────────┤  tắt)   │
+│  │  Agents          │ nội dung theo mẫu màn (§4)               │         │
+│  │  Prompt → Agent  │                                          │         │
+│⌕ │ PHỐI HỢP …       │                                          │         │
+│🔔│                  │                                          │         │
+│✦ │                  │                                          │         │
+│Ⓐ │                  │                                          │         │
+└──┴──────────────────┴──────────────────────────────────────────┴─────────┘
+ AppRail  AreaSidebar        PageHeader + trang                    AgentPanel
+```
+
+### 3.1 App và địa chỉ
+
+| App | `AreaId` | Host khi có bảng host | Tiền tố khi không có |
+| --- | --- | --- | --- |
+| Agents | `agents` | `agents.<domain>` | `/agents` |
+| Dữ liệu | `data` | `data.<domain>` | `/data` |
+| Phân tích | `analyst` | `analyst.<domain>` | `/analyst` |
+| Quản trị | `admin` | `admin.<domain>` | `/admin` |
+| Trang chủ, Cần bạn, Cài đặt | `home`, `needs-you`, `account` | `<domain>` | `/`, `/needs-you`, `/account` |
+
+App và nhóm trang của chúng ở `components/shell/areas.ts` và `constants.ts` (`AREAS`, `AREA_RAILS`). Một
+bản build, một image chạy được cả hai cách; chọn cách nào là cấu hình runtime `VITE_APP_HOSTS`
+(`lib/runtimeConfig.ts`): JSON `{"root": …, "agents": …, "data": …, "analyst": …, "admin": …}`, trống thì
+chạy theo tiền tố (local, test, `make deploy-local`, `make tilt`).
+
+Mã chỉ gọi `navigate(area, page, id)` (`AppStateContext.tsx`) hoặc `<AppLink area page id>`. URL thật do
+`hrefOf` (`frontend/src/appHosts.ts`) quyết:
+
+- không có bảng host: `/<area>/<page>/<id>`;
+- `area` ở host đang mở: `/<page>/<id>`, router tự chuyển;
+- `area` ở host khác: `https://<host>/<page>/<id>?space=<Data Space đang chọn>`, chuyển trang thật;
+- app không có trong bảng nằm trên host gốc, giữ tiền tố.
+
+`router.tsx` xác định app theo hostname (`appOfHost`) và viết lại đường dẫn của host đó; trang không có
+là "Không có màn hình này". Production: `deploy/k8s/production/ingress.yaml`
+đưa năm host vào service `frontend`, `api.<domain>` vào Kong, `auth.<domain>` vào Keycloak; giá trị cài đặt
+ở `deploy/rollout/README.md` (`app_domain`, `ingress_class`, `tls_cluster_issuer`).
+
+### 3.2 Link cũ
+
+`legacyTarget` / `resolveLegacy` (`appHosts.ts`) phân giải đường dẫn có tiền tố khu vực mà backend ghi vào
+thông báo, email, Slack, cùng bookmark cũ:
+
+- `/analysis/…` → `analyst`;
+- trên host gốc, `/<app>/…` của một app có host riêng → chuyển hẳn sang host đó;
+- trên host của app, tiền tố trùng app bị bỏ;
+- `/admin/access/policies…` → `admin/POLICIES`, `/data/datasets/<id>` → `data/CATALOG`.
+
+Trung tâm thông báo đi theo `target` có cấu trúc (`features/notifications/notificationRoute.ts`) qua `hrefOf`.
+
+### 3.3 Cột icon, sidebar, đầu trang
+
+- **Cột icon** (`AppRail`, 56px, nền `--shell`): trên cùng **Chuyển app** (`AppSwitcher`, popover bốn app
+  kèm một dòng mô tả, app đang mở được đánh dấu; Quản trị chỉ hiện với `admin`, `compliance`,
+  `audit_read`), rồi Trang chủ. Cuối cột: ⌘K tìm mọi thứ (`CommandPalette`), chuông thông báo kèm số việc
+  chờ bạn, nút Agent, tài khoản (Hồ sơ, Thông báo, Phím tắt, Đăng xuất). Chưa có nút trợ giúp.
+- **Sidebar của app** (`AreaSidebar`, 220px, nền `--muted`): tên app, chọn Data Space, rồi các nhóm của
+  `AREA_RAILS`, mỗi mục một icon và số đếm. Trang con (`DOOR_LINKS`) thụt vào dưới trang cha; trang chi
+  tiết làm sáng trang cha (`RAIL_PARENT`). Một trang có lối vào ở sidebar thì không nằm trong `DOOR_LINKS`.
+  Người chỉ hỏi không thấy các trang chuẩn bị dữ liệu (`ASKER_*_HIDDEN`). Thu gọn là ẩn hẳn, nhớ trong
+  `localStorage`. Trang chủ và Cần bạn (`AREA_LANDING`) không có sidebar; khi đó, hoặc khi sidebar thu
+  gọn, menu Data Space nằm ở cột icon.
+- **Đầu trang** (`PageHeader`): ô icon theo loại đối tượng, tiêu đề, mô tả một dòng, tab của trang ở bên
+  phải, nhiều nhất một nút chính. Breadcrumb do khung vẽ, trang nối thêm đuôi.
+- App "Cần bạn" gom các việc đang chờ người xem quyết.
+
+### 3.4 Bảng Agent
+
+`AgentPanel`, 360px bên phải; dưới 1024px nổi trên nội dung, dưới 768px rộng hết màn. Bật bằng nút ở cột
+icon hoặc phím `.`, Esc đóng, chỉ mở khi Data Space đã sẵn sàng. Hỏi qua cùng `POST /v1/questions` và
+`useQuestionStream` của Hỏi đáp; "Mở đầy đủ" mở cuộc trò chuyện ở Hỏi đáp; câu gợi ý theo app. Tên trang
+đang mở được hiện, chưa gửi kèm câu hỏi. Đây là chữ ký của sản phẩm: agent ở cạnh mọi màn.
+
+### 3.5 Điện thoại
+
+Dưới 768px cột icon nằm ngang trên cùng, sidebar ẩn, `MobileTabBar` ở dưới: người chỉ hỏi có Hỏi, Ghim
+(Dashboard), Của tôi (Phiên làm việc), Bản tin; người chuẩn bị dữ liệu có Hỏi, Dữ liệu, Cần bạn, Bản tin.
+Phần còn lại qua ⌘K.
+
+### 3.6 Data Space và đăng nhập qua các app
+
+`localStorage` theo origin, nên link sang app khác mang `?space=<id>`; `useInitialSpace` đọc nó trước
+`localStorage`, lưu lại, rồi xoá khỏi URL; một `space` người xem không có thì bỏ qua. Token cũng theo
+origin: lần đầu vào một subdomain, `keycloak-js` lấy phiên SSO bằng `check-sso`, không hỏi lại mật khẩu.
+Đăng xuất về domain gốc (`signedOutAddress`).
+
+## 4. Mẫu màn
+
+### 4.1 Tám mẫu
+
+Mỗi màn chọn một mẫu; không tự chế mẫu mới khi một mẫu dưới đây làm được.
+
+| Mẫu | Bố cục | Dùng cho |
+| --- | --- | --- |
+| **A. Danh mục quản lý** | panel lọc theo nhóm có số đếm (thu gọn được) · thanh "Tìm thấy X / Y", ô tìm, chọn nhiều, thao tác hàng loạt · bảng · phân trang · bấm hàng mở panel chi tiết bên phải, không chuyển trang | Nguồn, Tải tệp, Tài liệu, Chỉ số, Pipelines, Tri thức, Người dùng, Chính sách, Agent, Kỹ năng |
+| **B. Bàn làm việc** | trái: danh sách bước hoặc đối tượng · giữa: trình soạn (SQL, công thức) · dưới hoặc phải: lưới kết quả có kiểu cột, số dòng, nút Chạy; tab Kết quả · Vết · Log | SQL, Chuẩn bị dữ liệu, bước của Pipeline, Kỹ năng |
+| **C. Dựng biểu đồ** | trái: trường dữ liệu · trên: kệ "Hiển thị" và "Theo" · phải: tuỳ chọn dạng accordion · giữa: biểu đồ, xuất | Khám phá |
+| **D. Đồ thị** | canvas nút-cạnh, phóng to, tìm nút · chọn nút mở panel chi tiết với thao tác | Lineage, luồng Pipeline, Semantic models |
+| **E. Bảng trạng thái** | ba thẻ tóm tắt · bảng theo đối tượng có lọc · tab Hiện tại / Dòng thời gian | Quy tắc chất lượng, Giám sát, Agent Review |
+| **F. Dòng thời gian** | trục dọc, mỗi mốc một phiên bản hoặc sự kiện · chọn hai mốc để so | Kỳ chốt, Thay đổi hồi tố, So sánh bản, Lượt chạy |
+| **G. Tài liệu** | trái: cây bộ sưu tập · giữa: xem trước hoặc trình sửa · phải: thông tin, hiệu lực, chất lượng trích | Thư viện, Tài liệu, Tri thức |
+| **H. Hội thoại** | luồng hỏi đáp, bước của agent gập lại, nguồn và nhãn tin cậy cạnh số | Hỏi đáp (§5), Phiên làm việc |
+
+Dashboard là bảng KPI của các chỉ số đã chứng nhận (`features/analysis/DashboardPage.tsx`, `lib/v1/kpiBoard.ts`):
+tháng đủ gần nhất, so tháng trước, mười hai tháng; ghim và làm mới thuộc Phiên làm việc.
+
+### 4.2 Hợp đồng của trang quản lý
+
+Bắt buộc cho mọi danh sách bản ghi: **tạo, xem, sửa, xoá** (xoá có xác nhận hoặc hoàn tác), **phân trang**
+theo cursor của API, **lọc**, **tìm kiếm**. Thiếu một thì trang chưa xong; API chưa hỗ trợ thì màn ghi rõ
+và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
+
+- `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: panel lọc, "Tìm thấy
+  X / Y", ô tìm, ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6), panel chi
+  tiết (`detail`, `openKey`). Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage` chỉ đặt chỗ.
+- `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,
+  khôi phục) gọi API từng hàng một, toast nói hàng nào đã xong; có `confirm` thì hỏi trước, và hàng bị từ
+  chối ở lại trong dialog kèm lý do. Một thao tác trên một hàng đi qua đúng hàm đó với một hàng.
+
+### 4.3 Form
+
+- Trường lấy từ schema request của API (`lib/v1/schema.ts`): không thiếu trường bắt buộc, không thêm
+  trường API không nhận. `useSchemaForm(schema, defaults)` (`design-system/Form.tsx`) là
+  `react-hook-form` với `zodResolver`, kiểm khi rời trường.
+- Form vừa nội dung: ≤ 6 trường là dialog, `FormRow` nhãn bên trái, control bên phải; nhiều hơn là trang
+  hoặc sheet chia nhóm. Không kéo dialog rộng hơn nội dung.
+- Nút chính ở cuối bên phải, "Huỷ" là nút phụ. Lỗi hiện dưới trường; gửi lỗi đưa focus về trường sai đầu tiên.
+
+### 4.4 Màn duyệt
+
+Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thập, câu trả lời bị báo sai) giữ các luật sau:
+
+- **Đánh giá rồi mới sửa**: người duyệt đọc thay đổi (câu tóm tắt của API, bên cạnh là giá trị hiện tại
+  và giá trị đề xuất; diff thô nằm sau "Chi tiết kỹ thuật") rồi chọn Từ chối, Yêu cầu sửa hoặc Chấp nhận.
+  Từ chối phải có lý do.
+- **Người tạo không tự duyệt**; bước hai (BR-119) là một người khác giữ quyền `compliance`, màn nói bước
+  một đã xong hay chưa.
+- Khi lượt eval đổi kết quả của vài mục, Chấp nhận chờ người duyệt xác nhận đã xem từng mục (BR-28).
+- Bản ghi đã đổi dưới tay người duyệt thì API từ chối (OCC, `If-Match`, xem [api](api.md)); client quên
+  ETag cũ và đọc lại trước lần ghi sau (`lib/v1/client.ts`).
+- `make approve-space` duyệt cả một Data Space theo đúng các route đó; người vẫn quyết.
+
+## 5. Hỏi đáp
+
+Mẫu H, ở `analyst/ASK` (`features/ask/`). Một cuộc trò chuyện có URL `/analyst/ask/<conversation_id>`
+và mở lại được.
+
+### 5.1 Bố cục
+
+- Trái: `ConversationPanel` (Cuộc trò chuyện mới, tìm theo tiêu đề, gần đây từ `GET /v1/conversations`).
+- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),
+  hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
+- Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), đoạn trích dẫn (`CitationPassagePanel`), "Bối
+  cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu, mùa vụ, quy tắc nội bộ agent đọc kèm số), Báo sai
+  (`ReportDialog`), Lưu vào tri thức (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
+
+### 5.2 Ô hỏi
+
+`ChatComposer`:
+
+- `@` mở danh sách chỉ số và chiều của mô hình khám phá; mục chọn thành chip, khi gửi tên chip được ghi
+  vào đầu câu hỏi. Không có trường request riêng.
+- `/` mở các lệnh (`features/ask/chatCommands.ts`). `/new`, `/help`, `/status` chạy ở client. `/chart`,
+  `/sql`, `/data`, `/report`, `/forecast` đổi câu hỏi thành một prompt có mục tiêu rõ rồi đi qua đúng
+  đường hỏi đáp, Data Space và quyền hiện có; không phải một đường chạy SQL mới.
+- Chọn "Nhanh" (mặc định) hoặc "Kỹ", gửi là `answer_depth` của `POST /v1/questions`.
+- Gửi được câu tiếp khi lượt trước còn chạy: `useQuestionStream` giữ hàng đợi theo thứ tự, hiện các câu
+  đang chờ, chạy lần lượt trong cùng cuộc trò chuyện. "Dừng" gọi `POST /v1/questions/{id}:cancel` và xoá
+  hàng đợi. Huỷ là hợp tác: worker kiểm cờ giữa các giai đoạn, phát `cancelled`, lưu lượt thành từ chối.
+
+### 5.3 Luồng và mở lại
+
+`useQuestionStream` (`features/ask/hooks/useQuestionStream.ts`): `POST /v1/questions` (202, cần
+`X-Data-Space`), đọc `GET /v1/questions/{id}/stream` với `Last-Event-ID` tới sự kiện `done`, rồi
+`GET /v1/answers/{id}`. Mỗi lượt giữ `questionId` và `answerId` của server, nên Báo sai, Lưu tri thức, Biên
+nhận và Xuất thao tác trên câu trả lời thật. Mở lại một cuộc trò chuyện: lượt đã xong đọc các bước qua
+`GET /v1/questions/{id}/steps`; lượt còn chạy theo luồng từ sự kiện đầu. Các sự kiện và hình của một bước
+ở [agent](agent.md).
+
+### 5.4 Một lượt trả lời
+
+Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), trên xuống:
+
+1. Chưa có khối nào: chỉ một dòng "Đang tính · N giây", không mở danh sách bước.
+2. Câu trả lời, ngay khi khối đầu tiên tới, kể cả lúc còn chạy: `AnswerBlocks` (§5.5). Thay vào chỗ đó là
+   `RefusalCard` khi lượt bị từ chối (hành động tiếp theo theo `next_action`: thử lại, diễn đạt lại, hỏi
+   người phụ trách) hoặc `ClarificationCard` khi agent hỏi lại; câu hỏi lại luôn đứng trước mọi số. Lượt
+   lỗi giữa chừng giữ các khối đã tới, có băng lỗi bên trên.
+3. "Đi sâu" (`DrillPicker`): chọn một cột của biểu đồ và một chiều thì gửi câu tiếp "Đi sâu … theo …".
+4. Thẻ "Vì sao" (`DecompositionCard`): plan đề xuất kỹ năng phân rã; chỉ chạy khi người hỏi bấm, rồi vẽ
+   waterfall, đóng góp, phương pháp, mức tin cậy.
+5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc, rồi SQL đã chạy.
+6. **"Cách làm · N bước · T giây"** (`StepTimeline`, §5.7), đóng sẵn, chỉ khi lượt đã dừng.
+7. Hàng tin cậy khi nhãn chưa nằm trên số (§5.6): nhãn, phần chia nhãn, `ConfidenceMeter`, `VerifierBadge`,
+   "Đang kiểm tra" khi người hỏi đã báo sai.
+8. Tối đa ba nút "Hỏi tiếp", không trùng nhau.
+9. `TurnFooter`: giờ, Hỏi lại, Báo sai, Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức, Lưu vào
+   phiên). Không có nút thích: server không lưu nó.
+
+Một timeline không bao giờ là khối duy nhất của lượt.
+
+### 5.5 Khối câu trả lời
+
+Câu trả lời vẽ từ `blocks[]` của `GET /v1/answers/{id}`; mỗi khối nằm trong một `BlockBoundary`, nên một
+khối lỗi không kéo cả câu trả lời.
+
+**Khối agent soạn** (`composed: true`, mọi câu trả lời của agent): `ComposedBlocks`
+(`chat/blocks/ComposedBlocks.tsx`) vẽ theo đúng thứ tự agent chọn, khi chúng tới trên luồng và y như vậy
+sau khi tải lại. Mỗi loại một renderer trong `RENDERERS`:
+
+| `type` | Vẽ |
+| --- | --- |
+| `markdown` | văn bản, trích dẫn bấm được |
+| `kpi` | hàng thẻ số |
+| `chart`, `table` | thẻ kết quả `ResultCard`: công tắc Biểu đồ/Bảng; "Mở trong Khám phá" (đặt cách đọc lên kệ của Khám phá), "SQL" (SQL đã chạy), "Xem" (cỡ lớn), "Bộ lọc n" (chỉ xem; đổi bộ lọc là hỏi tiếp), "…" (Tải CSV của khối đó, Lưu vào phiên); điểm của biểu đồ mở menu hỏi tiếp (`PointMenu`) |
+| `insights`, `inference`, `hypothesis`, `recommendation` | nhận định, suy luận, giả thuyết, đề xuất |
+| `reconciliation` | so số giữa hai nguồn: Khớp, Lệch theo chỉ số chuẩn, Lệch chưa rõ, Chưa so được |
+| `callout`, `caveats` | lưu ý; phép kiểm không đạt, số không theo chỉ số chuẩn, giới hạn của dữ liệu |
+| `code` | mã, gập |
+| `follow_ups` | không vẽ tại chỗ: thành nút "Hỏi tiếp" (§5.4) |
+
+Một loại màn chưa biết được vẽ thành dữ liệu của nó, không bị bỏ. Số của KPI, biểu đồ, bảng do server điền
+từ các tập dữ liệu của lượt; màn chỉ vẽ.
+
+**Câu trả lời cũ** (không có `composed`) vẽ theo thứ tự server trả: `markdown`, `metric` (tối đa bốn thẻ,
+nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` gập, `citations`, `caveats`. Lệnh `/chart`,
+`/sql`, `/data`, `/report` chọn một `AnswerLayout` (`answerLayout.ts`: `chart_first`, `sql_first`,
+`data_first`, `report`) chỉ đổi thứ tự các khối đó.
+
+SQL không chép vào bước hay vào khối: màn đọc nó qua `GET /v1/query-runs/{id}/sql` (cần `view_detail`, có
+ghi kiểm toán) và nói "không có quyền xem SQL" khi bị từ chối (`chat/RunSql.tsx`).
+
+### 5.6 Nhãn tin cậy
+
+Mọi câu trả lời đã xong có một nhãn (bất biến 14): nhãn server gửi, không có thì nhãn suy từ các lượt
+query và trích dẫn (`answerTrust`, `features/ask/trust.ts`). Thang, mã và quy tắc "nhãn yếu nhất" ở
+[agent](agent.md).
+
+- Lượt có một tới bốn thẻ số: nhãn nằm trên thẻ số đầu, cạnh con số (`MetricCards`, `data-testid="trust-label"`).
+  Không thì nằm ở hàng tin cậy dưới câu trả lời (§5.4 mục 7).
+- Các kết quả mang nhãn khác nhau: nhãn chung là nhãn yếu nhất, kèm phần chia ("2 kết quả Có quản trị ·
+  1 kết quả Khám phá"). Trong khối agent soạn, mỗi khối tự ghi nhãn của nó khi các khối không cùng nhãn.
+- Nhãn là `StatusChip` có chữ; tooltip nói nhãn nghĩa là gì.
+- `ConfidenceMeter` chỉ có khi model viết truy vấn: sáu vạch, tỷ lệ các cách viết truy vấn cho cùng kết quả
+  (vote của sqlgen). Câu trả lời từ chỉ số đã duyệt hay truy vấn đã kiểm không có vote nên không có thước.
+
+### 5.7 Các bước: "Cách làm"
+
+`StepTimeline` (`chat/StepTimeline.tsx`): một dòng đóng "Cách làm · N bước · T giây", thêm "k bước lỗi" khi có.
+Mở ra là danh sách theo thứ tự việc đã xảy ra: dấu trạng thái (xong, lỗi, bỏ qua), động từ đậm, đối tượng,
+chip, nút mở chi tiết (`StepDetail`: SQL qua `RunSql`, cách đọc thành chip, phép kiểm thành danh sách).
+Lượt gọi model nằm dưới bước nó phục vụ và chỉ ghi model, token, độ trễ. Bước lập và chỉnh kế hoạch vẽ
+thành dòng suy nghĩ. Lượt không ghi bước hiện "Lượt này chưa ghi chi tiết các bước."
+
+### 5.8 Tài liệu trong câu trả lời
+
+Bấm trích dẫn mở đoạn trích bên cạnh (`CitationPassagePanel`); mở cả tài liệu thì vào
+`DocumentViewerPage`, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
+[documents](documents.md).
+
+## 6. Dữ liệu: client và mock
+
+### 6.1 Client có kiểu
+
+`frontend/src/lib/v1/client.ts` là một client `openapi-fetch` có kiểu theo `schema.ts`, sinh từ OpenAPI của
+api bằng `make api-types` (không sửa tay `openapi.json` hay `schema.ts`). `api.GET('/v1/…/{id}', …)` được
+`tsc` kiểm đường dẫn, tham số và body. Middleware:
+
+- thêm token Keycloak, `X-Data-Space`, `Idempotency-Key` cho mỗi POST;
+- giữ ETag của lần GET cuối mỗi đường dẫn và gửi `If-Match` khi PATCH; với các tài nguyên bắt buộc
+  `If-Match` mà tab chưa đọc thì đọc trước;
+- kiểm mọi đường dẫn trước khi gửi; `{id}` điền qua `pathId()`, giá trị như `..` bị từ chối;
+- biến lỗi problem+json thành `V1Error`.
+
+Mỗi miền một module trong `lib/v1/` (một hàm cho mỗi endpoint). `ok(api.GET(…))` khi câu trả lời khớp
+schema; `okAs<T>(…)` khi màn còn đọc trường PROPOSAL (đường dẫn và body vẫn được kiểm, câu trả lời thì
+không); `v1Get` / `v1Send` không kiểu chỉ cho endpoint api chưa phục vụ, cùng `v1Upload`, `v1GetBlob`,
+`v1Events` (SSE). Hợp đồng phía server ở [api](api.md).
+
+### 6.2 Trường PROPOSAL
+
+Trường hay endpoint mà màn cần nhưng api chưa có được khai ngay trong module của miền, đánh dấu
+`PROPOSAL` (`lib/v1/types.ts`, `ProposalDisplay`, và các module như `adminAccess.ts`, `crawl.ts`,
+`agentBuilder.ts`, `sources.ts`; `rg PROPOSAL frontend/src/lib/v1` là danh sách đầy đủ). Mock gửi chúng,
+thường dưới `display`; trên api thật màn suy chúng từ các trường đã có hoặc để trống, không bịa. Các khối
+còn thiếu hẳn API ở §7.
+
+### 6.3 Mock
+
+MSW chỉ cho dev và test (`frontend/src/mocks/`, `handlers.ts` gộp các mock theo miền):
+
+- `VITE_MOCK_V1=1` (`.env`, chỉ khi `import.meta.env.DEV`): MSW trả lời các lời gọi `/v1` từ mock, trừ các
+  nhóm A2 đã nối api thật (`mocks/integrated.ts`, đọc từ `openapi.json`), và danh tính (`getMe`,
+  `listMyDataSpaces`) luôn thật. `VITE_MOCK_V1=all` mock cả các nhóm đó, để demo không cần backend.
+- Đăng nhập vẫn qua Keycloak; bản build production không chứa mock.
+- Test đơn vị (vitest) không nạp `integrated.ts`, nên dùng mock cho mọi nhóm.
+
+## 7. Khoảng trống API
+
+Khối và màn chưa có route `/v1` (không có trong `backend/services/api/catalogue/a2_endpoints.json`):
+
+| Màn | Khối | Thiếu |
+| --- | --- | --- |
+| Trang chủ | số của người xem, bản tóm tắt | `GET /v1/me/home` |
+| Bản tin | danh sách bản tin | `GET /v1/me/digests`; màn đọc thông báo loại `digest` thay vào |
+| Dữ liệu | Thay đổi gần đây, Được hỏi nhiều tuần này | không có endpoint |
+| Quản trị | "Cần bạn để ý" | danh sách yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ |
+| Kỹ năng | định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
+| Quản trị · AI | định tuyến model frontier | `PUT /v1/admin/ai-settings/frontier_routing` |
+| Mọi màn tổng quan | con số tổng | danh sách không trả tổng; màn đếm `items` của một trang 500 dòng |

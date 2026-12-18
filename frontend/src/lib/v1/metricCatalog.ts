@@ -7,7 +7,7 @@ type Schemas = components['schemas'];
  * "v3.1 · Dữ liệu & tri thức" (2056:1150 and its tabs, UC-07-01): metrics as a catalog — browse
  * and filter them, and read one: its definition and lineage, the agents using it, a change an
  * agent drafted, its versions, where it is used and its quality checks. The list is GET
- * /v1/metrics with PROPOSAL display fields (docs/v3/05-ui-v3.md §4); one metric is read from A2
+ * /v1/metrics with PROPOSAL display fields (docs/design/ui.md §6.2); one metric is read from A2
  * (below). Editing stays on the definition page (GET/POST /v1/metrics/{id}…).
  */
 

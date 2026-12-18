@@ -13,7 +13,7 @@ import type { components } from './schema';
  * The spec gives /v1/data-products to this resource and, in the P06 group, to the shared data
  * product of UC-06-06 (lib/v1/dataProducts.ts). Until that is resolved the list carries
  * `layer=context` (PROPOSAL) to ask for this kind. The display fields beside the spec's are
- * PROPOSALs too (docs/v3/05-ui-v3.md §4). The api's rows are read below: what the PROPOSAL
+ * PROPOSALs too (docs/design/ui.md §6.2). The api's rows are read below: what the PROPOSAL
  * fields would say is derived from them or left empty, and the mock sends those fields under
  * `display`, which wins when present.
  */

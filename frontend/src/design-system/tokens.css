@@ -1,5 +1,5 @@
 /*
- * Design tokens (docs/v3/05-ui-v3.md §1): black and white, colour only from the palette, for
+ * Design tokens (docs/design/ui.md §2.2): black and white, colour only from the palette, for
  * charts, object kinds, states and tags. Names follow shadcn so its components read them as is;
  * the older names (subtle, error, border-strong) stay as aliases for the screens not yet moved.
  * Never hardcode a colour in a component.
@@ -199,7 +199,7 @@
   --shadow-lg: var(--shadow-lg);
 }
 
-/* Text styles, one class per style of the type scale (docs/v3/05-ui-v3.md §1). */
+/* Text styles, one class per style of the type scale (docs/design/ui.md §2.3). */
 @layer components {
   .da-display {
     font: 600 24px/32px var(--font-sans);

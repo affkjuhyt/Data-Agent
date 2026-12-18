@@ -10,7 +10,7 @@ import type { components } from './schema';
  * GET /v1/unmapped-phrases, GET /v1/eval-sets and /v1/eval-sets/{id}, POST /v1/eval-sets/{id}/runs.
  * The screen-only fields (the diagram's layout, an entity's facts in words, a term's reading
  * fields) are not in the api's views: the mock sends them under `display` and the screens do
- * without them otherwise (docs/v3/05-ui-v3.md §4).
+ * without them otherwise (docs/design/ui.md §6.2).
  */
 
 /* ─── Mô hình thực thể ──────────────────────────────────────────────── */

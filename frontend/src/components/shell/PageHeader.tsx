@@ -5,7 +5,7 @@ import { BreadcrumbTail, CrumbNav, crumbKey, crumbsFromLabels, tailFromKey } fro
 
 /**
  * Title, one line of description, the page's own tabs and at most one primary action
- * (docs/v3/05-ui-v3.md §2). A breadcrumb passed here extends the trail the shell draws.
+ * (docs/design/ui.md §3.3). A breadcrumb passed here extends the trail the shell draws.
  */
 export function PageHeader({
   title,

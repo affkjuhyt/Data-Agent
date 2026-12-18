@@ -28,7 +28,7 @@ interface ManageColumn<T> {
 }
 
 /**
- * Pattern A of docs/v3/05-ui-v3.md §3, the manage page every list of records uses: facets with
+ * Pattern A of docs/design/ui.md §4.2, the manage page every list of records uses: facets with
  * counts on the left, "Tìm thấy X / Y", search, select-many, the table, a menu per row and the
  * pager. Create, edit and delete are the page's (its dialog and its api); this lays them out.
  */

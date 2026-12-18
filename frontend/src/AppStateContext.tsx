@@ -36,7 +36,6 @@ interface AppStateContextType {
   navigate: (moduleId: AreaId, subId?: string, id?: string, options?: NavigateOptions) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
-  /** Báo cáo or Dữ liệu (docs/v3/11-asker-big-update.md §4). Ask-only people stay on Báo cáo. */
 }
 
 /** `query` is added to the page's address, on another app's host too. */

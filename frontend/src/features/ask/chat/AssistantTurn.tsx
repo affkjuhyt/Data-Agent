@@ -23,7 +23,7 @@ import { StepTimeline } from './StepTimeline';
 import { TurnFooter } from './TurnFooter';
 
 /*
- * One turn, top to bottom (docs/v3/11-asker-big-update.md §1): the number and chart as soon as a
+ * One turn, top to bottom (docs/design/ui.md §5.4): the number and chart as soon as a
  * block arrives, a single "Đang tính" line while nothing has arrived, why and citations inside
  * the blocks, "Cách tính" closed, "Cách làm" closed, the next questions, the footer.
  * The trust label sits on the first metric figure. A turn with no metric card keeps it here.

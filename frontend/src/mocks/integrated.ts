@@ -2,7 +2,7 @@ import { http, passthrough } from 'msw';
 import spec from '../lib/v1/openapi.json';
 
 /*
- * The A2 groups the screens already use on the real api (docs/v3/06-api-v1.md §5: the mock is
+ * The A2 groups the screens already use on the real api (docs/design/ui.md §6.3: the mock is
  * switched off group by group). With VITE_MOCK_V1=1 their requests go through to the api while
  * every other /v1 call is still answered from src/mocks; the unit tests do not load this list
  * and keep the mocks for everything.

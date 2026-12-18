@@ -6,7 +6,7 @@ import type { components } from './schema';
  * screens read are typed; the rest of the row may be present.
  *
  * Fields marked PROPOSAL are not in the spec yet: the screens need them and the backend is
- * asked to add them (docs/v3/05-ui-v3.md §4 lists them). The mock serves them.
+ * asked to add them (docs/design/ui.md §6.2). The mock serves them.
  */
 
 type Uuid = string;
@@ -427,7 +427,7 @@ export interface ProposalImpact {
   summary: string;
 }
 
-/** PROPOSAL: display fields the api does not send yet (docs/v3/05-ui-v3.md §4); the mock does. */
+/** PROPOSAL: display fields the api does not send yet (docs/design/ui.md §6.2); the mock does. */
 export interface ProposalDisplay {
   /** eval_run results in words, each passed or flagged. */
   checks: { ok: boolean; text: string }[];

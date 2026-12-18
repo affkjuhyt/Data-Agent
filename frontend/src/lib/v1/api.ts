@@ -38,7 +38,7 @@ import { readBehaviorPolicy, readDataset, readSource, readWorkspace } from './ty
 /*
  * The endpoints the v3.1 screens call, with the paths and parameters of "Đặc tả API" A2/A3.
  * Lists ask for the maximum page (A1.4: 500) because the overview screens count items;
- * the spec has no total, see docs/v3/05-ui-v3.md §4.
+ * the api sends no total (docs/design/ui.md §7).
  */
 const ALL = { page_size: 500 };
 

@@ -21,7 +21,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AddRuleDialog } from './AddRuleDialog';
 
 /*
- * Pattern E (docs/v3/05-ui-v3.md §3): where the rules stand at a glance, then every rule run after
+ * Pattern E (docs/design/ui.md §4.1): where the rules stand at a glance, then every rule run after
  * each load and pipeline run, with its level, the last seven days and the current result.
  */
 const CURRENT: Record<
