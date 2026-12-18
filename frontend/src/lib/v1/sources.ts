@@ -691,9 +691,6 @@ export interface ConnectionTest {
     dataset_id?: string;
     personal_columns?: PersonalColumn[];
   }[];
-  /** Estimates for "Sau khi lưu"; PROPOSAL, null when the api gives none. */
-  scan_minutes: number | null;
-  initial_load_hours: number | null;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -744,8 +741,6 @@ export function testFromSource(row: SourceRow): ConnectionTest {
     schema: '',
     table_count: 0,
     tables: [],
-    scan_minutes: null,
-    initial_load_hours: null,
   };
 }
 
@@ -1933,10 +1928,10 @@ const JOB_MODE: Partial<Record<JobMethod, 'full' | 'incremental' | 'cdc'>> = {
 const cursorModes = (method: JobMethod) => method === 'incremental' || method === 'cdc';
 
 /**
- * A candidate gets its job with POST /v1/sources/{id}/jobs (JobCreate), including run policies.
+ * A candidate gets its job with POST /v1/sources/{id}/jobs (JobCreate), including run policies,
+ * in `dataSpaceId` (default: the current one): for a table of another Data Space's source, one
+ * the table was assigned to.
  */
-/** The job is made in `dataSpaceId` (default: the current one), which for a table of another
- *  Data Space's source must be one the table was assigned to. */
 export const createJob = (
   body: NewJob,
   candidate: Pick<JobCandidate, 'source_id' | 'source_object' | 'table_name'>,

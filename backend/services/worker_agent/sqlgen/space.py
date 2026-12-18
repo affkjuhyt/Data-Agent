@@ -52,8 +52,12 @@ async def load_space(
         governance.AccessPolicy.status == "active"
     )
     # A source in ingest mode is asked through its loaded copies only: its scanned tables point at
-    # the source, which is never queried in place.
+    # the source, which is never queried in place. An archived or deleted source's tables are
+    # asked of no more; their rows stay for the answers already built on them.
     ingested = select(catalog.Source.id).where(catalog.Source.mode == "ingest")
+    retired = select(catalog.Source.id).where(
+        or_(catalog.Source.deleted_at.is_not(None), catalog.Source.status == "archived")
+    )
     datasets = (
         await session.scalars(
             select(catalog.Dataset).where(
@@ -68,6 +72,10 @@ async def load_space(
                     catalog.Dataset.source_id.is_(None),
                     catalog.Dataset.source_id.not_in(ingested),
                     catalog.Dataset.schema_name == space_schema.schema_for(space_id),
+                ),
+                or_(
+                    catalog.Dataset.source_id.is_(None),
+                    catalog.Dataset.source_id.not_in(retired),
                 ),
                 catalog.Dataset.id.not_in(
                     await extracted_dataset.hidden(session, space_id, purpose) or [uuid.UUID(int=0)]

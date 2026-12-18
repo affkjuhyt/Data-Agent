@@ -292,3 +292,29 @@ async def test_a_profile_schedule_does_not_run_in_peak_hours(
     # The same minute again, or with that scan still going: nothing more.
     again = await targets.fire("profile", bank.org, uuid.UUID(str(source)), evening)
     assert not again.startswith("scan_run ")
+
+
+async def test_an_archived_sources_load_jobs_stop(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one("SELECT source_id FROM catalog.dataset WHERE id = %s", bank.loans)
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        source_id=source,
+        name="Loans",
+        mode="full",
+        source_object="public.loan",
+        schedule_cron="0 * * * *",
+        created_by=bank.user,
+        updated_by=bank.user,
+    )
+    assert f"job:{bank.org}:{job}" in {t.schedule_id for t in await targets.wanted(bank.org)}
+
+    execute(seed, "UPDATE catalog.source SET status = 'archived' WHERE id = %s", source)
+    assert f"job:{bank.org}:{job}" not in {t.schedule_id for t in await targets.wanted(bank.org)}
+    assert await targets.fire("job", bank.org, job, AT) == "not due"

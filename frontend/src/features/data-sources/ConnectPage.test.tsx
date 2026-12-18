@@ -163,8 +163,6 @@ describe('ConnectPage', () => {
           schema: 'dbo',
           table_count: 0,
           tables: [],
-          scan_minutes: null,
-          initial_load_hours: null,
         }),
       ),
     );

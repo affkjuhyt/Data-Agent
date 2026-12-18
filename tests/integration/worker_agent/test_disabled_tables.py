@@ -113,3 +113,8 @@ async def test_an_ingest_source_is_shown_to_the_model_by_its_loaded_copies_only(
     shown = await _tables(bank)
     assert "ingest_loan_0a1b2c3d" in shown
     assert "loan" not in shown
+
+    # An archived source's copies are asked of no more.
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET status = 'archived' WHERE id = %s", (str(source),))
+    assert "ingest_loan_0a1b2c3d" not in await _tables(bank)

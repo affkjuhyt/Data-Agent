@@ -46,7 +46,7 @@ import uuid
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import ColumnElement, and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import clock, cron
@@ -151,6 +151,15 @@ async def organisations() -> list[uuid.UUID]:
         return [r[0] for r in rows]
 
 
+def _source_in_use() -> ColumnElement[bool]:
+    """A job loads only while its source is in use: an archived or deleted source's jobs stop."""
+    return ingest.IngestionJob.source_id.in_(
+        select(catalog.Source.id).where(
+            catalog.Source.deleted_at.is_(None), catalog.Source.status != "archived"
+        )
+    )
+
+
 async def wanted(org_id: uuid.UUID) -> list[Target]:
     """The schedules this organisation's data asks for; a row with an unreadable cron has none."""
     out: list[Target] = []
@@ -160,6 +169,7 @@ async def wanted(org_id: uuid.UUID) -> list[Target]:
                 ingest.IngestionJob.status == "active",
                 ingest.IngestionJob.deleted_at.is_(None),
                 ingest.IngestionJob.schedule_cron.is_not(None),
+                _source_in_use(),
             )
         ):
             if (checked := _valid(expr)) is not None:
@@ -350,6 +360,7 @@ async def _job(org_id: uuid.UUID, job_id: uuid.UUID, minute: datetime.datetime) 
                 ingest.IngestionJob.id == job_id,
                 ingest.IngestionJob.status == "active",
                 ingest.IngestionJob.deleted_at.is_(None),
+                _source_in_use(),
             )
         )
         if job is None or not _due(job.schedule_cron, minute):

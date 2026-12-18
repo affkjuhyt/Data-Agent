@@ -145,10 +145,11 @@ async def test_created_job_materializes_rows_and_registers_a_local_dataset(
     ]
 
 
-async def test_a_loaded_copy_keeps_the_scanned_tables_labels_and_masking(
+async def test_a_loaded_copy_takes_the_scanned_tables_labels_on_every_run(
     seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
 ) -> None:
-    """A column confirmed as personal data on the scanned table is masked on its copy too."""
+    """A column labelled personal on the scanned table is masked on its copy, however late it was
+    labelled; a column no scan has seen yet is masked until one has."""
     source_table = f"source_{uuid.uuid4().hex[:8]}"
     dsn = ddl_server["dataagent"]
     parts = urlsplit(dsn)
@@ -200,6 +201,20 @@ async def test_a_loaded_copy_keeps_the_scanned_tables_labels_and_masking(
         pii_label="email",
         pii_confirmed=True,
     )
+
+    def scanned_column(name: str, ordinal: int) -> uuid.UUID:
+        return seed.row(
+            "catalog.column_meta",
+            org_id=org,
+            dataset_id=scanned,
+            dataset_version=1,
+            name=name,
+            ordinal=ordinal,
+            data_type="text",
+            normalized_type="string",
+        )
+
+    balance = scanned_column("balance", 1)
     job = seed.row(
         "ingest.ingestion_job",
         org_id=org,
@@ -207,7 +222,8 @@ async def test_a_loaded_copy_keeps_the_scanned_tables_labels_and_masking(
         source_id=source,
         name=source_table,
         mode="full",
-        source_object=f"public.{source_table}",
+        # A bare table name is the one in the source's default schema, as the load reads it.
+        source_object=source_table,
         created_by=user,
         updated_by=user,
     )
@@ -216,28 +232,61 @@ async def test_a_loaded_copy_keeps_the_scanned_tables_labels_and_masking(
         return Credentials(str(parts.username), str(parts.password))
 
     monkeypatch.setattr(worker.Reader, "read", _read)
-    await worker.handle(
-        Event(
-            uuid.uuid4(),
-            org,
-            "ingestion_job.created",
-            "ingestion_job",
-            job,
-            {"job_id": str(job), "principal_id": str(user)},
-        )
-    )
 
+    async def run() -> None:
+        await worker.handle(
+            Event(
+                uuid.uuid4(),
+                org,
+                "ingestion_job.created",
+                "ingestion_job",
+                job,
+                {"job_id": str(job), "principal_id": str(user)},
+            )
+        )
+
+    def labels(copy: uuid.UUID) -> list[tuple[object, ...]]:
+        return seed.all(
+            "SELECT name, display_name, pii_label, pii_confirmed FROM catalog.column_meta"
+            " WHERE dataset_id = %s ORDER BY ordinal",
+            copy,
+        )
+
+    await run()
     assert seed.one("SELECT status FROM ingest.job_run WHERE job_id = %s", job) == "succeeded"
     copy = seed.one("SELECT target_dataset_id FROM ingest.ingestion_job WHERE id = %s", job)
     assert copy != scanned
     assert seed.all(
         "SELECT display_name, description, steward_id FROM catalog.dataset WHERE id = %s", copy
     ) == [("Khách hàng", "Một dòng mỗi khách hàng", user)]
+    assert labels(copy) == [
+        ("email", "Thư điện tử", "email", True),
+        ("balance", None, None, False),
+    ]
+
+    # Labelled after the copy was made, and a column the source gained before a scan saw it.
+    with seed.conn.cursor() as cur:
+        cur.execute(
+            "UPDATE catalog.column_meta SET pii_label = 'account_no' WHERE id = %s", (balance,)
+        )
+        cur.execute(f'ALTER TABLE public."{source_table}" ADD COLUMN phone text')
+    await run()
+    assert labels(copy)[1:] == [
+        ("balance", None, "account_no", False),
+        ("phone", None, "other", False),
+    ]
+
+    scanned_column("phone", 2)
+    await run()
+    assert labels(copy)[2] == ("phone", None, None, False)
+
+    # A job of an archived source loads nothing, even run by hand.
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET status = 'archived' WHERE id = %s", (str(source),))
+    await run()
     assert seed.all(
-        "SELECT name, display_name, pii_label, pii_confirmed FROM catalog.column_meta"
-        " WHERE dataset_id = %s ORDER BY ordinal",
-        copy,
-    ) == [("email", "Thư điện tử", "email", True), ("balance", None, None, False)]
+        "SELECT status, count(*) FROM ingest.job_run WHERE job_id = %s GROUP BY 1 ORDER BY 1", job
+    ) == [("failed", 1), ("succeeded", 3)]
 
 
 async def test_an_incremental_job_reads_only_what_is_above_its_cursor(
