@@ -1,7 +1,7 @@
 # Research kit: open-source data agents
 
 Notes from reading other agents' code for the dynamic analyst agent
-(`docs/superpowers/specs/2026-11-02-dynamic-agent-design.md`, `backend/services/worker_agent/agentic/`).
+([`docs/design/agent.md`](../design/agent.md), `backend/services/worker_agent/agentic/`).
 Verbatim quotes come only from permissive sources (Apache-2.0, MIT, CC BY), with the licence and
 source named at the top of each document. AGPL, ELv2, Collate and non-commercial sources are
 described in our own words, never quoted beyond identifiers, and nothing of theirs goes into the
@@ -21,6 +21,10 @@ product; `licences.md` has the matrix and what each licence allows.
 | `hybrid-specialist-probe.md` | Checklist + DS-AW Ask questions to verify `investigate_numbers` ∥ `investigate_documents` after deploy; agent-eval follow-up |
 | `agent-ops-from-system-prompts.md` | Vận hành harness Ask (OP-1…8): clarify, blast-radius, present_gate, stream_contract, specialist cards, operator_view, deep_skill, correction_gate |
 | `llm-agent-as-data-analyst.md` | Survey arXiv 2509.23988 (LLM/Agent-as-Data-Analyst): what it does well, which of its ideas the product takes (semantic operators, semi-structured tables, chart audit, two-way checks, document-to-table, eval augmentation) and which it cannot (fine-tuning, end-to-end numbers, video/3D), backlog DA-01…10 |
+| `open-source-research.md` | Lượt nghiên cứu OSS 12/11/2026 (adopt / wrap / extract / reference / reject, PoC-1…5); báo cáo gốc ở `oss-agents.md`, `oss-data.md`, `oss-docs.md` |
+| `oss-agents.md`, `oss-data.md`, `oss-docs.md` | Báo cáo gốc của lượt 12/11: agent, nền dữ liệu, tài liệu |
+| `datasets.md` | Bộ dữ liệu thật có thể dùng (NYC 311, TLC, SEC EDGAR, cổng Việt Nam): nguồn, giấy phép, chỗ không truy cập được (12/11) |
+| `holistics/` | Holistics 4.0: khung, lớp dữ liệu, báo cáo, blog (13/12); tóm tắt ở `holistics/README.md` |
 
 The clones are not committed. Paths in the notes are relative to a shallow clone of each repo
 (`git clone --depth 1 <url>`), made on 2026-11-02; WrenAI's `wren-ai-service` was read from a

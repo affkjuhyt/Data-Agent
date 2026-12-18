@@ -2175,7 +2175,7 @@ export interface paths {
         /**
          * Sức khoẻ kho tài liệu: tài liệu theo trạng thái, vấn đề mở theo loại và mức, trang không dùng được, tài liệu bị ảnh hưởng nhiều nhất (thêm 24/11/2026, DI-21)
          * @description RG-09: the corpus of the Data Space in counts, from the rows preprocessing and the quality
-         *     checks wrote; no table of its own (DOCUMENT_INTELLIGENCE_SPEC §9). The listings cannot give
+         *     checks wrote; no table of its own (docs/design/documents.md §9.3). The listings cannot give
          *     this: their pages carry no totals and the queue holds open issues only one page at a time.
          */
         get: operations["getDocumentHealth"];
@@ -10865,7 +10865,7 @@ export interface components {
         };
         /**
          * DataProductCreate
-         * @description One operation for both layers (docs/v3/06-api-v1.md §1): `context` is the P07 data product
+         * @description One operation for both layers (docs/DECISIONS.md D15): `context` is the P07 data product
          *     (context.data_product), `published` the P06 shared product (pipeline.data_product).
          */
         DataProductCreate: {
@@ -11906,7 +11906,7 @@ export interface components {
         /**
          * DocumentHealth
          * @description RG-09: the health of a Data Space's document corpus, read from quality_issue and the rows
-         *     preprocessing wrote (DOCUMENT_INTELLIGENCE_SPEC §9). Counts only: no text, no personal data.
+         *     preprocessing wrote (docs/design/documents.md §9.3). Counts only: no text, no personal data.
          */
         DocumentHealth: {
             /** Blocking Issues */

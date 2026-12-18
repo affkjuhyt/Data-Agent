@@ -22,8 +22,8 @@ so a green `make ci` is a green pipeline.
 | SQL expert ablation | `make sqlgen-ablation` | what each way of writing SQL (skeleton, examples, divide; all three is production) earns on a Data Space's eval set, with the served model, in the worker pod (`worker_agent/sqlgen/ablation.py`): answered, correct, precision, mean confidence of right and wrong answers. `ABLATION_ORG`, `ABLATION_SPACE` (default `DS-AW`), `ABLATION_AS`, `ABLATION_SET` (default its eval set "Câu hỏi AdventureWorks"), `ABLATION_ARGS` (`--limit N`, `--variants all,divide`, `--json`, `--reachable`: only the items production sends to SQL, those no certified metric nor S1 places). Writes only query runs |
 | Agent eval | `make agent-eval` | the agent (`worker_agent/agentic/evaluate.py`) on a Data Space's eval set, in the worker pod, scored by the eval runs' own scorer; per engine (`--engines router,agentic`: since wave 2 of 25/11/2026 every question is the agent's, so both are the production handler, two labels; there is no `governed` engine): passed, values right in any order, answered, mean steps, tokens, seconds, under a first line naming the model profile the planner and responder ran on (`models` in `--json`). `AGENT_EVAL_ORG` (id), `AGENT_EVAL_AS` (username), `AGENT_EVAL_SPACE` (default `DS-AW`), `AGENT_EVAL_ARGS` (`--set`, `--limit N`, `--offset N`, `--json`, `--concurrency N`: items asked at once, the report in the set's order; 1 by default). Writes what asking writes: a conversation, question, answer and run per item and engine |
 | Eval case proposals | `make eval-propose` | DA-05: draft eval cases from a Data Space's certified metrics (`worker_agent/eval_proposals.py`, in the worker pod): per metric its last complete year in total, cut by one of its dimensions (whole when ≤ 12 members, top 3 otherwise), and one member in one quarter; the answer is the real compiler's, read as `EVAL_PROPOSE_AS`; the model only words the question and a wording that drops the year, quarter or member is replaced by a plain one. `EVAL_PROPOSE_ORG`, `EVAL_PROPOSE_SPACE` (default `DS-AW`), `EVAL_PROPOSE_OUT`, `EVAL_PROPOSE_ARGS` (`--per-metric N`, `--metrics A,B`, `--seed N`, `--no-model`). Every case is `verification_status: draft`: a person reviews the YAML, then `make eval-cases-import`. Writes only query runs |
-| Golden eval | `make golden-eval` | EV-09: the golden cases of `model/eval/cases/golden/<GOLDEN_SET>/` (default `tlc`, Data Space `DS-TLC`; `aw` is DS-AW's conversation of 24/11, five turns replayed with their history) asked through the real `POST /v1/questions` on the cluster's NodePorts as a person (`EVAL_USER`/`EVAL_PASS`, or `EVAL_ACCESS_TOKEN`), scored by `model/eval/scorers/golden.py`: each case's rubric (§5.4 of `docs/blueprint/DATASET_AND_EVALUATION.md`) and expected action, the trust code against the one allowed, causal wording; every row keeps `answer_id`, `trust_code`, `receipt_id`. `GOLDEN_ARGS` (`--case ID`, `--limit N`, `--no-judge`), report in `GOLDEN_OUT`. Writes what asking writes |
-| Confidence calibration | `make calibrate` | EV-19 (`docs/blueprint/CONFIDENCE_SPEC.md`): how often a producer is right at each raw confidence (`model/eval/calibrate.py` over `backend/libs/calibration`, standard library, in the api image). `CALIBRATE_PRODUCER` `sqlgen_vote` (report of `make sqlgen-ablation ABLATION_ARGS="--variants all --json"`; the rule reading's `understanding` producer is gone with the rule path), `CALIBRATE_FROM` (the report file), `CALIBRATE_ARGS` (`--json`, `--write <map.json>`, `--r-answer`, `--r-review`; AE-23: `--revote` compares the vote by way of writing with the count vote on an ablation of all four variants, `--write-weights backend/libs/calibration/maps/sqlgen_vote.json` writes the weights the worker reads). Prints the raw score's ECE/Brier/AURC, the coverage and error of the bars in the code today, the cross-fitted calibrated map and the bars an accepted risk would set. Writes nothing unless `--write` |
+| Golden eval | `make golden-eval` | EV-09: the golden cases of `model/eval/cases/golden/<GOLDEN_SET>/` (default `tlc`, Data Space `DS-TLC`; `aw` is DS-AW's conversation of 24/11, five turns replayed with their history) asked through the real `POST /v1/questions` on the cluster's NodePorts as a person (`EVAL_USER`/`EVAL_PASS`, or `EVAL_ACCESS_TOKEN`), scored by `model/eval/scorers/golden.py`: each case's rubric (§4 of `docs/design/evaluation.md`) and expected action, the trust code against the one allowed, causal wording; every row keeps `answer_id`, `trust_code`, `receipt_id`. `GOLDEN_ARGS` (`--case ID`, `--limit N`, `--no-judge`), report in `GOLDEN_OUT`. Writes what asking writes |
+| Confidence calibration | `make calibrate` | EV-19 (`docs/design/evaluation.md` §9): how often a producer is right at each raw confidence (`model/eval/calibrate.py` over `backend/libs/calibration`, standard library, in the api image). `CALIBRATE_PRODUCER` `sqlgen_vote` (report of `make sqlgen-ablation ABLATION_ARGS="--variants all --json"`; the rule reading's `understanding` producer is gone with the rule path), `CALIBRATE_FROM` (the report file), `CALIBRATE_ARGS` (`--json`, `--write <map.json>`, `--r-answer`, `--r-review`; AE-23: `--revote` compares the vote by way of writing with the count vote on an ablation of all four variants, `--write-weights backend/libs/calibration/maps/sqlgen_vote.json` writes the weights the worker reads). Prints the raw score's ECE/Brier/AURC, the coverage and error of the bars in the code today, the cross-fitted calibrated map and the bars an accepted risk would set. Writes nothing unless `--write` |
 | Review a space in one pass | `make approve-space-submit`, `make approve-space` | `services/api/modules/inbox/approve_space.py` in the api pod as `APPROVE_AS`, through the routes the screen uses: `approve-space-submit` sends every draft metric version of `APPROVE_SPACE` to preview (the worker opens each `metric_change` proposal a minute later), `approve-space` accepts every open proposal the route lets `APPROVE_AS` accept (maker-checker, BR-119 second step, BR-28 regressions still hold) and lists those left for a person. A list only unless `APPROVE_APPLY=1`; `APPROVE_KINDS` narrows it. A person still decides (invariant 5): the lot at once, after reading the list |
 | Eval set YAML | `make eval-cases-import` | EV-08: a golden eval set as YAML (`services/api/modules/eval/cases_yaml.py`: question, expected, and the golden fields `expected_action`, `failure_category`, `rubric`, `verification_status`, `snapshot_ref`) loaded into a Data Space's eval set in the api pod. `EVAL_CASES_ORG` (id), `EVAL_CASES_SPACE` (code), `EVAL_CASES_AS` (username), `EVAL_CASES_FILE`; a dry run unless `EVAL_CASES_APPLY=1`. Item ids derive from the case ids, so a reload updates the same rows, retires a case that left the file and emits `eval_item.answer_changed` for a changed answer |
 | Semantic model YAML | `make semantic-export`, `make semantic-import` | a Data Space's entities, dimensions, measures, relationships and metrics as MetricFlow-shaped YAML, with its synonyms and business glossary (the terms the agent's planner reads, `worker_agent/agentic/glossary.py`) (`services/api/modules/context/semantic_yaml.py`), run in the api pod. `SEMANTIC_ORG` (id), `SEMANTIC_SPACE` (code), `SEMANTIC_AS` (username), `SEMANTIC_FILE`; import is a dry run unless `SEMANTIC_APPLY=1` and approves nothing: relationships, synonyms and glossary terms stay `pending_review`, metrics get draft versions |
@@ -41,7 +41,7 @@ so a green `make ci` is a green pipeline.
 | SEC dataset | `make edgar`, `make edgar-verify` | EV-02: SEC EDGAR reports of the 20 companies of `tests/e2e/edgar/scope.json`, FY2021–2024 (10-K, 10-Q and their amendments, each `/A` linked to the filing it `supersedes`), as filed: primary inline XBRL + `MetaLinks.json`, `companyfacts`, FSDS quarters cut to the CIKs, as Parquet in `EDGAR_CACHE` (~2 GB first time), the manifest `edgar-<snapshot>.manifest.json` in `model/eval/snapshots/` (`tests/e2e/edgar/collect.py`, dev-tools image). `EDGAR_USER_AGENT="<Company> <email>"` from the environment (fair access, ≤ 10 req/s); `EDGAR_ARGS` (`--cik`, `--fy-from/--fy-to`, `--filed-to`, `--rate`, `--snapshot`). A 403 stops the pull; same id, other content: refused. `edgar-verify` lists the sources EDGAR changed since |
 | Real-data snapshot (alternative) | `make nyc311-snapshot`, `make nyc311-drift` | NYC 311 (erm2-nwe9) pulled into a fixed, hashed snapshot for the real-data evaluation (`tests/e2e/nyc311/collect.py`, standard library): rows in `NYC311_CACHE` outside the repo (terms to be confirmed), the manifest in `model/eval/snapshots/`. `NYC311_SNAPSHOT` (default `S3-2025Q1`), `NYC311_START`, `NYC311_END`, `SOCRATA_APP_TOKEN` from the environment. Same id, other rows: refused. The portal answered 403 to the dev machine on 16/11/2026: pull from a host it accepts |
 | Frontend API types | `make api-types` | dumps the api's OpenAPI to `frontend/src/lib/v1/openapi.json` and generates `schema.ts` (`frontend/scripts/api-types.mjs`, openapi-typescript: a defaulted field is required in an answer, optional in a request body); rerun when an api schema changes, never edit either file. `lib/v1` calls the api through the typed `api.GET('/v1/…')` of `client.ts` |
-| Design coverage | `make design-checklist`, `make design-audit` | what of the V3 system design exists: `docs/v3/10-design-checklist.md`, generated from the design snapshot, code evidence and `docs/v3/checklist/status.tsv`. Tag a test with the acceptance criterion it proves (`pytest.mark.req("AC-01-01-04")`), declare what code cannot show in `status.tsv`, regenerate in the same commit; CI fails a stale file or a status the evidence contradicts (`docs/v3/checklist/README.md`) |
+| Design coverage | `make design-checklist`, `make design-audit` | what of the V3 system design exists: `docs/design/checklist/coverage.md`, generated from the design snapshot, code evidence and `docs/design/checklist/status.tsv`. Tag a test with the acceptance criterion it proves (`pytest.mark.req("AC-01-01-04")`), declare what code cannot show in `status.tsv`, regenerate in the same commit; CI fails a stale file or a status the evidence contradicts (`docs/design/checklist/README.md`) |
 | Deploy | `make deploy-local` (OrbStack), `make deploy` (full stack) | Ansible is the only deploy path. The local cluster runs only the V3 slice: use `make deploy-local`. The git diff since the last deploy picks **which** images to rebuild, but each is built from the **working tree**, uncommitted edits included: to ship exactly a commit, deploy from a clean worktree. Check which branch the cluster runs first (`~/.dataagent-deploy/k8s-local/last_deployed_sha.txt`). `LLM_ROLE_MODELS='{"responder":"claude-opus-5-5"}'` points LiteLLM roles at models of `deploy/docker/litellm/models.yaml` for that deploy only (inventory `litellm_role_models` to keep it; unset = today's Qwen3.6-35B-A3B; RUNBOOK "Đổi model cho agent"). See `deploy/rollout/README.md` |
 | Dev loop / production render | `make tilt`, `make k8s-render` | `make tilt` (Tiltfile) rebuilds only the service image you edit and syncs the frontend into the running Vite server, on top of the base layer `make deploy-local` laid down. Production is meant to be deployed by Argo CD from `deploy/k8s/overlays/production` (Kustomize over `deploy/k8s/production`; `deploy/k8s/argocd/README.md`): `make k8s-render` builds the overlay and fails while an `__INSTALL_VALUE__` is left. Ansible still owns secrets, OpenBao and the hosts until those move |
 
@@ -87,7 +87,7 @@ commented-out code is not allowed to stay.
 | Hooks | `useThing.ts` | `useAgentStream.ts` |
 | Other TS modules | `camelCase.ts` | `apiClient.ts`, `formatVN.ts` |
 | Kubernetes manifests, k8s objects, Kafka topics | `kebab-case` | `worker-agent.yaml`, `observation.published` |
-| Docs | `SCREAMING-KEBAB.md` at `docs/`, lowercase inside feature folders | `docs/RUNBOOK.md` |
+| Docs | `SCREAMING-KEBAB.md` at `docs/`, plain ASCII `kebab-case` inside its folders (`docs/README.md` §2) | `docs/RUNBOOK.md`, `docs/design/agent.md` |
 | Env vars | `SCREAMING_SNAKE`, prefixed by subsystem | `LITELLM_BASE_URL` |
 
 Container images and k8s objects are kebab (`dataagent/worker-agent`); only Python packages
@@ -117,7 +117,7 @@ No new `.sh` for orchestration. A new operational step goes, in order of prefere
 4. a small Python CLI under the service that owns it.
 
 Bash stays only for host bootstrap that runs before those tools exist. The per-script
-plan is appendix A "Kế hoạch bỏ script" of [`docs/v3/09-target-deploy-and-cleanup.md`](docs/v3/09-target-deploy-and-cleanup.md).
+plan is §13 "Kế hoạch bỏ script" of [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## 6. Secrets
 
@@ -132,21 +132,21 @@ from a literal.
 backend/libs        shared libraries (shared, contracts, semantic, indicator, sql_guard, cron;
                     dataagent_db = generated V3 models + scoped_session)
 backend/services    one deployable per directory, Dockerfile inside. `api` is the V3 modular monolith
-                    (ADR-28, docs/v3/06-api-v1.md): every /v1 module goes there, one package per schema,
+                    (ADR-28, docs/ARCHITECTURE.md §2): every /v1 module goes there, one package per schema,
                     and its routes take their metadata and capability check from the A2 snapshot
-                    (catalogue/). worker_agent, worker_ingest, worker_document and crawler are the
-                    other V3 blocks; every legacy service they replace has been removed (the last ones
-                    on 01/11/2026, docs/v3/08-legacy-cutover.md). A new queue consumer goes into
+                    (catalogue/). worker_agent, worker_ingest, worker_document, crawler, ml_forecast and
+                    python_sandbox are the other blocks; every legacy service they replace has been
+                    removed (docs/DECISIONS.md D20). A new queue consumer goes into
                     the worker that owns its schema, not into a new service
 
-                    Events go through the outbox (ADR-06, docs/RUNBOOK.md §10b): a module writes the
+                    Events go through the outbox (ADR-06, docs/ARCHITECTURE.md §4, docs/RUNBOOK.md §10b): a module writes the
                     event to its <schema>.outbox in the transaction that changes the data, and
                     worker-agent's relay (services/worker_agent/events.py) claims it. Do not add a
                     direct publish after a commit.
                     Concurrent writers of one aggregate lock the parent row (FOR UPDATE) and the
                     "at most one active/published" rules are partial unique indexes
 backend/schema      the V3 database generator: design export → definitions.json → DDL and ORM, plus the
-                    hand-written routines/ (docs/v3/07-database.md)
+                    hand-written routines/ (docs/design/database.md)
 backend/alembic     Postgres migrations (the `migrate` image); alembic/sql holds the generated DDL
 frontend/src        React app (features/, components/, lib/)
 deploy/rollout      the deploy path (k8s-local inventory)
@@ -157,8 +157,9 @@ model/eval          release gate: cases, scorers, thresholds
 model/bench         serving benchmark + gate
 tests/unit/<service>/, tests/integration/<service>/   one suite per service image
 tests/integration/test_*.py                         e2e tests (make e2e)
-docs                RUNBOOK, SECURITY, v3/ (product direction, agent core, R0 design,
-                    backlog — the only design; start here)
+docs                the only design; start at docs/README.md (index, conventions): PRODUCT,
+                    ARCHITECTURE, DECISIONS, BACKLOG, design/<part>.md, specs/, eval/, research/,
+                    RUNBOOK, SECURITY
 ```
 
 ## 8. Definition of done
@@ -189,9 +190,11 @@ Standing rules of the owner (16/12/2026), for any non-trivial change:
 
 6. **No stale design.** Remove old docs and old design/architecture when work makes them obsolete, in
    the same commit (git history keeps them), so an agent never builds from a design that is gone.
-   `docs/v3/` is the only design; flag any other doc you find instead of following it.
+   `docs/` is the only design and follows `docs/README.md` §2: one topic per file, design files say
+   what the code does now, a spec in `docs/specs/` waits for the owner's comments before any code
+   changes, and is merged into `docs/design/` and deleted when the work is done.
 7. **Frontend follows the new design on a popular kit.** Screens come from the current design
-   (`docs/v3/05-ui-v3.md`) and are built with Tailwind 4 in shadcn/ui's look behind
+   (`docs/design/ui.md`) and are built with Tailwind 4 in shadcn/ui's look behind
    `frontend/src/design-system/` (React Aria for overlay behaviour; HeroUI removed 17/12/2026);
    no other UI kit.
 
@@ -200,17 +203,14 @@ A one-line edit skips 4 and 5.
 ## 9. Product work (Data Agent V3)
 
 Since 06/10/2026 Data Agent is an enterprise product, not a POC. Any product, agent-core or
-frontend work starts at `docs/v3/README.md`: `docs/v3/00-product-strategy.md` is the source of truth
-for scope and architecture, `docs/v3/01-agent-core-and-ui.md` for the agent core and screens,
-`docs/v3/03-r0-technical-design.md` for the R0 code fixes, and `docs/v3/04-backlog.md` holds the
-backlog with the `TT` column (`todo` → `doing` → `done <commit>`), updated in the same commit that
-finishes an item. Pick the first `todo` whose dependencies are `done`.
+frontend work starts at `docs/README.md`: `docs/PRODUCT.md` holds scope (§5) and the invariants
+(§9, 1–17, with the code that holds each), `docs/ARCHITECTURE.md` the blocks and their rules,
+`docs/design/<part>.md` how each part works, `docs/DECISIONS.md` every decision, and
+`docs/BACKLOG.md` only open work: the commit that finishes an item deletes its row and names the ID.
 
-The invariants are listed in `docs/v3/00-product-strategy.md` §5: the twelve carried over from V2
-(immutable raw, structured data never goes through chunk/embedding, LLM proposes and deterministic
-checks plus a human decide, point-in-time by `available_at`, OCC instead of last-write-wins, …) and
-V3's 13–17 (permissions checked before generation, a trust label on every answer, query in place by
-default, an output contract before execution, a statically validated plan DAG). `docs/v3/` is the
-only design: the V2 documents (`docs/v2/`) were removed on 01/11/2026 and are in git history only.
-A V2 ID still written in code (`ADR-V2-…`, `NC-…`, a `05` step) names a decision of that history,
-not a document to read.
+The invariants, in short: the twelve carried over from V2 (immutable raw, structured data never goes
+through chunk/embedding, LLM proposes and deterministic checks plus a human decide, point-in-time by
+`available_at`, OCC instead of last-write-wins, …) and V3's 13–17 (permissions checked before
+generation, a trust label on every answer, query in place by default, an output contract before
+execution, a statically validated plan DAG). An old ID still written in code (`R0-…`, `F-…`,
+`ADR-V2-…`, `NC-…`) names a decision of that history; `docs/DECISIONS.md` §2 says where it lives now.

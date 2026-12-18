@@ -2,15 +2,15 @@
 
 > Ngày nghiên cứu 12/11/2026. Mọi số liệu (sao, ngày release, giấy phép, đường dẫn file) được đọc trực tiếp từ GitHub,
 > PyPI hoặc docs của dự án ngày hôm đó; URL và chỗ không truy cập được ghi trong ba báo cáo gốc ở
-> [evidence/oss-agents.md](evidence/oss-agents.md), [evidence/oss-data.md](evidence/oss-data.md),
-> [evidence/oss-docs.md](evidence/oss-docs.md). Nghiên cứu trước đó của repo (Airbyte, OpenMetadata, ragflow, DataAgent,
+> [oss-agents.md](oss-agents.md), [oss-data.md](oss-data.md),
+> [oss-docs.md](oss-docs.md). Nghiên cứu trước đó của repo (Airbyte, OpenMetadata, ragflow, DataAgent,
 > gpt-researcher, RD-Agent, Memori, WrenAI legacy) ở `docs/research/` không lặp lại ở đây; giấy phép của chúng ở
 > `docs/research/licences.md`. Không clone và chạy repo nào trong lượt này: "đã đọc source" nghĩa là đã đọc file
 > qua raw.githubusercontent.com, không phải đã chạy.
 
 ## 1. Phase R — tóm tắt từng nguồn
 
-Cột "Giải quyết việc gì của ta" trỏ tới ID vấn đề ở [00-ASSESSMENT.md](00-ASSESSMENT.md) §2.2.
+Cột "Giải quyết việc gì của ta" trỏ tới ID vấn đề của bản đánh giá ngày 12/11/2026 (đã gộp; xem git history của `docs/blueprint/00-ASSESSMENT.md` §2.2).
 
 ### 1.1 Data agents / text-to-SQL
 

@@ -11945,7 +11945,7 @@
     "type": "object"
    },
    "DataProductCreate": {
-    "description": "One operation for both layers (docs/v3/06-api-v1.md §1): `context` is the P07 data product\n(context.data_product), `published` the P06 shared product (pipeline.data_product).",
+    "description": "One operation for both layers (docs/DECISIONS.md D15): `context` is the P07 data product\n(context.data_product), `published` the P06 shared product (pipeline.data_product).",
     "properties": {
      "code": {
       "pattern": "^[a-z][a-z0-9_]{2,63}$",
@@ -15068,7 +15068,7 @@
     "type": "object"
    },
    "DocumentHealth": {
-    "description": "RG-09: the health of a Data Space's document corpus, read from quality_issue and the rows\npreprocessing wrote (DOCUMENT_INTELLIGENCE_SPEC §9). Counts only: no text, no personal data.",
+    "description": "RG-09: the health of a Data Space's document corpus, read from quality_issue and the rows\npreprocessing wrote (docs/design/documents.md §9.3). Counts only: no text, no personal data.",
     "properties": {
      "blocking_issues": {
       "title": "Blocking Issues",
@@ -73344,7 +73344,7 @@
   },
   "/v1/document-health": {
    "get": {
-    "description": "RG-09: the corpus of the Data Space in counts, from the rows preprocessing and the quality\nchecks wrote; no table of its own (DOCUMENT_INTELLIGENCE_SPEC §9). The listings cannot give\nthis: their pages carry no totals and the queue holds open issues only one page at a time.",
+    "description": "RG-09: the corpus of the Data Space in counts, from the rows preprocessing and the quality\nchecks wrote; no table of its own (docs/design/documents.md §9.3). The listings cannot give\nthis: their pages carry no totals and the queue holds open issues only one page at a time.",
     "operationId": "getDocumentHealth",
     "parameters": [
      {

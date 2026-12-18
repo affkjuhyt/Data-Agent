@@ -293,7 +293,7 @@ nhận ghi chế độ ấy.
   (`agentic/tools/filed.py`), `query_run` route `period_snapshot`; không lọc, grain hay so kỳ. Kỳ chưa chốt hay chỉ số
   chưa nộp thì nói vậy, không lấy số hiện tại thay. Người hỏi bị giới hạn dòng không nhận số đã nộp (`forbidden`).
 - `latest` có kỳ đã nộp cùng cách đọc: `query_metric` thêm dataset số đã nộp bên cạnh số hiện tại.
-- `at`: compiler lọc theo cột thời điểm ghi nhận ở bảng gốc và ở mỗi bảng nối có lịch sử ([data](data.md)).
+- `at`: compiler lọc theo cột thời điểm ghi nhận ở bảng gốc và ở mỗi bảng nối có lịch sử ([data](data.md) §4.5).
 
 ### 8.4 Phạm vi của lượt eval
 

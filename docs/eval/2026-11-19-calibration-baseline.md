@@ -3,7 +3,7 @@
 Đo ngày 19/11/2026 trên cluster dev, mã của nhánh EV-19 trên `08a72d97` (chép vào một pod tạm cùng image và env với
 worker-agent, để không chạy cạnh consumer). Mô hình là alias `text_to_sql` mà LiteLLM của cluster đang phục vụ. Bộ eval:
 **Câu hỏi AdventureWorks** (`deploy/docker/eval/ds-aw-cases.yaml`, 61 item, đáp án chưa qua hai người giải mù). Cách
-tính: [CONFIDENCE_SPEC.md](../../blueprint/CONFIDENCE_SPEC.md) §2–3. Mọi chỉ số "đã hiệu chỉnh" tính bằng cross-fit 5 fold.
+tính: [evaluation](../design/evaluation.md) §9. Mọi chỉ số "đã hiệu chỉnh" tính bằng cross-fit 5 fold.
 
 ```
 make sqlgen-ablation ABLATION_ORG=… ABLATION_AS=… ABLATION_ARGS="--variants all --json" > ablation.json
