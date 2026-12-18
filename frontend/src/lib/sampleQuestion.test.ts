@@ -5,7 +5,13 @@ import type { ExploreModel } from './v1/explore';
 
 const model = {
   metrics: [
-    { id: 'm1', label: 'Doanh thu Internet', code: 'DT', certified: true, allowed_dimension_ids: ['d1'] },
+    {
+      id: 'm1',
+      label: 'Doanh thu Internet',
+      code: 'DT',
+      certified: true,
+      allowed_dimension_ids: ['d1'],
+    },
   ],
   dimensions: [{ id: 'd1', code: 'khu_vuc', label: 'Khu vực' }],
 } as unknown as ExploreModel;
@@ -29,7 +35,13 @@ describe('starterQuestions', () => {
       metrics: [
         { id: 'm0', label: 'Sự cố', code: 'SU_CO', certified: true, allowed_dimension_ids: [] },
         ...model.metrics,
-        { id: 'm2', label: 'Số đơn', code: 'SO_DON', certified: true, allowed_dimension_ids: ['d1'] },
+        {
+          id: 'm2',
+          label: 'Số đơn',
+          code: 'SO_DON',
+          certified: true,
+          allowed_dimension_ids: ['d1'],
+        },
         { id: 'm3', label: 'Nháp', code: 'DRAFT', certified: false, allowed_dimension_ids: [] },
       ],
     } as unknown as ExploreModel;
@@ -45,9 +57,13 @@ describe('starterQuestions', () => {
 
 describe('documentStarterQuestions', () => {
   it('names the documents it asks about, each once', () => {
-    expect(documentStarterQuestions(['Dealer Return and Warranty Policy', 'Dealer Return and Warranty Policy', ''])).toEqual([
-      'Tóm tắt các điểm chính của tài liệu “Dealer Return and Warranty Policy”',
-    ]);
+    expect(
+      documentStarterQuestions([
+        'Dealer Return and Warranty Policy',
+        'Dealer Return and Warranty Policy',
+        '',
+      ]),
+    ).toEqual(['Tóm tắt các điểm chính của tài liệu “Dealer Return and Warranty Policy”']);
     expect(documentStarterQuestions([])).toEqual([]);
   });
 });
@@ -55,7 +71,15 @@ describe('documentStarterQuestions', () => {
 describe('starter cuts', () => {
   it('never cuts by time as if it were a list of members', () => {
     const timed = {
-      metrics: [{ id: 'm1', label: 'Doanh thu', code: 'DT', certified: true, allowed_dimension_ids: ['t', 'd1'] }],
+      metrics: [
+        {
+          id: 'm1',
+          label: 'Doanh thu',
+          code: 'DT',
+          certified: true,
+          allowed_dimension_ids: ['t', 'd1'],
+        },
+      ],
       dimensions: [
         { id: 't', code: 'nam_tai_chinh', label: 'Năm tài chính', is_time: false },
         { id: 'd1', code: 'vung', label: 'Vùng bán hàng', is_time: false },

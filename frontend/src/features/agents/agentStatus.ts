@@ -32,7 +32,10 @@ export function nowOf(agent: AgentDef): NonNullable<AgentDef['now']> {
     return { text: `${agent.waiting_runs} lượt chờ người quyết`, tone: 'waiting' };
   if (agent.active_runs > 0) return { text: `${agent.active_runs} lượt đang chạy`, tone: 'normal' };
   if (agent.status === 'paused')
-    return { text: agent.paused_reason ? `Tạm dừng: ${agent.paused_reason}` : 'Tạm dừng', tone: 'normal' };
+    return {
+      text: agent.paused_reason ? `Tạm dừng: ${agent.paused_reason}` : 'Tạm dừng',
+      tone: 'normal',
+    };
   return { text: 'Không có lượt nào đang chạy', tone: 'normal' };
 }
 

@@ -56,19 +56,22 @@ const cases: [string, ComponentType, string][] = [
 ];
 
 describe('detail pages refused by the server', () => {
-  it.each(cases)('the %s page shows Thiếu quyền with the owner and a request form', async (_n, Page, path) => {
-    server.use(http.get(path, forbidden));
-    render(
-      <ToastProvider>
-        <Page />
-      </ToastProvider>,
-    );
-    expect(
-      await screen.findByRole('heading', { name: 'Bạn chưa có quyền với dữ liệu của Kế toán' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Chủ sở hữu: Trần Quốc An/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeInTheDocument();
-  });
+  it.each(cases)(
+    'the %s page shows Thiếu quyền with the owner and a request form',
+    async (_n, Page, path) => {
+      server.use(http.get(path, forbidden));
+      render(
+        <ToastProvider>
+          <Page />
+        </ToastProvider>,
+      );
+      expect(
+        await screen.findByRole('heading', { name: 'Bạn chưa có quyền với dữ liệu của Kế toán' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Chủ sở hữu: Trần Quốc An/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Gửi yêu cầu' })).toBeInTheDocument();
+    },
+  );
 
   it('keeps the plain load error for a 403 without an access block', async () => {
     server.use(

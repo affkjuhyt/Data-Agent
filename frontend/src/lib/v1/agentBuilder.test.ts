@@ -38,8 +38,20 @@ const run = (over: Record<string, unknown>) => ({
   finished_at: '2026-11-19T08:00:42Z',
   steps: [
     step(1, 'query', 'query.semantic', 'ok', 'Tính NPL theo vùng tuần 40'),
-    step(2, 'tool_call', 'quality.status', 'skipped', 'Agent chưa được cấp công cụ kiểm tra chất lượng.'),
-    step(3, 'tool_call', 'notify.owner', 'simulated', 'Sẽ gửi kết quả tới chủ sở hữu agent; chưa gửi.'),
+    step(
+      2,
+      'tool_call',
+      'quality.status',
+      'skipped',
+      'Agent chưa được cấp công cụ kiểm tra chất lượng.',
+    ),
+    step(
+      3,
+      'tool_call',
+      'notify.owner',
+      'simulated',
+      'Sẽ gửi kết quả tới chủ sở hữu agent; chưa gửi.',
+    ),
   ],
   ...over,
 });
@@ -143,7 +155,10 @@ describe('saving an agent’s triggers', () => {
       created_at: at,
       updated_at: at,
     });
-    await saveTriggers('agent-1', [{ ...schedule, cron: '0 8 * * 1' }, { ...event, enabled: false }]);
+    await saveTriggers('agent-1', [
+      { ...schedule, cron: '0 8 * * 1' },
+      { ...event, enabled: false },
+    ]);
     expect(sent).toEqual({
       triggers: [
         {

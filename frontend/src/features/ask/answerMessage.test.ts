@@ -96,6 +96,8 @@ describe('an answer under review (UC-01-05)', () => {
   it('AC-01-05-01 shows “Đang kiểm tra” to everyone the server says, and not once decided', () => {
     const base = { kind: 'data', text: 'Dư nợ là 3.000.', citations: [], follow_ups: [] };
     expect(fromAnswer({ ...base, under_review: true } as unknown as Answer).underReview).toBe(true);
-    expect(fromAnswer({ ...base, under_review: false } as unknown as Answer).underReview).toBeUndefined();
+    expect(
+      fromAnswer({ ...base, under_review: false } as unknown as Answer).underReview,
+    ).toBeUndefined();
   });
 });

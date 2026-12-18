@@ -43,7 +43,9 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`.replace('.', ',');
 export const getSpaceSetup = async (spaceId: string): Promise<SpaceSetup> => {
   const headers = { 'X-Data-Space': spaceId };
   const [sources, metrics, sets] = await Promise.all([
-    ok<Page<SourceView>>(api.GET('/v1/sources', { params: { query: { page_size: 500 } }, headers })),
+    ok<Page<SourceView>>(
+      api.GET('/v1/sources', { params: { query: { page_size: 500 } }, headers }),
+    ),
     ok<Page<Schemas['MetricView']>>(
       api.GET('/v1/metrics', { params: { query: { page_size: 500 } }, headers }),
     ),
@@ -66,7 +68,10 @@ export const getSpaceSetup = async (spaceId: string): Promise<SpaceSetup> => {
         : `${connected.length}/${live.length} nguồn truy vấn được`,
     pending: live
       .filter((s) => !QUERYABLE.has(s.status))
-      .map((s) => `${s.name}: ${SOURCE_STATUS[s.status] ?? s.status}${s.status_reason ? ` (${s.status_reason})` : ''}`),
+      .map(
+        (s) =>
+          `${s.name}: ${SOURCE_STATUS[s.status] ?? s.status}${s.status_reason ? ` (${s.status_reason})` : ''}`,
+      ),
   };
 
   const inUse = metrics.items.filter((m) => m.status !== 'retired');

@@ -162,7 +162,9 @@ const server = setupServer(
     }),
   ),
   http.get('*/v1/forecast-models/:id', () => HttpResponse.json(modelDetail())),
-  http.get('*/v1/forecast-model-versions/:id', () => HttpResponse.json(modelDetail().current_version)),
+  http.get('*/v1/forecast-model-versions/:id', () =>
+    HttpResponse.json(modelDetail().current_version),
+  ),
   http.get('*/v1/forecast-model-versions/:id/backtest', () =>
     HttpResponse.json({
       id: 'bt-1',
@@ -174,7 +176,9 @@ const server = setupServer(
       cutoffs: ['2026-06-01', '2026-07-01'],
       baseline_metrics: { mase: 1, smape: 0.12, coverage80: 0.8, coverage95: 0.95 },
       metrics: { smape: 0.08, coverage80: 0.83, coverage95: 0.96 },
-      candidates: [{ algorithm: 'ets', mase: 0.64, smape: 0.08, coverage80: 0.83, coverage95: 0.96 }],
+      candidates: [
+        { algorithm: 'ets', mase: 0.64, smape: 0.08, coverage80: 0.83, coverage95: 0.96 },
+      ],
       started_at: '2026-10-01T00:00:00Z',
       finished_at: '2026-10-01T00:10:00Z',
       created_at: '2026-10-01T00:00:00Z',
@@ -263,7 +267,9 @@ describe('forecast screens on the api', () => {
   it('shows accuracy and the backtest horizon on the model page', async () => {
     routeId = MODEL_ID;
     show(<ForecastModelPage />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mô hình dự báo · DOANH_THU' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Mô hình dự báo · DOANH_THU' }),
+    ).toBeInTheDocument();
     const backtest = await screen.findByRole('table', { name: 'Backtest theo tầm' });
     expect(within(backtest).getByText('12 kỳ')).toBeInTheDocument();
     expect(within(backtest).getByText('0,64')).toBeInTheDocument();
@@ -306,12 +312,12 @@ describe('forecast screens on the api', () => {
     ['job', ForecastJobPage],
   ] as const)('offers to create a model when %s has nothing to show', async (_name, Page) => {
     server.use(
-      http.get('*/v1/forecast-models', () =>
-        HttpResponse.json({ items: [], next_page_token: '' }),
-      ),
+      http.get('*/v1/forecast-models', () => HttpResponse.json({ items: [], next_page_token: '' })),
     );
     show(<Page />);
-    expect(await screen.findByRole('heading', { name: 'Chưa có mô hình dự báo' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Chưa có mô hình dự báo' }),
+    ).toBeInTheDocument();
     const create = screen.getByRole('link', { name: 'Tạo mô hình dự báo' });
     create.click();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_MODEL_NEW'));
@@ -343,9 +349,7 @@ describe('moving between forecasts', () => {
     );
     show(<ForecastPage />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'Xem dự báo' }))[0]);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /DOANH_THU/ }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /DOANH_THU/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '← Tất cả mô hình' }));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Xem dự báo' }))[1]);
     // CHI_PHI is still loading: DOANH_THU's forecast must not stand in for it.

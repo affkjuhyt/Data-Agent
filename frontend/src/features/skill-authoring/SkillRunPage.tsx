@@ -247,10 +247,18 @@ function ContributionTable({
             <SortableTh view={view} column="label" className="px-da-lg py-da-md font-normal">
               Đóng góp
             </SortableTh>
-            <SortableTh view={view} column="points" className="w-[80px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="points"
+              className="w-[80px] px-da-lg py-da-md font-normal"
+            >
               Điểm
             </SortableTh>
-            <SortableTh view={view} column="share" className="w-[80px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="share"
+              className="w-[80px] px-da-lg py-da-md font-normal"
+            >
               Tỷ trọng
             </SortableTh>
           </tr>
@@ -279,7 +287,9 @@ function Outcome({ outcome }: { outcome: NonNullable<SkillRun['outcome']> }) {
     <>
       {outcome.summary && <p className="text-foreground da-reading">{outcome.summary}</p>}
       {!outcome.summary && outcome.figures.length === 0 && (
-        <p className="text-muted-foreground da-body-small">Lượt chạy xong nhưng không trả kết quả nào.</p>
+        <p className="text-muted-foreground da-body-small">
+          Lượt chạy xong nhưng không trả kết quả nào.
+        </p>
       )}
       {outcome.figures.length > 0 && (
         <table className="w-full table-fixed border-collapse">

@@ -92,10 +92,20 @@ export function CreateMetricDialog({
       onClose={onClose}
     >
       <Field label="Mã chỉ số">
-        <Input value={code} placeholder="NET_REVENUE" onChange={(e) => setCode(e.target.value)} className="w-full" />
+        <Input
+          value={code}
+          placeholder="NET_REVENUE"
+          onChange={(e) => setCode(e.target.value)}
+          className="w-full"
+        />
       </Field>
       <Field label="Tên hiển thị">
-        <Input value={name} placeholder="Doanh thu thuần" onChange={(e) => setName(e.target.value)} className="w-full" />
+        <Input
+          value={name}
+          placeholder="Doanh thu thuần"
+          onChange={(e) => setName(e.target.value)}
+          className="w-full"
+        />
       </Field>
       <Field label="Công thức">
         <Input
@@ -106,15 +116,28 @@ export function CreateMetricDialog({
         />
       </Field>
       <Field label="Đơn vị">
-        <Input value={unit} placeholder="VND" onChange={(e) => setUnit(e.target.value)} className="w-full" />
+        <Input
+          value={unit}
+          placeholder="VND"
+          onChange={(e) => setUnit(e.target.value)}
+          className="w-full"
+        />
       </Field>
       <Field label="Cách đọc theo kỳ">
-        <Select label="Cách đọc theo kỳ" options={PERIODS} value={period} onChange={(v) => v && setPeriod(v as NewMetric['period_semantics'])} />
+        <Select
+          label="Cách đọc theo kỳ"
+          options={PERIODS}
+          value={period}
+          onChange={(v) => v && setPeriod(v as NewMetric['period_semantics'])}
+        />
       </Field>
       <Field label="Bảng chính">
         <Select
           label="Bảng chính"
-          options={(tables.data?.items ?? []).map((t) => ({ value: t.id, label: t.display_name ?? t.table_name }))}
+          options={(tables.data?.items ?? []).map((t) => ({
+            value: t.id,
+            label: t.display_name ?? t.table_name,
+          }))}
           value={table}
           onChange={setTable}
         />

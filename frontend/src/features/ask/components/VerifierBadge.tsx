@@ -22,10 +22,15 @@ export function VerifierBadge({ verification }: { verification: VerificationFram
       </Button>
       {open && (
         <ul className="m-0 flex list-none flex-col gap-da-xs rounded-md border border-border px-da-lg py-da-md">
-          {verification.checks.map(check => (
+          {verification.checks.map((check) => (
             <li key={check.name} className="flex items-start gap-da-sm da-caption">
-              <span className={check.passed ? 'text-success' : 'text-error'} aria-hidden="true">{check.passed ? '✓' : '✕'}</span>
-              <span><strong>{check.name}</strong>{check.detail ? `: ${check.detail}` : ''}</span>
+              <span className={check.passed ? 'text-success' : 'text-error'} aria-hidden="true">
+                {check.passed ? '✓' : '✕'}
+              </span>
+              <span>
+                <strong>{check.name}</strong>
+                {check.detail ? `: ${check.detail}` : ''}
+              </span>
             </li>
           ))}
         </ul>

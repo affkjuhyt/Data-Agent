@@ -40,7 +40,9 @@ describe('EvaluatePage', () => {
   it('reads the deployment, the eval run and live traffic of the agent', async () => {
     routeId = ROLLOUT_AGENT_ID;
     renderWith(<EvaluatePage />);
-    expect(await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW),
+    ).toBeInTheDocument();
     expect(screen.getByText('Triển khai 50%')).toBeInTheDocument();
     expect(
       screen.getByText(

@@ -173,13 +173,22 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-const show = () => render(<ToastProvider><CreateForecastModelPage /></ToastProvider>);
+const show = () =>
+  render(
+    <ToastProvider>
+      <CreateForecastModelPage />
+    </ToastProvider>,
+  );
 
 describe('CreateForecastModelPage', () => {
   it('offers certified metrics, month and horizon 12, and the dimension members', async () => {
     show();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Tạo mô hình dự báo' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chỉ số' })).toHaveTextContent('Doanh thu · DOANH_THU');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Tạo mô hình dự báo' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chỉ số' })).toHaveTextContent(
+      'Doanh thu · DOANH_THU',
+    );
     expect(screen.queryByText(/Chỉ số nháp/)).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Tháng' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Quý' })).not.toBeChecked();
@@ -224,12 +233,14 @@ describe('CreateForecastModelPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Quý' }));
     fireEvent.change(screen.getByLabelText('Tầm'), { target: { value: '4' } });
     fireEvent.click(screen.getByRole('button', { name: 'Tạo mô hình' }));
-    await waitFor(() => expect(posted).toEqual({
-      metric_code: 'DOANH_THU',
-      frequency: 'quarter',
-      horizon: 4,
-      scope: { product_category: ['Bikes'] },
-    }));
+    await waitFor(() =>
+      expect(posted).toEqual({
+        metric_code: 'DOANH_THU',
+        frequency: 'quarter',
+        horizon: 4,
+        scope: { product_category: ['Bikes'] },
+      }),
+    );
     expect(navigate).toHaveBeenCalledWith('analyst', 'FORECAST_JOB', JOB_ID);
   });
 
@@ -258,12 +269,17 @@ describe('CreateForecastModelPage', () => {
   });
 
   it('shows a scope error and does not create when the scope request fails', async () => {
-    server.use(http.get('*/v1/metrics/:id', () => HttpResponse.json({ detail: 'boom' }, { status: 500 })));
+    server.use(
+      http.get('*/v1/metrics/:id', () => HttpResponse.json({ detail: 'boom' }, { status: 500 })),
+    );
     show();
     expect(
       await screen.findByText('Không tải được phạm vi của chỉ số. Thử lại hoặc chọn chỉ số khác.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tạo mô hình' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Tạo mô hình' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(posted).toBeUndefined();
   });
 });

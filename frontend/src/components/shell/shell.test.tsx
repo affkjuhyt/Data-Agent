@@ -90,7 +90,11 @@ describe('AppShell', () => {
     const { unmount } = openShell('agents');
     await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
     const list = screen.getByRole('dialog', { name: 'Chuyển app' });
-    expect(within(list).getAllByRole('link').map((b) => b.textContent)).toEqual([
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((b) => b.textContent),
+    ).toEqual([
       expect.stringContaining('Agents'),
       expect.stringContaining('Phân tích'),
       expect.stringContaining('Dữ liệu'),
@@ -109,7 +113,7 @@ describe('AppShell', () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the picked app on the first page the viewer sees, and closes", async () => {
+  it('opens the picked app on the first page the viewer sees, and closes', async () => {
     const user = userEvent.setup();
     openShell('agents');
     await user.click(screen.getByRole('button', { name: 'Chuyển app' }));
@@ -158,9 +162,14 @@ describe('AppShell', () => {
   it('moves the viewer off a landing page they may not open once their capabilities are known', async () => {
     openShell('data', [], { data: 'SOURCES' });
     await waitFor(() =>
-      expect(shell.navigate).toHaveBeenCalledWith('data', firstPageOf('data', 'ask', []), undefined, {
-        replace: true,
-      }),
+      expect(shell.navigate).toHaveBeenCalledWith(
+        'data',
+        firstPageOf('data', 'ask', []),
+        undefined,
+        {
+          replace: true,
+        },
+      ),
     );
   });
 
@@ -214,9 +223,7 @@ describe('AppRail', () => {
 
   it('counts the notifications only when there is something', () => {
     const { rerender } = render(rail({ needsYouCount: 4 }));
-    expect(
-      screen.getByRole('button', { name: 'Thông báo, 4 việc chờ bạn' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thông báo, 4 việc chờ bạn' })).toBeInTheDocument();
     rerender(rail({ needsYouCount: 0 }));
     expect(screen.getByRole('button', { name: 'Thông báo' })).toBeInTheDocument();
   });
@@ -286,7 +293,9 @@ describe('AreaSidebar', () => {
   });
 
   it('names the Data Space without a menu when there is only one choice', () => {
-    render(sidebar({ workspaces: [{ id: '', name: 'Toàn tổ chức' }], workspaceName: 'Toàn tổ chức' }));
+    render(
+      sidebar({ workspaces: [{ id: '', name: 'Toàn tổ chức' }], workspaceName: 'Toàn tổ chức' }),
+    );
     expect(screen.queryByRole('button', { name: /Data Space/ })).toBeNull();
     expect(screen.getByText('Toàn tổ chức')).toBeInTheDocument();
   });

@@ -41,7 +41,9 @@ export function RunSql({ queryRunId }: { queryRunId: string }) {
           Sao chép
         </Button>
       </div>
-      <pre className="m-0 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono text-foreground">{sql}</pre>
+      <pre className="m-0 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono text-foreground">
+        {sql}
+      </pre>
     </div>
   );
 }

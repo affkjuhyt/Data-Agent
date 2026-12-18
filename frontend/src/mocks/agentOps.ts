@@ -242,7 +242,12 @@ export function createAgentOpsHandlers() {
     http.get('*/v1/agents/:id/configs', ({ params }) =>
       params.id === ROLLOUT_AGENT_ID
         ? page([
-            config(6, 'v6 thêm trigger theo job nạp và điều kiện dừng chi phí', 'passed', EVAL_RUN_ID),
+            config(
+              6,
+              'v6 thêm trigger theo job nạp và điều kiện dừng chi phí',
+              'passed',
+              EVAL_RUN_ID,
+            ),
             config(5, 'v5 nhắc qua Zalo trước email', 'deployed', 'er-collect-5'),
           ])
         : undefined,
@@ -287,7 +292,11 @@ export function createAgentOpsHandlers() {
     http.patch('*/v1/deployments/:id', async ({ params, request }) => {
       if (params.id !== deployment.id) return undefined;
       if (deployment.status !== 'rolling')
-        return problem(409, 'invalid_state', `A deployment in status ${deployment.status} takes no traffic change.`);
+        return problem(
+          409,
+          'invalid_state',
+          `A deployment in status ${deployment.status} takes no traffic change.`,
+        );
       const { traffic_pct: pct } = (await request.json()) as Schemas['DeploymentPatch'];
       if (!Number.isInteger(pct) || pct < 0 || pct > 100)
         return problem(422, 'validation_failed', 'Tỷ lệ phải từ 0 đến 100.');

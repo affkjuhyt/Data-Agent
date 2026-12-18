@@ -7,11 +7,18 @@ import { RunSql } from './RunSql';
  * the step: it is read through its query run, which checks view_detail and records the read.
  */
 
-const str = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
+const str = (v: unknown) =>
+  typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v);
 const list = (v: unknown) => (Array.isArray(v) ? v : []);
-const rec = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const rec = (v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
-const READING_KIND: Record<string, string> = { metric: 'Chỉ số', dimension: 'Chiều', period: 'Kỳ', filter: 'Lọc' };
+const READING_KIND: Record<string, string> = {
+  metric: 'Chỉ số',
+  dimension: 'Chiều',
+  period: 'Kỳ',
+  filter: 'Lọc',
+};
 
 const READING_SOURCE: Record<string, string> = {
   default: 'từ câu hỏi',
@@ -61,20 +68,31 @@ function Body({ step }: { step: TurnStep }) {
       return (
         <div className="flex flex-col gap-da-xs">
           {reading.length === 0 ? (
-            <p className="m-0 text-muted-foreground da-caption">Chưa nhận ra chỉ số, chiều hay kỳ nào.</p>
+            <p className="m-0 text-muted-foreground da-caption">
+              Chưa nhận ra chỉ số, chiều hay kỳ nào.
+            </p>
           ) : (
             <ul className="m-0 flex list-none flex-wrap gap-da-xs p-0">
               {reading.map((chip, i) => (
-                <li key={i} className="inline-flex items-center gap-[4px] rounded-sm border border-border bg-card px-[6px] py-[2px] da-caption">
-                  <span className="text-muted-foreground">{READING_KIND[str(chip.kind)] ?? str(chip.kind)}</span>
+                <li
+                  key={i}
+                  className="inline-flex items-center gap-[4px] rounded-sm border border-border bg-card px-[6px] py-[2px] da-caption"
+                >
+                  <span className="text-muted-foreground">
+                    {READING_KIND[str(chip.kind)] ?? str(chip.kind)}
+                  </span>
                   <span className="text-foreground">{str(chip.label)}</span>
-                  <span className="text-muted-foreground">· {READING_SOURCE[str(chip.source)] ?? str(chip.source)}</span>
+                  <span className="text-muted-foreground">
+                    · {READING_SOURCE[str(chip.source)] ?? str(chip.source)}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
           {list(d.unmapped).length > 0 && (
-            <p className="m-0 text-muted-foreground da-caption">Chưa hiểu: {list(d.unmapped).map(str).join(', ')}</p>
+            <p className="m-0 text-muted-foreground da-caption">
+              Chưa hiểu: {list(d.unmapped).map(str).join(', ')}
+            </p>
           )}
         </div>
       );
@@ -99,11 +117,19 @@ function Body({ step }: { step: TurnStep }) {
       const steps = list(d.steps).map(rec);
       return (
         <div className="flex flex-col gap-da-sm">
-          <Pairs rows={[['Mục tiêu', str(d.goal)], ['Lý do', str(d.thought)]]} />
+          <Pairs
+            rows={[
+              ['Mục tiêu', str(d.goal)],
+              ['Lý do', str(d.thought)],
+            ]}
+          />
           {steps.length > 0 && (
             <ol className="m-0 flex flex-col gap-[2px] pl-da-lg da-caption">
               {steps.map((s) => (
-                <li key={str(s.id)} className={s.status === 'failed' ? 'text-error' : 'text-foreground'}>
+                <li
+                  key={str(s.id)}
+                  className={s.status === 'failed' ? 'text-error' : 'text-foreground'}
+                >
                   {str(s.title)} <span className="text-muted-foreground">· {str(s.tool)}</span>
                 </li>
               ))}
@@ -116,9 +142,16 @@ function Body({ step }: { step: TurnStep }) {
       const args = rec(d.args);
       return (
         <div className="flex flex-col gap-da-xs da-caption">
-          <Pairs rows={[['Dữ liệu vào', list(d.inputs).map(str).join(', ')], ['Kết quả', d.rows !== undefined ? `${str(d.rows)} dòng` : str(d.error)]]} />
+          <Pairs
+            rows={[
+              ['Dữ liệu vào', list(d.inputs).map(str).join(', ')],
+              ['Kết quả', d.rows !== undefined ? `${str(d.rows)} dòng` : str(d.error)],
+            ]}
+          />
           {str(args.code) && (
-            <pre className="m-0 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono">{str(args.code)}</pre>
+            <pre className="m-0 max-h-[200px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono">
+              {str(args.code)}
+            </pre>
           )}
         </div>
       );
@@ -133,9 +166,19 @@ function Body({ step }: { step: TurnStep }) {
         <div className="flex flex-col gap-da-sm">
           <Pairs
             rows={[
-              ['Kết quả', d.row_count !== undefined ? `${str(d.row_count)} dòng${d.truncated ? ' (đã cắt bớt)' : ''}` : ''],
+              [
+                'Kết quả',
+                d.row_count !== undefined
+                  ? `${str(d.row_count)} dòng${d.truncated ? ' (đã cắt bớt)' : ''}`
+                  : '',
+              ],
               ['Cột', list(d.columns).map(str).join(', ')],
-              ['Cách viết', d.candidates !== undefined ? `${str(d.agreeing)}/${str(d.candidates)} cách viết trùng kết quả` : ''],
+              [
+                'Cách viết',
+                d.candidates !== undefined
+                  ? `${str(d.agreeing)}/${str(d.candidates)} cách viết trùng kết quả`
+                  : '',
+              ],
               ['Bị loại', d.rejected ? `${str(d.rejected)} cách viết` : ''],
               ['Truy vấn đã duyệt', str(d.name)],
               ['Chỉ số', str(d.metric)],
@@ -149,13 +192,19 @@ function Body({ step }: { step: TurnStep }) {
     case 'validate':
       return (
         <ul className="m-0 flex list-none flex-col gap-[2px] p-0 da-caption">
-          {list(d.checks).map(rec).map((check, i) => (
-            <li key={i} className="flex items-center gap-da-xs">
-              <Icon name={check.passed ? 'check' : 'x'} size={12} className={check.passed ? 'text-success' : 'text-error'} />
-              <span className="text-foreground">{str(check.name)}</span>
-              <span className="text-muted-foreground">{str(check.detail)}</span>
-            </li>
-          ))}
+          {list(d.checks)
+            .map(rec)
+            .map((check, i) => (
+              <li key={i} className="flex items-center gap-da-xs">
+                <Icon
+                  name={check.passed ? 'check' : 'x'}
+                  size={12}
+                  className={check.passed ? 'text-success' : 'text-error'}
+                />
+                <span className="text-foreground">{str(check.name)}</span>
+                <span className="text-muted-foreground">{str(check.detail)}</span>
+              </li>
+            ))}
         </ul>
       );
     case 'find_value':
@@ -194,17 +243,26 @@ function Body({ step }: { step: TurnStep }) {
         />
       );
     case 'visualize':
-      return <Pairs rows={[['Biểu đồ', str(d.chart_type)], ['Vì', str(d.reason)]]} />;
+      return (
+        <Pairs
+          rows={[
+            ['Biểu đồ', str(d.chart_type)],
+            ['Vì', str(d.reason)],
+          ]}
+        />
+      );
     case 'search_documents':
       return (
         <div className="flex flex-col gap-[2px] da-caption">
           <span className="text-muted-foreground">{str(d.found)} đoạn tìm thấy</span>
           <ul className="m-0 list-none p-0">
-            {list(d.hits).map(rec).map((hit, i) => (
-              <li key={i} className="text-foreground">
-                {str(hit.title)} · {hit.at ? str(hit.at) : `trang ${str(hit.page)}`}
-              </li>
-            ))}
+            {list(d.hits)
+              .map(rec)
+              .map((hit, i) => (
+                <li key={i} className="text-foreground">
+                  {str(hit.title)} · {hit.at ? str(hit.at) : `trang ${str(hit.page)}`}
+                </li>
+              ))}
           </ul>
         </div>
       );
@@ -267,16 +325,25 @@ function Body({ step }: { step: TurnStep }) {
         <div className="flex flex-col gap-[2px] da-caption">
           <span className="text-foreground">{str(d.question)}</span>
           {list(d.options).length > 0 && (
-            <span className="text-muted-foreground">Lựa chọn: {list(d.options).map(str).join(' · ')}</span>
+            <span className="text-muted-foreground">
+              Lựa chọn: {list(d.options).map(str).join(' · ')}
+            </span>
           )}
         </div>
       );
     case 'use_tool':
       return (
         <div className="flex flex-col gap-da-xs da-caption">
-          <Pairs rows={[['Công cụ', str(d.tool)], ['Tham số', d.args ? JSON.stringify(d.args) : '']]} />
+          <Pairs
+            rows={[
+              ['Công cụ', str(d.tool)],
+              ['Tham số', d.args ? JSON.stringify(d.args) : ''],
+            ]}
+          />
           {d.result !== undefined && (
-            <pre className="m-0 max-h-[160px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono">{str(d.result)}</pre>
+            <pre className="m-0 max-h-[160px] overflow-auto whitespace-pre-wrap rounded-sm bg-card p-da-sm da-mono">
+              {str(d.result)}
+            </pre>
           )}
         </div>
       );
@@ -284,7 +351,18 @@ function Body({ step }: { step: TurnStep }) {
       return (
         <Pairs
           rows={[
-            ['Cách viết', d.by === 'model' ? 'Mô hình viết, số đã đối chiếu' : d.by === 'documents' ? 'Từ tài liệu, có trích dẫn' : d.by === 'general' ? 'Trả lời chung, không có bằng chứng' : d.by ? 'Theo mẫu' : ''],
+            [
+              'Cách viết',
+              d.by === 'model'
+                ? 'Mô hình viết, số đã đối chiếu'
+                : d.by === 'documents'
+                  ? 'Từ tài liệu, có trích dẫn'
+                  : d.by === 'general'
+                    ? 'Trả lời chung, không có bằng chứng'
+                    : d.by
+                      ? 'Theo mẫu'
+                      : '',
+            ],
             ['Câu bị bỏ', d.sentences_dropped ? str(d.sentences_dropped) : ''],
             ['Trích dẫn', d.citations !== undefined ? str(d.citations) : ''],
           ]}
@@ -292,7 +370,12 @@ function Body({ step }: { step: TurnStep }) {
       );
     default:
       return (
-        <Pairs rows={Object.entries(d).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : str(v)])} />
+        <Pairs
+          rows={Object.entries(d).map(([k, v]) => [
+            k,
+            typeof v === 'object' ? JSON.stringify(v) : str(v),
+          ])}
+        />
       );
   }
 }

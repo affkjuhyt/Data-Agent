@@ -37,7 +37,8 @@ export interface DecisionRule extends BehaviorPolicy {
   expires_at: string | null;
 }
 
-type RuleWire = BehaviorPolicyWire & Partial<Pick<Schemas['BehaviorPolicyDetail'], 'latest_backtest'>>;
+type RuleWire = BehaviorPolicyWire &
+  Partial<Pick<Schemas['BehaviorPolicyDetail'], 'latest_backtest'>>;
 
 const SCOPE_LABEL: Record<string, string> = {
   system: 'Hệ thống',
@@ -56,7 +57,9 @@ function clause(v: unknown): string {
   const record = v as Record<string, unknown>;
   if (typeof record.text === 'string') return record.text;
   return Object.entries(record)
-    .map(([k, value]) => `${k} = ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`)
+    .map(
+      ([k, value]) => `${k} = ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`,
+    )
     .join(' VÀ ');
 }
 
@@ -66,7 +69,9 @@ function readBacktest(raw: Schemas['BacktestResultView']): NonNullable<DecisionR
   return {
     window_days: Math.max(
       1,
-      Math.round((new Date(raw.window_to).getTime() - new Date(raw.window_from).getTime()) / DAY_MS),
+      Math.round(
+        (new Date(raw.window_to).getTime() - new Date(raw.window_from).getTime()) / DAY_MS,
+      ),
     ),
     cases: raw.matched_count,
     auto_handled: raw.auto_handled_count,
@@ -88,8 +93,7 @@ const readRule = (raw: RuleWire): DecisionRule => {
           .filter(Boolean)
           .join('\n')
       : raw.description,
-    origin_label:
-      raw.origin === 'hitl' ? 'Tạo từ quyết định trong Cần bạn' : 'Tạo tay',
+    origin_label: raw.origin === 'hitl' ? 'Tạo từ quyết định trong Cần bạn' : 'Tạo tay',
     created_at: raw.created_at,
     backtest: raw.latest_backtest ? readBacktest(raw.latest_backtest) : null,
     scope_label: SCOPE_LABEL[raw.scope] ?? raw.scope,

@@ -32,19 +32,21 @@ export function DrillPicker({
           aria-label={drill.axis}
           value={picked ?? ''}
           disabled={disabled}
-          onChange={e => onPick(e.target.value || null)}
+          onChange={(e) => onPick(e.target.value || null)}
           className="rounded-sm border border-border bg-card px-da-sm py-[3px] text-foreground da-body-small"
         >
           <option value="">chọn…</option>
-          {members.map(m => (
-            <option key={m} value={m}>{m}</option>
+          {members.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
           ))}
         </select>
       </label>
       {picked && (
         <>
           <span className="text-muted-foreground da-caption">theo</span>
-          {drill.cuts.map(cut => (
+          {drill.cuts.map((cut) => (
             <SuggestionChip
               key={cut.code}
               label={cut.name}

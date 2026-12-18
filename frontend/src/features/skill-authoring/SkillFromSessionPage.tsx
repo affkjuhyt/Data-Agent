@@ -28,7 +28,10 @@ import { LinkButton } from '../../components/shell/AppLink';
  */
 export default function SkillFromSessionPage() {
   const { routeId } = useAppState();
-  const draft = useV1(['getSessionSkillDraft', routeId], routeId ? () => getSessionSkillDraft(routeId) : null);
+  const draft = useV1(
+    ['getSessionSkillDraft', routeId],
+    routeId ? () => getSessionSkillDraft(routeId) : null,
+  );
   return (
     <AsyncRegion state={draft} what="bản nháp kỹ năng">
       {(d) => <FromSession key={d.session_id} draft={d} />}
@@ -180,13 +183,21 @@ function ParamTable({ params }: { params: SessionSkillDraft['params'] }) {
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="name" className="w-[110px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="name"
+              className="w-[110px] px-da-lg py-da-md font-normal"
+            >
               Tên
             </SortableTh>
             <SortableTh view={view} column="type" className="px-da-lg py-da-md font-normal">
               Kiểu
             </SortableTh>
-            <SortableTh view={view} column="default" className="w-[110px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="default"
+              className="w-[110px] px-da-lg py-da-md font-normal"
+            >
               Mặc định
             </SortableTh>
           </tr>
@@ -195,7 +206,9 @@ function ParamTable({ params }: { params: SessionSkillDraft['params'] }) {
           {view.rows.map((p) => (
             <tr key={p.name} className="border-b border-border">
               <td className="px-da-lg py-[9px] text-foreground da-mono">{p.name}</td>
-              <td className="px-da-lg py-[9px] text-muted-foreground da-body-small">{p.type_label}</td>
+              <td className="px-da-lg py-[9px] text-muted-foreground da-body-small">
+                {p.type_label}
+              </td>
               <td className="px-da-lg py-[9px] text-foreground da-mono">{p.default_text}</td>
             </tr>
           ))}

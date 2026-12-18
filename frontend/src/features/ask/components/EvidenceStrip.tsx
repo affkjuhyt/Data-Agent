@@ -27,7 +27,9 @@ export function CopyButton({ text, label = 'Sao chép' }: { text: string; label?
       await navigator.clipboard?.writeText(text);
       setDone(true);
       setTimeout(() => setDone(false), 1500);
-    } catch { /* clipboard unavailable */ }
+    } catch {
+      /* clipboard unavailable */
+    }
   };
   return (
     <Button kind="ghost" size="sm" icon={done ? 'check' : 'copy'} onClick={copy} title={label}>

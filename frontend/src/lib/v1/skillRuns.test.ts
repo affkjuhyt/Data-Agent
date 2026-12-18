@@ -99,7 +99,11 @@ describe('running a skill from the api', () => {
   });
 
   it('draws a decomposition worker-agent computed as the waterfall, with its method', async () => {
-    const bar = (label: string, value: number, value_text: string) => ({ label, value, value_text });
+    const bar = (label: string, value: number, value_text: string) => ({
+      label,
+      value,
+      value_text,
+    });
     finished = {
       summary: 'Tỷ lệ nợ xấu tăng từ 0,00% (08/2026) lên 10,00% (09/2026), +10,00 điểm %.',
       method: 'Phân rã kế toán: … không phải nguyên nhân.',

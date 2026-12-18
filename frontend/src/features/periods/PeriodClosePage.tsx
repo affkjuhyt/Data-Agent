@@ -150,7 +150,9 @@ function PeriodBody({
           className="flex w-[260px] shrink-0 flex-col border-r border-border pt-da-lg max-[1023px]:hidden"
         >
           {periods.map((p) => (
-            <Button kind="ghost" size="sm"
+            <Button
+              kind="ghost"
+              size="sm"
               key={p.id}
               type="button"
               aria-current={p.id === period.id ? 'page' : undefined}

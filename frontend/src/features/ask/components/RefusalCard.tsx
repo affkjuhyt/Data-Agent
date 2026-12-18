@@ -29,7 +29,13 @@ const HINTS: Record<string, string> = {
   contact_steward: 'Liên hệ người phụ trách dữ liệu hoặc agent này để được hỗ trợ.',
 };
 
-export function RefusalCard({ refusal, onRetry, onRephrase, showDetail, disabled }: RefusalCardProps) {
+export function RefusalCard({
+  refusal,
+  onRetry,
+  onRephrase,
+  showDetail,
+  disabled,
+}: RefusalCardProps) {
   const action = refusal.next_action;
   const hint = HINTS[action];
 
@@ -48,7 +54,9 @@ export function RefusalCard({ refusal, onRetry, onRephrase, showDetail, disabled
 
       {!!refusal.issues?.length && (
         <ul className="m-0 ml-[26px] list-disc pl-da-lg text-foreground da-body-small">
-          {refusal.issues.map((issue, i) => <li key={i}>{issue}</li>)}
+          {refusal.issues.map((issue, i) => (
+            <li key={i}>{issue}</li>
+          ))}
         </ul>
       )}
 
@@ -72,7 +80,10 @@ export function RefusalCard({ refusal, onRetry, onRephrase, showDetail, disabled
             </Button>
           )}
           {showDetail && (
-            <span data-testid="refusal-detail" className="ml-auto inline-flex items-center gap-da-sm text-muted-foreground da-caption">
+            <span
+              data-testid="refusal-detail"
+              className="ml-auto inline-flex items-center gap-da-sm text-muted-foreground da-caption"
+            >
               <span className="da-mono">{refusal.code}</span>
               {refusal.detail_id && (
                 <>

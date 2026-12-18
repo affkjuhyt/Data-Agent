@@ -1,7 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { useAuth } from '../../lib/AuthProvider';
-import { getMyDataSpaces, getOnboarding, type MyDataSpaces, type Onboarding } from '../../lib/v1/explore';
+import {
+  getMyDataSpaces,
+  getOnboarding,
+  type MyDataSpaces,
+  type Onboarding,
+} from '../../lib/v1/explore';
 import { DataSpacePicker } from './DataSpacePicker';
 import { OnboardingPage } from './OnboardingPage';
 

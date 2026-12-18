@@ -256,7 +256,9 @@ function Tests({ initial }: { initial: SkillTestRun }) {
                     {c.passed ? (
                       c.name
                     ) : (
-                      <Button kind="ghost" size="sm"
+                      <Button
+                        kind="ghost"
+                        size="sm"
                         type="button"
                         aria-pressed={c.id === failure?.case_id}
                         onClick={() => setSelected(c.id)}

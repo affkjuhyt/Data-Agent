@@ -111,7 +111,8 @@ export function parseNumber(text: string): number | null {
     const groups = groupedBy(body, mark);
     if (parts.length > 2) plain = groups ? parts.join('') : null;
     else if (mark !== DECIMAL && GROUP === mark && groups) plain = parts.join('');
-    else if (/^\d*$/.test(parts[0]) && /^\d+$/.test(parts[1])) plain = `${parts[0] || '0'}.${parts[1]}`;
+    else if (/^\d*$/.test(parts[0]) && /^\d+$/.test(parts[1]))
+      plain = `${parts[0] || '0'}.${parts[1]}`;
   } else {
     plain = body;
   }
@@ -169,7 +170,10 @@ export function formatCompact(value: Numeric, maxFractionDigits = 2): string {
 }
 
 /** "1,284,560,000 ₫" — or, with `compact`, "1.28B ₫" for tight cells. */
-export function formatCurrency(value: Numeric, opts: { compact?: boolean; currency?: string } = {}): string {
+export function formatCurrency(
+  value: Numeric,
+  opts: { compact?: boolean; currency?: string } = {},
+): string {
   const n = toNumber(value);
   if (n === null) return DASH;
   const symbol = opts.currency ?? CURRENCY;
@@ -279,7 +283,8 @@ export function formatRelative(value: DateInput, now: Date = new Date()): string
   return formatDate(d);
 }
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /**
  * Format one table cell of unknown type the way a Vietnamese reader expects.
@@ -300,7 +305,11 @@ export function formatCell(value: unknown): string {
     return value;
   }
   if (typeof value === 'object') {
-    try { return JSON.stringify(value); } catch { return String(value); }
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
   }
   return String(value);
 }
@@ -310,8 +319,14 @@ export function isNumericColumn(values: unknown[]): boolean {
   let seen = 0;
   for (const v of values) {
     if (v === null || v === undefined || v === '') continue;
-    if (typeof v === 'number' || typeof v === 'bigint') { seen++; continue; }
-    if (typeof v === 'string' && toNumber(v) !== null && /^[-+]?\d/.test(v.trim())) { seen++; continue; }
+    if (typeof v === 'number' || typeof v === 'bigint') {
+      seen++;
+      continue;
+    }
+    if (typeof v === 'string' && toNumber(v) !== null && /^[-+]?\d/.test(v.trim())) {
+      seen++;
+      continue;
+    }
     return false;
   }
   return seen > 0;

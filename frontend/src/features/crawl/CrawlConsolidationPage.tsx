@@ -129,7 +129,9 @@ function ConsolidationBody({ run }: { run: ConsolidationRun }) {
                 key={s.label}
                 className="min-w-[120px] flex-1 rounded-sm border border-border bg-card px-da-md py-[5px] da-caption"
               >
-                <StatusChip tone={STEP_TONE[s.state]}>{stepLabel(run, s.label, s.state)}</StatusChip>
+                <StatusChip tone={STEP_TONE[s.state]}>
+                  {stepLabel(run, s.label, s.state)}
+                </StatusChip>
               </li>
             ))}
           </ol>

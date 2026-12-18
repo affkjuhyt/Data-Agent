@@ -74,7 +74,9 @@ export function TestRunDrawer({
   const report = run.test_report;
   const seconds =
     run.started_at && run.finished_at
-      ? Math.round((new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000)
+      ? Math.round(
+          (new Date(run.finished_at).getTime() - new Date(run.started_at).getTime()) / 1000,
+        )
       : null;
   const subtitle = report
     ? [
@@ -118,7 +120,11 @@ export function TestRunDrawer({
         ) : (
           <>
             <div className="flex gap-da-md">
-              <Check label="Hoàn tất" value={report.completed ? 'Có' : 'Không'} tone={report.completed ? 'success' : 'error'} />
+              <Check
+                label="Hoàn tất"
+                value={report.completed ? 'Có' : 'Không'}
+                tone={report.completed ? 'success' : 'error'}
+              />
               <Check label="Hỏi người" value={`${report.human_questions} lần`} tone="info" />
               <Check
                 label="Vi phạm quyền"
@@ -138,7 +144,13 @@ export function TestRunDrawer({
             <section className="flex flex-col">
               <h3 className="text-muted-foreground da-label">Agent đã làm</h3>
               {run.test_steps.map((step, i) => (
-                <RunStep key={i} state={STEP_STATE[step.state]} title={step.title} detail={step.detail} duration="" />
+                <RunStep
+                  key={i}
+                  state={STEP_STATE[step.state]}
+                  title={step.title}
+                  detail={step.detail}
+                  duration=""
+                />
               ))}
             </section>
 
@@ -150,7 +162,10 @@ export function TestRunDrawer({
             )}
 
             {report.failures.map((failure) => (
-              <p key={failure} className="flex items-start gap-da-sm rounded-md border border-border px-da-md py-da-sm text-foreground da-caption">
+              <p
+                key={failure}
+                className="flex items-start gap-da-sm rounded-md border border-border px-da-md py-da-sm text-foreground da-caption"
+              >
                 <Icon name="alert" className="shrink-0 text-warning" />
                 {failure}
               </p>
@@ -159,7 +174,6 @@ export function TestRunDrawer({
         )}
 
         {error && <Notice tone="error">Không thực hiện được: {error}</Notice>}
-
       </div>
     </Drawer>
   );

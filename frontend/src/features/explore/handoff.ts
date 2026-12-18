@@ -55,12 +55,20 @@ export function shelvesOf(handoff: ExploreHandoff, model: ExploreModel): Opened 
   const filters: ShelfState['filters'] = [];
   for (const [code, values] of Object.entries(handoff.filters)) {
     const d = byCode.get(code);
-    if (d && values.length) filters.push({ dimension_id: d.id, op: values.length === 1 ? 'eq' : 'in', values });
+    if (d && values.length)
+      filters.push({ dimension_id: d.id, op: values.length === 1 ? 'eq' : 'in', values });
     else left.push(code);
   }
-  const period = handoff.period && /^\d{4}(-Q[1-4]|-\d{2})?$/.test(handoff.period) ? handoff.period : null;
+  const period =
+    handoff.period && /^\d{4}(-Q[1-4]|-\d{2})?$/.test(handoff.period) ? handoff.period : null;
   return {
-    shelves: { metric_ids: [handoff.metric_id], dimension_ids, filters, period, grain: handoff.grain ?? null },
+    shelves: {
+      metric_ids: [handoff.metric_id],
+      dimension_ids,
+      filters,
+      period,
+      grain: handoff.grain ?? null,
+    },
     left,
   };
 }

@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { readExploreResult, readQuestion, type ExploreModel } from './explore';
 
-const metric = (id: string, label: string) => ({ id, label, code: id, certified: true, allowed_dimension_ids: [], unit: 'amount', increase_is_bad: false, version: 1 });
-const dim = (id: string, label: string, is_time = false) => ({ id, label, code: id, is_time, incompatible_metric_ids: [], parent_id: null });
+const metric = (id: string, label: string) => ({
+  id,
+  label,
+  code: id,
+  certified: true,
+  allowed_dimension_ids: [],
+  unit: 'amount',
+  increase_is_bad: false,
+  version: 1,
+});
+const dim = (id: string, label: string, is_time = false) => ({
+  id,
+  label,
+  code: id,
+  is_time,
+  incompatible_metric_ids: [],
+  parent_id: null,
+});
 
 const model = {
-  metrics: [metric('dt', 'Doanh thu'), metric('dti', 'Doanh thu Internet'), metric('sdi', 'Số đơn Internet')],
+  metrics: [
+    metric('dt', 'Doanh thu'),
+    metric('dti', 'Doanh thu Internet'),
+    metric('sdi', 'Số đơn Internet'),
+  ],
   dimensions: [
     dim('vung', 'Vùng bán hàng'),
     dim('sp', 'Sản phẩm'),
@@ -50,7 +70,13 @@ describe('readExploreResult (K3: titles and the change column)', () => {
     const read = readExploreResult(
       run,
       data,
-      { metric_ids: ['dti'], dimension_ids: ['vung'], filters: [], grain: 'quarter', period: '2013' },
+      {
+        metric_ids: ['dti'],
+        dimension_ids: ['vung'],
+        filters: [],
+        grain: 'quarter',
+        period: '2013',
+      },
       model,
     );
     expect(read.title).toBe('Doanh thu Internet theo quý, năm 2013');

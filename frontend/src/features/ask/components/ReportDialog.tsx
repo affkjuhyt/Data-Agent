@@ -67,7 +67,9 @@ export function ReportDialog({
   };
 
   const excerpt = target
-    ? target.answer.length > EXCERPT_MAX ? `${target.answer.slice(0, EXCERPT_MAX)}…` : target.answer
+    ? target.answer.length > EXCERPT_MAX
+      ? `${target.answer.slice(0, EXCERPT_MAX)}…`
+      : target.answer
     : '';
 
   return (
@@ -81,12 +83,20 @@ export function ReportDialog({
       error={report.error && `Chưa gửi được: ${report.error.message}`}
     >
       {excerpt && (
-        <blockquote className="m-0 rounded-sm bg-subtle p-[10px] text-muted-foreground da-caption">“{excerpt}”</blockquote>
+        <blockquote className="m-0 rounded-sm bg-subtle p-[10px] text-muted-foreground da-caption">
+          “{excerpt}”
+        </blockquote>
       )}
       <fieldset className="m-0 flex flex-col gap-da-lg border-0 p-0">
         <legend className="mb-da-lg text-foreground da-body-strong">Sai ở đâu?</legend>
-        {KINDS.map(option => (
-          <Radio key={option.value} name="ask-report-kind" value={option.value} checked={kind === option.value} onChange={v => setKind(v as AnswerReportKind)}>
+        {KINDS.map((option) => (
+          <Radio
+            key={option.value}
+            name="ask-report-kind"
+            value={option.value}
+            checked={kind === option.value}
+            onChange={(v) => setKind(v as AnswerReportKind)}
+          >
             {option.label}
           </Radio>
         ))}
@@ -95,7 +105,7 @@ export function ReportDialog({
         <span className="text-foreground da-body-strong">Con số hoặc cách hiểu đúng</span>
         <Input
           value={correction}
-          onChange={e => setCorrection(e.target.value)}
+          onChange={(e) => setCorrection(e.target.value)}
           placeholder="Ví dụ: 1,86% theo số đã nộp ngày 05/10"
         />
       </label>
@@ -103,7 +113,8 @@ export function ReportDialog({
         Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi chuẩn
       </Checkbox>
       <p className="m-0 text-muted-foreground da-caption">
-        Câu trả lời được gắn nhãn “đang kiểm tra” cho mọi người đã xem. Bạn nhận kết quả trong Trung tâm thông báo.
+        Câu trả lời được gắn nhãn “đang kiểm tra” cho mọi người đã xem. Bạn nhận kết quả trong Trung
+        tâm thông báo.
       </p>
     </Dialog>
   );

@@ -21,9 +21,18 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
  * mapping step are not drawn: industry packs were dropped (01/11/2026).
  */
 const POLICY_FLAGS: { key: keyof DefaultPolicy; label: string }[] = [
-  { key: 'mask_pii', label: 'Che dữ liệu cá nhân (CMND, số tài khoản, số điện thoại) cho mọi vai trò trừ Kiểm soát' },
-  { key: 'agent_write_derived_only', label: 'Agent chỉ ghi bản derived; ghi ngược vào nguồn luôn cần duyệt' },
-  { key: 'show_filed_and_current', label: 'Câu hỏi về kỳ đã nộp luôn hiện cả số đã nộp và số hiện tại' },
+  {
+    key: 'mask_pii',
+    label: 'Che dữ liệu cá nhân (CMND, số tài khoản, số điện thoại) cho mọi vai trò trừ Kiểm soát',
+  },
+  {
+    key: 'agent_write_derived_only',
+    label: 'Agent chỉ ghi bản derived; ghi ngược vào nguồn luôn cần duyệt',
+  },
+  {
+    key: 'show_filed_and_current',
+    label: 'Câu hỏi về kỳ đã nộp luôn hiện cả số đã nộp và số hiện tại',
+  },
   { key: 'allow_external_channels', label: 'Cho phép gửi thẻ việc qua Teams, Zalo' },
 ];
 
@@ -146,7 +155,9 @@ export default function CreateDataSpacePage() {
                 {p.items.map((s) => {
                   const on = sourceIds.includes(s.id);
                   return (
-                    <Button kind="ghost" size="sm"
+                    <Button
+                      kind="ghost"
+                      size="sm"
                       key={s.id}
                       type="button"
                       aria-pressed={on}
@@ -155,7 +166,10 @@ export default function CreateDataSpacePage() {
                     >
                       <span
                         aria-hidden
-                        className={cn('size-[7px] rounded-full', on ? 'bg-success' : 'bg-border-strong')}
+                        className={cn(
+                          'size-[7px] rounded-full',
+                          on ? 'bg-success' : 'bg-border-strong',
+                        )}
                       />
                       {s.name}
                     </Button>
@@ -190,7 +204,11 @@ export default function CreateDataSpacePage() {
         </Section>
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex gap-da-md">
-          <Button kind="primary" loading={sending === 'onboarding'} onClick={() => submit('onboarding')}>
+          <Button
+            kind="primary"
+            loading={sending === 'onboarding'}
+            onClick={() => submit('onboarding')}
+          >
             Tạo Data Space
           </Button>
           <Button loading={sending === 'draft'} onClick={() => submit('draft')}>
@@ -201,7 +219,10 @@ export default function CreateDataSpacePage() {
       <aside className="flex w-[380px] shrink-0 flex-col gap-da-lg border-l border-border bg-background px-da-xl py-da-xl max-[1279px]:hidden">
         <h2 className="text-muted-foreground da-caption">Sau khi tạo</h2>
         {NEXT_STEPS.map((step) => (
-          <div key={step.title} className="flex flex-col gap-[2px] rounded-md border border-border bg-card px-[11px] py-[11px]">
+          <div
+            key={step.title}
+            className="flex flex-col gap-[2px] rounded-md border border-border bg-card px-[11px] py-[11px]"
+          >
             <span className="text-foreground da-body-strong">{step.title}</span>
             <span className="text-muted-foreground da-caption">{step.text}</span>
           </div>

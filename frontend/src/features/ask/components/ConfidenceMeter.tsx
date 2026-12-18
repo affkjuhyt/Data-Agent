@@ -31,7 +31,10 @@ export function ConfidenceMeter({ verification }: { verification: VerificationFr
     >
       <span className="inline-flex gap-[2px]" aria-hidden>
         {Array.from({ length: SEGMENTS }, (_, i) => (
-          <span key={i} className={`h-[8px] w-[6px] rounded-[1px] ${i < filled ? tone : 'bg-border'}`} />
+          <span
+            key={i}
+            className={`h-[8px] w-[6px] rounded-[1px] ${i < filled ? tone : 'bg-border'}`}
+          />
         ))}
       </span>
       Độ tin cậy {shown}%

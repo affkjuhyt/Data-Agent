@@ -174,7 +174,13 @@ export type ExploreFilter = {
 
 export type Grain = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
-const GRAIN_LABEL: Record<Grain, string> = { day: 'Ngày', week: 'Tuần', month: 'Tháng', quarter: 'Quý', year: 'Năm' };
+const GRAIN_LABEL: Record<Grain, string> = {
+  day: 'Ngày',
+  week: 'Tuần',
+  month: 'Tháng',
+  quarter: 'Quý',
+  year: 'Năm',
+};
 
 interface ExploreQueryInput {
   metric_ids: string[];
@@ -345,9 +351,13 @@ export function readExploreResult(
   const metricByCode = new Map(chosen.map((m) => [m.code, m]));
   // A cut along time the worker added for a grain (none on the shelf) is the axis, the shelf's
   // cut its series: "Doanh thu theo vùng, theo tháng" reads month by month.
-  const shelfTime = input.dimension_ids.some((id) => model.dimensions.find((d) => d.id === id)?.is_time);
-  const addedTime = input.grain && !shelfTime ? dimAt.find((i) => dimensionOf(names[i])?.is_time) : undefined;
-  const ordered = addedTime === undefined ? dimAt : [addedTime, ...dimAt.filter((i) => i !== addedTime)];
+  const shelfTime = input.dimension_ids.some(
+    (id) => model.dimensions.find((d) => d.id === id)?.is_time,
+  );
+  const addedTime =
+    input.grain && !shelfTime ? dimAt.find((i) => dimensionOf(names[i])?.is_time) : undefined;
+  const ordered =
+    addedTime === undefined ? dimAt : [addedTime, ...dimAt.filter((i) => i !== addedTime)];
   const categoryAt = ordered[0] ?? -1;
   const several = chosen.length > 1;
   const memberAt = ordered[1] ?? -1;
@@ -395,7 +405,8 @@ export function readExploreResult(
       label: key,
       short_label: key,
       values: list,
-      delta: periodSeries && list.length > 1 && first !== null && last !== null ? last - first : null,
+      delta:
+        periodSeries && list.length > 1 && first !== null && last !== null ? last - first : null,
     };
   });
 
@@ -404,13 +415,17 @@ export function readExploreResult(
   // read from ("theo ngày đặt hàng (internet)").
   const grainLabel = input.grain ? GRAIN_LABEL[input.grain] : null;
   const categoryLabel =
-    (category?.is_time && grainLabel) || category?.label || (categoryAt >= 0 ? names[categoryAt] : 'Tổng');
+    (category?.is_time && grainLabel) ||
+    category?.label ||
+    (categoryAt >= 0 ? names[categoryAt] : 'Tổng');
   const metricText = chosen.map((m) => m.label).join(', ');
   // "Q2 so với Q3" when the series are periods; ten regions were listed "Australia so với Canada
   // so với …" and the title was cut.
   const seriesText =
     periodSeries && series.length > 1 ? `, ${series.map((s) => s.label).join(' so với ')}` : '';
-  const periodText = input.period ? `, ${/^\d{4}$/.test(input.period) ? `năm ${input.period}` : input.period}` : '';
+  const periodText = input.period
+    ? `, ${/^\d{4}$/.test(input.period) ? `năm ${input.period}` : input.period}`
+    : '';
   const seconds =
     run.duration_ms !== null && run.duration_ms !== undefined
       ? ` trong ${(run.duration_ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây`
@@ -610,7 +625,13 @@ const fold = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const GRAIN_OF: Record<string, Grain> = { ngay: 'day', tuan: 'week', thang: 'month', quy: 'quarter', nam: 'year' };
+const GRAIN_OF: Record<string, Grain> = {
+  ngay: 'day',
+  tuan: 'week',
+  thang: 'month',
+  quy: 'quarter',
+  nam: 'year',
+};
 const TIME_WORD = /^(nam|quy|thang|tuan|ngay|ky)( |$)/;
 const YEAR = '((?:19|20)\\d{2})';
 
@@ -630,9 +651,18 @@ export function readQuestion(question: string, model: ExploreModel): ExploreQuer
     }
   }
   if (metric_ids.length === 0)
-    throw new V1Error(422, 'not_understood', 'Chưa nhận ra chỉ số nào trong câu; hãy nêu tên một chỉ số ở cột bên trái.');
-  const fits = (d: ExploreDimension) => !d.is_time && !TIME_WORD.test(fold(d.label)) && !metric_ids.some((id) => d.incompatible_metric_ids.includes(id));
-  const cuts = model.dimensions.filter(fits).sort((a, b) => fold(b.label).length - fold(a.label).length);
+    throw new V1Error(
+      422,
+      'not_understood',
+      'Chưa nhận ra chỉ số nào trong câu; hãy nêu tên một chỉ số ở cột bên trái.',
+    );
+  const fits = (d: ExploreDimension) =>
+    !d.is_time &&
+    !TIME_WORD.test(fold(d.label)) &&
+    !metric_ids.some((id) => d.incompatible_metric_ids.includes(id));
+  const cuts = model.dimensions
+    .filter(fits)
+    .sort((a, b) => fold(b.label).length - fold(a.label).length);
   const dimension_ids: string[] = [];
   for (const d of cuts) {
     const name = ` ${fold(d.label)} `;
@@ -641,7 +671,9 @@ export function readQuestion(question: string, model: ExploreModel): ExploreQuer
       text = text.replace(name, ' ');
     }
   }
-  for (const m of text.matchAll(/ theo (?:tung |cac )?([a-z ]+?)(?= (?:nam|quy|thang|va|voi|so|trong|cua)\b| \d| $)/g)) {
+  for (const m of text.matchAll(
+    / theo (?:tung |cac )?([a-z ]+?)(?= (?:nam|quy|thang|va|voi|so|trong|cua)\b| \d| $)/g,
+  )) {
     const said = m[1].trim();
     if (!said || TIME_WORD.test(said)) continue;
     const by = cuts
@@ -667,7 +699,10 @@ export function readQuestion(question: string, model: ExploreModel): ExploreQuer
 
 /** "Hỏi bằng lời" fills the shelves from the question at once (K2): it ran a whole agent turn
  *  (12–98 s, a conversation left in Hỏi đáp, 3 questions of 5 understood nothing). */
-export async function interpretQuestion(question: string, model: ExploreModel): Promise<ExploreQueryInput> {
+export async function interpretQuestion(
+  question: string,
+  model: ExploreModel,
+): Promise<ExploreQueryInput> {
   return readQuestion(question, model);
 }
 

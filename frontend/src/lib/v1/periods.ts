@@ -161,9 +161,7 @@ export const listPeriods = async () => {
  * own options (GET /v1/hitl-requests/{id}). Nothing is offered when the request is closed, has
  * no options or cannot be read.
  */
-async function issueOf(
-  rows: Schemas['ReconciliationView'][],
-): Promise<CloseStep['issue']> {
+async function issueOf(rows: Schemas['ReconciliationView'][]): Promise<CloseStep['issue']> {
   const row = rows.find((r) => r.status === 'mismatched' && r.hitl_request_id);
   if (!row?.hitl_request_id) return undefined;
   const hitl = await getHitl(row.hitl_request_id).catch(() => null);
@@ -182,7 +180,9 @@ function figureOf(row: Schemas['ReconciliationView']): PeriodClose['frozen_figur
   return {
     label: row.item_code,
     value:
-      row.status === 'matched' ? snapshot : `${snapshot} · lệch ${number(row.delta)} (${row.status})`,
+      row.status === 'matched'
+        ? snapshot
+        : `${snapshot} · lệch ${number(row.delta)} (${row.status})`,
   };
 }
 

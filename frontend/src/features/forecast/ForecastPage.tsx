@@ -144,7 +144,10 @@ function ForecastHub({
       />
       <ul className="flex flex-col rounded-lg border border-border bg-card px-da-xl">
         {models.map((m) => (
-          <li key={m.id} className="flex items-center gap-da-md border-b border-border py-da-md last:border-b-0">
+          <li
+            key={m.id}
+            className="flex items-center gap-da-md border-b border-border py-da-md last:border-b-0"
+          >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-foreground da-body-strong">{m.metric_name}</span>
               <span className="text-muted-foreground da-caption">
@@ -162,13 +165,7 @@ function ForecastHub({
   );
 }
 
-function ForecastBody({
-  forecast,
-  onBackToHub,
-}: {
-  forecast: Forecast;
-  onBackToHub?: () => void;
-}) {
+function ForecastBody({ forecast, onBackToHub }: { forecast: Forecast; onBackToHub?: () => void }) {
   const { navigate } = useAppState();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
@@ -407,7 +404,9 @@ function ScenarioCard({
     ? `${feature} ${change}${needsValue && amount !== null ? ` ${value.trim()}` : ''} từ ${fromLabel}`
     : '';
   const ready =
-    feature !== null && from !== null && (!needsValue || (amount !== null && !Number.isNaN(amount)));
+    feature !== null &&
+    from !== null &&
+    (!needsValue || (amount !== null && !Number.isNaN(amount)));
 
   const run = async () => {
     if (!feature || !from) return;

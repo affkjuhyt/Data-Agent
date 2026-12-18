@@ -31,7 +31,12 @@ interface DataGridProps {
   fullResult?: {
     totalRows: number;
     pageSize?: number;
-    loadRows: (params: { offset: number; limit: number; sort?: string; dir?: 'asc' | 'desc' }) => Promise<{
+    loadRows: (params: {
+      offset: number;
+      limit: number;
+      sort?: string;
+      dir?: 'asc' | 'desc';
+    }) => Promise<{
       columns: string[];
       rows: Record<string, unknown>[];
       total: number;
@@ -55,7 +60,18 @@ function compare(a: unknown, b: unknown): number {
   return String(a).localeCompare(String(b), 'en');
 }
 
-export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncation, pageSize = 10, title = 'Bảng dữ liệu', onExport, fullResult }: DataGridProps) {
+export function DataGrid({
+  columns,
+  columnUnits,
+  rows,
+  rowCount,
+  capped,
+  truncation,
+  pageSize = 10,
+  title = 'Bảng dữ liệu',
+  onExport,
+  fullResult,
+}: DataGridProps) {
   const [sort, setSort] = useState<Sort>(null);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
@@ -76,7 +92,7 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
     const out: Record<string, boolean> = {};
     const sourceRows = mode === 'full' ? fullRows : rows;
     const sourceColumns = mode === 'full' ? fullColumns : columns;
-    for (const c of sourceColumns) out[c] = isNumericColumn(sourceRows.map(r => r[c]));
+    for (const c of sourceColumns) out[c] = isNumericColumn(sourceRows.map((r) => r[c]));
     return out;
   }, [columns, fullColumns, fullRows, mode, rows]);
 
@@ -85,31 +101,41 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
     let cancelled = false;
     setFullLoading(true);
     setFullError(null);
-    fullResult.loadRows({
-      offset: fullOffset,
-      limit: fullPageSize,
-      sort: sort?.column,
-      dir: sort?.dir,
-    }).then(page => {
-      if (cancelled) return;
-      setFullColumns(page.columns.length ? page.columns : columns);
-      setFullRows(page.rows);
-      setFullTotal(page.total);
-      setFullHasMore(page.has_more);
-    }).catch(e => {
-      if (!cancelled) setFullError(e instanceof Error ? e.message : 'Không tải được toàn bộ kết quả');
-    }).finally(() => {
-      if (!cancelled) setFullLoading(false);
-    });
-    return () => { cancelled = true; };
+    fullResult
+      .loadRows({
+        offset: fullOffset,
+        limit: fullPageSize,
+        sort: sort?.column,
+        dir: sort?.dir,
+      })
+      .then((page) => {
+        if (cancelled) return;
+        setFullColumns(page.columns.length ? page.columns : columns);
+        setFullRows(page.rows);
+        setFullTotal(page.total);
+        setFullHasMore(page.has_more);
+      })
+      .catch((e) => {
+        if (!cancelled)
+          setFullError(e instanceof Error ? e.message : 'Không tải được toàn bộ kết quả');
+      })
+      .finally(() => {
+        if (!cancelled) setFullLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [columns, fullOffset, fullPageSize, fullResult, mode, sort]);
 
   const filterColumn = columns[0] ?? '';
   const filterOptions = useMemo(() => {
-    const values = [...new Set(rows.map((row) => String(row[filterColumn] ?? '')).filter(Boolean))].sort((a, b) =>
-      a.localeCompare(b, 'vi', { numeric: true }),
-    );
-    return [{ value: '_all', label: 'Giá trị: tất cả' }, ...values.map((value) => ({ value, label: value }))];
+    const values = [
+      ...new Set(rows.map((row) => String(row[filterColumn] ?? '')).filter(Boolean)),
+    ].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+    return [
+      { value: '_all', label: 'Giá trị: tất cả' },
+      ...values.map((value) => ({ value, label: value })),
+    ];
   }, [filterColumn, rows]);
   const filtered = useMemo(() => {
     const q = query.trim();
@@ -134,10 +160,17 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
   const previewTotal = sorted.length;
   const previewPages = Math.max(1, Math.ceil(previewTotal / pageSize));
   const previewPage = Math.min(page, previewPages);
-  const shown = mode === 'full' ? sorted : sorted.slice((previewPage - 1) * pageSize, previewPage * pageSize);
-  const total = mode === 'full' ? fullTotal : rowCount ?? rows.length;
+  const shown =
+    mode === 'full' ? sorted : sorted.slice((previewPage - 1) * pageSize, previewPage * pageSize);
+  const total = mode === 'full' ? fullTotal : (rowCount ?? rows.length);
   const toggleSort = (column: string) => {
-    setSort(prev => (prev?.column !== column ? { column, dir: 'asc' } : prev.dir === 'asc' ? { column, dir: 'desc' } : null));
+    setSort((prev) =>
+      prev?.column !== column
+        ? { column, dir: 'asc' }
+        : prev.dir === 'asc'
+          ? { column, dir: 'desc' }
+          : null,
+    );
     setPage(1);
     if (mode === 'full') setFullOffset(0);
   };
@@ -154,11 +187,14 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
   const truncNote = truncation?.reason
     ? truncation.reason === 'row_limit' && truncation.rows_returned
       ? `Kết quả bị cắt ở ${formatNumber(truncation.rows_returned)} dòng`
-      : TRUNCATION_LABELS[truncation.reason] ?? `kết quả bị cắt (${truncation.reason})`
+      : (TRUNCATION_LABELS[truncation.reason] ?? `kết quả bị cắt (${truncation.reason})`)
     : null;
 
   return (
-    <div data-testid="data-grid" className="flex flex-col overflow-hidden rounded-md border border-border bg-card">
+    <div
+      data-testid="data-grid"
+      className="flex flex-col overflow-hidden rounded-md border border-border bg-card"
+    >
       <div className="flex flex-wrap items-center gap-da-md border-b border-border px-da-lg py-da-sm">
         <Icon name="table" size={14} className="text-muted-foreground" />
         <span className="text-foreground da-body-strong">
@@ -194,29 +230,53 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
             variant="outline"
             label="Phạm vi bảng"
             value={mode}
-            onChange={m => { setMode(m); setFullOffset(0); }}
-            items={[{ value: 'preview', label: 'Xem trước' }, { value: 'full', label: 'Toàn bộ' }]}
+            onChange={(m) => {
+              setMode(m);
+              setFullOffset(0);
+            }}
+            items={[
+              { value: 'preview', label: 'Xem trước' },
+              { value: 'full', label: 'Toàn bộ' },
+            ]}
           />
         )}
         {onExport && (
-          <Button kind="ghost" size="sm" icon="download" onClick={onExport} title="Tải bảng này dạng CSV (mở được bằng Excel)">
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="download"
+            onClick={onExport}
+            title="Tải bảng này dạng CSV (mở được bằng Excel)"
+          >
             CSV xem trước
           </Button>
         )}
         {fullResult?.onExportXlsx && (
-          <Button kind="ghost" size="sm" icon="sheet" onClick={exportXlsx} loading={xlsxLoading} title="Tải Excel gồm trang Dữ liệu và Nguồn">
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="sheet"
+            onClick={exportXlsx}
+            loading={xlsxLoading}
+            title="Tải Excel gồm trang Dữ liệu và Nguồn"
+          >
             {xlsxLoading ? 'Đang tạo…' : 'Excel kèm nguồn'}
           </Button>
         )}
       </div>
       {fullError && (
-        <p role="alert" className="m-0 border-b border-border px-da-lg py-da-sm text-error da-caption">{fullError}</p>
+        <p
+          role="alert"
+          className="m-0 border-b border-border px-da-lg py-da-sm text-error da-caption"
+        >
+          {fullError}
+        </p>
       )}
       <div className={cn('overflow-x-auto', fullLoading && 'opacity-55')}>
         <table className="w-full border-collapse da-table">
           <thead>
             <tr>
-              {activeColumns.map(c => {
+              {activeColumns.map((c) => {
                 const active = sort?.column === c;
                 return (
                   <th
@@ -229,8 +289,14 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
                       active ? 'text-foreground' : 'text-muted-foreground',
                     )}
                   >
-                    <span className={cn('inline-flex items-center gap-da-xs', numeric[c] && 'flex-row-reverse')}>
-                      {c}{columnUnits?.[c] ? ` (${columnUnits[c]})` : ''}
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-da-xs',
+                        numeric[c] && 'flex-row-reverse',
+                      )}
+                    >
+                      {c}
+                      {columnUnits?.[c] ? ` (${columnUnits[c]})` : ''}
                       <span aria-hidden className={active ? 'opacity-100' : 'opacity-40'}>
                         {active ? (sort!.dir === 'asc' ? '↑' : '↓') : '↕'}
                       </span>
@@ -243,25 +309,30 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
           <tbody>
             {shown.length === 0 ? (
               <tr>
-                <td colSpan={Math.max(1, activeColumns.length)} className="px-da-lg py-da-xl text-center text-muted-foreground">
+                <td
+                  colSpan={Math.max(1, activeColumns.length)}
+                  className="px-da-lg py-da-xl text-center text-muted-foreground"
+                >
                   Không có dòng nào khớp điều kiện
                 </td>
               </tr>
-            ) : shown.map((row, i) => (
-              <tr key={i} className="border-b border-border last:border-b-0">
-                {activeColumns.map(c => (
-                  <td
-                    key={c}
-                    className={cn(
-                      'whitespace-nowrap px-da-lg py-da-sm text-foreground tabular-nums',
-                      numeric[c] ? 'text-right da-mono' : 'text-left',
-                    )}
-                  >
-                    {formatCell(row[c])}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            ) : (
+              shown.map((row, i) => (
+                <tr key={i} className="border-b border-border last:border-b-0">
+                  {activeColumns.map((c) => (
+                    <td
+                      key={c}
+                      className={cn(
+                        'whitespace-nowrap px-da-lg py-da-sm text-foreground tabular-nums',
+                        numeric[c] ? 'text-right da-mono' : 'text-left',
+                      )}
+                    >
+                      {formatCell(row[c])}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -274,7 +345,12 @@ export function DataGrid({ columns, columnUnits, rows, rowCount, capped, truncat
         {fullLoading && <span>Đang tải toàn bộ kết quả…</span>}
         {truncNote && <span className="text-warning">{truncNote}</span>}
         {mode === 'preview' && (
-          <Pagination page={previewPage} pageSize={pageSize} total={previewTotal} onPage={setPage} />
+          <Pagination
+            page={previewPage}
+            pageSize={pageSize}
+            total={previewTotal}
+            onPage={setPage}
+          />
         )}
         {mode === 'full' && fullOffset > 0 && (
           <Button

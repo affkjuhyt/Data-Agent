@@ -127,7 +127,8 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
   const [headers, setHeaders] = useState(headersText(config?.request ?? EMPTY));
   const [mapping, setMapping] = useState<ApiFieldMapping[]>(config?.mapping ?? []);
   const mappingView = useTableView(mapping, {
-    search: (field) => `${field.path} ${field.column} ${TYPE_LABEL[field.type]} ${field.note ?? ''}`,
+    search: (field) =>
+      `${field.path} ${field.column} ${TYPE_LABEL[field.type]} ${field.note ?? ''}`,
     filters: [{ id: 'type', label: 'Kiểu', value: (field) => TYPE_LABEL[field.type] }],
     sorts: [
       { id: 'path', value: (field) => field.path },
@@ -413,69 +414,77 @@ function ApiForm({ config }: { config: ApiSourceConfig | null }) {
             </div>
             {mapping.length > 0 && (
               <>
-              <TableToolbar view={mappingView} placeholder="Tìm trường…" searchLabel="Tìm trường" />
-              <div className="overflow-hidden rounded-md border border-border bg-card">
-                <table className="w-full table-fixed border-collapse">
-                  <thead>
-                    <tr className="bg-subtle text-left text-muted-foreground da-label">
-                      <SortableTh
-                        view={mappingView}
-                        column="path"
-                        className="w-[206px] px-da-md py-da-sm font-medium"
-                      >
-                        Trường JSON
-                      </SortableTh>
-                      <SortableTh
-                        view={mappingView}
-                        column="column"
-                        className="w-[206px] px-da-md py-da-sm font-medium"
-                      >
-                        Cột đích
-                      </SortableTh>
-                      <SortableTh
-                        view={mappingView}
-                        column="type"
-                        className="w-[108px] px-da-md py-da-sm font-medium"
-                      >
-                        Kiểu
-                      </SortableTh>
-                      <SortableTh view={mappingView} column="note" className="px-da-md py-da-sm font-medium">
-                        Ghi chú
-                      </SortableTh>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {mappingView.rows.map((m) => (
-                      <tr key={m.path} className="border-t border-border">
-                        <td className="truncate px-da-md py-da-sm text-foreground da-mono">
-                          {m.path}
-                        </td>
-                        <td className="px-da-md py-da-xs">
-                          <Input
-                            className="w-full"
-                            aria-label={`Cột đích của ${m.path}`}
-                            value={m.column}
-                            onChange={(e) =>
-                              setMapping((all) =>
-                                all.map((x) =>
-                                  x.path === m.path ? { ...x, column: e.target.value } : x,
-                                ),
-                              )
-                            }
-                          />
-                        </td>
-                        <td className="px-da-md py-da-sm text-foreground da-body-small">
-                          {TYPE_LABEL[m.type]}
-                        </td>
-                        <td className="px-da-md py-da-sm text-foreground da-body-small">
-                          {m.note ?? ''}
-                        </td>
+                <TableToolbar
+                  view={mappingView}
+                  placeholder="Tìm trường…"
+                  searchLabel="Tìm trường"
+                />
+                <div className="overflow-hidden rounded-md border border-border bg-card">
+                  <table className="w-full table-fixed border-collapse">
+                    <thead>
+                      <tr className="bg-subtle text-left text-muted-foreground da-label">
+                        <SortableTh
+                          view={mappingView}
+                          column="path"
+                          className="w-[206px] px-da-md py-da-sm font-medium"
+                        >
+                          Trường JSON
+                        </SortableTh>
+                        <SortableTh
+                          view={mappingView}
+                          column="column"
+                          className="w-[206px] px-da-md py-da-sm font-medium"
+                        >
+                          Cột đích
+                        </SortableTh>
+                        <SortableTh
+                          view={mappingView}
+                          column="type"
+                          className="w-[108px] px-da-md py-da-sm font-medium"
+                        >
+                          Kiểu
+                        </SortableTh>
+                        <SortableTh
+                          view={mappingView}
+                          column="note"
+                          className="px-da-md py-da-sm font-medium"
+                        >
+                          Ghi chú
+                        </SortableTh>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <TablePager view={mappingView} />
+                    </thead>
+                    <tbody>
+                      {mappingView.rows.map((m) => (
+                        <tr key={m.path} className="border-t border-border">
+                          <td className="truncate px-da-md py-da-sm text-foreground da-mono">
+                            {m.path}
+                          </td>
+                          <td className="px-da-md py-da-xs">
+                            <Input
+                              className="w-full"
+                              aria-label={`Cột đích của ${m.path}`}
+                              value={m.column}
+                              onChange={(e) =>
+                                setMapping((all) =>
+                                  all.map((x) =>
+                                    x.path === m.path ? { ...x, column: e.target.value } : x,
+                                  ),
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="px-da-md py-da-sm text-foreground da-body-small">
+                            {TYPE_LABEL[m.type]}
+                          </td>
+                          <td className="px-da-md py-da-sm text-foreground da-body-small">
+                            {m.note ?? ''}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <TablePager view={mappingView} />
               </>
             )}
           </>

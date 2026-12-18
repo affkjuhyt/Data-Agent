@@ -12,15 +12,18 @@ export function NoAccount({ email, onRetry }: { email?: string; onRetry: () => v
   return (
     <AuthScreen icon="clock" title="Chưa có tài khoản trong tổ chức">
       <p className="text-center text-muted-foreground da-body">
-        Tài khoản{email ? ` ${email}` : ''} đã đăng nhập được nhưng chưa được kích hoạt trong Data Agent.
-        Quản trị cần thêm bạn vào một nhóm trong thư mục của tổ chức; sau lần đồng bộ kế tiếp bạn
-        dùng được ngay.
+        Tài khoản{email ? ` ${email}` : ''} đã đăng nhập được nhưng chưa được kích hoạt trong Data
+        Agent. Quản trị cần thêm bạn vào một nhóm trong thư mục của tổ chức; sau lần đồng bộ kế tiếp
+        bạn dùng được ngay.
       </p>
       <div className="flex flex-col gap-da-sm">
         <Button icon="refresh" onClick={onRetry}>
           Kiểm tra lại
         </Button>
-        <Button kind="secondary" onClick={() => keycloak.logout({ redirectUri: signedOutAddress() })}>
+        <Button
+          kind="secondary"
+          onClick={() => keycloak.logout({ redirectUri: signedOutAddress() })}
+        >
           Đăng xuất
         </Button>
       </div>

@@ -5,7 +5,9 @@ import { agentStatus, sevenDaysText } from './agentStatus';
 
 describe('agent team rows', () => {
   it('gives each agent its most urgent status', () => {
-    const status = Object.fromEntries(agentsFixture().map((a) => [a.code, agentStatus(readAgent(a)).label]));
+    const status = Object.fromEntries(
+      agentsFixture().map((a) => [a.code, agentStatus(readAgent(a)).label]),
+    );
     expect(status).toEqual({
       RECONCILE: 'Đang chạy',
       ANALYSIS: 'Chờ bạn',

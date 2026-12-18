@@ -43,7 +43,9 @@ export default function ProfilePage() {
                 {
                   key: 'role',
                   label: 'Vai trò',
-                  value: data.roles.length ? data.roles.map(roleLabel).join('; ') : 'Chưa có vai trò',
+                  value: data.roles.length
+                    ? data.roles.map(roleLabel).join('; ')
+                    : 'Chưa có vai trò',
                 },
                 {
                   key: 'spaces',

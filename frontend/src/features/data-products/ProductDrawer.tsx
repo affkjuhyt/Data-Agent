@@ -53,7 +53,9 @@ export function ProductDrawer({ id, onClose }: { id: string; onClose: () => void
             </p>
           )}
         </div>
-        <Button kind="ghost" size="sm"
+        <Button
+          kind="ghost"
+          size="sm"
           type="button"
           aria-label="Đóng"
           onClick={onClose}
@@ -133,43 +135,55 @@ function ContractTab({
     <>
       {product.contract.length > 0 ? (
         <>
-        <TableToolbar view={contract} placeholder="Tìm trường…" searchLabel="Tìm trường" />
-        <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-lg border border-border da-caption">
-          <thead>
-            <tr className="bg-subtle text-left text-muted-foreground da-label">
-              <SortableTh view={contract} column="name" className="w-[118px] px-da-md py-da-sm font-medium">
-                Trường
-              </SortableTh>
-              <SortableTh view={contract} column="type" className="w-[100px] px-da-md py-da-sm font-medium">
-                Kiểu
-              </SortableTh>
-              <SortableTh view={contract} column="description" className="px-da-md py-da-sm font-medium">
-                Mô tả
-              </SortableTh>
-            </tr>
-          </thead>
-          <tbody>
-            {contract.rows.map((c) => (
-              <tr key={c.name}>
-                <td
-                  className={cn(
-                    'break-words border-t border-border px-da-md py-da-sm da-mono',
-                    c.changed ? 'text-warning' : 'text-foreground',
-                  )}
+          <TableToolbar view={contract} placeholder="Tìm trường…" searchLabel="Tìm trường" />
+          <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-lg border border-border da-caption">
+            <thead>
+              <tr className="bg-subtle text-left text-muted-foreground da-label">
+                <SortableTh
+                  view={contract}
+                  column="name"
+                  className="w-[118px] px-da-md py-da-sm font-medium"
                 >
-                  {c.name}
-                </td>
-                <td className="break-words border-t border-border px-da-md py-da-sm text-muted-foreground da-mono">
-                  {c.type}
-                </td>
-                <td className="border-t border-border px-da-md py-da-sm text-foreground">
-                  {c.description}
-                </td>
+                  Trường
+                </SortableTh>
+                <SortableTh
+                  view={contract}
+                  column="type"
+                  className="w-[100px] px-da-md py-da-sm font-medium"
+                >
+                  Kiểu
+                </SortableTh>
+                <SortableTh
+                  view={contract}
+                  column="description"
+                  className="px-da-md py-da-sm font-medium"
+                >
+                  Mô tả
+                </SortableTh>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <TablePager view={contract} />
+            </thead>
+            <tbody>
+              {contract.rows.map((c) => (
+                <tr key={c.name}>
+                  <td
+                    className={cn(
+                      'break-words border-t border-border px-da-md py-da-sm da-mono',
+                      c.changed ? 'text-warning' : 'text-foreground',
+                    )}
+                  >
+                    {c.name}
+                  </td>
+                  <td className="break-words border-t border-border px-da-md py-da-sm text-muted-foreground da-mono">
+                    {c.type}
+                  </td>
+                  <td className="border-t border-border px-da-md py-da-sm text-foreground">
+                    {c.description}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <TablePager view={contract} />
         </>
       ) : (
         <p className="text-muted-foreground da-body-small">Chưa có contract.</p>
@@ -256,38 +270,46 @@ function ConsumersTab({ product }: { product: DataProductDetail }) {
     <div className="flex flex-col gap-da-lg">
       {product.consumers.length > 0 && (
         <>
-        <TableToolbar view={view} placeholder="Tìm Data Space…" searchLabel="Tìm Data Space" />
-        <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
-          <thead>
-            <tr className="bg-subtle text-left text-muted-foreground da-label">
-              <SortableTh view={view} column="space" className="px-da-md py-da-sm font-medium">
-                Data Space
-              </SortableTh>
-              <SortableTh view={view} column="use" className="w-[140px] px-da-md py-da-sm font-medium">
-                Dùng cho
-              </SortableTh>
-              <SortableTh view={view} column="version" className="w-[82px] px-da-md py-da-sm font-medium">
-                Phiên bản
-              </SortableTh>
-            </tr>
-          </thead>
-          <tbody>
-            {view.rows.map((c) => (
-              <tr key={c.data_space_name}>
-                <td className="border-t border-border px-da-md py-da-sm text-foreground da-body-strong">
-                  {c.data_space_name}
-                </td>
-                <td className="border-t border-border px-da-md py-da-sm text-foreground da-body-small">
-                  {c.used_for}
-                </td>
-                <td className="border-t border-border px-da-md py-da-sm text-foreground da-mono">
-                  {c.version}
-                </td>
+          <TableToolbar view={view} placeholder="Tìm Data Space…" searchLabel="Tìm Data Space" />
+          <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
+            <thead>
+              <tr className="bg-subtle text-left text-muted-foreground da-label">
+                <SortableTh view={view} column="space" className="px-da-md py-da-sm font-medium">
+                  Data Space
+                </SortableTh>
+                <SortableTh
+                  view={view}
+                  column="use"
+                  className="w-[140px] px-da-md py-da-sm font-medium"
+                >
+                  Dùng cho
+                </SortableTh>
+                <SortableTh
+                  view={view}
+                  column="version"
+                  className="w-[82px] px-da-md py-da-sm font-medium"
+                >
+                  Phiên bản
+                </SortableTh>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <TablePager view={view} />
+            </thead>
+            <tbody>
+              {view.rows.map((c) => (
+                <tr key={c.data_space_name}>
+                  <td className="border-t border-border px-da-md py-da-sm text-foreground da-body-strong">
+                    {c.data_space_name}
+                  </td>
+                  <td className="border-t border-border px-da-md py-da-sm text-foreground da-body-small">
+                    {c.used_for}
+                  </td>
+                  <td className="border-t border-border px-da-md py-da-sm text-foreground da-mono">
+                    {c.version}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <TablePager view={view} />
         </>
       )}
       <p className="text-muted-foreground da-caption">
@@ -319,45 +341,53 @@ function VersionsTab({ product }: { product: DataProductDetail }) {
   });
   return (
     <div className="flex flex-col gap-da-md">
-    <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản" />
-    <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
-      <thead>
-        <tr className="bg-subtle text-left text-muted-foreground da-label">
-          <SortableTh view={view} column="version" className="w-[92px] px-da-md py-da-sm font-medium">
-            Phiên bản
-          </SortableTh>
-          <SortableTh view={view} column="change" className="px-da-md py-da-sm font-medium">
-            Thay đổi
-          </SortableTh>
-          <SortableTh view={view} column="state" className="w-[122px] px-da-md py-da-sm font-medium">
-            Trạng thái
-          </SortableTh>
-        </tr>
-      </thead>
-      <tbody>
-        {view.rows.map((v) => {
-          const state = VERSION[v.state];
-          return (
-            <tr key={v.version}>
-              <td className="border-t border-border px-da-md py-da-sm text-foreground da-mono">
-                {v.version}
-              </td>
-              <td className="border-t border-border px-da-md py-da-sm text-foreground da-body-small">
-                {v.change}
-              </td>
-              <td className="border-t border-border px-da-md py-da-sm">
-                {state.dot ? (
-                  <StatusChip tone={state.dot}>{state.label}</StatusChip>
-                ) : (
-                  <Badge>{state.label}</Badge>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-    <TablePager view={view} />
+      <TableToolbar view={view} placeholder="Tìm phiên bản…" searchLabel="Tìm phiên bản" />
+      <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-md border border-border bg-card">
+        <thead>
+          <tr className="bg-subtle text-left text-muted-foreground da-label">
+            <SortableTh
+              view={view}
+              column="version"
+              className="w-[92px] px-da-md py-da-sm font-medium"
+            >
+              Phiên bản
+            </SortableTh>
+            <SortableTh view={view} column="change" className="px-da-md py-da-sm font-medium">
+              Thay đổi
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="state"
+              className="w-[122px] px-da-md py-da-sm font-medium"
+            >
+              Trạng thái
+            </SortableTh>
+          </tr>
+        </thead>
+        <tbody>
+          {view.rows.map((v) => {
+            const state = VERSION[v.state];
+            return (
+              <tr key={v.version}>
+                <td className="border-t border-border px-da-md py-da-sm text-foreground da-mono">
+                  {v.version}
+                </td>
+                <td className="border-t border-border px-da-md py-da-sm text-foreground da-body-small">
+                  {v.change}
+                </td>
+                <td className="border-t border-border px-da-md py-da-sm">
+                  {state.dot ? (
+                    <StatusChip tone={state.dot}>{state.label}</StatusChip>
+                  ) : (
+                    <Badge>{state.label}</Badge>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <TablePager view={view} />
     </div>
   );
 }

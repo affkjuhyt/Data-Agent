@@ -130,7 +130,9 @@ function DataSpaceList() {
                   {view.rows.map((s) => (
                     <tr key={s.id} className="border-b border-border align-middle hover:bg-subtle">
                       <td className="px-da-lg py-da-md">
-                        <Button kind="ghost" size="sm"
+                        <Button
+                          kind="ghost"
+                          size="sm"
                           type="button"
                           className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
                           onClick={() => navigate('admin', 'DATA_SPACES', s.id)}
@@ -146,7 +148,9 @@ function DataSpaceList() {
                         {s.member_count === null ? '—' : count(s.member_count)}
                       </td>
                       <td className="px-da-lg py-da-md">
-                        <StatusChip tone={STATUS[s.status].tone}>{STATUS[s.status].label}</StatusChip>
+                        <StatusChip tone={STATUS[s.status].tone}>
+                          {STATUS[s.status].label}
+                        </StatusChip>
                       </td>
                     </tr>
                   ))}

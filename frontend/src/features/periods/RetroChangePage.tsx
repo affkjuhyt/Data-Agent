@@ -86,7 +86,8 @@ function RetroBody({ change }: { change: RetroChange }) {
     pageSize: 50,
   });
   const impact = useTableView(change.impact, {
-    search: (row) => `${row.metric} ${row.locked} ${row.recalculated} ${row.delta} ${row.published_to ?? ''}`,
+    search: (row) =>
+      `${row.metric} ${row.locked} ${row.recalculated} ${row.delta} ${row.published_to ?? ''}`,
     filters: [
       {
         id: 'published',
@@ -164,41 +165,63 @@ function RetroBody({ change }: { change: RetroChange }) {
           )}
           {/* RetroChangeView names no source rows (PROPOSAL): the block shows only with them. */}
           {change.source_changes.length > 0 && (
-          <>
-          <h2 className="text-foreground da-heading-3">Thay đổi trong nguồn</h2>
-          <TableToolbar view={sources} placeholder="Tìm bảng…" searchLabel="Tìm thay đổi nguồn" />
-          <table className="w-full table-fixed border-collapse">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                <SortableTh view={sources} column="table" className="w-[200px] px-da-lg py-da-md font-normal">
-                  Bảng
-                </SortableTh>
-                <SortableTh view={sources} column="rows" className="w-[100px] px-da-lg py-da-md font-normal">
-                  Dòng đổi
-                </SortableTh>
-                <SortableTh view={sources} column="fields" className="px-da-lg py-da-md font-normal">
-                  Trường
-                </SortableTh>
-                <SortableTh view={sources} column="when" className="w-[180px] px-da-lg py-da-md font-normal">
-                  Thời điểm sửa ở nguồn
-                </SortableTh>
-              </tr>
-            </thead>
-            <tbody>
-              {sources.rows.map((row) => (
-                <tr key={row.table} className="border-b border-border">
-                  <td className="px-da-lg py-da-md text-foreground da-mono">{row.table}</td>
-                  <td className="px-da-lg py-da-md text-foreground da-mono">{row.rows}</td>
-                  <td className="px-da-lg py-da-md text-muted-foreground da-mono">{row.fields}</td>
-                  <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
-                    {row.changed_at_text}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <TablePager view={sources} />
-          </>
+            <>
+              <h2 className="text-foreground da-heading-3">Thay đổi trong nguồn</h2>
+              <TableToolbar
+                view={sources}
+                placeholder="Tìm bảng…"
+                searchLabel="Tìm thay đổi nguồn"
+              />
+              <table className="w-full table-fixed border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                    <SortableTh
+                      view={sources}
+                      column="table"
+                      className="w-[200px] px-da-lg py-da-md font-normal"
+                    >
+                      Bảng
+                    </SortableTh>
+                    <SortableTh
+                      view={sources}
+                      column="rows"
+                      className="w-[100px] px-da-lg py-da-md font-normal"
+                    >
+                      Dòng đổi
+                    </SortableTh>
+                    <SortableTh
+                      view={sources}
+                      column="fields"
+                      className="px-da-lg py-da-md font-normal"
+                    >
+                      Trường
+                    </SortableTh>
+                    <SortableTh
+                      view={sources}
+                      column="when"
+                      className="w-[180px] px-da-lg py-da-md font-normal"
+                    >
+                      Thời điểm sửa ở nguồn
+                    </SortableTh>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sources.rows.map((row) => (
+                    <tr key={row.table} className="border-b border-border">
+                      <td className="px-da-lg py-da-md text-foreground da-mono">{row.table}</td>
+                      <td className="px-da-lg py-da-md text-foreground da-mono">{row.rows}</td>
+                      <td className="px-da-lg py-da-md text-muted-foreground da-mono">
+                        {row.fields}
+                      </td>
+                      <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
+                        {row.changed_at_text}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <TablePager view={sources} />
+            </>
           )}
 
           <h2 className="text-foreground da-heading-3">Ảnh hưởng tới số đã khoá</h2>
@@ -209,16 +232,32 @@ function RetroBody({ change }: { change: RetroChange }) {
                 <SortableTh view={impact} column="metric" className="px-da-lg py-da-md font-normal">
                   Chỉ số
                 </SortableTh>
-                <SortableTh view={impact} column="locked" className="w-[110px] px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={impact}
+                  column="locked"
+                  className="w-[110px] px-da-lg py-da-md font-normal"
+                >
                   Đã khoá
                 </SortableTh>
-                <SortableTh view={impact} column="recalc" className="w-[110px] px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={impact}
+                  column="recalc"
+                  className="w-[110px] px-da-lg py-da-md font-normal"
+                >
                   Nếu tính lại
                 </SortableTh>
-                <SortableTh view={impact} column="delta" className="w-[110px] px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={impact}
+                  column="delta"
+                  className="w-[110px] px-da-lg py-da-md font-normal"
+                >
                   Lệch
                 </SortableTh>
-                <SortableTh view={impact} column="published" className="w-[140px] px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={impact}
+                  column="published"
+                  className="w-[140px] px-da-lg py-da-md font-normal"
+                >
                   Đã công bố?
                 </SortableTh>
               </tr>

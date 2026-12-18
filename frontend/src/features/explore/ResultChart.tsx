@@ -90,7 +90,9 @@ export function ResultChart({
   const few = data.length <= 24;
   const longNames = few && data.length > 6 && result.rows.some((r) => r.label.length > 9);
   const tick = (v: number) =>
-    result.unit === 'percent' || Math.abs(v) < 10_000 ? formatValue(v, result.unit) : formatCompact(v);
+    result.unit === 'percent' || Math.abs(v) < 10_000
+      ? formatValue(v, result.unit)
+      : formatCompact(v);
   const axes = (
     <>
       <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />

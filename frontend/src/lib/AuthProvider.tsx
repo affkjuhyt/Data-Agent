@@ -11,18 +11,18 @@ import { Button } from '../design-system/Button';
 import { Notice } from '../design-system/Notice';
 
 interface AuthUser {
-  id:    string;
+  id: string;
   email: string;
-  name:  string;
+  name: string;
   token: string;
 }
 
 interface AuthCtx {
-  user:    AuthUser | null;
+  user: AuthUser | null;
   /** The user's account in the organisation (GET /v1/me); null before it loads. */
-  me:      Me | null;
+  me: Me | null;
   loading: boolean;
-  logout:  () => void;
+  logout: () => void;
 }
 
 type AccountState = 'checking' | 'active' | 'no_account';
@@ -35,19 +35,19 @@ const buildUser = (): AuthUser | null => {
   if (!keycloak.authenticated || !keycloak.tokenParsed) return null;
   const p = keycloak.tokenParsed as any;
   return {
-    id:    p.sub,
+    id: p.sub,
     email: p.email ?? '',
-    name:  p.name ?? p.preferred_username ?? '',
+    name: p.name ?? p.preferred_username ?? '',
     token: keycloak.token ?? '',
   };
 };
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const [user, setUser]               = useState<AuthUser | null>(null);
-  const [loading, setLoading]         = useState(true);
-  const [error, setError]             = useState<string | null>(null);
-  const [account, setAccount]         = useState<AccountState>('checking');
-  const [me, setMe]                   = useState<Me | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [account, setAccount] = useState<AccountState>('checking');
+  const [me, setMe] = useState<Me | null>(null);
 
   // Roles and capabilities live in org.* and change without a re-login, so they come from the
   // API, never from the token. 403 is "no active account here"; anything else is an outage the
@@ -85,31 +85,30 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     keycloak
       .init({
-        onLoad:           'check-sso',
+        onLoad: 'check-sso',
         // The dev/prod frontend and Keycloak normally have different origins
         // (for example localhost:30280 and 10.10.55.101:30110). Chrome blocks
         // the silent third-party iframe in that arrangement, leaving keycloak-js
         // waiting forever for the postMessage. The redirect check is one short
         // round-trip and works with the same client redirect allow-list.
         checkLoginIframe: false,
-        pkceMethod:       'S256',
+        pkceMethod: 'S256',
       })
-      .then(async authenticated => {
+      .then(async (authenticated) => {
         if (authenticated) {
           const u = buildUser();
           setUser(u);
           if (u) await loadAccount();
         }
       })
-      .catch(err => {
+      .catch((err) => {
         const msg = err instanceof Error ? err.message : JSON.stringify(err);
         console.error('Keycloak init failed:', err);
         setError(msg || 'Không kết nối được máy chủ xác thực.');
       })
       .finally(() => setLoading(false));
 
-    keycloak.onTokenExpired = () =>
-      keycloak.updateToken(30).catch(() => keycloak.login());
+    keycloak.onTokenExpired = () => keycloak.updateToken(30).catch(() => keycloak.login());
   }, []);
 
   const logout = () => keycloak.logout({ redirectUri: signedOutAddress() });
@@ -117,7 +116,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   if (loading) {
     return (
       <AuthScreen icon="lock" title="Đang đăng nhập…">
-        <p className="text-center text-muted-foreground da-body">Đang kết nối tới máy chủ xác thực.</p>
+        <p className="text-center text-muted-foreground da-body">
+          Đang kết nối tới máy chủ xác thực.
+        </p>
       </AuthScreen>
     );
   }
@@ -145,9 +146,5 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   if (account === 'no_account') return <NoAccount email={user.email} onRetry={loadAccount} />;
 
-  return (
-    <Ctx.Provider value={{ user, me, loading, logout }}>
-      {children}
-    </Ctx.Provider>
-  );
+  return <Ctx.Provider value={{ user, me, loading, logout }}>{children}</Ctx.Provider>;
 };

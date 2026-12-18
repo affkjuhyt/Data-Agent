@@ -32,9 +32,7 @@ const CHART_TYPES = new Set([
 
 function specOf(raw: unknown): StepChartSpec | null {
   if (!isRecord(raw)) return null;
-  return typeof raw.type === 'string' &&
-    CHART_TYPES.has(raw.type) &&
-    typeof raw.x === 'string'
+  return typeof raw.type === 'string' && CHART_TYPES.has(raw.type) && typeof raw.x === 'string'
     ? (raw as unknown as StepChartSpec)
     : null;
 }

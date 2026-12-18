@@ -3,8 +3,8 @@
  * the app. Add new providers here as features grow — keeps individual tests
  * from having to mount the whole tree.
  */
-import { render, type RenderOptions } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import { render, type RenderOptions } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
 
 type ProvidersProps = { children: ReactNode };
 
@@ -15,12 +15,9 @@ function AllProviders({ children }: ProvidersProps) {
   return <>{children}</>;
 }
 
-function renderWithProviders(
-  ui: ReactElement,
-  options?: Omit<RenderOptions, "wrapper">,
-) {
+function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) {
   return render(ui, { wrapper: AllProviders, ...options });
 }
 
-export * from "@testing-library/react";
+export * from '@testing-library/react';
 export { renderWithProviders as render };

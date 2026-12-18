@@ -81,14 +81,23 @@ function evalWorker({ passes, sets = [spaceSet] }: { passes: boolean; sets?: unk
     http.get('*/v1/eval-runs/er-1', () => {
       polls += 1;
       if (polls === 1)
-        return HttpResponse.json({ code: 'not_found', detail: 'Eval run not found.' }, { status: 404 });
+        return HttpResponse.json(
+          { code: 'not_found', detail: 'Eval run not found.' },
+          { status: 404 },
+        );
       if (passes) status = 'passed';
       return HttpResponse.json(run(passes ? 118 : 90));
     }),
     http.post('*/v1/agents/a-1/deployments', async ({ request }) => {
       deployed.push(((await request.json()) as { config_version: number }).config_version);
       return HttpResponse.json(
-        { id: 'dep-1', agent_id: 'a-1', config_version: 1, traffic_pct: 100, status: 'pending_approval' },
+        {
+          id: 'dep-1',
+          agent_id: 'a-1',
+          config_version: 1,
+          traffic_pct: 100,
+          status: 'pending_approval',
+        },
         { status: 201 },
       );
     }),
@@ -114,7 +123,10 @@ describe('activating an agent version', () => {
   });
 
   it('says a Data Space without an eval set must get one, without asking for a run', async () => {
-    const api = evalWorker({ passes: true, sets: [{ ...spaceSet, data_space_id: null, subject_type: 'agent' }] });
+    const api = evalWorker({
+      passes: true,
+      sets: [{ ...spaceSet, data_space_id: null, subject_type: 'agent' }],
+    });
     await expect(activateAgent('a-1', 1, instant)).rejects.toThrow(/chưa có bộ đánh giá/);
     expect(api.deployed).toEqual([]);
   });

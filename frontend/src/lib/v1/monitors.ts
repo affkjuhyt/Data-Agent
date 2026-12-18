@@ -111,9 +111,7 @@ function readMonitor(
         .join(' · '),
     rule_kind: raw.rule_kind as RuleKind,
     condition_text: raw.condition_text ?? conditionText(raw.rule_kind, raw.rule),
-    state:
-      raw.state ??
-      (raw.status === 'paused' ? 'muted' : latest?.open ? 'alerting' : 'normal'),
+    state: raw.state ?? (raw.status === 'paused' ? 'muted' : latest?.open ? 'alerting' : 'normal'),
     last_fired_at: raw.last_fired_at ?? latest?.fired_at ?? null,
     last_alert_id: raw.last_alert_id ?? latest?.id ?? null,
     channels_text: raw.channels_text ?? channelsText(raw.recipients),
@@ -159,7 +157,9 @@ export const listMonitors = async (): Promise<Page<Monitor>> => {
       latest.set(a.monitor_id, { id: a.id, fired_at: a.fired_at, open });
     else if (open) seen.open = true;
   }
-  const owners = await personNames(page.items.filter((m) => m.owner_id !== me).map((m) => m.owner_id));
+  const owners = await personNames(
+    page.items.filter((m) => m.owner_id !== me).map((m) => m.owner_id),
+  );
   return {
     ...page,
     items: page.items.map((m) => readMonitor(m, { metrics, me, latest, owners })),

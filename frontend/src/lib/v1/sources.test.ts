@@ -345,12 +345,27 @@ describe('sources from the api', () => {
         HttpResponse.json({
           items: [
             job({ id: 'ok' }),
-            job({ id: 'failing', status: 'failing', last_run: { status: 'failed', started_at: now } }),
-            job({ id: 'drift', status: 'schema_drift', last_run: { status: 'schema_drift', started_at: now } }),
+            job({
+              id: 'failing',
+              status: 'failing',
+              last_run: { status: 'failed', started_at: now },
+            }),
+            job({
+              id: 'drift',
+              status: 'schema_drift',
+              last_run: { status: 'schema_drift', started_at: now },
+            }),
             job({ id: 'late', lag_seconds: 7200 }),
             job({ id: 'running', last_run: { status: 'running', started_at: now } }),
             job({ id: 'draft', status: 'draft', last_run: null }),
-            job({ id: 'old', last_run: { status: 'succeeded', rows_written: 9, started_at: '2020-01-01T00:00:00Z' } }),
+            job({
+              id: 'old',
+              last_run: {
+                status: 'succeeded',
+                rows_written: 9,
+                started_at: '2020-01-01T00:00:00Z',
+              },
+            }),
           ],
           next_page_token: '',
         }),

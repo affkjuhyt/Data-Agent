@@ -7,11 +7,21 @@ import { StepTimeline } from './StepTimeline';
 
 const server = setupServer(
   http.get('*/v1/query-runs/run-1/sql', () =>
-    HttpResponse.json({ sql_executed: 'SELECT vung, sum(x) FROM t GROUP BY vung', sql_generated: '', policies_applied: [] }),
+    HttpResponse.json({
+      sql_executed: 'SELECT vung, sum(x) FROM t GROUP BY vung',
+      sql_generated: '',
+      policies_applied: [],
+    }),
   ),
   http.get('*/v1/query-runs/run-hidden/sql', () =>
     HttpResponse.json(
-      { type: 'about:blank', title: 'Forbidden', status: 403, code: 'forbidden', detail: 'view_detail' },
+      {
+        type: 'about:blank',
+        title: 'Forbidden',
+        status: 403,
+        code: 'forbidden',
+        detail: 'view_detail',
+      },
       { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
     ),
   ),
@@ -21,19 +31,61 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 const step = (over: Partial<TurnStep>): TurnStep => ({
-  stepId: 's1', seq: 1, action: 'understand', title: 'Hiểu câu hỏi', target: '', chips: [], status: 'done',
-  startedAt: '2026-11-02T10:00:00Z', durationMs: 80, detail: null, summary: null, parent: null, children: [], ...over,
+  stepId: 's1',
+  seq: 1,
+  action: 'understand',
+  title: 'Hiểu câu hỏi',
+  target: '',
+  chips: [],
+  status: 'done',
+  startedAt: '2026-11-02T10:00:00Z',
+  durationMs: 80,
+  detail: null,
+  summary: null,
+  parent: null,
+  children: [],
+  ...over,
 });
 
 const steps: TurnStep[] = [
-  step({ detail: { reading: [{ kind: 'metric', label: 'Doanh thu Internet', value: 'DOANH_THU_INTERNET', source: 'default' }] } }),
   step({
-    stepId: 's2', seq: 2, action: 'query', title: 'Truy vấn', target: 'AdventureWorksDW cho: Doanh thu Internet',
-    chips: [{ kind: 'source', label: 'AdventureWorksDW' }], detail: { row_count: 1, query_run_id: 'run-1', truncated: false },
+    detail: {
+      reading: [
+        {
+          kind: 'metric',
+          label: 'Doanh thu Internet',
+          value: 'DOANH_THU_INTERNET',
+          source: 'default',
+        },
+      ],
+    },
   }),
   step({
-    stepId: 's3', seq: 3, action: 'write_answer', title: 'Viết câu trả lời', detail: { by: 'model' },
-    children: [step({ stepId: 's4', seq: 4, action: 'model_call', title: 'Gọi mô hình responder', parent: 's3', durationMs: 760, detail: { model: 'responder', input_tokens: 251, output_tokens: 45, latency_ms: 760 } })],
+    stepId: 's2',
+    seq: 2,
+    action: 'query',
+    title: 'Truy vấn',
+    target: 'AdventureWorksDW cho: Doanh thu Internet',
+    chips: [{ kind: 'source', label: 'AdventureWorksDW' }],
+    detail: { row_count: 1, query_run_id: 'run-1', truncated: false },
+  }),
+  step({
+    stepId: 's3',
+    seq: 3,
+    action: 'write_answer',
+    title: 'Viết câu trả lời',
+    detail: { by: 'model' },
+    children: [
+      step({
+        stepId: 's4',
+        seq: 4,
+        action: 'model_call',
+        title: 'Gọi mô hình responder',
+        parent: 's3',
+        durationMs: 760,
+        detail: { model: 'responder', input_tokens: 251, output_tokens: 45, latency_ms: 760 },
+      }),
+    ],
   }),
 ];
 
@@ -51,7 +103,10 @@ describe('StepTimeline', () => {
   it('while the turn runs shows its reasoning open: the plan, what each step found, what comes next', () => {
     const now = [
       step({
-        stepId: 'p', seq: 1, action: 'plan', title: 'Lập kế hoạch',
+        stepId: 'p',
+        seq: 1,
+        action: 'plan',
+        title: 'Lập kế hoạch',
         detail: {
           thought: 'Cần số theo tháng để thấy tháng 12 nổi bật.',
           steps: [
@@ -61,8 +116,14 @@ describe('StepTimeline', () => {
         },
       }),
       step({
-        stepId: 'q', seq: 2, action: 'query', title: 'Truy vấn chỉ số', target: 'Lấy doanh thu Internet theo tháng',
-        detail: { said: 'Doanh thu Internet theo tháng: 12 dòng; cao nhất 2013-12 (1.874.360,29).' },
+        stepId: 'q',
+        seq: 2,
+        action: 'query',
+        title: 'Truy vấn chỉ số',
+        target: 'Lấy doanh thu Internet theo tháng',
+        detail: {
+          said: 'Doanh thu Internet theo tháng: 12 dòng; cao nhất 2013-12 (1.874.360,29).',
+        },
       }),
     ];
     const { rerender } = render(<StepTimeline steps={now} running recorded />);
@@ -76,23 +137,41 @@ describe('StepTimeline', () => {
     expect(screen.getByText('Tìm nguyên nhân tháng 12')).toBeInTheDocument();
     // The answer arrives: the account folds to one line.
     rerender(<StepTimeline steps={now} running={false} durationMs={21000} recorded />);
-    expect(screen.getByRole('button', { name: /^Cách làm · 2 bước · 21 giây/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /^Cách làm · 2 bước · 21 giây/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 
   it('says why a plan was changed', () => {
     const changed = step({
-      stepId: 'r', seq: 3, action: 'replan', title: 'Điều chỉnh kế hoạch', target: 'Không chỉ số chuẩn nào đo khách hàng',
+      stepId: 'r',
+      seq: 3,
+      action: 'replan',
+      title: 'Điều chỉnh kế hoạch',
+      target: 'Không chỉ số chuẩn nào đo khách hàng',
       detail: { thought: 'Đổi sang đếm số khách hàng mua qua Internet.', steps: [] },
     });
     render(<StepTimeline steps={[changed]} running recorded />);
     fireEvent.click(screen.getByRole('button', { name: /^Cách làm/ }));
-    expect(screen.getByText(/Điều chỉnh vì: Không chỉ số chuẩn nào đo khách hàng/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Điều chỉnh vì: Không chỉ số chuẩn nào đo khách hàng/),
+    ).toBeInTheDocument();
     expect(screen.getByText('Đổi sang đếm số khách hàng mua qua Internet.')).toBeInTheDocument();
   });
 
   it('counts the failed steps on the folded line', () => {
-    render(<StepTimeline steps={[...steps, step({ stepId: 's5', seq: 5, status: 'failed' })]} running={false} durationMs={2400} recorded />);
-    expect(screen.getByRole('button', { name: 'Cách làm · 4 bước · 2,4 giây · 1 bước lỗi' })).toBeInTheDocument();
+    render(
+      <StepTimeline
+        steps={[...steps, step({ stepId: 's5', seq: 5, status: 'failed' })]}
+        running={false}
+        durationMs={2400}
+        recorded
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Cách làm · 4 bước · 2,4 giây · 1 bước lỗi' }),
+    ).toBeInTheDocument();
   });
 
   it('OP-8 shows operator.why when the turn has ended', () => {
@@ -118,7 +197,14 @@ describe('StepTimeline', () => {
   });
 
   it('says when the SQL may not be read', async () => {
-    const hidden = [step({ stepId: 's2', action: 'query', title: 'Truy vấn', detail: { row_count: 1, query_run_id: 'run-hidden' } })];
+    const hidden = [
+      step({
+        stepId: 's2',
+        action: 'query',
+        title: 'Truy vấn',
+        detail: { row_count: 1, query_run_id: 'run-hidden' },
+      }),
+    ];
     render(<StepTimeline steps={hidden} running={false} durationMs={100} recorded />);
     fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Truy vấn' }));
@@ -135,7 +221,15 @@ describe('StepTimeline', () => {
   });
 
   it('a failed step says why', () => {
-    const failed = [step({ stepId: 's2', action: 'query', title: 'Truy vấn', status: 'failed', summary: 'Chưa truy vấn được nguồn Kho.' })];
+    const failed = [
+      step({
+        stepId: 's2',
+        action: 'query',
+        title: 'Truy vấn',
+        status: 'failed',
+        summary: 'Chưa truy vấn được nguồn Kho.',
+      }),
+    ];
     render(<StepTimeline steps={failed} running={false} durationMs={100} recorded />);
     fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
     const row = screen.getByRole('listitem');
@@ -144,10 +238,21 @@ describe('StepTimeline', () => {
   });
 
   it('the search for a period with data says what was asked, what exists and what is shown', () => {
-    const explored = [step({
-      stepId: 's5', action: 'explore', title: 'Tìm kỳ có dữ liệu', target: 'năm 2026',
-      detail: { asked: 'năm 2026', grain: 'year', available: ['năm 2013', 'năm 2014'], chosen: 'năm 2014', query_run_id: 'run-1' },
-    })];
+    const explored = [
+      step({
+        stepId: 's5',
+        action: 'explore',
+        title: 'Tìm kỳ có dữ liệu',
+        target: 'năm 2026',
+        detail: {
+          asked: 'năm 2026',
+          grain: 'year',
+          available: ['năm 2013', 'năm 2014'],
+          chosen: 'năm 2014',
+          query_run_id: 'run-1',
+        },
+      }),
+    ];
     render(<StepTimeline steps={explored} running={false} durationMs={100} recorded />);
     fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Tìm kỳ có dữ liệu' }));
@@ -156,10 +261,21 @@ describe('StepTimeline', () => {
   });
 
   it('widening a filter says what was asked and which members have figures', async () => {
-    const widened = [step({
-      stepId: 's6', action: 'widen_filter', title: 'Nới bộ lọc', target: 'vùng “Miền Trung”',
-      detail: { dimension: 'vùng', asked: ['Miền Trung'], available: ['Miền Bắc', 'Miền Nam'], query_run_id: 'run-1', row_count: 2 },
-    })];
+    const widened = [
+      step({
+        stepId: 's6',
+        action: 'widen_filter',
+        title: 'Nới bộ lọc',
+        target: 'vùng “Miền Trung”',
+        detail: {
+          dimension: 'vùng',
+          asked: ['Miền Trung'],
+          available: ['Miền Bắc', 'Miền Nam'],
+          query_run_id: 'run-1',
+          row_count: 2,
+        },
+      }),
+    ];
     render(<StepTimeline steps={widened} running={false} durationMs={100} recorded />);
     fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Nới bộ lọc' }));
@@ -169,10 +285,15 @@ describe('StepTimeline', () => {
   });
 
   it('a name looked up in the data says where it was found', () => {
-    const looked = [step({
-      stepId: 's2', action: 'find_value', title: 'Tìm giá trị', target: '“mien nam”',
-      detail: { phrase: 'mien nam', dimension: 'vùng', value: 'Miền Nam' },
-    })];
+    const looked = [
+      step({
+        stepId: 's2',
+        action: 'find_value',
+        title: 'Tìm giá trị',
+        target: '“mien nam”',
+        detail: { phrase: 'mien nam', dimension: 'vùng', value: 'Miền Nam' },
+      }),
+    ];
     render(<StepTimeline steps={looked} running={false} durationMs={100} recorded />);
     fireEvent.click(screen.getByRole('button', { name: /Cách làm ·/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Tìm giá trị' }));

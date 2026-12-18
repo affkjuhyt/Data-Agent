@@ -115,7 +115,9 @@ describe('HomePage', () => {
       name: 'Doanh thu kỳ gần nhất là bao nhiêu?',
     });
     expect(chips).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Doanh thu kỳ này là bao nhiêu?' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Doanh thu kỳ này là bao nhiêu?' })).toHaveLength(
+      2,
+    );
     expect(screen.queryByRole('button', { name: /bị cắt/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /metric:npl/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'NPL' })).toBeNull();
@@ -135,9 +137,9 @@ describe('MyMetrics', () => {
     const onOpen = vi.fn();
     render(<MyMetrics metrics={[metric]} onAsk={onAsk} onOpen={onOpen} />);
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' }));
-    expect(screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' })).toHaveTextContent(
-      'Hỏi chỉ số này',
-    );
+    expect(
+      screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' }),
+    ).toHaveTextContent('Hỏi chỉ số này');
     expect(onAsk).toHaveBeenCalledTimes(1);
     expect(onAsk).toHaveBeenCalledWith('Doanh thu Internet là bao nhiêu?');
     expect(onAsk.mock.calls[0][0]).not.toMatch(/[{}@]|m1/);
@@ -164,6 +166,8 @@ describe('MyMetrics', () => {
   it('shows a followed metric that has a value and no series', () => {
     render(<MyMetrics metrics={[{ ...metric, series: [] }]} onAsk={() => {}} onOpen={() => {}} />);
     expect(screen.getByText('1,84 tỷ')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Hỏi chỉ số này, Doanh thu Internet' }),
+    ).toBeInTheDocument();
   });
 });

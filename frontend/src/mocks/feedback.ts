@@ -7,7 +7,14 @@ import type { Feedback } from '../lib/v1/answerReports';
  */
 const problem = (status: number, code: string, detail: string) =>
   HttpResponse.json(
-    { type: `https://docs.dataagent/errors/${code}`, title: code, status, code, detail, trace_id: 'mock' },
+    {
+      type: `https://docs.dataagent/errors/${code}`,
+      title: code,
+      status,
+      code,
+      detail,
+      trace_id: 'mock',
+    },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
 

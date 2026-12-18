@@ -51,7 +51,9 @@ describe('breadcrumb outside the shell', () => {
     (window as Window & Config).__DATA_AGENT_CONFIG__ = {
       VITE_APP_HOSTS: JSON.stringify({ root: 'x.com', data: 'data.x.com' }),
     };
-    render(createElement(CrumbNav, { crumbs: combineCrumbs(routeCrumbs('data', 'LINEAGE'), null) }));
+    render(
+      createElement(CrumbNav, { crumbs: combineCrumbs(routeCrumbs('data', 'LINEAGE'), null) }),
+    );
     expect(screen.getByRole('link', { name: 'Dữ liệu' })).toHaveAttribute(
       'href',
       'https://data.x.com/',

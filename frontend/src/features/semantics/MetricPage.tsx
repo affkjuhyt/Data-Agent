@@ -248,7 +248,9 @@ function MetricBody({ metric }: { metric: MetricDetail }) {
               const look = VERSION_STATUS[v.status];
               return (
                 <li key={v.id}>
-                  <Button kind="ghost" size="sm"
+                  <Button
+                    kind="ghost"
+                    size="sm"
                     type="button"
                     aria-current={v.id === shown?.id ? 'true' : undefined}
                     onClick={() => setShownId(v.id)}

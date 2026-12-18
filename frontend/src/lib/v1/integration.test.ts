@@ -47,7 +47,16 @@ const server = setupServer(
   ),
   http.get('*/v1/admin/users', () =>
     HttpResponse.json({
-      items: [{ id: 'u-1', username: 'yen', display_name: 'Đỗ Hải Yến', kind: 'human', status: 'active', last_synced_at: null }],
+      items: [
+        {
+          id: 'u-1',
+          username: 'yen',
+          display_name: 'Đỗ Hải Yến',
+          kind: 'human',
+          status: 'active',
+          last_synced_at: null,
+        },
+      ],
       next_page_token: '',
     }),
   ),

@@ -133,7 +133,9 @@ function SkillCard({ skill, onOpen }: { skill: Skill; onOpen: () => void }) {
           .filter(Boolean)
           .join(' · ') || 'chưa chạy trong 30 ngày';
   return (
-    <Button kind="secondary" size="sm"
+    <Button
+      kind="secondary"
+      size="sm"
       type="button"
       onClick={onOpen}
       className="h-auto flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-lg text-left hover:border-border-strong"
@@ -252,16 +254,28 @@ function ToolTable({ tools }: { tools: Tool[] }) {
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr className="bg-subtle text-left text-muted-foreground da-caption">
-              <SortableTh view={view} column="name" className="w-[202px] px-da-md py-da-md font-normal">
+              <SortableTh
+                view={view}
+                column="name"
+                className="w-[202px] px-da-md py-da-md font-normal"
+              >
                 Công cụ
               </SortableTh>
-              <SortableTh view={view} column="level" className="w-[162px] px-da-md py-da-md font-normal">
+              <SortableTh
+                view={view}
+                column="level"
+                className="w-[162px] px-da-md py-da-md font-normal"
+              >
                 Mức quyền
               </SortableTh>
               <SortableTh view={view} column="desc" className="px-da-md py-da-md font-normal">
                 Mô tả
               </SortableTh>
-              <SortableTh view={view} column="by" className="w-[160px] px-da-md py-da-md font-normal">
+              <SortableTh
+                view={view}
+                column="by"
+                className="w-[160px] px-da-md py-da-md font-normal"
+              >
                 Thực thi bởi
               </SortableTh>
             </tr>
@@ -275,7 +289,9 @@ function ToolTable({ tools }: { tools: Tool[] }) {
                   <td className="px-da-md py-[6px]">
                     <StatusChip tone={level.tone}>{level.short}</StatusChip>
                   </td>
-                  <td className="px-da-md py-[6px] text-foreground da-body-small">{t.description}</td>
+                  <td className="px-da-md py-[6px] text-foreground da-body-small">
+                    {t.description}
+                  </td>
                   <td className="px-da-md py-[6px] text-foreground da-mono">{t.executed_by}</td>
                 </tr>
               );

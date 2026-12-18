@@ -95,7 +95,7 @@ export function ExportDialog({
       {options.length ? (
         <fieldset className="m-0 flex flex-col overflow-hidden rounded-md border border-border p-0">
           <legend className="sr-only">Định dạng</legend>
-          {options.map(option => (
+          {options.map((option) => (
             <div
               key={option.value}
               className={cn(
@@ -103,7 +103,12 @@ export function ExportDialog({
                 format === option.value && 'bg-subtle',
               )}
             >
-              <Radio name="ask-export-format" value={option.value} checked={format === option.value} onChange={v => setFormat(v as Format)}>
+              <Radio
+                name="ask-export-format"
+                value={option.value}
+                checked={format === option.value}
+                onChange={(v) => setFormat(v as Format)}
+              >
                 <span className="flex flex-col gap-[2px]">
                   <span className="text-foreground da-body-strong">{option.title}</span>
                   <span className="text-muted-foreground da-caption">{option.detail}</span>
@@ -113,7 +118,9 @@ export function ExportDialog({
           ))}
         </fieldset>
       ) : (
-        <p className="m-0 text-muted-foreground da-body-small">Câu trả lời này không có bảng dữ liệu để xuất.</p>
+        <p className="m-0 text-muted-foreground da-body-small">
+          Câu trả lời này không có bảng dữ liệu để xuất.
+        </p>
       )}
     </Dialog>
   );

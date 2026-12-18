@@ -9,10 +9,10 @@ export function resultSetToEvidenceRun(result: ResultSet): EvidenceRun {
         ...provenance.freshness,
         tables: provenance.freshness.tables?.length
           ? provenance.freshness.tables
-          : provenance.tables.map(table => ({ table })),
+          : provenance.tables.map((table) => ({ table })),
       }
     : provenance.tables.length
-      ? { status: 'unknown', tables: provenance.tables.map(table => ({ table })) }
+      ? { status: 'unknown', tables: provenance.tables.map((table) => ({ table })) }
       : null;
 
   return {
@@ -31,9 +31,11 @@ export function resultSetToEvidenceRun(result: ResultSet): EvidenceRun {
     provenance: freshness,
     truncation: provenance.truncation,
     aggregation: provenance.aggregation,
-    columns: result.columns.map(column => column.name),
+    columns: result.columns.map((column) => column.name),
     column_units: Object.fromEntries(
-      result.columns.filter(column => column.unit).map(column => [column.name, column.unit as string]),
+      result.columns
+        .filter((column) => column.unit)
+        .map((column) => [column.name, column.unit as string]),
     ),
     rows: result.rows_preview,
     rows_capped: result.row_count > result.rows_preview.length,

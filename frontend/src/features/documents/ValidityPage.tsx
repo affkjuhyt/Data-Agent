@@ -32,7 +32,10 @@ import { DateField } from '../../design-system/DateField';
  */
 export default function ValidityPage() {
   const { routeId } = useAppState();
-  const pending = useV1(['listLibrary', { validity_review: true }], routeId ? null : () => listLibrary({ validity_review: true }));
+  const pending = useV1(
+    ['listLibrary', { validity_review: true }],
+    routeId ? null : () => listLibrary({ validity_review: true }),
+  );
   if (!routeId)
     return (
       <AsyncRegion
@@ -81,14 +84,11 @@ function ValidityView({ v }: { v: DocumentValidity }) {
     },
   );
   // On the api the relation waits as a document_validity proposal: confirming accepts it.
-  const accept = useV1Mutation(
-    (proposalId: string) => decideValidityProposal(proposalId),
-    {
-      invalidates: [['getValidity'], ['listLibrary']],
-      onSuccess: () => toast({ tone: 'success', message: 'Đã duyệt đề xuất hiệu lực.' }),
-      onError: (e) => toast({ tone: 'error', message: `Không duyệt được. ${e.message}` }),
-    },
-  );
+  const accept = useV1Mutation((proposalId: string) => decideValidityProposal(proposalId), {
+    invalidates: [['getValidity'], ['listLibrary']],
+    onSuccess: () => toast({ tone: 'success', message: 'Đã duyệt đề xuất hiệu lực.' }),
+    onError: (e) => toast({ tone: 'error', message: `Không duyệt được. ${e.message}` }),
+  });
   const busy = confirm.pending || accept.pending;
   const proposal = v.proposal ?? null;
 
@@ -285,7 +285,11 @@ function ImpactTable({ rows }: { rows: DocumentValidity['impact'] }) {
             <SortableTh view={view} column="subject" className="px-da-lg py-da-md font-normal">
               Đối tượng
             </SortableTh>
-            <SortableTh view={view} column="effect" className="w-[384px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="effect"
+              className="w-[384px] px-da-lg py-da-md font-normal"
+            >
               Ảnh hưởng
             </SortableTh>
           </tr>

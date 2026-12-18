@@ -13,7 +13,12 @@ const when = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ''
-    : d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+    : d.toLocaleString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+      });
 };
 
 function Action({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
@@ -55,15 +60,23 @@ export function TurnFooter({
 }) {
   const more = [
     ...(onExport ? [{ label: 'Xuất…', icon: 'download' as const, onSelect: onExport }] : []),
-    ...(onSaveKnowledge ? [{ label: 'Lưu vào tri thức', icon: 'bookmark' as const, onSelect: onSaveKnowledge }] : []),
-    ...(onSaveSession ? [{ label: 'Lưu vào phiên', icon: 'folder' as const, onSelect: onSaveSession }] : []),
+    ...(onSaveKnowledge
+      ? [{ label: 'Lưu vào tri thức', icon: 'bookmark' as const, onSelect: onSaveKnowledge }]
+      : []),
+    ...(onSaveSession
+      ? [{ label: 'Lưu vào phiên', icon: 'folder' as const, onSelect: onSaveSession }]
+      : []),
   ];
   return (
     <div className="flex items-center gap-da-xs">
       <span className="mr-auto text-muted-foreground da-caption">{when(timestamp)}</span>
       <Action icon="refresh" label="Hỏi lại" onClick={onRetry} />
       {!reported && <Action icon="alert" label="Báo sai" onClick={onReport} />}
-      <Action icon="copy" label="Sao chép" onClick={() => void navigator.clipboard?.writeText(text)} />
+      <Action
+        icon="copy"
+        label="Sao chép"
+        onClick={() => void navigator.clipboard?.writeText(text)}
+      />
       {receipt && <Action icon="file" label="Biên nhận" onClick={onReceipt} />}
       {more.length > 0 && <Menu label="Thêm thao tác với câu trả lời" items={more} />}
     </div>

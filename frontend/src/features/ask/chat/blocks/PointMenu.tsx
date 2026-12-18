@@ -34,7 +34,8 @@ export function periodOf(category: string): string | null {
 }
 
 /** The point as a question names it: its period, or its member of the axis. */
-const pointName = (axis: string, category: string) => periodOf(category) ?? `${axis.toLowerCase()} ${category}`;
+const pointName = (axis: string, category: string) =>
+  periodOf(category) ?? `${axis.toLowerCase()} ${category}`;
 
 /** "Doanh thu Internet tháng 5/2013": the measure at that period; a member of another axis
  *  narrows the question the chart answered ("…, chỉ xét nhóm sản phẩm Bikes"). */
@@ -46,7 +47,13 @@ export function filterQuestion(measure: string, asked: string, axis: string, cat
 
 /** "Vì sao Doanh thu Internet tháng 12/2013 cao nhất?": what stands out about the point, read
  *  from the drawn values, so the question names the thing to explain. */
-export function whyQuestion(measure: string, axis: string, points: Point[], category: string, timeAxis: boolean) {
+export function whyQuestion(
+  measure: string,
+  axis: string,
+  points: Point[],
+  category: string,
+  timeAxis: boolean,
+) {
   const i = points.findIndex((p) => p.category === category);
   const value = points[i]?.value ?? null;
   const values = points.map((p) => p.value).filter((v): v is number => v !== null);
@@ -113,7 +120,10 @@ export function PointMenu({
         >
           <span className="text-foreground da-body-small">
             <span className="text-muted-foreground">{axis}</span> {point.category}
-            {(point.series && point.series.length > 1 ? point.series : [{ name: measure, value: point.value }])
+            {(point.series && point.series.length > 1
+              ? point.series
+              : [{ name: measure, value: point.value }]
+            )
               .filter((s) => s.value !== null)
               .map((s) => (
                 <span key={s.name}>
@@ -125,17 +135,35 @@ export function PointMenu({
           </span>
           <span className="flex-1" />
           {onFilter && (
-            <Button kind="ghost" size="sm" icon="filter" className={action} onClick={() => onFilter(point.category)}>
+            <Button
+              kind="ghost"
+              size="sm"
+              icon="filter"
+              className={action}
+              onClick={() => onFilter(point.category)}
+            >
               Lọc theo giá trị này
             </Button>
           )}
           {onExclude && (
-            <Button kind="ghost" size="sm" icon="eye" className={action} onClick={() => onExclude(point.category)}>
+            <Button
+              kind="ghost"
+              size="sm"
+              icon="eye"
+              className={action}
+              onClick={() => onExclude(point.category)}
+            >
               Loại bỏ điểm này
             </Button>
           )}
           {onWhy && (
-            <Button kind="ghost" size="sm" icon="sparkles" className={action} onClick={() => onWhy(point.category)}>
+            <Button
+              kind="ghost"
+              size="sm"
+              icon="sparkles"
+              className={action}
+              onClick={() => onWhy(point.category)}
+            >
               Phân tích vì sao
             </Button>
           )}

@@ -37,7 +37,9 @@ export async function personNames(
       ok(api.GET('/v1/principals', { params: { query: { id } } })).catch(() => null),
     ),
   );
-  return new Map(pages.flatMap((p) => (p?.items ?? []).map((x) => [x.id, x.display_name] as const)));
+  return new Map(
+    pages.flatMap((p) => (p?.items ?? []).map((x) => [x.id, x.display_name] as const)),
+  );
 }
 
 /** "Chuyên viên phân tích (nhóm GRP-RISK-ANALYST)" for each grant, as the profile shows it. */

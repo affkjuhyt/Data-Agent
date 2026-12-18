@@ -188,11 +188,7 @@ describe('SkillRunPage', () => {
     fireEvent.click(add);
     // A2 has no :add-to-session: the result goes into a new session made from the run.
     fireEvent.click(await screen.findByRole('button', { name: 'Mở phiên' }));
-    expect(navigate).toHaveBeenCalledWith(
-      'analyst',
-      'SESSIONS',
-      expect.stringMatching(/^ws-new-/),
-    );
+    expect(navigate).toHaveBeenCalledWith('analyst', 'SESSIONS', expect.stringMatching(/^ws-new-/));
 
     fireEvent.click(screen.getByRole('link', { name: 'Xem cách làm' }));
     expect(navigate).toHaveBeenCalledWith('agents', 'SKILL_EDITOR', 'sk-variance');

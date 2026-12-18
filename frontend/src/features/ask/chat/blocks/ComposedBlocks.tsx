@@ -26,7 +26,9 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 /** "Tải CSV" on a block downloads that block's rows: the answer's figures are only the first
  *  table or the KPIs, so exporting them from every block gave a table's reader the KPI values. */
 const blockCsv = (ctx: Ctx, title: string, columns: string[], rows: Record<string, unknown>[]) =>
-  ctx.onExportCsv && rows.length ? () => void downloadCsv(csvFileName(title), toCsv(columns, rows)) : undefined;
+  ctx.onExportCsv && rows.length
+    ? () => void downloadCsv(csvFileName(title), toCsv(columns, rows))
+    : undefined;
 
 /** A block the agent composed carries `composed: true` (blocks.py). */
 export const isComposed = (blocks: AnswerBlockView[] | undefined) =>
@@ -52,7 +54,9 @@ const MixedTrust = createContext(true);
 
 const trustLabels = (blocks: Block[]) =>
   new Set(
-    blocks.flatMap((b) => [str(b.trust_label), ...arr<Block>(b.items).map((i) => str(i.trust_label))]).filter(Boolean),
+    blocks
+      .flatMap((b) => [str(b.trust_label), ...arr<Block>(b.items).map((i) => str(i.trust_label))])
+      .filter(Boolean),
   );
 
 function TrustNote({ block }: { block: Block }) {
@@ -86,10 +90,16 @@ function Kpis({ block }: { block: Block }) {
             <span className="text-muted-foreground da-caption">{str(item.label)}</span>
             <span className="text-foreground da-metric">
               {value === null ? '—' : formatNumber(value)}
-              {str(item.unit) && <span className="ml-da-xs text-muted-foreground da-body-small">{str(item.unit)}</span>}
+              {str(item.unit) && (
+                <span className="ml-da-xs text-muted-foreground da-body-small">
+                  {str(item.unit)}
+                </span>
+              )}
             </span>
             {change !== null && (
-              <span className={`inline-flex items-center gap-da-xs da-caption ${up ? 'text-success' : 'text-error'}`}>
+              <span
+                className={`inline-flex items-center gap-da-xs da-caption ${up ? 'text-success' : 'text-error'}`}
+              >
                 <Icon name={up ? 'trending-up' : 'trending-down'} size={12} />
                 {up ? '+' : ''}
                 {formatNumber(change)}% so với {str(item.compare_label) || 'kỳ so sánh'}
@@ -110,7 +120,10 @@ function exploreOf(block: Block, ctx: Ctx): (() => void) | undefined {
   const handoff: ExploreHandoff = {
     metric_id: str(e.metric_id),
     group_by: arr<string>(e.group_by),
-    filters: (e.filters && typeof e.filters === 'object' ? e.filters : {}) as Record<string, string[]>,
+    filters: (e.filters && typeof e.filters === 'object' ? e.filters : {}) as Record<
+      string,
+      string[]
+    >,
     time_cuts: arr<string>(e.time_cuts),
     period: str(e.period) || null,
     grain: (str(e.grain) || null) as ExploreHandoff['grain'],
@@ -156,7 +169,9 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
   const title = spec.title || str(block.title) || 'Biểu đồ';
   const measure = spec.y_keys[0] ?? '';
   const categoryOf = (row: Record<string, unknown>) => String(row[spec.x_key] ?? '');
-  const data = hidden.length ? spec.data.filter((row) => !hidden.includes(categoryOf(row))) : spec.data;
+  const data = hidden.length
+    ? spec.data.filter((row) => !hidden.includes(categoryOf(row)))
+    : spec.data;
   const points = data.map((row) => ({
     category: categoryOf(row),
     value: num(row[measure]),
@@ -172,7 +187,10 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
     ...(type === 'composed' && {
       series:
         spec.series ??
-        spec.y_keys.map((key, i) => ({ key, type: i === 0 ? ('bar' as const) : ('line' as const) })),
+        spec.y_keys.map((key, i) => ({
+          key,
+          type: i === 0 ? ('bar' as const) : ('line' as const),
+        })),
     }),
   };
   return (
@@ -210,7 +228,12 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
         rowCount={data.length}
         reading={[]}
         queryRunId={arr<string>(block.query_run_ids)[0] ?? null}
-        onExportCsv={blockCsv(ctx, spec.title || str(block.title) || 'bieu-do', [spec.x_key, ...spec.y_keys], spec.data)}
+        onExportCsv={blockCsv(
+          ctx,
+          spec.title || str(block.title) || 'bieu-do',
+          [spec.x_key, ...spec.y_keys],
+          spec.data,
+        )}
         onSaveToSession={ctx.onSaveToSession}
         onOpenExplore={exploreOf(block, ctx)}
         // A second click on the picked point lets it go.
@@ -237,7 +260,9 @@ function ChartBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
         points={points}
         picked={picked}
         onPick={setPicked}
-        onFilter={ask && ((c) => ask(filterQuestion(measure, ctx.question || title, spec.x_key, c)))}
+        onFilter={
+          ask && ((c) => ask(filterQuestion(measure, ctx.question || title, spec.x_key, c)))
+        }
         onExclude={
           points.length > 1
             ? (c) => {
@@ -283,14 +308,21 @@ function TableBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
 function HypothesisBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
   const items = arr<Record<string, unknown>>(block.items);
   return (
-    <section className="flex flex-col gap-da-xs" data-testid="hypothesis-block" aria-label="Giả thuyết">
+    <section
+      className="flex flex-col gap-da-xs"
+      data-testid="hypothesis-block"
+      aria-label="Giả thuyết"
+    >
       <span className="inline-flex items-center gap-da-xs text-muted-foreground da-caption">
         <Icon name="sparkles" size={12} className="text-primary" />
         Giả thuyết · chưa kiểm tra
       </span>
       <ul className="m-0 flex list-none flex-col gap-da-xs p-0">
         {items.map((item, i) => (
-          <li key={i} className="flex items-start justify-between gap-da-sm rounded-md border border-border px-da-md py-da-sm">
+          <li
+            key={i}
+            className="flex items-start justify-between gap-da-sm rounded-md border border-border px-da-md py-da-sm"
+          >
             <span className="text-foreground">{str(item.text)}</span>
             {ctx.onAsk && str(item.check) && (
               <Button
@@ -314,7 +346,11 @@ function HypothesisBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
 function RecommendationBlock({ block }: { block: Block }) {
   const items = arr<Record<string, unknown>>(block.items);
   return (
-    <section className="flex flex-col gap-da-xs" data-testid="recommendation-block" aria-label="Khuyến nghị">
+    <section
+      className="flex flex-col gap-da-xs"
+      data-testid="recommendation-block"
+      aria-label="Khuyến nghị"
+    >
       <span className="inline-flex items-center gap-da-xs text-muted-foreground da-caption">
         <Icon name="info" size={12} className="text-primary" />
         Khuyến nghị · để tham khảo
@@ -323,8 +359,12 @@ function RecommendationBlock({ block }: { block: Block }) {
         {items.map((item, i) => (
           <li key={i} className="text-foreground">
             {str(item.action)}
-            {str(item.condition) && <span className="text-muted-foreground"> · khi {str(item.condition)}</span>}
-            {str(item.watch) && <span className="text-muted-foreground"> · theo dõi {str(item.watch)}</span>}
+            {str(item.condition) && (
+              <span className="text-muted-foreground"> · khi {str(item.condition)}</span>
+            )}
+            {str(item.watch) && (
+              <span className="text-muted-foreground"> · theo dõi {str(item.watch)}</span>
+            )}
           </li>
         ))}
       </ul>
@@ -353,12 +393,20 @@ function ReconciliationBlock({ block, ctx }: { block: Block; ctx: Ctx }) {
     ...arr<unknown>(note.open).map((o) => `Chưa so được: ${String(o)}`),
   ].map(String);
   return (
-    <section className="flex flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm" data-testid="reconciliation-block" aria-label={str(block.title) || 'Đối chiếu nguồn'}>
+    <section
+      className="flex flex-col gap-da-xs rounded-md border border-border px-da-md py-da-sm"
+      data-testid="reconciliation-block"
+      aria-label={str(block.title) || 'Đối chiếu nguồn'}
+    >
       <span className="inline-flex items-center gap-da-xs da-label">
         <Icon name={verdict.icon} size={14} className={verdict.tone} />
         {str(block.title) || 'Đối chiếu nguồn'} · {verdict.label}
       </span>
-      <MarkdownContent text={str(block.content)} citations={ctx.citations} onOpenCitation={ctx.onOpenCitation} />
+      <MarkdownContent
+        text={str(block.content)}
+        citations={ctx.citations}
+        onOpenCitation={ctx.onOpenCitation}
+      />
       {sources.length > 0 && (
         <ul className="m-0 flex flex-col gap-da-xs pl-da-md da-body-small text-muted-foreground">
           {sources.map((s) => (
@@ -427,7 +475,11 @@ function Insights({ block, ctx }: { block: Block; ctx: Ctx }) {
           return (
             <li key={i} className="flex items-start gap-da-sm">
               <Icon name={tone.icon} size={14} className={`mt-[3px] shrink-0 ${tone.className}`} />
-              <MarkdownContent text={str(item.text)} citations={ctx.citations} onOpenCitation={ctx.onOpenCitation} />
+              <MarkdownContent
+                text={str(item.text)}
+                citations={ctx.citations}
+                onOpenCitation={ctx.onOpenCitation}
+              />
             </li>
           );
         })}
@@ -445,10 +497,18 @@ function Callout({ block, ctx }: { block: Block; ctx: Ctx }) {
         warning ? 'border-warning/30 bg-warning-subtle' : 'border-border bg-subtle'
       }`}
     >
-      <Icon name={warning ? 'alert' : 'info'} size={14} className={`mt-[3px] shrink-0 ${warning ? 'text-warning' : 'text-primary'}`} />
+      <Icon
+        name={warning ? 'alert' : 'info'}
+        size={14}
+        className={`mt-[3px] shrink-0 ${warning ? 'text-warning' : 'text-primary'}`}
+      />
       <div className="flex flex-col gap-da-xs">
         {str(block.title) && <span className="text-foreground da-label">{str(block.title)}</span>}
-        <MarkdownContent text={str(block.content)} citations={ctx.citations} onOpenCitation={ctx.onOpenCitation} />
+        <MarkdownContent
+          text={str(block.content)}
+          citations={ctx.citations}
+          onOpenCitation={ctx.onOpenCitation}
+        />
       </div>
     </aside>
   );
@@ -497,7 +557,13 @@ function Unknown({ block }: { block: Block }) {
 }
 
 const RENDERERS: Record<string, (block: Block, ctx: Ctx) => ReactNode> = {
-  markdown: (b, ctx) => <MarkdownContent text={str(b.content)} citations={ctx.citations} onOpenCitation={ctx.onOpenCitation} />,
+  markdown: (b, ctx) => (
+    <MarkdownContent
+      text={str(b.content)}
+      citations={ctx.citations}
+      onOpenCitation={ctx.onOpenCitation}
+    />
+  ),
   kpi: (b) => <Kpis block={b} />,
   chart: (b, ctx) => <ChartBlock block={b} ctx={ctx} />,
   table: (b, ctx) => <TableBlock block={b} ctx={ctx} />,
@@ -531,16 +597,16 @@ function ComposedBlock({ block, index, ctx }: { block: Block; index: number; ctx
 export function ComposedBlocks({ blocks, ...ctx }: { blocks: AnswerBlockView[] } & Ctx) {
   return (
     <MixedTrust.Provider value={trustLabels(blocks as Block[]).size > 1}>
-    <div className="flex flex-col gap-da-lg">
-      {blocks.map((raw, i) => {
-        const block = raw as Block;
-        return (
-          <BlockBoundary key={str(block.id) || `${str(block.type)}-${i}`}>
-            <ComposedBlock block={block} index={i} ctx={ctx} />
-          </BlockBoundary>
-        );
-      })}
-    </div>
+      <div className="flex flex-col gap-da-lg">
+        {blocks.map((raw, i) => {
+          const block = raw as Block;
+          return (
+            <BlockBoundary key={str(block.id) || `${str(block.type)}-${i}`}>
+              <ComposedBlock block={block} index={i} ctx={ctx} />
+            </BlockBoundary>
+          );
+        })}
+      </div>
     </MixedTrust.Provider>
   );
 }

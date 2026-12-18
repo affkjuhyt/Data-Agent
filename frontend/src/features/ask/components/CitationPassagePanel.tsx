@@ -47,8 +47,8 @@ export function CitationPassagePanel({
         </Button>
       )}
       <p className="m-0 text-muted-foreground da-body-small">
-        Đoạn được tô là phần agent dùng để trả lời. Bấm “Mở đoạn gốc” để xem trong trình xem tài liệu,
-        đúng trang.
+        Đoạn được tô là phần agent dùng để trả lời. Bấm “Mở đoạn gốc” để xem trong trình xem tài
+        liệu, đúng trang.
       </p>
     </aside>
   );

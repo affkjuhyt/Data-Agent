@@ -436,7 +436,14 @@ describe('Dialog', () => {
     const onSubmit = vi.fn();
     const onClose = vi.fn();
     const { rerender } = render(
-      <Dialog open title="Mời người" description="Gửi lời mời" onClose={onClose} onSubmit={onSubmit} submitLabel="Gửi lời mời">
+      <Dialog
+        open
+        title="Mời người"
+        description="Gửi lời mời"
+        onClose={onClose}
+        onSubmit={onSubmit}
+        submitLabel="Gửi lời mời"
+      >
         <input aria-label="Email" />
       </Dialog>,
     );
@@ -447,7 +454,14 @@ describe('Dialog', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
     rerender(
-      <Dialog open title="Mời người" onClose={onClose} onSubmit={onSubmit} submitLabel="Gửi lời mời" error="Email đã có">
+      <Dialog
+        open
+        title="Mời người"
+        onClose={onClose}
+        onSubmit={onSubmit}
+        submitLabel="Gửi lời mời"
+        error="Email đã có"
+      >
         <input aria-label="Email" />
       </Dialog>,
     );
@@ -458,7 +472,14 @@ describe('Dialog', () => {
     const { Dialog } = await import('./Dialog');
     const onSubmit = vi.fn();
     render(
-      <Dialog open title="Thêm" onClose={vi.fn()} onSubmit={onSubmit} submitLabel="Thêm" canSubmit={false}>
+      <Dialog
+        open
+        title="Thêm"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+        submitLabel="Thêm"
+        canSubmit={false}
+      >
         <span />
       </Dialog>,
     );
@@ -472,7 +493,12 @@ describe('Drawer', () => {
     const { Drawer } = await import('./Drawer');
     const onClose = vi.fn();
     render(
-      <Drawer open title="Kết quả chạy thử" onClose={onClose} footer={<button type="button">Kích hoạt</button>}>
+      <Drawer
+        open
+        title="Kết quả chạy thử"
+        onClose={onClose}
+        footer={<button type="button">Kích hoạt</button>}
+      >
         <p>Nội dung</p>
       </Drawer>,
     );

@@ -171,7 +171,12 @@ function Reading({
                 className="flex items-center gap-da-md border-b border-border py-da-sm da-body-small"
               >
                 <span className="min-w-0 flex-1 text-foreground">{o.format}</span>
-                <span className={cn('shrink-0 da-caption', o.stored ? 'text-muted-foreground' : 'text-warning')}>
+                <span
+                  className={cn(
+                    'shrink-0 da-caption',
+                    o.stored ? 'text-muted-foreground' : 'text-warning',
+                  )}
+                >
                   {o.text}
                 </span>
               </li>

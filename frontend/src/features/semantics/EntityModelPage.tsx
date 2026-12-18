@@ -88,7 +88,9 @@ function ModelBody({ model }: { model: EntityModel }) {
               const e = node(placed.key);
               if (!e) return null;
               return (
-                <Button kind="ghost" size="sm"
+                <Button
+                  kind="ghost"
+                  size="sm"
                   key={e.key}
                   type="button"
                   aria-pressed={e.key === focus}

@@ -100,7 +100,9 @@ function PolicyList() {
                     id: 'name',
                     header: 'Chính sách',
                     cell: (policy) => (
-                      <Button kind="ghost" size="sm"
+                      <Button
+                        kind="ghost"
+                        size="sm"
                         type="button"
                         className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
                         onClick={() => navigate('admin', 'POLICIES', policy.id)}

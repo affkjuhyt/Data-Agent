@@ -16,10 +16,30 @@ interface ChatCommand {
 }
 
 export const CHAT_COMMANDS: readonly ChatCommand[] = [
-  { name: 'chart', label: '/chart', description: 'Ưu tiên tạo biểu đồ cho câu hỏi', argumentHint: 'Mô tả biểu đồ hoặc phân tích cần xem…' },
-  { name: 'sql', label: '/sql', description: 'Hiển thị SQL và kết quả đã chạy', argumentHint: 'Bạn muốn kiểm tra câu SQL nào…' },
-  { name: 'data', label: '/data', description: 'Khám phá bảng và dữ liệu trong Data Space', argumentHint: 'Bạn muốn khám phá dữ liệu nào…' },
-  { name: 'report', label: '/report', description: 'Chuẩn bị nội dung báo cáo từ câu hỏi', argumentHint: 'Báo cáo cần phân tích nội dung gì…' },
+  {
+    name: 'chart',
+    label: '/chart',
+    description: 'Ưu tiên tạo biểu đồ cho câu hỏi',
+    argumentHint: 'Mô tả biểu đồ hoặc phân tích cần xem…',
+  },
+  {
+    name: 'sql',
+    label: '/sql',
+    description: 'Hiển thị SQL và kết quả đã chạy',
+    argumentHint: 'Bạn muốn kiểm tra câu SQL nào…',
+  },
+  {
+    name: 'data',
+    label: '/data',
+    description: 'Khám phá bảng và dữ liệu trong Data Space',
+    argumentHint: 'Bạn muốn khám phá dữ liệu nào…',
+  },
+  {
+    name: 'report',
+    label: '/report',
+    description: 'Chuẩn bị nội dung báo cáo từ câu hỏi',
+    argumentHint: 'Báo cáo cần phân tích nội dung gì…',
+  },
   {
     name: 'forecast',
     label: '/forecast',
@@ -58,7 +78,5 @@ export function commandPrompt(command: ChatCommandName, argument: string): strin
 }
 
 export function commandHelp(): string {
-  return CHAT_COMMANDS
-    .map((command) => `${command.label} — ${command.description}`)
-    .join('\n');
+  return CHAT_COMMANDS.map((command) => `${command.label} — ${command.description}`).join('\n');
 }

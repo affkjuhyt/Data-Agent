@@ -15,23 +15,27 @@ const dim = (id: string, code: string, is_time: boolean) => ({
 
 const MODEL = {
   metrics: [{ id: 'm-npl', code: 'NPL_RATIO' }],
-  dimensions: [dim('d-vung', 'vung', false), dim('d-quy', 'quy', true), dim('d-thang', 'thang', true)],
+  dimensions: [
+    dim('d-vung', 'vung', false),
+    dim('d-quy', 'quy', true),
+    dim('d-thang', 'thang', true),
+  ],
 } as unknown as ExploreModel;
 
 const result = (series: string[]) =>
-  ({ category_dimension_id: 'd-vung', series: series.map((key) => ({ key, label: key })), rows: [] }) as unknown as ExploreResult;
+  ({
+    category_dimension_id: 'd-vung',
+    series: series.map((key) => ({ key, label: key })),
+    rows: [],
+  }) as unknown as ExploreResult;
 
 describe('Agent giải thích: the decomposition skill’s params from the shelves', () => {
   it('reads the period labels a result carries', () => {
-    expect(['2026-09-30', 'T9/2026', '09/2026', 'tháng 9/2026', 'Q3/2026', '2026-Q3', 'Quý 3'].map(periodKey)).toEqual([
-      '2026-09',
-      '2026-09',
-      '2026-09',
-      '2026-09',
-      '2026-Q3',
-      '2026-Q3',
-      null,
-    ]);
+    expect(
+      ['2026-09-30', 'T9/2026', '09/2026', 'tháng 9/2026', 'Q3/2026', '2026-Q3', 'Quý 3'].map(
+        periodKey,
+      ),
+    ).toEqual(['2026-09', '2026-09', '2026-09', '2026-09', '2026-Q3', '2026-Q3', null]);
   });
 
   it('decomposes the last period against the one before, cut by the shelf’s other dimension', () => {

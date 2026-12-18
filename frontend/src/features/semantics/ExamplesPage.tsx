@@ -93,60 +93,82 @@ export default function ExamplesPage() {
           <AsyncRegion state={examples} what="câu hỏi mẫu">
             {() => (
               <>
-              <TableToolbar view={exampleView} placeholder="Tìm câu hỏi…" searchLabel="Tìm câu hỏi mẫu" />
-              <table className="w-full table-fixed border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={exampleView} column="question" className="px-da-lg py-da-md font-normal">
-                      Câu hỏi
-                    </SortableTh>
-                    <SortableTh view={exampleView} column="usage" className="w-[200px] px-da-lg py-da-md font-normal">
-                      Dùng
-                    </SortableTh>
-                    <SortableTh view={exampleView} column="source" className="w-[150px] px-da-lg py-da-md font-normal">
-                      Nguồn
-                    </SortableTh>
-                    <SortableTh view={exampleView} column="status" className="w-[150px] px-da-lg py-da-md font-normal">
-                      Trạng thái
-                    </SortableTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {exampleView.rows.map((e) => (
-                    <tr
-                      key={e.id}
-                      aria-selected={e.id === selected?.id}
-                      onClick={() => setSelectedId(e.id)}
-                      className={cn(
-                        'cursor-pointer border-b border-border hover:bg-subtle',
-                        e.id === selected?.id && 'bg-subtle',
-                      )}
-                    >
-                      <td className="px-da-lg py-da-md">
-                        <Button kind="ghost" size="sm"
-                          type="button"
-                          onClick={() => setSelectedId(e.id)}
-                          className="text-left text-foreground da-body-strong"
-                        >
-                          {e.question}
-                        </Button>
-                      </td>
-                      <td className="px-da-lg py-da-md text-muted-foreground da-mono">
-                        {e.usage_text ?? '—'}
-                      </td>
-                      <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
-                        {e.source_label}
-                      </td>
-                      <td className="px-da-lg py-da-md">
-                        <StatusChip tone={e.status === 'verified' ? 'success' : 'warning'}>
-                          {e.status === 'verified' ? 'Đã kiểm tra' : 'Chờ xem'}
-                        </StatusChip>
-                      </td>
+                <TableToolbar
+                  view={exampleView}
+                  placeholder="Tìm câu hỏi…"
+                  searchLabel="Tìm câu hỏi mẫu"
+                />
+                <table className="w-full table-fixed border-collapse">
+                  <thead>
+                    <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                      <SortableTh
+                        view={exampleView}
+                        column="question"
+                        className="px-da-lg py-da-md font-normal"
+                      >
+                        Câu hỏi
+                      </SortableTh>
+                      <SortableTh
+                        view={exampleView}
+                        column="usage"
+                        className="w-[200px] px-da-lg py-da-md font-normal"
+                      >
+                        Dùng
+                      </SortableTh>
+                      <SortableTh
+                        view={exampleView}
+                        column="source"
+                        className="w-[150px] px-da-lg py-da-md font-normal"
+                      >
+                        Nguồn
+                      </SortableTh>
+                      <SortableTh
+                        view={exampleView}
+                        column="status"
+                        className="w-[150px] px-da-lg py-da-md font-normal"
+                      >
+                        Trạng thái
+                      </SortableTh>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <TablePager view={exampleView} />
+                  </thead>
+                  <tbody>
+                    {exampleView.rows.map((e) => (
+                      <tr
+                        key={e.id}
+                        aria-selected={e.id === selected?.id}
+                        onClick={() => setSelectedId(e.id)}
+                        className={cn(
+                          'cursor-pointer border-b border-border hover:bg-subtle',
+                          e.id === selected?.id && 'bg-subtle',
+                        )}
+                      >
+                        <td className="px-da-lg py-da-md">
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => setSelectedId(e.id)}
+                            className="text-left text-foreground da-body-strong"
+                          >
+                            {e.question}
+                          </Button>
+                        </td>
+                        <td className="px-da-lg py-da-md text-muted-foreground da-mono">
+                          {e.usage_text ?? '—'}
+                        </td>
+                        <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
+                          {e.source_label}
+                        </td>
+                        <td className="px-da-lg py-da-md">
+                          <StatusChip tone={e.status === 'verified' ? 'success' : 'warning'}>
+                            {e.status === 'verified' ? 'Đã kiểm tra' : 'Chờ xem'}
+                          </StatusChip>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <TablePager view={exampleView} />
               </>
             )}
           </AsyncRegion>
@@ -155,36 +177,54 @@ export default function ExamplesPage() {
           <AsyncRegion state={synonyms} what="cách gọi khác">
             {() => (
               <>
-              <TableToolbar view={synonymView} placeholder="Tìm cách gọi…" searchLabel="Tìm cách gọi" />
-              <table className="w-full table-fixed border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={synonymView} column="phrases" className="px-da-lg py-da-md font-normal">
-                      Người dùng nói
-                    </SortableTh>
-                    <SortableTh view={synonymView} column="target" className="w-[260px] px-da-lg py-da-md font-normal">
-                      Hệ thống hiểu là
-                    </SortableTh>
-                    <SortableTh view={synonymView} column="scope" className="w-[150px] px-da-lg py-da-md font-normal">
-                      Phạm vi
-                    </SortableTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {synonymView.rows.map((s) => (
-                    <tr key={s.id} className="border-b border-border">
-                      <td className="px-da-lg py-da-md text-foreground da-body-small">
-                        {s.phrases.map((p) => `“${p}”`).join(', ')}
-                      </td>
-                      <td className="px-da-lg py-da-md text-foreground da-mono">{s.target_text}</td>
-                      <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
-                        {s.scope_label ?? scope}
-                      </td>
+                <TableToolbar
+                  view={synonymView}
+                  placeholder="Tìm cách gọi…"
+                  searchLabel="Tìm cách gọi"
+                />
+                <table className="w-full table-fixed border-collapse">
+                  <thead>
+                    <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                      <SortableTh
+                        view={synonymView}
+                        column="phrases"
+                        className="px-da-lg py-da-md font-normal"
+                      >
+                        Người dùng nói
+                      </SortableTh>
+                      <SortableTh
+                        view={synonymView}
+                        column="target"
+                        className="w-[260px] px-da-lg py-da-md font-normal"
+                      >
+                        Hệ thống hiểu là
+                      </SortableTh>
+                      <SortableTh
+                        view={synonymView}
+                        column="scope"
+                        className="w-[150px] px-da-lg py-da-md font-normal"
+                      >
+                        Phạm vi
+                      </SortableTh>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <TablePager view={synonymView} />
+                  </thead>
+                  <tbody>
+                    {synonymView.rows.map((s) => (
+                      <tr key={s.id} className="border-b border-border">
+                        <td className="px-da-lg py-da-md text-foreground da-body-small">
+                          {s.phrases.map((p) => `“${p}”`).join(', ')}
+                        </td>
+                        <td className="px-da-lg py-da-md text-foreground da-mono">
+                          {s.target_text}
+                        </td>
+                        <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
+                          {s.scope_label ?? scope}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <TablePager view={synonymView} />
               </>
             )}
           </AsyncRegion>

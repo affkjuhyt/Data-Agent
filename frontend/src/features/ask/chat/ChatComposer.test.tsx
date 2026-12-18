@@ -4,8 +4,29 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatComposer } from './ChatComposer';
 
 const model = {
-  metrics: [{ id: 'm1', label: 'Doanh thu Internet', code: 'DOANH_THU_INTERNET', certified: true, version: 1, allowed_dimension_ids: [] }],
-  dimensions: [{ id: 'd1', code: 'nam', label: 'Năm', group_label: 'Lịch', values: [], incompatible_metric_ids: [], incompatible_reason: null, parent_id: null, is_time: true }],
+  metrics: [
+    {
+      id: 'm1',
+      label: 'Doanh thu Internet',
+      code: 'DOANH_THU_INTERNET',
+      certified: true,
+      version: 1,
+      allowed_dimension_ids: [],
+    },
+  ],
+  dimensions: [
+    {
+      id: 'd1',
+      code: 'nam',
+      label: 'Năm',
+      group_label: 'Lịch',
+      values: [],
+      incompatible_metric_ids: [],
+      incompatible_reason: null,
+      parent_id: null,
+      is_time: true,
+    },
+  ],
 } as never;
 
 describe('ChatComposer', () => {
@@ -38,7 +59,10 @@ describe('ChatComposer', () => {
     render(<ChatComposer sending={false} onSend={onSend} onStop={vi.fn()} model={model} />);
     const box = screen.getByRole('textbox', { name: 'Câu hỏi' });
     await user.type(box, '@doanh');
-    expect(box).toHaveAttribute('aria-controls', screen.getByRole('listbox', { name: 'Ngữ cảnh' }).id);
+    expect(box).toHaveAttribute(
+      'aria-controls',
+      screen.getByRole('listbox', { name: 'Ngữ cảnh' }).id,
+    );
     await user.keyboard('{ArrowDown}{Enter}');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Bỏ Doanh thu Internet' })).toBeInTheDocument();

@@ -537,7 +537,9 @@ function StarModel({
             />
           ))}
         </svg>
-        <Button kind="secondary" size="sm"
+        <Button
+          kind="secondary"
+          size="sm"
           type="button"
           aria-pressed={selected === 'fact'}
           aria-label={`Bảng sự kiện ${mart.fact.name}`}
@@ -550,7 +552,9 @@ function StarModel({
         {mart.dimensions.map((dimension, index) => {
           const suggested = dimension.suggested && mart.suggestion;
           return (
-            <Button kind="secondary" size="sm"
+            <Button
+              kind="secondary"
+              size="sm"
               key={`${dimension.name}-${index}`}
               type="button"
               aria-pressed={selected === dimension.name}

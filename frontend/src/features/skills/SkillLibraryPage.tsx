@@ -197,7 +197,9 @@ function SkillRow({
     <tr className="border-b border-border align-middle">
       <td className="py-[9px] pl-da-lg">
         <div className="flex min-w-0 flex-col items-start gap-[2px]">
-          <Button kind="ghost" size="sm"
+          <Button
+            kind="ghost"
+            size="sm"
             type="button"
             onClick={onRun}
             className="h-auto text-left text-foreground da-body-strong hover:underline"

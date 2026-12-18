@@ -21,7 +21,11 @@ export function CaveatsBlock({ items }: { items: string[] }) {
         className="h-auto justify-start gap-da-xs px-0 py-0 text-left text-foreground da-label"
       >
         Lưu ý ({items.length})
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} className="text-muted-foreground" />
+        <Icon
+          name={open ? 'chevron-down' : 'chevron-right'}
+          size={14}
+          className="text-muted-foreground"
+        />
       </Button>
       {open && (
         <ul className="m-0 list-disc pl-da-lg da-body-small text-foreground">

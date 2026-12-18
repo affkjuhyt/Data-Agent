@@ -238,16 +238,32 @@ function DriftView({ drift }: { drift: SourceDrift }) {
             <table className="w-full table-fixed border-collapse">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                  <SortableTh view={changesView} column="column" className="w-[196px] px-da-lg py-da-md font-normal">
+                  <SortableTh
+                    view={changesView}
+                    column="column"
+                    className="w-[196px] px-da-lg py-da-md font-normal"
+                  >
                     Cột
                   </SortableTh>
-                  <SortableTh view={changesView} column="before" className="w-[216px] px-da-md py-da-md font-normal">
+                  <SortableTh
+                    view={changesView}
+                    column="before"
+                    className="w-[216px] px-da-md py-da-md font-normal"
+                  >
                     Trước
                   </SortableTh>
-                  <SortableTh view={changesView} column="after" className="w-[216px] px-da-md py-da-md font-normal">
+                  <SortableTh
+                    view={changesView}
+                    column="after"
+                    className="w-[216px] px-da-md py-da-md font-normal"
+                  >
                     Sau
                   </SortableTh>
-                  <SortableTh view={changesView} column="kind" className="px-da-md py-da-md font-normal">
+                  <SortableTh
+                    view={changesView}
+                    column="kind"
+                    className="px-da-md py-da-md font-normal"
+                  >
                     Loại
                   </SortableTh>
                 </tr>
@@ -301,13 +317,25 @@ function DriftView({ drift }: { drift: SourceDrift }) {
               <table className="w-full table-fixed border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={impactView} column="object" className="px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={impactView}
+                      column="object"
+                      className="px-da-lg py-da-md font-normal"
+                    >
                       Đối tượng
                     </SortableTh>
-                    <SortableTh view={impactView} column="kind" className="w-[136px] px-da-md py-da-md font-normal">
+                    <SortableTh
+                      view={impactView}
+                      column="kind"
+                      className="w-[136px] px-da-md py-da-md font-normal"
+                    >
                       Loại
                     </SortableTh>
-                    <SortableTh view={impactView} column="effect" className="w-[316px] px-da-md py-da-md font-normal">
+                    <SortableTh
+                      view={impactView}
+                      column="effect"
+                      className="w-[316px] px-da-md py-da-md font-normal"
+                    >
                       Ảnh hưởng
                     </SortableTh>
                   </tr>

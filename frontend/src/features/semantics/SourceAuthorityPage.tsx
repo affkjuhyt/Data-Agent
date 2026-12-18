@@ -108,87 +108,105 @@ export default function SourceAuthorityPage() {
         <AsyncRegion state={authorities} what="thẩm quyền nguồn">
           {() => (
             <>
-            <TableToolbar view={view} placeholder="Tìm loại dữ liệu…" searchLabel="Tìm loại dữ liệu" />
-            <table className="w-full table-fixed border-collapse">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                  <SortableTh view={view} column="kind" className="w-[220px] px-da-lg py-da-md font-normal">
-                    Loại dữ liệu
-                  </SortableTh>
-                  <SortableTh view={view} column="rank" className="px-da-lg py-da-md font-normal">
-                    Thứ tự ưu tiên
-                  </SortableTh>
-                  <SortableTh view={view} column="threshold" className="w-[200px] px-da-lg py-da-md font-normal">
-                    Ngưỡng trọng yếu
-                  </SortableTh>
-                  {showDecider && (
-                    <SortableTh view={view} column="decider" className="w-[180px] px-da-lg py-da-md font-normal">
-                      Người quyết khi lệch
+              <TableToolbar
+                view={view}
+                placeholder="Tìm loại dữ liệu…"
+                searchLabel="Tìm loại dữ liệu"
+              />
+              <table className="w-full table-fixed border-collapse">
+                <thead>
+                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                    <SortableTh
+                      view={view}
+                      column="kind"
+                      className="w-[220px] px-da-lg py-da-md font-normal"
+                    >
+                      Loại dữ liệu
                     </SortableTh>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((a) => {
-                  const edit = editOf(a);
-                  const names = edit.ranking.map(
-                    (id) => a.ranking.find((s) => s.source_id === id)?.name ?? id,
-                  );
-                  const isOpen = open === a.data_kind;
-                  return (
-                    <Fragment key={a.id}>
-                      <tr className="border-b border-border">
-                        <td className="px-da-lg py-da-md">
-                          <Button kind="ghost" size="sm"
-                            type="button"
-                            aria-expanded={isOpen}
-                            onClick={() => setOpen(isOpen ? undefined : a.data_kind)}
-                            className={cn(
-                              'flex items-center gap-da-xs text-left text-foreground',
-                              // Without a label the api's code is shown as a code, not as a name.
-                              a.data_kind_label === a.data_kind ? 'da-mono' : 'da-body-strong',
+                    <SortableTh view={view} column="rank" className="px-da-lg py-da-md font-normal">
+                      Thứ tự ưu tiên
+                    </SortableTh>
+                    <SortableTh
+                      view={view}
+                      column="threshold"
+                      className="w-[200px] px-da-lg py-da-md font-normal"
+                    >
+                      Ngưỡng trọng yếu
+                    </SortableTh>
+                    {showDecider && (
+                      <SortableTh
+                        view={view}
+                        column="decider"
+                        className="w-[180px] px-da-lg py-da-md font-normal"
+                      >
+                        Người quyết khi lệch
+                      </SortableTh>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.rows.map((a) => {
+                    const edit = editOf(a);
+                    const names = edit.ranking.map(
+                      (id) => a.ranking.find((s) => s.source_id === id)?.name ?? id,
+                    );
+                    const isOpen = open === a.data_kind;
+                    return (
+                      <Fragment key={a.id}>
+                        <tr className="border-b border-border">
+                          <td className="px-da-lg py-da-md">
+                            <Button
+                              kind="ghost"
+                              size="sm"
+                              type="button"
+                              aria-expanded={isOpen}
+                              onClick={() => setOpen(isOpen ? undefined : a.data_kind)}
+                              className={cn(
+                                'flex items-center gap-da-xs text-left text-foreground',
+                                // Without a label the api's code is shown as a code, not as a name.
+                                a.data_kind_label === a.data_kind ? 'da-mono' : 'da-body-strong',
+                              )}
+                            >
+                              {a.data_kind_label}
+                              <Icon
+                                name="chevron-down"
+                                size={12}
+                                className={isOpen ? 'rotate-180' : undefined}
+                              />
+                            </Button>
+                            {a.status === 'draft' && (
+                              <StatusChip tone="info">Bản nháp · chờ duyệt</StatusChip>
                             )}
-                          >
-                            {a.data_kind_label}
-                            <Icon
-                              name="chevron-down"
-                              size={12}
-                              className={isOpen ? 'rotate-180' : undefined}
-                            />
-                          </Button>
-                          {a.status === 'draft' && (
-                            <StatusChip tone="info">Bản nháp · chờ duyệt</StatusChip>
+                          </td>
+                          <td className="px-da-lg py-da-md text-foreground da-body-small">
+                            {names.map((n, i) => `${i + 1} ${n}`).join(' → ')}
+                          </td>
+                          <td className="px-da-lg py-da-md text-foreground da-mono">
+                            {edit.materiality || '—'}
+                          </td>
+                          {showDecider && (
+                            <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
+                              {a.decider_name}
+                            </td>
                           )}
-                        </td>
-                        <td className="px-da-lg py-da-md text-foreground da-body-small">
-                          {names.map((n, i) => `${i + 1} ${n}`).join(' → ')}
-                        </td>
-                        <td className="px-da-lg py-da-md text-foreground da-mono">
-                          {edit.materiality || '—'}
-                        </td>
-                        {showDecider && (
-                          <td className="px-da-lg py-da-md text-muted-foreground da-body-small">
-                            {a.decider_name}
-                          </td>
-                        )}
-                      </tr>
-                      {isOpen && (
-                        <tr className="border-b border-border bg-background">
-                          <td colSpan={showDecider ? 4 : 3} className="px-da-lg py-da-md">
-                            <RankingEditor
-                              authority={a}
-                              edit={edit}
-                              onChange={(next) => setEdits({ ...edits, [a.data_kind]: next })}
-                            />
-                          </td>
                         </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-            <TablePager view={view} />
+                        {isOpen && (
+                          <tr className="border-b border-border bg-background">
+                            <td colSpan={showDecider ? 4 : 3} className="px-da-lg py-da-md">
+                              <RankingEditor
+                                authority={a}
+                                edit={edit}
+                                onChange={(next) => setEdits({ ...edits, [a.data_kind]: next })}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <TablePager view={view} />
             </>
           )}
         </AsyncRegion>

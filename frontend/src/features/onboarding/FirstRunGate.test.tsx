@@ -30,9 +30,21 @@ describe('FirstRunGate', () => {
   it('asks for a Data Space when the viewer did not choose to reopen the last one', async () => {
     server.use(
       http.get('*/v1/data-spaces', () =>
-        HttpResponse.json({ items: [{ id: 'ds-1', name: 'Rủi ro tín dụng', my_roles: [{ id: 'r', code: 'analyst', name: 'Phân tích viên' }], my_capabilities: ['ask'] }], next_page_token: '' }),
+        HttpResponse.json({
+          items: [
+            {
+              id: 'ds-1',
+              name: 'Rủi ro tín dụng',
+              my_roles: [{ id: 'r', code: 'analyst', name: 'Phân tích viên' }],
+              my_capabilities: ['ask'],
+            },
+          ],
+          next_page_token: '',
+        }),
       ),
-      http.get('*/v1/me/onboarding', () => HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] })),
+      http.get('*/v1/me/onboarding', () =>
+        HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] }),
+      ),
     );
     renderGate();
     expect(await screen.findByRole('button', { name: 'Mở Rủi ro tín dụng' })).toBeInTheDocument();
@@ -42,9 +54,21 @@ describe('FirstRunGate', () => {
   it('keeps the picker available because the current API does not expose a last-used preference', async () => {
     server.use(
       http.get('*/v1/data-spaces', () =>
-        HttpResponse.json({ items: [{ id: 'ds-1', name: 'Rủi ro tín dụng', my_roles: [{ id: 'r', code: 'analyst', name: 'Phân tích viên' }], my_capabilities: ['ask'] }], next_page_token: '' }),
+        HttpResponse.json({
+          items: [
+            {
+              id: 'ds-1',
+              name: 'Rủi ro tín dụng',
+              my_roles: [{ id: 'r', code: 'analyst', name: 'Phân tích viên' }],
+              my_capabilities: ['ask'],
+            },
+          ],
+          next_page_token: '',
+        }),
       ),
-      http.get('*/v1/me/onboarding', () => HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] })),
+      http.get('*/v1/me/onboarding', () =>
+        HttpResponse.json({ state: 'done', steps: [], context_text: '', templates: [] }),
+      ),
     );
     renderGate();
     expect(await screen.findByRole('button', { name: 'Mở Rủi ro tín dụng' })).toBeInTheDocument();

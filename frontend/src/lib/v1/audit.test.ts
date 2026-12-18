@@ -40,8 +40,22 @@ const server = setupServer(
     usersStatus === 200
       ? HttpResponse.json({
           items: [
-            { id: 'u-1', username: 'yen', display_name: 'Đỗ Hải Yến', kind: 'human', status: 'active', last_synced_at: null },
-            { id: 'agent-1', username: 'doi-soat', display_name: 'Agent Đối soát', kind: 'agent', status: 'active', last_synced_at: null },
+            {
+              id: 'u-1',
+              username: 'yen',
+              display_name: 'Đỗ Hải Yến',
+              kind: 'human',
+              status: 'active',
+              last_synced_at: null,
+            },
+            {
+              id: 'agent-1',
+              username: 'doi-soat',
+              display_name: 'Agent Đối soát',
+              kind: 'agent',
+              status: 'active',
+              last_synced_at: null,
+            },
           ],
           next_page_token: '',
         })

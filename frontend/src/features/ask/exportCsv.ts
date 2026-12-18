@@ -16,27 +16,34 @@ const BOM = '﻿';
 
 export function toCsv(columns: string[], rows: Record<string, unknown>[]): string {
   const lines = [columns.map(csvCell).join(',')];
-  for (const row of rows) lines.push(columns.map(c => csvCell(row[c])).join(','));
+  for (const row of rows) lines.push(columns.map((c) => csvCell(row[c])).join(','));
   return BOM + lines.join('\r\n') + '\r\n';
 }
 
 /** Safe file name from a question: "net revenue for June" → "net-revenue-for-june.csv". */
 export function csvFileName(question: string, when: Date = new Date()): string {
-  const slug = question
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || 'result';
+  const slug =
+    question
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'result';
   const stamp = `${when.getFullYear()}${String(when.getMonth() + 1).padStart(2, '0')}${String(when.getDate()).padStart(2, '0')}`;
   return `${slug}-${stamp}.csv`;
 }
 
 /** Trigger a browser download. No-op where Blob URLs are unavailable (tests). */
 export function downloadCsv(fileName: string, csv: string): boolean {
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined') return false;
+  if (
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function' ||
+    typeof document === 'undefined'
+  )
+    return false;
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

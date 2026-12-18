@@ -26,11 +26,18 @@ export function TurnForTest({
 }) {
   const blocks = msg.blocks ?? [
     ...(msg.content ? [{ type: 'markdown', id: `${msg.id}-m`, content: msg.content }] : []),
-    ...(msg.citations?.length ? [{ type: 'citations', id: `${msg.id}-c`, items: msg.citations }] : []),
+    ...(msg.citations?.length
+      ? [{ type: 'citations', id: `${msg.id}-c`, items: msg.citations }]
+      : []),
   ];
   return (
     <AssistantTurn
-      message={{ ...msg, blocks, answerId: msg.answerId ?? (onReport || onOpenReceipt || onSaveKnowledge ? 'answer-1' : undefined) }}
+      message={{
+        ...msg,
+        blocks,
+        answerId:
+          msg.answerId ?? (onReport || onOpenReceipt || onSaveKnowledge ? 'answer-1' : undefined),
+      }}
       busy={false}
       onRetry={vi.fn()}
       onReport={() => onReport?.()}

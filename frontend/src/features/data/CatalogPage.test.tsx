@@ -18,7 +18,8 @@ afterEach(() => navigate.mockReset());
 afterAll(() => server.close());
 
 const kindOf = (row: HTMLElement) => (row as HTMLTableRowElement).cells[0]?.textContent?.trim();
-const kinds = (table: HTMLElement) => new Set(within(table).getAllByRole('row').slice(1).map(kindOf));
+const kinds = (table: HTMLElement) =>
+  new Set(within(table).getAllByRole('row').slice(1).map(kindOf));
 
 describe('CatalogPage', () => {
   it('lists tables, documents and series on one screen, each opening its own asset', async () => {

@@ -5,7 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { useShellCounts } from './useShellCounts';
 
 let inbox = 3;
-const page = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `i${i}` })), next_page_token: '' });
+const page = (n: number) => ({
+  items: Array.from({ length: n }, (_, i) => ({ id: `i${i}` })),
+  next_page_token: '',
+});
 const server = setupServer(
   http.get('*/v1/inbox', () => HttpResponse.json(page(inbox))),
   http.get('*/v1/runs', () => HttpResponse.json(page(0))),

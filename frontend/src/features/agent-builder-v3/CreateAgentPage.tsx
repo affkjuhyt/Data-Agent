@@ -71,7 +71,12 @@ export default function CreateAgentPage() {
   }, [description]);
 
   const ready = settled.length >= MIN_DESCRIPTION;
-  const draft = useV1(['draftAgent', settled, templateRef, corrections], ready ? () => draftAgent({ description: settled, template_ref: templateRef, corrections }) : null);
+  const draft = useV1(
+    ['draftAgent', settled, templateRef, corrections],
+    ready
+      ? () => draftAgent({ description: settled, template_ref: templateRef, corrections })
+      : null,
+  );
 
   // The agent made for a test run, and the proposal it was made from.
   const created = useRef<{ agent: AgentDetail; from: AgentDraft } | null>(null);
@@ -179,9 +184,7 @@ export default function CreateAgentPage() {
             </Tooltip>
             <Tooltip
               content={
-                blocked
-                  ? blockedWhy
-                  : 'Agent mới ở mức “đề xuất” cho tới khi qua bộ đánh giá.'
+                blocked ? blockedWhy : 'Agent mới ở mức “đề xuất” cho tới khi qua bộ đánh giá.'
               }
             >
               <Button
@@ -223,7 +226,9 @@ export default function CreateAgentPage() {
               <ul className="flex flex-col gap-[14px]">
                 {list.items.map((template) => (
                   <li key={template.ref}>
-                    <Button kind="ghost" size="sm"
+                    <Button
+                      kind="ghost"
+                      size="sm"
                       type="button"
                       onClick={() => pickTemplate(template.ref, template.description)}
                       aria-pressed={templateRef === template.ref}
@@ -276,7 +281,13 @@ export default function CreateAgentPage() {
   );
 }
 
-function Proposal({ proposal, onCorrect }: { proposal: AgentDraft; onCorrect: (field: DraftField, text: string) => void }) {
+function Proposal({
+  proposal,
+  onCorrect,
+}: {
+  proposal: AgentDraft;
+  onCorrect: (field: DraftField, text: string) => void;
+}) {
   const view = useTableView(proposal.lines, {
     search: (line) => `${line.label} ${line.text}`,
     filters: [{ id: 'part', label: 'Phần', value: (line) => line.label }],
@@ -292,7 +303,11 @@ function Proposal({ proposal, onCorrect }: { proposal: AgentDraft; onCorrect: (f
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="part" className="w-[150px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="part"
+              className="w-[150px] px-da-lg py-da-md font-normal"
+            >
               Phần
             </SortableTh>
             <SortableTh view={view} column="text" className="px-da-lg py-da-md font-normal">
@@ -305,7 +320,11 @@ function Proposal({ proposal, onCorrect }: { proposal: AgentDraft; onCorrect: (f
         </thead>
         <tbody>
           {view.rows.map((line) => (
-            <ProposalRow key={line.field} line={line} onCorrect={(text) => onCorrect(line.field, text)} />
+            <ProposalRow
+              key={line.field}
+              line={line}
+              onCorrect={(text) => onCorrect(line.field, text)}
+            />
           ))}
         </tbody>
       </table>
@@ -351,7 +370,9 @@ function ProposalRow({ line, onCorrect }: { line: DraftLine; onCorrect: (text: s
             className="w-full rounded-sm border border-ring bg-card px-da-sm py-[3px] text-foreground outline-none da-body-small"
           />
         ) : (
-          <Button kind="ghost" size="sm"
+          <Button
+            kind="ghost"
+            size="sm"
             type="button"
             onClick={() => {
               setValue(line.text);

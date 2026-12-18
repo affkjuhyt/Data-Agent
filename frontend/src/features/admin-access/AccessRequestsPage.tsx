@@ -47,10 +47,15 @@ type Dialog = 'reject' | 'narrow' | null;
 
 export default function AccessRequestsPage() {
   const { routeId, navigate } = useAppState();
-  const queue = useV1(['listAccessRequests', { status: 'pending' }], () => listAccessRequests({ status: 'pending' }));
+  const queue = useV1(['listAccessRequests', { status: 'pending' }], () =>
+    listAccessRequests({ status: 'pending' }),
+  );
   const queueItems = queue.data?.items ?? [];
   const currentId = routeId ?? queueItems[0]?.id;
-  const request = useV1(['getAccessRequest', currentId], currentId ? () => getAccessRequest(currentId) : null);
+  const request = useV1(
+    ['getAccessRequest', currentId],
+    currentId ? () => getAccessRequest(currentId) : null,
+  );
 
   if (!routeId && queue.data && queueItems.length === 0) {
     return (
@@ -177,8 +182,14 @@ function RequestDetail({
               <Button kind="ghost" onClick={() => openDialog('reject')}>
                 Từ chối
               </Button>
-              {narrower.length > 0 && <Button onClick={() => openDialog('narrow')}>Cấp hẹp hơn</Button>}
-              <Button kind="primary" loading={sending && !dialog} onClick={() => decide({ decision: 'approve' })}>
+              {narrower.length > 0 && (
+                <Button onClick={() => openDialog('narrow')}>Cấp hẹp hơn</Button>
+              )}
+              <Button
+                kind="primary"
+                loading={sending && !dialog}
+                onClick={() => decide({ decision: 'approve' })}
+              >
                 Cấp quyền
               </Button>
             </>
@@ -223,13 +234,25 @@ function RequestDetail({
               <table className="w-full table-fixed border-collapse">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={impact} column="label" className="px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={impact}
+                      column="label"
+                      className="px-da-lg py-da-md font-normal"
+                    >
                       Thay đổi
                     </SortableTh>
-                    <SortableTh view={impact} column="before" className="w-[160px] px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={impact}
+                      column="before"
+                      className="w-[160px] px-da-lg py-da-md font-normal"
+                    >
                       Trước
                     </SortableTh>
-                    <SortableTh view={impact} column="after" className="w-[220px] px-da-lg py-da-md font-normal">
+                    <SortableTh
+                      view={impact}
+                      column="after"
+                      className="w-[220px] px-da-lg py-da-md font-normal"
+                    >
                       Sau
                     </SortableTh>
                   </tr>
@@ -237,8 +260,12 @@ function RequestDetail({
                 <tbody>
                   {impact.rows.map((row) => (
                     <tr key={row.label} className="border-b border-border">
-                      <td className="px-da-lg py-da-md text-foreground da-body-small">{row.label}</td>
-                      <td className="px-da-lg py-da-md text-muted-foreground da-mono">{row.before}</td>
+                      <td className="px-da-lg py-da-md text-foreground da-body-small">
+                        {row.label}
+                      </td>
+                      <td className="px-da-lg py-da-md text-muted-foreground da-mono">
+                        {row.before}
+                      </td>
                       <td className="px-da-lg py-da-md text-foreground da-mono">{row.after}</td>
                     </tr>
                   ))}
@@ -282,7 +309,11 @@ function RequestDetail({
           decide(
             dialog === 'reject' || !scope
               ? { decision: 'reject', note: note.trim() }
-              : { decision: 'narrow', granted_scope: { capability: scope }, note: note.trim() || undefined },
+              : {
+                  decision: 'narrow',
+                  granted_scope: { capability: scope },
+                  note: note.trim() || undefined,
+                },
           );
         }}
       >
@@ -314,24 +345,36 @@ function RequestDetail({
   );
 }
 
-function QueueRow({ item, current, onOpen }: { item: AccessRequest; current: boolean; onOpen: () => void }) {
+function QueueRow({
+  item,
+  current,
+  onOpen,
+}: {
+  item: AccessRequest;
+  current: boolean;
+  onOpen: () => void;
+}) {
   const days = item.due_at ? daysUntil(item.due_at) : null;
   // Without a decision deadline the row says when it was sent.
-  const due =
-    current
-      ? { tone: 'warning' as const, text: 'đang xem' }
-      : days === null
-        ? { tone: 'idle' as const, text: `gửi ${dayMonth(item.created_at)}` }
-        : days <= 0
-          ? { tone: 'warning' as const, text: 'hạn hôm nay' }
-          : { tone: 'idle' as const, text: `${days} ngày` };
+  const due = current
+    ? { tone: 'warning' as const, text: 'đang xem' }
+    : days === null
+      ? { tone: 'idle' as const, text: `gửi ${dayMonth(item.created_at)}` }
+      : days <= 0
+        ? { tone: 'warning' as const, text: 'hạn hôm nay' }
+        : { tone: 'idle' as const, text: `${days} ngày` };
   return (
     <li className="border-b border-border">
-      <Button kind="secondary" size="sm"
+      <Button
+        kind="secondary"
+        size="sm"
         type="button"
         aria-current={current || undefined}
         onClick={onOpen}
-        className={cn('flex w-full items-center gap-da-md py-da-sm text-left', !current && 'hover:bg-subtle')}
+        className={cn(
+          'flex w-full items-center gap-da-md py-da-sm text-left',
+          !current && 'hover:bg-subtle',
+        )}
       >
         <span className="min-w-0 flex-1 text-foreground da-body-small">{item.queue_label}</span>
         <StatusChip tone={due.tone}>{due.text}</StatusChip>

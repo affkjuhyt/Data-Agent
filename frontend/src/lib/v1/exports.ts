@@ -30,7 +30,8 @@ export async function exportAnswer(answerId: string, format: ExportFormat): Prom
   );
   const started = Date.now();
   while (job.status === 'queued' || job.status === 'running') {
-    if (Date.now() - started > GIVE_UP_MS) throw new Error('Tệp xuất chưa sẵn sàng sau 2 phút; thử lại sau.');
+    if (Date.now() - started > GIVE_UP_MS)
+      throw new Error('Tệp xuất chưa sẵn sàng sau 2 phút; thử lại sau.');
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     job = await getExport(job.id);
   }

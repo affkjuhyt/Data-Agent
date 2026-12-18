@@ -29,10 +29,19 @@ const version = {
 
 const server = setupServer(
   http.get('*/v1/metrics/m-1', () =>
-    HttpResponse.json({ id: 'm-1', code: 'REVENUE', status: 'active', current_version: 1, versions: [version] }),
+    HttpResponse.json({
+      id: 'm-1',
+      code: 'REVENUE',
+      status: 'active',
+      current_version: 1,
+      versions: [version],
+    }),
   ),
   http.get('*/v1/entities', () =>
-    HttpResponse.json({ items: [{ id: 'e-1', key: 'territory', name: 'Vùng' }], next_page_token: '' }),
+    HttpResponse.json({
+      items: [{ id: 'e-1', key: 'territory', name: 'Vùng' }],
+      next_page_token: '',
+    }),
   ),
   http.get('*/v1/entities/territory', () =>
     HttpResponse.json({

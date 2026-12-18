@@ -4,11 +4,7 @@ import { Field } from '../../design-system/Field';
 import { Input } from '../../design-system/Input';
 import { Select } from '../../design-system/Select';
 import { Textarea } from '../../design-system/Textarea';
-import {
-  updateMetricDraft,
-  type MetricDraftEdit,
-  type MetricVersion,
-} from '../../lib/v1/metrics';
+import { updateMetricDraft, type MetricDraftEdit, type MetricVersion } from '../../lib/v1/metrics';
 import { useV1Mutation } from '../../lib/v1/useV1';
 
 const PERIODS: { value: MetricVersion['period_semantics']; label: string }[] = [

@@ -27,7 +27,9 @@ function startingMetrics(model: ExploreModel | null | undefined): ExploreMetric[
   return (model?.metrics ?? [])
     .filter((m) => m.certified)
     .map((m, i) => ({ m, i }))
-    .sort((a, b) => b.m.allowed_dimension_ids.length - a.m.allowed_dimension_ids.length || a.i - b.i)
+    .sort(
+      (a, b) => b.m.allowed_dimension_ids.length - a.m.allowed_dimension_ids.length || a.i - b.i,
+    )
     .map(({ m }) => m);
 }
 
@@ -41,7 +43,9 @@ export function sampleQuestion(
   }
   const dimension = cutOf(model, metric);
   const by = dimension ? ` theo ${dimension.label.toLowerCase()}` : ' theo tháng';
-  return shape === 'compare_quarter' ? `so sánh ${lower(metric.label)} theo quý` : `${lower(metric.label)}${by}`;
+  return shape === 'compare_quarter'
+    ? `so sánh ${lower(metric.label)} theo quý`
+    : `${lower(metric.label)}${by}`;
 }
 
 /**

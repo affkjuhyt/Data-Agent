@@ -56,7 +56,8 @@ export default function CrawlSourcesPage() {
 
   const items = sources.data?.items ?? [];
   const view = useTableView(items, {
-    search: (s) => `${s.name} ${s.scope_text} ${s.format_label} ${s.schedule_text} ${s.health_text}`,
+    search: (s) =>
+      `${s.name} ${s.scope_text} ${s.format_label} ${s.schedule_text} ${s.health_text}`,
     filters: [{ id: 'gate', label: 'Cổng duyệt', value: (s) => GATE[s.review_gate] }],
     sorts: [
       { id: 'name', value: (s) => s.name },

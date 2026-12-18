@@ -32,7 +32,9 @@ const STATUSES: readonly StepStatus[] = ['running', 'done', 'failed', 'skipped']
 
 const str = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
 const record = (value: unknown) =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 const chipsOf = (value: unknown) =>
   Array.isArray(value)
     ? value.flatMap((chip) => {
@@ -42,7 +44,9 @@ const chipsOf = (value: unknown) =>
     : [];
 
 function fromWire(data: Record<string, unknown>): TurnStep {
-  const status = STATUSES.includes(data.status as StepStatus) ? (data.status as StepStatus) : 'done';
+  const status = STATUSES.includes(data.status as StepStatus)
+    ? (data.status as StepStatus)
+    : 'done';
   return {
     stepId: str(data.step_id),
     seq: typeof data.seq === 'number' ? data.seq : 0,
@@ -76,7 +80,9 @@ export function applyStepEvent(steps: TurnStep[], data: Record<string, unknown>)
 
 /** The persisted steps of an ended turn, model calls nested under the step they served. */
 export function stepsFromView(view: QuestionStepsView): TurnStep[] {
-  const all = (view.steps ?? []).map((s: StepView) => fromWire(s as unknown as Record<string, unknown>));
+  const all = (view.steps ?? []).map((s: StepView) =>
+    fromWire(s as unknown as Record<string, unknown>),
+  );
   const top = all.filter((s) => !s.parent || !all.some((p) => p.stepId === s.parent));
   for (const step of top) step.children = all.filter((c) => c.parent === step.stepId).sort(bySeq);
   return top.sort(bySeq);

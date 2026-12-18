@@ -24,12 +24,14 @@ export function interpretationChips(run: EvidenceRun | null | undefined): Readin
     const { key, version } = splitMetricRef(metric.metric);
     chips.push({ key: 'metric', label: 'Chỉ số', value: `${key}${version ? ` v${version}` : ''}` });
     const filters = Array.isArray(metric.filters)
-      ? metric.filters.map(f => (typeof f === 'string' ? f : JSON.stringify(f)))
+      ? metric.filters.map((f) => (typeof f === 'string' ? f : JSON.stringify(f)))
       : [];
     if (filters.length) chips.push({ key: 'scope', label: 'Phạm vi', value: filters.join(', ') });
-    if (metric.dimensions?.length) chips.push({ key: 'dimension', label: 'Chiều', value: metric.dimensions.join(', ') });
+    if (metric.dimensions?.length)
+      chips.push({ key: 'dimension', label: 'Chiều', value: metric.dimensions.join(', ') });
   }
   const asOf = run.provenance?.as_of;
-  if (asOf && chips.length) chips.push({ key: 'data', label: 'Dữ liệu', value: `tới ${formatDate(asOf)}` });
+  if (asOf && chips.length)
+    chips.push({ key: 'data', label: 'Dữ liệu', value: `tới ${formatDate(asOf)}` });
   return chips;
 }

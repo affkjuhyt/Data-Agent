@@ -9,9 +9,24 @@ const blocks = [
     type: 'kpi',
     id: 'b2',
     composed: true,
-    items: [{ label: 'Doanh thu', value: 1500, unit: 'USD', change_pct: -12.5, compare_label: 'kỳ trước', trust: 'certified', trust_label: 'Theo chỉ số chuẩn' }],
+    items: [
+      {
+        label: 'Doanh thu',
+        value: 1500,
+        unit: 'USD',
+        change_pct: -12.5,
+        compare_label: 'kỳ trước',
+        trust: 'certified',
+        trust_label: 'Theo chỉ số chuẩn',
+      },
+    ],
   },
-  { type: 'insights', id: 'b3', composed: true, items: [{ text: 'Pacific giảm mạnh nhất.', tone: 'negative' }] },
+  {
+    type: 'insights',
+    id: 'b3',
+    composed: true,
+    items: [{ text: 'Pacific giảm mạnh nhất.', tone: 'negative' }],
+  },
   { type: 'timeline_of_the_future', id: 'b4', composed: true, payload: 1 },
 ] as unknown as AnswerBlockView[];
 
@@ -37,8 +52,20 @@ describe('ComposedBlocks', () => {
         note: {
           verdict: 'conflict',
           sources: [
-            { figure_id: 'd1:0', label: 'Dư nợ', value: '1250000000', unit_normalized: 'VND', period_normalized: '2024' },
-            { figure_id: 'd2', label: 'Báo cáo dư nợ: Hà Nội', value: '1300000000', unit_normalized: 'VND', period_normalized: '2024' },
+            {
+              figure_id: 'd1:0',
+              label: 'Dư nợ',
+              value: '1250000000',
+              unit_normalized: 'VND',
+              period_normalized: '2024',
+            },
+            {
+              figure_id: 'd2',
+              label: 'Báo cáo dư nợ: Hà Nội',
+              value: '1300000000',
+              unit_normalized: 'VND',
+              period_normalized: '2024',
+            },
           ],
           rules: ['kỳ: 2024 ở cả hai nguồn'],
           assumptions: [],
@@ -82,24 +109,42 @@ describe('ComposedBlocks', () => {
         type: 'hypothesis',
         id: 'h1',
         composed: true,
-        items: [{ text: 'Khách hàng mới giảm ở miền Bắc', check: 'Số khách hàng mới theo vùng tháng 12/2013', status: 'unchecked' }],
+        items: [
+          {
+            text: 'Khách hàng mới giảm ở miền Bắc',
+            check: 'Số khách hàng mới theo vùng tháng 12/2013',
+            status: 'unchecked',
+          },
+        ],
       },
       {
         type: 'recommendation',
         id: 'r1',
         composed: true,
-        items: [{ action: 'Rà soát kênh bán ở miền Bắc', condition: 'nếu số khách mới tiếp tục giảm', watch: 'Số khách hàng mới' }],
+        items: [
+          {
+            action: 'Rà soát kênh bán ở miền Bắc',
+            condition: 'nếu số khách mới tiếp tục giảm',
+            watch: 'Số khách hàng mới',
+          },
+        ],
       },
     ] as unknown as AnswerBlockView[];
     render(<ComposedBlocks blocks={said} onAsk={ask} />);
     expect(screen.getByTestId('hypothesis-block')).toHaveTextContent('Giả thuyết · chưa kiểm tra');
     fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra' }));
     expect(ask).toHaveBeenCalledWith('Số khách hàng mới theo vùng tháng 12/2013');
-    expect(screen.getByTestId('recommendation-block')).toHaveTextContent('theo dõi Số khách hàng mới');
+    expect(screen.getByTestId('recommendation-block')).toHaveTextContent(
+      'theo dõi Số khách hàng mới',
+    );
   });
 
   it('leaves an answer of the older shape to the fixed layout', () => {
-    expect(isComposed([{ type: 'markdown', id: 'a-markdown', content: 'x' }] as unknown as AnswerBlockView[])).toBe(false);
+    expect(
+      isComposed([
+        { type: 'markdown', id: 'a-markdown', content: 'x' },
+      ] as unknown as AnswerBlockView[]),
+    ).toBe(false);
   });
 
   it('offers the chart types the rows fit and redraws on a click', () => {
@@ -110,7 +155,16 @@ describe('ComposedBlocks', () => {
         composed: true,
         alternatives: ['line', 'bar'],
         insight: 'Từ 2013-01 đến 2013-02 tăng 100,0%; cao nhất 2013-02, thấp nhất 2013-01.',
-        spec: { chart_type: 'line', title: 'Doanh thu', x_key: 'Tháng', y_keys: ['v'], data: [{ Tháng: '2013-01', v: 1 }, { Tháng: '2013-02', v: 2 }] },
+        spec: {
+          chart_type: 'line',
+          title: 'Doanh thu',
+          x_key: 'Tháng',
+          y_keys: ['v'],
+          data: [
+            { Tháng: '2013-01', v: 1 },
+            { Tháng: '2013-02', v: 2 },
+          ],
+        },
       },
     ] as unknown as AnswerBlockView[];
     render(<ComposedBlocks blocks={chart} />);
@@ -131,7 +185,15 @@ describe('ComposedBlocks', () => {
       composed: true,
       trust: 'certified',
       insight: 'Từ 2013-01 đến 2013-03 tăng 200,0%; cao nhất 2013-03, thấp nhất 2013-01.',
-      explore: { metric_id: 'm-1', group_by: ['ngay_dat_hang'], filters: { nam: ['2013'] }, cuts: { Tháng: 'ngay_dat_hang' }, time_cuts: ['ngay_dat_hang'], period: '2013', grain: 'month' },
+      explore: {
+        metric_id: 'm-1',
+        group_by: ['ngay_dat_hang'],
+        filters: { nam: ['2013'] },
+        cuts: { Tháng: 'ngay_dat_hang' },
+        time_cuts: ['ngay_dat_hang'],
+        period: '2013',
+        grain: 'month',
+      },
       spec: {
         chart_type: 'line',
         title: 'Doanh thu theo tháng',
@@ -146,7 +208,9 @@ describe('ComposedBlocks', () => {
     },
   ] as unknown as AnswerBlockView[];
   const pick = (month: string) =>
-    fireEvent.change(screen.getByRole('combobox', { name: 'Chọn điểm theo tháng' }), { target: { value: month } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Chọn điểm theo tháng' }), {
+      target: { value: month },
+    });
 
   it('asks a follow-up that filters on a point, or asks why it stands out', () => {
     const onAsk = vi.fn();
@@ -156,7 +220,9 @@ describe('ComposedBlocks', () => {
     fireEvent.click(screen.getByRole('button', { name: /Lọc theo giá trị này/ }));
     expect(onAsk).toHaveBeenLastCalledWith('Doanh thu Internet tháng 2/2013');
     fireEvent.click(screen.getByRole('button', { name: /Phân tích vì sao/ }));
-    expect(onAsk).toHaveBeenLastCalledWith('Vì sao Doanh thu Internet tháng 2/2013 tăng so với tháng 1/2013?');
+    expect(onAsk).toHaveBeenLastCalledWith(
+      'Vì sao Doanh thu Internet tháng 2/2013 tăng so với tháng 1/2013?',
+    );
     pick('2013-03');
     fireEvent.click(screen.getByRole('button', { name: /Phân tích vì sao/ }));
     expect(onAsk).toHaveBeenLastCalledWith('Vì sao Doanh thu Internet tháng 3/2013 cao nhất?');
@@ -174,14 +240,27 @@ describe('ComposedBlocks', () => {
           title: 'Cơ cấu doanh thu',
           x_key: 'Nhóm sản phẩm',
           y_keys: ['Doanh thu'],
-          data: [{ 'Nhóm sản phẩm': 'Bikes', 'Doanh thu': 9 }, { 'Nhóm sản phẩm': 'Clothing', 'Doanh thu': 1 }],
+          data: [
+            { 'Nhóm sản phẩm': 'Bikes', 'Doanh thu': 9 },
+            { 'Nhóm sản phẩm': 'Clothing', 'Doanh thu': 1 },
+          ],
         },
       },
     ] as unknown as AnswerBlockView[];
-    render(<ComposedBlocks blocks={pie} onAsk={onAsk} question="Cơ cấu doanh thu theo nhóm sản phẩm năm 2013." />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Chọn điểm theo nhóm sản phẩm' }), { target: { value: 'Bikes' } });
+    render(
+      <ComposedBlocks
+        blocks={pie}
+        onAsk={onAsk}
+        question="Cơ cấu doanh thu theo nhóm sản phẩm năm 2013."
+      />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Chọn điểm theo nhóm sản phẩm' }), {
+      target: { value: 'Bikes' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Lọc theo giá trị này/ }));
-    expect(onAsk).toHaveBeenLastCalledWith('Cơ cấu doanh thu theo nhóm sản phẩm năm 2013, chỉ xét nhóm sản phẩm Bikes');
+    expect(onAsk).toHaveBeenLastCalledWith(
+      'Cơ cấu doanh thu theo nhóm sản phẩm năm 2013, chỉ xét nhóm sản phẩm Bikes',
+    );
   });
 
   it('hides a left-out point and its reading until shown again; no follow-up while busy', () => {
@@ -222,7 +301,9 @@ describe('ComposedBlocks', () => {
     );
     const list = screen.getByRole('combobox', { name: 'Chọn điểm theo vùng' });
     fireEvent.change(list, { target: { value: 'France' } });
-    expect(screen.getByRole('toolbar', { name: 'Điểm France' })).toHaveTextContent('Doanh thu 2012 2 · Doanh thu 2013 4');
+    expect(screen.getByRole('toolbar', { name: 'Điểm France' })).toHaveTextContent(
+      'Doanh thu 2012 2 · Doanh thu 2013 4',
+    );
     fireEvent.mouseDown(screen.getByText('ngoài'));
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
     fireEvent.change(list, { target: { value: 'Canada' } });
@@ -230,17 +311,41 @@ describe('ComposedBlocks', () => {
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
   });
 
-  it('says a block\'s trust only when the answer mixes trusts', () => {
+  it("says a block's trust only when the answer mixes trusts", () => {
     const table = (id: string, trust: string, label: string) => ({
-      type: 'table', id, composed: true, title: id, columns: ['a'], rows: [{ a: 1 }], row_count: 1, trust, trust_label: label,
+      type: 'table',
+      id,
+      composed: true,
+      title: id,
+      columns: ['a'],
+      rows: [{ a: 1 }],
+      row_count: 1,
+      trust,
+      trust_label: label,
     });
     const { unmount } = render(
-      <ComposedBlocks blocks={[table('t1', 'certified', 'Theo chỉ số chuẩn'), table('t2', 'certified', 'Theo chỉ số chuẩn')] as never} />,
+      <ComposedBlocks
+        blocks={
+          [
+            table('t1', 'certified', 'Theo chỉ số chuẩn'),
+            table('t2', 'certified', 'Theo chỉ số chuẩn'),
+          ] as never
+        }
+      />,
     );
     // All the same: the answer's own trust line says it once.
     expect(screen.queryByText('Theo chỉ số chuẩn')).not.toBeInTheDocument();
     unmount();
-    render(<ComposedBlocks blocks={[table('t1', 'certified', 'Theo chỉ số chuẩn'), table('t2', 'exploratory', 'Khám phá')] as never} />);
+    render(
+      <ComposedBlocks
+        blocks={
+          [
+            table('t1', 'certified', 'Theo chỉ số chuẩn'),
+            table('t2', 'exploratory', 'Khám phá'),
+          ] as never
+        }
+      />,
+    );
     expect(screen.getByText('Theo chỉ số chuẩn')).toBeInTheDocument();
   });
 
@@ -264,11 +369,13 @@ describe('ComposedBlocks: a block that cannot be drawn', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(
       <ComposedBlocks
-        blocks={[
-          // A composed chart without y_keys: drawing its series throws.
-          { type: 'chart', composed: true, spec: { chart_type: 'composed', data: [{ x: 1 }] } },
-          { type: 'markdown', composed: true, content: 'Doanh thu quý 3 tăng 12%.' },
-        ] as never}
+        blocks={
+          [
+            // A composed chart without y_keys: drawing its series throws.
+            { type: 'chart', composed: true, spec: { chart_type: 'composed', data: [{ x: 1 }] } },
+            { type: 'markdown', composed: true, content: 'Doanh thu quý 3 tăng 12%.' },
+          ] as never
+        }
       />,
     );
     expect(screen.getByText('Không hiển thị được phần này của câu trả lời.')).toBeInTheDocument();

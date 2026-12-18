@@ -6,7 +6,13 @@ import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Notice } from '../../design-system/Notice';
-import { MatrixTable, SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import {
+  MatrixTable,
+  SortableTh,
+  TablePager,
+  TableToolbar,
+  useTableView,
+} from '../../design-system/tableView';
 import { RadioGroup, RadioOption } from '../../design-system/Radio';
 import { Segmented } from '../../design-system/Segmented';
 import { Select } from '../../design-system/Select';
@@ -62,7 +68,10 @@ const fmt = (n: number) => n.toFixed(2).replace('.', ',');
 export default function CrawlReviewPage() {
   const { routeId } = useAppState();
   const run = useV1(['getCrawlRun', routeId], routeId ? () => getCrawlRun(routeId) : null);
-  const records = useV1(['listRunRecords', routeId], routeId ? () => listRunRecords(routeId) : null);
+  const records = useV1(
+    ['listRunRecords', routeId],
+    routeId ? () => listRunRecords(routeId) : null,
+  );
   return (
     <AsyncRegion state={run} what="lượt thu">
       {(r) => <ReviewBody run={r} records={records.data?.items ?? []} />}
@@ -331,13 +340,25 @@ function RecordCard({ record, runLabel }: { record: ExtractedRecord; runLabel: s
           <table className="w-full border-collapse overflow-hidden rounded-md border border-border da-body-small">
             <thead>
               <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-                <SortableTh view={extracted} column="field" className="px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={extracted}
+                  column="field"
+                  className="px-da-lg py-da-md font-normal"
+                >
                   Trường
                 </SortableTh>
-                <SortableTh view={extracted} column="value" className="px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={extracted}
+                  column="value"
+                  className="px-da-lg py-da-md font-normal"
+                >
                   Giá trị trích
                 </SortableTh>
-                <SortableTh view={extracted} column="confidence" className="w-[68px] px-da-lg py-da-md font-normal">
+                <SortableTh
+                  view={extracted}
+                  column="confidence"
+                  className="w-[68px] px-da-lg py-da-md font-normal"
+                >
                   Độ tin
                 </SortableTh>
               </tr>

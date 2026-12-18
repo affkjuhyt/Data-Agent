@@ -184,7 +184,14 @@ export function ChatComposer({
           className="max-h-[200px] min-h-8 flex-1 resize-none bg-transparent py-1.5 text-foreground outline-none da-body placeholder:text-muted-foreground"
         />
         {sending ? (
-          <Button kind="secondary" icon="x" size="sm" aria-label="Dừng" onClick={onStop} className="size-8 px-0" />
+          <Button
+            kind="secondary"
+            icon="x"
+            size="sm"
+            aria-label="Dừng"
+            onClick={onStop}
+            className="size-8 px-0"
+          />
         ) : null}
         <Button
           kind="primary"

@@ -21,17 +21,24 @@ describe('ClarificationCard (E4)', () => {
     expect(confirm).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Số đơn Internet là bao nhiêu?' }));
     expect(onAnswer).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Số khách hàng mua qua Internet là bao nhiêu?' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Số khách hàng mua qua Internet là bao nhiêu?' }),
+    );
     expect(confirm).not.toHaveAttribute('aria-disabled');
     fireEvent.click(confirm);
-    expect(onAnswer).toHaveBeenCalledWith({ text: 'Số khách hàng mua qua Internet là bao nhiêu?', answers: [] });
+    expect(onAnswer).toHaveBeenCalledWith({
+      text: 'Số khách hàng mua qua Internet là bao nhiêu?',
+      answers: [],
+    });
   });
 
-  it('takes an answer of the reader\'s own under Khác…', () => {
+  it("takes an answer of the reader's own under Khác…", () => {
     const onAnswer = vi.fn();
     render(<ClarificationCard clarification={card} onAnswer={onAnswer} />);
     fireEvent.click(screen.getByRole('button', { name: 'Khác…' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Câu trả lời khác' }), { target: { value: 'Tỷ lệ khách quay lại' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Câu trả lời khác' }), {
+      target: { value: 'Tỷ lệ khách quay lại' },
+    });
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Câu trả lời khác' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
     expect(onAnswer).toHaveBeenCalledWith({ text: 'Tỷ lệ khách quay lại', answers: [] });
@@ -49,8 +56,16 @@ describe('ClarificationCard (E4)', () => {
 
   it('is one read-only line once answered: nothing can be picked again', () => {
     const onAnswer = vi.fn();
-    render(<ClarificationCard clarification={card} answered="Số đơn Internet là bao nhiêu?" onAnswer={onAnswer} />);
-    expect(screen.getByTestId('clarification-answered')).toHaveTextContent('Đã chọn: Số đơn Internet là bao nhiêu?');
+    render(
+      <ClarificationCard
+        clarification={card}
+        answered="Số đơn Internet là bao nhiêu?"
+        onAnswer={onAnswer}
+      />,
+    );
+    expect(screen.getByTestId('clarification-answered')).toHaveTextContent(
+      'Đã chọn: Số đơn Internet là bao nhiêu?',
+    );
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

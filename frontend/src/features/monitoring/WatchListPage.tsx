@@ -210,16 +210,32 @@ function WatchList({ items }: { items: Monitor[] }) {
                 <SortableTh view={view} column="name" className="px-da-md py-da-md font-normal">
                   Tên
                 </SortableTh>
-                <SortableTh view={view} column="condition" className="w-[236px] px-da-md py-da-md font-normal">
+                <SortableTh
+                  view={view}
+                  column="condition"
+                  className="w-[236px] px-da-md py-da-md font-normal"
+                >
                   Điều kiện
                 </SortableTh>
-                <SortableTh view={view} column="state" className="w-[166px] px-da-md py-da-md font-normal">
+                <SortableTh
+                  view={view}
+                  column="state"
+                  className="w-[166px] px-da-md py-da-md font-normal"
+                >
                   Trạng thái
                 </SortableTh>
-                <SortableTh view={view} column="fired" className="w-[156px] px-da-md py-da-md font-normal">
+                <SortableTh
+                  view={view}
+                  column="fired"
+                  className="w-[156px] px-da-md py-da-md font-normal"
+                >
                   Kích hoạt gần nhất
                 </SortableTh>
-                <SortableTh view={view} column="channels" className="w-[136px] px-da-md py-da-md font-normal">
+                <SortableTh
+                  view={view}
+                  column="channels"
+                  className="w-[136px] px-da-md py-da-md font-normal"
+                >
                   Gửi tới
                 </SortableTh>
                 <SortableTh view={view} className="w-[40px]" />

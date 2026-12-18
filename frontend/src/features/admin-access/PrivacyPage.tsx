@@ -164,7 +164,9 @@ function DsrList() {
                   {view.rows.map((d) => (
                     <tr key={d.id} className="border-b border-border align-middle hover:bg-subtle">
                       <td className="px-da-lg py-da-md">
-                        <Button kind="ghost" size="sm"
+                        <Button
+                          kind="ghost"
+                          size="sm"
                           type="button"
                           className="h-auto flex min-w-0 flex-col gap-[2px] text-left"
                           onClick={() => navigate('admin', 'PRIVACY', d.id)}
@@ -183,7 +185,9 @@ function DsrList() {
                         {d.handler_name}
                       </td>
                       <td className="px-da-lg py-da-md">
-                        <StatusChip tone={STATUS[d.status].tone}>{STATUS[d.status].label}</StatusChip>
+                        <StatusChip tone={STATUS[d.status].tone}>
+                          {STATUS[d.status].label}
+                        </StatusChip>
                       </td>
                     </tr>
                   ))}

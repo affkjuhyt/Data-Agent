@@ -20,7 +20,13 @@ interface Asked {
 function planOf(q: Asked) {
   const from = q.seq > 1 ? 'inherited' : 'default';
   const steps: Record<string, unknown>[] = [
-    { id: 's1', kind: 'semantic_query', tool: 'query.semantic', checkpoint: 'none', explain: 'Tính Tỷ lệ nợ xấu' },
+    {
+      id: 's1',
+      kind: 'semantic_query',
+      tool: 'query.semantic',
+      checkpoint: 'none',
+      explain: 'Tính Tỷ lệ nợ xấu',
+    },
   ];
   if (/vì sao|tại sao/i.test(q.text))
     steps.push({
@@ -32,14 +38,25 @@ function planOf(q: Asked) {
       explain: 'Phân rã biến động Tỷ lệ nợ xấu theo vùng so với tháng trước',
       args: {
         category: 'decomposition',
-        params: { metric: 'NPL_RATIO', dimension: 'vung', period: '2026-09', base_period: '2026-08' },
+        params: {
+          metric: 'NPL_RATIO',
+          dimension: 'vung',
+          period: '2026-09',
+          base_period: '2026-08',
+        },
       },
     });
   return {
     version: 1,
     chips: [
       { kind: 'metric', value: 'NPL_RATIO', label: 'Tỷ lệ nợ xấu', source: from, confidence: 1 },
-      { kind: 'period', value: '2026-09-01/2026-10-01', label: 'tháng 9/2026', source: from, confidence: 1 },
+      {
+        kind: 'period',
+        value: '2026-09-01/2026-10-01',
+        label: 'tháng 9/2026',
+        source: from,
+        confidence: 1,
+      },
       { kind: 'dimension', value: 'vung', label: 'vùng', source: 'default', confidence: 1 },
     ],
     steps: { version: 2, steps },
@@ -48,7 +65,9 @@ function planOf(q: Asked) {
 
 const sse = (events: { id: string; event: string; data: unknown }[]) =>
   new HttpResponse(
-    events.map((e) => `id: ${e.id}\nevent: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`).join(''),
+    events
+      .map((e) => `id: ${e.id}\nevent: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`)
+      .join(''),
     { headers: { 'Content-Type': 'text/event-stream' } },
   );
 
@@ -141,7 +160,11 @@ function dataAnswer(id: string, questionId: string, text: string): Answer {
         verdict: 'PASS',
         iteration: 1,
         checks: [
-          { name: 'Số trong câu có nguồn', passed: true, detail: '3/3 số trong câu trả lời có nguồn' },
+          {
+            name: 'Số trong câu có nguồn',
+            passed: true,
+            detail: '3/3 số trong câu trả lời có nguồn',
+          },
           { name: 'Mỗi số có lần chạy', passed: true, detail: '3 số, mỗi số có lần chạy truy vấn' },
           { name: 'Khớp số đã nộp', passed: true, detail: 'Kỳ này chưa có số đã nộp' },
         ],
@@ -169,7 +192,13 @@ export function createQuestionHandlers() {
     http.post('*/v1/questions', async ({ request }) => {
       if (!request.headers.get('X-Data-Space'))
         return HttpResponse.json(
-          { type: 'https://docs.dataagent/errors/data_space_required', title: 'Data Space required', status: 400, code: 'data_space_required', detail: 'Chọn Data Space.' },
+          {
+            type: 'https://docs.dataagent/errors/data_space_required',
+            title: 'Data Space required',
+            status: 400,
+            code: 'data_space_required',
+            detail: 'Chọn Data Space.',
+          },
           { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
         );
       const body = (await request.json()) as { text: string; conversation_id?: string | null };
@@ -177,9 +206,22 @@ export function createQuestionHandlers() {
       const conversationId = body.conversation_id ?? crypto.randomUUID();
       const seq = (turns.get(conversationId) ?? 0) + 1;
       turns.set(conversationId, seq);
-      questions.set(id, { conversationId, text: body.text, reads: 0, answerId: crypto.randomUUID(), seq });
+      questions.set(id, {
+        conversationId,
+        text: body.text,
+        reads: 0,
+        answerId: crypto.randomUUID(),
+        seq,
+      });
       return HttpResponse.json(
-        { id, question_id: id, conversation_id: conversationId, status: 'received', poll_after_ms: 250, stream_url: `/v1/questions/${id}/stream` },
+        {
+          id,
+          question_id: id,
+          conversation_id: conversationId,
+          status: 'received',
+          poll_after_ms: 250,
+          stream_url: `/v1/questions/${id}/stream`,
+        },
         { status: 202, headers: { Location: `/v1/questions/${id}` } },
       );
     }),
@@ -191,7 +233,11 @@ export function createQuestionHandlers() {
       const events = [
         { id: '11', event: 'understood', data: { plan: { version: 1, chips: [] } } },
         { id: '12', event: 'progress', data: { status: 'planning' } },
-        { id: '13', event: 'activity', data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running') },
+        {
+          id: '13',
+          event: 'activity',
+          data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
+        },
       ];
       if (q.reads > 1) {
         answers.set(
@@ -203,8 +249,19 @@ export function createQuestionHandlers() {
           ),
         );
         events.push(
-          { id: '14', event: 'activity', data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }) } as never,
-          { id: '15', event: 'activity', data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', { row_count: 3, query_run_id: QUERY_RUN_ID }) } as never,
+          {
+            id: '14',
+            event: 'activity',
+            data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
+          } as never,
+          {
+            id: '15',
+            event: 'activity',
+            data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
+              row_count: 3,
+              query_run_id: QUERY_RUN_ID,
+            }),
+          } as never,
           { id: '16', event: 'answer', data: { answer_id: q.answerId, kind: 'data' } } as never,
           { id: '17', event: 'done', data: { status: 'answered', answer_id: q.answerId } } as never,
         );
@@ -227,7 +284,15 @@ export function createQuestionHandlers() {
         status: q.reads > 1 ? 'answered' : 'planning',
         received_at: new Date().toISOString(),
         answered_at: null,
-        plan: { id: `plan-${String(params.id)}`, question_id: String(params.id), confidence: 1, edited_by_user: false, edit_note: null, created_at: new Date().toISOString(), ...planOf(q) },
+        plan: {
+          id: `plan-${String(params.id)}`,
+          question_id: String(params.id),
+          confidence: 1,
+          edited_by_user: false,
+          edit_note: null,
+          created_at: new Date().toISOString(),
+          ...planOf(q),
+        },
         answer_id: q.reads > 1 ? q.answerId : null,
       });
     }),
@@ -254,8 +319,17 @@ export function createQuestionHandlers() {
         duration_ms: 2400,
         tokens: 296,
         steps: [
-          { ...stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }), summary: null },
-          { ...stepEvent('s2', 2, 'query', 'Truy vấn', 'done', { row_count: 3, query_run_id: QUERY_RUN_ID }), summary: null },
+          {
+            ...stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
+            summary: null,
+          },
+          {
+            ...stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
+              row_count: 3,
+              query_run_id: QUERY_RUN_ID,
+            }),
+            summary: null,
+          },
         ],
       });
     }),
@@ -263,7 +337,8 @@ export function createQuestionHandlers() {
       const byConv = new Map<string, { title: string; updated_at: string }>();
       for (const q of questions.values()) {
         const prev = byConv.get(q.conversationId);
-        if (!prev) byConv.set(q.conversationId, { title: q.text, updated_at: new Date().toISOString() });
+        if (!prev)
+          byConv.set(q.conversationId, { title: q.text, updated_at: new Date().toISOString() });
       }
       return HttpResponse.json({
         items: [...byConv.entries()].map(([id, meta]) => ({

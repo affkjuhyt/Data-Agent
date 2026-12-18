@@ -28,15 +28,38 @@ const RANK: TrustLevel[] = ['VERIFIED', 'GOVERNED', 'DERIVED', 'EXPLORATORY', 'I
 
 const LEVELS: Record<TrustLevel, Omit<AnswerTrust, 'level' | 'breakdown'>> = {
   VERIFIED: { label: 'Đã kiểm', tone: 'success', meaning: 'Số từ truy vấn đã được kiểm và duyệt.' },
-  GOVERNED: { label: 'Có quản trị', tone: 'primary', meaning: 'Số tính từ chỉ số đã duyệt trong lớp ngữ nghĩa.' },
-  DERIVED: { label: 'Tính từ số có quản trị', tone: 'primary', meaning: 'Số tính thêm (chênh lệch, tỷ trọng, tổng) từ các số đã có quản trị, theo một phép tính tất định.' },
-  EXPLORATORY: { label: 'Khám phá', tone: 'warning', meaning: 'Câu lệnh do mô hình viết, chưa khớp chỉ số đã duyệt. Kiểm lại trước khi dùng để quyết định.' },
-  INSUFFICIENT: { label: 'Chưa đủ bằng chứng', tone: 'neutral', meaning: 'Câu trả lời không dựa trên truy vấn dữ liệu hay tài liệu nào.' },
+  GOVERNED: {
+    label: 'Có quản trị',
+    tone: 'primary',
+    meaning: 'Số tính từ chỉ số đã duyệt trong lớp ngữ nghĩa.',
+  },
+  DERIVED: {
+    label: 'Tính từ số có quản trị',
+    tone: 'primary',
+    meaning:
+      'Số tính thêm (chênh lệch, tỷ trọng, tổng) từ các số đã có quản trị, theo một phép tính tất định.',
+  },
+  EXPLORATORY: {
+    label: 'Khám phá',
+    tone: 'warning',
+    meaning:
+      'Câu lệnh do mô hình viết, chưa khớp chỉ số đã duyệt. Kiểm lại trước khi dùng để quyết định.',
+  },
+  INSUFFICIENT: {
+    label: 'Chưa đủ bằng chứng',
+    tone: 'neutral',
+    meaning: 'Câu trả lời không dựa trên truy vấn dữ liệu hay tài liệu nào.',
+  },
 };
 
 /** A run's own label: the backend's `trust`, or what its source implies when it sent none. */
 export function runTrust(run: Pick<EvidenceRun, 'trust' | 'generated_by'>): TrustLevel {
-  if (run.trust === 'VERIFIED' || run.trust === 'GOVERNED' || run.trust === 'DERIVED' || run.trust === 'EXPLORATORY') {
+  if (
+    run.trust === 'VERIFIED' ||
+    run.trust === 'GOVERNED' ||
+    run.trust === 'DERIVED' ||
+    run.trust === 'EXPLORATORY'
+  ) {
     return run.trust;
   }
   if (run.generated_by === 'verified_query') return 'VERIFIED';
@@ -66,14 +89,16 @@ export function trustOfCode(code: TrustCode, map?: TrustMap | null): AnswerTrust
   const codes = Object.values(map?.figures ?? {}).filter(
     (c): c is TrustLevel => !!c && c !== 'DOCUMENT',
   );
-  const counts = RANK.map((level) => [level, codes.filter((c) => c === level).length] as const).filter(
-    ([, n]) => n > 0,
-  );
+  const counts = RANK.map(
+    (level) => [level, codes.filter((c) => c === level).length] as const,
+  ).filter(([, n]) => n > 0);
   return {
     level: code,
     ...LEVELS[code],
     breakdown:
-      counts.length > 1 ? counts.map(([level, n]) => `${n} số ${LEVELS[level].label}`).join(' · ') : undefined,
+      counts.length > 1
+        ? counts.map(([level, n]) => `${n} số ${LEVELS[level].label}`).join(' · ')
+        : undefined,
   };
 }
 
@@ -84,10 +109,15 @@ export function answerTrust(runs: EvidenceRun[], citations: Citation[] = []): An
   }
   const levels = runs.map(runTrust);
   const weakest = levels.reduce((a, b) => (RANK.indexOf(b) > RANK.indexOf(a) ? b : a));
-  const counts = RANK.map(level => [level, levels.filter(l => l === level).length] as const).filter(([, n]) => n > 0);
+  const counts = RANK.map(
+    (level) => [level, levels.filter((l) => l === level).length] as const,
+  ).filter(([, n]) => n > 0);
   return {
     level: weakest,
     ...LEVELS[weakest],
-    breakdown: counts.length > 1 ? counts.map(([level, n]) => `${n} kết quả ${LEVELS[level].label}`).join(' · ') : undefined,
+    breakdown:
+      counts.length > 1
+        ? counts.map(([level, n]) => `${n} kết quả ${LEVELS[level].label}`).join(' · ')
+        : undefined,
   };
 }

@@ -192,7 +192,9 @@ export default function IntegrationsPage() {
                           className={cn('border-b border-border', isCurrent && 'bg-subtle')}
                         >
                           <td className="px-da-lg py-da-md">
-                            <Button kind="ghost" size="sm"
+                            <Button
+                              kind="ghost"
+                              size="sm"
                               type="button"
                               onClick={() => setSelected(client.id)}
                               className="flex w-full min-w-0 flex-col gap-[2px] text-left"

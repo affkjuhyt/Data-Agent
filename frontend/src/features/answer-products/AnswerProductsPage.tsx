@@ -481,13 +481,25 @@ function ScopeTab({ product }: { product: AnswerProduct }) {
         <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
           <thead>
             <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-              <SortableTh view={samples} column="question" className="px-da-md py-da-sm font-normal">
+              <SortableTh
+                view={samples}
+                column="question"
+                className="px-da-md py-da-sm font-normal"
+              >
                 Câu hỏi mẫu · {product.sample_total} câu có đáp án
               </SortableTh>
-              <SortableTh view={samples} column="answer" className="w-[160px] px-da-md py-da-sm font-normal">
+              <SortableTh
+                view={samples}
+                column="answer"
+                className="w-[160px] px-da-md py-da-sm font-normal"
+              >
                 Đáp án
               </SortableTh>
-              <SortableTh view={samples} column="result" className="w-[100px] px-da-md py-da-sm font-normal">
+              <SortableTh
+                view={samples}
+                column="result"
+                className="w-[100px] px-da-md py-da-sm font-normal"
+              >
                 Kết quả
               </SortableTh>
             </tr>
@@ -592,62 +604,70 @@ function MembersTab({
   });
   return (
     <>
-    <TableToolbar view={view} placeholder="Tìm thành phần…" searchLabel="Tìm thành phần" />
-    <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
-      <thead>
-        <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-          <SortableTh view={view} column="ref" className="px-da-md py-da-sm font-normal">
-            Thành phần
-          </SortableTh>
-          <SortableTh view={view} column="kind" className="w-[200px] px-da-md py-da-sm font-normal">
-            Loại
-          </SortableTh>
-          <SortableTh view={view} column="detail" className="px-da-md py-da-sm font-normal">
-            Chi tiết
-          </SortableTh>
-          <SortableTh view={view} column="role" className="w-[130px] px-da-md py-da-sm font-normal">
-            Vai trò
-          </SortableTh>
-          <SortableTh view={view} className="w-[90px]" />
-        </tr>
-      </thead>
-      <tbody>
-        {view.rows.map((m) => {
-          const locked = product.status === 'active' && m.role === 'primary';
-          const remove = (
-            <Button
-              size="sm"
-              kind="ghost"
-              disabled={busy !== null || locked}
-              loading={busy === `rm-${m.id}`}
-              onClick={() => onRemove(m.id, m.ref)}
+      <TableToolbar view={view} placeholder="Tìm thành phần…" searchLabel="Tìm thành phần" />
+      <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
+        <thead>
+          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
+            <SortableTh view={view} column="ref" className="px-da-md py-da-sm font-normal">
+              Thành phần
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="kind"
+              className="w-[200px] px-da-md py-da-sm font-normal"
             >
-              Gỡ
-            </Button>
-          );
-          return (
-            <tr key={m.id} className="border-b border-border text-foreground last:border-b-0">
-              <td className="truncate px-da-md py-[9px] da-mono">{m.ref}</td>
-              <td className="px-da-md py-[9px]">{KIND_LABEL[m.member_kind]}</td>
-              <td className="px-da-md py-[9px] text-muted-foreground">{m.detail}</td>
-              <td className="px-da-md py-[9px]">
-                <MemberBadge member={m} />
-              </td>
-              <td className="px-da-sm py-[6px]">
-                {locked ? (
-                  <Tooltip content="Gỡ thành phần chính của bản đang dùng phải qua phiên bản mới.">
-                    {remove}
-                  </Tooltip>
-                ) : (
-                  remove
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-    <TablePager view={view} />
+              Loại
+            </SortableTh>
+            <SortableTh view={view} column="detail" className="px-da-md py-da-sm font-normal">
+              Chi tiết
+            </SortableTh>
+            <SortableTh
+              view={view}
+              column="role"
+              className="w-[130px] px-da-md py-da-sm font-normal"
+            >
+              Vai trò
+            </SortableTh>
+            <SortableTh view={view} className="w-[90px]" />
+          </tr>
+        </thead>
+        <tbody>
+          {view.rows.map((m) => {
+            const locked = product.status === 'active' && m.role === 'primary';
+            const remove = (
+              <Button
+                size="sm"
+                kind="ghost"
+                disabled={busy !== null || locked}
+                loading={busy === `rm-${m.id}`}
+                onClick={() => onRemove(m.id, m.ref)}
+              >
+                Gỡ
+              </Button>
+            );
+            return (
+              <tr key={m.id} className="border-b border-border text-foreground last:border-b-0">
+                <td className="truncate px-da-md py-[9px] da-mono">{m.ref}</td>
+                <td className="px-da-md py-[9px]">{KIND_LABEL[m.member_kind]}</td>
+                <td className="px-da-md py-[9px] text-muted-foreground">{m.detail}</td>
+                <td className="px-da-md py-[9px]">
+                  <MemberBadge member={m} />
+                </td>
+                <td className="px-da-sm py-[6px]">
+                  {locked ? (
+                    <Tooltip content="Gỡ thành phần chính của bản đang dùng phải qua phiên bản mới.">
+                      {remove}
+                    </Tooltip>
+                  ) : (
+                    remove
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <TablePager view={view} />
     </>
   );
 }

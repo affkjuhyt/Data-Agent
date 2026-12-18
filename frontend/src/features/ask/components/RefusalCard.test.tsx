@@ -20,7 +20,11 @@ const plannerError: Refusal = {
 };
 
 const renderCard = (props: Parameters<typeof RefusalCard>[0]) =>
-  render(<AnswerTheme mode="light"><RefusalCard {...props} /></AnswerTheme>);
+  render(
+    <AnswerTheme mode="light">
+      <RefusalCard {...props} />
+    </AnswerTheme>,
+  );
 
 describe('RefusalCard', () => {
   it('offers "Thử lại" for AGENT_CONFIG_ERROR and sends the question again', () => {
@@ -63,10 +67,19 @@ describe('RefusalCard', () => {
 
   it('replaces the whole answer block, with nothing streamed beside it', () => {
     const msg: AskMessage = {
-      id: 'a1', role: 'assistant', content: '', timestamp: '2026-10-06T10:00:00', status: 'done',
-      refusal: configError, suggestions: ['Doanh thu tháng trước'],
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      timestamp: '2026-10-06T10:00:00',
+      status: 'done',
+      refusal: configError,
+      suggestions: ['Doanh thu tháng trước'],
     };
-    render(<AnswerTheme mode="light"><AnswerBlock msg={msg} onSuggestion={vi.fn()} onRetry={vi.fn()} /></AnswerTheme>);
+    render(
+      <AnswerTheme mode="light">
+        <AnswerBlock msg={msg} onSuggestion={vi.fn()} onRetry={vi.fn()} />
+      </AnswerTheme>,
+    );
 
     expect(screen.getByTestId('refusal-card')).toBeTruthy();
     expect(screen.queryByText('Doanh thu tháng trước')).toBeNull();

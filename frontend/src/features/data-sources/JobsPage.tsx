@@ -53,7 +53,8 @@ export default function JobsPage() {
   const items = jobs.data?.items ?? [];
   const count = (f: JobFilter) => items.filter((j) => matchesJobFilter(j, f)).length;
   const view = useTableView(items, {
-    search: (job) => `${job.table_name} ${job.source_name} ${methodLabel(job)} ${jobStatus(job).label}`,
+    search: (job) =>
+      `${job.table_name} ${job.source_name} ${methodLabel(job)} ${jobStatus(job).label}`,
     predicate: (job) => matchesJobFilter(job, filter),
     filters: [{ id: 'method', label: 'Cách nạp', value: (job) => methodLabel(job) }],
     sorts: [
@@ -108,8 +109,13 @@ export default function JobsPage() {
     },
   );
   const resolveDrift = useV1Mutation(
-    ({ job, action }: { job: IngestionJob; action: 'rebuild_full' | 'accept_additive' | 'pause' }) =>
-      resolveJobDrift(job.id, action),
+    ({
+      job,
+      action,
+    }: {
+      job: IngestionJob;
+      action: 'rebuild_full' | 'accept_additive' | 'pause';
+    }) => resolveJobDrift(job.id, action),
     {
       invalidates: [['listJobs']],
       onSuccess: (_, { job }) =>

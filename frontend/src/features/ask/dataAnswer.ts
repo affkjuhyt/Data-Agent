@@ -136,7 +136,8 @@ export function figureRun(
     sql: '',
     // Which path computed the numbers, from the code the server set: anything weaker than
     // governed never reads as the semantic layer (invariant 14).
-    generated_by: code === 'VERIFIED' ? 'verified_query' : code === 'GOVERNED' ? 'semantic_layer' : 'llm',
+    generated_by:
+      code === 'VERIFIED' ? 'verified_query' : code === 'GOVERNED' ? 'semantic_layer' : 'llm',
     columns,
     column_units: unit ? { [metric]: unit } : {},
     rows,
@@ -266,7 +267,10 @@ export function readPlan(plan: PlanWire | null | undefined): {
           },
         }
       : null;
-  const raw = ir.operator && typeof ir.operator === 'object' ? (ir.operator as Record<string, unknown>) : null;
+  const raw =
+    ir.operator && typeof ir.operator === 'object'
+      ? (ir.operator as Record<string, unknown>)
+      : null;
   const why = raw && typeof raw.why === 'string' ? raw.why.trim() : '';
   const operator: OperatorSummary | null =
     why.length > 0

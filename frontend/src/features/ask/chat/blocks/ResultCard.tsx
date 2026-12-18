@@ -60,8 +60,12 @@ export function ResultCard({
   const [explore, setExplore] = useState(false);
   const filters = reading.filter((chip) => chip.label !== 'Chỉ số');
   const menu = [
-    ...(onExportCsv ? [{ label: 'Tải CSV', icon: 'download' as const, onSelect: onExportCsv }] : []),
-    ...(onSaveToSession ? [{ label: 'Lưu vào phiên', icon: 'bookmark' as const, onSelect: onSaveToSession }] : []),
+    ...(onExportCsv
+      ? [{ label: 'Tải CSV', icon: 'download' as const, onSelect: onExportCsv }]
+      : []),
+    ...(onSaveToSession
+      ? [{ label: 'Lưu vào phiên', icon: 'bookmark' as const, onSelect: onSaveToSession }]
+      : []),
   ];
 
   const body = (big: boolean) =>
@@ -70,18 +74,31 @@ export function ResultCard({
         <ChartRenderer spec={chart} onPick={onPick} selected={selected} />
       </div>
     ) : (
-      <DataGrid columns={columns} rows={rows} rowCount={rowCount} title={title} pageSize={big ? 20 : 8} />
+      <DataGrid
+        columns={columns}
+        rows={rows}
+        rowCount={rowCount}
+        title={title}
+        pageSize={big ? 20 : 8}
+      />
     );
 
   const toolButton =
     'h-auto gap-[4px] rounded-sm px-da-sm py-[3px] text-muted-foreground da-body-small';
 
   return (
-    <section aria-label={`Kết quả: ${title}`} className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md">
+    <section
+      aria-label={`Kết quả: ${title}`}
+      className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md"
+    >
       <header className="flex flex-wrap items-center gap-da-sm">
         <h3 className="m-0 min-w-0 flex-1 truncate text-foreground da-body-strong">{title}</h3>
         {chart && (
-          <div role="tablist" aria-label="Cách hiển thị" className="inline-flex rounded-md border border-border p-[2px]">
+          <div
+            role="tablist"
+            aria-label="Cách hiển thị"
+            className="inline-flex rounded-md border border-border p-[2px]"
+          >
             {(['chart', 'table'] as const).map((v) => (
               <button
                 key={v}
@@ -100,22 +117,44 @@ export function ResultCard({
           </div>
         )}
         {onOpenExplore && (
-          <Button kind="ghost" size="sm" icon="compare" className={toolButton} onClick={onOpenExplore}>
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="compare"
+            className={toolButton}
+            onClick={onOpenExplore}
+          >
             Mở trong Khám phá
           </Button>
         )}
         {queryRunId && (
-          <Button kind="ghost" size="sm" icon="search" className={toolButton} onClick={() => setExplore(true)}>
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="search"
+            className={toolButton}
+            onClick={() => setExplore(true)}
+          >
             SQL
           </Button>
         )}
-        <Button kind="ghost" size="sm" icon="external-link" className={toolButton} onClick={() => setFull(true)}>
+        <Button
+          kind="ghost"
+          size="sm"
+          icon="external-link"
+          className={toolButton}
+          onClick={() => setFull(true)}
+        >
           Xem
         </Button>
         {filters.length > 0 && (
           <Popover
             label="Bộ lọc của câu trả lời"
-            trigger={<><Icon name="filter" size={14} /> Bộ lọc {filters.length}</>}
+            trigger={
+              <>
+                <Icon name="filter" size={14} /> Bộ lọc {filters.length}
+              </>
+            }
             triggerClassName={toolButton}
             className="w-64"
           >
@@ -127,7 +166,9 @@ export function ResultCard({
                 </li>
               ))}
             </ul>
-            <p className="m-0 mt-da-sm text-muted-foreground da-caption">Muốn đổi bộ lọc, hãy hỏi tiếp.</p>
+            <p className="m-0 mt-da-sm text-muted-foreground da-caption">
+              Muốn đổi bộ lọc, hãy hỏi tiếp.
+            </p>
           </Popover>
         )}
         {menu.length > 0 && <Menu label="Thêm thao tác với kết quả" items={menu} />}
@@ -138,7 +179,12 @@ export function ResultCard({
         {body(true)}
       </Dialog>
       {queryRunId && (
-        <Dialog open={explore} title="Truy vấn của câu trả lời" size="lg" onClose={() => setExplore(false)}>
+        <Dialog
+          open={explore}
+          title="Truy vấn của câu trả lời"
+          size="lg"
+          onClose={() => setExplore(false)}
+        >
           {explore && <RunSql queryRunId={queryRunId} />}
         </Dialog>
       )}

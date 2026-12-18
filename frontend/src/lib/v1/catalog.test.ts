@@ -62,7 +62,12 @@ describe('catalogAssets', () => {
       [],
       [],
       [],
-      new Map([['dataset-1', [{ id: 'col-order-date', name: 'order_date', display_name: 'Ngày đặt hàng' }]]]),
+      new Map([
+        [
+          'dataset-1',
+          [{ id: 'col-order-date', name: 'order_date', display_name: 'Ngày đặt hàng' }],
+        ],
+      ]),
     );
     const column = rows.find((row) => row.kind === 'column');
     expect(column).toMatchObject({

@@ -31,7 +31,11 @@ describe('useQuestionStream', () => {
     expect(answer.content).toContain('1,84%');
     expect(answer.progress).toBeUndefined();
     // the figures are drawn: a bar per region, the table, the label, and the SQL behind them
-    expect(answer.chartSpecs?.[0]).toMatchObject({ chart_type: 'bar', x_key: 'Vùng', y_keys: ['Tỷ lệ nợ xấu'] });
+    expect(answer.chartSpecs?.[0]).toMatchObject({
+      chart_type: 'bar',
+      x_key: 'Vùng',
+      y_keys: ['Tỷ lệ nợ xấu'],
+    });
     expect(answer.chartSpecs?.[0].data).toHaveLength(3);
     expect(answer.evidence?.runs[0].columns).toEqual(['Vùng', 'Tỷ lệ nợ xấu']);
     expect(answer.trust?.label).toBe('Có quản trị');
@@ -98,7 +102,9 @@ describe('useQuestionStream', () => {
       await result.current.send('Doanh thu tháng này');
     });
     expect(result.current.messages[1].status).toBe('error');
-    expect(result.current.messages[1].content).toBe('Chọn một Data Space ở đầu thanh bên trước khi hỏi.');
+    expect(result.current.messages[1].content).toBe(
+      'Chọn một Data Space ở đầu thanh bên trước khi hỏi.',
+    );
   });
 
   it('R1-13 hydrates a conversation URL into messages with answer ids', async () => {
@@ -128,13 +134,51 @@ describe('useQuestionStream', () => {
       http.get('*/v1/questions/:id/steps', ({ params }) => {
         reads += 1;
         // The worker writes the trace just after `done`: the first read finds no run yet.
-        if (reads === 1) return HttpResponse.json({ question_id: String(params.id), run_id: null, status: null, duration_ms: null, tokens: 0, steps: [] });
+        if (reads === 1)
+          return HttpResponse.json({
+            question_id: String(params.id),
+            run_id: null,
+            status: null,
+            duration_ms: null,
+            tokens: 0,
+            steps: [],
+          });
         const at = '2026-11-02T10:00:00Z';
         return HttpResponse.json({
-          question_id: String(params.id), run_id: 'run-1', status: 'succeeded', duration_ms: 1800, tokens: 296,
+          question_id: String(params.id),
+          run_id: 'run-1',
+          status: 'succeeded',
+          duration_ms: 1800,
+          tokens: 296,
           steps: [
-            { step_id: 's1', seq: 1, action: 'write_answer', title: 'Viết câu trả lời', target: '', chips: [], status: 'done', started_at: at, duration_ms: 900, detail: null, summary: null, parent: null },
-            { step_id: 's2', seq: 2, action: 'model_call', title: 'Gọi mô hình responder', target: '', chips: [], status: 'done', started_at: at, duration_ms: 760, detail: { model: 'responder' }, summary: null, parent: 's1' },
+            {
+              step_id: 's1',
+              seq: 1,
+              action: 'write_answer',
+              title: 'Viết câu trả lời',
+              target: '',
+              chips: [],
+              status: 'done',
+              started_at: at,
+              duration_ms: 900,
+              detail: null,
+              summary: null,
+              parent: null,
+            },
+            {
+              step_id: 's2',
+              seq: 2,
+              action: 'model_call',
+              title: 'Gọi mô hình responder',
+              target: '',
+              chips: [],
+              status: 'done',
+              started_at: at,
+              duration_ms: 760,
+              detail: { model: 'responder' },
+              summary: null,
+              parent: 's1',
+            },
           ],
         });
       }),
@@ -144,7 +188,9 @@ describe('useQuestionStream', () => {
     await act(async () => {
       await result.current.send('Tỷ lệ nợ xấu tháng 9/2026 theo vùng');
     });
-    await waitFor(() => expect(result.current.messages[1].steps?.[0]?.children).toHaveLength(1), { timeout: 4000 });
+    await waitFor(() => expect(result.current.messages[1].steps?.[0]?.children).toHaveLength(1), {
+      timeout: 4000,
+    });
     expect(result.current.messages[1].steps?.map((step) => step.action)).toEqual(['write_answer']);
   });
 
@@ -169,7 +215,14 @@ describe('useQuestionStream', () => {
   it('a turn recorded before steps were kept says so', async () => {
     server.use(
       http.get('*/v1/questions/:id/steps', ({ params }) =>
-        HttpResponse.json({ question_id: String(params.id), run_id: null, status: null, duration_ms: null, tokens: 0, steps: [] }),
+        HttpResponse.json({
+          question_id: String(params.id),
+          run_id: null,
+          status: null,
+          duration_ms: null,
+          tokens: 0,
+          steps: [],
+        }),
       ),
     );
     setDataSpace('ds-rr');
@@ -195,14 +248,34 @@ describe('useQuestionStream', () => {
     server.use(
       http.get('*/v1/conversations/conv-run', () =>
         HttpResponse.json({
-          id: 'conv-run', data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
-          workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
-          turns: [{ question_id: 'q-run', seq: 1, text: 'Doanh thu?', status: 'running', answer_id: null, received_at: '2026-11-02T10:00:00Z', answered_at: null }],
+          id: 'conv-run',
+          data_space_id: 'ds',
+          user_id: 'u',
+          channel: 'web',
+          api_client_id: null,
+          title: 'Q',
+          workspace_id: null,
+          last_question_at: null,
+          created_at: '2026-11-02T10:00:00Z',
+          updated_at: '2026-11-02T10:00:00Z',
+          turns: [
+            {
+              question_id: 'q-run',
+              seq: 1,
+              text: 'Doanh thu?',
+              status: 'running',
+              answer_id: null,
+              received_at: '2026-11-02T10:00:00Z',
+              answered_at: null,
+            },
+          ],
         }),
       ),
       http.get('*/v1/questions/q-run/stream', ({ request }) => {
         lastIds = [...lastIds, request.headers.get('Last-Event-ID')];
-        return new HttpResponse(events.join(''), { headers: { 'Content-Type': 'text/event-stream' } });
+        return new HttpResponse(events.join(''), {
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
       }),
     );
     setDataSpace('ds-rr');
@@ -217,12 +290,28 @@ describe('useQuestionStream', () => {
 
   it('stops following every running turn of a reopened conversation when a new one starts', async () => {
     const polls: Record<string, number> = { 'q-a': 0, 'q-b': 0 };
-    const turn = (id: string, seq: number) => ({ question_id: id, seq, text: id, status: 'running', answer_id: null, received_at: '2026-11-02T10:00:00Z', answered_at: null });
+    const turn = (id: string, seq: number) => ({
+      question_id: id,
+      seq,
+      text: id,
+      status: 'running',
+      answer_id: null,
+      received_at: '2026-11-02T10:00:00Z',
+      answered_at: null,
+    });
     server.use(
       http.get('*/v1/conversations/conv-two', () =>
         HttpResponse.json({
-          id: 'conv-two', data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
-          workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
+          id: 'conv-two',
+          data_space_id: 'ds',
+          user_id: 'u',
+          channel: 'web',
+          api_client_id: null,
+          title: 'Q',
+          workspace_id: null,
+          last_question_at: null,
+          created_at: '2026-11-02T10:00:00Z',
+          updated_at: '2026-11-02T10:00:00Z',
           turns: [turn('q-a', 1), turn('q-b', 2)],
         }),
       ),
@@ -247,13 +336,39 @@ describe('useQuestionStream', () => {
     server.use(
       http.get('*/v1/conversations/conv-broken', () =>
         HttpResponse.json({
-          id: 'conv-broken', data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
-          workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
-          turns: [{ question_id: 'q-broken', seq: 1, text: 'Doanh thu?', status: 'running', answer_id: null, received_at: '2026-11-02T10:00:00Z', answered_at: null }],
+          id: 'conv-broken',
+          data_space_id: 'ds',
+          user_id: 'u',
+          channel: 'web',
+          api_client_id: null,
+          title: 'Q',
+          workspace_id: null,
+          last_question_at: null,
+          created_at: '2026-11-02T10:00:00Z',
+          updated_at: '2026-11-02T10:00:00Z',
+          turns: [
+            {
+              question_id: 'q-broken',
+              seq: 1,
+              text: 'Doanh thu?',
+              status: 'running',
+              answer_id: null,
+              received_at: '2026-11-02T10:00:00Z',
+              answered_at: null,
+            },
+          ],
         }),
       ),
       http.get('*/v1/questions/q-broken/stream', () =>
-        HttpResponse.json({ type: 'about:blank', title: 'Forbidden', status: 403, detail: 'Bạn không còn quyền đọc câu hỏi này.' }, { status: 403 }),
+        HttpResponse.json(
+          {
+            type: 'about:blank',
+            title: 'Forbidden',
+            status: 403,
+            detail: 'Bạn không còn quyền đọc câu hỏi này.',
+          },
+          { status: 403 },
+        ),
       ),
     );
     setDataSpace('ds-rr');
@@ -269,9 +384,27 @@ describe('useQuestionStream', () => {
     server.use(
       http.get('*/v1/conversations/conv-open', () =>
         HttpResponse.json({
-          id: 'conv-open', data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
-          workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
-          turns: [{ question_id: 'q-open', seq: 1, text: 'Doanh thu?', status: 'running', answer_id: null, received_at: '2026-11-02T10:00:00Z', answered_at: null }],
+          id: 'conv-open',
+          data_space_id: 'ds',
+          user_id: 'u',
+          channel: 'web',
+          api_client_id: null,
+          title: 'Q',
+          workspace_id: null,
+          last_question_at: null,
+          created_at: '2026-11-02T10:00:00Z',
+          updated_at: '2026-11-02T10:00:00Z',
+          turns: [
+            {
+              question_id: 'q-open',
+              seq: 1,
+              text: 'Doanh thu?',
+              status: 'running',
+              answer_id: null,
+              received_at: '2026-11-02T10:00:00Z',
+              answered_at: null,
+            },
+          ],
         }),
       ),
       // A read that has not answered yet: the turn is still running on the server.
@@ -303,16 +436,19 @@ describe('useQuestionStream', () => {
   });
 
   it('shows the question back of a clarifying turn, with a box to answer it', async () => {
-    const asked = 'Data Space không có chỉ số nào khớp đúng câu hỏi. Bạn muốn hỏi: 1. Doanh thu Internet?';
+    const asked =
+      'Data Space không có chỉ số nào khớp đúng câu hỏi. Bạn muốn hỏi: 1. Doanh thu Internet?';
     server.use(
-      http.get('*/v1/questions/:id/stream', () =>
-        new HttpResponse(
-          [
-            'id: 4\nevent: clarification\ndata: {"answer_id": "answer-ask-back"}\n\n',
-            'id: 7\nevent: done\ndata: {"status": "clarifying", "answer_id": "answer-ask-back"}\n\n',
-          ].join(''),
-          { headers: { 'Content-Type': 'text/event-stream' } },
-        ),
+      http.get(
+        '*/v1/questions/:id/stream',
+        () =>
+          new HttpResponse(
+            [
+              'id: 4\nevent: clarification\ndata: {"answer_id": "answer-ask-back"}\n\n',
+              'id: 7\nevent: done\ndata: {"status": "clarifying", "answer_id": "answer-ask-back"}\n\n',
+            ].join(''),
+            { headers: { 'Content-Type': 'text/event-stream' } },
+          ),
       ),
       http.get('*/v1/answers/answer-ask-back', () =>
         HttpResponse.json({ id: 'answer-ask-back', kind: 'clarification', text: asked }),
@@ -327,7 +463,10 @@ describe('useQuestionStream', () => {
     const back = result.current.messages[1];
     // E4: the question back and its choices are the card's, not text above an empty box.
     expect(back.answerId).toBe('answer-ask-back');
-    expect(back.clarification).toEqual({ kind: 'followup', questions: [{ text: asked, options: [] }] });
+    expect(back.clarification).toEqual({
+      kind: 'followup',
+      questions: [{ text: asked, options: [] }],
+    });
   });
 });
 
@@ -345,7 +484,7 @@ describe('readVerification', () => {
       },
     });
     expect(verification?.verdict).toBe('FAIL');
-    expect(verification?.checks.map(c => c.passed)).toEqual([true, false]);
+    expect(verification?.checks.map((c) => c.passed)).toEqual([true, false]);
   });
 
   it('draws no verdict from anything else', () => {
@@ -358,11 +497,22 @@ describe('readVerification', () => {
 describe('useQuestionStream across a change of conversation', () => {
   type Op = 'ask' | 'resolve' | 'switch' | 'reset';
   const conversation = (id: string) => ({
-    id, data_space_id: 'ds', user_id: 'u', channel: 'web', api_client_id: null, title: 'Q',
-    workspace_id: null, last_question_at: null, created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:00Z',
+    id,
+    data_space_id: 'ds',
+    user_id: 'u',
+    channel: 'web',
+    api_client_id: null,
+    title: 'Q',
+    workspace_id: null,
+    last_question_at: null,
+    created_at: '2026-11-02T10:00:00Z',
+    updated_at: '2026-11-02T10:00:00Z',
     turns: [],
   });
-  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
 
   // Every interleaving of asking, the server accepting a question, opening another conversation and
   // "Cuộc trò chuyện mới": a question goes to the conversation it was asked in, and the screen ends
@@ -382,28 +532,57 @@ describe('useQuestionStream across a change of conversation', () => {
         // The conversation each epoch starts on: null after a reset, the one opened after a switch.
         const target: (string | null)[] = [null];
         const asked = new Map<string, number>();
-        const posts: { text: string; conversationId: string | null; epoch: number; answered?: string }[] = [];
+        const posts: {
+          text: string;
+          conversationId: string | null;
+          epoch: number;
+          answered?: string;
+        }[] = [];
         const pending: (() => void)[] = [];
         server.use(
           http.post('*/v1/questions', async ({ request }) => {
             const body = (await request.json()) as { text: string; conversation_id: string | null };
-            const post: (typeof posts)[number] = { text: body.text, conversationId: body.conversation_id ?? null, epoch };
+            const post: (typeof posts)[number] = {
+              text: body.text,
+              conversationId: body.conversation_id ?? null,
+              epoch,
+            };
             posts.push(post);
             await new Promise<void>((resolve) => pending.push(resolve));
             post.answered = body.conversation_id ?? `conv-new-${++created}`;
             const id = `q-${body.text}`;
             return HttpResponse.json(
-              { id, question_id: id, conversation_id: post.answered, status: 'received', poll_after_ms: 250, stream_url: `/v1/questions/${id}/stream` },
+              {
+                id,
+                question_id: id,
+                conversation_id: post.answered,
+                status: 'received',
+                poll_after_ms: 250,
+                stream_url: `/v1/questions/${id}/stream`,
+              },
               { status: 202 },
             );
           }),
-          http.get('*/v1/questions/:id/stream', () =>
-            new HttpResponse('id: 1\nevent: done\ndata: {"status":"answered"}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
+          http.get(
+            '*/v1/questions/:id/stream',
+            () =>
+              new HttpResponse('id: 1\nevent: done\ndata: {"status":"answered"}\n\n', {
+                headers: { 'Content-Type': 'text/event-stream' },
+              }),
           ),
           http.get('*/v1/questions/:id/steps', ({ params }) =>
-            HttpResponse.json({ question_id: String(params.id), run_id: null, status: null, duration_ms: null, tokens: 0, steps: [] }),
+            HttpResponse.json({
+              question_id: String(params.id),
+              run_id: null,
+              status: null,
+              duration_ms: null,
+              tokens: 0,
+              steps: [],
+            }),
           ),
-          http.get('*/v1/conversations/:id', ({ params }) => HttpResponse.json(conversation(String(params.id)))),
+          http.get('*/v1/conversations/:id', ({ params }) =>
+            HttpResponse.json(conversation(String(params.id))),
+          ),
         );
         setDataSpace('ds-rr');
         const { result, unmount } = renderHook(() => useQuestionStream());
@@ -419,7 +598,9 @@ describe('useQuestionStream across a change of conversation', () => {
               const id = `conv-open-${++opened}`;
               epoch += 1;
               target.push(id);
-              await act(async () => { await result.current.hydrate(id); });
+              await act(async () => {
+                await result.current.hydrate(id);
+              });
             } else {
               epoch += 1;
               target.push(null);
@@ -434,14 +615,20 @@ describe('useQuestionStream across a change of conversation', () => {
           await settle();
 
           for (const post of posts) {
-            expect(post.epoch, `${post.text} posted after the screen changed conversation`).toBe(asked.get(post.text));
+            expect(post.epoch, `${post.text} posted after the screen changed conversation`).toBe(
+              asked.get(post.text),
+            );
             const first = posts.find((p) => p.epoch === post.epoch);
             expect([target[post.epoch], first?.answered]).toContain(post.conversationId);
           }
           const last = [...asked].filter(([, e]) => e === epoch).map(([text]) => text);
-          expect(result.current.messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(last);
+          expect(
+            result.current.messages.filter((m) => m.role === 'user').map((m) => m.content),
+          ).toEqual(last);
           const firstOfLast = posts.find((p) => p.epoch === epoch);
-          expect(result.current.conversationId).toBe(target[epoch] ?? firstOfLast?.answered ?? null);
+          expect(result.current.conversationId).toBe(
+            target[epoch] ?? firstOfLast?.answered ?? null,
+          );
           expect(result.current.queued).toEqual([]);
           expect(result.current.sending).toBe(false);
         } finally {
@@ -452,7 +639,11 @@ describe('useQuestionStream across a change of conversation', () => {
         numRuns: 40,
         // The two reports: a question queued in A is sent once B is open; an accepted question
         // binds the screen back to A after "Cuộc trò chuyện mới".
-        examples: [[['ask', 'ask', 'switch', 'resolve']], [['ask', 'reset', 'resolve']], [['ask', 'switch', 'resolve', 'ask', 'resolve']]],
+        examples: [
+          [['ask', 'ask', 'switch', 'resolve']],
+          [['ask', 'reset', 'resolve']],
+          [['ask', 'switch', 'resolve', 'ask', 'resolve']],
+        ],
       },
     );
   }, 60_000);

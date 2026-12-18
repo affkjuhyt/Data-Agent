@@ -3,7 +3,13 @@ import type { Citation } from '../types';
 import { CITATION_TAGS } from '../labels';
 
 /** "Nguồn": the documents and tools an answer cites, numbered like the [n] markers in the text. */
-export function CitationPanel({ citations, onOpen }: { citations: Citation[]; onOpen?: (citation: Citation) => void }) {
+export function CitationPanel({
+  citations,
+  onOpen,
+}: {
+  citations: Citation[];
+  onOpen?: (citation: Citation) => void;
+}) {
   if (!citations.length) return null;
   return (
     <section aria-label="Nguồn" className="flex flex-col gap-da-xs">
@@ -28,13 +34,24 @@ export function CitationPanel({ citations, onOpen }: { citations: Citation[]; on
                       {c.source}
                     </Button>
                   ) : href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline da-body-strong">{c.source}</a>
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline da-body-strong"
+                    >
+                      {c.source}
+                    </a>
                   ) : (
                     <span className="text-foreground da-body-strong">{c.source}</span>
                   )}
-                  <span className="text-muted-foreground da-caption">{CITATION_TAGS[c.type] ?? c.type}</span>
+                  <span className="text-muted-foreground da-caption">
+                    {CITATION_TAGS[c.type] ?? c.type}
+                  </span>
                   {typeof c.score === 'number' && (
-                    <span className="ml-auto text-muted-foreground da-mono">{c.score.toFixed(2)}</span>
+                    <span className="ml-auto text-muted-foreground da-mono">
+                      {c.score.toFixed(2)}
+                    </span>
                   )}
                 </div>
                 <p className="m-0 line-clamp-2 text-muted-foreground da-caption">{c.snippet}</p>

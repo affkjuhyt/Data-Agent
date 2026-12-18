@@ -227,7 +227,10 @@ function ReportBody({ report }: { report: ReportSchedule }) {
               </p>
             )}
             <ol
-              hidden={!report.sections} aria-label="Các mục của báo cáo" className="flex flex-col gap-da-lg">
+              hidden={!report.sections}
+              aria-label="Các mục của báo cáo"
+              className="flex flex-col gap-da-lg"
+            >
               {sections.map((s, i) => (
                 <li
                   key={s.key}
@@ -235,7 +238,9 @@ function ReportBody({ report }: { report: ReportSchedule }) {
                   onDrop={() => dragging && move(dragging, i)}
                   className={cn('flex items-start gap-da-sm', dragging === s.key && 'opacity-50')}
                 >
-                  <Button kind="ghost" size="sm"
+                  <Button
+                    kind="ghost"
+                    size="sm"
                     type="button"
                     draggable
                     aria-label={`Đổi thứ tự ${s.title} (mũi tên lên, xuống)`}

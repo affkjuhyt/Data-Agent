@@ -100,39 +100,39 @@ export function DataTable<T>({
     <div className="flex w-full flex-col gap-da-md">
       <TableToolbar view={view} placeholder={`Tìm trong ${label}`} searchLabel={`Tìm ${label}`} />
       <div className="w-full overflow-x-auto rounded-md border border-border bg-card">
-      <table aria-label={label} className="w-full border-collapse text-left">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-muted-foreground da-caption">
-            {columns.map((c) => (
-              <SortableTh
-                key={c.head}
-                view={view}
-                column={c.head}
-                className={cn('px-da-lg py-da-md font-normal', c.width)}
-              >
-                {c.hideHead ? <span className="sr-only">{c.head}</span> : c.head}
-              </SortableTh>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {view.rows.map((row) => (
-            <tr
-              key={rowKey(row)}
-              className={cn('border-b border-border last:border-b-0', rowClassName?.(row))}
-            >
+        <table aria-label={label} className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-border bg-subtle text-muted-foreground da-caption">
               {columns.map((c) => (
-                <td
+                <SortableTh
                   key={c.head}
-                  className={cn('px-da-lg py-[10px] text-foreground da-body-small', c.className)}
+                  view={view}
+                  column={c.head}
+                  className={cn('px-da-lg py-da-md font-normal', c.width)}
                 >
-                  {c.cell(row)}
-                </td>
+                  {c.hideHead ? <span className="sr-only">{c.head}</span> : c.head}
+                </SortableTh>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {view.rows.map((row) => (
+              <tr
+                key={rowKey(row)}
+                className={cn('border-b border-border last:border-b-0', rowClassName?.(row))}
+              >
+                {columns.map((c) => (
+                  <td
+                    key={c.head}
+                    className={cn('px-da-lg py-[10px] text-foreground da-body-small', c.className)}
+                  >
+                    {c.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       <TablePager view={view} />
     </div>

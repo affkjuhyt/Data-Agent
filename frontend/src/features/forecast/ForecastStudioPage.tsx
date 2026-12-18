@@ -39,7 +39,10 @@ const TABS: { value: Tab; label: string }[] = [
 
 export default function ForecastStudioPage() {
   const { routeId } = useAppState();
-  const bench = useV1(['getForecastWorkbench', routeId], routeId ? () => getForecastWorkbench(routeId) : null);
+  const bench = useV1(
+    ['getForecastWorkbench', routeId],
+    routeId ? () => getForecastWorkbench(routeId) : null,
+  );
   if (!routeId) {
     return (
       <div className="px-da-3xl pt-da-xl">
@@ -126,11 +129,7 @@ function StudioBody({ bench }: { bench: ForecastWorkbench }) {
         description={bench.summary_text}
         actions={
           <>
-            <Button
-              loading={busy === 'rerun'}
-              disabled={!bench.forecast_model_id}
-              onClick={rerun}
-            >
+            <Button loading={busy === 'rerun'} disabled={!bench.forecast_model_id} onClick={rerun}>
               Chạy lại backtest
             </Button>
             {cardButton}

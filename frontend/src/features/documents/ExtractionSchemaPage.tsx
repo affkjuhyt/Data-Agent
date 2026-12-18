@@ -180,22 +180,42 @@ function SchemaView({ schema, onChanged }: { schema: ExtractionSchema; onChanged
           <table className="w-full min-w-[720px] table-fixed border-collapse">
             <thead>
               <tr className={HEAD_ROW}>
-                <SortableTh view={fields} column="name" className={cn(CELL, 'w-[156px] font-medium')}>
+                <SortableTh
+                  view={fields}
+                  column="name"
+                  className={cn(CELL, 'w-[156px] font-medium')}
+                >
                   Trường
                 </SortableTh>
-                <SortableTh view={fields} column="type" className={cn(CELL, 'w-[98px] font-medium')}>
+                <SortableTh
+                  view={fields}
+                  column="type"
+                  className={cn(CELL, 'w-[98px] font-medium')}
+                >
                   Kiểu
                 </SortableTh>
                 <SortableTh view={fields} column="desc" className={cn(CELL, 'font-medium')}>
                   Mô tả
                 </SortableTh>
-                <SortableTh view={fields} column="required" className={cn(CELL, 'w-[78px] font-medium')}>
+                <SortableTh
+                  view={fields}
+                  column="required"
+                  className={cn(CELL, 'w-[78px] font-medium')}
+                >
                   Bắt buộc
                 </SortableTh>
-                <SortableTh view={fields} column="accuracy" className={cn(CELL, 'w-[88px] font-medium')}>
+                <SortableTh
+                  view={fields}
+                  column="accuracy"
+                  className={cn(CELL, 'w-[88px] font-medium')}
+                >
                   Chính xác
                 </SortableTh>
-                <SortableTh view={fields} column="target" className={cn(CELL, 'w-[166px] font-medium')}>
+                <SortableTh
+                  view={fields}
+                  column="target"
+                  className={cn(CELL, 'w-[166px] font-medium')}
+                >
                   Cột đích
                 </SortableTh>
               </tr>

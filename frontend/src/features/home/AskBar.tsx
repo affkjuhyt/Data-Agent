@@ -15,7 +15,8 @@ const EXAMPLE_QUESTION = 'Doanh thu kỳ gần nhất là bao nhiêu?';
 /** The words to send. Empty when the text is a cut-off title or a slash command. */
 function asQuestion(raw: string): string {
   const folded = raw.trim();
-  if (!folded || folded.startsWith('/') || folded.endsWith('…') || folded.endsWith('...')) return '';
+  if (!folded || folded.startsWith('/') || folded.endsWith('…') || folded.endsWith('...'))
+    return '';
   return folded.replace(/@/g, '').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
 }
 

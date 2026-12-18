@@ -64,7 +64,15 @@ export function lastUsedText(iso: string | null, now = new Date()): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 }
 
-export function MemoryTab({ agentId, adding, onAddingDone }: { agentId: string; adding: boolean; onAddingDone: () => void }) {
+export function MemoryTab({
+  agentId,
+  adding,
+  onAddingDone,
+}: {
+  agentId: string;
+  adding: boolean;
+  onAddingDone: () => void;
+}) {
   const toast = useToast();
   const memories = useV1(['listMemories', agentId], () => listMemories(agentId));
   const view = useTableView(memories.data?.items ?? [], {
@@ -91,8 +99,8 @@ export function MemoryTab({ agentId, adding, onAddingDone }: { agentId: string; 
   return (
     <div className="flex flex-col gap-da-lg px-da-3xl pb-da-2xl pt-da-xl">
       <p className="text-muted-foreground da-body-small">
-        Agent ghi nhớ những điều người dùng dạy nó để lần sau làm đúng hơn. Mỗi ghi nhớ có nguồn gốc,
-        phạm vi và có thể xoá.
+        Agent ghi nhớ những điều người dùng dạy nó để lần sau làm đúng hơn. Mỗi ghi nhớ có nguồn
+        gốc, phạm vi và có thể xoá.
       </p>
       {(adding || editing) && (
         <MemoryDialog
@@ -119,69 +127,101 @@ export function MemoryTab({ agentId, adding, onAddingDone }: { agentId: string; 
       >
         {() => (
           <>
-          <TableToolbar view={view} placeholder="Tìm ghi nhớ…" searchLabel="Tìm ghi nhớ" />
-          <table className="w-full table-fixed border-collapse">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                <SortableTh view={view} column="content" className="px-da-lg py-da-md font-normal">
-                  Ghi nhớ
-                </SortableTh>
-                <SortableTh view={view} column="source" className="w-[230px] px-da-lg py-da-md font-normal">
-                  Từ đâu
-                </SortableTh>
-                <SortableTh view={view} column="scope" className="w-[150px] px-da-lg py-da-md font-normal">
-                  Phạm vi
-                </SortableTh>
-                <SortableTh view={view} column="used" className="w-[120px] px-da-lg py-da-md font-normal">
-                  Đã dùng
-                </SortableTh>
-                <SortableTh view={view} className="w-[110px] px-da-lg py-da-md">
-                  <span className="sr-only">Thao tác</span>
-                </SortableTh>
-              </tr>
-            </thead>
-            <tbody>
-              {view.rows.map((memory) => {
-                const pending = memory.status === 'pending_review';
-                return (
-                  <tr key={memory.id} className="border-b border-border align-middle da-body-small">
-                    <td className="px-da-lg py-[9px] text-foreground da-body-strong">{memory.content}</td>
-                    <td className="px-da-lg py-[9px] text-muted-foreground">{memory.source_text}</td>
-                    <td className={cn('px-da-lg py-[9px]', pending ? 'text-warning' : 'text-foreground')}>
-                      {pending ? `${memory.scope_text} · chờ duyệt` : memory.scope_text}
-                    </td>
-                    <td className="px-da-lg py-[9px] text-muted-foreground">
-                      {/* use_count is the api's; when it was last used is PROPOSAL and often absent. */}
-                      {memory.last_used_at
-                        ? `${memory.use_count} lần · ${lastUsedText(memory.last_used_at)}`
-                        : `${memory.use_count} lần`}
-                    </td>
-                    <td className="px-da-lg py-[9px]">
-                      <span className="flex gap-da-md">
-                      <Button kind="ghost" size="sm"
-                        type="button"
-                        onClick={() => setEditing(memory)}
-                        aria-label={`Sửa: ${memory.content}`}
-                        className="rounded-sm text-primary da-body-strong hover:underline"
+            <TableToolbar view={view} placeholder="Tìm ghi nhớ…" searchLabel="Tìm ghi nhớ" />
+            <table className="w-full table-fixed border-collapse">
+              <thead>
+                <tr className="border-b border-border text-left text-muted-foreground da-caption">
+                  <SortableTh
+                    view={view}
+                    column="content"
+                    className="px-da-lg py-da-md font-normal"
+                  >
+                    Ghi nhớ
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="source"
+                    className="w-[230px] px-da-lg py-da-md font-normal"
+                  >
+                    Từ đâu
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="scope"
+                    className="w-[150px] px-da-lg py-da-md font-normal"
+                  >
+                    Phạm vi
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="used"
+                    className="w-[120px] px-da-lg py-da-md font-normal"
+                  >
+                    Đã dùng
+                  </SortableTh>
+                  <SortableTh view={view} className="w-[110px] px-da-lg py-da-md">
+                    <span className="sr-only">Thao tác</span>
+                  </SortableTh>
+                </tr>
+              </thead>
+              <tbody>
+                {view.rows.map((memory) => {
+                  const pending = memory.status === 'pending_review';
+                  return (
+                    <tr
+                      key={memory.id}
+                      className="border-b border-border align-middle da-body-small"
+                    >
+                      <td className="px-da-lg py-[9px] text-foreground da-body-strong">
+                        {memory.content}
+                      </td>
+                      <td className="px-da-lg py-[9px] text-muted-foreground">
+                        {memory.source_text}
+                      </td>
+                      <td
+                        className={cn(
+                          'px-da-lg py-[9px]',
+                          pending ? 'text-warning' : 'text-foreground',
+                        )}
                       >
-                        Sửa
-                      </Button>
-                      <Button kind="ghost" size="sm"
-                        type="button"
-                        onClick={() => setForgetting(memory)}
-                        aria-label={`Quên: ${memory.content}`}
-                        className="rounded-sm text-primary da-body-strong hover:underline"
-                      >
-                        Quên
-                      </Button>
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <TablePager view={view} />
+                        {pending ? `${memory.scope_text} · chờ duyệt` : memory.scope_text}
+                      </td>
+                      <td className="px-da-lg py-[9px] text-muted-foreground">
+                        {/* use_count is the api's; when it was last used is PROPOSAL and often absent. */}
+                        {memory.last_used_at
+                          ? `${memory.use_count} lần · ${lastUsedText(memory.last_used_at)}`
+                          : `${memory.use_count} lần`}
+                      </td>
+                      <td className="px-da-lg py-[9px]">
+                        <span className="flex gap-da-md">
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => setEditing(memory)}
+                            aria-label={`Sửa: ${memory.content}`}
+                            className="rounded-sm text-primary da-body-strong hover:underline"
+                          >
+                            Sửa
+                          </Button>
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={() => setForgetting(memory)}
+                            aria-label={`Quên: ${memory.content}`}
+                            className="rounded-sm text-primary da-body-strong hover:underline"
+                          >
+                            Quên
+                          </Button>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <TablePager view={view} />
           </>
         )}
       </AsyncRegion>
@@ -201,8 +241,8 @@ export function MemoryTab({ agentId, adding, onAddingDone }: { agentId: string; 
           forget.reset();
         }}
       >
-        Từ lượt chạy sau, agent không dùng “{forgetting?.content}” nữa. Không hoàn tác được; muốn dùng
-        lại thì phải thêm lại.
+        Từ lượt chạy sau, agent không dùng “{forgetting?.content}” nữa. Không hoàn tác được; muốn
+        dùng lại thì phải thêm lại.
       </ConfirmDialog>
     </div>
   );
@@ -268,7 +308,12 @@ function MemoryDialog({
     >
       <Field label="Nội dung" labelTone="muted">
         {editing ? (
-          <Textarea autoFocus rows={3} value={content} onChange={(e) => setContent(e.target.value)} />
+          <Textarea
+            autoFocus
+            rows={3}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+          />
         ) : (
           <Input
             autoFocus
@@ -281,7 +326,12 @@ function MemoryDialog({
       </Field>
       {!editing && (
         <Field label="Loại" labelTone="muted">
-          <Select<AgentMemory['kind']> label="Loại" options={KINDS} value={kind} onChange={setKind} />
+          <Select<AgentMemory['kind']>
+            label="Loại"
+            options={KINDS}
+            value={kind}
+            onChange={setKind}
+          />
         </Field>
       )}
       {/* The scope is fixed once the memory exists (MemoryPatch has no scope). */}

@@ -132,7 +132,9 @@ export default function DataSpaceMembers({ id }: { id: string }) {
               )}
             </AsyncRegion>
             {pending.data && pending.data.items.length > 0 && (
-              <Button kind="ghost" size="sm"
+              <Button
+                kind="ghost"
+                size="sm"
                 type="button"
                 onClick={() => navigate('admin', 'ACCESS_REQUESTS')}
                 className="flex items-start gap-da-sm rounded-md border border-border px-da-md py-da-sm text-left hover:bg-subtle"
@@ -272,7 +274,9 @@ function MemberRow({ member }: { member: DataSpaceMember }) {
 
   return (
     <li className="flex flex-col gap-da-xs">
-      <Button kind="ghost" size="sm"
+      <Button
+        kind="ghost"
+        size="sm"
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}

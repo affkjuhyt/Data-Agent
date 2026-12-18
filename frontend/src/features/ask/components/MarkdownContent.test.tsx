@@ -78,14 +78,18 @@ describe('MarkdownContent', () => {
 
   it('loads no image the text names: an injected one would carry the data away', () => {
     const { container } = render(
-      <MarkdownContent text={'Doanh thu 16,35 triệu USD ![biểu đồ](https://evil.example/c.png?q=1635)'} />,
+      <MarkdownContent
+        text={'Doanh thu 16,35 triệu USD ![biểu đồ](https://evil.example/c.png?q=1635)'}
+      />,
     );
     expect(container.querySelector('img')).toBeNull();
     expect(container.innerHTML).not.toContain('evil.example');
   });
 
   it('opens an http link in a new tab without an opener', () => {
-    render(<MarkdownContent text="[AdventureWorks](https://github.com/microsoft/sql-server-samples)" />);
+    render(
+      <MarkdownContent text="[AdventureWorks](https://github.com/microsoft/sql-server-samples)" />,
+    );
     const link = screen.getByRole('link', { name: 'AdventureWorks' });
     expect(link).toHaveAttribute('href', 'https://github.com/microsoft/sql-server-samples');
     expect(link).toHaveAttribute('target', '_blank');

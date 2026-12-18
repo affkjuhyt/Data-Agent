@@ -8,7 +8,11 @@ import { AnswerBlocks } from './AnswerBlocks';
 
 const server = setupServer(
   http.get('*/v1/query-runs/run-1/sql', () =>
-    HttpResponse.json({ sql_executed: 'SELECT sum(sales) FROM fact', sql_generated: '', policies_applied: [] }),
+    HttpResponse.json({
+      sql_executed: 'SELECT sum(sales) FROM fact',
+      sql_generated: '',
+      policies_applied: [],
+    }),
   ),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -16,14 +20,31 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 const run = {
-  id: 'run-1', kind: 'sql', sql: '', generated_by: 'semantic_layer',
-  columns: ['Năm', 'Doanh thu'], rows: [{ Năm: '2013', 'Doanh thu': 16351550.34 }], row_count: 1,
+  id: 'run-1',
+  kind: 'sql',
+  sql: '',
+  generated_by: 'semantic_layer',
+  columns: ['Năm', 'Doanh thu'],
+  rows: [{ Năm: '2013', 'Doanh thu': 16351550.34 }],
+  row_count: 1,
 };
 
 const message = (over: Partial<AskMessage> = {}): AskMessage => ({
-  id: 'a1', role: 'assistant', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.', timestamp: '2026-11-02T10:00:00Z',
-  status: 'done', answerId: 'ans-1',
-  chartSpecs: [{ chart_type: 'bar', title: 'Doanh thu', x_key: 'Năm', y_keys: ['Doanh thu'], data: [{ Năm: '2013', 'Doanh thu': 16351550.34 }] } as never],
+  id: 'a1',
+  role: 'assistant',
+  content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.',
+  timestamp: '2026-11-02T10:00:00Z',
+  status: 'done',
+  answerId: 'ans-1',
+  chartSpecs: [
+    {
+      chart_type: 'bar',
+      title: 'Doanh thu',
+      x_key: 'Năm',
+      y_keys: ['Doanh thu'],
+      data: [{ Năm: '2013', 'Doanh thu': 16351550.34 }],
+    } as never,
+  ],
   evidence: { runs: [run as never], clarifications: [], warnings: [] },
   reading: [
     { key: 'metric', label: 'Chỉ số', value: 'Doanh thu Internet' },
@@ -31,9 +52,23 @@ const message = (over: Partial<AskMessage> = {}): AskMessage => ({
   ],
   blocks: [
     { type: 'markdown', id: 'm', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.' },
-    { type: 'metric', id: 'F1', label: 'Doanh thu Internet', value: '16351550.34', unit: 'USD', dimensions: {} },
+    {
+      type: 'metric',
+      id: 'F1',
+      label: 'Doanh thu Internet',
+      value: '16351550.34',
+      unit: 'USD',
+      dimensions: {},
+    },
     { type: 'chart', id: 'c', spec: {} },
-    { type: 'table', id: 't', title: 'Bảng dữ liệu', columns: ['value'], rows: [{ value: '16351550.34' }], row_count: 1 },
+    {
+      type: 'table',
+      id: 't',
+      title: 'Bảng dữ liệu',
+      columns: ['value'],
+      rows: [{ value: '16351550.34' }],
+      row_count: 1,
+    },
     { type: 'sql', id: 's', query_run_id: 'run-1' },
     { type: 'caveats', id: 'w', items: ['Số liệu Khám phá.'] },
   ],
@@ -92,7 +127,11 @@ describe('AnswerBlocks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'SQL' }));
     expect(await screen.findByText('SELECT sum(sales) FROM fact')).toBeInTheDocument();
     unmount();
-    render(<AnswerBlocks message={message({ blocks: message().blocks!.filter((b) => b.type !== 'sql') })} />);
+    render(
+      <AnswerBlocks
+        message={message({ blocks: message().blocks!.filter((b) => b.type !== 'sql') })}
+      />,
+    );
     expect(screen.queryByRole('button', { name: 'SQL' })).not.toBeInTheDocument();
   });
 

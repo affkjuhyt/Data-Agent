@@ -17,7 +17,10 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('LoginPage', () => {
   it('sends Entra ID straight to the identity provider, the AD account to Keycloak', async () => {
-    await renderLogin({ VITE_KEYCLOAK_ENTRA_IDP: 'azure-ad', VITE_ENVIRONMENT_LABEL: 'Production' });
+    await renderLogin({
+      VITE_KEYCLOAK_ENTRA_IDP: 'azure-ad',
+      VITE_ENVIRONMENT_LABEL: 'Production',
+    });
     expect(screen.getByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
     expect(screen.getByText(/môi trường Production/)).toBeInTheDocument();
 
@@ -25,13 +28,17 @@ describe('LoginPage', () => {
     expect(login).toHaveBeenLastCalledWith(expect.objectContaining({ idpHint: 'azure-ad' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập bằng tài khoản AD (LDAP)' }));
-    expect(login).toHaveBeenLastCalledWith(expect.not.objectContaining({ idpHint: expect.anything() }));
+    expect(login).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ idpHint: expect.anything() }),
+    );
   });
 
   it('draws no Entra button when no provider is configured', async () => {
     await renderLogin({ VITE_KEYCLOAK_ENTRA_IDP: '', VITE_ENVIRONMENT_LABEL: '' });
     expect(screen.queryByRole('button', { name: 'Đăng nhập với Microsoft Entra ID' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Đăng nhập bằng tài khoản AD (LDAP)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Đăng nhập bằng tài khoản AD (LDAP)' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/môi trường/)).toBeNull();
   });
 

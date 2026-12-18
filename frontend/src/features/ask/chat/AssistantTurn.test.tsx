@@ -134,7 +134,12 @@ describe('AssistantTurn', () => {
   it('a turn that failed after some blocks says so above them, and is not shown as finished', () => {
     render(
       <AssistantTurn
-        message={{ ...base, status: 'error', answerId: undefined, content: 'Agent không trả lời được câu hỏi này.' }}
+        message={{
+          ...base,
+          status: 'error',
+          answerId: undefined,
+          content: 'Agent không trả lời được câu hỏi này.',
+        }}
         busy={false}
         {...handlers()}
       />,
@@ -151,7 +156,13 @@ describe('AssistantTurn', () => {
     for (const blocks of [[], base.blocks]) {
       const { unmount } = render(
         <AssistantTurn
-          message={{ ...base, status: 'error', answerId: undefined, blocks, content: 'Không kết nối được máy chủ.' }}
+          message={{
+            ...base,
+            status: 'error',
+            answerId: undefined,
+            blocks,
+            content: 'Không kết nối được máy chủ.',
+          }}
           busy={false}
           {...h}
         />,

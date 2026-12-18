@@ -233,7 +233,8 @@ export function createMonitorHandlers() {
         );
       const updated: Monitor = {
         ...found,
-        state: body.status === 'paused' ? 'muted' : body.status === 'active' ? 'normal' : found.state,
+        state:
+          body.status === 'paused' ? 'muted' : body.status === 'active' ? 'normal' : found.state,
       };
       monitors = monitors.map((m) => (m.id === found.id ? updated : m));
       return HttpResponse.json(wire(updated));

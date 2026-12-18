@@ -109,4 +109,3 @@ describe('summaryFromRuns', () => {
     expect(total).toBe(4);
   });
 });
-

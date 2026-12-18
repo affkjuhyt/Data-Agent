@@ -19,7 +19,10 @@ interface Chip {
 }
 
 /** "net_revenue@3" → { key: "net_revenue", version: "3" } */
-export function splitMetricRef(ref: string | undefined | null): { key: string; version: string | null } {
+export function splitMetricRef(ref: string | undefined | null): {
+  key: string;
+  version: string | null;
+} {
   if (!ref) return { key: '', version: null };
   const at = ref.lastIndexOf('@');
   if (at === -1) return { key: ref, version: null };
@@ -49,7 +52,12 @@ export function runChips(run: EvidenceRun): Chip[] {
       title: run.metric.owner ? `Người phụ trách: ${run.metric.owner}` : undefined,
     });
   } else {
-    chips.push({ key: 'metric', tone: 'warn', label: 'SQL do mô hình viết', title: 'Không khớp chỉ số đã duyệt nào: câu lệnh do mô hình viết và đã qua lớp chặn chỉ-đọc.' });
+    chips.push({
+      key: 'metric',
+      tone: 'warn',
+      label: 'SQL do mô hình viết',
+      title: 'Không khớp chỉ số đã duyệt nào: câu lệnh do mô hình viết và đã qua lớp chặn chỉ-đọc.',
+    });
   }
 
   if (run.row_count !== null && run.row_count !== undefined) {
@@ -58,9 +66,20 @@ export function runChips(run: EvidenceRun): Chip[] {
 
   const tables = run.provenance?.tables?.length ?? 0;
   if (tables > 0) {
-    chips.push({ key: 'tables', tone: 'neutral', label: `${tables} bảng`, title: run.provenance!.tables!.map(t => t.table).join(', ') });
+    chips.push({
+      key: 'tables',
+      tone: 'neutral',
+      label: `${tables} bảng`,
+      title: run.provenance!.tables!.map((t) => t.table).join(', '),
+    });
   }
-  if (run.db_name) chips.push({ key: 'db', tone: 'neutral', label: run.db_name, title: run.db_type ? `Loại: ${run.db_type}` : undefined });
+  if (run.db_name)
+    chips.push({
+      key: 'db',
+      tone: 'neutral',
+      label: run.db_name,
+      title: run.db_type ? `Loại: ${run.db_type}` : undefined,
+    });
 
   const status = run.provenance?.status;
   if (status) {
@@ -71,20 +90,38 @@ export function runChips(run: EvidenceRun): Chip[] {
 
   const findings = run.aggregation?.findings ?? [];
   if (findings.length) {
-    chips.push({ key: 'aggregation', tone: 'bad', label: 'Rủi ro cộng gộp', title: findings.map(f => f.detail).join('\n') });
+    chips.push({
+      key: 'aggregation',
+      tone: 'bad',
+      label: 'Rủi ro cộng gộp',
+      title: findings.map((f) => f.detail).join('\n'),
+    });
   } else if (run.aggregation?.structurally_safe) {
-    chips.push({ key: 'aggregation', tone: 'ok', label: 'Không nhân dòng', title: 'Câu lệnh không có phép nối nào có thể nhân dòng trước khi cộng gộp.' });
+    chips.push({
+      key: 'aggregation',
+      tone: 'ok',
+      label: 'Không nhân dòng',
+      title: 'Câu lệnh không có phép nối nào có thể nhân dòng trước khi cộng gộp.',
+    });
   }
 
   if (run.truncation?.reason) {
-    chips.push({ key: 'truncation', tone: 'warn', label: 'Kết quả bị cắt', title: `Lý do: ${run.truncation.reason}` });
+    chips.push({
+      key: 'truncation',
+      tone: 'warn',
+      label: 'Kết quả bị cắt',
+      title: `Lý do: ${run.truncation.reason}`,
+    });
   }
 
   if (run.result_warnings?.length) {
-    chips.push({ key: 'warnings', tone: 'warn', label: `${run.result_warnings.length} cảnh báo`, title: run.result_warnings.map(w => w.detail || w.code).join('\n') });
+    chips.push({
+      key: 'warnings',
+      tone: 'warn',
+      label: `${run.result_warnings.length} cảnh báo`,
+      title: run.result_warnings.map((w) => w.detail || w.code).join('\n'),
+    });
   }
 
   return chips;
 }
-
-

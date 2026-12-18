@@ -94,10 +94,12 @@ function space({
   sets: unknown[];
 }) {
   const asked: (string | null)[] = [];
-  const scoped = (items: unknown[]) => ({ request }: { request: Request }) => {
-    asked.push(request.headers.get('X-Data-Space'));
-    return page(items);
-  };
+  const scoped =
+    (items: unknown[]) =>
+    ({ request }: { request: Request }) => {
+      asked.push(request.headers.get('X-Data-Space'));
+      return page(items);
+    };
   server.use(
     http.get('*/v1/data-spaces', () =>
       page([
@@ -162,7 +164,9 @@ describe('Thiết lập Data Space', () => {
   it('says a new Data Space has everything left, and when it is ready', async () => {
     space({ sources: [], metrics: [], sets: [] });
     const { unmount } = render(<DataSpaceSetupPage />);
-    expect((await step('Câu hỏi của khách')).getByText('Chưa có bộ câu hỏi của khách')).toBeInTheDocument();
+    expect(
+      (await step('Câu hỏi của khách')).getByText('Chưa có bộ câu hỏi của khách'),
+    ).toBeInTheDocument();
     expect((await step('Nguồn dữ liệu')).getByText('Chưa có nguồn nào')).toBeInTheDocument();
     expect(screen.getByText(/Còn 4 bước/)).toBeInTheDocument();
     unmount();

@@ -9,7 +9,9 @@ const { send, retry, navigate, saveAnswerToSession } = vi.hoisted(() => ({
   retry: vi.fn(),
   navigate: vi.fn(),
   saveAnswerToSession: vi.fn(
-    async (_workspaceId: string, _answer: { answerId: string; title: string }) => ({ id: 'tile-1' }),
+    async (_workspaceId: string, _answer: { answerId: string; title: string }) => ({
+      id: 'tile-1',
+    }),
   ),
 }));
 let messages: AskMessage[] = [];
@@ -24,11 +26,28 @@ vi.mock('../../lib/v1/questions', async (importOriginal) => {
     // As the api: `q` searches every conversation, here an older one the first page does not hold.
     listConversations: vi.fn(async (_size: number, q?: string) => {
       const all = [
-        { id: 'c-1', title: 'Doanh thu Internet 2013', last_question_at: null, updated_at: '2026-11-02T10:00:00Z' },
-        { id: 'c-2', title: 'Tồn kho cuối kỳ', last_question_at: null, updated_at: '2026-11-01T10:00:00Z' },
-        { id: 'c-9', title: 'Tồn kho năm 2011', last_question_at: null, updated_at: '2026-01-01T10:00:00Z' },
+        {
+          id: 'c-1',
+          title: 'Doanh thu Internet 2013',
+          last_question_at: null,
+          updated_at: '2026-11-02T10:00:00Z',
+        },
+        {
+          id: 'c-2',
+          title: 'Tồn kho cuối kỳ',
+          last_question_at: null,
+          updated_at: '2026-11-01T10:00:00Z',
+        },
+        {
+          id: 'c-9',
+          title: 'Tồn kho năm 2011',
+          last_question_at: null,
+          updated_at: '2026-01-01T10:00:00Z',
+        },
       ];
-      const items = q ? all.filter((c) => c.title.toLowerCase().includes(q.toLowerCase())) : all.slice(0, 2);
+      const items = q
+        ? all.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()))
+        : all.slice(0, 2);
       return { items, next_page_token: '' };
     }),
     saveAnswerToSession,
@@ -43,7 +62,21 @@ vi.mock('../../lib/v1/api', () => ({
 vi.mock('../../lib/v1/useV1', async (importOriginal) => ({
   // ReportDialog writes through the real useV1Mutation.
   ...(await importOriginal<typeof import('../../lib/v1/useV1')>()),
-  useV1: () => ({ data: { metrics: [{ id: 'm1', label: 'Doanh thu Internet', code: 'DTI', certified: true, version: 1, allowed_dimension_ids: [] }], dimensions: [] } }),
+  useV1: () => ({
+    data: {
+      metrics: [
+        {
+          id: 'm1',
+          label: 'Doanh thu Internet',
+          code: 'DTI',
+          certified: true,
+          version: 1,
+          allowed_dimension_ids: [],
+        },
+      ],
+      dimensions: [],
+    },
+  }),
 }));
 vi.mock('./hooks/useQuestionStream', () => ({
   useQuestionStream: () => ({
@@ -64,13 +97,45 @@ vi.mock('./hooks/useQuestionStream', () => ({
 const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>);
 
 const conversation: AskMessage[] = [
-  { id: 'q1', role: 'user', content: 'Doanh thu Internet năm 2013 là bao nhiêu?', timestamp: '2026-11-02T10:00:00Z', status: 'done' },
   {
-    id: 'a1', role: 'assistant', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.', timestamp: '2026-11-02T10:00:03Z',
-    status: 'done', questionId: 'question-1', answerId: 'answer-1', productScope: 'in_scope',
-    questionText: 'Doanh thu Internet năm 2013 là bao nhiêu?', durationMs: 2400, stepsRecorded: true,
-    steps: [{ stepId: 's1', seq: 1, action: 'understand', title: 'Hiểu câu hỏi', target: '', chips: [], status: 'done', startedAt: '', durationMs: 80, detail: null, summary: null, parent: null, children: [] }],
-    blocks: [{ type: 'markdown', id: 'm', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.' }],
+    id: 'q1',
+    role: 'user',
+    content: 'Doanh thu Internet năm 2013 là bao nhiêu?',
+    timestamp: '2026-11-02T10:00:00Z',
+    status: 'done',
+  },
+  {
+    id: 'a1',
+    role: 'assistant',
+    content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.',
+    timestamp: '2026-11-02T10:00:03Z',
+    status: 'done',
+    questionId: 'question-1',
+    answerId: 'answer-1',
+    productScope: 'in_scope',
+    questionText: 'Doanh thu Internet năm 2013 là bao nhiêu?',
+    durationMs: 2400,
+    stepsRecorded: true,
+    steps: [
+      {
+        stepId: 's1',
+        seq: 1,
+        action: 'understand',
+        title: 'Hiểu câu hỏi',
+        target: '',
+        chips: [],
+        status: 'done',
+        startedAt: '',
+        durationMs: 80,
+        detail: null,
+        summary: null,
+        parent: null,
+        children: [],
+      },
+    ],
+    blocks: [
+      { type: 'markdown', id: 'm', content: 'Doanh thu Internet năm 2013 là 16.351.550,34 USD.' },
+    ],
     suggestions: ['Doanh thu Internet năm 2013 theo quý'],
   },
 ];
@@ -98,7 +163,9 @@ describe('AskDataPage', () => {
     const panel = screen.getByRole('navigation', { name: 'Cuộc trò chuyện' });
     await within(panel).findByText('Tồn kho cuối kỳ');
     expect(within(panel).queryByText('Tồn kho năm 2011')).not.toBeInTheDocument();
-    fireEvent.change(within(panel).getByRole('searchbox', { name: 'Tìm cuộc trò chuyện' }), { target: { value: 'tồn' } });
+    fireEvent.change(within(panel).getByRole('searchbox', { name: 'Tìm cuộc trò chuyện' }), {
+      target: { value: 'tồn' },
+    });
     // The search reaches a conversation older than the loaded ones.
     expect(await within(panel).findByText('Tồn kho năm 2011')).toBeInTheDocument();
     expect(within(panel).queryByText('Doanh thu Internet 2013')).not.toBeInTheDocument();
@@ -109,7 +176,9 @@ describe('AskDataPage', () => {
   it('draws the thread: the question, the steps, the answer and its next question', () => {
     messages = conversation;
     wrap(<AskDataPage />);
-    expect(screen.getByText('Doanh thu Internet năm 2013 là bao nhiêu?', { selector: 'p' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Doanh thu Internet năm 2013 là bao nhiêu?', { selector: 'p' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /· 2,4 giây/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Doanh thu Internet năm 2013 theo quý' }));
     expect(send).toHaveBeenCalledWith(

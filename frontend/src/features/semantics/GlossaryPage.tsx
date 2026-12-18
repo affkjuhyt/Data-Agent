@@ -134,7 +134,9 @@ export default function GlossaryPage() {
                       )}
                     >
                       <td className="px-da-sm py-[7px]">
-                        <Button kind="ghost" size="sm"
+                        <Button
+                          kind="ghost"
+                          size="sm"
                           type="button"
                           onClick={() => setPicked(t.id)}
                           className="text-left hover:underline"
@@ -148,7 +150,9 @@ export default function GlossaryPage() {
                       </td>
                       <td className="truncate px-da-sm py-[7px]">{t.data_space_text}</td>
                       <td className="px-da-sm py-[7px]">
-                        <StatusChip tone={STATUS[t.status].tone}>{STATUS[t.status].label}</StatusChip>
+                        <StatusChip tone={STATUS[t.status].tone}>
+                          {STATUS[t.status].label}
+                        </StatusChip>
                       </td>
                     </tr>
                   ))}

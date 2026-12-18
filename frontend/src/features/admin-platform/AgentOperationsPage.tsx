@@ -256,7 +256,13 @@ function OpsBody({
                         className="border-t border-border text-foreground hover:bg-subtle"
                       >
                         <td className="px-da-lg py-da-sm da-body-small">
-                          <Button kind="ghost" size="sm" type="button" onClick={onAgent} className="h-auto text-left">
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            type="button"
+                            onClick={onAgent}
+                            className="h-auto text-left"
+                          >
                             {agent.name}
                           </Button>
                         </td>

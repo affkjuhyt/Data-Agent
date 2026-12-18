@@ -79,8 +79,8 @@ function Switch({ organization }: { organization: Organization }) {
         }}
         onConfirm={() => turn(true)}
       >
-        Từ giờ người tạo được tự duyệt việc của mình, không cần người thứ hai. Mỗi lần tự duyệt
-        được ghi vào nhật ký kiểm toán.
+        Từ giờ người tạo được tự duyệt việc của mình, không cần người thứ hai. Mỗi lần tự duyệt được
+        ghi vào nhật ký kiểm toán.
       </ConfirmDialog>
     </div>
   );

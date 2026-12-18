@@ -188,9 +188,16 @@ describe('ExplorePage', () => {
   });
 
   it('starts from an answer opened in Khám phá, without the cut read at a grain', async () => {
-    handOffToExplore({ metric_id: 'exp-npl-ratio', group_by: ['vung', 'thang'], filters: {}, time_cuts: ['thang'] });
+    handOffToExplore({
+      metric_id: 'exp-npl-ratio',
+      group_by: ['vung', 'thang'],
+      filters: {},
+      time_cuts: ['thang'],
+    });
     wrap(<ExplorePage />);
-    await waitFor(() => expect(within(shelf('Chỉ số')).getByText('Nợ xấu (%)')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(shelf('Chỉ số')).getByText('Nợ xấu (%)')).toBeInTheDocument(),
+    );
     expect(within(shelf('Chiều')).getByText('Vùng')).toBeInTheDocument();
     expect(within(shelf('Chiều')).queryByText('Tháng')).not.toBeInTheDocument();
     expect(await screen.findByText(/chưa chia theo tháng hay quý/)).toBeInTheDocument();
@@ -198,12 +205,21 @@ describe('ExplorePage', () => {
 
   it('K1: an answer read by month opens with its period and grain, and a grain alone runs', async () => {
     handOffToExplore({
-      metric_id: 'exp-npl-ratio', group_by: ['vung', 'thang'], filters: {}, time_cuts: ['thang'], period: '2026', grain: 'month',
+      metric_id: 'exp-npl-ratio',
+      group_by: ['vung', 'thang'],
+      filters: {},
+      time_cuts: ['thang'],
+      period: '2026',
+      grain: 'month',
     });
     wrap(<ExplorePage />);
-    await waitFor(() => expect(within(shelf('Chỉ số')).getByText('Nợ xấu (%)')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(shelf('Chỉ số')).getByText('Nợ xấu (%)')).toBeInTheDocument(),
+    );
     const time = shelf('Thời gian');
-    expect(within(time).getByRole('button', { name: /Chia theo thời gian/ })).toHaveTextContent('Tháng');
+    expect(within(time).getByRole('button', { name: /Chia theo thời gian/ })).toHaveTextContent(
+      'Tháng',
+    );
     expect(within(time).getByRole('button', { name: /Kỳ/ })).toHaveTextContent('Năm 2026');
     // The month is read as the metric's own time, not left behind.
     expect(screen.queryByText(/chưa chia theo tháng hay quý/)).not.toBeInTheDocument();

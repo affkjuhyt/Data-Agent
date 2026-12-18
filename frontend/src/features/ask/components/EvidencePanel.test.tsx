@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import type { AskMessage } from '../types';
 
 const getAnswerLineage = vi.fn();
-vi.mock('../../../lib/v1/questions', async importOriginal => ({
+vi.mock('../../../lib/v1/questions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/v1/questions')>()),
   getAnswerLineage: (id: string) => getAnswerLineage(id),
 }));
@@ -55,7 +55,12 @@ describe('EvidencePanel', () => {
   });
 
   it('says nothing when the definitions are the ones in force', async () => {
-    getAnswerLineage.mockResolvedValue({ answer_id: 'a-1', lineage_hash: null, plan: null, figures: [figure(null)] });
+    getAnswerLineage.mockResolvedValue({
+      answer_id: 'a-1',
+      lineage_hash: null,
+      plan: null,
+      figures: [figure(null)],
+    });
     render(<EvidencePanel message={message} />);
     await waitFor(() => expect(getAnswerLineage).toHaveBeenCalled());
     expect(screen.queryByText(/Đã có định nghĩa mới/)).toBeNull();

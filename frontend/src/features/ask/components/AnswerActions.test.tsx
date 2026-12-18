@@ -10,15 +10,26 @@ import type { reportAnswer as reportAnswerApi } from '../../../lib/v1/answerRepo
 const reportAnswer = vi.fn<typeof reportAnswerApi>();
 
 const run: EvidenceRun = {
-  id: 'r1', kind: 'sql', sql: 'SELECT 1', generated_by: 'semantic_layer', trust: 'GOVERNED',
+  id: 'r1',
+  kind: 'sql',
+  sql: 'SELECT 1',
+  generated_by: 'semantic_layer',
+  trust: 'GOVERNED',
   metric: { metric: 'npl_ratio@4', dimensions: ['vung'], filters: ['ban_le'] },
   provenance: { status: 'fresh', as_of: '2026-09-30T23:59:00' },
-  columns: ['vung', 'npl'], rows: [{ vung: 'DH Bắc Bộ', npl: 2.32 }], row_count: 1,
+  columns: ['vung', 'npl'],
+  rows: [{ vung: 'DH Bắc Bộ', npl: 2.32 }],
+  row_count: 1,
 };
 
 const msg: AskMessage = {
-  id: 'a1', role: 'assistant', content: 'Nợ xấu bán lẻ T9 là 1,84%.', timestamp: '2026-10-08T10:52:00',
-  status: 'done', evidence: { runs: [run], clarifications: [], warnings: [] }, latencyMs: 2100,
+  id: 'a1',
+  role: 'assistant',
+  content: 'Nợ xấu bán lẻ T9 là 1,84%.',
+  timestamp: '2026-10-08T10:52:00',
+  status: 'done',
+  evidence: { runs: [run], clarifications: [], warnings: [] },
+  latencyMs: 2100,
 };
 
 const wrap = (ui: React.ReactElement) => render(<AnswerTheme mode="light">{ui}</AnswerTheme>);
@@ -94,7 +105,15 @@ describe('ExportDialog', () => {
     const onExportCsv = vi.fn();
     const onExportXlsx = vi.fn().mockResolvedValue(true);
     const onClose = vi.fn();
-    render(<ExportDialog open run={run} onClose={onClose} onExportCsv={onExportCsv} onExportXlsx={onExportXlsx} />);
+    render(
+      <ExportDialog
+        open
+        run={run}
+        onClose={onClose}
+        onExportCsv={onExportCsv}
+        onExportXlsx={onExportXlsx}
+      />,
+    );
 
     expect(screen.getAllByRole('radio')).toHaveLength(2);
     expect(screen.getByRole('radio', { name: /Excel · toàn bộ kết quả/ })).toBeChecked();
@@ -106,7 +125,14 @@ describe('ExportDialog', () => {
 
   it('keeps the dialog open with the reason when the export fails', async () => {
     const onClose = vi.fn();
-    render(<ExportDialog open run={run} onClose={onClose} onExportXlsx={vi.fn().mockRejectedValue(new Error('500'))} />);
+    render(
+      <ExportDialog
+        open
+        run={run}
+        onClose={onClose}
+        onExportXlsx={vi.fn().mockRejectedValue(new Error('500'))}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Xuất' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Không xuất được: 500');
     expect(onClose).not.toHaveBeenCalled();
@@ -124,19 +150,35 @@ describe('ReportDialog', () => {
   const target = { answerId: 'a1', question: 'Nợ xấu bán lẻ tăng ở đâu?', answer: msg.content };
 
   it('sends what is wrong and the correction, then reports back', async () => {
-    reportAnswer.mockResolvedValue({ id: 'rep1', answer_id: 'a1', status: 'open' } as unknown as Awaited<ReturnType<typeof reportAnswerApi>>);
+    reportAnswer.mockResolvedValue({
+      id: 'rep1',
+      answer_id: 'a1',
+      status: 'open',
+    } as unknown as Awaited<ReturnType<typeof reportAnswerApi>>);
     const onReported = vi.fn();
     const onClose = vi.fn();
-    render(<ReportDialog open target={target} onClose={onClose} onReported={onReported} submitReport={reportAnswer} />);
+    render(
+      <ReportDialog
+        open
+        target={target}
+        onClose={onClose}
+        onReported={onReported}
+        submitReport={reportAnswer}
+      />,
+    );
 
     expect(screen.getByRole('radio', { name: 'Con số sai' })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: /Hiểu sai câu hỏi/ }));
     fireEvent.change(screen.getByPlaceholderText(/Ví dụ: 1,86%/), { target: { value: '1,86%' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi báo sai' }));
 
-    await waitFor(() => expect(onReported).toHaveBeenCalledWith(expect.objectContaining({ id: 'rep1' })));
+    await waitFor(() =>
+      expect(onReported).toHaveBeenCalledWith(expect.objectContaining({ id: 'rep1' })),
+    );
     expect(reportAnswer).toHaveBeenCalledWith('a1', {
-      kind: 'misread_question', correction: '1,86%', sendToSteward: true,
+      kind: 'misread_question',
+      correction: '1,86%',
+      sendToSteward: true,
     });
     expect(onClose).toHaveBeenCalled();
   });
@@ -144,7 +186,15 @@ describe('ReportDialog', () => {
   it('shows why it could not send and stays open', async () => {
     const submitReport = vi.fn().mockRejectedValue(new Error('mất kết nối'));
     const onClose = vi.fn();
-    render(<ReportDialog open target={target} onClose={onClose} onReported={vi.fn()} submitReport={submitReport} />);
+    render(
+      <ReportDialog
+        open
+        target={target}
+        onClose={onClose}
+        onReported={vi.fn()}
+        submitReport={submitReport}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Gửi báo sai' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Chưa gửi được: mất kết nối');
     expect(onClose).not.toHaveBeenCalled();

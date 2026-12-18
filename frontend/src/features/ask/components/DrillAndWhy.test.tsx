@@ -58,12 +58,24 @@ describe('Đi sâu (UC-01-04)', () => {
     const onPick = vi.fn();
     const drill = { axis: 'Vùng', cuts: [{ code: 'chi_nhanh', name: 'chi nhánh' }] };
     const { rerender } = render(
-      <DrillPicker drill={drill} members={['Miền Bắc', 'Miền Nam']} picked={null} onPick={onPick} onAsk={onAsk} />,
+      <DrillPicker
+        drill={drill}
+        members={['Miền Bắc', 'Miền Nam']}
+        picked={null}
+        onPick={onPick}
+        onAsk={onAsk}
+      />,
     );
     fireEvent.change(screen.getByLabelText('Vùng'), { target: { value: 'Miền Bắc' } });
     expect(onPick).toHaveBeenCalledWith('Miền Bắc');
     rerender(
-      <DrillPicker drill={drill} members={['Miền Bắc', 'Miền Nam']} picked="Miền Bắc" onPick={onPick} onAsk={onAsk} />,
+      <DrillPicker
+        drill={drill}
+        members={['Miền Bắc', 'Miền Nam']}
+        picked="Miền Bắc"
+        onPick={onPick}
+        onAsk={onAsk}
+      />,
     );
     fireEvent.click(screen.getByText('chi nhánh'));
     expect(onAsk).toHaveBeenCalledWith('Đi sâu Miền Bắc theo chi nhánh');
@@ -91,7 +103,9 @@ describe('Vì sao (UC-03-01)', () => {
     render(<DecompositionCard proposal={PROPOSAL} />);
     fireEvent.click(screen.getByRole('button', { name: 'Chạy phân rã' }));
     await waitFor(() =>
-      expect(screen.getByText('Data Space chưa có kỹ năng Phân rã biến động được phát hành.')).toBeTruthy(),
+      expect(
+        screen.getByText('Data Space chưa có kỹ năng Phân rã biến động được phát hành.'),
+      ).toBeTruthy(),
     );
   });
 });

@@ -1,14 +1,14 @@
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import fs from "fs";
-import path from "path";
-import { defineConfig, loadEnv } from "vite";
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import fs from 'fs';
+import path from 'path';
+import { defineConfig, loadEnv } from 'vite';
 
 // VITE_* is documented in the repo-root .env.example; the workspace runs vite from frontend/.
-const ENV_DIR = path.resolve(__dirname, "..");
+const ENV_DIR = path.resolve(__dirname, '..');
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, ENV_DIR, "");
+  const env = loadEnv(mode, ENV_DIR, '');
   return {
     envDir: ENV_DIR,
     plugins: [
@@ -17,16 +17,16 @@ export default defineConfig(({ mode }) => {
       {
         // public/mockServiceWorker.js serves the dev-only v1 mock (src/mocks, VITE_MOCK_V1=1);
         // production must not ship it.
-        name: "drop-mock-service-worker",
-        apply: "build",
+        name: 'drop-mock-service-worker',
+        apply: 'build',
         closeBundle() {
-          fs.rmSync(path.resolve(__dirname, "dist/mockServiceWorker.js"), { force: true });
+          fs.rmSync(path.resolve(__dirname, 'dist/mockServiceWorker.js'), { force: true });
         },
       },
     ],
     resolve: {
       alias: {
-        "@": path.resolve(__dirname, "."),
+        '@': path.resolve(__dirname, '.'),
       },
     },
     preview: {
@@ -45,10 +45,11 @@ export default defineConfig(({ mode }) => {
       // browser can't reach at all. VITE_HMR_CLIENT_PORT tells it which
       // externally-reachable port to use instead (deploy/k8s/production/service/
       // frontend.yaml sets it to the NodePort, 30280).
-      hmr: process.env.DISABLE_HMR !== "true"
-        ? { clientPort: Number(env.VITE_HMR_CLIENT_PORT) || undefined }
-        : false,
-      watch: process.env.DISABLE_HMR === "true" ? null : {},
+      hmr:
+        process.env.DISABLE_HMR !== 'true'
+          ? { clientPort: Number(env.VITE_HMR_CLIENT_PORT) || undefined }
+          : false,
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
       // Everything goes through Kong (VITE_API_URL, default :30100), which
       // verifies the Keycloak JWT and injects the identity headers itself.
       //
@@ -60,10 +61,13 @@ export default defineConfig(({ mode }) => {
       // bypass the gateway exists to prevent. Kong already has routes for both
       // (deploy/docker/kong/kong-setup.sh: runtime-route, orchestrator-route).
       proxy: (() => {
-        const gateway = { target: env.VITE_API_URL || "http://localhost:30100", changeOrigin: true };
+        const gateway = {
+          target: env.VITE_API_URL || 'http://localhost:30100',
+          changeOrigin: true,
+        };
         return {
           // One gateway, one identity path, no exceptions.
-          "/api": gateway,
+          '/api': gateway,
         };
       })(),
     },

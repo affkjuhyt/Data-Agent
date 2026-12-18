@@ -184,7 +184,9 @@ export default function WritebackPage() {
                     <li key={a.name} className="flex flex-col gap-[2px] pb-da-md">
                       <p className="text-foreground da-body-strong">{a.name}</p>
                       <p className="text-muted-foreground da-caption">{a.role_label}</p>
-                      <StatusChip tone={APPROVER[a.state].tone}>{APPROVER[a.state].label}</StatusChip>
+                      <StatusChip tone={APPROVER[a.state].tone}>
+                        {APPROVER[a.state].label}
+                      </StatusChip>
                     </li>
                   ))}
                 </ol>
@@ -296,13 +298,25 @@ function ChangeTable({ changes }: { changes: Writeback['changes'] }) {
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr className="border-b border-border text-left text-muted-foreground da-caption">
-            <SortableTh view={view} column="subject" className="w-[174px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="subject"
+              className="w-[174px] px-da-lg py-da-md font-normal"
+            >
               Khách hàng
             </SortableTh>
-            <SortableTh view={view} column="before" className="w-[144px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="before"
+              className="w-[144px] px-da-lg py-da-md font-normal"
+            >
               Hạng hiện tại
             </SortableTh>
-            <SortableTh view={view} column="after" className="w-[144px] px-da-lg py-da-md font-normal">
+            <SortableTh
+              view={view}
+              column="after"
+              className="w-[144px] px-da-lg py-da-md font-normal"
+            >
               Hạng mới
             </SortableTh>
             <SortableTh view={view} column="reason" className="px-da-lg py-da-md font-normal">

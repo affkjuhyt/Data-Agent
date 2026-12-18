@@ -209,7 +209,9 @@ export default function NotificationsPage() {
                 </div>
                 <p className="text-muted-foreground da-caption">
                   Ô khoá: việc rủi ro cao luôn báo trong ứng dụng (
-                  <Button kind="ghost" size="sm"
+                  <Button
+                    kind="ghost"
+                    size="sm"
                     type="button"
                     onClick={() => navigate('account', 'CHANNEL_RULES')}
                     className="text-primary hover:underline"

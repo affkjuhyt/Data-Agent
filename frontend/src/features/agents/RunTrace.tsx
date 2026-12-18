@@ -104,7 +104,9 @@ export function TraceWaterfall({
           const length = state === 'running' ? end - start - offset : (step.duration_ms ?? 0);
           return (
             <li key={step.seq}>
-              <Button kind="ghost" size="sm"
+              <Button
+                kind="ghost"
+                size="sm"
                 type="button"
                 aria-pressed={selected === step.seq}
                 onClick={() => onSelect(step.seq)}
