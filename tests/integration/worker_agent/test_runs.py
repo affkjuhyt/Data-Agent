@@ -529,6 +529,9 @@ async def test_a_write_waits_at_its_checkpoint_and_runs_once_approved(
         " WHERE org_id = %s",
         bank.org,
     ) == ("checkpoint", "agent", run, bank.user)
+    assert seed.one(
+        "SELECT subject_kind, subject_id FROM inbox.hitl_request WHERE org_id = %s", bank.org
+    ) == ("agent_run", run)
     assert notifications(seed, bank.org) == []
 
     await decide(bank, "approved")
@@ -1184,7 +1187,7 @@ async def test_a_task_confirmed_runs_as_its_requester_lands_in_the_session_and_s
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-    _, session, task = task_world(bank, "Tỷ lệ nợ xấu theo vùng tháng 9/2026")
+    agent_id, session, task = task_world(bank, "Tỷ lệ nợ xấu theo vùng tháng 9/2026")
     await background_tasks.created(task_event(bank, task, background_tasks.CREATED))
     # The requester is asked to confirm what the agent will do.
     [(payload,)] = seed.all(
@@ -1193,6 +1196,7 @@ async def test_a_task_confirmed_runs_as_its_requester_lands_in_the_session_and_s
         task,
     )
     assert payload["assignee_id"] == str(bank.user)
+    assert payload["subject"] == {"kind": "agent", "id": str(agent_id)}
     assert [o["id"] for o in payload["options"]] == [
         background_tasks.CONFIRM,
         background_tasks.DECLINE,

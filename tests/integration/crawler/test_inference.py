@@ -125,6 +125,7 @@ async def test_a_major_drift_pauses_the_source_and_a_tested_proposal_waits_for_i
     assert _events(seed, inference.DRIFT_DETECTED, drift)[0]["severity"] == "major"
     (hitl,) = _events(seed, "hitl.requested", drift)
     assert hitl["kind"] == "schema_drift" and hitl["assignee_id"] == str(world.owner)
+    assert hitl["subject"] == {"kind": "source", "id": str(source)}
     (request,) = _events(seed, inference.INFERENCE_REQUESTED, source)
     assert request["drift_id"] == str(drift) and request["from_version_id"] == str(v1)
     assert [f["name"] for f in request["fields"]] == ["bank", "rate_12m"]

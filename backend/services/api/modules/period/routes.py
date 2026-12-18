@@ -658,6 +658,7 @@ async def request_exception(
                 title=f"Ngoại lệ đối soát {item.item_code}",
                 source_service="period",
                 source_ref=item.id,
+                subject=("period_close", period.id),
                 created_by=principal.user_id,
                 context={
                     "period_close_id": str(period.id),
@@ -844,6 +845,7 @@ async def publish_period(
                     title="Duyệt số nộp khác số tính",
                     source_service="period",
                     source_ref=row.id,
+                    subject=("period_close", row.id),
                     created_by=principal.user_id,
                     context={
                         "period_close_id": str(row.id),

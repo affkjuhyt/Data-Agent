@@ -333,6 +333,7 @@ def hitl_payload(
         "options": ["approved_new", "reverted", "manual_fix"],
         "source_service": "acquire",
         "source_ref": str(drift_id),
+        "subject": {"kind": "source", "id": str(context["source_id"])},
         "created_by": None,
         "assignee_id": str(source["owner_id"]),
         "assignee_group": None,

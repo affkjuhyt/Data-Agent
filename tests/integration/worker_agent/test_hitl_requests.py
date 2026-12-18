@@ -110,3 +110,20 @@ async def test_a_high_risk_request_an_agent_made_is_not_its_owners_to_approve(
     assert (
         seed.one("SELECT assignee_id FROM inbox.hitl_request WHERE id = %s", medium) == w["owner"]
     )
+
+
+async def test_open_request_stores_subject(seed: Seed) -> None:
+    w = _world(seed)
+    metric = uuid.uuid4()
+    request = await _open(w, "approve_proposal", subject={"kind": "metric", "id": str(metric)})
+    assert seed.one(
+        "SELECT subject_kind, subject_id FROM inbox.hitl_request WHERE id = %s", request
+    ) == ("metric", metric)
+
+
+async def test_open_request_without_subject(seed: Seed) -> None:
+    w = _world(seed)
+    request = await _open(w, "checkpoint")
+    assert seed.one(
+        "SELECT subject_kind, subject_id FROM inbox.hitl_request WHERE id = %s", request
+    ) == (None, None)

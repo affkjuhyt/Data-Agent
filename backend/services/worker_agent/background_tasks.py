@@ -103,6 +103,7 @@ async def created(event: Event) -> None:
                     ],
                     "source_service": SOURCE,
                     "source_ref": str(task.id),
+                    "subject": {"kind": "agent", "id": str(owner.id)},
                     "created_by": str(task.requested_by),
                     "assignee_id": str(task.requested_by),
                     "assignee_group": None,

@@ -133,6 +133,17 @@ def findings(bank: Bank, page: uuid.UUID) -> dict[str, tuple[Any, ...]]:
     return {row[0]: row[1:] for row in rows}
 
 
+def card_subjects(bank: Bank) -> list[tuple[str, str]]:
+    return [
+        (payload["subject"]["kind"], payload["subject"]["id"])
+        for (payload,) in bank.seed.all(
+            "SELECT payload FROM context.outbox WHERE org_id = %s AND event_type = 'hitl.requested'"
+            " AND payload->>'kind' = 'knowledge_finding'",
+            bank.org,
+        )
+    ]
+
+
 def cards(bank: Bank) -> list[str]:
     """The knowledge_finding cards the lint asked Cần bạn for."""
     return [
@@ -228,6 +239,8 @@ async def test_cards_are_one_per_page_at_most_fifty_and_a_known_finding_is_only_
     assert first is not None and (first.raised, first.cards) == (60, 50)
     carded = cards(bank)
     assert len(carded) == 50 and len(set(carded)) == 50
+    assert {id for _, id in card_subjects(bank)} == set(carded)
+    assert {kind for kind, _ in card_subjects(bank)} == {"knowledge_page"}
     # Each card is its page's, for the page owner.
     owners = {
         p["assignee_id"]

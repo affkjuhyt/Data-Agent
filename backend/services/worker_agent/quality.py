@@ -382,6 +382,7 @@ async def evaluate(
                         "options": [],
                         "source_service": "ingest",
                         "source_ref": str(rule.id),
+                        "subject": {"kind": "dataset", "id": str(rule.dataset_id)},
                         "created_by": str(author),
                         "assignee_id": str(steward),
                         "assignee_group": None,

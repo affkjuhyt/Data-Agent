@@ -313,6 +313,9 @@ async def test_a_failing_high_rule_asks_the_steward_once(
     assert asked == 1
     assert (kind, service, assignee) == ("data_review", "ingest", steward)
     assert "vi phạm 1 dòng" in title
+    assert seed.one(
+        "SELECT subject_kind, subject_id FROM inbox.hitl_request WHERE source_ref = %s", rid
+    ) == ("dataset", bank.loans)
 
 
 async def test_an_edited_rule_is_checked_again_while_active(

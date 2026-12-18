@@ -672,6 +672,7 @@ async def _proposal_for(org: uuid.UUID, version_id: uuid.UUID) -> dict[str, Any]
             "target_ref": row.id,
             "title": f"Công bố mô hình dự báo {name}",
             "diff": {
+                "model_id": row.model_id,
                 "metric_code": model.metric_code,
                 "metric_name": name,
                 "scope": dict(model.scope or {}),

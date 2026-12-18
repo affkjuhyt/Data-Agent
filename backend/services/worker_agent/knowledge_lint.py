@@ -420,6 +420,7 @@ async def _cards(org_id: uuid.UUID, space_id: uuid.UUID) -> int:
                         "options": [],
                         "source_service": "context",
                         "source_ref": str(page_id),
+                        "subject": {"kind": "knowledge_page", "id": str(page_id)},
                         "created_by": None,
                         "assignee_id": str(owner),
                         "assignee_group": None,

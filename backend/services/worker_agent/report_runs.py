@@ -578,6 +578,7 @@ async def _ask_to_send_outside(
                     "options": [],
                     "source_service": "monitor",
                     "source_ref": str(run_id),
+                    "subject": {"kind": "report_schedule", "id": str(schedule.id)},
                     "created_by": str(schedule.owner_id),
                     **assignee,
                     "assignee_group": None,

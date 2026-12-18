@@ -824,6 +824,7 @@ class Run:
                         "options": [],
                         "source_service": "agent",
                         "source_ref": str(self.id),
+                        "subject": {"kind": "agent_run", "id": str(self.id)},
                         "created_by": str(self.principal),
                         "assignee_id": str(owner.owner_user_id),
                         "assignee_group": None,

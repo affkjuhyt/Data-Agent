@@ -546,6 +546,10 @@ async def test_an_exception_is_a_high_risk_request_for_two_other_people(ps: Spac
         assert opened["hitl_request_id"] == out["id"]
         assert opened["approval_steps"] == ["steward", "compliance"]
         assert opened["assignee_capability"] == "steward"
+        assert opened["subject"] == {
+            "kind": "period_close",
+            "id": opened["context"]["period_close_id"],
+        }
         assert payload["hitl_request_id"] == out["id"]
         assert payload["reason"] == "Sổ cái ghi nhận trễ 3 khách hàng"
         assert payload["delta"] == "-9.50" and payload["risk"] == "high"
@@ -733,6 +737,7 @@ async def test_a_manual_number_is_approved_by_the_controller_the_filer_names(ps:
             "hitl.requested",
         }
         assert events["hitl.requested"]["assignee_id"] == str(ps.users["controller"])
+        assert events["hitl.requested"]["subject"] == {"kind": "period_close", "id": str(sept)}
         requested = events["period.publish_requested"]
         approval = events["period.override_approval_requested"]
         [frozen] = requested["overrides"]

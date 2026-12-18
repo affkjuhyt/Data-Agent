@@ -17,6 +17,8 @@ import uuid
 from collections.abc import Sequence
 from typing import Any, Literal
 
+from libs.contracts.hitl_subject import SubjectKind
+
 EVENT_TYPE = "hitl.requested"
 
 Risk = Literal["low", "medium", "high"]
@@ -41,6 +43,7 @@ def hitl_requested(
     excluded_approver_ids: Sequence[uuid.UUID] = (),
     due_at: datetime.datetime | None = None,
     parent_run_label: str | None = None,
+    subject: tuple[SubjectKind, uuid.UUID] | None = None,
 ) -> dict[str, Any]:
     """The payload of a `hitl.requested` event.
 
@@ -66,6 +69,7 @@ def hitl_requested(
         "options": list(options),
         "source_service": source_service,
         "source_ref": _id(source_ref),
+        "subject": {"kind": subject[0], "id": str(subject[1])} if subject else None,
         "created_by": _id(created_by),
         "assignee_id": _id(assignee_id),
         "assignee_group": assignee_group,

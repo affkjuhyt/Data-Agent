@@ -505,6 +505,10 @@ async def test_a_recipient_outside_the_data_space_waits_for_an_approval(
         "hitl.requested",
     )
     assert asked["kind"] == "report_publish" and asked["source_ref"] == str(run)
+    assert asked["subject"] == {
+        "kind": "report_schedule",
+        "id": asked["context"]["report_schedule_id"],
+    }
     assert asked["excluded_approver_ids"] == [str(bank.user)]
 
     # The request opens in Cần bạn once, however often the run's events are delivered.

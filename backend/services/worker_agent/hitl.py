@@ -137,6 +137,8 @@ async def open_request(event: Event) -> None:
                 options=p.get("options") or [],
                 source_service=p["source_service"],
                 source_ref=_uuid(p.get("source_ref")),
+                subject_kind=(p.get("subject") or {}).get("kind"),
+                subject_id=_uuid((p.get("subject") or {}).get("id")),
                 parent_run_label=p.get("parent_run_label"),
                 assignee_id=assignee_id,
                 assignee_group=p.get("assignee_group"),

@@ -35,6 +35,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from libs.contracts.hitl_subject import SubjectKind
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import context, inbox, pipeline, skill
 from services.worker_agent.events import Event, Handler
@@ -75,6 +76,37 @@ def _plain(payload: dict[str, Any]) -> dict[str, Any]:
         else v
         for k, v in payload.items()
     }
+
+
+# proposal kind -> (subject kind, key of the object's id in `diff`; None = the proposal's target_ref).
+# Kinds absent here (synonym, relationship, example, glossary, source_authority, writeback,
+# feedback_fix) have no page of their own.
+SUBJECT_OF_PROPOSAL: dict[str, tuple[SubjectKind, str | None]] = {
+    "metric_change": ("metric", "metric_id"),
+    "data_dictionary": ("dataset", None),
+    "schema_change": ("dataset", None),
+    "data_product": ("data_product", None),
+    "document_validity": ("document", None),
+    "knowledge_page": ("knowledge_page", "page_id"),
+    "skill_publish": ("skill", "skill_id"),
+    "pipeline_steps": ("pipeline", None),
+    "forecast_model": ("forecast_model", "model_id"),
+}
+
+
+def subject_of(
+    kind: str, target_ref: uuid.UUID | None, diff: dict[str, Any]
+) -> tuple[SubjectKind, uuid.UUID] | None:
+    """The object a proposal of this kind is about, as the page that lists its requests names it."""
+    found = SUBJECT_OF_PROPOSAL.get(kind)
+    if found is None:
+        return None
+    subject_kind, key = found
+    raw = target_ref if key is None else diff.get(key)
+    try:
+        return (subject_kind, uuid.UUID(str(raw))) if raw else None
+    except ValueError:
+        return None
 
 
 async def _open(
@@ -145,6 +177,7 @@ async def _open(
                 impact_level,
                 session,
                 assignee_id,
+                subject_of(kind, target_ref, diff),
             )
     return pid
 
@@ -159,6 +192,7 @@ def _review_request(
     impact_level: str,
     session: Any,
     assignee_id: uuid.UUID | None = None,
+    subject: tuple[SubjectKind, uuid.UUID] | None = None,
 ) -> None:
     """The approve_proposal request that puts the proposal in its reviewers' Cần bạn.
 
@@ -179,6 +213,8 @@ def _review_request(
             options=[],
             source_service="inbox",
             source_ref=pid,
+            subject_kind=subject[0] if subject else None,
+            subject_id=subject[1] if subject else None,
             # A named assignee is that person (the metric owner). Otherwise anyone holding approve.
             assignee_id=assignee_id,
             assignee_capability=None if assignee_id is not None else "approve",
