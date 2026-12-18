@@ -7,7 +7,7 @@ import { defaultTls, type NewSource, type SourceRow, type SslMode } from '../../
  */
 export type DraftStep = 2 | 3 | 4 | 5;
 
-export type DraftForm = {
+type DraftForm = {
   name: string;
   host: string;
   port: string;
@@ -21,7 +21,7 @@ export type DraftForm = {
  *  settings (the api's tables[] repeats the name once per space), and the person in charge. */
 export type TableAssignment = { data_space_ids: string[]; owner_id: string };
 
-export type ConnectDraft = {
+type ConnectDraft = {
   sourceId: string | null;
   step: DraftStep;
   form: DraftForm;

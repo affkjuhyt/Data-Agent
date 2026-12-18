@@ -297,7 +297,7 @@ export function createAnswerProductHandlers() {
       );
       return new HttpResponse(null, { status: 204 });
     }),
-    http.post('*/v1/data-products/:action', async ({ params, request }) => {
+    http.post('*/v1/data-products/:action', async ({ params }) => {
       const [id, verb] = String(params.action).split(':');
       if (!ours(id)) return undefined;
       const p = find(id);

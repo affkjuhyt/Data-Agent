@@ -11,7 +11,6 @@
     "build": "npm --workspace frontend run build",
     "preview": "npm --workspace frontend run preview",
     "typecheck": "npm --workspace frontend run typecheck",
-    "typecheck:strict": "npm --workspace frontend run typecheck:strict",
     "deadcode": "npm --workspace frontend run deadcode",
     "format": "npm --workspace frontend run format",
     "format:check": "npm --workspace frontend run format:check",

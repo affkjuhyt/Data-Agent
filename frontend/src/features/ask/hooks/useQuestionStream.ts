@@ -474,7 +474,7 @@ export function useQuestionStream() {
 
   /** A clarification is answered by asking again in the same conversation (UC-01-04). */
   const answerClarification = useCallback(
-    async (id: string, reply: ClarificationReply) => {
+    async (_id: string, reply: ClarificationReply) => {
       if (!reply.text.trim()) return;
       // The card stays and reads "Đã chọn: …" once the answer is in the thread (Thread's
       // answeredWith); cleared here, the turn's blocks drew its options again as live chips.

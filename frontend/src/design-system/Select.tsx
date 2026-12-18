@@ -1,7 +1,6 @@
 import { useId } from 'react';
 import {
   Select as AriaSelect,
-  type Key,
   type SelectProps as AriaSelectProps,
   Autocomplete,
   Button,
@@ -67,7 +66,7 @@ export function MultiSelect<V extends string>({
       selection={{
         selectionMode: 'multiple',
         value: values,
-        onChange: (keys: Key[]) => onChange(keys as V[]),
+        onChange: (keys) => onChange((Array.isArray(keys) ? keys : []) as V[]),
       }}
     />
   );

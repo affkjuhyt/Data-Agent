@@ -416,6 +416,9 @@ const TABLE =
   'w-full border-collapse overflow-hidden rounded-md border border-border da-body-small';
 const ROW = 'border-b border-border last:border-b-0';
 
+type VersionRow = MetricProfile['versions'][number];
+type UsageRow = MetricProfile['usage'][number];
+
 function VersionTable({ versions }: { versions: MetricProfile['versions'] }) {
   const view = useTableView(versions, {
     search: (v) => `v${v.version} ${v.change} ${v.effective} ${STATUS[v.status].label}`,
@@ -437,10 +440,14 @@ function VersionTable({ versions }: { versions: MetricProfile['versions'] }) {
         rowClassName={ROW}
         rowKey={(v) => String(v.version)}
         columns={[
-          { id: 'version', header: 'Phiên bản', cell: (v) => `v${v.version}` },
-          { id: 'change', header: 'Thay đổi', cell: (v) => v.change },
-          { id: 'effective', header: 'Hiệu lực', cell: (v) => v.effective },
-          { id: 'status', header: 'Trạng thái', cell: (v) => <StatusOf status={v.status} /> },
+          { id: 'version', header: 'Phiên bản', cell: (v: VersionRow) => `v${v.version}` },
+          { id: 'change', header: 'Thay đổi', cell: (v: VersionRow) => v.change },
+          { id: 'effective', header: 'Hiệu lực', cell: (v: VersionRow) => v.effective },
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            cell: (v: VersionRow) => <StatusOf status={v.status} />,
+          },
         ].map((column) => ({ ...column, headerClassName: HEAD, className: CELL }))}
       />
     </>
@@ -468,10 +475,10 @@ function UsageTable({ rows }: { rows: MetricProfile['usage'] }) {
         rowClassName={ROW}
         rowKey={(u) => `${u.place}-${u.kind}`}
         columns={[
-          { id: 'place', header: 'Nơi dùng', cell: (u) => u.place },
-          { id: 'kind', header: 'Loại', cell: (u) => u.kind },
-          { id: 'version', header: 'Phiên bản', cell: (u) => u.version },
-          { id: 'last', header: 'Lần cuối', cell: (u) => u.last },
+          { id: 'place', header: 'Nơi dùng', cell: (u: UsageRow) => u.place },
+          { id: 'kind', header: 'Loại', cell: (u: UsageRow) => u.kind },
+          { id: 'version', header: 'Phiên bản', cell: (u: UsageRow) => u.version },
+          { id: 'last', header: 'Lần cuối', cell: (u: UsageRow) => u.last },
         ].map((column) => ({ ...column, headerClassName: HEAD, className: CELL }))}
       />
     </>

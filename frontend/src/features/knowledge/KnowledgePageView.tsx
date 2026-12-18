@@ -202,11 +202,12 @@ function ComingVersion({
   busy: boolean;
   onSubmit: () => void;
 }) {
-  const text = {
+  const byStatus: Partial<Record<KnowledgePageVersion['status'], string>> = {
     draft: `Bản nháp v${version.version} chưa gửi duyệt. Gửi duyệt hoặc chờ xong mới viết được bản tiếp.`,
     pending_review: `v${version.version} đang chờ người sở hữu trang duyệt ở Cần bạn.`,
     rejected: `v${version.version} bị trả lại. Sửa trang để viết phiên bản mới.`,
-  }[version.status as (typeof OPEN_OR_RETURNED)[number]];
+  };
+  const text = byStatus[version.status];
   return (
     <Notice
       tone={version.status === 'rejected' ? 'warning' : 'info'}
