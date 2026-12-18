@@ -9,7 +9,7 @@ import type { MenuEntry } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
-import { useConfirmedBulk } from '../../design-system/useConfirmedBulk';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatDate } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
@@ -82,13 +82,14 @@ export default function UploadPage() {
       open(routeId);
     }
   }, [routeId]);
-  const remove = useConfirmedBulk({
+  const remove = useBulkAction({
     act: (f: UploadRef) => deleteUpload(f.id),
     invalidates: [['listUploads']],
     verb: 'xoá',
     noun: 'tệp',
     name: (f) => f.file_name,
-    body: 'Tệp rời danh sách và bảng đã tạo từ tệp bị tắt. Tệp gốc vẫn được giữ đến hết hạn lưu.',
+    confirm:
+      'Tệp rời danh sách và bảng đã tạo từ tệp bị tắt. Tệp gốc vẫn được giữ đến hết hạn lưu.',
     onDone: (done) => {
       if (done.some((f) => f.id === review?.id)) back();
     },
@@ -123,7 +124,7 @@ export default function UploadPage() {
           key={review.id}
           upload={review}
           onBack={back}
-          onDelete={() => remove.ask([review])}
+          onDelete={() => remove.run([review])}
         />
         {remove.dialog}
       </>
@@ -132,7 +133,7 @@ export default function UploadPage() {
   const rowActions = (u: RecentUpload): MenuEntry[] => [
     { label: 'Kiểm tra cột', onSelect: () => open(u.id) },
     { kind: 'separator' },
-    { label: 'Xoá', danger: true, onSelect: () => remove.ask([u]) },
+    { label: 'Xoá', danger: true, onSelect: () => remove.run([u]) },
   ];
 
   return (
@@ -191,7 +192,7 @@ export default function UploadPage() {
         onOpen={(u) => open(u.id)}
         rowActions={rowActions}
         bulkActions={(selected, clear) => (
-          <Button size="sm" kind="ghost" onClick={() => remove.ask(selected, clear)}>
+          <Button size="sm" kind="ghost" onClick={() => remove.run(selected, clear)}>
             Xoá
           </Button>
         )}

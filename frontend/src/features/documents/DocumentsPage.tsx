@@ -14,7 +14,7 @@ import { RunStep } from '../../design-system/RunStep';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { useConfirmedBulk } from '../../design-system/useConfirmedBulk';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatDate, formatNumber, formatPercent } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { getDocumentView } from '../../lib/v1/documents';
@@ -95,13 +95,14 @@ export default function DocumentsPage() {
     url: true,
   });
 
-  const remove = useConfirmedBulk({
+  const remove = useBulkAction({
     act: (d: LibraryDocument) => removeDocument(d.id),
     invalidates: [['listLibraryDocuments']],
     verb: 'xoá',
     noun: 'tài liệu',
     name: (d) => d.title,
-    body: 'Tài liệu rời thư viện và không còn được tìm hay trích dẫn. Tệp gốc vẫn được giữ theo thời hạn lưu của bộ sưu tập.',
+    confirm:
+      'Tài liệu rời thư viện và không còn được tìm hay trích dẫn. Tệp gốc vẫn được giữ theo thời hạn lưu của bộ sưu tập.',
     onDone: (done) => {
       if (done.some((d) => d.id === openId)) setOpenId(null);
     },
@@ -130,7 +131,7 @@ export default function DocumentsPage() {
     { label: 'Mở tài liệu', onSelect: () => navigate('data', 'DOCUMENT', d.id) },
     { label: 'Sửa thông tin', onSelect: () => setDialog({ kind: 'edit-document', document: d }) },
     { kind: 'separator' },
-    { label: 'Xoá', danger: true, onSelect: () => remove.ask([d]) },
+    { label: 'Xoá', danger: true, onSelect: () => remove.run([d]) },
   ];
   const open = rows.find((d) => d.id === openId) ?? null;
   const loading =
@@ -247,7 +248,7 @@ export default function DocumentsPage() {
         openKey={openId}
         rowActions={rowActions}
         bulkActions={(selected, clear) => (
-          <Button size="sm" kind="ghost" onClick={() => remove.ask(selected, clear)}>
+          <Button size="sm" kind="ghost" onClick={() => remove.run(selected, clear)}>
             Xoá
           </Button>
         )}

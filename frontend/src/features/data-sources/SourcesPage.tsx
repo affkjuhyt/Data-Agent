@@ -11,7 +11,7 @@ import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
-import { useConfirmedBulk } from '../../design-system/useConfirmedBulk';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import {
   checkFailed,
   deleteSource,
@@ -113,43 +113,40 @@ export default function SourcesPage() {
   const closeDone = (done: SourceRow[]) => {
     if (done.some((row) => row.id === openId)) setOpenId(null);
   };
-  const archive = useConfirmedBulk({
+  const archive = useBulkAction({
     act: (source: SourceRow) => patchSource(source.id, { status: 'archived' }),
     invalidates: [['listSourceRows']],
     verb: 'lưu trữ',
     noun: 'nguồn',
     name: (source) => source.name,
-    body: 'Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời.',
+    confirm:
+      'Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời.',
     onDone: closeDone,
   });
-  const remove = useConfirmedBulk({
+  const remove = useBulkAction({
     act: (source: SourceRow) => deleteSource(source.id),
     invalidates: [['listSourceRows']],
     verb: 'xoá',
     noun: 'nguồn',
     name: (source) => source.name,
-    body: 'Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.',
+    confirm:
+      'Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.',
     onDone: closeDone,
   });
-  const restore = useV1Mutation(
-    (rows: SourceRow[]) =>
-      Promise.all(rows.map((source) => patchSource(source.id, { status: 'draft' }))),
-    {
-      invalidates: [['listSourceRows'], ['getSource']],
-      onSuccess: (_, rows) =>
-        toast({
-          tone: 'success',
-          message: `Đã khôi phục ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`} về nháp. Kiểm tra kết nối để dùng lại.`,
-        }),
-      onError: (e) => toast({ tone: 'error', message: e.message }),
-    },
-  );
+  const restore = useBulkAction({
+    act: (source: SourceRow) => patchSource(source.id, { status: 'draft' }),
+    invalidates: [['listSourceRows'], ['getSource']],
+    verb: 'khôi phục',
+    noun: 'nguồn',
+    name: (source) => source.name,
+    doneHint: 'Nguồn về nháp; kiểm tra kết nối để dùng lại.',
+  });
 
   const archivedActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
     { label: 'Khôi phục', icon: 'refresh', onSelect: () => restore.run([source]) },
     { kind: 'separator' },
-    { label: 'Xoá', danger: true, onSelect: () => remove.ask([source]) },
+    { label: 'Xoá', danger: true, onSelect: () => remove.run([source]) },
   ];
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
@@ -171,7 +168,7 @@ export default function SourcesPage() {
         ? [{ label: 'Tạm dừng', onSelect: () => setStatus.run({ source, status: 'paused' }) }]
         : []),
     { kind: 'separator' },
-    { label: 'Lưu trữ', danger: true, onSelect: () => archive.ask([source]) },
+    { label: 'Lưu trữ', danger: true, onSelect: () => archive.run([source]) },
   ];
   const open = items.find((source) => source.id === openId) ?? null;
 
@@ -258,14 +255,10 @@ export default function SourcesPage() {
         bulkActions={(rows, clear) =>
           archiveShown ? (
             <>
-              <Button
-                size="sm"
-                kind="ghost"
-                onClick={() => restore.run(rows, { onSuccess: clear })}
-              >
+              <Button size="sm" kind="ghost" onClick={() => restore.run(rows, clear)}>
                 Khôi phục
               </Button>
-              <Button size="sm" kind="ghost" onClick={() => remove.ask(rows, clear)}>
+              <Button size="sm" kind="ghost" onClick={() => remove.run(rows, clear)}>
                 Xoá
               </Button>
             </>
@@ -281,7 +274,7 @@ export default function SourcesPage() {
               >
                 Kiểm tra kết nối
               </Button>
-              <Button size="sm" kind="ghost" onClick={() => archive.ask(rows, clear)}>
+              <Button size="sm" kind="ghost" onClick={() => archive.run(rows, clear)}>
                 Lưu trữ
               </Button>
             </>
