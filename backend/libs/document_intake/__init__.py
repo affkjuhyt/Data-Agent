@@ -1,4 +1,6 @@
-"""What a document file is, by its content first and its name second (DI-10, DOCUMENT_INTELLIGENCE_SPEC §2.2).
+"""What a document file is, by its content first and its name second.
+
+docs/design/documents.md §2.1.
 
 An extension says what a file claims to be; its first bytes say what it is. `detect` reads the
 magic of a PDF, an image or a recording, the central directory of a zip (word/document.xml is a

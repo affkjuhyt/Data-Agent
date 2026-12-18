@@ -1,12 +1,11 @@
-"""Docling as the extraction backend (DI-04, DOCUMENT_INTELLIGENCE_SPEC §3.2, §4.2).
+"""Docling as the extraction backend (docs/design/documents.md §3.3, §4.2).
 
 `convert` runs Docling's PDF pipeline (layout, TableFormer, OCR) or its DOCX/HTML/image backends on
 a file and returns the DoclingDocument; `elements_of` turns that document into the elements the
 worker stores (§4.1): reading order, kind, heading level, page, bbox, text, the caption's parent.
 Tables become `table`/`table_cell` in tables.py (DI-07); headings are re-levelled and chunked in
-legal_headings.py (DI-08); the handler wires them (DI-09). Until the bake-off (DI-05) has its
-numbers, the handler keeps the pdfminer pipeline: `extractor()` is `legacy` unless DOC_EXTRACTOR
-says `docling` (§11: no Docling on the default path before the bake-off table exists).
+legal_headings.py (DI-08); the handler wires them (DI-09). `extractor()` is `legacy` unless
+DOC_EXTRACTOR says `docling`, which the deployment's ConfigMaps set.
 
 The models are read from DOCLING_ARTIFACTS_PATH (the image, DI-03); the cluster has no egress.
 """
@@ -35,7 +34,7 @@ def extractor() -> Extractor:
 
 @dataclass(frozen=True)
 class Options:
-    """What a collection's ingest profile says about reading its files (§3.2)."""
+    """What a collection's ingest profile says about reading its files (§3.3)."""
 
     ocr_engine: Literal["tesseract", "rapidocr"] = "tesseract"
     # Tesseract's language packs (the image installs vie and eng, Dockerfile OCR_LANGS).
@@ -91,7 +90,7 @@ def converter_for(options: Options) -> Any:
 
 def convert_result(path: Path, options: Options) -> Any:
     """Docling's ConversionResult of a file (the document and its per-page confidence); raises
-    when Docling fails or gives up (the handler falls back to the legacy pipeline, §3.4)."""
+    when Docling fails or gives up (the handler falls back to the legacy pipeline, §3.5)."""
     result = converter_for(options).convert(path, raises_on_error=True)
     status = getattr(result.status, "value", str(result.status))
     if status not in ("success", "partial_success"):

@@ -1,10 +1,9 @@
-"""The quality checks of a document's text (DI-13, DOCUMENT_INTELLIGENCE_SPEC §9), deterministic.
+"""The quality checks of a document's text (docs/design/documents.md §9.1), deterministic.
 
 `garbled`: a passage of at least GARBLED_MIN_CHARS whose characters are more than GARBLED_SHARE
 outside the locale's alphabet (control and private-use characters, the replacement character,
 letters of another script than Latin for vi and en): a broken text layer or a wrong OCR language.
-§9 also names a dictionary check (share of the language pack's 5 000 common words); there is no
-such list in the packs yet, so only the alphabet rule runs.
+The packs hold no list of common words, so there is no dictionary check.
 
 `empty`: a chunk with nothing to find: under EMPTY_MIN_CHARS once stripped, or only digits and
 symbols (a page number, a row of dots). It is not indexed.

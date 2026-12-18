@@ -1,4 +1,4 @@
-"""A number asked of a document, read from its table cell and cited to that cell (DI-12, §7).
+"""A document's number, read from its table cell and cited to it (docs/design/documents.md §7.1).
 
 Retrieval finds a table by its summary chunk (chunk.kind = table); the number never comes from
 that chunk, it comes from document.table_cell by SQL: the table and the tables that continue it

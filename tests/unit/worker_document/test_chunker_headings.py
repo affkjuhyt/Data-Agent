@@ -1,5 +1,5 @@
-"""DI-08: chunker.py cuts chunks on headings (§5.3): the section path, a long Điều as a parent
-with children at its Khoản, no table cell in any chunk, one summary per table (§5.4)."""
+"""chunker.py cuts chunks on headings (docs/design/documents.md §5.3): the section path, a long Điều
+as a parent with children at its Khoản, no table cell in any chunk, one summary per table (§5.4)."""
 
 from __future__ import annotations
 

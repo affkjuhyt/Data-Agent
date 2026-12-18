@@ -954,7 +954,7 @@ async def list_document_chunks(
     )
 
 
-# --- a document's structure (DI-16, DOCUMENT_INTELLIGENCE_SPEC §10.2) ---------------------------
+# --- a document's structure (docs/design/documents.md §10.2) -----------------------------------
 # The rows worker-document wrote (DI-06, DI-09): elements, tables and cells, their text masked
 # when they were written. Read under the collection's purpose, as its chunks are.
 
@@ -1607,7 +1607,7 @@ async def get_document_health(
     collection_id: uuid.UUID | None = None,
 ) -> DocumentHealth:
     """RG-09: the corpus of the Data Space in counts, from the rows preprocessing and the quality
-    checks wrote; no table of its own (DOCUMENT_INTELLIGENCE_SPEC §9). The listings cannot give
+    checks wrote; no table of its own (docs/design/documents.md §9.3). The listings cannot give
     this: their pages carry no totals and the queue holds open issues only one page at a time."""
     d, page, issue = doc.Document, doc.DocumentPage, doc.QualityIssue
     scope = [_in_space(principal, data_space), d.deleted_at.is_(None)]

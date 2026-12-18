@@ -1,4 +1,4 @@
-"""Headings of legal text, and the page furniture and contents left out (DI-08, §4.2, §5.2).
+"""Legal headings re-levelled; page furniture and contents left out (docs/design/documents.md §5).
 
 Docling levels a section header by its outline, numbering or font; a Vietnamese legal document
 often has no outline, and its Điều sit in body text. `relevel` sets the level its structure

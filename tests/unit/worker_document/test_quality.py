@@ -1,4 +1,4 @@
-"""DI-13: the deterministic quality checks of a document's text (§9)."""
+"""DI-13: the deterministic quality checks of a document's text (docs/design/documents.md §9.1)."""
 
 from __future__ import annotations
 

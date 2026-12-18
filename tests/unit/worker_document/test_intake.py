@@ -1,5 +1,6 @@
-"""DI-10: libs/document_intake tells what a file is by its content first (§2.2): magic, a zip's
-directory, an HTML start, then the name; what the platform does not read is Unsupported."""
+"""libs/document_intake tells what a file is by its content first (docs/design/documents.md §2.1):
+magic, a zip's directory, an HTML start, then the name; what the platform does not read is
+Unsupported."""
 
 from __future__ import annotations
 

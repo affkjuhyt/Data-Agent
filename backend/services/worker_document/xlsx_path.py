@@ -1,4 +1,4 @@
-"""An XLSX workbook read as tables, deterministically (DI-10, DOCUMENT_INTELLIGENCE_SPEC §4.5).
+"""An XLSX workbook read as tables, deterministically (docs/design/documents.md §3.6).
 
 Each sheet is one `table` element (page_no = its position in the workbook, from 1) with its
 doc_table (caption = the sheet's name) and table_cell rows: a cell's value as computed by the
@@ -275,7 +275,7 @@ def _value(value: Any) -> tuple[str, decimal.Decimal | None]:
 
 
 def _header_rows(cells: list[Cell]) -> int:
-    """§4.5: the leading rows with no number, when a later row has one."""
+    """§3.6: the leading rows with no number, when a later row has one."""
     by_row: dict[int, list[Cell]] = {}
     for c in cells:
         by_row.setdefault(c.row_idx, []).append(c)

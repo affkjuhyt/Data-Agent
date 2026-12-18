@@ -1,4 +1,4 @@
-"""Docling's reading of one file, ready for the handler to write (DI-09, DOCUMENT_INTELLIGENCE_SPEC §3 to §5).
+"""Docling's reading of one file, ready for the handler to write (docs/design/documents.md §3-§5).
 
 `extract` runs the stages the handler does not: Docling (docling_adapter), the legal re-levelling
 and the furniture left out (legal_headings), the tables and their numbers (tables), the masking
@@ -31,7 +31,7 @@ from services.worker_document import (
 from services.worker_document.docling_adapter import Element
 from services.worker_document.processing import ExtractedPage, LayoutBlock
 
-# The media Docling reads (§2); XLSX, text and the rest stay on their own path.
+# The media Docling reads (§3.2); XLSX, text and the rest stay on their own path.
 DOCLING_MEDIA = frozenset({"pdf", "docx", "html", "image"})
 # The suffix Docling detects a format by.
 _SUFFIX = {"pdf": ".pdf", "docx": ".docx", "html": ".html", "image": ".png"}

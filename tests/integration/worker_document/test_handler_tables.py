@@ -157,7 +157,7 @@ async def test_a_docx_is_read_into_elements_tables_cells_and_chunks(seed: Seed) 
     (summary,) = (c for c in chunks if c[0] == "table")
     assert ("Chương I. Quy định chung > Điều 1. Phạm vi điều chỉnh") in [c[1] for c in sections]
     assert summary[3] == table_id and summary[4] == 1
-    # No chunk holds a figure of the table (§5.3 rule 1, §5.4).
+    # No chunk holds a figure of the table (docs/design/documents.md §5.3, §5.4).
     assert not any(f in c[2] for c in chunks for f in ("1.234", "1.300"))
     payload = seed.one(
         "SELECT payload FROM document.outbox WHERE aggregate_id = %s AND event_type = 'document.indexed'",

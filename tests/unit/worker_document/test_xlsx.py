@@ -1,5 +1,6 @@
-"""DI-10: an XLSX workbook read as tables (xlsx_path, §4.5): one table per sheet, numbers from the
-cells' types, merged ranges as spans, the header rows, the limits that keep a workbook bounded."""
+"""An XLSX workbook read as tables (xlsx_path, docs/design/documents.md §3.6): one table per sheet,
+numbers from the cells' types, merged ranges as spans, the header rows, the limits that keep a
+workbook bounded."""
 
 from __future__ import annotations
 

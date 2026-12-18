@@ -1,4 +1,4 @@
-"""Chunks cut on a document's headings, parent and child, and one summary per table (DI-08, §5.3, §5.4).
+"""Chunks on headings, parent and child, a summary per table (docs/design/documents.md §5.3, §5.4).
 
 Over the elements (docling_adapter, re-levelled and without furniture by legal_headings), each
 heading down to level 4 (Điều) opens a section: its text and the elements after it, up to the next
@@ -26,7 +26,7 @@ from services.worker_document.docling_adapter import Element
 from services.worker_document.processing import context_header
 from services.worker_document.tables import Table
 
-# To be measured by RG-02 on the 156 retrieval cases before it is fixed (§5.3 rule 4).
+# Not calibrated on the retrieval cases yet.
 MAX_CHARS = 1600
 MIN_CHARS = 200
 # A heading is named in a path by its text, cut here (a long Docling heading is a sentence).
@@ -53,7 +53,7 @@ class Chunk:
     element_refs: list[str]
     # Index in chunks_of's result of this chunk's parent (a child of a long section).
     parent: int | None = None
-    # Whether the chunk gets a vector: a parent is found by full text only (§5.3 rule 2).
+    # Whether the chunk gets a vector: a parent is found by full text only (§5.3).
     embed: bool = True
     # Index in the tables given of the table a `table` chunk sums up.
     table: int | None = None

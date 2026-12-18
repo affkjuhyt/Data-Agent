@@ -1,6 +1,7 @@
-"""DI-07: tables.py reads a document's tables into cells with their numbers (§4.3, §4.4): spans,
-headers, the scale a caption or header states, a table that goes on from the previous page, and
-the issues it raises rather than guesses (two scales, a total that is not the sum)."""
+"""tables.py reads a document's tables into cells with their numbers (docs/design/documents.md
+§4.3-§4.4): spans, headers, the scale a caption or header states, a table that goes on from the
+previous page, and the issues it raises rather than guesses (two scales, a total that is not the
+sum)."""
 
 from __future__ import annotations
 

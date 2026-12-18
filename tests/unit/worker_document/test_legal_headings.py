@@ -1,5 +1,5 @@
-"""DI-08: legal_headings.py re-levels the headings of legal text (§5.2) and leaves out running
-headers, footers and a table of contents (§4.2)."""
+"""legal_headings.py re-levels the headings of legal text (docs/design/documents.md §5.1) and leaves
+out running headers, footers and a table of contents (§5.2)."""
 
 from __future__ import annotations
 

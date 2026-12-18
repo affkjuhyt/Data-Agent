@@ -21,8 +21,9 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install \
         --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu torchvision==0.29.2+cpu
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
 # The models Docling reads, fetched at build time: the cluster has no egress, so nothing is
-# downloaded at run time (HF_HUB_OFFLINE). Layout and TableFormer for every PDF, RapidOCR for the
-# bake-off's B2 system (DOCUMENT_INTELLIGENCE_SPEC §3.2, §11); Tesseract is the apt package above.
+# downloaded at run time (HF_HUB_OFFLINE). Layout and TableFormer for every PDF, RapidOCR only for
+# the bake-off (docs/design/evaluation.md §11); Tesseract, the apt package above, is the OCR in use
+# (docs/design/documents.md §3.3).
 # In the image rather than on a PVC: the layer is cached across builds and a pod needs no copy job.
 RUN docling-tools models download -o /models/docling layout tableformer rapidocr \
     && chmod -R a+rX /models/docling

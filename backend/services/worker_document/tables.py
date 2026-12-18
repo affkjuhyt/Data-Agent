@@ -1,4 +1,4 @@
-"""A document's tables as cells with their numbers (DI-07, DOCUMENT_INTELLIGENCE_SPEC §4.3, §4.4).
+"""A document's tables as cells with their numbers (docs/design/documents.md §4.3, §4.4).
 
 `tables_of` reads every table of a DoclingDocument into the rows of document.doc_table and
 document.table_cell (DI-06): each cell's position and span, text, header flag, page and bbox, and
@@ -232,7 +232,7 @@ def _header_rows(cells: Sequence[Cell]) -> int:
 
 def _text_rows(cells: Sequence[Cell], decimal_mark: str | None) -> int:
     """No column header marked (a scan often has none): the leading rows with no figure are the
-    header when a later row has one, as an XLSX sheet's header is read (§4.5). They are marked."""
+    header when a later row has one, as an XLSX sheet's header is read (§3.6). They are marked."""
     rows: dict[int, list[Cell]] = {}
     for c in cells:
         rows.setdefault(c.row_idx, []).append(c)

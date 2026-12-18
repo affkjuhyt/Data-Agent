@@ -15,7 +15,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { HEAD_ROW, ROW } from './parts';
 
 /*
- * RG-09 "Sức khoẻ kho tài liệu" (DI-21, DOCUMENT_INTELLIGENCE_SPEC §9): the Data Space's documents
+ * RG-09 "Sức khoẻ kho tài liệu" (docs/design/documents.md §9.3): the Data Space's documents
  * by status, its open quality issues by kind and severity, the pages no answer may use, what
  * retrieval loses (passages without a vector or suspected of injection, documents out of force or
  * replaced) and the documents worst off, each opening in the viewer; the issues themselves are worked in Hàng chờ

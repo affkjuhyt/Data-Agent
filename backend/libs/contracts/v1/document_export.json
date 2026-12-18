@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dataagent.local/contracts/v1/document_export.json",
   "title": "Document export",
-  "description": "DOCUMENT_INTELLIGENCE_SPEC §10 (DI-16): what a document's reading publishes, for a consumer outside the worker (a KB indexing team) that never reads MinIO. The document.indexed event (indexed) and the read APIs' shapes: GET /v1/documents/{id}/elements (element), /tables (table), GET /v1/tables/{id}/cells (cell), /chunks (chunk). A breaking change raises contract_version and keeps the old one two releases.",
+  "description": "docs/design/documents.md §10: what a document's reading publishes, for a consumer outside the worker (a KB indexing team) that never reads MinIO. The document.indexed event (indexed) and the read APIs' shapes: GET /v1/documents/{id}/elements (element), /tables (table), GET /v1/tables/{id}/cells (cell), /chunks (chunk). A breaking change raises contract_version and keeps the old one two releases.",
   "type": "object",
   "required": ["contract_version"],
   "properties": {

@@ -387,7 +387,7 @@ class AffectedDocument(BaseModel):
 
 class DocumentHealth(BaseModel):
     """RG-09: the health of a Data Space's document corpus, read from quality_issue and the rows
-    preprocessing wrote (DOCUMENT_INTELLIGENCE_SPEC §9). Counts only: no text, no personal data."""
+    preprocessing wrote (docs/design/documents.md §9.3). Counts only: no text, no personal data."""
 
     documents: int
     by_status: list[StatusCount]
@@ -395,7 +395,8 @@ class DocumentHealth(BaseModel):
     pages_unusable: int
     open_issues: int
     blocking_issues: int
-    # Documents held by the §9 gate: more than 30 % of their pages unusable, waiting for a person.
+    # Documents held by the gate of docs/design/documents.md §9.2: more than 30 % of their pages
+    # unusable, waiting for a person.
     gated_documents: int
     chunks: int
     # Passages of ready documents with no vector: indexing failed, keyword search alone finds them.

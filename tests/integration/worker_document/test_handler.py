@@ -129,7 +129,8 @@ async def test_a_page_below_the_ocr_threshold_is_held_back_and_the_rest_is_ready
     # The 0.80 page is not usable (never searched or cited before a person corrects it); the
     # other page answers meanwhile: the document is ready, the page's issue a warning.
     u = upload(seed)
-    # One page of four: under the share that holds a whole document (§9, 30 %).
+    # One page of four: under the share that holds a whole document
+    # (docs/design/documents.md §9.2).
     pages.extend(
         [
             page(TEXT),

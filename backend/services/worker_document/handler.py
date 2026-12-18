@@ -6,16 +6,16 @@ embedded into Qdrant and written. A page below the OCR threshold is not usable: 
 searched or cited until a person corrects it (BR-19, AC-05-02-07), and it opens a low_ocr quality
 issue as a warning, so the rest of the document is ready and answers meanwhile. Until 24/11 such a
 page held the whole document in waiting_review, though retrieval already skips unusable pages. A
-document mostly unusable still waits for a person (§9, the unusable share below).
+document mostly unusable still waits for a person (docs/design/documents.md §9.2).
 
 quality_issue.resolved: the person's correction is already in Postgres (the api wrote it); the
 later steps run again from the stored pages, and the document becomes ready once nothing blocks.
 
-Docling (DI-09, behind DOC_EXTRACTOR=docling until the bake-off, DI-05): a PDF, DOCX, HTML or
+Docling (DI-09, when DOC_EXTRACTOR=docling, as deployed): a PDF, DOCX, HTML or
 image is read by docling_path into pages, elements, tables with their cells, and chunks cut on
 headings; the elements, tables and cells are written again on every run (DI-06), the chunks
 reconcile as below. When Docling fails the legacy pipeline reads the file and a garbled_text
-issue says why (§3.4); the document still reaches ready, without tables.
+issue says why (§3.5); the document still reaches ready, without tables.
 
 Both paths reconcile instead of starting over (BR-108, AC-05-02-05, AC-05-03-04): a page whose
 source hash is unchanged keeps its row, its corrected text included; a chunk whose text and pages
@@ -85,7 +85,7 @@ AUDIT_ROLE = "svc_audit"
 RAW_BUCKET = os.environ.get("DOCUMENT_RAW_BUCKET", "da-raw-docs")
 DERIVED_BUCKET = "da-doc-derived"
 SKIP = {"removed", "ready", "failed", "waiting_review"}
-# §9: past this share of unusable pages a document waits for review and is not indexed.
+# §9.2: past this share of unusable pages a document waits for review and is not indexed.
 UNUSABLE_SHARE = 0.3
 # The issues the quality checks raise, replaced on every run (the text is read again).
 _REREAD = ("garbled", "empty_chunk")
@@ -373,7 +373,7 @@ async def _finish(
                     "document_id": str(meta.document_id),
                     "collection_id": str(meta.collection_id),
                     "data_space_id": str(meta.data_space_id),
-                    # The extended payload (§10, ARCHITECTURE §9.2): what was read and how.
+                    # The extended payload (§10.1): what was read and how.
                     **(indexed_detail or {}),
                 },
             )
@@ -500,7 +500,7 @@ async def process_document(event: Any, *, again: bool = False) -> None:
             elif docling_adapter.extractor() == "docling" and docling_path.handles(meta.media):
                 try:
                     extraction = await asyncio.to_thread(_docling, meta, content)
-                except Exception as exc:  # §3.4: the legacy pipeline reads it, and says why
+                except Exception as exc:  # §3.5: the legacy pipeline reads it, and says why
                     docling_error = f"{type(exc).__name__}: {exc}"[:500]
                     log.exception("docling failed id=%s; legacy pipeline", document_id)
             pages = (
@@ -549,7 +549,7 @@ async def process_document(event: Any, *, again: bool = False) -> None:
             existing_chunks,
             extraction.chunks if extraction is not None else None,
         )
-        # §9: a document with more than 30 % of its pages unusable waits for a person, and
+        # §9.2: a document with more than 30 % of its pages unusable waits for a person, and
         # nothing of it is indexed until then (its chunks are kept for after the review).
         # A page that holds only a table has no page text (its cells are not page text): it is
         # a page with content, not a blank one.
@@ -872,7 +872,7 @@ async def _extension_mismatch(session: Any, meta: Meta, declared: str) -> None:
 
 
 async def _unusable_gate(session: Any, meta: Meta, unusable: int, total: int) -> None:
-    """§9: more than 30 % of the pages unusable: one blocking issue for the document, so it waits
+    """§9.2: more than 30 % of the pages unusable: one blocking issue for the document, so it waits
     for a person (waiting_review) and nothing is indexed; resolving it runs the later steps."""
     # Already held by a blocking issue (an earlier run's gate, a page's issue from before 24/11):
     # that one is the person's to resolve; the document is not indexed either way.
@@ -910,7 +910,7 @@ async def _quality_issues(
     extraction: docling_path.Extraction | None,
     plan: ChunkPlan,
 ) -> None:
-    """DI-13 (§9): garbled text (Docling's elements, else the pages), chunks with nothing to find,
+    """§9.1: garbled text (Docling's elements, else the pages), chunks with nothing to find,
     passages kept with their personal data (keep_for_authorized) for a person with AC06 to see.
     The first two are read again each run; a pii_unmasked issue stays with its chunk."""
     await session.execute(
@@ -966,7 +966,7 @@ async def _quality_issues(
 
 
 async def _docling_failed(session: Any, meta: Meta, error: str) -> None:
-    """§3.4: the legacy pipeline read the document; the issue says Docling could not, and the
+    """§3.5: the legacy pipeline read the document; the issue says Docling could not, and the
     document has no tables (a number asked of one is refused with that reason)."""
     session.add(
         document.QualityIssue(
@@ -988,7 +988,7 @@ async def _indexed_detail(
     pages: list[ExtractedPage],
     row: Any,
 ) -> dict[str, Any]:
-    """The extended document.indexed payload (§10): what was read, how, and what is open."""
+    """The extended document.indexed payload (§10.1): what was read, how, and what is open."""
     await session.flush()
     chunk_ids = (
         await session.scalars(

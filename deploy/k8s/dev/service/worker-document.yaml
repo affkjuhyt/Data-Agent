@@ -58,7 +58,7 @@ spec:
         - configMapRef: {name: worker-document-env}
         - secretRef: {name: worker-document-secrets}
         # DI-03: Docling runs its layout and table models in process, about 1 page/s on 4 CPU
-        # (DOCUMENT_INTELLIGENCE_SPEC §3.2), one document at a time. DA-15: Whisper on 8 threads
+        # (docs/design/documents.md §3.3), one document at a time. DA-15: Whisper on 8 threads
         # transcribes faster than real time here (4 threads: 1.1x real time), about 1.5Gi.
         resources:
           requests: {cpu: 50m, memory: 64Mi}

@@ -2,7 +2,7 @@
 
 CER and WER are the usual rates, edits over the gold's length (characters, words), so they can pass
 1 when the prediction adds text; summed over pages they are edits over the corpus's length, as the
-published Tesseract CER for Vietnamese (0.14, DOCUMENT_INTELLIGENCE_SPEC §5) is. `edit_dist` is
+published Tesseract CER for Vietnamese (0.14, docs/design/documents.md §3.3) is. `edit_dist` is
 OmniDocBench's text metric (src/metrics/cal_metric.py `Edit_dist`, commit
 7ddb8df411ad9bd2fff139acafe0ed16aa1694fe, Apache-2.0; see NOTICE): edits over the longer side, in
 [0, 1]. The distance is rapidfuzz's Levenshtein (MIT).

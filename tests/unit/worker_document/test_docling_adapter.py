@@ -112,7 +112,7 @@ def test_headings_are_held_to_six_levels() -> None:
 def test_the_legacy_pipeline_stays_the_default(
     monkeypatch: pytest.MonkeyPatch, value: str | None, expected: str
 ) -> None:
-    # §11: Docling is not the default before the bake-off (DI-05) has its numbers.
+    # The code's default; the deployment sets DOC_EXTRACTOR=docling (documents.md §3.2).
     if value is None:
         monkeypatch.delenv("DOC_EXTRACTOR", raising=False)
     else:

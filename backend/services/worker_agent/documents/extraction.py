@@ -220,8 +220,8 @@ class Reading:
     fields: list[dict[str, Any]] = field(default_factory=list)
 
 
-# §9: a field read below this confidence (an unchecked quote is 0.5) is a low_confidence_field
-# issue for a person to confirm.
+# A field read below this confidence (an unchecked quote is 0.5) is a low_confidence_field issue
+# for a person to confirm (docs/design/documents.md §8.1).
 LOW_CONFIDENCE = 0.8
 
 
