@@ -1,4 +1,4 @@
-"""How far an answer can be trusted, as a code (AE-04, docs/blueprint/ARCHITECTURE.md §9.5).
+"""How far an answer can be trusted, as a code (docs/design/agent.md §11.2).
 
 The worker sets it, the database keeps it (qa.answer.trust_code) and the screens map it to their
 own words: no screen reads a level back out of a Vietnamese label. An answer is as trusted as the

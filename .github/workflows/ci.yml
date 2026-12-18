@@ -57,7 +57,7 @@ jobs:
               - model/**
               - deploy/**
               - tests/**
-              - docs/v3/**
+              - docs/design/**
             k8s:
               - *workflow
               - deploy/k8s/**
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # docs/v3/checklist/README.md: the design checklist is regenerated with every change it
+      # docs/design/checklist/README.md: the design checklist is regenerated with every change it
       # reflects, and no declared status may contradict what the code shows.
       - name: design checklist · current and consistent (BLOCKING)
         run: python tests/design_checklist.py --check
