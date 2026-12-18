@@ -3,8 +3,8 @@
 > Ngày: 09/11/2026. Đợt 1 (chỉ thiết kế): rút nguyên tắc vận hành từ
 > [asgeirtj/system_prompts_leaks](https://github.com/asgeirtj/system_prompts_leaks)
 > (Cursor, Claude Code, Codex, Perplexity Deep Research, Anthropic research mode), đối chiếu
-> [docs/v3/00-product-strategy.md](../v3/00-product-strategy.md) và
-> [docs/v3/01-agent-core-and-ui.md](../v3/01-agent-core-and-ui.md), và runtime Ask hiện tại
+> [PRODUCT](../PRODUCT.md) và
+> [design/agent](../design/agent.md), và runtime Ask hiện tại
 > (`backend/services/worker_agent/agentic/`).
 >
 > **Licence / clean-room:** chỉ học *cách vận hành* (policy, vòng lặp, phân vai). Không copy

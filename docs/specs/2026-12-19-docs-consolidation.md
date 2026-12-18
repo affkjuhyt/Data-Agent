@@ -1,7 +1,7 @@
 # Gộp tài liệu về một bộ duy nhất
 
-Ngày 19/12/2026. Trạng thái: **đã duyệt 19/12, chờ `feat/needs-you-subjects` và `refactor/engine-split` merge vào `main`
-rồi mới làm** (`chore/deadcode` đã merge). Sáu câu ở §8 lấy theo khuyến nghị (chủ sản phẩm chọn "đợi hai nhánh merge rồi gộp").
+Ngày 19/12/2026. Trạng thái: đang làm (đã duyệt 19/12; chủ sản phẩm bỏ chờ `feat/needs-you-subjects`). Sáu câu ở §8
+lấy theo khuyến nghị. Xoá spec này khi nhánh `docs/consolidate` merge vào `main`.
 
 ## 1. Vấn đề
 

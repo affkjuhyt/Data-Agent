@@ -99,4 +99,4 @@ phân tích truyền thống, ứng với bốn hướng phát triển:
 
 ## 6. Backlog
 
-Ở [04 §3l](../v3/04-backlog.md): DA-01…05 đã xong, DA-06…10 còn làm.
+Việc DA- còn mở nằm ở [BACKLOG](../BACKLOG.md).
