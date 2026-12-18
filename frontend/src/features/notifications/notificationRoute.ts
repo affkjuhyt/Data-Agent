@@ -1,10 +1,12 @@
 import type { AreaId } from '../../components/shell/areas';
 import type { AppNotification } from '../../lib/v1/notifications';
+import { requestTarget, type RequestTarget } from '../inbox/subjectRoute';
 
 export interface NotificationRoute {
   area: AreaId;
   page?: string;
   id?: string;
+  query?: RequestTarget['query'];
 }
 
 /** Where a notification row leads; null when it only informs. */
@@ -12,13 +14,12 @@ export function routeOf(item: AppNotification): NotificationRoute | null {
   const target = item.target;
   if (!target) return null;
   switch (target.kind) {
-    case 'proposal':
-      return { area: 'needs-you', page: 'PROPOSAL', id: target.id };
     case 'run':
       return { area: 'agents', page: 'RUN', id: target.id };
+    case 'proposal':
     case 'hitl':
-      // The request's own screen depends on its kind; the list shows it with its options.
-      return { area: 'needs-you' };
+      // The notification carries the request's id, not its object: the drawer opens on Trang chủ.
+      return requestTarget({ id: target.id });
   }
 }
 

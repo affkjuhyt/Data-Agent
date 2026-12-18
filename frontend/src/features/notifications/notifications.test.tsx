@@ -9,6 +9,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { AppNotification } from '../../lib/v1/notifications';
 import { notificationPreferencesFixture, prefsWire } from '../../mocks/adminPlatform';
 import { createNotificationHandlers } from '../../mocks/notifications';
+import { inboxFixture } from '../../mocks/fixtures';
+import { requestHref } from '../inbox/subjectRoute';
 import { NotificationDrawer } from './NotificationDrawer';
 import { dayGroupOf, routeOf } from './notificationRoute';
 
@@ -52,9 +54,8 @@ describe('NotificationDrawer', () => {
     fireEvent.click(await screen.findByRole('button', { name: /duyệt 214 khoản vay/ }));
     expect(onClose).toHaveBeenCalled();
     expect(onOpenTarget).toHaveBeenCalledWith({
-      area: 'needs-you',
-      page: 'PROPOSAL',
-      id: 'proposal-214',
+      area: 'home',
+      query: { request: 'proposal-214' },
     });
   });
 
@@ -67,6 +68,54 @@ describe('NotificationDrawer', () => {
     );
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('the bell tabs', () => {
+  const pending = (id: string, subject: { kind: string; id: string } | null = null) => ({
+    ...inboxFixture()[0],
+    id,
+    title: `Việc ${id}`,
+    subject_kind: subject?.kind ?? null,
+    subject_id: subject?.id ?? null,
+  });
+
+  it('has tabs Thông báo, Chờ bạn, Đã xử lý', async () => {
+    drawer();
+    const tabs = within(await screen.findByRole('tablist', { name: 'Ngăn thông báo' }));
+    expect(tabs.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Thông báo',
+      expect.stringMatching(/^Chờ bạn/),
+      'Đã xử lý',
+    ]);
+  });
+
+  it('a Chờ bạn row opens requestHref(row)', async () => {
+    const row = pending('r1', { kind: 'metric', id: 'm-9' });
+    server.use(
+      http.get('*/v1/inbox', () => HttpResponse.json({ items: [row], next_page_token: '' })),
+    );
+    const onOpenTarget = vi.fn();
+    const onClose = vi.fn();
+    drawer({ onOpenTarget, onClose });
+    fireEvent.click(await screen.findByRole('tab', { name: /Chờ bạn/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Việc r1/ }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onOpenTarget).toHaveBeenCalledWith({
+      area: 'data',
+      page: 'METRIC',
+      id: 'm-9',
+      query: { request: 'r1' },
+    });
+  });
+
+  it('a report_publish request opens analyst/REPORTS', () => {
+    const { href } = requestHref({
+      id: 'r2',
+      subject_kind: 'report_schedule',
+      subject_id: 'sched-1',
+    });
+    expect(href).toMatch(/^\/analyst\/reports\/sched-1\?request=r2$/i);
   });
 });
 
@@ -87,7 +136,10 @@ describe('notification routing', () => {
       page: 'RUN',
       id: 'run-427',
     });
-    expect(routeOf(item({ kind: 'hitl', id: 'x' }))).toEqual({ area: 'needs-you' });
+    expect(routeOf(item({ kind: 'hitl', id: 'x' }))).toEqual({
+      area: 'home',
+      query: { request: 'x' },
+    });
     expect(routeOf(item(null))).toBeNull();
   });
 

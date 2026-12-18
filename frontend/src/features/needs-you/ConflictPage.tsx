@@ -4,7 +4,7 @@ import { getHitl, listInbox } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 import { ConflictBody } from '../inbox/ConflictBody';
 import { requestTarget } from '../inbox/subjectRoute';
-import { RequestList } from './RequestList';
+import { RequestList } from '../inbox/RequestList';
 
 /** /needs-you/conflict/<id> beside the list of requests, until the request drawer replaces it. */
 export default function ConflictPage() {
@@ -14,6 +14,7 @@ export default function ConflictPage() {
   return (
     <div className="flex min-h-full">
       <RequestList
+        className="w-[320px] shrink-0 overflow-y-auto border-r border-border bg-card px-da-lg py-da-xl max-[1279px]:hidden"
         requests={inbox.data?.items ?? []}
         activeId={routeId}
         onOpen={(r) => {

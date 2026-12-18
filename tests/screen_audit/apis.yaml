@@ -296,5 +296,7 @@ screens:
     primary_gets: ["/v1/me/notification-prefs", "/v1/me/notifications"]
   account/CHANNEL_RULES:
     primary_gets: ["/v1/channel-rules"]
+  account/RULES:
+    primary_gets: ["/v1/policies"]
   account/SHORTCUTS:
     primary_gets: ["/v1/me"]

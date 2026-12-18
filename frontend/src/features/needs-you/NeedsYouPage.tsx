@@ -11,8 +11,8 @@ import { useV1 } from '../../lib/v1/useV1';
 import { DecisionCard } from '../inbox/DecisionCard';
 import { isExpiringSoon } from '../inbox/decision';
 import { requestTarget } from '../inbox/subjectRoute';
-import { ResolvedList } from './ResolvedList';
-import { RulesPanel } from './RulesPanel';
+import { ResolvedList } from '../inbox/ResolvedList';
+import { RulesPanel } from '../admin-platform/RulesPanel';
 import { LinkButton } from '../../components/shell/AppLink';
 import { askInAnalyst } from '../ask/askInAnalyst';
 
