@@ -64,26 +64,18 @@ export function dueOf(
 export const isExpiringSoon = (request: HitlRequest, now = new Date()) =>
   dueOf(request, now)?.urgent ?? false;
 
-/**
- * The detail page a request opens: proposals on "P07 · Duyệt đề xuất" (by the proposal id in
- * source_ref), conflicts on "Cần bạn · So sánh hai nguồn", a report to publish on "P02 · Duyệt &
- * phát hành báo cáo" under Phân tích (by the session-report id in source_ref). Others have no
- * detail page yet.
- */
-export interface DetailRoute {
-  area: 'needs-you' | 'analyst';
-  page: string;
-  id: string;
-}
+/** Still waiting for a person: a request reassigned to someone waits as an open one does. */
+export const isPending = (request: Pick<HitlRequest, 'status'>) =>
+  request.status === 'open' || request.status === 'reassigned';
 
-export function detailRouteOf(request: HitlRequest): DetailRoute | null {
-  if (request.kind === 'approve_proposal' && request.source_ref)
-    return { area: 'needs-you', page: 'PROPOSAL', id: request.source_ref };
-  if (request.kind === 'conflict') return { area: 'needs-you', page: 'CONFLICT', id: request.id };
-  if (request.kind === 'report_publish' && request.source_ref)
-    return { area: 'analyst', page: 'REPORT', id: request.source_ref };
-  return null;
-}
+/** "Giao cho <tên>": the assignee's name when known, else the group or capability it went to. */
+export const assignedTo = (request: HitlRequest, names?: Map<string, string>) =>
+  `Giao cho ${
+    (request.assignee_id && names?.get(request.assignee_id)) ||
+    request.assignee_group ||
+    request.assignee_capability ||
+    'người khác'
+  }`;
 
 /** The short kind label of the request list on the detail pages ("Cần duyệt", "Xung đột"…). */
 export const LIST_LABEL: Record<DecisionKind, string> = {

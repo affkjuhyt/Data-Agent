@@ -137,10 +137,22 @@ export function createHandlers() {
     ...createHomeHandlers(),
 
     http.get('*/v1/inbox', ({ request }) => {
-      // As inbox/routes.py: without a status, every request still waiting for a person.
-      const status = new URL(request.url).searchParams.get('status');
+      // As inbox/routes.py: without a status, every request still waiting for a person; 'any'
+      // drops the filter; a subject or source_ref keeps only the requests on it.
+      const params = new URL(request.url).searchParams;
+      const status = params.get('status');
       const wanted = status ? [status] : ['open', 'reassigned'];
-      return page(inbox.filter((item) => wanted.includes(item.status)));
+      const on = (key: 'subject_kind' | 'subject_id' | 'source_ref', item: HitlRequest) =>
+        !params.has(key) || item[key] === params.get(key);
+      return page(
+        inbox.filter(
+          (item) =>
+            (status === 'any' || wanted.includes(item.status)) &&
+            on('subject_kind', item) &&
+            on('subject_id', item) &&
+            on('source_ref', item),
+        ),
+      );
     }),
 
     http.get('*/v1/hitl-requests/:id', ({ params }) => {

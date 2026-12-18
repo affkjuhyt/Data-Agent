@@ -22,6 +22,7 @@ import {
 } from '../../lib/v1/metrics';
 import { listMetrics } from '../../lib/v1/api';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P07 · Chỉ số · Định nghĩa" (2301:19011, UC-07-01): one metric of the context layer. The
@@ -71,9 +72,12 @@ export default function MetricPage() {
   const forbidden = forbiddenOf(metric.error);
   if (forbidden) return <AccessDenied access={forbidden} />;
   return (
-    <AsyncRegion state={metric} what="chỉ số">
-      {(m) => <MetricBody key={m.id} metric={m} />}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="metric" subjectId={id} />
+      <AsyncRegion state={metric} what="chỉ số">
+        {(m) => <MetricBody key={m.id} metric={m} />}
+      </AsyncRegion>
+    </>
   );
 }
 

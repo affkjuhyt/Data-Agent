@@ -4,7 +4,7 @@ import { ROUTE_MAP } from './routes';
 
 export type AppKey = 'root' | 'agents' | 'data' | 'analyst' | 'admin';
 export type AppHosts = Partial<Record<AppKey, string>> & { root: string };
-type Address = { href: string; external: boolean };
+export type Address = { href: string; external: boolean };
 
 const APP_AREAS: readonly AppKey[] = ['agents', 'data', 'analyst', 'admin'];
 

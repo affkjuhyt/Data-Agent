@@ -18,6 +18,7 @@ import {
   type PeriodSummary,
 } from '../../lib/v1/periods';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P10 · Kỳ chốt · Chốt kỳ" (2304:19277, UC-10-02, UC-10-03): the periods on the left (260px),
@@ -76,11 +77,18 @@ export default function PeriodClosePage() {
     );
 
   return (
-    <AsyncRegion state={period} what="kỳ chốt">
-      {(p) => (
-        <PeriodBody period={p} periods={items} onSelect={(id) => navigate('data', 'PERIOD', id)} />
-      )}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="period_close" subjectId={current} />
+      <AsyncRegion state={period} what="kỳ chốt">
+        {(p) => (
+          <PeriodBody
+            period={p}
+            periods={items}
+            onSelect={(id) => navigate('data', 'PERIOD', id)}
+          />
+        )}
+      </AsyncRegion>
+    </>
   );
 }
 

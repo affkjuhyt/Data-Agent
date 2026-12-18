@@ -29,6 +29,7 @@ import { KnowledgeEditorDialog } from './KnowledgeEditorDialog';
 import { KnowledgeLibraryPage } from './KnowledgeLibraryPage';
 import { KIND_LABEL, pageState } from './knowledgeLabels';
 import { RetirePageDialog } from './RetirePageDialog';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * Trang tri thức: KNOWLEDGE lists the pages, KNOWLEDGE/:id reads one (pattern G). The reader shows
@@ -51,7 +52,14 @@ const VERSION_STATUS: Record<KnowledgePageVersion['status'], string> = {
 
 export default function KnowledgePageView() {
   const { routeId } = useAppState();
-  return routeId ? <Reader key={routeId} id={routeId} /> : <KnowledgeLibraryPage />;
+  return routeId ? (
+    <>
+      <SubjectRequests subjectKind="knowledge_page" subjectId={routeId} />
+      <Reader key={routeId} id={routeId} />
+    </>
+  ) : (
+    <KnowledgeLibraryPage />
+  );
 }
 
 function Reader({ id }: { id: string }) {

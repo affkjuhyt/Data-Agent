@@ -92,7 +92,9 @@ export default function HomePage() {
           <NeedsYouCard
             inbox={inbox}
             onOpen={() => navigate('needs-you')}
-            onOpenDetail={(detail) => navigate(detail.area, detail.page, detail.id)}
+            onOpenDetail={(target) =>
+              navigate(target.area, target.page, target.id, { query: target.query })
+            }
           />
           <Button
             kind="secondary"

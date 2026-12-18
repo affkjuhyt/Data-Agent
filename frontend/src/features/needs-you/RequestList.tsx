@@ -3,7 +3,7 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { formatElapsed } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import type { HitlRequest } from '../../lib/v1/types';
-import { DECISION, LIST_LABEL, decisionKindOf } from './decision';
+import { DECISION, LIST_LABEL, decisionKindOf } from '../inbox/decision';
 
 /*
  * The request list beside a detail page ("Danh sách" of "Cần bạn · So sánh hai nguồn",

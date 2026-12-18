@@ -17,6 +17,7 @@ import { versionLabel } from './format';
 import { ImportCatalogDialog } from './ImportCatalogDialog';
 import { ProductDrawer } from './ProductDrawer';
 import { LinkButton } from '../../components/shell/AppLink';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "v3.1 · Dữ liệu · Sản phẩm dữ liệu" (2062:2601, UC-06-06): the products this Data Space offers
@@ -73,6 +74,11 @@ export default function DataProductsPage() {
               </LinkButton>
             </>
           }
+        />
+        <SubjectRequests
+          subjectKind="data_product"
+          subjectId={selected ?? undefined}
+          className="mx-0 mt-0"
         />
         <div className="flex items-center gap-da-md border-b border-border">
           <Tabs<Filter>

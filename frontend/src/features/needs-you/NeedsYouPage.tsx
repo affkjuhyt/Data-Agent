@@ -8,8 +8,9 @@ import { listInbox, listMyRules, resolveHitl } from '../../lib/v1/api';
 import { listResolvedThisWeek } from '../../lib/v1/inbox';
 import type { HitlRequest } from '../../lib/v1/types';
 import { useV1 } from '../../lib/v1/useV1';
-import { DecisionCard } from './DecisionCard';
-import { detailRouteOf, isExpiringSoon } from './decision';
+import { DecisionCard } from '../inbox/DecisionCard';
+import { isExpiringSoon } from '../inbox/decision';
+import { requestTarget } from '../inbox/subjectRoute';
 import { ResolvedList } from './ResolvedList';
 import { RulesPanel } from './RulesPanel';
 import { LinkButton } from '../../components/shell/AppLink';
@@ -166,12 +167,10 @@ export default function NeedsYouPage() {
                     request={request}
                     onChoose={(optionId) => choose(request, optionId)}
                     onAskMore={() => askMore(request)}
-                    onOpenDetail={(() => {
-                      const detail = detailRouteOf(request);
-                      return detail
-                        ? () => navigate(detail.area, detail.page, detail.id)
-                        : undefined;
-                    })()}
+                    onOpenDetail={() => {
+                      const target = requestTarget(request);
+                      navigate(target.area, target.page, target.id, { query: target.query });
+                    }}
                     onLater={() =>
                       setLater((prev) => [...prev.filter((id) => id !== request.id), request.id])
                     }

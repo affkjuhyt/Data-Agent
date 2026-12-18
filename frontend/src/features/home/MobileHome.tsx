@@ -4,7 +4,7 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import type { MyHome } from '../../lib/v1/home';
 import type { AgentRun, HitlRequest } from '../../lib/v1/types';
-import { isExpiringSoon } from '../needs-you/decision';
+import { isExpiringSoon } from '../inbox/decision';
 import { AskBar } from './AskBar';
 
 /*

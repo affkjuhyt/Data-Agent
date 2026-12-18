@@ -22,6 +22,7 @@ import {
   type ReportSection,
 } from '../../lib/v1/reports';
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P08 · Báo cáo định kỳ · Thiết lập" (2271:16289, UC-08-03, UC-02-04, UC-02-07): one scheduled
@@ -61,9 +62,12 @@ export default function ReportSetupPage() {
   const id = routeId || list.data?.items[0]?.id;
   const report = useV1(['getReport', id], id ? () => getReport(id) : null);
   return (
-    <AsyncRegion state={report} what="báo cáo định kỳ">
-      {(r) => <ReportBody key={r.id} report={r} />}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="report_schedule" subjectId={id} />
+      <AsyncRegion state={report} what="báo cáo định kỳ">
+        {(r) => <ReportBody key={r.id} report={r} />}
+      </AsyncRegion>
+    </>
   );
 }
 

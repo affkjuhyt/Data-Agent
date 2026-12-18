@@ -36,6 +36,7 @@ import { CallViewer } from './CallViewer';
 import { EmailViewer } from './EmailViewer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { takeFocus } from './focusPage';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "v3.1 · Phi cấu trúc · Trình xem tài liệu" (2069:3041, UC-05-04, UC-05-05) at /data/document/<id>:
@@ -61,15 +62,18 @@ export default function DocumentViewerPage() {
       />
     );
   return (
-    <AsyncRegion state={doc} what="tài liệu" skeletonRows={6}>
-      {(data) => {
-        const view = normalize(data);
-        if (view.kind === 'email' && view.email)
-          return <EmailViewer doc={view} thread={view.email} />;
-        if (view.kind === 'call' && view.call) return <CallViewer doc={view} call={view.call} />;
-        return <FileViewer key={view.id} doc={view} />;
-      }}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="document" subjectId={routeId} />
+      <AsyncRegion state={doc} what="tài liệu" skeletonRows={6}>
+        {(data) => {
+          const view = normalize(data);
+          if (view.kind === 'email' && view.email)
+            return <EmailViewer doc={view} thread={view.email} />;
+          if (view.kind === 'call' && view.call) return <CallViewer doc={view} call={view.call} />;
+          return <FileViewer key={view.id} doc={view} />;
+        }}
+      </AsyncRegion>
+    </>
   );
 }
 

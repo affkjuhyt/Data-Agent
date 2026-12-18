@@ -27,6 +27,7 @@ import {
 } from '../../lib/v1/skillAuthoring';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { KeyValue } from './KeyValue';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "v3.1 · Kỹ năng · Trình soạn kỹ năng" (2089:7437, UC-03-03/04): the working version of a
@@ -48,14 +49,17 @@ export default function SkillEditorPage() {
   // version, so reloading after a save would show other content than the draft just written.
   const [saved, setSaved] = useState<SkillDefinition>();
   return (
-    <AsyncRegion state={definition} what="kỹ năng">
-      {(d) => {
-        const shown = saved?.skill_id === d.skill_id ? saved : d;
-        return (
-          <Editor key={`${shown.skill_id}-${shown.version}`} initial={shown} onSaved={setSaved} />
-        );
-      }}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="skill" subjectId={routeId} />
+      <AsyncRegion state={definition} what="kỹ năng">
+        {(d) => {
+          const shown = saved?.skill_id === d.skill_id ? saved : d;
+          return (
+            <Editor key={`${shown.skill_id}-${shown.version}`} initial={shown} onSaved={setSaved} />
+          );
+        }}
+      </AsyncRegion>
+    </>
   );
 }
 
