@@ -1,4 +1,11 @@
-import { defaultTls, type NewSource, type SourceRow, type SslMode } from '../../lib/v1/sources';
+import {
+  DEFAULT_LOAD_PLAN,
+  defaultTls,
+  type LoadPlan,
+  type NewSource,
+  type SourceRow,
+  type SslMode,
+} from '../../lib/v1/sources';
 
 /*
  * The connect flow kept across a reload or a detour, in this tab only (sessionStorage): the step,
@@ -27,14 +34,15 @@ type ConnectDraft = {
   form: DraftForm;
   chosen: string[];
   assign: Record<string, TableAssignment>;
-  schedule: { schema_scan: string; profiling: string; on_schema_change: string };
+  schedule: { schema_scan: string; profiling: string };
+  /** Absent in a draft saved before step 5 had it. */
+  load?: LoadPlan;
   maskConfirmed: boolean;
 };
 
 export const DEFAULT_SCHEDULE = {
   schema_scan: 'daily_0200',
   profiling: 'weekly_sun_0300',
-  on_schema_change: 'pause_and_ask',
 };
 
 const key = (connector: string) => `connect-draft:${connector}`;
@@ -78,6 +86,7 @@ export function resumeDraft(source: SourceRow) {
     chosen: [],
     assign: {},
     schedule: DEFAULT_SCHEDULE,
+    load: DEFAULT_LOAD_PLAN,
     maskConfirmed: false,
   });
 }

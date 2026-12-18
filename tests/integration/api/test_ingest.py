@@ -338,6 +338,38 @@ async def test_job_creation_refusals(ds: Space) -> None:
     assert ds.one("SELECT count(*) FROM ingest.ingestion_job WHERE org_id = %s", ds.org) == 0
 
 
+async def test_a_table_assigned_to_another_data_space_is_loaded_there(ds: Space) -> None:
+    """UC-04-04 E1: space A's source table, assigned to space B, gets B's job and B's copy."""
+    url = f"/v1/sources/{ds.source}/jobs"
+    assigned = ds.seed.row(
+        "catalog.dataset",
+        org_id=ds.org,
+        data_space_id=ds.other,
+        source_id=ds.source,
+        origin="source",
+        schema_name="public",
+        table_name="lai_suat",
+        enabled=True,
+    )
+    async with client(ds) as api:
+        wrong_table = await api.post(
+            url,
+            json={**JOB, "source_object": "public.ty_gia"},
+            headers=ds.headers("engineer", ds.other),
+        )
+        assert wrong_table.status_code == 404
+        made = await api.post(url, json=JOB, headers=ds.headers("engineer", ds.other))
+        assert made.status_code == 201, made.text
+        assert made.json()["data_space_id"] == str(ds.other)
+        assert made.json()["source_id"] == str(ds.source)
+        with ds.seed.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE catalog.dataset SET enabled = false WHERE id = %s", (str(assigned),)
+            )
+        disabled = await api.post(url, json=JOB, headers=ds.headers("engineer", ds.other))
+        assert disabled.status_code == 404
+
+
 @pytest.mark.req("AC-04-06-01")
 async def test_a_rest_source_with_its_request_and_mapping_takes_an_incremental_job(
     ds: Space,

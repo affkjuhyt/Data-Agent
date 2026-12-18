@@ -1629,6 +1629,24 @@ async def test_activation_assigns_tables_only_where_the_caller_administers_data(
         assert denied.status_code == 403
 
 
+async def test_activation_stores_the_screens_schedules_as_crons(o: Org) -> None:
+    """The scheduler reads only a cron: a schedule kept by its screen name never ran."""
+    source = _source_row(o)
+    url = f"/v1/sources/{source}:activate"
+    async with client(o) as api:
+        h = o.headers("admin")
+        bad = await api.post(url, json={"tables": [], "schema_scan": "sometimes"}, headers=h)
+        assert bad.status_code == 422, bad.text
+        done = await api.post(
+            url,
+            json={"tables": [], "schema_scan": "hourly", "profiling": "monthly_1_0300"},
+            headers=h,
+        )
+        assert done.status_code == 200, done.text
+    assert o.one("SELECT scan_cron FROM catalog.source WHERE id = %s", source) == "0 * * * *"
+    assert o.one("SELECT profile_cron FROM catalog.source WHERE id = %s", source) == "0 3 1 * *"
+
+
 @pytest.mark.req("AC-04-04-03")
 async def test_one_source_table_enabled_and_masked_in_one_data_space_is_unchanged_in_another(
     o: Org,

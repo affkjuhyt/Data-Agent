@@ -16,15 +16,18 @@ import { formatNumber, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { listDataSpaces, listUsers } from '../../lib/v1/api';
 import {
+  DEFAULT_LOAD_PLAN,
   activateSource,
   checkFailed,
   confirmMasking,
   createSource,
   defaultTls,
   listConnectors,
+  listCursorColumns,
   getScanRun,
   listScannedTables,
   listSourceRows,
+  startLoadJobs,
   startSourceScan,
   testFromSource,
   testSource,
@@ -33,6 +36,7 @@ import {
   type ActivateSource,
   type ConnectionTest,
   type Connector,
+  type LoadPlan,
   type NewSource,
   type SslMode,
 } from '../../lib/v1/sources';
@@ -46,7 +50,6 @@ import {
   type DraftStep,
   type TableAssignment,
 } from './connectDraft';
-import { firstLoadLabel, scanText } from './sourceFormat';
 
 /*
  * "Kết nối nguồn" (UC-04-01, UC-04-04, UC-04-05). /data/connect is step 1, the connector
@@ -126,12 +129,27 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
   const [chosen, setChosen] = useState<Set<string>>(new Set(resumed?.chosen));
   const [maskConfirmed, setMaskConfirmed] = useState(resumed?.maskConfirmed ?? false);
   const [assign, setAssign] = useState<Record<string, TableAssignment>>(resumed?.assign ?? {});
-  const [schedule, setSchedule] = useState({
-    ...DEFAULT_SCHEDULE,
-    ...resumed?.schedule,
-  } as Pick<ActivateSource, 'schema_scan' | 'profiling' | 'on_schema_change'>);
+  const [schedule, setSchedule] = useState<Schedule>({
+    schema_scan: resumed?.schedule.schema_scan ?? DEFAULT_SCHEDULE.schema_scan,
+    profiling: resumed?.schedule.profiling ?? DEFAULT_SCHEDULE.profiling,
+  });
+  const [load, setLoad] = useState<LoadPlan>({ ...DEFAULT_LOAD_PLAN, ...resumed?.load });
   // A source made before a reload keeps its stored account unless a new password is typed.
   const keepsAccount = sourceId !== null && !form.password;
+  const chosenTables = (test?.tables ?? []).filter((t) => chosen.has(t.name));
+  const datasetIds = chosenTables.flatMap((t) => (t.dataset_id ? [t.dataset_id] : []));
+  const cursorColumns = useV1(
+    ['listCursorColumns', ...datasetIds],
+    step === 5 && form.mode === 'ingest' && datasetIds.length
+      ? () => listCursorColumns(datasetIds)
+      : null,
+  );
+  const cursorOf = (t: { name: string; dataset_id?: string }) =>
+    t.name in load.cursors
+      ? load.cursors[t.name]
+      : load.method === 'incremental'
+        ? (cursorColumns.data?.[t.dataset_id ?? '']?.[0] ?? null)
+        : null;
 
   useEffect(() => {
     if (!sourceId && !form.name && !form.host && !form.username) return;
@@ -143,9 +161,10 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
       chosen: [...chosen],
       assign,
       schedule,
+      load,
       maskConfirmed,
     });
-  }, [connector.code, sourceId, step, form, chosen, assign, schedule, maskConfirmed]);
+  }, [connector.code, sourceId, step, form, chosen, assign, schedule, load, maskConfirmed]);
 
   // After a reload the test and the tables are read again from the source; a source gone or
   // archived meanwhile starts the flow over.
@@ -247,10 +266,9 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
   const save = () =>
     run(async () => {
       if (!sourceId || !test) return;
-      const picked = test.tables.filter((t) => chosen.has(t.name));
       // UC-04-04 step 3: the api enables a table only once its personal-data columns are
       // confirmed as masked, which the admin did on this step.
-      for (const t of picked) {
+      for (const t of chosenTables) {
         const pending = (t.personal_columns ?? []).filter((c) => !c.confirmed);
         if (t.dataset_id && pending.length)
           await confirmMasking(
@@ -258,13 +276,42 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
             pending.map((c) => c.id),
           );
       }
-      const tables = picked.flatMap(({ name }) => {
+      const tables = chosenTables.flatMap(({ name }) => {
         const { data_space_ids = [], owner_id = '' } = assign[name] ?? {};
         return data_space_ids.map((data_space_id) => ({ name, data_space_id, owner_id }));
       });
       await activateSource(sourceId, { tables, ...schedule });
+      // Ingest mode: each (table, Data Space) gets its load job, whose first load starts now.
+      const loaded =
+        form.mode === 'ingest'
+          ? await startLoadJobs(
+              sourceId,
+              chosenTables.flatMap((t) =>
+                (assign[t.name]?.data_space_ids ?? []).map((data_space_id) => ({
+                  table: t.name,
+                  dataset_id: t.dataset_id ?? '',
+                  data_space_id,
+                  cursor_column: cursorOf(t),
+                })),
+              ),
+              load,
+            )
+          : null;
       clearDraft(connector.code);
-      toast({ tone: 'success', message: `Đã lưu ${form.name}. Đang quét cấu trúc.` });
+      if (loaded?.failed.length)
+        toast({
+          tone: 'error',
+          message: `Đã lưu ${form.name}, nhưng chưa tạo được job nạp cho ${[
+            ...new Set(loaded.failed.map((f) => f.table)),
+          ].join(', ')} (${loaded.failed[0].message}). Tạo job còn thiếu ở Dữ liệu · Job nạp.`,
+        });
+      else
+        toast({
+          tone: 'success',
+          message: loaded
+            ? `Đã lưu ${form.name}. ${loaded.created} job nạp đang nạp lần đầu.`
+            : `Đã lưu ${form.name}.`,
+        });
       navigate('data', 'SOURCE', sourceId);
     });
 
@@ -327,7 +374,8 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
           loading={busy}
           disabled={
             [...chosen].some((t) => !assign[t]?.data_space_ids?.length || !assign[t]?.owner_id) ||
-            (needsMask && !maskConfirmed)
+            (needsMask && !maskConfirmed) ||
+            cursorColumns.loading
           }
           onClick={() => void save()}
         >
@@ -393,6 +441,10 @@ function ConnectFlow({ connector, restart }: { connector: Connector; restart: ()
           setAssign={setAssign}
           schedule={schedule}
           setSchedule={setSchedule}
+          load={load}
+          setLoad={setLoad}
+          cursorColumns={cursorColumns.data ?? {}}
+          cursorOf={cursorOf}
           needsMask={needsMask}
           maskConfirmed={maskConfirmed}
           setMaskConfirmed={setMaskConfirmed}
@@ -789,10 +841,24 @@ const PROFILE_OPTIONS = [
   { value: 'daily_0300', label: 'Mỗi ngày 03:00' },
   { value: 'monthly_1_0300', label: 'Mỗi tháng, ngày 1 03:00' },
 ];
-const CHANGE_OPTIONS: { value: ActivateSource['on_schema_change']; label: string }[] = [
+type Schedule = Omit<ActivateSource, 'tables'>;
+
+const CHANGE_OPTIONS: { value: LoadPlan['on_schema_change']; label: string }[] = [
   { value: 'pause_and_ask', label: 'Tạm dừng job nạp và hỏi người phụ trách' },
   { value: 'continue_and_notify', label: 'Nạp tiếp và báo người phụ trách' },
 ];
+const METHOD_OPTIONS: { value: LoadPlan['method']; label: string }[] = [
+  { value: 'incremental', label: 'Tăng dần theo cột gợi ý' },
+  { value: 'full', label: 'Toàn bảng mỗi lần' },
+];
+const LOAD_SCHEDULE_OPTIONS: { value: LoadPlan['schedule']; label: string }[] = [
+  { value: 'hourly', label: 'Mỗi giờ' },
+  { value: 'every_2h_daytime', label: 'Mỗi 2 giờ, 8:00–18:00' },
+  { value: 'daily_night', label: 'Mỗi ngày 01:00' },
+];
+const SLA_OPTIONS = [2, 4, 8, 24].map((h) => ({ value: String(h), label: `Trễ quá ${h} giờ` }));
+// A Select value for "no cursor": the whole table is read on every run.
+const WHOLE_TABLE = '__whole__';
 
 function Assign({
   test,
@@ -802,6 +868,10 @@ function Assign({
   setAssign,
   schedule,
   setSchedule,
+  load,
+  setLoad,
+  cursorColumns,
+  cursorOf,
   needsMask,
   maskConfirmed,
   setMaskConfirmed,
@@ -811,8 +881,12 @@ function Assign({
   chosen: Set<string>;
   assign: Record<string, TableAssignment>;
   setAssign: (fn: (a: Record<string, TableAssignment>) => Record<string, TableAssignment>) => void;
-  schedule: Omit<ActivateSource, 'tables'>;
-  setSchedule: (fn: (s: Omit<ActivateSource, 'tables'>) => Omit<ActivateSource, 'tables'>) => void;
+  schedule: Schedule;
+  setSchedule: (fn: (s: Schedule) => Schedule) => void;
+  load: LoadPlan;
+  setLoad: (fn: (l: LoadPlan) => LoadPlan) => void;
+  cursorColumns: Record<string, string[]>;
+  cursorOf: (t: { name: string; dataset_id?: string }) => string | null;
   needsMask: boolean;
   maskConfirmed: boolean;
   setMaskConfirmed: (on: boolean) => void;
@@ -827,7 +901,14 @@ function Assign({
     [users.data],
   );
   const tables = test.tables.filter((t) => chosen.has(t.name));
-  const rows = tables.reduce((sum, t) => sum + t.estimated_rows, 0);
+  const ingest = mode === 'ingest';
+  const spaceName = (id: string) => spaces.data?.items.find((d) => d.id === id)?.name ?? id;
+  const jobsPerSpace = Object.entries(
+    tables
+      .flatMap((t) => assign[t.name]?.data_space_ids ?? [])
+      .reduce<Record<string, number>>((n, id) => ({ ...n, [id]: (n[id] ?? 0) + 1 }), {}),
+  );
+  const jobCount = jobsPerSpace.reduce((sum, [, n]) => sum + n, 0);
   const view = useTableView(tables, {
     search: (t) => `${t.name} ${t.description ?? ''} ${t.personal_data ?? ''}`,
     filters: [
@@ -873,6 +954,9 @@ function Assign({
                 </SortableTh>
                 <th className="w-[200px] px-da-md py-da-md font-normal">Data Space</th>
                 <th className="w-[200px] px-da-md py-da-md font-normal">Người phụ trách</th>
+                {ingest && (
+                  <th className="w-[180px] px-da-md py-da-md font-normal">Nạp tăng dần theo</th>
+                )}
                 <SortableTh
                   view={view}
                   column="personal"
@@ -914,6 +998,27 @@ function Assign({
                       options={people}
                     />
                   </td>
+                  {ingest && (
+                    <td className="px-da-md py-[9px]">
+                      <Select
+                        label={`Nạp tăng dần theo của ${t.name}`}
+                        value={cursorOf(t) ?? WHOLE_TABLE}
+                        onChange={(v) =>
+                          setLoad((l) => ({
+                            ...l,
+                            cursors: { ...l.cursors, [t.name]: v === WHOLE_TABLE ? null : v },
+                          }))
+                        }
+                        options={[
+                          { value: WHOLE_TABLE, label: 'Toàn bảng' },
+                          ...(cursorColumns[t.dataset_id ?? ''] ?? []).map((c) => ({
+                            value: c,
+                            label: c,
+                          })),
+                        ]}
+                      />
+                    </td>
+                  )}
                   <td
                     className={cn(
                       'px-da-md py-[9px] da-body-small max-[1279px]:hidden',
@@ -969,35 +1074,68 @@ function Assign({
                 />
               </Field>
             </div>
-            <div className="min-w-0 flex-1">
+          </div>
+        </section>
+        {ingest && (
+          <section className="flex flex-col gap-[10px] border-b border-border py-da-xl">
+            <h2 className="text-foreground da-heading-3">Nạp dữ liệu</h2>
+            <div className="grid grid-cols-2 gap-da-lg max-[767px]:grid-cols-1">
+              <Field labelTone="muted" label="Cách nạp" hint="Cột của từng bảng chọn ở bảng trên">
+                <Select
+                  label="Cách nạp"
+                  value={load.method}
+                  // A new method drops the per-table picks: each table takes the method's default.
+                  onChange={(method) => setLoad((l) => ({ ...l, method, cursors: {} }))}
+                  options={METHOD_OPTIONS}
+                />
+              </Field>
+              <Field labelTone="muted" label="Lịch nạp">
+                <Select
+                  label="Lịch nạp"
+                  value={load.schedule}
+                  onChange={(v) => setLoad((l) => ({ ...l, schedule: v }))}
+                  options={LOAD_SCHEDULE_OPTIONS}
+                />
+              </Field>
+              <Field labelTone="muted" label="Cảnh báo trễ" hint="Báo người phụ trách">
+                <Select
+                  label="Cảnh báo trễ"
+                  value={String(load.freshness_sla_hours)}
+                  onChange={(v) => setLoad((l) => ({ ...l, freshness_sla_hours: Number(v) }))}
+                  options={SLA_OPTIONS}
+                />
+              </Field>
               <Field labelTone="muted" label="Khi cấu trúc thay đổi">
                 <Select
                   label="Khi cấu trúc thay đổi"
-                  value={schedule.on_schema_change}
-                  onChange={(v) => setSchedule((s) => ({ ...s, on_schema_change: v }))}
+                  value={load.on_schema_change}
+                  onChange={(v) => setLoad((l) => ({ ...l, on_schema_change: v }))}
                   options={CHANGE_OPTIONS}
                 />
               </Field>
             </div>
-          </div>
-        </section>
+            <p className="text-muted-foreground da-caption">
+              Thử lại khi lỗi, giữ bản ghi lỗi 30 ngày. Sửa từng job sau ở Dữ liệu · Job nạp.
+            </p>
+          </section>
+        )}
       </div>
       <aside className="flex w-[400px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1023px]:w-full max-[1023px]:border-l-0 max-[1023px]:border-t max-[1023px]:pb-da-xl">
         <h2 className="text-foreground da-heading-3">Sau khi lưu</h2>
-        <After label="Ngay bây giờ">{scanText(test, tables.length)}</After>
-        {mode === 'ingest' && (
-          <>
-            <After label={firstLoadLabel(test.initial_load_hours)}>
-              {rows === 0
-                ? 'Nạp lần đầu toàn bộ bảng đã chọn'
-                : `Nạp lần đầu khoảng ${
-                    rows >= 1_000_000
-                      ? `${formatNumber(Math.round(rows / 1_000_000))} triệu`
-                      : formatNumber(rows)
-                  } dòng`}
-            </After>
-            <After label="Từ lần sau">Chỉ nạp phần thay đổi theo job đã đặt</After>
-          </>
+        <After label="Cấu trúc">
+          Đã quét {tables.length} bảng đã chọn; quét lại{' '}
+          {SCAN_OPTIONS.find((o) => o.value === schedule.schema_scan)?.label.toLowerCase()}
+        </After>
+        {ingest ? (
+          <After label="Nạp dữ liệu">
+            Tạo {jobCount} job nạp
+            {jobsPerSpace.length > 1 &&
+              ` (${jobsPerSpace.map(([id, n]) => `${n} ở ${spaceName(id)}`).join(', ')})`}{' '}
+            · nạp lần đầu ngay · sau đó{' '}
+            {LOAD_SCHEDULE_OPTIONS.find((o) => o.value === load.schedule)?.label.toLowerCase()}
+          </After>
+        ) : (
+          <After label="Truy vấn">Agent hỏi thẳng nguồn, không chép dữ liệu về</After>
         )}
         <After label="Thông báo">Người phụ trách nhận tin khi nạp xong hoặc lỗi</After>
       </aside>
