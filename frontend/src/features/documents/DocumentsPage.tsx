@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -14,8 +14,8 @@ import { RunStep } from '../../design-system/RunStep';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatDate, formatNumber, formatPercent } from '../../lib/formatVN';
-import { settleEach, settledToast } from '../../lib/settleEach';
 import { cn } from '../../lib/utils';
 import { getDocumentView } from '../../lib/v1/documents';
 import {
@@ -63,8 +63,6 @@ export default function DocumentsPage() {
     | { kind: 'edit-document'; document: LibraryDocument }
     | null
   >(null);
-  const [removing, setRemoving] = useState<LibraryDocument[]>([]);
-  const clearSelection = useRef<(() => void) | null>(null);
 
   const allCollections = collections.data ?? [];
   const collection = allCollections.find((c) => c.id === routeId) ?? null;
@@ -97,18 +95,18 @@ export default function DocumentsPage() {
     url: true,
   });
 
-  const remove = useV1Mutation(
-    (docs: LibraryDocument[]) => settleEach(docs, (d) => removeDocument(d.id)),
-    {
-      invalidates: [['listLibraryDocuments']],
-      onSuccess: (outcome) => {
-        if (outcome.done.some((d) => d.id === openId)) setOpenId(null);
-        clearSelection.current?.();
-        setRemoving(outcome.failed);
-        toast(settledToast(outcome, 'xoá', 'tài liệu', (d) => d.title));
-      },
+  const remove = useBulkAction({
+    act: (d: LibraryDocument) => removeDocument(d.id),
+    invalidates: [['listLibraryDocuments']],
+    verb: 'xoá',
+    noun: 'tài liệu',
+    name: (d) => d.title,
+    confirm:
+      'Tài liệu rời thư viện và không còn được tìm hay trích dẫn. Tệp gốc vẫn được giữ theo thời hạn lưu của bộ sưu tập.',
+    onDone: (done) => {
+      if (done.some((d) => d.id === openId)) setOpenId(null);
     },
-  );
+  });
   const setStatus = useV1Mutation(
     // Read first: the PATCH then carries this read's ETag, not one taken at write time.
     async ({ target, status }: { target: CollectionView; status: 'active' | 'archived' }) => {
@@ -133,7 +131,7 @@ export default function DocumentsPage() {
     { label: 'Mở tài liệu', onSelect: () => navigate('data', 'DOCUMENT', d.id) },
     { label: 'Sửa thông tin', onSelect: () => setDialog({ kind: 'edit-document', document: d }) },
     { kind: 'separator' },
-    { label: 'Xoá', danger: true, onSelect: () => setRemoving([d]) },
+    { label: 'Xoá', danger: true, onSelect: () => remove.run([d]) },
   ];
   const open = rows.find((d) => d.id === openId) ?? null;
   const loading =
@@ -250,14 +248,7 @@ export default function DocumentsPage() {
         openKey={openId}
         rowActions={rowActions}
         bulkActions={(selected, clear) => (
-          <Button
-            size="sm"
-            kind="ghost"
-            onClick={() => {
-              clearSelection.current = clear;
-              setRemoving(selected);
-            }}
-          >
+          <Button size="sm" kind="ghost" onClick={() => remove.run(selected, clear)}>
             Xoá
           </Button>
         )}
@@ -385,19 +376,7 @@ export default function DocumentsPage() {
       >
         Bộ sưu tập ngừng nhận tệp mới. Tài liệu đã có vẫn đọc và tìm được; mở lại bất cứ lúc nào.
       </ConfirmDialog>
-      <ConfirmDialog
-        open={removing.length > 0}
-        title={
-          removing.length === 1 ? `Xoá ${removing[0]?.title}?` : `Xoá ${removing.length} tài liệu?`
-        }
-        confirmLabel="Xoá"
-        loading={remove.pending}
-        onConfirm={() => remove.run(removing)}
-        onCancel={() => setRemoving([])}
-      >
-        Tài liệu rời thư viện và không còn được tìm hay trích dẫn. Tệp gốc vẫn được giữ theo thời
-        hạn lưu của bộ sưu tập.
-      </ConfirmDialog>
+      {remove.dialog}
     </div>
   );
 }

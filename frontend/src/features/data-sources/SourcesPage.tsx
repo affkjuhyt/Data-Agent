@@ -1,9 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../design-system/Button';
-import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { Dialog } from '../../design-system/Dialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { ManagePage } from '../../design-system/ManagePage';
@@ -12,6 +11,7 @@ import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import {
   checkFailed,
   deleteSource,
@@ -21,7 +21,6 @@ import {
   testSource,
   type SourceRow,
 } from '../../lib/v1/sources';
-import { settleEach, settledToast } from '../../lib/settleEach';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { ConnectorIcon } from './ConnectorPicker';
 import { DataDoors } from './DataDoors';
@@ -53,8 +52,6 @@ export default function SourcesPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<SourceRow | null>(null);
-  const [archiving, setArchiving] = useState<SourceRow[]>([]);
-  const [deleting, setDeleting] = useState<SourceRow[]>([]);
   // The archive is its own list: an archived source reads nothing and is only restored.
   const [archiveShown, setArchiveShown] = useState(false);
 
@@ -113,56 +110,43 @@ export default function SourcesPage() {
       onError: (e) => toast({ tone: 'error', message: e.message }),
     },
   );
-  const archive = useV1Mutation(
-    (rows: SourceRow[]) =>
-      settleEach(rows, (source) => patchSource(source.id, { status: 'archived' })),
-    {
-      invalidates: [['listSourceRows']],
-      onSuccess: (outcome) => {
-        if (outcome.done.some((row) => row.id === openId)) setOpenId(null);
-        clearSelection.current?.();
-        // What is left to archive stays in the dialog with its reason, to retry or cancel.
-        setArchiving(outcome.failed);
-        toast(settledToast(outcome, 'lưu trữ', 'nguồn', (row) => row.name));
-      },
-    },
-  );
-  const clearSelection = useRef<(() => void) | null>(null);
-  const restore = useV1Mutation(
-    (rows: SourceRow[]) =>
-      Promise.all(rows.map((source) => patchSource(source.id, { status: 'draft' }))),
-    {
-      invalidates: [['listSourceRows'], ['getSource']],
-      onSuccess: (_, rows) => {
-        clearSelection.current?.();
-        toast({
-          tone: 'success',
-          message: `Đã khôi phục ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`} về nháp. Kiểm tra kết nối để dùng lại.`,
-        });
-      },
-      onError: (e) => toast({ tone: 'error', message: e.message }),
-    },
-  );
+  const closeDone = (done: SourceRow[]) => {
+    if (done.some((row) => row.id === openId)) setOpenId(null);
+  };
+  const archive = useBulkAction({
+    act: (source: SourceRow) => patchSource(source.id, { status: 'archived' }),
+    invalidates: [['listSourceRows']],
+    verb: 'lưu trữ',
+    noun: 'nguồn',
+    name: (source) => source.name,
+    confirm:
+      'Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời.',
+    onDone: closeDone,
+  });
+  const remove = useBulkAction({
+    act: (source: SourceRow) => deleteSource(source.id),
+    invalidates: [['listSourceRows']],
+    verb: 'xoá',
+    noun: 'nguồn',
+    name: (source) => source.name,
+    confirm:
+      'Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.',
+    onDone: closeDone,
+  });
+  const restore = useBulkAction({
+    act: (source: SourceRow) => patchSource(source.id, { status: 'draft' }),
+    invalidates: [['listSourceRows'], ['getSource']],
+    verb: 'khôi phục',
+    noun: 'nguồn',
+    name: (source) => source.name,
+    doneHint: 'Nguồn về nháp; kiểm tra kết nối để dùng lại.',
+  });
 
-  const remove = useV1Mutation(
-    (rows: SourceRow[]) => Promise.all(rows.map((source) => deleteSource(source.id))),
-    {
-      invalidates: [['listSourceRows']],
-      onSuccess: (_, rows) => {
-        clearSelection.current?.();
-        setDeleting([]);
-        toast({
-          tone: 'success',
-          message: `Đã xoá ${rows.length === 1 ? rows[0].name : `${rows.length} nguồn`}.`,
-        });
-      },
-    },
-  );
   const archivedActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
     { label: 'Khôi phục', icon: 'refresh', onSelect: () => restore.run([source]) },
     { kind: 'separator' },
-    { label: 'Xoá', danger: true, onSelect: () => setDeleting([source]) },
+    { label: 'Xoá', danger: true, onSelect: () => remove.run([source]) },
   ];
   const rowActions = (source: SourceRow): MenuEntry[] => [
     { label: 'Mở trang nguồn', onSelect: () => navigate('data', 'SOURCE', source.id) },
@@ -184,7 +168,7 @@ export default function SourcesPage() {
         ? [{ label: 'Tạm dừng', onSelect: () => setStatus.run({ source, status: 'paused' }) }]
         : []),
     { kind: 'separator' },
-    { label: 'Lưu trữ', danger: true, onSelect: () => setArchiving([source]) },
+    { label: 'Lưu trữ', danger: true, onSelect: () => archive.run([source]) },
   ];
   const open = items.find((source) => source.id === openId) ?? null;
 
@@ -271,24 +255,10 @@ export default function SourcesPage() {
         bulkActions={(rows, clear) =>
           archiveShown ? (
             <>
-              <Button
-                size="sm"
-                kind="ghost"
-                onClick={() => {
-                  clearSelection.current = clear;
-                  restore.run(rows);
-                }}
-              >
+              <Button size="sm" kind="ghost" onClick={() => restore.run(rows, clear)}>
                 Khôi phục
               </Button>
-              <Button
-                size="sm"
-                kind="ghost"
-                onClick={() => {
-                  clearSelection.current = clear;
-                  setDeleting(rows);
-                }}
-              >
+              <Button size="sm" kind="ghost" onClick={() => remove.run(rows, clear)}>
                 Xoá
               </Button>
             </>
@@ -304,14 +274,7 @@ export default function SourcesPage() {
               >
                 Kiểm tra kết nối
               </Button>
-              <Button
-                size="sm"
-                kind="ghost"
-                onClick={() => {
-                  clearSelection.current = clear;
-                  setArchiving(rows);
-                }}
-              >
+              <Button size="sm" kind="ghost" onClick={() => archive.run(rows, clear)}>
                 Lưu trữ
               </Button>
             </>
@@ -382,36 +345,8 @@ export default function SourcesPage() {
         <DataDoors connectors={doors} onOpen={openDoor} />
       </Dialog>
       {editing && <SourceEditDialog source={editing} onClose={() => setEditing(null)} />}
-      <ConfirmDialog
-        open={archiving.length > 0}
-        title={
-          archiving.length === 1
-            ? `Lưu trữ ${archiving[0]?.name}?`
-            : `Lưu trữ ${archiving.length} nguồn?`
-        }
-        confirmLabel="Lưu trữ"
-        loading={archive.pending}
-        error={archive.error?.message}
-        onConfirm={() => archive.run(archiving)}
-        onCancel={() => setArchiving([])}
-      >
-        Nguồn ngừng đọc và rời danh sách; khôi phục được ở mục “Đã lưu trữ”. Dữ liệu đã nạp vẫn
-        thuộc Data Space và vẫn dùng để trả lời.
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={deleting.length > 0}
-        title={
-          deleting.length === 1 ? `Xoá ${deleting[0]?.name}?` : `Xoá ${deleting.length} nguồn?`
-        }
-        confirmLabel="Xoá"
-        loading={remove.pending}
-        error={remove.error?.message}
-        onConfirm={() => remove.run(deleting)}
-        onCancel={() => setDeleting([])}
-      >
-        Kết nối tới nguồn bị xoá hẳn, không khôi phục được. Dữ liệu đã nạp vẫn thuộc Data Space và
-        vẫn dùng để trả lời; câu trả lời cũ và lịch sử giữ nguyên.
-      </ConfirmDialog>
+      {archive.dialog}
+      {remove.dialog}
     </div>
   );
 }

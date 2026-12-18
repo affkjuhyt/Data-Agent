@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { Button, buttonClass } from '../../design-system/Button';
-import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { FileDropZone, FilePicker } from '../../design-system/FileDropZone';
 import { Icon } from '../../design-system/Icon';
 import { ManagePage } from '../../design-system/ManagePage';
@@ -10,9 +9,8 @@ import type { MenuEntry } from '../../design-system/Menu';
 import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useTableView } from '../../design-system/tableView';
-import { useToast } from '../../design-system/Toast';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatDate } from '../../lib/formatVN';
-import { settleEach, settledToast } from '../../lib/settleEach';
 import { cn } from '../../lib/utils';
 import {
   createUpload,
@@ -43,11 +41,8 @@ const kindOf = (name: string) => name.split('.').pop()?.toUpperCase() ?? '';
 /** Every file uploaded to the Data Space; a new or opened one, or UPLOAD/:id, shows its review. */
 export default function UploadPage() {
   const { navigate, routeId } = useAppState();
-  const toast = useToast();
   const uploads = useV1(['listUploads'], listUploads);
   const [review, setReview] = useState<ReviewedUpload | null>(null);
-  const [removing, setRemoving] = useState<UploadRef[]>([]);
-  const clearSelection = useRef<(() => void) | null>(null);
   const view = useTableView(uploads.data?.items ?? [], {
     search: (u) => u.file_name,
     filters: [
@@ -87,18 +82,18 @@ export default function UploadPage() {
       open(routeId);
     }
   }, [routeId]);
-  const remove = useV1Mutation(
-    (files: UploadRef[]) => settleEach(files, (f) => deleteUpload(f.id)),
-    {
-      invalidates: [['listUploads']],
-      onSuccess: (outcome) => {
-        clearSelection.current?.();
-        setRemoving(outcome.failed);
-        if (outcome.done.some((f) => f.id === review?.id)) back();
-        toast(settledToast(outcome, 'xoá', 'tệp', (f) => f.file_name));
-      },
+  const remove = useBulkAction({
+    act: (f: UploadRef) => deleteUpload(f.id),
+    invalidates: [['listUploads']],
+    verb: 'xoá',
+    noun: 'tệp',
+    name: (f) => f.file_name,
+    confirm:
+      'Tệp rời danh sách và bảng đã tạo từ tệp bị tắt. Tệp gốc vẫn được giữ đến hết hạn lưu.',
+    onDone: (done) => {
+      if (done.some((f) => f.id === review?.id)) back();
     },
-  );
+  });
 
   const back = () => {
     shown.current = null;
@@ -121,20 +116,6 @@ export default function UploadPage() {
       Tải tệp
     </FilePicker>
   );
-  const confirm = (
-    <ConfirmDialog
-      open={removing.length > 0}
-      title={
-        removing.length === 1 ? `Xoá ${removing[0]?.file_name}?` : `Xoá ${removing.length} tệp?`
-      }
-      confirmLabel="Xoá"
-      loading={remove.pending}
-      onConfirm={() => remove.run(removing)}
-      onCancel={() => setRemoving([])}
-    >
-      Tệp rời danh sách và bảng đã tạo từ tệp bị tắt. Tệp gốc vẫn được giữ đến hết hạn lưu.
-    </ConfirmDialog>
-  );
 
   if (review)
     return (
@@ -143,16 +124,16 @@ export default function UploadPage() {
           key={review.id}
           upload={review}
           onBack={back}
-          onDelete={() => setRemoving([review])}
+          onDelete={() => remove.run([review])}
         />
-        {confirm}
+        {remove.dialog}
       </>
     );
 
   const rowActions = (u: RecentUpload): MenuEntry[] => [
     { label: 'Kiểm tra cột', onSelect: () => open(u.id) },
     { kind: 'separator' },
-    { label: 'Xoá', danger: true, onSelect: () => setRemoving([u]) },
+    { label: 'Xoá', danger: true, onSelect: () => remove.run([u]) },
   ];
 
   return (
@@ -211,14 +192,7 @@ export default function UploadPage() {
         onOpen={(u) => open(u.id)}
         rowActions={rowActions}
         bulkActions={(selected, clear) => (
-          <Button
-            size="sm"
-            kind="ghost"
-            onClick={() => {
-              clearSelection.current = clear;
-              setRemoving(selected);
-            }}
-          >
+          <Button size="sm" kind="ghost" onClick={() => remove.run(selected, clear)}>
             Xoá
           </Button>
         )}
@@ -260,7 +234,7 @@ export default function UploadPage() {
           },
         ]}
       />
-      {confirm}
+      {remove.dialog}
     </div>
   );
 }
