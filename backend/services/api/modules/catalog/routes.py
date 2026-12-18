@@ -872,6 +872,8 @@ async def activate_source(
     space: CurrentDataSpace,
 ) -> SourceView:
     """Enable the tables selected after the initial structure scan."""
+    scan_cron = _cron(SCHEDULE_PRESETS.get(body.schema_scan, body.schema_scan), "schema_scan")
+    profile_cron = _cron(SCHEDULE_PRESETS.get(body.profiling, body.profiling), "profiling")
     async with transaction(ROLE, principal) as session:
         source = await _source(session, principal, space, source_id, lock=True)
         if source.status not in SCANNABLE:
@@ -952,8 +954,7 @@ async def activate_source(
                 dataset.steward_id = here.owner_id
                 dataset.updated_by = principal.user_id
         # An empty schedule is none, as PUT /v1/sources/{id}/scan-schedule stores it.
-        source.scan_cron = body.schema_scan or None
-        source.profile_cron = body.profiling or None
+        source.scan_cron, source.profile_cron = scan_cron, profile_cron
         source.updated_at, source.updated_by = _now(), principal.user_id
         session.add(
             _event(
@@ -1037,6 +1038,18 @@ async def _share_table(
     mine.enabled = True
     mine.steward_id = assignment.owner_id
     mine.updated_by = principal.user_id
+
+
+# The connect screen's schedule names (ConnectPage SCAN_OPTIONS, PROFILE_OPTIONS): the scheduler
+# reads only a cron, in the source's calendar zone, and dropped a name as unreadable.
+SCHEDULE_PRESETS = {
+    "hourly": "0 * * * *",
+    "daily_0200": "0 2 * * *",
+    "daily_0300": "0 3 * * *",
+    "weekly_sun_0200": "0 2 * * 0",
+    "weekly_sun_0300": "0 3 * * 0",
+    "monthly_1_0300": "0 3 1 * *",
+}
 
 
 def _cron(expression: str | None, field: str) -> str | None:
