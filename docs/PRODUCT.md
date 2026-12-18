@@ -180,7 +180,7 @@ schema vào/ra: tất định, truy vấn, hoặc ghép.
 | 5 | LLM đề xuất, kiểm tra tất định và người quyết | Có: đề xuất vào "Cần bạn"; người tạo không tự duyệt khi tổ chức chưa bật `allow_self_approval` (mặc định tắt, chỉ quản trị đổi, mỗi lần tự duyệt có dòng audit; trigger `org.two_people` giữ ở CSDL) |
 | 6 | LLM không tính số: mọi số từ SQL/Python đã chạy hoặc phép tính tất định | Có: câu chữ chỉ dùng thẻ `{{F<n>}}`, server điền và kiểm |
 | 7 | Planner không tưởng tượng tool; viết SQL/Python bên trong tool đã đăng ký là hợp lệ, nhãn EXPLORATORY | Có: `agentic/plan.py` từ chối tool ngoài registry |
-| 8 | Provenance bắt buộc mọi nơi | Có: biên nhận niêm phong, `query_run`, `qa.compute_run` |
+| 8 | Provenance bắt buộc mọi nơi | Một phần: biên nhận niêm phong, `query_run`; phép tính của agent chưa ghi `qa.compute_run` (AL-19) |
 | 9 | Point-in-time: kết quả kho là "tại thời điểm truy vấn" và ghi ra | Có: `as_of` của lượt, `available_at` của snapshot |
 | 10 | Không last-write-wins: OCC cho mọi tài sản ngữ cảnh | Có: ETag và If-Match (`api/kernel/etag.py`: thiếu If-Match 428, lệch 412) |
 | 11 | Không gọi LLM cho mọi cập nhật: luật hoặc thống kê lọc trước | Có: monitor quyết bằng luật, model chỉ giải thích |
