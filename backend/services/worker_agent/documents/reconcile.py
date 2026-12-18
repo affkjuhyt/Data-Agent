@@ -19,7 +19,7 @@ here, deterministically, never by the model (ASK_ENGINE_SPEC §10, ARCHITECTURE 
   certified metric outranks a document (verdict `authority`, both numbers said); otherwise the
   two disagree with nothing to settle it: `conflict`, which the answer carries as SOURCE_CONFLICT.
 
-The result is a ReconciliationNote (API_AND_SCHEMA_CONTRACTS §3.10) the server fills; the reporter
+The result is a ReconciliationNote (docs/design/api.md §7.7) the server fills; the reporter
 only writes sentences around it.
 """
 
@@ -100,7 +100,7 @@ class Reconciliation:
         return self.verdict in ("authority", "conflict")
 
     def note(self) -> dict[str, Any]:
-        """The ReconciliationNote (API_AND_SCHEMA_CONTRACTS §3.10), plus `not_comparable`."""
+        """The ReconciliationNote (docs/design/api.md §7.7), plus `not_comparable`."""
         identity: dict[str, Any] = {
             "lhs": f"{self.data.label} = {_plain(self.data.value)}",
             "rhs": f"{self.document.label} = {_plain(self.document.value)}",

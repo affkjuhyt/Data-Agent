@@ -1,12 +1,12 @@
 """Read the database design (tab 3 and tab 3b of the design doc) into definitions.json.
 
-The design is the source of truth (docs/v3, "3 · Thiết kế cơ sở dữ liệu" and "3b · Chi tiết bảng
-(D4)"); `source/tab3.md` and `source/tab3b.md` are its markdown exports. This parser turns the parts
+`source/tab3.md` and `source/tab3b.md` are the database design (tab 3, tab 3b D4), edited in the
+repo (docs/design/database.md §1). This parser turns the parts
 written as SQL — column tables, CHECK / UNIQUE / FOREIGN KEY / EXCLUDE clauses, index lists,
 partitioning — into data. What D4 says in words (triggers, row-level security beyond org isolation,
 column grants, a few CHECKs) is kept per table as `notes`; each note is implemented by hand in
-`routines/<schema>.sql`, which marks it with `-- covers: <schema.table>#<n>`, and parse_report.md
-lists any note nothing covers.
+`routines/<schema>.sql`, which marks it with `-- covers: <schema.table>#<n>`; gen_ddl lists any note
+nothing covers in coverage.md.
 
     python -m csdl.parse_d4        (from backend/schema)
 """

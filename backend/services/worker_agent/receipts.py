@@ -6,8 +6,8 @@ version, the published results and the freshness it checked; those receipts stil
 names none (v3_0049). The seal trigger counts the figures and hashes the whole receipt; a failure
 here rolls the answer back with it.
 
-Sealing also writes `answer.sealed` to qa.outbox in the same transaction, for the eval nightly and
-the correction gate to read (API_AND_SCHEMA_CONTRACTS, outbox events).
+Sealing also writes `answer.sealed` to qa.outbox in the same transaction; no handler reads it yet
+(docs/design/api.md §8).
 """
 
 from __future__ import annotations

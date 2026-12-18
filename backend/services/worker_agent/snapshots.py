@@ -4,8 +4,8 @@ Every writer of the workspace announces a version on catalog.outbox (`dataset.ve
 libs/dataagent_db/versioning.announce) in the transaction that catalogues it. This handler, the
 one with MinIO credentials and a reader of the workspace (svc_query), copies the version's table to
 da-snapshots (libs/snapshot.writer), records catalog.dataset_snapshot, `ok` or `skipped` with the
-reason in the log, and announces `dataset.snapshot_created` for what profiles and checks a new
-version (API_AND_SCHEMA_CONTRACTS §5).
+reason in the log, and announces `dataset.snapshot_created`, which no handler reads yet
+(docs/design/api.md §8).
 
 At least once: a redelivered event finds the version's row and does nothing; a file written
 before a failure is content-addressed, so writing it again stores nothing new.

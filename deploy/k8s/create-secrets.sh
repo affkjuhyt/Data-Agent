@@ -38,7 +38,7 @@ kubectl -n dataagent-service create secret generic api-secrets \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # worker-agent: answers as svc_qa, opens HITL requests as svc_inbox, releases approved audit exports
-# as svc_audit_worker (that one update only), claims outbox rows as svc_outbox_relay in both databases (docs/v3/06-api-v1.md §6),
+# as svc_audit_worker (that one update only), claims outbox rows as svc_outbox_relay in both databases (docs/design/database.md §2),
 # runs queries in place as svc_query with source credentials read from OpenBao, writes schema
 # profiles as svc_context and tile snapshots as svc_workspace, and applies accepted proposals to
 # skills as svc_skill, and executes agent runs as svc_agent (runs.py,

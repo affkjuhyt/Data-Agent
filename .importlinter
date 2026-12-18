@@ -45,9 +45,8 @@ forbidden_modules =
     libs.shared
     libs.indicator
 
-# The `api` block (ADR-28, docs/v3/06-api-v1.md). The shared kernel
-# serves every module and may not depend on one. Module-to-module rules (only through a
-# module's package __init__) are added with the second module.
+# The `api` block (ADR-28, docs/design/api.md §1): the shared kernel serves every module and
+# may not depend on one.
 [importlinter:contract:api-kernel-is-a-leaf]
 name = services.api.kernel must not depend on api modules or the catalogue
 type = forbidden

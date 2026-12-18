@@ -193,7 +193,7 @@ class AnswerTrust(BaseModel):
     blocks: list[TrustCode | None] = Field(default_factory=list)
     stopped: str | None = None
     # AE-13: a document's figure checked against the data's (ReconciliationNote,
-    # API_AND_SCHEMA_CONTRACTS §3.10); `refusal` is SOURCE_CONFLICT when they differ and nothing
+    # docs/design/api.md §7.7); `refusal` is SOURCE_CONFLICT when they differ and nothing
     # settles which holds, the answer still showing both figures.
     reconciliation: dict[str, Any] | None = None
     refusal: dict[str, str] | None = None

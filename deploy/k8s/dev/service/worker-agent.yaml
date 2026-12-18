@@ -1,5 +1,5 @@
 # worker-agent (ADR-28): answers the questions the api records (qa.outbox question.received),
-# docs/v3/06-api-v1.md §6. No port and no Service: it only reads and writes the database.
+# docs/design/api.md §8. No port and no Service: it only reads and writes the database.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

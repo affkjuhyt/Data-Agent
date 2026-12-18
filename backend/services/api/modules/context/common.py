@@ -242,7 +242,7 @@ def page_readable(
 
 async def reader_settings(principal: Principal) -> dict[str, str]:
     """app.knowledge_reader, app.data_space_ids and app.clearance for a reader transaction
-    (docs/v3/07-database.md "Kết nối từ ứng dụng"): with them svc_context sees knowledge rows only
+    (docs/design/database.md §3.2): with them svc_context sees knowledge rows only
     as the caller may (BR-163)."""
     async with transaction(ROLE, principal) as session:
         spaces = await readable_data_spaces(session, principal)
