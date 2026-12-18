@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, null, select, text, update
 
 from libs import metrics, rest_source, source_drivers, tabular
 from libs.dataagent_db import scoped_session, space_schema, versioning
@@ -638,7 +638,8 @@ def _take_labels(copy: catalog.ColumnMeta, scanned: catalog.ColumnMeta) -> None:
     ):
         copy.pii_label = scanned.pii_label
         copy.pii_confirmed = scanned.pii_confirmed
-        copy.pii_evidence = scanned.pii_evidence
+        # SQL NULL: the ORM writes None to a JSONB column as JSON null.
+        copy.pii_evidence = null() if scanned.pii_evidence is None else scanned.pii_evidence
     for field in ("display_name", "unit"):
         if getattr(copy, field) is None and getattr(scanned, field) is not None:
             setattr(copy, field, getattr(scanned, field))

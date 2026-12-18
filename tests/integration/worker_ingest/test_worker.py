@@ -279,6 +279,14 @@ async def test_a_loaded_copy_takes_the_scanned_tables_labels_on_every_run(
     scanned_column("phone", 2)
     await run()
     assert labels(copy)[2] == ("phone", None, None, False)
+    assert (
+        seed.one(
+            "SELECT pii_evidence IS NULL FROM catalog.column_meta"
+            " WHERE dataset_id = %s AND name = 'phone'",
+            copy,
+        )
+        is True
+    )
 
     # A job of an archived source loads nothing, even run by hand.
     with seed.conn.cursor() as cur:
