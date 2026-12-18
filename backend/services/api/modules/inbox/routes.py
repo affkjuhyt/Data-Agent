@@ -180,26 +180,45 @@ def _excluded(row: inbox.HitlRequest, principal: Principal) -> bool:
     return str(principal.user_id) in ((row.context or {}).get("excluded_approver_ids") or [])
 
 
-def _can_decide(
-    row: inbox.HitlRequest, principal: Principal, org_caps: frozenset[str], groups: Collection[str]
-) -> bool:
-    return (
-        row.status in PENDING
-        and _holds(row, principal, org_caps, groups)
-        and not _excluded(row, principal)
-    )
-
-
 async def _group_names(session: AsyncSession, principal: Principal) -> set[str]:
     return set((await session.scalars(_my_groups(principal))).all())
 
 
-def _view(
-    row: inbox.HitlRequest, principal: Principal, org_caps: frozenset[str], groups: Collection[str]
-) -> HitlView:
-    view = HitlView.model_validate(row, from_attributes=True)
-    view.can_decide = _can_decide(row, principal, org_caps, groups)
-    return view
+def _by_rule(row: inbox.HitlRequest) -> Any:
+    return (row.response or {}).get("by_rule") if row.status == "answered" else None
+
+
+def _hitl_gate(
+    row: inbox.HitlRequest,
+    steps: list[inbox.HitlApprovalStep],
+    principal: Principal,
+    org_caps: frozenset[str],
+    groups: Collection[str],
+    self_steps: list[str],
+) -> None:
+    """Raises the Problem :resolve answers whatever the body; the listing's can_decide is this."""
+    # AC-07-08-05: what a behaviour rule answered a person may correct, with another option.
+    if row.status not in PENDING and not _by_rule(row):
+        raise Problem(409, "invalid_state", f"The request is already {row.status}.")
+    if row.kind == "approve_proposal":
+        # Resolving it here would close it with the proposal still undecided, hidden from
+        # every reviewer: the proposal's own decision closes it.
+        raise Problem(
+            409,
+            "invalid_state",
+            f"Decide the proposal instead: POST /v1/proposals/{row.source_ref}:decide.",
+        )
+    current = next((s for s in steps if s.decision is None), None)
+    # In a chain the step's named approver may decide even when the request names another assignee.
+    step_approver = current is not None and current.approver_id == principal.user_id
+    if not step_approver and not _holds(row, principal, org_caps, groups):
+        raise Problem(403, "forbidden", "Only the assignee can resolve this request.")
+    if _excluded(row, principal):
+        # Named by the module that asked (the filer, the closer of the period). Not even a
+        # reassign: they would pick who approves their own request. The org's switch lifts it.
+        if not principal.self_approval:
+            raise Problem(403, "forbidden", "You may not decide this request.")
+        self_steps.append("hitl.excluded_approver")
 
 
 @router.get(
@@ -293,9 +312,14 @@ async def list_inbox(
     )
     async with transaction(ROLE, principal) as session:
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
-        groups = await _group_names(session, principal)
+        decidable = await _decidable(session, rows, principal, org_caps, data_space)
     return Page(
-        items=[_view(row, principal, org_caps, groups) for row in rows],
+        items=[
+            HitlView.model_validate(row, from_attributes=True).model_copy(
+                update={"can_decide": row.id in decidable}
+            )
+            for row in rows
+        ],
         next_page_token=token,
     )
 
@@ -379,8 +403,8 @@ async def get_hitl(
     async with transaction(ROLE, principal) as session:
         row = await _hitl(session, request_id, principal, data_space, org_caps)
         steps = await _steps(session, row.id)
-        groups = await _group_names(session, principal)
-    return _detail(row, steps, can_decide=_can_decide(row, principal, org_caps, groups))
+        decidable = await _decidable(session, [row], principal, org_caps, data_space)
+    return _detail(row, steps, can_decide=row.id in decidable)
 
 
 async def _is_assignee(
@@ -496,11 +520,13 @@ async def resolve_hitl(
     note = (body.note or "").strip() or None
     async with transaction(ROLE, principal) as session:
         row = await _hitl(session, request_id, principal, data_space, org_caps, lock=True)
-        # AC-07-08-05: what a behaviour rule answered a person may correct, with another option;
-        # the correction counts against the rule (worker behavior_rules.corrected).
-        by_rule = (row.response or {}).get("by_rule") if row.status == "answered" else None
-        if row.status not in PENDING and not by_rule:
-            raise Problem(409, "invalid_state", f"The request is already {row.status}.")
+        steps = await _steps(session, row.id)
+        by_group = row.assignee_id is None and row.assignee_group is not None
+        groups = await _group_names(session, principal) if by_group else ()
+        self_steps: list[str] = []
+        _hitl_gate(row, steps, principal, org_caps, groups, self_steps)
+        # The correction of a rule's answer counts against the rule (worker behavior_rules.corrected).
+        by_rule = _by_rule(row)
         if by_rule and (
             body.decision != "answer"
             or body.option is None
@@ -511,30 +537,7 @@ async def resolve_hitl(
                 "invalid_state",
                 "A rule answered this request: correct it by answering another option.",
             )
-        if row.kind == "approve_proposal":
-            # Resolving it here would close it with the proposal still undecided, hidden from
-            # every reviewer: the proposal's own decision closes it.
-            raise Problem(
-                409,
-                "invalid_state",
-                f"Decide the proposal instead: POST /v1/proposals/{row.source_ref}:decide.",
-            )
-        steps = await _steps(session, row.id)
         chained = any(s.decision is None for s in steps)
-        # In a chain the step's named approver may decide even when the request names another assignee.
-        step_approver = (
-            chained
-            and next(s for s in steps if s.decision is None).approver_id == principal.user_id
-        )
-        if not step_approver and not await _is_assignee(session, row, principal, org_caps):
-            raise Problem(403, "forbidden", "Only the assignee can resolve this request.")
-        self_steps: list[str] = []
-        if _excluded(row, principal):
-            # Named by the module that asked (the filer, the closer of the period). Not even a
-            # reassign: they would pick who approves their own request. The org's switch lifts it.
-            if not principal.self_approval:
-                raise Problem(403, "forbidden", "You may not decide this request.")
-            self_steps.append("hitl.excluded_approver")
         if body.decision == "approve" and two_people(
             principal,
             row.created_by,
@@ -747,21 +750,12 @@ async def decide_proposal(
     accepting = body.decision in ACCEPT
     async with transaction(ROLE, principal) as session:
         row = await _proposal(session, proposal_id, principal, data_space, lock=True)
-        if row.status not in DECIDABLE_PROPOSAL or row.expires_at <= _now():
-            raise Problem(
-                409, "invalid_state", f"The proposal is {row.status} and cannot be decided."
-            )
-        _require_decider(principal, row)
-        if accepting and (newer := await _changed_since(session, row)) is not None:
-            raise Problem(409, "conflict", _stale_reason(newer))
         # Each step the caller takes on their own work writes its own audit row.
         self_steps: list[str] = []
-        if two_people(
-            principal,
-            row.proposed_by,
-            message="The proposer cannot review their own proposal.",
-        ):
-            self_steps.append("proposal.review")
+        reviews = (await _reviews(session, [row.id])).get(row.id, [])
+        chain_step = _proposal_gate(principal, row, reviews, self_steps)
+        if accepting and (newer := await _changed_since(session, row)) is not None:
+            raise Problem(409, "conflict", _stale_reason(newer))
         if accepting and row.kind == "data_product" and row.target_service == "context":
             # The activation is approved by the owner, who is not the creator (BR-175). The
             # proposer is whoever submitted, maybe an editor, so the creator accepting is their
@@ -774,16 +768,6 @@ async def decide_proposal(
                 " unless the organisation allows self-approval.",
             ):
                 self_steps.append("data_product.activate")
-        author = _authored_by(row)
-        # AC-03-05-06: whoever wrote the version does not approve it (BR-62).
-        if (
-            row.kind == "skill_publish"
-            and author is not None
-            and two_people(
-                principal, author, message="The author of the skill version cannot approve it."
-            )
-        ):
-            self_steps.append("skill_publish.author")
         if accepting and row.eval_run_id is not None and not body.reviewed_regressions:
             run = await session.scalar(
                 select(evaluation.EvalRun).where(evaluation.EvalRun.id == row.eval_run_id)
@@ -794,52 +778,6 @@ async def decide_proposal(
                     "business_rule_violated",
                     f"{run.regressions} evaluation item(s) changed result; review each before accepting (BR-28).",
                 )
-        reviews = list(
-            (
-                await session.scalars(
-                    select(inbox.ProposalReview)
-                    .where(inbox.ProposalReview.proposal_id == row.id)
-                    .order_by(inbox.ProposalReview.decided_at, inbox.ProposalReview.step)
-                )
-            ).all()
-        )
-        # The chain so far: the plain accepts since the last request_changes or edit. An edit
-        # (accept_with_edit) is new content nobody else has seen, so it restarts the chain, and the
-        # person who wrote it may not accept it: they are its author now (BR-62, BR-119).
-        accepted_before: list[inbox.ProposalReview] = []
-        editors: set[uuid.UUID] = set()
-        for review in reviews:
-            if review.decision == "accept":
-                accepted_before = [*accepted_before, review]
-            else:
-                accepted_before = []
-                if review.decision == "accept_with_edit":
-                    editors.add(review.reviewer_id)
-                elif review.decision == "request_changes":
-                    editors = set()
-        if two_people(
-            principal,
-            *editors,
-            message="Whoever edited the proposal cannot also accept the edit.",
-        ):
-            self_steps.append("proposal.accept_edit")
-        chain_step = len(accepted_before) + 1
-        second = _second_step(row)
-        if chain_step > 1:
-            # BR-119 second step: the controller (AC06), another person than the first reviewer;
-            # BR-96: an org-wide skill's is the system administrator's (AC05).
-            if second not in principal.capabilities:
-                raise Problem(
-                    403, "forbidden", f"The second approval step needs the {second} capability."
-                )
-            if two_people(
-                principal,
-                *(r.reviewer_id for r in accepted_before),
-                message="The second approval step must be another person than the first (BR-119).",
-                status=422,
-                code="business_rule_violated",
-            ):
-                self_steps.append("proposal.second_step")
         if (
             row.kind == "forecast_model"
             and body.decision in ("accept", "reject")
@@ -882,7 +820,7 @@ async def decide_proposal(
                     inbox.HitlRequest.status.in_(PENDING),
                 )
                 .values(
-                    assignee_capability=second,
+                    assignee_capability=_second_step(row),
                     updated_by=principal.user_id,
                     updated_at=_now(),
                 )
@@ -959,6 +897,139 @@ def _authored_by(row: inbox.Proposal) -> uuid.UUID | None:
         return uuid.UUID(str(raw)) if raw else None
     except ValueError:
         return None
+
+
+def _proposal_gate(
+    principal: Principal,
+    row: inbox.Proposal,
+    reviews: list[inbox.ProposalReview],
+    self_steps: list[str],
+) -> int:
+    """Raises the Problem :decide answers whatever the decision (the listing's can_decide is
+    this); returns the approval step the caller's decision would take."""
+    if row.status not in DECIDABLE_PROPOSAL or row.expires_at <= _now():
+        raise Problem(409, "invalid_state", f"The proposal is {row.status} and cannot be decided.")
+    _require_decider(principal, row)
+    if two_people(
+        principal, row.proposed_by, message="The proposer cannot review their own proposal."
+    ):
+        self_steps.append("proposal.review")
+    author = _authored_by(row)
+    # AC-03-05-06: whoever wrote the version does not approve it (BR-62).
+    if (
+        row.kind == "skill_publish"
+        and author is not None
+        and two_people(
+            principal, author, message="The author of the skill version cannot approve it."
+        )
+    ):
+        self_steps.append("skill_publish.author")
+    # The chain so far: the plain accepts since the last request_changes or edit. An edit
+    # (accept_with_edit) is new content nobody else has seen, so it restarts the chain, and the
+    # person who wrote it may not accept it: they are its author now (BR-62, BR-119).
+    accepted_before: list[inbox.ProposalReview] = []
+    editors: set[uuid.UUID] = set()
+    for review in reviews:
+        if review.decision == "accept":
+            accepted_before = [*accepted_before, review]
+        else:
+            accepted_before = []
+            if review.decision == "accept_with_edit":
+                editors.add(review.reviewer_id)
+            elif review.decision == "request_changes":
+                editors = set()
+    if two_people(
+        principal, *editors, message="Whoever edited the proposal cannot also accept the edit."
+    ):
+        self_steps.append("proposal.accept_edit")
+    chain_step = len(accepted_before) + 1
+    if chain_step > 1:
+        # BR-119 second step: the controller (AC06), another person than the first reviewer;
+        # BR-96: an org-wide skill's is the system administrator's (AC05).
+        second = _second_step(row)
+        if second not in principal.capabilities:
+            raise Problem(
+                403, "forbidden", f"The second approval step needs the {second} capability."
+            )
+        if two_people(
+            principal,
+            *(r.reviewer_id for r in accepted_before),
+            message="The second approval step must be another person than the first (BR-119).",
+            status=422,
+            code="business_rule_violated",
+        ):
+            self_steps.append("proposal.second_step")
+    return chain_step
+
+
+async def _reviews(
+    session: AsyncSession, proposal_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[inbox.ProposalReview]]:
+    by_proposal: dict[uuid.UUID, list[inbox.ProposalReview]] = {}
+    for review in await session.scalars(
+        select(inbox.ProposalReview)
+        .where(inbox.ProposalReview.proposal_id.in_(list(proposal_ids)))
+        .order_by(inbox.ProposalReview.decided_at, inbox.ProposalReview.step)
+    ):
+        by_proposal.setdefault(review.proposal_id, []).append(review)
+    return by_proposal
+
+
+def _passes(gate: Any, *args: Any) -> bool:
+    try:
+        gate(*args, [])
+    except Problem:
+        return False
+    return True
+
+
+async def _decidable(
+    session: AsyncSession,
+    rows: list[inbox.HitlRequest],
+    principal: Principal,
+    org_caps: frozenset[str],
+    data_space: uuid.UUID,
+) -> set[uuid.UUID]:
+    """The requests whose decide route (:resolve, or :decide for a proposal's) would take a
+    decision of the caller's: the routes' own gates, read in a few queries for the page."""
+    by_proposal = [r for r in rows if r.kind == "approve_proposal" and r.source_ref is not None]
+    others = [r for r in rows if r.kind != "approve_proposal"]
+    decidable: set[uuid.UUID] = set()
+    if by_proposal:
+        proposals = {
+            p.id: p
+            for p in await session.scalars(
+                select(inbox.Proposal).where(
+                    inbox.Proposal.id.in_([r.source_ref for r in by_proposal]),
+                    inbox.Proposal.org_id == principal.org_id,
+                    inbox.Proposal.data_space_id == data_space,
+                )
+            )
+        }
+        reviews = await _reviews(session, list(proposals))
+        decidable |= {
+            r.id
+            for r in by_proposal
+            if r.source_ref in proposals
+            and _passes(
+                _proposal_gate, principal, proposals[r.source_ref], reviews.get(r.source_ref, [])
+            )
+        }
+    if others:
+        steps: dict[uuid.UUID, list[inbox.HitlApprovalStep]] = {}
+        for step in await session.scalars(
+            select(inbox.HitlApprovalStep)
+            .where(inbox.HitlApprovalStep.hitl_request_id.in_([r.id for r in others]))
+            .order_by(inbox.HitlApprovalStep.step)
+        ):
+            steps.setdefault(step.hitl_request_id, []).append(step)
+        groups = await _group_names(session, principal)
+        decidable |= {
+            r.id
+            for r in others
+            if _passes(_hitl_gate, r, steps.get(r.id, []), principal, org_caps, groups)
+        }
+    return decidable
 
 
 def _require_decider(principal: Principal, row: inbox.Proposal) -> None:

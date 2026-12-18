@@ -2347,3 +2347,81 @@ async def test_default_list_unchanged(team: Team) -> None:
     assert set(listed) == {str(mine)}
     assert listed == await _listed(team, "reviewer", assignee="me")
     assert listed[str(mine)]["can_decide"] is True
+
+
+async def test_excluded_approver_can_decide_when_the_org_allows_self_approval(team: Team) -> None:
+    team.seed.allow_self_approval(team.org)
+    metric = uuid.uuid4()
+    request = _on_metric(
+        team,
+        metric,
+        assignee_capability="approve",
+        context=Json({"excluded_approver_ids": [str(team.users["reviewer"])]}),
+    )
+    listed = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert listed[str(request)]["can_decide"] is True
+
+
+async def test_the_current_step_approver_can_decide(team: Team) -> None:
+    metric = uuid.uuid4()
+    request = _on_metric(team, metric, kind="period_exception", assignee_id=team.users["proposer"])
+    team.seed.row(
+        "inbox.hitl_approval_step",
+        org_id=team.org,
+        hitl_request_id=request,
+        step=1,
+        approver_id=team.users["reviewer"],
+        approver_role="steward",
+    )
+    listed = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert listed[str(request)]["can_decide"] is True
+    async with client(team) as api:
+        detail = await api.get(f"/v1/hitl-requests/{request}", headers=team.headers("reviewer"))
+        resolved = await api.post(
+            f"/v1/hitl-requests/{request}:resolve",
+            headers=team.headers("reviewer"),
+            json={"decision": "approve"},
+        )
+    assert detail.json()["can_decide"] is True
+    assert resolved.status_code == 200, resolved.text
+
+
+async def test_a_proposals_request_can_decide_as_its_decide_route(team: Team) -> None:
+    metric = uuid.uuid4()
+    plain = _proposal(team)
+    two_step = _proposal(team, requires_compliance=True)
+    team.seed.row(
+        "inbox.proposal_review",
+        org_id=team.org,
+        proposal_id=two_step,
+        step=1,
+        reviewer_id=team.users["reviewer"],
+        decision="accept",
+    )
+    requests = {
+        p: _on_metric(
+            team,
+            metric,
+            kind="approve_proposal",
+            source_service="inbox",
+            source_ref=p,
+            assignee_capability="approve",
+        )
+        for p in (plain, two_step)
+    }
+
+    async def decidable(who: str) -> set[uuid.UUID]:
+        listed = await _listed(team, who, subject_kind="metric", subject_id=str(metric))
+        return {p for p, r in requests.items() if listed[str(r)]["can_decide"]}
+
+    # The proposer reviews neither; the first reviewer is not the second step (BR-119).
+    assert await decidable("proposer") == set()
+    assert await decidable("reviewer") == {plain}
+    assert await decidable("controller") == {plain, two_step}
+    async with client(team) as api:
+        refused = await api.post(
+            f"/v1/proposals/{two_step}:decide",
+            headers=team.headers("reviewer"),
+            json={"decision": "reject", "note": "Không"},
+        )
+    assert refused.status_code in (403, 422), refused.text
