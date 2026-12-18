@@ -1,4 +1,4 @@
-"""The prepared plan of an investigation opened from an alert (AL-11, ANALYTICS_SPEC F-20 B.4).
+"""The prepared plan of an investigation opened from an alert (docs/design/analytics.md §9.6).
 
 The api creates the investigation as a workspace (created_from alert) and shows its plan in the
 notebook; "Chạy điều tra" sends the plan's question to Ask in a new conversation put in that

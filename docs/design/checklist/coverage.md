@@ -115,17 +115,17 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC-07-01 | Định nghĩa chỉ số | done | 2/2 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04 (người dùng chọn 13/12): công thức đọc cột mà chính sách cột hoặc che áp cho người chạy thử thì là break "không biên dịch được: cột X ngoài quyền", không chứng nhận được; bảng chỉ có chính sách hàng vẫn giữ lại số. 05: tháng có mẫu số bằng 0 thì để trống, không lỗi, xem trước có cảnh báo "Mẫu số (…) bằng 0". 08: tỷ lệ toàn hàng tính lại từ tử và mẫu. |
 | UC-07-02 | Khai báo quan hệ, từ đồng nghĩa, ví dụ | done | 2/2 | 4/4 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026). 02: trước khi mở đề xuất, quan hệ được kiểm khoá theo cardinality (khoá có giá trị lặp thì nối sẽ nhân dòng) và ví dụ gắn một chỉ số trả một số được so với chỉ số cùng kỳ; trượt thì ghi check_result (passed false, lý do) và không gửi duyệt; SQL ví dụ không chạy cũng ghi trượt (v3_0077, API trả check_result). 05: ví dụ active đọc cột đã bị xoá thành stale khi áp thay đổi schema, chỉ ví dụ active vào ngữ cảnh mô hình. |
 | UC-07-03 | Duyệt đề xuất | done | 1/1 | 3/3 | 6/6 | claude · Đủ 6 tiêu chí bắt buộc có test (13/12/2026). 04: dịch vụ sở hữu không áp dụng được (trả false hay ném lỗi) thì đề xuất apply_failed và người duyệt nhận cảnh báo cao một lần. 05: đề xuất khác trên cùng đối tượng (chỉ số với metric_change) đã áp dụng sau khi đề xuất này tạo thì GET trả diff_stale và lý do, chấp nhận bị 409 conflict, nút Chấp nhận khoá; từ chối vẫn được. 07: housekeeping hằng giờ chuyển đề xuất chờ quá expires_at (30 ngày) sang expired, đóng thẻ duyệt, báo người phụ trách Data Space; 29 ngày giữ nguyên. |
-| UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 6/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07: ngưỡng trọng yếu BR-120 là hàm thuần (conflict/rules.is_material: số tiền lệch quá 0,05% hoặc số đếm lệch quá 0 là trọng yếu; materiality của thứ tự thẩm quyền đang hiệu lực ghi đè), API tính material của xung đột từ độ lệch (delta_pct theo phần trăm như worker ghi) và gợi ý theo đó. Còn 04 (nguồn mất kết nối khi đang so thì chờ dữ liệu): chưa có bộ phát hiện xung đột giữa hai nguồn dữ liệu lúc trả lời, chỉ có xung đột giữa tài liệu. |
+| UC-07-04 | Xử lý xung đột dữ liệu | partial | 2/2 | 3/3 | 6/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md 13/12/2026: 07: ngưỡng trọng yếu BR-120 là hàm thuần (conflict/rules.is_material: số tiền lệch quá 0,05% hoặc số đếm lệch quá 0 là trọng yếu; materiality của thứ tự thẩm quyền đang hiệu lực ghi đè), API tính material của xung đột từ độ lệch (delta_pct theo phần trăm như worker ghi) và gợi ý theo đó. Còn 04 (nguồn mất kết nối khi đang so thì chờ dữ liệu): chưa có bộ phát hiện xung đột giữa hai nguồn dữ liệu lúc trả lời, chỉ có xung đột giữa tài liệu. |
 | UC-07-05 | Khai báo thẩm quyền nguồn | done | 1/1 | 1/1 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 03: thứ tự thẩm quyền trên nguồn mà số của một kỳ đã nộp đã đọc (query run trên snapshot của kỳ chốt filed) cần bước hai của AC06 (second_step compliance); chưa có hiệu lực cho tới khi chuỗi duyệt xong. |
 | UC-07-06 | Đánh giá lớp ngữ cảnh | done | 2/2 | 2/2 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 2/2, bảng 2/2 |
-| UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 7/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. 10: metric da_hitl_channel_delivery_seconds (mở yêu cầu → kênh nhận thẻ), đo tải trong test tích hợp 200 thẻ theo đợt 10, kênh Teams giả trễ 200 ms; p95 cộng chu kỳ relay ≤ 10 giây. Đo trên kênh Teams thật của cụm chưa làm. |
+| UC-07-07 | Trả lời yêu cầu của agent | partial | 1/1 | 2/2 | 7/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md 13/12/2026: 05: housekeeping nhắc người được giao khi yêu cầu quá hạn, sau 1 giờ chuyển người phụ trách dự phòng (hitl.reassigned), không ai trả lời thay, lượt chạy vẫn chờ; checkpoint của agent giữ hẹn giờ riêng. 08: yêu cầu rủi ro cao do agent đề xuất loại chủ agent khỏi người duyệt, giao cho người có quyền approve. 09: yêu cầu làm rõ mặc định mức thấp hạn 2 giờ; ghi dữ liệu kỳ đã nộp (retro_change, writeback kỳ đã nộp) luôn mức cao hạn 1 ngày làm việc. 10: metric da_hitl_channel_delivery_seconds (mở yêu cầu → kênh nhận thẻ), đo tải trong test tích hợp 200 thẻ theo đợt 10, kênh Teams giả trễ 200 ms; p95 cộng chu kỳ relay ≤ 10 giây. Đo trên kênh Teams thật của cụm chưa làm. |
 | UC-07-08 | Biến quyết định thành quy tắc | done | 2/2 | 2/2 | 4/4 | claude · Đủ 4 tiêu chí bắt buộc có test (13/12/2026), worker_agent/behavior_rules.py. 01: quyết định có "Ghi nhớ thành quy tắc" thành quy tắc auto_handle nháp origin hitl (điều kiện từ tình huống, hành động là phương án đã chọn, review_at +90 ngày), chạy thử 30 ngày (số lần tự xử lý, số lần vẫn hỏi người, agent ảnh hưởng) và báo người phụ trách Data Space; chỉ người phụ trách hoặc người dự phòng kích hoạt. 03: lúc mở yêu cầu HITL, quy tắc auto_handle khớp thì trả lời thay (hitl.resolved by_rule), nhưng require_approval khớp thì thắng và màn hiện cả hai (context.rules). 04: nhắc trước 7 ngày, hết hiệu lực tại review_at. 05: người sửa câu trả lời của quy tắc qua :resolve với phương án khác đếm vào override_count; lần thứ hai quy tắc disabled, tình huống sau hỏi người. |
 | UC-07-09 | Quản lý thuật ngữ và cách hiểu câu hỏi | done | 2/2 | 3/3 | 3/3 | claude · Đủ 3 tiêu chí bắt buộc có test (13/12/2026). 01: thuật ngữ nhiều nghĩa có mặc định thì planner đọc theo mặc định (glossary render) và plan ghi chip "Thuật ngữ" nêu nghĩa đã dùng, nguồn default hay chosen (glossary.readings); không mặc định, không chọn thì hỏi lại, không có chip. 05: cách hiểu riêng của người hỏi (user_term_pref) chỉ dùng trong hội thoại riêng; hội thoại trong phiên chung (báo cáo, chia sẻ) và câu hỏi kỳ chốt (knowledge_mode period_close) đọc nghĩa của Data Space. |
-| UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 7/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
+| UC-07-10 | Biên soạn và cập nhật trang tri thức | partial | 6/6 | 7/7 | 7/7 | claude · 1/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md 13/12/2026: 07 (trigger từ chối số viết tay, claim thiếu, claim không nguồn), 08 (API 404 và mục lục không có trang khi người đọc thiếu Data Space của nguồn), 09 (bản nháp thứ hai, người duyệt chứng nhận, nguồn ngoài chưa chứng nhận) có test. Còn 01, 05, 06: chưa có bộ biên soạn trang (knowledge-runs trả 501). |
 | UC-07-11 | Rà soát tri thức định kỳ | partial | 4/4 | 5/5 | 5/5 | claude · 13/12/2026: 07 có test API (dismiss cần lý do 422, ẩn 90 ngày, phát hiện đã xử lý 409). Còn 01, 02, 03, 06: chưa có lượt rà soát (lint) tri thức. |
 | UC-07-12 | Lưu câu trả lời thành tri thức | partial | 2/2 | 6/6 | 4/4 | claude · 13/12/2026: 06 có test CSDL (người lưu câu trả lời không tự duyệt). Còn 01, 04, 05: :from-answer trả 501 vì chưa có bộ biên soạn. |
-| UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 7/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối). |
-| UC-07-14 | Error Book | partial | 8/9 | 11/11 | 5/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-07-13 | Quản lý data product | partial | 12/12 | 11/11 | 7/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md 13/12/2026: 06 có test CSDL (owner trùng steward, người tạo tự kích hoạt bị từ chối). |
+| UC-07-14 | Error Book | partial | 8/9 | 11/11 | 5/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 
 ### P08 Theo dõi, cảnh báo, báo cáo và kênh ngoài
 
@@ -155,69 +155,69 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | UC-10-01 | Hỏi theo thời điểm | partial | 1/1 | 1/1 | 4/6 | claude · C4 13/12/2026: agent đọc số đã nộp: query_metric ở chế độ period_close đọc period.published_result của kỳ chốt (query_run route period_snapshot, question.as_of = ngày nghiệp vụ; AC-10-01-01 nhưng chưa đọc Parquet bằng DuckDB như tiêu chí ghi), câu hỏi theo dữ liệu hiện tại có kỳ đã nộp trả cả hai số (AC-10-01-02/05); mỗi tool khai báo chế độ nó tôn trọng, tool khác bị từ chối trước khi đọc; knowledge_at lọc cả bảng nối, chọn phiên bản SCD2 và ngày cuối kỳ của số dư (AC-10-01-03). AC-10-01-04: kỳ không có dữ liệu thì query_metric nêu các tháng có dữ liệu và không trả số; AC-10-01-06: câu hỏi có ngày trên chỉ số không có chiều thời gian ghi "tính trên dữ liệu hiện tại" (13/12/2026). Còn AC-10-01-07 (tải) và đọc Parquet của kỳ bằng DuckDB |
-| UC-10-02 | Chốt kỳ | partial | 2/2 | 2/2 | 4/7 | claude · 4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-10-02 | Chốt kỳ | partial | 2/2 | 2/2 | 4/7 | claude · 4/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 | UC-10-03 | Đóng băng số đã công bố | done | 1/1 | 1/1 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 1/1, bảng 1/1 |
-| UC-10-04 | Xử lý thay đổi hồi tố | partial | 1/1 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-10-05 | So sánh hai bản hoặc hai thời điểm | partial | 2/2 | 3/3 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-10-04 | Xử lý thay đổi hồi tố | partial | 1/1 | 2/2 | 2/6 | claude · 2/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-10-05 | So sánh hai bản hoặc hai thời điểm | partial | 2/2 | 3/3 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 
 ### P11 Quản trị hệ thống và bảo mật
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-11-01 | Quản lý người dùng và vai trò | partial | 2/2 | 5/5 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-11-02 | Phân quyền dữ liệu | partial | 2/2 | 1/1 | 5/8 | claude · 5/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-11-03 | Tra cứu nhật ký kiểm toán | partial | 2/2 | 2/2 | 2/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-11-01 | Quản lý người dùng và vai trò | partial | 2/2 | 5/5 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-11-02 | Phân quyền dữ liệu | partial | 2/2 | 1/1 | 5/8 | claude · 5/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-11-03 | Tra cứu nhật ký kiểm toán | partial | 2/2 | 2/2 | 2/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 | UC-11-04 | Giám sát hệ thống | todo | 1/1 | 1/1 | 0/5 |  |
-| UC-11-05 | Cấu hình mô hình và chính sách AI | partial | 8/8 | 4/4 | 1/8 | claude · 1/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-11-05 | Cấu hình mô hình và chính sách AI | partial | 8/8 | 4/4 | 1/8 | claude · 1/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 | UC-11-06 | Xử lý yêu cầu của chủ thể dữ liệu | todo | 2/2 | 2/2 | 0/5 |  |
-| UC-11-07 | Yêu cầu và cấp quyền | partial | 2/2 | 1/1 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-11-08 | Quản lý thành viên Data Space | partial | 2/2 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-11-07 | Yêu cầu và cấp quyền | partial | 2/2 | 1/1 | 5/6 | claude · 5/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-11-08 | Quản lý thành viên Data Space | partial | 2/2 | 2/2 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 
 ### P12 Tích hợp MCP và API
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-12-01 | Cấp quyền cho client | partial | 2/2 | 1/1 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-12-02 | Gọi công cụ qua MCP | partial | 1/1 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-12-03 | Nhận sự kiện qua webhook | partial | 2/2 | 2/2 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-12-01 | Cấp quyền cho client | partial | 2/2 | 1/1 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-12-02 | Gọi công cụ qua MCP | partial | 1/1 | 2/2 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-12-03 | Nhận sự kiện qua webhook | partial | 2/2 | 2/2 | 1/5 | claude · 1/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 | UC-12-04 | Theo dõi sử dụng tích hợp | todo | 1/1 | 1/1 | 0/4 |  |
 
 ### P13 Quản lý agent
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-13-01 | Tạo agent từ mô tả | partial | 2/2 | 2/3 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-02 | Cấu hình agent | partial | 2/2 | 2/3 | 8/9 | claude · 8/9 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-03 | Đặt trigger | partial | 1/1 | 1/1 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-04 | Chạy thử và đánh giá agent | partial | 2/2 | 2/2 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-05 | Triển khai và quay lui phiên bản agent | partial | 2/2 | 2/2 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-06 | Theo dõi và can thiệp lượt chạy | partial | 2/2 | 2/2 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-07 | Quản lý bộ nhớ agent | partial | 2/2 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-13-08 | Điều phối nhiều agent | partial | 2/2 | 2/2 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-13-01 | Tạo agent từ mô tả | partial | 2/2 | 2/3 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-02 | Cấu hình agent | partial | 2/2 | 2/3 | 8/9 | claude · 8/9 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-03 | Đặt trigger | partial | 1/1 | 1/1 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-04 | Chạy thử và đánh giá agent | partial | 2/2 | 2/2 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-05 | Triển khai và quay lui phiên bản agent | partial | 2/2 | 2/2 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-06 | Theo dõi và can thiệp lượt chạy | partial | 2/2 | 2/2 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-07 | Quản lý bộ nhớ agent | partial | 2/2 | 2/2 | 3/5 | claude · 3/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-13-08 | Điều phối nhiều agent | partial | 2/2 | 2/2 | 2/5 | claude · 2/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 
 ### P14 Thu thập chủ động và hợp nhất
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-14-01 | Đăng ký mục tiêu và nguồn thu thập | partial | 4/4 | 2/2 | 4/8 | claude · 4/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-14-02 | Suy ngược schema nguồn có cấu trúc | partial | 3/3 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-14-03 | Xử lý thay đổi cấu trúc và hoàn tác schema | partial | 3/3 | 4/4 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-14-04 | Duyệt dữ liệu thu thập | partial | 4/4 | 4/4 | 6/7 | claude · 6/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-14-05 | Hợp nhất và tổng quát hoá dữ liệu | partial | 9/9 | 7/7 | 3/8 | claude · 3/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-14-06 | Giám sát thu thập | partial | 5/5 | 3/3 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-14-01 | Đăng ký mục tiêu và nguồn thu thập | partial | 4/4 | 2/2 | 4/8 | claude · 4/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-14-02 | Suy ngược schema nguồn có cấu trúc | partial | 3/3 | 3/3 | 4/6 | claude · 4/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-14-03 | Xử lý thay đổi cấu trúc và hoàn tác schema | partial | 3/3 | 4/4 | 3/6 | claude · 3/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-14-04 | Duyệt dữ liệu thu thập | partial | 4/4 | 4/4 | 6/7 | claude · 6/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-14-05 | Hợp nhất và tổng quát hoá dữ liệu | partial | 9/9 | 7/7 | 3/8 | claude · 3/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-14-06 | Giám sát thu thập | partial | 5/5 | 3/3 | 4/5 | claude · 4/5 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 
 ### P15 Dự báo
 
 | UC | Tên | Trạng thái | Endpoint | Bảng | Tiêu chí bắt buộc | Người làm, ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| UC-15-01 | Hỏi câu hỏi dự báo | partial | 4/4 | 5/5 | 2/7 | claude · 2/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-15-01 | Hỏi câu hỏi dự báo | partial | 4/4 | 5/5 | 2/7 | claude · 2/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 | UC-15-02 | Chuẩn bị dữ liệu dự báo | todo | 2/2 | 5/5 | 0/6 |  |
-| UC-15-03 | Huấn luyện và backtest mô hình | partial | 1/1 | 3/3 | 2/7 | claude · 2/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-15-03 | Huấn luyện và backtest mô hình | partial | 1/1 | 3/3 | 2/7 | claude · 2/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 | UC-15-04 | Duyệt và phát hành mô hình dự báo | done | 3/3 | 4/4 | 5/5 | claude · Đủ 5 tiêu chí bắt buộc có test; endpoint 3/3, bảng 4/4 |
-| UC-15-05 | Xem dự báo và chạy kịch bản | partial | 2/2 | 3/3 | 3/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-15-06 | Theo dõi độ chính xác và huấn luyện lại | partial | 2/2 | 3/3 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-15-07 | Dự báo giá điều hành theo công thức | partial | 8/8 | 8/8 | 2/8 | claude · 2/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
-| UC-15-08 | Sổ dự báo và tự chấm | partial | 4/4 | 5/5 | 3/8 | claude · 3/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong 10-design-checklist.md |
+| UC-15-05 | Xem dự báo và chạy kịch bản | partial | 2/2 | 3/3 | 3/7 | claude · 3/7 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-15-06 | Theo dõi độ chính xác và huấn luyện lại | partial | 2/2 | 3/3 | 1/6 | claude · 1/6 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-15-07 | Dự báo giá điều hành theo công thức | partial | 8/8 | 8/8 | 2/8 | claude · 2/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
+| UC-15-08 | Sổ dự báo và tự chấm | partial | 4/4 | 5/5 | 3/8 | claude · 3/8 tiêu chí bắt buộc có test (đếm 23/10/2026); còn thiếu xem mục UC trong coverage.md |
 
 ### P16 Lớp riêng lãnh đạo
 
@@ -1194,7 +1194,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC-07-03-02 | Thay thế | Cho đề xuất / Khi từ chối không ghi lý do / Thì bị từ chối; có lý do thì đề xuất rejected và lý do được lưu | API | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-03-03 | Thay thế | Cho đề xuất đổi NPL_RATIO đang dùng trong báo cáo đã nộp / Khi AC03 chấp nhận / Thì đề xuất chưa phát hành cho tới khi AC06 duyệt bước sau | API, CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-03-04 | Ngoại lệ | Cho dịch vụ sở hữu lỗi khi phát hành / Khi chấp nhận / Thì đề xuất chuyển Lỗi áp dụng và người duyệt nhận thông báo | API, CSDL | todo | `tests/integration/worker_agent/test_metric_changes.py` |
-| AC-07-03-05 | Ngoại lệ | Cho đối tượng đã bị đề xuất khác đổi khi đang chờ / Khi mở duyệt / Thì nút chấp nhận bị khoá cho tới khi tính lại diff | API, E2E | todo | `frontend/src/features/needs-you/details.test.tsx`, `tests/integration/api/test_inbox_eval.py` |
+| AC-07-03-05 | Ngoại lệ | Cho đối tượng đã bị đề xuất khác đổi khi đang chờ / Khi mở duyệt / Thì nút chấp nhận bị khoá cho tới khi tính lại diff | API, E2E | todo | `frontend/src/features/inbox/bodies.test.tsx`, `tests/integration/api/test_inbox_eval.py` |
 | AC-07-03-06 | Quy tắc | Cho bản nháp làm số câu đúng giảm từ 92 xuống 90 / Khi chấp nhận mà chưa mở 2 câu bị đổi kết quả / Thì bị từ chối; đã xem cả 2 thì chấp nhận được | API, E2E | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-03-07 | Quy tắc | Cho đề xuất chờ 31 ngày / Khi job hết hạn chạy / Thì đề xuất chuyển Hết hạn và trưởng nhóm nhận báo; 29 ngày thì giữ nguyên | CSDL | todo | `tests/integration/worker_agent/test_housekeeping.py` |
 | AC-07-03-08 | Quy tắc | Cho AC03 là người đề xuất / Khi AC03 gọi :decide / Thì bị từ chối | API | todo | `tests/integration/api/test_inbox_eval.py` |

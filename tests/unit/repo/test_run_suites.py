@@ -89,6 +89,13 @@ def test_what_no_import_reaches_runs_the_suite_whole() -> None:
     assert related(["docs/BACKLOG.md"], WORKER) == ([], False)
 
 
+def test_a_docs_change_runs_the_docs_test() -> None:
+    repo = rs.Suite("unit", "repo", "dataagent/dev-tools:local")
+    assert rs.suites_for_paths(["docs/design/agent.md"], [repo, WORKER]) == [repo]
+    files = {rs.DOCS_TEST: "", "tests/unit/repo/test_k8s_manifests.py": ""}
+    assert rs.related_tests(["CLAUDE.md"], repo, files) == ([rs.DOCS_TEST], False)
+
+
 def test_test_paths_in_pytest_args_go_to_their_own_suite() -> None:
     paths, flags = rs.split_targets(
         "-x tests/integration/api/test_qa_answers.py tests/integration/worker_agent/test_sql.py"

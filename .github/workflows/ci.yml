@@ -22,6 +22,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       checklist: ${{ steps.filter.outputs.checklist }}
       k8s: ${{ steps.filter.outputs.k8s }}
+      docs: ${{ steps.filter.outputs.docs }}
       deps: ${{ steps.filter.outputs.deps }}
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +59,13 @@ jobs:
               - deploy/**
               - tests/**
               - docs/design/**
+            docs:
+              - *workflow
+              - docs/**
+              - CLAUDE.md
+              - README.md
+              - frontend/src/**
+              - tests/unit/repo/test_docs.py
             k8s:
               - *workflow
               - deploy/k8s/**
@@ -405,6 +413,22 @@ jobs:
         run: kubeconform -strict -summary -ignore-missing-schemas deploy/k8s/
       - name: Structure, pod security and drift checks
         run: pytest tests/unit/repo/test_k8s_manifests.py -q
+
+  docs:
+    # docs/README.md §2: links and § anchors resolve, code cites existing sections, every
+    # design file is indexed. The repo suite runs it too, but only when Python changes.
+    name: Docs · conventions
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ".[test]"
+      - name: docs conventions (BLOCKING)
+        run: pytest tests/unit/repo/test_docs.py -q
 
   quality-gates:
     # import-linter, vulture, knip and prettier BLOCK (each is clean). Strict TypeScript is the

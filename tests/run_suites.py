@@ -97,9 +97,12 @@ SUITE_PYTEST_ARGS: dict[tuple[str, str], list[str]] = {
 SMALL_DOCKER_BYTES = 8 << 30
 SMALL_DOCKER_CPUS = "3"
 
+# Docs run one test of the repo suite, tests/unit/repo/test_docs.py (docs/README.md §2).
+DOCS_PREFIXES = ("docs/", "CLAUDE.md", "README.md")
+DOCS_TEST = "tests/unit/repo/test_docs.py"
 # Paths with no further meaning to this script: frontend code has its own
-# `make frontend-test`, docs and CI config run no Python.
-IRRELEVANT_PREFIXES = ("docs/", "frontend/", ".github/", ".claude/", "README", "CLAUDE.md")
+# `make frontend-test`, CI config runs no Python.
+IRRELEVANT_PREFIXES = ("frontend/", ".github/", ".claude/", "README")
 
 
 @dataclass(frozen=True)
@@ -173,6 +176,8 @@ def suites_for_paths(paths: list[str], every: list[Suite]) -> list[Suite]:
             for prefix, suites in OTHER_PREFIXES.items():
                 if path.startswith(prefix):
                     selected |= suites
+        elif path.startswith(DOCS_PREFIXES):
+            selected.add(REPO_SUITE)
         elif path.startswith(IRRELEVANT_PREFIXES):
             continue
         elif path.startswith(("backend/", "tests/")) or path in {
@@ -270,6 +275,9 @@ def related_tests(paths: list[str], suite: Suite, files: dict[str, str]) -> tupl
             # tests/conftest.py) runs the suites `changed` picks for it whole.
             if len(path.split("/")) <= 3:
                 whole = whole or bool(suites_for_paths([path], [suite]))
+            continue
+        if path.startswith(DOCS_PREFIXES):
+            picked |= {DOCS_TEST} & mine.keys()
             continue
         if path.startswith("backend/services/api/modules/") and suite.name == "api":
             name = path.split("/")[4]
