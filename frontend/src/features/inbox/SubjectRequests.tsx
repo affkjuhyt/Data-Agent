@@ -34,6 +34,7 @@ export function SubjectRequests({
   const inbox = useV1(
     ['listInbox', 'subject', subjectKind, subjectId],
     subjectId ? () => listInbox({ subject_kind: subjectKind, subject_id: subjectId }) : null,
+    { keepPrevious: false },
   );
   const items = (subjectId && inbox.data?.items) || [];
   const others = items.flatMap((r) => (!r.can_decide && r.assignee_id ? [r.assignee_id] : []));

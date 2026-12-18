@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AppStateProvider, useAppState } from '../../AppStateContext';
 import { ToastProvider } from '../../design-system/Toast';
 import type { HitlRequest, ResolveHitl } from '../../lib/v1/types';
-import { inboxFixture } from '../../mocks/fixtures';
+import { inboxFixture, proposalsFixture } from '../../mocks/fixtures';
 import { createAppRouter } from '../../router';
 import { RequestDrawer } from './RequestDrawer';
 import { SubjectRequests } from './SubjectRequests';
@@ -68,6 +68,10 @@ beforeEach(() => {
       resolved.push(body);
       rows = rows.map((r) => (r.id === id ? { ...r, status: 'answered' } : r));
       return HttpResponse.json({ ...rows.find((r) => r.id === id), can_decide: false });
+    }),
+    http.get('*/v1/proposals/:id', ({ params }) => {
+      const found = proposalsFixture().find((p) => p.id === params.id);
+      return found ? HttpResponse.json(found) : new HttpResponse(null, { status: 404 });
     }),
     http.get('*/v1/principals', () =>
       HttpResponse.json({
@@ -187,6 +191,89 @@ describe('RequestDrawer', () => {
       if (id.startsWith('..')) expect(detailReads).toEqual([]);
     },
   );
+});
+
+describe('RequestDrawer by kind', () => {
+  const open = async (row: HitlRequest) => {
+    rows = [row];
+    const router = at(`/data/metric/${METRIC}?request=${row.id}`);
+    return { router, drawer: await screen.findByRole('dialog') };
+  };
+  const actions = (drawer: HTMLElement) =>
+    within(within(drawer).getByRole('article'))
+      .queryAllByRole('button')
+      .map((b) => b.textContent);
+
+  it('decides an approve_proposal request on its proposal, from source_ref', async () => {
+    const adjust = inboxFixture().find((r) => r.kind === 'approve_proposal')!;
+    const { drawer } = await open(onMetric({ ...adjust, source_ref: 'pr-0318' }));
+    expect(
+      await within(drawer).findByRole('heading', { name: /NPL_RATIO v5/ }),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Chấp nhận' })).toBeInTheDocument();
+  });
+
+  it('compares the sources of a conflict', async () => {
+    const conflict = inboxFixture().find((r) => r.id === 'hitl-core-vs-dwh')!;
+    const { drawer } = await open(onMetric({ ...conflict }));
+    expect(await within(drawer).findByText('2.296,4 tỷ')).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Chọn phương án' })).toBeInTheDocument();
+  });
+
+  it('keeps the action set of the decision card for each kind', async () => {
+    const { drawer } = await open(onMetric());
+    await within(drawer).findByText(clarification.title);
+    expect(actions(drawer)).toEqual(['Hỏi thêm', 'Xác nhận lựa chọn']);
+  });
+
+  it('an approval with no detail page can only wait', async () => {
+    const { drawer } = await open(onMetric({ kind: 'budget', options: [] }));
+    await within(drawer).findByText(clarification.title);
+    expect(actions(drawer)).toEqual(['Để sau']);
+  });
+
+  it('a review opens the object it is about', async () => {
+    const { drawer, router } = await open(
+      onMetric({ kind: 'data_review', subject_kind: 'dataset', subject_id: 't-1' }),
+    );
+    await within(drawer).findByText(clarification.title);
+    expect(actions(drawer)).toEqual(['Mở']);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Mở' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/data/table/t-1'));
+    expect(requestParam(router)).toBeNull();
+  });
+
+  it('a settled request shows its outcome, who decided and when, and no action', async () => {
+    const { drawer } = await open(
+      onMetric({
+        status: 'answered',
+        can_decide: false,
+        resolved_by: LONG,
+        resolved_at: '2026-12-18T03:00:00Z',
+        response: { decision: 'answer', option: 'npl-v4' },
+      }),
+    );
+    expect(
+      await within(drawer).findByText(
+        /Kết quả: Đã trả lời · Nhóm 3–5 · NPL_RATIO v4 · bởi Phạm Đức Long · 18\/12\/2026/,
+      ),
+    ).toBeInTheDocument();
+    expect(actions(drawer)).toEqual([]);
+  });
+
+  it('a server error keeps the param and offers a retry', async () => {
+    rows = [onMetric()];
+    server.use(
+      http.get('*/v1/hitl-requests/:id', () =>
+        HttpResponse.json({ status: 500, code: 'internal', detail: 'Lỗi.' }, { status: 500 }),
+      ),
+    );
+    const router = at(`/data/metric/${METRIC}?request=${clarification.id}`);
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByRole('button', { name: /Thử lại/ })).toBeInTheDocument();
+    expect(requestParam(router)).toBe(clarification.id);
+    expect(screen.queryByText('Yêu cầu này đã được xử lý hoặc không còn')).toBeNull();
+  });
 });
 
 describe('requestHref', () => {

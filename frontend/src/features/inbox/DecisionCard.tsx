@@ -25,8 +25,6 @@ export function DecisionCard({
   onAskMore,
   onLater,
   onOpenDetail,
-  onApprove,
-  onReject,
   busy = false,
 }: {
   request: HitlRequest;
@@ -36,8 +34,6 @@ export function DecisionCard({
   onLater?: () => void;
   /** Opens the request's detail (the request drawer, a report); absent when it has none. */
   onOpenDetail?: () => void;
-  onApprove?: () => void;
-  onReject?: () => void;
   busy?: boolean;
 }) {
   const kind = decisionKindOf(request);
@@ -115,7 +111,6 @@ export function DecisionCard({
               </>
             )}
             {kind === 'approve' && <Action label="Để sau" kind="ghost" onClick={onLater} />}
-            <Action label="Từ chối" kind="ghost" onClick={onReject} />
             <Action
               label={
                 {
@@ -128,7 +123,6 @@ export function DecisionCard({
               kind="primary"
               onClick={onOpenDetail}
             />
-            <Action label="Duyệt" kind="primary" loading={busy} onClick={onApprove} />
           </div>
         </div>
       </div>
@@ -143,7 +137,6 @@ function Action({
 }: {
   label: string;
   kind: 'ghost' | 'primary';
-  loading?: boolean;
   onClick?: () => void;
 }) {
   if (!onClick || !label) return null;

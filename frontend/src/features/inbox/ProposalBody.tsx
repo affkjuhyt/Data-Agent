@@ -9,6 +9,7 @@ import { useToast } from '../../design-system/Toast';
 import { decideProposal, getProposal } from '../../lib/v1/api';
 import type { DecideProposal, Proposal, ProposalImpact } from '../../lib/v1/types';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { Outcome, PROPOSAL_WORD } from './Outcome';
 
 /*
  * "P07 · Duyệt đề xuất" (2301:19369, UC-07-03): one proposed change, decided by a person through
@@ -93,43 +94,54 @@ export function ProposalBody({
                   .filter(Boolean)
                   .join(' · ')}
               </p>
-              {decidable && (
+              {open && (
                 <div className="flex flex-wrap gap-da-md">
                   {onOpenChain && p.approval && p.approval.steps.length > 1 && (
                     <Button kind="ghost" onClick={onOpenChain}>
                       Người duyệt & thảo luận
                     </Button>
                   )}
-                  <Button kind="ghost" onClick={() => setDialog({ decision: 'reject' })}>
-                    Từ chối
-                  </Button>
-                  <Button onClick={() => setDialog({ decision: 'request_changes' })}>
-                    Yêu cầu sửa
-                  </Button>
-                  <Button
-                    kind="primary"
-                    loading={sending && !dialog}
-                    disabled={p.diff_stale || (regressions > 0 && !reviewedRegressions)}
-                    title={
-                      p.diff_stale
-                        ? (p.stale_reason ?? 'Đối tượng đã đổi: tính lại diff trước')
-                        : regressions > 0 && !reviewedRegressions
-                          ? 'Xem các câu đổi kết quả trước khi chấp nhận'
-                          : undefined
-                    }
-                    onClick={() =>
-                      decide(p, {
-                        decision: 'accept',
-                        reviewed_regressions: regressions > 0 && reviewedRegressions,
-                      })
-                    }
-                  >
-                    Chấp nhận
-                  </Button>
+                  {decidable && (
+                    <>
+                      <Button kind="ghost" onClick={() => setDialog({ decision: 'reject' })}>
+                        Từ chối
+                      </Button>
+                      <Button onClick={() => setDialog({ decision: 'request_changes' })}>
+                        Yêu cầu sửa
+                      </Button>
+                      <Button
+                        kind="primary"
+                        loading={sending && !dialog}
+                        disabled={p.diff_stale || (regressions > 0 && !reviewedRegressions)}
+                        title={
+                          p.diff_stale
+                            ? (p.stale_reason ?? 'Đối tượng đã đổi: tính lại diff trước')
+                            : regressions > 0 && !reviewedRegressions
+                              ? 'Xem các câu đổi kết quả trước khi chấp nhận'
+                              : undefined
+                        }
+                        onClick={() =>
+                          decide(p, {
+                            decision: 'accept',
+                            reviewed_regressions: regressions > 0 && reviewedRegressions,
+                          })
+                        }
+                      >
+                        Chấp nhận
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
             </header>
             {!open && <Notice tone="info">Đề xuất này đã được xử lý.</Notice>}
+            {!open && (
+              <Outcome
+                word={PROPOSAL_WORD[p.status] ?? 'Đã xử lý'}
+                byId={p.reviews?.at(-1)?.reviewer_id}
+                at={p.reviews?.at(-1)?.decided_at ?? p.applied_at}
+              />
+            )}
             {open && p.diff_stale && (
               // AC-07-03-05: another proposal changed this object since; the diff is stale.
               <Notice tone="warning">

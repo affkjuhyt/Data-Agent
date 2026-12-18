@@ -244,6 +244,30 @@ describe('ProposalPage on the api', () => {
   });
 });
 
+describe('ProposalBody once decided', () => {
+  it('shows the outcome and when it was decided, without the decisions', async () => {
+    const decided: ProposalWire = {
+      ...fromApi(null),
+      status: 'accepted',
+      reviews: [
+        {
+          id: 'rv-1',
+          step: 1,
+          decision: 'accept',
+          note: null,
+          reviewed_regressions: false,
+          reviewer_id: 'u-unknown',
+          decided_at: '2026-12-18T03:00:00Z',
+        },
+      ],
+    };
+    server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(decided)));
+    wrap(proposalBody(decided.id));
+    expect(await screen.findByText(/Kết quả: Đã chấp nhận · 18\/12\/2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chấp nhận' })).not.toBeInTheDocument();
+  });
+});
+
 describe('ConflictBody', () => {
   it('shows both numbers and sends the chosen source with the rule', async () => {
     wrap(<ConflictBody request={conflict} onDone={onDone} />);

@@ -63,4 +63,19 @@ describe('ApprovalChainBody', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Người duyệt & thảo luận' }));
     expect(onOpenChain).toHaveBeenCalled();
   });
+
+  it('is offered on an open proposal to someone who may not decide it', async () => {
+    wrap(
+      <ProposalBody
+        proposalId="proposal-214"
+        canDecide={false}
+        onDone={() => {}}
+        onOpenChain={onOpenChain}
+      />,
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Người duyệt & thảo luận' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chấp nhận' })).not.toBeInTheDocument();
+  });
 });
