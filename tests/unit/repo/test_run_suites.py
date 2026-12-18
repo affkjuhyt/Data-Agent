@@ -86,7 +86,7 @@ def test_what_no_import_reaches_runs_the_suite_whole() -> None:
     assert related(["backend/alembic/sql/dataagent.sql"], WORKER)[1] is True
     assert related(["tests/integration/worker_agent/conftest.py"], WORKER)[1] is True
     assert related(["tests/integration/_db.py"], API)[1] is True
-    assert related(["docs/v3/04-backlog.md"], WORKER) == ([], False)
+    assert related(["docs/BACKLOG.md"], WORKER) == ([], False)
 
 
 def test_test_paths_in_pytest_args_go_to_their_own_suite() -> None:

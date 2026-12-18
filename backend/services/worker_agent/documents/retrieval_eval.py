@@ -1,4 +1,4 @@
-"""How well document retrieval finds the passage a question needs (RG-02, docs/v3/04-backlog.md §3e).
+"""How well document retrieval finds the passage a question needs.
 
 This runs `retrieve` itself, not the answer. A citation only says the answer kept a passage; the
 rank says whether retrieval found it at all, which is what thresholds, chunking and the lexical
