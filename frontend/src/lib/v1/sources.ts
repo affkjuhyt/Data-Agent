@@ -1991,7 +1991,7 @@ export const listCursorColumns = async (datasetIds: string[]) =>
     ),
   ) as Record<string, string[]>;
 
-export interface LoadTarget {
+interface LoadTarget {
   /** "shop.orders", as the source names it. */
   table: string;
   dataset_id: string;
