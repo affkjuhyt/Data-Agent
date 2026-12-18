@@ -112,7 +112,7 @@ class Understanding:
     options: list[MetricEntry] = field(default_factory=list)  # when clarifying
     unmapped: list[str] = field(default_factory=list)
     # Every word of the question this pass left unread, folded (short ones too): where a name
-    # missing from the value index is still found (questions._find_values, explore.unread_names).
+    # missing from the value index is still found.
     rest: str = ""
     # A cut asked for ("theo khu vực") that names no dimension: the question asks which one
     # rather than answering the total, which would answer another question (BR-80).

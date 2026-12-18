@@ -2254,3 +2254,174 @@ async def test_a_source_data_error_waits_for_the_source_and_its_case_asks_the_ma
         # Once fixed, what the fix is does not change.
         late = await api.patch(url, headers=h, json={"fix_kind": "code"})
         assert late.status_code == 409
+
+
+def _on_metric(team: Team, metric: uuid.UUID, **values: Any) -> uuid.UUID:
+    return _hitl(team, subject_kind="metric", subject_id=metric, **values)
+
+
+async def _listed(team: Team, who: str, **params: Any) -> dict[str, dict[str, Any]]:
+    async with client(team) as api:
+        r = await api.get("/v1/inbox", params=params, headers=team.headers(who))
+    assert r.status_code == 200, r.text
+    return {item["id"]: item for item in r.json()["items"]}
+
+
+async def test_subject_filter_returns_all_assignees(team: Team) -> None:
+    metric = uuid.uuid4()
+    mine = _on_metric(team, metric, assignee_id=team.users["reviewer"])
+    theirs = _on_metric(team, metric, assignee_id=team.users["proposer"])
+    _on_metric(team, uuid.uuid4(), assignee_id=team.users["reviewer"])
+    listed = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert set(listed) == {str(mine), str(theirs)}
+    assert listed[str(mine)]["can_decide"] is True
+    assert listed[str(theirs)]["can_decide"] is False
+    assert listed[str(mine)]["subject_kind"] == "metric"
+    assert listed[str(mine)]["subject_id"] == str(metric)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"subject_kind": "metric"},
+        {"subject_id": str(uuid.uuid4())},
+        {"subject_kind": "nope", "subject_id": str(uuid.uuid4())},
+    ],
+)
+async def test_subject_filter_needs_both_params(team: Team, params: dict[str, str]) -> None:
+    async with client(team) as api:
+        r = await api.get("/v1/inbox", params=params, headers=team.headers("reviewer"))
+    assert r.status_code == 422, r.text
+    assert r.json()["code"] == "validation_failed"
+
+
+async def test_subject_filter_skips_org_wide(team: Team) -> None:
+    metric = uuid.uuid4()
+    org_wide = _on_metric(team, metric, data_space_id=None, assignee_id=team.users["reviewer"])
+    assert (
+        set(await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))) == set()
+    )
+    assert str(org_wide) in await _listed(team, "reviewer")
+
+
+async def test_subject_filter_other_space_empty(team: Team) -> None:
+    metric = uuid.uuid4()
+    _on_metric(team, metric, data_space_id=team.other_space, assignee_id=team.users["reviewer"])
+    assert await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric)) == {}
+
+
+async def test_excluded_approver_cannot_decide(team: Team) -> None:
+    metric = uuid.uuid4()
+    request = _on_metric(
+        team,
+        metric,
+        assignee_capability="approve",
+        context=Json({"excluded_approver_ids": [str(team.users["reviewer"])]}),
+    )
+    by_subject = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert by_subject[str(request)]["can_decide"] is False
+    assert (await _listed(team, "reviewer"))[str(request)]["can_decide"] is False
+    assert (await _listed(team, "controller"))[str(request)]["can_decide"] is True
+
+
+async def test_source_ref_finds_closed_request(team: Team) -> None:
+    source = uuid.uuid4()
+    request = _hitl(
+        team,
+        source_ref=source,
+        assignee_id=team.users["proposer"],
+        status="approved",
+        resolved_by=team.users["proposer"],
+        resolved_at="2026-12-01",
+    )
+    found = await _listed(team, "reviewer", source_ref=str(source), status="any")
+    assert set(found) == {str(request)}
+    assert found[str(request)]["can_decide"] is False
+    assert await _listed(team, "reviewer", source_ref=str(source)) == {}
+
+
+async def test_default_list_unchanged(team: Team) -> None:
+    mine = _hitl(team, assignee_id=team.users["reviewer"])
+    _hitl(team, assignee_id=team.users["proposer"])
+    listed = await _listed(team, "reviewer")
+    assert set(listed) == {str(mine)}
+    assert listed == await _listed(team, "reviewer", assignee="me")
+    assert listed[str(mine)]["can_decide"] is True
+
+
+async def test_excluded_approver_can_decide_when_the_org_allows_self_approval(team: Team) -> None:
+    team.seed.allow_self_approval(team.org)
+    metric = uuid.uuid4()
+    request = _on_metric(
+        team,
+        metric,
+        assignee_capability="approve",
+        context=Json({"excluded_approver_ids": [str(team.users["reviewer"])]}),
+    )
+    listed = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert listed[str(request)]["can_decide"] is True
+
+
+async def test_the_current_step_approver_can_decide(team: Team) -> None:
+    metric = uuid.uuid4()
+    request = _on_metric(team, metric, kind="period_exception", assignee_id=team.users["proposer"])
+    team.seed.row(
+        "inbox.hitl_approval_step",
+        org_id=team.org,
+        hitl_request_id=request,
+        step=1,
+        approver_id=team.users["reviewer"],
+        approver_role="steward",
+    )
+    listed = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert listed[str(request)]["can_decide"] is True
+    async with client(team) as api:
+        detail = await api.get(f"/v1/hitl-requests/{request}", headers=team.headers("reviewer"))
+        resolved = await api.post(
+            f"/v1/hitl-requests/{request}:resolve",
+            headers=team.headers("reviewer"),
+            json={"decision": "approve"},
+        )
+    assert detail.json()["can_decide"] is True
+    assert resolved.status_code == 200, resolved.text
+
+
+async def test_a_proposals_request_can_decide_as_its_decide_route(team: Team) -> None:
+    metric = uuid.uuid4()
+    plain = _proposal(team)
+    two_step = _proposal(team, requires_compliance=True)
+    team.seed.row(
+        "inbox.proposal_review",
+        org_id=team.org,
+        proposal_id=two_step,
+        step=1,
+        reviewer_id=team.users["reviewer"],
+        decision="accept",
+    )
+    requests = {
+        p: _on_metric(
+            team,
+            metric,
+            kind="approve_proposal",
+            source_service="inbox",
+            source_ref=p,
+            assignee_capability="approve",
+        )
+        for p in (plain, two_step)
+    }
+
+    async def decidable(who: str) -> set[uuid.UUID]:
+        listed = await _listed(team, who, subject_kind="metric", subject_id=str(metric))
+        return {p for p, r in requests.items() if listed[str(r)]["can_decide"]}
+
+    # The proposer reviews neither; the first reviewer is not the second step (BR-119).
+    assert await decidable("proposer") == set()
+    assert await decidable("reviewer") == {plain}
+    assert await decidable("controller") == {plain, two_step}
+    async with client(team) as api:
+        refused = await api.post(
+            f"/v1/proposals/{two_step}:decide",
+            headers=team.headers("reviewer"),
+            json={"decision": "reject", "note": "Không"},
+        )
+    assert refused.status_code in (403, 422), refused.text

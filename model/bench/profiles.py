@@ -84,15 +84,14 @@ def _cases_with_contexts() -> list[dict[str, Any]]:
     return corpus
 
 
-# The caps handlers/data.py enforces on the schema block it pastes into the
-# text-to-SQL prompt, and the caps responder.py enforces on the retrieved
-# context. Benchmarking at the cap is deliberate: the cap is the latency budget
+# The caps on the schema block pasted into the text-to-SQL prompt and on the
+# retrieved context. Benchmarking at the cap is deliberate: the cap is the latency budget
 # the product has committed to, and a measurement below it says nothing about
 # the request that finally hits it.
-MAX_SCHEMA_TABLES = 12  # handlers/data.py::_MAX_SCHEMA_TABLES
-MAX_SCHEMA_CHARS = 6000  # handlers/data.py::_MAX_SCHEMA_CHARS
-CONTEXT_MAX_CHUNKS = 5  # responder.py cfg "context_max_chunks"
-CONTEXT_MAX_CHARS = 4000  # responder.py cfg "context_max_chars"
+MAX_SCHEMA_TABLES = 12
+MAX_SCHEMA_CHARS = 6000
+CONTEXT_MAX_CHUNKS = 5
+CONTEXT_MAX_CHARS = 4000
 
 
 def _schema_text() -> str:
@@ -221,7 +220,6 @@ def _judge_turns() -> tuple[str, ...]:
 
 
 def _sql_turns(schema: str) -> tuple[str, ...]:
-    # Same template handlers/data.py builds inline for the text_to_sql call.
     return tuple(
         f"Chuyển câu hỏi sau thành SQL.\n\nSchema:\n{schema}\n\n"
         f"Chỉ trả SQL thuần, không giải thích.\n\nCâu hỏi: {question}"
@@ -230,7 +228,7 @@ def _sql_turns(schema: str) -> tuple[str, ...]:
 
 
 def _responder_turns() -> tuple[str, ...]:
-    """A question plus retrieved context at the size responder.py caps it to.
+    """A question plus retrieved context at the size CONTEXT_MAX_CHARS caps it to.
 
     `[n] source=…` is the header the responder actually renders, kept because
     the citation format is part of what the model has to parse. The corpus

@@ -20,7 +20,7 @@ lượng dữ liệu (§10.1); nhãn tin cậy trên mọi câu trả lời (§1
 
 ### 1.2 Chế độ của lượt
 
-`wa/router.py` không chọn đường. Nó gắn một nhãn đếm (`dataagent_ask_route_total{path,reason}`, `path` luôn `agentic`)
+`wa/turn_mode.py` không chọn đường. Nó gắn một nhãn đếm (`dataagent_ask_route_total{path,reason}`, `path` luôn `agentic`)
 theo các cờ yêu cầu mang sẵn:
 
 | Nhãn | Khi nào | Agent làm gì khác |
@@ -36,7 +36,7 @@ theo các cờ yêu cầu mang sẵn:
 ## 2. Nhận câu hỏi
 
 `api` ghi câu hỏi và phát `question.received` vào `qa.outbox`; sửa kế hoạch phát `plan.edited`. `wa/questions.py` nhận
-cả hai: mở dấu vết (`turn_trace.turn`, §15.1), `router.decide` và đếm nhãn, rồi `agentic/engine.run`. Sau lượt sửa kế
+cả hai: mở dấu vết (`turn_trace.turn`, §15.1), `turn_mode.decide` và đếm nhãn, rồi `agentic/engine.run`. Sau lượt sửa kế
 hoạch, `edit_patterns.propose` đề xuất một câu mẫu khi người thứ ba sửa cùng một cách; đề xuất hỏng không làm hỏng câu
 trả lời.
 

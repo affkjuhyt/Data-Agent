@@ -12,7 +12,7 @@ import pytest
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import qa
-from services.worker_agent import router
+from services.worker_agent import turn_mode
 from services.worker_agent.agentic import investigation
 from services.worker_agent.events import Event
 
@@ -115,8 +115,8 @@ async def test_the_investigations_first_question_runs_the_plan_built_from_its_al
     }
     assert "Tỷ lệ nợ xấu" in first.instruction
     # The agent gets it, whatever the rules would make of the words.
-    route = await router.decide(event(bank, question), question)
-    assert route == router.Route("agentic", "INVESTIGATION")
+    mode = await turn_mode.decide(event(bank, question), question)
+    assert mode == turn_mode.TurnMode("agentic", "INVESTIGATION")
 
 
 async def test_any_other_question_is_planned_as_before(
@@ -137,4 +137,4 @@ async def test_any_other_question_is_planned_as_before(
         ask_in(bank, opened(bank, space=other_space)),
     ):
         assert await prepared(bank, question) is None
-    assert (await router.decide(event(bank, later), later)).reason != "INVESTIGATION"
+    assert (await turn_mode.decide(event(bank, later), later)).reason != "INVESTIGATION"

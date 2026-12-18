@@ -13,7 +13,7 @@ the answer as blocks of its choosing, whose data the server fills from the datas
 numbers it checks (blocks.py, verify.py). Blocks are published as they are made and stored on the
 answer.
 
-Every question is the agent's (router.py, 25/11/2026): the turn always ends here. A model that is
+Every question is the agent's (turn_mode.py, 25/11/2026): the turn always ends here. A model that is
 not there or does not answer (no gateway, ModelUnavailable, a crash before the plan) is a stored
 refusal with its code and "retry"; a plan that will not validate, a gate the replanner cannot pass,
 a question the space cannot answer are the agent's own refusal with its reason. Nothing is handed

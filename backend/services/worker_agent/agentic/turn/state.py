@@ -273,7 +273,7 @@ async def _end_with(
                 text=refusal.message,
                 trust_code=code.value,
                 envelope=envelope,
-                # As every refusal keeps it (questions._refuse): the code and what to do about it.
+                # As every refusal keeps it: the code and what to do about it.
                 number_check={
                     "refusal": {"code": str(refusal.code), "next_action": str(refusal.next_action)}
                 },

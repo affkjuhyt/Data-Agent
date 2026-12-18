@@ -214,7 +214,7 @@ def own_targets(suite: Suite, paths: list[str]) -> list[str]:
 
 
 def _module_of(path: str) -> str | None:
-    """backend/services/worker_agent/sqlgen/answer.py -> services.worker_agent.sqlgen.answer."""
+    """backend/services/worker_agent/sqlgen/run.py -> services.worker_agent.sqlgen.run."""
     if not path.startswith("backend/") or not path.endswith(".py"):
         return None
     dotted = path[len("backend/") : -len(".py")].replace("/", ".")

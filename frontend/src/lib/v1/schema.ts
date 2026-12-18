@@ -14901,6 +14901,11 @@ export interface components {
             assignee_group: string | null;
             /** Assignee Id */
             assignee_id: string | null;
+            /**
+             * Can Decide
+             * @default false
+             */
+            can_decide: boolean;
             /** Channel Card Ids */
             channel_card_ids: string[];
             /** Context */
@@ -14941,6 +14946,10 @@ export interface components {
             source_service: string;
             /** Status */
             status: string;
+            /** Subject Id */
+            subject_id?: string | null;
+            /** Subject Kind */
+            subject_kind?: string | null;
             /** Title */
             title: string;
             /**
@@ -15009,6 +15018,11 @@ export interface components {
             assignee_group: string | null;
             /** Assignee Id */
             assignee_id: string | null;
+            /**
+             * Can Decide
+             * @default false
+             */
+            can_decide: boolean;
             /** Channel Card Ids */
             channel_card_ids: string[];
             /** Context */
@@ -15049,6 +15063,10 @@ export interface components {
             source_service: string;
             /** Status */
             status: string;
+            /** Subject Id */
+            subject_id?: string | null;
+            /** Subject Kind */
+            subject_kind?: string | null;
             /** Title */
             title: string;
             /**
@@ -51197,9 +51215,14 @@ export interface operations {
             query?: {
                 kind?: string | null;
                 risk?: string | null;
+                /** @description A status, 'any', or (default) those still waiting */
                 status?: string | null;
-                /** @description 'me' (default: assigned to the caller or a group of theirs) or a user id */
+                /** @description 'me' (default without a subject or source_ref: assigned to the caller or a group of theirs) or a user id */
                 assignee?: string | null;
+                /** @description With subject_id: the requests on that object */
+                subject_kind?: ("agent_run" | "metric" | "dataset" | "data_product" | "document" | "knowledge_page" | "skill" | "pipeline" | "forecast_model" | "period_close" | "source" | "report_schedule" | "agent") | null;
+                subject_id?: string | null;
+                source_ref?: string | null;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */

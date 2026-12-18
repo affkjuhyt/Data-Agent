@@ -211,7 +211,7 @@ chung giữa các khối.
 | `platform_workers` (audit, memory, schema-crawler, web-crawler), `llm-exporter` | audit: `api/modules/audit` và `worker-agent` vào `dataagent_audit`; memory: `worker-agent`; schema-crawler: quét nguồn của `worker-agent`; web-crawler: `crawler`; llm-exporter: chỉ số vLLM |
 | `indicator_api` | `api`; `libs/indicator` còn giữ phần tất định |
 | `model_service` | TEI (embedding, rerank) và LiteLLM (sinh văn bản) |
-| Governed path, rule reader (`router.py` cũ) | agent trả lời mọi câu; `router.py` chỉ còn nhãn đếm và cờ chế độ ([D36](DECISIONS.md)) |
+| Governed path, rule reader (`router.py` cũ) | agent trả lời mọi câu; `turn_mode.py` chỉ còn nhãn đếm và cờ chế độ ([D36](DECISIONS.md)) |
 
 ### 11.3 Đối tượng dữ liệu dùng chung
 

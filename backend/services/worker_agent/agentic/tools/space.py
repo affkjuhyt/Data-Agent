@@ -1,8 +1,8 @@
 """Tools that say what the Data Space itself holds: what it is about and what can be asked of it
 (describe_space), and the members of one of its cuts (list_members).
 
-Before 25/11/2026 both were answered by rule ahead of any model (ask/describe.answer_overview: a
-word list chose "overview", another "listing"), and a question the word lists missed went to the
+Before 25/11/2026 both were answered by rule ahead of any model (a word list chose
+"overview", another "listing"), and a question the word lists missed went to the
 metric reader. Every question is now the agent's (docs/design/agent.md §1): the planner calls these when
 the question is about the space, the reporter writes the answer. They return facts, never prose for
 the answer, and only what the asker may see.

@@ -146,17 +146,17 @@ async def answer_edited_plan(event: Event) -> None:
 
 
 async def _run(event: Event, question_id: uuid.UUID, *, edited_plan_id: uuid.UUID | None) -> None:
-    # Every question is the agent's (router.py, AE-01 as decided on 25/11/2026): it plans, reads
+    # Every question is the agent's (turn_mode.py, AE-01 as decided on 25/11/2026): it plans, reads
     # and answers, asks back or refuses; no rule answers before it (an approved query, an
     # overview, a listing are its tools) and none answers when it cannot (a model that is down is
     # said as such, agentic/engine.py). An edited plan is answered by it from the chips the person
     # corrected (agentic/edited.py), an agent version's eval run within its data_scope
     # (data_scope.py, enforced by the tools).
-    from services.worker_agent import router
+    from services.worker_agent import turn_mode
     from services.worker_agent.agentic import engine
 
-    route = await router.decide(event, question_id, edited=edited_plan_id is not None)
-    router.count(question_id, route)
+    mode = await turn_mode.decide(event, question_id, edited=edited_plan_id is not None)
+    turn_mode.count(question_id, mode)
     await engine.run(event, question_id, gateway(), edited_plan_id=edited_plan_id)
 
 
