@@ -34,6 +34,7 @@ import { runStatus } from '../agents/runStatus';
 import { MemoryTab } from './MemoryTab';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * One agent, addressed /agents/agent/<id>, with the tabs of the P13 agent frames: "Cấu hình"
@@ -79,18 +80,21 @@ export default function AgentConfigPage() {
   const forbidden = forbiddenOf(agent.error);
   if (forbidden) return <AccessDenied access={forbidden} />;
   return (
-    <AsyncRegion state={agent} what="agent">
-      {(detail) =>
-        detail.config ? (
-          <AgentBody key={detail.config.id} agent={{ ...detail, config: detail.config }} />
-        ) : (
-          <EmptyState
-            title={`${detail.name} chưa có cấu hình`}
-            description="Agent chưa có phiên bản cấu hình nào để xem hay chạy thử."
-          />
-        )
-      }
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="agent" subjectId={routeId} />
+      <AsyncRegion state={agent} what="agent">
+        {(detail) =>
+          detail.config ? (
+            <AgentBody key={detail.config.id} agent={{ ...detail, config: detail.config }} />
+          ) : (
+            <EmptyState
+              title={`${detail.name} chưa có cấu hình`}
+              description="Agent chưa có phiên bản cấu hình nào để xem hay chạy thử."
+            />
+          )
+        }
+      </AsyncRegion>
+    </>
   );
 }
 

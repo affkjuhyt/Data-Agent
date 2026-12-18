@@ -36,6 +36,10 @@ interface AppStateContextType {
   navigate: (moduleId: AreaId, subId?: string, id?: string, options?: NavigateOptions) => void;
   /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
   routeId: string | undefined;
+  /** The HITL request the request drawer shows, from ?request= on any page. */
+  requestId: string | undefined;
+  /** Opens the drawer on a request (a history entry), or closes it (null, in place). */
+  openRequest: (id: string | null) => void;
 }
 
 /** `query` is added to the page's address, on another app's host too. */
@@ -88,6 +92,8 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
 
   /* Routing state: the router's location is the single source of truth (router.tsx). */
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
+  const requestId = new URLSearchParams(searchStr).get('request') || undefined;
   const routerNavigate = useNavigate();
   const current = useMemo(() => routeOf(pathname), [pathname]);
   const activeModule = current.module;
@@ -128,6 +134,8 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       // A new page is a history entry, so Back returns from a detail page to its list. The query
       // string stays: Keycloak reads ?code=&state= from it on its redirect back.
       const search = new URLSearchParams(window.location.search);
+      // The request drawer belongs to the page it was opened on.
+      search.delete('request');
       for (const [key, value] of Object.entries(options.query ?? {})) search.set(key, value);
       const query = search.toString();
       void routerNavigate({
@@ -136,6 +144,17 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       });
     },
     [routerNavigate],
+  );
+
+  const openRequest = useCallback(
+    (id: string | null) => {
+      const search = new URLSearchParams(searchStr);
+      if (id) search.set('request', id);
+      else search.delete('request');
+      const query = search.toString();
+      void routerNavigate({ href: `${pathname}${query ? `?${query}` : ''}`, replace: !id });
+    },
+    [pathname, searchStr, routerNavigate],
   );
 
   const setActiveModule = useCallback((id: AreaId) => navigate(id, subTab[id]), [navigate, subTab]);
@@ -167,6 +186,8 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
         getSubTab,
         navigate,
         routeId,
+        requestId,
+        openRequest,
       }}
     >
       {children}

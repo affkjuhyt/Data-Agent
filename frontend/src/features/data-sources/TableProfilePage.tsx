@@ -21,6 +21,7 @@ import { LinkButton } from '../../components/shell/AppLink';
 import { ContractPanel } from '../data/ContractPanel';
 import { askInAnalyst } from '../ask/askInAnalyst';
 import { tableQuestion } from './tableQuestion';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P04 · Nguồn · Hồ sơ bảng" (2280:16974, UC-04-02): the profile of one table — per column its
@@ -41,9 +42,12 @@ export default function TableProfilePage() {
   const forbidden = forbiddenOf(profile.error);
   if (forbidden) return <AccessDenied access={forbidden} />;
   return (
-    <AsyncRegion state={profile} what="hồ sơ bảng" skeletonRows={8}>
-      {(data) => <ProfileView profile={data} />}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="dataset" subjectId={routeId} />
+      <AsyncRegion state={profile} what="hồ sơ bảng" skeletonRows={8}>
+        {(data) => <ProfileView profile={data} />}
+      </AsyncRegion>
+    </>
   );
 }
 

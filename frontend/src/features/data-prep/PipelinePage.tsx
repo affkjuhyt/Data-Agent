@@ -22,6 +22,7 @@ import {
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { LinkButton } from '../../components/shell/AppLink';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P06 · Làm sạch bằng hội thoại" (2288:17795, UC-06-01): the user describes the cleaning in
@@ -161,6 +162,7 @@ export default function PipelinePage() {
           </>
         }
       />
+      <SubjectRequests subjectKind="pipeline" subjectId={routeId} />
       <AsyncRegion state={loaded} what="pipeline" skeletonRows={6}>
         {() =>
           pipeline ? (

@@ -8,27 +8,22 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { createHandlers } from '../../mocks/handlers';
-import ApprovalChainPage from './ApprovalChainPage';
-import ProposalPage from './ProposalPage';
+import { ApprovalChainBody } from './ApprovalChainBody';
+import { ProposalBody } from './ProposalBody';
 
-const navigate = vi.fn();
-let routeId = 'proposal-214';
-vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+const onOpenChain = vi.fn();
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-beforeEach(() => {
-  routeId = 'proposal-214';
-  server.resetHandlers(...createHandlers());
-});
-afterEach(() => navigate.mockReset());
+beforeEach(() => server.resetHandlers(...createHandlers()));
+afterEach(() => onOpenChain.mockReset());
 afterAll(() => server.close());
 
 const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>);
 
-describe('ApprovalChainPage', () => {
+describe('ApprovalChainBody', () => {
   it('reads the chain from the proposal and my review request, me on the open step', async () => {
-    wrap(<ApprovalChainPage />);
+    wrap(<ApprovalChainBody proposalId="proposal-214" />);
     const chain = await screen.findByRole('list', { name: 'Người duyệt' });
     const steps = within(chain).getAllByRole('listitem');
     expect(steps.map((s) => s.textContent)).toEqual([
@@ -50,7 +45,7 @@ describe('ApprovalChainPage', () => {
   });
 
   it('asks for changes only with a note, then approves', async () => {
-    wrap(<ApprovalChainPage />);
+    wrap(<ApprovalChainBody proposalId="proposal-214" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Yêu cầu sửa' }));
     const dialog = screen.getByRole('dialog', { name: 'Yêu cầu sửa' });
     expect(within(dialog).getByRole('button', { name: 'Gửi yêu cầu' })).toHaveAttribute(
@@ -64,8 +59,23 @@ describe('ApprovalChainPage', () => {
   });
 
   it('is opened from a proposal with more than one reviewer', async () => {
-    wrap(<ProposalPage />);
-    fireEvent.click(await screen.findByRole('link', { name: 'Người duyệt & thảo luận' }));
-    expect(navigate).toHaveBeenCalledWith('needs-you', 'APPROVAL', 'proposal-214');
+    wrap(<ProposalBody proposalId="proposal-214" onDone={() => {}} onOpenChain={onOpenChain} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Người duyệt & thảo luận' }));
+    expect(onOpenChain).toHaveBeenCalled();
+  });
+
+  it('is offered on an open proposal to someone who may not decide it', async () => {
+    wrap(
+      <ProposalBody
+        proposalId="proposal-214"
+        canDecide={false}
+        onDone={() => {}}
+        onOpenChain={onOpenChain}
+      />,
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Người duyệt & thảo luận' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chấp nhận' })).not.toBeInTheDocument();
   });
 });

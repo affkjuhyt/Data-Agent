@@ -1,5 +1,5 @@
 import { pathId, v1Send, type Page, api, ok, okAs } from './client';
-import type { components } from './schema';
+import type { components, operations } from './schema';
 import type {
   AgentDef,
   AgentStep,
@@ -137,7 +137,13 @@ function readProposal(raw: ProposalWire): Proposal {
   };
 }
 
-export const listInbox = async (query: { kind?: string; status?: string } = {}) => {
+/** `status` 'any' drops the status filter; a subject or source_ref lists every assignee's. */
+type InboxQuery = Pick<
+  NonNullable<operations['listInbox']['parameters']['query']>,
+  'kind' | 'status' | 'subject_kind' | 'subject_id' | 'source_ref'
+>;
+
+export const listInbox = async (query: InboxQuery = {}) => {
   const page = await ok<Page<HitlWire>>(
     api.GET('/v1/inbox', { params: { query: { ...ALL, ...query } } }),
   );

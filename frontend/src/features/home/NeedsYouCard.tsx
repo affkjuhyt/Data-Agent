@@ -6,7 +6,8 @@ import { formatElapsed } from '../../lib/formatVN';
 import type { Page } from '../../lib/v1/client';
 import type { HitlRequest } from '../../lib/v1/types';
 import type { V1State } from '../../lib/v1/useV1';
-import { DECISION, decisionKindOf, detailRouteOf, type DetailRoute } from '../needs-you/decision';
+import { DECISION, decisionKindOf } from '../inbox/decision';
+import { requestTarget, type RequestTarget } from '../inbox/subjectRoute';
 
 /*
  * "Cần bạn quyết định" of "v3.1 · Trang chủ": the open requests (GET /v1/inbox), each a row of
@@ -29,8 +30,8 @@ export function NeedsYouCard({
 }: {
   inbox: V1State<Page<HitlRequest>>;
   onOpen: () => void;
-  /** A row with a detail page opens it; the others open Cần bạn. */
-  onOpenDetail: (detail: DetailRoute) => void;
+  /** A row opens its request: on its object's page, or on Trang chủ. */
+  onOpenDetail: (target: RequestTarget) => void;
 }) {
   const items = inbox.data?.items ?? [];
   return (
@@ -58,11 +59,7 @@ export function NeedsYouCard({
                 <li key={request.id}>
                   <Button
                     kind="ghost"
-                    onClick={() => {
-                      const detail = detailRouteOf(request);
-                      if (detail) onOpenDetail(detail);
-                      else onOpen();
-                    }}
+                    onClick={() => onOpenDetail(requestTarget(request))}
                     className="h-auto w-full flex-col gap-da-sm rounded-none border-b border-border px-da-md py-da-md text-left hover:bg-subtle"
                   >
                     <span className="text-foreground da-body-strong">{request.title}</span>

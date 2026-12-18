@@ -21,6 +21,7 @@ import { SpanDetail, TraceWaterfall, defaultSpan } from './RunTrace';
 import { createQualityRule } from '../../lib/v1/dataProducts';
 import { resultParts, ruleSuggestions, type RuleSuggestion } from './runResults';
 import { PLAN_STEP, runStatus } from './runStatus';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P13 · Lượt chạy · Đang làm gì" (2310:19989, UC-13-06): one run told as sentences
@@ -53,15 +54,18 @@ export default function RunDetailPage() {
   );
 
   return (
-    <AsyncRegion state={run} what="lượt chạy">
-      {(r) =>
-        r.status === 'failed' ? (
-          <FailedRun run={r} onRetried={(id) => navigate('agents', 'RUN', id)} />
-        ) : (
-          <RunBody run={r} view={view} onView={setView} />
-        )
-      }
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="agent_run" subjectId={routeId} />
+      <AsyncRegion state={run} what="lượt chạy">
+        {(r) =>
+          r.status === 'failed' ? (
+            <FailedRun run={r} onRetried={(id) => navigate('agents', 'RUN', id)} />
+          ) : (
+            <RunBody run={r} view={view} onView={setView} />
+          )
+        }
+      </AsyncRegion>
+    </>
   );
 }
 

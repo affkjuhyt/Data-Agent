@@ -21,6 +21,7 @@ import {
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { ResumeConnectButton } from './ResumeConnectButton';
 import { LinkButton } from '../../components/shell/AppLink';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * One source (/data/source/<id>): what it is, its health, and its tables; a table opens
@@ -35,9 +36,12 @@ export default function SourceDetailPage() {
   const forbidden = forbiddenOf(source.error);
   if (forbidden) return <AccessDenied access={forbidden} />;
   return (
-    <AsyncRegion state={source} what="nguồn" skeletonRows={6}>
-      {(data) => <SourceView source={data} />}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="source" subjectId={routeId} />
+      <AsyncRegion state={source} what="nguồn" skeletonRows={6}>
+        {(data) => <SourceView source={data} />}
+      </AsyncRegion>
+    </>
   );
 }
 

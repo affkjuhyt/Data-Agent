@@ -1,6 +1,6 @@
 /**
- * The two detail pages of Cần bạn against the v1 mock: deciding a proposal and choosing between
- * two sources, both leaving the request resolved.
+ * The proposal and conflict bodies of the request drawer against the v1 mock: deciding a
+ * proposal and choosing between two sources, both leaving the request resolved.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -11,28 +11,27 @@ import { listInbox } from '../../lib/v1/api';
 import { inboxFixture } from '../../mocks/fixtures';
 import type { ProposalWire } from '../../lib/v1/types';
 import { createHandlers } from '../../mocks/handlers';
-import ConflictPage from './ConflictPage';
-import ProposalPage from './ProposalPage';
+import { ConflictBody } from './ConflictBody';
+import { ProposalBody } from './ProposalBody';
 
-const navigate = vi.fn();
-let routeId = '';
-vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+const onDone = vi.fn();
+const proposalBody = (proposalId: string) => (
+  <ProposalBody proposalId={proposalId} onDone={onDone} />
+);
+const conflict = inboxFixture().find((r) => r.id === 'hitl-core-vs-dwh')!;
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => server.resetHandlers(...createHandlers()));
-afterEach(() => navigate.mockReset());
+afterEach(() => onDone.mockReset());
 afterAll(() => server.close());
 
 const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>);
 
-describe('ProposalPage', () => {
+describe('ProposalBody', () => {
   it('shows the change, its effect and the checks, and accepting resolves the request', async () => {
-    routeId = 'pr-0318';
-    wrap(<ProposalPage />);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /NPL_RATIO v5/ }),
-    ).toBeInTheDocument();
+    wrap(proposalBody('pr-0318'));
+    expect(await screen.findByRole('heading', { name: /NPL_RATIO v5/ })).toBeInTheDocument();
     expect(
       screen.getByText(
         'Chứng nhận chỉ số Tỷ lệ nợ xấu (NPL_RATIO), phiên bản 5, thay phiên bản 4.',
@@ -43,27 +42,26 @@ describe('ProposalPage', () => {
     expect(screen.getByText('Bộ câu hỏi chuẩn 96,8% (v4: 96,5%)')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Chấp nhận' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('needs-you'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
     const open = await listInbox({ status: 'open' });
     expect(open.items.map((r) => r.id)).not.toContain('hitl-npl-v5');
   });
 
   it('asks for a reason before rejecting', async () => {
-    routeId = 'pr-0318';
-    wrap(<ProposalPage />);
+    wrap(proposalBody('pr-0318'));
     fireEvent.click(await screen.findByRole('button', { name: 'Từ chối' }));
     const dialog = screen.getByRole('alertdialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Từ chối' }));
     expect(
       await screen.findByText('Ghi lý do từ chối để agent biết cần sửa gì.'),
     ).toBeInTheDocument();
-    expect(navigate).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Lý do từ chối (bắt buộc)' }), {
       target: { value: 'QĐ chưa áp cho kỳ đã nộp' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Từ chối' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('needs-you'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 });
 
@@ -123,11 +121,8 @@ describe('ProposalPage on the api', () => {
         return HttpResponse.json({ ...proposal, status: 'accepted' });
       }),
     );
-    routeId = proposal.id;
-    wrap(<ProposalPage />);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /CASA_RATIO/ }),
-    ).toBeInTheDocument();
+    wrap(proposalBody(proposal.id));
+    expect(await screen.findByRole('heading', { name: /CASA_RATIO/ })).toBeInTheDocument();
     expect(screen.getByText(/balance_type IN \(1, 2\)/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Ảnh hưởng' })).not.toBeInTheDocument();
     expect(screen.getByText('8/10 câu đánh giá đạt')).toBeInTheDocument();
@@ -137,7 +132,7 @@ describe('ProposalPage on the api', () => {
     expect(accept).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByLabelText(/Tôi đã xem từng câu đổi kết quả/));
     fireEvent.click(accept);
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('needs-you'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(body).toEqual({ decision: 'accept', reviewed_regressions: true });
   });
 
@@ -158,8 +153,7 @@ describe('ProposalPage on the api', () => {
       },
     };
     server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(synonym)));
-    routeId = synonym.id;
-    wrap(<ProposalPage />);
+    wrap(proposalBody(synonym.id));
     expect(
       await screen.findByText('Thêm từ đồng nghĩa “occupation” cho chiều Nghề nghiệp.'),
     ).toBeInTheDocument();
@@ -206,8 +200,7 @@ describe('ProposalPage on the api', () => {
       },
     };
     server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(change)));
-    routeId = change.id;
-    wrap(<ProposalPage />);
+    wrap(proposalBody(change.id));
     expect(
       await screen.findByText(
         'Chứng nhận chỉ số Tồn kho (TON_KHO), phiên bản 2, thay phiên bản 1.',
@@ -233,9 +226,8 @@ describe('ProposalPage on the api', () => {
       diff_stale: true,
       stale_reason: 'Đối tượng đã được đổi bởi đề xuất “Sửa từ đồng nghĩa”: tính lại diff.',
     };
-    routeId = stale.id;
     server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(stale)));
-    wrap(<ProposalPage />);
+    wrap(proposalBody(stale.id));
     expect(await screen.findByText(/đã được đổi bởi đề xuất/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chấp nhận' })).toHaveAttribute(
       'aria-disabled',
@@ -246,17 +238,39 @@ describe('ProposalPage on the api', () => {
 
   it('says when the proposal has not been evaluated', async () => {
     server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(fromApi(null))));
-    routeId = 'p-none';
-    wrap(<ProposalPage />);
+    wrap(proposalBody('p-none'));
     expect(await screen.findByText('Đề xuất này chưa chạy bộ đánh giá.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chấp nhận' })).not.toHaveAttribute('aria-disabled');
   });
 });
 
-describe('ConflictPage', () => {
+describe('ProposalBody once decided', () => {
+  it('shows the outcome and when it was decided, without the decisions', async () => {
+    const decided: ProposalWire = {
+      ...fromApi(null),
+      status: 'accepted',
+      reviews: [
+        {
+          id: 'rv-1',
+          step: 1,
+          decision: 'accept',
+          note: null,
+          reviewed_regressions: false,
+          reviewer_id: 'u-unknown',
+          decided_at: '2026-12-18T03:00:00Z',
+        },
+      ],
+    };
+    server.use(http.get('*/v1/proposals/:id', () => HttpResponse.json(decided)));
+    wrap(proposalBody(decided.id));
+    expect(await screen.findByText(/Kết quả: Đã chấp nhận · 18\/12\/2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chấp nhận' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ConflictBody', () => {
   it('shows both numbers and sends the chosen source with the rule', async () => {
-    routeId = 'hitl-core-vs-dwh';
-    wrap(<ConflictPage />);
+    wrap(<ConflictBody request={conflict} onDone={onDone} />);
     expect(await screen.findByText('2.296,4 tỷ')).toBeInTheDocument();
     expect(screen.getByText('2.298,2 tỷ')).toBeInTheDocument();
     expect(screen.getByText('Chênh 1,8 tỷ (0,08%)')).toBeInTheDocument();
@@ -265,26 +279,17 @@ describe('ConflictPage', () => {
 
     fireEvent.click(screen.getByLabelText('Dùng DWH bán lẻ (theo số đã tổng hợp cho báo cáo)'));
     fireEvent.click(screen.getByRole('button', { name: 'Chọn phương án' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('needs-you'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
     const open = await listInbox({ status: 'open' });
     expect(open.items.map((r) => r.id)).not.toContain('hitl-core-vs-dwh');
   });
 
   it('draws a conflict whose context has none of the drawn blocks, and still decides it', async () => {
-    const conflict = inboxFixture().find((r) => r.id === 'hitl-core-vs-dwh')!;
-    server.use(
-      http.get('*/v1/hitl-requests/:id', () =>
-        HttpResponse.json({ ...conflict, context: {}, agent: undefined }),
-      ),
-    );
-    routeId = conflict.id;
-    wrap(<ConflictPage />);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: conflict.title }),
-    ).toBeInTheDocument();
+    wrap(<ConflictBody request={{ ...conflict, context: {}, agent: null }} onDone={onDone} />);
+    expect(await screen.findByRole('heading', { name: conflict.title })).toBeInTheDocument();
     expect(screen.queryByText('Agent đã kiểm tra')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Dùng Core banking/)).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Chọn phương án' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('needs-you'));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 });

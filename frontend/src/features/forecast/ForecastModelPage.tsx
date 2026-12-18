@@ -21,6 +21,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { NoForecastModel } from './NoForecastModel';
 import { DataTable, Stat } from './parts';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 
 /*
  * "P15 · Mô hình dự báo · duyệt & theo dõi" (2391:15485, UC-15-04, UC-15-06): the draft model
@@ -58,9 +59,12 @@ export default function ForecastModelPage() {
   }
   if (!routeId && list.data && list.data.items.length === 0) return <NoForecastModel />;
   return (
-    <AsyncRegion state={model} what="mô hình dự báo">
-      {(m) => <ModelBody model={m} onChanged={model.reload} />}
-    </AsyncRegion>
+    <>
+      <SubjectRequests subjectKind="forecast_model" subjectId={id} />
+      <AsyncRegion state={model} what="mô hình dự báo">
+        {(m) => <ModelBody model={m} onChanged={model.reload} />}
+      </AsyncRegion>
+    </>
   );
 }
 

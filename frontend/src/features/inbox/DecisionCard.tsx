@@ -12,25 +12,29 @@ import { DECISION, decisionKindOf, dueOf } from './decision';
  * One request on "v3.1 · Cần bạn" (2149:15824): card radius 10, 12×16 padding, 16px gap; a 40px
  * slot with the kind's icon; then the kind as a status dot and the deadline, the question in
  * DA/Heading 2, "Vì sao agent hỏi: …", the choices with their consequence (the agent's default
- * preselected, 1.5px primary border), and the asking agent with the actions on the right.
+ * preselected), and the asking agent with the actions on the right.
  *
- * Approve, compare and review open their detail page when one exists. A kind with no
- * page keeps the choices on the card and does not show a button that goes nowhere.
+ * Each action is drawn only when its handler is given, so a card someone else must decide, or
+ * one already decided, shows the request without a button that would be refused.
  */
 
 export function DecisionCard({
   request,
   onChoose,
+  chooseLabel = 'Xác nhận lựa chọn',
   onAskMore,
   onLater,
   onOpenDetail,
+  busy = false,
 }: {
   request: HitlRequest;
-  onChoose: (optionId: string) => void;
-  onAskMore: () => void;
-  onLater: () => void;
-  /** Opens the request's detail page; absent when it has none yet. */
+  onChoose?: (optionId: string) => void;
+  chooseLabel?: string;
+  onAskMore?: () => void;
+  onLater?: () => void;
+  /** Opens the request's detail (the request drawer, a report); absent when it has none. */
   onOpenDetail?: () => void;
+  busy?: boolean;
 }) {
   const kind = decisionKindOf(request);
   const look = DECISION[kind];
@@ -67,7 +71,7 @@ export function DecisionCard({
           </p>
         )}
 
-        {kind === 'choose' && (
+        {kind === 'choose' && onChoose && (
           <RadioGroup
             label="Phương án"
             orientation="horizontal"
@@ -93,33 +97,32 @@ export function DecisionCard({
           <div className="flex items-center gap-da-md max-[767px]:w-full max-[767px]:[&>*]:flex-1">
             {kind === 'choose' && (
               <>
-                <Button kind="ghost" onClick={onAskMore}>
-                  Hỏi thêm
-                </Button>
-                <Button
-                  kind="primary"
-                  disabled={!chosen}
-                  onClick={() => chosen && onChoose(chosen)}
-                >
-                  Xác nhận lựa chọn
-                </Button>
+                <Action label="Hỏi thêm" kind="ghost" onClick={onAskMore} />
+                {onChoose && (
+                  <Button
+                    kind="primary"
+                    loading={busy}
+                    disabled={!chosen}
+                    onClick={() => chosen && onChoose(chosen)}
+                  >
+                    {chooseLabel}
+                  </Button>
+                )}
               </>
             )}
-            {kind === 'approve' && (
-              <>
-                <Button kind="ghost" onClick={onLater}>
-                  Để sau
-                </Button>
-                <DetailButton label="Xem thay đổi" onOpen={onOpenDetail} />
-              </>
-            )}
-            {kind === 'compare' && <DetailButton label="So sánh nguồn" onOpen={onOpenDetail} />}
-            {kind === 'review' && (
-              <DetailButton
-                label={request.kind === 'report_publish' ? 'Mở báo cáo' : 'Mở'}
-                onOpen={onOpenDetail}
-              />
-            )}
+            {kind === 'approve' && <Action label="Để sau" kind="ghost" onClick={onLater} />}
+            <Action
+              label={
+                {
+                  choose: '',
+                  approve: 'Xem thay đổi',
+                  compare: 'So sánh nguồn',
+                  review: request.kind === 'report_publish' ? 'Mở báo cáo' : 'Mở',
+                }[kind]
+              }
+              kind="primary"
+              onClick={onOpenDetail}
+            />
           </div>
         </div>
       </div>
@@ -127,10 +130,18 @@ export function DecisionCard({
   );
 }
 
-function DetailButton({ label, onOpen }: { label: string; onOpen?: () => void }) {
-  if (!onOpen) return null;
+function Action({
+  label,
+  onClick,
+  ...rest
+}: {
+  label: string;
+  kind: 'ghost' | 'primary';
+  onClick?: () => void;
+}) {
+  if (!onClick || !label) return null;
   return (
-    <Button kind="primary" onClick={onOpen}>
+    <Button {...rest} onClick={onClick}>
       {label}
     </Button>
   );

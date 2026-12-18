@@ -26,6 +26,7 @@ import { useV1 } from '../../lib/v1/useV1';
 import { setOpenLastUsed } from '../../lib/v1/explore';
 import { MobileTabBar, mobileTabOf } from './MobileTabBar';
 import { NotificationDrawer } from '../../features/notifications/NotificationDrawer';
+import { RequestDrawer } from '../../features/inbox/RequestDrawer';
 import { useAuth } from '../../lib/AuthProvider';
 
 /*
@@ -255,6 +256,7 @@ export function AppShell({
           navigate(route.area, route.page ?? landingOf(route.area), route.id)
         }
       />
+      {spaceReady && <RequestDrawer />}
       <CommandPalette
         capabilities={capabilities}
         surface={shownSurface}
