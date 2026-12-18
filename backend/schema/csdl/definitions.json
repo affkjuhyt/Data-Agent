@@ -16936,6 +16936,28 @@
      "pii": false
     },
     {
+     "name": "subject_kind",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Loại đối tượng của yêu cầu (trang hiện nó); rỗng khi không có trang đối tượng",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "subject_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → bảng của đối tượng theo subject_kind",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "parent_run_label",
      "type": "text",
      "not_null": false,
@@ -17085,6 +17107,14 @@
     {
      "kind": "check",
      "sql": "CHECK (assignee_id IS NOT NULL OR assignee_group IS NOT NULL OR assignee_capability IS NOT NULL)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK ((subject_kind IS NULL) = (subject_id IS NULL))"
     }
    ],
    "indexes": [
@@ -17100,6 +17130,13 @@
      "method": "btree",
      "expr": "source_service, source_ref",
      "where": null,
+     "comment": null
+    },
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "subject_kind, subject_id, status",
+     "where": "status = 'open'",
      "comment": null
     }
    ],

@@ -3617,6 +3617,8 @@ CREATE TABLE inbox.hitl_request (
   options jsonb NOT NULL DEFAULT '[]',
   source_service text NOT NULL,
   source_ref uuid,
+  subject_kind text,
+  subject_id uuid,
   parent_run_label text,
   assignee_id uuid,
   assignee_group text,
@@ -3637,7 +3639,9 @@ CREATE TABLE inbox.hitl_request (
   CHECK (risk IN ('low','medium','high')),
   CHECK (status IN ('open','answered','approved','rejected','changes_requested','reassigned','expired','cancelled')),
   CHECK (status IN ('open','reassigned') OR resolved_at IS NOT NULL),
-  CHECK (assignee_id IS NOT NULL OR assignee_group IS NOT NULL OR assignee_capability IS NOT NULL)
+  CHECK (assignee_id IS NOT NULL OR assignee_group IS NOT NULL OR assignee_capability IS NOT NULL),
+  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent')),
+  CHECK ((subject_kind IS NULL) = (subject_id IS NULL))
 );
 COMMENT ON TABLE inbox.hitl_request IS 'Yêu cầu người quyết định trong Cần bạn; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.';
 COMMENT ON COLUMN inbox.hitl_request.data_space_id IS 'Rỗng với yêu cầu toàn tổ chức (bản xuất nhật ký kiểm toán, quyền khẩn cấp); khi đó năng lực của người duyệt xét ở cấp tổ chức. Sửa 12/10/2026';
@@ -3646,6 +3650,8 @@ COMMENT ON COLUMN inbox.hitl_request.risk IS 'low, medium, high';
 COMMENT ON COLUMN inbox.hitl_request.context IS 'Dữ liệu để người quyết định, ví dụ hai nguồn và mức lệch';
 COMMENT ON COLUMN inbox.hitl_request.options IS 'Các phương án';
 COMMENT ON COLUMN inbox.hitl_request.source_ref IS 'Ví dụ agent_run, proposal, conflict';
+COMMENT ON COLUMN inbox.hitl_request.subject_kind IS 'Loại đối tượng của yêu cầu (trang hiện nó); rỗng khi không có trang đối tượng';
+COMMENT ON COLUMN inbox.hitl_request.subject_id IS 'logic → bảng của đối tượng theo subject_kind';
 COMMENT ON COLUMN inbox.hitl_request.parent_run_label IS 'Tên lượt chạy cha khi từ lượt con (BR-77)';
 COMMENT ON COLUMN inbox.hitl_request.assignee_capability IS 'Năng lực của người duyệt (steward, compliance, audit_read…): ai có năng lực này trong Data Space của yêu cầu, hoặc ở cấp tổ chức khi data_space_id rỗng, thấy và duyệt được. Thêm 12/10/2026';
 COMMENT ON COLUMN inbox.hitl_request.status IS 'open, answered, approved, rejected, changes_requested, reassigned, expired, cancelled';
@@ -3702,6 +3708,7 @@ CREATE INDEX proposal_data_space_id_status_idx ON inbox.proposal (data_space_id,
 CREATE INDEX proposal_assignee_id_idx ON inbox.proposal (assignee_id) WHERE status = 'pending_review';
 CREATE INDEX hitl_request_assignee_id_status_due_at_idx ON inbox.hitl_request (assignee_id, status, due_at) WHERE status = 'open';
 CREATE INDEX hitl_request_source_service_source_ref_idx ON inbox.hitl_request (source_service, source_ref);
+CREATE INDEX hitl_request_subject_kind_subject_id_status_idx ON inbox.hitl_request (subject_kind, subject_id, status) WHERE status = 'open';
 
 -- ═══ schema workspace ═══
 CREATE TABLE workspace.workspace (

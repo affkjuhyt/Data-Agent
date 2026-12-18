@@ -1918,6 +1918,8 @@ Yêu cầu người quyết định trong Cần bạn; mọi dịch vụ tạo y
 | options | jsonb, bắt buộc, mặc định '\[\]' | Các phương án |
 | source\_service | text, bắt buộc |  |
 | source\_ref | uuid | Ví dụ agent\_run, proposal, conflict |
+| subject\_kind | text | Loại đối tượng của yêu cầu (trang hiện nó); rỗng khi không có trang đối tượng |
+| subject\_id | uuid | logic → bảng của đối tượng theo subject\_kind |
 | parent\_run\_label | text | Tên lượt chạy cha khi từ lượt con (BR-77) |
 | assignee\_id | uuid |  |
 | assignee\_group | text |  |
@@ -1930,7 +1932,7 @@ Yêu cầu người quyết định trong Cần bạn; mọi dịch vụ tạo y
 | resolved\_at | timestamptz |  |
 | channel\_card\_ids | uuid\[\], bắt buộc, mặc định '{}' | logic → notify.channel\_delivery |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('approve\_proposal','conflict','clarification','checkpoint','budget','access','export','writeback','period\_exception','retro\_change','deploy','memory\_share','schema\_drift','report\_publish','data\_review','entity\_match','forecast\_assumption','forecast\_model','legal\_review','knowledge\_finding','formula\_component')); CHECK (risk IN ('low','medium','high')); CHECK (status IN ('open','answered','approved','rejected','changes\_requested','reassigned','expired','cancelled')); CHECK (status IN ('open','reassigned') OR resolved\_at IS NOT NULL); CHECK (assignee\_id IS NOT NULL OR assignee\_group IS NOT NULL OR assignee\_capability IS NOT NULL). Chỉ mục: (assignee\_id, status, due\_at) WHERE status = 'open'; (source\_service, source\_ref).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('approve\_proposal','conflict','clarification','checkpoint','budget','access','export','writeback','period\_exception','retro\_change','deploy','memory\_share','schema\_drift','report\_publish','data\_review','entity\_match','forecast\_assumption','forecast\_model','legal\_review','knowledge\_finding','formula\_component')); CHECK (risk IN ('low','medium','high')); CHECK (status IN ('open','answered','approved','rejected','changes\_requested','reassigned','expired','cancelled')); CHECK (status IN ('open','reassigned') OR resolved\_at IS NOT NULL); CHECK (assignee\_id IS NOT NULL OR assignee\_group IS NOT NULL OR assignee\_capability IS NOT NULL); CHECK (subject\_kind IN ('agent\_run','metric','dataset','data\_product','document','knowledge\_page','skill','pipeline','forecast\_model','period\_close','source','report\_schedule','agent')); CHECK ((subject\_kind IS NULL) = (subject\_id IS NULL)). Chỉ mục: (assignee\_id, status, due\_at) WHERE status = 'open'; (source\_service, source\_ref); (subject\_kind, subject\_id, status) WHERE status = 'open'.
 
 #### inbox.hitl\_approval\_step
 

@@ -155,6 +155,14 @@ class HitlRequest(Base):
     source_ref: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True, comment="Ví dụ agent_run, proposal, conflict"
     )
+    subject_kind: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Loại đối tượng của yêu cầu (trang hiện nó); rỗng khi không có trang đối tượng",
+    )
+    subject_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True, comment="logic → bảng của đối tượng theo subject_kind"
+    )
     parent_run_label: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Tên lượt chạy cha khi từ lượt con (BR-77)"
     )
