@@ -521,8 +521,6 @@ function testResult(source: NewSource, passReadOnly: boolean): ConnectionTest {
         estimated_rows: 120,
       },
     ],
-    scan_minutes: 4,
-    initial_load_hours: 3,
   };
 }
 

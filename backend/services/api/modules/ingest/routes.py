@@ -274,11 +274,21 @@ async def create_job(
     ] = False,
 ) -> IngestionJobView | Accepted:
     async with transaction(ROLE, principal) as session:
+        ds = catalog.Dataset
+        # UC-04-04 E1: a table of a source in another Data Space, assigned here (its dataset here
+        # is enabled), is loaded into this one's schema.
+        assigned_here = exists().where(
+            ds.source_id == catalog.Source.id,
+            ds.data_space_id == data_space,
+            ds.enabled.is_(True),
+            ds.deleted_at.is_(None),
+            func.concat(ds.schema_name, ".", ds.table_name) == body.source_object,
+        )
         source = await session.scalar(
             select(catalog.Source).where(
                 catalog.Source.id == source_id,
                 catalog.Source.org_id == principal.org_id,
-                catalog.Source.data_space_id == data_space,
+                (catalog.Source.data_space_id == data_space) | assigned_here,
                 catalog.Source.deleted_at.is_(None),
             )
         )

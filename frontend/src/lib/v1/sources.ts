@@ -691,9 +691,6 @@ export interface ConnectionTest {
     dataset_id?: string;
     personal_columns?: PersonalColumn[];
   }[];
-  /** Estimates for "Sau khi lưu"; PROPOSAL, null when the api gives none. */
-  scan_minutes: number | null;
-  initial_load_hours: number | null;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -744,8 +741,6 @@ export function testFromSource(row: SourceRow): ConnectionTest {
     schema: '',
     table_count: 0,
     tables: [],
-    scan_minutes: null,
-    initial_load_hours: null,
   };
 }
 
@@ -791,7 +786,6 @@ export interface ActivateSource {
   tables: { name: string; data_space_id: string; owner_id: string }[];
   schema_scan: string;
   profiling: string;
-  on_schema_change: 'pause_and_ask' | 'continue_and_notify';
 }
 
 /** POST /v1/sources/{id}:activate — rejected (409) while the read-only check fails. */
@@ -1934,14 +1928,21 @@ const JOB_MODE: Partial<Record<JobMethod, 'full' | 'incremental' | 'cdc'>> = {
 const cursorModes = (method: JobMethod) => method === 'incremental' || method === 'cdc';
 
 /**
- * A candidate gets its job with POST /v1/sources/{id}/jobs (JobCreate), including run policies.
+ * A candidate gets its job with POST /v1/sources/{id}/jobs (JobCreate), including run policies,
+ * in `dataSpaceId` (default: the current one): for a table of another Data Space's source, one
+ * the table was assigned to.
  */
-export const createJob = (body: NewJob, candidate: JobCandidate) => {
+export const createJob = (
+  body: NewJob,
+  candidate: Pick<JobCandidate, 'source_id' | 'source_object' | 'table_name'>,
+  dataSpaceId?: string,
+) => {
   if (!candidate.source_id)
     throw new V1Error(422, 'source_required', 'Cần chọn bảng thuộc một nguồn dữ liệu.');
   const mode = JOB_MODE[body.method] ?? 'full';
   return okAs<components['schemas']['IngestionJobSummary']>(
     api.POST('/v1/sources/{id}/jobs', {
+      ...(dataSpaceId ? { headers: { 'X-Data-Space': dataSpaceId } } : {}),
       params: { path: { id: candidate.source_id } },
       body: {
         name: candidate.table_name,
@@ -1958,6 +1959,99 @@ export const createJob = (body: NewJob, candidate: JobCandidate) => {
     }),
   );
 };
+
+/** "Nạp dữ liệu" at connect step 5: how every chosen table of an ingest source is loaded. */
+export interface LoadPlan {
+  method: 'incremental' | 'full';
+  schedule: NewJob['schedule'];
+  freshness_sla_hours: number;
+  on_schema_change: 'pause_and_ask' | 'continue_and_notify';
+  /** A table's own choice: a cursor column, or null for the whole table; absent → `method`'s. */
+  cursors: Record<string, string | null>;
+}
+
+export const DEFAULT_LOAD_PLAN: LoadPlan = {
+  method: 'incremental',
+  schedule: 'every_2h_daytime',
+  freshness_sla_hours: 4,
+  on_schema_change: 'pause_and_ask',
+  cursors: {},
+};
+
+/** The columns each scanned table offers as its incremental cursor, best first (DF-13). */
+export const listCursorColumns = async (datasetIds: string[]) =>
+  Object.fromEntries(
+    await Promise.all(
+      datasetIds.map(async (id) => {
+        const detail = await ok<components['schemas']['DatasetDetail']>(
+          api.GET('/v1/datasets/{id}', { params: { path: { id } } }),
+        );
+        return [id, (detail.cursor_candidates ?? []).map((c) => c.name)] as const;
+      }),
+    ),
+  ) as Record<string, string[]>;
+
+export interface LoadTarget {
+  /** "shop.orders", as the source names it. */
+  table: string;
+  dataset_id: string;
+  data_space_id: string;
+  cursor_column: string | null;
+}
+
+/**
+ * One load job per (table, Data Space); worker-ingest runs a job's first load when it is made.
+ * A table that already has its job there is skipped: a flow resumed after a reload mid-save
+ * makes no second one.
+ */
+export async function startLoadJobs(sourceId: string, targets: LoadTarget[], plan: LoadPlan) {
+  const spaces = [...new Set(targets.map((t) => t.data_space_id))];
+  const existing = new Set(
+    (
+      await Promise.all(
+        spaces.map(async (space) => {
+          const jobs = await ok<Page<components['schemas']['IngestionJobSummary']>>(
+            api.GET('/v1/jobs', {
+              headers: { 'X-Data-Space': space },
+              params: { query: { ...ALL, source_id: sourceId } },
+            }),
+          );
+          return (jobs.items ?? []).map((j) => `${space}|${j.source_object}`);
+        }),
+      )
+    ).flat(),
+  );
+  let created = 0;
+  const failed: { table: string; data_space_id: string; message: string }[] = [];
+  for (const t of targets) {
+    if (existing.has(`${t.data_space_id}|${t.table}`)) continue;
+    try {
+      await createJob(
+        {
+          dataset_id: t.dataset_id,
+          method: t.cursor_column ? 'incremental' : 'schedule',
+          cursor_column: t.cursor_column,
+          schedule: plan.schedule,
+          freshness_sla_hours: plan.freshness_sla_hours,
+          retry: 'backoff_3',
+          no_overlap: true,
+          on_schema_change: plan.on_schema_change,
+          on_invalid_record: 'quarantine_30d',
+        },
+        {
+          source_id: sourceId,
+          source_object: t.table,
+          table_name: t.table.split('.').pop() ?? t.table,
+        },
+        t.data_space_id,
+      );
+      created += 1;
+    } catch (e) {
+      failed.push({ ...t, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { created, failed };
+}
 
 /** Backfill a closed date range; the job cursor is not advanced. */
 export const backfillJob = (id: string, from: string, to: string) =>

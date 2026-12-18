@@ -75,3 +75,46 @@ async def test_a_table_not_enabled_is_neither_shown_to_the_model_nor_read(
     async with scoped_session(QUERY_ROLE, bank.org, bank.user) as session:
         with pytest.raises(query_runs.Unbuildable, match="chưa được bật"):
             await query_runs.dataset_sql(session, bank.space, {"dataset_id": str(bank.loans)})
+
+
+async def test_an_ingest_source_is_shown_to_the_model_by_its_loaded_copies_only(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A source in ingest mode is never queried in place: its scanned table would be a table the
+    model may pick and the query then refuses; the copy loaded into the Data Space's schema is
+    the one shown."""
+    bank = build(seed, warehouse, monkeypatch)
+    source = seed.one("SELECT source_id FROM catalog.dataset WHERE id = %s", bank.loans)
+    copy = seed.row(
+        "catalog.dataset",
+        org_id=bank.org,
+        data_space_id=bank.space,
+        source_id=source,
+        origin="source",
+        schema_name=f"ws_{bank.space.hex}",
+        table_name="ingest_loan_0a1b2c3d",
+        enabled=True,
+    )
+    for dataset in (bank.loans, copy):
+        seed.row(
+            "catalog.column_meta",
+            org_id=bank.org,
+            dataset_id=dataset,
+            dataset_version=1,
+            name="balance",
+            ordinal=0,
+            data_type="decimal",
+            normalized_type="decimal",
+        )
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET mode = 'ingest' WHERE id = %s", (str(source),))
+    shown = await _tables(bank)
+    assert "ingest_loan_0a1b2c3d" in shown
+    assert "loan" not in shown
+
+    # An archived source's copies are asked of no more.
+    with seed.conn.cursor() as cur:
+        cur.execute("UPDATE catalog.source SET status = 'archived' WHERE id = %s", (str(source),))
+    assert "ingest_loan_0a1b2c3d" not in await _tables(bank)
