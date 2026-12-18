@@ -7,11 +7,86 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a pull request's older run is cancelled. On main each run checks what its own push
+  # changed (the path filter below), so a cancelled run would leave that change unchecked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which parts a push or pull request touches; each job below runs only for its part. A change
+  # to this workflow runs everything.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.filter.outputs.python }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      checklist: ${{ steps.filter.outputs.checklist }}
+      k8s: ${{ steps.filter.outputs.k8s }}
+      deps: ${{ steps.filter.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            workflow: &workflow
+              - .github/workflows/ci.yml
+            python:
+              - *workflow
+              - backend/**
+              - tests/**
+              - model/**
+              - deploy/**
+              - tools/**
+              - pyproject.toml
+              - 'requirements*.txt'
+              - .importlinter
+            frontend:
+              - *workflow
+              - frontend/**
+              - package.json
+              - package-lock.json
+              - knip.json
+              - .prettierrc.json
+              - .prettierignore
+              - tools/licenses.*
+            checklist:
+              - *workflow
+              - backend/**
+              - frontend/src/**
+              - model/**
+              - deploy/**
+              - tests/**
+              - docs/v3/**
+            k8s:
+              - *workflow
+              - deploy/k8s/**
+              - tests/unit/repo/test_k8s_manifests.py
+            deps:
+              - *workflow
+              - '**/requirements*.txt'
+              - package-lock.json
+              - pyproject.toml
+
+  design-checklist:
+    name: Design checklist
+    needs: changes
+    if: needs.changes.outputs.checklist == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # docs/v3/checklist/README.md: the design checklist is regenerated with every change it
+      # reflects, and no declared status may contradict what the code shows.
+      - name: design checklist · current and consistent (BLOCKING)
+        run: python tests/design_checklist.py --check
+
   python-lint:
     name: Python · ruff
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       # "No new findings" against the first parent (tests/ruff_ratchet.py); the tree is clean
@@ -30,13 +105,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ruff-base"
           git archive HEAD^1 -- pyproject.toml '*.py' | tar -x -C "$RUNNER_TEMP/ruff-base"
           python tests/ruff_ratchet.py --base-dir "$RUNNER_TEMP/ruff-base"
-      # docs/v3/checklist/README.md: the design checklist is regenerated with every change it
-      # reflects, and no declared status may contradict what the code shows.
-      - name: design checklist · current and consistent (BLOCKING)
-        run: python tests/design_checklist.py --check
 
   python-type:
     name: Python · mypy
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +161,8 @@ jobs:
   # Mirrors `make test-unit`, which runs the same suites in the built images.
   python-test:
     name: Python · unit (${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -101,10 +176,12 @@ jobs:
           - suite: api
             python: "3.12"
             install: -r backend/services/api/requirements.txt
+            pytest_args: -n 4
           # The worker-agent block (ADR-28): the agent execution side of /v1/questions.
           - suite: worker_agent
             python: "3.12"
             install: -r backend/services/worker_agent/requirements.txt
+            pytest_args: -n 4
           # Page extraction, structured chunking and Qdrant indexing of uploaded documents.
           - suite: worker_document
             python: "3.12"
@@ -147,7 +224,7 @@ jobs:
         env:
           OTEL_SDK_DISABLED: "true"
           COVERAGE_FILE: .coverage.${{ matrix.suite }}
-        run: pytest -m unit tests/unit/${{ matrix.suite }} --cov --cov-report= --cov-fail-under=0
+        run: pytest -m unit ${{ matrix.pytest_args }} tests/unit/${{ matrix.suite }} --cov --cov-report= --cov-fail-under=0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -158,8 +235,9 @@ jobs:
 
   python-coverage:
     name: Python · coverage (combined)
-    needs: python-test
-    if: always()
+    needs: [changes, python-test]
+    # Combined even when a suite failed (its report is the one to read), never when none ran.
+    if: always() && needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -187,6 +265,8 @@ jobs:
   # Same suites as `make test-integration`.
   python-integration:
     name: Python · integration (${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -196,6 +276,8 @@ jobs:
           - suite: api
             python: "3.12"
             install: -r backend/services/api/requirements.txt
+            # The longest suite: four workers, each with its own Postgres container (18 → ~6 min).
+            pytest_args: -n 4
           # The V3 DDL (backend/alembic/sql) and the ORM that mirrors it, on PostgreSQL 16.
           - suite: worker_agent
             python: "3.12"
@@ -231,6 +313,8 @@ jobs:
 
   eval-gate:
     name: Eval · offline gate (policy + SQL)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -261,6 +345,8 @@ jobs:
 
   frontend-lint:
     name: Frontend · tsc
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -280,6 +366,8 @@ jobs:
 
   frontend-test:
     name: Frontend · vitest
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -299,6 +387,8 @@ jobs:
 
   k8s-validate:
     name: K8s · manifest validate
+    needs: changes
+    if: needs.changes.outputs.k8s == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -320,30 +410,40 @@ jobs:
     # import-linter, vulture, knip and prettier BLOCK (each is clean). Strict TypeScript is the
     # base tsconfig's, so `npm run typecheck` in Frontend · tsc checks it.
     name: Quality · arch + dead code + format
+    needs: changes
+    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: needs.changes.outputs.python == 'true'
         with:
           python-version: "3.12"
           cache: pip
       - run: pip install import-linter==2.1 vulture==2.14  # as tests/dev-tools.Dockerfile pins them
+        if: needs.changes.outputs.python == 'true'
       - name: Architecture contracts (import-linter · BLOCKING)
+        if: needs.changes.outputs.python == 'true'
         run: lint-imports
         env:
           PYTHONPATH: backend   # .importlinter root_packages (libs, services) live under backend/
       - name: Dead code · Python (vulture · BLOCKING)
+        if: needs.changes.outputs.python == 'true'
         run: vulture
       - uses: actions/setup-node@v4
+        if: needs.changes.outputs.frontend == 'true'
         with:
           # Pinned: Node's ICU data formats numbers and dates, and the floating "20" changed
           # them under the tests (formatVN, 16/11/2026). Keep in step with the dev machines.
           node-version: "20.19.4"
           cache: npm
       - run: npm ci
+        if: needs.changes.outputs.frontend == 'true'
       - name: Dead code · TypeScript (knip · BLOCKING)
+        if: needs.changes.outputs.frontend == 'true'
         run: npm run deadcode
       - name: Prettier format check (BLOCKING)
+        if: needs.changes.outputs.frontend == 'true'
         run: npm run format:check
 
   security-scan:
@@ -352,6 +452,8 @@ jobs:
     # is an existing baseline to burn down — flip pip-audit to blocking and set
     # trivy `exit-code: 1` on HIGH,CRITICAL once the baseline is clean.
     name: Security · deps CVE + fs scan (report)
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

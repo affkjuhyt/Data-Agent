@@ -56,6 +56,9 @@ regression — fix it or explain it, do not wave it through as pre-existing.
 
 **GitHub CI is green** (all 20 jobs on `main` at 74c168a0, 18/12/2026) and runs on Python 3.12,
 each job with the packages it imports; whole-tree mypy blocks. A red job is a regression.
+Each job runs only when its part changed (the `changes` job's path filter; a change to
+`ci.yml` runs all), and a run on `main` is never cancelled by the next push, so every push is
+checked. A part's gates are then `make` targets of that part: run them before pushing.
 
 ## 2. Before you delete anything
 
