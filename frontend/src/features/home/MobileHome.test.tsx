@@ -27,7 +27,7 @@ describe('MobileHome', () => {
         home={home}
         inbox={[]}
         runs={[]}
-        onNeedsYou={() => {}}
+        onOpenInbox={() => {}}
         onRuns={() => {}}
         onAsk={onAsk}
         suggestions={['Doanh thu tuần này?', 'Top 5 sản phẩm?', 'Tồn kho?']}
@@ -57,7 +57,7 @@ describe('MobileHome', () => {
         home={{ ...home, metrics: [{ ...home.metrics[0], why }] }}
         inbox={[]}
         runs={[]}
-        onNeedsYou={() => {}}
+        onOpenInbox={() => {}}
         onRuns={() => {}}
         onAsk={onAsk}
         suggestions={[]}

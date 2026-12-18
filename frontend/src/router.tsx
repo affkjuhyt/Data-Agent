@@ -52,11 +52,15 @@ function canonical({ area, page, id, _splat }: Params, search: string, host: Hos
   }
   const shownPage =
     target.page ?? (host.area === target.area ? firstPageOf(host.area)?.toUpperCase() : undefined);
-  if (target.area !== area || shownPage?.toLowerCase() !== page || target.id !== id || _splat)
+  if (target.area !== area || shownPage?.toLowerCase() !== page || target.id !== id || _splat) {
+    const query = new URLSearchParams(search);
+    for (const [key, value] of Object.entries(target.query ?? {})) query.set(key, value);
+    const kept = query.toString();
     throw redirect({
-      href: `${routePath(target.area, shownPage, target.id)}${search}`,
+      href: `${routePath(target.area, shownPage, target.id)}${kept ? `?${kept}` : ''}`,
       replace: true,
     });
+  }
 }
 
 function landingOf(host: Host): string {

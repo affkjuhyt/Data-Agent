@@ -5,11 +5,13 @@ import type { AreaId } from './areas';
 
 /*
  * Under 768px the sidebar hides and these tabs take its place. An asker gets the four doors.
- * A steward gets Hỏi, Dữ liệu, Cần bạn and Bản tin. Dữ liệu opens Nguồn; the other data doors stay on the desktop sidebar.
+ * A steward gets Hỏi, Dữ liệu, the bell and Bản tin. Dữ liệu opens Nguồn; the other data doors
+ * stay on the desktop sidebar. The bell opens on "Chờ bạn" and counts what waits.
  */
-type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'needs-you';
+type MobileTab = 'ask' | 'pinned' | 'mine' | 'digest' | 'sources' | 'bell';
 
-type Tab = { id: MobileTab; label: string; icon: IconName; area: AreaId; page?: string };
+// The bell has no area: it opens the notification drawer over the current page.
+type Tab = { id: MobileTab; label: string; icon: IconName; area?: AreaId; page?: string };
 const ASK: Tab = { id: 'ask', label: 'Hỏi', icon: 'chat', area: 'analyst', page: 'ASK' };
 const DIGEST: Tab = {
   id: 'digest',
@@ -22,7 +24,7 @@ const DIGEST: Tab = {
 const TABS: Tab[] = [
   ASK,
   { id: 'sources', label: 'Dữ liệu', icon: 'database', area: 'data', page: 'SOURCES' },
-  { id: 'needs-you', label: 'Cần bạn', icon: 'approve', area: 'needs-you' },
+  { id: 'bell', label: 'Thông báo', icon: 'bell' },
   DIGEST,
 ];
 
@@ -39,7 +41,6 @@ export const mobileTabOf = (
   page: string | undefined,
   canPrepare = false,
 ): MobileTab | undefined => {
-  if (area === 'needs-you') return canPrepare ? 'needs-you' : undefined;
   if (area === 'analyst') {
     if (page === 'ASK' || page === 'RECEIPT') return 'ask';
     if (page === 'DIGEST') return 'digest';
@@ -56,12 +57,14 @@ export function MobileTabBar({
   needsYouCount,
   canPrepare = false,
   onSelect,
+  onOpenInbox,
 }: {
   active: MobileTab | undefined;
   needsYouCount?: number;
-  /** A steward gets Dữ liệu and Cần bạn. Everyone else gets Ghim and Của tôi. */
+  /** A steward gets Dữ liệu and the bell. Everyone else gets Ghim and Của tôi. */
   canPrepare?: boolean;
   onSelect: (area: AreaId, page?: string) => void;
+  onOpenInbox: () => void;
 }) {
   const tabs = canPrepare ? TABS : ASKER_TABS;
   return (
@@ -71,14 +74,14 @@ export function MobileTabBar({
     >
       {tabs.map((tab) => {
         const current = tab.id === active;
-        const count = tab.id === 'needs-you' ? needsYouCount : undefined;
+        const count = tab.id === 'bell' ? needsYouCount : undefined;
         return (
           <Button
             key={tab.id}
             kind="ghost"
             size="sm"
             aria-current={current ? 'page' : undefined}
-            onClick={() => onSelect(tab.area, tab.page)}
+            onClick={() => (tab.area ? onSelect(tab.area, tab.page) : onOpenInbox())}
             className={cn(
               'relative h-auto w-[72px] flex-col gap-da-xs px-0 py-0 da-label',
               current ? 'text-primary' : 'text-muted-foreground',

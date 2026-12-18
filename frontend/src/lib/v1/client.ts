@@ -68,7 +68,7 @@ export class V1Error extends Error {
 }
 
 /*
- * Ids reach the API paths from the URL (/needs-you/proposal/<id>), so they are untrusted: an id
+ * Ids reach the API paths from the URL (/agents/run/<id>, ?request=<id>), so they are untrusted: an id
  * like "../../admin/users" (or "%2e%2e", which URL parsing also treats as "..") would send the
  * bearer token to another endpoint. Ids are UUIDv7 or business codes (A1.1), so anything other
  * than letters, digits, "-" and "_" is refused before a request is made.

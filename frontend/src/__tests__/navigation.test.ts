@@ -15,16 +15,21 @@ import { createAppRouter } from '../router';
 vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, me: null }) }));
 
 describe('navigation', () => {
-  it('shows the six v3.1 areas in order, with Cài đặt only behind the avatar', () => {
+  it('shows the areas in order, with Cài đặt only behind the avatar', () => {
     expect(AREAS.filter((a) => !a.hidden).map((a) => a.label)).toEqual([
       'Trang chủ',
-      'Cần bạn',
       'Agents',
       'Phân tích',
       'Dữ liệu',
       'Quản trị',
     ]);
     expect(AREAS.filter((a) => a.hidden).map((a) => a.id)).toEqual(['account']);
+  });
+
+  it('no route or rail entry names needs-you', () => {
+    expect(Object.keys(ROUTE_MAP)).not.toContain('needs-you');
+    expect(AREAS.map((a) => a.id)).not.toContain('needs-you');
+    expect(Object.keys(AREA_RAILS)).not.toContain('needs-you');
   });
 
   it('routes every landing and every rail item to a real screen', () => {

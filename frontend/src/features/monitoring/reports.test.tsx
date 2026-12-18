@@ -12,8 +12,9 @@ import DigestPage from './DigestPage';
 import ReportSetupPage from './ReportSetupPage';
 
 const navigate = vi.fn();
+const openInbox = vi.fn();
 let routeId = '';
-vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId, openInbox }) }));
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -122,7 +123,7 @@ describe('DigestPage', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Duyệt điều chỉnh nợ quá hạn 214 khoản vay' }),
     );
-    expect(navigate).toHaveBeenCalledWith('needs-you');
+    expect(openInbox).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole('button', { name: /Danh mục cho vay · tháng 9/ }));
     expect(navigate).toHaveBeenCalledWith('analyst', 'DIGEST', 'rr-board-09');
   });

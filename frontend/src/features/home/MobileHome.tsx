@@ -22,7 +22,7 @@ export function MobileHome({
   home,
   inbox,
   runs,
-  onNeedsYou,
+  onOpenInbox,
   onRuns,
   onAsk,
   suggestions = [],
@@ -32,7 +32,7 @@ export function MobileHome({
   /** undefined while loading or when it could not be read: no number rather than a made-up 0 */
   inbox: HitlRequest[] | undefined;
   runs: AgentRun[] | undefined;
-  onNeedsYou: () => void;
+  onOpenInbox: () => void;
   onRuns: () => void;
   onAsk: (question: string) => void;
   /** The viewer's own recent questions, the first two shown as chips. */
@@ -93,7 +93,7 @@ export function MobileHome({
           ))}
         </div>
       )}
-      <LinkCard title="Cần bạn" onClick={onNeedsYou}>
+      <LinkCard title="Chờ bạn" onClick={onOpenInbox}>
         {inbox ? `${inbox.length} việc` : '—'}
         {expiring > 0 && ` · ${expiring} sắp hết hạn`}
       </LinkCard>

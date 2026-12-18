@@ -20,7 +20,6 @@ const SUGGESTIONS: Partial<Record<AreaId, string[]>> = {
   ],
   agents: ['Agent nào chạy lỗi trong 24 giờ qua?', 'Lượt chạy nào tốn nhiều thời gian nhất?'],
   admin: ['Ai có quyền truy cập Data Space này?', 'Có yêu cầu quyền nào đang chờ?'],
-  'needs-you': ['Việc nào chờ tôi lâu nhất?', 'Đề xuất nào ảnh hưởng nhiều chỉ số nhất?'],
 };
 
 /**

@@ -12,6 +12,7 @@ import { ToastProvider } from '../../design-system/Toast';
 import type { HitlRequest, ResolveHitl } from '../../lib/v1/types';
 import { inboxFixture, proposalsFixture } from '../../mocks/fixtures';
 import { createAppRouter } from '../../router';
+import LegacyRequest from './LegacyRequest';
 import { RequestDrawer } from './RequestDrawer';
 import { SubjectRequests } from './SubjectRequests';
 import { SUBJECT_PAGE, requestHref } from './subjectRoute';
@@ -44,11 +45,13 @@ beforeEach(() => {
     http.get('*/v1/inbox', ({ request }) => {
       const query = new URL(request.url).searchParams;
       inboxQueries.push(query);
-      const items = rows.filter(
-        (r) =>
-          r.subject_kind === query.get('subject_kind') &&
-          r.subject_id === query.get('subject_id') &&
-          (r.status === 'open' || r.status === 'reassigned'),
+      const source = query.get('source_ref');
+      const items = rows.filter((r) =>
+        source
+          ? r.source_ref === source && query.get('status') === 'any'
+          : r.subject_kind === query.get('subject_kind') &&
+            r.subject_id === query.get('subject_id') &&
+            (r.status === 'open' || r.status === 'reassigned'),
       );
       return HttpResponse.json({ items, next_page_token: '' });
     }),
@@ -84,7 +87,8 @@ beforeEach(() => {
 afterAll(() => server.close());
 
 function MetricPage() {
-  const { routeId } = useAppState();
+  const { routeId, activeModule } = useAppState();
+  if (activeModule === 'home') return routeId ? <LegacyRequest /> : <p>Trang chủ</p>;
   return <SubjectRequests subjectKind="metric" subjectId={routeId} />;
 }
 
@@ -273,6 +277,40 @@ describe('RequestDrawer by kind', () => {
     expect(await within(drawer).findByRole('button', { name: /Thử lại/ })).toBeInTheDocument();
     expect(requestParam(router)).toBe(clarification.id);
     expect(screen.queryByText('Yêu cầu này đã được xử lý hoặc không còn')).toBeNull();
+  });
+});
+
+describe('LegacyRequest', () => {
+  it('legacy /needs-you/proposal/<id> lands on the object page with ?request=', async () => {
+    rows = [onMetric({ source_ref: 'pr-0318' })];
+    const router = at('/needs-you/proposal/pr-0318');
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/data/metric/${METRIC}`));
+    expect(requestParam(router)).toBe(clarification.id);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('legacy link to a closed request opens it read-only', async () => {
+    rows = [
+      onMetric({
+        source_ref: 'pr-0318',
+        status: 'answered',
+        can_decide: false,
+        resolved_by: LONG,
+        resolved_at: '2026-12-18T03:00:00Z',
+        response: { decision: 'answer', option: 'npl-v4' },
+      }),
+    ];
+    at('/needs-you/approval/pr-0318');
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByText(/Kết quả: Đã trả lời/)).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Xác nhận lựa chọn' })).toBeNull();
+  });
+
+  it('legacy link to nothing shows the not-found message on home', async () => {
+    const router = at('/needs-you/proposal/pr-gone');
+    expect(await screen.findByText('Yêu cầu này đã được xử lý hoặc không còn')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+    expect(screen.getByText('Trang chủ')).toBeInTheDocument();
   });
 });
 

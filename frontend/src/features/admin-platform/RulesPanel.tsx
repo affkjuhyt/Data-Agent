@@ -4,13 +4,12 @@ import type { V1State } from '../../lib/v1/useV1';
 import type { Page } from '../../lib/v1/client';
 
 /*
- * Right panel of "v3.1 · Cần bạn" (2149:15939): 380px, left border, 16px padding, 14px gap.
- * How much the viewer's rules handled this week (DA/Metric in success), the rules with their
- * use count, and when agents ask at all. Without rules only the explanation shows.
+ * "Cài đặt · Quy tắc tự trả lời": how much the viewer's rules handled this week, the rules with
+ * their use count, and when agents ask at all. Without rules only the explanation shows.
  */
 export function RulesPanel({
   rules,
-  className = 'w-[380px] border-l bg-card max-[1279px]:w-full max-[1279px]:border-l-0 max-[1279px]:border-t max-[767px]:hidden',
+  className,
 }: {
   rules: V1State<Page<BehaviorPolicy>>;
   className?: string;

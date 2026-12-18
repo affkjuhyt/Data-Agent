@@ -27,7 +27,7 @@ import { requestTarget } from './subjectRoute';
  * inbox list reloads: the decide routes' answers do not say whether more is left to decide.
  * A request the caller cannot see, or an id that is not one, never opens an empty drawer.
  */
-const GONE = 'Yêu cầu này đã được xử lý hoặc không còn';
+export const GONE = 'Yêu cầu này đã được xử lý hoặc không còn';
 
 export function RequestDrawer() {
   const { requestId, openRequest } = useAppState();

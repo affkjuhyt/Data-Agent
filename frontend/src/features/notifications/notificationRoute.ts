@@ -16,9 +16,8 @@ export function routeOf(item: AppNotification): NotificationRoute | null {
   switch (target.kind) {
     case 'run':
       return { area: 'agents', page: 'RUN', id: target.id };
-    case 'proposal':
     case 'hitl':
-      // The notification carries the request's id, not its object: the drawer opens on Trang chủ.
+      // A hitl notification names the request (source_ref), not its object: it opens on Trang chủ.
       return requestTarget({ id: target.id });
   }
 }

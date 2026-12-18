@@ -21,7 +21,7 @@ function notificationsFixture(): AppNotification[] {
       icon: 'approve',
       created_at: at(0, 9, 48),
       read_at: null,
-      target: { kind: 'proposal', id: 'proposal-214' },
+      target: { kind: 'hitl', id: 'hitl-adjust-214' },
     },
     {
       id: 'ntf-npl-definition',
@@ -66,7 +66,7 @@ function notificationsFixture(): AppNotification[] {
       icon: 'layers',
       created_at: at(1, 15, 5),
       read_at: at(1, 15, 30),
-      target: { kind: 'proposal', id: 'pr-0318' },
+      target: { kind: 'hitl', id: 'hitl-npl-v5' },
     },
   ];
 }

@@ -105,6 +105,15 @@ describe('router', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/analyst/alerts/3'));
   });
 
+  it.each([
+    ['/needs-you?space=s', '/home?space=s&inbox=open'],
+    ['/needs-you/conflict/7', '/home?request=7'],
+    ['/needs-you/proposal/9', '/home/request/9'],
+  ])('redirects the legacy %s to %s', async (from, to) => {
+    const router = at(from);
+    await waitFor(() => expect(router.state.location.href).toBe(to));
+  });
+
   it('navigates as a history entry that Back undoes', async () => {
     const router = at('/home');
     await waitFor(() => expect(where()).toBe('home||'));

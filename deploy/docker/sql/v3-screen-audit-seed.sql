@@ -27,7 +27,7 @@ WHERE a.org_id = :org::uuid AND a.username = 'helios-admin'
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title, status = EXCLUDED.status, expires_at = EXCLUDED.expires_at;
 
--- Assignee = engineer so /needs-you and /v1/inbox show content for the primary
+-- Assignee = engineer so the bell's Chờ bạn and /v1/inbox show content for the primary
 -- screen-audit account (inbox is filtered by assignee).
 INSERT INTO inbox.hitl_request (
     id, org_id, data_space_id, kind, risk, title, context, options,

@@ -39,6 +39,7 @@ interface Command {
   preview: string;
   area: AreaId;
   page?: string;
+  query?: Record<string, string>;
 }
 
 /** Actions; the screens themselves come from the rails (goTo). */
@@ -61,7 +62,8 @@ const ACTIONS: Command[] = [
     icon: 'approve',
     slash: '/duyet',
     preview: 'Mở các việc agent đang chờ bạn quyết định.',
-    area: 'needs-you',
+    area: 'home',
+    query: { inbox: 'open' },
   },
   {
     id: 'agent',
@@ -77,7 +79,6 @@ const ACTIONS: Command[] = [
 
 const AREA_ICON: Record<AreaId, IconName> = {
   home: 'home',
-  'needs-you': 'approve',
   agents: 'agent',
   analyst: 'chart',
   data: 'database',
@@ -87,7 +88,6 @@ const AREA_ICON: Record<AreaId, IconName> = {
 
 const AREA_PREVIEW: Partial<Record<AreaId, string>> = {
   home: 'Việc cần bạn, agent đang làm gì và dữ liệu hôm nay.',
-  'needs-you': 'Các việc agent đang chờ bạn quyết định.',
   agents: 'Đội agent, lượt chạy, đánh giá và kỹ năng.',
   analyst: 'Hỏi đáp, dashboard, khám phá, dự báo, theo dõi và báo cáo.',
   data: 'Nguồn đã kết nối, dữ liệu đã chuẩn bị và định nghĩa nghiệp vụ.',
@@ -160,7 +160,7 @@ export function CommandPalette({
   surface?: Surface;
   open: boolean;
   onClose: () => void;
-  onNavigate: (area: AreaId, page?: string) => void;
+  onNavigate: (area: AreaId, page?: string, query?: Record<string, string>) => void;
 }) {
   const [query, setQuery] = useState('');
   const commands = useMemo(
@@ -180,7 +180,7 @@ export function CommandPalette({
   const selected = shown.find((c) => c.id === focusedId) ?? shown[0];
   const run = (id: string) => {
     const command = byId.get(id);
-    if (command) onNavigate(command.area, command.page);
+    if (command) onNavigate(command.area, command.page, command.query);
   };
 
   return (

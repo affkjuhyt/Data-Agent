@@ -81,7 +81,7 @@ describe('DecisionRulePage', () => {
       target: { value: 'Ngưỡng 2 tỷ quá cao' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ quy tắc' }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('needs-you'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('account', 'RULES'));
     expect((await getDecisionRule('rule-core-under-2b')).status).toBe('disabled');
   });
 });

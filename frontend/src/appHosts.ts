@@ -74,13 +74,24 @@ const safeDecode = (segment: string): string => {
   }
 };
 
-type Target = { area: string; page?: string; id?: string };
+type Target = { area: string; page?: string; id?: string; query?: Record<string, string> };
+
+/** Cần bạn is gone: its list is the bell's "Chờ bạn", its requests open in the request drawer. */
+function needsYouTarget(rawPage?: string, id?: string): Target {
+  const page = rawPage?.toLowerCase();
+  // A conflict link carried the request's own id; a proposal or approval link the proposal's.
+  if (page === 'conflict' && id) return { area: 'home', query: { request: id } };
+  if ((page === 'proposal' || page === 'approval') && id)
+    return { area: 'home', page: 'REQUEST', id };
+  return { area: 'home', query: { inbox: 'open' } };
+}
 
 /** The page a path names, old links included: the area alias and the pages folded into another. */
 export function legacyTarget(path: string): Target | null {
   const [area, rawPage, rawId, ...rest] = path.split('/').filter(Boolean).map(safeDecode);
   if (!area) return null;
   const canonical = canonicalArea(area);
+  if (area === 'needs-you') return rest.length ? null : needsYouTarget(rawPage, rawId);
   if (!Object.hasOwn(ROUTE_MAP, area) && !(APP_AREAS as readonly string[]).includes(canonical))
     return null;
   if (area === 'admin' && rawPage === 'access' && rawId === 'policies')
@@ -90,7 +101,10 @@ export function legacyTarget(path: string): Target | null {
   return { area: canonical, page: rawPage?.toUpperCase(), id: rawId };
 }
 
-export function resolveLegacy(path: string, ctx: Omit<Context, 'space'> = {}): Address | null {
+export function resolveLegacy(
+  path: string,
+  ctx: Omit<Context, 'space' | 'query'> = {},
+): Address | null {
   const target = legacyTarget(path);
-  return target && hrefOf(target.area, target.page, target.id, ctx);
+  return target && hrefOf(target.area, target.page, target.id, { ...ctx, query: target.query });
 }

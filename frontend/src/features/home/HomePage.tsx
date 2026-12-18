@@ -36,7 +36,7 @@ function givenName(fullName: string): string {
 }
 
 export default function HomePage() {
-  const { user, dataSpace, navigate } = useAppState();
+  const { user, dataSpace, navigate, openInbox } = useAppState();
   const inbox = useV1(['listInbox', 'pending'], () => listInbox());
   const runs = useV1(['listRuns'], () => listRuns());
   // The source rows Nguồn reads: their last load comes from their jobs (SourceView has none).
@@ -61,7 +61,7 @@ export default function HomePage() {
           home={home.data}
           inbox={inbox.data?.items}
           runs={runs.data?.items}
-          onNeedsYou={() => navigate('needs-you')}
+          onOpenInbox={() => openInbox(true)}
           onRuns={() => navigate('agents', 'RUNS')}
           onAsk={ask}
           suggestions={suggestions}
@@ -91,7 +91,7 @@ export default function HomePage() {
         <aside className="flex w-[380px] shrink-0 flex-col gap-da-xl max-[1279px]:w-full">
           <NeedsYouCard
             inbox={inbox}
-            onOpen={() => navigate('needs-you')}
+            onOpen={() => openInbox(true)}
             onOpenDetail={(target) =>
               navigate(target.area, target.page, target.id, { query: target.query })
             }
