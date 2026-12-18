@@ -22,6 +22,8 @@ from libs.contracts.v1.trust import TrustCode
 from services.worker_agent.agentic import engine
 from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.tools.documents import SearchDocuments, SearchDocumentsArgs
+from services.worker_agent.agentic.turn.compose import compose
+from services.worker_agent.agentic.turn.persist import persist
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.llm import ModelUnavailable
 
@@ -95,9 +97,9 @@ async def _turn(
     if lost is not None:
         # The numbers specialist's read did not come back: its source stopped answering.
         state.lost.append(lost)
-    await engine.compose(state)
+    await compose(state)
     assert state.refused is None and state.feedback is None
-    await engine.persist(state)
+    await persist(state)
     return asked
 
 

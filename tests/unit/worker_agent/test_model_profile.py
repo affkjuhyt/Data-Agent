@@ -12,8 +12,10 @@ from typing import Any
 import pytest
 
 from services.worker_agent import model_profile
-from services.worker_agent.agentic import corpus, engine
+from services.worker_agent.agentic import corpus
 from services.worker_agent.model_profile import ModelProfile, Profiles, default_for, grown
+
+from .turn_modules import turn
 
 pytestmark = [pytest.mark.unit]
 
@@ -151,10 +153,10 @@ def test_load_reads_model_info_and_falls_back_to_defaults() -> None:
 
 def test_the_agents_limits_are_todays_on_the_default_profile() -> None:
     model_profile.install(Profiles())
-    assert grown(engine.HISTORY_TURNS, up_to=20) == engine.HISTORY_TURNS == 5
-    assert grown(engine.MAX_VERIFIED, up_to=100) == engine.MAX_VERIFIED == 20
-    assert grown(engine.CATALOG_ABOUT, up_to=2_000) == engine.CATALOG_ABOUT == 200
-    assert grown(engine.SPACE_ABOUT, up_to=6_000) == engine.SPACE_ABOUT == 600
+    assert grown(turn.HISTORY_TURNS, up_to=20) == turn.HISTORY_TURNS == 5
+    assert grown(turn.MAX_VERIFIED, up_to=100) == turn.MAX_VERIFIED == 20
+    assert grown(turn.CATALOG_ABOUT, up_to=2_000) == turn.CATALOG_ABOUT == 200
+    assert grown(turn.SPACE_ABOUT, up_to=6_000) == turn.SPACE_ABOUT == 600
     p = default_for("planner")
     for asked in (400, 500, 900, 1200, 1500, 1600, 8192):
         assert p.output_tokens(asked) == asked
@@ -171,18 +173,18 @@ def test_the_agents_limits_are_todays_on_the_default_profile() -> None:
 
 def test_the_limits_grow_with_a_larger_window_up_to_their_ceiling() -> None:
     model_profile.install(Profiles({"planner": ModelProfile(context_window=65_536)}))
-    assert grown(engine.HISTORY_TURNS, up_to=20) == 20
-    assert grown(engine.MAX_VERIFIED, up_to=100) == 80
-    assert grown(engine.CATALOG_ABOUT, up_to=2_000) == 800
-    assert grown(engine.SPACE_ABOUT, up_to=6_000) == 2_400
+    assert grown(turn.HISTORY_TURNS, up_to=20) == 20
+    assert grown(turn.MAX_VERIFIED, up_to=100) == 80
+    assert grown(turn.CATALOG_ABOUT, up_to=2_000) == 800
+    assert grown(turn.SPACE_ABOUT, up_to=6_000) == 2_400
     # Only the planner's window counts for the planner's prompt.
     assert grown(5, up_to=20, role="responder") == 5
     model_profile.install(Profiles({"planner": ModelProfile(context_window=1_000_000)}))
-    assert grown(engine.HISTORY_TURNS, up_to=20) == 20
-    assert grown(engine.SPACE_ABOUT, up_to=6_000) == 6_000
+    assert grown(turn.HISTORY_TURNS, up_to=20) == 20
+    assert grown(turn.SPACE_ABOUT, up_to=6_000) == 6_000
     # A smaller window keeps today's limits; the gateway's context-window retry stays the net.
     model_profile.install(Profiles({"planner": ModelProfile(context_window=8_192)}))
-    assert grown(engine.HISTORY_TURNS, up_to=20) == 5
+    assert grown(turn.HISTORY_TURNS, up_to=20) == 5
     # Output grows with the window, never past what the model may write.
     big = ModelProfile(context_window=131_072, max_output_tokens=32_000)
     assert (big.output_tokens(1600), big.output_tokens(8192)) == (12_800, 32_000)

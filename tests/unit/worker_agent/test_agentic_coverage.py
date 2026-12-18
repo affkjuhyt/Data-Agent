@@ -18,6 +18,8 @@ from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic import coverage
 
+from .turn_modules import turn
+
 pytestmark = pytest.mark.unit
 
 D = datetime.date
@@ -98,13 +100,13 @@ def test_an_empty_answer_goes_back_to_the_replanner_with_its_reason() -> None:
     ws.add(title="t", columns=["Kỳ", "Số"], rows=[["2026-Q4", 0]], trust="certified")
     state = _state(ws)
     route = engine.GRAPH.edges["compose"]
-    for retry in range(1, engine.MAX_GATE_RETRIES + 1):
-        asyncio.run(engine.compose(state))
+    for retry in range(1, turn.MAX_GATE_RETRIES + 1):
+        asyncio.run(turn.compose(state))
         assert state.refused is None and state.gate_retries == retry
         assert state.feedback is not None and "data_coverage" in state.feedback
         assert route(state) == "replan"
         state.feedback = None
-    asyncio.run(engine.compose(state))
+    asyncio.run(turn.compose(state))
     # Then the turn refuses with the gate's reason and code; no other path answers (25/11/2026).
     assert state.refused and state.refusal_code == ErrorCode.NO_DATA_FOR_PERIOD
     assert route(state) == "persist"
@@ -138,7 +140,7 @@ def test_the_catalogue_carries_unit_how_it_adds_up_cuts_and_description() -> Non
     original = analyst._visible
     analyst._visible = lambda _layer: {"TAI_CHINH_THUC_TE": entry}  # type: ignore[assignment]
     try:
-        line = engine._catalog(state).splitlines()[1]
+        line = turn._catalog(state).splitlines()[1]
     finally:
         analyst._visible = original  # type: ignore[assignment]
     assert line.startswith("TAI_CHINH_THUC_TE: Số tài chính thực tế")

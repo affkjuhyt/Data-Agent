@@ -24,6 +24,8 @@ from services.worker_agent.llm import ModelUnavailable
 from services.worker_agent.semantic import compiler as c
 from services.worker_agent.understand.resolver import DimensionEntry, ValueEntry, Vocabulary
 
+from .turn_modules import turn
+
 pytestmark = pytest.mark.unit
 
 REGION = DimensionEntry(uuid.uuid4(), "vung", "Vùng")
@@ -183,10 +185,10 @@ async def _quiet(*_a: Any, **_k: Any) -> None:
 def test_the_planner_plans_with_the_space_its_approved_queries_and_its_drafts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(engine, "publish", _quiet)
+    turn.patch(monkeypatch, "publish", _quiet)
     model = _Planner({"goal": "g", "mode": "answer"})
     state = _planning(model)
-    asyncio.run(engine.plan(state))
+    asyncio.run(turn.plan(state))
     system, user = model.seen[0]
     assert "<space>\nTên: Tín dụng\nMô tả: Dư nợ và nợ xấu theo tháng.\n</space>" in system
     assert "e-1: Số khoản vay theo chi nhánh tháng 8/2026" in system
@@ -199,10 +201,10 @@ def test_the_planner_plans_with_the_space_its_approved_queries_and_its_drafts(
 def test_a_question_the_space_cannot_answer_is_declined_by_the_planner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(engine, "publish", _quiet)
+    turn.patch(monkeypatch, "publish", _quiet)
     said = "Dữ liệu này không có giá cổ phiếu."
     state = _planning(_Planner({"goal": "g", "mode": "answer", "decline": said}))
-    asyncio.run(engine.plan(state))
+    asyncio.run(turn.plan(state))
     assert state.refused == said and state.refusal_code == ErrorCode.INSUFFICIENT_EVIDENCE
     assert not state.failed_turn
     assert engine.GRAPH.edges["plan"](state) == "persist"
@@ -222,13 +224,13 @@ def test_a_question_the_space_cannot_answer_is_declined_by_the_planner(
 def test_a_planner_that_fails_ends_the_turn_with_a_refusal_not_the_rule_path(
     monkeypatch: pytest.MonkeyPatch, reply: Any, code: ErrorCode
 ) -> None:
-    monkeypatch.setattr(engine, "publish", _quiet)
+    turn.patch(monkeypatch, "publish", _quiet)
     state = _planning(_Planner(reply))
-    asyncio.run(engine.plan(state))
+    asyncio.run(turn.plan(state))
     assert state.plan is None and state.refusal_code == code and state.failed_turn
     assert engine.GRAPH.edges["plan"](state) == "persist"
     if code == ErrorCode.TOOL_UNAVAILABLE:
-        assert state.refused == engine.MODEL_DOWN
+        assert state.refused == turn.MODEL_DOWN
 
 
 def test_a_plan_step_holds_its_planned_tool_whatever_the_question_words() -> None:

@@ -15,6 +15,7 @@ from services.worker_agent.agentic.tools.analyze import Analyze, AnalyzeArgs
 from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult
 
 from .test_sandbox_semantic import _ctx
+from .turn_modules import turn
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("AL-15")]
 
@@ -74,10 +75,10 @@ async def test_each_tool_run_is_counted_by_tool_and_outcome() -> None:
     before = {o: _value(runs, tool="insights", outcome=o) for o in ("ok", "arguments", "logic")}
     timed = _value("dataagent_agent_tool_seconds_count", tool="insights")
     ctx = _ctx()
-    await engine._run_tool(state, _Flaky(ToolResult(True, "xong")), ctx, None)
-    await engine._run_tool(state, _Flaky(ToolResult(False, "sai", failure="arguments")), ctx, None)
+    await turn._run_tool(state, _Flaky(ToolResult(True, "xong")), ctx, None)
+    await turn._run_tool(state, _Flaky(ToolResult(False, "sai", failure="arguments")), ctx, None)
     # A tool that crashes is the planner's feedback, counted as a logic failure.
-    await engine._run_tool(state, _Flaky(None), ctx, None)
+    await turn._run_tool(state, _Flaky(None), ctx, None)
     assert {o: _value(runs, tool="insights", outcome=o) - before[o] for o in before} == {
         "ok": 1,
         "arguments": 1,
@@ -90,7 +91,7 @@ def test_a_dropped_cause_is_counted() -> None:
     state = engine.State.__new__(engine.State)
     state.dropped_causes = 0
     before = _value("dataagent_causal_sentences_dropped_total")
-    kept = engine._no_cause(
+    kept = turn._no_cause(
         state, "Doanh thu giảm 10%. Điều này dẫn đến lợi nhuận thấp. Miền Bắc chiếm 60%."
     )
     assert "dẫn đến" not in kept and state.dropped_causes == 1

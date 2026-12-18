@@ -93,13 +93,13 @@ class Dataset:
     # For derived datasets: the code that made it, shown on the answer as a code block.
     code: str | None = None
     # For a certified metric's dataset: the reading it was queried with (metric code, group_by,
-    # filters), so the turn can check the question names that metric (engine._names_what_was_asked).
+    # filters), so the turn can check the question names that metric (turn/compose._unnamed_quantity).
     reading: dict[str, Any] | None = None
     # For SQL the model wrote (explore_sql): how many of its ways of writing gave this result, out
     # of how many, and whether that agreement is clear enough to use without checking (sqlgen vote).
     consensus: tuple[int, int] | None = None
     # The SQL the model wrote (explore_sql): never shown, read only to check that a member the
-    # question names was filtered on (engine._dropped_members).
+    # question names was filtered on (turn/compose._dropped_members).
     sql: str | None = None
     # The catalogue tables a governed figure was read from (the compiled metric's datasets), for
     # the quality, freshness and structure signals (signals.py).

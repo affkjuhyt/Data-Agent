@@ -18,6 +18,8 @@ from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.llm import ModelUnavailable, Reply
 
+from .turn_modules import turn
+
 pytestmark = [pytest.mark.unit, pytest.mark.req("AL-10")]
 
 
@@ -139,10 +141,10 @@ def test_an_investigation_runs_its_prepared_plan_without_the_planner(
     async def quiet(*_: Any, **__: Any) -> None:
         return None
 
-    monkeypatch.setattr(engine, "_ask_plan", no_planner)
-    monkeypatch.setattr(engine, "publish", quiet)
+    turn.patch(monkeypatch, "_ask_plan", no_planner)
+    turn.patch(monkeypatch, "publish", quiet)
     state = _state(_prepared())
-    asyncio.run(engine.plan(state))
+    asyncio.run(turn.plan(state))
     assert state.plan is not None and state.refused is None
     assert [(s.tool, s.depends_on) for s in state.plan.steps] == [
         ("query_metric", []),
@@ -163,12 +165,12 @@ def test_a_prepared_plan_that_no_longer_fits_goes_to_the_planner(
     async def quiet(*_: Any, **__: Any) -> None:
         return None
 
-    monkeypatch.setattr(engine, "_ask_plan", planner)
-    monkeypatch.setattr(engine, "_planner_system", lambda s: "")
-    monkeypatch.setattr(engine, "_situation", lambda s: "")
-    monkeypatch.setattr(engine, "publish", quiet)
+    turn.patch(monkeypatch, "_ask_plan", planner)
+    turn.patch(monkeypatch, "_planner_system", lambda s: "")
+    turn.patch(monkeypatch, "_situation", lambda s: "")
+    turn.patch(monkeypatch, "publish", quiet)
     broken = _prepared()
     broken.steps[0].tool = "drop_table"
     state = _state(broken)
-    asyncio.run(engine.plan(state))
+    asyncio.run(turn.plan(state))
     assert state.plan is not None and state.plan.goal == "planner's"

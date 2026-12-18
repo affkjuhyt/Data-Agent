@@ -23,6 +23,8 @@ from services.worker_agent.agentic.tools.meaning import (
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.llm import ModelUnavailable, Reply
 
+from .turn_modules import turn
+
 pytestmark = [pytest.mark.unit, pytest.mark.req("DA-02")]
 
 
@@ -223,7 +225,7 @@ async def test_an_answer_that_uses_the_groups_says_a_model_made_them() -> None:
         ),
     )
     state.composition = [{"type": "chart", "id": "b1", "dataset": totals}]
-    engine._append_caveats(state)
+    turn._append_caveats(state)
     [caveat] = state.composition[-1]["items"]
     assert "nhóm do mô hình xếp theo nghĩa" in caveat
     assert ws.get(mapping).title in caveat  # type: ignore[union-attr]
@@ -290,7 +292,7 @@ async def test_filter_by_meaning_with_nothing_kept_says_so_and_an_answer_names_t
         ),
     )
     state.composition = [{"type": "chart", "id": "b1", "dataset": read.id}]
-    engine._append_caveats(state)
+    turn._append_caveats(state)
     caveats = state.composition[-1]["items"]
     mapping = ws.get(kept.datasets[0])
     assert mapping is not None

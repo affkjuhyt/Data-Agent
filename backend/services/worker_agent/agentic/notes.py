@@ -15,7 +15,7 @@ its steward before it is active (BR-76, api/modules/agent/routes.py), a person's
 * render: the block the planner and the reporter read. A note never changes a certified metric nor
   stands for a fetched figure: it says how to judge one. Its own numbers (a target) may be written
   as the note writes them; anything computed from them is not, the numbers check keeps that
-  (verify.allowed_numbers is given the notes, engine.py).
+  (verify.allowed_numbers is given the notes, turn/compose.py).
 """
 
 from __future__ import annotations

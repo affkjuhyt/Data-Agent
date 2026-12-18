@@ -3,9 +3,8 @@
 
 `ConversationSlots` is read from the turn before, whichever path answered it: a governed turn's
 plan chips and answer figures, or an agentic turn's dataset reading. Both paths then inherit the
-same way: the governed reading through `resolver.follow_up(..., slots=)`, the agent through
-`agentic/engine._readings` (a governed turn becomes a reading like its own) and the slots block of
-its situation; a question to the documents is rewritten from them first (`rewrite_for_retrieval`).
+same way: the governed reading through `resolver.follow_up(..., slots=)`, the agent through the slots
+block of its situation (`agentic/turn/planner._situation`); a question to the documents is rewritten from them first (`rewrite_for_retrieval`).
 
 Slots are derived on every turn from what the turn stored (qa.plan.chips, qa.answer.figures,
 qa.plan.steps), not kept as a second copy on qa.conversation: there is one record of what a turn

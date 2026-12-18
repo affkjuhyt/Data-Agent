@@ -24,6 +24,8 @@ from services.worker_agent.data_scope import DataScope
 from services.worker_agent.sqlgen.verified import Origin
 from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
 
+from .turn_modules import turn
+
 pytestmark = pytest.mark.unit
 
 REGION = DimensionEntry(uuid.uuid4(), "vung", "Vùng")
@@ -180,9 +182,9 @@ def test_an_edited_turn_needs_a_query_metric_step_and_its_arguments_hold_the_chi
     )
     state.edited = edits.read(uuid.uuid4(), CHIPS, _layer())  # type: ignore[arg-type]
     with pytest.raises(p.PlanInvalid):
-        engine._validated(state, p.Plan(goal="g", mode="answer"))
+        turn._validated(state, p.Plan(goal="g", mode="answer"))
     with pytest.raises(p.PlanInvalid):
-        engine._validated(
+        turn._validated(
             state,
             p.Plan(goal="g", steps=[p.PlanStep(id="s1", tool="search_catalog", instruction="x")]),
         )
@@ -192,7 +194,7 @@ def test_an_edited_turn_needs_a_query_metric_step_and_its_arguments_hold_the_chi
         instruction="x",
         args={"metric": "NPL_RATIO", "group_by": ["vung"], "period": "2026-09"},
     )
-    assert engine._validated(state, p.Plan(goal="g", steps=[step])) is not None
+    assert turn._validated(state, p.Plan(goal="g", steps=[step])) is not None
 
     # The tool never runs on arguments that break the edit: they are wrong arguments, which the
     # executor writes again (here a model that is away, so the step fails as unavailable).
@@ -209,14 +211,14 @@ def test_an_edited_turn_needs_a_query_metric_step_and_its_arguments_hold_the_chi
             raise ModelUnavailable("away")
 
     state.plan = p.Plan(goal="g", steps=[step])
-    monkeypatch.setattr(engine, "_run_tool", _run_tool)
+    turn.patch(monkeypatch, "_run_tool", _run_tool)
     # The step's own context is a copy of the turn's; this one is a namespace.
-    monkeypatch.setattr(engine, "dataclasses", types.SimpleNamespace(replace=lambda ctx, **_k: ctx))
-    monkeypatch.setattr(engine.narrate, "said", lambda *_a: "")
+    turn.patch(monkeypatch, "dataclasses", types.SimpleNamespace(replace=lambda ctx, **_k: ctx))
+    monkeypatch.setattr(turn.narrate, "said", lambda *_a: "")
     state.model = _Away()  # type: ignore[assignment]
 
     async def _turn() -> Any:
-        return await engine._run_step(state, step)
+        return await turn._run_step(state, step)
 
     result = asyncio.run(_turn())
     assert not result.ok and ran == []
@@ -303,7 +305,7 @@ def test_a_sentence_citing_a_passage_its_quote_is_not_in_is_dropped() -> None:
 
     # In the answer: the reporter's block keeps only what its quotes back, counted on the turn.
     state = _cited_state()
-    block = engine._checked(
+    block = turn._checked(
         state,
         b.BlockDraft(
             type="markdown",
@@ -318,25 +320,25 @@ def test_a_sentence_citing_a_passage_its_quote_is_not_in_is_dropped() -> None:
     # Every sentence unbacked: nothing of the block is shown.
     state = _cited_state()
     gone = b.BlockDraft(type="markdown", content="Ưu đãi cho doanh nghiệp [1].")
-    assert engine._checked(state, gone, {}, set()) is None and state.unbacked == 1
+    assert turn._checked(state, gone, {}, set()) is None and state.unbacked == 1
 
 
 def test_a_turn_that_read_nothing_to_stand_on_is_not_an_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(engine, "_figures", lambda _s: [])
+    turn.patch(monkeypatch, "_figures", lambda _s: [])
     state = _cited_state()
     failed = p.PlanStep(id="s1", tool="query_metric", instruction="x", status="failed")
     state.plan = p.Plan(goal="g", steps=[failed])
     state.composition = [{"type": "markdown", "id": "b1", "content": "Đây là kết quả."}]
-    assert not engine._grounded(state)
+    assert not turn._grounded(state)
     # A cited passage, a read of the space, or a plan of no step (a greeting) stand on something.
     state.composition = [{"type": "markdown", "id": "b1", "content": "Theo quyết định [1]."}]
-    assert engine._grounded(state)
+    assert turn._grounded(state)
     state.composition = []
     state.plan = p.Plan(
         goal="g", steps=[p.PlanStep(id="s1", tool="describe_space", instruction="x", status="done")]
     )
-    assert engine._grounded(state)
+    assert turn._grounded(state)
     state.plan = p.Plan(goal="g", mode="answer")
-    assert engine._grounded(state)
+    assert turn._grounded(state)

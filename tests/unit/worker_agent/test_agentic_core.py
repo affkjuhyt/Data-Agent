@@ -14,6 +14,8 @@ from services.worker_agent.agentic import verify
 from services.worker_agent.agentic.graph import END, GraphError, StateGraph
 from services.worker_agent.agentic.workspace import Workspace
 
+from .turn_modules import turn
+
 pytestmark = pytest.mark.unit
 
 TOOLS = {"query_metric", "analyze", "search_catalog"}
@@ -248,7 +250,7 @@ def test_the_number_of_the_metric_the_question_names_is_not_left_for_a_side_one(
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
         ctx=types.SimpleNamespace(ws=read, question=question),  # type: ignore[arg-type]
     )
-    shown = engine._data_block(state, "b1")
+    shown = turn._data_block(state, "b1")
     assert shown is not None and shown["items"][0]["dataset"] == "d1"
 
 
@@ -349,7 +351,6 @@ def test_a_merge_of_two_readings_is_named_by_what_each_read() -> None:
 def test_next_questions_are_kept_once_and_only_when_they_name_a_metric() -> None:
     import uuid
 
-    from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import DimensionEntry, MetricEntry, Vocabulary
 
     vocab = Vocabulary(
@@ -366,7 +367,7 @@ def test_next_questions_are_kept_once_and_only_when_they_name_a_metric() -> None
         "Doanh thu Internet theo vùng bán hàng năm 2013",
         "Doanh thu Internet theo nhóm sản phẩm năm 2013",
     ]
-    assert engine.runnable_follow_ups(
+    assert turn.runnable_follow_ups(
         offered, "Doanh thu Internet năm 2013 là bao nhiêu?", vocab
     ) == [
         "Doanh thu Internet theo quý năm 2013",
@@ -482,12 +483,11 @@ def test_a_sentence_with_an_untraced_number_is_dropped_and_tags_are_filled() -> 
     assert checked.numbers == 1
     unknown = verify.fill("Tổng là {{F999}}.", known, allowed)
     assert unknown.text == "" and unknown.dropped == 1
-    from services.worker_agent.agentic import engine
 
     # What is left of a callout whose only sentence was dropped is not drawn as an empty box; a
     # sentence that leads into a chart is kept.
-    assert engine._label_only("**Lưu ý:**") and engine._label_only("Lưu ý:")
-    assert not engine._label_only("Dưới đây là xu hướng doanh thu theo tháng:")
+    assert turn._label_only("**Lưu ý:**") and turn._label_only("Lưu ý:")
+    assert not turn._label_only("Dưới đây là xu hướng doanh thu theo tháng:")
 
 
 def test_the_graph_routes_on_the_state_and_always_ends() -> None:
@@ -730,11 +730,11 @@ def test_an_analysis_that_fetched_nothing_is_refused_after_its_replans() -> None
     )
     # AGC-11: the reason goes back to the replanner MAX_GATE_RETRIES times, then the agent refuses
     # with it (no rule path answers instead, 25/11/2026).
-    for _ in range(engine.MAX_GATE_RETRIES):
-        asyncio.run(engine.compose(state))
+    for _ in range(turn.MAX_GATE_RETRIES):
+        asyncio.run(turn.compose(state))
         assert state.refused is None and state.feedback and state.composition == []
         state.feedback = None
-    asyncio.run(engine.compose(state))
+    asyncio.run(turn.compose(state))
     assert state.refused == "Chưa lấy được số liệu" and state.composition == []
     assert state.refusal_code == "INSUFFICIENT_EVIDENCE"
 
@@ -779,7 +779,7 @@ def test_unnamed_words_on_a_certified_reading_are_not_a_gate() -> None:
         )
 
     asked_customers = state("Có bao nhiêu khách hàng mua qua Internet năm 2013")
-    unnamed = engine._unnamed_quantity(asked_customers)
+    unnamed = turn._unnamed_quantity(asked_customers)
     assert unnamed == ["khach", "hang", "mua"]
     assert (
         present_gate.before_write(
@@ -791,9 +791,9 @@ def test_unnamed_words_on_a_certified_reading_are_not_a_gate() -> None:
         )
         is None
     )
-    assert engine._unnamed_quantity(state("Vì sao số lượng bán Internet năm 2013 giảm")) == []
+    assert turn._unnamed_quantity(state("Vì sao số lượng bán Internet năm 2013 giảm")) == []
     # "Cơ cấu" folds to "co cau": how to read the quantity, not one the catalogue lacks.
-    assert engine._unnamed_quantity(state("Cơ cấu số lượng bán Internet năm 2013")) == []
+    assert turn._unnamed_quantity(state("Cơ cấu số lượng bán Internet năm 2013")) == []
 
 
 def test_query_metric_refuses_a_quantity_no_metric_names_without_inventing_sql() -> None:
@@ -1110,7 +1110,7 @@ def test_explore_sql_answer_for_an_uncatalogued_quantity_is_not_an_unnamed_gate(
         ),
         plan=_plan({"id": "s1", "tool": "explore_sql", "instruction": "x", "status": "done"}),
     )
-    assert engine._unnamed_quantity(state) == []
+    assert turn._unnamed_quantity(state) == []
 
 
 def test_no_figure_still_blocks_an_all_zero_period() -> None:
@@ -1171,7 +1171,7 @@ def test_explore_sql_for_a_catalogued_quantity_is_not_an_unnamed_gate() -> None:
         ),
         plan=_plan({"id": "s1", "tool": "explore_sql", "instruction": "x", "status": "done"}),
     )
-    assert engine._unnamed_quantity(state) == []
+    assert turn._unnamed_quantity(state) == []
 
 
 def test_a_reading_without_a_metric_is_not_read_as_one() -> None:
@@ -1209,7 +1209,7 @@ def test_a_reading_without_a_metric_is_not_read_as_one() -> None:
         ),
         plan=_plan({"id": "s1", "tool": "count_documents", "instruction": "x", "status": "done"}),
     )
-    assert engine._unnamed_quantity(state) == []
+    assert turn._unnamed_quantity(state) == []
 
 
 def test_caveats_carry_the_sql_vote_and_leave_out_a_failed_computation() -> None:
@@ -1240,12 +1240,12 @@ def test_caveats_carry_the_sql_vote_and_leave_out_a_failed_computation() -> None
     state.composition = [{"type": "kpi", "id": "b1", "items": [{"dataset": "d1"}]}]
     # Draft sentences the number check dropped are the timeline's, not the reader's caveat.
     state.dropped_sentences = 2
-    engine._append_caveats(state)
+    turn._append_caveats(state)
     caveats = state.composition[-1]["items"]
     assert caveats == [
         "Số khách hàng 2013: SQL thăm dò, chưa qua chỉ số chuẩn; 6/6 cách viết cho cùng kết quả."
     ]
-    assert engine._consensus(state) == (6, 6)
+    assert turn._consensus(state) == (6, 6)
 
 
 def test_steps_that_need_nothing_of_each_other_run_together() -> None:
@@ -1315,7 +1315,6 @@ def test_a_word_of_the_metric_asked_is_no_member() -> None:
     the turn replanned to filter on it and was refused as "Chưa lọc theo Units"."""
     import uuid
 
-    from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import MetricEntry, ValueEntry
 
     units = MetricEntry(uuid.uuid4(), "SO_LUONG_BAN_INTERNET", "Số lượng bán Internet", True)
@@ -1326,15 +1325,14 @@ def test_a_word_of_the_metric_asked_is_no_member() -> None:
     )
     s.ctx.layer.vocabulary.metrics = [units]
     s.ctx.layer.vocabulary.synonyms = {"units sold": ("metric", str(units.metric_id))}
-    assert engine._named_members(s) == []
+    assert turn._named_members(s) == []
     s.ctx.layer.vocabulary.synonyms = {}
-    assert engine._named_members(s) == [("tai_khoan", "Units", "Units")]
+    assert turn._named_members(s) == [("tai_khoan", "Units", "Units")]
 
 
 def test_a_name_filtered_along_one_of_its_cuts_is_taken_into_account() -> None:
     """DS-AW eval, 02/12/2026: "France" is a sales territory, a country sold in and a customer's
     country; filtered on the territory, the turn was sent back four times for the other two."""
-    from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import ValueEntry
 
     france = [
@@ -1353,14 +1351,13 @@ def test_a_name_filtered_along_one_of_its_cuts_is_taken_into_account() -> None:
         query_run_ids=["r1"],
         reading={"metric": "DOANH_THU", "period": "2012", "filters": {"vung": ["France"]}},
     )
-    assert engine._dropped_members(_gate_state(question, ws, france)) == []
+    assert turn._dropped_members(_gate_state(question, ws, france)) == []
     # 03/12: value retrieval may return the name along the other cuts only.
-    assert engine._dropped_members(_gate_state(question, ws, france[1:])) == []
-    assert engine._dropped_members(_gate_state(question, Workspace(), france)) == ["France"]
+    assert turn._dropped_members(_gate_state(question, ws, france[1:])) == []
+    assert turn._dropped_members(_gate_state(question, Workspace(), france)) == ["France"]
 
 
 def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
-    from services.worker_agent.agentic import engine
     from services.worker_agent.understand.resolver import ValueEntry
     from services.worker_agent.understand.value_retrieval import profile_supplements
 
@@ -1375,9 +1372,9 @@ def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
         sql="SELECT SUM(x) FROM f",
     )
     state = _gate_state("Doanh thu Internet nhóm hàng Bikes năm 2013", total, [bikes])
-    assert engine._dropped_members(state) == ["Bikes"]
-    state.gate_retries = engine.MAX_GATE_RETRIES
-    asyncio.run(engine.compose(state))
+    assert turn._dropped_members(state) == ["Bikes"]
+    state.gate_retries = turn.MAX_GATE_RETRIES
+    asyncio.run(turn.compose(state))
     assert state.refused == "Chưa lọc theo Bikes" and state.refusal_code == "UNRESOLVED_ENTITY"
 
     filtered = Workspace()
@@ -1390,7 +1387,7 @@ def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
         sql="SELECT SUM(x) FROM f WHERE category = 'Bikes'",
     )
     assert (
-        engine._dropped_members(
+        turn._dropped_members(
             _gate_state("Doanh thu Internet nhóm hàng Bikes năm 2013", filtered, [bikes])
         )
         == []
@@ -1409,13 +1406,11 @@ def test_a_member_the_question_names_but_no_dataset_used_is_refused() -> None:
             ],
         )
     ]
-    assert engine._dropped_members(
+    assert turn._dropped_members(
         _gate_state("Doanh thu Internet nhóm hàng Bikes năm 2013", total, from_profile)
     ) == ["Bikes"]
     assert (
-        engine._dropped_members(
-            _gate_state("Doanh thu Internet nhóm hàng Bikes năm 2013", total, [])
-        )
+        turn._dropped_members(_gate_state("Doanh thu Internet nhóm hàng Bikes năm 2013", total, []))
         == []
     )
 
@@ -1453,12 +1448,12 @@ def test_an_answer_that_read_numbers_shows_them() -> None:
         plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "done"}),
     )
     # The last dataset read, as a table when it has rows to name; one number is a KPI.
-    shown = engine._data_block(state, "b2")
+    shown = turn._data_block(state, "b2")
     assert shown is not None and shown["type"] == "table" and shown["dataset"] == top.id
     del ws.datasets[top.id]
-    kpi = engine._data_block(state, "b2")
+    kpi = turn._data_block(state, "b2")
     assert kpi is not None and kpi["type"] == "kpi" and kpi["items"][0]["value"] == 49926384.4972
-    assert engine._shown_dataset(kpi) == total.id
+    assert turn._shown_dataset(kpi) == total.id
 
     # The headline is filled and checked like any sentence.
     known = {"F1": verify.Fact("F1", 768.0751, "768,08", "Giá trị đơn")}
@@ -1606,7 +1601,7 @@ def test_explain_change_tries_real_cuts_shows_two_and_tells_the_reporter_the_dir
             today=datetime.date(2026, 11, 17),
         ),
     )
-    said = engine._changes_text(state)
+    said = turn._changes_text(state)
     assert said == "Doanh thu kỳ 2013-08 so với kỳ trước: tăng"
     # No number reaches the reporter outside a figure tag.
     assert "110" not in said and "100" not in said
@@ -1721,14 +1716,12 @@ def test_explain_change_splits_the_change_over_the_metrics_it_is_made_of(
 
 
 def test_figures_that_are_all_zero_are_no_answer() -> None:
-    from services.worker_agent.agentic import engine
-
     zero = Workspace()
     zero.add(title="t", columns=["Năm", "Doanh thu"], rows=[[2009, 0]], trust="certified")
-    assert engine._no_figure(zero)
+    assert turn._no_figure(zero)
     some = Workspace()
     some.add(title="t", columns=["Năm", "Doanh thu"], rows=[[2013, 5]], trust="certified")
-    assert not engine._no_figure(some)
+    assert not turn._no_figure(some)
 
 
 def test_a_sql_that_ran_is_audited_against_the_question() -> None:
@@ -1985,14 +1978,14 @@ def test_a_lookup_and_one_governed_query_is_a_simple_question() -> None:
             plan=_plan(*steps),
         )
 
-    assert engine.simple(
+    assert turn.simple(
         state(
             {"id": "s1", "tool": "search_catalog", "instruction": "a"},
             {"id": "s2", "tool": "query_metric", "instruction": "b"},
         )
     )
-    assert not engine.simple(state({"id": "s1", "tool": "explore_sql", "instruction": "a"}))
-    assert not engine.simple(
+    assert not turn.simple(state({"id": "s1", "tool": "explore_sql", "instruction": "a"}))
+    assert not turn.simple(
         state(
             {"id": "s1", "tool": "query_metric", "instruction": "a"},
             {"id": "s2", "tool": "query_metric", "instruction": "b"},
@@ -2127,8 +2120,8 @@ def test_a_cancel_stops_the_running_node_and_skips_its_steps(
         asked.append(True)
         return len(asked) > 1  # not before the node starts; on its first poll
 
-    monkeypatch.setattr(engine, "is_cancel_requested", requested)
-    monkeypatch.setattr(engine, "CANCEL_POLL_SECONDS", 0.01)
+    turn.patch(monkeypatch, "is_cancel_requested", requested)
+    turn.patch(monkeypatch, "CANCEL_POLL_SECONDS", 0.01)
     finished: list[bool] = []
 
     async def slow(_s: Any) -> None:
@@ -2150,7 +2143,7 @@ def test_a_cancel_asked_before_a_node_starts_runs_nothing(
     async def requested(_qid: str) -> bool:
         return True
 
-    monkeypatch.setattr(engine, "is_cancel_requested", requested)
+    turn.patch(monkeypatch, "is_cancel_requested", requested)
     ran: list[bool] = []
 
     async def node(_s: Any) -> None:
@@ -2199,12 +2192,12 @@ def _step_world(
 
     async def json_chat(_role: str, _system: str, user: str, *_a: Any, **_k: Any) -> Any:
         fixes.append(user.rsplit("Lần trước lỗi: ", 1)[-1] if "Lần trước lỗi" in user else "")
-        return types.SimpleNamespace(content=engine.ExecutorReply(args={"n": len(fixes)}))
+        return types.SimpleNamespace(content=turn.ExecutorReply(args={"n": len(fixes)}))
 
-    monkeypatch.setitem(engine.TOOLS, "fake", Fake())
-    monkeypatch.setattr(engine, "TRANSIENT_PAUSE_SECONDS", 0)
-    monkeypatch.setattr(engine, "_situation", lambda _s: "")
-    monkeypatch.setattr(engine, "_progress", lambda _s: "")
+    monkeypatch.setitem(turn.TOOLS, "fake", Fake())
+    turn.patch(monkeypatch, "TRANSIENT_PAUSE_SECONDS", 0)
+    turn.patch(monkeypatch, "_situation", lambda _s: "")
+    turn.patch(monkeypatch, "_progress", lambda _s: "")
     ctx = ToolContext(
         org_id=uuid.uuid4(),
         space_id=uuid.uuid4(),
@@ -2228,7 +2221,7 @@ def _step_world(
             {"id": "s2", "tool": "fake", "instruction": "b", "depends_on": ["s1"]},
         ),
     )
-    return types.SimpleNamespace(engine=engine, state=state, runs=runs, fixes=fixes)
+    return types.SimpleNamespace(turn=turn, state=state, runs=runs, fixes=fixes)
 
 
 def _failed(failure: str) -> Any:
@@ -2247,13 +2240,13 @@ def test_the_executor_is_not_handed_the_plans_invalid_arguments(
 
     async def json_chat(_role: str, _system: str, user: str, *_a: Any, **_k: Any) -> Any:
         asked.append(user)
-        return types.SimpleNamespace(content=w.engine.ExecutorReply(args={"n": 7}))
+        return types.SimpleNamespace(content=w.turn.ExecutorReply(args={"n": 7}))
 
     w.state.model = types.SimpleNamespace(json_chat=json_chat)
     step = w.state.plan.steps[0]
     # As the planner wrote "analysis": "luy_ke": a value outside the schema.
     step.args = {"n": "luy_ke"}
-    result = asyncio.run(w.engine._run_step(w.state, step))
+    result = asyncio.run(w.turn._run_step(w.state, step))
     assert result.ok and w.runs == [7]
     assert "luy_ke" not in asked[0]
     assert "Đã bỏ các tham số kế hoạch sai schema: n" in asked[0]
@@ -2261,7 +2254,7 @@ def test_the_executor_is_not_handed_the_plans_invalid_arguments(
 
 def test_wrong_arguments_are_written_again_with_the_error(monkeypatch: pytest.MonkeyPatch) -> None:
     w = _step_world(monkeypatch, [_failed("arguments"), "ok"])
-    result = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
+    result = asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
     assert result.ok and w.runs == [0, 1] and w.fixes == ["lỗi arguments"]
 
 
@@ -2269,26 +2262,26 @@ def test_a_transient_failure_runs_the_same_arguments_once_more(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     w = _step_world(monkeypatch, [_failed("transient")])
-    result = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
+    result = asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
     assert not result.ok and w.runs == [0, 0] and w.fixes == []
 
 
 def test_a_logic_or_unavailable_failure_is_not_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
     for kind in ("logic", "unavailable", "forbidden"):
         w = _step_world(monkeypatch, [_failed(kind)])
-        result = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
+        result = asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
         assert result.failure == kind and w.runs == [0], kind
 
 
 def test_wrong_arguments_stop_at_the_step_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     w = _step_world(monkeypatch, [_failed("arguments")])
-    asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
-    assert len(w.runs) == w.engine.STEP_ATTEMPTS
+    asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
+    assert len(w.runs) == w.turn.STEP_ATTEMPTS
 
 
 def test_a_tool_past_its_timeout_is_a_transient_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     w = _step_world(monkeypatch, ["hang"], timeout=0.01)
-    result = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
+    result = asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
     assert result.failure == "transient" and w.runs == [0, 0]
 
 
@@ -2296,14 +2289,14 @@ def test_a_forbidden_step_is_not_replanned_and_its_dependents_are_skipped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     w = _step_world(monkeypatch, [_failed("forbidden")])
-    asyncio.run(w.engine.act(w.state))
+    asyncio.run(w.turn.act(w.state))
     assert w.state.failed is None and w.state.plan.steps[0].status == "failed"
-    assert w.engine.after_act(w.state) == "act"
+    assert w.turn.after_act(w.state) == "act"
     assert p.ready(w.state.plan, 3) == [] and w.state.plan.steps[1].status == "skipped"
 
     w = _step_world(monkeypatch, [_failed("logic")])
-    asyncio.run(w.engine.act(w.state))
-    assert w.state.failed is w.state.plan.steps[0] and w.engine.after_act(w.state) == "replan"
+    asyncio.run(w.turn.act(w.state))
+    assert w.state.failed is w.state.plan.steps[0] and w.turn.after_act(w.state) == "replan"
 
 
 def test_a_metric_the_asker_is_denied_is_a_forbidden_failure() -> None:
@@ -2390,9 +2383,9 @@ def test_an_answer_over_readings_that_all_came_back_empty_is_a_refusal() -> None
         ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
         composition=[{"type": "markdown", "id": "b1", "content": "Không có dữ liệu năm 2013."}],
     )
-    assert engine._read_nothing(state)
+    assert turn._read_nothing(state)
     ws.add(title="t", columns=["value"], rows=[[5]], trust="certified", tool="query_metric")
-    assert not engine._read_nothing(state)
+    assert not turn._read_nothing(state)
 
 
 def test_a_reading_that_holds_no_figure_is_not_shown_beside_one_that_does() -> None:
@@ -2423,10 +2416,10 @@ def test_a_reading_that_holds_no_figure_is_not_shown_beside_one_that_does() -> N
             {"type": "markdown", "id": "b2", "content": "x"},
         ],
     )
-    assert not engine._holds_figures(empty) and engine._holds_figures(held)
-    engine._drop_empty_shown(state)
+    assert not turn._holds_figures(empty) and turn._holds_figures(held)
+    turn._drop_empty_shown(state)
     assert [b["id"] for b in state.composition] == ["b2"]
-    assert not engine._read_nothing(state)
+    assert not turn._read_nothing(state)
     del ws.datasets[held.id]
     state.composition = [
         {
@@ -2435,7 +2428,7 @@ def test_a_reading_that_holds_no_figure_is_not_shown_beside_one_that_does() -> N
             "items": [{"dataset": empty.id, "value": None, "label": "Số cuộc gọi"}],
         }
     ]
-    assert engine._read_nothing(state)
+    assert turn._read_nothing(state)
 
 
 @pytest.mark.parametrize(
@@ -2458,7 +2451,7 @@ def test_ae_10_the_ask_user_tool_asks_within_the_clarify_budget(
     asked = ToolResult(True, "đã hỏi lại", clarify=Clarify("Chỉ số nào?", list("ABCDEF")))
     w = _step_world(monkeypatch, [asked])
     w.state.audience, w.state.prior_clarify_rounds = audience, rounds
-    asyncio.run(w.engine.act(w.state))
+    asyncio.run(w.turn.act(w.state))
     assert (w.state.clarify.options if w.state.clarify else None) == options
 
 
@@ -2493,15 +2486,15 @@ def test_the_planner_is_shown_the_members_the_question_names_as_a_hint() -> None
             layer=types.SimpleNamespace(vocabulary=vocab),
         ),
     )
-    hint = engine._members_hint(state)
+    hint = turn._members_hint(state)
     assert '"Trade Sales" → chiều tai_khoan_ke_toan (Tài khoản kế toán)' in hint
     assert 'filters {"gioi_tinh": ["F"]}' in hint
     assert "Europe" not in hint
     state.ctx.question = "Doanh thu năm 2013"  # type: ignore[union-attr]
-    assert engine._members_hint(state) == ""
+    assert turn._members_hint(state) == ""
     # A context with no layer (a stubbed turn) has no hint rather than an error.
     state.ctx = types.SimpleNamespace(question="x")  # type: ignore[assignment]
-    assert engine._members_hint(state) == ""
+    assert turn._members_hint(state) == ""
 
 
 def test_an_empty_kpi_is_dropped_and_a_retry_says_its_sentences_again(
@@ -2521,7 +2514,7 @@ def test_an_empty_kpi_is_dropped_and_a_retry_says_its_sentences_again(
     async def published(*_a: object, **_k: object) -> None:
         return None
 
-    monkeypatch.setattr(engine, "publish", published)
+    turn.patch(monkeypatch, "publish", published)
 
     class Model:
         async def json_chat(self, role, system, user, output, **_):  # type: ignore[no-untyped-def]
@@ -2568,7 +2561,7 @@ def test_an_empty_kpi_is_dropped_and_a_retry_says_its_sentences_again(
     )
     for _ in range(2):
         state.composition = []
-        asyncio.run(engine.compose(state))
+        asyncio.run(turn.compose(state))
         assert state.refused is None and state.feedback is None
         kinds = [blk["type"] for blk in state.composition]
         assert "kpi" in kinds and "markdown" in kinds
@@ -2611,10 +2604,10 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
         async def json_chat(self, role: str, system: str, user: str, schema: Any, **_k: Any) -> Any:
             assert "Kiểm từng mục" in system and "Tham số:" in user
             users.append(user)
-            return types.SimpleNamespace(content=engine.ArgsCheck(args=next(replies)))
+            return types.SimpleNamespace(content=turn.ArgsCheck(args=next(replies)))
 
-    monkeypatch.setattr(engine, "_situation", lambda s: "<question>x</question>")
-    monkeypatch.setattr(engine, "_cuts_of", lambda s, code: f"{code}: Doanh thu")
+    turn.patch(monkeypatch, "_situation", lambda s: "<question>x</question>")
+    turn.patch(monkeypatch, "_cuts_of", lambda s, code: f"{code}: Doanh thu")
     state = engine.State(
         event=types.SimpleNamespace(),  # type: ignore[arg-type]
         question_id=uuid.uuid4(),
@@ -2625,7 +2618,7 @@ def test_a_steps_arguments_are_checked_by_the_model_before_it_runs(
             {"id": "s2", "tool": "query_metric", "instruction": "y", "args": {"metric": "A"}},
         ),
     )
-    asyncio.run(engine._check_args(state))
+    asyncio.run(turn._check_args(state))
     first, second = state.plan.steps  # type: ignore[union-attr]
     assert first.args["grain"] is None and first.args["group_by"] == []
     assert first.args["filters"] == {"khu_vuc": ["Europe"]}
@@ -2685,7 +2678,7 @@ def test_a_draft_whose_every_sentence_is_dropped_is_written_once_more(
     async def nothing(*_a: object, **_k: object) -> None:
         return None
 
-    monkeypatch.setattr(engine, "publish", nothing)
+    turn.patch(monkeypatch, "publish", nothing)
     monkeypatch.setattr(turn_trace, "record_step", nothing)
     asked: list[str] = []
 
@@ -2736,7 +2729,7 @@ def test_a_draft_whose_every_sentence_is_dropped_is_written_once_more(
             ),
             plan=_plan({"id": "s1", "tool": "query_metric", "instruction": "x", "status": "done"}),
         )
-        asyncio.run(engine.compose(state))
+        asyncio.run(turn.compose(state))
         return [blk for blk in state.composition if blk["type"] == "markdown"]
 
     kept = run("Doanh thu Internet năm 2013 là {{F1}} USD.")
@@ -2763,10 +2756,10 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
         return None
 
     monkeypatch.setattr(turn_trace, "record_step", record)
-    monkeypatch.setattr(engine, "_situation", lambda s: "<question>Lãi gộp quý 2/2013</question>")
+    turn.patch(monkeypatch, "_situation", lambda s: "<question>Lãi gộp quý 2/2013</question>")
     named: set[str] = set()
-    monkeypatch.setattr(
-        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
+    turn.patch(
+        monkeypatch, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
     )
     internet = types.SimpleNamespace(name="Lãi gộp Internet", metric_id="m1")
     reseller = types.SimpleNamespace(name="Lãi gộp đại lý", metric_id="m2")
@@ -2777,7 +2770,7 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
     )
     seen: list[str] = []
 
-    def state(reply: engine.ScopeCheck, prior_rounds: int = 0) -> Any:
+    def state(reply: turn.ScopeCheck, prior_rounds: int = 0) -> Any:
         class Model:
             async def json_chat(
                 self, role: str, system: str, user: str, *_a: Any, **_k: Any
@@ -2806,21 +2799,21 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
             ),
         )
 
-    ask = engine.ScopeCheck(
+    ask = turn.ScopeCheck(
         measures=["LAI_GOP_INTERNET", "LAI_GOP_DAI_LY"],
         scope_said=False,
         clarification="Lãi gộp kênh nào?",
         options=["Internet", "Đại lý", "Tất cả"],
     )
     asked = state(ask)
-    asyncio.run(engine._check_scope(asked))
+    asyncio.run(turn._check_scope(asked))
     assert asked.plan.mode == "ask" and asked.clarify is not None
     assert asked.clarify.options == ["Internet", "Đại lý", "Tất cả"]
     assert "LAI_GOP_DAI_LY: Lãi gộp đại lý" in seen[0] and "lãi gộp online" in seen[0]
     assert "<plan_reads>\nLAI_GOP_INTERNET: Lãi gộp Internet" in seen[0]
     # With no options written, the metrics are the options, by their names.
     bare = state(ask.model_copy(update={"options": []}))
-    asyncio.run(engine._check_scope(bare))
+    asyncio.run(turn._check_scope(bare))
     assert bare.clarify is not None
     assert bare.clarify.options == ["Lãi gộp Internet", "Lãi gộp đại lý"]
     # No ask: a scope said, fewer than two of the catalogue's metrics, or one of them called by
@@ -2831,15 +2824,15 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
         {"measures": ["LAI_GOP_INTERNET", "KHONG_CO"]},
     ):
         loose = state(ask.model_copy(update=update))
-        asyncio.run(engine._check_scope(loose))
+        asyncio.run(turn._check_scope(loose))
         assert loose.plan.mode == "analyze" and loose.clarify is None
     named.add("Lãi gộp đại lý")
     one_named = state(ask)
-    asyncio.run(engine._check_scope(one_named))
+    asyncio.run(turn._check_scope(one_named))
     assert one_named.plan.mode == "analyze" and one_named.clarify is None
     named.clear()
     # A metric the question does not ask is not read, while another read stays.
-    extra = state(engine.ScopeCheck(measures=["LAI_GOP_INTERNET"], extra=["LAI_GOP_DAI_LY"]))
+    extra = state(turn.ScopeCheck(measures=["LAI_GOP_INTERNET"], extra=["LAI_GOP_DAI_LY"]))
     extra.plan.steps.append(
         p.PlanStep(
             id="s2",
@@ -2848,33 +2841,31 @@ def test_a_question_that_leaves_the_scope_open_is_asked_back_before_any_query(
             args={"metric": "LAI_GOP_DAI_LY", "period": "2013-Q2"},
         )
     )
-    asyncio.run(engine._check_scope(extra))
+    asyncio.run(turn._check_scope(extra))
     assert [st.id for st in extra.plan.steps] == ["s1"]
-    alone = state(engine.ScopeCheck(extra=["LAI_GOP_INTERNET"]))
-    asyncio.run(engine._check_scope(alone))
+    alone = state(turn.ScopeCheck(extra=["LAI_GOP_INTERNET"]))
+    asyncio.run(turn._check_scope(alone))
     assert [st.id for st in alone.plan.steps] == ["s1"]
     # A question that calls the metric read by its name is not asked about: the model is not.
     named.add("Lãi gộp Internet")
     calls = len(seen)
     by_name = state(ask)
-    asyncio.run(engine._check_scope(by_name))
+    asyncio.run(turn._check_scope(by_name))
     assert by_name.plan.mode == "analyze" and len(seen) == calls
     named.clear()
     # Past the clarify budget the planner's reading runs instead of asking again.
     spent = state(ask, prior_rounds=99)
-    asyncio.run(engine._check_scope(spent))
+    asyncio.run(turn._check_scope(spent))
     assert spent.plan.mode == "analyze" and spent.clarify is None
     assert [st.id for st in spent.plan.steps] == ["s1"]
 
 
 def test_a_replanned_step_under_the_failed_steps_id_gets_a_new_one() -> None:
-    from services.worker_agent.agentic import engine
-
     fresh = [
         p.PlanStep(id="s1", tool="query_metric", instruction="x", args={"metric": "M"}),
         p.PlanStep(id="s3", tool="analyze", instruction="y", depends_on=["s1"]),
     ]
-    engine._renumber_retry(fresh, "s1", 3)
+    turn._renumber_retry(fresh, "s1", 3)
     assert [(st.id, st.depends_on) for st in fresh] == [("s4", []), ("s3", ["s4"])]
 
 
@@ -2887,9 +2878,9 @@ def _replanned(reply: p.Plan, *steps: dict[str, Any], monkeypatch: Any, failed: 
     async def no_check(_s: Any) -> None:
         return None
 
-    monkeypatch.setattr(engine, "_planner_system", lambda _s: "")
-    monkeypatch.setattr(engine, "_situation", lambda _s: "")
-    monkeypatch.setattr(engine, "_check_args", no_check)
+    turn.patch(monkeypatch, "_planner_system", lambda _s: "")
+    turn.patch(monkeypatch, "_situation", lambda _s: "")
+    turn.patch(monkeypatch, "_check_args", no_check)
     asked: list[str] = []
 
     class Model:
@@ -2910,7 +2901,7 @@ def _replanned(reply: p.Plan, *steps: dict[str, Any], monkeypatch: Any, failed: 
         state.feedback = "Chưa lọc theo Europe"
     else:
         state.failed = state.plan.steps[failed]
-    asyncio.run(engine.replan(state))
+    asyncio.run(turn.replan(state))
     return state, asked[0]
 
 
@@ -2976,10 +2967,10 @@ def test_two_months_side_by_side_are_read_by_the_one_asked() -> None:
         model=types.SimpleNamespace(),  # type: ignore[arg-type]
         ctx=types.SimpleNamespace(ws=ws, question=""),  # type: ignore[arg-type]
     )
-    block = engine._data_block(state, "b1")
+    block = turn._data_block(state, "b1")
     assert block is not None and block["type"] == "table"
     state.composition = [block]
-    assert [f["label"] for f in engine._figures(state)] == columns
+    assert [f["label"] for f in turn._figures(state)] == columns
 
 
 def test_a_top_n_beside_another_period_keeps_its_members() -> None:
@@ -3040,8 +3031,6 @@ def test_a_growth_between_two_periods_shown_is_not_a_third_figure() -> None:
 
 
 def test_the_figures_shown_for_a_text_only_answer() -> None:
-    from services.worker_agent.agentic import engine
-
     ws = Workspace()
 
     def read(metric: str, period: str, value: float) -> Any:
@@ -3058,13 +3047,13 @@ def test_the_figures_shown_for_a_text_only_answer() -> None:
     last = read("DT", "2011", 250.0)
     ws.add(title="Tăng", columns=["t"], rows=[[36.0]], trust="derived", tool="analyze")
     # A comparison: both periods, not the change between them.
-    assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d1", "d2"]
+    assert [k.dataset for k in turn._numbers_read(ws, last)] == ["d1", "d2"]
     # A ratio of two metrics is what was asked.
     ws = Workspace()
     read("DT_INTERNET", "2013", 16.0)
     last = read("DT", "2013", 50.0)
     ws.add(title="Tỷ lệ", columns=["t"], rows=[[32.0]], trust="derived", tool="analyze")
-    assert [k.dataset for k in engine._numbers_read(ws, last)] == ["d3"]
+    assert [k.dataset for k in turn._numbers_read(ws, last)] == ["d3"]
 
 
 def test_the_change_between_two_periods_is_a_fact_with_its_direction() -> None:
@@ -3109,7 +3098,7 @@ def test_the_figure_of_a_shared_reading_is_the_metric_not_its_share() -> None:
             ],
         }
     ]
-    figures = engine._figures(state)
+    figures = turn._figures(state)
     assert [(f["label"], float(f["value"])) for f in figures] == [
         ("Lãi gộp đại lý", -338675.31),
         ("Lãi gộp đại lý", -57480.06),
@@ -3117,7 +3106,7 @@ def test_the_figure_of_a_shared_reading_is_the_metric_not_its_share() -> None:
     assert figures[0]["dimensions"] == {"Loại đại lý": "Warehouse", "Tỷ trọng": 68.85}
     # A question that asks for the shares is answered by them.
     state.ctx = types.SimpleNamespace(ws=Workspace(), question="Tỷ trọng lãi gộp theo loại đại lý")
-    assert [f["label"] for f in engine._figures(state)] == ["Tỷ trọng", "Tỷ trọng"]
+    assert [f["label"] for f in turn._figures(state)] == ["Tỷ trọng", "Tỷ trọng"]
 
 
 def test_a_tool_that_is_down_is_not_called_again_in_the_turn(
@@ -3129,13 +3118,13 @@ def test_a_tool_that_is_down_is_not_called_again_in_the_turn(
 
     down = ToolResult(False, "không dùng được", failure="unavailable", detail={"down": True})
     w = _step_world(monkeypatch, [down, "ok"])
-    first = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
-    second = asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[1]))
+    first = asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
+    second = asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[1]))
     assert not first.ok and second is first and w.runs == [0]
     # A tool that cannot read one thing ("unavailable" without "down") is called again.
     w = _step_world(monkeypatch, [_failed("unavailable"), "ok"])
-    asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[0]))
-    assert asyncio.run(w.engine._run_step(w.state, w.state.plan.steps[1])).ok
+    asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[0]))
+    assert asyncio.run(w.turn._run_step(w.state, w.state.plan.steps[1])).ok
 
 
 def test_an_unreachable_sandbox_is_the_tool_down_not_the_code_wrong(
@@ -3199,11 +3188,11 @@ def test_a_plan_that_misses_what_the_question_names_is_made_again_once(
         return None
 
     monkeypatch.setattr(turn_trace, "record_step", record)
-    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
-    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    turn.patch(monkeypatch, "_situation", lambda s: "<question/>")
+    turn.patch(monkeypatch, "_planner_system", lambda s: "system")
     named: set[str] = set()
-    monkeypatch.setattr(
-        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
+    turn.patch(
+        monkeypatch, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in named
     )
     metrics = {
         code: types.SimpleNamespace(name=name, metric_id=code)
@@ -3226,7 +3215,7 @@ def test_a_plan_that_misses_what_the_question_names_is_made_again_once(
         notes.append(user)
         return replies.pop(0)
 
-    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+    turn.patch(monkeypatch, "_ask_plan", ask_plan)
 
     def reads(*codes: str) -> p.Plan:
         return _plan(
@@ -3254,36 +3243,36 @@ def test_a_plan_that_misses_what_the_question_names_is_made_again_once(
     named.add("Sự cố trên 100 cuộc gọi")
     s = state("Sự cố trên 100 cuộc gọi tháng 5/2014", reads("SO_CUOC_GOI"))
     replies.append(reads("SU_CO_TREN_CUOC_GOI"))
-    asyncio.run(engine._check_named(s))
+    asyncio.run(turn._check_named(s))
     assert [st.args["metric"] for st in s.plan.steps] == ["SU_CO_TREN_CUOC_GOI"]
     assert "Sự cố trên 100 cuộc gọi (SU_CO_TREN_CUOC_GOI)" in notes[-1]
     # A second plan no better is not used.
     s = state("Sự cố trên 100 cuộc gọi tháng 5/2014", reads("SO_CUOC_GOI"))
     replies.append(reads("SO_CUOC_GOI", "TAI_CHINH_THUC_TE"))
-    asyncio.run(engine._check_named(s))
+    asyncio.run(turn._check_named(s))
     assert [st.args["metric"] for st in s.plan.steps] == ["SO_CUOC_GOI"]
     # Read as named: nothing asked.
     calls = len(notes)
-    asyncio.run(engine._check_named(state("x", reads("SU_CO_TREN_CUOC_GOI"))))
+    asyncio.run(turn._check_named(state("x", reads("SU_CO_TREN_CUOC_GOI"))))
     named.clear()
     # One metric of a family the question names only in part: planned again, the ask kept.
     s = state("Số tài chính năm 2013", reads("TAI_CHINH_THUC_TE"))
-    assert engine._open_family(s) == ["TAI_CHINH_THUC_TE", "TAI_CHINH_NGAN_SACH"]
+    assert turn._open_family(s) == ["TAI_CHINH_THUC_TE", "TAI_CHINH_NGAN_SACH"]
     replies.append(ask)
-    asyncio.run(engine._check_family(s))
+    asyncio.run(turn._check_family(s))
     assert s.plan.mode == "ask" and "Số tài chính thực tế, Số tài chính ngân sách" in notes[-1]
     # Every member read, an earlier turn, or one member named whole: no family left open.
     assert (
-        engine._open_family(
+        turn._open_family(
             state("Số tài chính năm 2013", reads("TAI_CHINH_THUC_TE", "TAI_CHINH_NGAN_SACH"))
         )
         == []
     )
     earlier = state("Số tài chính năm 2013", reads("TAI_CHINH_THUC_TE"))
     earlier.history = "Người dùng chọn: Số tài chính thực tế"
-    assert engine._open_family(earlier) == []
+    assert turn._open_family(earlier) == []
     named.add("Số tài chính thực tế")
-    assert engine._open_family(state("Số tài chính thực tế 2013", reads("TAI_CHINH_THUC_TE"))) == []
+    assert turn._open_family(state("Số tài chính thực tế 2013", reads("TAI_CHINH_THUC_TE"))) == []
     named.clear()
     # A cut the space has no dimension of, read by another cut of the metric: planned again; a
     # plan that still cuts the metric is not used, one that asks or reads by exploratory SQL is.
@@ -3301,17 +3290,17 @@ def test_a_plan_that_misses_what_the_question_names_is_made_again_once(
 
     s = state("Doanh thu theo ngày giao hàng tháng 12/2013", by_day())
     replies.append(by_day())
-    asyncio.run(engine._check_cut(s))
+    asyncio.run(turn._check_cut(s))
     assert s.plan.mode == "analyze" and '"theo ngày giao hàng"' in notes[-1]
     replies.append(ask)
-    asyncio.run(engine._check_cut(s))
+    asyncio.run(turn._check_cut(s))
     assert s.plan.mode == "ask"
     s = state("Doanh thu theo ngày giao hàng tháng 12/2013", by_day())
     replies.append(_plan({"id": "s1", "tool": "explore_sql", "instruction": "theo ngày giao"}))
-    asyncio.run(engine._check_cut(s))
+    asyncio.run(turn._check_cut(s))
     assert [st.tool for st in s.plan.steps] == ["explore_sql"]
     # Nothing cut by the metric (a total): nothing to say.
-    asyncio.run(engine._check_cut(state("Doanh thu theo ngày giao hàng", reads("SO_CUOC_GOI"))))
+    asyncio.run(turn._check_cut(state("Doanh thu theo ngày giao hàng", reads("SO_CUOC_GOI"))))
     assert len(notes) == calls + 4
 
 
@@ -3345,13 +3334,13 @@ def test_kpis_that_pick_rows_out_of_the_breakdown_shown_are_not_its_figures() ->
         }
 
     state.composition = [table, kpi(2964617, 3582607)]
-    assert [float(f["value"]) for f in engine._figures(state)] == [2964617, 3007533, 3582607]
+    assert [float(f["value"]) for f in turn._figures(state)] == [2964617, 3007533, 3582607]
     # A KPI the breakdown does not hold (a total, a change) is the answer's figure.
     state.composition = [table, kpi(9554757)]
-    assert [float(f["value"]) for f in engine._figures(state)] == [9554757]
+    assert [float(f["value"]) for f in turn._figures(state)] == [9554757]
     # One figure and its one row: the KPI.
     state.composition = [{**table, "rows": table["rows"][:1]}, kpi(2964617)]
-    assert [f["label"] for f in engine._figures(state)] == ["k0"]
+    assert [f["label"] for f in turn._figures(state)] == ["k0"]
 
 
 def test_a_month_written_without_its_zero_is_the_labels_month() -> None:
@@ -3387,8 +3376,8 @@ def test_a_term_of_several_meanings_nobody_chose_is_asked_back(
         return None
 
     monkeypatch.setattr(turn_trace, "record_step", record)
-    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
-    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    turn.patch(monkeypatch, "_situation", lambda s: "<question/>")
+    turn.patch(monkeypatch, "_planner_system", lambda s: "system")
     notes: list[str] = []
     replies: list[p.Plan] = []
 
@@ -3396,7 +3385,7 @@ def test_a_term_of_several_meanings_nobody_chose_is_asked_back(
         notes.append(user)
         return replies.pop(0)
 
-    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+    turn.patch(monkeypatch, "_ask_plan", ask_plan)
 
     def term(**kw: Any) -> space_glossary.Term:
         return space_glossary.Term(
@@ -3427,12 +3416,12 @@ def test_a_term_of_several_meanings_nobody_chose_is_asked_back(
 
     s = state(term())
     replies.append(p.Plan(goal="g", mode="ask", clarification="Nghĩa nào?", options=["1", "2"]))
-    asyncio.run(engine._check_glossary(s))
+    asyncio.run(turn._check_glossary(s))
     assert s.plan.mode == "ask" and "2) Tiền cước (fare_amount)" in notes[-1]
     # A meaning chosen by the asker, or a default: the plan stands, the model is not asked.
     for kw in ({"chosen": 1}, {"default": 0}):
         kept = state(term(**kw))
-        asyncio.run(engine._check_glossary(kept))
+        asyncio.run(turn._check_glossary(kept))
         assert kept.plan.mode == "analyze"
     assert len(notes) == 1
 
@@ -3440,19 +3429,18 @@ def test_a_term_of_several_meanings_nobody_chose_is_asked_back(
 def test_a_draft_of_tables_and_no_word_is_written_again() -> None:
     """re5 (10/12/2026): "Vì sao doanh thu taxi vàng tháng 3/2024 khác tháng 2/2024?" was answered
     with three tables of contributions and no sentence."""
-    from services.worker_agent.agentic import engine
 
     tables = [b.BlockDraft(type="table", dataset="d1")]
-    assert engine._all_text_lost(tables, {}, set()) == [engine.NO_TEXT]
+    assert turn._all_text_lost(tables, {}, set()) == [turn.NO_TEXT]
     worded = [*tables, b.BlockDraft(type="markdown", content="Doanh thu tăng.")]
-    assert engine._all_text_lost(worded, {}, set()) == []
+    assert turn._all_text_lost(worded, {}, set()) == []
     # Next questions alone are no answer to write again.
-    assert engine._all_text_lost([b.BlockDraft(type="follow_ups", items=["x"])], {}, set()) == []
+    assert turn._all_text_lost([b.BlockDraft(type="follow_ups", items=["x"])], {}, set()) == []
     # explain_change's shares are not the figure either.
-    assert engine._analysis_column("Tỷ trọng đóng góp (%)")
-    assert not engine._analysis_column("Thay đổi")
+    assert turn._analysis_column("Tỷ trọng đóng góp (%)")
+    assert not turn._analysis_column("Thay đổi")
     # A running sum is what "luỹ kế theo quý" asks (re6, 10/12/2026).
-    assert not engine._analysis_column("Luỹ kế")
+    assert not turn._analysis_column("Luỹ kế")
 
 
 def test_a_metric_read_beside_the_one_the_question_names_is_planned_away(
@@ -3471,10 +3459,12 @@ def test_a_metric_read_beside_the_one_the_question_names_is_planned_away(
         return None
 
     monkeypatch.setattr(turn_trace, "record_step", record)
-    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
-    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
-    monkeypatch.setattr(
-        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name == "Tồn kho"
+    turn.patch(monkeypatch, "_situation", lambda s: "<question/>")
+    turn.patch(monkeypatch, "_planner_system", lambda s: "system")
+    turn.patch(
+        monkeypatch,
+        "names_metric",
+        lambda q, entry, vocab, member_named=False: entry.name == "Tồn kho",
     )
     metrics = {
         "TON_KHO": types.SimpleNamespace(name="Tồn kho", metric_id="m1"),
@@ -3488,7 +3478,7 @@ def test_a_metric_read_beside_the_one_the_question_names_is_planned_away(
         notes.append(user)
         return replies.pop(0)
 
-    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+    turn.patch(monkeypatch, "_ask_plan", ask_plan)
 
     def reads(*codes: str) -> p.Plan:
         return _plan(
@@ -3512,20 +3502,20 @@ def test_a_metric_read_beside_the_one_the_question_names_is_planned_away(
 
     s = state(reads("TON_KHO", "GIA_TRI_TON_KHO"))
     replies.append(reads("TON_KHO"))
-    asyncio.run(engine._check_named(s))
+    asyncio.run(turn._check_named(s))
     assert [st.args["metric"] for st in s.plan.steps] == ["TON_KHO"]
     assert "Giá trị tồn kho (GIA_TRI_TON_KHO)" in notes[-1]
     # A second plan no better is not used; a plan of the named metric alone asks nothing.
     s = state(reads("TON_KHO", "GIA_TRI_TON_KHO"))
     replies.append(reads("TON_KHO", "GIA_TRI_TON_KHO"))
-    asyncio.run(engine._check_named(s))
+    asyncio.run(turn._check_named(s))
     assert len(s.plan.steps) == 2
-    asyncio.run(engine._check_named(state(reads("TON_KHO"))))
+    asyncio.run(turn._check_named(state(reads("TON_KHO"))))
     assert len(notes) == 2
     # The named metric left out for the other: planned again to read it.
     s = state(reads("GIA_TRI_TON_KHO"))
     replies.append(reads("TON_KHO"))
-    asyncio.run(engine._check_named(s))
+    asyncio.run(turn._check_named(s))
     assert [st.args["metric"] for st in s.plan.steps] == ["TON_KHO"]
     assert "chỉ số chuẩn Tồn kho (TON_KHO)" in notes[-1]
 
@@ -3595,7 +3585,7 @@ def test_a_grain_is_not_a_cut_the_space_lacks() -> None:
                 }
             ),
         )
-        return engine._unplaced_cut(state)
+        return turn._unplaced_cut(state)
 
     for grain in (
         "theo quý năm 2013",
@@ -3637,7 +3627,7 @@ def test_a_filter_the_checker_adds_is_kept_only_on_a_member_of_the_cut() -> None
             )
         ),
     )
-    kept = engine._known_filters(
+    kept = turn._known_filters(
         state,
         {"thanh_toan": ["Credit card"]},
         {
@@ -3650,7 +3640,7 @@ def test_a_filter_the_checker_adds_is_kept_only_on_a_member_of_the_cut() -> None
     assert kept == {"thanh_toan": ["Credit card"], "quan_don": ["manhattan"]}
     # A cut with no indexed member (DS-AW's fiscal year, computed from the date) cannot be
     # checked, so the checker's value stays (re9, 12/12/2026: dropped, the read summed it all).
-    assert engine._known_filters(state, {}, {"nam_tai_chinh": ["2013"]}) == {
+    assert turn._known_filters(state, {}, {"nam_tai_chinh": ["2013"]}) == {
         "nam_tai_chinh": ["2013"]
     }
 
@@ -3678,8 +3668,8 @@ def test_a_follow_up_on_the_metric_the_conversation_named_is_not_asked_its_scope
     from services.worker_agent.agentic import engine
     from services.worker_agent.understand import analyst
 
-    monkeypatch.setattr(
-        engine, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in q
+    turn.patch(
+        monkeypatch, "names_metric", lambda q, entry, vocab, member_named=False: entry.name in q
     )
     revenue = types.SimpleNamespace(name="doanh thu taxi vàng", metric_id="m1")
     monkeypatch.setattr(analyst, "_visible", lambda layer: {"DOANH_THU_VANG": revenue})
@@ -3708,14 +3698,13 @@ def test_a_follow_up_on_the_metric_the_conversation_named_is_not_asked_its_scope
         ),
     )
     state.history = "Người hỏi: doanh thu taxi vàng tháng 2/2024"
-    asyncio.run(engine._check_scope(state))
+    asyncio.run(turn._check_scope(state))
     assert asked == [] and state.plan.mode == "analyze"
 
 
 def test_an_exploratory_question_carries_its_steps_instruction() -> None:
     # re7 (11/12/2026): the step said to join on do_location_id, the question the executor wrote
     # did not, and the SQL joined the pickup zone twice.
-    from services.worker_agent.agentic import engine
     from services.worker_agent.agentic.tools.query import ExploreSqlArgs, QueryMetricArgs
 
     step = p.PlanStep(
@@ -3723,14 +3712,14 @@ def test_an_exploratory_question_carries_its_steps_instruction() -> None:
         tool="explore_sql",
         instruction="Doanh thu theo khu trả khách: join taxi_zone qua do_location_id",
     )
-    args = engine._with_instruction(step, ExploreSqlArgs(question="Doanh thu theo khu trả khách"))
+    args = turn._with_instruction(step, ExploreSqlArgs(question="Doanh thu theo khu trả khách"))
     assert args.question.endswith("Yêu cầu của bước: " + step.instruction)
     # Said already, or another tool: as it was.
     whole = ExploreSqlArgs(question=f"Hỏi: {step.instruction}")
-    assert engine._with_instruction(step, whole) is whole
+    assert turn._with_instruction(step, whole) is whole
     metric = QueryMetricArgs(metric="DOANH_THU_VANG")
     assert (
-        engine._with_instruction(step.model_copy(update={"tool": "query_metric"}), metric) is metric
+        turn._with_instruction(step.model_copy(update={"tool": "query_metric"}), metric) is metric
     )
 
 
@@ -3750,8 +3739,8 @@ def test_a_plan_that_adds_what_a_certified_metric_sums_is_made_again(
         return None
 
     monkeypatch.setattr(turn_trace, "record_step", nothing)
-    monkeypatch.setattr(engine, "_situation", lambda s: "<question/>")
-    monkeypatch.setattr(engine, "_planner_system", lambda s: "system")
+    turn.patch(monkeypatch, "_situation", lambda s: "<question/>")
+    turn.patch(monkeypatch, "_planner_system", lambda s: "system")
     exprs = {
         "SO_CHUYEN": "so_chuyen_vang + so_chuyen_xanh",
         "SO_CHUYEN_VANG": "so_chuyen_vang",
@@ -3770,7 +3759,7 @@ def test_a_plan_that_adds_what_a_certified_metric_sums_is_made_again(
         notes.append(user)
         return replies.pop(0)
 
-    monkeypatch.setattr(engine, "_ask_plan", ask_plan)
+    turn.patch(monkeypatch, "_ask_plan", ask_plan)
 
     def plan(*codes: str, analyze: bool = True) -> p.Plan:
         steps = [
@@ -3791,14 +3780,14 @@ def test_a_plan_that_adds_what_a_certified_metric_sums_is_made_again(
         )
 
     s = state(plan("SO_CHUYEN_VANG", "SO_CHUYEN_XANH"))
-    assert engine._combined_unread(s) == "SO_CHUYEN"
+    assert turn._combined_unread(s) == "SO_CHUYEN"
     replies.append(plan("SO_CHUYEN", analyze=False))
-    asyncio.run(engine._check_combined(s))
+    asyncio.run(turn._check_combined(s))
     assert [st.args.get("metric") for st in s.plan.steps] == ["SO_CHUYEN"]
     assert "so_chuyen (SO_CHUYEN)" in notes[-1]
     # Read without adding them, or reading what no metric sums: nothing to say.
     assert (
-        engine._combined_unread(state(plan("SO_CHUYEN_VANG", "SO_CHUYEN_XANH", analyze=False)))
+        turn._combined_unread(state(plan("SO_CHUYEN_VANG", "SO_CHUYEN_XANH", analyze=False)))
         is None
     )
-    assert engine._combined_unread(state(plan("SO_CHUYEN_VANG", "TY_LE"))) is None
+    assert turn._combined_unread(state(plan("SO_CHUYEN_VANG", "TY_LE"))) is None

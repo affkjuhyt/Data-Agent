@@ -15,11 +15,12 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from pydantic import BaseModel
 
-from services.worker_agent.agentic import engine
 from services.worker_agent.agentic import specialists as sp
 from services.worker_agent.agentic.tools import TOOLS
 from services.worker_agent.agentic.tools.base import EVERY_MODE, ToolContext, ToolResult
 from services.worker_agent.agentic.workspace import Workspace
+
+from .turn_modules import turn
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("AC-10-01-03")]
 
@@ -91,10 +92,10 @@ def test_current_data_tools_are_refused_under_any_other_mode() -> None:
 
 @pytest.mark.parametrize("mode", ["period_close", "at"])
 def test_the_planner_is_told_the_mode_and_the_tools_it_leaves_out(mode: str) -> None:
-    said = engine._knowledge_mode(_ctx(mode))
+    said = turn._knowledge_mode(_ctx(mode))
     left_out = {n for n, t in TOOLS.items() if mode not in t.knowledge_modes}
     assert left_out and all(n in said for n in left_out)
-    assert engine._knowledge_mode(_ctx("latest")) == ""
+    assert turn._knowledge_mode(_ctx("latest")) == ""
 
 
 def test_a_specialists_inner_step_goes_through_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:

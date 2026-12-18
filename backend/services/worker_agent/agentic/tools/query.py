@@ -90,7 +90,7 @@ _COLUMN_LABEL = {
     "cumulative": "Luỹ kế",
 }
 # The part of the total an analysis adds beside the metric's own column: the answer's figure is
-# the metric, not it (engine._figures).
+# the metric, not it (turn/figures._figures).
 SHARE_COLUMN = _COLUMN_LABEL["share"]
 
 

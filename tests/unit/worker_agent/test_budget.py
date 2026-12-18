@@ -12,6 +12,8 @@ from services.worker_agent import turn_trace
 from services.worker_agent.agentic import budget, engine
 from services.worker_agent.agentic import plan as p
 
+from .turn_modules import turn
+
 pytestmark = [pytest.mark.unit]
 
 
@@ -75,10 +77,10 @@ def _state(spent: bool) -> engine.State:
 
 
 def test_a_spent_turn_composes_from_what_it_found_and_says_why(trace: turn_trace.Trace) -> None:
-    assert engine.after_act(_state(spent=False)) == "act"
+    assert turn.after_act(_state(spent=False)) == "act"
     s = _state(spent=True)
-    assert engine.after_act(s) == "compose"
-    assert engine.after_review(s) == "compose"
+    assert turn.after_act(s) == "compose"
+    assert turn.after_review(s) == "compose"
     assert trace.stop_reason == "budget_duration"
 
 

@@ -261,7 +261,7 @@ def _score(
 
 async def _understood_metric(org: uuid.UUID, user: uuid.UUID, question_id: uuid.UUID) -> str | None:
     """The metric code the question was read as: the first dataset of the agent's plan that read
-    a metric (agentic/engine.persist writes each dataset's metric code)."""
+    a metric (agentic/turn/persist.py writes each dataset's metric code)."""
     async with scoped_session("svc_qa", org, user) as session:
         steps = await session.scalar(
             select(qa.Plan.steps)

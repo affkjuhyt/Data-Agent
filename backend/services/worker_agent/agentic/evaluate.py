@@ -77,7 +77,7 @@ def said_of(answer: qa.Answer | None) -> str:
     if answer is None:
         return ""
     blocks = answer.blocks if isinstance(answer.blocks, list) else []
-    # The text is the markdown blocks joined (engine._text): read once, from the blocks, when
+    # The text is the markdown blocks joined (turn/figures._text): read once, from the blocks, when
     # there are some; read twice it made every answer look said twice in the report (02/12/2026).
     marked = any(isinstance(blk, dict) and blk.get("type") == "markdown" for blk in blocks)
     parts = [] if marked else [answer.text or ""]

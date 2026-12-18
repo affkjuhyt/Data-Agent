@@ -15,6 +15,8 @@ from services.worker_agent.agentic.tools.base import ToolContext
 from services.worker_agent.agentic.tools.forecast import ForecastMetric, ForecastMetricArgs
 from services.worker_agent.agentic.workspace import Workspace
 
+from .turn_modules import turn
+
 pytestmark = pytest.mark.unit
 
 
@@ -165,7 +167,7 @@ def test_every_forecast_figure_is_exploratory_and_flagged_experimental(
     block = blocks.materialize(draft, ctx.ws, "b1")
     state = engine.State.__new__(engine.State)
     state.composition = [block]
-    figures = engine._figures(state)
+    figures = turn._figures(state)
     # A table gives each period's mean and the two bounds of its 95% interval, the mean first.
     labels = [f["label"] for f in figures]
     assert labels == (["mean", "lo95", "hi95"] * 2 if kind == "table" else ["Dự báo tháng 12"])
