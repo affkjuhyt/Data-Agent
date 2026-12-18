@@ -6,24 +6,37 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 - Xong việc thì xoá dòng trong cùng commit; commit message ghi ID. Lịch sử tra bằng `git log --grep <ID>`.
 - Việc mới lấy số kế tiếp của một họ: `AE` (agent), `DF` (dữ liệu), `AL` (phân tích), `DI` (tài liệu),
   `EV` (đánh giá), `PL` (nền tảng), `UI` (giao diện). ID của họ cũ còn trong bảng giữ nguyên, không cấp số mới.
+  Phần còn lại của một việc đã làm một phần giữ ID của việc đó.
 - `TT` là `todo`, `doing` hoặc `chờ quyết định` (chủ sản phẩm chốt giữ hay bỏ trước khi làm).
-- Hai việc trùng nhau thì giữ một ID; ghi chú nêu ID đã gộp vào.
+- Lỗi đứng đầu mục của nó, cột Việc bắt đầu bằng "lỗi:". Hai việc trùng nhau thì giữ một ID; ghi chú nêu
+  ID đã gộp vào.
 
 ## 1. Agent
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| AGC-07 | Output contract (cột, kiểu, đơn vị, shape) trước khi chạy, so lại với câu trả lời | agent | | todo | Bất biến 16; `plan.validate` mới kiểm DAG và cổng |
+| AE-26 | lỗi: nút Nhanh/Kỹ không có tác dụng, `answer_depth` không tới worker | agent | | todo | `QuestionCreate` nhận; api và worker không đọc |
+| AE-09 | Phân biệt tổng bằng 0 thật (`GENUINE_ZERO`) với kỳ không có dòng | agent | | todo | `present_gate` coi toàn số 0 như NULL |
+| AGC-07 | Output contract từng bước (cột, kiểu, đơn vị, shape) trước khi chạy, so lại với câu trả lời | agent | | todo | Bất biến 16; `plan.validate` mới kiểm DAG và cổng |
 | AGC-08 | Rà soát câu trả lời bằng một model khác, sau các kiểm theo luật | agent | | todo | `turn/act.py` rà bằng cùng vai `planner` |
 | RES-06 | Người hỏi duyệt hoặc sửa kế hoạch trước khi agent chạy câu lớn | agent | | todo | Chạy tiếp từ checkpoint sau khi đồng ý |
-| RES-08 | Nghiên cứu sâu: câu hỏi con chạy song song, kiểm đủ thông tin, báo cáo nhiều phần | agent | | todo | `deep_skill.py` mới nạp phương pháp |
+| RES-08 | Nghiên cứu sâu: câu hỏi con song song, kiểm đủ thông tin, báo cáo nhiều phần theo rubric | agent | | todo | F3; `deep_skill.py` mới nạp phương pháp |
+| AE-11 | Nén lịch sử hội thoại dài cho planner của agent | agent | | todo | `understand/compaction.py` chỉ đường đọc cũ dùng |
 | AE-12 | Agent dùng lại tile và dashboard đã lưu trước khi viết truy vấn mới | agent | | todo | Gộp AN-10; khớp mờ câu đã duyệt bỏ, planner tự chọn |
+| AE-13 | Đối chiếu số tài liệu với dữ liệu: dung sai theo loại số, xung đột dạng phát biểu | agent | | todo | `documents/reconcile.py` |
 | AE-14 | Lớp ngữ nghĩa giữ quy tắc đọc: chiều bắt buộc, số dư hay phát sinh, dấu theo tài khoản | agent | | todo | Gộp AGC-12, AN-05 (sửa measure trên màn, mô tả measure) |
+| AE-17 | Truy vấn SQL Server chạy với SNAPSHOT isolation | agent | | todo | Phần còn của chạy theo danh tính người hỏi |
+| AE-18 | Dọn `agent_run` kẹt ở `running` khi pod chết giữa lượt | agent | | todo | |
 | AE-19 | Dùng lại kế hoạch cho câu hỏi lặp; đo `consistency_rate` trong `agentic/evaluate.py` | agent | | todo | Viết lại cho agent |
+| AE-21 | SQL thăm dò của agent chạy qua quality gate (`run_query(quality_gate=True)`) | agent | | todo | Hiện chỉ câu đã duyệt, tile, báo cáo bật |
 | AE-22 | Trí nhớ dài hạn: gộp định kỳ, đánh dấu mâu thuẫn và đã thay thế | agent | | todo | Gộp RES-10; xem và xoá đã có (`/v1/me/memories`) |
 | AE-24 | Hiệu chỉnh độ tin cậy của phiếu `sqlgen_vote`, ngưỡng suy từ rủi ro chấp nhận | agent | | todo | Chỉ còn producer `sqlgen_vote` |
 | AE-25 | Nối MCP client (`tools/mcp.py`) vào tool của agent, hoặc xoá nó cùng `tools/plan.py` | agent | | chờ quyết định | Chỉ test gọi; RUNBOOK mục MCP tả đường chưa nối |
-| AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]` |
+| AE-27 | Kiểm đơn vị của số với `metric.unit` trước khi trình bày | agent | | todo | |
+| AE-28 | Mức tự chủ thứ tư "Hỏi khi mơ hồ" | agent | | todo | D56; CHECK `autonomy` mới có 3 giá trị |
+| AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
+| AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py`; `analyst_plan` chỉ `runs.py` dùng |
+| AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
 | DA-10 | Kiểm ngược SQL thăm dò: dựng lại câu hỏi từ SQL rồi so với câu đã hỏi | agent | | todo | Chỉ làm nếu `make sqlgen-ablation` cho thấy bắt thêm lỗi |
@@ -32,6 +45,14 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| DF-21 | lỗi: `continue_and_notify` chạy như `accept_new_columns`, không báo ai | data | | todo | `worker_ingest/worker.py` chỉ xét `pause_and_ask` |
+| DF-22 | Job xoá bảng phiên bản quá `retained_until`, sau khi kiểm snapshot Parquet | data | | todo | `versioning.py` chỉ đánh dấu |
+| DF-23 | Hợp đồng dataset thành `broken` khi luật mức cao lỗi lặp lại | data | | todo | Hiện chỉ lệch schema làm `broken` |
+| DF-24 | Hoàn tác writeback từ snapshot đã giữ (UC-06-04 bước 5a) | data | | todo | `writeback_exec.py` giữ snapshot, chưa có đường hoàn tác |
+| DF-25 | Upload và bảng dẫn xuất vào schema riêng `ws_<id>` của Data Space | data | | todo | AC-04-06-05; pipeline đã vào `ws_<id>` |
+| DF-26 | Job nạp ghi lý do sao chép dữ liệu | data | | todo | Bất biến 15 |
+| DF-10 | Profiling sâu cho MySQL, SQL Server, ClickHouse | data | | todo | PostgreSQL đã có |
+| DF-13 | Nạp incremental có `range_start` và lookback | data | | todo | Registry mới gợi ý lookback trong chữ |
 | AN-08 | Kiểm chất lượng giá trị chiều: sai chính tả, trùng gần đúng, đề xuất gộp vào Review Inbox | data | | todo | |
 | KB-03 | Crawler áp `value_rules` của schema; `outlier`, `new_category` vào phát hiện drift | data | | todo | `value_rules` có trong API, crawler chưa đọc |
 | RES-20 | Agent soạn nháp request và mapping nguồn REST từ tài liệu API, người duyệt | data | | todo | Nguồn REST và nút thử đã có |
@@ -46,9 +67,16 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| AL-17 | lỗi: `analyze` luôn đặt trust `derived`, bất kể nhãn của dữ liệu vào | analytics | | todo | `agentic/tools/analyze.py` |
+| AL-18 | lỗi: `forecast.scenario.created` không ai nhận, kịch bản what-if không được tính | analytics | | todo | Phát ở `agentic/tools/forecast.py` |
+| AL-19 | Phép tính của agent ghi `qa.compute_run` để replay xác nhận được | analytics | | todo | Bất biến 8; `turn/persist.py` chỉ niêm phong truy vấn |
+| AL-20 | Dự báo kiểm `scope_policy_hash` với chính sách của người hỏi | analytics | | todo | Hash đã ghi, chưa ai so |
+| AL-21 | Mã tin cậy `FORECAST` riêng cho số dự báo | analytics | | chờ quyết định | Hiện `EXPLORATORY` kèm nhãn experimental |
+| AL-22 | Bỏ công tắc lùi `AGENT_SANDBOX_TRANSPORT=json`, `CHART_CHECK=off`, `SCIPY_STATS=off` và `ipc.sha256` | analytics | | todo | `ipc.sha256` không ai gọi |
+| AL-23 | Bỏ chế độ `AGENT_PYTHON_SANDBOX=local` | analytics | | chờ quyết định | Manifest dev và production dùng `service` |
 | AN-11 | Agent lập kế hoạch nhiều ô (N/M) khi dựng bảng, duyệt trước khi ghi | analytics | | todo | Dựng bảng qua phiên đã có |
 | AUD-03 | Bản tin: cảnh báo của Data Space chính kiểm `can_ask` và chính sách cột | analytics | | todo | `digests.alerts` không kiểm; `kpis` có kiểm |
-| IA-02 | Analyst Workspace: plan canvas, inspector, cây artifact trên Notebook | analytics | AN-11 | chờ quyết định | |
+| IA-02 | Analyst Workspace: plan canvas, sửa nút DAG và chạy lại xuôi dòng, inspector, cây artifact | analytics | AN-11 | chờ quyết định | Gồm F4 |
 
 ## 4. Tài liệu
 
@@ -59,18 +87,26 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | RES-14 | Tool `read_document` (đoạn lân cận) và `grep_documents`, giữ top-3 cho model | documents | | todo | |
 | RES-15 | Làm giàu chunk bằng từ khoá và câu hỏi do model sinh, cache theo hash | documents | | todo | Bỏ header, footer, mục lục đã có |
 | DI-01 | Kho bake-off 30 tài liệu và ground truth của hai người gán | documents | | todo | Công cụ đã có; thiếu tài liệu và người gán |
-| DI-05 | `make docling-bakeoff` và báo cáo bake-off | documents | DI-01 | todo | |
+| DI-05 | `make docling-bakeoff` và báo cáo bake-off | documents | DI-01 | todo | Chưa có target trong `Makefile` |
 | DI-15 | `tables.jsonl` ≥ 40 case; 10 bản scan vào `retrieval.jsonl` | evaluation | DI-01 | todo | |
-| DI-18 | Ngưỡng truy hồi theo Data Space, chọn bằng `make eval-retrieval` | documents | EV-12 | todo | Gộp RG-03; viết lại câu follow-up đã có |
+| DI-18 | Ngưỡng truy hồi và cỡ chunk theo Data Space, chọn bằng `make eval-retrieval` | documents | EV-12 | todo | Gộp RG-03 và phần cỡ chunk của RG-02, RG-06 |
 | DI-19 | Diff phiên bản theo element và ô; mẫu "thay thế" theo gói ngôn ngữ | documents | | todo | Gộp AUD-15; diff theo mục đã có |
 | DI-20 | `claim.metric_id` và liên kết tài liệu ↔ chỉ số | documents | | todo | Câu "định nghĩa ở đâu" trả link |
-| DI-22 | RapidOCR mặc định nếu thắng bake-off; fine-tune Tesseract | documents | DI-05 | todo | |
+| DI-22 | RapidOCR mặc định nếu thắng bake-off; OCR đầy đủ theo ingest profile | documents | DI-05 | todo | |
+| DI-13 | Kiểm chất lượng văn bản bằng từ điển của gói ngôn ngữ | documents | | todo | `worker_document/quality.py` chưa có từ điển |
 | DI-23 | Nguồn crawl đánh dấu là tài liệu: trang của lượt đã công bố vào một collection | documents | | todo | Theo spec dự báo và tài liệu ngành |
+| DI-24 | Trích có cấu trúc đọc ô bảng (`table_cell`), không chỉ văn bản | documents | | todo | `documents/extraction.py` |
+| DI-25 | Lược đồ trích do model đề xuất đi qua đề xuất chờ duyệt | documents | | todo | |
+| DI-26 | Quét định kỳ văn bản đã hết hiệu lực | documents | | todo | |
+| DI-27 | Chỉ số Prometheus riêng của tài liệu: trang, OCR, chunk, lỗi đọc | documents | | todo | Đã có thời gian xử lý event chung |
 
 ## 5. API
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| PL-27 | lỗi: `audit.requested` không có handler, `audit_log` không được ghi từ api, worker, trigger | api | | todo | Phát ở api, `channels/actions.py`, `exports.py`, routines governance |
+| PL-28 | Sự kiện không ai nhận: `answer.sealed`, `dataset.snapshot_created`; thêm consumer hoặc thôi phát | api | | todo | |
+| PL-29 | Hợp đồng import-linter: module api chỉ gọi nhau qua `public.py` | api | | todo | `.importlinter` chưa có hợp đồng này |
 | UI-5 | Trả các trường `PROPOSAL` của Quản trị (`lib/v1/adminAccess.ts`, `adminPlatform.ts`) | api | | todo | Màn đang đọc từ mock |
 | UI-6 | Trả các trường `PROPOSAL` của Thu thập (`lib/v1/crawl.ts`) | api | | todo | Màn đang đọc từ mock |
 | UI-7 | Trả các trường `PROPOSAL` của agent, lượt chạy, kỹ năng (`types.ts`, `agentBuilder.ts`, `skill*.ts`) | api | | todo | Màn đang đọc từ mock |
@@ -84,17 +120,24 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| PL-30 | lỗi: partition tháng chỉ tạo lúc cài (`da_ensure_month_partitions(3)`), không lịch nào gọi lại | database | | todo | Quá ba tháng, dòng rơi vào `*_default` |
 | PL-17 | Migration bỏ `runtime.pending_review` của `v3_0003`; viết lại RUNBOOK §10a | database | | todo | Không khối nào đọc bảng này |
 
 ## 7. Giao diện
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
+| UI-18 | lỗi: ConfidenceMeter tô xanh từ 4/6 phiếu, trong khi phiếu chỉ trả lời ở 6/6 | ui | | todo | `ConfidenceMeter.tsx`, `sqlgen/vote.py` `ANSWER_AT = 6` |
 | UI-12 | Bỏ trang "Cần bạn"; việc chờ hiện trên đúng trang đối tượng | ui | | doing | Nhánh `feat/needs-you-subjects` |
-| UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | UI-12 | todo | |
+| UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | UI-12 | todo | Gộp UI-3 |
 | UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
-| UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout` khỏi Hỏi đáp | ui | | todo | Timeline và khối câu trả lời đã thay |
+| UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |
 | UI-16 | Danh sách hội thoại: đổi tên, xoá mềm và khôi phục, lọc theo Data Space | ui | | chờ quyết định | Gộp AN-12 (nhóm sắp hết hạn); tìm kiếm đã có |
+| UI-19 | Trang danh sách dùng `ManagePage`: CRUD, phân trang, lọc, tìm | ui | | todo | |
+| UI-20 | Chọn một bộ icon: `Icon` (svg của repo) hay `lucide-react` | ui | | chờ quyết định | Hai bộ đang dùng song song |
+| UI-21 | Gợi ý chủ động ngay trên màn, xem trước, bỏ qua được | ui | | todo | F10; mới có gợi ý kỹ năng |
+| UI-22 | Trang Trợ giúp | ui | | todo | |
+| UI-23 | Sửa header `components/shell/areas.ts` còn tả sáu khu vực | ui | | todo | Khung hiện là bốn app |
 | RES-30 | Màn duyệt hiện nội dung từng câu eval đổi kết quả và diff từng trường | ui | | todo | Hiện chỉ có số câu đổi |
 
 ## 8. Đánh giá
@@ -108,7 +151,9 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | EV-14 | Đặt lại ngưỡng từ lượt chạy thật; bỏ `provisional`, ghi `source_run` | evaluation | EV-13, EV-17 | todo | |
 | EV-16 | Case tiêm lỗi: tệp hỏng, trùng khoá, drift, injection, tenant chéo | evaluation | | todo | |
 | EV-17 | Hai người giải mù ≥ 150 case, đánh dấu `human_verified` | evaluation | | chờ quyết định | Cần người ngoài; gộp R1-12 và phần gán mù của RG-01, AN-13 |
-| EV-18 | Scorecard tự sinh từ `eval.eval_run` | evaluation | EV-13 | todo | |
+| EV-18 | Scorecard tự sinh từ `eval.eval_run` | evaluation | EV-13 | todo | Vài chỉ số của scorecard chưa có mã tính |
+| EV-20 | `intent_accuracy` đo planner thật của agent | evaluation | | todo | `scorers/intent.py` gọi gateway với hợp đồng riêng |
+| EV-21 | Bỏ `governed_share` khỏi scorer golden | evaluation | | todo | Mục tiêu VERIFIED + GOVERNED đã bỏ |
 | EV-02 | Thu SEC đủ 20 CIK và commit manifest | evaluation | | chờ quyết định | Giữ bộ SEC hay không; CLI đã có |
 | EV-04 | Data Space DS-SEC: iXBRL vào worker-document với `supersedes_id` | evaluation | EV-02 | chờ quyết định | |
 | EV-06 | 82 case SEC kèm fact id | evaluation | EV-04 | chờ quyết định | |
@@ -116,21 +161,29 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 ## 9. Nền tảng
 
+Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các dòng PL-19…PL-23 là việc của nó.
+
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | PL-04 | Backup OpenBao, cảnh báo khi job backup lỗi, drill khôi phục đè cụm thật | platform | | doing | Postgres, MinIO, Qdrant và `make restore-drill` đã có |
 | PL-06 | OTel → collector → Tempo, một câu hỏi là một trace xuyên khối | platform | | todo | |
 | PL-10 | gVisor `RuntimeClass` cho `python-sandbox`, kèm escape test | platform | | todo | Preflight chỉ báo có hay không |
+| PL-12 | Lượt chạy agent (`runs.py`) tính chi phí và chặn theo `max_cost_per_run` | platform | | todo | Lượt hỏi đáp đã chặn |
 | PL-14 | HA tối thiểu: api ×2, worker-agent ×2, PodDisruptionBudget | platform | | todo | Manifest production đang `replicas: 1` |
 | AE-16 | Kho thông điệp vi/en; ngày, số, múi giờ theo tổ chức ở api, worker, frontend | platform | | todo | Gộp GEN-43, AUD-13, AUD-14, AUD-16 |
 | PL-18 | Job `migrate` chạy bằng vai `migrator` không phải superuser | platform | | todo | |
-| PL-19 | Cấu hình Kong khai báo bằng decK, bỏ `kong-setup.sh` | platform | | todo | |
-| PL-20 | Secret từ OpenBao qua External Secrets; bỏ `create-secrets.sh`, `gen-secrets-env.sh`, `gen-kafka-jaas-secret.sh` | platform | | todo | Gồm URL CSDL của từng khối |
-| PL-21 | vLLM và TEI chạy theo manifest; bỏ `switch-gpu-containers-to-host-network.sh` | platform | | todo | |
-| PL-22 | Audience mapper vào `realm-export.json`; bỏ `setup-audience-mappers.sh` | platform | | todo | |
-| PL-23 | Bỏ `fix-*.sh`, `ops/disk-alert.sh`, `dev/up.sh` khi phần thay đã chạy | platform | PL-06 | todo | `disk-alert` chờ Alertmanager |
+| PL-19 | Kong khai báo bằng decK thay `kong-setup.sh` | platform | | todo | ARCHITECTURE §13 |
+| PL-20 | Secret qua Ansible rồi External Secrets đọc OpenBao, gồm URL CSDL của từng khối | platform | | todo | ARCHITECTURE §13, bộ ba script secret |
+| PL-21 | vLLM và TEI chạy theo manifest | platform | | todo | ARCHITECTURE §13, làm trước tiên |
+| PL-22 | Audience mapper vào `realm-export.json` | platform | | todo | ARCHITECTURE §13 |
+| PL-23 | Xoá `fix-*.sh`, `ops/disk-alert.sh`, `dev/up.sh` khi phần thay đã chạy | platform | PL-31 | todo | ARCHITECTURE §13 |
+| PL-31 | Alertmanager và webhook cảnh báo | platform | | todo | D54; chưa có trong `deploy/` |
+| PL-32 | Kustomize base chung cho manifest dev và production | platform | | todo | Hai thư mục đang chép tay |
+| PL-33 | Kênh Zalo cho cảnh báo và yêu cầu | platform | | todo | D10; `channels/gateway.py` chưa có |
+| PL-34 | Ngân sách chi phí theo Data Space, dừng hoặc xin thêm khi vượt | platform | | todo | F15; theo lượt và theo agent đã có |
 | PL-24 | Outbox qua Debezium thay relay của worker-agent | platform | | chờ quyết định | Relay hiện tại là đường duy nhất |
 | PL-25 | Repo test: không còn `WAREHOUSE_PASSWORD__` trong `deploy/`, `backend/` | platform | | todo | |
 | PL-26 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định | platform | | chờ quyết định | Theo spec ba vai và lịch sử |
+| PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `llm_reader.py:219`, `resolver.py:244,430`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
 | RES-34 | Sinh lại và commit `THIRD-PARTY-NOTICES.md` bằng `make licenses` | platform | | todo | File bị xoá ở `82c1854d` |
 | RES-35 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế: viết lại hay giữ | platform | | chờ quyết định | Hỏi pháp chế nếu giao mã ra ngoài |
