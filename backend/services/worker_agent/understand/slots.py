@@ -1,5 +1,5 @@
-"""What a conversation has settled so far, for the next question to inherit (AE-11, ASK_ENGINE_SPEC
-§8.2).
+"""What a conversation has settled so far, for the next question to inherit
+(docs/design/agent.md §5.4).
 
 `ConversationSlots` is read from the turn before, whichever path answered it: a governed turn's
 plan chips and answer figures, or an agentic turn's dataset reading. Both paths then inherit the

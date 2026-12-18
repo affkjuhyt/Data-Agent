@@ -1,4 +1,4 @@
-"""What one agent turn may spend (AE-02, docs/blueprint/ASK_ENGINE_SPEC.md §2): model tokens,
+"""What one agent turn may spend (docs/design/agent.md §7.4): model tokens,
 seconds of wall time and tool steps, by who asked.
 
 Measured on DS-AW (12/11/2026) the agent spent 22.6k tokens and 16 s on average where the governed

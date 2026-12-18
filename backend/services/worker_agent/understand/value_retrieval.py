@@ -5,7 +5,7 @@ profile when the dimension asks for it). Matching is exact on `text.norm`, the s
 form `label_norm` stores, longest phrase first, so "Hải Phòng" resolves to the code
 the column actually holds and a word the index does not hold is not invented.
 
-A label the question says only in part is found by a second pass (R1-05, the FTS of 01 §3.4): the
+A label the question says only in part is found by a second pass (docs/design/agent.md §9.1): the
 words the exact pass left are compared with each label by trigram similarity, as pg_trgm counts it,
 and a label at FUZZY_AT or above is a hit, scored by that similarity. "Hồ Chí Minh" finds
 "TP. Hồ Chí Minh" (0.80). A one-character typo of a short Vietnamese label scores below it, a

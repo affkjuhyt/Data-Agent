@@ -351,7 +351,7 @@ def bootstrap(
     return values[int(0.025 * rounds)], values[min(rounds - 1, int(0.975 * rounds))]
 
 
-# CONFIDENCE_SPEC §4 (AE-23): the SQL vote counted by way of writing. A way of writing no better
+# docs/design/agent.md §9.4: the SQL vote counted by way of writing. A way of writing no better
 # than a coin (a_m ≤ 0.5, logit ≤ 0) still casts a small vote, never a negative one.
 MIN_WEIGHT = 0.05
 WEIGHTS_FILE = Path(__file__).parent / "maps" / "sqlgen_vote.json"

@@ -47,13 +47,13 @@ def weakest(codes: Iterable[TrustCode]) -> TrustCode | None:
 
 
 # ---------------------------------------------------------------- an answer's code
-# The rule of AE-04 (ASK_ENGINE_SPEC §7), here since AE-06 so the api reads an older answer by it
+# The rule of docs/design/agent.md §11.2, here so the api reads an older answer by it
 # too: how far an answer can be trusted, set by the server for every path.
 #
 # Each path still writes its figures and blocks with the sentence a person reads ("Theo chỉ số
 # chuẩn", "Khám phá (truy vấn do mô hình viết)", …); `code_of` reads that sentence as a TrustCode in
 # this one place, so no screen has to. An answer's code is the weakest of its figures' and blocks'
-# (ARCHITECTURE §9.5): one exploratory number makes the whole answer exploratory.
+# (docs/design/agent.md §11.2): one exploratory number makes the whole answer exploratory.
 #
 # * a figure that is not shown (masked because its data product is overdue, or with no data in
 #   time, BR-178) is INSUFFICIENT;
@@ -128,10 +128,10 @@ def trust(
     a table read with a quality warning (a failing lower rule, or a block a steward acknowledged)
     caps the answer at EXPLORATORY. `why` names the tables; the envelope keeps both.
 
-    `reconciliation` (AE-13, ASK_ENGINE_SPEC §10) is the note of a figure a document states
+    `reconciliation` (docs/design/agent.md §10.4) is the note of a figure a document states
     checked against the data's. A `conflict` (they differ and no rule of authority settles it)
     makes the answer INSUFFICIENT with the refusal SOURCE_CONFLICT, though both figures stay
-    shown (ARCHITECTURE §5.4): neither may be read as the answer."""
+    shown: neither may be read as the answer."""
     by_figure = {str(f.get("key") or i): figure_code(f) for i, f in enumerate(figures)}
     by_block = [block_code(b) if isinstance(b, Mapping) else None for b in blocks]
     if kind in NO_ANSWER:

@@ -1,7 +1,6 @@
 /**
- * The steps of an Ask turn (docs/superpowers/specs/2026-11-02-ask-chat-redesign-design.md, "Step
- * contract"): the worker publishes each step as an `activity` event of kind "step" while the turn
- * runs, and GET /v1/questions/{id}/steps serves the same steps once it has ended. Both become
+ * The steps of an Ask turn (docs/design/agent.md §15.1): the worker publishes each step as an
+ * `activity` event of kind "step" while the turn runs, and GET /v1/questions/{id}/steps serves the same steps once it has ended. Both become
  * TurnStep; a model call is drawn under the step it served.
  */
 import type { components } from '../../lib/v1/schema';

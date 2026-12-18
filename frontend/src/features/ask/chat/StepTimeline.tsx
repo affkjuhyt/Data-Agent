@@ -6,7 +6,7 @@ import type { StepStatus, TurnStep } from '../steps';
 import { StepDetail } from './StepDetail';
 
 /*
- * How the agent reasoned on a turn (docs/superpowers/specs/2026-11-02-ask-chat-redesign-design.md).
+ * How the agent reasoned on a turn (docs/design/ui.md §5.7).
  * One closed line under the answer: how many steps, how long. A click opens the account.
  * Each step's chevron opens what it did (StepDetail). `said` is written by the server from the
  * data, never by a model. The running turn does not use this list; AssistantTurn shows "Đang tính".

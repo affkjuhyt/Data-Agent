@@ -1,4 +1,4 @@
-"""Every question is the agent's (25/11/2026, ASK_ENGINE_SPEC §2): a metric question, an overview of
+"""Every question is the agent's (docs/design/agent.md §1): a metric question, an overview of
 the space, a listing of a cut's members, a follow-up, a question the space cannot answer and one
 an approved query answers all reach the planner, through the production handler, with a scripted
 model. No rule answers before it, and none answers when the model is down: that is a refusal

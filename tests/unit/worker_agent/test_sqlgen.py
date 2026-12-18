@@ -1,4 +1,4 @@
-"""The exploratory SQL path's deterministic parts (01 §3.4, DeepEye-SQL): linking a question to
+"""The exploratory SQL path's deterministic parts (docs/design/agent.md §9, DeepEye-SQL): linking a question to
 the Data Space's tables, checking each candidate before it runs, and voting on the results."""
 
 from __future__ import annotations

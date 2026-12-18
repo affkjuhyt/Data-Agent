@@ -1,4 +1,4 @@
-"""Which engine answers a question (AE-01, ADR-50, docs/blueprint/ASK_ENGINE_SPEC.md §2): the agent
+"""Which engine answers a question (docs/design/agent.md §1): the agent
 (agentic/engine.py), for every question.
 
 Until 25/11/2026 this module read the question by rule (regex packs, the rule resolver, the

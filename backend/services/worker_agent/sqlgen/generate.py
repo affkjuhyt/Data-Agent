@@ -1,4 +1,4 @@
-"""Writing SQL candidates with the on-prem model (01 §3.4 N-version; ADR-41: never a frontier model
+"""Writing SQL candidates with the on-prem model (docs/design/agent.md §9.1; ADR-41: never a frontier model
 for SQL, the gateway's `text_to_sql` alias routes on-prem).
 
 Three ways of writing, each sampled twice: skeleton first (the clauses, then the details), from

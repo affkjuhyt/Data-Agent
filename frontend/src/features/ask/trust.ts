@@ -1,5 +1,5 @@
 /**
- * The trust label every answer carries (invariant 14; docs/v3/01-agent-core-and-ui.md §5.5).
+ * The trust label every answer carries (invariant 14; docs/design/ui.md §5.6).
  *
  * Each query result has its own label; the answer's badge is the weakest one, with a breakdown
  * when they differ ("2 kết quả Có quản trị · 1 kết quả Khám phá"). Scale for numbers:
@@ -10,7 +10,7 @@ import type { components } from '../../lib/v1/schema';
 import type { Citation, EvidenceRun } from './types';
 
 export type TrustLevel = 'VERIFIED' | 'GOVERNED' | 'DERIVED' | 'EXPLORATORY' | 'INSUFFICIENT';
-/** The code the server sets on every answer (AE-04/06; ARCHITECTURE §9.5). */
+/** The code the server sets on every answer (docs/design/agent.md §11.2). */
 export type TrustCode = components['schemas']['TrustCode'];
 type TrustMap = Pick<components['schemas']['AnswerTrust'], 'figures'>;
 

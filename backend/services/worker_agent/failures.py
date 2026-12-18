@@ -1,4 +1,4 @@
-"""Why a step failed, and what happens next (R0-11, 03 §10).
+"""Why a step failed, and what happens next (docs/design/agent.md §7.5).
 
 The legacy judge sorted a failed answer into error classes and routed each one deterministically;
 it went with workflow_runtime. V3's agent runs fail at named points (understanding the goal,

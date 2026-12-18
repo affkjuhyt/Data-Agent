@@ -53,7 +53,7 @@ AGENT_CODE = "QA"
 AGENT_NAME = "Agent Hỏi đáp"
 CONFIG_VERSION = 1
 
-# The step contract (docs/superpowers/specs/2026-11-02-ask-chat-redesign-design.md): each action,
+# The step contract (docs/design/agent.md §15.1): each action,
 # its agent_step kind and the title the timeline shows by default.
 ACTIONS: dict[str, tuple[str, str]] = {
     "understand": ("plan", "Hiểu câu hỏi"),

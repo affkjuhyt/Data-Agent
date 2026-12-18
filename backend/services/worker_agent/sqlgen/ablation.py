@@ -1,4 +1,4 @@
-"""The ablation of the SQL expert (R1-09, 01 §3.4): what each way of writing earns on a Data
+"""The ablation of the SQL expert (docs/design/agent.md §9): what each way of writing earns on a Data
 Space's eval set, measured with the model the cluster serves.
 
 Every number item of the set (expected kind data with one value) goes through the exploratory

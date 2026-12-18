@@ -1,4 +1,4 @@
-"""VALIDATE of a hybrid turn (ASK_ENGINE_SPEC §10, AE-13): the figure a document's table cell
+"""VALIDATE of a hybrid turn (docs/design/agent.md §10.4): the figure a document's table cell
 states, checked against the data's before the answer is written.
 
 The turn's workspace holds both: the numbers specialist's datasets (query_metric, explore_sql)

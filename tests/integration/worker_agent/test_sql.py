@@ -1,4 +1,4 @@
-"""The agent's explore_sql (01 §3.4, worker-agent sqlgen/): SQL the model writes over the tables
+"""The agent's explore_sql (docs/design/agent.md §9): SQL the model writes over the tables
 the asker may read, six candidates checked, repaired once, run read-only in place, voted on; the
 answer labelled exploratory. Since wave 2 (25/11/2026) only the agent's tool writes SQL: the
 planner here is scripted to call it."""

@@ -2,11 +2,11 @@
 
 The planner may propose mode=ask; this module decides whether that ask is allowed, how many
 options it may carry, and when a second clarify round must become an assumption instead.
-C-level / executive: at most one round and three options (01 §2.1, F6). Analyst: up to three
-rounds and five options. Soft "shall we go deeper?" asks are refused: ask only when ≥2
+C-level / executive: at most one round and three options (docs/PRODUCT.md §6.2). Analyst: up to
+three rounds and five options. Soft "shall we go deeper?" asks are refused: ask only when ≥2
 interpretations would change metric, period, or scope.
 
-Every way out to a clarification goes through here (AE-10, ASK_ENGINE_SPEC §9): the planner's
+Every way out to a clarification goes through here (docs/design/agent.md §14): the planner's
 mode=ask through `apply`, and a Clarify the ask_user tool makes through `gate`. These are the
 turn's budget for asking back, a guard; what to ask is the planner's. The asks the engine made by
 rule before any plan (a missing period, an unnamed quantity, a same-named metric, an unknown cut,

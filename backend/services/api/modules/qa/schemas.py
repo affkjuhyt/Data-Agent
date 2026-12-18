@@ -221,7 +221,7 @@ class AnswerView(_Row):
     # The next questions the answer offers, each read back and compiled by the worker.
     follow_ups: list[str] = Field(default_factory=list)
     blocks: list[dict[str, Any]] = Field(default_factory=list)
-    # AE-06: how far the answer can be trusted, as the server set it (ARCHITECTURE §9.5); a
+    # How far the answer can be trusted, as the server set it (docs/design/agent.md §11.2); a
     # screen maps the code to its own words and never reads a level out of a label.
     trust_code: TrustCode
     trust: AnswerTrust

@@ -1,4 +1,4 @@
-"""AE-23 (CONFIDENCE_SPEC §4): the exploratory SQL vote counted by way of writing. Two samples of
+"""docs/design/agent.md §9.4: the exploratory SQL vote counted by way of writing. Two samples of
 one way that agree are one vote, not two; a way split between two groups gives each half; the
 share k/total the meter shows does not change."""
 

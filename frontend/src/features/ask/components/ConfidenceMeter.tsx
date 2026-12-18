@@ -1,10 +1,9 @@
 import type { VerificationFrame } from '../types';
 
 /*
- * ConfidenceMeter (docs/v3/01-agent-core-and-ui.md §5.5, R1-14): beside the trust label of an answer
- * whose query the model wrote, how far its ways of writing it agreed. That share is the
- * confidence of the quality gate (sqlgen vote): at least 4 of 6 answers, 3 of 6 asks to check it.
- * A governed or verified answer has no vote, so it shows none.
+ * Beside the trust label of an answer whose query the model wrote: the share of its ways of
+ * writing it that agreed, the sqlgen vote (docs/design/ui.md §5.6). A governed or verified answer
+ * has no vote, so it shows none.
  */
 const SEGMENTS = 6;
 

@@ -1,4 +1,4 @@
-"""The exploratory SQL path end to end (01 §3.4): six candidates written, each checked (and sent back
+"""The exploratory SQL path end to end (docs/design/agent.md §9.1): six candidates written, each checked (and sent back
 once with the checker's instructions), every one that passes run read-only in place, the results
 voted on. The caller decides what the vote means for the question (sqlgen/answer.py)."""
 
@@ -31,7 +31,7 @@ class Exploration:
     decision: Decision
     confidence: float
     agreeing: int
-    # The vote by way of writing (vote.py, CONFIDENCE_SPEC §4): how far the winner is ahead, and
+    # The vote by way of writing (vote.py, docs/design/agent.md §9.4): how far the winner is ahead, and
     # each way's share of its samples in it.
     margin: float = 0.0
     support: dict[str, float] = field(default_factory=dict)

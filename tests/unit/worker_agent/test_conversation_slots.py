@@ -1,4 +1,4 @@
-"""AE-11 (ASK_ENGINE_SPEC §8.2): what a conversation has settled, as the agent's planner reads it
+"""docs/design/agent.md §5.4: what a conversation has settled, as the agent's planner reads it
 (understand/slots.py, `<slots>` in the planner's situation): the reading of the turn before and
 the member it put first, so "đó", "con số này" and a bare period resolve.
 

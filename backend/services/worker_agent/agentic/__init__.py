@@ -1,4 +1,4 @@
-"""The dynamic analyst agent (docs/superpowers/specs/2026-11-02-dynamic-agent-design.md).
+"""The dynamic analyst agent (docs/design/agent.md §3).
 
 A question is answered by a plan the model makes for it, walked as a graph of nodes (graph.py)
 over an open set of tools (tools/), each writing datasets to the turn's workspace, and an answer

@@ -57,7 +57,7 @@ BRANCHES = [
 
 
 def test_a_value_said_in_part_is_found_by_its_trigrams() -> None:
-    # R1-05: "Hồ Chí Minh" is "TP. Hồ Chí Minh" (similarity 0.80, the 01 §3.4 bar).
+    # R1-05: "Hồ Chí Minh" is "TP. Hồ Chí Minh" (similarity 0.80, FUZZY_AT).
     [hit] = sem_value_retrieval("doanh thu Hồ Chí Minh tháng 9", BRANCHES)
     assert (hit.dimension_code, hit.value_code, hit.span) == (
         "chi_nhanh",

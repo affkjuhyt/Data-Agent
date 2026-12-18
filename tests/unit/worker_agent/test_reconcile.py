@@ -1,4 +1,4 @@
-"""AE-13 (ASK_ENGINE_SPEC §10): a document's figure checked against the data's, deterministically:
+"""docs/design/agent.md §10.4: a document's figure checked against the data's, deterministically:
 tolerance, units and scale, period alignment, members, authority; and what the answer carries."""
 
 from __future__ import annotations

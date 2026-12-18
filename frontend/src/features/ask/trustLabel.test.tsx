@@ -1,6 +1,6 @@
 /**
  * R1-14, AE-06: every answer the Ask screen draws carries the trust label its numbers earn
- * (invariant 14): the code the server set (trust_code, ARCHITECTURE §9.5), never a level read out of
+ * (invariant 14): the code the server set (trust_code, docs/design/agent.md §11.2), never a level read out of
  * a sentence; and an answer whose query the model wrote shows how far its ways of writing agreed.
  */
 import { render, screen, within } from '@testing-library/react';

@@ -1,5 +1,5 @@
 /**
- * Phân tích › Hỏi đáp — the chat (docs/superpowers/specs/2026-11-02-ask-chat-redesign-design.md).
+ * Phân tích › Hỏi đáp — the chat (docs/design/ui.md §5.1).
  *
  * A conversation panel on the left (new conversation, search, recents); in the centre either the
  * empty chat (greeting, question box, starters, recent chats) or the thread: each question, then

@@ -234,7 +234,7 @@ async def compose(s: State) -> None:
         f"[{c['index']}] {c['source']}: {c['snippet'][:PASSAGE_CHARS]}" for c in ws.citations
     )
     changes = _changes_text(s)
-    # VALIDATE (ASK_ENGINE_SPEC §10): deterministic, so the reporter writes around a verdict it
+    # VALIDATE (docs/design/agent.md §10.4): deterministic, so the reporter writes around a verdict it
     # was given and never chooses between the document's number and the data's.
     s.reconciliation = reconciled.check(s.ctx)
     user = (

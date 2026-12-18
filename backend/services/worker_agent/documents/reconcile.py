@@ -3,7 +3,7 @@
 A hybrid question ("theo báo cáo, dư nợ Hà Nội năm 2024 là bao nhiêu, có khớp dữ liệu không?")
 reads a number twice: from the data (a governed metric or SQL the model wrote) and from a
 document's table cell (documents/table_query). Before the answer is written the two are compared
-here, deterministically, never by the model (ASK_ENGINE_SPEC §10, ARCHITECTURE §5.4):
+here, deterministically, never by the model (docs/design/agent.md §10.4):
 
 * units: a currency against another currency, or a percentage against an amount, is not
   comparable (no exchange table); a cell with no unit is read in the data's unit, said as an

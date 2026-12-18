@@ -138,7 +138,7 @@ class State:
     # Where the metrics the question most likely reads have data (AGC-10), for the planner.
     coverage: str = ""
     # What the turn assumed instead of asking back (a cut the space does not model): said in the
-    # answer's caveats (ASK_ENGINE_SPEC §9).
+    # answer's caveats (docs/design/agent.md §14).
     notes: list[str] = field(default_factory=list)
     # Those metrics, best matched first (analyst.search_metrics).
     likely: list[str] = field(default_factory=list)

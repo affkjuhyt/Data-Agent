@@ -1,8 +1,4 @@
-/**
- * "Vì sao tin được" — one compact block under the answer: trust label, which approved metric
- * (or model-written SQL), how many rows and tables, how fresh, any risk — and a "Xem SQL"
- * toggle. SQL stays folded by default (docs/v3/01 §5.4). Everything comes from the run frames.
- */
+/** The copy button and the SQL block that EvidencePanel and RefusalCard share. */
 import { useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';

@@ -1,4 +1,4 @@
-"""Deterministic checks of an SQL candidate before it runs (01 §3.4 "unit test tất định").
+"""Deterministic checks of an SQL candidate before it runs (docs/design/agent.md §9.2).
 
 The checker gives instructions and the model only fixes: each problem is a sentence the repair
 prompt hands back. Fail fast, in order: it parses as one query; it only reads (query/guard); it

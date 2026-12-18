@@ -1,4 +1,4 @@
-"""A hybrid turn of the agent (AE-13, ASK_ENGINE_SPEC §10): the figure a document's table states,
+"""A hybrid turn of the agent (docs/design/agent.md §10.4): the figure a document's table states,
 read from its cell by the documents specialist's search, checked against the figure the numbers
 specialist read before the answer is written, and stored with the answer.
 

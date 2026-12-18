@@ -2,7 +2,7 @@
 layer's own definitions (S1, 24/11/2026), before any model writes SQL.
 
 The exploratory SQL path was wrong on more than half of what it answered, and the trace showed
-why (CONFIDENCE_SPEC §4, the 23/11 ablation): every candidate of a question saw the same tables
+why (docs/design/agent.md §9.4): every candidate of a question saw the same tables
 the lexical linker chose and made the same mistake. "Doanh thu năm 2013" summed the sales quota
 table, "Doanh thu đại lý năm 2012" a reseller's self-declared annual revenue, "Biên lợi nhuận" came
 back as an amount, an end-of-month stock as one row per product. Each of those definitions is in

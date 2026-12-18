@@ -1,6 +1,6 @@
 """The Data Space's tables as the exploratory SQL path sees them, and linking a question to them.
 
-DeepEye-SQL's unified schema linking (01 §3.4): what the question names directly (a table's or a
+DeepEye-SQL's unified schema linking (docs/design/agent.md §9.1): what the question names directly (a table's or a
 column's name or label), what it names by value (a known value of a text column: "Hà Nội" is a
 city), then closed over the approved foreign keys so a join the question needs has its middle
 table. Only what is linked is shown to the model, so the context stays small.
