@@ -64,7 +64,7 @@ Hai cột mới trong `inbox.hitl_request`, cả hai cho phép rỗng:
   1. Thêm hai dòng và ràng buộc vào bảng `hitl_request` của `backend/schema/csdl/source/tab3b.md` (quanh
      dòng 1920–1933).
   2. Chạy `parse_d4`, `gen_ddl` và `gen_orm`.
-  3. Viết migration `v3_0087`: `ALTER TABLE`, chỉ mục, và điền dữ liệu cho các yêu cầu đang mở (bước 5 dưới).
+  3. Viết migration `v3_0088`: `ALTER TABLE`, chỉ mục, và điền dữ liệu cho các yêu cầu đang mở (bước 5 dưới).
   4. Không sửa tay tệp sinh ra.
 
 ### 2. Loại đối tượng và trang của nó
@@ -121,7 +121,7 @@ Nếu một dòng "—" có trang đối tượng mà bản khảo sát bỏ só
 
 ### 5. Điền dữ liệu cũ
 
-Migration v3_0087 điền `subject_*` cho các yêu cầu đang mở (`status IN ('open','reassigned')`) bằng đúng quy
+Migration v3_0088 điền `subject_*` cho các yêu cầu đang mở (`status IN ('open','reassigned')`) bằng đúng quy
 tắc của bảng mục 2, viết bằng SQL: `source_ref` và `context` của yêu cầu, cùng `inbox.proposal` cho
 `approve_proposal`. Yêu cầu mở mà dòng đề xuất hoặc `context` không còn thì để rỗng (vẫn hiện ở chuông). Yêu cầu đã đóng để rỗng: chúng chỉ hiện trong "Đã xử lý" của chuông, không cần trang đối
 tượng.
@@ -191,7 +191,7 @@ tượng.
 ## Kiểm thử
 
 - **Migrate (integration)**:
-  - v3_0087 lên và xuống được.
+  - v3_0088 lên và xuống được.
   - Ràng buộc "cùng rỗng hoặc cùng có" chặn đúng.
   - Điền dữ liệu cũ đúng cho một yêu cầu mẫu của mỗi dòng trong bảng mục 2.
 - **API**:

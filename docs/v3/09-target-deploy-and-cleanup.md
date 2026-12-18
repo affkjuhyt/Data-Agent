@@ -119,7 +119,7 @@ trước khi gọi G3 hoàn tất; worker ghi lỗi rõ ràng cho mode increment
 
 ## 5. API: tình trạng và việc tiếp
 
-Đã vào `COMPLETE_GROUPS`: Hỏi đáp, Phiên làm việc, Cần bạn và đánh giá, Agent (73 trên 379 endpoint).
+Đã vào `COMPLETE_GROUPS`: Hỏi đáp, Phiên làm việc, Hộp duyệt và đánh giá, Agent (73 trên 379 endpoint).
 Cổng A2 hiện chỉ so đường dẫn, nhóm và năng lực, chưa so thân yêu cầu và mã lỗi ở A3. Đối chiếu tay cho thấy
 lệch, ví dụ `POST /v1/hitl-requests/{id}:resolve` nhận `status`/`response` thay vì `decision`, `option`,
 `note`, `reassign_to` (A3), không trả 409 khi đã xử lý; `POST /v1/proposals/{id}:decide` trả 409 thay vì 403 khi

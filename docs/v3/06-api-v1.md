@@ -157,7 +157,7 @@ trong cùng PR. Xem độ phủ: `python -m services.api.catalogue.check` trong 
 | API-01 | Bộ giải danh tính và năng lực (`org`), `GET /v1/data-spaces`, `GET /v1/me` | Mọi route cần năng lực từ `org.role.capabilities` |
 | API-02 | Hỏi đáp (`qa`), Truy vấn (`query`) | Vòng lõi: câu hỏi, luồng SSE có `answer_id`, câu trả lời, biên nhận |
 | API-03 | Phiên làm việc (`workspace`) | Màn Phiên |
-| API-04 | Cần bạn và đánh giá (`inbox`, `eval`) | Màn Cần bạn, HITL |
+| API-04 | Hộp duyệt và đánh giá (`inbox`, `eval`) | Chuông, khối việc chờ ở trang đối tượng, HITL |
 | API-05 | Agent (`agent`) | Lượt chạy, `/v1/runs/{id}/events` |
 | API-06 | Triển khai: manifest `deploy/k8s/*/service/api.yaml`, Ansible `service_workloads`, route `/v1` ở gateway, secret `DATAAGENT_DB_URL__*` từ OpenBao | Sau khi API-02 có dữ liệu thật |
 
@@ -183,6 +183,9 @@ của ADR-28) trả lời. Bước G1 của [09](09-target-deploy-and-cleanup.md
 - **Yêu cầu duyệt.** `hitl.open_request` mở `inbox.hitl_request` từ sự kiện `hitl.requested` mà mọi module ghi vào
   outbox của mình (payload từ `inbox.public.hitl_requested`), đọc cả outbox của CSDL audit qua khoá kết nối
   `svc_outbox_relay_audit`; `resolutions` xử lý `hitl.resolved` (bản xuất kiểm toán được duyệt thì chuyển `queued`).
+  Payload mang `subject {kind, id}` (cột `subject_kind`, `subject_id`, migration `v3_0088`), đối tượng mà yêu cầu
+  nói tới. `GET /v1/inbox` lọc theo `subject_kind` + `subject_id`, `source_ref` (cùng kiểm quyền) và `status`
+  (`open` mặc định, `resolved`, hoặc `any`); mỗi `HitlView` mang `can_decide`, đúng điều kiện của các route quyết định.
   Worker cần `DATAAGENT_DB_URL__SVC_QA`, `__SVC_INBOX`, `__SVC_AUDIT`, `__SVC_OUTBOX_RELAY`,
   `__SVC_OUTBOX_RELAY_AUDIT`; api cần một URL cho mỗi `svc_<schema>` nó dùng và `__SVC_AUDIT` (CSDL `<db>_audit`).
 - **Chạy agent.** `runs.execute` nhận `run.status_changed` từ `agent.outbox` khi lượt chạy được xếp hàng hoặc tiếp
@@ -191,7 +194,7 @@ của ADR-28) trả lời. Bước G1 của [09](09-target-deploy-and-cleanup.md
   (`query_run.caller_kind = agent_run`), ghi từng `agent_step` và `narrative`, kết thúc với `stop_reason`. Đọc lại
   trạng thái ở mỗi ranh giới bước nên tạm dừng/huỷ của api có hiệu lực; giới hạn BR-170; lượt chạy thử chỉ mô phỏng
   công cụ ghi/gửi. Agent được cấp `notify.internal` gửi kết quả cho chủ sở hữu trong ứng dụng (`notify.notification`,
-  như `svc_notify`); bước ghi có checkpoint thì lượt chạy sang `waiting_human`, mở yêu cầu `checkpoint` trong Cần bạn
+  như `svc_notify`); bước ghi có checkpoint thì lượt chạy sang `waiting_human`, mở yêu cầu `checkpoint` trên trang của lượt chạy
   (`hitl.requested` từ `agent.outbox`, `agent_checkpoint_hit`) và chạy tiếp khi `hitl.resolved` về
   (`resolutions` → `runs.resume_after_checkpoint`): duyệt thì gửi, từ chối thì bỏ bước. Hẹn giờ bền là dòng
   `run.timer` trong `agent.outbox` có `not_before` (`events.OutboxTableSource` chưa nhận trước giờ đó): chờ duyệt
