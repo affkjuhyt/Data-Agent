@@ -10,7 +10,7 @@ claim's transaction:
   (BACKOFF: 5, 15, 60, 180 minutes);
 - raised for the DEAD_AFTER-th time: `dead_at`, out of every claim, and an `outbox.dead_letter`
   event on integration.outbox, which worker-agent turns into a notice to the organisation's admins
-  (worker_agent/ops/dead_letter.py). The audit database has no integration.outbox: there the dead
+  (worker_agent/dead_letter.py). The audit database has no integration.outbox: there the dead
   event is logged and counted only.
 
 `Claimed` is the list a source's `claim()` yields: the loop calls `fail(event_id, error)` for an

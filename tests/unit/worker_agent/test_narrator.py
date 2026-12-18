@@ -89,7 +89,7 @@ async def test_a_tag_it_was_not_given_is_never_filled() -> None:
     assert await run("Toàn hệ thống {{F9}}.", "Toàn hệ thống {{F9}}.") is None
 
 
-# Exploratory rows (sqlgen/answer.py): a label is a row's cells, data and not the question; its
+# Exploratory rows (sqlgen/run.py): a label is a row's cells, data and not the question; its
 # numbers stay with that row's figure, so another column's cell cannot be written as a figure.
 ROWS = [
     Figure("F1", "2012, 4401", decimal.Decimal("120"), None, 0, 0, "orders", {"y": "2012"}),

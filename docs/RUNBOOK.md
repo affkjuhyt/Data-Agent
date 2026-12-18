@@ -210,7 +210,7 @@ token, so sending your own identity headers is pointless.
 
 `make bench-e2e` breaks one real turn down per stage (`model/bench/e2e.py`).
 
-**Which engine answers** (`backend/services/worker_agent/router.py`, decided 25/11/2026): the agent
+**Which engine answers** (`backend/services/worker_agent/turn_mode.py`, decided 25/11/2026): the agent
 (`agentic/engine.py`), for every question, an edited plan (UC-01-03, answered from its chips) and an
 agent version's eval run (held to its `data_scope` by the tools). There is no rule path to roll back
 to and no `ASK_ENGINE` setting since wave 2; a model that is down is a refusal with

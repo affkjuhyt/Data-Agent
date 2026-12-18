@@ -15,12 +15,15 @@ from services.worker_agent.agentic import engine
 from services.worker_agent.agentic.turn import (
     act,
     compose,
+    drafts,
     figures,
+    grounding,
     persist,
     planner,
     planning,
     prepare,
     state,
+    text_checks,
 )
 
 MODULES: tuple[ModuleType, ...] = (
@@ -30,6 +33,9 @@ MODULES: tuple[ModuleType, ...] = (
     planning,
     act,
     figures,
+    grounding,
+    drafts,
+    text_checks,
     compose,
     persist,
     engine,

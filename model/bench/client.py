@@ -4,10 +4,6 @@ Deliberately raw HTTP instead of litellm. The number this harness reports has
 to belong to the server: a client library that retries, buffers, or re-chunks a
 stream moves time-to-first-token without saying so, and a benchmark that cannot
 tell server latency from client latency cannot justify a serving change.
-
-`runtime_services/llm_call.py` measures the same three quantities in production
-*through* litellm. When the two disagree the difference is the client and proxy
-overhead, which is itself a finding — so both are kept rather than unified.
 """
 
 from __future__ import annotations

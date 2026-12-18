@@ -179,7 +179,7 @@ def outbox(schema: str) -> list[str]:
         f"CREATE POLICY outbox_relay_retry ON {qn} FOR UPDATE TO svc_outbox_relay "
         "USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);",
         # PL-02: an event that died is announced on integration.outbox, the only insert the relay
-        # may make anywhere, and only of that event (worker_agent/ops/dead_letter.py reads it).
+        # may make anywhere, and only of that event (worker_agent/dead_letter.py reads it).
         *(
             [
                 f"GRANT INSERT ON {qn} TO svc_outbox_relay;",

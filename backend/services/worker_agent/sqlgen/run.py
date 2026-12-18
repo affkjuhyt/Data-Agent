@@ -1,6 +1,6 @@
 """The exploratory SQL path end to end (01 §3.4): six candidates written, each checked (and sent back
 once with the checker's instructions), every one that passes run read-only in place, the results
-voted on. The caller decides what the vote means for the question (sqlgen/answer.py)."""
+voted on. The caller decides what the vote means for the question (agentic/tools/query.py)."""
 
 from __future__ import annotations
 

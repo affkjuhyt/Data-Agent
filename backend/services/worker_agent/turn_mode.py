@@ -1,5 +1,5 @@
-"""Which engine answers a question (AE-01, ADR-50, docs/blueprint/ASK_ENGINE_SPEC.md §2): the agent
-(agentic/engine.py), for every question.
+"""The mode a question's turn runs in (AE-01, ADR-50, docs/blueprint/ASK_ENGINE_SPEC.md §2); every
+question is the agent's (agentic/engine.py).
 
 Until 25/11/2026 this module read the question by rule (regex packs, the rule resolver, the
 conversation's slots) and sent one it placed on a certified metric to the governed path. The
@@ -35,14 +35,14 @@ ROLE = "svc_qa"
 
 
 @dataclass(frozen=True)
-class Route:
+class TurnMode:
     path: Literal["agentic"]
     # Short and bounded (a metric label): AGENT, DEEP, INVESTIGATION, EDITED, SCOPED, FORBIDDEN,
     # GONE.
     reason: str
 
 
-async def decide(event: Event, question_id: uuid.UUID, *, edited: bool = False) -> Route:
+async def decide(event: Event, question_id: uuid.UUID, *, edited: bool = False) -> TurnMode:
     async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
         question = await session.get(qa.Question, question_id)
         conversation = (
@@ -51,24 +51,24 @@ async def decide(event: Event, question_id: uuid.UUID, *, edited: bool = False) 
             else None
         )
         if question is None or conversation is None:
-            return Route("agentic", "GONE")
+            return TurnMode("agentic", "GONE")
         # Permissions before anything (invariant 13): the agent refuses with the reason.
         if not await can_ask_data_space(
             session, data_space_id=conversation.data_space_id, principal_id=conversation.user_id
         ):
-            return Route("agentic", "FORBIDDEN")
+            return TurnMode("agentic", "FORBIDDEN")
         # An investigation of an alert has its plan already (AL-11): the agent runs it.
         if await investigation.prepared(event.org_id, conversation, question) is not None:
-            return Route("agentic", "INVESTIGATION")
+            return TurnMode("agentic", "INVESTIGATION")
         if edited:
-            return Route("agentic", "EDITED")
+            return TurnMode("agentic", "EDITED")
         if event.payload.get("data_scope"):
-            return Route("agentic", "SCOPED")
+            return TurnMode("agentic", "SCOPED")
         if deep_skill.requested(event.payload, question.purpose):
-            return Route("agentic", "DEEP")
-    return Route("agentic", "AGENT")
+            return TurnMode("agentic", "DEEP")
+    return TurnMode("agentic", "AGENT")
 
 
-def count(question_id: uuid.UUID, route: Route) -> None:
-    metrics.ASK_ROUTES.labels(route.path, route.reason).inc()
-    logger.info("question %s: routed to %s (%s)", question_id, route.path, route.reason)
+def count(question_id: uuid.UUID, mode: TurnMode) -> None:
+    metrics.ASK_ROUTES.labels(mode.path, mode.reason).inc()
+    logger.info("question %s: routed to %s (%s)", question_id, mode.path, mode.reason)

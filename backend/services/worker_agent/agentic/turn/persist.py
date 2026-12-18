@@ -23,7 +23,6 @@ from services.worker_agent.agentic import (
     stream_contract,
 )
 from services.worker_agent.agentic import plan as p
-from services.worker_agent.agentic.turn.compose import _grounded, _read_nothing
 from services.worker_agent.agentic.turn.figures import (
     _consensus,
     _figures,
@@ -31,6 +30,7 @@ from services.worker_agent.agentic.turn.figures import (
     _scope_noted,
     _text,
 )
+from services.worker_agent.agentic.turn.grounding import _grounded, _read_nothing
 from services.worker_agent.agentic.turn.state import (
     AGENT_NAME,
     MODEL_DOWN,
