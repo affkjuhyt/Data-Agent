@@ -18,10 +18,8 @@ Mọi con số người đọc thấy đều là một ô của một dataset tr
 | `table_cell` | ô bảng của tài liệu (`agentic/tools/documents.py`) | tài liệu, bảng, ô, trích dẫn |
 | `forecast` | dự đoán của một phiên bản mô hình (§10.5) | `forecast_id`, `model_version_id` |
 
-Reporter chỉ viết con số dạng thẻ `{{F<n>}}` trỏ vào một fact server đã liệt kê. `verify.fill`
-(`agentic/verify.py`) điền thẻ rồi kiểm mọi số còn lại trong câu: số không là fact, không có trong câu hỏi,
-nhãn dataset hay trích dẫn thì câu bị xoá. KPI, bảng và biểu đồ lấy giá trị từ dataset khi server dựng block
-(`agentic/blocks.materialize`); mô hình chỉ chọn dataset, cột và dòng.
+Câu chữ chỉ trỏ tới số bằng thẻ `{{F<n>}}` do `verify.fill` điền và kiểm; KPI, bảng, biểu đồ lấy giá trị từ dataset
+khi server dựng block ([agent](agent.md) §10.2, §10.3).
 
 ### 1.2 Tất định trước, sandbox sau, LLM cuối
 
@@ -31,9 +29,8 @@ rồi mới tới mã Python trong sandbox (`analyze`, §8), mã ấy vẫn qua 
 ### 1.3 Bốn loại phát biểu
 
 Sự kiện (số từ dataset), suy luận thống kê (`inference`), giả thuyết (`hypothesis`) và khuyến nghị
-(`recommendation`) là bốn block riêng, mỗi loại một nhãn (§6). Nguyên nhân chỉ được nêu trong khối giả thuyết.
-Câu nêu nguyên nhân ở chỗ khác bị xoá trước khi lưu (`libs/language/causal.py`, `turn/compose._no_cause`).
-Scorer causal của eval dùng chung luật đó.
+(`recommendation`) là bốn block riêng, mỗi loại một nhãn (§6). Câu nêu nguyên nhân ngoài khối giả thuyết bị xoá trước
+khi lưu (`libs/language/causal.py`, `turn/compose._no_cause`); scorer causal của eval dùng chung luật đó.
 
 ### 1.4 Tái lập được
 
@@ -42,16 +39,8 @@ lại ở đúng các phiên bản đó và so từng số (§7.2, §11).
 
 ## 2. Một phép phân tích đi qua những bước nào
 
-| Bước | Module | Ra | Kiểm |
-| --- | --- | --- | --- |
-| Hiểu câu hỏi | `agentic/turn/prepare.py`, `agentic/glossary.py` | câu hỏi, lịch sử, catalog đã lọc quyền | quyền trước khi sinh |
-| Lập kế hoạch | `agentic/turn/planning.py`, `agentic/plan.py`, `agentic/budget.py` | kế hoạch các bước tool | DAG kiểm tĩnh, ngân sách ([agent](agent.md)) |
-| Đọc dữ liệu | `query_metric`, `run_verified_query`, `explore_sql`, `search_documents` | dataset có `query_run_ids` | `quality_gate`, chỉ đọc, giới hạn dòng |
-| Tính | compiler, `insights`, `explain_change`, `rollup_hierarchy`, `analyze` | dataset `derived` | §4, §8.6 |
-| Kiểm | `answer/chart_check.py`, `agentic/present_gate.py`, `documents/reconcile.py` | block hoặc lỗi có mã | §5.2 |
-| Vẽ | `agentic/blocks.py` | block `chart` / `table` / `kpi` | `CHART_ROLES`, `chart_check` |
-| Viết | reporter (`agentic/prompts.py`), `turn/compose.py` | `markdown`, `insights`, `hypothesis`, `recommendation` | `verify.fill`, bỏ câu nguyên nhân |
-| Lưu | `agentic/turn/persist.py`, `receipts.py`, `libs/contracts/v1/trust.py` | `qa.answer`, `answer_receipt` | nhãn yếu nhất, biên nhận |
+Hiểu câu hỏi, lập kế hoạch, đọc dữ liệu, tính, kiểm, vẽ, viết và lưu là các nút của một lượt agent ([agent](agent.md)
+§3–§12). File này giữ phần tính (§3, §4, §8), kiểm và vẽ (§5) và các khối phát biểu (§6).
 
 ## 3. Engine cho từng loại phân tích
 
@@ -148,29 +137,20 @@ chấp nhận thì `reviews.py` sửa khai báo. Bộ kiểm không tự sửa l
 
 ### 7.1 Nhãn `DERIVED`
 
-Một dataset tính thêm mang nhãn "Tính thêm từ dữ liệu đã truy vấn", đọc thành `TrustCode.DERIVED`
-(`libs/contracts/v1/trust.py`). Một figure có `source.expr` là `DERIVED` khi nguồn của nó ít nhất `GOVERNED`,
-còn không thì yếu như nguồn. Câu trả lời lấy nhãn yếu nhất của các figure và block (thứ tự `VERIFIED`,
-`GOVERNED`, `DERIVED`, `EXPLORATORY`, `DOCUMENT`, `INSUFFICIENT`). Tính toán không nâng nhãn:
-`insights`, `rollup_hierarchy` và `explain_change` chỉ cho `derived` khi đầu vào đã chứng nhận hoặc đã duyệt.
-Dự báo luôn `EXPLORATORY` (§10.5).
+Dataset tính thêm đọc thành `TrustCode.DERIVED`; quy tắc nhãn của figure và câu trả lời ở [agent](agent.md) §11.
+Tính toán không nâng nhãn: `insights`, `rollup_hierarchy` và `explain_change` chỉ cho `derived` khi đầu vào đã chứng
+nhận hoặc đã duyệt. Dự báo luôn `EXPLORATORY` (§10.5).
 
 ### 7.2 Biên nhận và replay
 
-`agentic/turn/persist.py` niêm phong câu trả lời có số trong `qa.answer_receipt` (`receipts.seal`): mỗi figure
-một dòng `source_kind=query_run`, với sha của SQL, sha của kết quả và thời điểm dữ liệu. Figure tính thêm trỏ
-về query run của dataset vào. Câu trả lời thuộc một data product mà có figure biên nhận không giữ được thì bị
-xếp ra ngoài phạm vi data product.
-
-Replay (`replay.py`, sự kiện `receipt_replay.requested`) chạy lại từng query với quyền của người yêu cầu, ở
-đúng phiên bản dataset đã ghi khi dataset đã đổi. Nó so sha của SQL, sha của kết quả và giá trị từng figure.
-Figure của agent không ghi ô, nên giá trị được tìm trong các dòng chạy lại ở đúng độ chính xác của biên nhận.
-Kết quả: `identical`, `differs` kèm nguyên nhân, hoặc `not_reproducible`.
+Niêm phong và phạm vi data product: [agent](agent.md) §12. Mỗi figure một dòng `source_kind=query_run` (sha của
+SQL, sha của kết quả, thời điểm dữ liệu); figure tính thêm trỏ về query run của dataset vào. Replay: [data](data.md)
+§5.4; figure của agent không ghi ô, nên giá trị được tìm trong các dòng chạy lại ở đúng độ chính xác của biên nhận.
 
 ### 7.3 `qa.compute_run`
 
 Bảng giữ mã đã tính các figure dẫn xuất: `runtime ∈ {insights, decomposition, pandas, duckdb}`, `code_sha256`,
-`input_refs`, `output_sha256`. Replay đánh giá lại `expr` của figure `source_kind=compute_run` trên các giá trị
+`code_object_key`, `input_refs`, `lib_versions`, `output_sha256`, `duration_ms`. Replay đánh giá lại `expr` của figure `source_kind=compute_run` trên các giá trị
 đã chạy lại, và báo khi mã đã đổi (`compute_runs.CODE_SHA256` là sha của `answer/insights.py` và
 `answer/thresholds.py`). Lượt agent không ghi `compute_run`.
 
@@ -303,9 +283,8 @@ Không có bộ soạn bản tin trước kỳ: không worker nào nhận `event
 
 ### 10.1 Khối triển khai
 
-`services/ml_forecast` là dịch vụ HTTP không trạng thái: `POST /fit` nhận chuỗi (tối đa 600 điểm), tần suất
-và tầm (tối đa 60), trả `FitResult`, một lần fit mỗi lúc. Pod không database, không secret, không gọi dịch vụ
-khác; NetworkPolicy chỉ cho worker-agent vào. Mã fit thuần tính toán ở `libs/forecast_fit`; worker gọi
+`services/ml_forecast` (`POST /fit`, biên pod ở [ARCHITECTURE](../ARCHITECTURE.md) §1, §6.1) nhận chuỗi (tối đa 600
+điểm), tần suất và tầm (tối đa 60), trả `FitResult`, một lần fit mỗi lúc. Mã fit thuần tính toán ở `libs/forecast_fit`; worker gọi
 `forecast_fit.service.fit_series`, qua dịch vụ khi có `FORECAST_SERVICE_URL` (ảnh worker không có
 statsforecast nên luôn đặt), trong tiến trình khi không. Worker-agent điều phối (`forecasting.py`): đọc chuỗi,
 ghi phiên bản, mở đề xuất.

@@ -257,13 +257,10 @@ Gói giữ `ErrorCode`/`Refusal` (`errors.py`, §9), `TrustCode` (`trust.py`, §
 `chart_spec`, `citations`, `blocks`, `follow_ups`, `number_check`, `data_product_id`, `product_scope`, …) cộng
 `trust_code` và `trust: AnswerTrust`, và `under_review` khi câu trả lời bị báo sai mà chưa xử lý.
 
-`trust_code` là một trong `VERIFIED` > `GOVERNED` > `DERIVED` > `EXPLORATORY` > `DOCUMENT` > `INSUFFICIENT`
-(`TrustCode`, mạnh trước). Worker đặt nó, CSDL giữ ở `qa.answer.trust_code`, màn hình tự đổi ra chữ của mình và
-không bao giờ đọc mức từ một nhãn tiếng Việt. Một câu trả lời tin được bằng figure hoặc block yếu nhất của nó;
-từ chối hay hỏi lại là `INSUFFICIENT`. `AnswerTrust` là `qa.answer.envelope`: `path` (`verified`, `governed`,
-`agentic`, `explore`, `document`), mã của từng figure và block, `stopped` (vì sao lượt agent dừng sớm),
-`reconciliation` (§7.7) và `refusal`. Câu trả lời cũ không có `path` được api tính mã lúc đọc
-(`qa/answer_trust.py`). Quy tắc gán nhãn ở [agent](agent.md).
+`trust_code` (`TrustCode`; thang và quy tắc ở [agent](agent.md) §11.2) do worker đặt, CSDL giữ ở `qa.answer.trust_code`;
+màn hình tự đổi ra chữ, không đọc mức từ nhãn tiếng Việt. `AnswerTrust` là `qa.answer.envelope`: `path` (`verified`,
+`governed`, `agentic`, `explore`, `document`), mã của từng figure và block, `stopped`, `reconciliation` (§7.7) và
+`refusal`. Câu trả lời cũ không có `path` được api tính mã lúc đọc (`qa/answer_trust.py`).
 
 ### 7.3 Figure và chart_spec
 
@@ -307,8 +304,8 @@ chạy ở [data](data.md) §4, §5, §8.3.
 `{stage: "checked", target, basis, grain, rules[], identities[{lhs, rhs, holds, diff?}], residual {abs?, pct?,
 tolerance_pct}, open[], assumptions[], sources[{figure_id, label, value, trust_code, as_of, unit_normalized,
 period_normalized, authority, basis, cite?, wins?}], verdict, winner}`; `verdict` là `agree`, `authority`,
-`conflict` hoặc `not_comparable`. Ghi vào `AnswerTrust.reconciliation`; `conflict` cho `refusal` =
-`SOURCE_CONFLICT`, câu trả lời vẫn hiện cả hai số. Luật so ở [documents](documents.md).
+`conflict` hoặc `not_comparable`. Ghi vào `AnswerTrust.reconciliation`; luật so và hệ quả của `conflict` ở
+[agent](agent.md) §10.4.
 
 ### 7.8 Hỏi lại
 
@@ -321,7 +318,9 @@ kiện `clarification`, câu trả lời có `kind = clarification`. Chi tiết 
 Module ghi sự kiện vào `<schema>.outbox` trong giao dịch đổi dữ liệu; worker nhận và gọi handler
 (`worker_agent/main.HANDLERS`). Cơ chế (claim, thử lại, sự kiện chết) ở [ARCHITECTURE](../ARCHITECTURE.md) §4.
 Handler idempotent theo trạng thái: nhận lại sự kiện thì không làm gì thêm. Payload là khoá JSON do producer và
-consumer cùng giữ trong mã (không có JSON Schema riêng). Các sự kiện qua ranh giới khối:
+consumer cùng giữ trong mã (không có JSON Schema riêng). Payload của `dataset.version_created` ở [data](data.md) §4.3,
+của `document.indexed` ở [documents](documents.md) §10.1, của `answer.sealed` ở [agent](agent.md) §12.2. Các sự kiện
+qua ranh giới khối:
 
 | Sự kiện | Producer (outbox) | Consumer |
 | --- | --- | --- |
@@ -330,12 +329,12 @@ consumer cùng giữ trong mã (không có JSON Schema riêng). Các sự kiện
 | `hitl.resolved` | api `inbox/routes.py` (`inbox.outbox`) | `worker_agent/resolutions.py` |
 | `run.status_changed` | api `agent/routes.py` (`agent.outbox`) | `worker_agent/runs.py`: chạy hoặc tiếp tục lượt |
 | `dataset.version_created` | `libs/dataagent_db/versioning.announce` (`catalog.outbox`) | `worker_agent/snapshots.py` |
-| `dataset.snapshot_created` | `worker_agent/snapshots.py` (`catalog.outbox`) | chưa có handler |
+| `dataset.snapshot_created` | `worker_agent/snapshots.py` (`catalog.outbox`): `dataset_id`, `version`, `snapshot_id`, `sha256` | chưa có handler |
 | `document.indexed` | `worker_document/handler.py` (`document.outbox`) | `worker_agent/documents/indexed.py` |
 | `knowledge_run.requested` | api `context/routes_knowledge.py` (`context.outbox`) | `worker_agent/knowledge_lint.py` |
 | `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler |
 | `audit.requested` | module api, worker, trigger (`qa`, `governance`) | chưa có handler ([database](database.md) §6) |
-| `outbox.dead_letter` | relay (`integration.outbox`) | `worker_agent/dead_letter.py`: báo admin |
+| `outbox.dead_letter` | relay (`integration.outbox`): `schema`, `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `attempts`, `last_error` | `worker_agent/dead_letter.py`: báo admin |
 
 Đổi payload của một sự kiện thì sửa producer và consumer trong cùng commit; consumer chấp nhận payload thiếu
 trường mới.
@@ -370,11 +369,6 @@ mở rộng rồi thu hẹp ([database](database.md) §8.3).
 
 ## 11. Client TypeScript của frontend
 
-`make api-types` dump OpenAPI của api vào `frontend/src/lib/v1/openapi.json` và sinh `schema.ts`
-(`frontend/scripts/api-types.mjs`, openapi-typescript): trường có mặc định là bắt buộc trong phản hồi, tuỳ chọn
-trong thân yêu cầu. Không sửa tay hai file đó. `frontend/src/lib/v1/client.ts` là một client openapi-fetch có kiểu:
-`api.GET('/v1/…/{id}', …)` kiểm đường dẫn, tham số và thân theo spec. Middleware của nó gắn token Keycloak,
-`X-Data-Space`, một `Idempotency-Key` mới cho mỗi POST, `If-Match` cho PATCH từ ETag của lần GET cuối (đọc lại
-khi đường dẫn thuộc `REQUIRED` của `kernel/etag.py`), và đổi lỗi thành `V1Error` giữ nguyên problem+json để màn
-hình rẽ nhánh theo `code`. `v1Events` đọc SSE. Khi `VITE_MOCK_V1=1`, MSW trả lời từ `src/mocks` trừ các nhóm A2 đã
-nối thật (`src/mocks/integrated.ts`); `VITE_MOCK_V1=all` mock cả các nhóm đó.
+`make api-types` sinh `frontend/src/lib/v1/openapi.json` và `schema.ts` từ spec của api (lệnh ở `CLAUDE.md` §1); client
+có kiểu, middleware và mock ở [ui](ui.md) §6. Middleware đặt `If-Match` theo đúng danh sách `REQUIRED` của
+`kernel/etag.py` và giữ nguyên problem+json trong `V1Error` để màn hình rẽ nhánh theo `code`.

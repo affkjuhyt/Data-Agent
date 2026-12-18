@@ -28,7 +28,7 @@ Số đo nằm ở `docs/eval/` (§14), không nằm ở đây.
 
 ### 2.1 DS-AW (AdventureWorksDW)
 
-Không có dữ liệu ngành nào khác: AdventureWorksDW là bộ dữ liệu sản phẩm được thử trên đó.
+Bộ dữ liệu kiểm thử của sản phẩm ([D21](../DECISIONS.md)).
 
 - Dữ liệu: `make adventureworks` tải `sql-server-samples` (MIT) ở commit ghim trong `tests/e2e/adventureworks/sources.json`,
   chuyển sang PostgreSQL và nạp vào `adventureworks_dw` của cụm. Truy vấn tại chỗ.
@@ -131,8 +131,8 @@ Ngữ nghĩa sửa đổi:
 
 `tests/e2e/nyc311/collect.py` (`make nyc311-snapshot`, `make nyc311-drift`) kéo NYC 311 (`erm2-nwe9`) theo một cửa sổ
 `created_date` thành snapshot băm từng dòng; dòng ở `NYC311_CACHE`, manifest ở `model/eval/snapshots/`. Socrata không
-giữ phiên bản và sửa dòng tại chỗ, nên `drift` đếm các dòng cổng đã đổi từ khi kéo. Cổng Socrata trả 403 cho máy dev,
-nên TLC thay 311 làm dữ liệu thật; bộ thu giữ cho khi có máy cổng chấp nhận.
+giữ phiên bản và sửa dòng tại chỗ, nên `drift` đếm các dòng cổng đã đổi từ khi kéo. TLC thay 311 ([D35](../DECISIONS.md));
+bộ thu giữ cho khi có máy cổng chấp nhận.
 
 ### 2.5 Tiếng Việt (chưa quyết)
 
@@ -270,20 +270,11 @@ và tier golden).
 
 ## 6. Harness
 
-Lệnh, biến và cờ: [`CLAUDE.md`](../../CLAUDE.md) §1.
-
-| Lệnh | Chạy ở | Đo gì | Ghi gì |
-| --- | --- | --- | --- |
-| `python -m model.eval.run --tier offline` | CI mỗi PR | §5 offline | không |
-| `.github/workflows/release-gate.yml` | phát hành | offline + online | không |
-| `make golden-eval` | máy dev, NodePort của cụm | golden qua `POST /v1/questions` thật, từng case một | những gì hỏi ghi |
-| `make agent-eval` | pod worker | agent trên eval set của Data Space, chấm bằng scorer của eval run; mỗi engine (`router`, `agentic`) là một nhãn của cùng handler production | những gì hỏi ghi |
-| `make sqlgen-ablation` | pod worker | mỗi cách viết SQL (skeleton, examples, divide, cả ba) trả lời được bao nhiêu, đúng bao nhiêu | query run |
-| `make eval-retrieval` | pod worker | recall@1/3/10, MRR, not-found, forbidden theo tag; báo cáo ghi nửa nào (keyword, dense, rerank) **thật sự** đã chạy | không |
-| `make tlc-reconcile` | pod worker | metric DS-TLC biên dịch so với SQL viết tay | không |
-| `make tlc-cases` | pod worker + dev-tools | chạy SQL vàng, ghi giá trị vào JSONL, sinh YAML | file trong repo |
-| `make eval-propose` | pod worker | case nháp từ metric đã chứng nhận | file YAML |
-| `make calibrate` | image api | §9 | chỉ khi `--write` |
+Tầng offline chạy bằng `python -m model.eval.run --tier offline` ở CI mỗi PR; offline + online chạy ở
+`.github/workflows/release-gate.yml` khi phát hành. Các harness còn lại (`make golden-eval`, `agent-eval`,
+`sqlgen-ablation`, `eval-retrieval`, `tlc-reconcile`, `tlc-cases`, `eval-propose`, `calibrate`): chạy ở đâu, đo gì, ghi
+gì, biến và cờ ở bảng lệnh của [`CLAUDE.md`](../../CLAUDE.md) §1. Báo cáo truy hồi ghi nửa nào (keyword, dense, rerank)
+**thật sự** đã chạy; `make golden-eval` hỏi từng case một.
 
 ## 7. Scorecard
 
@@ -326,12 +317,12 @@ kỹ thuật chứ chưa phải số đo. Báo cáo golden, truy hồi và agent
 
 ### 8.2 Mục tiêu P0
 
-Mục tiêu, chưa phải ngưỡng: được chốt từ lượt chạy thật đầu tiên trên snapshot cố định (§8.3).
+Mục tiêu, chưa phải ngưỡng: được chốt từ lượt chạy thật đầu tiên trên snapshot cố định (§8.3). Mục tiêu theo nhãn tin
+cậy ở [PRODUCT](../PRODUCT.md) §10.
 
 | Nhóm | Chỉ số | Mục tiêu |
 | --- | --- | --- |
 | Hỏi đáp | `answer_correctness` trên case structured DS-TLC | ≥ 85 % |
-| Hỏi đáp | độ chính xác theo nhãn trên eval set mỗi Data Space | VERIFIED/GOVERNED ≥ 0,95; EXPLORATORY báo cáo, tăng dần |
 | Hỏi đáp | `unsupported_number_rate`, `trust_overclaim_rate` | 0 |
 | Hỏi đáp | `clarification_precision` / `_recall` | ≥ 0,80 / ≥ 0,80 |
 | SQL | truy vấn ngoài quyền | 0 |
@@ -355,9 +346,8 @@ nguyên nhân, cell F1, recall@10, not-found, forbidden, lô kẹt. Các dòng k
 4. Mục tiêu §8.2 cao hơn số đo là việc phải làm, không phải ngưỡng: cổng chỉ chặn hồi quy so với lượt tốt nhất đã ghi.
 5. Test đơn vị đang khẳng định ngưỡng online còn `provisional` đổi thành khẳng định mỗi ngưỡng có `source_run`.
 
-Cỡ bộ case: tối thiểu 20 case đóng băng cho một agent, 100–150 cho một Data Space pilot; mỗi metric đã duyệt có ít nhất
-một case; ít nhất 20 % case phải từ chối hoặc hỏi lại. Với 20 case, 19/20 vẫn có khoảng tin cậy khoảng 76–99 %: 20 là
-sàn chống phát hành với bộ test rỗng, không phải bằng chứng chất lượng.
+Cỡ bộ case theo [D59](../DECISIONS.md), thêm: mỗi metric đã duyệt có ít nhất một case. Với 20 case, 19/20 vẫn có
+khoảng tin cậy khoảng 76–99 %: 20 là sàn chống phát hành với bộ test rỗng, không phải bằng chứng chất lượng.
 
 ### 8.4 Quy tắc tuyên bố
 
@@ -424,20 +414,18 @@ p_low ≥ τ_answer → answer;  τ_review ≤ p_low < τ_answer → review;  c�
 
 Không ngưỡng nào giữ được rủi ro thì không có ngưỡng: không câu nào được trả lời trên bằng chứng đó. Mức rủi ro tạm:
 `r_answer = 0,05`, `r_review = 0,20` (`model/eval/calibrate.py`), rebase như `thresholds.json`. Worker hôm nay vẫn
-quyết bằng hằng số của `sqlgen/vote.py` (6/6 trả lời, 3/6–5/6 trả lời kèm lời nên kiểm lại); `make calibrate` báo
-coverage và lỗi của chính hai ngưỡng đó cạnh ngưỡng mà rủi ro chấp nhận được sẽ đặt.
+quyết bằng hằng số của `sqlgen/vote.py` ([agent](agent.md) §9.4); `make calibrate` báo coverage và lỗi của chính các
+ngưỡng đó cạnh ngưỡng mà rủi ro chấp nhận được sẽ đặt.
 
 ### 9.6 Trọng số của vote theo cách viết
 
-Vote đếm theo cách viết, không theo mẫu ([agent](agent.md)). Trọng số của cách viết `m` là
-`w_m = logit(a_m)`, `a_m = (đúng_m + 1) / (item_m + 2)`, kẹp dưới ở 0,05 để cách viết kém vẫn góp phiếu nhỏ, không
-âm. `a_m` là độ đúng của nhóm thắng khi `m` viết một mình (variant `m` của ablation, mọi ứng viên hỏng tính là sai);
-không có variant đơn thì lấy độ đúng riêng của các ứng viên `m` trong variant `all`.
+Công thức vote và trọng số `w(m) = logit(a(m))`: [agent](agent.md) §9.4. Kẹp dưới 0,05 để cách viết kém vẫn góp phiếu
+nhỏ, không âm. `a(m)` là độ đúng của nhóm thắng khi `m` viết một mình (variant `m` của ablation, mọi ứng viên hỏng tính
+là sai); không có variant đơn thì lấy độ đúng riêng của các ứng viên `m` trong variant `all`.
 
 `make calibrate CALIBRATE_ARGS=--revote` chấm lại hai cách vote trên đúng các ứng viên đã sinh, không gọi model:
 trọng số của một item fit trên các fold khác, nên item không tự cân phiếu của mình; so AURC của share và của margin
-kèm khoảng bootstrap ghép cặp. `--write-weights` ghi trọng số vào `libs/calibration/maps/sqlgen_vote.json` (kèm nguồn
-và commit); worker đọc file đó, không có file thì mỗi cách viết nặng 1.
+kèm khoảng bootstrap ghép cặp. `--write-weights` ghi trọng số (kèm nguồn và commit) vào file worker đọc.
 
 ### 9.7 Công cụ và test
 
@@ -491,10 +479,4 @@ Phần nào của thiết kế hệ thống đã có, theo tiêu chí chấp nh�
 
 ## 14. Bản ghi đo
 
-| Bản ghi | Nội dung |
-| --- | --- |
-| [2026-10-13-model-benchmark](../eval/2026-10-13-model-benchmark.md) | benchmark model serving |
-| [2026-11-12-baseline](../eval/2026-11-12-baseline.md) | baseline truy hồi và agent-eval trên DS-AW |
-| [2026-11-19-calibration-baseline](../eval/2026-11-19-calibration-baseline.md) | hiệu chỉnh vote SQL trên DS-AW |
-| [ds-aw-agent-eval](../eval/ds-aw-agent-eval.md) | agent trên eval set DS-AW |
-| [ds-aw-blind-sheet](../eval/ds-aw-blind-sheet.md) | phiếu giải mù DS-AW |
+Danh sách bản ghi đo: [eval/README.md](../eval/README.md).

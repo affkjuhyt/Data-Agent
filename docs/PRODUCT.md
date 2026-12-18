@@ -74,19 +74,19 @@ query, quyền trước khi sinh) và hỏi lại thay vì đoán, trong giới 
 | --- | --- | --- | --- |
 | F1 | Trả lời nhanh: số có nhãn tin cậy, biểu đồ, bằng chứng | Mọi người | Có |
 | F2 | Giải thích biến động: phân rã theo chiều, kèm tài liệu liên quan | Quản lý, analyst | Có (tool `explain_change`) |
-| F3 | Phân tích sâu: kế hoạch hiện ra, nhiều bước, báo cáo có số neo | Analyst | Một phần: chế độ `depth=deep` (`agentic/deep_skill.py`); báo cáo theo rubric chưa có |
-| F4 | Lái kế hoạch: xem DAG, sửa, chạy lại xuôi dòng, lưu thành SOP | Analyst | Một phần: sửa chip kế hoạch rồi hỏi lại (`PATCH /v1/questions/{id}/plan`) |
-| F5 | Hợp đồng đầu ra hiện ra và sửa được trước câu dài | Analyst | Chưa |
-| F6 | Hỏi lại có lựa chọn: quản lý 1 vòng, 3 lựa chọn; analyst 3 vòng, 5 lựa chọn | Mọi người | Có (`clarify_policy.py`) |
+| F3 | Phân tích sâu: kế hoạch hiện ra, nhiều bước, báo cáo có số neo | Analyst | Một phần: chế độ `depth=deep` (`agentic/deep_skill.py`); còn lại RES-08 |
+| F4 | Lái kế hoạch: xem DAG, sửa, chạy lại xuôi dòng, lưu thành SOP | Analyst | Một phần: sửa chip kế hoạch rồi hỏi lại (`PATCH /v1/questions/{id}/plan`); còn lại IA-02 |
+| F5 | Hợp đồng đầu ra hiện ra và sửa được trước câu dài | Analyst | Chưa (AGC-07) |
+| F6 | Hỏi lại có lựa chọn, giới hạn theo vai (§6.2) | Mọi người | Có (`clarify_policy.py`) |
 | F7 | Từ câu hỏi thành phiên phân tích có ô, chạy lại được | Analyst | Có (`/v1/workspaces`, ô và snapshot) |
 | F8 | Báo cáo theo lịch, gửi kênh | Quản lý | Có (lịch `report:`, `report_runs.py`) |
 | F9 | Monitor và cảnh báo có điều tra | Quản lý, analyst | Có (`monitor_runs.py`, `alert_delivery.py`) |
-| F10 | Gợi ý chủ động trong màn, xem trước, bỏ qua được | Analyst | Một phần: gợi ý kỹ năng từ chuỗi bước lặp (`skill_suggestions.py`); gợi ý trong màn chưa có |
+| F10 | Gợi ý chủ động trong màn, xem trước, bỏ qua được | Analyst | Một phần: gợi ý kỹ năng từ chuỗi bước lặp (`skill_suggestions.py`); còn lại UI-21 |
 | F11 | Sửa câu trả lời → đề xuất → duyệt | Steward, analyst | Có (`correction_gate.py`, `edit_patterns.py`) |
 | F12 | Kỹ năng có cổng eval và duyệt | Steward | Có (`skill_evals.py`) |
 | F13 | Agent từ mô tả + Data Space, eval trước khi triển khai | Phòng ban | Có (`POST /v1/agents:draft-from-text`, `eval_run` bắt buộc khi deploy) |
-| F14 | Nhãn mức tự chủ trên agent và trên câu trả lời | Mọi người | Một phần: trên cấu hình agent (`autonomy`); trên câu trả lời chưa |
-| F15 | Ngân sách chi phí, dừng hoặc xin thêm khi vượt | Quản trị | Một phần: ngân sách theo lượt và theo agent (bước, token, thời gian), vượt thì chờ người duyệt thêm 50 %; theo Data Space chưa |
+| F14 | Nhãn mức tự chủ trên agent và trên câu trả lời | Mọi người | Một phần: trên cấu hình agent (`autonomy`); còn lại AE-29 |
+| F15 | Ngân sách chi phí, dừng hoặc xin thêm khi vượt | Quản trị | Một phần: ngân sách theo lượt và theo agent, vượt thì chờ người duyệt thêm ([D48](DECISIONS.md)); còn lại PL-34 |
 
 ### 5.2 Không làm
 
@@ -174,33 +174,24 @@ schema vào/ra: tất định, truy vấn, hoặc ghép.
 | # | Bất biến | Mã giữ |
 | --- | --- | --- |
 | 1 | Chat chỉ là một giao diện: monitor, báo cáo theo lịch, API và MCP là công dân hạng nhất | Có: lịch Temporal (`worker_agent/schedules/`), `monitor_runs.py`, `report_runs.py`, `POST /mcp` |
-| 2 | Raw bất biến. Dữ liệu nạp vào không bị ghi đè; dữ liệu truy vấn tại chỗ lưu câu truy vấn, thời điểm, hash kết quả | Có: bucket khoá đối tượng (`da-ingest`, `da-raw-docs`, `da-raw-crawl`, `da-snapshots`), bảng nạp theo phiên bản, `query.query_run`, biên nhận |
+| 2 | Raw bất biến. Dữ liệu nạp vào không bị ghi đè; dữ liệu truy vấn tại chỗ lưu câu truy vấn, thời điểm, hash kết quả | Có: bucket khoá đối tượng ([ARCHITECTURE](ARCHITECTURE.md) §6.2), bảng nạp theo phiên bản, `query.query_run`, biên nhận |
 | 3 | Dữ liệu có cấu trúc không đi chunk hay embedding; chỉ metadata được index | Có: ô bảng tài liệu là `document.table_cell`, số trong bảng đọc bằng SQL |
 | 4 | Chunk chỉ phục vụ truy hồi | Có |
-| 5 | LLM đề xuất, kiểm tra tất định và người quyết | Có: đề xuất vào "Cần bạn"; người tạo không tự duyệt khi tổ chức chưa bật `allow_self_approval` (mặc định tắt, chỉ quản trị đổi, mỗi lần tự duyệt có dòng audit; trigger `org.two_people` giữ ở CSDL) |
+| 5 | LLM đề xuất, kiểm tra tất định và người quyết | Có: đề xuất vào "Cần bạn"; duyệt hai người ([D22](DECISIONS.md), trigger `org.two_people`, [database](design/database.md) §4.1) |
 | 6 | LLM không tính số: mọi số từ SQL/Python đã chạy hoặc phép tính tất định | Có: câu chữ chỉ dùng thẻ `{{F<n>}}`, server điền và kiểm |
 | 7 | Planner không tưởng tượng tool; viết SQL/Python bên trong tool đã đăng ký là hợp lệ, nhãn EXPLORATORY | Có: `agentic/plan.py` từ chối tool ngoài registry |
-| 8 | Provenance bắt buộc mọi nơi | Một phần: biên nhận niêm phong, `query_run`; phép tính của agent chưa ghi `qa.compute_run` (AL-19) |
+| 8 | Provenance bắt buộc mọi nơi | Một phần: biên nhận niêm phong, `query_run`; còn lại AL-19 (`qa.compute_run`) |
 | 9 | Point-in-time: kết quả kho là "tại thời điểm truy vấn" và ghi ra | Có: `as_of` của lượt, `available_at` của snapshot |
-| 10 | Không last-write-wins: OCC cho mọi tài sản ngữ cảnh | Có: ETag và If-Match (`api/kernel/etag.py`: thiếu If-Match 428, lệch 412) |
+| 10 | Không last-write-wins: OCC cho mọi tài sản ngữ cảnh | Có: ETag và If-Match ([api](design/api.md) §5.4) |
 | 11 | Không gọi LLM cho mọi cập nhật: luật hoặc thống kê lọc trước | Có: monitor quyết bằng luật, model chỉ giải thích |
 | 12 | Agent không tự sửa production: agent, kỹ năng, sửa ngữ nghĩa đều qua eval và duyệt | Có: client thay người dùng không bao giờ duyệt (`api/kernel/auth.py`), `write_source` bị cấm |
 | 13 | Quyền kiểm trước khi sinh: ngữ cảnh đưa vào model đã lọc theo quyền người hỏi; truy vấn chạy bằng danh tính người hỏi hoặc principal có RLS/CLS | Có: `agentic/turn/prepare.py`, `query/scope.py`, tool catalog chỉ trả metadata được phép |
 | 14 | Mỗi câu trả lời có nhãn tin cậy và mở được tới SQL hoặc tài liệu gốc | Có: `libs/contracts/v1/trust.py`, cột `qa.answer.trust_code` |
-| 15 | Truy vấn tại chỗ là mặc định; sao chép chỉ khi cần phiên bản hoặc quản trị yêu cầu, và ghi lý do | Một phần: truy vấn tại chỗ có (`query/executor.py`); job nạp không ghi lý do sao chép |
-| 16 | Mọi việc có hợp đồng đầu ra trước khi chạy; vật chất hoá là bước tất định | Một phần: code phân tích khai `outputs`, kiểm trước và sau khi chạy (`agentic/tools/output_check.py`); khối số kiểm cột ở `present_gate.py`; bước của kế hoạch chưa có hợp đồng riêng (F5) |
+| 15 | Truy vấn tại chỗ là mặc định; sao chép chỉ khi cần phiên bản hoặc quản trị yêu cầu, và ghi lý do | Một phần: truy vấn tại chỗ có (`query/executor.py`); lý do sao chép là DF-26 |
+| 16 | Mọi việc có hợp đồng đầu ra trước khi chạy; vật chất hoá là bước tất định | Một phần: code phân tích khai `outputs`, kiểm trước và sau khi chạy (`agentic/tools/output_check.py`); khối số kiểm cột ở `present_gate.py`; hợp đồng từng bước là AGC-07 |
 | 17 | Kế hoạch là DAG kiểm tĩnh; không chạy bước chưa qua kiểm | Có: `agentic/plan.py` (≤ 8 bước, tool có trong registry, không chu trình, tham số đúng kiểu, vừa ngân sách) |
 
-Nhãn tin cậy (bất biến 14), mạnh trước yếu sau; nhãn của câu trả lời là nhãn yếu nhất:
-
-| Mã | Nghĩa |
-| --- | --- |
-| `VERIFIED` | Truy vấn steward đã duyệt cho đúng câu hỏi này |
-| `GOVERNED` | Metric chứng nhận đọc qua compiler, trong một data product |
-| `DERIVED` | Tính tất định từ các số ít nhất `GOVERNED` (tỷ trọng, mức đổi, tổng) |
-| `EXPLORATORY` | SQL model viết, metric chưa chứng nhận hoặc ngoài data product, dự báo thử nghiệm |
-| `DOCUMENT` | Tài liệu của Data Space nói, trích từng đoạn |
-| `INSUFFICIENT` | Không có căn cứ: từ chối, hỏi lại, số bị che hoặc ngoài thời gian |
+Sáu mã nhãn tin cậy (bất biến 14) và quy tắc nhãn yếu nhất: [agent](design/agent.md) §11.2.
 
 ## 10. Chỉ số sản phẩm
 

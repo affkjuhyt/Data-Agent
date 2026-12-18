@@ -9,7 +9,7 @@ dẫn được. Mã: `backend/libs/document_intake`, `backend/services/worker_do
 (§2) → worker-document đọc, chunk, nhúng (§3–§5) → `document.indexed` (§10) → worker-agent trích trường, dựng dataset
 bảng, đọc claim (§7, §8); truy hồi ở §6. Quy tắc:
 
-- Bảng là dữ liệu có cấu trúc: không ô nào vào chunk hay embedding (bất biến 3, [PRODUCT](../PRODUCT.md)). Số trong
+- Bảng là dữ liệu có cấu trúc: không ô nào vào chunk hay embedding (bất biến 3, [PRODUCT](../PRODUCT.md) §9). Số trong
   bảng đọc bằng SQL trên `table_cell` và trích dẫn tới ô (§7).
 - Đọc là luật. Mô hình chỉ đọc biểu đồ (§3.8), trích trường và claim (§8); thứ nó đưa ra được kiểm bằng luật trước khi lưu.
 - Không hạ cấp im lặng: đường dự phòng, trang không dùng được, sheet quá lớn đều để lại một `quality_issue`.
@@ -36,8 +36,8 @@ giải nén 300 MB; Docling 1 800 s một tài liệu. Giới hạn XLSX ở §3
 ### 2.2 File gốc, trùng lặp, xoá mềm
 
 File gốc lưu theo nội dung ở `da-raw-docs/<org>/<collection>/<sha256>`: thử lại hay tải đua ghi cùng một object.
-Cùng sha256 trong một bộ sưu tập thì tài liệu đã có trả lời (200 kèm `Location`). `minio-init` tạo `da-raw-docs`
-có object lock và retention mặc định (bucket tạo trước đó thì không, RUNBOOK §9b).
+Cùng sha256 trong một bộ sưu tập thì tài liệu đã có trả lời (200 kèm `Location`). `da-raw-docs` có object lock
+([data](data.md) §6).
 `DELETE /v1/documents/{id}` là xoá mềm: `status = removed`, `deleted_at`, file gốc ở lại tới hết retention. Mọi
 danh sách và truy hồi đọc `deleted_at IS NULL`. Lệnh xoá phát `document.removed` (§7.2, §8.2).
 
@@ -319,10 +319,8 @@ bằng chữ của tài liệu, không viết SQL; hàng tổng không cộng tr
 
 ### 7.3 Đối chiếu với số dữ liệu
 
-Câu hỏi lai đọc số từ dữ liệu và từ ô; `documents/reconcile.py` so bằng luật: đơn vị, kỳ (năm tài chính bằng năm dương
-lịch chỉ khi kết thúc tháng 12), thành viên phải được nêu ở hàng, cột, caption hay tiêu đề, dung sai 0,5 % (hoặc của
-metric), thẩm quyền (bản sửa đổi thay bản gốc, metric đã chứng nhận hơn tài liệu). Lệch mà không có thẩm quyền là
-`SOURCE_CONFLICT`. Câu trả lời dùng kết quả ở [agent](agent.md).
+Câu hỏi lai đọc số từ dữ liệu và từ ô; `documents/reconcile.py` so bằng luật (đơn vị, kỳ, thành viên, dung sai 0,5 %
+hoặc của metric, thẩm quyền). Luật đầy đủ và cách câu trả lời dùng kết quả: [agent](agent.md) §10.4.
 
 ## 8. Trích có cấu trúc, claim, hiệu lực
 

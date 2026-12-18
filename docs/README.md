@@ -77,7 +77,7 @@ Ngày 19/12/2026 ba bộ tài liệu `docs/v3/`, `docs/blueprint/` và `docs/sup
 | `docs/v3/00-product-strategy.md` | [PRODUCT](PRODUCT.md) (§0 → §8, §1 → §2, §5 → §9, §6 → §7, §10 → §10) |
 | `docs/v3/01-agent-core-and-ui.md` | [PRODUCT](PRODUCT.md) §5, §6, §9; [agent](design/agent.md) §3, §9, §10, §15; [ui](design/ui.md) §1, §4.4, §5; [evaluation](design/evaluation.md) §4 |
 | `docs/v3/02-market-solution.md` | [PRODUCT](PRODUCT.md) §4; phần thị trường đã bỏ |
-| `docs/v3/03-r0-technical-design.md` | R0 đã xong; adapter MCP ở [agent](design/agent.md) §11.2 |
+| `docs/v3/03-r0-technical-design.md` | R0 đã xong; adapter MCP ở [agent](design/agent.md) §8.8 |
 | `docs/v3/04-backlog.md` | [BACKLOG](BACKLOG.md) |
 | `docs/v3/05-ui-v3.md` | [ui](design/ui.md) (§1 → §2, §2 → §3, §3 → §4, §4 → §5–§7) |
 | `docs/v3/06-api-v1.md` | §1 → [ARCHITECTURE](ARCHITECTURE.md) §2; §2–§4 → [api](design/api.md) §1–§5 |

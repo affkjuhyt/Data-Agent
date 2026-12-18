@@ -17,7 +17,7 @@ Bảy khối ứng dụng, một SPA và một Job migration. Mỗi khối là m
 | `worker-document` | `backend/services/worker_document` | Đọc tài liệu (Docling mặc định, `DOC_EXTRACTOR`), phần tử, bảng và ô, chunk, embedding, phát `document.indexed` | `svc_document`, `svc_audit` |
 | `crawler` | `backend/services/crawler` | Tải trang trong miền khai báo, chỉ qua egress proxy; bản gốc vào MinIO; trích bản ghi theo schema đã duyệt | `svc_acquire` |
 | `ml-forecast` | `backend/services/ml_forecast` | Khớp dự báo cho chuỗi worker-agent gửi (`POST /fit`); không CSDL, không bí mật, không gọi ra | — |
-| `python-sandbox` | `backend/services/python_sandbox` | Chạy code phân tích agent viết (`POST /run`); không mạng ra, không bí mật, không token, fs chỉ đọc, user không root | — |
+| `python-sandbox` | `backend/services/python_sandbox` | Chạy code phân tích agent viết (`POST /run`); không mạng ra, không bí mật ([analytics](design/analytics.md) §8.2) | — |
 | `frontend` | `frontend` | SPA, bốn app theo subdomain sau Ingress | — |
 | `migrate` (Job) | `backend/alembic` | Áp migration Alembic trước khi khối chạy (`wait-for-migrations`) | tài khoản quản trị Postgres |
 
@@ -46,11 +46,9 @@ Khối nền tảng cùng cụm: `kong` (gateway), `keycloak` (định danh), `l
 
 ### 2.2 Xác thực và cô lập tổ chức
 
-- `api` tự kiểm token Keycloak qua JWKS; gateway không thay việc này. Tổ chức lấy từ claim `org_id`, năng lực
-  từ `org.role.capabilities`.
-- Mọi giao dịch đặt `app.org_id` và `app.user_id` bằng `set_config(..., true)`; RLS `org_isolation` đọc chúng.
-  Cấm SET mức phiên. Statement cache của asyncpg tắt vì PgBouncer chạy transaction pooling. Mọi truy cập đi qua
-  `scoped_session(role, org_id)`.
+- `api` tự kiểm token Keycloak; tổ chức từ claim `org_id`, năng lực từ vai trò trong CSDL ([api](design/api.md) §2).
+- Mọi truy cập CSDL đi qua `scoped_session(role, org_id)`, RLS `org_isolation` theo tổ chức
+  ([database](design/database.md) §3).
 - Bí mật của nguồn là `secret_ref` vào OpenBao, không có chuỗi mật khẩu trong CSDL hay mã.
 
 ### 2.3 Kiểm bằng máy
@@ -96,8 +94,8 @@ không import `api` hay `worker_agent`. Quy tắc module gọi module chỉ qua 
 - Quy tắc "nhiều nhất một bản đang dùng" là partial unique index, không là kiểm trong mã, ví dụ
   `context.metric_version (metric_id) WHERE status = 'certified'`,
   `skill.skill_version (skill_id) WHERE status = 'published'`.
-- Sửa tài sản ngữ cảnh dùng OCC: ETag và If-Match (`api/kernel/etag.py`), thiếu thì 428, lệch thì 412 (bất biến 10).
-- Duyệt hai người giữ ở CSDL bằng trigger `org.two_people`, đọc `org.organization.allow_self_approval`.
+- Sửa tài sản ngữ cảnh dùng OCC: ETag và If-Match (bất biến 10, [api](design/api.md) §5.4).
+- Duyệt hai người giữ ở CSDL bằng trigger `org.two_people` ([database](design/database.md) §4.1).
 
 ## 6. Topology và lưu trữ
 
@@ -118,7 +116,7 @@ không pod nào khác của `dataagent-service` ra internet. `litellm` là pod d
 | Kho | Dùng cho |
 | --- | --- |
 | PostgreSQL 16 qua PgBouncer | CSDL `dataagent` (mọi schema, bảng workspace theo phiên bản, FTS, biên nhận), `dataagent_audit` riêng; `temporal`, `temporal_visibility`, `litellm`, `langfuse` cùng cụm |
-| MinIO (bản fork Silo, cùng định dạng và API S3) | Bucket khoá đối tượng: `da-ingest`, `da-raw-docs`, `da-raw-crawl`, `da-snapshots`, `da-period-close`; còn lại: `da-results`, `da-exports` (hết hạn sau 1 ngày), `da-doc-derived`, `da-forecast-models` |
+| MinIO (bản fork Silo, cùng định dạng và API S3) | Bucket khoá đối tượng: `raw`, `da-ingest`, `da-raw-docs`, `da-raw-crawl`, `da-snapshots`, `da-period-close`; còn lại: `da-results`, `da-exports` (hết hạn sau 1 ngày), `da-doc-derived`, `da-forecast-models` |
 | Qdrant | Embedding của chunk |
 | Redis | Luồng SSE, idempotency, giới hạn tần suất |
 | OpenBao | Bí mật ứng dụng (KV v2, AppRole), `secret_ref` của nguồn theo tổ chức |
@@ -172,12 +170,12 @@ Hai bộ manifest `dev/` và `production/` chép tay; test `tests/unit/repo/test
 
 | Lớp | Ở đâu | Phục hồi |
 | --- | --- | --- |
-| Bước của agent | `agentic/tools/base.py`: `arguments`, `transient`, `unavailable`, `forbidden`, `logic` | viết lại tham số tại chỗ; chạy lại một lần sau khi chờ; planner chọn tool khác; dừng, không lập lại kế hoạch (không tìm đường vòng quanh quyền); planner quyết |
-| Kế hoạch | `agentic/plan.py: PlanInvalid` | trả lý do cho planner; lần nữa vẫn sai thì `PLANNER_ERROR` |
-| Ngân sách lượt | `agentic/budget.py` | dừng ở `budget_tokens`, `budget_duration`, `budget_steps`, trả phần đã có; lượt agent theo lịch chờ người duyệt thêm |
-| Lượt chạy agent | `worker_agent/failures.py`: lớp lỗi → `refuse`, `clarify` hoặc `retry` | nguồn tạm hỏng thử lại trên timer bền (5, 15, 60 phút), lớp khác kết thúc bằng mã từ chối |
-| Từ chối | `libs/contracts/v1/errors.py: ErrorCode` | mỗi mã có HTTP status, câu cho người (vi, en) và hành động tiếp (`retry`, `rephrase`, `contact_steward`); không lộ SQL hay tên bảng |
-| HTTP | `api/kernel` | `application/problem+json` ([design/api.md](design/api.md)) |
+| Bước của agent | `agentic/tools/base.py`: `arguments`, `transient`, `unavailable`, `forbidden`, `logic` | [agent](design/agent.md) §7.2 |
+| Kế hoạch | `agentic/plan.py: PlanInvalid` | [agent](design/agent.md) §6.2 |
+| Ngân sách lượt | `agentic/budget.py` | trả phần đã có ([agent](design/agent.md) §7.4); lượt agent theo lịch chờ người duyệt thêm ([D48](DECISIONS.md)) |
+| Lượt chạy agent | `worker_agent/failures.py`: lớp lỗi → `refuse`, `clarify` hoặc `retry` | [agent](design/agent.md) §7.5 |
+| Từ chối | `libs/contracts/v1/errors.py: ErrorCode` | [api](design/api.md) §9; không lộ SQL hay tên bảng |
+| HTTP | `api/kernel` | `application/problem+json` ([api](design/api.md) §5.2) |
 | Sự kiện | `outbox_relay.py` | §4 |
 | Lịch | Temporal | lượt lỡ khi Temporal hoặc worker dừng được bù trong 15 phút, không muộn hơn |
 
@@ -215,30 +213,15 @@ chung giữa các khối.
 
 ### 11.3 Đối tượng dữ liệu dùng chung
 
-| Đối tượng | Nội dung |
-| --- | --- |
-| `catalog.dataset_version.physical_table`, `retained_until` | bảng `__v<n>` của phiên bản và hạn giữ |
-| `catalog.dataset_snapshot` | `version`, `object_key`, `sha256`, `row_count`, `byte_size`, `columns`, `available_at`, `created_by_run_id`, `status` (`ok`, `skipped`) |
-| `catalog.dataset_contract` | `schema_hash_expected`, `freshness_sla`, `required_rules` (từ vựng `libs/quality_vocab`), `status` (`draft`, `active`, `broken`), `version` |
-| `catalog.column_profile.quantiles`, `histogram`, `length_stats`; `catalog.column_meta.pii_evidence` | hồ sơ cột sâu |
-| `qa.answer.trust_code`, `qa.answer.envelope` | nhãn tin cậy (PRODUCT §9) và phong bì của câu trả lời |
-| `qa.compute_run` | `code_sha256`, `code_object_key`, `input_refs`, `lib_versions`, `output_sha256`, `runtime`, `duration_ms` |
-| `document.element`, `document.doc_table`, `document.table_cell` | phần tử theo thứ tự đọc, bảng, ô (`numeric_value`, `unit`, `bbox`, span) |
-| `document.chunk.element_ids`, `parent_chunk_id`, `table_id` | chunk dựng từ phần tử; tìm không dấu là index biểu thức trên `public.da_fold(...)`, không có cột `text_folded` |
-| `<schema>.outbox.attempts`, `last_error`, `next_attempt_at`, `dead_at`; view `integration.v_outbox_dead` | §4 |
-| `eval.eval_item.expected_action`, `failure_category`, `rubric`, `verification_status`, `snapshot_ref` | case vàng ([design/evaluation.md](design/evaluation.md)) |
-| `query.query_run.executed_as`; `catalog.source.role_mapping` | danh tính chạy truy vấn theo người hỏi |
-| `monitor.alert.figures`, `explanation` | số của cảnh báo; lời giải thích model viết sau khi luật đã quyết |
+Cột của đối tượng dùng chung nằm ở file sở hữu: phiên bản, snapshot, hợp đồng dataset, hồ sơ cột ở
+[data](design/data.md) §4, §5, §7, §8.3 và [api](design/api.md) §7.5; `qa.answer` ở [agent](design/agent.md) §11, §12;
+`qa.compute_run` ở [analytics](design/analytics.md) §7.3; phần tử, bảng, ô, chunk ở [documents](design/documents.md) §4.1;
+cột outbox ở [database](design/database.md) §7; trường case vàng ở [evaluation](design/evaluation.md) §3.1;
+`query_run.executed_as` ở [data](design/data.md) §11; `monitor.alert` ở [analytics](design/analytics.md) §9.
 
 ### 11.4 Sự kiện
 
-| Sự kiện | Payload chính |
-| --- | --- |
-| `dataset.version_created` | phiên bản viết trọn, để snapshot |
-| `dataset.snapshot_created` | `dataset_id`, `version`, `snapshot_id`, `sha256` |
-| `document.indexed` | `document_id`, `collection_id`, `data_space_id`, `sha256`, `page_count`, `element_count`, `table_ids`, `chunk_ids`, `extractor_version`, `embed_model`, `quality` |
-| `answer.sealed` | câu trả lời đã niêm phong biên nhận |
-| `outbox.dead_letter` | `schema`, `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `attempts`, `last_error` |
+Danh mục sự kiện qua ranh giới khối, producer, consumer và payload: [api](design/api.md) §8.
 
 ### 11.5 Thư viện và module dùng chung
 
@@ -294,16 +277,14 @@ chạy.
 
 Không "cải tiến" những phần này khi việc không đòi:
 
-- Ranh giới §2: `api` modular monolith + worker theo schema, outbox trong giao dịch, RLS qua `scoped_session`,
-  OpenBao `secret_ref`, cổng A2 lúc import.
+- Ranh giới §2 và outbox §4.
 - Semantic compiler (`worker_agent/semantic/compiler.py`): an toàn fan và chasm, additivity, năm tài chính,
   `compare_to`, tỷ trọng, luỹ kế; đối chiếu với SQL tay trên DS-AW
   (`tests/integration/worker_agent/test_adventureworks_reconciliation.py`).
 - Quyền trước khi sinh, `libs/sql_guard` chỉ SELECT, `query/executor.py` READ ONLY + `statement_timeout` +
   giới hạn 10 000 dòng; chỉ mở rộng, không nới.
-- Sandbox là pod `python-sandbox` ([D23](DECISIONS.md)); không lấy lại hardening trong tiến trình làm biên.
-- Kỷ luật eval: case JSONL có id, `run.py` luôn thoát 0, `gate.py` quyết.
-- Bộ sinh CSDL `backend/schema/csdl`: không sửa tay file sinh.
+- Sandbox là pod `python-sandbox` ([D23](DECISIONS.md)).
+- Kỷ luật eval ([evaluation](design/evaluation.md) §1) và bộ sinh CSDL ([database](design/database.md) §1).
 
 ### 14.2 Phần tốn công bảo trì
 

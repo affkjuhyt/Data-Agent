@@ -16,7 +16,7 @@ Model không có hoặc không trả lời thì lượt là từ chối `TOOL_UN
 Mã chỉ giữ các chốt: quyền trước mọi thứ (§4); chính sách dòng, cột, mục đích và phạm vi trong executor và công cụ (§8.4);
 SQL chỉ đọc trên bảng đã liên kết (§9.2); chỉ số đã chứng nhận đọc qua compiler; kế hoạch là DAG kiểm tĩnh trước khi chạy
 (§6.2); số trong câu chữ truy được về dataset và câu nói nguyên nhân bị bỏ (§10.3); cổng trước khi trình bày và cổng chất
-lượng dữ liệu (§10.1); nhãn tin cậy trên mọi câu trả lời (§11); ngân sách của lượt (§7.5).
+lượng dữ liệu (§10.1); nhãn tin cậy trên mọi câu trả lời (§11); ngân sách của lượt (§7.4).
 
 ### 1.2 Chế độ của lượt
 
@@ -42,7 +42,7 @@ trả lời.
 
 `audience` do api đặt theo quyền của người hỏi, không nhận từ client (`api/modules/qa/questions.audience_of`): có một
 trong các quyền `view_detail`, `steward`, `prepare_data`, `admin_data`, `run_agent`, `create_agent` là `analyst`, chỉ hỏi
-là `executive`. `audience` quyết ngân sách (§7.5) và số vòng hỏi lại (§14).
+là `executive`. `audience` quyết ngân sách (§7.4) và số vòng hỏi lại (§14).
 
 ## 3. Đồ thị của một lượt
 
@@ -231,7 +231,7 @@ tối đa một `query_metric` và một dataset.
 
 ### 7.4 Ngân sách
 
-`agentic/budget.py`. Giới hạn chỉ để dừng một lượt lặp vô ích; chất lượng câu trả lời đứng trước độ trễ và token.
+`agentic/budget.py` ([D75](../DECISIONS.md)). Giới hạn chỉ để dừng một lượt lặp vô ích ([D37](../DECISIONS.md)).
 `executive` và `analyst`: 200 000 token, 600 giây, 16 bước; `deep`: 400 000 token, 1 200 giây, 24 bước.
 Token là của chính lượt (`turn_trace` đếm mọi lần gọi model từ khi đặt ngân sách). Chi phí: `max_cost_per_run` của tổ
 chức (`governance.ai_setting`; không đặt hoặc ≤ 0 là không giới hạn), giá theo `LLM_PRICES` (token với model thuê ngoài,
@@ -326,10 +326,7 @@ như người hỏi với `quality_gate=True`: bảng bị chặn vì chất lư
 
 ### 8.7 Danh tính thực thi
 
-Truy vấn tới nguồn bằng tài khoản dịch vụ, chính sách của Data Space viết vào SQL (`query/scope.py`). Nguồn PostgreSQL có
-`catalog.source.role_mapping` thì người hỏi chạy bằng role ánh xạ (`query/identity.role_for`: của người trước, rồi của
-nhóm; hai nhóm hai role khác nhau thì từ chối), đặt bằng `SET LOCAL ROLE` trong giao dịch chỉ đọc; `query_run.executed_as`
-ghi role đã dùng.
+Truy vấn tới nguồn chạy bằng tài khoản dịch vụ, hoặc bằng role ánh xạ của người hỏi trên PostgreSQL: [data](data.md) §11.
 
 ### 8.8 Bộ chuyển MCP
 
@@ -401,7 +398,7 @@ Mỗi cách viết góp tối đa một phiếu: hai mẫu cùng cách đồng �
 thắng của vote đếm. `SQLGEN_VOTE=count` chọn lại nhóm đông nhất (đường lui). Quyết định và `confidence` là tỷ lệ `k/6`
 ứng viên trong nhóm thắng; `margin` và `support` (phần của mỗi cách trong nhóm thắng) được ghi bên cạnh.
 
-| `k/6` | Quyết định | Trên đường agent |
+| `k/6` ([D74](../DECISIONS.md)) | Quyết định | Trên đường agent |
 | --- | --- | --- |
 | 6/6 (`ANSWER_AT`) | `answer` | dataset `exploratory`, lưu ý nêu `k/6` |
 | 3/6 – 5/6 (`REVIEW_AT`) | `review` | dataset giữ, lưu ý "Nên kiểm lại trước khi dùng" |
@@ -484,7 +481,7 @@ Khi workspace có cả số của dữ liệu (`query_metric`, `explore_sql`) v�
 - **Kỳ**: đọc từ cột, hàng, chú thích, tên tài liệu, rồi một năm viết trơn; phải trùng đầu và cuối với kỳ của dữ liệu.
   Năm tài chính trùng năm dương lịch chỉ khi kết thúc tháng 12.
 - **Đối tượng**: mọi thành viên của số dữ liệu phải có trong hàng, cột, chú thích hay tên tài liệu.
-- **Dung sai** 0,5 % → `agree`. **Thẩm quyền** khi lệch: bản đã bị thay bị bỏ khi còn bản hiệu lực; chỉ số đã chứng nhận
+- **Dung sai** 0,5 % (hoặc dung sai riêng của chỉ số) → `agree`. **Thẩm quyền** khi lệch: bản đã bị thay bị bỏ khi còn bản hiệu lực; chỉ số đã chứng nhận
   thắng tài liệu → `authority`; còn lại → `conflict`.
 
 Reporter được báo phán quyết, không bao giờ chọn số. Server thêm khối `reconciliation` ở cuối; lệch thì thêm KPI hai số ở
@@ -521,9 +518,9 @@ Khám phá. Nhãn của dataset nào sinh ở đâu: §8.2.
 | Mã | Nghĩa |
 | --- | --- |
 | `VERIFIED` | truy vấn người phụ trách đã duyệt cho đúng câu này |
-| `GOVERNED` | chỉ số đã chứng nhận đọc qua compiler |
+| `GOVERNED` | chỉ số đã chứng nhận đọc qua compiler, trong một data product |
 | `DERIVED` | tính tất định từ các số ít nhất `GOVERNED` (tỷ trọng, biến động, tổng) |
-| `EXPLORATORY` | SQL do model viết, chỉ số chưa chứng nhận, hoặc ngoài mọi sản phẩm dữ liệu |
+| `EXPLORATORY` | SQL do model viết, chỉ số chưa chứng nhận hoặc ngoài mọi data product, dự báo thử nghiệm |
 | `DOCUMENT` | điều tài liệu của Data Space nói, trích từng đoạn |
 | `INSUFFICIENT` | không có gì để đứng: từ chối, hỏi lại, số bị che hay không kịp thời |
 
@@ -532,8 +529,8 @@ Quy tắc (`trust.trust`):
 - `code_of` đọc câu nhãn của figure hay khối thành mã ở đúng một chỗ (`LABELS`); không màn nào tự đọc câu tiếng Việt.
 - Figure không hiện (`display_state` khác `shown`) là `INSUFFICIENT`. Figure tính từ figure khác (`source.expr`) là
   `DERIVED` khi nguồn ít nhất `GOVERNED`, không thì yếu như nguồn.
-- **Nhãn yếu nhất**: mã của câu trả lời là mã yếu nhất trong các figure và khối. Một số khám phá làm cả câu trả lời khám
-  phá, vì câu trả lời chỉ chắc bằng mắt xích yếu nhất.
+- **Nhãn yếu nhất** ([D60](../DECISIONS.md)): mã của câu trả lời là mã yếu nhất trong các figure và khối; một số khám phá
+  làm cả câu trả lời khám phá.
 - Từ chối và hỏi lại là `INSUFFICIENT`. Không figure và không khối có mã: `DOCUMENT` khi có trích dẫn, không thì
   `INSUFFICIENT`.
 - Trần: bảng đọc có cảnh báo chất lượng (luật mức thấp không đạt, hoặc chặn đã được xác nhận) giới hạn câu trả lời ở
@@ -580,11 +577,8 @@ Câu trả lời có số được niêm phong (`wa/receipts.seal`) trong cùng 
 liệu khi trong phạm vi. Hỏi lại, từ chối và câu trả lời tài liệu không có số không có biên nhận. Lỗi niêm phong rollback
 cả câu trả lời.
 
-**Phát lại** (`wa/replay.py`, sự kiện `receipt_replay.requested`): chạy lại mọi truy vấn của các figure với quyền của người
-đã hỏi (`caller_kind=receipt_replay`) và so từng figure: SQL (sha256), kết quả (sha256), giá trị. Kết quả: `identical`,
-`differs` (số figure lệch và nguyên nhân) hoặc `not_reproducible`. Bảng workspace đã sang phiên bản khác được đọc ở đúng
-phiên bản biên nhận ghi (bảng của phiên bản nếu còn, không thì snapshot Parquet trong DuckDB, với chính sách của người hỏi
-như đường sống). Figure tính từ figure khác được tính lại từ biểu thức, kiểm với `expr_sha256`.
+**Phát lại** (`wa/replay.py`, `caller_kind=receipt_replay`): [data](data.md) §5.4. Figure tính từ figure khác được tính
+lại từ biểu thức, kiểm với `expr_sha256`; kết quả `differs` nêu số figure lệch.
 
 ## 13. Bộ nhớ
 
@@ -614,8 +608,8 @@ kỳ hay phiên làm việc chung.
 ## 14. Hỏi lại
 
 `wa/clarify_policy.py` là ngân sách hỏi lại, một chốt; hỏi gì là việc của planner. Mọi đường ra một câu hỏi lại đi qua
-đây: `mode=ask` của planner qua `apply`, `Clarify` của `ask_user` qua `gate`. `executive`: tối đa 1 vòng, 3 lựa chọn;
-`analyst`: 3 vòng, 5 lựa chọn. Số vòng đã dùng đếm từ các câu trả lời `kind=clarification` trong hội thoại.
+đây: `mode=ask` của planner qua `apply`, `Clarify` của `ask_user` qua `gate`. Số vòng và số lựa chọn theo `audience`:
+[PRODUCT](../PRODUCT.md) §6.2. Số vòng đã dùng đếm từ các câu trả lời `kind=clarification` trong hội thoại.
 
 - `mode=ask` không có câu hỏi thành `answer`.
 - Hết vòng: `ask` thành `analyze` nếu có bước, không thì `answer`, giả định ghi vào `thought` (hiện trên dòng thời gian);
@@ -642,8 +636,8 @@ phát sự kiện `activity` loại `step`:
 - `step_id` không đổi giữa lúc chạy và lúc xong; `seq` là thứ tự công việc thật diễn ra. `title` mặc định lấy từ
   `turn_trace.ACTIONS`; action không có trong bảng thì loại `plan`, `title` là tên action. `detail` chỉ có ở sự kiện kết
   thúc; `summary` nói vì sao bước hỏng hay bị bỏ.
-- **Không có SQL** trong bước hay khối câu trả lời: khoá `sql`, `sql_executed`, `sql_generated`, `compiled_sql` bị bỏ trước
-  khi lưu hay phát. Bước mang `query_run_id`; SQL đọc qua `GET /v1/query-runs/{id}/sql` (cần `view_detail`, có kiểm toán).
+- **Không có SQL** trong bước hay khối câu trả lời ([D64](../DECISIONS.md)): khoá `sql`, `sql_executed`, `sql_generated`,
+  `compiled_sql` bị bỏ trước khi lưu hay phát. Bước mang `query_run_id`; SQL đọc qua `GET /v1/query-runs/{id}/sql`.
 - Bước công cụ có `detail.tool`, `detail.args` (mã của `analyze` được hiện) và `detail.said`: điều bước tìm được, server
   viết từ kết quả (`agentic/narrate.py`), không do model, không mã bảng hay chỉ số, không lỗi thô.
 - Lần gọi model là loại `llm_call`, không có nội dung (vai, model, token vào ra, độ trễ, có trả lời không), lồng dưới bước

@@ -9,8 +9,7 @@ cậy ở [agent](agent.md). Lệnh (`make frontend-lint`, `make api-types`, `ma
 1. **Số trước, quy trình sau, quy trình cách một cú bấm.** Người hỏi thấy số và nhãn tin cậy trước;
    cách tính, SQL và các bước của agent đóng sẵn ngay dưới.
 2. **Hệ thống nói nó đã kiểm gì**, không chỉ đánh số trích dẫn: nhãn tin cậy, phép kiểm, độ đồng thuận.
-3. **Số không bao giờ lấy từ chữ của model.** Bảng, biểu đồ và thẻ số vẽ từ khối của câu trả lời, do
-   server điền từ dữ liệu (§5.5).
+3. **Số không bao giờ lấy từ chữ của model** (bất biến 6): màn vẽ từ khối server điền (§5.5).
 4. **Đánh giá tách khỏi sửa** trong mọi màn duyệt (§4.4).
 5. **Mọi trạng thái có URL**: app, trang, đối tượng, bộ lọc, tab, hội thoại.
 6. **Không làm giả.** API chưa có thì màn ghi rõ là chưa có, không bịa số hay trường (§6.2, §7).
@@ -246,7 +245,7 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
 - **Đánh giá rồi mới sửa**: người duyệt đọc thay đổi (câu tóm tắt của API, bên cạnh là giá trị hiện tại
   và giá trị đề xuất; diff thô nằm sau "Chi tiết kỹ thuật") rồi chọn Từ chối, Yêu cầu sửa hoặc Chấp nhận.
   Từ chối phải có lý do.
-- **Người tạo không tự duyệt**; bước hai (BR-119) là một người khác giữ quyền `compliance`, màn nói bước
+- **Người tạo không tự duyệt**, trừ khi tổ chức bật `allow_self_approval` ([database](database.md) §4.1); bước hai (BR-119) là một người khác giữ quyền `compliance`, màn nói bước
   một đã xong hay chưa.
 - Khi lượt eval đổi kết quả của vài mục, Chấp nhận chờ người duyệt xác nhận đã xem từng mục (BR-28).
 - Bản ghi đã đổi dưới tay người duyệt thì API từ chối (OCC, `If-Match`, xem [api](api.md)); client quên
@@ -279,7 +278,7 @@ và mở lại được.
 - Chọn "Nhanh" (mặc định) hoặc "Kỹ", gửi là `answer_depth` của `POST /v1/questions`.
 - Gửi được câu tiếp khi lượt trước còn chạy: `useQuestionStream` giữ hàng đợi theo thứ tự, hiện các câu
   đang chờ, chạy lần lượt trong cùng cuộc trò chuyện. "Dừng" gọi `POST /v1/questions/{id}:cancel` và xoá
-  hàng đợi. Huỷ là hợp tác: worker kiểm cờ giữa các giai đoạn, phát `cancelled`, lưu lượt thành từ chối.
+  hàng đợi. Huỷ dừng nút đang chạy ([agent](agent.md) §3.3), phát `cancelled`, lưu lượt thành từ chối.
 
 ### 5.3 Luồng và mở lại
 
@@ -308,7 +307,7 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
    "Đang kiểm tra" khi người hỏi đã báo sai.
 8. Tối đa ba nút "Hỏi tiếp", không trùng nhau.
 9. `TurnFooter`: giờ, Hỏi lại, Báo sai, Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức, Lưu vào
-   phiên). Không có nút thích: server không lưu nó.
+   phiên). Không có nút thích ([D65](../DECISIONS.md)).
 
 Một timeline không bao giờ là khối duy nhất của lượt.
 
@@ -340,14 +339,14 @@ nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` gậ
 `/sql`, `/data`, `/report` chọn một `AnswerLayout` (`answerLayout.ts`: `chart_first`, `sql_first`,
 `data_first`, `report`) chỉ đổi thứ tự các khối đó.
 
-SQL không chép vào bước hay vào khối: màn đọc nó qua `GET /v1/query-runs/{id}/sql` (cần `view_detail`, có
-ghi kiểm toán) và nói "không có quyền xem SQL" khi bị từ chối (`chat/RunSql.tsx`).
+SQL không nằm trong bước hay khối ([D64](../DECISIONS.md)): `chat/RunSql.tsx` đọc nó qua
+`GET /v1/query-runs/{id}/sql` và nói "không có quyền xem SQL" khi bị từ chối.
 
 ### 5.6 Nhãn tin cậy
 
 Mọi câu trả lời đã xong có một nhãn (bất biến 14): nhãn server gửi, không có thì nhãn suy từ các lượt
 query và trích dẫn (`answerTrust`, `features/ask/trust.ts`). Thang, mã và quy tắc "nhãn yếu nhất" ở
-[agent](agent.md).
+[agent](agent.md) §11.2.
 
 - Lượt có một tới bốn thẻ số: nhãn nằm trên thẻ số đầu, cạnh con số (`MetricCards`, `data-testid="trust-label"`).
   Không thì nằm ở hàng tin cậy dưới câu trả lời (§5.4 mục 7).

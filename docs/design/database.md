@@ -26,8 +26,8 @@ python3 -m csdl.parse_d4 && python3 -m csdl.gen_ddl && python3 -m csdl.gen_orm
 
 Mỗi ghi chú của D4 được một routine phủ, đánh dấu `-- covers: <schema.bảng>#<n>` cạnh chú thích diễn giải câu đó.
 Thêm câu bằng lời vào nguồn thì `coverage.md` liệt kê nó cho tới khi có routine phủ. Luật nằm trong CSDL, không
-trong ORM: Alembic không bao giờ autogenerate từ các lớp model. Bản thiết kế hệ thống ngoài repo (Claude Doc) còn
-mô tả schema `pack` và `exec`; nguồn trong repo không có, và repo đúng khi hai bên lệch.
+trong ORM: Alembic không bao giờ autogenerate từ các lớp model. Schema `pack` và `exec` của thiết kế hệ thống đã bỏ
+([D13](../DECISIONS.md), [D14](../DECISIONS.md), [D95](../DECISIONS.md)).
 
 ## 2. Hai CSDL, schema và vai trò
 
@@ -166,9 +166,8 @@ Hai đường ghi, đều bằng `svc_audit` trong CSDL audit:
   mình, lỗi ghi thì thao tác rollback;
 - `kernel/access_log.py`: một dòng `api.<operation_id>` mỗi lời gọi `/v1` sau khi có mã phản hồi ([api](api.md) §5.7).
 
-Không có dịch vụ kiểm toán riêng. Nhiều module api, worker và trigger (`routines/qa.sql`, `routines/governance.sql`)
-phát `audit.requested` vào outbox của mình, nhưng chưa handler nào nhận sự kiện đó, nên những dòng ấy chưa vào
-`audit_log`.
+Không có dịch vụ kiểm toán riêng. `audit.requested` mà module api, worker và trigger (`routines/qa.sql`,
+`routines/governance.sql`) phát chưa có handler, nên chưa vào `audit_log` (PL-27).
 
 ## 7. Outbox ở mức bảng
 

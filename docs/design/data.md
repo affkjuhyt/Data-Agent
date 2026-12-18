@@ -15,7 +15,7 @@ Mọi bước là mã tất định; LLM chỉ đề xuất bước pipeline (§
 - **Raw không bị sửa.** Không có endpoint UPDATE dữ liệu. Sửa một giá trị là thêm bước pipeline (`compute` có điều
   kiện) ghi ra dataset dẫn xuất có phiên bản mới (§10). Bảng `__v<n>` đã ghi không bị UPDATE.
 - **Truy vấn tại chỗ là mặc định.** Kind có driver đọc tại chỗ thì nguồn mặc định `federated`
-  (`catalog/rules.default_mode`); nạp là lựa chọn của job. Các bất biến khác ở [PRODUCT](../PRODUCT.md).
+  (`catalog/rules.default_mode`); nạp là lựa chọn của job. Bất biến: [PRODUCT](../PRODUCT.md) §9.
 
 ## 2. Nguồn và connector
 
@@ -86,7 +86,7 @@ job.
   `error_kind=schema_mismatch`, chủ nguồn nhận yêu cầu `schema_drift` trong Cần bạn (`_paused_for_new_columns`).
   `suggested_renames` đề xuất cặp cột bị đổi tên (cùng kiểu, chỉ một cặp); chủ nguồn chấp nhận thì `handle_mapping`
   ghi phiên bản mới với tên mới, nạp dòng DLQ vào và bật lại job từ cursor cũ.
-- `accept_new_columns`: thêm cột, dòng cũ NULL. `continue_and_notify` hiện được xử lý như `accept_new_columns`.
+- `accept_new_columns`: thêm cột, dòng cũ NULL. `continue_and_notify` hiện được xử lý như `accept_new_columns` (DF-21).
 
 ### 3.4 Dòng không hợp kiểu, lỗi và thử lại
 
@@ -172,7 +172,8 @@ MiB với kiểu catalog của Postgres, ghi row group 131 072 dòng (`SNAPSHOT_
 (org, dataset, version, run, `available_at`) trong metadata; cùng dòng và provenance cho cùng byte. `NUMERIC` không
 scale thành `decimal128(38, scale lớn nhất)`; giá trị quá 38 chữ số, NaN, ±Infinity và kiểu không có bản Arrow chính
 xác (interval, json, uuid, money) giữ text. Key `<org>/<dataset>/v<n>/<sha256[:12]>.parquet` trong `da-snapshots`, put
-với If-None-Match. `catalog.dataset_snapshot` ghi `ok`, hoặc `skipped` khi quá `SNAPSHOT_MAX_ROWS` (20 000 000), khi
+với If-None-Match. `catalog.dataset_snapshot` (`version`, `object_key`, `sha256`, `row_count`, `byte_size`, `columns`,
+`available_at`, `created_by_run_id`) ghi `ok`, hoặc `skipped` khi quá `SNAPSHOT_MAX_ROWS` (20 000 000), khi
 `SNAPSHOT_ENABLED=0`, khi có giá trị Arrow không giữ được, khi store từ chối. Sự kiện giao lại thấy dòng đã có và
 không làm gì. Sau đó phát `dataset.snapshot_created` (chưa có handler). Cùng handler ghi cạnh lineage
 `source → dataset` của lượt nạp (§9).
@@ -211,7 +212,7 @@ bucket; bucket tạo trước vẫn không khoá tới khi chuyển ([RUNBOOK](.
 
 ## 7. Hồ sơ cột và PII
 
-Quét `profile` đọc thống kê có giới hạn, không trả dòng thô. Mọi engine: đếm, null, distinct, min, max, giá trị hay
+Quét `profile` đọc thống kê có giới hạn vào `catalog.column_profile`, không trả dòng thô. Mọi engine: đếm, null, distinct, min, max, giá trị hay
 gặp, giá trị của cột danh mục (cho value index). Riêng PostgreSQL (`_profile_pg_table`), trên mẫu `TABLESAMPLE SYSTEM`
 khi bảng ước tính quá `PROFILE_SAMPLE_ABOVE` (200 000) dòng, thêm: `quantiles` 0,05 / 0,25 / 0,5 / 0,75 / 0,95;
 `histogram` 20 bin cho số; `length_stats` cho chuỗi; `value_patterns` từ 200 giá trị (chữ số → `\d{n}`, chữ hoa →
@@ -256,8 +257,8 @@ khi có luật chưa kiểm hoặc không có luật, `ok` khi mọi luật đ�
 ### 8.3 Hợp đồng dữ liệu
 
 `catalog.dataset_contract`: `schema_hash_expected`, `freshness_sla`, `required_rules`, `status`, `version`.
-`GET /v1/datasets/{id}/contract` trả ETag là `version`; `PUT` bắt buộc `If-Match` (428 khi thiếu, 412 khi lệch). Lên
-`active` cần người thứ hai, trừ khi tổ chức cho tự duyệt (có ghi lại). Thay đổi breaking khi quét làm hợp đồng
+`GET /v1/datasets/{id}/contract` trả ETag là `version`; `PUT` bắt buộc `If-Match` ([api](api.md) §5.4). Lên `active` cần
+người thứ hai, trừ khi tổ chức cho tự duyệt ([database](database.md) §4.1). Thay đổi breaking khi quét làm hợp đồng
 `broken` (§4.4), ghi `broken_reason`, tăng `version`; thêm cột không làm hỏng hợp đồng. Data product chỉ lên `active`
 khi mọi dataset thành viên có hợp đồng `active` (`reviews._still_at_the_bar`).
 
@@ -314,8 +315,7 @@ không thấy dòng; trả toàn bộ danh sách bước, hoặc câu hỏi lạ
 trong lúc model nghĩ thì bước của người đó giữ nguyên. Pipeline chưa `active` (đang soạn): agent ghi thẳng
 `pipeline.steps`. Pipeline `active` (chạy theo lịch): mở proposal `pipeline_steps` trong Cần bạn,
 `diff={steps, base_steps}`; chấp nhận thì `reviews._apply_steps` áp nếu bước hiện tại còn đúng `base_steps`, không thì
-`apply_failed` (OCC). PATCH tài sản ngữ cảnh (pipeline, data product, dataset, metric, workspace, source, collection)
-bắt buộc `If-Match`: 428 khi thiếu, 412 khi lệch (`api/kernel/etag.py`, [api](api.md)).
+`apply_failed` (OCC; PATCH cũng đòi `If-Match`, [api](api.md) §5.4).
 
 ## 11. Danh tính thực thi và phạm vi đọc
 
@@ -325,7 +325,8 @@ Server không có giao dịch read-only: guard, rollback và tài khoản chỉ 
 `readonly=1`. Workspace nội bộ (`internal://workspace`): `scoped_session` của chính người hỏi (RLS).
 
 `query/identity.role_for` đọc `catalog.source.role_mapping = {"users": {id: role}, "groups": {id: role}}`: mục của
-người hỏi thắng, không có thì role của nhóm; hai nhóm cho hai role khác nhau thì từ chối. Tài khoản dịch vụ phải là
+người hỏi thắng, không có thì role của nhóm; hai nhóm cho hai role khác nhau thì từ chối. Role đặt bằng `SET LOCAL ROLE`
+trong giao dịch chỉ đọc; tài khoản dịch vụ phải là
 thành viên của mọi role được map. Mapping chỉ áp trên PostgreSQL, đặt trên kind khác thì từ chối. Người không có trong
 mapping chạy bằng tài khoản dịch vụ, giới hạn bằng policy trong SQL. Mọi `query.query_run` ghi `executed_as`, và khoá
 cache kết quả gồm `executed_as`.
