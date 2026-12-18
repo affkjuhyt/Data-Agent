@@ -317,9 +317,8 @@ jobs:
         run: pytest tests/unit/repo/test_k8s_manifests.py -q
 
   quality-gates:
-    # import-linter, knip and prettier BLOCK (each is clean); vulture still reports, over a
-    # baseline of backend findings to burn down. Strict TypeScript is the base tsconfig's, so
-    # `npm run typecheck` in Frontend · tsc checks it.
+    # import-linter, vulture, knip and prettier BLOCK (each is clean). Strict TypeScript is the
+    # base tsconfig's, so `npm run typecheck` in Frontend · tsc checks it.
     name: Quality · arch + dead code + format
     runs-on: ubuntu-latest
     steps:
@@ -328,13 +327,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install import-linter vulture
+      - run: pip install import-linter==2.1 vulture==2.14  # as tests/dev-tools.Dockerfile pins them
       - name: Architecture contracts (import-linter · BLOCKING)
         run: lint-imports
         env:
           PYTHONPATH: backend   # .importlinter root_packages (libs, services) live under backend/
-      - name: Dead code · Python (vulture · report)
-        run: vulture || true
+      - name: Dead code · Python (vulture · BLOCKING)
+        run: vulture
       - uses: actions/setup-node@v4
         with:
           # Pinned: Node's ICU data formats numbers and dates, and the floating "20" changed

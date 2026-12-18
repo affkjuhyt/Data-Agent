@@ -19,6 +19,7 @@ _.model_config
 # Attribute writes on third-party objects (psycopg2 connection, openpyxl cells
 # and sheets): the library reads them, our code only sets them.
 _.autocommit
+_.check_hostname  # ssl.SSLContext (libs/source_drivers.postgres_tls)
 _.fill
 _.font
 _.freeze_panes
@@ -230,3 +231,7 @@ execute_calls
 catalog_from_tools
 prompt_section
 validate_tool_calls
+
+# An API client's revocation time: the column is written on revoke and read by the client's view
+# and the audit, never by name in Python.
+_.revoked_at
