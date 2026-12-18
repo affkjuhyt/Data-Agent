@@ -31,7 +31,7 @@ export const dayMonthTime = (iso: string) => `${dayMonth(iso)} ${iso.slice(11, 1
 
 /**
  * A distribution is shown only with both of its intervals, nested around the median; anything
- * else is a forecast without its interval and is not drawn (docs/v3 forecast rules).
+ * else is a forecast without its interval and is not drawn (docs/design/analytics.md, forecast).
  */
 export function hasInterval(d: {
   median: number;

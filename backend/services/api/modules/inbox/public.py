@@ -3,9 +3,9 @@
 
 A module never writes inbox.* itself. It adds a `hitl.requested` event to its own outbox, in the
 transaction that makes the request necessary, with the payload built here; worker-agent (the
-block that holds svc_inbox, docs/v3/09 §1) opens the request under the id the module chose, once
-however often the event is delivered. The module keeps that id (e.g. export_job.hitl_request_id)
-and learns the outcome from `hitl.resolved` on inbox.outbox.
+block that holds svc_inbox, docs/ARCHITECTURE.md §1) opens the request under the id the module
+chose, once however often the event is delivered. The module keeps that id (e.g.
+export_job.hitl_request_id) and learns the outcome from `hitl.resolved` on inbox.outbox.
 
 The payload keys are the contract with services/worker_agent/hitl.py; change both together.
 """

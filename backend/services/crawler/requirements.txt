@@ -1,4 +1,4 @@
-# crawler (ADR-28, 09 §1): fetch through the egress proxy, originals to MinIO, records to acquire.
+# crawler (ADR-28, docs/ARCHITECTURE.md §1): fetch through the egress proxy, originals to MinIO, records to acquire.
 sqlalchemy[asyncio]==2.0.35
 asyncpg==0.29.0
 httpx==0.27.2

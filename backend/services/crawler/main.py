@@ -1,5 +1,5 @@
-"""crawler entrypoint: claim acquire.run.queued events and work each run (KB-02, 09 §1), and
-acquire.schema.test_requested to test a schema version on its stored sample (schema_tests.py), and
+"""crawler entrypoint (docs/ARCHITECTURE.md §1): claim acquire.run.queued events and work each run,
+and acquire.schema.test_requested to test a schema version on its stored sample (schema_tests.py), and
 acquire.schema.draft_proposed to check and test the schema the model proposed (inference.py, KB-04).
 
 Every run arrives as an event: manual ones (POST /v1/crawl-sources/{id}/runs), scheduled ones

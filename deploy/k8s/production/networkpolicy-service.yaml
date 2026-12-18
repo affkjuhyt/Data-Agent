@@ -282,7 +282,7 @@ spec:
   policyTypes:
   - Ingress
   - Egress
-  # Only the crawler sends through it (09 §4.4); no other pod of the namespace goes out at all.
+  # Only the crawler sends through it (docs/ARCHITECTURE.md §6.1); no other pod of the namespace goes out at all.
   ingress:
   - from:
     - podSelector:

@@ -1,4 +1,4 @@
-"""The legacy knowledge base is gone from the gateway and V3 answers in its place (KB-08, 08 §4).
+"""The legacy knowledge base is gone from the gateway and V3 answers in its place (KB-08).
 
 Through Kong on the deployed cluster: the kb-backend routes (/api/data, /api/knowledge,
 /api/pipeline, /api/fleet) match nothing any more, and the /v1 resources that replaced them

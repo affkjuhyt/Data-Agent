@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "source" / "tab4.md"
 OUT = HERE / "a3_contract.json"
 
-# A2 rows decided to be one operation (docs/v3/06-api-v1.md §1), and the body field that tells
+# A2 rows decided to be one operation (docs/DECISIONS.md D15), and the body field that tells
 # their variants apart. Their A3 bodies are merged: every field of any variant, required only
 # where every variant requires it; the handler checks the rest per variant.
 MERGED = {"POST /v1/data-products": "layer"}

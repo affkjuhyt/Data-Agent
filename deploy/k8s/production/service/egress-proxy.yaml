@@ -1,5 +1,5 @@
 ---
-# The egress proxy (09 §4.4): the crawler's only way out. Squid resolves each destination itself and
+# The egress proxy (docs/ARCHITECTURE.md §6.1): the crawler's only way out. Squid resolves each destination itself and
 # refuses an internal address (private, loopback, link-local, CGNAT, multicast, reserved) by that
 # resolution, which is where a crawl request through it is pinned; only ports 80 and 443, nothing
 # cached, every request logged to stdout (the "log egress proxy" of AC-14-01-09, AC-14-06-04).

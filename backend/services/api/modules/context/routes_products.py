@@ -12,7 +12,7 @@ eval run of :submit (eval creates and scores it, then opens the data_product pro
 proposal of a change to an active product, whose old version keeps serving until it is decided
 (UC-07-13 6a).
 
-POST /v1/data-products is one operation for both layers (docs/v3/06-api-v1.md §1): `layer`
+POST /v1/data-products is one operation for both layers (docs/DECISIONS.md D15): `layer`
 context is this table, `published` the P06 shared product, written by the pipeline module.
 """
 

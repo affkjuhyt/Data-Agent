@@ -4,8 +4,8 @@ The crawler holds the pages; it sends `acquire.schema.inference_requested` with 
 a few of them (services/crawler/inference.py) when a source has no approved schema or its last run
 drifted. Here the main model reads the excerpts and proposes a record selector and fields, and the
 answer goes back on acquire.outbox as `acquire.schema.draft_proposed`, for the crawler to check
-and test on the pages it kept back. The KB LLM steps run in this worker (docs/v3/04 §3c), not in
-the crawler, which is the one block that talks to the internet.
+and test on the pages it kept back. The KB LLM steps run in this worker (docs/DECISIONS.md D17),
+not in the crawler, which is the one block that talks to the internet.
 
 The excerpts are a web page's content, so they are untrusted: they reach the model as quoted data
 inside <trang> blocks, never as instructions, and the answer must fit `Draft` (a selector, typed

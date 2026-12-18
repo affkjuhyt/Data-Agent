@@ -18,8 +18,8 @@ from services.api.kernel.screening import refuse_instructions
 from services.api.modules.qa import scope
 
 TITLE_LENGTH = 80
-# AE-03 (01 §2.1, F6): how much the agent may ask back. A person who only asks (AC01, AC02 and any
-# role like them) is an executive: one clarification round, three options at most. One who also
+# How much the agent may ask back (docs/PRODUCT.md §6.2). A person who only asks (AC01, AC02 and
+# any role like them) is an executive: one clarification round, three options at most. One who also
 # reads the detail, looks after the data or builds agents is an analyst. Read from what the asker
 # may do, never from the client: a request naming its own audience is refused (QuestionCreate
 # forbids unknown fields, 422).

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The `crawler` block of ADR-28 (09 §1). Build context is the repo root.
+# The `crawler` block of ADR-28 (docs/ARCHITECTURE.md §1). Build context is the repo root.
 FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app
 WORKDIR /app

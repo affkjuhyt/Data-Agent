@@ -1,9 +1,9 @@
 """Blast-radius → HITL disposition (OP-3 / docs/research/agent-ops-from-system-prompts.md).
 
 Single source of truth for whether a capability may run alone, must pause for a person, or is
-outside product scope. Mirrors 01 §2.2 (read/compute auto; send_external and context writes need
-approval; write_source never) and BR-70 (write_derived needs a checkpoint unless act_then_report).
-Autonomy participates: suggest_only always pauses before a derived write.
+outside product scope. Mirrors docs/PRODUCT.md §6.3 (read/compute auto; send_external and context
+writes need approval; write_source never) and BR-70 (write_derived needs a checkpoint unless
+act_then_report). Autonomy participates: suggest_only always pauses before a derived write.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ def disposition(
 ) -> Disposition:
     """Map capability x autonomy x config → auto | hitl | forbid.
 
-    `over_budget` covers query/LLM cost past the Data Space budget (01 §2.2): confirm or stop.
+    `over_budget` covers query/LLM cost past the budget (docs/PRODUCT.md §6.3): confirm or stop.
     """
     if level == "write_source":
         return "forbid"
@@ -64,5 +64,5 @@ def needs_checkpoint(
         over_budget=over_budget,
     )
     if d == "forbid":
-        raise ValueError(f"capability {level!r} is outside product scope (01 §2.2)")
+        raise ValueError(f"capability {level!r} is outside product scope")
     return d == "hitl"

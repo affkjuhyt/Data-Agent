@@ -801,7 +801,7 @@ PUBLISHED_ONLY = ("dataset_id", "data_mart_id", "contract")
 
 
 class DataProductCreate(BaseModel):
-    """One operation for both layers (docs/v3/06-api-v1.md §1): `context` is the P07 data product
+    """One operation for both layers (docs/DECISIONS.md D15): `context` is the P07 data product
     (context.data_product), `published` the P06 shared product (pipeline.data_product)."""
 
     layer: Literal["context", "published"] = "context"

@@ -2,9 +2,9 @@
 
 Any module asks a person to decide by adding `hitl.requested` to its own outbox, in the
 transaction that needs the decision (the payload is built by services/api/modules/inbox/public.py;
-the keys below are that contract). This worker holds svc_inbox (docs/v3/09 §1) and writes the
-request and its approval steps under the id the module chose, so a redelivered event finds the
-row and does nothing.
+the keys below are that contract). This worker holds svc_inbox (docs/ARCHITECTURE.md §1) and
+writes the request and its approval steps under the id the module chose, so a redelivered event
+finds the row and does nothing.
 """
 
 from __future__ import annotations

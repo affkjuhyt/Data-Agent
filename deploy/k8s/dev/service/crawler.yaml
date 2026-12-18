@@ -1,4 +1,4 @@
-# crawler (09 §1, KB-02): claims acquire.run.queued from acquire.outbox, fetches a source's pages
+# crawler (docs/ARCHITECTURE.md §1): claims acquire.run.queued from acquire.outbox, fetches a source's pages
 # within its domains, keeps the originals in MinIO da-raw-crawl and writes the extracted records for
 # review. One replica: the one-request-per-second pace per domain is held in the process.
 apiVersion: v1

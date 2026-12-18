@@ -1,4 +1,4 @@
-# crawler (09 §1, KB-02): claims acquire.run.queued from acquire.outbox, fetches a source's pages
+# crawler (docs/ARCHITECTURE.md §1): claims acquire.run.queued from acquire.outbox, fetches a source's pages
 # within its domains, keeps the originals in MinIO da-raw-crawl and writes the extracted records for
 # review. One replica: the one-request-per-second pace per domain is held in the process.
 apiVersion: v1
@@ -27,7 +27,7 @@ data:
   CRAWLER_MAX_PAGES_PER_RUN: "200"
   # Intermediate CAs some sources leave out of their chain (hnx.vn); empty until one is needed.
   CRAWLER_EXTRA_CA_FILE: ""
-  # 09 §4.4: the crawler goes out only through the egress proxy (service/egress-proxy.yaml), and
+  # docs/ARCHITECTURE.md §6.1: the crawler goes out only through the egress proxy (service/egress-proxy.yaml), and
   # its NetworkPolicy gives it no other way to the internet. Given to the HTTP client itself, not
   # as HTTPS_PROXY/NO_PROXY: no crawl request bypasses it.
   CRAWLER_EGRESS_PROXY: http://egress-proxy.dataagent-service.svc.cluster.local:8130
