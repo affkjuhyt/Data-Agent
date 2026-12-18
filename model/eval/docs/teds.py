@@ -9,7 +9,7 @@
 # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 # Apache 2.0 License for more details.
 #
-# Vendored for the Docling bake-off (DI-02, docs/blueprint/DOCUMENT_INTELLIGENCE_SPEC.md §11) from
+# Vendored for the Docling bake-off (docs/design/evaluation.md §11) from
 # OmniDocBench src/metrics/table_metric.py, commit 7ddb8df411ad9bd2fff139acafe0ed16aa1694fe
 # (https://github.com/opendatalab/OmniDocBench, Apache-2.0; see NOTICE in this directory).
 # Changed here: the cell text distance is rapidfuzz's Levenshtein (MIT) instead of the

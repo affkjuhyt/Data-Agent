@@ -2,7 +2,7 @@
 runs, results are grouped by what they return, and the share of the six candidates in the
 largest group is the confidence. 6/6 answers with the "Khám phá" label, 3/6 to 5/6 answers asking
 to check it, ≤ 2/6 gives no number and asks back; all failed is a coded error. Until 24/11 4/6
-answered without the check: measured on DS-AW (19/11, docs/v3/eval/2026-11-19-calibration-
+answered without the check: measured on DS-AW (19/11, docs/eval/2026-11-19-calibration-
 baseline.md) the winner was right 11 of 16 times at 6/6 and 0 of 9 at 4/6 and 5/6, so a 4/6 or 5/6
 answer now says it should be checked. No question asks back more for it: review answers too.
 

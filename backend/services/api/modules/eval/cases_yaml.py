@@ -1,6 +1,6 @@
 """A Data Space's eval set as a YAML file, loaded into eval.eval_set and eval.eval_item (EV-08).
 
-The golden sets of the real-data evaluation (docs/blueprint/DATASET_AND_EVALUATION.md §5) are
+The golden sets of the real-data evaluation (docs/design/evaluation.md §3) are
 written as files and reviewed in git; this puts one into the product, where an eval run reads it:
 
     eval_set: Câu hỏi NYC Taxi            # the set, by name within the Data Space

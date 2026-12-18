@@ -5,7 +5,7 @@ talked out of a miss; these rules read it before it runs and cannot. They hold t
 the catalogue only where the catalogue speaks: when the deterministic reading of the question
 (understand/resolver.understand, the governed path's own pass) names a metric, the statement must
 read that metric's measures, all of them, the way they are declared. Each rule is one miss the
-DS-AW eval recorded (docs/v3/eval/ds-aw-agent-eval.md, docs/blueprint/evidence/baseline.md):
+DS-AW eval recorded (docs/eval/ds-aw-agent-eval.md, docs/eval/2026-11-12-baseline.md):
 
 - R1  reads none of the metric's tables ("Doanh thu năm 2013" answered with the sales quota);
 - R1b reads only some of them (revenue of one channel for revenue of both);

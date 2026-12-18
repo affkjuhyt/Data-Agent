@@ -1,4 +1,4 @@
-"""Calibrating a producer's confidence (EV-19, docs/blueprint/CONFIDENCE_SPEC.md): the arithmetic
+"""Calibrating a producer's confidence (docs/design/evaluation.md §9): the arithmetic
 of backend/libs/calibration and the report model/eval/calibrate.py makes of an eval's turns.
 
 The library is what AE-24 will decide with, so its conservative choices are pinned: a sparse bin

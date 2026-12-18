@@ -57,9 +57,9 @@ class Outcome:
     tokens: int
     seconds: float
     answer: str = ""
-    # What calibrating the reading of a question needs (EV-19, CONFIDENCE_SPEC §3): the metric
-    # the item expects, the one the answer was read as, and the reading's raw score (the plan's
-    # confidence; None when the path writes none).
+    # The metric the item expects, the one the answer was read as, and the plan's confidence
+    # (None when the path writes none). No calibration producer reads them
+    # (docs/design/evaluation.md §9.1).
     expected_metric: str | None = None
     understood: str | None = None
     confidence: float | None = None

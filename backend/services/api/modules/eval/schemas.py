@@ -38,7 +38,7 @@ FixKind = Literal[
 ]
 
 
-# EV-08 (docs/blueprint/DATASET_AND_EVALUATION.md §5.1): what a golden case says beyond its answer.
+# What a golden case says beyond its answer (docs/design/evaluation.md §3.1).
 ExpectedAction = Literal[
     "answer", "clarify", "refuse_missing_source", "refuse_permission", "handover", "flag_conflict"
 ]

@@ -8,7 +8,7 @@ validator (worker-agent answer/chart_check.py, with the agent's own time order) 
 numbers come out:
 
 - chart_trap_catch_rate: the traps it caught with the code the case expects, a `block` blocked, a
-  `warn` drawn with its note (ANALYTICS_SPEC §E: 100 %);
+  `warn` drawn with its note (docs/design/evaluation.md §5: 100 %);
 - chart_false_block_rate: the right charts it blocked (0).
 """
 

@@ -1,6 +1,6 @@
 # Gán nhãn bộ 30 tài liệu bake-off (PoC-1, DI-01)
 
-Ground truth cho `make docling-bakeoff` (`docs/blueprint/DOCUMENT_INTELLIGENCE_SPEC.md` §11) gồm bốn thứ:
+Ground truth cho bake-off Docling (`docs/design/evaluation.md` §11) gồm bốn thứ:
 
 - ô bảng theo schema FinTabNet (row, col, span, text), kèm HTML cho TEDS;
 - thứ tự đọc;

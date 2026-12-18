@@ -1,6 +1,6 @@
 """NYC 311 Service Requests (erm2-nwe9), pulled into a fixed snapshot the golden answers are defined on.
 
-The real-data evaluation (docs/blueprint/DATASET_AND_EVALUATION.md §2, EV-01) needs a dataset that
+The real-data evaluation (docs/design/evaluation.md §2.4) needs a dataset that
 does not move under its answers. Socrata keeps no versions and edits rows in place (status,
 closed_date, resolution_description change after a request is filed), so a snapshot is pulled
 once for a created_date window, hashed row by row, and every gold answer is computed on it:

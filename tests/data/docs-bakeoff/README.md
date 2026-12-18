@@ -1,6 +1,6 @@
 # Docling bake-off corpus (PoC-1, DI-01)
 
-The 30 documents of `docs/blueprint/DOCUMENT_INTELLIGENCE_SPEC.md` §11 are not in the repo: their licences differ and the
+The 30 documents of `docs/design/evaluation.md` §11 are not in the repo: their licences differ and the
 scans may hold personal data. They live in `BAKEOFF_DOCS` (default `~/.cache/dataagent/docs-bakeoff`). This directory
 keeps what identifies them and what was labelled on them:
 

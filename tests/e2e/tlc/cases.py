@@ -6,7 +6,7 @@
 
 `apply` writes each case's result into its expected (the rows, and the values an answer gives:
 the one value of a one-cell result, else the rows) with the result's sha256, and moves the case
-to sql_run_on_snapshot (DATASET_AND_EVALUATION §5.5 step 2). A case whose SQL is "n/a" (a
+to sql_run_on_snapshot (docs/design/evaluation.md §3.4, step 2). A case whose SQL is "n/a" (a
 clarification, a refusal with no evidence query) stays as written. `yaml` writes the file
 `make eval-cases-import` loads, one case per JSONL case, the gold SQL as its reference_sql.
 

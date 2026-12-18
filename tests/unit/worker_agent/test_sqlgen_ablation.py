@@ -81,7 +81,7 @@ def test_a_variant_is_judged_on_its_share_of_the_vote() -> None:
     assert decision_of("failed", 0.0) == "failed"
 
 
-# EV-19: what calibrating the vote needs, CONFIDENCE_SPEC §3-4.
+# What calibrating the vote needs (docs/design/evaluation.md §9.2, §9.6).
 
 
 def _ran(value: float) -> QueryOutcome:

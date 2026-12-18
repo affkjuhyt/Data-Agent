@@ -3,7 +3,7 @@ statement: every reference SQL of the DS-AW eval set (deploy/docker/eval/ds-aw-c
 reconciled on the real data by test_adventureworks_reconciliation.py) passes the checks with the
 context the question gets from DS-AW's own model (deploy/docker/semantic/ds-aw.yaml).
 
-This is the false-refusal half of PoC-3 (docs/blueprint/OPEN_SOURCE_RESEARCH.md §4); the misses the
+This is the false-refusal half of PoC-3 (docs/research/open-source-research.md §4); the misses the
 rules are there to catch are in tests/unit/worker_agent/test_audit_rules.py. The space is built as
 the loader would see it after the YAML import: its metrics, dimensions and synonyms, and the values
 of its categorical dimensions read from the data as the profile's value index would hold them.

@@ -1,6 +1,6 @@
 """SEC EDGAR reports of twenty companies, FY2021-2024, pulled into a fixed snapshot (EV-02).
 
-Dataset B of the real-data evaluation (docs/blueprint/DATASET_AND_EVALUATION.md §3): annual and
+Dataset B of the real-data evaluation (docs/design/evaluation.md §2.3): annual and
 quarterly reports as filed, with their amendments, read three ways so gold answers can be checked
 across sources: the filing itself (inline XBRL), the XBRL facts EDGAR extracted from it
 (companyfacts) and the quarterly Financial Statement Data Sets (FSDS).
@@ -14,7 +14,7 @@ The scope (companies, years, forms) defaults to scope.json. For each company: `s
 recent filings and the older pages that reach back to the first fiscal year), the filings whose
 period falls in a fiscal year of the range, each one's primary document (the inline XBRL report)
 and MetaLinks.json, `companyfacts` (facts of periods in the range, from every filing that reported
-them: a fact repeats once per filing and only the latest carries `frame`, §3.3, so later filings
+them: a fact repeats once per filing and only the latest carries `frame`, so later filings
 are kept), and the FSDS quarters the filings were filed in, cut to the companies (`sub` of their
 CIKs, `num` and `pre` of those submissions, `tag` whole). Everything lands in --out as Parquet
 (sub, num, tag, pre: text as filed; companyfacts_fact; submissions_filing) next to the raw files,

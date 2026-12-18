@@ -1,4 +1,4 @@
-"""How well a producer's confidence says how often it is right (EV-19, CONFIDENCE_SPEC §2-3, §6).
+"""How well a producer's confidence says how often it is right (docs/design/evaluation.md §9).
 
 Reads one report and scores one producer on it:
 
@@ -39,7 +39,7 @@ PRODUCERS = ("sqlgen_vote",)
 CURRENT: dict[str, list[tuple[str, float]]] = {
     "sqlgen_vote": [("answer", 6 / 6), ("review", 3 / 6)],
 }
-# Accepted risks, provisional (CONFIDENCE_SPEC §2.4).
+# Accepted risks, provisional (docs/design/evaluation.md §9.5).
 R_ANSWER = {"sqlgen_vote": 0.05}
 R_REVIEW = 0.20
 # A share stored rounded to four places (ablation.py) must still meet the bar it equals.

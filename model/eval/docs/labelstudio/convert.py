@@ -2,7 +2,7 @@
 
 The corpus lives outside the repo (BAKEOFF_DOCS, one directory per document: licences differ and
 scans may hold personal data); the repo keeps its manifest and the gold this script writes
-(docs/blueprint/DOCUMENT_INTELLIGENCE_SPEC.md §11). README.md beside this file is the guide.
+(docs/design/evaluation.md §11). README.md beside this file is the guide.
 
     render   --docs DIR                       page images of <doc>/original.* and the tasks to import
     manifest --docs DIR --out FILE            sha256, size and pages of each original

@@ -1,6 +1,6 @@
 """How far a confidence can be trusted, and the map that makes it a probability (F-31, EV-19).
 
-docs/blueprint/CONFIDENCE_SPEC.md §2. A producer (the reading of a question, the SQL vote) gives
+docs/design/evaluation.md §9. A producer (the SQL vote) gives
 each turn a raw score `x`; an eval set says which turns were right. From those pairs:
 
 * `fit` makes a `CalibrationMap`: x is cut into ordered bins (each distinct value its own bin
@@ -167,7 +167,7 @@ def fit(
     prior_strength: float = PRIOR_STRENGTH,
     version: str = "unversioned",
 ) -> CalibrationMap:
-    """The map of a producer from its turns (x, right or not). CONFIDENCE_SPEC §2.2."""
+    """The map of a producer from its turns (x, right or not). evaluation.md §9.3."""
     if len(xs) != len(ys):
         raise ValueError("xs and ys differ in length")
     n = len(xs)
@@ -282,7 +282,7 @@ def choose_thresholds(
 ) -> tuple[float | None, float | None]:
     """(τ_answer, τ_review): the lowest bars whose answered turns keep the Wilson upper bound of
     their error within r_answer, and those of the band under τ_answer within r_review. None when
-    no bar does: nothing may be answered (or reviewed) on this evidence. CONFIDENCE_SPEC §2.4."""
+    no bar does: nothing may be answered (or reviewed) on this evidence. evaluation.md §9.5."""
     candidates = sorted(set(scores), reverse=True)
     tau_answer = None
     for t in candidates:

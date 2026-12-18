@@ -1,5 +1,5 @@
 -- Data Space "NYC Taxi" (DS-TLC): the real dataset of the evaluation (EV-01,
--- docs/blueprint/DATASET_AND_EVALUATION.md §2).
+-- docs/design/evaluation.md §2.2).
 --
 -- The NYC TLC trip records (snapshot TLC-2024Q1, tests/e2e/tlc/sources.json) live in their own
 -- database, tlc_trips, loaded by `make tlc`. Like DS-AW they are queried in place: this file

@@ -1,5 +1,5 @@
 """model/eval/docs/labelstudio/convert.py: a Label Studio export and the table sheets become the
-bake-off gold (DOCUMENT_INTELLIGENCE_SPEC §11), refused whole when anything is off, and two
+bake-off gold (docs/design/evaluation.md §11), refused whole when anything is off, and two
 annotators' gold is compared region by region and cell by cell."""
 
 from __future__ import annotations

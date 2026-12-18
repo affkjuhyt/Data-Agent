@@ -9,12 +9,12 @@ and its one figure is within 0.5 % of the expected value. The report gives, per 
 many it answered, how many it got right, its precision when it answered, and the mean confidence
 of its right and wrong answers (the vote's share, the confidence meter of R1-14).
 
-`--json` also gives, per item, what calibrating the vote needs (EV-19, CONFIDENCE_SPEC §3): whether
-the vote's winner was right whatever the vote decided (`winner_correct`: scoring only the answered
-items would call every low-share item wrong by construction), and each candidate's way of writing,
-result group and own value, so a vote can be counted again offline: `make calibrate
+`--json` also gives, per item, what calibrating the vote needs (docs/design/evaluation.md §9.2):
+whether the vote's winner was right whatever the vote decided (`winner_correct`: scoring only the
+answered items would call every low-share item wrong by construction), and each candidate's way
+of writing, result group and own value, so a vote can be counted again offline: `make calibrate
 CALIBRATE_ARGS=--revote` weighs the ways of writing by their variants alone and compares the vote
-by way of writing with the count vote on the same candidates (AE-23).
+by way of writing with the count vote on the same candidates.
 
 It writes nothing but the query runs (caller_kind eval) and reads as the person named, so it sees
 what they may. In the worker pod:

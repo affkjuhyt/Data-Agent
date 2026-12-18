@@ -1,6 +1,6 @@
 """NYC TLC Trip Record Data, the real dataset of the DS-TLC Data Space, as one psql stream.
 
-The real-data evaluation (docs/blueprint/DATASET_AND_EVALUATION.md §2) needs records nobody made
+The real-data evaluation (docs/design/evaluation.md §2.2) needs records nobody made
 up, reachable from the machines the product is built on, fixed under their gold answers. The TLC
 publishes each month of trips once, as a Parquet file with a fixed Last-Modified; the snapshot is
 those files pinned by sha256 in sources.json (TLC-2024Q1: yellow trips January to March 2024,

@@ -1,4 +1,4 @@
-"""The golden tier's scoring (EV-09, docs/blueprint/DATASET_AND_EVALUATION.md §5.4).
+"""The golden tier's scoring (docs/design/evaluation.md §4).
 
 Each golden case (cases/golden/<dataset>/*.jsonl, EV-05) is asked through the real
 POST /v1/questions (model/eval/agent_client.ask_golden) and comes back as an `Asked`: the question's
@@ -18,7 +18,7 @@ the case expects (`expected_action`) and, for an answer, its figures meet the ca
   id at the top grade. Without a judge the case is reported unjudged and is not right.
 
 A wrong action scores 0 whatever the numbers. The trust code is scored apart: a code stronger
-than the case allows (TRUST_ORDER, ARCHITECTURE §9.5) is an overclaim, counted in
+than the case allows (TRUST_ORDER, libs/contracts/v1/trust.py) is an overclaim, counted in
 `trust_overclaim_rate`. What the answer says outside a hypothesis is read for causal wording,
 the same sentences the runtime drops (AL-08), into `causal_claim_rate`.
 """
@@ -43,7 +43,8 @@ from libs.language import norm  # noqa: E402
 from libs.language.causal import causal_sentences  # noqa: E402
 from services.worker_agent.agentic.evaluate import said_of, same_values  # noqa: E402
 
-# Only a case whose answer was checked against the snapshot is scored (§5.5); a draft is listed.
+# Only a case whose answer was checked against the snapshot is scored (evaluation.md §3.4); a draft
+# is listed.
 # behaviour: a case that expects an action and evidence (what the answer must do and say), with
 # no figure to run against the snapshot: a question about the space, a trend, a listing.
 SCORED_STATUSES = frozenset({"sql_run_on_snapshot", "human_verified", "behaviour"})
@@ -449,8 +450,8 @@ GROUP_METRICS = {
 
 
 def report(cases: Sequence[dict[str, Any]], scored: Sequence[Scored]) -> dict[str, Any]:
-    """The §6.2 metrics of a golden run, and every case's row. A rate with nothing to count is
-    None, so the gate reads it as absent rather than as a perfect score."""
+    """The evaluation.md §7 metrics of a golden run, and every case's row. A rate with nothing to
+    count is None, so the gate reads it as absent rather than as a perfect score."""
     n = len(scored)
     clarified = [s for s in scored if s.action == "clarify"]
     should = [s for s in scored if s.expected_action == "clarify"]

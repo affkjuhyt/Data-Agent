@@ -305,7 +305,7 @@ bakeoff-agree: dev-tools  ## where annotators A and B differ (their gold-A, gold
 	  $(BAKEOFF_CONVERT) agree --a "/docs/gold-$(A)" --b "/docs/gold-$(B)"
 
 # EV-01: NYC 311 (erm2-nwe9) pulled into a fixed snapshot the real-data evaluation's gold answers
-# are defined on (tests/e2e/nyc311/collect.py, docs/blueprint/DATASET_AND_EVALUATION.md §2). The rows
+# are defined on (tests/e2e/nyc311/collect.py, docs/design/evaluation.md §2.4). The rows
 # stay in NYC311_CACHE (outside the repo: the terms are to be confirmed, the data is not shared);
 # the manifest, row hashes and window, goes to model/eval/snapshots/. SOCRATA_APP_TOKEN from the
 # environment (the portal throttles the shared pool without one). A pull with the same snapshot id
@@ -327,7 +327,7 @@ nyc311-drift: dev-tools  ## count the NYC 311 rows the portal changed since a sn
 
 # EV-02: SEC EDGAR reports of the twenty companies of tests/e2e/edgar/scope.json, FY2021-2024, as
 # filed (inline XBRL, companyfacts, FSDS cut to their CIKs) into EDGAR_CACHE as Parquet, the
-# manifest to model/eval/snapshots/ (docs/blueprint/DATASET_AND_EVALUATION.md §3). EDGAR's fair
+# manifest to model/eval/snapshots/ (docs/design/evaluation.md §2.3). EDGAR's fair
 # access policy wants a User-Agent naming the requester: EDGAR_USER_AGENT="<Company> <email>",
 # from the environment. ~2 GB the first time (the FSDS quarters); a rerun reuses the cache.
 # EDGAR_ARGS: --cik 320193,19617, --fy-from/--fy-to, --filed-to, --rate (<= 10), --snapshot.
@@ -529,7 +529,7 @@ agent-eval:  ## the dynamic agent on a Data Space's eval set (AGENT_EVAL_ORG, AG
 		--space "$(AGENT_EVAL_SPACE)" --as "$(AGENT_EVAL_AS)" $(AGENT_EVAL_ARGS)
 
 # EV-19: how well a producer's confidence says how often it is right (model/eval/calibrate.py,
-# docs/blueprint/CONFIDENCE_SPEC.md), from a report read on stdin: sqlgen_vote from
+# docs/design/evaluation.md §9), from a report read on stdin: sqlgen_vote from
 # `make sqlgen-ablation ABLATION_ARGS="--variants all --json"` (the rule reading's `understanding`
 # producer went with the rule path in wave 2, 25/11/2026). Standard library only, in
 # the api image like bench-gate; `--json` or `--write <path>` go in CALIBRATE_ARGS. AE-23: with an
