@@ -96,7 +96,7 @@ không import `api` hay `worker_agent`. Quy tắc module gọi module chỉ qua 
 - Quy tắc "nhiều nhất một bản đang dùng" là partial unique index, không là kiểm trong mã, ví dụ
   `context.metric_version (metric_id) WHERE status = 'certified'`,
   `skill.skill_version (skill_id) WHERE status = 'published'`.
-- Sửa tài sản ngữ cảnh dùng OCC: ETag và If-Match, thiếu thì 428, lệch thì 409 (bất biến 10).
+- Sửa tài sản ngữ cảnh dùng OCC: ETag và If-Match (`api/kernel/etag.py`), thiếu thì 428, lệch thì 412 (bất biến 10).
 - Duyệt hai người giữ ở CSDL bằng trigger `org.two_people`, đọc `org.organization.allow_self_approval`.
 
 ## 6. Topology và lưu trữ

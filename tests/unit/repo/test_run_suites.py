@@ -127,4 +127,4 @@ def test_a_module_importing_a_changed_one_counts_as_changed_transitively() -> No
         "backend/services/worker_agent/questions.py",
         "backend/services/worker_agent/runs.py",
     ]
-    assert rs.importers_of(["docs/x.md"], sources) == []
+    assert rs.importers_of(["docs/README.md"], sources) == []

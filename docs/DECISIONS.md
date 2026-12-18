@@ -35,7 +35,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D25 | 12/11/2026 | Governed-first: câu một metric đi đường governed, agent chỉ cho câu nhiều bước (blueprint ADR-50) | Đo: governed đúng hơn, rẻ hơn nhiều trên câu đơn | thay bởi D36 |
 | D26 | 12/11/2026 | Dataset theo phiên bản: bảng `__v<n>` + view tên cũ + snapshot Parquet có checksum; không `DROP` (ADR-51) | Bất biến 2 và 9; biên nhận tái lập được | hiệu lực |
 | D27 | 12/11/2026 | Mã nhãn tin cậy `trust_code` lưu trên câu trả lời và biên nhận cho mọi đường (ADR-52) | Một shape cho frontend và eval | hiệu lực |
-| D28 | 12/11/2026 | Docling là bộ trích tài liệu; bảng là phần tử, bảng, ô; số trong bảng đọc bằng SQL (ADR-53) | Bất biến 3 | hiệu lực: Docling là mặc định; bake-off 30 tài liệu chưa chạy |
+| D28 | 12/11/2026 | Docling là bộ trích tài liệu; bảng là phần tử, bảng, ô; số trong bảng đọc bằng SQL (ADR-53) | Bất biến 3 | hiệu lực: cụm chạy Docling (D78), mặc định trong mã là bộ đọc cũ; bake-off 30 tài liệu chưa chạy |
 | D29 | 12/11/2026 | DuckDB trong sandbox và cho snapshot; gVisor RuntimeClass cho sandbox (ADR-54 của blueprint) | Tính trên Parquet/Arrow; cách ly mạnh hơn | hiệu lực: DuckDB có; gVisor chưa |
 | D30 | 12/11/2026 | Chất lượng dữ liệu là cổng: `quality_state = blocked` chặn số ra; hợp đồng dataset tối thiểu (ADR-55) | Số từ dữ liệu hỏng không được ra | hiệu lực |
 | D31 | 12/11/2026 | Outbox có `attempts`, backoff và dead letter; mỗi sự kiện xử lý riêng (ADR-56) | Một handler lỗi từng chặn cả lô mãi mãi | hiệu lực |
@@ -48,7 +48,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D38 | 11/12/2026 | Model agent-main là QuantTrio/Qwen3.6-35B-A3B-AWQ trên vLLM, cửa sổ 32k; đổi model là quyết định của chủ sản phẩm (`LLM_ROLE_MODELS` cho một lần deploy) | Model là trần chất lượng | hiệu lực |
 | D39 | 12/12/2026 | Cột mới ở nguồn: job nạp mặc định dừng ghi, bản ghi vào DLQ, yêu cầu HITL cho chủ nguồn; job đã chọn `accept_new_columns` giữ nguyên (AC-04-06-03) | Theo thiết kế, không theo lối tắt | hiệu lực |
 | D40 | 12/12/2026 | Cùng một bảng nguồn là một dataset riêng trong mỗi Data Space dùng nó, mỗi space tự bật và tự che (AC-04-04-03) | Quyền và che theo space | hiệu lực |
-| D41 | 12/12/2026 | Dữ liệu nạp vào schema riêng của từng Data Space thay schema `workspace` chung (AC-04-06-05) | Cách ly theo space | hiệu lực |
+| D41 | 12/12/2026 | Dữ liệu nạp vào schema riêng của từng Data Space thay schema `workspace` chung (AC-04-06-05) | Cách ly theo space | hiệu lực một phần: bảng nạp vào `ws_<id>`; upload, pipeline, bảng dẫn xuất vẫn ở `workspace` |
 | D42 | 13/12/2026 | Ghi ngược chỉ cho nguồn PostgreSQL, chỉ bảng trong `writeback_tables`, qua tài khoản `writeback_secret_ref`; snapshot đích vào MinIO, bảng staging ở CSDL khách luôn bị xoá; lô 5 000 dòng, kiểm tổng, upsert theo khoá, không xoá; đích đổi từ lúc xem trước thì huỷ | Phạm vi hẹp, an toàn | hiệu lực |
 | D43 | 13/12/2026 | Data Space có tên trong `consumers` của một data product đã xuất bản được đọc dataset của nó, chỉ đọc, chính sách cột và che của bên cung cấp vẫn áp | Dùng chung mà không chép | hiệu lực |
 | D44 | 13/12/2026 | Công thức metric đọc cột bị che hoặc ẩn với người chạy `:preview` là lỗi định nghĩa, nêu tên cột, không chứng nhận được (AC-07-01-04) | Metric không được tính khác nhau theo người | hiệu lực |
@@ -63,12 +63,49 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D53 | 13/12/2026 | Agent gọi agent bản gọn: allowlist, quyền giao nhau, chặn vòng qua chuỗi cha, sâu tối đa 3, hạn của con thành lỗi có cấu trúc, chi phí con cộng vào cha | Giới hạn rủi ro uỷ quyền | hiệu lực |
 | D54 | 13/12/2026 | Giám sát hệ thống bằng luật Prometheus + Alertmanager gọi webhook của api; không Grafana, không Loki | Ít thành phần | hiệu lực |
 | D55 | 13/12/2026 | Keycloak là nguồn danh bạ (LDAP, AD, OIDC); job đọc admin API mỗi 15 phút, thu hồi phiên người bị gỡ, cảnh báo sau 10 giờ không đồng bộ, hạ quyền thấp nhất sau 24 giờ | Một nguồn định danh | hiệu lực |
-| D56 | 13/12/2026 | Mọi ngưỡng cấu hình được, không viết cứng (trọng yếu hồi tố BR-120, bảng lớn > 1 triệu dòng, hạn DSR 30 ngày, SLA thu thập, nội suy chuỗi ≤ 2 kỳ); thêm mức tự chủ thứ tư "Hỏi khi mơ hồ" bằng migration | Mỗi tổ chức một ngưỡng | hiệu lực |
+| D56 | 13/12/2026 | Mọi ngưỡng cấu hình được, không viết cứng (trọng yếu hồi tố BR-120, bảng lớn > 1 triệu dòng, hạn DSR 30 ngày, SLA thu thập, nội suy chuỗi ≤ 2 kỳ); thêm mức tự chủ thứ tư "Hỏi khi mơ hồ" bằng migration | Mỗi tổ chức một ngưỡng | hiệu lực; mức thứ tư chưa có (CHECK `autonomy` còn ba giá trị) |
 | D57 | 13/12/2026 | Năm quy tắc kỹ thuật: dùng thư viện mở thay vì tự viết; nhắm nhanh hơn nhiều lần; xoá được một nửa mã mà không gãy; mỗi lỗi đã sửa thành property test; bất biến ngầm được viết ra và chứng minh hoặc bác bỏ | Mã tự viết lặp lại thư viện đã cài | hiệu lực; không vượt D37 |
 | D58 | 16/12/2026 | Quy tắc làm việc `CLAUDE.md` §8b: nửa số dòng, spec duyệt trước, mẫu thiết kế có tên, agent dọn, agent giám sát, xoá thiết kế cũ cùng commit, frontend theo thiết kế mới trên Tailwind 4 + shadcn/ui (HeroUI gỡ 17/12) | Giữ repo gọn và một thiết kế | hiệu lực |
-| D59 | 19/12/2026 | Gateway là Kong; APISIX không dùng | Kong đã chạy ở mọi cụm và qua kiểm đường dẫn `{id}:verb` | hiệu lực |
-| D60 | 19/12/2026 | `docs/` là thiết kế duy nhất của repo; tài liệu thiết kế hệ thống (Claude Doc) là bản yêu cầu đã chụp, dùng qua ID UC, AC, BR, ADR; lệch thì repo đúng và chỗ lệch ghi vào sổ này | Ba bộ tài liệu cùng nhận là chuẩn | hiệu lực |
-| D61 | 19/12/2026 | Quy ước tài liệu ở `docs/README.md`: một chủ đề một file, thiết kế viết hiện trạng, quyết định vào sổ này, số đo vào `eval/`, spec chờ duyệt rồi mới sửa mã, backlog chỉ việc mở | Mỗi lần đổi hướng từng đẻ thêm một bộ tài liệu | hiệu lực |
+| D59 | 06/10/2026 | Sàn phát hành: ≥ 20 case đóng băng cho mỗi agent, 100–150 case cho mỗi Data Space pilot, ≥ 20 % case phải từ chối hoặc hỏi lại, `unsupported_number_rate` = 0 | Cổng phải có case thật và có câu không được trả lời | hiệu lực; chỉ tiêu VERIFIED+GOVERNED ≥ 60 % và TTFT đường governed bỏ cùng D36 |
+| D60 | 06/10/2026 | Nhãn tin cậy của câu trả lời là nhãn yếu nhất trong các phần nó dùng (bất biến 14) | Một phần yếu làm cả câu yếu | hiệu lực |
+| D61 | 12/10/2026 | `subject_hash` của DSR là HMAC theo từng tổ chức, khoá `DSR_SUBJECT_KEY` | Không dò ngược được người, không nối được giữa tổ chức | hiệu lực |
+| D62 | 12/10/2026 | Mỗi schema có outbox riêng, kể cả `audit` | Sự kiện đi cùng giao dịch của chính schema đó | hiệu lực |
+| D63 | 01/11/2026 | Seed tài liệu DS-AW sinh bằng bộ đọc cũ; xử lý lại một tài liệu thì đọc lại bằng bộ đọc đang chạy | — | hiệu lực |
+| D64 | 02/11/2026 | Không hiện SQL trong bước hay khối trả lời; SQL lấy qua `GET /v1/query-runs/{id}/sql` (cần `view_detail`, có ghi kiểm toán) | Xem SQL là một quyền riêng | hiệu lực |
+| D65 | 02/11/2026 | Không có nút thích/không thích; chip bộ lọc chỉ để đọc | — | hiệu lực |
+| D66 | 03/11/2026 | Dự báo huấn luyện dưới danh nghĩa chủ metric; model chỉ được dùng khi MASE < 1 trên ≥ 6 điểm cắt; LLM không chọn thuật toán | Dự báo phải hơn ngây thơ và có người chịu trách nhiệm | hiệu lực |
+| D67 | 12/11/2026 | Không xuất PDF; báo cáo mặc định là HTML | — | hiệu lực |
+| D68 | 12/11/2026 | Luật chất lượng dùng tên và dạng kết quả của Great Expectations, không cài GX; Soda bị loại vì giấy phép ELv2 | Từ vựng chuẩn, không thêm engine | hiệu lực |
+| D69 | 12/11/2026 | Snapshot giữ mọi cột; chính sách cột và che áp lúc đọc | — | hiệu lực |
+| D70 | 12/11/2026 | Màn chọn connector chỉ hiện loại đã có driver | — | hiệu lực |
+| D71 | 16/11/2026 | Dữ liệu NYC TLC và văn bản vbpl chỉ dùng đánh giá nội bộ, không phân phối lại | Điều khoản của nguồn | hiệu lực |
+| D72 | 19/11/2026 | Chống lặp (`Idempotency-Key`) và giới hạn tần suất đóng khi Redis hỏng: trả 503; `API_REDIS_FAIL_OPEN` chỉ cho dev | Mở khi hỏng là cho ghi hai lần | hiệu lực |
+| D73 | 23/11/2026 | OCR là Tesseract `vie+eng`; RapidOCR chỉ có trong ảnh để chạy bake-off | — | hiệu lực |
+| D74 | 24/11/2026 | SQL khám phá: 6/6 ứng viên cùng kết quả mới trả lời thẳng; 3/6–5/6 trả lời kèm lời nhắc kiểm; ≤ 2/6 không đưa số, hỏi lại | Đo: 4/6 và 5/6 chưa lần nào đúng | hiệu lực |
+| D75 | 02/12/2026 | Ngân sách lượt agent: 200 000 token, 600 s, 16 bước; chế độ sâu 400 000 token, 1 200 s, 24 bước | Đủ cho câu nhiều bước (D37) | hiệu lực |
+| D76 | 13/12/2026 | Monitor có ba loại luật, chạy thử trên 12 kỳ trước khi bật (UC-08-01); thẻ sao chép ra kênh trong ≤ 10 s p95 (UC-08-06) | — | hiệu lực |
+| D77 | 13/12/2026 | Mỗi tool khai `knowledge_modes`; câu hỏi theo số đã nộp hay theo thời điểm chỉ chạy tool đọc đúng cách đó | Không trả số hiện tại cho câu hỏi về kỳ đã chốt | hiệu lực |
+| D78 | 13/12/2026 | Docling là bộ đọc chạy ở mọi cụm (`DOC_EXTRACTOR=docling`) trước khi có bake-off DI-05; mặc định trong mã vẫn là bộ đọc cũ | — | hiệu lực |
+| D79 | 13/12/2026 | Bộ nối MCP client (`tools/mcp.py`) giữ nhưng không nối vào agent | Chỉ test gọi nó | chờ: nối vào tool của agent hay xoá cùng `tools/plan.py` (AE-25)? |
+| D80 | 17/12/2026 | Màu giao diện chỉ lấy từ bảng `--palette-1..8` (tám sắc cùng độ sáng) | Một hệ màu | hiệu lực |
+| D81 | 18/12/2026 | Bốn ứng dụng một bản build; host chọn bằng `VITE_APP_HOSTS`, không có thì theo tiền tố đường dẫn; `analysis` là tên khác của `analyst` | Một bản deploy, mỗi ứng dụng một địa chỉ | hiệu lực |
+| D82 | 18/12/2026 | Nhãn nhóm của sidebar viết small caps, ngoại lệ của quy tắc chữ | — | chờ: giữ ngoại lệ này không? |
+| D83 | 19/12/2026 | `inbox.hitl_request` ghi chủ thể của nó; danh sách yêu cầu lọc theo chủ thể, có `can_decide` (migration v3_0088) | — | hiệu lực |
+| D84 | 19/12/2026 | Nghiệm thu R0 bằng eval thật, không bằng biên bản ký | Số đo là bằng chứng | hiệu lực |
+| D85 | 19/12/2026 | Icon: bộ `Icon` riêng và `lucide-react` đang cùng dùng | Hai nguồn icon | chờ: chọn một bộ? |
+| D86 | 19/12/2026 | `forecast_metric` hiện dự báo của model nháp với nhãn EXPLORATORY, trong khi spec ghi model nháp "không bao giờ hiện" | Mã và spec lệch | chờ: hiện có nhãn hay không hiện? |
+| D87 | 19/12/2026 | `AGENT_PYTHON_SANDBOX=local` vẫn còn, trong khi chiến lược ghi bỏ chạy code trong tiến trình (D23) | Mã và quyết định lệch | chờ: xoá chế độ `local`? |
+| D88 | 19/12/2026 | Bộ SEC EDGAR (EV-02, EV-04, EV-06, EV-07) | CLI thu đã có, Data Space chưa | chờ: giữ bộ SEC hay bỏ? |
+| D89 | 19/12/2026 | Hai người giải mù ≥ 150 case, đánh dấu `human_verified` (EV-17) | Cần người ngoài | chờ: làm hay bỏ? |
+| D90 | 19/12/2026 | Analyst Workspace: plan canvas, inspector, cây artifact (IA-02) | — | chờ: làm hay bỏ? |
+| D91 | 19/12/2026 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định, cùng tab lịch sử (PL-26, UI-16, UI-17) | Spec ba vai và lịch sử | chờ: duyệt spec? |
+| D92 | 19/12/2026 | Outbox qua Debezium thay relay của worker-agent (PL-24) | Relay là đường duy nhất đang chạy | chờ: chuyển hay giữ relay? |
+| D93 | 19/12/2026 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế (RES-35) | Rủi ro khi giao mã ra ngoài | chờ: viết lại lịch sử hay giữ? |
+| D94 | 19/12/2026 | `THIRD-PARTY-NOTICES.md` bị xoá ở `82c1854d` trong khi `make licenses` ghi nó | Không rõ có chủ ý | chờ: xoá có chủ ý, hay sinh lại (RES-34)? |
+| D95 | 19/12/2026 | Repo là thiết kế duy nhất; Claude Doc thiết kế hệ thống (Bj37w3AihkBFvQzPZxcrBc) là bản yêu cầu đã chụp (UC/AC/BR/ADR-28…49 qua docs/design/checklist/design-snapshot.json); lệch thì repo đúng, chỗ lệch ghi ở đây | Hai nguồn cùng nhận là chuẩn | hiệu lực |
+| D96 | 19/12/2026 | Quy ước tài liệu: một chủ đề một file, thiết kế viết hiện trạng, spec ở docs/specs/ chờ chủ sản phẩm nhận xét rồi mới sửa, xong thì gộp và xoá; quy ước ở docs/README.md §2 | Mỗi lần đổi hướng từng đẻ thêm một bộ tài liệu | hiệu lực |
+| D97 | 19/12/2026 | Mọi thay đổi không tầm thường: viết spec, dừng, sửa sau khi chủ sản phẩm nhận xét | Chủ sản phẩm quyết trước khi mã đổi | hiệu lực |
+| D98 | 19/12/2026 | Backlog chỉ giữ việc mở; dòng xoá khi xong | Việc xong tra `git log` | hiệu lực |
 
 ## 2. Họ ID cũ
 

@@ -182,7 +182,7 @@ schema vào/ra: tất định, truy vấn, hoặc ghép.
 | 7 | Planner không tưởng tượng tool; viết SQL/Python bên trong tool đã đăng ký là hợp lệ, nhãn EXPLORATORY | Có: `agentic/plan.py` từ chối tool ngoài registry |
 | 8 | Provenance bắt buộc mọi nơi | Có: biên nhận niêm phong, `query_run`, `qa.compute_run` |
 | 9 | Point-in-time: kết quả kho là "tại thời điểm truy vấn" và ghi ra | Có: `as_of` của lượt, `available_at` của snapshot |
-| 10 | Không last-write-wins: OCC cho mọi tài sản ngữ cảnh | Có: ETag và If-Match (`api/kernel/etag.py`: thiếu If-Match 428, lệch 409) |
+| 10 | Không last-write-wins: OCC cho mọi tài sản ngữ cảnh | Có: ETag và If-Match (`api/kernel/etag.py`: thiếu If-Match 428, lệch 412) |
 | 11 | Không gọi LLM cho mọi cập nhật: luật hoặc thống kê lọc trước | Có: monitor quyết bằng luật, model chỉ giải thích |
 | 12 | Agent không tự sửa production: agent, kỹ năng, sửa ngữ nghĩa đều qua eval và duyệt | Có: client thay người dùng không bao giờ duyệt (`api/kernel/auth.py`), `write_source` bị cấm |
 | 13 | Quyền kiểm trước khi sinh: ngữ cảnh đưa vào model đã lọc theo quyền người hỏi; truy vấn chạy bằng danh tính người hỏi hoặc principal có RLS/CLS | Có: `agentic/turn/prepare.py`, `query/scope.py`, tool catalog chỉ trả metadata được phép |

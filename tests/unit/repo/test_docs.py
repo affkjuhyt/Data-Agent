@@ -29,7 +29,7 @@ CODE_NAMES = {"Makefile", "Tiltfile", ".importlinter", ".env.example", "Dockerfi
 PENDING = ("docs/superpowers/",)
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
-CITATION = re.compile(r"docs/[A-Za-z0-9_./-]+\.(?:md|tsv|json|jsonl)(?:\s*§\s*(\d+(?:\.\d+)*))?")
+CITATION = re.compile(r"(?<![\w/])docs/[A-Za-z0-9_./-]+\.(?:md|tsv|json|jsonl)(?:\s*§\s*(\d+(?:\.\d+)*))?")
 HISTORY_MARKERS = ("Lỗi thời", "Đã làm (", "HEAD `")
 
 
@@ -63,7 +63,8 @@ def _markdown_sources() -> list[pathlib.Path]:
 def test_relative_links_resolve() -> None:
     broken = []
     for source in _markdown_sources():
-        for target in LINK.findall(source.read_text(encoding="utf-8")):
+        prose = re.sub(r"```.*?```|`[^`\n]*`", "", source.read_text(encoding="utf-8"), flags=re.S)
+        for target in LINK.findall(prose):
             if re.match(r"[a-z]+:", target) or target.startswith("#"):
                 continue
             file_part, _, anchor = target.partition("#")

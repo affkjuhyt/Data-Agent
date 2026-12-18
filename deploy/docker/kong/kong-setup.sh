@@ -207,7 +207,7 @@ JWKS_URI="$KONG_KC_HOST/realms/$REALM/protocol/openid-connect/certs"
 # replayed against service B. The plugin checks `aud` claim against this
 # value; Keycloak must be configured (audience mappers on aeroflow-frontend
 # client) to include each of these in the token's `aud`. See
-# docs/auth-runbook.md "JWT audience matrix".
+# docs/SECURITY.md.
 #
 # `grace_period` (10 min) keeps the previous JWKS keys valid for that long
 # after rotation — without it, every token in flight gets a 401 spike the
