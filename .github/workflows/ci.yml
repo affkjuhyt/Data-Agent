@@ -317,11 +317,10 @@ jobs:
         run: pytest tests/unit/repo/test_k8s_manifests.py -q
 
   quality-gates:
-    # Phase 0 guardrails for the SRS (architecture + dead code + strict types).
-    # import-linter is BLOCKING (its contracts pass today, so this prevents new
-    # Dependency-Rule violations). The rest are REPORT-ONLY (`|| true`) because
-    # they have a known baseline to burn down — flip them to blocking per phase.
-    name: Quality · arch + dead-code + strict (report)
+    # import-linter, knip and prettier BLOCK (each is clean); vulture still reports, over a
+    # baseline of backend findings to burn down. Strict TypeScript is the base tsconfig's, so
+    # `npm run typecheck` in Frontend · tsc checks it.
+    name: Quality · arch + dead code + format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -343,12 +342,10 @@ jobs:
           node-version: "20.19.4"
           cache: npm
       - run: npm ci
-      - name: Dead code · TypeScript (knip · report)
-        run: npm run deadcode || true
-      - name: Strict typecheck (incremental · report)
-        run: npm run typecheck:strict || true
-      - name: Prettier format check (report)
-        run: npm run format:check || true
+      - name: Dead code · TypeScript (knip · BLOCKING)
+        run: npm run deadcode
+      - name: Prettier format check (BLOCKING)
+        run: npm run format:check
 
   security-scan:
     # Supply-chain guardrails: known-CVE dependencies + filesystem vuln/secret/

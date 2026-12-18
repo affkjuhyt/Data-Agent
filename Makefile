@@ -114,8 +114,10 @@ deadcode: dev-tools  ## vulture (python) + knip (frontend): both run, fails if e
 	npm --workspace frontend run deadcode || status=1; \
 	exit $$status
 
-frontend-lint:  ## tsc --noEmit
+frontend-lint:  ## tsc --noEmit (strict), prettier --check, knip: as CI blocks them
 	npm --workspace frontend run typecheck
+	npm --workspace frontend run format:check
+	npm --workspace frontend run deadcode
 
 frontend-test:  ## vitest
 	npm --workspace frontend run test
