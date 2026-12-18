@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
+from collections.abc import Collection
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -27,6 +28,7 @@ from sqlalchemy import Select, and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs import forecast_release as release
+from libs.contracts.hitl_subject import SubjectKind
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import inbox, org
@@ -163,6 +165,43 @@ def _capabilities_for(
     return principal.capabilities if row.data_space_id is not None else org_caps
 
 
+def _holds(
+    row: inbox.HitlRequest, principal: Principal, org_caps: frozenset[str], groups: Collection[str]
+) -> bool:
+    """`_assigned_to` for one loaded row, given the caller's group names."""
+    if row.assignee_id is not None:
+        return row.assignee_id == principal.user_id
+    if row.assignee_group is not None:
+        return row.assignee_group in groups
+    return row.assignee_capability in _capabilities_for(row, principal, org_caps)
+
+
+def _excluded(row: inbox.HitlRequest, principal: Principal) -> bool:
+    return str(principal.user_id) in ((row.context or {}).get("excluded_approver_ids") or [])
+
+
+def _can_decide(
+    row: inbox.HitlRequest, principal: Principal, org_caps: frozenset[str], groups: Collection[str]
+) -> bool:
+    return (
+        row.status in PENDING
+        and _holds(row, principal, org_caps, groups)
+        and not _excluded(row, principal)
+    )
+
+
+async def _group_names(session: AsyncSession, principal: Principal) -> set[str]:
+    return set((await session.scalars(_my_groups(principal))).all())
+
+
+def _view(
+    row: inbox.HitlRequest, principal: Principal, org_caps: frozenset[str], groups: Collection[str]
+) -> HitlView:
+    view = HitlView.model_validate(row, from_attributes=True)
+    view.can_decide = _can_decide(row, principal, org_caps, groups)
+    return view
+
+
 @router.get(
     "/v1/inbox",
     response_model=Page[HitlView],
@@ -183,17 +222,39 @@ async def list_inbox(
     ],
     kind: str | None = None,
     risk: str | None = None,
-    status: str | None = None,
+    status: Annotated[
+        str | None, Query(description="A status, 'any', or (default) those still waiting")
+    ] = None,
     assignee: Annotated[
         str | None,
         Query(
-            description="'me' (default: assigned to the caller or a group of theirs) or a user id"
+            description="'me' (default without a subject or source_ref: assigned to the caller or a"
+            " group of theirs) or a user id"
         ),
     ] = None,
+    subject_kind: Annotated[
+        SubjectKind | None, Query(description="With subject_id: the requests on that object")
+    ] = None,
+    subject_id: uuid.UUID | None = None,
+    source_ref: uuid.UUID | None = None,
 ) -> Page[HitlView]:
+    if (subject_kind is None) != (subject_id is None):
+        raise Problem(422, "validation_failed", "subject_kind and subject_id are given together.")
     hitl = inbox.HitlRequest
     query = select(hitl).where(hitl.org_id == principal.org_id, _in_scope(data_space))
-    query = query.where(hitl.status == status) if status else query.where(hitl.status.in_(PENDING))
+    if status is None:
+        query = query.where(hitl.status.in_(PENDING))
+    elif status != "any":
+        query = query.where(hitl.status == status)
+    if subject_kind is not None:
+        # An object's page lists what waits on it in its space, whoever decides it.
+        query = query.where(
+            hitl.subject_kind == subject_kind,
+            hitl.subject_id == subject_id,
+            hitl.data_space_id.is_not(None),
+        )
+    if source_ref is not None:
+        query = query.where(hitl.source_ref == source_ref)
     if kind:
         query = query.where(hitl.kind == kind)
     if risk:
@@ -207,9 +268,12 @@ async def list_inbox(
             hitl.created_by == principal.user_id,
         )
     )
-    if assignee in (None, "me"):
+    if assignee is None and subject_kind is None and source_ref is None:
+        assignee = "me"
+    # Without one, an object's page or a link lists every request on it the rule above shows.
+    if assignee == "me":
         query = query.where(_assigned_to(principal, org_caps))
-    else:
+    elif assignee is not None:
         try:
             query = query.where(hitl.assignee_id == uuid.UUID(assignee))
         except ValueError as exc:
@@ -229,8 +293,9 @@ async def list_inbox(
     )
     async with transaction(ROLE, principal) as session:
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+        groups = await _group_names(session, principal)
     return Page(
-        items=[HitlView.model_validate(row, from_attributes=True) for row in rows],
+        items=[_view(row, principal, org_caps, groups) for row in rows],
         next_page_token=token,
     )
 
@@ -290,9 +355,12 @@ async def _steps(session: AsyncSession, request_id: uuid.UUID) -> list[inbox.Hit
     )
 
 
-def _detail(row: inbox.HitlRequest, steps: list[inbox.HitlApprovalStep]) -> HitlDetail:
+def _detail(
+    row: inbox.HitlRequest, steps: list[inbox.HitlApprovalStep], *, can_decide: bool = False
+) -> HitlDetail:
     return HitlDetail(
-        **HitlView.model_validate(row, from_attributes=True).model_dump(),
+        **HitlView.model_validate(row, from_attributes=True).model_dump(exclude={"can_decide"}),
+        can_decide=can_decide,
         approval_steps=[ApprovalStepView.model_validate(s, from_attributes=True) for s in steps],
     )
 
@@ -311,7 +379,8 @@ async def get_hitl(
     async with transaction(ROLE, principal) as session:
         row = await _hitl(session, request_id, principal, data_space, org_caps)
         steps = await _steps(session, row.id)
-    return _detail(row, steps)
+        groups = await _group_names(session, principal)
+    return _detail(row, steps, can_decide=_can_decide(row, principal, org_caps, groups))
 
 
 async def _is_assignee(
@@ -320,17 +389,9 @@ async def _is_assignee(
     principal: Principal,
     org_caps: frozenset[str],
 ) -> bool:
-    if row.assignee_id is not None:
-        return row.assignee_id == principal.user_id
-    if row.assignee_group is not None:
-        return bool(
-            await session.scalar(
-                select(
-                    _my_groups(principal).where(org.UserGroup.name == row.assignee_group).exists()
-                )
-            )
-        )
-    return row.assignee_capability in _capabilities_for(row, principal, org_caps)
+    by_group = row.assignee_id is None and row.assignee_group is not None
+    groups = await _group_names(session, principal) if by_group else ()
+    return _holds(row, principal, org_caps, groups)
 
 
 def _check_option(row: inbox.HitlRequest, option: str | None) -> None:
@@ -467,9 +528,8 @@ async def resolve_hitl(
         )
         if not step_approver and not await _is_assignee(session, row, principal, org_caps):
             raise Problem(403, "forbidden", "Only the assignee can resolve this request.")
-        excluded = (row.context or {}).get("excluded_approver_ids") or []
         self_steps: list[str] = []
-        if str(principal.user_id) in excluded:
+        if _excluded(row, principal):
             # Named by the module that asked (the filer, the closer of the period). Not even a
             # reassign: they would pick who approves their own request. The org's switch lifts it.
             if not principal.self_approval:

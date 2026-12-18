@@ -38,6 +38,9 @@ class HitlView(BaseModel):
     options: Any
     source_service: str
     source_ref: uuid.UUID | None
+    # The object whose page shows the request; null for one about no object.
+    subject_kind: str | None = None
+    subject_id: uuid.UUID | None = None
     parent_run_label: str | None
     assignee_id: uuid.UUID | None
     assignee_group: str | None
@@ -51,6 +54,8 @@ class HitlView(BaseModel):
     channel_card_ids: list[uuid.UUID]
     created_at: datetime.datetime
     updated_at: datetime.datetime
+    # Whether the caller may decide it now (assignee, not excluded); a listing shows others' too.
+    can_decide: bool = False
 
 
 class HitlDetail(HitlView):

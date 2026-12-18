@@ -2254,3 +2254,96 @@ async def test_a_source_data_error_waits_for_the_source_and_its_case_asks_the_ma
         # Once fixed, what the fix is does not change.
         late = await api.patch(url, headers=h, json={"fix_kind": "code"})
         assert late.status_code == 409
+
+
+def _on_metric(team: Team, metric: uuid.UUID, **values: Any) -> uuid.UUID:
+    return _hitl(team, subject_kind="metric", subject_id=metric, **values)
+
+
+async def _listed(team: Team, who: str, **params: Any) -> dict[str, dict[str, Any]]:
+    async with client(team) as api:
+        r = await api.get("/v1/inbox", params=params, headers=team.headers(who))
+    assert r.status_code == 200, r.text
+    return {item["id"]: item for item in r.json()["items"]}
+
+
+async def test_subject_filter_returns_all_assignees(team: Team) -> None:
+    metric = uuid.uuid4()
+    mine = _on_metric(team, metric, assignee_id=team.users["reviewer"])
+    theirs = _on_metric(team, metric, assignee_id=team.users["proposer"])
+    _on_metric(team, uuid.uuid4(), assignee_id=team.users["reviewer"])
+    listed = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert set(listed) == {str(mine), str(theirs)}
+    assert listed[str(mine)]["can_decide"] is True
+    assert listed[str(theirs)]["can_decide"] is False
+    assert listed[str(mine)]["subject_kind"] == "metric"
+    assert listed[str(mine)]["subject_id"] == str(metric)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"subject_kind": "metric"},
+        {"subject_id": str(uuid.uuid4())},
+        {"subject_kind": "nope", "subject_id": str(uuid.uuid4())},
+    ],
+)
+async def test_subject_filter_needs_both_params(team: Team, params: dict[str, str]) -> None:
+    async with client(team) as api:
+        r = await api.get("/v1/inbox", params=params, headers=team.headers("reviewer"))
+    assert r.status_code == 422, r.text
+    assert r.json()["code"] == "validation_failed"
+
+
+async def test_subject_filter_skips_org_wide(team: Team) -> None:
+    metric = uuid.uuid4()
+    org_wide = _on_metric(team, metric, data_space_id=None, assignee_id=team.users["reviewer"])
+    assert (
+        set(await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))) == set()
+    )
+    assert str(org_wide) in await _listed(team, "reviewer")
+
+
+async def test_subject_filter_other_space_empty(team: Team) -> None:
+    metric = uuid.uuid4()
+    _on_metric(team, metric, data_space_id=team.other_space, assignee_id=team.users["reviewer"])
+    assert await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric)) == {}
+
+
+async def test_excluded_approver_cannot_decide(team: Team) -> None:
+    metric = uuid.uuid4()
+    request = _on_metric(
+        team,
+        metric,
+        assignee_capability="approve",
+        context=Json({"excluded_approver_ids": [str(team.users["reviewer"])]}),
+    )
+    by_subject = await _listed(team, "reviewer", subject_kind="metric", subject_id=str(metric))
+    assert by_subject[str(request)]["can_decide"] is False
+    assert (await _listed(team, "reviewer"))[str(request)]["can_decide"] is False
+    assert (await _listed(team, "controller"))[str(request)]["can_decide"] is True
+
+
+async def test_source_ref_finds_closed_request(team: Team) -> None:
+    source = uuid.uuid4()
+    request = _hitl(
+        team,
+        source_ref=source,
+        assignee_id=team.users["proposer"],
+        status="approved",
+        resolved_by=team.users["proposer"],
+        resolved_at="2026-12-01",
+    )
+    found = await _listed(team, "reviewer", source_ref=str(source), status="any")
+    assert set(found) == {str(request)}
+    assert found[str(request)]["can_decide"] is False
+    assert await _listed(team, "reviewer", source_ref=str(source)) == {}
+
+
+async def test_default_list_unchanged(team: Team) -> None:
+    mine = _hitl(team, assignee_id=team.users["reviewer"])
+    _hitl(team, assignee_id=team.users["proposer"])
+    listed = await _listed(team, "reviewer")
+    assert set(listed) == {str(mine)}
+    assert listed == await _listed(team, "reviewer", assignee="me")
+    assert listed[str(mine)]["can_decide"] is True

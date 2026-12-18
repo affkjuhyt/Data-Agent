@@ -59,6 +59,9 @@ export function inboxFixture(): HitlRequest[] {
     resolved_by: null,
     resolved_at: null,
     channel_card_ids: [],
+    subject_kind: null,
+    subject_id: null,
+    can_decide: true,
     updated_at: minutesFromNow(-1),
   };
   return [

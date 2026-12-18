@@ -23485,6 +23485,11 @@
       ],
       "title": "Assignee Id"
      },
+     "can_decide": {
+      "default": false,
+      "title": "Can Decide",
+      "type": "boolean"
+     },
      "channel_card_ids": {
       "items": {
        "format": "uuid",
@@ -23602,6 +23607,29 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "subject_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Id"
+     },
+     "subject_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Kind"
      },
      "title": {
       "title": "Title",
@@ -23801,6 +23829,11 @@
       ],
       "title": "Assignee Id"
      },
+     "can_decide": {
+      "default": false,
+      "title": "Can Decide",
+      "type": "boolean"
+     },
      "channel_card_ids": {
       "items": {
        "format": "uuid",
@@ -23918,6 +23951,29 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "subject_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Id"
+     },
+     "subject_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subject Kind"
      },
      "title": {
       "title": "Title",
@@ -88344,6 +88400,7 @@
       }
      },
      {
+      "description": "A status, 'any', or (default) those still waiting",
       "in": "query",
       "name": "status",
       "required": false,
@@ -88356,11 +88413,12 @@
          "type": "null"
         }
        ],
+       "description": "A status, 'any', or (default) those still waiting",
        "title": "Status"
       }
      },
      {
-      "description": "'me' (default: assigned to the caller or a group of theirs) or a user id",
+      "description": "'me' (default without a subject or source_ref: assigned to the caller or a group of theirs) or a user id",
       "in": "query",
       "name": "assignee",
       "required": false,
@@ -88373,8 +88431,75 @@
          "type": "null"
         }
        ],
-       "description": "'me' (default: assigned to the caller or a group of theirs) or a user id",
+       "description": "'me' (default without a subject or source_ref: assigned to the caller or a group of theirs) or a user id",
        "title": "Assignee"
+      }
+     },
+     {
+      "description": "With subject_id: the requests on that object",
+      "in": "query",
+      "name": "subject_kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "agent_run",
+          "metric",
+          "dataset",
+          "data_product",
+          "document",
+          "knowledge_page",
+          "skill",
+          "pipeline",
+          "forecast_model",
+          "period_close",
+          "source",
+          "report_schedule",
+          "agent"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "With subject_id: the requests on that object",
+       "title": "Subject Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "subject_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Subject Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source_ref",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Source Ref"
       }
      },
      {
