@@ -221,7 +221,7 @@ async def test_a_snapshot_read_stops_at_its_time_limit(
 def test_two_million_adventureworks_rows_within_the_budget(
     request: pytest.FixtureRequest,
 ) -> None:
-    # PoC-2 (DATA_PIPELINE_SPEC §1 C): FactInternetSales (60 398 rows) times 34 ≈ 2 053 532 rows in
+    # PoC-2 (docs/design/data.md §5.1): FactInternetSales (60 398 rows) times 34 ≈ 2 053 532 rows in
     # ≤ 120 s; the numbers go to model/eval/snapshot-poc2.md. A minute and the AdventureWorks
     # load, so it runs only when asked: PYTEST_ARGS="-m performance <this file>".
     if "performance" not in (request.config.getoption("markexpr") or ""):

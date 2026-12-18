@@ -1,4 +1,4 @@
-"""A dataset version as an immutable Parquet file (DF-04, F-01; docs/blueprint/DATA_PIPELINE_SPEC.md §1).
+"""A dataset version as an immutable Parquet file (docs/design/data.md §5).
 
 `writer.write` copies a version's table out of PostgreSQL into Parquet (zstd, page checksums,
 provenance in the file's metadata), names it by its sha256 and puts it once in the locked bucket

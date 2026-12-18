@@ -1,8 +1,8 @@
 """SQL on snapshots, with the reader's column policies (DF-04; DF-06 replays receipts through it).
 
 A snapshot holds every column, as the version's table did: a policy applies when someone reads,
-not when the file is written, so the file stays what the data was (DATA_PIPELINE_SPEC §1 B,
-Security). The reader checks each file's sha256, then copies it into a temporary DuckDB database
+not when the file is written, so the file stays what the data was (docs/design/data.md §5.2).
+The reader checks each file's sha256, then copies it into a temporary DuckDB database
 as the reader may see it: a hidden column left out, a masked one replaced by its masking, the same
 four methods as the query path (services/worker_agent/query/scope._masked). The SQL then runs on
 that database opened read-only with external access off and the configuration locked, so it can

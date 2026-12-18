@@ -1,7 +1,7 @@
 # PoC-2: snapshot of a dataset version (DF-04)
 
 What `libs/snapshot/writer.py` costs on two million rows, to set `SNAPSHOT_MAX_ROWS`, the writer's
-defaults and the memory of the pods that call it (DATA_PIPELINE_SPEC §1 C).
+defaults and the memory of the pods that call it (docs/design/data.md §5.1).
 
 Measured 19/11/2026 by `tests/integration/worker_agent/test_snapshot.py::test_two_million_adventureworks_rows_within_the_budget`
 (`make test-integration INTEGRATION_SUITES="worker_agent:worker-agent" PYTEST_ARGS="-m performance -s tests/integration/worker_agent/test_snapshot.py"`).

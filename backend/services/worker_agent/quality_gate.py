@@ -1,23 +1,21 @@
-"""Whether a dataset's numbers may go out (DF-08, F-02; DATA_PIPELINE_SPEC §2 B, BR-116).
+"""Whether a dataset's numbers may go out (docs/design/data.md §8.4, BR-116).
 
 A dataset is held back (`blocked`) while a high-severity rule fails its last check
 (catalog.dataset.quality_state, worker_agent/quality.refresh_state) or its contract is `broken`.
 A steward who acknowledged every failing high rule (POST /v1/quality-results/{id}:acknowledge)
 lets it out with a caveat while that rule keeps failing the way it was acknowledged: the later
 checks that fail with no more violations stay acknowledged, up to ack_hours() (QUALITY_ACK_HOURS,
-7 days). A check that passes ends it, and one with more violations is a new problem, held again.
-Until 24/11 the acknowledgement was the latest result's own, so the next scheduled check (a new
-failing row) undid it within the day and the steward acknowledged the same failure every day. A
-broken contract is not acknowledged away. `warning`
-(a lower rule fails) goes out with a caveat. Either kind of warning caps the answer's trust at
-EXPLORATORY (AE-21: libs/contracts/v1/trust.trust's ceiling), on every path that answers.
+7 days); acknowledging the latest result alone would be undone by the next scheduled check. A
+check that passes ends it, and one with more violations is a new problem, held again. A broken
+contract is not acknowledged away. `warning` (a lower rule fails) goes out with a caveat. Either
+kind of warning caps the answer's trust at EXPLORATORY (libs/contracts/v1/trust.trust's ceiling).
 
-QUALITY_GATE=warn turns every block into a caveat, the rollback while the gate is new.
+QUALITY_GATE=warn turns every block into a caveat.
 
-Called where numbers leave: the governed answer before it runs (questions.py, no figure on a
-block), tiles, scheduled reports and verified queries through the executor
-(run_query(quality_gate=True), whose outcome names the warned tables), the agent's caveats
-(agentic/signals.py), a data product's review (reviews.py).
+Called where numbers leave: the agent's turn (agentic/signals.py, whose held tables present_gate
+refuses), tiles, scheduled reports and verified queries through the executor
+(run_query(quality_gate=True), whose outcome names the warned tables), a data product's review
+(reviews.py) and a monitor's backtest (monitor_backtests.py).
 """
 
 from __future__ import annotations

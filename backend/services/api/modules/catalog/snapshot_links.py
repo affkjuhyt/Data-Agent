@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 from services.api.kernel.problems import Problem
 
 SNAPSHOT_BUCKET = os.getenv("SNAPSHOT_BUCKET", "da-snapshots")
-# DATA_PIPELINE_SPEC §1 B: a snapshot link is signed for 10 minutes.
+# docs/design/data.md §5.3: a snapshot link is signed for 10 minutes.
 LINK_SECONDS = 600
 
 

@@ -6,7 +6,7 @@ an ingest.quality_rule with origin agent_suggested and status draft: it runs on 
 steward turns it active (PATCH /v1/quality-rules/{id}), and one the steward disabled, or any
 rule of the same kind on the same column, is not proposed again.
 
-Besides the four of DATA_PIPELINE_SPEC §7 (not_null, unique, in_list, match_regex) a number
+Besides not_null, unique, in_list and match_regex (docs/design/data.md §8.6) a number
 never negative on the sample is proposed range {min: 0}: a table of quantities and costs only
 had nothing else to propose.
 

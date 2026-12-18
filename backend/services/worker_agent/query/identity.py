@@ -1,4 +1,4 @@
-"""Who a query runs as on its source (AE-17, ASK_ENGINE_SPEC §6.1, F-29).
+"""Who a query runs as on its source (docs/design/data.md §11).
 
 A source reached with its service account knows nothing of the asker: the policies of the Data
 Space are written into the SQL (scope.py), the source's own grants and row security see one login.

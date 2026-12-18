@@ -1,7 +1,7 @@
 """The data-quality vocabulary shared by the api (a rule's shape) and worker-agent (its check), DF-07.
 
 Each `kind` of ingest.quality_rule is one expectation of Great Expectations Core 1.x, by name
-only (GX is not installed: DATA_PIPELINE_SPEC §2 C), and its result is kept in GX's shape. Two
+only (GX is not installed: docs/design/data.md §8.1), and its result is kept in GX's shape. Two
 parameters apply to every rule that counts rows:
 
 - `mostly` (0 < mostly ≤ 1): the rule passes while at most 1 - mostly of the rows it looks at
