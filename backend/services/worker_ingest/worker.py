@@ -619,6 +619,52 @@ def _table_name(job: ingest.IngestionJob) -> str:
     return f"ingest_{stem}_{job.id.hex[:8]}"
 
 
+_COLUMN_LABELS = (
+    "display_name",
+    "description",
+    "description_status",
+    "unit",
+    "pii_label",
+    "pii_confirmed",
+    "pii_evidence",
+)
+
+
+def _copied(row: Any, *fields: str) -> dict[str, Any]:
+    """The fields of a scanned row that are set, for its loaded copy to start from."""
+    if row is None:
+        return {}
+    return {f: getattr(row, f) for f in fields if getattr(row, f) is not None}
+
+
+async def _scanned_table(
+    session: Any, job: ingest.IngestionJob
+) -> tuple[catalog.Dataset | None, dict[str, catalog.ColumnMeta]]:
+    """The dataset the source's scan made of the job's table in the job's Data Space, and its
+    columns by source name. The copy takes their labels, the personal-data ones above all: a
+    column masked on the table would otherwise be read unmasked on its copy."""
+    ds = catalog.Dataset
+    scanned = await session.scalar(
+        select(ds)
+        .where(
+            ds.source_id == job.source_id,
+            ds.data_space_id == job.data_space_id,
+            func.concat(ds.schema_name, ".", ds.table_name) == job.source_object,
+            ds.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    if scanned is None:
+        return None, {}
+    columns = await session.scalars(
+        select(catalog.ColumnMeta).where(
+            catalog.ColumnMeta.dataset_id == scanned.id,
+            catalog.ColumnMeta.removed_in_version.is_(None),
+        )
+    )
+    return scanned, {c.name: c for c in columns}
+
+
 async def _workspace_columns(
     session: Any, table_name: str, schema: str = space_schema.SHARED
 ) -> dict[str, str]:
@@ -994,6 +1040,7 @@ async def handle(event: Event) -> None:
             now = versioning.now()
             # DF-02: the table a version's rows are in; None for a table written before versioning.
             physical = write_to if write_to != table_name else None
+            scanned, scanned_columns = await _scanned_table(session, job)
             if dataset is None:
                 session.add(
                     catalog.Dataset(
@@ -1006,7 +1053,8 @@ async def handle(event: Event) -> None:
                         # AC-04-06-05: the schema of its Data Space, not the shared one.
                         schema_name=schema,
                         table_name=table_name,
-                        display_name=job.name,
+                        display_name=(scanned and scanned.display_name) or job.name,
+                        **_copied(scanned, "description", "description_status", "steward_id"),
                         row_estimate=read,
                         enabled=True,
                         scope="data_space",
@@ -1151,9 +1199,14 @@ async def handle(event: Event) -> None:
                         ordinal=len(known) + ordinal,
                         data_type=column["type"],
                         normalized_type=_NORMALIZED[column["type"]],
-                        display_name=column["label"] if column["label"] != column["name"] else None,
                         created_by=principal_id,
                         updated_by=principal_id,
+                        **(
+                            {"display_name": column["label"]}
+                            if column["label"] != column["name"]
+                            else {}
+                        )
+                        | _copied(scanned_columns.get(column["label"]), *_COLUMN_LABELS),
                     )
                     for ordinal, column in enumerate(added)
                 )

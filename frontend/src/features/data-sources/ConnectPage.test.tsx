@@ -134,7 +134,7 @@ describe('ConnectPage', () => {
     // Any person from the user list will do; the fixture's names are not what this test checks.
     fireEvent.click(screen.getByRole('button', { name: 'Người phụ trách dbo.card_accounts' }));
     fireEvent.click((await screen.findAllByRole('option'))[0]);
-    expect(screen.getByText('Nạp lần đầu khoảng 2 triệu dòng')).toBeInTheDocument();
+    expect(screen.getByText(/Tạo 1 job nạp/)).toBeInTheDocument();
     // A personal table is enabled only once its masking is confirmed (UC-04-04 step 3).
     expect(save).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByRole('checkbox', { name: /xác nhận các cột dữ liệu cá nhân/ }));

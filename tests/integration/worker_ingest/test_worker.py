@@ -145,6 +145,101 @@ async def test_created_job_materializes_rows_and_registers_a_local_dataset(
     ]
 
 
+async def test_a_loaded_copy_keeps_the_scanned_tables_labels_and_masking(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
+) -> None:
+    """A column confirmed as personal data on the scanned table is masked on its copy too."""
+    source_table = f"source_{uuid.uuid4().hex[:8]}"
+    dsn = ddl_server["dataagent"]
+    parts = urlsplit(dsn)
+    with seed.conn.cursor() as cur:
+        cur.execute(f'CREATE TABLE public."{source_table}" (email text, balance numeric)')
+        cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES ('a@b.vn', 10)")
+    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Ingest test")
+    user = seed.row(
+        "org.app_user", org_id=org, external_id="kc-ingest", username="ingest", display_name="I"
+    )
+    space = seed.row("org.data_space", org_id=org, code="DS-ING", name="Ingest", steward_id=user)
+    source = seed.row(
+        "catalog.source",
+        org_id=org,
+        data_space_id=space,
+        name="Local source",
+        kind="postgresql",
+        host=parts.hostname,
+        port=parts.port,
+        database_name=parts.path.lstrip("/"),
+        conn_options=json.dumps({"schema": "public", "sslmode": "disable"}),
+        secret_ref=f"secret/tenants/{org}/sources/local",
+        mode="ingest",
+        status="active",
+    )
+    scanned = seed.row(
+        "catalog.dataset",
+        org_id=org,
+        data_space_id=space,
+        source_id=source,
+        origin="source",
+        schema_name="public",
+        table_name=source_table,
+        display_name="Khách hàng",
+        description="Một dòng mỗi khách hàng",
+        steward_id=user,
+        enabled=True,
+    )
+    seed.row(
+        "catalog.column_meta",
+        org_id=org,
+        dataset_id=scanned,
+        dataset_version=1,
+        name="email",
+        ordinal=0,
+        data_type="text",
+        normalized_type="string",
+        display_name="Thư điện tử",
+        pii_label="email",
+        pii_confirmed=True,
+    )
+    job = seed.row(
+        "ingest.ingestion_job",
+        org_id=org,
+        data_space_id=space,
+        source_id=source,
+        name=source_table,
+        mode="full",
+        source_object=f"public.{source_table}",
+        created_by=user,
+        updated_by=user,
+    )
+
+    async def _read(_self: worker.Reader, _org: uuid.UUID, _ref: str) -> Credentials:
+        return Credentials(str(parts.username), str(parts.password))
+
+    monkeypatch.setattr(worker.Reader, "read", _read)
+    await worker.handle(
+        Event(
+            uuid.uuid4(),
+            org,
+            "ingestion_job.created",
+            "ingestion_job",
+            job,
+            {"job_id": str(job), "principal_id": str(user)},
+        )
+    )
+
+    assert seed.one("SELECT status FROM ingest.job_run WHERE job_id = %s", job) == "succeeded"
+    copy = seed.one("SELECT target_dataset_id FROM ingest.ingestion_job WHERE id = %s", job)
+    assert copy != scanned
+    assert seed.all(
+        "SELECT display_name, description, steward_id FROM catalog.dataset WHERE id = %s", copy
+    ) == [("Khách hàng", "Một dòng mỗi khách hàng", user)]
+    assert seed.all(
+        "SELECT name, display_name, pii_label, pii_confirmed FROM catalog.column_meta"
+        " WHERE dataset_id = %s ORDER BY ordinal",
+        copy,
+    ) == [("email", "Thư điện tử", "email", True), ("balance", None, None, False)]
+
+
 async def test_an_incremental_job_reads_only_what_is_above_its_cursor(
     seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
 ) -> None:

@@ -51,6 +51,9 @@ async def load_space(
     covered = select(governance.AccessPolicy.dataset_id).where(
         governance.AccessPolicy.status == "active"
     )
+    # A source in ingest mode is asked through its loaded copies only: its scanned tables point at
+    # the source, which is never queried in place.
+    ingested = select(catalog.Source.id).where(catalog.Source.mode == "ingest")
     datasets = (
         await session.scalars(
             select(catalog.Dataset).where(
@@ -61,6 +64,11 @@ async def load_space(
                     catalog.Dataset.scope != "personal", catalog.Dataset.created_by == principal_id
                 ),
                 catalog.Dataset.id.not_in(covered),
+                or_(
+                    catalog.Dataset.source_id.is_(None),
+                    catalog.Dataset.source_id.not_in(ingested),
+                    catalog.Dataset.schema_name == space_schema.schema_for(space_id),
+                ),
                 catalog.Dataset.id.not_in(
                     await extracted_dataset.hidden(session, space_id, purpose) or [uuid.UUID(int=0)]
                 ),
