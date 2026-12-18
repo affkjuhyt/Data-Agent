@@ -68,6 +68,7 @@ const DecisionRulePage = React.lazy(() => import('./features/rules/DecisionRuleP
 const ProfilePage = React.lazy(() => import('./features/admin-platform/ProfilePage'));
 const NotificationsPage = React.lazy(() => import('./features/admin-platform/NotificationsPage'));
 const ChannelRulesPage = React.lazy(() => import('./features/admin-platform/ChannelRulesPage'));
+const RulesPage = React.lazy(() => import('./features/admin-platform/RulesPage'));
 const ShortcutsPage = React.lazy(() => import('./features/admin-platform/ShortcutsPage'));
 
 const SkillLibraryPage = React.lazy(() => import('./features/skills/SkillLibraryPage'));
@@ -283,6 +284,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     PROFILE: { render: () => <ProfilePage /> },
     NOTIFICATIONS: { render: () => <NotificationsPage /> },
     CHANNEL_RULES: { render: () => <ChannelRulesPage /> },
+    RULES: { render: () => <RulesPage /> },
     SHORTCUTS: { render: () => <ShortcutsPage /> },
   },
 };

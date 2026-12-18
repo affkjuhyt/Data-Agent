@@ -3,28 +3,26 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { formatElapsed } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import type { HitlRequest } from '../../lib/v1/types';
-import { DECISION, LIST_LABEL, decisionKindOf } from '../inbox/decision';
+import { DECISION, LIST_LABEL, decisionKindOf } from './decision';
 
 /*
- * The request list beside a detail page ("Danh sách" of "Cần bạn · So sánh hai nguồn",
- * 2225:14717): 320px, right border, 16×12 padding; each item 8px padding, radius-md, the kind
- * as a status dot, the title in Body Strong and "<agent> · <waiting>"; the open one is outlined.
+ * Pending requests, one item each (8px padding, radius-md): the kind as a status dot, the title
+ * in Body Strong and "<agent> · <waiting>"; the open one is outlined. The bell's "Chờ bạn" tab
+ * lists them; `className` makes it the side list of the old conflict screen.
  */
 export function RequestList({
   requests,
   activeId,
   onOpen,
+  className,
 }: {
   requests: HitlRequest[];
   activeId?: string;
   onOpen: (request: HitlRequest) => void;
+  className?: string;
 }) {
   return (
-    <nav
-      aria-label="Việc cần bạn"
-      className="flex w-[320px] shrink-0 flex-col gap-da-xs overflow-y-auto border-r border-border bg-card px-da-lg py-da-xl max-[1279px]:hidden"
-    >
-      <h2 className="text-foreground da-heading-3">Cần bạn · {requests.length}</h2>
+    <nav aria-label="Việc cần bạn" className={cn('flex flex-col gap-da-xs', className)}>
       {requests.map((request) => {
         const kind = decisionKindOf(request);
         const waited = (Date.now() - new Date(request.created_at).getTime()) / 1000;

@@ -113,6 +113,7 @@ export const AREA_RAILS: Partial<Record<AreaId, RailGroup[]>> = {
       items: [
         { id: 'PROFILE', label: 'Hồ sơ', icon: 'users' },
         { id: 'NOTIFICATIONS', label: 'Thông báo', icon: 'bell' },
+        { id: 'RULES', label: 'Quy tắc tự trả lời', icon: 'approve' },
         { id: 'SHORTCUTS', label: 'Phím tắt', icon: 'key' },
       ],
     },

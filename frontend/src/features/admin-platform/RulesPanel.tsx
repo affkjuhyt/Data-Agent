@@ -1,3 +1,4 @@
+import { cn } from '../../lib/utils';
 import type { BehaviorPolicy } from '../../lib/v1/types';
 import type { V1State } from '../../lib/v1/useV1';
 import type { Page } from '../../lib/v1/client';
@@ -7,7 +8,13 @@ import type { Page } from '../../lib/v1/client';
  * How much the viewer's rules handled this week (DA/Metric in success), the rules with their
  * use count, and when agents ask at all. Without rules only the explanation shows.
  */
-export function RulesPanel({ rules }: { rules: V1State<Page<BehaviorPolicy>> }) {
+export function RulesPanel({
+  rules,
+  className = 'w-[380px] border-l bg-card max-[1279px]:w-full max-[1279px]:border-l-0 max-[1279px]:border-t max-[767px]:hidden',
+}: {
+  rules: V1State<Page<BehaviorPolicy>>;
+  className?: string;
+}) {
   const items = rules.data?.items ?? [];
   // The api does not count what a rule handled yet: without the count, the panel says how many
   // rules there are instead of a number of handled requests it cannot know.
@@ -17,7 +24,7 @@ export function RulesPanel({ rules }: { rules: V1State<Page<BehaviorPolicy>> }) 
   return (
     <aside
       aria-label="Quy tắc của bạn"
-      className="flex w-[380px] shrink-0 flex-col gap-[14px] border-l border-border bg-card p-da-xl max-[1279px]:w-full max-[1279px]:border-l-0 max-[1279px]:border-t max-[767px]:hidden"
+      className={cn('flex shrink-0 flex-col gap-[14px] border-border p-da-xl', className)}
     >
       {items.length > 0 && (
         <>

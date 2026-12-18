@@ -253,7 +253,9 @@ export function AppShell({
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
         onOpenTarget={(route) =>
-          navigate(route.area, route.page ?? landingOf(route.area), route.id)
+          navigate(route.area, route.page ?? landingOf(route.area), route.id, {
+            query: route.query,
+          })
         }
       />
       {spaceReady && <RequestDrawer />}

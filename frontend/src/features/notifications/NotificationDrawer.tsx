@@ -5,6 +5,7 @@ import { Drawer } from '../../design-system/Drawer';
 import { EmptyState } from '../../design-system/EmptyState';
 import { FilterChips } from '../../design-system/FilterChips';
 import { Icon } from '../../design-system/Icon';
+import { Tabs } from '../../design-system/Tabs';
 import { formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
@@ -17,15 +18,23 @@ import {
   type AppNotification,
   type NotificationCategory,
 } from '../../lib/v1/notifications';
+import { listInbox } from '../../lib/v1/api';
+import { listResolvedThisWeek } from '../../lib/v1/inbox';
+import type { HitlRequest } from '../../lib/v1/types';
 import { useV1 } from '../../lib/v1/useV1';
+import { RequestList } from '../inbox/RequestList';
+import { ResolvedList } from '../inbox/ResolvedList';
+import { requestTarget } from '../inbox/subjectRoute';
 import { dayGroupOf, routeOf, type NotificationRoute } from './notificationRoute';
 
 /*
  * "v3.1 · Chi tiết · Trung tâm thông báo" (2072:3821, UC-08-02): a 440px drawer from the right
  * on the shared Drawer, opened from the bell. Head, category filter, rows grouped by day (unread
  * ones outlined), and pinned at the bottom where each kind of notification is delivered. Esc, the
- * scrim and ✕ close it; focus returns to the bell.
+ * scrim and ✕ close it; focus returns to the bell. "Chờ bạn" lists every request pending for the
+ * viewer and opens one on its object's page; "Đã xử lý" what was settled this week.
  */
+type Tab = 'feed' | 'pending' | 'resolved';
 type Filter = 'all' | NotificationCategory;
 
 const CHANNEL_LABEL: Record<NotificationChannel, string> = {
@@ -56,8 +65,90 @@ function DrawerBody({
   onClose: () => void;
   onOpenTarget: (route: NotificationRoute) => void;
 }) {
-  const feed = useV1(['listNotifications'], listNotifications);
+  const [tab, setTab] = useState<Tab>('feed');
   const preferences = useV1(['getNotificationPreferences'], getNotificationPreferences);
+  return (
+    <Drawer
+      open
+      width="md"
+      title="Thông báo"
+      description="Từ agent, yêu cầu HITL và hệ thống. Chọn kênh nhận cho từng loại."
+      onClose={onClose}
+      footer={
+        tab === 'feed' &&
+        preferences.data && (
+          <div className="w-full">
+            <ChannelSummary preferences={preferences.data} />
+          </div>
+        )
+      }
+    >
+      <div className="flex flex-col gap-da-lg">
+        <Tabs<Tab>
+          label="Ngăn thông báo"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: 'feed', label: 'Thông báo' },
+            { value: 'pending', label: 'Chờ bạn' },
+            { value: 'resolved', label: 'Đã xử lý' },
+          ]}
+        />
+        {tab === 'feed' && <FeedTab onClose={onClose} onOpenTarget={onOpenTarget} />}
+        {tab === 'pending' && <PendingTab onClose={onClose} onOpenTarget={onOpenTarget} />}
+        {tab === 'resolved' && <ResolvedTab />}
+      </div>
+    </Drawer>
+  );
+}
+
+function PendingTab({
+  onClose,
+  onOpenTarget,
+}: {
+  onClose: () => void;
+  onOpenTarget: (route: NotificationRoute) => void;
+}) {
+  const inbox = useV1(['listInbox', 'pending'], () => listInbox());
+  const open = (request: HitlRequest) => {
+    onClose();
+    onOpenTarget(requestTarget(request));
+  };
+  return (
+    <AsyncRegion
+      state={inbox}
+      what="việc cần bạn"
+      isEmpty={(page) => page.items.length === 0}
+      empty={
+        <EmptyState
+          icon="bell"
+          title="Không có việc nào cần bạn"
+          description="Khi agent cần bạn quyết định, việc hiện ở đây."
+        />
+      }
+    >
+      {(page) => <RequestList requests={page.items} onOpen={open} />}
+    </AsyncRegion>
+  );
+}
+
+function ResolvedTab() {
+  const resolved = useV1(['listResolvedThisWeek'], listResolvedThisWeek);
+  return (
+    <AsyncRegion state={resolved} what="việc đã xử lý">
+      {(page) => <ResolvedList items={page.items} />}
+    </AsyncRegion>
+  );
+}
+
+function FeedTab({
+  onClose,
+  onOpenTarget,
+}: {
+  onClose: () => void;
+  onOpenTarget: (route: NotificationRoute) => void;
+}) {
+  const feed = useV1(['listNotifications'], listNotifications);
   const [filter, setFilter] = useState<Filter>('all');
   // Rows opened in this sitting lose their unread outline. A2 has no call that sets read_at,
   // so the server still counts them unread.
@@ -75,55 +166,40 @@ function DrawerBody({
   const needsYou = items.filter((n) => n.category === 'needs_you').length;
 
   return (
-    <Drawer
-      open
-      width="md"
-      title="Thông báo"
-      description="Từ agent, yêu cầu HITL và hệ thống. Chọn kênh nhận cho từng loại."
-      onClose={onClose}
-      footer={
-        preferences.data && (
-          <div className="w-full">
-            <ChannelSummary preferences={preferences.data} />
-          </div>
-        )
-      }
-    >
-      <div className="flex flex-col gap-da-lg">
-        <FilterChips<Filter>
-          label="Lọc thông báo"
-          value={filter}
-          onChange={setFilter}
-          items={[
-            { value: 'all', label: 'Tất cả' },
-            { value: 'needs_you', label: needsYou > 0 ? `Cần bạn · ${needsYou}` : 'Cần bạn' },
-            { value: 'agent', label: 'Agent' },
-            { value: 'system', label: 'Hệ thống' },
-          ]}
-        />
+    <>
+      <FilterChips<Filter>
+        label="Lọc thông báo"
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { value: 'all', label: 'Tất cả' },
+          { value: 'needs_you', label: needsYou > 0 ? `Cần bạn · ${needsYou}` : 'Cần bạn' },
+          { value: 'agent', label: 'Agent' },
+          { value: 'system', label: 'Hệ thống' },
+        ]}
+      />
 
-        <AsyncRegion
-          state={feed}
-          what="thông báo"
-          isEmpty={(page) => page.items.every((n) => filter !== 'all' && n.category !== filter)}
-          empty={
-            <EmptyState
-              icon="bell"
-              title="Không có thông báo"
-              description="Khi agent cần bạn hoặc có việc xong, thông báo hiện ở đây."
-            />
-          }
-        >
-          {(page) => (
-            <NotificationGroups
-              items={page.items.filter((n) => filter === 'all' || n.category === filter)}
-              readHere={readHere}
-              onOpen={open}
-            />
-          )}
-        </AsyncRegion>
-      </div>
-    </Drawer>
+      <AsyncRegion
+        state={feed}
+        what="thông báo"
+        isEmpty={(page) => page.items.every((n) => filter !== 'all' && n.category !== filter)}
+        empty={
+          <EmptyState
+            icon="bell"
+            title="Không có thông báo"
+            description="Khi agent cần bạn hoặc có việc xong, thông báo hiện ở đây."
+          />
+        }
+      >
+        {(page) => (
+          <NotificationGroups
+            items={page.items.filter((n) => filter === 'all' || n.category === filter)}
+            readHere={readHere}
+            onOpen={open}
+          />
+        )}
+      </AsyncRegion>
+    </>
   );
 }
 

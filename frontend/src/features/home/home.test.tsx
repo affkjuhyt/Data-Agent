@@ -7,6 +7,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inboxFixture } from '../../mocks/fixtures';
 import { createHandlers } from '../../mocks/handlers';
 import type { MyMetric } from '../../lib/v1/home';
 import HomePage from './HomePage';
@@ -67,6 +68,28 @@ describe('HomePage', () => {
     expect(screen.queryByRole('region', { name: 'Dashboard của bạn' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Mới dùng\?/ }));
     expect(navigate).toHaveBeenCalledWith('home', 'HOW_IT_WORKS');
+  });
+
+  it('the home card links to the object page with ?request=', async () => {
+    server.use(
+      http.get('*/v1/inbox', () =>
+        HttpResponse.json({
+          items: [
+            {
+              ...inboxFixture()[0],
+              id: 'r-m',
+              title: 'Việc trên chỉ số',
+              subject_kind: 'metric',
+              subject_id: 'm-7',
+            },
+          ],
+          next_page_token: '',
+        }),
+      ),
+    );
+    render(<HomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Việc trên chỉ số/ }));
+    expect(navigate).toHaveBeenCalledWith('data', 'METRIC', 'm-7', { query: { request: 'r-m' } });
   });
 
   it('has the mobile read with the morning summary and the two link cards', async () => {
