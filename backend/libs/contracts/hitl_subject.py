@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, get_args
 
 SubjectKind = Literal[
     "agent_run",
@@ -20,18 +20,4 @@ SubjectKind = Literal[
     "agent",
 ]
 
-SUBJECT_KINDS: tuple[str, ...] = (
-    "agent_run",
-    "metric",
-    "dataset",
-    "data_product",
-    "document",
-    "knowledge_page",
-    "skill",
-    "pipeline",
-    "forecast_model",
-    "period_close",
-    "source",
-    "report_schedule",
-    "agent",
-)
+SUBJECT_KINDS: tuple[str, ...] = get_args(SubjectKind)

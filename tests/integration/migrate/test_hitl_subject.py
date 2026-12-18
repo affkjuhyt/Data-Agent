@@ -102,6 +102,50 @@ def test_backfill_sets_subjects(db):
     run_id, metric_id, dataset_id, close_id = new_id(), new_id(), new_id(), new_id()
     source_id, schedule_id, page_id, agent_id = new_id(), new_id(), new_id(), new_id()
 
+    page_version = new_id()
+    model_id = ins(
+        db,
+        "forecast.forecast_model",
+        org,
+        data_space_id=new_id(),
+        metric_code="m",
+        frequency="month",
+        owner_id=new_id(),
+    )
+    page = ins(
+        db,
+        "context.knowledge_page",
+        org,
+        data_space_id=new_id(),
+        kind="topic",
+        subject_kind="topic",
+        slug="trang-thu",
+        title="t",
+        owner_id=new_id(),
+    )
+    ins(
+        db,
+        "context.knowledge_page_version",
+        org,
+        id=page_version,
+        page_id=page,
+        version=1,
+        origin="manual",
+        body="b",
+        body_sha256="x",
+    )
+    forecast_version = ins(
+        db,
+        "forecast.model_version",
+        org,
+        model_id=model_id,
+        version=1,
+        algorithm="ets",
+        training_from="2025-01-01",
+        training_to="2025-12-31",
+    )
+    page_proposal = _proposal(db, org, "knowledge_page", target_ref=page_version)
+    forecast_proposal = _proposal(db, org, "forecast_model", target_ref=forecast_version)
     metric_proposal = _proposal(db, org, "metric_change", diff=Json({"metric_id": str(metric_id)}))
     schema_proposal = _proposal(db, org, "schema_change", target_ref=dataset_id)
     requests = {
@@ -111,7 +155,13 @@ def test_backfill_sets_subjects(db):
         "period": _request(
             db, org, "period_exception", context=Json({"period_close_id": str(close_id)})
         ),
-        "drift": _request(db, org, "schema_drift", context=Json({"source_id": str(source_id)})),
+        "drift": _request(
+            db,
+            org,
+            "schema_drift",
+            source_service="acquire",
+            context=Json({"source_id": str(source_id)}),
+        ),
         "report": _request(
             db, org, "report_publish", context=Json({"report_schedule_id": str(schedule_id)})
         ),
@@ -132,6 +182,8 @@ def test_backfill_sets_subjects(db):
             status="approved",
             resolved_at="2026-12-01T00:00:00Z",
         ),
+        "page_proposal": _request(db, org, "approve_proposal", source_ref=page_proposal),
+        "forecast": _request(db, org, "approve_proposal", source_ref=forecast_proposal),
         "no_proposal": _request(db, org, "approve_proposal", source_ref=new_id()),
     }
 
@@ -147,6 +199,8 @@ def test_backfill_sets_subjects(db):
         "report": ("report_schedule", schedule_id),
         "finding": ("knowledge_page", page_id),
         "task": ("agent", agent_id),
+        "page_proposal": ("knowledge_page", page),
+        "forecast": ("forecast_model", model_id),
         "monitor": None,
         "closed": None,
         "no_proposal": None,

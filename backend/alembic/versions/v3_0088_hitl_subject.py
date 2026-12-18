@@ -64,7 +64,7 @@ FROM_REQUEST = (
     ("checkpoint", "TRUE", "agent_run", "h.source_ref::text"),
     ("budget", "TRUE", "agent_run", "h.source_ref::text"),
     ("period_exception", "TRUE", "period_close", "h.context->>'period_close_id'"),
-    ("schema_drift", "TRUE", "source", "h.context->>'source_id'"),
+    ("schema_drift", "h.source_service = 'acquire'", "source", "h.context->>'source_id'"),
     ("report_publish", "TRUE", "report_schedule", "h.context->>'report_schedule_id'"),
     ("knowledge_finding", "TRUE", "knowledge_page", "h.context->>'page_id'"),
     ("data_review", "h.source_service = 'ingest'", "dataset", "h.context->>'dataset_id'"),
@@ -80,17 +80,14 @@ FROM_PROPOSAL = (
     ("document_validity", "document", "p.target_ref::text"),
     ("skill_publish", "skill", "p.diff->>'skill_id'"),
     ("pipeline_steps", "pipeline", "p.target_ref::text"),
-    ("forecast_model", "forecast_model", "p.target_ref::text"),
 )
 
-# A knowledge_page proposal's target_ref is the version, whose page is the subject.
-KNOWLEDGE_PAGE_PROPOSAL = f"""
-UPDATE inbox.hitl_request h SET subject_kind = 'knowledge_page', subject_id = v.page_id
-  FROM inbox.proposal p
-  JOIN context.knowledge_page_version v ON v.id = p.target_ref AND v.org_id = p.org_id
- WHERE {LIVE} AND h.kind = 'approve_proposal' AND p.kind = 'knowledge_page'
-   AND p.id = h.source_ref AND p.org_id = h.org_id
-"""
+# These proposals' target_ref is a version; the page or model it belongs to is the subject.
+# (proposal kind, subject kind, version table, the version's column holding the subject)
+FROM_VERSION = (
+    ("knowledge_page", "knowledge_page", "context.knowledge_page_version", "page_id"),
+    ("forecast_model", "forecast_model", "forecast.model_version", "model_id"),
+)
 
 
 def backfill_statements() -> list[str]:
@@ -111,7 +108,16 @@ UPDATE inbox.hitl_request h SET subject_kind = '{subject}', subject_id = ({expr}
 """
         for kind, subject, expr in FROM_PROPOSAL
     ]
-    statements.append(KNOWLEDGE_PAGE_PROPOSAL)
+    statements += [
+        f"""
+UPDATE inbox.hitl_request h SET subject_kind = '{subject}', subject_id = v.{column}
+  FROM inbox.proposal p
+  JOIN {table} v ON v.id = p.target_ref AND v.org_id = p.org_id
+ WHERE {LIVE} AND h.kind = 'approve_proposal' AND p.kind = '{kind}'
+   AND p.id = h.source_ref AND p.org_id = h.org_id
+"""
+        for kind, subject, table, column in FROM_VERSION
+    ]
     return statements
 
 
