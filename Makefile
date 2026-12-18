@@ -102,10 +102,10 @@ api-types:  ## dump the api OpenAPI to frontend/src/lib/v1/openapi.json and gene
 	node frontend/scripts/api-types.mjs
 
 # Stdlib only and reads files, like tests/run_suites.py, so it runs on the host interpreter.
-design-checklist:  ## rewrite docs/v3/10-design-checklist.md: design coverage from code evidence + status.tsv
+design-checklist:  ## rewrite docs/design/checklist/coverage.md: design coverage from code evidence + status.tsv
 	python3 tests/design_checklist.py
 
-design-audit:  ## fail when 10-design-checklist.md is stale or a declared status contradicts the evidence
+design-audit:  ## fail when docs/design/checklist/coverage.md is stale or a declared status contradicts the evidence
 	python3 tests/design_checklist.py --check
 
 deadcode: dev-tools  ## vulture (python) + knip (frontend): both run, fails if either finds dead code

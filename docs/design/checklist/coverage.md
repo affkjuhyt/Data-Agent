@@ -1,9 +1,9 @@
-# 08. Checklist độ phủ thiết kế
+# Checklist độ phủ thiết kế
 
 > Tệp sinh bởi `make design-checklist` (`tests/design_checklist.py`); đừng sửa tay. Nguồn: bản chụp tài liệu
-> thiết kế hệ thống ở `docs/v3/checklist/design-snapshot.json` (tab 2, 4, 6, 8), A2 ở
+> thiết kế hệ thống ở `docs/design/checklist/design-snapshot.json` (tab 2, 4, 6, 8), A2 ở
 > `backend/services/api/catalogue/a2_endpoints.json`, DDL ở `backend/alembic/sql/dataagent*.sql`, và trạng thái
-> người và agent khai ở `docs/v3/checklist/status.tsv`. Cách dùng ở [checklist/README.md](checklist/README.md).
+> người và agent khai ở `docs/design/checklist/status.tsv`. Cách dùng ở [README.md](README.md).
 
 ## Tổng quan
 

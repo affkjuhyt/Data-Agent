@@ -47,7 +47,7 @@ On top of the level, a test may carry kinds — `contract`, `security`, `resilie
 it proves. A malformed req ID fails collection. `--req-report-dir DIR` writes one JSON
 per run and `python3 tests/req_coverage.py DIR/*.json` merges them into coverage per
 requirement. Which acceptance criterion a test proves is declared the same way
-(`pytest.mark.req("AC-…")`, [docs/v3/checklist/README.md](../docs/v3/checklist/README.md)).
+(`pytest.mark.req("AC-…")`, [docs/design/checklist/README.md](../docs/design/checklist/README.md)).
 
 ## Running
 

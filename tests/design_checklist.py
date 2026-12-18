@@ -1,10 +1,10 @@
 """Design coverage checklist: what of the V3 system design exists in the repo.
 
-    python3 tests/design_checklist.py           # rewrite docs/v3/10-design-checklist.md
+    python3 tests/design_checklist.py           # rewrite docs/design/checklist/coverage.md
     python3 tests/design_checklist.py --check   # also fail on audit findings or a stale file
 
-Several agents build the design at once (docs/v3/README.md), so "what is done" cannot live in
-anyone's head. The design's items come from docs/v3/checklist/design-snapshot.json (use cases with
+Several agents build the design at once (docs/README.md), so "what is done" cannot live in
+anyone's head. The design's items come from docs/design/checklist/design-snapshot.json (use cases with
 their acceptance criteria, the traceability matrix, business rules, screens, ADRs, taken from the
 design doc) plus the A2 snapshot and the generated DDL. Against them this reads two kinds of truth:
 
@@ -12,7 +12,7 @@ design doc) plus the A2 snapshot and the generated DDL. Against them this reads 
     with `endpoint("METHOD", "/v1/...")`), a table created in backend/alembic/sql/dataagent*.sql, a
     test that names an acceptance criterion (`pytest.mark.req("AC-<uc>-<nn>")`, or the id in a test
     name or comment), code that names a business rule (BR-142);
-  * what people and agents declare in docs/v3/checklist/status.tsv (id, status, owner, note), for
+  * what people and agents declare in docs/design/checklist/status.tsv (id, status, owner, note), for
     what code cannot show: a screen matching Figma, an ADR followed, a criterion checked by hand.
 
 The audit flags a declaration the evidence contradicts (a use case marked done with an endpoint,
@@ -34,9 +34,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SNAPSHOT = ROOT / "docs/v3/checklist/design-snapshot.json"
-STATUS = ROOT / "docs/v3/checklist/status.tsv"
-OUTPUT = ROOT / "docs/v3/10-design-checklist.md"
+SNAPSHOT = ROOT / "docs/design/checklist/design-snapshot.json"
+STATUS = ROOT / "docs/design/checklist/status.tsv"
+OUTPUT = ROOT / "docs/design/checklist/coverage.md"
 A2 = ROOT / "backend/services/api/catalogue/a2_endpoints.json"
 # The audit schema lives in its own database (ADR-01), hence its own DDL file.
 DDL_FILES = (
@@ -276,17 +276,17 @@ def render(
             c[st.get(i, Status()).status] += 1
         return ", ".join(f"{k} {c[k]}" for k in STATUSES if c[k])
 
-    w("# 08. Checklist độ phủ thiết kế")
+    w("# Checklist độ phủ thiết kế")
     w("")
     w(
         "> Tệp sinh bởi `make design-checklist` (`tests/design_checklist.py`); đừng sửa tay. Nguồn: bản chụp tài liệu"
     )
-    w("> thiết kế hệ thống ở `docs/v3/checklist/design-snapshot.json` (tab 2, 4, 6, 8), A2 ở")
+    w("> thiết kế hệ thống ở `docs/design/checklist/design-snapshot.json` (tab 2, 4, 6, 8), A2 ở")
     w(
         "> `backend/services/api/catalogue/a2_endpoints.json`, DDL ở `backend/alembic/sql/dataagent*.sql`, và trạng thái"
     )
     w(
-        "> người và agent khai ở `docs/v3/checklist/status.tsv`. Cách dùng ở [checklist/README.md](checklist/README.md)."
+        "> người và agent khai ở `docs/design/checklist/status.tsv`. Cách dùng ở [README.md](README.md)."
     )
     w("")
     w("## Tổng quan")

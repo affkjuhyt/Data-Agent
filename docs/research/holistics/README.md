@@ -1,6 +1,6 @@
 # Chức năng thiết kế Holistics
 
-Ngày 13/12/2026. Nguồn là docs Holistics 4.0 (https://docs.holistics.io/docs/) và blog, ghi trong `research_notes/Chức năng thiết kế Holistics/`.
+Ngày 13/12/2026. Nguồn là docs Holistics 4.0 (https://docs.holistics.io/docs/) và blog, ghi chi tiết trong [bao-cao.md](bao-cao.md), [khung-lam-viec.md](khung-lam-viec.md), [lop-du-lieu.md](lop-du-lieu.md) và [blog.md](blog.md).
 
 ## Khung
 
