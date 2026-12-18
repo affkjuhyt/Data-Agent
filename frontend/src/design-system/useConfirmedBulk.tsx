@@ -20,7 +20,7 @@ export function useConfirmedBulk<T>({
 }: {
   act: (row: T) => Promise<unknown>;
   invalidates: QueryKey[];
-  /** Lower case, as in the toast: "xoá", "lưu trữ". */
+  /** Lower case: the toast puts it mid-sentence. */
   verb: string;
   noun: string;
   name: (row: T) => string;

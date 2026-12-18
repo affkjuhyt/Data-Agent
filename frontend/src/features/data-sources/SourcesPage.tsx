@@ -261,10 +261,7 @@ export default function SourcesPage() {
               <Button
                 size="sm"
                 kind="ghost"
-                onClick={() => {
-                  restore.run(rows);
-                  clear();
-                }}
+                onClick={() => restore.run(rows, { onSuccess: clear })}
               >
                 Khôi phục
               </Button>
