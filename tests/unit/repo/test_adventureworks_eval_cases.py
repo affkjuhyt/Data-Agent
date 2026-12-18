@@ -19,7 +19,7 @@ SEED = (ROOT / "deploy" / "docker" / "sql" / "v3-adventureworks-context.sql").re
     encoding="utf-8"
 )
 CASES = yaml.safe_load((ROOT / "deploy" / "docker" / "eval" / "ds-aw-cases.yaml").read_text())
-SHEET = (ROOT / "docs" / "v3" / "eval" / "ds-aw-blind-sheet.md").read_text(encoding="utf-8")
+SHEET = (ROOT / "docs" / "eval" / "ds-aw-blind-sheet.md").read_text(encoding="utf-8")
 CONFIGMAPS = (ROOT / "deploy" / "k8s" / "create-configmaps.sh").read_text(encoding="utf-8")
 DS_AW = "a0000000-0000-0000-0000-000000000a01"
 
