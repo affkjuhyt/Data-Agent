@@ -1,4 +1,4 @@
-"""A monitor evaluated on its schedule (AL-10, ANALYTICS_SPEC F-20): schedules/targets.py keeps one
+"""A monitor evaluated on its schedule (docs/design/analytics.md §9): schedules/targets.py keeps one
 Temporal Schedule per active monitor (kind `monitor`, its cron read where the organisation is),
 and each firing calls `evaluate`.
 
@@ -6,8 +6,7 @@ The evaluation is deterministic and is the backtest's (monitor_backtests.figures
 in force is read in place as the monitor's owner, cut by period and by the monitor's split, and
 the rule is judged on the last complete period that has a figure. The quality gate comes first:
 a dataset its rules or contract hold back is not read and nothing fires (`skipped
-QUALITY_BLOCKED`). A seasonal rule needs a model this worker does not have and is skipped as
-unsupported, as its backtest says.
+QUALITY_BLOCKED`). A rule kind the backtest does not judge is skipped as unsupported.
 
 One alert per monitor and period (dedup_key = the period's label) holds every member that fired,
 each as a figure with the query_run that read it. A member already in an alert of that period is

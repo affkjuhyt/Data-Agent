@@ -510,9 +510,8 @@ async def run_bulletin(
             .where(monitor.EventBulletin.event_id == event.id, monitor.EventBulletin.kind == "pre")
             .with_for_update()
         )
-        # No worker takes event_bulletin.requested (the forecast agent's bulletin is deferred,
-        # docs/blueprint/STRATEGY.md §6): refused after the state checks, before a bulletin is
-        # written or re-issued.
+        # No worker takes event_bulletin.requested (docs/design/analytics.md §9.7): refused after
+        # the state checks, before a bulletin is written or re-issued.
         if bulletin is not None and bulletin.status == "preparing":
             raise Problem(
                 409, "invalid_state", "The pre-period bulletin is already being prepared."

@@ -1,4 +1,4 @@
-"""The plan an investigation opened from an alert starts with (AL-11, ANALYTICS_SPEC F-20 B.4).
+"""The plan an investigation opened from an alert starts with (docs/design/analytics.md §9.6).
 
 The api seeds it in the workspace it creates from the alert, and the notebook shows it; the worker
 runs the same plan when the investigation's question reaches Ask. Both build it here from the
@@ -8,7 +8,7 @@ never runs a plan read back from the workspace's params, which an editor may cha
 Its steps are the agent's PlanStep shape (worker_agent/agentic/plan.py): the metric in the
 alert's period against the one before, then that change broken down by every dimension the asker
 may cut by (explain_change reads an empty list so, with the asker's rights, when it runs).
-Nothing runs until the person asks (L4, 01 §2.3).
+Nothing runs until the person asks.
 """
 
 from __future__ import annotations

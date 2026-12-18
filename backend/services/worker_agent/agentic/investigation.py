@@ -1,10 +1,11 @@
-"""The prepared plan of an investigation opened from an alert (AL-11, ANALYTICS_SPEC F-20 B.4).
+"""The prepared plan of an investigation opened from an alert (docs/design/analytics.md §9.6).
 
 The api creates the investigation as a workspace (created_from alert) and shows its plan in the
 notebook; "Chạy điều tra" sends the plan's question to Ask in a new conversation put in that
 workspace (qa.conversation.workspace_id, checked by the api against the asker's rights). The
 conversation's first question then runs that plan instead of one the planner writes: the router
-gives it to the agent (router.py, INVESTIGATION) and the engine takes it as its plan (engine.plan).
+gives it to the agent (router.py, INVESTIGATION) and the turn takes it as its plan
+(turn/planning.plan).
 
 The plan is built again here from the alert the workspace was created from (its
 created_from_ref, which no edit changes) by the same function the api used

@@ -1,6 +1,6 @@
 """What other api modules may ask the monitor module (ADR-28: through this, not its tables).
 
-An investigation opened from an alert (AL-11, ANALYTICS_SPEC F-20 B.4) is a workspace the
+An investigation opened from an alert (docs/design/analytics.md §9.6) is a workspace the
 workspace module creates; it asks here what the alert is about: its metric, its period and the
 dimension its monitor is split by, from the caller's Data Space only.
 """

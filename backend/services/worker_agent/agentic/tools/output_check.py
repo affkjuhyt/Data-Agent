@@ -1,4 +1,4 @@
-"""What the analysis code computes, checked for meaning (AL-06, ANALYTICS_SPEC §B.2 step 5).
+"""What the analysis code computes, checked for meaning (docs/design/analytics.md §8.6).
 
 The sandbox makes the code safe to run; it does not make its numbers mean anything. Summing a
 ratio (the conversion rates of three regions added up), a share of a distinct count, a running

@@ -1,4 +1,4 @@
-"""A monitor evaluated on its schedule raises alerts (AL-10, ANALYTICS_SPEC F-20), on the bank of
+"""A monitor evaluated on its schedule raises alerts (docs/design/analytics.md §9), on the bank of
 test_answers.py: NPL_RATIO is 0% in 08/2026 and 10% in 09/2026 (both regions at 10%), DU_NO 500
 then 3000. Evaluated at 07:00 in Hà Nội on 23/11/2026, 09/2026 is the last complete period with a
 figure."""

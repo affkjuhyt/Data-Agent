@@ -1,4 +1,4 @@
-"""DuckDB for the analysis code, with its configuration locked (AL-05, ANALYTICS_SPEC §B.2).
+"""DuckDB for the analysis code, with its configuration locked (docs/design/analytics.md §8.4).
 
 Joins over several datasets, windows, pivots and percentiles are SQL's to write, and pandas' are
 slow and easy to get wrong. The code gets one function, `sql("SELECT … FROM d1 JOIN d2 …")`, which

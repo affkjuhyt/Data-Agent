@@ -1,4 +1,4 @@
-"""An investigation opened from an alert (AL-11, ANALYTICS_SPEC F-20 B.4): a workspace created
+"""An investigation opened from an alert (docs/design/analytics.md §9.6): a workspace created
 from the alert, seeded with its metric, its period and a two-step plan, which nothing runs."""
 
 from __future__ import annotations

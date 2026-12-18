@@ -1,6 +1,6 @@
-"""An investigation opened from an alert runs the plan it was opened with (AL-11, ANALYTICS_SPEC
-F-20 B.4): the first question of a conversation put in that workspace goes to the agent with the
-plan built from the alert, not from the workspace's params, and nothing else does."""
+"""An investigation opened from an alert runs the plan it was opened with (docs/design/analytics.md
+§9.6): the first question of a conversation put in that workspace goes to the agent with the plan
+built from the alert, not from the workspace's params, and nothing else does."""
 
 from __future__ import annotations
 

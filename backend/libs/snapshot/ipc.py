@@ -65,7 +65,7 @@ def encode_table(data: pa.Table) -> bytes:
 
 
 def sha256(data: bytes) -> str:
-    """The stream's digest, what a compute run records of its input (ANALYTICS_SPEC §B.6)."""
+    """The stream's digest, as a compute run records an input (docs/design/analytics.md §7.3)."""
     return hashlib.sha256(data).hexdigest()
 
 

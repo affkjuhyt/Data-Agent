@@ -1,5 +1,5 @@
-"""The chart validator (AL-03, ANALYTICS_SPEC §B.2): a chart is checked against its data before it
-is drawn.
+"""The chart validator (docs/design/analytics.md §5.2): a chart is checked against its data before
+it is drawn.
 
 A chart could be drawn wrong while every figure in it was right: a share of a COUNT DISTINCT
 (customers counted once per region do not add to the customers), a measure that never moves, two
@@ -14,7 +14,7 @@ Deterministic, no model. An issue whose cause is a declaration the steward can f
 declared additive whose SQL is a distinct count) carries a `proposal`, which the caller files in
 the Review Inbox: nothing here changes the semantic layer.
 
-`CHART_CHECK=off` turns it off (one release, the spec's rollback).
+`CHART_CHECK=off` turns it off.
 """
 
 from __future__ import annotations

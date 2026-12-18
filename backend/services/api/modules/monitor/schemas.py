@@ -152,7 +152,7 @@ def _html() -> list[ReportFormat]:
 
 def _rendered(value: list[ReportFormat] | None) -> list[ReportFormat] | None:
     """AL-13: the worker renders html and xlsx; a PDF needs a headless browser and Vietnamese
-    fonts in its image, left for later (ANALYTICS_SPEC §7), so asking for one is refused rather
+    fonts in its image (docs/design/analytics.md §11.2), so asking for one is refused rather
     than run into a `not_supported` output."""
     if value is not None and "pdf" in value:
         raise ValueError("a report is rendered as html or xlsx; pdf is not rendered yet")
