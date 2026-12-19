@@ -286,10 +286,12 @@ và mở lại được.
     chấm "đang chạy" khi có câu chưa xong, nhãn "Phiên" khi thuộc một phiên làm việc. Kênh `api` ẩn mặc định.
   - Menu `⋯` của dòng: Đổi tên tại chỗ (Enter lưu, Esc huỷ), Ghim / Bỏ ghim (`PATCH`, không đổi thứ tự theo
     thời gian), Xoá (toast "Hoàn tác" gọi `:restore`). Xoá chỉ ẩn: câu trả lời, biên nhận và báo sai còn nguyên.
+    Xoá hội thoại đang mở thì Hỏi đáp về cuộc trò chuyện mới. API từ chối thao tác nào thì toast lỗi kèm lý do.
+  - Danh sách đọc lại khi một câu hỏi được nhận và khi lượt của nó xong (`useQuestionStream`).
   - Ô tìm khớp tiêu đề và nội dung các câu hỏi, tìm ở server.
   - Dưới 1024px cột ẩn; nút "Cuộc trò chuyện" trên đầu Hỏi đáp mở cùng danh sách trong `Drawer`.
-  - Mở link của hội thoại đã xoá (`GET` trả 410): `Notice` "Hội thoại này đã xoá" kèm nút Khôi phục, không phải
-    trang lỗi chung.
+  - Mở link của hội thoại đã xoá (`GET` trả 410): `Notice` "Hội thoại này đã xoá" kèm nút Khôi phục (chờ
+    `:restore` xong rồi mở lại), không phải trang lỗi chung.
 - Trang `/analyst/conversations` (`ConversationsPage`, theo hợp đồng trang quản lý §4.2): tìm, lọc theo kênh và
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
 - Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),

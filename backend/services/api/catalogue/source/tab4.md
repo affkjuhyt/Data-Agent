@@ -80,7 +80,7 @@ Mỗi nhóm ghi dịch vụ sở hữu. Cột Use case dùng số rút gọn (01
 
 ### Hỏi đáp
 
-Dịch vụ: Agent runtime (qa). 17 endpoint.
+Dịch vụ: Agent runtime (qa). 23 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |

@@ -59,6 +59,8 @@ screens:
 
   analyst/ASK:
     primary_gets: ["/v1/conversations"]
+  analyst/CONVERSATIONS:
+    primary_gets: ["/v1/conversations"]
   analyst/SESSIONS:
     primary_gets: ["/v1/workspaces"]
   analyst/REPORT:
