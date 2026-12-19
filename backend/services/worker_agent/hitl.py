@@ -119,6 +119,7 @@ async def open_request(event: Event) -> None:
     answer = behavior_rules.option_of(by_rule, p.get("options") or []) if by_rule else None
     if by_rule is not None and answer is not None:
         context["answered_by_rule"] = {"id": str(by_rule.id), "description": by_rule.description}
+    subject = p.get("subject") or {}
     async with scoped_session(ROLE, event.org_id, created_by) as session:
         if await session.scalar(
             select(inbox.HitlRequest.id).where(inbox.HitlRequest.id == request_id)
@@ -137,8 +138,8 @@ async def open_request(event: Event) -> None:
                 options=p.get("options") or [],
                 source_service=p["source_service"],
                 source_ref=_uuid(p.get("source_ref")),
-                subject_kind=(p.get("subject") or {}).get("kind"),
-                subject_id=_uuid((p.get("subject") or {}).get("id")),
+                subject_kind=subject.get("kind"),
+                subject_id=_uuid(subject.get("id")),
                 parent_run_label=p.get("parent_run_label"),
                 assignee_id=assignee_id,
                 assignee_group=p.get("assignee_group"),

@@ -1102,7 +1102,7 @@ export function createDocumentHandlers(approvals: ApprovalSource[] = []) {
   let views = viewsFixture();
   let issues = issuesFixture();
   const validity = validityFixture();
-  // A relation the agent proposed is a document_validity proposal in its reviewer's Cần bạn.
+  // A relation the agent proposed is a document_validity proposal in its reviewer's inbox.
   const validityProposal = (documentId: string) => `prop-validity-${documentId}`;
   approvals.push(() =>
     Object.values(validity)

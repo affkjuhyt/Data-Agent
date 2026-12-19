@@ -175,7 +175,7 @@ export default function WritebackPage() {
                 {wb.approvers.length === 0 && (
                   <p className="text-foreground da-body-small">
                     {wb.status === 'pending_approval'
-                      ? 'Người có quyền duyệt ghi ngược quyết định trong Cần bạn.'
+                      ? 'Người có quyền duyệt ghi ngược quyết định trong mục "Chờ bạn" của chuông thông báo.'
                       : 'Không có thông tin người duyệt.'}
                   </p>
                 )}

@@ -3,7 +3,7 @@
  * block lists what waits on the subject, ?request= opens the drawer, a decision closes it.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, RouterProvider, useRouterState } from '@tanstack/react-router';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -88,7 +88,10 @@ afterAll(() => server.close());
 
 function MetricPage() {
   const { routeId, activeModule } = useAppState();
-  if (activeModule === 'home') return routeId ? <LegacyRequest /> : <p>Trang chủ</p>;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (activeModule === 'home') {
+    return pathname.startsWith('/home/request') ? <LegacyRequest /> : <p>Trang chủ</p>;
+  }
   return <SubjectRequests subjectKind="metric" subjectId={routeId} />;
 }
 
@@ -128,12 +131,16 @@ describe('SubjectRequests', () => {
     expect(within(block).getByRole('button', { name: 'Xem và quyết định' })).toBeInTheDocument();
   });
 
-  it('a row with can_decide=false shows "Giao cho <tên>" and no action buttons', async () => {
+  it('a row with can_decide=false shows "Giao cho <tên>" and a read-only "Xem" that opens the drawer', async () => {
     rows = [onMetric({ can_decide: false, assignee_id: LONG })];
-    at(`/data/metric/${METRIC}`);
+    const router = at(`/data/metric/${METRIC}`);
     const block = await screen.findByRole('region', { name: /Việc chờ bạn ở đây/ });
     expect(await within(block).findByText('Giao cho Phạm Đức Long')).toBeInTheDocument();
-    expect(within(block).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(block).queryByRole('button', { name: 'Xem và quyết định' })).toBeNull();
+    fireEvent.click(within(block).getByRole('button', { name: 'Xem' }));
+    await waitFor(() => expect(requestParam(router)).toBe(clarification.id));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).queryByRole('button', { name: 'Xác nhận lựa chọn' })).toBeNull();
   });
 
   it('clicking "Xem và quyết định" sets ?request=<id>', async () => {
@@ -146,6 +153,28 @@ describe('SubjectRequests', () => {
 });
 
 describe('RequestDrawer', () => {
+  it('closing a drawer opened in the app goes back; a pasted ?request= is replaced in place', async () => {
+    rows = [onMetric({ can_decide: false, assignee_id: LONG })];
+    const router = at(`/data/metric/${METRIC}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem' }));
+    const drawer = await screen.findByRole('dialog');
+    const entries = router.history.length;
+    fireEvent.keyDown(drawer, { key: 'Escape' });
+    await waitFor(() => expect(requestParam(router)).toBeNull());
+    expect(router.history.length).toBe(entries);
+    router.history.forward();
+    await waitFor(() => expect(requestParam(router)).toBe(clarification.id));
+  });
+
+  it('closing a drawer opened from a pasted URL replaces the entry', async () => {
+    rows = [onMetric({ can_decide: false, assignee_id: LONG })];
+    const router = at(`/data/metric/${METRIC}?request=${clarification.id}`);
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.keyDown(drawer, { key: 'Escape' });
+    await waitFor(() => expect(requestParam(router)).toBeNull());
+    expect(router.history.length).toBe(1);
+  });
+
   it('?request=<id> opens the drawer; deciding closes it, removes the param and refetches the block', async () => {
     rows = [onMetric()];
     const router = at(`/data/metric/${METRIC}?request=${clarification.id}`);
@@ -304,6 +333,23 @@ describe('LegacyRequest', () => {
     const drawer = await screen.findByRole('dialog');
     expect(await within(drawer).findByText(/Kết quả: Đã trả lời/)).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Xác nhận lựa chọn' })).toBeNull();
+  });
+
+  it('legacy link with a non-uuid id (422) is gone too', async () => {
+    server.use(
+      http.get('*/v1/inbox', () =>
+        HttpResponse.json({ status: 422, code: 'invalid', detail: 'x' }, { status: 422 }),
+      ),
+    );
+    const router = at('/needs-you/proposal/not-a-uuid');
+    expect(await screen.findByText('Yêu cầu này đã được xử lý hoặc không còn')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
+  });
+
+  it('legacy link with no id goes home with the not-found message', async () => {
+    const router = at('/home/request');
+    expect(await screen.findByText('Yêu cầu này đã được xử lý hoặc không còn')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home'));
   });
 
   it('legacy link to nothing shows the not-found message on home', async () => {

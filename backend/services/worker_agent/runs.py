@@ -1689,8 +1689,8 @@ async def _wait_timer(event: Event, timer: str, request_id: uuid.UUID) -> None:
             # An event, not a sentence: the screen keeps showing what the run waits for.
             run.narrative = [*(run.narrative or []), {"event": "reminder", "at": now.isoformat()}]
             title = f"Nhắc: {owner.name} đang chờ bạn duyệt"
-            body = "Lượt chạy đang chờ quyết định của bạn trong Cần bạn."
-            kind, link = "hitl", "/needs-you"
+            body = "Lượt chạy đang chờ quyết định của bạn trong mục Chờ bạn của chuông thông báo."
+            kind, link = "hitl", "/home?inbox=open"
         else:
             message = (
                 "Không ai duyệt trong 7 ngày nên lượt chạy tự huỷ; ngữ cảnh của lượt mở lại được "

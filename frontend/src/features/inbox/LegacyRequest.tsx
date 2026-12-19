@@ -21,8 +21,9 @@ export default function LegacyRequest() {
   );
   const first = found.data?.items[0];
   // A refused id is gone too; any other failure stays here with a retry.
-  const refused = found.error instanceof V1Error && [400, 403, 404].includes(found.error.status);
-  const missing = refused || Boolean(found.data && !first);
+  const refused =
+    found.error instanceof V1Error && [400, 403, 404, 422].includes(found.error.status);
+  const missing = refused || Boolean(found.data && !first) || !routeId;
   useEffect(() => {
     if (first) {
       const target = requestTarget(first);

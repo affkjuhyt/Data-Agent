@@ -112,14 +112,14 @@ async def test_a_request_reaches_its_assignee_in_the_app_and_on_the_channels_the
     await drain()
     assert seed.one(
         "SELECT kind, title, link, priority FROM notify.notification WHERE source_ref = %s", request
-    ) == ("hitl", "Báo giá vàng (demo): duyệt gửi kết quả", "/needs-you", "high")
+    ) == ("hitl", "Báo giá vàng (demo): duyệt gửi kết quả", "/home?inbox=open", "high")
     assert deliveries(seed, user) == [("teams", "sent", None)]
     # Teams only, as chosen; email is bound but not asked for.
     [(address, card)] = teams.sent
     assert address == TEAMS and email.sent == []
     # BR-68: the request's context (a name, a CCCD) never leaves the app; BR-67: a link only.
     assert "012345678901" not in card.text and "Nguyễn Văn A" not in card.text
-    assert card.link.endswith("/needs-you")
+    assert card.link.endswith("/home?inbox=open")
 
 
 @pytest.mark.req("AC-08-06-03")

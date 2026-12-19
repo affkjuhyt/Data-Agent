@@ -19,7 +19,7 @@ def test_an_approval_card_is_a_title_and_a_link_into_the_app() -> None:
     )
     assert isinstance(m, Message)
     assert m.subject == "[Cần bạn] Báo giá vàng (demo): duyệt gửi kết quả"
-    assert m.link == f"{APP}/needs-you"
+    assert m.link == f"{APP}/home?inbox=open"
     assert "Mức rủi ro: cao" in m.text and m.link in m.text
     # BR-67: never a decision in the message itself; it is taken in the app.
     assert "duyệt" in m.text.lower() and "trả lời email" not in m.text.lower()

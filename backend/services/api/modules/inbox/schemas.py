@@ -54,7 +54,8 @@ class HitlView(BaseModel):
     channel_card_ids: list[uuid.UUID]
     created_at: datetime.datetime
     updated_at: datetime.datetime
-    # Whether the caller may decide it now (assignee, not excluded); a listing shows others' too.
+    # Whether the decide route would accept a decision from this caller now; a listing shows
+    # others' requests too.
     can_decide: bool = False
 
 

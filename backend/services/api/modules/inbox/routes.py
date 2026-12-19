@@ -1010,7 +1010,8 @@ async def _decidable(
         decidable |= {
             r.id
             for r in by_proposal
-            if r.source_ref in proposals
+            if r.status in PENDING
+            and r.source_ref in proposals
             and _passes(
                 _proposal_gate, principal, proposals[r.source_ref], reviews.get(r.source_ref, [])
             )

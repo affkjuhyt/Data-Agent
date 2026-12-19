@@ -27,11 +27,11 @@ class Message:
 
 
 def hitl_card(*, title: str, kind: str, risk: str, app_url: str) -> Message:
-    link = f"{app_url.rstrip('/')}/needs-you"
+    link = f"{app_url.rstrip('/')}/home?inbox=open"
     text = (
         f"{title}\n"
         f"Mức rủi ro: {RISK_TEXT.get(risk, risk)}.\n"
-        "Việc này cần bạn duyệt hoặc trả lời trong mục Cần bạn của ứng dụng.\n"
+        "Việc này cần bạn duyệt hoặc trả lời trong mục Chờ bạn của chuông thông báo.\n"
         f"{link}"
     )
     return Message(f"[Cần bạn] {title}", title, text, link)

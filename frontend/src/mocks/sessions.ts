@@ -361,7 +361,7 @@ function draftReport(workspace: WorkspaceDetailWire, id = `report-${workspace.id
       },
     ],
     recipients_text: 'GRP-RISK-ANALYST, Ban điều hành · email (PDF) và trong ứng dụng',
-    // A report waiting for review has its review request in Cần bạn.
+    // A report waiting for review has its review request in the inbox.
     hitl_request_id: `hitl-${id}`,
   };
 }
@@ -372,7 +372,7 @@ export function createSessionHandlers() {
   let comments = threads.comments;
   const tasks = threads.tasks;
   let members = membersFixture();
-  // The report the Cần bạn card "Báo cáo rủi ro tháng 9 đã soạn xong" points at (source_ref).
+  // The report the inbox card "Báo cáo rủi ro tháng 9 đã soạn xong" points at (source_ref).
   let reports: SessionReport[] = [draftReport(workspaces[0], 'report-risk-sept')];
 
   const find = (id: unknown) => workspaces.find((w) => w.id === id);

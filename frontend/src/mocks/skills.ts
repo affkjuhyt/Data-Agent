@@ -8,7 +8,7 @@ type Schemas = components['schemas'];
 /*
  * P03 Kỹ năng, the library side: skills of "P03 · Kỹ năng · Thư viện" (2293:17995) and the
  * skill cards of "v3.1 · Kỹ năng & công cụ" (2057:1270), the versions of "Phân nhóm khách hàng"
- * (2294:18535) with v3's skill_publish proposal in Cần bạn and the eval runs of its versions, the
+ * (2294:18535) with v3's skill_publish proposal in the inbox and the eval runs of its versions, the
  * suggestions of 2294:18728, and the tool catalogue of 2099:9862 as GET /v1/tools sends it.
  */
 const YEN = { id: 'u-yen', name: 'Đỗ Hải Yến' };

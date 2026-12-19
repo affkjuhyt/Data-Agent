@@ -163,7 +163,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     DASHBOARD: { render: () => <DashboardPage /> },
     // /analyst/sessions lists sessions, /analyst/sessions/<id> opens one as a notebook.
     SESSIONS: { render: () => <SessionsPage /> },
-    // /analyst/report/<id>, under "Phiên làm việc"; Cần bạn report_publish cards open it.
+    // /analyst/report/<id>, under "Phiên làm việc"; report_publish requests open it.
     REPORT: { render: () => <ReportReviewPage /> },
     // P15's fuel price forecast screen, unrouted for its 501 pre-period bulletin, was deleted;
     // its ledger stays.

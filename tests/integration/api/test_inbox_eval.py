@@ -953,6 +953,25 @@ async def test_a_proposal_reaches_cần_bạn_and_leaves_it_once_decided(team: T
     assert closed == {str(accepted): ("approved", reviewer), str(rejected): ("rejected", reviewer)}
 
 
+async def test_a_proposals_settled_request_is_not_decidable(team: Team) -> None:
+    # The proposal still waits, but its request was settled: the page must not offer a decision.
+    proposal = _proposal(team)
+    settled = _hitl(
+        team,
+        kind="approve_proposal",
+        source_service="inbox",
+        source_ref=proposal,
+        assignee_capability="approve",
+        created_by=team.users["proposer"],
+        status="cancelled",
+        resolved_at="2026-10-01",
+    )
+    async with client(team) as api:
+        detail = await api.get(f"/v1/hitl-requests/{settled}", headers=team.headers("reviewer"))
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["can_decide"] is False
+
+
 async def test_a_proposals_request_follows_its_chain_and_is_closed_by_the_decision_only(
     team: Team,
 ) -> None:

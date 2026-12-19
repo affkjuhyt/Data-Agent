@@ -73,15 +73,18 @@ export function SubjectRequests({
                   {due.text}
                 </span>
               )}
-              {request.can_decide ? (
-                <Button size="sm" kind="primary" onClick={() => openRequest(request.id)}>
-                  Xem và quyết định
-                </Button>
-              ) : (
+              {!request.can_decide && (
                 <span className="text-muted-foreground da-caption">
                   {assignedTo(request, names.data)}
                 </span>
               )}
+              <Button
+                size="sm"
+                kind={request.can_decide ? 'primary' : 'secondary'}
+                onClick={() => openRequest(request.id)}
+              >
+                {request.can_decide ? 'Xem và quyết định' : 'Xem'}
+              </Button>
             </li>
           );
         })}

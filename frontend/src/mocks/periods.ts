@@ -9,7 +9,7 @@ import type {
 
 /*
  * The periods of "P10 · Kỳ chốt · Chốt kỳ" (2304:19277). T9/2026 is mid-close and stopped on a
- * reconciliation mismatch; its HITL request is answered here (and only here, so the Cần bạn
+ * reconciliation mismatch; its HITL request is answered here (and only here, so the inbox
  * list keeps its own fixture). Accepting it lets the close run to its end: the period locks
  * itself, as the worker does once the reconciliation is settled (UC-10-02 step 5).
  */

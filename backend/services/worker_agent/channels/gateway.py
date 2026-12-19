@@ -192,7 +192,7 @@ async def on_hitl_opened(event: Event) -> None:
                     kind="hitl",
                     title=request.title,
                     body=f"Mức rủi ro: {RISK_TEXT.get(risk, risk)}.",
-                    link="/needs-you",
+                    link="/home?inbox=open",
                     source_ref=request_id,
                     priority="high" if risk == "high" else "normal",
                 )

@@ -1,4 +1,4 @@
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import {
   createContext,
   useCallback,
@@ -100,6 +100,10 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   const requestId = params.get('request') || undefined;
   const inboxOpen = params.get('inbox') === 'open';
   const routerNavigate = useNavigate();
+  const router = useRouter();
+  const pushedKeys = useRouterState({
+    select: (state) => (state.location.state as { pushedParams?: string[] }).pushedParams,
+  });
   const current = useMemo(() => routeOf(pathname), [pathname]);
   const activeModule = current.module;
   const routeId = current.id;
@@ -152,16 +156,26 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
     [routerNavigate],
   );
 
-  // Opening is a history entry, so Back closes; closing replaces it in place.
+  // Opening is a history entry, so Back closes; closing from the page's own push goes back to it,
+  // closing a pasted URL's first entry replaces it in place.
   const setParam = useCallback(
     (key: string, value: string | null) => {
+      const pushed = pushedKeys ?? [];
+      if (!value && pushed.includes(key)) {
+        router.history.back();
+        return;
+      }
       const search = new URLSearchParams(searchStr);
       if (value) search.set(key, value);
       else search.delete(key);
       const query = search.toString();
-      void routerNavigate({ href: `${pathname}${query ? `?${query}` : ''}`, replace: !value });
+      void routerNavigate({
+        href: `${pathname}${query ? `?${query}` : ''}`,
+        replace: !value,
+        state: value ? ({ pushedParams: [...pushed, key] } as never) : undefined,
+      });
     },
-    [pathname, searchStr, routerNavigate],
+    [pathname, searchStr, pushedKeys, router, routerNavigate],
   );
   const openRequest = useCallback((id: string | null) => setParam('request', id), [setParam]);
   const openInbox = useCallback(

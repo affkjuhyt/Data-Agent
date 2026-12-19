@@ -690,7 +690,7 @@ async def _tell_apply_failed(event: Event, proposal: dict[str, Any]) -> None:
                 title=f"Đề xuất “{proposal.get('title') or proposal['kind']}” không áp dụng được",
                 body="Bạn đã chấp nhận nhưng dịch vụ sở hữu không áp dụng được thay đổi; đề xuất"
                 " chuyển Lỗi áp dụng. Xem lại đối tượng rồi tạo đề xuất mới nếu cần.",
-                link=f"/needs-you/proposal/{proposal['id']}",
+                link=f"/home/request/{proposal['id']}",
                 source_ref=proposal["id"],
             )
         )
