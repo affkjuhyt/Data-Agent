@@ -73087,6 +73087,23 @@
      },
      {
       "in": "query",
+      "name": "finished_from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished From"
+      }
+     },
+     {
+      "in": "query",
       "name": "page_size",
       "required": false,
       "schema": {

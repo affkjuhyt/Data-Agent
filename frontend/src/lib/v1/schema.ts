@@ -40644,6 +40644,7 @@ export interface operations {
             query?: {
                 agent_id?: string | null;
                 status?: ("pending_approval" | "rolling" | "completed" | "rolled_back" | "cancelled") | null;
+                finished_from?: string | null;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */

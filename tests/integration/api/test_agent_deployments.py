@@ -3,6 +3,7 @@ against PostgreSQL."""
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from typing import Any
 
@@ -37,6 +38,17 @@ def deployment(seed: Seed, world: World, agent_id: str, status: str, version: in
             status=status,
             rollback_reason="Loi" if status == "rolled_back" else None,
         )
+    )
+
+
+def calls(seed: Seed, world: World, caller: str, target: str, enabled: bool = True) -> None:
+    seed.row(
+        "agent.agent_trigger",
+        org_id=world.org,
+        agent_id=uuid.UUID(caller),
+        kind="agent_call",
+        condition=f'{{"agent_id": "{target}"}}',
+        enabled=enabled,
     )
 
 
@@ -84,6 +96,32 @@ async def test_list_deployments_filters_and_pages(world: World, seed: Seed) -> N
         )
         assert {item["id"] for item in page.json()["items"]} | set(rest) == {done, rolling, other}
         assert len(rest) == 1
+
+        execute(
+            seed,
+            "UPDATE agent.agent_deployment SET finished_at = now() - interval '40 days'"
+            " WHERE id = %s",
+            done,
+        )
+        execute(
+            seed,
+            "UPDATE agent.agent_deployment SET finished_at = now() - interval '2 days'"
+            " WHERE id = %s",
+            other,
+        )
+        since = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=30)).isoformat()
+        recent = await ids(
+            api, "/v1/deployments", headers=headers(world), params={"finished_from": since}
+        )
+        assert recent == [other]
+        # Ordered by finished_at, an unfinished deployment has no place and is left out.
+        by_finish = await ids(
+            api,
+            "/v1/deployments",
+            headers=headers(world),
+            params={"order_by": "finished_at desc", "page_size": 1},
+        )
+        assert by_finish == [other]
 
 
 async def test_deployments_other_space_hidden(world: World, seed: Seed) -> None:
@@ -140,6 +178,8 @@ async def test_patch_agent_name_budget(world: World, seed: Seed) -> None:
         cleared = await api.patch(url, headers=headers(world), json={"monthly_budget": None})
         assert cleared.status_code == 200, cleared.text
         assert (cleared.json()["name"], cleared.json()["monthly_budget"]) == ("Agent moi", None)
+        nulled = await api.patch(url, headers=headers(world), json={"name": None})
+        assert nulled.status_code == 422, nulled.text
         negative = await api.patch(url, headers=headers(world), json={"monthly_budget": "-1"})
         assert negative.status_code == 422, negative.text
         goal = await api.patch(url, headers=headers(world), json={"goal": "x"})
@@ -151,6 +191,10 @@ async def test_patch_agent_stale_etag_refused(world: World, seed: Seed) -> None:
     async with client(world) as api:
         agent = await new_agent(api, world)
         url = f"/v1/agents/{agent['id']}"
+        # api.request, not api.patch: the conftest's patch adds If-Match.
+        blind = await api.request("PATCH", url, headers=headers(world), json={"name": "x"})
+        assert blind.status_code == 428, blind.text
+        assert blind.json()["code"] == "precondition_required"
         read = await api.get(url, headers=headers(world))
         stale = read.headers["etag"]
         first = await api.patch(
@@ -200,10 +244,14 @@ async def test_retire_refused_while_running(world: World, seed: Seed) -> None:
             assert refused.status_code == 409, refused.text
             assert refused.json()["code"] == "invalid_state"
         fail(seed, run)
-        live = deployment(seed, world, agent["id"], "rolling")
-        refused = await api.post(url, headers=headers(world), json={})
-        assert refused.status_code == 409, refused.text
-        assert refused.json()["code"] == "invalid_state"
+        live = deployment(seed, world, agent["id"], "pending_approval")
+        for status in ("pending_approval", "rolling"):
+            execute(
+                seed, "UPDATE agent.agent_deployment SET status = %s WHERE id = %s", status, live
+            )
+            refused = await api.post(url, headers=headers(world), json={})
+            assert refused.status_code == 409, refused.text
+            assert refused.json()["code"] == "invalid_state"
         execute(seed, "UPDATE agent.agent_deployment SET status = 'completed' WHERE id = %s", live)
         retired = await api.post(url, headers=headers(world), json={})
         assert retired.status_code == 200, retired.text
@@ -213,13 +261,7 @@ async def test_retire_refused_while_agent_call_target(world: World, seed: Seed) 
     async with client(world) as api:
         target = await new_agent(api, world)
         caller = await new_agent(api, world)
-        seed.row(
-            "agent.agent_trigger",
-            org_id=world.org,
-            agent_id=uuid.UUID(caller["id"]),
-            kind="agent_call",
-            condition=f'{{"agent_id": "{target["id"]}"}}',
-        )
+        calls(seed, world, caller["id"], target["id"])
         refused = await api.post(
             f"/v1/agents/{target['id']}:retire", headers=headers(world), json={}
         )
@@ -307,3 +349,49 @@ async def test_runs_has_children(world: World, seed: Seed) -> None:
             await ids(api, "/v1/runs", headers=headers(world), params={"has_children": "false"})
         ) == {alone, child}
         assert set(await ids(api, "/v1/runs", headers=headers(world))) == {lead, alone, child}
+
+
+async def test_retire_ignores_callers_that_cannot_call(world: World, seed: Seed) -> None:
+    async with client(world) as api:
+        target = await new_agent(api, world)
+        off, retired, deleted = [await new_agent(api, world) for _ in range(3)]
+        calls(seed, world, off["id"], target["id"], enabled=False)
+        for caller in (retired, deleted):
+            calls(seed, world, caller["id"], target["id"])
+        execute(seed, "UPDATE agent.agent_def SET status = 'retired' WHERE id = %s", retired["id"])
+        execute(seed, "UPDATE agent.agent_def SET deleted_at = now() WHERE id = %s", deleted["id"])
+        # An agent of another Data Space, its trigger naming this one.
+        elsewhere = headers(world, space=world.other_space)
+        created = await api.post(
+            "/v1/agents",
+            headers=elsewhere,
+            json={"code": f"far-{uuid.uuid4().hex[:6]}", "name": "Xa", "kind": "custom"},
+        )
+        assert created.status_code == 201, created.text
+        calls(seed, world, created.json()["id"], target["id"])
+        retire = await api.post(
+            f"/v1/agents/{target['id']}:retire", headers=headers(world), json={}
+        )
+        assert retire.status_code == 200, retire.text
+
+
+async def test_triggers_refused_for_or_towards_a_retired_agent(world: World, seed: Seed) -> None:
+    async with client(world) as api:
+        gone = await new_agent(api, world)
+        caller = await new_agent(api, world)
+        execute(seed, "UPDATE agent.agent_def SET status = 'retired' WHERE id = %s", gone["id"])
+        schedule = {"triggers": [{"kind": "schedule", "cron": "0 9 * * 1-5"}]}
+        own = await api.put(
+            f"/v1/agents/{gone['id']}/triggers", headers=headers(world), json=schedule
+        )
+        assert own.status_code == 409, own.text
+        towards = await api.put(
+            f"/v1/agents/{caller['id']}/triggers",
+            headers=headers(world),
+            json={"triggers": [{"kind": "agent_call", "condition": {"agent_id": gone["id"]}}]},
+        )
+        assert towards.status_code == 409, towards.text
+        assert gone["code"] in towards.json()["detail"]
+    assert execute(
+        seed, "SELECT count(*) FROM agent.agent_trigger WHERE agent_id = %s", caller["id"]
+    ) == [(0,)]

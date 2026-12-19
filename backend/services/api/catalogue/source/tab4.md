@@ -1146,7 +1146,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/agents/{id}/test-runs | config\_version, as\_of | 202, Location tới agent\_run. is\_test = true; công cụ ghi và gửi chạy giả lập | — |
 | POST /v1/agents/{id}/eval-runs | config\_version | 202, Location tới eval\_run | — |
 | POST /v1/agents/{id}/deployments | config\_version\*, traffic\_pct, gates | AgentDeployment | 409 conflict (đang có triển khai); 409 invalid\_state (phiên bản chưa đạt bộ thử) |
-| GET /v1/deployments | ?agent\_id, ?status | Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent\_name | — |
+| GET /v1/deployments | ?agent\_id, ?status, ?finished\_from | Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent\_name; order\_by finished\_at bỏ các đợt chưa xong | — |
 | GET /v1/deployments/{id} | — | AgentDeployment, kèm agent\_name | — |
 | PATCH /v1/deployments/{id} | traffic\_pct\* | AgentDeployment | — |
 | POST /v1/deployments/{id}:rollback | reason\*, to\_version | AgentDeployment | — |

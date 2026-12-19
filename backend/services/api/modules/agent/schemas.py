@@ -9,7 +9,7 @@ import decimal
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AgentKind = Literal[
     "analysis", "monitor", "report", "reconcile", "data_prep", "data_quality", "document", "custom"
@@ -118,6 +118,14 @@ class AgentPatch(BaseModel):
     monthly_budget: decimal.Decimal | None = Field(
         default=None, ge=0, max_digits=14, decimal_places=2
     )
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_null(cls, name: str | None) -> str:
+        # Left out keeps the name; an explicit null would blank a required column.
+        if name is None:
+            raise ValueError("name cannot be null")
+        return name
 
 
 class AgentRetire(BaseModel):

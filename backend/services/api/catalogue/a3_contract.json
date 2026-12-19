@@ -6569,11 +6569,12 @@
    "body": {},
    "query": [
     "agent_id",
-    "status"
+    "status",
+    "finished_from"
    ],
-   "returns": "Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent_name",
+   "returns": "Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent_name; order_by finished_at bỏ các đợt chưa xong",
    "errors": [],
-   "request_text": "?agent_id, ?status"
+   "request_text": "?agent_id, ?status, ?finished_from"
   },
   "GET /v1/deployments/{id}": {
    "group": "Agent",

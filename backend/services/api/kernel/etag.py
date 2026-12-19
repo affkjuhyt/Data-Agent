@@ -9,9 +9,9 @@ checked here: A1 makes If-Match a "should", and a route that requires one (POST
 /v1/me/clients/{id}:confirm) checks its own.
 
 DF-18 (AUD-09): a PATCH of a context asset (REQUIRED below: what answers are built from or how
-they are shown) must send If-Match; without it the write is refused with 428
-precondition_required, so two editors of one metric or data product cannot overwrite each other
-blind. The frontend sends the ETag of its last GET of the resource (lib/v1/client.ts).
+they are shown) or of an agent must send If-Match; without it the write is refused with 428
+precondition_required, so two editors of one metric, data product or agent budget cannot
+overwrite each other blind. The frontend sends the ETag of its last GET of the resource (lib/v1/client.ts).
 
 The comparison is not a lock: two writers that both read the same ETag can still both pass the
 check within milliseconds of each other. Tables where that matters keep their own OCC (D5.3,
@@ -38,7 +38,7 @@ _VERB = re.compile(r"^(?P<resource>/v1/.+/[^/:]+):[a-z][a-z-]*$")
 # DF-18: the PATCH routes that require If-Match. A monitor is not here: the api has no GET
 # /v1/monitors/{id}, so there is no version to compare an If-Match with.
 REQUIRED = re.compile(
-    r"^/v1/(pipelines|data-products|datasets|metrics|workspaces|sources|collections)/[^/:]+$"
+    r"^/v1/(pipelines|data-products|datasets|metrics|workspaces|sources|collections|agents)/[^/:]+$"
 )
 _WRITES = ("PATCH", "PUT")
 # Read back with the caller's own identity and Data Space, nothing else of the write.

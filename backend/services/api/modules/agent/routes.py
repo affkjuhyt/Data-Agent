@@ -891,6 +891,24 @@ async def set_triggers(
             ) from exc
     async with transaction(ROLE, principal) as session:
         owner = await _owned_agent(session, agent_id, principal, data_space)
+        if owner.status == "retired":
+            raise Problem(409, "invalid_state", "A retired agent takes no triggers.")
+        called = {str(t.condition.get("agent_id")) for t in body.triggers if t.kind == "agent_call"}
+        # FOR SHARE orders this against :retire of a called agent, which locks it FOR UPDATE.
+        targets = await session.execute(
+            select(agent.AgentDef.code, agent.AgentDef.status)
+            .where(
+                cast(agent.AgentDef.id, String).in_(called),
+                agent.AgentDef.org_id == principal.org_id,
+            )
+            .order_by(agent.AgentDef.id)
+            .with_for_update(read=True)
+        )
+        retired = [code for code, status in targets.tuples() if status == "retired"]
+        if retired:
+            raise Problem(
+                409, "invalid_state", f"Retired agents cannot be called: {', '.join(retired)}."
+            )
         # PUT replaces the whole set; the trigger worker re-registers schedules and consumers
         # from the event.
         await session.execute(
@@ -1159,11 +1177,17 @@ def _space_deployments(principal: Principal, data_space: uuid.UUID) -> Select[An
 
 
 async def _agent_names(
-    session: AsyncSession, rows: list[agent.AgentDeployment]
+    session: AsyncSession,
+    rows: list[agent.AgentDeployment],
+    principal: Principal,
+    data_space: uuid.UUID,
 ) -> dict[uuid.UUID, str]:
-    ids = {row.agent_id for row in rows}
     found = await session.execute(
-        select(agent.AgentDef.id, agent.AgentDef.name).where(agent.AgentDef.id.in_(ids))
+        select(agent.AgentDef.id, agent.AgentDef.name).where(
+            agent.AgentDef.id.in_({row.agent_id for row in rows}),
+            agent.AgentDef.org_id == principal.org_id,
+            agent.AgentDef.data_space_id == data_space,
+        )
     )
     return dict(found.tuples().all())
 
@@ -1178,10 +1202,14 @@ async def list_deployments(
     data_space: CurrentDataSpace,
     page: Annotated[PageRequest, Depends(page_request)],
     order: Annotated[
-        Order, Depends(order_by("created_at", "updated_at", "status", default="created_at desc"))
+        Order,
+        Depends(
+            order_by("created_at", "updated_at", "finished_at", "status", default="created_at desc")
+        ),
     ],
     agent_id: Annotated[uuid.UUID | None, Query()] = None,
     status: Annotated[DeploymentStatus | None, Query()] = None,
+    finished_from: Annotated[datetime.datetime | None, Query()] = None,
 ) -> Page[DeploymentView]:
     deployment = agent.AgentDeployment
     query = _space_deployments(principal, data_space)
@@ -1189,11 +1217,17 @@ async def list_deployments(
         query = query.where(deployment.agent_id == agent_id)
     if status:
         query = query.where(deployment.status == status)
+    if finished_from:
+        query = query.where(deployment.finished_at >= finished_from)
+    if order.field == "finished_at":
+        # Keyset paging cannot step over NULLs: an unfinished deployment has no place here.
+        query = query.where(deployment.finished_at.is_not(None))
     query = keyset(
         query,
         columns={
             "created_at": deployment.created_at,
             "updated_at": deployment.updated_at,
+            "finished_at": deployment.finished_at,
             "status": deployment.status,
         },
         tiebreak=deployment.id,
@@ -1202,7 +1236,7 @@ async def list_deployments(
     )
     async with transaction(ROLE, principal) as session:
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
-        names = await _agent_names(session, rows)
+        names = await _agent_names(session, rows, principal, data_space)
     return Page(
         items=[_deployment_view(row, names[row.agent_id]) for row in rows], next_page_token=token
     )
@@ -1225,7 +1259,7 @@ async def get_deployment(
         row = await session.scalar(query)
         if row is None:
             raise Problem(404, "not_found", "Deployment not found.")
-        names = await _agent_names(session, [row])
+        names = await _agent_names(session, [row], principal, data_space)
     return _deployment_view(row, names[row.agent_id])
 
 
@@ -2073,6 +2107,37 @@ LOCKED = "locked"
 _STOPPED_BY_LOCK = frozenset({"queued", "planning", "running", "paused"})
 
 
+async def _disable_triggers(
+    session: AsyncSession, principal: Principal, owner: agent.AgentDef, stamp: datetime.datetime
+) -> list[agent.AgentTrigger]:
+    """Turns the agent's triggers off; returns the ones that were on."""
+    triggers = (
+        await session.scalars(
+            select(agent.AgentTrigger)
+            .where(agent.AgentTrigger.agent_id == owner.id)
+            .order_by(agent.AgentTrigger.id)
+        )
+    ).all()
+    disabled = [t for t in triggers if t.enabled]
+    for trigger in disabled:
+        trigger.enabled = False
+        trigger.updated_at, trigger.updated_by = stamp, principal.user_id
+    if disabled:
+        # The trigger worker re-registers schedules and consumers from this event (PUT triggers
+        # emits the same); disabled ones are dropped.
+        _emit(
+            session,
+            principal,
+            "agent_def",
+            owner.id,
+            "agent_trigger.replaced",
+            agent_id=owner.id,
+            trigger_ids=[str(t.id) for t in triggers],
+            kinds=[t.kind for t in triggers],
+        )
+    return disabled
+
+
 @router.post(
     "/v1/agents/{id}:lock",
     response_model=AgentView,
@@ -2128,34 +2193,11 @@ async def lock_agent(
             if waiting
             else []
         )
-        triggers = (
-            await session.scalars(
-                select(agent.AgentTrigger)
-                .where(agent.AgentTrigger.agent_id == owner.id)
-                .order_by(agent.AgentTrigger.id)
-            )
-        ).all()
-        disabled = [t for t in triggers if t.enabled]
-        for trigger in disabled:
-            trigger.enabled = False
-            trigger.updated_at, trigger.updated_by = stamp, principal.user_id
+        disabled = await _disable_triggers(session, principal, owner, stamp)
         # status_before_lock is what unlock restores; the CHECK ties it to status = 'locked'.
         owner.status, owner.status_before_lock, owner.paused_reason = LOCKED, previous, body.reason
         owner.updated_at, owner.updated_by = stamp, principal.user_id
         await session.flush()
-        if disabled:
-            # The trigger worker re-registers schedules and consumers from this event (PUT
-            # triggers emits the same); disabled ones are dropped.
-            _emit(
-                session,
-                principal,
-                "agent_def",
-                owner.id,
-                "agent_trigger.replaced",
-                agent_id=owner.id,
-                trigger_ids=[str(t.id) for t in triggers],
-                kinds=[t.kind for t in triggers],
-            )
         # The inbox hands the open requests to the owner from this event: the agent module never
         # writes inbox.* (D1.2), and modules/inbox/public.py has no reassignment payload yet.
         _emit(
@@ -2225,6 +2267,8 @@ async def _callers(session: AsyncSession, target: agent.AgentDef) -> list[str]:
             agent.AgentTrigger.enabled.is_(True),
             agent.AgentTrigger.condition["agent_id"].astext == str(target.id),
             agent.AgentDef.id != target.id,
+            agent.AgentDef.org_id == target.org_id,
+            agent.AgentDef.data_space_id == target.data_space_id,
             agent.AgentDef.deleted_at.is_(None),
             agent.AgentDef.status != "retired",
         )
@@ -2268,31 +2312,10 @@ async def retire_agent(
                 f"Other agents call this agent: {', '.join(callers)}.",
             )
         previous = owner.status
-        triggers = (
-            await session.scalars(
-                select(agent.AgentTrigger)
-                .where(agent.AgentTrigger.agent_id == owner.id)
-                .order_by(agent.AgentTrigger.id)
-            )
-        ).all()
-        disabled = [t for t in triggers if t.enabled]
-        for trigger in disabled:
-            trigger.enabled = False
-            trigger.updated_at, trigger.updated_by = stamp, principal.user_id
+        disabled = await _disable_triggers(session, principal, owner, stamp)
         owner.status, owner.status_before_lock, owner.paused_reason = "retired", None, body.reason
         owner.updated_at, owner.updated_by = stamp, principal.user_id
         await session.flush()
-        if disabled:
-            _emit(
-                session,
-                principal,
-                "agent_def",
-                owner.id,
-                "agent_trigger.replaced",
-                agent_id=owner.id,
-                trigger_ids=[str(t.id) for t in triggers],
-                kinds=[t.kind for t in triggers],
-            )
         _emit(
             session,
             principal,
@@ -2304,7 +2327,9 @@ async def retire_agent(
             previous_status=previous,
             disabled_trigger_ids=[str(t.id) for t in disabled],
         )
-        # Before the commit, so a failed audit write leaves the agent as it was.
+        await session.refresh(owner)
+        view = await _agent_view(session, owner)
+        # Last before the commit, so a failed audit write leaves the agent as it was.
         await append(
             principal.org_id,
             actor_kind="user",
@@ -2316,8 +2341,7 @@ async def retire_agent(
             before={"status": previous},
             after={"status": "retired", "reason": body.reason},
         )
-        await session.refresh(owner)
-        return await _agent_view(session, owner)
+        return view
 
 
 @router.post(
