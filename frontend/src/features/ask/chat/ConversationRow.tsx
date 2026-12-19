@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Badge } from '../../../design-system/Badge';
 import { Input } from '../../../design-system/Input';
 import { Menu } from '../../../design-system/Menu';
@@ -44,7 +44,12 @@ export function ConversationRow({
   const [draft, setDraft] = useState<string | null>(null);
   const pinned = row.pinned_at !== null;
 
+  const settled = useRef(false);
+
   const finishRename = (save: boolean) => {
+    // Removing the focused input may fire blur with a stale draft: commit once per edit.
+    if (settled.current) return;
+    settled.current = true;
     const next = draft?.trim();
     setDraft(null);
     if (save && next && next !== row.title) actions.rename(row.id, next);
@@ -94,7 +99,14 @@ export function ConversationRow({
       <Menu
         label={`Tác vụ: ${titleOf(row)}`}
         items={[
-          { label: 'Đổi tên', icon: 'edit', onSelect: () => setDraft(row.title ?? '') },
+          {
+            label: 'Đổi tên',
+            icon: 'edit',
+            onSelect: () => {
+              settled.current = false;
+              setDraft(row.title ?? '');
+            },
+          },
           {
             label: pinned ? 'Bỏ ghim' : 'Ghim',
             onSelect: () => actions.setPinned(row.id, !pinned),

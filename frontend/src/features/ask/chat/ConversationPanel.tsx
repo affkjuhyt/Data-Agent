@@ -55,7 +55,7 @@ function SearchResults({ term, activeId, onOpen }: ListProps & { term: string })
   const found = useConversations({ q: term });
   if (found.error && found.rows.length === 0)
     return <Message>Không tìm được cuộc trò chuyện.</Message>;
-  if (found.loading && found.rows.length === 0) return <Loading />;
+  if (found.firstLoad) return <Loading />;
   if (found.rows.length === 0) return <Message>Không có cuộc trò chuyện khớp.</Message>;
   return (
     <>
@@ -77,8 +77,7 @@ function Browse({ activeId, onOpen }: ListProps) {
         </Button>
       </div>
     );
-  if ((recent.loading || pinned.loading) && recent.rows.length === 0 && pinned.rows.length === 0)
-    return <Loading />;
+  if (recent.firstLoad || pinned.firstLoad) return <Loading />;
   if (recent.rows.length === 0 && pinned.rows.length === 0)
     return <Message>Chưa có cuộc trò chuyện nào.</Message>;
   return (

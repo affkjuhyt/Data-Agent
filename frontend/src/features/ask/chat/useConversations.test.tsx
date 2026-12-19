@@ -49,7 +49,9 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe('useConversations', () => {
   it('loadMore appends the next page', async () => {
     const { result } = renderHook(() => useConversations({}, { pageSize: 3 }), { wrapper });
+    expect(result.current.firstLoad).toBe(true);
     await waitFor(() => expect(result.current.rows).toHaveLength(3));
+    expect(result.current.firstLoad).toBe(false);
     expect(result.current.hasMore).toBe(true);
     act(() => result.current.loadMore());
     await waitFor(() => expect(result.current.rows).toHaveLength(5));

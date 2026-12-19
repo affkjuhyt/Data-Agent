@@ -102,6 +102,42 @@ describe('ConversationPanel', () => {
     expect(screen.queryByText('Bỏ đi')).not.toBeInTheDocument();
   });
 
+  it('commits a rename once: blur after Enter does not save again, blur after Esc not at all', async () => {
+    const patches: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'PATCH') patches.push(request.url);
+    });
+    renderPanel();
+    await screen.findByText('Doanh thu hôm nay');
+    const edit = async (title: string) => {
+      fireEvent.click(within(rowOf(title)).getByRole('button', { name: /Tác vụ/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Đổi tên' }));
+      return screen.findByRole('textbox', { name: 'Tên cuộc trò chuyện' });
+    };
+    let box = await edit('Doanh thu hôm nay');
+    fireEvent.change(box, { target: { value: 'Một lần' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.blur(box);
+    await screen.findByText('Một lần');
+    expect(patches).toHaveLength(1);
+
+    box = await edit('Một lần');
+    fireEvent.change(box, { target: { value: 'Không lưu' } });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    fireEvent.blur(box);
+    expect(patches).toHaveLength(1);
+    expect(screen.queryByText('Không lưu')).not.toBeInTheDocument();
+  });
+
+  it('keeps the empty text while a refetch of an empty list is in flight', async () => {
+    server.use(...createQuestionHandlers([]));
+    renderPanel();
+    expect(await screen.findByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
+    void queryClient.refetchQueries({ queryKey: ['v1', 'ds-rr', 'conversations'] });
+    expect(screen.getByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Đang tải' })).not.toBeInTheDocument();
+  });
+
   it('deletes with an undo toast that brings the row back', async () => {
     renderPanel();
     await screen.findByText('Doanh thu hôm nay');

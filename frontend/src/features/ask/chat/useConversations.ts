@@ -43,7 +43,8 @@ export function useConversations(filter: ConversationFilter, options?: { pageSiz
   const reload = useCallback(() => void refetch(), [refetch]);
   return {
     rows: query.data?.pages.flatMap((page) => page.items) ?? [],
-    loading: query.isFetching,
+    firstLoad: query.isPending,
+    loadingMore: isFetchingNextPage,
     error: query.error ?? undefined,
     hasMore: hasNextPage,
     loadMore,
