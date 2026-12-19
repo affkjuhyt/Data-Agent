@@ -75,6 +75,7 @@ REFRESH = "workspace.refresh_requested"
 NOT_QUERIED = frozenset({"text", "skill_run", "agent_result"})
 DEPENDENCY_FAILED = "Ô phụ thuộc chạy lỗi nên ô này không chạy."
 NOT_ANSWERED = "Agent chưa trả lời được câu hỏi của ô."
+UNCLEAR = "Câu hỏi của ô chưa rõ; hãy viết lại cho rõ chỉ số, chiều và kỳ."
 TABLE_ROWS = 1_000
 
 
@@ -165,11 +166,14 @@ async def _question(
     )
     question = await asking.ask(org, conversation, asker, 1, text, as_of=as_of)
     answer = await asking.answer_of(org, asker, question)
-    if answer is None or answer.kind in ("refusal", "clarification"):
-        return Snapshot("failed", error=answer.text if answer is not None else NOT_ANSWERED)
-    runs = sorted({uuid.UUID(r) for r in asking.figure_runs(answer.figures)}, key=str)
-    if not runs:
-        return Snapshot("failed", error=answer.text or NOT_ANSWERED)
+    runs = (
+        sorted({uuid.UUID(r) for r in asking.figure_runs(answer.figures)}, key=str)
+        if answer is not None and answer.kind not in ("refusal", "clarification")
+        else []
+    )
+    if answer is None or not runs:
+        # The snapshot is every member's and the answer the asker's: a fixed reason, its code.
+        return Snapshot("failed", error=_not_answered(answer))
     async with scoped_session(QUERY_ROLE, org, asker) as session:
         read = {
             r.id: r
@@ -193,6 +197,14 @@ async def _question(
     if period:
         summary["params"] = {"period": period}
     return Snapshot("ok", runs, summary=summary)
+
+
+def _not_answered(answer: Any) -> str:
+    if answer is not None and answer.kind == "clarification":
+        return UNCLEAR
+    refusal = ((answer.number_check or {}) if answer is not None else {}).get("refusal")
+    code = refusal.get("code") if isinstance(refusal, dict) else None
+    return f"{NOT_ANSWERED} ({code})" if code else NOT_ANSWERED
 
 
 async def run_tiles(

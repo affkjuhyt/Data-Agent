@@ -420,3 +420,18 @@ async def test_a_refresh_runs_with_the_rights_of_whoever_asked_for_it(
         tile,
     )
     assert str(principal) == str(north) and "HN1" in executed
+
+
+async def test_a_question_tile_the_agent_does_not_answer_fails_with_a_fixed_reason(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    ws = _workspace(bank)
+    # No plan for it: the planner is away, the turn is refused.
+    tile = _tile(bank, ws, 0, "question", {"question": "Câu hỏi agent không lập được kế hoạch"})
+    _emit(bank, tiles.REFRESH, ws, [tile], as_of=None)
+    await _drain()
+    status, error, runs, _ = _latest(bank, tile)  # type: ignore[misc]
+    # The snapshot is every member's: the reason is fixed, never the asker's answer text.
+    assert (status, runs) == ("failed", 0)
+    assert error == f"{tiles.NOT_ANSWERED} (TOOL_UNAVAILABLE)"
