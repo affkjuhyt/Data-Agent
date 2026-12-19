@@ -1,179 +1,321 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
+import { ConfirmDialog } from '../../design-system/ConfirmDialog';
+import { DetailPanel } from '../../design-system/DetailPanel';
 import { EmptyState } from '../../design-system/EmptyState';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
+import { useTableView } from '../../design-system/tableView';
 import { formatMoneyShort, formatTime } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import {
-  controlOrchestration,
-  findOrchestration,
   getOrchestration,
+  getRunEvents,
+  listOrchestrations,
   type DelegatedTask,
-  type Orchestration,
+  type OrchestrationRow,
 } from '../../lib/v1/agentOps';
+import { controlRun, getRun, retryRun } from '../../lib/v1/api';
+import type { AgentRun } from '../../lib/v1/types';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { forbiddenOf, AccessDenied } from '../access/AccessDenied';
+import { PlanEditDrawer } from '../agents/PlanEditDrawer';
+import { SpanDetail, TraceWaterfall, defaultSpan } from '../agents/RunTrace';
 import { taskStatus } from './format';
 
 /*
- * "P13 · Điều phối nhiều agent" (2311:20297, UC-13-08): one lead agent and the agents it
- * delegated to, working one problem. Each row is one agent's run: its task, what it found, its
- * status; delegated rows are indented under the lead. On the right, on --background, what the
- * whole tree has cost so far. Pausing and resuming act on the lead run; its children wait on it.
+ * "P13 · Điều phối nhiều agent" (2311:20297, UC-13-08): the runs that handed work to other agents,
+ * and, for the one opened, its tree: the lead and the agents it delegated to, each with its task,
+ * what it found and its status. A branch can be cancelled, or retried once it failed; the lead
+ * can be paused, resumed and have its plan edited; a branch's steps open as a trace. Actions need
+ * run_agent. The recorded events of the lead need steward; anyone else reloads the tree.
  *
- * /agents/orchestration/{lead_run_id} opens one; without an id, the latest one still running.
+ * /agents/orchestration/{run_id} opens one beside the list.
  */
 const ACTIVE = new Set(['queued', 'planning', 'running', 'waiting_human']);
+const CANCELLABLE = new Set([...ACTIVE, 'paused']);
+const POLL_MS = 5000;
+
+interface Action {
+  verb: 'pause' | 'resume' | 'cancel' | 'retry';
+  runId: string;
+}
 
 export default function OrchestrationPage() {
   const { routeId, navigate } = useAppState();
-  const toast = useToast();
-  const loaded = useV1<Orchestration | null>(['OrchestrationPage.orchestration', routeId], () =>
-    routeId
-      ? getOrchestration(routeId)
-      : findOrchestration().then((id) => (id ? getOrchestration(id) : null)),
-  );
-  const [current, setCurrent] = useState<Orchestration | null>();
-  useEffect(() => setCurrent(undefined), [routeId]);
-  const state = { ...loaded, data: current !== undefined ? current : loaded.data };
-
-  const control = useV1Mutation(
-    ({ o, verb }: { o: Orchestration; verb: 'pause' | 'resume' }) =>
-      controlOrchestration(o.id, verb),
-    {
-      onSuccess: (next, { o, verb }) => {
-        setCurrent(next);
-        toast({
-          tone: 'success',
-          message:
-            verb === 'pause' ? `Đã tạm dừng cả nhóm ${o.code}` : `Cả nhóm ${o.code} chạy tiếp`,
-        });
-      },
-    },
-  );
+  const list = useV1(['OrchestrationPage.list'], listOrchestrations);
+  const view = useTableView<OrchestrationRow>(list.data?.rows ?? [], {
+    search: (r) => `${r.title} ${r.agent_name} ${r.code}`,
+    filters: [{ id: 'status', label: 'Trạng thái', value: (r) => taskStatus(r.status).label }],
+    sorts: [
+      { id: 'agent', value: (r) => r.agent_name },
+      { id: 'status', value: (r) => taskStatus(r.status).label },
+      { id: 'started', value: (r) => r.started_at },
+      { id: 'cost', value: (r) => r.cost },
+    ],
+  });
+  const access = forbiddenOf(list.error, 'các lượt điều phối');
 
   return (
     <div className="flex min-h-full flex-col">
-      <AsyncRegion
-        state={state}
-        what="lượt điều phối"
-        skeletonRows={5}
-        isEmpty={(o) => o === null}
+      <PageHeader
+        bordered
+        breadcrumb={['Agents', 'Agent → Agent']}
+        title="Agent → Agent"
+        description="Các lượt chạy mà một agent giao việc cho agent khác, cùng nhánh việc của từng lượt."
+      />
+      {list.data?.more && (
+        <div className="px-da-3xl pt-da-md">
+          <Notice tone="info">Chỉ hiện 100 lượt điều phối mới nhất.</Notice>
+        </div>
+      )}
+      <ManagePage
+        view={view}
+        noun="lượt điều phối"
+        searchPlaceholder="Tìm agent hoặc mã lượt"
+        rowKey={(r) => r.id}
+        rowLabel={(r) => `${r.agent_name} ${r.code}`}
+        loading={list.loading && !list.data}
+        error={
+          list.error && !list.data ? (
+            access ? (
+              <AccessDenied access={access} />
+            ) : (
+              <Notice
+                tone="error"
+                action={
+                  <Button kind="secondary" size="sm" onClick={list.reload}>
+                    Thử lại
+                  </Button>
+                }
+              >
+                Không tải được lượt điều phối. {list.error.message}
+              </Notice>
+            )
+          ) : undefined
+        }
         empty={
           <div className="px-da-3xl pt-da-xl">
             <EmptyState
               icon="users"
               title="Chưa có lượt điều phối nào"
-              description="Khi một agent giao việc cho agent khác để giải một vấn đề, cả nhóm hiện ở đây cùng chi phí chung."
+              description="Một lượt điều phối hiện ở đây khi agent giao việc cho agent khác. Hiện chưa agent nào giao việc theo cách đó, nên danh sách còn trống; lượt chạy của từng agent vẫn xem ở Lượt chạy."
+              action={<Button onClick={() => navigate('agents', 'RUNS')}>Xem các lượt chạy</Button>}
             />
           </div>
         }
-      >
-        {(o) =>
-          o && (
-            <OrchestrationView
-              orchestration={o}
-              sending={control.pending}
-              error={control.error?.message}
-              onPause={() => control.run({ o, verb: 'pause' })}
-              onResume={() => control.run({ o, verb: 'resume' })}
-              onRuns={() => navigate('agents', 'RUNS')}
+        onOpen={(r) => navigate('agents', 'ORCHESTRATION', r.id)}
+        openKey={routeId ?? null}
+        columns={[
+          {
+            id: 'agent',
+            header: 'Agent dẫn dắt',
+            cell: (r) => (
+              <span className="flex flex-col">
+                <span className="font-medium">{r.agent_name}</span>
+                <span className="text-muted-foreground da-caption">
+                  {r.code}
+                  {r.title && ` · ${r.title}`}
+                </span>
+              </span>
+            ),
+          },
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            cell: (r) => (
+              <StatusChip tone={taskStatus(r.status).tone}>{taskStatus(r.status).label}</StatusChip>
+            ),
+          },
+          {
+            id: 'started',
+            header: 'Bắt đầu',
+            cell: (r) => (r.started_at ? formatTime(r.started_at) : '—'),
+          },
+          { id: 'cost', header: 'Chi phí', cell: (r) => formatMoneyShort(r.cost) },
+        ]}
+        detail={
+          routeId && (
+            <OrchestrationDetail
+              key={routeId}
+              id={routeId}
+              onClose={() => navigate('agents', 'ORCHESTRATION')}
             />
           )
         }
-      </AsyncRegion>
+      />
     </div>
   );
 }
 
-function OrchestrationView({
-  orchestration: o,
-  sending,
-  error,
-  onPause,
-  onResume,
-  onRuns,
-}: {
-  orchestration: Orchestration;
-  sending: boolean;
-  error?: string;
-  onPause: () => void;
-  onResume: () => void;
-  onRuns: () => void;
-}) {
-  const status = taskStatus(o.status);
-  const helpers = o.tasks.filter((t) => t.delegated_by !== null).length;
-  const minutes = o.started_at
-    ? Math.max(0, Math.round((Date.now() - new Date(o.started_at).getTime()) / 60_000))
-    : null;
+function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const toast = useToast();
+  const capabilities = useCapabilities();
+  const canRun = capabilities.has('run_agent');
+  const tree = useV1(['OrchestrationPage.tree', id], () => getOrchestration(id));
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const [traced, setTraced] = useState<string>();
+  const [editing, setEditing] = useState<AgentRun>();
+
+  const act = useV1Mutation(
+    async ({ verb, runId }: Action) => {
+      if (verb === 'retry') await retryRun(runId);
+      else await controlRun(runId, verb, verb === 'cancel' ? 'Người dùng huỷ' : undefined);
+    },
+    {
+      invalidates: [['OrchestrationPage.tree'], ['OrchestrationPage.list']],
+      onSuccess: (_, { verb }) => {
+        setCancelling(null);
+        toast({
+          tone: 'success',
+          message: {
+            pause: 'Đã tạm dừng cả nhóm',
+            resume: 'Cả nhóm chạy tiếp',
+            cancel: 'Đã huỷ nhánh',
+            retry: 'Đã xếp hàng chạy lại nhánh lỗi',
+          }[verb],
+        });
+      },
+      onError: () => setCancelling(null),
+    },
+  );
+  // The plan editor needs the lead's plan, which the tree does not carry: read it on demand.
+  const openPlan = useV1Mutation(() => getRun(id, 'technical'), { onSuccess: setEditing });
+  const error = act.error ?? openPlan.error;
 
   return (
-    <>
-      <PageHeader
-        bordered
-        breadcrumb={['Agents', 'Điều phối', o.code]}
-        title={
-          <span className="flex items-center gap-[10px]">
-            Lượt điều phối của {o.lead_agent_name}
-            <StatusChip tone={status.tone}>{status.label}</StatusChip>
-          </span>
-        }
-        description={`${o.lead_agent_name} dẫn dắt, giao việc cho ${helpers} agent khác${
-          o.started_at ? ` · bắt đầu ${formatTime(o.started_at)}` : ''
-        }`}
-        actions={
-          <>
-            {o.status === 'paused' ? (
-              <Button kind="ghost" loading={sending} onClick={onResume}>
-                Tiếp tục tất cả
-              </Button>
-            ) : (
-              ACTIVE.has(o.status) && (
-                <Button kind="ghost" loading={sending} onClick={onPause}>
-                  Tạm dừng tất cả
-                </Button>
-              )
+    <DetailPanel
+      label="Chi tiết lượt điều phối"
+      title={tree.data ? `${tree.data.lead_agent_name} ${tree.data.code}` : 'Lượt điều phối'}
+      width="lg"
+      onClose={onClose}
+      actions={
+        <Button kind="ghost" size="sm" loading={tree.loading} onClick={tree.reload}>
+          Tải lại
+        </Button>
+      }
+    >
+      <AsyncRegion state={tree} what="lượt điều phối">
+        {(o) => (
+          <div className="flex flex-col gap-da-lg">
+            <p className="text-muted-foreground da-body-small">
+              {`${o.tasks.length - 1} nhánh`}
+              {o.started_at && ` · bắt đầu ${formatTime(o.started_at)}`}
+              {` · ${formatMoneyShort(o.cost)}`}
+            </p>
+            {canRun && (
+              <div className="flex flex-wrap gap-da-sm">
+                {o.status === 'paused' && (
+                  <Button
+                    kind="ghost"
+                    loading={act.pending}
+                    onClick={() => act.run({ verb: 'resume', runId: o.id })}
+                  >
+                    Tiếp tục tất cả
+                  </Button>
+                )}
+                {ACTIVE.has(o.status) && (
+                  <Button
+                    kind="ghost"
+                    loading={act.pending}
+                    onClick={() => act.run({ verb: 'pause', runId: o.id })}
+                  >
+                    Tạm dừng tất cả
+                  </Button>
+                )}
+                {(o.status === 'paused' || o.status === 'waiting_human') && (
+                  <Button loading={openPlan.pending} onClick={() => openPlan.run()}>
+                    Sửa kế hoạch
+                  </Button>
+                )}
+              </div>
             )}
-            <Button onClick={onRuns}>Xem từng lượt</Button>
-          </>
-        }
-      />
-      {error && (
-        <p role="alert" className="px-da-3xl pt-da-md text-error da-caption">
-          {error}
-        </p>
+            {error && <Notice tone="error">Không thực hiện được: {error.message}</Notice>}
+            <ul aria-label="Giao việc" className="flex flex-col">
+              {o.tasks.map((t) => {
+                const branch = t.run_id !== o.id;
+                return (
+                  <TaskRow
+                    key={t.run_id}
+                    task={t}
+                    selected={traced === t.run_id}
+                    onTrace={() => setTraced(t.run_id)}
+                    onCancel={
+                      canRun && branch && CANCELLABLE.has(t.status)
+                        ? () => setCancelling(t.run_id)
+                        : undefined
+                    }
+                    onRetry={
+                      canRun && branch && t.status === 'failed'
+                        ? () => act.run({ verb: 'retry', runId: t.run_id })
+                        : undefined
+                    }
+                  />
+                );
+              })}
+            </ul>
+            {traced && <BranchTrace key={traced} id={traced} />}
+            <Events
+              leadId={o.id}
+              live={ACTIVE.has(o.status)}
+              steward={capabilities.has('steward')}
+            />
+          </div>
+        )}
+      </AsyncRegion>
+      {editing && (
+        <PlanEditDrawer
+          run={editing}
+          onClose={() => setEditing(undefined)}
+          onApplied={(version) => {
+            setEditing(undefined);
+            tree.reload();
+            toast({ tone: 'success', message: `Đã lưu kế hoạch phiên bản ${version}` });
+          }}
+        />
       )}
-      <div className="flex flex-1 items-stretch">
-        <ul
-          aria-label="Giao việc"
-          className="flex min-w-0 flex-1 flex-col pb-da-3xl pl-da-3xl pr-da-2xl pt-da-lg"
-        >
-          {o.tasks.map((t) => (
-            <TaskRow key={t.run_id} task={t} />
-          ))}
-        </ul>
-        <aside className="flex w-[340px] shrink-0 flex-col gap-[10px] border-l border-border bg-background px-da-2xl pt-[20px] max-[1279px]:hidden">
-          <h2 className="text-foreground da-heading-3">Chi phí hiện tại</h2>
-          <p className="text-foreground da-body-small">
-            {formatMoneyShort(o.cost)} · {o.tasks.length} lượt
-            {minutes !== null && ` · ${minutes} phút`}
-          </p>
-        </aside>
-      </div>
-    </>
+      <ConfirmDialog
+        open={cancelling !== null}
+        title="Huỷ nhánh này?"
+        confirmLabel="Huỷ nhánh"
+        cancelLabel="Không huỷ"
+        loading={act.pending}
+        onCancel={() => setCancelling(null)}
+        onConfirm={() => cancelling && act.run({ verb: 'cancel', runId: cancelling })}
+      >
+        Nhánh dừng ở ranh giới bước hiện tại và không làm gì thêm. Kết quả trung gian được giữ 30
+        ngày.
+      </ConfirmDialog>
+    </DetailPanel>
   );
 }
 
-function TaskRow({ task: t }: { task: DelegatedTask }) {
+function TaskRow({
+  task: t,
+  selected,
+  onTrace,
+  onCancel,
+  onRetry,
+}: {
+  task: DelegatedTask;
+  selected: boolean;
+  onTrace: () => void;
+  onCancel?: () => void;
+  onRetry?: () => void;
+}) {
   const status = taskStatus(t.status);
   return (
     <li
       className={cn(
-        'flex items-start gap-da-lg border-b border-border py-[14px]',
-        t.delegated_by && 'pl-[28px]',
+        'flex items-start gap-da-md border-b border-border py-da-md',
+        t.delegated_by && 'pl-da-xl',
+        selected && 'bg-subtle',
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-da-xs">
@@ -185,10 +327,95 @@ function TaskRow({ task: t }: { task: DelegatedTask }) {
         </div>
         {t.task && <p className="text-foreground da-body-small">{t.task}</p>}
         {t.result_text && <p className="text-muted-foreground da-body-small">→ {t.result_text}</p>}
+        <div className="flex gap-da-sm">
+          <Button kind="ghost" size="sm" aria-pressed={selected} onClick={onTrace}>
+            Xem vết
+          </Button>
+          {onCancel && (
+            <Button kind="ghost" size="sm" onClick={onCancel}>
+              Huỷ nhánh
+            </Button>
+          )}
+          {onRetry && (
+            <Button kind="ghost" size="sm" onClick={onRetry}>
+              Chạy lại
+            </Button>
+          )}
+        </div>
       </div>
-      <span className="w-[110px] shrink-0">
-        <StatusChip tone={status.tone}>{status.label}</StatusChip>
-      </span>
+      <StatusChip tone={status.tone}>{status.label}</StatusChip>
     </li>
+  );
+}
+
+function BranchTrace({ id }: { id: string }) {
+  const run = useV1(['OrchestrationPage.trace', id], () => getRun(id, 'technical'));
+  const [picked, setPicked] = useState<number>();
+  return (
+    <AsyncRegion state={run} what="vết chạy">
+      {(r) => {
+        const steps = r.steps ?? [];
+        const seq = picked ?? defaultSpan(steps);
+        const step = steps.find((s) => s.seq === seq);
+        return (
+          <section aria-label={`Vết ${r.code}`} className="flex flex-col gap-da-md">
+            <h3 className="text-foreground da-heading-3">Vết của {r.agent_name}</h3>
+            <div className="overflow-x-auto">
+              <TraceWaterfall run={r} steps={steps} selected={seq} onSelect={setPicked} />
+            </div>
+            {step && <SpanDetail step={step} />}
+          </section>
+        );
+      }}
+    </AsyncRegion>
+  );
+}
+
+const eventText = (data: string) => {
+  try {
+    const d = JSON.parse(data) as Record<string, unknown>;
+    const entry = d.entry as { text?: string } | undefined;
+    return String(entry?.text ?? d.summary ?? d.status ?? d.cost ?? '');
+  } catch {
+    return data;
+  }
+};
+
+function Events({ leadId, live, steward }: { leadId: string; live: boolean; steward: boolean }) {
+  // The route ends its stream after what is recorded, so a live run is read again until it settles.
+  const events = useV1(
+    ['OrchestrationPage.events', leadId],
+    steward ? () => getRunEvents(leadId) : null,
+    { refetchInterval: () => (live ? POLL_MS : false) },
+  );
+  if (!steward)
+    return (
+      <p className="text-muted-foreground da-body-small">
+        Luồng diễn biến chỉ dành cho người phụ trách Data Space; dùng Tải lại để xem trạng thái mới.
+      </p>
+    );
+  return (
+    <AsyncRegion
+      state={events}
+      what="diễn biến"
+      isEmpty={(e) => e.length === 0}
+      empty={<p className="text-muted-foreground da-body-small">Chưa có diễn biến nào.</p>}
+    >
+      {(list) => (
+        <section aria-label="Diễn biến" className="flex flex-col gap-da-sm">
+          <h3 className="text-foreground da-heading-3">Diễn biến</h3>
+          <ol className="flex flex-col">
+            {list.map((e) => (
+              <li key={e.key} className="flex gap-da-md border-b border-border py-da-xs">
+                <span className="w-[110px] shrink-0 text-muted-foreground da-mono">{e.event}</span>
+                <span className="min-w-0 flex-1 text-foreground da-body-small">
+                  {eventText(e.data)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </AsyncRegion>
   );
 }

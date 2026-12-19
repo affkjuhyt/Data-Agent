@@ -1,6 +1,6 @@
 import { getDeployment, findDeployments, rollbackDeployment } from './agentControl';
-import { controlRun, listAgents } from './api';
-import { type Page, V1Error, api, ok } from './client';
+import { listAgents } from './api';
+import { type Page, V1Error, api, ok, pathId, v1Events } from './client';
 import type { components } from './schema';
 import type { RunStatus } from './types';
 
@@ -16,7 +16,8 @@ type Schemas = components['schemas'];
  * compared on the candidate config's eval run
  * (GET /v1/agents/{id}/configs → eval_run_id, GET /v1/eval-runs/{id}, GET /v1/eval-sets/{id}).
  * A team is a lead run and its child runs (GET /v1/runs/{id}, GET /v1/runs/{id}/children),
- * paused and resumed on the lead (POST /v1/runs/{id}:pause | :resume).
+ * paused and resumed on the lead (POST /v1/runs/{id}:pause | :resume); the list of leads is
+ * GET /v1/runs?has_children=true.
  */
 type Uuid = string;
 
@@ -340,7 +341,7 @@ export interface DelegatedTask {
 }
 
 /** A lead run and the runs it delegated, as one tree. */
-export interface Orchestration {
+interface Orchestration {
   /** The lead run's id. */
   id: Uuid;
   code: string;
@@ -421,30 +422,45 @@ export const getOrchestration = async (id: string): Promise<Orchestration> => {
   };
 };
 
-const ACTIVE = new Set(['queued', 'planning', 'running', 'waiting_human', 'paused']);
+/** One row of the list of runs that handed work out. */
+export interface OrchestrationRow {
+  id: Uuid;
+  code: string;
+  title: string;
+  agent_name: string;
+  status: RunStatus;
+  started_at: string | null;
+  cost: number;
+}
 
-/*
- * A2 lists runs without a "has children" filter: a lead is found as the parent of a delegated
- * run (depth 1) on the latest page, preferring one still going.
- */
-export const findOrchestration = async (): Promise<string | null> => {
-  const page = await ok<Page<RunRow>>(
-    api.GET('/v1/runs', { params: { query: { page_size: 500 } } }),
-  );
-  const leads = [
-    ...new Set(
-      page.items.flatMap((r) => (r.depth === 1 && r.parent_run_id ? [r.parent_run_id] : [])),
+const ORCHESTRATION_PAGE_SIZE = 100;
+
+/** The runs with children (GET /v1/runs?has_children=true), newest first; `more` when the page was full. */
+export const listOrchestrations = async () => {
+  const [page, agents] = await Promise.all([
+    ok<Page<RunRow>>(
+      api.GET('/v1/runs', {
+        params: { query: { has_children: true, page_size: ORCHESTRATION_PAGE_SIZE } },
+      }),
     ),
-  ];
-  const active = leads.find((id) => {
-    const lead = page.items.find((r) => r.id === id);
-    return lead ? ACTIVE.has(lead.status) : false;
-  });
-  return active ?? leads[0] ?? null;
+    listAgents().catch(() => null),
+  ]);
+  const rows: OrchestrationRow[] = page.items.map((r) => ({
+    id: r.id,
+    code: `#${r.id.slice(0, 8)}`,
+    title: r.title ?? '',
+    agent_name: agents?.items.find((a) => a.id === r.agent_id)?.name ?? 'Agent',
+    status: r.status as RunStatus,
+    started_at: r.started_at,
+    cost: num(r.cost) ?? 0,
+  }));
+  return { rows, more: Boolean(page.next_page_token) };
 };
 
-/** Pause or resume the lead; its delegated runs wait on it. */
-export const controlOrchestration = async (id: string, verb: 'pause' | 'resume') => {
-  await controlRun(id, verb);
-  return getOrchestration(id);
-};
+/** The events a run has recorded so far (GET /v1/runs/{id}/events, which needs steward on this screen). */
+export const getRunEvents = async (id: string) =>
+  (await v1Events(`/runs/${pathId(id)}/events`)).map((e, i) => ({
+    key: e.id ?? String(i),
+    event: e.event,
+    data: e.data,
+  }));

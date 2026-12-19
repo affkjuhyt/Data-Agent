@@ -264,11 +264,28 @@ export function createHandlers() {
       const params = new URL(request.url).searchParams;
       const status = params.get('status');
       const agentId = params.get('agent_id');
+      const hasChildren = params.get('has_children');
       return page(
         runs.filter(
-          (run) => (!status || run.status === status) && (!agentId || run.agent_id === agentId),
+          (run) =>
+            (!status || run.status === status) &&
+            (!agentId || run.agent_id === agentId) &&
+            (hasChildren === null ||
+              runs.some((r) => r.parent_run_id === run.id) === (hasChildren === 'true')),
         ),
       );
+    }),
+    // A1.6: the events recorded so far, ended; every event closes with a blank line.
+    http.get('*/v1/runs/:id/events', ({ params }) => {
+      const run = runs.find((r) => r.id === params.id);
+      if (!run) return problem(404, 'not_found', 'Không tìm thấy lượt chạy.');
+      const body = [
+        ['step_started', { run_id: run.id, seq: 1 }],
+        ['cost', { run_id: run.id, cost: run.cost }],
+      ]
+        .map(([name, data], i) => `id: ${i + 1}\nevent: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+        .join('');
+      return new HttpResponse(body, { headers: { 'Content-Type': 'text/event-stream' } });
     }),
     http.get('*/v1/runs/:id/children', ({ params }) =>
       page(runs.filter((r) => r.parent_run_id === params.id)),

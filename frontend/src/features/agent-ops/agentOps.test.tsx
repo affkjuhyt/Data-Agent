@@ -10,7 +10,12 @@ import type { ReactElement } from 'react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
-import { deploymentFixture, evalRunFixture, ROLLOUT_AGENT_ID } from '../../mocks/agentOps';
+import {
+  deploymentFixture,
+  evalRunFixture,
+  ROLLOUT_AGENT_ID,
+  teamRunsFixture,
+} from '../../mocks/agentOps';
 import { editEvalCase } from '../../lib/v1/agentOps';
 import { createHandlers } from '../../mocks/handlers';
 import EvaluatePage from './EvaluatePage';
@@ -18,7 +23,7 @@ import OrchestrationPage from './OrchestrationPage';
 
 const navigate = vi.fn();
 let routeId: string | undefined;
-let held = new Set(['create_agent', 'steward']);
+let held = new Set(['create_agent', 'run_agent', 'steward']);
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
 vi.mock('../../components/shell/useCapabilities', () => ({ useCapabilities: () => held }));
 
@@ -30,7 +35,7 @@ afterEach(() => {
   server.resetHandlers();
   navigate.mockReset();
   routeId = undefined;
-  held = new Set(['create_agent', 'steward']);
+  held = new Set(['create_agent', 'run_agent', 'steward']);
 });
 afterAll(() => server.close());
 
@@ -40,6 +45,8 @@ const renderWith = (page: ReactElement, ...overrides: RequestHandler[]) => {
   if (overrides.length) server.use(...overrides);
   return render(<ToastProvider>{page}</ToastProvider>);
 };
+
+const failedChild = teamRunsFixture()[1];
 
 const DEPLOYMENT_ID = 'dep-collect-6';
 const cardValue = (label: string) =>
@@ -418,37 +425,128 @@ describe('EvaluatePage', () => {
 });
 
 describe('OrchestrationPage', () => {
-  it('finds the lead run, its delegated runs with their task, and the team cost', async () => {
+  const openLead = async () => {
+    routeId = 'run-4480';
     renderWith(<OrchestrationPage />);
-    expect(
-      await screen.findByRole('heading', { name: /Lượt điều phối của Agent Phân tích/ }, SLOW),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Agent Phân tích dẫn dắt, giao việc cho 3 agent khác/),
-    ).toBeInTheDocument();
-    const rows = within(screen.getByRole('list', { name: 'Giao việc' })).getAllByRole('listitem');
+    return within(
+      await screen.findByRole('complementary', { name: 'Chi tiết lượt điều phối' }, SLOW),
+    );
+  };
+
+  it('lists orchestration runs and opens the tree of one with its cost', async () => {
+    renderWith(<OrchestrationPage />);
+    const row = await screen.findByRole('row', { name: /Mở Agent Phân tích #run-4480/ }, SLOW);
+    expect(within(row).getByText('Đang chạy')).toBeInTheDocument();
+    // Only runs with children: the children themselves are not listed.
+    expect(screen.queryByRole('row', { name: /#run-4481/ })).not.toBeInTheDocument();
+    fireEvent.click(row);
+    expect(navigate).toHaveBeenCalledWith('agents', 'ORCHESTRATION', 'run-4480');
+  });
+
+  it('shows the tree, its cost and the result of each branch', async () => {
+    const panel = await openLead();
+    const rows = await panel.findAllByRole('listitem', {}, SLOW);
     expect(rows).toHaveLength(4);
     expect(within(rows[2]).getByText('So nhóm nợ trước/sau với số đã nộp')).toBeInTheDocument();
     expect(within(rows[2]).getByText('→ 19 khoản cơ cấu chuyển nhóm 2 → 3')).toBeInTheDocument();
-    expect(within(rows[3]).getByText('Agent Giám sát rủi ro')).toBeInTheDocument();
     expect(within(rows[3]).getByText('được giao bởi Agent Phân tích')).toBeInTheDocument();
-    expect(within(rows[3]).getByText('Chờ bạn')).toBeInTheDocument();
-    expect(screen.getByText(/31\.200 đ · 4 lượt/)).toBeInTheDocument();
+    expect(panel.getByText(/3 nhánh .* 31\.200 đ/)).toBeInTheDocument();
   });
 
-  it('pauses and resumes the lead run, and opens the runs', async () => {
-    routeId = 'run-4480';
-    renderWith(<OrchestrationPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Tạm dừng tất cả' }, SLOW));
-    expect(await screen.findByText(/^Đã tạm dừng cả nhóm #run-4480/, {}, SLOW)).toBeInTheDocument();
-    const rows = within(screen.getByRole('list', { name: 'Giao việc' })).getAllByRole('listitem');
-    expect(within(rows[0]).getByText('Tạm dừng')).toBeInTheDocument();
-    // Finished and waiting runs keep their status.
-    expect(within(rows[1]).getByText('Xong')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục tất cả' }));
-    expect(await screen.findByText(/^Cả nhóm #run-4480 chạy tiếp/, {}, SLOW)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Xem từng lượt' }));
+  it('says why the list is empty and where the runs are', async () => {
+    renderWith(
+      <OrchestrationPage />,
+      http.get('*/v1/runs', () => HttpResponse.json({ items: [], next_page_token: '' })),
+    );
+    expect(await screen.findByText('Chưa có lượt điều phối nào', {}, SLOW)).toBeInTheDocument();
+    expect(screen.getByText(/Hiện chưa agent nào giao việc theo cách đó/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem các lượt chạy' }));
     expect(navigate).toHaveBeenCalledWith('agents', 'RUNS');
+  });
+
+  it('cancels a branch after confirming, and retries a failed one', async () => {
+    const retried: string[] = [];
+    routeId = 'run-4480';
+    renderWith(
+      <OrchestrationPage />,
+      http.get('*/v1/runs/:id/children', () =>
+        HttpResponse.json({
+          items: [
+            { ...failedChild, id: 'run-4482', status: 'failed' },
+            { ...failedChild, id: 'run-4483', status: 'waiting_human' },
+          ],
+          next_page_token: '',
+        }),
+      ),
+      http.post('*/v1/runs/run-4482\\:retry', () => {
+        retried.push('run-4482');
+        return HttpResponse.json(
+          { id: 'run-new', status: 'queued', poll_after_ms: 1000 },
+          { status: 202 },
+        );
+      }),
+    );
+    const panel = within(
+      await screen.findByRole('complementary', { name: 'Chi tiết lượt điều phối' }, SLOW),
+    );
+    const rows = await panel.findAllByRole('listitem', {}, SLOW);
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Chạy lại' }));
+    await waitFor(() => expect(retried).toEqual(['run-4482']));
+    expect(within(rows[1]).queryByRole('button', { name: 'Huỷ nhánh' })).not.toBeInTheDocument();
+    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Huỷ nhánh' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Huỷ nhánh', hidden: false }));
+    expect(await screen.findByText('Đã huỷ nhánh', {}, SLOW)).toBeInTheDocument();
+  });
+
+  it('hides cancel, retry and pause without run_agent', async () => {
+    held = new Set(['steward']);
+    const panel = await openLead();
+    await panel.findAllByRole('listitem', {}, SLOW);
+    expect(panel.queryByRole('button', { name: 'Huỷ nhánh' })).not.toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: 'Tạm dừng tất cả' })).not.toBeInTheDocument();
+  });
+
+  it('edits the plan of a stopped lead run', async () => {
+    routeId = 'run-418';
+    renderWith(<OrchestrationPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa kế hoạch' }, SLOW));
+    const drawer = await screen.findByRole('dialog', { name: /Can thiệp kế hoạch/ }, SLOW);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Thêm bước' }));
+    fireEvent.change(within(drawer).getByLabelText('Tên bước'), {
+      target: { value: 'So sánh cùng kỳ 2025' },
+    });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Xong' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Áp dụng và chạy tiếp' }));
+    expect(await screen.findByText('Đã lưu kế hoạch phiên bản 2', {}, SLOW)).toBeInTheDocument();
+  });
+
+  it('reads the recorded events with steward, and opens a branch trace', async () => {
+    const panel = await openLead();
+    expect(await panel.findByRole('region', { name: 'Diễn biến' }, SLOW)).toBeInTheDocument();
+    const rows = panel.getAllByRole('listitem');
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Xem vết' }));
+    expect(await panel.findByRole('region', { name: /^Vết / }, SLOW)).toBeInTheDocument();
+  });
+
+  it('opens no event stream without steward and offers a reload', async () => {
+    let streamed = false;
+    held = new Set(['run_agent']);
+    routeId = 'run-4480';
+    renderWith(
+      <OrchestrationPage />,
+      http.get('*/v1/runs/:id/events', () => {
+        streamed = true;
+        return new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } });
+      }),
+    );
+    const panel = within(
+      await screen.findByRole('complementary', { name: 'Chi tiết lượt điều phối' }, SLOW),
+    );
+    expect(
+      await panel.findByText(/Luồng diễn biến chỉ dành cho người phụ trách/, {}, SLOW),
+    ).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Tải lại' })).toBeInTheDocument();
+    expect(streamed).toBe(false);
   });
 
   it('shows a load error with a retry inside the region', async () => {
@@ -462,5 +560,17 @@ describe('OrchestrationPage', () => {
       'Không tải được lượt điều phối. Hết giờ chờ.',
     );
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+  });
+
+  it('shows Thiếu quyền on a 403', async () => {
+    renderWith(
+      <OrchestrationPage />,
+      http.get('*/v1/runs', () =>
+        HttpResponse.json({ code: 'forbidden', detail: 'Không đủ quyền.' }, { status: 403 }),
+      ),
+    );
+    expect(
+      await screen.findByText('Bạn chưa có quyền xem các lượt điều phối', {}, SLOW),
+    ).toBeInTheDocument();
   });
 });
