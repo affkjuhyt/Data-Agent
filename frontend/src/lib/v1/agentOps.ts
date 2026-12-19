@@ -1,5 +1,6 @@
+import { getDeployment, findDeployments, rollbackDeployment } from './agentControl';
 import { controlRun, listAgents } from './api';
-import { type Page, api, ok } from './client';
+import { type Page, V1Error, api, ok } from './client';
 import type { components } from './schema';
 import type { RunStatus } from './types';
 
@@ -10,9 +11,9 @@ type Schemas = components['schemas'];
  * live traffic, then widening or rolling it back (UC-13-04, UC-13-05), and a team of agents
  * working one problem under a lead agent (UC-13-08).
  *
- * A2 has no rollout nor orchestration resource. A rollout is the agent's active deployment
- * (GET /v1/agents/{id}: active_deployment, PATCH /v1/deployments/{id} {traffic_pct},
- * POST /v1/deployments/{id}:rollback {reason}), compared on the candidate config's eval run
+ * A2 has no rollout nor orchestration resource. A rollout is a deployment (GET /v1/deployments,
+ * PATCH /v1/deployments/{id} {traffic_pct}, POST /v1/deployments/{id}:rollback {reason}),
+ * compared on the candidate config's eval run
  * (GET /v1/agents/{id}/configs → eval_run_id, GET /v1/eval-runs/{id}, GET /v1/eval-sets/{id}).
  * A team is a lead run and its child runs (GET /v1/runs/{id}, GET /v1/runs/{id}/children),
  * paused and resumed on the lead (POST /v1/runs/{id}:pause | :resume).
@@ -99,7 +100,7 @@ const GATE_TEXT: Record<string, (v: unknown) => string> = {
   min_runs: (v) => `Xét sau ít nhất ${String(v)} lượt chạy`,
 };
 
-const gateRules = (gates: unknown) =>
+export const gateRules = (gates: unknown) =>
   isRecord(gates)
     ? Object.entries(gates).map(([k, v]) => GATE_TEXT[k]?.(v) ?? `${k}: ${String(v)}`)
     : [];
@@ -169,21 +170,11 @@ async function evalOf(run: Schemas['EvalRunDetail']): Promise<NonNullable<Rollou
   };
 }
 
-/** The agent's deployment in progress; null when it has none (UC-13-05 not started or done). */
-export const getRollout = async (agentId: string): Promise<Rollout | null> => {
-  const agent = await ok<Schemas['AgentView']>(
-    api.GET('/v1/agents/{id}', { params: { path: { id: agentId } } }),
-  );
-  const deployment = agent.active_deployment;
-  if (!deployment) return null;
+/** What the screen shows of one deployment: its config's change note, eval run and live numbers. */
+const getRollout = async (deployment: Deployment): Promise<Rollout> => {
   const configs = await ok<Page<Schemas['ConfigView']>>(
     api.GET('/v1/agents/{id}/configs', {
-      params: {
-        path: { id: agent.id },
-        query: {
-          page_size: 500,
-        },
-      },
+      params: { path: { id: deployment.agent_id }, query: { page_size: 500 } },
     }),
   );
   const candidate = configs.items.find((c) => c.version === deployment.config_version);
@@ -192,23 +183,60 @@ export const getRollout = async (agentId: string): Promise<Rollout | null> => {
         api.GET('/v1/eval-runs/{id}', { params: { path: { id: candidate.eval_run_id } } }),
       )
     : null;
-  const base: Rollout = {
-    agent_id: agent.id,
-    agent_name: agent.name,
-    deployment_id: deployment.id,
-    baseline_version: null,
-    candidate_version: deployment.config_version,
-    candidate_share_pct: 0,
-    next_share_pct: null,
-    status: 'rolling',
-    change_summary: candidate?.change_note ?? null,
-    // A run still scoring (or one that failed) has no pass rate yet: read as 0 %, it failed the
-    // gate in red while the eval was running.
-    eval_set: run?.status === 'completed' ? await evalOf(run) : null,
-    live: null,
-    auto_rollback_rules: [],
+  return withDeployment(
+    {
+      agent_id: deployment.agent_id,
+      agent_name: deployment.agent_name,
+      deployment_id: deployment.id,
+      baseline_version: null,
+      candidate_version: deployment.config_version,
+      candidate_share_pct: 0,
+      next_share_pct: null,
+      status: 'rolling',
+      change_summary: candidate?.change_note ?? null,
+      // A run still scoring (or one that failed) has no pass rate yet: read as 0 %, it failed the
+      // gate in red while the eval was running.
+      eval_set: run?.status === 'completed' ? await evalOf(run) : null,
+      live: null,
+      auto_rollback_rules: [],
+    },
+    deployment,
+  );
+};
+
+/*
+ * The route id is a deployment's; an older link carries an agent's, which opens that agent's
+ * deployment in progress (rolling before pending approval), or null when it has none.
+ */
+export const resolveRollout = async (id: string): Promise<Rollout | null> => {
+  const deployment = await getDeployment(id).catch((error: unknown) => {
+    if (error instanceof V1Error && error.status === 404) return null;
+    throw error;
+  });
+  if (deployment) return getRollout(deployment);
+  const { items } = await findDeployments({ agent_id: id });
+  const active =
+    items.find((d) => d.status === 'rolling') ?? items.find((d) => d.status === 'pending_approval');
+  return active ? getRollout(active) : null;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The review's cards and its "Hiện tại" table: what is rolling or waiting, rollbacks of 30 days. */
+export const loadReview = async () => {
+  const [rolling, pending, rolledBack] = await Promise.all([
+    findDeployments({ status: 'rolling' }),
+    findDeployments({ status: 'pending_approval' }),
+    findDeployments({
+      status: 'rolled_back',
+      finished_from: new Date(Date.now() - 30 * DAY_MS).toISOString(),
+    }),
+  ]);
+  return {
+    rolling: rolling.items,
+    pending: pending.items,
+    rolledBackCount: rolledBack.items.length,
   };
-  return withDeployment(base, deployment);
 };
 
 /** Widen, narrow or restore the candidate's share; 100 completes the deployment. */
@@ -227,17 +255,7 @@ export const setRolloutShare = async (rollout: Rollout, pct: number) =>
 
 /** Every new run goes back to the baseline; runs already started keep their version. */
 export const rollbackRollout = async (rollout: Rollout, reason: string) =>
-  withDeployment(
-    rollout,
-    await ok<Deployment>(
-      api.POST('/v1/deployments/{id}:rollback', {
-        params: { path: { id: rollout.deployment_id } },
-        body: {
-          reason,
-        } satisfies Schemas['DeploymentRollback'],
-      }),
-    ),
-  );
+  withDeployment(rollout, await rollbackDeployment(rollout.deployment_id, reason));
 
 /** A case added to the eval set, optionally frozen from a real run (eval_item.category). */
 export type EvalCaseKind = Schemas['EvalItemCreate']['category'];
@@ -259,6 +277,46 @@ export const addEvalCase = async (evalSetId: string, body: NewEvalCase) =>
         expected: { text: body.expected },
         category: body.kind,
       } as unknown as Schemas['EvalItemCreate'],
+    }),
+  );
+
+/** The eval sets of one agent, newest first. */
+export const listAgentEvalSets = async (agentId: string) =>
+  ok<Page<Schemas['EvalSetView']>>(
+    api.GET('/v1/eval-sets', {
+      params: {
+        query: { subject_type: 'agent', subject_id: agentId, status: 'active', page_size: 500 },
+      },
+    }),
+  );
+
+/** The set with its runs and the misses of the latest run. */
+export const getEvalSet = async (id: string) =>
+  ok<Schemas['EvalSetDetail']>(api.GET('/v1/eval-sets/{id}', { params: { path: { id } } }));
+
+/** 202: the run is scored by the worker; the timeline reads it again. */
+export const runEvalSet = async (id: string) =>
+  ok<Schemas['EvalRunAccepted']>(
+    api.POST('/v1/eval-sets/{id}/runs', { params: { path: { id } }, body: {} }),
+  );
+
+/** The same json with its text replaced, under the key it already uses. */
+const withText = (value: unknown, text: string) => ({
+  ...(typeof value === 'object' && value !== null ? value : {}),
+  [typeof value === 'object' && value !== null && 'question' in value ? 'question' : 'text']: text,
+});
+
+export const editEvalCase = async (
+  item: Schemas['EvalItemView'],
+  edit: { input: string; expected: string },
+) =>
+  ok<Schemas['EvalItemView']>(
+    api.PATCH('/v1/eval-items/{id}', {
+      params: { path: { id: item.id } },
+      body: {
+        input: withText(item.input, edit.input),
+        expected: withText(item.expected, edit.expected),
+      },
     }),
   );
 
@@ -367,12 +425,6 @@ const ACTIVE = new Set(['queued', 'planning', 'running', 'waiting_human', 'pause
  * A2 lists runs without a "has children" filter: a lead is found as the parent of a delegated
  * run (depth 1) on the latest page, preferring one still going.
  */
-/** The agent whose deployment is still in progress; the rail opens that one. */
-export const findRollout = async (): Promise<string | null> => {
-  const page = await listAgents();
-  return page.items.find((agent) => agent.active_deployment_id)?.id ?? null;
-};
-
 export const findOrchestration = async (): Promise<string | null> => {
   const page = await ok<Page<RunRow>>(
     api.GET('/v1/runs', { params: { query: { page_size: 500 } } }),

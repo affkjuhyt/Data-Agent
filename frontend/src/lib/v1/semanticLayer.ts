@@ -334,7 +334,8 @@ export type EvalSetWire = components['schemas']['EvalSetDetail'] & {
 };
 export type EvalSetRowWire = components['schemas']['EvalSetView'];
 
-const textFrom = (value: unknown): string => {
+/** What an item's input, expectation or answer says: its `question` or `text`, else the json. */
+export const textFrom = (value: unknown): string => {
   if (typeof value === 'string') return value;
   if (typeof value === 'object' && value !== null) {
     // An item's input is {question}, its expectation and the run's answer often {text}.

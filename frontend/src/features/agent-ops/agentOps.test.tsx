@@ -1,7 +1,8 @@
 /**
- * Đánh giá & triển khai and Điều phối against the A2 reads of the agent-ops mock: a deployment
- * compared on its eval run, widening with undo and rolling back with a reason, adding an eval
- * item, a lead run and its children paused and resumed on the lead.
+ * Đánh giá & triển khai and Điều phối against the A2 reads of the agent-ops mock: the deployments
+ * under the cards, one compared on its eval run, widening with undo and rolling back with a
+ * reason, the eval runs and misses of its set, adding and editing an eval item, a lead run and its
+ * children paused and resumed on the lead.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse, type RequestHandler } from 'msw';
@@ -16,7 +17,9 @@ import OrchestrationPage from './OrchestrationPage';
 
 const navigate = vi.fn();
 let routeId: string | undefined;
+let held = new Set(['create_agent', 'steward']);
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+vi.mock('../../components/shell/useCapabilities', () => ({ useCapabilities: () => held }));
 
 const server = setupServer();
 // A rollout and a team are read in several dependent requests through the whole mock.
@@ -26,6 +29,7 @@ afterEach(() => {
   server.resetHandlers();
   navigate.mockReset();
   routeId = undefined;
+  held = new Set(['create_agent', 'steward']);
 });
 afterAll(() => server.close());
 
@@ -36,8 +40,122 @@ const renderWith = (page: ReactElement, ...overrides: RequestHandler[]) => {
   return render(<ToastProvider>{page}</ToastProvider>);
 };
 
+const DEPLOYMENT_ID = 'dep-collect-6';
+const cardValue = (label: string) =>
+  within(screen.getAllByText(label)[0].parentElement!.parentElement!).getByText(/^\d+$/)
+    .textContent;
+
 describe('EvaluatePage', () => {
-  it('reads the deployment, the eval run and live traffic of the agent', async () => {
+  it('counts the deployments in the three cards', async () => {
+    renderWith(<EvaluatePage />);
+    await screen.findByText('Agent Thu nợ', {}, SLOW);
+    expect(['Đang triển khai', 'Chờ duyệt', 'Rollback 30 ngày'].map(cardValue)).toEqual([
+      '1',
+      '1',
+      '1',
+    ]);
+  });
+
+  it('lists the deployments in progress on Hiện tại and opens one', async () => {
+    renderWith(<EvaluatePage />);
+    await screen.findByText('Agent Giám sát rủi ro', {}, SLOW);
+    const rows = screen.getAllByRole('row', { name: /^Mở / });
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Mở Agent Thu nợ v6',
+      'Mở Agent Giám sát rủi ro v3',
+    ]);
+    expect(within(rows[1]).getByText('Chờ duyệt')).toBeInTheDocument();
+    fireEvent.click(rows[0]);
+    expect(navigate).toHaveBeenCalledWith('agents', 'EVALUATE', DEPLOYMENT_ID);
+  });
+
+  it('keeps the empty copy and zero cards without a deployment', async () => {
+    renderWith(
+      <EvaluatePage />,
+      http.get('*/v1/deployments', () => HttpResponse.json({ items: [], next_page_token: '' })),
+    );
+    expect(
+      await screen.findByText(/Mở Đánh giá & triển khai từ một agent/, {}, SLOW),
+    ).toBeInTheDocument();
+    expect(['Đang triển khai', 'Chờ duyệt', 'Rollback 30 ngày'].map(cardValue)).toEqual([
+      '0',
+      '0',
+      '0',
+    ]);
+  });
+
+  it('shows Thiếu quyền when the list is refused', async () => {
+    renderWith(
+      <EvaluatePage />,
+      http.get('*/v1/deployments', () =>
+        HttpResponse.json(
+          { code: 'forbidden', detail: 'Missing capability: ask.' },
+          { status: 403 },
+        ),
+      ),
+    );
+    expect(await screen.findByText(/chưa có quyền xem/, {}, SLOW)).toBeInTheDocument();
+  });
+
+  it('shows the eval runs and the misses of the latest run on Dòng thời gian', async () => {
+    routeId = DEPLOYMENT_ID;
+    renderWith(<EvaluatePage />);
+    await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    const runs = await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW);
+    expect(within(runs).getAllByRole('row')).toHaveLength(3);
+    expect(within(runs).getByText('97,5%')).toBeInTheDocument();
+    const missed = within(screen.getByRole('list', { name: 'Câu chưa đạt' }));
+    expect(missed.getByText('Khách quá hạn 2 ngày, đã nhắc hôm qua')).toBeInTheDocument();
+    expect(
+      missed.getByText(/Agent trả lời: Nhắc lại sau 24 giờ · Nhắc sớm hơn 48 giờ/),
+    ).toBeInTheDocument();
+  });
+
+  it('re-runs the set with Chạy lại', async () => {
+    routeId = DEPLOYMENT_ID;
+    renderWith(<EvaluatePage />);
+    await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy lại' }, SLOW));
+    expect(await screen.findByText('Đã bắt đầu một lượt đánh giá mới')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table', { name: 'Các lượt đánh giá' })).getAllByRole('row'),
+      ).toHaveLength(4),
+    );
+  });
+
+  it('edits a missed case in place', async () => {
+    routeId = DEPLOYMENT_ID;
+    renderWith(<EvaluatePage />);
+    await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }, SLOW));
+    const dialog = screen.getByRole('dialog', { name: 'Sửa tình huống' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Đầu vào' }), {
+      target: { value: 'Khách quá hạn 5 ngày' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Đã sửa tình huống')).toBeInTheDocument();
+    expect(await screen.findByText('Khách quá hạn 5 ngày', {}, SLOW)).toBeInTheDocument();
+  });
+
+  it('hides what the viewer lacks the capability for', async () => {
+    held = new Set(['ask']);
+    routeId = DEPLOYMENT_ID;
+    renderWith(<EvaluatePage />);
+    await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
+    expect(screen.queryByRole('button', { name: 'Tăng lên 100%' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quay lại v5' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Thêm tình huống' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW);
+    expect(screen.queryByRole('button', { name: 'Chạy lại' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+  });
+
+  it('opens the deployment of an agent from an old /agents/evaluate/<agent id> link', async () => {
     routeId = ROLLOUT_AGENT_ID;
     renderWith(<EvaluatePage />);
     expect(
@@ -71,7 +189,7 @@ describe('EvaluatePage', () => {
   });
 
   it('widens through the confirm dialog, and "Lùi lại" restores the share', async () => {
-    routeId = ROLLOUT_AGENT_ID;
+    routeId = DEPLOYMENT_ID;
     renderWith(<EvaluatePage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Tăng lên 100%' }, SLOW));
     const dialog = screen.getByRole('alertdialog');
@@ -86,16 +204,12 @@ describe('EvaluatePage', () => {
   });
 
   it('undoes a partial widening back to the previous share', async () => {
-    routeId = ROLLOUT_AGENT_ID;
+    routeId = DEPLOYMENT_ID;
     const [deployment] = [deploymentFixture()];
     renderWith(
       <EvaluatePage />,
-      http.get(`*/v1/agents/${ROLLOUT_AGENT_ID}`, () =>
-        HttpResponse.json({
-          id: ROLLOUT_AGENT_ID,
-          name: 'Agent Thu nợ',
-          active_deployment: { ...deployment, traffic_pct: 10 },
-        }),
+      http.get(`*/v1/deployments/${DEPLOYMENT_ID}`, () =>
+        HttpResponse.json({ ...deployment, traffic_pct: 10 }),
       ),
       http.patch('*/v1/deployments/:id', async ({ request }) => {
         const { traffic_pct } = (await request.json()) as { traffic_pct: number };
@@ -112,7 +226,7 @@ describe('EvaluatePage', () => {
   });
 
   it('rolls back through the danger dialog only with a reason', async () => {
-    routeId = ROLLOUT_AGENT_ID;
+    routeId = DEPLOYMENT_ID;
     renderWith(<EvaluatePage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Quay lại v5' }, SLOW));
     const dialog = screen.getByRole('alertdialog');
@@ -130,7 +244,7 @@ describe('EvaluatePage', () => {
   });
 
   it('blocks widening while the pass rate misses its threshold', async () => {
-    routeId = ROLLOUT_AGENT_ID;
+    routeId = DEPLOYMENT_ID;
     renderWith(
       <EvaluatePage />,
       http.get('*/v1/eval-runs/:id', () =>
@@ -144,7 +258,7 @@ describe('EvaluatePage', () => {
   });
 
   it('shows no pass rate while the eval run is still scoring', async () => {
-    routeId = ROLLOUT_AGENT_ID;
+    routeId = DEPLOYMENT_ID;
     renderWith(
       <EvaluatePage />,
       http.get('*/v1/eval-runs/:id', () =>
@@ -156,7 +270,7 @@ describe('EvaluatePage', () => {
   });
 
   it('adds a case to the eval set as an eval item', async () => {
-    routeId = ROLLOUT_AGENT_ID;
+    routeId = DEPLOYMENT_ID;
     let sent: unknown;
     renderWith(<EvaluatePage />);
     server.events.on('request:start', async ({ request }) => {
@@ -192,11 +306,6 @@ describe('EvaluatePage', () => {
     routeId = 'agent-reconcile';
     renderWith(<EvaluatePage />);
     expect(await screen.findByText('Chưa có phiên bản nào đang thử', {}, SLOW)).toBeInTheDocument();
-  });
-
-  it('asks to open the screen from an agent without one', async () => {
-    renderWith(<EvaluatePage />);
-    expect(await screen.findByText(/Mở Đánh giá & triển khai từ một agent/)).toBeInTheDocument();
   });
 
   it('refuses a crafted agent id from the URL without calling the API', async () => {

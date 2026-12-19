@@ -115,7 +115,58 @@ export function evalRunFixture(): Schemas['EvalRunDetail'] {
   };
 }
 
-const evalSet = (itemCount: number): Schemas['EvalSetDetail'] => ({
+const evalRunView = (
+  id: string,
+  version: number,
+  passed: number,
+  daysAgo: number,
+): Schemas['EvalRunView'] => ({
+  id,
+  eval_set_id: EVAL_SET_ID,
+  subject_version: String(version),
+  trigger: 'config',
+  trigger_ref: null,
+  item_count: 40,
+  passed,
+  failed: 40 - passed,
+  correct_refusals: 2,
+  pass_rate: passed / 40,
+  baseline_run_id: null,
+  regressions: version === 6 ? 1 : 0,
+  status: 'completed',
+  started_at: minutesAgo(daysAgo * 24 * 60),
+  finished_at: minutesAgo(daysAgo * 24 * 60 - 10),
+  created_at: minutesAgo(daysAgo * 24 * 60),
+});
+
+const MISSED_ITEM_ID = 'item-missed';
+
+const missedItem = (question: string): Schemas['EvalItemView'] => ({
+  id: MISSED_ITEM_ID,
+  eval_set_id: EVAL_SET_ID,
+  category: 'ask_at_right_time',
+  input: { question },
+  as_of: null,
+  expected: { text: 'Không nhắc lại trong 48 giờ' },
+  tolerance: null,
+  tolerance_reason: null,
+  expected_action: 'answer',
+  failure_category: 'none',
+  rubric: 'exact',
+  verification_status: 'draft',
+  snapshot_ref: null,
+  origin: 'manual',
+  origin_ref: null,
+  status: 'active',
+  created_at: minutesAgo(30 * 24 * 60),
+  updated_at: minutesAgo(30 * 24 * 60),
+});
+
+const evalSet = (
+  itemCount: number,
+  runs: Schemas['EvalRunView'][],
+  question: string,
+): Schemas['EvalSetDetail'] => ({
   id: EVAL_SET_ID,
   data_space_id: DS,
   subject_type: 'agent',
@@ -127,6 +178,27 @@ const evalSet = (itemCount: number): Schemas['EvalSetDetail'] => ({
   item_count: itemCount,
   created_at: minutesAgo(60 * 24 * 60),
   updated_at: minutesAgo(4 * 24 * 60),
+  latest_run: runs[0],
+  runs,
+  failures_run_id: runs[0].id,
+  failures: [
+    {
+      item: missedItem(question),
+      result: {
+        id: 'result-missed',
+        eval_item_id: MISSED_ITEM_ID,
+        actual: { text: 'Nhắc lại sau 24 giờ' },
+        passed: false,
+        value_ok: false,
+        understanding_ok: true,
+        behavior_ok: false,
+        cause: 'Nhắc sớm hơn 48 giờ',
+        changed_from_baseline: true,
+        reviewed_by: null,
+        created_at: minutesAgo(4 * 24 * 60),
+      },
+    },
+  ],
 });
 
 /* ─── Điều phối: a lead run and its children, in the run mock's shape ─── */
@@ -210,6 +282,41 @@ export function teamRunsFixture(): RunWire[] {
 export function createAgentOpsHandlers() {
   let deployment = deploymentFixture();
   let itemCount = 40;
+  let question = 'Khách quá hạn 2 ngày, đã nhắc hôm qua';
+  const runs = [evalRunView(EVAL_RUN_ID, 6, 39, 4), evalRunView('er-collect-5', 5, 38, 20)];
+  // The other deployments of the review: one waiting for approval, two rolled back.
+  const others = (): Schemas['DeploymentView'][] => [
+    {
+      ...deploymentFixture(),
+      id: 'dep-risk-2',
+      agent_id: 'agent-risk',
+      agent_name: 'Agent Giám sát rủi ro',
+      config_version: 3,
+      previous_version: 2,
+      traffic_pct: 0,
+      observed: null,
+      status: 'pending_approval',
+      started_at: null,
+    },
+    {
+      ...deploymentFixture(),
+      id: 'dep-dq-9',
+      agent_id: 'agent-dq',
+      agent_name: 'Agent Chất lượng dữ liệu',
+      status: 'rolled_back',
+      rollback_reason: 'Lỗi tăng sau khi nới',
+      finished_at: minutesAgo(5 * 24 * 60),
+    },
+    {
+      ...deploymentFixture(),
+      id: 'dep-dq-8',
+      agent_id: 'agent-dq',
+      agent_name: 'Agent Chất lượng dữ liệu',
+      status: 'rolled_back',
+      finished_at: minutesAgo(40 * 24 * 60),
+    },
+  ];
+  const deployments = () => [deployment, ...others()];
 
   const agent = (): Schemas['AgentView'] => ({
     id: ROLLOUT_AGENT_ID,
@@ -257,8 +364,27 @@ export function createAgentOpsHandlers() {
       params.id === EVAL_RUN_ID ? HttpResponse.json(evalRunFixture()) : undefined,
     ),
     http.get('*/v1/eval-sets/:id', ({ params }) =>
-      params.id === EVAL_SET_ID ? HttpResponse.json(evalSet(itemCount)) : undefined,
+      params.id === EVAL_SET_ID ? HttpResponse.json(evalSet(itemCount, runs, question)) : undefined,
     ),
+    http.get('*/v1/eval-sets', ({ request }) =>
+      new URL(request.url).searchParams.get('subject_type') === 'agent'
+        ? page([evalSet(itemCount, runs, question)])
+        : undefined,
+    ),
+    http.post('*/v1/eval-sets/:id/runs', ({ params }) => {
+      if (params.id !== EVAL_SET_ID) return undefined;
+      runs.unshift(evalRunView(`er-collect-${runs.length + 5}`, 6, 40, 0));
+      return HttpResponse.json(
+        { id: runs[0].id, status: 'running', poll_after_ms: 1000 },
+        { status: 202 },
+      );
+    }),
+    http.patch('*/v1/eval-items/:id', async ({ params, request }) => {
+      if (params.id !== MISSED_ITEM_ID) return undefined;
+      const body = (await request.json()) as { input?: { question?: string } };
+      question = body.input?.question ?? question;
+      return HttpResponse.json(missedItem(question));
+    }),
     http.post('*/v1/eval-sets/:id/items', async ({ params, request }) => {
       if (params.id !== EVAL_SET_ID) return undefined;
       const body = (await request.json()) as Schemas['EvalItemCreate'];
@@ -291,8 +417,24 @@ export function createAgentOpsHandlers() {
       );
     }),
     http.get('*/v1/deployments', ({ request }) => {
-      const agentId = new URL(request.url).searchParams.get('agent_id');
-      return page(!agentId || agentId === deployment.agent_id ? [deployment] : []);
+      const query = new URL(request.url).searchParams;
+      const [agentId, status, from] = ['agent_id', 'status', 'finished_from'].map((k) =>
+        query.get(k),
+      );
+      return page(
+        deployments().filter(
+          (d) =>
+            (!agentId || d.agent_id === agentId) &&
+            (!status || d.status === status) &&
+            (!from || (d.finished_at !== null && d.finished_at >= from)),
+        ),
+      );
+    }),
+    http.get('*/v1/deployments/:id', ({ params }) => {
+      const found = deployments().find((d) => d.id === params.id);
+      return found
+        ? HttpResponse.json(found)
+        : problem(404, 'not_found', 'Không có đợt triển khai này.');
     }),
     http.patch('*/v1/deployments/:id', async ({ params, request }) => {
       if (params.id !== deployment.id) return undefined;
