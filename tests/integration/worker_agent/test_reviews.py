@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from services.worker_agent import eval_runs, hitl, proposals, resolutions, reviews
+from services.worker_agent.eval_jobs import followups as eval_followups
 from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
@@ -29,7 +30,7 @@ pytestmark = [pytest.mark.integration]
 
 @pytest.fixture(autouse=True)
 def planner(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A product's sample question is asked of the agent (evaluation.run_set)."""
+    """A product's sample question is asked of the agent (eval_jobs/)."""
     plans = {
         **BANK_PLANS,
         "Dư nợ tháng 9/2026": step("query_metric", metric="DU_NO", period="2026-09"),
@@ -38,16 +39,20 @@ def planner(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def drain_all() -> None:
-    for schema, handlers in (
-        ("eval", eval_runs.HANDLERS),
-        ("context", {reviews.PRODUCT: reviews.product_submitted}),
-        ("conflict", {reviews.AUTHORITY: reviews.authority_drafted}),
-        ("document", {reviews.VALIDITY: reviews.validity_proposed}),
-        ("inbox", {proposals.DECIDED: proposals.decided}),
-    ):
-        source = OutboxTableSource(schema=schema, event_types=frozenset(handlers))
-        while await run_once(source, handlers, batch=50):
-            pass
+    # A closed eval run opens its proposal: the sources are drained until none has work left.
+    handled = True
+    while handled:
+        handled = False
+        for schema, handlers in (
+            ("eval", {**eval_runs.HANDLERS, **eval_followups.HANDLERS}),
+            ("context", {reviews.PRODUCT: reviews.product_submitted}),
+            ("conflict", {reviews.AUTHORITY: reviews.authority_drafted}),
+            ("document", {reviews.VALIDITY: reviews.validity_proposed}),
+            ("inbox", {proposals.DECIDED: proposals.decided}),
+        ):
+            source = OutboxTableSource(schema=schema, event_types=frozenset(handlers))
+            while await run_once(source, handlers, batch=50):
+                handled = True
 
 
 def decide(seed: Seed, org: uuid.UUID, proposal: Any, status: str, reviewer: uuid.UUID) -> None:

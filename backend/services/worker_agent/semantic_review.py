@@ -6,8 +6,8 @@ relationship, an example question, a glossary term. The agent reads only what is
 decides. A metric version is metric_changes.py's (its impact on what depends on the metric, and
 the standard set run with it in place through evaluate_overlay here); the rest are this module's:
 
-- synonym.created, relationship.created: the standard set is run with the item counted active,
-  then a synonym / relationship proposal opens.
+- synonym.created, relationship.created: the standard set is run with the item counted active, as
+  a job on Temporal (eval_jobs/); the closed run opens a synonym / relationship proposal.
 - example_query.created / updated (back to draft): its SQL is run read-only on the Data Space
   workspace; one that fails stays a draft, one that runs becomes pending_review with a proposal.
 - glossary_term.created: a glossary proposal.
@@ -22,6 +22,7 @@ import datetime
 import decimal
 import logging
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import select, update
@@ -30,7 +31,8 @@ from libs import clock
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import org as org_models
-from services.worker_agent import evaluation
+from services.worker_agent.eval_jobs import launch
+from services.worker_agent.eval_jobs.done import NO_SET, Done
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.semantic.loader import Overlay
@@ -48,6 +50,7 @@ EXAMPLE_CREATED = "example_query.created"
 EXAMPLE_UPDATED = "example_query.updated"
 TERM = "glossary_term.created"
 KINDS = ("synonym", "relationship", "example", "glossary")
+THEN = "semantic_proposal"
 
 
 def _now() -> datetime.datetime:
@@ -87,9 +90,16 @@ async def evaluate_overlay(
     overlay: Overlay,
     subject: str,
     trigger_ref: uuid.UUID,
+    *,
+    then: str,
+    context: dict[str, Any],
     run_id: uuid.UUID | None = None,
-) -> tuple[uuid.UUID | None, dict[str, Any]]:
-    run = await evaluation.start_run(
+) -> uuid.UUID | None:
+    """The standard set's run with `overlay` in place, started as a job (eval_jobs/) whose closed
+    run `then` takes up with `context`; None when the Data Space has no standard set."""
+    from services.worker_agent import proposals
+
+    run = await launch.start_run(
         org_id=event.org_id,
         space_id=space_id,
         user_id=actor,
@@ -98,18 +108,84 @@ async def evaluate_overlay(
         subject_version=subject,
         run_id=run_id,
     )
-    if run is None:
-        return None, {"note": "Data Space chưa có bộ câu hỏi chuẩn; chưa đo được ảnh hưởng."}
-    summary = await evaluation.run_set(
-        org_id=event.org_id, space_id=space_id, run_id=run, user_id=actor, overlay=overlay
+    if run is not None:
+        await launch.launch(
+            launch.job(
+                run,
+                event.org_id,
+                actor=actor,
+                asker=actor,
+                then=then,
+                payload={"overlay": overlay.as_payload()},
+                context={
+                    **context,
+                    "data_space_id": space_id,
+                    "proposal_id": proposals.proposal_id(event),
+                },
+            )
+        )
+    return run
+
+
+async def _propose_with_evidence(
+    event: Event,
+    *,
+    space_id: uuid.UUID,
+    actor: uuid.UUID,
+    overlay: Overlay,
+    kind: str,
+    target_ref: uuid.UUID,
+    title: str,
+    diff: dict[str, Any],
+) -> None:
+    """A synonym or relationship proposal, opened once the standard set has run with it in place
+    (evaluated), or now, saying so, when there is no set to run."""
+    proposal = {"kind": kind, "target_ref": target_ref, "title": title, "diff": diff}
+    run = await evaluate_overlay(
+        event,
+        space_id,
+        actor,
+        overlay,
+        f"{kind}:{target_ref}",
+        target_ref,
+        then=THEN,
+        context=proposal,
     )
-    return run, {
-        "items": summary.item_count,
-        "passed": summary.passed,
-        "pass_rate": None if summary.pass_rate is None else str(summary.pass_rate),
-        "regressions": summary.regressions,
-        "changed_items": [str(i) for i in summary.changed],
-    }
+    if run is None:
+        await _open(
+            event,
+            space_id=space_id,
+            kind=kind,
+            target_ref=target_ref,
+            title=title,
+            diff={**diff, "impact": NO_SET},
+            proposed_by=actor,
+            eval_run_id=None,
+        )
+
+
+async def evaluated(event: Event, run: Done) -> None:
+    """The closed run of a synonym or relationship: its proposal opens with the run as impact,
+    unless the item left review meanwhile."""
+    kind, target_ref = run.context["kind"], run.ref("target_ref")
+    async with scoped_session(ROLE, event.org_id) as session:
+        status = await session.scalar(
+            select(context.Synonym.status).where(context.Synonym.id == target_ref)
+            if kind == "synonym"
+            else select(context.Relationship.status).where(context.Relationship.id == target_ref)
+        )
+    if status != "pending_review":
+        return
+    await _open(
+        replace(event, payload={"proposal_id": run.context["proposal_id"]}),
+        space_id=run.ref("data_space_id"),
+        kind=kind,
+        target_ref=target_ref,
+        title=run.context["title"],
+        diff={**run.context["diff"], "impact": run.impact()},
+        proposed_by=run.actor,
+        eval_run_id=run.run_id,
+    )
 
 
 async def synonym_created(event: Event) -> None:
@@ -128,18 +204,11 @@ async def synonym_created(event: Event) -> None:
         )
     if actor is None:
         return
-    space_id = uuid.UUID(str(p["data_space_id"]))
-    run, impact = await evaluate_overlay(
+    await _propose_with_evidence(
         event,
-        space_id,
-        actor,
-        Overlay(synonym_ids=frozenset({synonym_id})),
-        f"synonym:{synonym_id}",
-        synonym_id,
-    )
-    await _open(
-        event,
-        space_id=space_id,
+        space_id=uuid.UUID(str(p["data_space_id"])),
+        actor=actor,
+        overlay=Overlay(synonym_ids=frozenset({synonym_id})),
         kind="synonym",
         target_ref=synonym_id,
         title=f"Từ đồng nghĩa “{phrase}”",
@@ -148,10 +217,7 @@ async def synonym_created(event: Event) -> None:
             "target_kind": kind,
             "target_id": str(target),
             "target_value": value,
-            "impact": impact,
         },
-        proposed_by=actor,
-        eval_run_id=run,
     )
 
 
@@ -211,23 +277,15 @@ async def relationship_created(event: Event) -> None:
     if not check["passed"]:
         logger.info("worker-agent | relationship %s fails its check: %s", rel_id, check["reason"])
         return
-    run, impact = await evaluate_overlay(
-        event,
-        space_id,
-        actor,
-        Overlay(relationship_ids=frozenset({rel_id})),
-        f"relationship:{rel_id}",
-        rel_id,
-    )
-    await _open(
+    await _propose_with_evidence(
         event,
         space_id=space_id,
+        actor=actor,
+        overlay=Overlay(relationship_ids=frozenset({rel_id})),
         kind="relationship",
         target_ref=rel_id,
         title=title,
-        diff={**diff, "impact": impact},
-        proposed_by=actor,
-        eval_run_id=run,
+        diff=diff,
     )
 
 

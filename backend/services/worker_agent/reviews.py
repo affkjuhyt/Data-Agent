@@ -3,7 +3,7 @@
 opens one inbox proposal, proposal.decided applies it with the owning role.
 
 - data_product.submitted: the product's sample questions become the items of its eval set (made
-  on first submit), the set is run, and only a run at the bar (BR-175: at least `min_items` items,
+  on first submit), the set is run as a job on Temporal (eval_jobs/), and only a closed run at the bar (BR-175: at least `min_items` items,
   pass rate at least `min_pass_rate`) opens a data_product proposal for the owner; the product is
   pending_review meanwhile. Below the bar it stays a draft and the run says why. Accepted, the
   product is active, activated by the reviewer (who may not be its author, a CHECK).
@@ -24,6 +24,7 @@ import datetime
 import decimal
 import logging
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -33,13 +34,16 @@ from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import catalog, conflict, context, document, inbox, org
 from libs.dataagent_db.models import eval as ev
 from libs.dataagent_db.models import pipeline as pl
-from services.worker_agent import evaluation, prep, quality_gate, self_approval
+from services.worker_agent import prep, proposals, quality_gate, self_approval
 from services.worker_agent.documents import extracted_dataset
+from services.worker_agent.eval_jobs import launch
+from services.worker_agent.eval_jobs.done import Done
 from services.worker_agent.events import Event, Handler
 
 logger = logging.getLogger(__name__)
 
 PRODUCT = "data_product.submitted"
+PRODUCT_EVALUATED = "data_product"
 AUTHORITY = "source_authority.drafted"
 VALIDITY = "document.validity_proposed"
 KINDS = (
@@ -56,8 +60,6 @@ def _now() -> datetime.datetime:
 
 
 async def _open(event: Event, **kwargs: Any) -> uuid.UUID:
-    from services.worker_agent import proposals
-
     return await proposals._open(event, **kwargs)
 
 
@@ -72,7 +74,7 @@ async def _product_set(
     event: Event, product: context.DataProduct, questions: list[dict[str, Any]], actor: uuid.UUID
 ) -> uuid.UUID:
     """The product's eval set, made on first submit; its items are the sample questions now."""
-    async with scoped_session(evaluation.ROLE, event.org_id, actor) as session:
+    async with scoped_session(launch.ROLE, event.org_id, actor) as session:
         set_id = product.eval_set_id
         if set_id is None:
             set_id = uuid7()
@@ -120,7 +122,7 @@ async def product_submitted(event: Event) -> None:
     if actor is None:
         return
     set_id = await _product_set(event, product, questions, actor)
-    run_id = await evaluation.start_run(
+    run_id = await launch.start_run(
         org_id=event.org_id,
         space_id=product.data_space_id,
         user_id=actor,
@@ -131,12 +133,37 @@ async def product_submitted(event: Event) -> None:
         eval_set_id=set_id,
     )
     assert run_id is not None  # the set exists: it was just made or kept
-    summary = await evaluation.run_set(
-        org_id=event.org_id, space_id=product.data_space_id, run_id=run_id, user_id=actor
+    await launch.launch(
+        launch.job(
+            run_id,
+            event.org_id,
+            actor=actor,
+            asker=actor,
+            then=PRODUCT_EVALUATED,
+            context={
+                "data_product_id": product_id,
+                "eval_set_id": set_id,
+                "min_pass_rate": p.get("min_pass_rate") or "0.95",
+                "min_items": p.get("min_items") or 10,
+                "assignee_id": p.get("assignee_id"),
+                "proposal_id": proposals.proposal_id(event),
+            },
+        )
     )
-    bar = decimal.Decimal(str(p.get("min_pass_rate") or "0.95"))
-    enough = summary.item_count >= int(p.get("min_items") or 10)
-    if not enough or summary.pass_rate is None or summary.pass_rate < bar:
+
+
+async def product_evaluated(event: Event, run: Done) -> None:
+    """The closed run of a submitted product: at its bar a data_product proposal opens for the
+    owner; below it the product stays a draft, its set kept."""
+    product_id, set_id, actor = run.ref("data_product_id"), run.ref("eval_set_id"), run.actor
+    async with scoped_session("svc_context", event.org_id) as session:
+        product = await session.get(context.DataProduct, product_id)
+        # A product submitted again while its first run went on: the first run to close decides.
+        if product is None or product.status != "draft" or product.proposal_id is not None:
+            return
+    bar = decimal.Decimal(str(run.context["min_pass_rate"]))
+    enough = run.item_count >= int(run.context["min_items"])
+    if not enough or run.pass_rate is None or run.pass_rate < bar:
         async with scoped_session("svc_context", event.org_id, actor) as session:
             await session.execute(
                 update(context.DataProduct)
@@ -146,12 +173,12 @@ async def product_submitted(event: Event) -> None:
         logger.info(
             "worker-agent | data product %s below the bar: %s/%s passed",
             product_id,
-            summary.passed,
-            summary.item_count,
+            run.passed,
+            run.item_count,
         )
         return
     pid = await _open(
-        event,
+        replace(event, payload={"proposal_id": run.context["proposal_id"]}),
         data_space_id=product.data_space_id,
         kind="data_product",
         target_service="context",
@@ -162,14 +189,14 @@ async def product_submitted(event: Event) -> None:
             "code": product.code,
             "version": product.version,
             "eval": {
-                "items": summary.item_count,
-                "passed": summary.passed,
-                "pass_rate": str(summary.pass_rate),
+                "items": run.item_count,
+                "passed": run.passed,
+                "pass_rate": str(run.pass_rate),
             },
-            "assignee_id": str(p.get("assignee_id") or product.owner_id),
+            "assignee_id": str(run.context["assignee_id"] or product.owner_id),
         },
         proposed_by=actor,
-        eval_run_id=run_id,
+        eval_run_id=run.run_id,
     )
     async with scoped_session("svc_context", event.org_id, actor) as session:
         await session.execute(
@@ -697,7 +724,7 @@ async def apply(event: Event, proposal: dict[str, Any]) -> bool:
 async def _still_at_the_bar(
     event: Event, proposal: dict[str, Any], reviewer: uuid.UUID, product_id: uuid.UUID
 ) -> bool:
-    async with scoped_session(evaluation.ROLE, event.org_id, reviewer) as session:
+    async with scoped_session(launch.ROLE, event.org_id, reviewer) as session:
         found = await session.execute(
             select(ev.EvalRun, ev.EvalSet)
             .join(ev.EvalSet, ev.EvalSet.id == ev.EvalRun.eval_set_id)

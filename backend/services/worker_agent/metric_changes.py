@@ -14,8 +14,8 @@ window_label, columns, rows). A new version that does not compile or run is a br
 
 The month-by-month comparison is not an eval run: a month of a metric is no item. The Data
 Space's standard set is run besides, with the new version in place (semantic_review.
-evaluate_overlay), under the id the api's Location names: the proposal carries it and its
-regressions as `diff.eval`.
+evaluate_overlay, a job on Temporal), under the id the api's Location names: the proposal opens
+when it closes and carries it and its regressions as `diff.eval`.
 
 `proposal.decided` for metric_change (proposals.decided routes it here): accepted, the breaks are
 checked again, since the dependents may have changed while the proposal waited. With none, the
@@ -40,7 +40,7 @@ import decimal
 import logging
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from dateutil.relativedelta import relativedelta
@@ -61,6 +61,8 @@ from libs.dataagent_db.models import (
 from libs.dataagent_db.models import org as org_models
 from services.worker_agent import lineage, proposals, questions, self_approval, semantic_review
 from services.worker_agent.answer.narrate import vn_number
+from services.worker_agent.eval_jobs import launch
+from services.worker_agent.eval_jobs.done import NO_SET, Done
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import run_query
 from services.worker_agent.query.scope import can_ask_data_space
@@ -71,6 +73,7 @@ logger = logging.getLogger(__name__)
 
 PREVIEW = "metric_version.preview_requested"
 KIND = "metric_change"
+THEN = "metric_version"
 # What a definition change compares, field by field, in the proposal's diff.
 _COMPARED = (
     "display_name",
@@ -687,45 +690,84 @@ async def preview_requested(event: Event) -> None:
     figures, withheld, note = await preview_figures(
         event, actor, v, int(p.get("periods") or PREVIEW_PERIODS), impact
     )
-    # The Data Space's standard set asked with the new version in place: the eval run the api's
-    # Location names, and the items it would turn from passing to failing.
-    eval_run_id, evaluated = await semantic_review.evaluate_overlay(
+    # Maker-checker: the proposer is the version's author, so its author cannot decide it even
+    # when someone else asked for the preview; without a recorded author, whoever asked.
+    author = await _author(event.org_id, actor, version_id)
+    proposal = {
+        "version_id": version_id,
+        "proposed_by": author or actor,
+        "title": f"Duyệt định nghĩa {v.metric.code} phiên bản {v.new.version}",
+        "diff": {
+            "action": "certify",
+            "metric_id": v.metric.id,
+            "metric_code": v.metric.code,
+            "version_id": v.new.id,
+            "version": v.new.version,
+            "replaces_version": v.certified.version if v.certified else None,
+            "changes": changes(v),
+            "preview": figures,
+            "preview_withheld": withheld,
+            "preview_note": note,
+        },
+        "impact": impact.as_json(),
+        "impact_level": impact.level,
+    }
+    # The Data Space's standard set asked with the new version in place, under the eval run id
+    # the api's Location names; the proposal opens when it closes (evaluated).
+    run = await semantic_review.evaluate_overlay(
         event,
         v.metric.data_space_id,
         actor,
         Overlay(metric_version_ids=frozenset({version_id})),
         f"metric_version:{version_id}",
         version_id,
+        then=THEN,
+        context=proposal,
         run_id=uuid.UUID(str(p["eval_run_id"])) if p.get("eval_run_id") else None,
     )
-    # Maker-checker: the proposer is the version's author, so its author cannot decide it even
-    # when someone else asked for the preview; without a recorded author, whoever asked.
-    author = await _author(event.org_id, actor, version_id)
-    diff = {
-        "action": "certify",
-        "metric_id": v.metric.id,
-        "metric_code": v.metric.code,
-        "version_id": v.new.id,
-        "version": v.new.version,
-        "replaces_version": v.certified.version if v.certified else None,
-        "changes": changes(v),
-        "preview": figures,
-        "preview_withheld": withheld,
-        "preview_note": note,
-        "eval": evaluated,
-    }
+    if run is None:
+        await _propose(event, launch.plain(proposal), v.metric.data_space_id, actor, NO_SET, None)
+
+
+async def evaluated(event: Event, run: Done) -> None:
+    """The closed run of a version's preview: its proposal opens with the run as `diff.eval`."""
+    await _propose(
+        replace(event, payload={"proposal_id": run.context["proposal_id"]}),
+        run.context,
+        run.ref("data_space_id"),
+        run.actor,
+        run.impact(),
+        run.run_id,
+    )
+
+
+async def _propose(
+    event: Event,
+    proposal: dict[str, Any],
+    space_id: uuid.UUID,
+    actor: uuid.UUID,
+    evaluated: dict[str, Any],
+    eval_run_id: uuid.UUID | None,
+) -> None:
+    version_id = uuid.UUID(str(proposal["version_id"]))
+    async with scoped_session("svc_context", event.org_id, actor) as session:
+        status = await session.scalar(
+            select(context.MetricVersion.status).where(context.MetricVersion.id == version_id)
+        )
+    if status != "testing":
+        return  # edited or decided while the set ran
     pid = await proposals._open(
         event,
-        data_space_id=v.metric.data_space_id,
+        data_space_id=space_id,
         kind=KIND,
         target_service="context",
-        target_ref=v.new.id,
-        title=f"Duyệt định nghĩa {v.metric.code} phiên bản {v.new.version}",
-        diff=diff,
-        proposed_by=author or actor,
+        target_ref=version_id,
+        title=proposal["title"],
+        diff={**proposal["diff"], "eval": evaluated},
+        proposed_by=uuid.UUID(str(proposal["proposed_by"])),
         eval_run_id=eval_run_id,
-        impact=impact.as_json(),
-        impact_level=impact.level,
+        impact=proposal["impact"],
+        impact_level=proposal["impact_level"],
     )
     async with scoped_session("svc_context", event.org_id, actor) as session:
         await session.execute(

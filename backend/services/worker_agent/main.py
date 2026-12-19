@@ -87,6 +87,7 @@ from services.worker_agent.channels import actions as channel_actions
 from services.worker_agent.channels import gateway as channels
 from services.worker_agent.documents import extracted_dataset, extraction, indexed
 from services.worker_agent.documents import sync as document_sync
+from services.worker_agent.eval_jobs import followups as eval_followups
 from services.worker_agent.events import EventSource, Handler, OutboxTableSource
 from services.worker_agent.providers.registry import ProviderRegistry
 from services.worker_agent.schedules import clock
@@ -179,6 +180,7 @@ HANDLERS: dict[str, Handler] = {
     **skill_retire.HANDLERS,
     **policy_backtests.HANDLERS,
     **eval_runs.HANDLERS,
+    **eval_followups.HANDLERS,
     **metric_changes.HANDLERS,
     **derived.HANDLERS,
     **snapshots.HANDLERS,
@@ -258,7 +260,8 @@ async def sources() -> list[EventSource]:
         if schema == "governance":
             types |= set(policy_backtests.HANDLERS)
         if schema == "eval":
-            types |= set(eval_runs.HANDLERS)
+            # A closed run handed to whoever started it (eval_jobs/followups.py).
+            types |= set(eval_runs.HANDLERS) | set(eval_followups.HANDLERS)
         if schema == "integration":
             # PL-02: the relay's notice of an event that died (dead_letter.py).
             types |= set(dead_letter.HANDLERS)
@@ -354,6 +357,14 @@ async def sources() -> list[EventSource]:
     return found
 
 
+def _said_if_failed(task: asyncio.Task[None]) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.error(
+            "worker-agent | Temporal worker stopped: no schedule fires, no eval run goes on",
+            exc_info=task.exception(),
+        )
+
+
 async def run(stop: asyncio.Event) -> None:
     claimed_from = await sources()
     # The REST connector's try waits on Redis, answered while its form waits (rest_tries.py).
@@ -361,6 +372,8 @@ async def run(stop: asyncio.Event) -> None:
     tries_loop = asyncio.create_task(rest_tries.run(redis, stop)) if redis is not None else None
     # Every schedule fires from Temporal (schedules/clock.py), not from this loop.
     schedules = asyncio.create_task(clock.serve(stop))
+    # The schedules and the eval runs stop with it: said at once, not when the worker stops.
+    schedules.add_done_callback(_said_if_failed)
     while not stop.is_set():
         handled = 0
         for source in claimed_from:

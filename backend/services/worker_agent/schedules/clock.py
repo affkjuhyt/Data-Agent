@@ -19,7 +19,6 @@ import asyncio
 import contextlib
 import datetime
 import logging
-import os
 import uuid
 from collections.abc import Iterable
 
@@ -38,8 +37,10 @@ from temporalio.client import (
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Worker
 
+from services.worker_agent.eval_jobs import activities as eval_activities
 from services.worker_agent.schedules import targets
 from services.worker_agent.schedules.workflow import FIRE_ACTIVITY, FireSchedule, Firing
+from services.worker_agent.temporal import address, namespace
 
 logger = logging.getLogger(__name__)
 
@@ -49,14 +50,6 @@ RECONCILE_SECONDS = 30.0
 CATCHUP = datetime.timedelta(minutes=15)
 RETENTION = datetime.timedelta(days=7)
 FINGERPRINT = "fingerprint"
-
-
-def address() -> str | None:
-    return os.environ.get("TEMPORAL_ADDRESS") or None
-
-
-def namespace() -> str:
-    return os.environ.get("TEMPORAL_NAMESPACE", "dataagent")
 
 
 @activity.defn(name=FIRE_ACTIVITY)
@@ -185,7 +178,7 @@ async def _delete(client: Client, schedule_id: str) -> None:
 
 
 async def serve(stop: asyncio.Event) -> None:
-    """Keep the Schedules in step and run their firings until `stop`."""
+    """Keep the Schedules in step and run their firings, and the eval runs, until `stop`."""
     target = address()
     if target is None:
         logger.warning("worker-agent | TEMPORAL_ADDRESS is not set: no schedule fires")
@@ -197,7 +190,8 @@ async def serve(stop: asyncio.Event) -> None:
     worker = Worker(
         client, task_queue=TASK_QUEUE, workflows=[FireSchedule], activities=[fire_activity]
     )
-    async with worker:
+    # The eval runs' worker (eval_jobs/) shares the connection, beside the schedules'.
+    async with worker, eval_activities.worker(client):
         while not stop.is_set():
             try:
                 await reconcile(client)

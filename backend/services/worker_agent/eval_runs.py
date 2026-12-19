@@ -1,18 +1,18 @@
-"""Run evaluation items through the production QA handler (UC-07-06)."""
+"""Eval items asked through the production QA handler and scored (UC-07-06); a requested run's
+job started on Temporal (eval_jobs/)."""
 
 from __future__ import annotations
 
-import datetime
-import decimal
 import uuid
 from typing import Any
 
-from sqlalchemy import func, literal, select
+from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import eval as evaluation
-from libs.dataagent_db.models import notify, org, qa
+from libs.dataagent_db.models import qa
 from services.worker_agent import asking
+from services.worker_agent.eval_jobs import launch
 from services.worker_agent.events import Event
 
 HANDLER = "eval_run.requested"
@@ -279,198 +279,22 @@ async def ask_and_score(
 
 
 async def run_eval(event: Event) -> None:
+    """eval_run.requested (the api, the nightly schedule): the run's job started (eval_jobs/)."""
     run_id = uuid.UUID(str(event.payload["eval_run_id"]))
     user_id = uuid.UUID(str(event.payload["requested_by"]))
-    space_id = uuid.UUID(str(event.payload["data_space_id"]))
-    answer_as = uuid.UUID(str(event.payload.get("answer_as") or user_id))
-    data_scope = event.payload.get("data_scope")
     async with scoped_session(ROLE, event.org_id, user_id) as session:
-        run = await session.scalar(
-            select(evaluation.EvalRun)
-            .where(evaluation.EvalRun.id == run_id, evaluation.EvalRun.org_id == event.org_id)
-            .with_for_update()
-        )
+        run = await session.get(evaluation.EvalRun, run_id)
         if run is None or run.status != "running":
             return
-        items = list(
-            (
-                await session.scalars(
-                    select(evaluation.EvalItem)
-                    .where(
-                        evaluation.EvalItem.eval_set_id == run.eval_set_id,
-                        evaluation.EvalItem.status == "active",
-                    )
-                    .order_by(evaluation.EvalItem.id)
-                )
-            ).all()
+    await launch.launch(
+        launch.job(
+            run_id,
+            event.org_id,
+            actor=user_id,
+            asker=uuid.UUID(str(event.payload.get("answer_as") or user_id)),
+            then=None,
         )
-        baseline: dict[uuid.UUID, bool] = {}
-        baseline_rate = None
-        if run.baseline_run_id:
-            baseline_rate = await session.scalar(
-                select(evaluation.EvalRun.pass_rate).where(
-                    evaluation.EvalRun.id == run.baseline_run_id
-                )
-            )
-            baseline = dict(
-                (
-                    await session.execute(
-                        select(
-                            evaluation.EvalResult.eval_item_id, evaluation.EvalResult.passed
-                        ).where(evaluation.EvalResult.eval_run_id == run.baseline_run_id)
-                    )
-                )
-                .tuples()
-                .all()
-            )
-        # A nightly run has no person who asked for it: each item is answered as the one who last
-        # wrote it, so a steward of narrower scope cannot have the Data Space steward's rights
-        # answer, and record, a question they wrote. A run someone started answers as them.
-        nightly = run.trigger == "nightly"
-        active_authors: set[uuid.UUID] = set()
-        if nightly:
-            authors = {a for i in items if (a := i.updated_by or i.created_by) is not None}
-            active_authors = (
-                set(
-                    (
-                        await session.scalars(
-                            select(org.AppUser.id).where(
-                                org.AppUser.id.in_(authors), org.AppUser.status == "active"
-                            )
-                        )
-                    ).all()
-                )
-                if authors
-                else set()
-            )
-        passed = failed = refusals = regressions = 0
-        for item in items:
-            # An agent version's run (agent_evals.py) answers as the agent's account, within its
-            # config's data_scope, so the version passes on what it would itself be shown.
-            asker = (item.updated_by or item.created_by) if nightly else answer_as
-            understanding_ok: bool | None
-            value_ok: bool | None
-            behavior_ok: bool | None
-            actual: dict[str, Any]
-            cause: str | None
-            if asker is None or (nightly and asker not in active_authors):
-                understanding_ok = value_ok = behavior_ok = item_passed = False
-                actual, cause = {}, "the item has no active author to answer it as"
-            else:
-                (
-                    understanding_ok,
-                    value_ok,
-                    behavior_ok,
-                    item_passed,
-                    actual,
-                    cause,
-                ) = await ask_and_score(
-                    event.org_id,
-                    space_id,
-                    asker,
-                    item,
-                    {
-                        "eval_run_id": str(run_id),
-                        **({"data_scope": data_scope} if data_scope else {}),
-                    },
-                )
-            changed = item.id in baseline and baseline[item.id] != item_passed
-            regressions += int(changed and baseline[item.id] and not item_passed)
-            passed += int(item_passed)
-            failed += int(not item_passed)
-            refusals += int(item_passed and item.category == "refusal")
-            session.add(
-                evaluation.EvalResult(
-                    id=uuid7(),
-                    org_id=event.org_id,
-                    eval_run_id=run_id,
-                    eval_item_id=item.id,
-                    understanding_ok=understanding_ok,
-                    value_ok=value_ok,
-                    behavior_ok=behavior_ok,
-                    passed=item_passed,
-                    actual=actual,
-                    cause=cause,
-                    changed_from_baseline=changed,
-                )
-            )
-        run.item_count, run.passed, run.failed, run.correct_refusals = (
-            len(items),
-            passed,
-            failed,
-            refusals,
-        )
-        # numeric column: written as a Decimal, as it is read back.
-        run.pass_rate = decimal.Decimal(str(passed / len(items))) if items else decimal.Decimal(0)
-        run.regressions, run.status, run.finished_at = (
-            regressions,
-            "completed",
-            datetime.datetime.now(datetime.UTC),
-        )
-        nightly_gate = float(run.pass_rate or 0) >= 0.90 and (
-            baseline_rate is None or float(run.pass_rate or 0) >= float(baseline_rate)
-        )
-        session.add(
-            evaluation.Outbox(
-                id=uuid7(),
-                org_id=event.org_id,
-                aggregate_type="eval_run",
-                aggregate_id=run_id,
-                event_type="eval.metric_recorded",
-                payload={
-                    "eval_run_id": str(run_id),
-                    "data_space_id": str(space_id),
-                    "trigger": event.payload.get("trigger", "manual"),
-                    "metric_name": "da_eval_pass_ratio",
-                    "metric_value": float(run.pass_rate or 0),
-                    "baseline_value": float(baseline_rate) if baseline_rate is not None else None,
-                    "gate_passed": nightly_gate,
-                },
-            )
-        )
-        space = await session.get(org.DataSpace, space_id)
-        if (
-            space is not None
-            and space.status == "active"
-            and baseline_rate is not None
-            and float(baseline_rate) >= 0.90
-            and float(run.pass_rate or 0) < 0.90
-        ):
-            recipients = {space.steward_id, space.backup_steward_id} - {None}
-            compliance = await session.scalars(
-                select(org.DataSpaceMember.principal_id)
-                .join(org.Role, org.Role.id == org.DataSpaceMember.role_id)
-                .where(
-                    org.DataSpaceMember.data_space_id == space_id,
-                    org.DataSpaceMember.principal_type == "user",
-                    literal("compliance") == func.any(org.Role.capabilities),
-                )
-            )
-            recipients.update(compliance.all())
-            async with scoped_session("svc_notify", event.org_id, user_id) as notify_session:
-                for recipient in recipients:
-                    exists = await notify_session.scalar(
-                        select(notify.Notification.id).where(
-                            notify.Notification.source_ref == run_id,
-                            notify.Notification.user_id == recipient,
-                            notify.Notification.kind == "alert",
-                        )
-                    )
-                    if exists is None:
-                        notify_session.add(
-                            notify.Notification(
-                                id=uuid7(),
-                                org_id=event.org_id,
-                                user_id=recipient,
-                                data_space_id=space_id,
-                                kind="alert",
-                                title="Tỷ lệ eval của Data Space đã giảm",
-                                body=f"Pass-rate giảm từ {float(baseline_rate):.1%} xuống {float(run.pass_rate or 0):.1%}.",
-                                link=f"/data-spaces/{space_id}/eval-runs/{run_id}",
-                                source_ref=run_id,
-                                priority="high",
-                            )
-                        )
+    )
 
 
 HANDLERS = {HANDLER: run_eval}
