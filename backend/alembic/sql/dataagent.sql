@@ -48,6 +48,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'acquire_read') THEN CREATE ROLE acquire_read NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'forecast_read') THEN CREATE ROLE forecast_read NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_outbox_relay') THEN CREATE ROLE svc_outbox_relay NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_partition_maint') THEN CREATE ROLE svc_partition_maint NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF;
 END $$;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -191,6 +192,7 @@ $fn$;
 
 ALTER FUNCTION public.da_ensure_month_partitions(integer) OWNER TO da_owner;
 REVOKE EXECUTE ON FUNCTION public.da_ensure_month_partitions(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.da_ensure_month_partitions(integer) TO svc_partition_maint;
 
 SET LOCAL ROLE da_owner;
 CREATE SCHEMA org;

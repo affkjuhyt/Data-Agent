@@ -1296,6 +1296,7 @@ def test_a_migrated_cluster_records_audit_requests_and_keeps_its_partitions(admi
         " 'EXECUTE')"
     )
     moves = "SELECT prosrc LIKE '%ATTACH PARTITION%' FROM pg_proc WHERE proname = 'da_ensure_month_partitions'"
+    job = public.replace("svc_query", "svc_partition_maint")
     _alembic(db, "upgrade", "head")
     assert _one(audit, insert) is True
     assert (
@@ -1305,6 +1306,10 @@ def test_a_migrated_cluster_records_audit_requests_and_keeps_its_partitions(admi
     for target in (db, audit):
         assert _one(target, moves) is True
         assert _one(target, public) is False
+        assert _one(target, job) is True
+    _alembic(db, "downgrade", "v3_0091")
+    for target in (db, audit):
+        assert _one(target, job) is False
     _alembic(db, "downgrade", "v3_0089")
     assert _one(audit, insert) is False
     for target in (db, audit):

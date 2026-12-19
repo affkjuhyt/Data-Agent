@@ -22,7 +22,7 @@ metadata:
 data:
   PGHOST: postgres.dataagent-database.svc.cluster.local
   PGPORT: '8300'
-  PGUSER: admin
+  PGUSER: svc_partition_maint
   PARTITION_DATABASES: dataagent dataagent_audit
 ---
 apiVersion: batch/v1

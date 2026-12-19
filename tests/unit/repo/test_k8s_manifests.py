@@ -416,6 +416,8 @@ class TestBackupsAreVerifiedNotAssumed:
             "dataagent_audit",
         ]
         assert docs["CronJob"]["spec"]["concurrencyPolicy"] == "Forbid"
+        # Its own login, allowed to call the function and nothing else; never the admin.
+        assert docs["ConfigMap"]["data"]["PGUSER"] == "svc_partition_maint"
         assert "for db in ${PARTITION_DATABASES}" in script
         assert "ON_ERROR_STOP=1" in script and "da_ensure_month_partitions(3)" in script
         assert script.index("until pg_isready") < script.index("psql")

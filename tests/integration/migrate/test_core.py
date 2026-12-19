@@ -1225,6 +1225,13 @@ def test_a_month_built_late_takes_its_rows_from_the_default_partition(db):
         )
 
 
+def test_the_partition_job_may_call_the_function_and_nothing_else(db):
+    # svc_partition_maint is the CronJob's login: the function runs as da_owner, the role reads nothing.
+    as_role(db, "svc_partition_maint", None)
+    assert one(db, "SELECT public.da_ensure_month_partitions(3)") == 0
+    fails(db, "SELECT count(*) FROM agent.agent_step", code="42501")
+
+
 # ─── eval: Error Book (BR-179) ───
 
 

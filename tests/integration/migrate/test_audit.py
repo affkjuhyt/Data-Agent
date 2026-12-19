@@ -115,7 +115,10 @@ def test_a_month_built_late_keeps_the_chain_of_the_rows_it_takes(audit_db):
         after = cur.fetchall()
     assert after == [(f"audit.audit_log_{month}", seq, digest) for _, seq, digest in before]
     assert one(audit_db, "SELECT audit.verify_chain(%s, 1)", (str(org),)) is None
+    as_role(audit_db, "svc_partition_maint", None)
     assert one(audit_db, "SELECT public.da_ensure_month_partitions(3)") == 0
+    fails(audit_db, "SELECT count(*) FROM audit.audit_log", code="42501")
+    as_admin(audit_db)
     # Attached, the month has the parent's chain trigger like every other month.
     as_role(audit_db, "svc_audit", org)
     _log(audit_db, org, "access.denied")

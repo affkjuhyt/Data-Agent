@@ -46,7 +46,8 @@ DDL, `NOLOGIN NOBYPASSRLS`; Job `db-init` cấp `LOGIN` và mật khẩu từ va
 | `<schema>_read` | Quyền đọc một schema, cấp cho vai trò khác |
 | `svc_outbox_relay` | Ở cả hai CSDL (khoá kết nối thứ hai `svc_outbox_relay_audit` cho CSDL audit): đọc mọi outbox, chỉ được đánh dấu đã phát hoặc ghi lần thử lỗi, và chỉ chèn `outbox.dead_letter` vào `integration.outbox` |
 | `svc_audit` | Chỉ chèn `audit.audit_log`; trigger chuỗi băm đánh số |
-| `svc_audit_worker` | Đọc `audit_log`, chuyển bước `export_job` (§4.2) |
+| `svc_audit_worker` | Đọc `audit_log`, chuyển bước `export_job` (§4.2), chèn sự kiện `audit.requested` vào `audit_log` (§6) |
+| `svc_partition_maint` | Ở cả hai CSDL: chỉ gọi được `public.da_ensure_month_partitions`; đăng nhập của CronJob `partition-maintenance` (§6.1), mật khẩu suy từ vault như của `store-backup` |
 | `audit_read` | Đọc nhật ký, chỉ có trong CSDL audit |
 
 URL kết nối mỗi vai trò là `DATAAGENT_DB_URL__SVC_<SCHEMA>`; api cần một URL cho mỗi `svc_<schema>` nó dùng và
@@ -181,7 +182,7 @@ dịch vụ kiểm toán riêng.
 ### 6.1 Phân vùng tháng
 
 Bảng phân vùng theo tháng có một partition mỗi tháng (`<bảng>_YYYYMM`) và một `<bảng>_default`.
-`public.da_ensure_month_partitions(n)` (SECURITY DEFINER, của `da_owner`, không cấp cho PUBLIC) tạo tháng
+`public.da_ensure_month_partitions(n)` (SECURITY DEFINER, của `da_owner`; chỉ `svc_partition_maint` được gọi) tạo tháng
 này và `n` tháng sau ở cả hai CSDL; lúc cài và CronJob `partition-maintenance` hằng ngày gọi nó với
 `n = 3` ([RUNBOOK](../RUNBOOK.md) §9a). Một tháng mà `_default` đã giữ dòng thì được dựng riêng, nhận các
 dòng đó rồi mới gắn vào bảng cha: chưa gắn thì chưa có trigger của bảng cha, nên `audit.chain_hash` không

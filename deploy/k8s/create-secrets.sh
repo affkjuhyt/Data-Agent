@@ -256,9 +256,9 @@ kubectl -n dataagent-service create secret generic postgres-backup-secrets \
   --from-literal=PGPASSWORD="${POSTGRES_PASSWORD}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
-# partition-maintenance calls the partition function (SECURITY DEFINER) as the admin.
+# partition-maintenance logs in as svc_partition_maint, which may only call the partition function.
 kubectl -n dataagent-service create secret generic partition-maintenance-secrets \
-  --from-literal=PGPASSWORD="${POSTGRES_PASSWORD}" \
+  --from-literal=PGPASSWORD="${PARTITION_MAINT_DB_PASSWORD}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # PL-04: store-backup reads every MinIO bucket as its own read-only user (minio-init makes it),

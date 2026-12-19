@@ -64,7 +64,8 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$;
 REVOKE ALL ON FUNCTION public.pgbouncer_get_auth(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.pgbouncer_get_auth(TEXT) TO pgbouncer_auth;
-GRANT CONNECT ON DATABASE :"audit_db" TO svc_audit, svc_audit_worker, svc_outbox_relay;
+-- svc_partition_maint: partition-maintenance makes the coming months' partitions in both databases.
+GRANT CONNECT ON DATABASE :"audit_db" TO svc_audit, svc_audit_worker, svc_outbox_relay, svc_partition_maint;
 \endif
 
 -- Temporal (ADR-33) keeps its state in two databases of its own, owned by its own login; the
