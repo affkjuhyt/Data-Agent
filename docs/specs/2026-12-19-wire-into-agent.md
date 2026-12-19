@@ -120,6 +120,9 @@ C need a deploy and the GPU for agent-eval.
 2. An org admin with `integration.mcp_server.manage` registers a server, active at once.
 3. Tiles and agent-run steps go through the agent, whatever the cost; the rule reader is deleted.
 4. Order B → C → A.
+5. Proposal evidence through the agent on the overlay layer, against the set's last completed run;
+   an item that passed there and fails here is asked once more, and is a regression only if it fails
+   again (an agent turn is not deterministic; DS-AW's 61 items take about 3.5 h).
 
 ## Deleted
 

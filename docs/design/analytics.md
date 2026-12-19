@@ -346,7 +346,9 @@ Tool `forecast_metric` (`agentic/tools/forecast.py`) nhận chỉ số, tầm, t
 ### 11.1 Tile
 
 `tiles.py` chạy tile của workspace theo thứ tự phụ thuộc, với quyền của người yêu cầu. Kiểu tile: `sql`,
-`table`, `question` (đường trả lời một chỉ số), `chart` (SQL của nó hoặc dữ liệu của tile phụ thuộc đầu tiên);
+`table`, `question` (câu hỏi của tile hỏi agent như người hỏi, trong một hội thoại của phiên, `asking.py`;
+kỳ của phiên được viết vào câu hỏi; snapshot giữ query run mà figure đọc từ đó, phiên bản metric và
+dataset của các run đó), `chart` (SQL của nó hoặc dữ liệu của tile phụ thuộc đầu tiên);
 `text`, `skill_run`, `agent_result` không truy vấn ở đây. Snapshot là của mọi thành viên workspace nên không
 chứa giá trị, chỉ query run và tóm tắt hình dạng; giá trị đọc qua `GET /v1/query-runs/{id}/rows`, chỉ người
 đã chạy query đọc được. Snapshot ghi phiên bản dataset đã đọc: cùng người, cùng SQL, cùng phiên bản với

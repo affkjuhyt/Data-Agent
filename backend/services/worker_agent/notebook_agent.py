@@ -31,10 +31,10 @@ from typing import Any
 from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import agent, qa
+from libs.dataagent_db.models import agent
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
-from services.worker_agent import questions, turn_trace
+from services.worker_agent import asking, questions, turn_trace
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 
@@ -49,13 +49,6 @@ NO_RIGHTS = (
     "Agent không có quyền đọc dữ liệu ô này cần. Gửi yêu cầu quyền (Yêu cầu quyền truy cập) tới"
     " người phụ trách Data Space, hoặc giao ô cho agent có quyền."
 )
-
-
-def _source_run(figure: dict[str, Any]) -> str | None:
-    nested = figure.get("source")
-    return figure.get("query_run_id") or (
-        nested.get("query_run_id") if isinstance(nested, dict) else None
-    )
 
 
 async def agent_requested(event: Event) -> None:
@@ -106,48 +99,19 @@ async def agent_requested(event: Event) -> None:
         await _failed(org, asker, tile_id, "Agent này chưa sẵn sàng nhận việc trong phiên.")
         return
 
-    async with scoped_session(questions.ROLE, org, asker) as session:
-        conversation = qa.Conversation(
-            id=uuid7(),
-            org_id=org,
-            data_space_id=space,
-            user_id=asker,
-            workspace_id=workspace_id,
-            title=instruction[:200],
-        )
-        session.add(conversation)
-        await session.flush()
-        question = qa.Question(
-            id=uuid7(), org_id=org, conversation_id=conversation.id, seq=1, text=instruction
-        )
-        session.add(question)
-    turn = Event(
-        event_id=uuid7(),
-        org_id=org,
-        event_type="question.received",
-        aggregate_type="question",
-        aggregate_id=question.id,
-        payload={
-            "question_id": str(question.id),
-            "user_id": str(asker),
-            "data_scope": dict(config.data_scope or {}),
-        },
+    conversation = await asking.open_conversation(
+        org, space, asker, title=instruction, workspace_id=workspace_id, channel="web"
     )
-    async with turn_trace.turn(org, question.id, asker, (owner.id, config.version)) as trace:
-        await questions._run(turn, question.id, edited_plan_id=None)
+    question = await asking.add_question(org, conversation, asker, 1, instruction)
+    turn = asking.received(org, question, asker, {"data_scope": dict(config.data_scope or {})})
+    async with turn_trace.turn(org, question, asker, (owner.id, config.version)) as trace:
+        await questions._run(turn, question, edited_plan_id=None)
     run_id = trace.run_id
-
-    async with scoped_session(questions.ROLE, org, asker) as session:
-        answer = await session.scalar(
-            select(qa.Answer)
-            .where(qa.Answer.question_id == question.id)
-            .order_by(qa.Answer.created_at.desc())
-            .limit(1)
-        )
+    answer = await asking.answer_of(org, asker, question)
     marks = {
         "agent_run_id": str(run_id) if run_id else None,
         "agent_id": str(agent_id),
-        "question_id": str(question.id),
+        "question_id": str(question),
     }
     if answer is None or answer.kind == "refusal":
         refusal = (answer.number_check or {}).get("refusal") if answer is not None else None
@@ -155,13 +119,7 @@ async def agent_requested(event: Event) -> None:
         reason = NO_RIGHTS if denied else (answer.text if answer is not None else "")
         await _failed(org, asker, tile_id, reason or "Agent chưa trả lời được ô này.", marks)
         return
-    runs = list(
-        dict.fromkeys(
-            str(ref)
-            for f in answer.figures or []
-            if isinstance(f, dict) and (ref := _source_run(f))
-        )
-    )
+    runs = asking.figure_runs(answer.figures)
     async with scoped_session(QUERY_ROLE, org, asker) as session:
         sql_of = dict(
             (

@@ -309,7 +309,7 @@ async def test_a_follow_up_is_asked_after_its_history_in_one_conversation(
     # of its own, with nothing to follow.
     from types import SimpleNamespace
 
-    from services.worker_agent import eval_runs
+    from services.worker_agent import asking, eval_runs
 
     first = ask(seed, "Câu hỏi mở đầu")
     answered: list[str] = []
@@ -317,7 +317,7 @@ async def test_a_follow_up_is_asked_after_its_history_in_one_conversation(
     async def handler(event: Event) -> None:
         answered.append(event.payload["question_id"])
 
-    monkeypatch.setattr(eval_runs, "answer_question", handler)
+    monkeypatch.setattr(asking, "answer_question", handler)
     item = SimpleNamespace(
         input={
             "question": "Tháng 4 thì sao?",

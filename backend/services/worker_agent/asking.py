@@ -1,0 +1,121 @@
+"""Asking the agent from code (a workspace tile, a notebook agent, an eval item): a conversation of
+the asker's, its questions, each answered by the production handler as a person's turn is."""
+
+from __future__ import annotations
+
+import datetime
+import uuid
+from typing import Any
+
+from sqlalchemy import func, select
+
+from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db.models import qa
+from services.worker_agent.events import Event
+from services.worker_agent.questions import ROLE, answer_question
+
+
+async def open_conversation(
+    org: uuid.UUID,
+    space: uuid.UUID,
+    asker: uuid.UUID,
+    *,
+    title: str | None = None,
+    workspace_id: uuid.UUID | None = None,
+    channel: str = "api",
+) -> uuid.UUID:
+    conversation = uuid7()
+    async with scoped_session(ROLE, org, asker) as session:
+        session.add(
+            qa.Conversation(
+                id=conversation,
+                org_id=org,
+                data_space_id=space,
+                user_id=asker,
+                workspace_id=workspace_id,
+                channel=channel,
+                title=title[:200] if title else None,
+                created_by=asker,
+                updated_by=asker,
+            )
+        )
+    return conversation
+
+
+async def add_question(
+    org: uuid.UUID,
+    conversation: uuid.UUID,
+    asker: uuid.UUID,
+    seq: int,
+    text: str,
+    as_of: datetime.date | None = None,
+) -> uuid.UUID:
+    question = uuid7()
+    async with scoped_session(ROLE, org, asker) as session:
+        session.add(
+            qa.Question(
+                id=question,
+                org_id=org,
+                conversation_id=conversation,
+                seq=seq,
+                text=text,
+                as_of=as_of,
+                received_at=func.now(),
+            )
+        )
+    return question
+
+
+def received(
+    org: uuid.UUID, question: uuid.UUID, asker: uuid.UUID, payload: dict[str, Any] | None = None
+) -> Event:
+    """The `question.received` event the api would have written for this question."""
+    return Event(
+        uuid7(),
+        org,
+        "question.received",
+        "question",
+        question,
+        {"question_id": str(question), "user_id": str(asker), **(payload or {})},
+    )
+
+
+async def ask(
+    org: uuid.UUID,
+    conversation: uuid.UUID,
+    asker: uuid.UUID,
+    seq: int,
+    text: str,
+    *,
+    as_of: datetime.date | None = None,
+    payload: dict[str, Any] | None = None,
+) -> uuid.UUID:
+    question = await add_question(org, conversation, asker, seq, text, as_of)
+    await answer_question(received(org, question, asker, payload))
+    return question
+
+
+async def answer_of(org: uuid.UUID, asker: uuid.UUID, question: uuid.UUID) -> qa.Answer | None:
+    async with scoped_session(ROLE, org, asker) as session:
+        answer: qa.Answer | None = await session.scalar(
+            select(qa.Answer)
+            .where(qa.Answer.question_id == question)
+            .order_by(qa.Answer.created_at.desc())
+            .limit(1)
+        )
+    return answer
+
+
+def figure_runs(figures: Any) -> list[str]:
+    """The query runs an answer's figures were read from, in order, once each."""
+    runs: dict[str, None] = {}
+    for figure in figures or []:
+        if not isinstance(figure, dict):
+            continue
+        nested = figure.get("source")
+        ref = figure.get("query_run_id") or (
+            nested.get("query_run_id") if isinstance(nested, dict) else None
+        )
+        if ref:
+            runs[str(ref)] = None
+    return list(runs)

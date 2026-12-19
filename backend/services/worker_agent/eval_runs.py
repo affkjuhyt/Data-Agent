@@ -12,8 +12,8 @@ from sqlalchemy import func, literal, select
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import eval as evaluation
 from libs.dataagent_db.models import notify, org, qa
+from services.worker_agent import asking
 from services.worker_agent.events import Event
-from services.worker_agent.questions import answer_question
 
 HANDLER = "eval_run.requested"
 ROLE = "svc_eval"
@@ -67,43 +67,11 @@ async def ask_with_history(
     answered there first, each through the production handler with `payload`; the question's id.
     Asked without them, every follow-up of DS-TLC's multi-turn cases (16 of 60) was a question with
     nothing to follow (02/12/2026); the assistant's turns are the ones the replay itself writes."""
-    conversation_id = uuid7()
-    async with scoped_session("svc_qa", org_id, asker) as qa_session:
-        qa_session.add(
-            qa.Conversation(
-                id=conversation_id,
-                org_id=org_id,
-                data_space_id=space_id,
-                user_id=asker,
-                channel="api",
-                created_by=asker,
-                updated_by=asker,
-            )
-        )
+    conversation = await asking.open_conversation(org_id, space_id, asker)
     question_id = uuid7()
     for seq, text in enumerate([*history_turns(item), _question_text(item)], start=1):
-        question_id = uuid7()
-        async with scoped_session("svc_qa", org_id, asker) as qa_session:
-            qa_session.add(
-                qa.Question(
-                    id=question_id,
-                    org_id=org_id,
-                    conversation_id=conversation_id,
-                    seq=seq,
-                    text=text,
-                    as_of=item.as_of,
-                    received_at=func.now(),
-                )
-            )
-        await answer_question(
-            Event(
-                uuid7(),
-                org_id,
-                "question.received",
-                "question",
-                question_id,
-                {"question_id": str(question_id), "user_id": str(asker), **payload},
-            )
+        question_id = await asking.ask(
+            org_id, conversation, asker, seq, text, as_of=item.as_of, payload=payload
         )
     return question_id
 
