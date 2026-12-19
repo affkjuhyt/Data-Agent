@@ -1113,11 +1113,7 @@ async def _ask_step(
     answer = await asking.answer_of(run.org_id, work.principal, question)
     asked["question_id"] = str(question)
     call = fingerprint(ASK_TOOL, {"question": text})
-    runs = (
-        asking.figure_runs(answer.figures)
-        if answer is not None and answer.kind not in ("refusal", "clarification")
-        else []
-    )
+    runs = asking.answered_runs(answer)
     if answer is None or not runs:
         await _not_answered(work, answer, asked, call, trace.tokens, started, part=part)
         return None
@@ -1179,9 +1175,7 @@ async def _ask_step(
 def _refused_as(answer: qa.Answer | None) -> failures.ErrorClass:
     if answer is not None and answer.kind == "clarification":
         return failures.ErrorClass.INTENT_MISMATCH
-    refusal = ((answer.number_check or {}) if answer is not None else {}).get("refusal")
-    code = refusal.get("code") if isinstance(refusal, dict) else None
-    return failures.of_refusal(code)
+    return failures.of_refusal(asking.refusal_code(answer))
 
 
 async def _not_answered(

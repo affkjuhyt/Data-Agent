@@ -166,11 +166,7 @@ async def _question(
     )
     question = await asking.ask(org, conversation, asker, 1, text, as_of=as_of)
     answer = await asking.answer_of(org, asker, question)
-    runs = (
-        sorted({uuid.UUID(r) for r in asking.figure_runs(answer.figures)}, key=str)
-        if answer is not None and answer.kind not in ("refusal", "clarification")
-        else []
-    )
+    runs = sorted({uuid.UUID(r) for r in asking.answered_runs(answer)}, key=str)
     if answer is None or not runs:
         # The snapshot is every member's and the answer the asker's: a fixed reason, its code.
         return Snapshot("failed", error=_not_answered(answer))
@@ -202,8 +198,7 @@ async def _question(
 def _not_answered(answer: Any) -> str:
     if answer is not None and answer.kind == "clarification":
         return UNCLEAR
-    refusal = ((answer.number_check or {}) if answer is not None else {}).get("refusal")
-    code = refusal.get("code") if isinstance(refusal, dict) else None
+    code = asking.refusal_code(answer)
     return f"{NOT_ANSWERED} ({code})" if code else NOT_ANSWERED
 
 

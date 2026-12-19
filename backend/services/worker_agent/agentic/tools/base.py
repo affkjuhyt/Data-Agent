@@ -98,7 +98,7 @@ class ToolContext:
     # The totals explain_change compared (metric, period, compare_to, now, then), shared the same
     # way: the answer checks the question's premise against them (F3).
     changes: list[dict[str, Any]] = field(default_factory=list)
-    # An agent version's eval run (agent_evals.py): the data_scope its config allows. A tool reads
+    # An agent's turn (a run, its eval run): the data_scope its config allows. A tool reads
     # no table or source outside it (scope_refusal); its metrics are bound in the layer.
     scope: DataScope | None = None
     # A question asked as the data was known then (knowledge_mode "at", AC-10-01-03): a metric

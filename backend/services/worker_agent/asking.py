@@ -137,3 +137,16 @@ def figure_runs(figures: Any) -> list[str]:
         if ref:
             runs[str(ref)] = None
     return list(runs)
+
+
+def answered_runs(answer: qa.Answer | None) -> list[str]:
+    """`figure_runs` of an answer given with data; none for a refusal or a question back."""
+    if answer is None or answer.kind in ("refusal", "clarification"):
+        return []
+    return figure_runs(answer.figures)
+
+
+def refusal_code(answer: qa.Answer | None) -> str | None:
+    refusal = ((answer.number_check or {}) if answer is not None else {}).get("refusal")
+    code = refusal.get("code") if isinstance(refusal, dict) else None
+    return str(code) if code else None

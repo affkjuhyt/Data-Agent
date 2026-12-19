@@ -198,7 +198,7 @@ def test_a_name_said_in_part_asks_which_of_the_metrics_that_carry_it() -> None:
     u = understand("Lãi gộp năm 2013", vocab, today=TODAY)
     assert u.decision == "clarify" and set(u.options) == {internet, resellers}
     assert understand("Lãi gộp Internet năm 2013", vocab, today=TODAY).metric == internet
-    # Words of no metric's name leave it unknown, for the model reader.
+    # Words of no metric's name leave it unknown.
     assert understand("Chi phí lương năm 2013", vocab, today=TODAY).decision == "unknown"
 
 

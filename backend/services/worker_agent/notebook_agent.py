@@ -114,8 +114,7 @@ async def agent_requested(event: Event) -> None:
         "question_id": str(question),
     }
     if answer is None or answer.kind == "refusal":
-        refusal = (answer.number_check or {}).get("refusal") if answer is not None else None
-        denied = isinstance(refusal, dict) and refusal.get("code") == "ACCESS_DENIED"
+        denied = asking.refusal_code(answer) == "ACCESS_DENIED"
         reason = NO_RIGHTS if denied else (answer.text if answer is not None else "")
         await _failed(org, asker, tile_id, reason or "Agent chưa trả lời được ô này.", marks)
         return

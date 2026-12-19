@@ -1,12 +1,10 @@
 """Why a step failed, and what happens next (docs/design/agent.md §7.5).
 
-The legacy judge sorted a failed answer into error classes and routed each one deterministically;
-it went with workflow_runtime. An agent run asks each question of the agent, so the class is read
-from the refusal code the turn ended with, never guessed by a model, and the route is a table: a
-class either ends the run with the refusal code it maps to, asks the person to restate the goal,
-or, for a source or model that may come back, is retried on the run's durable timers. A class that
-keeps coming back past what its route allows stops the run: retrying the same failure again would
-only repeat it.
+The class is read from the refusal code the agent's turn ended with, never guessed by a model, and
+the route is a table: a class either ends the run with the refusal code it maps to, asks the person
+to restate the goal, or, for a source or model that may come back, is retried on the run's durable
+timers. A class that keeps coming back past what its route allows stops the run: retrying the same
+failure would only repeat it.
 """
 
 from __future__ import annotations
