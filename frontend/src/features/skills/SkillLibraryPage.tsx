@@ -10,7 +10,8 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { createSkill, listSkills, type Skill, type SkillScope } from '../../lib/v1/skills';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { SKILL_TONE, runsText } from './labels';
+import { formatDate } from '../../lib/formatVN';
+import { SKILL_TONE, categoryText, originText, runsText } from './labels';
 import { ShareSkillDialog } from './ShareSkillDialog';
 import { Segmented } from '../../design-system/Segmented';
 import { LinkButton } from '../../components/shell/AppLink';
@@ -40,19 +41,23 @@ export default function SkillLibraryPage() {
   // Owners are named from the admin directory, or the viewer's own name: with neither, the
   // column could never fill and is left out.
   const owners = items.some((s) => s.owner.name);
+  const nameOf = (id: string) => items.find((s) => s.id === id)?.name ?? 'kỹ năng khác';
   const count = (f: Filter) => items.filter((s) => f === 'all' || s.scope === f).length;
   const view = useTableView(items, {
     search: (s) =>
-      `${s.name} ${s.description} ${s.scope_label} ${s.status_text} ${s.owner.name} v${s.version}`,
+      `${s.name} ${s.description} ${categoryText(s.category)} ${originText(s.origin)} ${s.scope_label} ${s.status_text} ${s.owner.name} v${s.version}`,
     filters: [{ id: 'status', label: 'Trạng thái', value: (s) => s.status_text }],
     predicate: (s) => filter === 'all' || s.scope === filter,
     sorts: [
       { id: 'name', value: (s) => s.name },
       { id: 'version', value: (s) => s.version },
+      { id: 'category', value: (s) => categoryText(s.category) },
+      { id: 'origin', value: (s) => originText(s.origin) },
       { id: 'scope', value: (s) => s.scope_label },
       { id: 'status', value: (s) => s.status_text },
       { id: 'runs', value: (s) => s.runs_30d },
       { id: 'owner', value: (s) => s.owner.name },
+      { id: 'updated', value: (s) => s.updated_at },
     ],
     pageSize: 50,
   });
@@ -122,15 +127,29 @@ export default function SkillLibraryPage() {
                   </SortableTh>
                   <SortableTh
                     view={view}
+                    column="category"
+                    className="w-[102px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
+                  >
+                    Nhóm
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
+                    column="origin"
+                    className="w-[112px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
+                  >
+                    Nguồn gốc
+                  </SortableTh>
+                  <SortableTh
+                    view={view}
                     column="scope"
-                    className="w-[162px] py-da-md pl-da-lg font-normal"
+                    className="w-[132px] py-da-md pl-da-lg font-normal"
                   >
                     Phạm vi
                   </SortableTh>
                   <SortableTh
                     view={view}
                     column="status"
-                    className="w-[182px] py-da-md pl-da-lg font-normal"
+                    className="w-[222px] py-da-md pl-da-lg font-normal"
                   >
                     Trạng thái
                   </SortableTh>
@@ -145,11 +164,18 @@ export default function SkillLibraryPage() {
                     <SortableTh
                       view={view}
                       column="owner"
-                      className="w-[152px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
+                      className="w-[132px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
                     >
                       Chủ sở hữu
                     </SortableTh>
                   )}
+                  <SortableTh
+                    view={view}
+                    column="updated"
+                    className="w-[102px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
+                  >
+                    Cập nhật
+                  </SortableTh>
                   <SortableTh view={view} className="w-[40px] py-da-md pl-da-lg pr-da-lg">
                     <span className="sr-only">Thao tác</span>
                   </SortableTh>
@@ -161,6 +187,7 @@ export default function SkillLibraryPage() {
                     key={skill.id}
                     skill={skill}
                     owners={owners}
+                    replacedBy={skill.replaced_by_skill_id && nameOf(skill.replaced_by_skill_id)}
                     onRun={() => navigate('agents', 'SKILL_RUN', skill.id)}
                     onEdit={() => navigate('agents', 'SKILL_EDITOR', skill.id)}
                     onVersions={() => navigate('agents', 'SKILL_VERSIONS', skill.id)}
@@ -181,6 +208,7 @@ export default function SkillLibraryPage() {
 function SkillRow({
   skill,
   owners,
+  replacedBy,
   onRun,
   onEdit,
   onVersions,
@@ -188,6 +216,7 @@ function SkillRow({
 }: {
   skill: Skill;
   owners: boolean;
+  replacedBy: string | null;
   onRun: () => void;
   onEdit: () => void;
   onVersions: () => void;
@@ -210,9 +239,28 @@ function SkillRow({
         </div>
       </td>
       <td className="py-[9px] pl-da-lg text-foreground da-mono">v{skill.version}</td>
+      <td className="py-[9px] pl-da-lg text-foreground da-body-small max-[1279px]:hidden">
+        {categoryText(skill.category)}
+      </td>
+      <td className="py-[9px] pl-da-lg text-foreground da-body-small max-[1279px]:hidden">
+        {originText(skill.origin)}
+      </td>
       <td className="py-[9px] pl-da-lg text-foreground da-body-small">{skill.scope_label}</td>
       <td className="py-[9px] pl-da-lg">
-        <StatusChip tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusChip>
+        <div className="flex flex-col items-start gap-[2px]">
+          <StatusChip tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusChip>
+          {replacedBy && (
+            <span className="text-muted-foreground da-caption">Thay bằng {replacedBy}</span>
+          )}
+          {skill.has_testing_version && skill.status !== 'testing' && (
+            <span className="text-muted-foreground da-caption">Có bản đang thử</span>
+          )}
+          {!skill.runnable && (
+            <span className="text-warning da-caption">
+              Không chạy được{skill.not_runnable_reason ? `: ${skill.not_runnable_reason}` : ''}
+            </span>
+          )}
+        </div>
       </td>
       <td className="py-[9px] pl-da-lg text-muted-foreground da-mono">
         {runsText(skill.runs_30d)}
@@ -222,6 +270,9 @@ function SkillRow({
           {skill.owner.name || 'Người khác'}
         </td>
       )}
+      <td className="py-[9px] pl-da-lg text-muted-foreground da-caption max-[1279px]:hidden">
+        {formatDate(skill.updated_at)}
+      </td>
       <td className="py-[9px] pl-da-lg pr-da-lg text-right">
         <Menu
           label={`Thao tác với ${skill.name}`}

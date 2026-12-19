@@ -1,4 +1,7 @@
 import { useRef, useState } from 'react';
+import { useCapabilities } from '../../components/shell/useCapabilities';
+import { Field } from '../../design-system/Field';
+import { Select } from '../../design-system/Select';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -18,6 +21,7 @@ import {
   listSkills,
   listSkillVersions,
   requestSkillChanges,
+  retireSkillVersion,
   type Skill,
   type SkillVersion,
   type SkillVersionReview,
@@ -95,12 +99,93 @@ export default function SkillVersionsPage() {
   );
 }
 
+const NO_REPLACEMENT = 'none';
+
+/** UC-03-06: retire the version in use, with the reason the api demands and an optional replacement. */
+function RetireDialog({
+  skill,
+  version,
+  onClose,
+}: {
+  skill: Skill;
+  version: SkillVersion;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const skills = useV1(['listSkills'], () => listSkills());
+  const [reason, setReason] = useState('');
+  const [replacement, setReplacement] = useState(NO_REPLACEMENT);
+  const [invalid, setInvalid] = useState<string>();
+  const retire = useV1Mutation(
+    (v: SkillVersion) =>
+      retireSkillVersion(v.id, {
+        reason: reason.trim(),
+        ...(replacement !== NO_REPLACEMENT && { replaced_by_skill_id: replacement }),
+      }),
+    {
+      invalidates: [['SkillVersionsPage.load'], ['listSkills']],
+      onSuccess: (_, v) => {
+        onClose();
+        toast({
+          tone: 'success',
+          message: `Đã ngừng ${skill.name} v${v.version}; vẫn chạy được 30 ngày để người dùng chuyển.`,
+        });
+      },
+    },
+  );
+  const options = [
+    { value: NO_REPLACEMENT, label: 'Không chỉ định' },
+    ...(skills.data?.items ?? [])
+      .filter((s) => s.id !== skill.id && s.status === 'certified')
+      .map((s) => ({ value: s.id, label: s.name })),
+  ];
+  return (
+    <ConfirmDialog
+      open
+      size="md"
+      tone="primary"
+      title={`Ngừng dùng ${skill.name} v${version.version}?`}
+      confirmLabel="Ngừng dùng"
+      loading={retire.pending}
+      error={invalid ?? retire.error?.message}
+      onCancel={onClose}
+      onConfirm={() => {
+        if (!reason.trim()) return setInvalid('Ghi lý do ngừng dùng.');
+        setInvalid(undefined);
+        retire.run(version);
+      }}
+    >
+      <div className="flex flex-col gap-da-md">
+        <Field label="Lý do">
+          <Textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            aria-label="Lý do ngừng dùng"
+            className="w-full"
+          />
+        </Field>
+        <Field label="Kỹ năng thay thế">
+          <Select
+            label="Kỹ năng thay thế"
+            options={options}
+            value={replacement}
+            onChange={setReplacement}
+          />
+        </Field>
+      </div>
+    </ConfirmDialog>
+  );
+}
+
 function Versions({ data }: { data: Loaded }) {
   const toast = useToast();
   const { skill, versions, review } = data;
   const pending = versions.find((v) => v.id === review?.version_id);
   const current = review?.current;
 
+  const canRetire = useCapabilities().has('approve');
+  const [retiring, setRetiring] = useState<SkillVersion | null>(null);
   const [dialog, setDialog] = useState<'publish' | 'changes' | null>(null);
   const [note, setNote] = useState('');
   // A request for changes without a note is caught here, before anything is sent.
@@ -225,6 +310,11 @@ function Versions({ data }: { data: Loaded }) {
                   >
                     Trạng thái
                   </SortableTh>
+                  {canRetire && (
+                    <th className="w-[112px] py-da-md pr-da-lg">
+                      <span className="sr-only">Thao tác</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -242,6 +332,20 @@ function Versions({ data }: { data: Loaded }) {
                     <td className="px-da-lg py-da-md">
                       <StatusChip tone={VERSION_TONE[v.status]}>{v.status_text}</StatusChip>
                     </td>
+                    {canRetire && (
+                      <td className="py-da-md pr-da-lg text-right">
+                        {v.status === 'active' && (
+                          <Button
+                            size="sm"
+                            kind="ghost"
+                            aria-label={`Ngừng dùng v${v.version}`}
+                            onClick={() => setRetiring(v)}
+                          >
+                            Ngừng dùng
+                          </Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -292,6 +396,9 @@ function Versions({ data }: { data: Loaded }) {
         )}
       </div>
 
+      {retiring && (
+        <RetireDialog skill={skill} version={retiring} onClose={() => setRetiring(null)} />
+      )}
       {pending && (
         <>
           <ConfirmDialog

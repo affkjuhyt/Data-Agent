@@ -38,11 +38,16 @@ export interface Skill {
   owner: PersonRef;
   created_by: PersonRef;
   step_count: number;
-  /** PROPOSAL: the agents using it; null when the api does not say (SkillView has no field). */
-  agent_count: number | null;
   /** Usage over the last 30 days; null when it never ran. */
   runs_30d: number | null;
-  pass_rate_pct: number | null;
+  category: string;
+  origin: string;
+  /** False when the viewer's data permissions keep the skill from running; the reason says why. */
+  runnable: boolean;
+  not_runnable_reason: string | null;
+  has_testing_version: boolean;
+  replaced_by_skill_id: string | null;
+  updated_at: string;
   /** PROPOSAL: the version waiting for review, if any ("Đang chờ duyệt"). */
   pending_version_id: string | null;
 }
@@ -100,9 +105,14 @@ function readSkill(raw: SkillWire, names: Map<string, string>): Skill {
     owner,
     created_by: owner,
     step_count: Array.isArray(steps) ? steps.length : (raw.step_count ?? 0),
-    agent_count: null,
     runs_30d: raw.run_count_30d || null,
-    pass_rate_pct: null,
+    category: raw.category,
+    origin: raw.origin,
+    runnable: raw.runnable,
+    not_runnable_reason: raw.not_runnable_reason ?? null,
+    has_testing_version: raw.has_testing_version,
+    replaced_by_skill_id: raw.replaced_by_skill_id,
+    updated_at: raw.updated_at,
     pending_version_id: pending,
   };
 }
@@ -230,6 +240,21 @@ export const listSkillVersions = async (skillId: string): Promise<Page<SkillVers
   });
   return { items, next_page_token: '' };
 };
+
+/**
+ * :retire — a published version stops serving after the 30-day transition (BR-97); the api
+ * demands the reason, and the replacement is optional but must be another published skill.
+ */
+export const retireSkillVersion = async (
+  versionId: string,
+  body: { reason: string; replaced_by_skill_id?: string },
+) =>
+  ok<Schemas['VersionView']>(
+    api.POST('/v1/skill-versions/{id}:retire', {
+      params: { path: { id: versionId } },
+      body: body satisfies Schemas['RetireRequest'],
+    }),
+  );
 
 interface Option {
   value: string;
@@ -372,7 +397,6 @@ export interface SkillSuggestion {
   /** Short form for a card: "14 lần · 3 người". */
   count_text: string;
   steps: string[];
-  used_by: string[];
   /** The sessions the chain was seen in; the first one seeds "Tạo kỹ năng". */
   session_ids: string[];
   occurrences: { at: string; where: string }[];
@@ -412,7 +436,6 @@ function readSuggestion(raw: SuggestionWire): SkillSuggestion {
     repeat_text: `Lặp lại trong ${sessions} phiên của ${raw.user_count} người`,
     count_text: `${sessions} phiên · ${raw.user_count} người`,
     steps,
-    used_by: [],
     session_ids: raw.session_ids,
     occurrences: [],
   };
@@ -450,6 +473,15 @@ export const listSkillSuggestions = async () => {
   );
   return { ...page, items };
 };
+
+/** :accept — the suggested chain becomes a personal draft skill of the caller (BR-98). */
+export const acceptSkillSuggestion = async (id: string) =>
+  readSkill(
+    await ok<Schemas['SkillView']>(
+      api.POST('/v1/skill-suggestions/{id}:accept', { params: { path: { id } } }),
+    ),
+    new Map(),
+  );
 
 /** :dismiss — the agent does not suggest the same chain again for 90 days. */
 export const dismissSkillSuggestion = async (id: string) =>
@@ -492,10 +524,12 @@ export interface Tool {
 
 type ToolWire = Schemas['services__api__modules__skill__schemas__ToolView'];
 
-const LEVEL: Record<ToolWire['level'], ToolLevel> = {
+// The catalogue says external_send, an agent's config send_external.
+const LEVEL: Record<string, ToolLevel> = {
   read: 'read',
   write_derived: 'write_derived',
   external_send: 'external',
+  send_external: 'external',
   system_action: 'system',
 };
 
@@ -510,4 +544,45 @@ const readTool = (raw: ToolWire): Tool => ({
 export const listTools = async () => {
   const page = await ok<Page<ToolWire>>(api.GET('/v1/tools'));
   return { ...page, items: page.items.map(readTool) };
+};
+
+/** One agent's use of a tool, from its current config's `tools[]`. */
+export interface ToolUse {
+  agent_id: string;
+  agent_name: string;
+  permission_level: ToolLevel;
+  requires_checkpoint: boolean;
+  allowed_targets: string[] | null;
+}
+
+/**
+ * The agents using each tool, by tool code. The agent list carries no config, so each agent's
+ * detail is read; one that cannot be read is left out rather than failing the page.
+ */
+export const listToolUsage = async (): Promise<Map<string, ToolUse[]>> => {
+  const agents = await ok<Page<Schemas['AgentView']>>(
+    api.GET('/v1/agents', { params: { query: { page_size: 500 } } }),
+  );
+  const details = await Promise.all(
+    agents.items.map((a) =>
+      ok<Schemas['AgentView']>(
+        api.GET('/v1/agents/{id}', { params: { path: { id: a.id } } }),
+      ).catch(() => null),
+    ),
+  );
+  const usage = new Map<string, ToolUse[]>();
+  for (const agent of details) {
+    for (const t of agent?.current_config?.tools ?? []) {
+      const uses = usage.get(t.tool) ?? [];
+      uses.push({
+        agent_id: agent!.id,
+        agent_name: agent!.name,
+        permission_level: LEVEL[t.permission_level] ?? 'read',
+        requires_checkpoint: t.requires_checkpoint,
+        allowed_targets: t.allowed_targets,
+      });
+      usage.set(t.tool, uses);
+    }
+  }
+  return usage;
 };

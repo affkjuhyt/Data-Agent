@@ -11,6 +11,25 @@ export const SKILL_TONE: Record<Skill['status'], Tone> = {
   deprecated: 'idle',
 };
 
+const CATEGORY_LABEL: Record<string, string> = {
+  decomposition: 'Phân rã',
+  causal: 'Nhân quả',
+  forecast: 'Dự báo',
+  reconciliation: 'Đối soát',
+  quality: 'Chất lượng',
+  report: 'Báo cáo',
+  custom: 'Tuỳ chỉnh',
+};
+
+const ORIGIN_LABEL: Record<string, string> = {
+  manual: 'Tự tạo',
+  from_session: 'Từ phiên',
+  agent_suggested: 'Agent đề xuất',
+};
+
+export const categoryText = (category: string) => CATEGORY_LABEL[category] ?? category;
+export const originText = (origin: string) => ORIGIN_LABEL[origin] ?? origin;
+
 export const VERSION_TONE: Record<SkillVersionStatus, Tone> = {
   active: 'success',
   pending_review: 'warning',
