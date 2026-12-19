@@ -20,6 +20,10 @@ vi.mock('../../AppStateContext', () => ({
   useAppState: () => ({ navigate, routeId, dataSpace: { id: 'ds-rr', name: 'Rủi ro tín dụng' } }),
 }));
 
+vi.mock('../../components/shell/useCapabilities', () => ({
+  useCapabilities: () => new Set(['create_agent']),
+}));
+
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => server.resetHandlers(...createHandlers()));
@@ -280,10 +284,10 @@ describe('AgentTeamPage', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Khoá agent' }));
     const lock = screen.getByRole('alertdialog', { name: 'Khoá Agent Phân tích?' });
     expect(
-      within(lock).getByText(/1 yêu cầu HITL của agent chuyển cho chủ sở hữu/),
+      within(lock).getByText(/yêu cầu HITL đang mở chuyển cho chủ sở hữu/),
     ).toBeInTheDocument();
-    fireEvent.click(within(lock).getByRole('button', { name: 'Khoá agent' }));
-    expect(await screen.findByText('Đã khoá Agent Phân tích', {}, SLOW)).toBeInTheDocument();
+    fireEvent.click(within(lock).getByRole('button', { name: 'Khoá' }));
+    expect(await screen.findByText('Đã khoá 1 agent.', {}, SLOW)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Thao tác với Agent Phân tích' }));
     expect(screen.getByRole('menuitem', { name: 'Mở khoá' })).toBeInTheDocument();
   });

@@ -3,7 +3,7 @@
  * the config tab (versioned save, autonomy rule), the memory tab, and the runs tab.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
@@ -16,6 +16,10 @@ const navigate = vi.fn();
 let routeId = '';
 let dataSpace: { id: string; name: string } | null = { id: 'ds-1', name: 'Tín dụng' };
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId, dataSpace }) }));
+
+vi.mock('../../components/shell/useCapabilities', () => ({
+  useCapabilities: () => new Set(['create_agent']),
+}));
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
@@ -284,5 +288,137 @@ describe('lastUsedText', () => {
     expect(lastUsedText(new Date(2026, 9, 9, 8, 0).toISOString(), now)).toBe('hôm qua');
     expect(lastUsedText(new Date(2026, 9, 6, 9, 0).toISOString(), now)).toBe('06/10');
     expect(lastUsedText(null, now)).toBe('—');
+  });
+});
+
+describe('AgentConfigPage, name, budget, versions and evaluation', () => {
+  beforeEach(() => {
+    routeId = 'agent-reconcile';
+  });
+
+  it('detail edits name and budget with If-Match', async () => {
+    let sent: { ifMatch: string | null; body: unknown } | undefined;
+    server.use(
+      http.patch('*/v1/agents/agent-reconcile', async ({ request }) => {
+        sent = { ifMatch: request.headers.get('If-Match'), body: await request.clone().json() };
+        return undefined;
+      }),
+    );
+    wrap(<AgentConfigPage />);
+    const name = await screen.findByRole('textbox', { name: 'Tên agent' });
+    expect(screen.getByRole('textbox', { name: /Ngân sách tháng/ })).toHaveValue('2000000');
+    fireEvent.change(name, { target: { value: 'Agent Đối soát số dư' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /Ngân sách tháng/ }), {
+      target: { value: '3000000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thông tin' }));
+    expect(await screen.findByText('Đã lưu thông tin agent')).toBeInTheDocument();
+    expect(sent?.ifMatch).toMatch(/^"agent-reconcile-/);
+    expect(sent?.body).toEqual({ name: 'Agent Đối soát số dư', monthly_budget: '3000000' });
+  });
+
+  it('shows a stale edit as an error the user can retry', async () => {
+    server.use(
+      http.patch('*/v1/agents/agent-reconcile', () =>
+        HttpResponse.json(
+          {
+            type: 'x',
+            title: 'x',
+            status: 412,
+            code: 'precondition_failed',
+            detail: 'Agent đã đổi.',
+          },
+          { status: 412, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    wrap(<AgentConfigPage />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Tên agent' }), {
+      target: { value: 'Tên khác' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thông tin' }));
+    expect(await screen.findByText(/Không thực hiện được: Agent đã đổi\./)).toBeInTheDocument();
+  });
+
+  it('Phiên bản tab lists config versions and rolls back', async () => {
+    let reason: string | undefined;
+    const config = (version: number, note: string | null, status: string) => ({
+      id: `cfg-${version}`,
+      agent_id: 'agent-reconcile',
+      version,
+      goal: 'g',
+      data_scope: {},
+      skill_ids: [],
+      autonomy: 'propose_approve',
+      checkpoints: [],
+      denied_actions: [],
+      limits: {},
+      tools: [],
+      change_note: note,
+      status,
+      eval_run_id: null,
+      created_at: '2026-12-01T02:00:00Z',
+    });
+    server.use(
+      http.get('*/v1/agents/agent-reconcile/configs', () =>
+        HttpResponse.json({
+          items: [config(5, 'Bản cũ', 'superseded'), config(6, 'Thêm bước đối chiếu', 'deployed')],
+          next_page_token: '',
+        }),
+      ),
+      http.get('*/v1/deployments', () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 'dep-1',
+              agent_id: 'agent-reconcile',
+              agent_name: 'Agent Đối soát',
+              config_version: 6,
+              previous_version: 5,
+              traffic_pct: 100,
+              status: 'completed',
+              rollback_reason: null,
+              started_at: '2026-12-02T02:00:00Z',
+              created_at: '2026-12-02T02:00:00Z',
+            },
+          ],
+          next_page_token: '',
+        }),
+      ),
+      http.post('*/v1/deployments/dep-1:rollback', async ({ request }) => {
+        reason = ((await request.json()) as { reason: string }).reason;
+        return HttpResponse.json({ id: 'dep-1', status: 'rolled_back', previous_version: 5 });
+      }),
+    );
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Phiên bản' }));
+    expect(await screen.findByText('Thêm bước đối chiếu')).toBeInTheDocument();
+    expect(screen.getByText('Bản cũ')).toBeInTheDocument();
+    expect(await screen.findByText('Hoàn tất')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lui v6' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Quay lui về v5?' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Lý do quay lui' }), {
+      target: { value: 'Số liệu lệch' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lui' }));
+    expect(await screen.findByText('Đã quay lui về v5')).toBeInTheDocument();
+    expect(reason).toBe('Số liệu lệch');
+  });
+
+  it('Đánh giá starts an eval run', async () => {
+    let started: unknown;
+    server.use(
+      http.post('*/v1/agents/agent-reconcile/eval-runs', async ({ request }) => {
+        started = await request.clone().json();
+        return undefined;
+      }),
+    );
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đánh giá' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('agents', 'EVALUATE', 'agent-reconcile'),
+    );
+    expect(started).toEqual({ config_version: 5 });
   });
 });

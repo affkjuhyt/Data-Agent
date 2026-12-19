@@ -8,18 +8,20 @@ import { useToast } from './Toast';
 interface Settled<T> {
   done: T[];
   failed: T[];
-  /** The first refusal's message, empty when none failed. */
+  /** Each distinct refusal message, empty when none failed. */
   reason: string;
 }
 
 /** One call per row, each on its own: one refusal does not hide which rows went through. */
 async function settleEach<T>(rows: T[], call: (row: T) => Promise<unknown>): Promise<Settled<T>> {
   const results = await Promise.allSettled(rows.map(call));
-  const refused = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  const reasons = results.flatMap((r) =>
+    r.status === 'rejected' ? [(r.reason as Error).message] : [],
+  );
   return {
     done: rows.filter((_, index) => results[index].status === 'fulfilled'),
     failed: rows.filter((_, index) => results[index].status === 'rejected'),
-    reason: refused ? (refused.reason as Error).message : '',
+    reason: [...new Set(reasons)].join(' '),
   };
 }
 

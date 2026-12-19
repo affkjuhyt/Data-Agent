@@ -3,6 +3,7 @@ import { readAgent } from './api';
 import { type Page, V1Error, api, ok, okAs } from './client';
 import type { components } from './schema';
 import type { AgentDef, AgentRun, AgentWire } from './types';
+import { startEvalRun } from './agentControl';
 import { getOnboarding } from './explore';
 import { getMe, type Me } from './me';
 import { formatDate, formatDuration } from '../formatVN';
@@ -597,7 +598,7 @@ export const getAgent = async (id: string) => {
   return readAgentDetail(raw, viewer);
 };
 
-const listConfigs = async (id: string) => {
+export const listConfigs = async (id: string) => {
   const page = await ok<Page<Schemas['ConfigView']>>(
     api.GET('/v1/agents/{id}/configs', { params: { path: { id } } }),
   );
@@ -676,12 +677,7 @@ const evaluateVersion = async (
       'invalid_state',
       'Data Space chưa có bộ đánh giá; người phụ trách cần tạo bộ đánh giá trước khi kích hoạt agent.',
     );
-  const accepted = await ok<Schemas['RunAccepted']>(
-    api.POST('/v1/agents/{id}/eval-runs', {
-      params: { path: { id } },
-      body: { config_version: configVersion },
-    }),
-  );
+  const accepted = await startEvalRun(id, configVersion);
   const every = accepted.poll_after_ms ?? 1500;
   let scored: Schemas['EvalRunDetail'] | null = null;
   for (let waited = 0; waited <= EVAL_WAIT_MS; waited += every) {

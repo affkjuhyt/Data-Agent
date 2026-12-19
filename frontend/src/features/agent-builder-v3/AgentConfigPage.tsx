@@ -8,13 +8,19 @@ import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
 import { Input } from '../../design-system/Input';
 import { Notice } from '../../design-system/Notice';
+import { Field } from '../../design-system/Field';
 import { Segmented } from '../../design-system/Segmented';
 import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { Textarea } from '../../design-system/Textarea';
 import { Tabs } from '../../design-system/Tabs';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
+import { useCapabilities } from '../../components/shell/useCapabilities';
+import { formatMoneyShort } from '../../lib/formatVN';
+import { patchAgent, startEvalRun } from '../../lib/v1/agentControl';
 import { listRuns } from '../../lib/v1/api';
+import { V1Error } from '../../lib/v1/client';
 import type { AgentRun } from '../../lib/v1/types';
 import {
   activateAgent,
@@ -28,10 +34,11 @@ import {
   type Checkpoint,
   type TriggerKind,
 } from '../../lib/v1/agentBuilder';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { agentStatus } from '../agents/agentStatus';
 import { runStatus } from '../agents/runStatus';
 import { MemoryTab } from './MemoryTab';
+import { VersionsTab } from './VersionsTab';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { SubjectRequests } from '../inbox/SubjectRequests';
@@ -39,20 +46,23 @@ import { SubjectRequests } from '../inbox/SubjectRequests';
 /*
  * One agent, addressed /agents/agent/<id>, with the tabs of the P13 agent frames: "Cấu hình"
  * (2309:20146, UC-13-02/03: triggers, autonomy, when to stop and ask, permissions and tools) and
- * "Bộ nhớ" (2310:20345, UC-13-07). "Lượt chạy" lists this agent's runs.
+ * "Bộ nhớ" (2310:20345, UC-13-07). "Phiên bản" holds the config history and the rollback;
+ * "Lượt chạy" lists this agent's runs.
  *
- * Saving never edits a version in place (BR-69): config changes become version n+1, which must
- * pass its test suite before it runs for real.
+ * Saving never edits a version in place (BR-69): config changes, the goal included, become version
+ * n+1, which must pass its test suite before it runs for real. Only the name and the monthly
+ * budget are edited in place (PATCH, If-Match).
  *
  * Triggers are shown, not edited: A2 has no read of the trigger rows (only AgentView.trigger_text
  * in words) and PUT /triggers replaces the whole set with TriggerIn rows, which carry no wording
  * for the server to parse. An edit here would either wipe rows the page never read or save a
  * schedule without its cron.
  */
-type Tab = 'config' | 'runs' | 'memory';
+type Tab = 'config' | 'versions' | 'runs' | 'memory';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'config', label: 'Cấu hình' },
+  { value: 'versions', label: 'Phiên bản' },
   { value: 'runs', label: 'Lượt chạy' },
   { value: 'memory', label: 'Bộ nhớ' },
 ];
@@ -106,6 +116,12 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>(agent.config.checkpoints);
   const [addingMemory, setAddingMemory] = useState(false);
   const test = useTestRun();
+  const canManage = useCapabilities().has('create_agent');
+  const [goal, setGoal] = useState(agent.config.goal);
+  const [name, setName] = useState(agent.name);
+  const [budget, setBudget] = useState(
+    agent.monthly_budget === null ? '' : String(agent.monthly_budget),
+  );
   // GET /v1/agents/{id} carries every trigger with every field, and PUT replaces the set: the
   // page edits schedules and on/off, and sends the whole set back (lib/v1 saveTriggers).
   const savedTriggers = agent.triggers ?? [];
@@ -118,7 +134,33 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     onSuccess: () => toast({ tone: 'success', message: 'Đã lưu trigger' }),
   });
 
+  const savedBudget = agent.monthly_budget === null ? '' : String(agent.monthly_budget);
+  const budgetValid = budget.trim() === '' || Number.isFinite(Number(budget));
+  const infoDirty = name.trim() !== agent.name || budget.trim() !== savedBudget;
+  const saveInfo = useV1Mutation(
+    () =>
+      patchAgent(agent.id, {
+        name: name.trim(),
+        monthly_budget: budget.trim() === '' ? null : budget.trim(),
+      }),
+    {
+      invalidates: [['getAgent'], ['listAgents']],
+      onSuccess: () => toast({ tone: 'success', message: 'Đã lưu thông tin agent' }),
+      // The etag hashes the whole agent, runs included: read it again and let the user retry.
+      onError: (e) => {
+        if (e instanceof V1Error && e.status === 412) invalidateV1([['getAgent']]);
+      },
+    },
+  );
+  const evaluate = useV1Mutation(() => startEvalRun(agent.id, agent.config.version), {
+    onSuccess: () => {
+      toast({ tone: 'success', message: `Đã bắt đầu đánh giá v${agent.config.version}` });
+      navigate('agents', 'EVALUATE', agent.id);
+    },
+  });
+
   const configDirty =
+    goal !== agent.config.goal ||
     autonomy !== agent.config.autonomy ||
     checkpoints.some((c, i) => c.enabled !== agent.config.checkpoints[i]?.enabled);
   const nextVersion = agent.config.version + 1;
@@ -131,6 +173,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     else setTab(next);
   };
   const discard = () => {
+    setGoal(agent.config.goal);
     setAutonomy(agent.config.autonomy);
     setCheckpoints(agent.config.checkpoints);
     setTriggers(savedTriggers);
@@ -142,8 +185,17 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
 
   const saveEdits = useV1Mutation(
     () => {
-      const { goal, denied_actions, tools } = agent.config;
-      return saveConfig(agent.id, { goal, autonomy, checkpoints, denied_actions, tools });
+      const { denied_actions, tools, skill_ids, limits, data_scope } = agent.config;
+      return saveConfig(agent.id, {
+        goal,
+        autonomy,
+        checkpoints,
+        denied_actions,
+        tools,
+        skill_ids,
+        limits,
+        data_scope,
+      });
     },
     {
       invalidates: [['getAgent']],
@@ -161,7 +213,11 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     },
   );
   const error =
-    activation.error?.message ?? saveEdits.error?.message ?? saveTriggerEdits.error?.message;
+    activation.error?.message ??
+    saveEdits.error?.message ??
+    saveTriggerEdits.error?.message ??
+    saveInfo.error?.message ??
+    evaluate.error?.message;
   const save = () => {
     // Saving starts over: an earlier activation failure is not this save's.
     activation.reset();
@@ -172,9 +228,15 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   };
 
   const tabLabel = TABS.find((t) => t.value === tab)!.label;
+  const evaluateButton = canManage && (
+    <Button loading={evaluate.pending} onClick={() => evaluate.run()}>
+      Đánh giá
+    </Button>
+  );
   const actions =
     tab === 'config' ? (
       <>
+        {evaluateButton}
         <Button
           loading={test.starting}
           onClick={() => test.start(agent.id, agent.config.version, agent.name)}
@@ -193,6 +255,8 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
           </Button>
         </Tooltip>
       </>
+    ) : tab === 'versions' ? (
+      evaluateButton
     ) : tab === 'memory' ? (
       <Button onClick={() => setAddingMemory(true)}>Thêm ghi nhớ</Button>
     ) : undefined;
@@ -226,6 +290,46 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
       {tab === 'config' && (
         <div className="flex min-h-0 flex-1 max-[1023px]:flex-col">
           <div className="flex min-w-0 flex-1 flex-col pl-da-3xl pr-da-2xl">
+            <Section title="Thông tin">
+              <div className="grid w-full max-w-[560px] grid-cols-2 gap-da-lg max-[639px]:grid-cols-1">
+                <Field label="Tên agent">
+                  <Input
+                    value={name}
+                    disabled={!canManage}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </Field>
+                <Field label="Ngân sách tháng (đ)" hint="Để trống nếu không giới hạn.">
+                  <Input
+                    inputMode="numeric"
+                    value={budget}
+                    disabled={!canManage}
+                    onChange={(e) => setBudget(e.target.value)}
+                  />
+                </Field>
+              </div>
+              {canManage && (
+                <Button
+                  disabled={!infoDirty || !budgetValid || name.trim() === ''}
+                  loading={saveInfo.pending}
+                  onClick={() => saveInfo.run()}
+                >
+                  Lưu thông tin
+                </Button>
+              )}
+            </Section>
+            <Section title="Mục tiêu">
+              <Textarea
+                className="w-full"
+                aria-label="Mục tiêu"
+                rows={3}
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+              />
+              <p className="text-muted-foreground da-caption">
+                Sửa mục tiêu tạo phiên bản cấu hình mới, không sửa tại chỗ.
+              </p>
+            </Section>
             <Section title="Khi nào chạy">
               {triggers.length > 0 ? (
                 <>
@@ -287,6 +391,20 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
             />
             <Fact label="Dữ liệu" value={agent.config.data_scope_text} />
             <Fact label="Công cụ" value={agent.config.tools.map((t) => t.tool).join(', ')} />
+            {agent.config.skill_ids.length > 0 && (
+              <Fact label="Kỹ năng" value={`${agent.config.skill_ids.length} kỹ năng`} />
+            )}
+            {Object.entries(agent.config.limits).map(([key, value]) => (
+              <Fact key={key} label={`Giới hạn ${key}`} value={String(value)} />
+            ))}
+            <Fact
+              label="Ngân sách tháng"
+              value={
+                agent.monthly_budget === null
+                  ? 'Không giới hạn'
+                  : formatMoneyShort(agent.monthly_budget)
+              }
+            />
             {agent.config.denied_actions.length > 0 && (
               <Fact label="Không được" value={agent.config.denied_actions.join(', ')} />
             )}
@@ -305,6 +423,8 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
           onAddingDone={() => setAddingMemory(false)}
         />
       )}
+
+      {tab === 'versions' && <VersionsTab agentId={agent.id} canManage={canManage} />}
 
       {tab === 'runs' && (
         <AgentRuns agentId={agent.id} onOpen={(id) => navigate('agents', 'RUN', id)} />
