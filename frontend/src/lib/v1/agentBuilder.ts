@@ -501,7 +501,7 @@ const SCOPE_TEXT: Record<MemoryScope, string> = {
 
 /** memory.source_kind in words, when the PROPOSAL sentence (who taught it, when) is not sent. */
 const SOURCE_TEXT: Record<AgentMemory['source_kind'], string> = {
-  hitl: 'Từ một quyết định trong Cần bạn',
+  hitl: 'Từ một quyết định trong mục Chờ bạn',
   run: 'Agent tự rút ra khi chạy',
   manual: 'Thêm tay',
 };

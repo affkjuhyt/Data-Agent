@@ -16,7 +16,7 @@ describe('Độ sẵn sàng cho AI (AN-07)', () => {
     const { items, overall } = scoreReadiness(thin);
     const by = Object.fromEntries(items.map((i) => [i.key, i]));
     expect(by.tables.score).toBeCloseTo(0.4);
-    expect(by.tables.next).toBe('Duyệt 6 bản mô tả AI đã soạn trong Cần bạn.');
+    expect(by.tables.next).toBe('Duyệt 6 bản mô tả AI đã soạn trong mục Chờ bạn.');
     expect(by.metrics.next).toMatch(/Chứng nhận các chỉ số nháp/);
     expect(by.notes.score).toBe(0);
     expect(by.examples.next).toBeNull();

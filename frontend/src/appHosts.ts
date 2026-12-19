@@ -76,7 +76,7 @@ const safeDecode = (segment: string): string => {
 
 type Target = { area: string; page?: string; id?: string; query?: Record<string, string> };
 
-/** Cần bạn is gone: its list is the bell's "Chờ bạn", its requests open in the request drawer. */
+/** Old /needs-you links: the list is the bell's "Chờ bạn", a request opens in the request drawer. */
 function needsYouTarget(rawPage?: string, id?: string): Target {
   const page = rawPage?.toLowerCase();
   // A conflict link carried the request's own id; a proposal or approval link the proposal's.

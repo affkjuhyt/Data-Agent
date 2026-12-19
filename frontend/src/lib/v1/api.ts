@@ -42,7 +42,7 @@ import { readBehaviorPolicy, readDataset, readSource, readWorkspace } from './ty
  */
 const ALL = { page_size: 500 };
 
-/* Cần bạn và đánh giá */
+/* Hộp duyệt và đánh giá */
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

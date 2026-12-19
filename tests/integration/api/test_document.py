@@ -794,7 +794,7 @@ async def test_validity_changes_are_proposed_not_applied(ds: Space) -> None:
         )
         assert proposed.status_code == 200, proposed.text
         assert proposed.json()["proposed_validity"]["supersedes_id"] == str(old)
-        # The reviewer decides in Cần bạn; nothing changes until then.
+        # The reviewer decides in the inbox; nothing changes until then.
         assert proposed.json()["supersedes_id"] is None
         assert ds.one("SELECT supersedes_id FROM document.document WHERE id = %s", new) is None
         assert ds.one("SELECT doc_no FROM document.document WHERE id = %s", new) == "200/QĐ-NHNN"

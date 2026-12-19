@@ -78378,7 +78378,7 @@
     ],
     "summary": "Danh sách mục Error Book (errorbook.search)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78527,7 +78527,7 @@
     ],
     "summary": "Ghi mục từ lỗi đã xác nhận (errorbook.create); dự báo lệch tạo qua sự kiện forecast.ledger.missed",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78671,7 +78671,7 @@
     ],
     "summary": "Chi tiết một mục kèm biên nhận, cách sửa, ca hồi quy",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78822,7 +78822,7 @@
     ],
     "summary": "Loại lỗi, nguyên nhân gốc, người xử lý, mức",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78975,7 +78975,7 @@
     ],
     "summary": "Tạo ca hồi quy origin error_book (tự gọi khi fixed)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79128,7 +79128,7 @@
     ],
     "summary": "Không phải lỗi hoặc trùng mục khác",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79281,7 +79281,7 @@
     ],
     "summary": "Gắn cách sửa, chuyển fixed",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79434,7 +79434,7 @@
     ],
     "summary": "Cập nhật đáp án eval có lý do",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79577,7 +79577,7 @@
     ],
     "summary": "Kết quả đánh giá từng mục",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -79821,7 +79821,7 @@
     ],
     "summary": "Bộ đánh giá theo loại và chủ thể (thêm 12/10/2026)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -79965,7 +79965,7 @@
     ],
     "summary": "Một bộ đánh giá: số câu, lượt chạy, câu sai của lượt mới nhất (thêm 12/10/2026)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -80118,7 +80118,7 @@
     ],
     "summary": "Thêm mục đánh giá",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -80273,7 +80273,7 @@
     ],
     "summary": "Chạy bộ đánh giá; 202",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -88977,7 +88977,7 @@
     ],
     "summary": "Chi tiết yêu cầu",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -89130,7 +89130,7 @@
     ],
     "summary": "Trả lời, duyệt, từ chối, chuyển người",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -89459,7 +89459,7 @@
     ],
     "summary": "Việc chờ tôi quyết định",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -105417,7 +105417,7 @@
     ],
     "summary": "Đề xuất: diff, ảnh hưởng, kết quả đánh giá",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -105570,7 +105570,7 @@
     ],
     "summary": "Chấp nhận, sửa rồi chấp nhận, từ chối",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "approve",

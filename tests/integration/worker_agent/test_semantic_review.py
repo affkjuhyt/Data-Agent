@@ -444,7 +444,7 @@ async def test_a_relationship_a_scheduled_scan_inferred_reaches_the_stewards_rev
         )
         == "true"
     )
-    # And it reaches Cần bạn: an approve_proposal request for whoever holds approve, the steward
+    # And it reaches the inbox: an approve_proposal request for whoever holds approve, the steward
     # who proposed it excluded.
     assert (
         seed.one(

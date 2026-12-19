@@ -53,7 +53,7 @@
     "conflict"
    ]
   },
-  "Cần bạn và đánh giá": {
+  "Hộp duyệt và đánh giá": {
    "schemas": [
     "inbox",
     "eval"
@@ -2868,7 +2868,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/inbox",
    "summary": "Việc chờ tôi quyết định",
@@ -2881,7 +2881,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/hitl-requests/{id}",
    "summary": "Chi tiết yêu cầu",
@@ -2893,7 +2893,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "PATCH",
    "path": "/v1/eval-items/{id}",
    "summary": "Cập nhật đáp án eval có lý do",
@@ -2905,7 +2905,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/hitl-requests/{id}:resolve",
    "summary": "Trả lời, duyệt, từ chối, chuyển người",
@@ -2918,7 +2918,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/proposals/{id}",
    "summary": "Đề xuất: diff, ảnh hưởng, kết quả đánh giá",
@@ -2930,7 +2930,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/proposals/{id}:decide",
    "summary": "Chấp nhận, sửa rồi chấp nhận, từ chối",
@@ -2945,7 +2945,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/eval-sets/{id}/items",
    "summary": "Thêm mục đánh giá",
@@ -2957,7 +2957,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/eval-sets/{id}/runs",
    "summary": "Chạy bộ đánh giá; 202",
@@ -2969,7 +2969,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/eval-runs/{id}",
    "summary": "Kết quả đánh giá từng mục",
@@ -2981,7 +2981,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/error-book-entries",
    "summary": "Danh sách mục Error Book (errorbook.search)",
@@ -2993,7 +2993,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/error-book-entries",
    "summary": "Ghi mục từ lỗi đã xác nhận (errorbook.create); dự báo lệch tạo qua sự kiện forecast.ledger.missed",
@@ -3006,7 +3006,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/error-book-entries/{id}",
    "summary": "Chi tiết một mục kèm biên nhận, cách sửa, ca hồi quy",
@@ -3018,7 +3018,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "PATCH",
    "path": "/v1/error-book-entries/{id}",
    "summary": "Loại lỗi, nguyên nhân gốc, người xử lý, mức",
@@ -3030,7 +3030,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/error-book-entries/{id}:mark-fixed",
    "summary": "Gắn cách sửa, chuyển fixed",
@@ -3042,7 +3042,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/error-book-entries/{id}:add-regression",
    "summary": "Tạo ca hồi quy origin error_book (tự gọi khi fixed)",
@@ -3054,7 +3054,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "POST",
    "path": "/v1/error-book-entries/{id}:dismiss",
    "summary": "Không phải lỗi hoặc trùng mục khác",
@@ -3066,7 +3066,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/eval-sets",
    "summary": "Bộ đánh giá theo loại và chủ thể (thêm 12/10/2026)",
@@ -3079,7 +3079,7 @@
    ]
   },
   {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "method": "GET",
    "path": "/v1/eval-sets/{id}",
    "summary": "Một bộ đánh giá: số câu, lượt chạy, câu sai của lượt mới nhất (thêm 12/10/2026)",

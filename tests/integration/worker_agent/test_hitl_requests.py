@@ -1,4 +1,4 @@
-"""Requests opened in Cần bạn (worker_agent/hitl.py): the risk and due time each kind gets
+"""Requests opened in the inbox (worker_agent/hitl.py): the risk and due time each kind gets
 (AC-07-07-09), and a high-risk request an agent made, kept from its owner (AC-07-07-08)."""
 
 from __future__ import annotations

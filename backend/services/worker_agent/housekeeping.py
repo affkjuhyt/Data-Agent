@@ -13,7 +13,7 @@ housekeeping): what expires, and what is late.
   active again (BR-56, AC-04-06-06).
 * A proposal still waiting past its expires_at (30 days, BR-29) is expired, its approval card
   closed, and the Data Space's steward (the team lead) told (AC-07-03-07).
-* A request in Cần bạn past its due time is reminded to its assignee; still waiting an hour on,
+* A request in the inbox past its due time is reminded to its assignee; still waiting an hour on,
   it goes to the Data Space's backup steward (hitl.reassigned). Nothing answers it in their
   place: what waits on it keeps waiting (AC-07-07-05). An agent's checkpoint keeps its own
   reminders and timeout (runs.py).
@@ -356,7 +356,7 @@ async def overdue_requests(org_id: uuid.UUID, now: datetime.datetime) -> dict[st
             space,
             uuid.uuid5(OVERDUE, str(request_id)),
             f"Nhắc: “{title}” đã quá hạn trả lời",
-            "Yêu cầu trong Cần bạn đã quá hạn; nếu chưa trả lời sau 1 giờ, yêu cầu được chuyển"
+            "Yêu cầu chờ bạn đã quá hạn; nếu chưa trả lời sau 1 giờ, yêu cầu được chuyển"
             " cho người phụ trách dự phòng.",
         ):
             reminded += 1

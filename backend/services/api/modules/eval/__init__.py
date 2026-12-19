@@ -1,4 +1,4 @@
-"""API-04 "Cần bạn và đánh giá": the eval schema's routes."""
+"""API-04 "Hộp duyệt và đánh giá": the eval schema's routes."""
 
 from services.api.modules.eval.public import (
     EvalSummary,

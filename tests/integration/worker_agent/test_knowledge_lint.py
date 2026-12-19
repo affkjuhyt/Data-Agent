@@ -1,7 +1,7 @@
 """The nightly knowledge lint (UC-07-11, worker_agent/knowledge_lint.py) on the bank of
 test_answers.py: a claim whose figure condition no longer holds, computed on the bank's own data,
 and a claim past its valid_to are findings with a severity, a fingerprint and a suggested action,
-no model called; a finding already open is refreshed, not raised again; Cần bạn gets at most 50
+no model called; a finding already open is refreshed, not raised again; the inbox gets at most 50
 cards, one per page; a run past its 30 minutes ends partial and the next starts where it stopped.
 
 In September 2026 the bank lends 2 000 in Miền Bắc and 1 000 in Miền Nam (test_answers.py)."""
@@ -145,7 +145,7 @@ def card_subjects(bank: Bank) -> list[tuple[str, str]]:
 
 
 def cards(bank: Bank) -> list[str]:
-    """The knowledge_finding cards the lint asked Cần bạn for."""
+    """The knowledge_finding cards the lint asked the inbox for."""
     return [
         payload["context"]["page_id"]
         for (payload,) in bank.seed.all(

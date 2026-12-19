@@ -29,7 +29,7 @@ import { VERSION_TONE } from './labels';
  * "P03 · Phiên bản kỹ năng · Duyệt & ngừng" (2294:18535, UC-03-05, UC-03-06): the versions of
  * one skill, and for the version waiting for review the checks before approval (its eval run) and
  * the scope it is published to. Approving or asking for changes decides the skill_publish
- * proposal in Cần bạn; the version in use retires after the 30-day transition (BR-97). Agents
+ * proposal in the inbox; the version in use retires after the 30-day transition (BR-97). Agents
  * never upgrade on their own ("Xác nhận · publishSkill").
  * Opened from the rail ("Đang chờ duyệt") without an id, it shows the first skill waiting.
  */

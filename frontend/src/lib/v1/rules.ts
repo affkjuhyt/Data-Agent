@@ -6,8 +6,8 @@ type Schemas = components['schemas'];
 
 /*
  * "P07 · Quy tắc từ quyết định" (2302:19305, UC-07-08): a behaviour policy drafted from a
- * person's decision in Cần bạn ("remember as rule"), backtested on past cases. The draft already
- * goes to its owner through Cần bạn; the owner switches it on with :activate, anyone with the
+ * person's decision in the inbox ("remember as rule"), backtested on past cases. The draft already
+ * goes to its owner through the inbox; the owner switches it on with :activate, anyone with the
  * right drops it with :disable {reason}. A2: GET /v1/policies (an array), GET /v1/policies/{id},
  * :backtest (202, window_days), :activate, :disable.
  */
@@ -16,7 +16,7 @@ export interface DecisionRule extends BehaviorPolicy {
   title: string;
   /** KHI … THÌ … NGOẠI LỆ …, one clause per line, from condition, action and exceptions. */
   rule_text: string;
-  /** "Tạo từ quyết định trong Cần bạn · 08/10/2026". */
+  /** "Tạo từ quyết định trong mục Chờ bạn · 08/10/2026". */
   origin_label: string;
   created_at: string;
   /** The latest policy_backtest; A3 keeps its counts, not the cases themselves. */
@@ -93,7 +93,7 @@ const readRule = (raw: RuleWire): DecisionRule => {
           .filter(Boolean)
           .join('\n')
       : raw.description,
-    origin_label: raw.origin === 'hitl' ? 'Tạo từ quyết định trong Cần bạn' : 'Tạo tay',
+    origin_label: raw.origin === 'hitl' ? 'Tạo từ quyết định trong mục Chờ bạn' : 'Tạo tay',
     created_at: raw.created_at,
     backtest: raw.latest_backtest ? readBacktest(raw.latest_backtest) : null,
     scope_label: SCOPE_LABEL[raw.scope] ?? raw.scope,

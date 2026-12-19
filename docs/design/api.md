@@ -40,7 +40,7 @@ nằm ngoài `/v1` (gateway chỉ route `/v1`).
 | --- | --- | --- | --- |
 | Hỏi đáp, Truy vấn | `qa` | Nguồn và danh mục | `catalog` |
 | Phiên làm việc | `workspace` | Nạp dữ liệu | `ingest` |
-| Hộp duyệt và đánh giá (catalogue: `Cần bạn và đánh giá`) | `inbox`, `eval` | Tài liệu | `document` |
+| Hộp duyệt và đánh giá | `inbox`, `eval` | Tài liệu | `document` |
 | Agent | `agent` | Biến đổi dữ liệu | `pipeline`, `context` |
 | Kỹ năng | `skill` | Lớp ngữ cảnh | `context` |
 | Xung đột | `conflict` | Theo dõi, báo cáo, thông báo | `monitor`, `notify`, `agent` |

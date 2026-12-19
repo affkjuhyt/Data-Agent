@@ -1,4 +1,4 @@
-"""Request and response shapes of the inbox module (tab 4 A3, group "Cần bạn và đánh giá").
+"""Request and response shapes of the inbox module (tab 4 A3, group "Hộp duyệt và đánh giá").
 
 Responses are the table's columns minus org_id, created_by, updated_by (A3 "Trả về").
 """

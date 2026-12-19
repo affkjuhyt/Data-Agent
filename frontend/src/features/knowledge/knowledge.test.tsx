@@ -134,7 +134,7 @@ describe('Trang tri thức, the list', () => {
     fireEvent.change(body, { target: { value: 'Biểu phí: {{claim:c1}}' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu và gửi duyệt' }));
     expect(
-      await screen.findByText('Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'),
+      await screen.findByText('Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở mục Chờ bạn.'),
     ).toBeInTheDocument();
     const pageId = navigate.mock.calls.at(-1)?.[2] as string;
     const versions = await (

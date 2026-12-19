@@ -1,4 +1,4 @@
-"""API-04 "Cần bạn và đánh giá" against PostgreSQL: HITL, proposals, evaluation, Error Book.
+"""API-04 "Hộp duyệt và đánh giá" against PostgreSQL: HITL, proposals, evaluation, Error Book.
 
 Each test builds its own organisation with three users in one Data Space: a reviewer, a second
 reviewer holding `compliance` (AC06), and a proposer. Acceptance criteria are named in comments
@@ -917,7 +917,7 @@ async def test_an_excluded_approver_cannot_even_reassign(team: Team) -> None:
 
 async def test_a_proposal_reaches_cần_bạn_and_leaves_it_once_decided(team: Team) -> None:
     # The worker opens an approve_proposal request beside each proposal (proposals._open): it is
-    # what Cần bạn lists. Before it, no reviewer ever saw a proposal there.
+    # what the inbox lists. Before it, no reviewer ever saw a proposal there.
     accepted, rejected = _proposal(team), _proposal(team)
     requests = {
         p: _hitl(

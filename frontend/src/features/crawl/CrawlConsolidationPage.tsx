@@ -22,7 +22,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
  * The steps it went through, the consolidated table and the paragraph that will be embedded — only
  * the table, its claims and that paragraph are, never raw pages (BR-154) — then what still waits on
  * a person: entity links the agent was unsure of, and gaps between sources above the materiality
- * threshold, which already opened a Cần bạn request (BR-155). The run writes the dataset version
+ * threshold, which already opened an inbox request (BR-155). The run writes the dataset version
  * itself; certifying it is the person's gate (BR-156) and waits on both.
  */
 const fmt = (n: number | null) => (n === null ? '—' : n.toFixed(2).replace('.', ','));

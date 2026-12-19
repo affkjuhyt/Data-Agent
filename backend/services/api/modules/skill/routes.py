@@ -5,7 +5,7 @@ reserves the eval run's id and writes `skill_version.eval_requested`; worker-age
 module act on the events. A version's `eval_run_id` is the run that passed it: the consumer of
 the eval result writes it (or sends the version back to draft), so `testing` with an eval run is
 "passed, ready to publish" (UC-03-04 postcondition). Publishing at Data Space or org scope opens
-a skill_publish proposal in Cần bạn through `skill_version.publish_requested` (UC-03-05); the
+a skill_publish proposal in the inbox through `skill_version.publish_requested` (UC-03-05); the
 decision comes back as proposal.decided. Every create and status change writes its event to
 skill.outbox in the same transaction (D1 rule 8).
 """

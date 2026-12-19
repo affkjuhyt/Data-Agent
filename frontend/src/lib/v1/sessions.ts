@@ -204,7 +204,7 @@ export interface TileComment {
   tileChanged?: boolean;
 }
 
-/** PROPOSAL: a task given from a tile's comments; it shows in the assignee's Cần bạn. */
+/** PROPOSAL: a task given from a tile's comments; it shows in the assignee's inbox. */
 export interface TileTask {
   id: Uuid;
   tile_id: Uuid;
@@ -285,7 +285,7 @@ export interface SessionReport {
   /** "GRP-RISK-ANALYST, Ban điều hành · email (PDF) và trong ứng dụng". PROPOSAL: '' while the
    *  api does not send it (publish is sent with no recipients). */
   recipients_text: string;
-  /** The review request in Cần bạn that a passing check opens (UC-02-07 step 4); null before. */
+  /** The review request in the inbox that a passing check opens (UC-02-07 step 4); null before. */
   hitl_request_id: Uuid | null;
 }
 
@@ -753,12 +753,12 @@ export const publishSessionReport = async (id: string) => {
 };
 
 /**
- * Asking for changes is the reviewer's answer on the report's review request in Cần bạn
+ * Asking for changes is the reviewer's answer on the report's review request in the inbox
  * (POST /v1/hitl-requests/{id}:resolve), not a verb of the report.
  */
 export const requestReportChanges = async (report: SessionReport, note: string) => {
   if (!report.hitl_request_id)
-    throw new V1Error(409, 'invalid_state', 'Báo cáo chưa có yêu cầu duyệt trong Cần bạn.');
+    throw new V1Error(409, 'invalid_state', 'Báo cáo chưa có yêu cầu duyệt trong mục Chờ bạn.');
   await v1Send('POST', `/hitl-requests/${pathId(report.hitl_request_id)}:resolve`, {
     decision: 'request_changes',
     note,

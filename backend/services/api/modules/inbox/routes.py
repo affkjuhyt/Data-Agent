@@ -1,4 +1,4 @@
-"""API-04 "Cần bạn": HITL requests and proposal decisions (UC-07-03, UC-07-07, UC-07-08).
+"""API-04 "Hộp duyệt": HITL requests and proposal decisions (UC-07-03, UC-07-07, UC-07-08).
 
 A request goes to a person, a user group, or a capability (assignee_capability, decided
 12/10/2026): whoever holds it in the request's Data Space, or at the organisation level when the
@@ -67,7 +67,7 @@ ROLE = "svc_inbox"
 
 # hitl_request states that still wait for a person; "reassigned" waits for the new assignee.
 PENDING = ("open", "reassigned")
-# A proposal's approve_proposal request once the proposal is decided for good: it leaves Cần bạn.
+# A proposal's approve_proposal request once the proposal is decided for good: it leaves the inbox.
 REQUEST_STATUS = {"accepted": "approved", "rejected": "rejected", "open": "changes_requested"}
 HITL_STATUS = {
     "answer": "answered",
@@ -811,7 +811,7 @@ async def decide_proposal(
             # BR-119: the change waits for the controller's step; nothing is published yet.
             row.status = "pending_review"
             event_type = "proposal.step_decided"
-            # Its request moves to the controller, so compliance finds it in Cần bạn.
+            # Its request moves to the controller, so compliance finds it in the inbox.
             await session.execute(
                 update(inbox.HitlRequest)
                 .where(
@@ -828,7 +828,7 @@ async def decide_proposal(
         else:
             row.status = PROPOSAL_STATUS[body.decision]
             event_type = "proposal.decided"
-            # The request that put it in its reviewers' Cần bạn (worker_agent/proposals.py).
+            # The request that put it in its reviewers' inbox (worker_agent/proposals.py).
             await session.execute(
                 update(inbox.HitlRequest)
                 .where(

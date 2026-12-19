@@ -11,7 +11,7 @@ The goal is read like a question (rule pass, then the planner model), planned as
 path's Plan IR and run in place. A goal of several lines is a report: one question per line
 (questions_of), one query step and chart each, the answer numbered by part. An agent given
 notify.internal then tells the result in
-the app, after its checkpoint was approved in Cần bạn when it has one. A wait is reminded and
+the app, after its checkpoint was approved in the inbox when it has one. A wait is reminded and
 times out, and a passing failure is retried, on durable timers (TIMER). A run at its limit asks its owner for 50% more and waits
 (AC-08-05-04). Deferred: the monthly budget alerts, no_progress, plan edits, and plans the LLM Planner
 writes itself (steps that depend on one another). A run whose executor died is taken up again when
@@ -782,7 +782,7 @@ class Run:
         told: str | None = None,
         extra: dict[str, Any] | None = None,
     ) -> None:
-        """The run stops for a person: a checkpoint step, its hit and the HITL request in Cần bạn
+        """The run stops for a person: a checkpoint step, its hit and the HITL request in the inbox
         (hitl.requested, opened by hitl.py), all with the move to waiting_human."""
         request_id = uuid7()
 
@@ -842,7 +842,7 @@ class Run:
             name=checkpoint,
             status="ok",
             summary=summary or f"Chờ duyệt trước khi chạy {NOTIFY_TOOL}.",
-            told=told or "Chờ chủ sở hữu agent duyệt trong Cần bạn trước khi gửi kết quả.",
+            told=told or "Chờ chủ sở hữu agent duyệt trong mục Chờ bạn trước khi gửi kết quả.",
             told_state="now",
             input=args,
             then="waiting_human",
@@ -964,7 +964,7 @@ async def _ended_by_budget(
     owner: agent.AgentDef | None = None,
 ) -> bool:
     """Whether the run stops here for its budget (BR-170). It does not end there: its owner is
-    asked in Cần bạn for 50% more (a hitl_request of kind budget) and the run waits, past no step,
+    asked in the inbox for 50% more (a hitl_request of kind budget) and the run waits, past no step,
     until they answer. Granted, it goes on within the larger limits; refused or not answered in
     time, it ends as before."""
     if over is None:
@@ -990,7 +990,7 @@ async def _ended_by_budget(
         started=_now(),
         kind="budget",
         summary=f"Chạm giới hạn {detail.get('budget')}: chờ duyệt thêm 50%.",
-        told="Chờ chủ sở hữu duyệt thêm ngân sách trong Cần bạn; lượt chạy chưa đi tiếp.",
+        told="Chờ chủ sở hữu duyệt thêm ngân sách trong mục Chờ bạn; lượt chạy chưa đi tiếp.",
         extra={"budget": detail.get("budget"), "used": used, "limit": limit},
     )
     return True

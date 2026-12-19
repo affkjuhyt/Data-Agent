@@ -2,7 +2,7 @@
 
 The api's channel callback checks the card, its sender and what may be decided outside the app,
 marks the delivery acted and writes `channel_delivery.acted` (notify.outbox). Here:
-* the request is resolved for the linked person, as Cần bạn resolves it, with the channel in its
+* the request is resolved for the linked person, as the inbox resolves it, with the channel in its
   response. hitl.resolved follows on inbox.outbox, so what waited on the request goes on;
 * the card's other copies are marked handled (expired), so nobody decides it twice;
 * audit_log gets a row naming the channel (audit.requested), as every decision in the app does.

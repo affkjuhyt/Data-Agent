@@ -1,7 +1,7 @@
 """Behaviour rules at work (UC-07-08): a person's decision remembered as a rule, the rule handling
 the same situation without asking, and the rule's limits.
 
-- A request about to open in Cần bạn is a situation (situation()). An active auto_handle rule
+- A request about to open in the inbox is a situation (situation()). An active auto_handle rule
   matching it answers it with the rule's option, so no one is asked. A require_approval rule
   matching it wins over any auto_handle one (BR-65): it is asked, and both rules travel with the
   request so the screen shows them (AC-07-08-03).

@@ -996,7 +996,7 @@ Một phiên bản trang: mẫu thân trang, trạng thái duyệt, người duy
 | body\_sha256 | text, bắt buộc | Mã băm thân trang, trigger tính |
 | summary | text, bắt buộc, mặc định '' | Tóm tắt thay đổi cho người duyệt |
 | change\_note | text |  |
-| change\_size | text, bắt buộc, mặc định 'minor' | minor, major; major đi qua Cần bạn trước khi viết (BR-166) |
+| change\_size | text, bắt buộc, mặc định 'minor' | minor, major; major đi qua Hộp duyệt trước khi viết (BR-166) |
 | knowledge\_run\_id | uuid | FK knowledge\_run |
 | agent\_run\_id | uuid | logic → agent.agent\_run |
 | source\_answer\_id | uuid | logic → qa.answer; bắt buộc khi origin = saveback |
@@ -1080,7 +1080,7 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (link\_kind IN ('see\
 
 #### context.knowledge\_run
 
-Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và mục Cần bạn (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11.
+Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và yêu cầu trong Hộp duyệt (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11.
 
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -1098,7 +1098,7 @@ Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri th�
 | pages\_changed | integer, bắt buộc, mặc định 0 | Trigger đếm; không vượt page\_limit |
 | pages\_deferred | integer, bắt buộc, mặc định 0 | Trang dời sang lượt sau |
 | findings\_count | integer, bắt buộc, mặc định 0 |  |
-| hitl\_count | integer, bắt buộc, mặc định 0 | Mục Cần bạn đã tạo |
+| hitl\_count | integer, bắt buộc, mặc định 0 | Số yêu cầu đã mở trong Hộp duyệt |
 | agent\_run\_id | uuid | logic → agent.agent\_run |
 | cost | numeric(12,4) | Chi phí mô hình |
 | started\_at | timestamptz |  |
@@ -1130,7 +1130,7 @@ Phát hiện của lượt rà soát với tập hành động cố định; b�
 | resolved\_by | uuid | logic → org.app\_user |
 | resolved\_at | timestamptz |  |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK kind trong 8 loại; CHECK (kind IN ('metric\_without\_page','undefined\_term') OR page\_id IS NOT NULL); CHECK (severity IN ('low','medium','high')); CHECK (status IN ('open','actioned','resolved','dismissed')); CHECK action trong tập cố định propose\_edit, mark\_stale, retire\_page, create\_page, dismiss, reassign; CHECK (status = 'open' OR action IS NOT NULL); CHECK dismissed khi và chỉ khi action = 'dismiss', khi đó action\_reason không rỗng và có suppressed\_until; CHECK resolved, dismissed có resolved\_by, resolved\_at; CHECK propose\_edit có page\_version\_id. Chỉ mục: duy nhất (data\_space\_id, fingerprint) WHERE status IN ('open','actioned'); (run\_id); (page\_id, status). Trigger trước INSERT: chặn phát hiện cùng vân tay đã bỏ qua còn trong hạn ẩn (BR-166); trước UPDATE: không đổi hành động sau khi đã xử lý. Trigger sau INSERT, UPDATE: mark\_stale đưa trang về stale, retire\_page đưa trang về retired; phát context.knowledge\_finding.opened hoặc theo trạng thái để Inbox service tạo, đóng thẻ Cần bạn kind knowledge\_finding. Hàm context.knowledge\_on\_dataset\_decertified (gọi khi nhận catalog.dataset\_version.certification\_revoked) bật certification\_suspended và tạo phát hiện source\_decertified mức cao cho mọi trang dùng phiên bản đó (BR-165). Không thuộc RLS người đọc; không cấp context\_read, chỉ svc\_context đọc.
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK kind trong 8 loại; CHECK (kind IN ('metric\_without\_page','undefined\_term') OR page\_id IS NOT NULL); CHECK (severity IN ('low','medium','high')); CHECK (status IN ('open','actioned','resolved','dismissed')); CHECK action trong tập cố định propose\_edit, mark\_stale, retire\_page, create\_page, dismiss, reassign; CHECK (status = 'open' OR action IS NOT NULL); CHECK dismissed khi và chỉ khi action = 'dismiss', khi đó action\_reason không rỗng và có suppressed\_until; CHECK resolved, dismissed có resolved\_by, resolved\_at; CHECK propose\_edit có page\_version\_id. Chỉ mục: duy nhất (data\_space\_id, fingerprint) WHERE status IN ('open','actioned'); (run\_id); (page\_id, status). Trigger trước INSERT: chặn phát hiện cùng vân tay đã bỏ qua còn trong hạn ẩn (BR-166); trước UPDATE: không đổi hành động sau khi đã xử lý. Trigger sau INSERT, UPDATE: mark\_stale đưa trang về stale, retire\_page đưa trang về retired; phát context.knowledge\_finding.opened hoặc theo trạng thái để Inbox service tạo, đóng thẻ Hộp duyệt kind knowledge\_finding. Hàm context.knowledge\_on\_dataset\_decertified (gọi khi nhận catalog.dataset\_version.certification\_revoked) bật certification\_suspended và tạo phát hiện source\_decertified mức cao cho mọi trang dùng phiên bản đó (BR-165). Không thuộc RLS người đọc; không cấp context\_read, chỉ svc\_context đọc.
 
 #### context.data\_product
 
@@ -1906,7 +1906,7 @@ Cột chung: id, org\_id. Ràng buộc: CHECK (decision IN ('accept','accept\_wi
 
 #### inbox.hitl\_request
 
-Yêu cầu người quyết định trong Cần bạn; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.
+Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.
 
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |
@@ -3452,7 +3452,7 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (decision IN ('confir
 
 #### acquire.schema\_drift
 
-Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu Cần bạn (BR-152). Use case: UC-14-03.
+Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu trong Hộp duyệt (BR-152). Use case: UC-14-03.
 
 | Cột | Kiểu | Ý nghĩa |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ import type { components } from './schema';
 /*
  * "Báo sai câu trả lời" (UC-01-05, Figma 2239:15384) on POST /v1/answers/{id}/feedback (A2 · Hỏi
  * đáp). The four choices of "Sai ở đâu?" map to the spec's error_kind. Sending it to the data
- * steward is rating `wrong`, which opens review in Cần bạn (and, once confirmed, the eval set);
+ * steward is rating `wrong`, which opens review in the inbox (and, once confirmed, the eval set);
  * without it the reader only rates the answer down. Reporting never changes a number by itself.
  */
 

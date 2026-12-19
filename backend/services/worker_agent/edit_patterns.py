@@ -8,7 +8,7 @@ example), and that goes to its steward rather than waiting for a fourth. Two nev
 What is proposed is an example question: the question as asked, with the SQL the corrected
 reading ran (query_run.sql_generated: as compiled, before any asker's row policy was bound in), a
 draft context.example_query (origin agent_suggested). example_query.created hands it to the
-checker (semantic_review.example_changed), which runs it and opens the proposal in Cần bạn; a
+checker (semantic_review.example_changed), which runs it and opens the proposal in the inbox; a
 person decides (invariant 5). A question the Data Space already has an example for, active or on
 its way, is not proposed twice.
 

@@ -116,7 +116,7 @@ function readLibraryRow(raw: LibraryWire, titles: Map<string, string>): Document
 
 /*
  * The documents whose validity relation waits for a decision (UC-05-05). worker-agent opens each
- * one as a document_validity proposal, which reaches its reviewers' Cần bạn through an
+ * one as a document_validity proposal, which reaches its reviewers' inbox through an
  * approve_proposal request (source_ref = the proposal, worker_agent/proposals.py); the proposal's
  * target_ref is the document. The inbox lists only what the caller may decide.
  */
@@ -836,7 +836,7 @@ export interface DocumentValidity {
   /** the relation the agent proposed; null once confirmed. */
   pending: { superseded_by: Uuid; superseded_by_title: string; valid_to: string } | null;
   /**
-   * The open document_validity proposal about this document, as the caller's Cần bạn lists it:
+   * The open document_validity proposal about this document, as the caller's inbox lists it:
    * confirming is accepting it (POST /v1/proposals/{id}:decide). null when none waits.
    */
   proposal?: { id: Uuid; text: string } | null;

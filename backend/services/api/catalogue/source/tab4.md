@@ -377,7 +377,7 @@ Dịch vụ: Conflict service (conflict). 6 endpoint.
 | PUT | /v1/source-authorities | Đặt thứ tự ưu tiên và ngưỡng trọng yếu | 07-05 | steward |
 | POST | /v1/resolution-rules | Thêm quy tắc giải quyết | 07-04 | steward |
 
-### Cần bạn và đánh giá
+### Hộp duyệt và đánh giá
 
 Dịch vụ: Inbox service (inbox), Eval service (eval). 16 endpoint.
 
@@ -960,7 +960,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | PUT /v1/source-authorities | data\_kind\*, ranking\*, materiality | SourceAuthority. Tạo bản nháp và chạy thử trên xung đột 90 ngày; có hiệu lực sau duyệt | 422 business\_rule\_violated (nguồn tải tay hoặc bên ngoài đứng trên cấp 1, BR-121) |
 | POST /v1/resolution-rules | data\_kind\*, condition\*, action\* | ResolutionRule | — |
 
-### A3 · Cần bạn và đánh giá
+### A3 · Hộp duyệt và đánh giá
 
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
@@ -1245,7 +1245,7 @@ Tệp dataagent-openapi.yaml (OpenAPI 3.1.0) mô tả đủ 240 endpoint trên 2
 
 Lớp tri thức biên soạn (10/10/2026): 16 endpoint thêm vào nhóm Lớp ngữ cảnh (A2, A3, đường dẫn /v1/knowledge\*, Context service) nằm ở tệp bổ sung dataagent-openapi-knowledge.yaml, sinh bằng apigen\_knowledge.py từ A2, A3 và D4.5; tệp tự khai báo phần chung tối thiểu theo A1. Tệp này là bản tham khảo theo ADR-48, không gộp.
 
-Data product, biên nhận, Error Book và provider mô hình (thêm 10/10/2026): 29 endpoint mới ở A2, A3 trong bốn nhóm sẵn có: Hỏi đáp 4 (/v1/answers/{id}/receipt, /v1/receipts\*, /v1/receipt-replays/{id}), Lớp ngữ cảnh 11 (/v1/data-products\*), Cần bạn và đánh giá 8 (/v1/error-book-entries\*), Quản trị 6 (/v1/admin/model-providers\*, /v1/admin/model-route-decisions). Chưa có trong tệp OpenAPI. Cùng lượt có 12 endpoint dự báo theo công thức và sổ dự báo (nhóm Dự báo), 8 endpoint lịch sự kiện ngoài (nhóm Theo dõi, báo cáo, thông báo) và 28 endpoint nhóm mới Lớp riêng lãnh đạo, cũng không có tệp OpenAPI viết tay; OpenAPI của chúng sinh từ code (ADR-48, tab 6 O4.4). Số endpoint từng nhóm và tổng ở A2 đã cập nhật ngày 11/10/2026: 379 endpoint, 22 nhóm.
+Data product, biên nhận, Error Book và provider mô hình (thêm 10/10/2026): 29 endpoint mới ở A2, A3 trong bốn nhóm sẵn có: Hỏi đáp 4 (/v1/answers/{id}/receipt, /v1/receipts\*, /v1/receipt-replays/{id}), Lớp ngữ cảnh 11 (/v1/data-products\*), Hộp duyệt và đánh giá 8 (/v1/error-book-entries\*), Quản trị 6 (/v1/admin/model-providers\*, /v1/admin/model-route-decisions). Chưa có trong tệp OpenAPI. Cùng lượt có 12 endpoint dự báo theo công thức và sổ dự báo (nhóm Dự báo), 8 endpoint lịch sự kiện ngoài (nhóm Theo dõi, báo cáo, thông báo) và 28 endpoint nhóm mới Lớp riêng lãnh đạo, cũng không có tệp OpenAPI viết tay; OpenAPI của chúng sinh từ code (ADR-48, tab 6 O4.4). Số endpoint từng nhóm và tổng ở A2 đã cập nhật ngày 11/10/2026: 379 endpoint, 22 nhóm.
 
 | Mục | Nội dung |
 | --- | --- |

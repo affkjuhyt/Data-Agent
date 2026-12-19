@@ -19,7 +19,7 @@ type Timestamp = string;
  */
 type RequestBody<T, Defaulted extends keyof T> = Omit<T, Defaulted> & Partial<Pick<T, Defaulted>>;
 
-/* ─── Cần bạn: inbox.hitl_request ─────────────────────────────────────── */
+/* ─── Inbox: inbox.hitl_request ─────────────────────────────────────── */
 
 export type HitlKind =
   | 'approve_proposal'

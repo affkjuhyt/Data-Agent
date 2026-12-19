@@ -60,7 +60,7 @@ function reportsFixture(): ReportScheduleWire[] {
         {
           key: 'decisions',
           title: 'Việc đang chờ quyết định',
-          hint: 'Từ Cần bạn, chỉ việc của người nhận',
+          hint: 'Từ mục Chờ bạn, chỉ việc của người nhận',
           enabled: true,
           personal: false,
         },

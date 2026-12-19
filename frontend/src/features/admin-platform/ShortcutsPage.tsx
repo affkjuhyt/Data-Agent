@@ -5,7 +5,7 @@ import { KeyValueList } from './parts';
  * "Cài đặt · Phím tắt" (2324:20380): the keyboard shortcuts of the app. They are fixed by the
  * client, so the list lives here rather than behind an endpoint. Only keys something handles are
  * listed: ⌘K (AppShell), Enter on a focused row or in the composer, Esc in dialogs and drawers,
- * "/" commands in the ask box. The frame's J/K, "G then H/C/A", ⌘↵ in Cần bạn, @ mentions and
+ * "/" commands in the ask box. The frame's J/K, "G then H/C/A", ⌘↵ in the inbox, @ mentions and
  * "hold ?" have no handler.
  */
 const SHORTCUTS: [string, string][] = [

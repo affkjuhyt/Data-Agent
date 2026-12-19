@@ -1,7 +1,7 @@
-"""A reported answer's review, decided in Cần bạn or on the feedback itself (UC-01-05).
+"""A reported answer's review, decided in the inbox or on the feedback itself (UC-01-05).
 
 POST /v1/answers/{id}/feedback opens a `data_review` request for the Data Space's steward (or a
-data admin when the steward may not read all of it, AC-01-05-05). Deciding it in Cần bạn comes
+data admin when the steward may not read all of it, AC-01-05-05). Deciding it in the inbox comes
 back here as `hitl.resolved` (resolutions.ROUTES): approved confirms the report, rejected rejects
 it with the reviewer's note, as PATCH /v1/feedback/{id} would, and the same feedback.confirmed /
 feedback.rejected event is written to qa.outbox. A report already decided on the feedback is not
@@ -82,7 +82,7 @@ async def decided(event: Event) -> None:
                 },
             )
         )
-    logger.info("worker-agent | feedback %s %s in Cần bạn", feedback_id, status)
+    logger.info("worker-agent | feedback %s %s in the inbox", feedback_id, status)
 
 
 async def tell_reporter(event: Event) -> None:

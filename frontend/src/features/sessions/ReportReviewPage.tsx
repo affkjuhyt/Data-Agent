@@ -26,7 +26,7 @@ import { LinkButton } from '../../components/shell/AppLink';
  * the report Agent Báo cáo drafted from a session, shown as the page recipients will get, and on
  * the right the checks it must pass (grounded numbers, match with filed figures, recipients'
  * rights, no personal data) and who it goes to. Phát hành opens only when every check passes;
- * the server also refuses a reviewer who drafted it. Cần bạn (kind report_publish) links here.
+ * the server also refuses a reviewer who drafted it. The inbox (kind report_publish) links here.
  */
 const STATUS: Record<
   SessionReport['status'],
@@ -125,7 +125,7 @@ function Review({ report: loaded }: { report: SessionReport }) {
                 {report.hitl_request_id ? (
                   <Button onClick={() => setDialog(true)}>Yêu cầu sửa</Button>
                 ) : (
-                  <Tooltip content="Báo cáo chưa có yêu cầu duyệt trong Cần bạn.">
+                  <Tooltip content="Báo cáo chưa có yêu cầu duyệt trong mục Chờ bạn.">
                     <Button disabled>Yêu cầu sửa</Button>
                   </Tooltip>
                 )}

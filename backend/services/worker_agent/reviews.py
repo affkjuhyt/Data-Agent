@@ -14,7 +14,7 @@ opens one inbox proposal, proposal.decided applies it with the owning role.
   document it supersedes ends the day before the new one starts (AC-05-05-01). When another
   document already claims to replace the same one (its proposal still open, or accepted), no
   second proposal is opened: the open one is withdrawn and a single `validity` conflict asks the
-  Data Space's steward in Cần bạn which of them replaces it, if either; supersedes_id is written
+  Data Space's steward in the inbox which of them replaces it, if either; supersedes_id is written
   only by that answer (AC-05-05-03).
 """
 

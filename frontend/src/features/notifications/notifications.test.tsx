@@ -36,7 +36,7 @@ describe('NotificationDrawer', () => {
     expect(await within(dialog).findByText('Hôm nay')).toBeInTheDocument();
     expect(within(dialog).getByText('Hôm qua')).toBeInTheDocument();
     expect(within(dialog).getAllByText('Chưa đọc:', { exact: false })).toHaveLength(2);
-    expect(within(dialog).getByRole('radio', { name: 'Cần bạn · 3' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: 'Chờ bạn · 3' })).toBeInTheDocument();
   });
 
   it('filters by category', async () => {

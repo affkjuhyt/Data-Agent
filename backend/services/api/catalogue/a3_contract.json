@@ -4161,9 +4161,9 @@
    "request_text": "data_kind*, condition*, action*"
   },
   "GET /v1/inbox": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [
@@ -4177,9 +4177,9 @@
    "request_text": "?kind, ?risk, ?status, ?assignee"
   },
   "GET /v1/hitl-requests/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [],
@@ -4188,9 +4188,9 @@
    "request_text": "—"
   },
   "POST /v1/hitl-requests/{id}:resolve": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "decision": true,
@@ -4218,9 +4218,9 @@
    "request_text": "decision*, option, note, reassign_to, remember_as_rule"
   },
   "GET /v1/proposals/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [],
@@ -4229,9 +4229,9 @@
    "request_text": "—"
   },
   "POST /v1/proposals/{id}:decide": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "decision": true,
@@ -4254,9 +4254,9 @@
    "request_text": "decision*, note, reviewed_regressions, edited_diff"
   },
   "POST /v1/eval-sets/{id}/items": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "category": false,
@@ -4282,9 +4282,9 @@
    "request_text": "category, input*, as_of, expected*, tolerance, tolerance_reason, expected_action, failure_category, rubric, verification_status, snapshot_ref"
   },
   "PATCH /v1/eval-items/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "input": false,
@@ -4313,9 +4313,9 @@
    "request_text": "input, as_of, expected, tolerance, expected_action, failure_category, rubric, verification_status, snapshot_ref, reason"
   },
   "POST /v1/eval-sets/{id}/runs": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "subject_version": false
@@ -4326,9 +4326,9 @@
    "request_text": "subject_version"
   },
   "GET /v1/eval-runs/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [],
@@ -4337,9 +4337,9 @@
    "request_text": "—"
   },
   "GET /v1/error-book-entries": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [
@@ -4356,9 +4356,9 @@
    "request_text": "?status, ?error_kind, ?source_kind, ?data_product_id, ?metric_code, ?assignee_id, ?cursor"
   },
   "POST /v1/error-book-entries": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "source_kind": true,
@@ -4387,9 +4387,9 @@
    "request_text": "source_kind*, data_space_id*, data_product_id, feedback_id, answer_id, receipt_id, hitl_request_id, replay_id, accuracy_log_id, forecast_detail, lint_finding_id, title*, detail, severity"
   },
   "GET /v1/error-book-entries/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [],
@@ -4403,9 +4403,9 @@
    "request_text": "—"
   },
   "PATCH /v1/error-book-entries/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "error_kind": false,
@@ -4426,9 +4426,9 @@
    "request_text": "error_kind, root_cause, fix_kind, assignee_id, severity, title"
   },
   "POST /v1/error-book-entries/{id}:mark-fixed": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "fix_kind": true,
@@ -4447,9 +4447,9 @@
    "request_text": "fix_kind*, fix_proposal_id, fix_ref, note"
   },
   "POST /v1/error-book-entries/{id}:add-regression": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "eval_set_id": false,
@@ -4473,9 +4473,9 @@
    "request_text": "eval_set_id, input, expected, tolerance, as_of"
   },
   "POST /v1/error-book-entries/{id}:dismiss": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {
     "reason": false,
@@ -4492,9 +4492,9 @@
    "request_text": "reason, duplicate_of_id (một trong hai bắt buộc)"
   },
   "GET /v1/eval-sets": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [
@@ -4507,9 +4507,9 @@
    "request_text": "?subject_type, ?subject_id, ?cursor"
   },
   "GET /v1/eval-sets/{id}": {
-   "group": "Cần bạn và đánh giá",
+   "group": "Hộp duyệt và đánh giá",
    "groups": [
-    "Cần bạn và đánh giá"
+    "Hộp duyệt và đánh giá"
    ],
    "body": {},
    "query": [],

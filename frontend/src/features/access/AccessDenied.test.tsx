@@ -46,7 +46,7 @@ describe('AccessDenied', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu' }));
     await waitFor(() =>
       expect(
-        screen.getByText(/Đã gửi yêu cầu AR-\d+\. Trần Quốc An nhận trong Cần bạn/),
+        screen.getByText(/Đã gửi yêu cầu AR-\d+\. Trần Quốc An nhận trong mục Chờ bạn/),
       ).toBeInTheDocument(),
     );
   });

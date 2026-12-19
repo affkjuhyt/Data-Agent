@@ -4,7 +4,7 @@ comparison of a document's figure with the data's (reconciled.py).
 Decided 13/12/2026 for AC-07-04-04: the comparison that already runs records what it finds. It
 does not read a second data source.
 * No authority between the two and a difference past the tolerance (verdict conflict): an open
-  conflict with both claims, the answer among the affected, and a Cần bạn card of kind conflict
+  conflict with both claims, the answer among the affected, and an inbox card of kind conflict
   for the Data Space's steward to choose a source (UC-07-04 steps 5 and 6).
 * The certified metric outranks the document (verdict authority): the conflict is recorded
   resolved, auto_resolved, the metric's claim chosen (BR-30).
@@ -234,7 +234,7 @@ def _ask(
     found: r.Reconciliation,
     claims: list[tuple[conflict.Claim, str]],
 ) -> None:
-    """A Cần bạn card for the Data Space's steward to choose a source (UC-07-04 step 5)."""
+    """An inbox card for the Data Space's steward to choose a source (UC-07-04 step 5)."""
     request_id = uuid7()
     row.hitl_request_id = request_id
     data_claim, doc_claim = claims[0][0], claims[1][0]

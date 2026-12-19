@@ -1259,7 +1259,7 @@ async def _paused_for_new_columns(
 ) -> None:
     """AC-04-06-03: the source added columns mid-run. Writing stops (the run rolled back), the job
     is paused, the batch read waits in the DLQ as schema_mismatch, and the source's owner is asked
-    in Cần bạn (hitl kind schema_drift) whether to take the new columns."""
+    in the inbox (hitl kind schema_drift) whether to take the new columns."""
     from services.worker_ingest import dlq as dlq_store
 
     principal_id = event.payload.get("principal_id")

@@ -1,7 +1,7 @@
 """What a message outside the app says (email, Teams): a short title and a link into the app.
 
 BR-67: a decision is never taken in a message that cannot prove who answers, so a card offers no
-option, only the way into Cần bạn (buttons on Teams need a registered bot, not a webhook). BR-68:
+option, only the way into the inbox (buttons on Teams need a registered bot, not a webhook). BR-68:
 a card carries no personal data: the request's title, its kind and risk, never its context.
 """
 
@@ -34,7 +34,7 @@ def hitl_card(*, title: str, kind: str, risk: str, app_url: str) -> Message:
         "Việc này cần bạn duyệt hoặc trả lời trong mục Chờ bạn của chuông thông báo.\n"
         f"{link}"
     )
-    return Message(f"[Cần bạn] {title}", title, text, link)
+    return Message(f"[Chờ bạn] {title}", title, text, link)
 
 
 def alert_card(*, title: str, link: str) -> Message:

@@ -7,7 +7,7 @@ columns' names and types and, for a column that holds no personal data, the prof
 frequent values. Personal columns are described from their name and type alone.
 
 A draft never reaches the catalogue nor the agent's prompts on its own (invariant 5): each table
-opens one `data_dictionary` proposal in Cần bạn, its id derived from the table and the columns it
+opens one `data_dictionary` proposal in the inbox, its id derived from the table and the columns it
 describes, so a second scan does not open it twice and a table that gained columns opens a new
 one. Accepted, the descriptions still empty are written, approved; one a person wrote meanwhile is
 kept. The server's checks over the model's text: a column the table does not have, an empty or

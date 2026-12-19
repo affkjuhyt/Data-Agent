@@ -382,7 +382,7 @@ function ProductBody({ product }: { product: AnswerProduct }) {
           act(
             'submit',
             () => submitAnswerProduct(product.id, note.trim() || undefined),
-            'Đã chạy đánh giá và gửi duyệt vào Cần bạn',
+            'Đã chạy đánh giá và gửi duyệt vào mục Chờ bạn',
           )
         }
       >

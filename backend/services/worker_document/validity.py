@@ -3,7 +3,7 @@
 A sentence that says the new document replaces another names it by number. When a ready document
 of the same Data Space carries that number, the worker proposes the link: a
 document.validity_proposed event with the replaced document, the new one's start date and the
-sentence that says so. worker-agent turns it into a Cần bạn proposal; nothing is written to either
+sentence that says so. worker-agent turns it into an inbox proposal; nothing is written to either
 document until a person accepts it, and two documents claiming to replace the same one are left to
 that person (AC-05-05-03), never resolved here.
 """

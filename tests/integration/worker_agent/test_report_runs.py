@@ -402,7 +402,7 @@ async def test_a_digest_tells_its_owner_the_key_metrics_the_alerts_and_what_wait
     page = store.files[f"report-runs/{run}/g1.html"].decode()
     assert "Số liệu đến ngày 30/09/2026, 1 chỉ số chính." in page
     assert "Có 1 cảnh báo trong 7 ngày qua." in page and "Dư nợ vượt ngưỡng" in page
-    assert "1 việc đang chờ bạn ở Cần bạn." in page
+    assert "1 việc đang chờ bạn duyệt." in page
     # Every figure links to the run it was computed by.
     query_run = seed.one(
         "SELECT id FROM query.query_run WHERE caller_id = (SELECT v.id FROM context.metric_version v"
@@ -494,7 +494,7 @@ async def test_a_recipient_outside_the_data_space_waits_for_an_approval(
     run = request(bank, report)
     await drain()
     status, checks, _ = run_of(seed, run)
-    # The owner's copy goes; the outsider's waits, and a person is asked in Cần bạn.
+    # The owner's copy goes; the outsider's waits, and a person is asked in the inbox.
     assert status == "partially_sent"
     assert checks["external_recipients"]["status"] == "fail"
     assert [str(u) for u, k, _ in told(seed, run) if k == "report"] == [str(bank.user)]
@@ -511,7 +511,7 @@ async def test_a_recipient_outside_the_data_space_waits_for_an_approval(
     }
     assert asked["excluded_approver_ids"] == [str(bank.user)]
 
-    # The request opens in Cần bạn once, however often the run's events are delivered.
+    # The request opens in the inbox once, however often the run's events are delivered.
     from services.worker_agent import hitl
 
     opener = OutboxTableSource(schema="monitor", event_types=frozenset(hitl.HANDLERS))

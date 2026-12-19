@@ -382,7 +382,7 @@ async def test_two_documents_replacing_one_open_one_conflict_and_write_nothing_u
     assert seed.one("SELECT status FROM inbox.proposal WHERE target_ref = %s", first) == (
         "pending_review"
     )
-    # The second claim: no proposal of its own, the first withdrawn, one conflict in Cần bạn.
+    # The second claim: no proposal of its own, the first withdrawn, one conflict in the inbox.
     claims(second, "2026-05-01")
     await drain()
     assert seed.one("SELECT status FROM inbox.proposal WHERE target_ref = %s", first) == "withdrawn"

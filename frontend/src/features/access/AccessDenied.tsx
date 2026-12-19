@@ -125,8 +125,8 @@ export function AccessDenied({ access }: { access: ForbiddenAccess }) {
           </h2>
           {sent ? (
             <Notice tone="success">
-              Đã gửi yêu cầu {sent.code}. {access.owner_name} nhận trong Cần bạn; bạn được báo khi
-              có quyết định.
+              Đã gửi yêu cầu {sent.code}. {access.owner_name} nhận trong mục Chờ bạn; bạn được báo
+              khi có quyết định.
             </Notice>
           ) : (
             <>

@@ -674,7 +674,7 @@ class KnowledgePageVersion(Base):
     change_size: Mapped[str] = mapped_column(
         Text,
         server_default=sql_text("'minor'"),
-        comment="minor, major; major đi qua Cần bạn trước khi viết (BR-166)",
+        comment="minor, major; major đi qua Hộp duyệt trước khi viết (BR-166)",
     )
     knowledge_run_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -899,7 +899,7 @@ class KnowledgeLink(Base):
 
 
 class KnowledgeRun(Base):
-    """Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và mục Cần bạn (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11."""
+    """Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và yêu cầu trong Hộp duyệt (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11."""
 
     __tablename__ = "knowledge_run"
     __table_args__ = ({"schema": "context"},)
@@ -943,7 +943,7 @@ class KnowledgeRun(Base):
     )
     findings_count: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"))
     hitl_count: Mapped[int] = mapped_column(
-        Integer, server_default=sql_text("0"), comment="Mục Cần bạn đã tạo"
+        Integer, server_default=sql_text("0"), comment="Số yêu cầu đã mở trong Hộp duyệt"
     )
     resume_after_page_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

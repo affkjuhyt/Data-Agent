@@ -744,7 +744,7 @@ async def test_a_manual_number_is_approved_by_the_controller_the_filer_names(ps:
         assert frozen["reported_value"] == "2.31"
         assert frozen["metric_version_id"] == str(ps.mv2)
         assert frozen["approval_id"] == approval["hitl_request_id"]
-        # The filer states no approval: the controller decides in Cần bạn.
+        # The filer states no approval: the controller decides in the inbox.
         assert "approved_by" not in frozen
         assert approval["assignee_id"] == str(ps.users["controller"])
         assert approval["excluded_approver_ids"] == [str(ps.users["steward"])]

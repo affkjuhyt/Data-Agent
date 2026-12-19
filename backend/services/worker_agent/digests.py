@@ -3,7 +3,7 @@
 A digest has no workspace: it reads the metrics its owner chose (the metric_ids the api records
 with report_schedule.created/updated, since no column holds them; without any, the metrics the
 owner watches), the alerts fired in its Data Space over the week before as_of, and what waits
-for the owner in "Cần bạn". Every figure is computed with the owner's rights and read by the
+for the owner in the inbox. Every figure is computed with the owner's rights and read by the
 owner alone, and is an aggregate (BR-125): a metric over its month, never a row.
 
 Each key metric is its value for the month of as_of against the month before, with the query
@@ -334,7 +334,7 @@ def _valid(column: Any) -> Any:
 
 
 async def waiting(org_id: uuid.UUID, owner: uuid.UUID) -> int:
-    """How many requests wait for the owner in "Cần bạn", by its rule (api inbox _assigned_to):
+    """How many requests wait for the owner in the inbox, by its rule (api inbox _assigned_to):
     assigned to them, to a group of theirs, or to a capability they hold where the request lives
     (the Data Space's roles there, the organisation's for an org-wide request). Counting only
     the ones assigned by name left out every request routed to a group or a capability."""
@@ -448,7 +448,7 @@ def summary(shown: list[Kpi], fired: list[str], pending: int, as_of: datetime.da
         else "Không có thay đổi vượt ngưỡng trong kỳ."
     )
     if pending:
-        lines.append(f"{pending} việc đang chờ bạn ở Cần bạn.")
+        lines.append(f"{pending} việc đang chờ bạn duyệt.")
     late = [k for k in shown if k.stale]
     if late:
         lines.append(

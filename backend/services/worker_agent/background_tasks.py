@@ -1,6 +1,6 @@
 """Background tasks handed to an agent in words (UC-08-05), the worker side of POST /v1/tasks.
 
-* `task.created`: the requester is asked in Cần bạn to confirm what the agent will do (which
+* `task.created`: the requester is asked in the inbox to confirm what the agent will do (which
   agent, what, where the result goes). Confirmed, an agent_run starts as the requester
   (trigger_kind manual, trigger_ref `task:<id>`), the task is running and names its run, and the
   run's steps are its progress (SCR-21). Declined, the task is cancelled.
