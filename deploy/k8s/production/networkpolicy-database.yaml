@@ -154,6 +154,12 @@ spec:
           name: dataagent-service
       podSelector:
         matchLabels:
+          app: partition-maintenance
+    - namespaceSelector:
+        matchLabels:
+          name: dataagent-service
+      podSelector:
+        matchLabels:
           app: minio-init
     - namespaceSelector:
         matchLabels:

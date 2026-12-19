@@ -1283,3 +1283,33 @@ def test_a_migrated_cluster_names_the_inbox_in_its_comments(admin):
     assert _one(db, old_names) == 5
     _alembic(db, "upgrade", "head")
     assert _one(db, old_names) == 0
+
+
+def test_a_migrated_cluster_records_audit_requests_and_keeps_its_partitions(admin):
+    # v3_0090: the audit worker may append to the log; v3_0091: the partition function moves
+    # rows out of the default partition and leaves PUBLIC.
+    _fresh(admin, "chain_pl", "chain_pl_audit")
+    db, audit = _db(admin, "chain_pl"), _db(admin, "chain_pl_audit")
+    insert = "SELECT has_table_privilege('svc_audit_worker', 'audit.audit_log', 'INSERT')"
+    public = (
+        "SELECT has_function_privilege('svc_query', 'public.da_ensure_month_partitions(integer)',"
+        " 'EXECUTE')"
+    )
+    moves = "SELECT prosrc LIKE '%ATTACH PARTITION%' FROM pg_proc WHERE proname = 'da_ensure_month_partitions'"
+    _alembic(db, "upgrade", "head")
+    assert _one(audit, insert) is True
+    assert (
+        _one(audit, "SELECT has_table_privilege('svc_audit_worker', 'audit.audit_log', 'DELETE')")
+        is False
+    )
+    for target in (db, audit):
+        assert _one(target, moves) is True
+        assert _one(target, public) is False
+    _alembic(db, "downgrade", "v3_0089")
+    assert _one(audit, insert) is False
+    for target in (db, audit):
+        assert _one(target, moves) is False
+    _alembic(db, "upgrade", "head")
+    assert _one(audit, insert) is True
+    for target in (db, audit):
+        assert _one(target, moves) is True

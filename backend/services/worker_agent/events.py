@@ -16,6 +16,7 @@ outbox rows: svc_outbox_relay may read every outbox row and stamp published_at, 
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -35,6 +36,9 @@ class Event:
     aggregate_type: str
     aggregate_id: uuid.UUID
     payload: dict[str, Any]
+    # When the outbox row was written, and the schema whose outbox held it (the audit copy's).
+    created_at: datetime.datetime | None = None
+    outbox: str = ""
 
 
 Handler = Callable[[Event], Awaitable[None]]
@@ -61,7 +65,7 @@ class OutboxTableSource:
         # A row whose payload names `not_before` is a durable timer (runs.py: reminders, the
         # waiting timeout, retries): it stays unclaimed until then (tab 5 G1.1, until Temporal).
         claim_sql = text(
-            f"SELECT id, org_id, event_type, aggregate_type, aggregate_id, payload "
+            f"SELECT id, org_id, event_type, aggregate_type, aggregate_id, payload, created_at "
             f"FROM {self._schema}.outbox "
             f"WHERE {outbox_relay.DUE} AND event_type = ANY(:types) "
             f"AND (payload->>'not_before' IS NULL "
@@ -78,6 +82,8 @@ class OutboxTableSource:
                     aggregate_type=r.aggregate_type,
                     aggregate_id=r.aggregate_id,
                     payload=dict(r.payload or {}),
+                    created_at=r.created_at,
+                    outbox=self._schema,
                 )
                 for r in rows
             )

@@ -472,6 +472,20 @@ Restore:
 - **Qdrant**: upload a snapshot,
   `curl -X POST "$QDRANT/collections/<name>/snapshots/upload?priority=snapshot" -F snapshot=@<file>`.
 
+### Monthly partitions
+
+The month-partitioned tables (`audit.audit_log`, `query.query_run`, `agent.agent_step`,
+`notify.notification`, `governance.model_usage`, `governance.model_route_decision`,
+`integration.webhook_delivery`, `integration.usage_counter`) get their partitions from the CronJob
+`partition-maintenance`. It runs daily at 03:15 UTC and calls `public.da_ensure_month_partitions(3)`
+in `dataagent` and `dataagent_audit`, so the current month and the next three exist; its log names
+how many it created. A row whose month had no partition sits in `<table>_default`, and the next run
+moves it into its month if that month is this one or later (the chain of `audit_log` is kept).
+`SELECT count(*) FROM <schema>.<table>_default WHERE <time column> >= date_trunc('month', now())`
+should be 0; rows of past months stay there by design.
+
+Run one now: `kubectl -n dataagent-service create job --from=cronjob/partition-maintenance partition-maintenance-manual`.
+
 ## 9b. Raw buckets made before their object lock (DF-19)
 
 `da-ingest` and `da-raw-docs` are created object-locked (GOVERNANCE 90 days on dev, COMPLIANCE in

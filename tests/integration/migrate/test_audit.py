@@ -66,6 +66,62 @@ def test_svc_audit_only_appends(audit_db):
     assert one(audit_db, "SELECT count(*) FROM audit.audit_log") == 1
 
 
+def test_the_audit_worker_appends_within_its_organisation_only(audit_db):
+    # PL-27: worker-agent copies audit.requested events into the log, and nothing more.
+    org = new_id()
+    as_role(audit_db, "svc_audit_worker", org)
+    _log(audit_db, org, "policy.disable")
+    fails(audit_db, "UPDATE audit.audit_log SET action = 'x'", code="42501")
+    fails(audit_db, "DELETE FROM audit.audit_log", code="42501")
+    assert one(audit_db, "SELECT seq FROM audit.audit_log") == 1
+    as_admin(audit_db)
+    as_role(audit_db, "svc_audit_worker", new_id())
+    fails(
+        audit_db,
+        "INSERT INTO audit.audit_log (id, org_id, seq, actor_kind, service, action, prev_hash, hash)"
+        " VALUES (%s, %s, 0, 'system', 'qa', 'x', '', '')",
+        (str(new_id()), str(org)),
+        code="42501",
+    )
+
+
+def test_a_month_built_late_keeps_the_chain_of_the_rows_it_takes(audit_db):
+    # PL-30: rows that reached the default partition move into their month byte for byte.
+    org = new_id()
+    month = one(
+        audit_db, "SELECT to_char(now() AT TIME ZONE 'UTC' + interval '3 months', 'YYYYMM')"
+    )
+    with audit_db.cursor() as cur:
+        cur.execute(f"DROP TABLE IF EXISTS audit.audit_log_{month}")
+    as_role(audit_db, "svc_audit", org)
+    for action in ("query.executed", "source.created"):
+        with audit_db.cursor() as cur:
+            cur.execute(
+                "INSERT INTO audit.audit_log (id, org_id, seq, occurred_at, actor_kind, service,"
+                " action, prev_hash, hash) VALUES (%s, %s, 0, (date_trunc('month', now() AT TIME"
+                " ZONE 'UTC') + interval '3 months 2 days') AT TIME ZONE 'UTC', 'user', 'qa', %s,"
+                " '', '')",
+                (str(new_id()), str(org), action),
+            )
+    as_admin(audit_db)
+    chained = "SELECT tableoid::regclass::text, seq, hash FROM audit.audit_log WHERE org_id = %s ORDER BY seq"
+    with audit_db.cursor() as cur:
+        cur.execute(chained, (str(org),))
+        before = cur.fetchall()
+    assert {r[0] for r in before} == {"audit.audit_log_default"}
+    assert one(audit_db, "SELECT public.da_ensure_month_partitions(3)") == 1
+    with audit_db.cursor() as cur:
+        cur.execute(chained, (str(org),))
+        after = cur.fetchall()
+    assert after == [(f"audit.audit_log_{month}", seq, digest) for _, seq, digest in before]
+    assert one(audit_db, "SELECT audit.verify_chain(%s, 1)", (str(org),)) is None
+    assert one(audit_db, "SELECT public.da_ensure_month_partitions(3)") == 0
+    # Attached, the month has the parent's chain trigger like every other month.
+    as_role(audit_db, "svc_audit", org)
+    _log(audit_db, org, "access.denied")
+    assert one(audit_db, "SELECT max(seq) FROM audit.audit_log") == 3
+
+
 _JOB = (
     "INSERT INTO audit.export_job (id, org_id, requested_by, row_count, status, approved_by)"
     " VALUES (%s, %s, %s, %s, %s, %s)"

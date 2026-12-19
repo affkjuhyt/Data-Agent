@@ -405,6 +405,21 @@ class TestBackupsAreVerifiedNotAssumed:
         # Its own read-only MinIO user, never root (security review of 17/11).
         assert "MINIO_ROOT" not in script and "STORE_BACKUP_MINIO_USER" in script
 
+    @pytest.mark.parametrize("env", ["dev", "production"])
+    def test_the_coming_months_partitions_are_made_daily_in_both_databases(self, env):
+        """PL-30: partitions were made only at install; past three months rows went to default."""
+        path = K8S_DIR / env / "job" / "partition-maintenance.yaml"
+        script = self._script(path, "partition-maintenance")
+        docs = {d["kind"]: d for d in _docs(path)}
+        assert docs["ConfigMap"]["data"]["PARTITION_DATABASES"].split() == [
+            "dataagent",
+            "dataagent_audit",
+        ]
+        assert docs["CronJob"]["spec"]["concurrencyPolicy"] == "Forbid"
+        assert "for db in ${PARTITION_DATABASES}" in script
+        assert "ON_ERROR_STOP=1" in script and "da_ensure_month_partitions(3)" in script
+        assert script.index("until pg_isready") < script.index("psql")
+
     def test_store_backup_may_reach_the_stores_it_reads(self):
         allowed = {
             d["metadata"]["name"]: yaml.dump(d)

@@ -104,7 +104,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| PL-27 | lỗi: `audit.requested` không có handler, `audit_log` không được ghi từ api, worker, trigger | api | | todo | Phát ở api, `channels/actions.py`, `exports.py`, routines governance |
 | PL-28 | Sự kiện không ai nhận: `answer.sealed`, `dataset.snapshot_created`; thêm consumer hoặc thôi phát | api | | todo | |
 | PL-29 | Hợp đồng import-linter: module api chỉ gọi nhau qua `public.py` | api | | todo | `.importlinter` chưa có hợp đồng này |
 | UI-5 | Trả các trường `PROPOSAL` của Quản trị (`lib/v1/adminAccess.ts`, `adminPlatform.ts`) | api | | todo | Màn đang đọc từ mock |
@@ -120,7 +119,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| PL-30 | lỗi: partition tháng chỉ tạo lúc cài (`da_ensure_month_partitions(3)`), không lịch nào gọi lại | database | | todo | Quá ba tháng, dòng rơi vào `*_default` |
 | PL-36 | lỗi: `source/tab3b.md` lệch `definitions.json`: chạy `parse_d4` → `gen_ddl` → `gen_orm` làm mất cột (vd. `agent.agent_run.executor_epoch`, nhiều cột của `context` và `document`) | database | | todo | Revision sau 13/12 sửa thẳng file sinh ra; sửa nguồn cho khớp rồi mới sinh lại được |
 | PL-17 | Migration bỏ `runtime.pending_review` của `v3_0003`; viết lại RUNBOOK §10a | database | | todo | Không khối nào đọc bảng này |
 
