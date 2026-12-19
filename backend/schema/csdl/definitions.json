@@ -10675,10 +10675,21 @@
     {
      "name": "last_question_at",
      "type": "timestamptz",
+     "not_null": true,
+     "default": "now()",
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "pinned_at",
+     "type": "timestamptz",
      "not_null": false,
      "default": null,
      "unique": false,
-     "comment": "",
+     "comment": "Ghim lúc; rỗng là không ghim",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -10713,8 +10724,8 @@
     {
      "unique": false,
      "method": "btree",
-     "expr": "user_id, last_question_at DESC",
-     "where": null,
+     "expr": "user_id, data_space_id, last_question_at DESC, id",
+     "where": "deleted_at IS NULL",
      "comment": null
     }
    ],

@@ -1209,10 +1209,11 @@ Một chuỗi hỏi đáp; câu hỏi tiếp theo kế thừa cách hiểu (UC-0
 | api\_client\_id | uuid | logic → integration.api\_client khi gọi qua client |
 | title | text |  |
 | workspace\_id | uuid | logic → workspace.workspace nếu đã đưa vào phiên |
-| last\_question\_at | timestamptz |  |
+| last\_question\_at | timestamptz, bắt buộc, mặc định now() |  |
+| pinned\_at | timestamptz | Ghim lúc; rỗng là không ghim |
 | deleted\_at | timestamptz | Xoá mềm |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (channel IN ('web','mobile','teams','zalo','mcp','api')). Chỉ mục: (user\_id, last\_question\_at DESC).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (channel IN ('web','mobile','teams','zalo','mcp','api')). Chỉ mục: (user\_id, data\_space\_id, last\_question\_at DESC, id) WHERE deleted\_at IS NULL.
 
 #### qa.question
 

@@ -2343,7 +2343,8 @@ CREATE TABLE qa.conversation (
   api_client_id uuid,
   title text,
   workspace_id uuid,
-  last_question_at timestamptz,
+  last_question_at timestamptz NOT NULL DEFAULT now(),
+  pinned_at timestamptz,
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -2357,6 +2358,7 @@ COMMENT ON COLUMN qa.conversation.user_id IS 'logic → org.app_user';
 COMMENT ON COLUMN qa.conversation.channel IS 'web, mobile, teams, zalo, mcp, api';
 COMMENT ON COLUMN qa.conversation.api_client_id IS 'logic → integration.api_client khi gọi qua client';
 COMMENT ON COLUMN qa.conversation.workspace_id IS 'logic → workspace.workspace nếu đã đưa vào phiên';
+COMMENT ON COLUMN qa.conversation.pinned_at IS 'Ghim lúc; rỗng là không ghim';
 COMMENT ON COLUMN qa.conversation.deleted_at IS 'Xoá mềm';
 
 CREATE TABLE qa.question (
@@ -2785,7 +2787,7 @@ GRANT SELECT, UPDATE (published_at, attempts, last_error, next_attempt_at, dead_
 CREATE POLICY outbox_relay_read ON qa.outbox FOR SELECT TO svc_outbox_relay USING (true);
 CREATE POLICY outbox_relay_publish ON qa.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON qa.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
-CREATE INDEX conversation_user_id_last_question_at_idx ON qa.conversation (user_id, last_question_at DESC);
+CREATE INDEX conversation_user_id_data_space_id_last_question_at_i_idx ON qa.conversation (user_id, data_space_id, last_question_at DESC, id) WHERE deleted_at IS NULL;
 CREATE INDEX answer_question_id_idx ON qa.answer (question_id);
 CREATE INDEX answer_data_product_id_created_at_idx ON qa.answer (data_product_id, created_at) WHERE data_product_id IS NOT NULL;
 CREATE INDEX feedback_status_idx ON qa.feedback (status) WHERE status IN ('open','in_review');

@@ -66,8 +66,11 @@ class Conversation(Base):
         nullable=True,
         comment="logic → workspace.workspace nếu đã đưa vào phiên",
     )
-    last_question_at: Mapped[datetime.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+    last_question_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    pinned_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="Ghim lúc; rỗng là không ghim"
     )
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, comment="Xoá mềm"
