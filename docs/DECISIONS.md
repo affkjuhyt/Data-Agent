@@ -81,7 +81,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D71 | 16/11/2026 | Dữ liệu NYC TLC và văn bản vbpl chỉ dùng đánh giá nội bộ, không phân phối lại | Điều khoản của nguồn | hiệu lực |
 | D72 | 19/11/2026 | Chống lặp (`Idempotency-Key`) và giới hạn tần suất đóng khi Redis hỏng: trả 503; `API_REDIS_FAIL_OPEN` chỉ cho dev | Mở khi hỏng là cho ghi hai lần | hiệu lực |
 | D73 | 23/11/2026 | OCR là Tesseract `vie+eng`; RapidOCR chỉ có trong ảnh để chạy bake-off | — | hiệu lực |
-| D74 | 24/11/2026 | SQL khám phá: 6/6 ứng viên cùng kết quả mới trả lời thẳng; 3/6–5/6 trả lời kèm lời nhắc kiểm; ≤ 2/6 không đưa số, hỏi lại | Đo: 4/6 và 5/6 chưa lần nào đúng | **chờ**: mã ở ≤ 2/6 vẫn giữ dataset, chỉ bảo model nói chưa chắc (`agentic/tools/query.py`); sửa mã hay sửa quyết định? |
+| D74 | 24/11/2026 | SQL khám phá: 6/6 ứng viên cùng kết quả mới trả lời thẳng; 3/6–5/6 trả lời kèm lời nhắc kiểm; ≤ 2/6 không đưa số, hỏi lại | Đo: 4/6 và 5/6 chưa lần nào đúng | hiệu lực |
 | D75 | 02/12/2026 | Ngân sách lượt agent: 200 000 token, 600 s, 16 bước; chế độ sâu 400 000 token, 1 200 s, 24 bước | Đủ cho câu nhiều bước (D37) | hiệu lực |
 | D76 | 13/12/2026 | Monitor có ba loại luật, chạy thử trên 12 kỳ trước khi bật (UC-08-01); thẻ sao chép ra kênh trong ≤ 10 s p95 (UC-08-06) | — | hiệu lực |
 | D77 | 13/12/2026 | Mỗi tool khai `knowledge_modes`; câu hỏi theo số đã nộp hay theo thời điểm chỉ chạy tool đọc đúng cách đó | Không trả số hiện tại cho câu hỏi về kỳ đã chốt | hiệu lực |

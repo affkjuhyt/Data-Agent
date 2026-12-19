@@ -27,6 +27,7 @@ from services.worker_agent.agentic import prompts
 from services.worker_agent.agentic.tools import filed as filed_figures
 from services.worker_agent.agentic.tools.base import (
     EVERY_MODE,
+    Clarify,
     Tool,
     ToolArgs,
     ToolContext,
@@ -965,6 +966,18 @@ class ExploreSql(Tool):
                         detail={**detail, "audit": last_reason[:200]},
                     )
                 return ToolResult(False, "không cách viết SQL nào chạy được", detail=detail)
+            if e.decision == "ask":
+                # D74: too few ways agree for any number to be shown; the asker narrows it.
+                agreed = f"{e.agreeing}/{len(e.tried)}"
+                return ToolResult(
+                    False,
+                    f"chỉ {agreed} cách viết SQL cho cùng kết quả: không đưa số, hỏi lại",
+                    detail={**detail, "consensus": [e.agreeing, len(e.tried)]},
+                    clarify=Clarify(
+                        f"Các cách đọc dữ liệu cho câu này ra số khác nhau (chỉ {agreed} khớp). "
+                        "Bạn nói rõ thêm chỉ số, kỳ hoặc phạm vi muốn xem được không?"
+                    ),
+                )
             audit = await _audit(
                 ctx, args.question, schema_text(linked), e.sql or "", e.columns, e.rows
             )
@@ -993,10 +1006,5 @@ class ExploreSql(Tool):
                 truncated=bool(e.truncated),
             )
             detail["dataset"] = ds.id
-            note = (
-                f" (chỉ {e.agreeing}/{len(e.tried)} cách viết cho cùng kết quả: cần nói rõ là chưa chắc)"
-                if e.decision == "ask"
-                else ""
-            )
-            return ToolResult(True, ds.preview() + note, [ds.id], detail)
+            return ToolResult(True, ds.preview(), [ds.id], detail)
         return ToolResult(False, "không cách viết SQL nào chạy được")

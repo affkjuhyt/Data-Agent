@@ -402,7 +402,7 @@ thắng của vote đếm. `SQLGEN_VOTE=count` chọn lại nhóm đông nhất 
 | --- | --- | --- |
 | 6/6 (`ANSWER_AT`) | `answer` | dataset `exploratory`, lưu ý nêu `k/6` |
 | 3/6 – 5/6 (`REVIEW_AT`) | `review` | dataset giữ, lưu ý "Nên kiểm lại trước khi dùng" |
-| ≤ 2/6 | `ask` | dataset giữ, quan sát bảo model nói rõ là chưa chắc, lưu ý như trên |
+| ≤ 2/6 | `ask` | không dataset, không số; bước hỏi lại người hỏi (`ToolResult.clarify`, ngân sách của `clarify_policy`); hết ngân sách thì bước hỏng, về planner |
 | mọi ứng viên hỏng | `failed` | bước hỏng, về planner |
 
 Câu gọi tên một đại lượng layer định nghĩa mà SQL thắng không đọc bảng nào của định nghĩa đó: `answer` hạ xuống `review`,
