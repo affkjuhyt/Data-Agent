@@ -24,7 +24,7 @@ vi.mock('../../lib/v1/questions', async (importOriginal) => {
   return {
     ...actual,
     // As the api: `q` searches every conversation, here an older one the first page does not hold.
-    listConversations: vi.fn(async (_size: number, q?: string) => {
+    listConversations: vi.fn(async ({ q }: { q?: string }) => {
       const all = [
         {
           id: 'c-1',

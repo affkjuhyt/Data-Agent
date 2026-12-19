@@ -6,7 +6,7 @@ import { listConversations } from '../../lib/v1/questions';
  *  or brace syntax is not offered, and a leading @ is only the pin mark. */
 export async function recentQuestions(limit: number): Promise<string[]> {
   try {
-    const page = await listConversations(limit * 5);
+    const page = await listConversations({ pageSize: limit * 5 });
     const seen = new Set<string>();
     const out: string[] = [];
     for (const c of page.items) {

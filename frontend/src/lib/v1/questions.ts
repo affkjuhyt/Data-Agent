@@ -38,12 +38,7 @@ export interface ConversationDetail {
   turns: ConversationTurn[];
 }
 
-interface ConversationListItem {
-  id: string;
-  title: string | null;
-  last_question_at: string | null;
-  updated_at: string;
-}
+export type Conversation = components['schemas']['ConversationView'];
 
 export const askQuestion = (
   text: string,
@@ -113,14 +108,46 @@ export const cancelQuestion = async (id: string) =>
 export const getConversation = async (id: string) =>
   okAs<ConversationDetail>(api.GET('/v1/conversations/{id}', { params: { path: { id } } }));
 
-/** Recent conversations for this viewer in the current Data Space. */
-/** `q` searches every conversation of the caller (qa/routes.py), not only the loaded page. */
-export const listConversations = async (pageSize = 8, q?: string) =>
-  ok<Page<ConversationListItem>>(
+export interface ConversationListParams {
+  pageSize?: number;
+  pageToken?: string;
+  /** Searches every conversation of the caller (qa/routes.py), not only the loaded page. */
+  q?: string;
+  pinned?: boolean;
+  state?: 'active' | 'deleted';
+  channel?: string[];
+  /** ISO bounds on the last question. */
+  from?: string;
+  to?: string;
+}
+
+export const listConversations = async (params: ConversationListParams = {}) =>
+  ok<Page<Conversation>>(
     api.GET('/v1/conversations', {
-      params: { query: { page_size: pageSize, ...(q ? { q } : {}) } },
+      params: {
+        query: {
+          page_size: params.pageSize ?? 8,
+          ...(params.pageToken ? { page_token: params.pageToken } : {}),
+          ...(params.q ? { q: params.q } : {}),
+          ...(params.pinned === undefined ? {} : { pinned: params.pinned }),
+          ...(params.state ? { state: params.state } : {}),
+          ...(params.channel?.length ? { channel: params.channel } : {}),
+          ...(params.from ? { from: params.from } : {}),
+          ...(params.to ? { to: params.to } : {}),
+        },
+      },
     }),
   );
+
+export const updateConversation = async (id: string, patch: { title?: string; pinned?: boolean }) =>
+  ok<Conversation>(api.PATCH('/v1/conversations/{id}', { params: { path: { id } }, body: patch }));
+
+export const deleteConversation = async (id: string) => {
+  await api.DELETE('/v1/conversations/{id}', { params: { path: { id } } });
+};
+
+export const restoreConversation = async (id: string) =>
+  ok<Conversation>(api.POST('/v1/conversations/{id}:restore', { params: { path: { id } } }));
 
 /** The question's events after `lastEventId`; the server closes the stream after what it has. */
 export const questionEvents = async (id: string, lastEventId?: string, signal?: AbortSignal) =>

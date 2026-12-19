@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { Answer } from '../lib/v1/questions';
+import type { Answer, Conversation } from '../lib/v1/questions';
 
 /*
  * MSW handlers for Hỏi đáp's question flow (POST /v1/questions, its stream, GET /v1/answers/{id}),
@@ -174,7 +174,17 @@ function dataAnswer(id: string, questionId: string, text: string): Answer {
   } as Answer;
 }
 
-export function createQuestionHandlers() {
+const GONE = { code: 'gone', status: 410, title: 'Gone', type: 'about:blank' };
+
+const problem = (body: Record<string, unknown>) =>
+  HttpResponse.json(body, {
+    status: Number(body.status),
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
+
+/** `seed` is the conversations the list starts with; asking a question adds its conversation. */
+export function createQuestionHandlers(seed: Conversation[] = []) {
+  const conversations = new Map<string, Conversation>(seed.map((c) => [c.id, c]));
   const questions = new Map<string, Asked>();
   const turns = new Map<string, number>();
   const answers = new Map<string, Answer>([
@@ -206,6 +216,24 @@ export function createQuestionHandlers() {
       const conversationId = body.conversation_id ?? crypto.randomUUID();
       const seq = (turns.get(conversationId) ?? 0) + 1;
       turns.set(conversationId, seq);
+      if (!conversations.has(conversationId)) {
+        const now = new Date().toISOString();
+        conversations.set(conversationId, {
+          id: conversationId,
+          data_space_id: 'ds',
+          api_client_id: null,
+          channel: 'web',
+          title: body.text,
+          workspace_id: null,
+          last_question_at: now,
+          created_at: now,
+          updated_at: now,
+          pinned_at: null,
+          deleted_at: null,
+          question_count: 1,
+          running: false,
+        } as Conversation);
+      }
       questions.set(id, {
         conversationId,
         text: body.text,
@@ -333,31 +361,57 @@ export function createQuestionHandlers() {
         ],
       });
     }),
-    http.get('*/v1/conversations', () => {
-      const byConv = new Map<string, { title: string; updated_at: string }>();
-      for (const q of questions.values()) {
-        const prev = byConv.get(q.conversationId);
-        if (!prev)
-          byConv.set(q.conversationId, { title: q.text, updated_at: new Date().toISOString() });
-      }
+    http.get('*/v1/conversations', ({ request }) => {
+      const url = new URL(request.url);
+      const text = (url.searchParams.get('q') ?? '').toLowerCase();
+      const pinned = url.searchParams.get('pinned');
+      const deleted = url.searchParams.get('state') === 'deleted';
+      const channels = url.searchParams.getAll('channel');
+      const size = Number(url.searchParams.get('page_size') ?? 20);
+      const start = Number(url.searchParams.get('page_token') || 0);
+      const matching = [...conversations.values()]
+        .filter((c) => (c.deleted_at !== null) === deleted)
+        .filter((c) => !text || (c.title ?? '').toLowerCase().includes(text))
+        .filter((c) => pinned === null || (c.pinned_at !== null) === (pinned === 'true'))
+        .filter((c) => channels.length === 0 || channels.includes(c.channel))
+        .sort((a, b) => b.last_question_at.localeCompare(a.last_question_at));
+      const end = start + size;
       return HttpResponse.json({
-        items: [...byConv.entries()].map(([id, meta]) => ({
-          id,
-          data_space_id: 'ds',
-          user_id: 'u',
-          channel: 'web',
-          api_client_id: null,
-          title: meta.title,
-          workspace_id: null,
-          last_question_at: meta.updated_at,
-          created_at: meta.updated_at,
-          updated_at: meta.updated_at,
-        })),
-        next_page_token: '',
+        items: matching.slice(start, end),
+        next_page_token: end < matching.length ? String(end) : '',
       });
+    }),
+    http.patch('*/v1/conversations/:id', async ({ params, request }) => {
+      const found = conversations.get(String(params.id));
+      if (!found || found.deleted_at) return new HttpResponse(null, { status: 404 });
+      const patch = (await request.json()) as { title?: string; pinned?: boolean };
+      const next = {
+        ...found,
+        ...(patch.title !== undefined ? { title: patch.title } : {}),
+        ...(patch.pinned !== undefined
+          ? { pinned_at: patch.pinned ? new Date().toISOString() : null }
+          : {}),
+      };
+      conversations.set(found.id, next);
+      return HttpResponse.json(next);
+    }),
+    http.delete('*/v1/conversations/:id', ({ params }) => {
+      const found = conversations.get(String(params.id));
+      if (!found || found.deleted_at) return new HttpResponse(null, { status: 404 });
+      conversations.set(found.id, { ...found, deleted_at: new Date().toISOString() });
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post('*/v1/conversations/:idRestore', ({ params }) => {
+      const id = String(params.idRestore).replace(/:restore$/, '');
+      const found = conversations.get(id);
+      if (!found) return new HttpResponse(null, { status: 404 });
+      const restored = { ...found, deleted_at: null };
+      conversations.set(id, restored);
+      return HttpResponse.json(restored);
     }),
     http.get('*/v1/conversations/:id', ({ params }) => {
       const id = String(params.id);
+      if (conversations.get(id)?.deleted_at) return problem(GONE);
       const turns = [...questions.entries()]
         .filter(([, q]) => q.conversationId === id)
         .sort((a, b) => a[1].seq - b[1].seq)

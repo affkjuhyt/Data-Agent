@@ -23,7 +23,7 @@ export function useRecentChats(refreshKey: unknown, pageSize = 30): RecentChat[]
   const [recent, setRecent] = useState<RecentChat[]>([]);
   useEffect(() => {
     let live = true;
-    listConversations(pageSize)
+    listConversations({ pageSize })
       .then((page) => {
         if (live) setRecent(titled(page.items));
       })
@@ -58,7 +58,7 @@ export function ConversationPanel({
     }
     let live = true;
     const timer = window.setTimeout(() => {
-      listConversations(30, term)
+      listConversations({ pageSize: 30, q: term })
         .then((page) => {
           if (live) setFound(titled(page.items));
         })
