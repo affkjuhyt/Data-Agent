@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 74 UC đủ tiêu chí bắt buộc | todo 4, partial 44, done 55, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 461 có test nhắc mã AC | todo 680, na 98 |
-| Endpoint A2 (tab 4) | 454 (A2 ghi 455 dòng; POST /v1/data-products ở hai nhóm) | 454 được `api` phục vụ | — |
+| Endpoint A2 (tab 4) | 458 (A2 ghi 459 dòng; POST /v1/data-products ở hai nhóm) | 458 được `api` phục vụ | — |
 | Bảng (tab 3/3b) | 203 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
 | Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
@@ -251,7 +251,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Quản trị | 47/47 |  |
 | Kiểm toán | 5/5 |  |
 | Tích hợp | 12/12 |  |
-| Agent | 29/29 |  |
+| Agent | 33/33 |  |
 | Thu thập | 29/29 |  |
 | Dự báo | 29/29 |  |
 
@@ -405,7 +405,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-144 | UC-12-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/integration.py`, `backend/schema/csdl/definitions.json` +8 |
 | BR-145 | UC-12-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/integration.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-146 | UC-12-04 | todo |  |
-| BR-147 | UC-13-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/org.py` +11 |
+| BR-147 | UC-13-01 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/org.py` +12 |
 | BR-148 | UC-13-05 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-149 | UC-14-01, UC-14-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +14 |
 | BR-150 | UC-14-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/acquire.py`, `backend/schema/csdl/definitions.json` +16 |

@@ -4591,6 +4591,18 @@
   },
   {
    "group": "Agent",
+   "method": "PATCH",
+   "path": "/v1/agents/{id}",
+   "summary": "Sửa tên, ngân sách tháng của agent (thêm 19/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
    "method": "GET",
    "path": "/v1/agents/{id}/configs",
    "summary": "Các phiên bản cấu hình",
@@ -4659,6 +4671,30 @@
    ],
    "capability": [
     "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "GET",
+   "path": "/v1/deployments",
+   "summary": "Các đợt triển khai của Data Space (thêm 19/12/2026)",
+   "use_cases": [
+    "13-05"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "GET",
+   "path": "/v1/deployments/{id}",
+   "summary": "Một đợt triển khai (thêm 19/12/2026)",
+   "use_cases": [
+    "13-05"
+   ],
+   "capability": [
+    "ask"
    ]
   },
   {
@@ -4871,6 +4907,19 @@
    "method": "POST",
    "path": "/v1/agents/{id}:unlock",
    "summary": "Mở khoá agent (thêm 12/10/2026)",
+   "use_cases": [
+    "13-06",
+    "13-02"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
+   "group": "Agent",
+   "method": "POST",
+   "path": "/v1/agents/{id}:retire",
+   "summary": "Cho agent nghỉ hưu: không trigger nào kích hoạt nữa, dữ liệu, lượt chạy và tài khoản giữ nguyên (thêm 19/12/2026)",
    "use_cases": [
     "13-06",
     "13-02"

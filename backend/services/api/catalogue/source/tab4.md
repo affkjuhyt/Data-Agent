@@ -566,7 +566,7 @@ Dịch vụ: Gateway, MCP server (integration). 9 endpoint.
 
 ### Agent
 
-Dịch vụ: Agent runtime (agent). 24 endpoint.
+Dịch vụ: Agent runtime (agent). 31 endpoint.
 
 | Phương thức | Đường dẫn | Chức năng | Use case | Quyền |
 | --- | --- | --- | --- | --- |
@@ -574,12 +574,15 @@ Dịch vụ: Agent runtime (agent). 24 endpoint.
 | POST | /v1/agents:draft-from-text | Đề xuất cấu hình từ mô tả | 13-01 | create\_agent |
 | POST | /v1/agents | Tạo agent | 13-01 | create\_agent |
 | GET | /v1/agents/{id} | Agent, phiên bản đang chạy | 13-01 | ask |
+| PATCH | /v1/agents/{id} | Sửa tên, ngân sách tháng của agent (thêm 19/12/2026) | 13-01 | create\_agent |
 | GET | /v1/agents/{id}/configs | Các phiên bản cấu hình | 13-02 | ask |
 | POST | /v1/agents/{id}/configs | Lưu phiên bản cấu hình | 13-02 | create\_agent |
 | PUT | /v1/agents/{id}/triggers | Đặt trigger | 13-03 | create\_agent |
 | POST | /v1/agents/{id}/test-runs | Chạy thử giả lập; 202 | 13-04 | create\_agent |
 | POST | /v1/agents/{id}/eval-runs | Chạy bộ thử; 202 | 13-04 | create\_agent |
 | POST | /v1/agents/{id}/deployments | Triển khai theo tỷ lệ lượt | 13-05 | create\_agent |
+| GET | /v1/deployments | Các đợt triển khai của Data Space (thêm 19/12/2026) | 13-05 | ask |
+| GET | /v1/deployments/{id} | Một đợt triển khai (thêm 19/12/2026) | 13-05 | ask |
 | PATCH | /v1/deployments/{id} | Đổi tỷ lệ lượt | 13-05 | create\_agent |
 | POST | /v1/deployments/{id}:rollback | Quay lui | 13-05 | create\_agent |
 | GET | /v1/runs | Lượt chạy | 13-06 | ask |
@@ -596,6 +599,7 @@ Dịch vụ: Agent runtime (agent). 24 endpoint.
 | DELETE | /v1/memories/{id} | Xoá ghi nhớ | 13-07 | create\_agent |
 | POST | /v1/agents/{id}:lock | Khoá agent: dừng mọi lượt chạy và trigger, chuyển yêu cầu HITL đang mở cho chủ sở hữu (thêm 12/10/2026) | 13-06, 13-02 | create\_agent |
 | POST | /v1/agents/{id}:unlock | Mở khoá agent (thêm 12/10/2026) | 13-06, 13-02 | create\_agent |
+| POST | /v1/agents/{id}:retire | Cho agent nghỉ hưu: không trigger nào kích hoạt nữa, dữ liệu, lượt chạy và tài khoản giữ nguyên (thêm 19/12/2026) | 13-06, 13-02 | create\_agent |
 | POST | /v1/runs/{id}:retry | Chạy lại lượt lỗi thành lượt mới cùng đầu vào và phiên bản cấu hình (thêm 12/10/2026) | 13-06 | run\_agent |
 
 ### Thu thập
@@ -1135,15 +1139,18 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | POST /v1/agents:draft-from-text | description\*, template\_ref | AgentConfig. Trả cấu hình đề xuất (chưa lưu); phần vượt quyền chủ sở hữu được đánh dấu | — |
 | POST /v1/agents | code\*, name\*, kind\*, template\_ref, monthly\_budget, config | AgentDef. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147) | 409 conflict (trùng mã); 403 policy\_denied (phạm vi dữ liệu vượt quyền chủ sở hữu) |
 | GET /v1/agents/{id} | — | AgentDef. Kèm phiên bản cấu hình đang chạy và triển khai đang diễn ra | — |
+| PATCH /v1/agents/{id} | name, monthly\_budget | AgentDef. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè | 412 precondition\_failed (agent đã đổi) |
 | GET /v1/agents/{id}/configs | — | Danh sách AgentConfig | — |
 | POST /v1/agents/{id}/configs | goal\*, data\_scope, skill\_ids, autonomy, checkpoints, denied\_actions, limits, model\_by\_task, change\_note, tools | AgentConfig | 422 business\_rule\_violated (công cụ gửi ra ngoài thiếu checkpoint, BR-70; act\_then\_report chưa đạt 95% bộ thử) |
 | PUT /v1/agents/{id}/triggers | triggers\* | Danh sách AgentTrigger. Trả kèm 5 lần chạy kế tiếp hoặc số lần khớp trong 30 ngày; khớp quá 50 lần một ngày thì cảnh báo | — |
 | POST /v1/agents/{id}/test-runs | config\_version, as\_of | 202, Location tới agent\_run. is\_test = true; công cụ ghi và gửi chạy giả lập | — |
 | POST /v1/agents/{id}/eval-runs | config\_version | 202, Location tới eval\_run | — |
 | POST /v1/agents/{id}/deployments | config\_version\*, traffic\_pct, gates | AgentDeployment | 409 conflict (đang có triển khai); 409 invalid\_state (phiên bản chưa đạt bộ thử) |
+| GET /v1/deployments | ?agent\_id, ?status | Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent\_name | — |
+| GET /v1/deployments/{id} | — | AgentDeployment, kèm agent\_name | — |
 | PATCH /v1/deployments/{id} | traffic\_pct\* | AgentDeployment | — |
 | POST /v1/deployments/{id}:rollback | reason\*, to\_version | AgentDeployment | — |
-| GET /v1/runs | ?agent\_id, ?status, ?from, ?to, ?parent\_run\_id | Danh sách AgentRun | — |
+| GET /v1/runs | ?agent\_id, ?status, ?from, ?to, ?parent\_run\_id, ?has\_children | Danh sách AgentRun. has\_children = true chỉ lấy lượt có lượt con | — |
 | GET /v1/runs/{id} | ?view | AgentRun. view = simple trả diễn biến kể thành câu, technical trả các bước | — |
 | GET /v1/runs/{id}/events | — | Luồng SSE. Sự kiện step\_started, step\_finished, checkpoint, narrative, cost, done | — |
 | GET /v1/runs/{id}/children | — | Danh sách AgentRun | — |
@@ -1159,6 +1166,7 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | DELETE /v1/memories/{id} | — | 204 | — |
 | POST /v1/agents/{id}:lock | reason\* | Agent (status = locked) | 409 invalid\_state (đã khoá) |
 | POST /v1/agents/{id}:unlock | — | Agent (status như trước khi khoá; trigger không tự bật lại) | 409 invalid\_state (chưa khoá) |
+| POST /v1/agents/{id}:retire | reason | Agent (status = retired; trigger tắt, lượt chạy và tài khoản giữ nguyên; ghi audit agent.retired) | 409 invalid\_state (đã nghỉ hưu; còn lượt chưa kết thúc; còn triển khai pending\_approval hoặc rolling; là đích trigger agent\_call của agent khác, kèm tên các agent đó) |
 | POST /v1/runs/{id}:retry | — | 202, Location tới run mới (retry\_of = lượt cũ, BR-75) | 409 invalid\_state (lượt chưa failed) |
 
 ### A3 · Thu thập

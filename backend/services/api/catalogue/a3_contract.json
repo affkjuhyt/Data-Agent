@@ -6440,6 +6440,25 @@
    "errors": [],
    "request_text": "—"
   },
+  "PATCH /v1/agents/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "name": false,
+    "monthly_budget": false
+   },
+   "query": [],
+   "returns": "AgentDef. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè",
+   "errors": [
+    [
+     412,
+     "precondition_failed"
+    ]
+   ],
+   "request_text": "name, monthly_budget"
+  },
   "GET /v1/agents/{id}/configs": {
    "group": "Agent",
    "groups": [
@@ -6542,6 +6561,31 @@
    ],
    "request_text": "config_version*, traffic_pct, gates"
   },
+  "GET /v1/deployments": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [
+    "agent_id",
+    "status"
+   ],
+   "returns": "Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent_name",
+   "errors": [],
+   "request_text": "?agent_id, ?status"
+  },
+  "GET /v1/deployments/{id}": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "AgentDeployment, kèm agent_name",
+   "errors": [],
+   "request_text": "—"
+  },
   "PATCH /v1/deployments/{id}": {
    "group": "Agent",
    "groups": [
@@ -6580,11 +6624,12 @@
     "status",
     "from",
     "to",
-    "parent_run_id"
+    "parent_run_id",
+    "has_children"
    ],
-   "returns": "Danh sách AgentRun",
+   "returns": "Danh sách AgentRun. has_children = true chỉ lấy lượt có lượt con",
    "errors": [],
-   "request_text": "?agent_id, ?status, ?from, ?to, ?parent_run_id"
+   "request_text": "?agent_id, ?status, ?from, ?to, ?parent_run_id, ?has_children"
   },
   "GET /v1/runs/{id}": {
    "group": "Agent",
@@ -6815,6 +6860,24 @@
     ]
    ],
    "request_text": "—"
+  },
+  "POST /v1/agents/{id}:retire": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "reason": false
+   },
+   "query": [],
+   "returns": "Agent (status = retired; trigger tắt, lượt chạy và tài khoản giữ nguyên; ghi audit agent.retired)",
+   "errors": [
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "reason"
   },
   "POST /v1/runs/{id}:retry": {
    "group": "Agent",

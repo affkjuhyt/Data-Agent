@@ -41,6 +41,7 @@ export function deploymentFixture(): Schemas['DeploymentView'] {
   return {
     id: 'dep-collect-6',
     agent_id: ROLLOUT_AGENT_ID,
+    agent_name: 'Agent Thu nợ',
     config_version: 6,
     previous_version: 5,
     traffic_pct: 50,
