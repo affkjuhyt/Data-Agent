@@ -1,6 +1,6 @@
 # UI-13: làm sâu các trang của Agents, Phân tích và Dữ liệu
 
-Trạng thái: chờ duyệt
+Trạng thái: đang làm
 
 Đây là bước 3 của đợt tái cấu trúc giao diện. Bước 1 tạo khung bốn app, bước 2 bỏ trang "Cần bạn". Dòng backlog:
 UI-13 trong `docs/BACKLOG.md`. UI-14 (Agent Hub, Prompt Studio) làm sau; Fine-tune không làm (PRODUCT §5.2).
