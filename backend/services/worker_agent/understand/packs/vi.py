@@ -267,16 +267,4 @@ PACK = Pack(
             "ben toi",
         ),
     },
-    comparators=(
-        (r">=|tu|it nhat|toi thieu|khong duoi", ">="),
-        (r"<=|toi da|khong qua|khong vuot qua", "<="),
-        (r">|tren|hon|lon hon|cao hon|nhieu hon|vuot", ">"),
-        (r"<|duoi|nho hon|thap hon|it hon", "<"),
-        (r"=|bang", "="),
-    ),
-    between=(
-        r"(?:tu|trong khoang|khoang) {low} (?:den|toi) {high}",
-        r"{low} (?:-|den) {high}",
-    ),
-    units={"ty": 1e9, "trieu": 1e6, "nghin": 1e3, "ngan": 1e3, "k": 1e3},
 )

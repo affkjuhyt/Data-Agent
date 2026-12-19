@@ -241,7 +241,7 @@ def understand(question: str, vocab: Vocabulary, *, today: datetime.date) -> Und
     if not metric_hits:
         # A name said in part ("Lãi gộp" of "Lãi gộp Internet" and "Lãi gộp đại lý"): every word
         # left is in the names of several metrics, so which one is the question to ask. One such
-        # metric is left to the model reader, never taken alone (invariant 3).
+        # metric is left unplaced, never taken alone (invariant 3).
         left = [w for w in out.rest.split() if w not in _FILLER and not w.isdigit()]
         carrying = [m for m in vocab.metrics if left and set(left) <= set(norm(m.name).split())]
         if len(carrying) > 1:
@@ -418,26 +418,6 @@ def quantity_words(
         and not _DATE_WORD.match(w)
         and w not in chosen
     ]
-
-
-def grounding(
-    question: str, u: Understanding, vocab: Vocabulary, *, today: datetime.date
-) -> Literal["full", "partial", "none"]:
-    """How far the question's own words name the metric of `u` (a model's reading): every word
-    that names a quantity is in the metric's name, code or an approved synonym of it ("full"),
-    some are ("partial": "doanh thu phí bảo hiểm" read as "Doanh thu thuần"), or none ("none").
-    Words of the period and of the cuts and filters the reading chose are set aside first. The
-    model proposes; this decides whether its reading may be answered without asking (invariant 3)."""
-    assert u.metric is not None
-    named = metric_words(u.metric, vocab)
-    words = quantity_words(question, vocab, today=today, group_by=u.group_by, filters=u.filters)
-    # Only a period, cuts or filters left: a follow-up ("còn theo vùng thì sao?") that takes the
-    # metric of the conversation, which names no quantity of its own to be at odds with.
-    if not words:
-        return "full"
-    if not any(w in named for w in words):
-        return "none"
-    return "full" if all(w in named for w in words) else "partial"
 
 
 def dimension_names(code: str, vocab: Vocabulary) -> tuple[str, ...]:

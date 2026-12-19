@@ -21,7 +21,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AGC-08 | Rà soát câu trả lời bằng một model khác, sau các kiểm theo luật | agent | | todo | `turn/act.py` rà bằng cùng vai `planner` |
 | RES-06 | Người hỏi duyệt hoặc sửa kế hoạch trước khi agent chạy câu lớn | agent | | todo | Chạy tiếp từ checkpoint sau khi đồng ý |
 | RES-08 | Nghiên cứu sâu: câu hỏi con song song, kiểm đủ thông tin, báo cáo nhiều phần theo rubric | agent | | todo | F3; `deep_skill.py` mới nạp phương pháp |
-| AE-11 | Nén lịch sử hội thoại dài cho planner của agent | agent | | todo | `understand/compaction.py` chỉ đường đọc cũ dùng |
+| AE-11 | Nén lịch sử hội thoại dài cho planner của agent | agent | | todo | `understand/compaction.py` của đường đọc cũ đã xoá cùng nó (C, 19/12); planner của agent chưa có bản nén nào |
 | AE-12 | Agent dùng lại tile và dashboard đã lưu trước khi viết truy vấn mới | agent | | todo | Gộp AN-10; khớp mờ câu đã duyệt bỏ, planner tự chọn |
 | AE-13 | Đối chiếu số tài liệu với dữ liệu: dung sai theo loại số, xung đột dạng phát biểu | agent | | todo | `documents/reconcile.py` |
 | AE-14 | Lớp ngữ nghĩa giữ quy tắc đọc: chiều bắt buộc, số dư hay phát sinh, dấu theo tài khoản | agent | | todo | Gộp AGC-12, AN-05 (sửa measure trên màn, mô tả measure) |
@@ -189,5 +189,5 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 | PL-24 | Outbox qua Debezium thay relay của worker-agent | platform | | chờ quyết định | Relay hiện tại là đường duy nhất |
 | PL-25 | Repo test: không còn `WAREHOUSE_PASSWORD__` trong `deploy/`, `backend/` | platform | | todo | |
 | PL-26 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định | platform | | chờ quyết định | Theo spec ba vai và lịch sử |
-| PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `llm_reader.py:219`, `resolver.py:244,430`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
+| PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `resolver.py:244`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
 | RES-35 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế: viết lại hay giữ | platform | | chờ quyết định | Hỏi pháp chế nếu giao mã ra ngoài |
