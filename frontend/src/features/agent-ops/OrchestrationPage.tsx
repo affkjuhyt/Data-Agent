@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { useCapabilities } from '../../components/shell/useCapabilities';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -23,11 +23,11 @@ import {
 } from '../../lib/v1/agentOps';
 import { controlRun, getRun, retryRun } from '../../lib/v1/api';
 import type { AgentRun } from '../../lib/v1/types';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { forbiddenOf, AccessDenied } from '../access/AccessDenied';
 import { PlanEditDrawer } from '../agents/PlanEditDrawer';
-import { SpanDetail, TraceWaterfall, defaultSpan } from '../agents/RunTrace';
-import { taskStatus } from './format';
+import { SpanDetail, TraceWaterfall, useSpanPick } from '../agents/RunTrace';
+import { describeRunEvent, eventsPollMs, taskStatus } from './format';
 
 /*
  * "P13 · Điều phối nhiều agent" (2311:20297, UC-13-08): the runs that handed work to other agents,
@@ -40,7 +40,6 @@ import { taskStatus } from './format';
  */
 const ACTIVE = new Set(['queued', 'planning', 'running', 'waiting_human']);
 const CANCELLABLE = new Set([...ACTIVE, 'paused']);
-const POLL_MS = 5000;
 
 interface Action {
   verb: 'pause' | 'resume' | 'cancel' | 'retry';
@@ -187,6 +186,8 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
   );
   // The plan editor needs the lead's plan, which the tree does not carry: read it on demand.
   const openPlan = useV1Mutation(() => getRun(id, 'technical'), { onSuccess: setEditing });
+  const busy = (verb: Action['verb'], runId: string) =>
+    act.pending && act.variables?.verb === verb && act.variables.runId === runId;
   const error = act.error ?? openPlan.error;
 
   return (
@@ -214,7 +215,7 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
                 {o.status === 'paused' && (
                   <Button
                     kind="ghost"
-                    loading={act.pending}
+                    loading={busy('resume', o.id)}
                     onClick={() => act.run({ verb: 'resume', runId: o.id })}
                   >
                     Tiếp tục tất cả
@@ -223,13 +224,13 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
                 {ACTIVE.has(o.status) && (
                   <Button
                     kind="ghost"
-                    loading={act.pending}
+                    loading={busy('pause', o.id)}
                     onClick={() => act.run({ verb: 'pause', runId: o.id })}
                   >
                     Tạm dừng tất cả
                   </Button>
                 )}
-                {(o.status === 'paused' || o.status === 'waiting_human') && (
+                {(o.status === 'paused' || o.status === 'waiting_human') && o.open_plan_step && (
                   <Button loading={openPlan.pending} onClick={() => openPlan.run()}>
                     Sửa kế hoạch
                   </Button>
@@ -246,13 +247,15 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
                     task={t}
                     selected={traced === t.run_id}
                     onTrace={() => setTraced(t.run_id)}
+                    cancelling={busy('cancel', t.run_id)}
+                    retrying={busy('retry', t.run_id)}
                     onCancel={
                       canRun && branch && CANCELLABLE.has(t.status)
                         ? () => setCancelling(t.run_id)
                         : undefined
                     }
                     onRetry={
-                      canRun && branch && t.status === 'failed'
+                      canRun && branch && t.status === 'failed' && !t.retried
                         ? () => act.run({ verb: 'retry', runId: t.run_id })
                         : undefined
                     }
@@ -285,7 +288,7 @@ function OrchestrationDetail({ id, onClose }: { id: string; onClose: () => void 
         title="Huỷ nhánh này?"
         confirmLabel="Huỷ nhánh"
         cancelLabel="Không huỷ"
-        loading={act.pending}
+        loading={cancelling !== null && busy('cancel', cancelling)}
         onCancel={() => setCancelling(null)}
         onConfirm={() => cancelling && act.run({ verb: 'cancel', runId: cancelling })}
       >
@@ -300,11 +303,15 @@ function TaskRow({
   task: t,
   selected,
   onTrace,
+  cancelling,
+  retrying,
   onCancel,
   onRetry,
 }: {
   task: DelegatedTask;
   selected: boolean;
+  cancelling: boolean;
+  retrying: boolean;
   onTrace: () => void;
   onCancel?: () => void;
   onRetry?: () => void;
@@ -332,12 +339,12 @@ function TaskRow({
             Xem vết
           </Button>
           {onCancel && (
-            <Button kind="ghost" size="sm" onClick={onCancel}>
+            <Button kind="ghost" size="sm" loading={cancelling} onClick={onCancel}>
               Huỷ nhánh
             </Button>
           )}
           {onRetry && (
-            <Button kind="ghost" size="sm" onClick={onRetry}>
+            <Button kind="ghost" size="sm" loading={retrying} onClick={onRetry}>
               Chạy lại
             </Button>
           )}
@@ -350,44 +357,43 @@ function TaskRow({
 
 function BranchTrace({ id }: { id: string }) {
   const run = useV1(['OrchestrationPage.trace', id], () => getRun(id, 'technical'));
-  const [picked, setPicked] = useState<number>();
   return (
     <AsyncRegion state={run} what="vết chạy">
-      {(r) => {
-        const steps = r.steps ?? [];
-        const seq = picked ?? defaultSpan(steps);
-        const step = steps.find((s) => s.seq === seq);
-        return (
-          <section aria-label={`Vết ${r.code}`} className="flex flex-col gap-da-md">
-            <h3 className="text-foreground da-heading-3">Vết của {r.agent_name}</h3>
-            <div className="overflow-x-auto">
-              <TraceWaterfall run={r} steps={steps} selected={seq} onSelect={setPicked} />
-            </div>
-            {step && <SpanDetail step={step} />}
-          </section>
-        );
-      }}
+      {(r) => <TraceSection run={r} />}
     </AsyncRegion>
   );
 }
 
-const eventText = (data: string) => {
-  try {
-    const d = JSON.parse(data) as Record<string, unknown>;
-    const entry = d.entry as { text?: string } | undefined;
-    return String(entry?.text ?? d.summary ?? d.status ?? d.cost ?? '');
-  } catch {
-    return data;
-  }
-};
+function TraceSection({ run }: { run: AgentRun }) {
+  const steps = run.steps ?? [];
+  const { seq, step, pick } = useSpanPick(steps);
+  return (
+    <section aria-label={`Vết ${run.code}`} className="flex flex-col gap-da-md">
+      <h3 className="text-foreground da-heading-3">Vết của {run.agent_name}</h3>
+      <div className="overflow-x-auto">
+        <TraceWaterfall run={run} steps={steps} selected={seq} onSelect={pick} />
+      </div>
+      {step && <SpanDetail step={step} />}
+    </section>
+  );
+}
 
 function Events({ leadId, live, steward }: { leadId: string; live: boolean; steward: boolean }) {
-  // The route ends its stream after what is recorded, so a live run is read again until it settles.
+  // The route ends its stream after what is recorded and closes a finished run's with `done`, so a
+  // live run is read again until then, and the tree (status, cost, buttons) is read once more.
   const events = useV1(
     ['OrchestrationPage.events', leadId],
     steward ? () => getRunEvents(leadId) : null,
-    { refetchInterval: () => (live ? POLL_MS : false) },
+    { refetchInterval: (recorded) => eventsPollMs(live, recorded) },
   );
+  const done = events.data ? events.data.some((e) => e.event === 'done') : undefined;
+  const wasDone = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (done === undefined) return;
+    if (wasDone.current === false && done)
+      invalidateV1([['OrchestrationPage.tree'], ['OrchestrationPage.list']]);
+    wasDone.current = done;
+  }, [done]);
   if (!steward)
     return (
       <p className="text-muted-foreground da-body-small">
@@ -409,7 +415,7 @@ function Events({ leadId, live, steward }: { leadId: string; live: boolean; stew
               <li key={e.key} className="flex gap-da-md border-b border-border py-da-xs">
                 <span className="w-[110px] shrink-0 text-muted-foreground da-mono">{e.event}</span>
                 <span className="min-w-0 flex-1 text-foreground da-body-small">
-                  {eventText(e.data)}
+                  {describeRunEvent(e.event, e.data)}
                 </span>
               </li>
             ))}

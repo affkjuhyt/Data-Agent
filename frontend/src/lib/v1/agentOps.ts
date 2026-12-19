@@ -338,6 +338,10 @@ export interface DelegatedTask {
   result_text: string | null;
   status: RunStatus;
   cost: number;
+  /** The run that delegated this one; null for the lead. */
+  parent_id: Uuid | null;
+  /** A failed run a later run of the same agent under the same parent has already redone. */
+  retried: boolean;
 }
 
 /** A lead run and the runs it delegated, as one tree. */
@@ -352,10 +356,22 @@ interface Orchestration {
   tasks: DelegatedTask[];
   /** Total of every run in the tree. */
   cost: number;
+  /** The lead's plan still has a step not done, so editing it changes something. */
+  open_plan_step: boolean;
 }
 
 type RunWire = Schemas['RunView'];
 type RunRow = Schemas['RunSummary'];
+
+/** Names of the agents the viewer may list; without that right a run shows "Agent", any other failure is raised. */
+const agentNames = async () => {
+  try {
+    return new Map((await listAgents()).items.map((a) => [a.id, a.name]));
+  } catch (error) {
+    if (error instanceof V1Error && error.status === 403) return new Map<string, string>();
+    throw error;
+  }
+};
 
 const children = async (id: string) =>
   (
@@ -368,13 +384,13 @@ const children = async (id: string) =>
 const MAX_DEPTH = 3;
 
 export const getOrchestration = async (id: string): Promise<Orchestration> => {
-  const [lead, agents] = await Promise.all([
+  const [lead, names] = await Promise.all([
     ok<RunWire>(
       api.GET('/v1/runs/{id}', { params: { path: { id }, query: { view: 'technical' } } }),
     ),
-    listAgents().catch(() => null),
+    agentNames(),
   ]);
-  const nameOf = (agentId: string) => agents?.items.find((a) => a.id === agentId)?.name ?? 'Agent';
+  const nameOf = (agentId: string) => names.get(agentId) ?? 'Agent';
   // The step of a parent that started a child names the task and, once done, its result.
   const steps = new Map(
     (lead.steps ?? []).flatMap((s) => (s.child_run_id ? [[s.child_run_id, s]] : [])),
@@ -389,8 +405,11 @@ export const getOrchestration = async (id: string): Promise<Orchestration> => {
       result_text: null,
       status: lead.status as RunStatus,
       cost: num(lead.cost) ?? 0,
+      parent_id: null,
+      retried: false,
     },
   ];
+  const created = new Map<string, string>();
   let level: { id: string; agent_id: string }[] = [lead];
   for (let depth = 0; depth < MAX_DEPTH && level.length; depth++) {
     const next = await Promise.all(level.map(async (p) => ({ p, rows: await children(p.id) })));
@@ -407,10 +426,21 @@ export const getOrchestration = async (id: string): Promise<Orchestration> => {
           result_text: step?.summary ?? null,
           status: row.status as RunStatus,
           cost: num(row.cost) ?? 0,
+          parent_id: p.id,
+          retried: false,
         });
+        created.set(row.id, row.created_at);
         level.push(row);
       }
   }
+  for (const t of tasks)
+    t.retried = tasks.some(
+      (o) =>
+        o.parent_id === t.parent_id &&
+        o.agent_id === t.agent_id &&
+        o.run_id !== t.run_id &&
+        (created.get(o.run_id) ?? '') > (created.get(t.run_id) ?? ''),
+    );
   return {
     id: lead.id,
     code: `#${lead.id.slice(0, 8)}`,
@@ -419,6 +449,10 @@ export const getOrchestration = async (id: string): Promise<Orchestration> => {
     started_at: lead.started_at,
     tasks,
     cost: tasks.reduce((sum, t) => sum + t.cost, 0),
+    // The schema does not type `plan` (api.ts reads it the same way).
+    open_plan_step: ((lead as { plan?: { state?: string }[] }).plan ?? []).some(
+      (step) => step.state !== 'done',
+    ),
   };
 };
 
@@ -437,19 +471,19 @@ const ORCHESTRATION_PAGE_SIZE = 100;
 
 /** The runs with children (GET /v1/runs?has_children=true), newest first; `more` when the page was full. */
 export const listOrchestrations = async () => {
-  const [page, agents] = await Promise.all([
+  const [page, names] = await Promise.all([
     ok<Page<RunRow>>(
       api.GET('/v1/runs', {
         params: { query: { has_children: true, page_size: ORCHESTRATION_PAGE_SIZE } },
       }),
     ),
-    listAgents().catch(() => null),
+    agentNames(),
   ]);
   const rows: OrchestrationRow[] = page.items.map((r) => ({
     id: r.id,
     code: `#${r.id.slice(0, 8)}`,
     title: r.title ?? '',
-    agent_name: agents?.items.find((a) => a.id === r.agent_id)?.name ?? 'Agent',
+    agent_name: names.get(r.agent_id) ?? 'Agent',
     status: r.status as RunStatus,
     started_at: r.started_at,
     cost: num(r.cost) ?? 0,

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { EvalCriterion, Rollout } from '../../lib/v1/agentOps';
-import { formatMeasure, formatThreshold, gateOf, passes } from './format';
+import {
+  describeRunEvent,
+  eventsPollMs,
+  formatMeasure,
+  formatThreshold,
+  gateOf,
+  passes,
+} from './format';
 
 const passRate: EvalCriterion = {
   key: 'pass_rate',
@@ -47,5 +54,32 @@ describe('agent-ops format', () => {
       total: 1,
       open: false,
     });
+  });
+});
+
+describe('run events', () => {
+  it('stops polling once the stream said done, or when the run is not live', () => {
+    expect(eventsPollMs(true, undefined)).toBe(5000);
+    expect(eventsPollMs(true, [{ event: 'cost' }])).toBe(5000);
+    expect(eventsPollMs(true, [{ event: 'cost' }, { event: 'done' }])).toBe(false);
+    expect(eventsPollMs(false, [])).toBe(false);
+  });
+
+  it('says every recorded shape in words', () => {
+    const entry = (e: object) => JSON.stringify({ entry: e });
+    expect(describeRunEvent('step_started', '{"name":"Đọc dữ liệu","kind":"tool"}')).toBe(
+      'Đọc dữ liệu',
+    );
+    expect(
+      describeRunEvent('step_finished', '{"name":"Đọc","status":"succeeded","summary":null}'),
+    ).toBe('Đọc · succeeded');
+    expect(describeRunEvent('narrative', entry({ event: 'plan.edited', plan_version: 3 }))).toBe(
+      'Kế hoạch được sửa thành phiên bản 3',
+    );
+    expect(describeRunEvent('narrative', entry({ text: 'Xong bước 1' }))).toBe('Xong bước 1');
+    expect(describeRunEvent('done', '{"status":"succeeded"}')).toBe('Xong');
+    expect(describeRunEvent('cost', '{"cost":"8400","tokens":20}')).toMatch(
+      /^Chi phí .* · 20 token$/,
+    );
   });
 });

@@ -498,6 +498,40 @@ describe('OrchestrationPage', () => {
     expect(await screen.findByText('Đã huỷ nhánh', {}, SLOW)).toBeInTheDocument();
   });
 
+  it('hides Chạy lại for a failed branch a newer run has already redone', async () => {
+    routeId = 'run-4480';
+    renderWith(
+      <OrchestrationPage />,
+      http.get('*/v1/runs/:id/children', ({ params }) =>
+        HttpResponse.json({
+          items:
+            params.id === 'run-4480'
+              ? [
+                  {
+                    ...failedChild,
+                    id: 'run-4482',
+                    status: 'failed',
+                    created_at: '2026-12-01T00:00:00Z',
+                  },
+                  {
+                    ...failedChild,
+                    id: 'run-4490',
+                    status: 'running',
+                    created_at: '2026-12-01T00:05:00Z',
+                  },
+                ]
+              : [],
+          next_page_token: '',
+        }),
+      ),
+    );
+    const panel = within(
+      await screen.findByRole('complementary', { name: 'Chi tiết lượt điều phối' }, SLOW),
+    );
+    await panel.findAllByRole('listitem', {}, SLOW);
+    expect(panel.queryByRole('button', { name: 'Chạy lại' })).not.toBeInTheDocument();
+  });
+
   it('hides cancel, retry and pause without run_agent', async () => {
     held = new Set(['steward']);
     const panel = await openLead();
@@ -523,7 +557,15 @@ describe('OrchestrationPage', () => {
   it('reads the recorded events with steward, and opens a branch trace', async () => {
     const panel = await openLead();
     expect(await panel.findByRole('region', { name: 'Diễn biến' }, SLOW)).toBeInTheDocument();
-    const rows = panel.getAllByRole('listitem');
+    const events = within(await panel.findByRole('region', { name: 'Diễn biến' }, SLOW));
+    const lines = events.getAllByRole('listitem').map((li) => li.textContent);
+    expect(lines.every((line) => line && line.length > 12)).toBe(true);
+    expect(events.getByText('Kiểm tra dữ liệu')).toBeInTheDocument();
+    expect(events.getByText('Kế hoạch được sửa thành phiên bản 2')).toBeInTheDocument();
+    expect(events.getByText(/Chi phí .* · 1\.200 token/)).toBeInTheDocument();
+    const rows = panel
+      .getAllByRole('listitem')
+      .filter((li) => within(li).queryByRole('button', { name: 'Xem vết' }));
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Xem vết' }));
     expect(await panel.findByRole('region', { name: /^Vết / }, SLOW)).toBeInTheDocument();
   });

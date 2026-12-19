@@ -279,9 +279,26 @@ export function createHandlers() {
     http.get('*/v1/runs/:id/events', ({ params }) => {
       const run = runs.find((r) => r.id === params.id);
       if (!run) return problem(404, 'not_found', 'Không tìm thấy lượt chạy.');
+      const done = ['succeeded', 'failed', 'cancelled'].includes(run.status);
       const body = [
-        ['step_started', { run_id: run.id, seq: 1 }],
-        ['cost', { run_id: run.id, cost: run.cost }],
+        ['step_started', { run_id: run.id, seq: 1, kind: 'tool', name: 'Kiểm tra dữ liệu' }],
+        [
+          'step_finished',
+          {
+            run_id: run.id,
+            seq: 1,
+            kind: 'tool',
+            name: 'Kiểm tra dữ liệu',
+            status: 'succeeded',
+            summary: null,
+          },
+        ],
+        ['narrative', { run_id: run.id, entry: { text: 'Bắt đầu rà soát', at: run.created_at } }],
+        ['narrative', { run_id: run.id, entry: { event: 'plan.edited', plan_version: 2 } }],
+        ['cost', { run_id: run.id, cost: String(run.cost), tokens: 1200 }],
+        ...(done
+          ? [['done', { run_id: run.id, status: run.status, stop_reason: run.stop_reason }]]
+          : []),
       ]
         .map(([name, data], i) => `id: ${i + 1}\nevent: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
         .join('');
@@ -336,7 +353,7 @@ export function createHandlers() {
       const run = runs.find((r) => r.id === id);
       if (!run) return problem(404, 'not_found', 'Không tìm thấy lượt chạy.');
       const next: Record<string, { from: string[]; to: AgentRun['status'] }> = {
-        pause: { from: ['running', 'planning', 'queued'], to: 'paused' },
+        pause: { from: ['running', 'planning', 'queued', 'waiting_human'], to: 'paused' },
         resume: { from: ['paused'], to: 'running' },
         cancel: {
           from: ['running', 'planning', 'queued', 'paused', 'waiting_human'],
