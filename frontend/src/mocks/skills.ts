@@ -573,7 +573,7 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
           id: sg.id,
           pattern: { steps: sg.steps },
           session_ids: sg.session_ids,
-          user_count: 3,
+          user_count: sg.session_ids.length + 1,
           status: 'open',
           accepted_skill_id: null,
           dismissed_until: null,
@@ -614,7 +614,8 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
         pending_version_id: null,
       };
       skills.unshift(skill);
-      return HttpResponse.json(skillWire(skill));
+      // The route files it as the acceptor's personal draft.
+      return HttpResponse.json({ ...skillWire(skill), scope: 'personal' });
     }),
     // RetireRequest needs a reason; only a published version is retired, and the replacement
     // must be another published skill (routes.retire_version).
@@ -625,8 +626,9 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
       if (!body.reason?.trim()) return problem(422, 'validation_failed', 'Ghi lý do ngừng dùng.');
       const version = versions.find((v) => v.id === id);
       if (!version) return problem(404, 'not_found', 'Không tìm thấy phiên bản.');
-      if (version.status !== 'active')
-        return problem(409, 'invalid_state', 'Chỉ ngừng được phiên bản đang dùng.');
+      // RUNNABLE: published, or flagged needs_review (the screen's changes_requested).
+      if (version.status !== 'active' && version.status !== 'changes_requested')
+        return problem(409, 'invalid_state', 'Chỉ ngừng được phiên bản đã phát hành.');
       const replacement = skills.find((s) => s.id === body.replaced_by_skill_id);
       if (body.replaced_by_skill_id && replacement?.status !== 'certified')
         return problem(422, 'validation_failed', 'Kỹ năng thay thế phải là kỹ năng đã phát hành.');
@@ -634,8 +636,8 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
         v.id === id ? { ...v, status: 'deprecated', status_text: 'Đã ngừng' } : v,
       );
       if (replacement) {
-        const skill = skills.find((s) => s.id === 'sk-segment');
-        if (skill) skill.replaced_by_skill_id = replacement.id;
+        const owner = skills.find((s) => id.startsWith(`skv-${s.id.replace('sk-', '')}-`));
+        if (owner) owner.replaced_by_skill_id = replacement.id;
       }
       return HttpResponse.json({ id, version: version.version, status: 'retired' });
     }),

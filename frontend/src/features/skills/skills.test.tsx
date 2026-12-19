@@ -217,7 +217,7 @@ describe('tools and skills show what the api has', () => {
           tool: 'notify.send',
           permission_level: 'send_external',
           requires_checkpoint: true,
-          allowed_targets: ['ops@bank.vn'],
+          allowed_targets: ['0190a1b2-0000-7000-8000-000000000001'],
         },
       ]),
       agentWith('a-2', 'Agent Báo cáo', [
@@ -237,9 +237,64 @@ describe('tools and skills show what the api has', () => {
     expect(within(panel).getByText('approve')).toBeInTheDocument();
     expect(await within(panel).findByText('Agent Đối soát')).toBeInTheDocument();
     expect(
-      within(panel).getByText(/Gửi ra ngoài · cần checkpoint · đích: ops@bank.vn/),
+      within(panel).getByText(/Gửi ra ngoài · cần checkpoint · 1 đích được phép/),
     ).toBeInTheDocument();
     expect(within(panel).queryByText('Agent Báo cáo')).not.toBeInTheDocument();
+  });
+
+  it('reads the agents only when a panel opens, and says so when the list is incomplete', async () => {
+    const detailReads: string[] = [];
+    const agents = [agentWith('a-1', 'Agent Đối soát', []), agentWith('a-2', 'Agent Báo cáo', [])];
+    server.use(
+      http.get('*/v1/agents', () => HttpResponse.json({ items: agents, next_page_token: '' })),
+      http.get('*/v1/agents/:id', ({ params }) => {
+        detailReads.push(String(params.id));
+        return params.id === 'a-2'
+          ? HttpResponse.json({ title: 'x', status: 500, code: 'internal' }, { status: 500 })
+          : HttpResponse.json(agents[0]);
+      }),
+    );
+    wrap(<SkillsToolsPage />);
+    const row = await screen.findByRole('row', { name: 'Mở notify.send' });
+    expect(detailReads).toEqual([]);
+    fireEvent.click(row);
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });
+    expect(
+      await within(panel).findByText(/Không tải được danh sách agent dùng công cụ/),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByText(/Chưa agent nào được gán/)).toBeNull();
+    expect(detailReads).toContain('a-2');
+  });
+
+  it('skips an agent the viewer may not open and follows the next page', async () => {
+    const agents = [
+      agentWith('a-1', 'Agent Một', []),
+      agentWith('a-2', 'Agent Hai', [
+        {
+          tool: 'notify.send',
+          permission_level: 'send_external',
+          requires_checkpoint: true,
+          allowed_targets: null,
+        },
+      ]),
+    ];
+    server.use(
+      http.get('*/v1/agents', ({ request }) =>
+        new URL(request.url).searchParams.get('page_token')
+          ? HttpResponse.json({ items: [agents[1]], next_page_token: '' })
+          : HttpResponse.json({ items: [agents[0]], next_page_token: 'p2' }),
+      ),
+      http.get('*/v1/agents/:id', ({ params }) =>
+        params.id === 'a-1'
+          ? HttpResponse.json({ title: 'x', status: 403, code: 'forbidden' }, { status: 403 })
+          : HttpResponse.json(agents[1]),
+      ),
+    );
+    wrap(<SkillsToolsPage />);
+    fireEvent.click(await screen.findByRole('row', { name: 'Mở notify.send' }));
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });
+    expect(await within(panel).findByText('Agent Hai')).toBeInTheDocument();
+    expect(within(panel).getByText(/không giới hạn đích/)).toBeInTheDocument();
   });
 
   it('skills list shows runnable reason and replaced-by', async () => {

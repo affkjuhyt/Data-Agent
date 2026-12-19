@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useAppState } from '../../AppStateContext';
+import { LinkButton } from '../../components/shell/AppLink';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
-import { Menu } from '../../design-system/Menu';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Segmented } from '../../design-system/Segmented';
 import { StatusChip } from '../../design-system/StatusChip';
+import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
+import { formatDate } from '../../lib/formatVN';
 import { createSkill, listSkills, type Skill, type SkillScope } from '../../lib/v1/skills';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
-import { formatDate } from '../../lib/formatVN';
 import { SKILL_TONE, categoryText, originText, runsText } from './labels';
 import { ShareSkillDialog } from './ShareSkillDialog';
-import { Segmented } from '../../design-system/Segmented';
-import { LinkButton } from '../../components/shell/AppLink';
 
 /*
  * "P03 · Kỹ năng · Thư viện" (2293:17995, UC-03-01, UC-03-07): every skill the viewer can use,
@@ -30,6 +30,8 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'data_space', label: 'Của Data Space' },
   { value: 'organization', label: 'Toàn tổ chức' },
 ];
+
+const NARROW_HIDDEN = 'max-[1279px]:hidden';
 
 export default function SkillLibraryPage() {
   const { navigate } = useAppState();
@@ -68,7 +70,7 @@ export default function SkillLibraryPage() {
   });
 
   return (
-    <div className="flex flex-col">
+    <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
         breadcrumb={['Agents', 'Kỹ năng']}
@@ -85,207 +87,159 @@ export default function SkillLibraryPage() {
           </>
         }
       />
-      <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
-        <TableToolbar view={view} placeholder="Tìm kỹ năng…" searchLabel="Tìm kỹ năng">
-          <Segmented<Filter>
-            variant="chips"
-            label="Nguồn kỹ năng"
-            items={FILTERS.map((f) => ({
-              value: f.value,
-              label: skills.data ? `${f.label} ${count(f.value)}` : f.label,
-            }))}
-            value={filter}
-            onChange={setFilter}
-          />
-        </TableToolbar>
-        <AsyncRegion
-          state={skills}
-          what="thư viện kỹ năng"
-          skeletonRows={5}
-          isEmpty={(page) => page.items.length === 0}
-          empty={
+      <AsyncRegion
+        state={skills}
+        what="thư viện kỹ năng"
+        skeletonRows={5}
+        isEmpty={(page) => page.items.length === 0}
+        empty={
+          <div className="px-da-3xl pt-da-xl">
             <EmptyState
               icon="layers"
               title="Chưa có kỹ năng nào"
               description="Biến một phiên phân tích thành kỹ năng để người và agent dùng lại."
             />
-          }
-        >
-          {() => (
-            <table className="w-full table-fixed border-collapse">
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                  <SortableTh view={view} column="name" className="py-da-md pl-da-lg font-normal">
-                    Kỹ năng
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="version"
-                    className="w-[102px] py-da-md pl-da-lg font-normal"
-                  >
-                    Phiên bản
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="category"
-                    className="w-[102px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
-                  >
-                    Nhóm
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="origin"
-                    className="w-[112px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
-                  >
-                    Nguồn gốc
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="scope"
-                    className="w-[132px] py-da-md pl-da-lg font-normal"
-                  >
-                    Phạm vi
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="status"
-                    className="w-[222px] py-da-md pl-da-lg font-normal"
-                  >
-                    Trạng thái
-                  </SortableTh>
-                  <SortableTh
-                    view={view}
-                    column="runs"
-                    className="w-[102px] py-da-md pl-da-lg font-normal"
-                  >
-                    30 ngày
-                  </SortableTh>
-                  {owners && (
-                    <SortableTh
-                      view={view}
-                      column="owner"
-                      className="w-[132px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
+          </div>
+        }
+      >
+        {() => (
+          <ManagePage
+            view={view}
+            noun="kỹ năng"
+            searchPlaceholder="Tìm kỹ năng…"
+            rowKey={(s) => s.id}
+            rowLabel={(s) => s.name}
+            toolbar={
+              <Segmented<Filter>
+                variant="chips"
+                label="Nguồn kỹ năng"
+                items={FILTERS.map((f) => ({
+                  value: f.value,
+                  label: `${f.label} ${count(f.value)}`,
+                }))}
+                value={filter}
+                onChange={setFilter}
+              />
+            }
+            columns={[
+              {
+                id: 'name',
+                header: 'Kỹ năng',
+                cell: (s) => (
+                  <div className="flex min-w-0 flex-col items-start gap-da-xs">
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      type="button"
+                      onClick={() => navigate('agents', 'SKILL_RUN', s.id)}
+                      className="h-auto text-left text-foreground da-body-strong hover:underline"
                     >
-                      Chủ sở hữu
-                    </SortableTh>
-                  )}
-                  <SortableTh
-                    view={view}
-                    column="updated"
-                    className="w-[102px] py-da-md pl-da-lg font-normal max-[1279px]:hidden"
-                  >
-                    Cập nhật
-                  </SortableTh>
-                  <SortableTh view={view} className="w-[40px] py-da-md pl-da-lg pr-da-lg">
-                    <span className="sr-only">Thao tác</span>
-                  </SortableTh>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((skill) => (
-                  <SkillRow
-                    key={skill.id}
-                    skill={skill}
-                    owners={owners}
-                    replacedBy={skill.replaced_by_skill_id && nameOf(skill.replaced_by_skill_id)}
-                    onRun={() => navigate('agents', 'SKILL_RUN', skill.id)}
-                    onEdit={() => navigate('agents', 'SKILL_EDITOR', skill.id)}
-                    onVersions={() => navigate('agents', 'SKILL_VERSIONS', skill.id)}
-                    onShare={() => setSharing(skill)}
-                  />
-                ))}
-              </tbody>
-            </table>
-          )}
-        </AsyncRegion>
-        <TablePager view={view} />
-      </div>
+                      {s.name}
+                    </Button>
+                    <span className="text-muted-foreground da-caption">{s.description}</span>
+                  </div>
+                ),
+              },
+              {
+                id: 'version',
+                header: 'Phiên bản',
+                cell: (s) => <span className="da-mono">v{s.version}</span>,
+              },
+              {
+                id: 'category',
+                header: 'Nhóm',
+                cell: (s) => categoryText(s.category),
+                className: NARROW_HIDDEN,
+                headerClassName: NARROW_HIDDEN,
+              },
+              {
+                id: 'origin',
+                header: 'Nguồn gốc',
+                cell: (s) => originText(s.origin),
+                className: NARROW_HIDDEN,
+                headerClassName: NARROW_HIDDEN,
+              },
+              { id: 'scope', header: 'Phạm vi', cell: (s) => s.scope_label },
+              {
+                id: 'status',
+                header: 'Trạng thái',
+                cell: (s) => (
+                  <div className="flex flex-col items-start gap-da-xs">
+                    <StatusChip tone={SKILL_TONE[s.status]}>{s.status_text}</StatusChip>
+                    {s.replaced_by_skill_id && (
+                      <span className="text-muted-foreground da-caption">
+                        Thay bằng {nameOf(s.replaced_by_skill_id)}
+                      </span>
+                    )}
+                    {s.has_testing_version && s.status !== 'testing' && (
+                      <span className="text-muted-foreground da-caption">Có bản đang thử</span>
+                    )}
+                    {!s.runnable && (
+                      <span className="text-warning da-caption">
+                        Không chạy được{s.not_runnable_reason ? `: ${s.not_runnable_reason}` : ''}
+                      </span>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                id: 'runs',
+                header: '30 ngày',
+                cell: (s) => (
+                  <span className="text-muted-foreground da-mono">{runsText(s.runs_30d)}</span>
+                ),
+              },
+              ...(owners
+                ? [
+                    {
+                      id: 'owner',
+                      header: 'Chủ sở hữu',
+                      cell: (s: Skill) => (
+                        <span className="text-muted-foreground">
+                          {s.owner.name || 'Người khác'}
+                        </span>
+                      ),
+                      className: NARROW_HIDDEN,
+                      headerClassName: NARROW_HIDDEN,
+                    },
+                  ]
+                : []),
+              {
+                id: 'updated',
+                header: 'Cập nhật',
+                cell: (s) => (
+                  <span className="text-muted-foreground da-caption">
+                    {formatDate(s.updated_at)}
+                  </span>
+                ),
+                className: NARROW_HIDDEN,
+                headerClassName: NARROW_HIDDEN,
+              },
+            ]}
+            rowActions={(s) => [
+              {
+                label: 'Chạy',
+                icon: 'play',
+                onSelect: () => navigate('agents', 'SKILL_RUN', s.id),
+              },
+              {
+                label: 'Sửa',
+                icon: 'edit',
+                onSelect: () => navigate('agents', 'SKILL_EDITOR', s.id),
+              },
+              {
+                label: 'Phiên bản',
+                icon: 'layers',
+                onSelect: () => navigate('agents', 'SKILL_VERSIONS', s.id),
+              },
+              ...(s.status === 'certified'
+                ? [{ label: 'Chia sẻ', icon: 'users' as const, onSelect: () => setSharing(s) }]
+                : []),
+            ]}
+          />
+        )}
+      </AsyncRegion>
       <ShareSkillDialog skill={sharing} onClose={() => setSharing(null)} />
     </div>
-  );
-}
-
-function SkillRow({
-  skill,
-  owners,
-  replacedBy,
-  onRun,
-  onEdit,
-  onVersions,
-  onShare,
-}: {
-  skill: Skill;
-  owners: boolean;
-  replacedBy: string | null;
-  onRun: () => void;
-  onEdit: () => void;
-  onVersions: () => void;
-  onShare: () => void;
-}) {
-  return (
-    <tr className="border-b border-border align-middle">
-      <td className="py-[9px] pl-da-lg">
-        <div className="flex min-w-0 flex-col items-start gap-[2px]">
-          <Button
-            kind="ghost"
-            size="sm"
-            type="button"
-            onClick={onRun}
-            className="h-auto text-left text-foreground da-body-strong hover:underline"
-          >
-            {skill.name}
-          </Button>
-          <span className="text-muted-foreground da-caption">{skill.description}</span>
-        </div>
-      </td>
-      <td className="py-[9px] pl-da-lg text-foreground da-mono">v{skill.version}</td>
-      <td className="py-[9px] pl-da-lg text-foreground da-body-small max-[1279px]:hidden">
-        {categoryText(skill.category)}
-      </td>
-      <td className="py-[9px] pl-da-lg text-foreground da-body-small max-[1279px]:hidden">
-        {originText(skill.origin)}
-      </td>
-      <td className="py-[9px] pl-da-lg text-foreground da-body-small">{skill.scope_label}</td>
-      <td className="py-[9px] pl-da-lg">
-        <div className="flex flex-col items-start gap-[2px]">
-          <StatusChip tone={SKILL_TONE[skill.status]}>{skill.status_text}</StatusChip>
-          {replacedBy && (
-            <span className="text-muted-foreground da-caption">Thay bằng {replacedBy}</span>
-          )}
-          {skill.has_testing_version && skill.status !== 'testing' && (
-            <span className="text-muted-foreground da-caption">Có bản đang thử</span>
-          )}
-          {!skill.runnable && (
-            <span className="text-warning da-caption">
-              Không chạy được{skill.not_runnable_reason ? `: ${skill.not_runnable_reason}` : ''}
-            </span>
-          )}
-        </div>
-      </td>
-      <td className="py-[9px] pl-da-lg text-muted-foreground da-mono">
-        {runsText(skill.runs_30d)}
-      </td>
-      {owners && (
-        <td className="py-[9px] pl-da-lg text-muted-foreground da-body-small max-[1279px]:hidden">
-          {skill.owner.name || 'Người khác'}
-        </td>
-      )}
-      <td className="py-[9px] pl-da-lg text-muted-foreground da-caption max-[1279px]:hidden">
-        {formatDate(skill.updated_at)}
-      </td>
-      <td className="py-[9px] pl-da-lg pr-da-lg text-right">
-        <Menu
-          label={`Thao tác với ${skill.name}`}
-          items={[
-            { label: 'Chạy', icon: 'play', onSelect: onRun },
-            { label: 'Sửa', icon: 'edit', onSelect: onEdit },
-            { label: 'Phiên bản', icon: 'layers', onSelect: onVersions },
-            ...(skill.status === 'certified'
-              ? [{ label: 'Chia sẻ', icon: 'users' as const, onSelect: onShare }]
-              : []),
-          ]}
-        />
-      </td>
-    </tr>
   );
 }

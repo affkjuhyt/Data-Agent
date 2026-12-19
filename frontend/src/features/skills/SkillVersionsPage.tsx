@@ -334,7 +334,7 @@ function Versions({ data }: { data: Loaded }) {
                     </td>
                     {canRetire && (
                       <td className="py-da-md pr-da-lg text-right">
-                        {v.status === 'active' && (
+                        {(v.status === 'active' || v.status === 'changes_requested') && (
                           <Button
                             size="sm"
                             kind="ghost"

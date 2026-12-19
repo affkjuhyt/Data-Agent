@@ -1,6 +1,6 @@
 import { nameCode } from '../nameCode';
 import { personNames } from './me';
-import { type Page, api, ok, okAs } from './client';
+import { type Page, V1Error, api, ok, okAs } from './client';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -524,14 +524,15 @@ export interface Tool {
 
 type ToolWire = Schemas['services__api__modules__skill__schemas__ToolView'];
 
-// The catalogue says external_send, an agent's config send_external.
-const LEVEL: Record<string, ToolLevel> = {
+const LEVEL: Record<ToolWire['level'], ToolLevel> = {
   read: 'read',
   write_derived: 'write_derived',
   external_send: 'external',
-  send_external: 'external',
   system_action: 'system',
 };
+
+// An agent's config names the level its own way (send_external, not external_send).
+const CONFIG_LEVEL: Record<string, ToolLevel> = { ...LEVEL, send_external: 'external' };
 
 const readTool = (raw: ToolWire): Tool => ({
   name: raw.code,
@@ -547,41 +548,61 @@ export const listTools = async () => {
 };
 
 /** One agent's use of a tool, from its current config's `tools[]`. */
-export interface ToolUse {
+interface ToolUse {
   agent_id: string;
   agent_name: string;
   permission_level: ToolLevel;
   requires_checkpoint: boolean;
-  allowed_targets: string[] | null;
+  /** The targets are ids of other records; null means the tool is not limited to any. */
+  allowed_target_count: number | null;
 }
 
+/** Agents whose detail is read at once. */
+const DETAIL_BATCH = 6;
+
 /**
- * The agents using each tool, by tool code. The agent list carries no config, so each agent's
- * detail is read; one that cannot be read is left out rather than failing the page.
+ * The agents using each tool, by tool code. The agent list carries no config, so every agent's
+ * detail is read, a batch at a time, over all the list's pages. An agent the viewer may not open
+ * (403, 404) is left out; any other failure throws, so the panel never says "no agent" falsely.
  */
 export const listToolUsage = async (): Promise<Map<string, ToolUse[]>> => {
-  const agents = await ok<Page<Schemas['AgentView']>>(
-    api.GET('/v1/agents', { params: { query: { page_size: 500 } } }),
-  );
-  const details = await Promise.all(
-    agents.items.map((a) =>
-      ok<Schemas['AgentView']>(
-        api.GET('/v1/agents/{id}', { params: { path: { id: a.id } } }),
-      ).catch(() => null),
-    ),
-  );
+  const agents: Schemas['AgentSummary'][] = [];
+  let token = '';
+  do {
+    const page = await ok<Page<Schemas['AgentSummary']>>(
+      api.GET('/v1/agents', {
+        params: { query: { page_size: 100, page_token: token || undefined } },
+      }),
+    );
+    agents.push(...page.items);
+    token = page.next_page_token;
+  } while (token);
   const usage = new Map<string, ToolUse[]>();
-  for (const agent of details) {
-    for (const t of agent?.current_config?.tools ?? []) {
-      const uses = usage.get(t.tool) ?? [];
-      uses.push({
-        agent_id: agent!.id,
-        agent_name: agent!.name,
-        permission_level: LEVEL[t.permission_level] ?? 'read',
-        requires_checkpoint: t.requires_checkpoint,
-        allowed_targets: t.allowed_targets,
-      });
-      usage.set(t.tool, uses);
+  for (let i = 0; i < agents.length; i += DETAIL_BATCH) {
+    const details = await Promise.all(
+      agents.slice(i, i + DETAIL_BATCH).map((a) =>
+        ok<Schemas['AgentView']>(
+          api.GET('/v1/agents/{id}', { params: { path: { id: a.id } } }),
+        ).catch((error: unknown) => {
+          if (error instanceof V1Error && (error.status === 403 || error.status === 404))
+            return null;
+          throw error;
+        }),
+      ),
+    );
+    for (const agent of details) {
+      if (!agent) continue;
+      for (const t of agent.current_config?.tools ?? []) {
+        const uses = usage.get(t.tool) ?? [];
+        uses.push({
+          agent_id: agent.id,
+          agent_name: agent.name,
+          permission_level: CONFIG_LEVEL[t.permission_level] ?? 'read',
+          requires_checkpoint: t.requires_checkpoint,
+          allowed_target_count: t.allowed_targets?.length ?? null,
+        });
+        usage.set(t.tool, uses);
+      }
     }
   }
   return usage;

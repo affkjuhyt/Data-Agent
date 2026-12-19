@@ -19,7 +19,6 @@ import {
   listTools,
   type Skill,
   type Tool,
-  type ToolUse,
 } from '../../lib/v1/skills';
 import { useV1 } from '../../lib/v1/useV1';
 import { SKILL_TONE, TOOL_LEVELS, levelOf } from './labels';
@@ -230,7 +229,6 @@ function ToolsByLevel({ tools }: { tools: Tool[] }) {
 }
 
 function ToolTable({ tools }: { tools: Tool[] }) {
-  const usage = useV1(['listToolUsage'], listToolUsage);
   const [openCode, setOpenCode] = useState<string | null>(null);
   const open = tools.find((t) => t.name === openCode);
   const view = useTableView(tools, {
@@ -280,7 +278,7 @@ function ToolTable({ tools }: { tools: Tool[] }) {
             title={<span className="da-mono">{open.name}</span>}
             onClose={() => setOpenCode(null)}
           >
-            <ToolDetail tool={open} usage={usage} />
+            <ToolDetail tool={open} />
           </DetailPanel>
         )
       }
@@ -288,25 +286,21 @@ function ToolTable({ tools }: { tools: Tool[] }) {
   );
 }
 
-function ToolDetail({
-  tool,
-  usage,
-}: {
-  tool: Tool;
-  usage: ReturnType<typeof useV1<Map<string, ToolUse[]>>>;
-}) {
+/* The agents' configs are read when a panel opens, not with the tab. */
+function ToolDetail({ tool }: { tool: Tool }) {
+  const usage = useV1(['listToolUsage'], listToolUsage);
   return (
-    <div className="flex flex-col gap-4 text-[13px]">
+    <div className="flex flex-col gap-da-lg da-body-small">
       <p>{tool.description}</p>
-      <dl className="flex flex-col gap-0.5">
-        <dt className="text-[12px] text-muted-foreground">Checkpoint mặc định</dt>
+      <dl className="flex flex-col gap-da-xs">
+        <dt className="text-muted-foreground da-caption">Checkpoint mặc định</dt>
         <dd className="da-mono">{tool.default_checkpoint ?? 'Chạy không cần checkpoint'}</dd>
       </dl>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-[12px] text-muted-foreground">Agent đang dùng</h3>
+      <section className="flex flex-col gap-da-sm">
+        <h3 className="text-muted-foreground da-caption">Agent đang dùng</h3>
         <AsyncRegion
           state={usage}
-          what="agent dùng công cụ"
+          what="danh sách agent dùng công cụ"
           skeletonRows={2}
           isEmpty={(map) => !map.has(tool.name)}
           empty={<p className="text-muted-foreground">Chưa agent nào được gán công cụ này.</p>}
@@ -314,13 +308,13 @@ function ToolDetail({
           {(map) => (
             <ul className="flex flex-col divide-y divide-border">
               {map.get(tool.name)?.map((use) => (
-                <li key={use.agent_id} className="flex flex-col gap-0.5 py-2">
+                <li key={use.agent_id} className="flex flex-col gap-da-xs py-da-sm">
                   <span className="text-foreground da-body-strong">{use.agent_name}</span>
                   <span className="text-muted-foreground">
                     {levelOf(use.permission_level).short} ·{' '}
                     {use.requires_checkpoint ? 'cần checkpoint' : 'không cần checkpoint'} ·{' '}
-                    {use.allowed_targets?.length
-                      ? `đích: ${use.allowed_targets.join(', ')}`
+                    {use.allowed_target_count
+                      ? `${use.allowed_target_count} đích được phép`
                       : 'không giới hạn đích'}
                   </span>
                 </li>

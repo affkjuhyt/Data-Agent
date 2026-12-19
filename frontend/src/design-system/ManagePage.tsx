@@ -25,6 +25,8 @@ interface ManageColumn<T> {
   header: ReactNode;
   cell: (row: T) => ReactNode;
   className?: string;
+  /** On the header cell, for what must hide with its column (a responsive `hidden`). */
+  headerClassName?: string;
 }
 
 /**
@@ -212,7 +214,7 @@ export function ManagePage<T>({
                       key={column.id ?? index}
                       view={view}
                       column={column.id}
-                      className="px-3 py-2.5 font-normal"
+                      className={cn('px-3 py-2.5 font-normal', column.headerClassName)}
                     >
                       {column.header}
                     </SortableTh>
