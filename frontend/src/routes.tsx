@@ -9,6 +9,7 @@ const RunDetailPage = React.lazy(() => import('./features/agents/RunDetailPage')
 const DashboardPage = React.lazy(() => import('./features/analysis/DashboardPage'));
 const SystemPage = React.lazy(() => import('./features/admin/SystemPage'));
 const AskDataPage = React.lazy(() => import('./features/ask/AskDataPage'));
+const ConversationsPage = React.lazy(() => import('./features/ask/ConversationsPage'));
 const UsersPage = React.lazy(() => import('./features/admin-access/UsersPage'));
 const DataSpacesPage = React.lazy(() => import('./features/admin-access/DataSpacesPage'));
 const CreateDataSpacePage = React.lazy(() => import('./features/admin-access/CreateDataSpacePage'));
@@ -160,6 +161,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
 
   analyst: {
     ASK: { render: () => <AskDataPage /> },
+    CONVERSATIONS: { render: () => <ConversationsPage /> },
     DASHBOARD: { render: () => <DashboardPage /> },
     // /analyst/sessions lists sessions, /analyst/sessions/<id> opens one as a notebook.
     SESSIONS: { render: () => <SessionsPage /> },

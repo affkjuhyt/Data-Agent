@@ -235,6 +235,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     FORECAST_MODEL: 'FORECAST',
     FORECAST_MODEL_NEW: 'FORECAST',
     FORECAST_LEDGER: 'FORECAST',
+    CONVERSATIONS: 'ASK',
     RECEIPT: 'ASK',
     DOC_ASK: 'ASK',
     WATCH_NEW: 'WATCH',
