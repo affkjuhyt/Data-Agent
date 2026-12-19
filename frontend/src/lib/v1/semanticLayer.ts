@@ -326,7 +326,7 @@ export interface ContextEval {
     result: 'published' | 'released' | 'blocked';
   }[];
   latest_run_label: string;
-  misses: { question: string; expected: string; understood: string; cause: string }[];
+  misses: { id: string; question: string; expected: string; understood: string; cause: string }[];
 }
 
 export type EvalSetWire = components['schemas']['EvalSetDetail'] & {
@@ -404,6 +404,7 @@ export function readContextEval(raw: EvalSetWire): ContextEval {
     })),
     latest_run_label: latest ? `#${latest.id.slice(0, 8)}` : '—',
     misses: (raw.failures ?? []).map((failure) => ({
+      id: failure.item.id,
       question: textFrom(failure.item.input),
       expected: textFrom(failure.item.expected),
       understood: textFrom(failure.result.actual),

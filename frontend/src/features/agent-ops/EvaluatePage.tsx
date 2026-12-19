@@ -78,7 +78,10 @@ export default function EvaluatePage() {
   const [invalid, setInvalid] = useState<string>();
   const [reason, setReason] = useState('');
 
-  useEffect(() => setCurrent(undefined), [routeId]);
+  useEffect(() => {
+    setCurrent(undefined);
+    setTab('current');
+  }, [routeId]);
 
   const state = { ...loaded, data: current !== undefined ? current : loaded.data };
   const rollout = state.data ?? undefined;
@@ -137,7 +140,14 @@ export default function EvaluatePage() {
       <div className="flex min-h-full flex-col">
         {header}
         {routeId ? (
-          rollout && <EvalTimeline agentId={rollout.agent_id} canEdit={canSteward} />
+          <AsyncRegion
+            state={state}
+            what="phiên bản đang thử"
+            isEmpty={(r) => r === null}
+            empty={<NoActiveVersion />}
+          >
+            {(r) => r && <EvalTimeline agentId={r.agent_id} canEdit={canSteward} />}
+          </AsyncRegion>
         ) : (
           <AgentTimeline review={review} canEdit={canSteward} />
         )}
@@ -156,15 +166,7 @@ export default function EvaluatePage() {
           what="phiên bản đang thử"
           skeletonRows={6}
           isEmpty={(r) => r === null}
-          empty={
-            <div className="px-da-3xl pt-da-xl">
-              <EmptyState
-                icon="layers"
-                title="Chưa có phiên bản nào đang thử"
-                description="Agent này không có phiên bản nào đang triển khai. Khi có phiên bản mới, nó chạy bộ đánh giá rồi nhận một phần lượt chạy thật trước khi thay phiên bản cũ."
-              />
-            </div>
-          }
+          empty={<NoActiveVersion />}
         >
           {(r) =>
             r && (
@@ -265,8 +267,10 @@ function Header({
       <PageHeader
         bordered
         breadcrumb={['Agents', TITLE]}
-        title={TITLE}
-        description="Các phiên bản đang nhận một phần lượt chạy thật hoặc chờ duyệt."
+        title={detail ? 'Phiên bản đang thử' : TITLE}
+        description={
+          detail ? undefined : 'Các phiên bản đang nhận một phần lượt chạy thật hoặc chờ duyệt.'
+        }
         tabs={tabs}
         actions={back}
       />
@@ -324,6 +328,25 @@ function Header({
   );
 }
 
+const emptyBox = (props: { title: string; description: string }) => (
+  <div className="px-da-3xl pt-da-xl">
+    <EmptyState icon="layers" {...props} />
+  </div>
+);
+
+const NoDeployments = () =>
+  emptyBox({
+    title: 'Chưa có triển khai nào',
+    description: 'Không có phiên bản nào đang được thử hoặc chờ duyệt.',
+  });
+
+const NoActiveVersion = () =>
+  emptyBox({
+    title: 'Chưa có phiên bản nào đang thử',
+    description:
+      'Agent này không có phiên bản nào đang triển khai. Khi có phiên bản mới, nó chạy bộ đánh giá rồi nhận một phần lượt chạy thật trước khi thay phiên bản cũ.',
+  });
+
 const DEPLOYMENT_STATUS = {
   rolling: { tone: 'info', label: 'Đang triển khai' },
   pending_approval: { tone: 'warning', label: 'Chờ duyệt' },
@@ -361,14 +384,15 @@ function DeploymentList({
   ] as const;
   return (
     <>
-      <div className="grid grid-cols-3 gap-da-lg px-8 pt-da-xl max-[767px]:grid-cols-1 max-[767px]:px-3">
+      <div className="grid grid-cols-3 gap-da-lg px-da-3xl pt-da-xl max-[767px]:grid-cols-1 max-[767px]:px-da-md">
         {cards.map(([label, count]) => (
-          <KpiCard
-            key={label}
-            label={label}
-            value={count === undefined ? undefined : formatNumber(count)}
-            state={count === undefined ? 'loading' : 'default'}
-          />
+          <div key={label} role="group" aria-label={label} className="contents">
+            <KpiCard
+              label={label}
+              value={count === undefined ? undefined : formatNumber(count)}
+              state={count === undefined ? 'loading' : 'default'}
+            />
+          </div>
         ))}
       </div>
       <ManagePage
@@ -396,15 +420,7 @@ function DeploymentList({
             )
           ) : undefined
         }
-        empty={
-          <div className="px-da-3xl pt-da-xl">
-            <EmptyState
-              icon="layers"
-              title="Chưa có phiên bản nào đang thử"
-              description="Mở Đánh giá & triển khai từ một agent trong Đội agent để xem phiên bản đang thử của nó."
-            />
-          </div>
-        }
+        empty={<NoDeployments />}
         onOpen={onOpen}
         columns={[
           {
@@ -445,15 +461,7 @@ function AgentTimeline({
       state={review}
       what="các đợt triển khai"
       isEmpty={() => agents.length === 0}
-      empty={
-        <div className="px-da-3xl pt-da-xl">
-          <EmptyState
-            icon="layers"
-            title="Chưa có phiên bản nào đang thử"
-            description="Mở Đánh giá & triển khai từ một agent trong Đội agent để xem phiên bản đang thử của nó."
-          />
-        </div>
-      }
+      empty={<NoDeployments />}
     >
       {() => (
         <>

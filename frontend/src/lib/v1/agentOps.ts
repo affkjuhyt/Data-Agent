@@ -306,16 +306,18 @@ const withText = (value: unknown, text: string) => ({
   [typeof value === 'object' && value !== null && 'question' in value ? 'question' : 'text']: text,
 });
 
+/** Changing an answer needs a reason (EV-08); only the fields that changed are sent. */
 export const editEvalCase = async (
   item: Schemas['EvalItemView'],
-  edit: { input: string; expected: string },
+  edit: { input?: string; expected?: string; reason: string },
 ) =>
   ok<Schemas['EvalItemView']>(
     api.PATCH('/v1/eval-items/{id}', {
       params: { path: { id: item.id } },
       body: {
-        input: withText(item.input, edit.input),
-        expected: withText(item.expected, edit.expected),
+        ...(edit.input !== undefined && { input: withText(item.input, edit.input) }),
+        ...(edit.expected !== undefined && { expected: withText(item.expected, edit.expected) }),
+        reason: edit.reason,
       },
     }),
   );

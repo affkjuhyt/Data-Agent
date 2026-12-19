@@ -381,7 +381,9 @@ export function createAgentOpsHandlers() {
     }),
     http.patch('*/v1/eval-items/:id', async ({ params, request }) => {
       if (params.id !== MISSED_ITEM_ID) return undefined;
-      const body = (await request.json()) as { input?: { question?: string } };
+      const body = (await request.json()) as { input?: { question?: string }; reason?: string };
+      if ((body.input || 'expected' in body) && !body.reason?.trim())
+        return problem(422, 'validation_failed', 'A reason is required when changing an answer.');
       question = body.input?.question ?? question;
       return HttpResponse.json(missedItem(question));
     }),

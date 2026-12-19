@@ -337,18 +337,21 @@ function evalFixture(): ContextEval {
     latest_run_label: '#58',
     misses: [
       {
+        id: 'miss-1',
         question: 'Nợ xấu miền Bắc quý 3?',
         expected: 'Theo khối Miền Bắc',
         understood: 'Theo địa lý 25 tỉnh',
         cause: 'Thuật ngữ mơ hồ',
       },
       {
+        id: 'miss-2',
         question: 'Khách hàng mới tháng 9 vay bao nhiêu?',
         expected: 'Mở TK trong 90 ngày',
         understood: 'Mở TK trong tháng 9',
         cause: 'Thiếu ví dụ',
       },
       {
+        id: 'miss-3',
         question: 'Dư nợ thẻ tín dụng hôm qua?',
         expected: 'Từ chối: nguồn thiếu 6 ngày',
         understood: 'Trả số của 6 ngày trước',

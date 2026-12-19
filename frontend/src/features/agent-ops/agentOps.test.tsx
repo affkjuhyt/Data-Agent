@@ -11,6 +11,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
 import { deploymentFixture, evalRunFixture, ROLLOUT_AGENT_ID } from '../../mocks/agentOps';
+import { editEvalCase } from '../../lib/v1/agentOps';
 import { createHandlers } from '../../mocks/handlers';
 import EvaluatePage from './EvaluatePage';
 import OrchestrationPage from './OrchestrationPage';
@@ -42,8 +43,7 @@ const renderWith = (page: ReactElement, ...overrides: RequestHandler[]) => {
 
 const DEPLOYMENT_ID = 'dep-collect-6';
 const cardValue = (label: string) =>
-  within(screen.getAllByText(label)[0].parentElement!.parentElement!).getByText(/^\d+$/)
-    .textContent;
+  within(screen.getByRole('group', { name: label })).getByText(/^\d+$/).textContent;
 
 describe('EvaluatePage', () => {
   it('counts the deployments in the three cards', async () => {
@@ -75,7 +75,7 @@ describe('EvaluatePage', () => {
       http.get('*/v1/deployments', () => HttpResponse.json({ items: [], next_page_token: '' })),
     );
     expect(
-      await screen.findByText(/Mở Đánh giá & triển khai từ một agent/, {}, SLOW),
+      await screen.findByText('Không có phiên bản nào đang được thử hoặc chờ duyệt.', {}, SLOW),
     ).toBeInTheDocument();
     expect(['Đang triển khai', 'Chờ duyệt', 'Rollback 30 ngày'].map(cardValue)).toEqual([
       '0',
@@ -104,12 +104,37 @@ describe('EvaluatePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
     const runs = await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW);
     expect(within(runs).getAllByRole('row')).toHaveLength(3);
-    expect(within(runs).getByText('97,5%')).toBeInTheDocument();
-    const missed = within(screen.getByRole('list', { name: 'Câu chưa đạt' }));
+    expect(within(runs).getByText('6')).toBeInTheDocument();
+    const missed = within(screen.getByRole('table', { name: 'Câu sai' }));
     expect(missed.getByText('Khách quá hạn 2 ngày, đã nhắc hôm qua')).toBeInTheDocument();
+    expect(missed.getByText('Nhắc lại sau 24 giờ')).toBeInTheDocument();
+    expect(missed.getByText('Nhắc sớm hơn 48 giờ')).toBeInTheDocument();
+  });
+
+  it('shows the empty state on Dòng thời gian when the agent has no deployment', async () => {
+    routeId = 'agent-reconcile';
+    renderWith(<EvaluatePage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    expect(await screen.findByText('Chưa có phiên bản nào đang thử', {}, SLOW)).toBeInTheDocument();
+  });
+
+  it('goes back to Hiện tại when a deployment is opened from the list', async () => {
+    const view = renderWith(<EvaluatePage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    expect(screen.getByRole('tab', { name: 'Dòng thời gian' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    routeId = DEPLOYMENT_ID;
+    view.rerender(
+      <ToastProvider>
+        <EvaluatePage />
+      </ToastProvider>,
+    );
     expect(
-      missed.getByText(/Agent trả lời: Nhắc lại sau 24 giờ · Nhắc sớm hơn 48 giờ/),
+      await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW),
     ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Hiện tại' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('re-runs the set with Chạy lại', async () => {
@@ -126,9 +151,14 @@ describe('EvaluatePage', () => {
     );
   });
 
-  it('edits a missed case in place', async () => {
+  it('edits a missed case with a reason and sends only what changed', async () => {
     routeId = DEPLOYMENT_ID;
+    let sent: unknown;
     renderWith(<EvaluatePage />);
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PATCH' && request.url.includes('/v1/eval-items/'))
+        sent = await request.clone().json();
+    });
     await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
     fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }, SLOW));
@@ -136,9 +166,32 @@ describe('EvaluatePage', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Đầu vào' }), {
       target: { value: 'Khách quá hạn 5 ngày' },
     });
+    // Without a reason the save stays closed.
+    expect(within(dialog).getByRole('button', { name: 'Lưu' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Lý do' }), {
+      target: { value: 'Đề bài cũ sai số ngày' },
+    });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
     expect(await screen.findByText('Đã sửa tình huống')).toBeInTheDocument();
+    expect(sent).toEqual({
+      input: { question: 'Khách quá hạn 5 ngày' },
+      reason: 'Đề bài cũ sai số ngày',
+    });
+    server.events.removeAllListeners();
     expect(await screen.findByText('Khách quá hạn 5 ngày', {}, SLOW)).toBeInTheDocument();
+  });
+
+  it('is refused by the api when an answer changes without a reason', async () => {
+    server.use(...createHandlers());
+    await expect(
+      editEvalCase({ id: 'item-missed', input: { question: 'a' }, expected: {} } as never, {
+        input: 'b',
+        reason: '',
+      }),
+    ).rejects.toThrow('A reason is required when changing an answer.');
   });
 
   it('hides what the viewer lacks the capability for', async () => {
