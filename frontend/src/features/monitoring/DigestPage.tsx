@@ -10,14 +10,14 @@ import { useV1 } from '../../lib/v1/useV1';
 /*
  * "P08 · Bản tin · Đọc" (2272:16218, UC-08-04): the reports and digests sent to the reader, newest
  * first and unread ones dotted, beside the one being read — what changed, the key figures, why, and
- * what waits on a decision (open ones lead to Cần bạn). Opened without an id, the newest is shown.
+ * what waits on a decision (open ones open the bell on Chờ bạn). Opened without an id, the newest is shown.
  * The api's run has only its status and rendered files, so a block the run does not carry is
  * left out rather than drawn empty.
  */
 const DELTA = { up_bad: 'text-error', up_good: 'text-success', neutral: 'text-muted-foreground' };
 
 export default function DigestPage() {
-  const { routeId, navigate } = useAppState();
+  const { routeId, navigate, openInbox } = useAppState();
   const list = useV1(['listMyDigests'], listMyDigests);
   const id = routeId || list.data?.items[0]?.id;
   const run = useV1(['getReportRun', id], id ? () => getReportRun(id) : null);
@@ -71,7 +71,7 @@ export default function DigestPage() {
               <Reading
                 run={r}
                 title={r.title ?? list.data?.items.find((d) => d.id === r.id)?.title ?? 'Bản tin'}
-                onOpenDecision={() => navigate('needs-you')}
+                onOpenDecision={() => openInbox(true)}
               />
             )}
           </AsyncRegion>

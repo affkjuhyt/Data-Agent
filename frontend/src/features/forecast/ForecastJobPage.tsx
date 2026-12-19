@@ -107,7 +107,7 @@ export default function ForecastJobPage() {
 }
 
 function JobBody({ job, onChanged }: { job: ForecastJob; onChanged: () => void }) {
-  const { navigate } = useAppState();
+  const { navigate, openInbox } = useAppState();
   const done = job.status === 'done';
   const title = job.session?.title ?? `Việc dự báo · ${job.metric_name}`;
   return (
@@ -189,7 +189,7 @@ function JobBody({ job, onChanged }: { job: ForecastJob; onChanged: () => void }
             )}
           </Card>
         </div>
-        <aside className="flex w-[400px] shrink-0 flex-col gap-da-xl" aria-label="Cần bạn">
+        <aside className="flex w-[400px] shrink-0 flex-col gap-da-xl" aria-label="Chờ bạn">
           {job.assumption_request && (
             <AssumptionCard
               request={job.assumption_request}
@@ -198,8 +198,15 @@ function JobBody({ job, onChanged }: { job: ForecastJob; onChanged: () => void }
             />
           )}
           {job.status === 'waiting_human' && !job.assumption_request && (
-            <Notice tone="warning" action={<LinkButton area="needs-you">Mở Cần bạn</LinkButton>}>
-              Agent Dự báo đang chờ bạn xác nhận giả định trong Cần bạn.
+            <Notice
+              tone="warning"
+              action={
+                <Button kind="secondary" onClick={() => openInbox(true)}>
+                  Mở Chờ bạn
+                </Button>
+              }
+            >
+              Agent Dự báo đang chờ bạn xác nhận giả định.
             </Notice>
           )}
           <p className="text-muted-foreground da-caption">

@@ -114,7 +114,7 @@ ORDER BY seq;
 | Step | What the person approved of their own |
 | --- | --- |
 | `proposal.review`, `proposal.accept_edit`, `proposal.second_step` | a proposal they made, an edit they wrote, or the second step after their own first |
-| `hitl.approve`, `hitl.chain_step`, `hitl.excluded_approver` | a request in Cần bạn they raised, a second step of a chain they already decided, a request whose module named them as not to decide it |
+| `hitl.approve`, `hitl.chain_step`, `hitl.excluded_approver` | an open request they raised, a second step of a chain they already decided, a request whose module named them as not to decide it |
 | `dataset_version.certify` | a dataset version they created |
 | `knowledge_page.certify` | a knowledge page version they wrote or reviewed |
 | `data_product.owner`, `data_product.steward`, `data_product.publish` | naming themselves owner of a product they create, holding owner and steward at once, publishing a P06 product they drafted |
@@ -278,7 +278,7 @@ With `seed_demo: true` (the dev inventory's setting) the `db-init` Job loads:
 | `deploy/docker/sql/v3-adventureworks-context.sql` | `DS-AW`: 28 verified queries (R1-08) and the eval set "Câu hỏi AdventureWorks" (R1-12, the 61 cases of `deploy/docker/eval/ds-aw-cases.yaml`, blind sheet `docs/v3/eval/ds-aw-blind-sheet.md`). Seeded before the scan: a verified query's tables resolve to the scanned datasets when it runs |
 | `deploy/docker/sql/v3-adventureworks-documents.sql` | `DS-AW`'s documents, two collections: Vietnamese business documents of the fictional Adventure Works Cycles (metric definitions and the decision that replaces them, promotions with the dates of `dim_promotion`, budget policy, call-centre procedure, a final and a contradicting preliminary quarterly report, a letter carrying a prompt injection) and the eight genuine AdventureWorks product manuals with an English return policy. The files are `deploy/docker/adventureworks-docs/`, put in `da-raw-docs` by `minio-init`; pages and chunks are generated with worker-document's own extractor and chunker by `make adventureworks-documents` (a stale seed fails the worker-document unit suite). `model/eval/cases/retrieval.jsonl` is scored over them (`make eval-retrieval`) |
 | `deploy/docker/sql/v3-agent-seed.sql` | `DS-AW`: four agents (biên gộp Internet, doanh thu theo kênh, tồn kho, điều phối), their runs (running, waiting for a person, failed, succeeded, one lead run with two delegated ones), a rolling deployment, one skill waiting for review and one suggestion; the figures in their narratives are AdventureWorksDW's. Re-applied, the runs move back into the last day so the operations screen stays populated. Read by `tests/integration/test_agent_screens_e2e.py` |
-| `deploy/docker/sql/v3-screen-audit-seed.sql` | `DS-AW`: sparse rows so screen-audit / empty rails open (Cần bạn proposals & HITL, glossary, knowledge page, period close, crawl source, pipeline, optional mart/product/monitor when a dataset or active metric exists, report digest + notification, access request, extraction schema, quality rule). Applied after the agent seed |
+| `deploy/docker/sql/v3-screen-audit-seed.sql` | `DS-AW`: sparse rows so screen-audit / empty rails open (open proposals & HITL requests, glossary, knowledge page, period close, crawl source, pipeline, optional mart/product/monitor when a dataset or active metric exists, report digest + notification, access request, extraction schema, quality rule). Applied after the agent seed |
 | `k8s_openbao` role | OpenBao secret `secret/tenants/<tenant>/demo-postgres`, the demo PostgreSQL source's login |
 
 **AdventureWorksDW** (Microsoft's sample warehouse of a bicycle maker, MIT) is the test dataset. `make adventureworks` fetches it at the commit pinned in `tests/e2e/adventureworks/sources.json` (sha256-checked, cached in `~/.cache/dataagent/adventureworks`), converts the SQL Server script to PostgreSQL (snake_case names) and reloads the database `adventureworks_dw` of the cluster in one transaction, granting `app_user` SELECT only. Then scan the DS-AW source and import its model:
@@ -649,14 +649,14 @@ The run stops at `in_review`; publishing is a person's action. Its event is `acq
   required fields come out with a value in under 95% of the cells drifted: `acquire.schema_drift`
   (`acquire.schema.drift_detected`). Minor (80% or more, every key field still read): the run stays
   `in_review`. Major (under 80%, a key field lost, or no record at all): the run is `quarantined`,
-  the source `paused` (reason `schema_drift`) and its owner gets a Cần bạn request (`schema_drift`).
+  the source `paused` (reason `schema_drift`) and its owner gets an open request (`schema_drift`) on the source's page.
   One drift per source and version stays open; later runs that drift the same way add none. Either
   way the crawler sends `acquire.schema.inference_requested` (bounded excerpts of at most three
   pages, the rest kept back) to worker-agent (`crawl_schemas.py`, role `responder`), whose model
   answers `acquire.schema.draft_proposed`; the crawler compiles the draft, keeps an approved
   version's fields and takes only their locators, tests it on the pages kept back and writes it as
   a version: `testing` at 95% of required fields (the owner approves it with `:approve`, a minor
-  drift's owner gets the Cần bạn request then), `rejected` below. What happened is on the drift's
+  drift's owner gets the request then), `rejected` below. What happened is on the drift's
   `signals.proposal` and in `acquire.schema.inferred` (`outcome`: `proposed`, `below_accuracy`,
   `invalid`, `no_draft`). Nothing is approved automatically; a source keeps extracting with its
   active version until a person approves another. A source with no schema gets its samples from

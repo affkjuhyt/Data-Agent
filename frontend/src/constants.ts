@@ -201,7 +201,7 @@ export function visibleRails(area: AreaId, surface: Surface): RailGroup[] | unde
 }
 
 /** Areas that open on their own full-width page rather than on a sidebar page. */
-export const AREA_LANDING: ReadonlySet<AreaId> = new Set(['home', 'needs-you']);
+export const AREA_LANDING: ReadonlySet<AreaId> = new Set(['home']);
 
 /**
  * The page an app opens on: the first sidebar item the viewer sees (undefined = the area's

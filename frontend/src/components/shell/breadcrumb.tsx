@@ -46,8 +46,6 @@ const ALIAS: Record<string, { area: AreaId; page?: string }> = {
   'Tài liệu': { area: 'data', page: 'COLLECTIONS' },
   'Data product': { area: 'data', page: 'ANSWER_PRODUCTS' },
   'Tạo agent': { area: 'agents', page: 'BUILDER' },
-  Duyệt: { area: 'needs-you', page: 'APPROVAL' },
-  'Duyệt thay đổi': { area: 'needs-you', page: 'PROPOSAL' },
   'Hồ sơ': { area: 'account', page: 'PROFILE' },
   'Thông báo': { area: 'account', page: 'NOTIFICATIONS' },
   'Phím tắt': { area: 'account', page: 'SHORTCUTS' },

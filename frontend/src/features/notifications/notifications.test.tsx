@@ -55,7 +55,7 @@ describe('NotificationDrawer', () => {
     expect(onClose).toHaveBeenCalled();
     expect(onOpenTarget).toHaveBeenCalledWith({
       area: 'home',
-      query: { request: 'proposal-214' },
+      query: { request: 'hitl-adjust-214' },
     });
   });
 
@@ -88,6 +88,14 @@ describe('the bell tabs', () => {
       expect.stringMatching(/^Chờ bạn/),
       'Đã xử lý',
     ]);
+  });
+
+  it('opens on the tab it is given', async () => {
+    drawer({ tab: 'pending' });
+    expect(await screen.findByRole('tab', { name: /Chờ bạn/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('a Chờ bạn row opens requestHref(row)', async () => {

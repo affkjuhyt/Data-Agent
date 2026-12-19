@@ -34,12 +34,15 @@ interface AppStateContextType {
 
   /* Navigation imperatives */
   navigate: (moduleId: AreaId, subId?: string, id?: string, options?: NavigateOptions) => void;
-  /** The record a detail page shows: the third URL segment, /needs-you/proposal/<id>. */
+  /** The record a detail page shows: the third URL segment, /agents/run/<id>. */
   routeId: string | undefined;
   /** The HITL request the request drawer shows, from ?request= on any page. */
   requestId: string | undefined;
   /** Opens the drawer on a request (a history entry), or closes it (null, in place). */
   openRequest: (id: string | null) => void;
+  /** The bell open on "Chờ bạn", from ?inbox=open on any page. */
+  inboxOpen: boolean;
+  openInbox: (open: boolean) => void;
 }
 
 /** `query` is added to the page's address, on another app's host too. */
@@ -93,7 +96,9 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
   /* Routing state: the router's location is the single source of truth (router.tsx). */
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-  const requestId = new URLSearchParams(searchStr).get('request') || undefined;
+  const params = new URLSearchParams(searchStr);
+  const requestId = params.get('request') || undefined;
+  const inboxOpen = params.get('inbox') === 'open';
   const routerNavigate = useNavigate();
   const current = useMemo(() => routeOf(pathname), [pathname]);
   const activeModule = current.module;
@@ -134,8 +139,9 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
       // A new page is a history entry, so Back returns from a detail page to its list. The query
       // string stays: Keycloak reads ?code=&state= from it on its redirect back.
       const search = new URLSearchParams(window.location.search);
-      // The request drawer belongs to the page it was opened on.
+      // The request drawer and the bell belong to the page they were opened on.
       search.delete('request');
+      search.delete('inbox');
       for (const [key, value] of Object.entries(options.query ?? {})) search.set(key, value);
       const query = search.toString();
       void routerNavigate({
@@ -146,15 +152,21 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
     [routerNavigate],
   );
 
-  const openRequest = useCallback(
-    (id: string | null) => {
+  // Opening is a history entry, so Back closes; closing replaces it in place.
+  const setParam = useCallback(
+    (key: string, value: string | null) => {
       const search = new URLSearchParams(searchStr);
-      if (id) search.set('request', id);
-      else search.delete('request');
+      if (value) search.set(key, value);
+      else search.delete(key);
       const query = search.toString();
-      void routerNavigate({ href: `${pathname}${query ? `?${query}` : ''}`, replace: !id });
+      void routerNavigate({ href: `${pathname}${query ? `?${query}` : ''}`, replace: !value });
     },
     [pathname, searchStr, routerNavigate],
+  );
+  const openRequest = useCallback((id: string | null) => setParam('request', id), [setParam]);
+  const openInbox = useCallback(
+    (open: boolean) => setParam('inbox', open ? 'open' : null),
+    [setParam],
   );
 
   const setActiveModule = useCallback((id: AreaId) => navigate(id, subTab[id]), [navigate, subTab]);
@@ -188,6 +200,8 @@ export const AppStateProvider = ({ children }: { children: ReactNode }) => {
         routeId,
         requestId,
         openRequest,
+        inboxOpen,
+        openInbox,
       }}
     >
       {children}

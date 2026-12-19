@@ -20,7 +20,7 @@ import { askInAnalyst } from '../ask/askInAnalyst';
 const SAMPLE_QUESTION = 'Doanh thu theo khu vực quý 3 là bao nhiêu?';
 
 export default function HowItWorksPage() {
-  const { navigate } = useAppState();
+  const { navigate, openInbox } = useAppState();
   const sources = useV1(['listSources'], listSources);
   const metrics = useV1(['listMetrics'], listMetrics);
   const terms = useV1(['listTerms'], listTerms);
@@ -74,7 +74,7 @@ export default function HowItWorksPage() {
       title: 'Bạn quyết định',
       text: 'Agent dừng hỏi khi cần. Quyết định của bạn có thể thành quy tắc cho lần sau.',
       badge: count(inbox.data?.items.length, 'việc chờ bạn'),
-      open: () => navigate('needs-you'),
+      open: () => openInbox(true),
     },
   ];
 

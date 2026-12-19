@@ -5,7 +5,7 @@
  */
 import type { IconName } from '../../design-system/Icon';
 
-export type AreaId = 'home' | 'needs-you' | 'agents' | 'analyst' | 'data' | 'admin' | 'account';
+export type AreaId = 'home' | 'agents' | 'analyst' | 'data' | 'admin' | 'account';
 
 export interface AreaDef {
   id: AreaId;
@@ -19,7 +19,6 @@ export interface AreaDef {
 
 export const AREAS: AreaDef[] = [
   { id: 'home', label: 'Trang chủ' },
-  { id: 'needs-you', label: 'Cần bạn' },
   {
     id: 'agents',
     label: 'Agents',

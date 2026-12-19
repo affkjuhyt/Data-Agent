@@ -34,7 +34,7 @@ import { dayGroupOf, routeOf, type NotificationRoute } from './notificationRoute
  * scrim and ✕ close it; focus returns to the bell. "Chờ bạn" lists every request pending for the
  * viewer and opens one on its object's page; "Đã xử lý" what was settled this week.
  */
-type Tab = 'feed' | 'pending' | 'resolved';
+type BellTab = 'feed' | 'pending' | 'resolved';
 type Filter = 'all' | NotificationCategory;
 
 const CHANNEL_LABEL: Record<NotificationChannel, string> = {
@@ -47,25 +47,30 @@ const CHANNEL_LABEL: Record<NotificationChannel, string> = {
 
 export function NotificationDrawer({
   open,
+  tab = 'feed',
   onClose,
   onOpenTarget,
 }: {
   open: boolean;
+  /** The tab it opens on. */
+  tab?: BellTab;
   onClose: () => void;
   onOpenTarget: (route: NotificationRoute) => void;
 }) {
   if (!open) return null;
-  return <DrawerBody onClose={onClose} onOpenTarget={onOpenTarget} />;
+  return <DrawerBody key={tab} initialTab={tab} onClose={onClose} onOpenTarget={onOpenTarget} />;
 }
 
 function DrawerBody({
+  initialTab,
   onClose,
   onOpenTarget,
 }: {
+  initialTab: BellTab;
   onClose: () => void;
   onOpenTarget: (route: NotificationRoute) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('feed');
+  const [tab, setTab] = useState<BellTab>(initialTab);
   const preferences = useV1(['getNotificationPreferences'], getNotificationPreferences);
   return (
     <Drawer
@@ -84,7 +89,7 @@ function DrawerBody({
       }
     >
       <div className="flex flex-col gap-da-lg">
-        <Tabs<Tab>
+        <Tabs<BellTab>
           label="Ngăn thông báo"
           value={tab}
           onChange={setTab}

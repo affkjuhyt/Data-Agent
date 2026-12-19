@@ -49,7 +49,17 @@ export function AppShell({
   /** The space picked on "v3.1 · Chọn Data Space" before the shell opened; '' = Toàn tổ chức. */
   initialSpaceId?: string;
 }) {
-  const { activeModule, subTab, navigate, user, dataSpace, setDataSpace, routeId } = useAppState();
+  const {
+    activeModule,
+    subTab,
+    navigate,
+    user,
+    dataSpace,
+    setDataSpace,
+    routeId,
+    inboxOpen,
+    openInbox,
+  } = useAppState();
   const { logout, me } = useAuth();
   const area = activeModule as AreaId;
   // The Data Space switcher ("v3.1 · Chọn Data Space"): the spaces the viewer belongs to
@@ -248,10 +258,15 @@ export function AppShell({
         needsYouCount={counts.needsYou}
         canPrepare={canPrepare}
         onSelect={(tabArea, tabPage) => navigate(tabArea, tabPage)}
+        onOpenInbox={() => openInbox(true)}
       />
       <NotificationDrawer
-        open={notificationsOpen}
-        onClose={() => setNotificationsOpen(false)}
+        open={notificationsOpen || inboxOpen}
+        tab={inboxOpen ? 'pending' : 'feed'}
+        onClose={() => {
+          setNotificationsOpen(false);
+          if (inboxOpen) openInbox(false);
+        }}
         onOpenTarget={(route) =>
           navigate(route.area, route.page ?? landingOf(route.area), route.id, {
             query: route.query,
@@ -264,9 +279,9 @@ export function AppShell({
         surface={shownSurface}
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        onNavigate={(target, page) => {
+        onNavigate={(target, page, query) => {
           setPaletteOpen(false);
-          navigate(target, page ?? landingOf(target));
+          navigate(target, page ?? landingOf(target), undefined, { query });
         }}
       />
     </div>

@@ -23,6 +23,8 @@ const shell = vi.hoisted(() => ({
   spaceHeld: null as string[] | null,
   navigate: vi.fn(),
   setDataSpace: vi.fn(),
+  inboxOpen: false,
+  openInbox: vi.fn(),
 }));
 shell.setDataSpace.mockImplementation((space: { id: string; name: string } | null) => {
   shell.dataSpace = space;
@@ -40,6 +42,8 @@ vi.mock('../../AppStateContext', () => ({
     dataSpace: shell.dataSpace,
     setDataSpace: shell.setDataSpace,
     routeId: undefined,
+    inboxOpen: shell.inboxOpen,
+    openInbox: shell.openInbox,
   }),
 }));
 vi.mock('../../lib/AuthProvider', () => ({
@@ -60,20 +64,22 @@ vi.mock('./useShellCounts', () => ({ useShellCounts: () => ({ needsYou: 3 }) }))
 vi.mock('./useRailCounts', () => ({ useRailCounts: () => ({}) }));
 vi.mock('./AgentPanel', () => ({ AgentPanel: () => null }));
 vi.mock('../../features/notifications/NotificationDrawer', () => ({
-  NotificationDrawer: () => null,
+  NotificationDrawer: ({ open, tab }: { open: boolean; tab: string }) =>
+    open ? <p>chuông: {tab}</p> : null,
 }));
 
 const openShell = (
   area: string,
   held: string[] = [],
   subTab: Record<string, string> = {},
-  opening: Partial<Pick<typeof shell, 'dataSpace' | 'spaceHeld'>> = {},
+  opening: Partial<Pick<typeof shell, 'dataSpace' | 'spaceHeld' | 'inboxOpen'>> = {},
 ) => {
   shell.area = area;
   shell.subTab = subTab;
   shell.held = new Set(held);
   shell.dataSpace = { id: 'aw', name: 'AdventureWorks' };
   shell.spaceHeld = null;
+  shell.inboxOpen = false;
   Object.assign(shell, opening);
   shell.navigate.mockClear();
   shell.setDataSpace.mockClear();
@@ -85,6 +91,11 @@ const openShell = (
 };
 
 describe('AppShell', () => {
+  it('?inbox=open opens the bell on Chờ bạn', () => {
+    openShell('home', [], {}, { inboxOpen: true });
+    expect(screen.getByText('chuông: pending')).toBeInTheDocument();
+  });
+
   it('opens the app switcher on the four apps, Quản trị only for an admin', async () => {
     const user = userEvent.setup();
     const { unmount } = openShell('agents');
@@ -357,7 +368,7 @@ describe('CommandPalette', () => {
     await user.type(field(), '/duyet');
     expect(screen.getAllByRole('option')).toHaveLength(1);
     await user.keyboard('{Enter}');
-    expect(onNavigate).toHaveBeenCalledWith('needs-you', undefined);
+    expect(onNavigate).toHaveBeenCalledWith('home', undefined, { inbox: 'open' });
   });
 
   it('goes to any rail screen by name, from the same rails the shell draws', async () => {
@@ -367,7 +378,7 @@ describe('CommandPalette', () => {
     await user.type(field(), 'theo doi');
     expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual(['Theo dõi']);
     await user.keyboard('{Enter}');
-    expect(onNavigate).toHaveBeenCalledWith('analyst', 'WATCH');
+    expect(onNavigate).toHaveBeenCalledWith('analyst', 'WATCH', undefined);
   });
 
   it('leaves out a rail screen the viewer may not open, as the rail does', async () => {

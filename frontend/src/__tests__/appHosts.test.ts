@@ -86,7 +86,15 @@ test('analysis is an alias of analyst', () => {
 test.each([
   ['/agents/run/7', 'x.com', { href: 'https://agents.x.com/run/7', external: true }],
   ['/analysis/alerts/3', 'x.com', { href: 'https://analyst.x.com/alerts/3', external: true }],
-  ['/needs-you/proposal/9', 'x.com', { href: '/needs-you/proposal/9', external: false }],
+  ['/needs-you', 'x.com', { href: '/home?inbox=open', external: false }],
+  ['/needs-you/proposal/9', 'x.com', { href: '/home/request/9', external: false }],
+  ['/needs-you/approval/9', 'x.com', { href: '/home/request/9', external: false }],
+  ['/needs-you/conflict/7', 'x.com', { href: '/home?request=7', external: false }],
+  [
+    '/needs-you/proposal/9',
+    'agents.x.com',
+    { href: 'https://x.com/home/request/9', external: true },
+  ],
   ['/admin/access/policies/5', 'x.com', { href: 'https://admin.x.com/policies', external: true }],
   ['/admin/access/policies', 'x.com', { href: 'https://admin.x.com/policies', external: true }],
   ['/data/datasets/5', 'x.com', { href: 'https://data.x.com/catalog', external: true }],
@@ -104,6 +112,12 @@ test('resolveLegacy in prefix mode only renames aliases', () => {
   expect(resolveLegacy('/admin/access/policies/5', { hosts: null })?.href).toBe('/admin/policies');
   expect(resolveLegacy('/data/datasets/5', { hosts: null })?.href).toBe('/data/catalog');
   expect(resolveLegacy('/agents/run/7/extra', { hosts: null })).toBeNull();
+  expect(resolveLegacy('/needs-you', { hosts: null })?.href).toBe('/home?inbox=open');
+  expect(resolveLegacy('/needs-you/proposal/p%201', { hosts: null })?.href).toBe(
+    '/home/request/p%201',
+  );
+  expect(resolveLegacy('/needs-you/conflict/7', { hosts: null })?.href).toBe('/home?request=7');
+  expect(resolveLegacy('/needs-you/other/7', { hosts: null })?.href).toBe('/home?inbox=open');
 });
 
 describe('every route on its own host', () => {

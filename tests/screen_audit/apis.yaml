@@ -6,21 +6,11 @@ screens:
     primary_gets: ["/v1/me", "/v1/inbox"]
   home/HOW_IT_WORKS:
     primary_gets: ["/v1/me"]
-
-  needs-you/_:
+  # An old /needs-you/proposal/<id> link: the request whose source_ref is the proposal.
+  home/REQUEST:
+    needs_id: true
+    seed_id: a0000000-0000-0000-0000-000000aa1c01
     primary_gets: ["/v1/inbox"]
-  needs-you/PROPOSAL:
-    needs_id: true
-    seed_id: a0000000-0000-0000-0000-000000aa1c01
-    primary_gets: ["/v1/proposals/{id}"]
-  needs-you/CONFLICT:
-    needs_id: true
-    seed_id: a0000000-0000-0000-0000-000000aa1c03
-    primary_gets: ["/v1/hitl-requests/{id}"]
-  needs-you/APPROVAL:
-    needs_id: true
-    seed_id: a0000000-0000-0000-0000-000000aa1c01
-    primary_gets: ["/v1/proposals/{id}"]
 
   agents/TEAM:
     primary_gets: ["/v1/agents"]

@@ -22,11 +22,11 @@ import {
 import { invalidateV1, useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 /*
- * "P07 · Quy tắc từ quyết định" (2302:19305, UC-07-08): a rule drafted from a decision in Cần
- * bạn. Bordered header (where it came from), the rule in KHI … THÌ form, what it would have done
+ * "P07 · Quy tắc từ quyết định" (2302:19305, UC-07-08): a rule drafted from a decision on a
+ * request. Bordered header (where it came from), the rule in KHI … THÌ form, what it would have done
  * over the last 30 days — including how many cases it would have decided differently from the
  * person, which is what the owner must judge — and on the right how long it holds. The draft is
- * already in its owner's Cần bạn; it is dropped (with a reason), backtested again, or switched on
+ * already waiting on its owner; it is dropped (with a reason), backtested again, or switched on
  * by the owner. It never applies itself.
  */
 const STATUS: Record<
@@ -51,7 +51,7 @@ export default function DecisionRulePage() {
         <EmptyState
           icon="check"
           title="Không có quy tắc nháp nào"
-          description="Chọn “Ghi nhớ thành quy tắc” khi trả lời một việc Cần bạn để tạo quy tắc từ quyết định."
+          description="Chọn “Ghi nhớ thành quy tắc” khi trả lời một yêu cầu để tạo quy tắc từ quyết định."
         />
       </div>
     );
@@ -84,7 +84,7 @@ function RuleBody({ rule }: { rule: DecisionRule }) {
         setConfirmDiscard(false);
         if (verb === 'discard') {
           toast({ tone: 'success', message: 'Đã bỏ bản nháp quy tắc' });
-          navigate('needs-you');
+          navigate('account', 'RULES');
           return;
         }
         toast(
@@ -141,7 +141,7 @@ function RuleBody({ rule }: { rule: DecisionRule }) {
       {draft && (
         <div className="px-da-3xl pt-da-lg">
           <Notice tone="info">
-            Bản nháp đã nằm trong Cần bạn của chủ sở hữu; quy tắc chỉ áp dụng khi chủ sở hữu bật.
+            Bản nháp đang chờ chủ sở hữu; quy tắc chỉ áp dụng khi chủ sở hữu bật.
           </Notice>
         </div>
       )}
@@ -172,8 +172,7 @@ function RuleBody({ rule }: { rule: DecisionRule }) {
             ))}
           </dl>
           <p className="text-foreground da-body-small">
-            Mỗi lần quy tắc tự xử lý được ghi vào Cần bạn · Quy tắc tự xử lý; ai cũng có thể mở lại
-            một vụ.
+            Mỗi lần quy tắc tự xử lý được ghi vào Chờ bạn · Đã xử lý; ai cũng có thể mở lại một vụ.
           </p>
         </aside>
       </div>
@@ -191,7 +190,7 @@ function RuleBody({ rule }: { rule: DecisionRule }) {
         }}
       >
         <span className="flex flex-col gap-da-sm">
-          Quyết định gốc vẫn giữ nguyên. Các vụ tương tự sẽ tiếp tục được hỏi qua Cần bạn.
+          Quyết định gốc vẫn giữ nguyên. Các vụ tương tự sẽ tiếp tục được hỏi bạn.
           <Textarea
             aria-label="Lý do bỏ"
             placeholder="Lý do bỏ (bắt buộc)"

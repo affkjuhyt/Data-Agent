@@ -21,7 +21,7 @@ export interface AppNotification {
    * Where the row leads. A resource kind and id rather than a URL, so the client builds the
    * route itself and a notification can never send the user to an arbitrary address.
    */
-  target: { kind: 'hitl' | 'proposal' | 'run'; id: string } | null;
+  target: { kind: 'hitl' | 'run'; id: string } | null;
 }
 
 /** GET /v1/me/notifications as the api sends it (NotificationView); the mock adds the screen's fields. */
