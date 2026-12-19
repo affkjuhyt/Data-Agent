@@ -40,7 +40,7 @@ nằm ngoài `/v1` (gateway chỉ route `/v1`).
 | --- | --- | --- | --- |
 | Hỏi đáp, Truy vấn | `qa` | Nguồn và danh mục | `catalog` |
 | Phiên làm việc | `workspace` | Nạp dữ liệu | `ingest` |
-| Cần bạn và đánh giá | `inbox`, `eval` | Tài liệu | `document` |
+| Hộp duyệt và đánh giá (catalogue: `Cần bạn và đánh giá`) | `inbox`, `eval` | Tài liệu | `document` |
 | Agent | `agent` | Biến đổi dữ liệu | `pipeline`, `context` |
 | Kỹ năng | `skill` | Lớp ngữ cảnh | `context` |
 | Xung đột | `conflict` | Theo dõi, báo cáo, thông báo | `monitor`, `notify`, `agent` |
@@ -249,7 +249,7 @@ Gói giữ `ErrorCode`/`Refusal` (`errors.py`, §9), `TrustCode` (`trust.py`, §
 §7.4), `ProviderRequest` (`provider.py`, đầu vào của provider truy vấn), `AnalysisPlan` (`analysis_plan.py`),
 `VerificationFrame` (`verification.py`, kết quả kiểm tất định đi kèm câu trả lời), kế hoạch điều tra từ cảnh báo
 (`investigation.py`, [analytics](analytics.md)) và `document_export.json` ([documents](documents.md)).
-`libs/contracts/hitl_subject.py` giữ `SubjectKind`, đối tượng của yêu cầu Cần bạn ([database](database.md) §4.5).
+`libs/contracts/hitl_subject.py` giữ `SubjectKind`, đối tượng của yêu cầu HITL ([database](database.md) §4.5).
 
 ### 7.2 Câu trả lời và nhãn tin cậy
 
@@ -338,6 +338,12 @@ qua ranh giới khối:
 
 Đổi payload của một sự kiện thì sửa producer và consumer trong cùng commit; consumer chấp nhận payload thiếu
 trường mới.
+
+Payload `hitl.requested` mang `subject {kind, id}`, đối tượng mà yêu cầu nói tới (thiếu thì cột để rỗng,
+[database](database.md) §4.5). `GET /v1/inbox` lọc theo `subject_kind` + `subject_id` (cùng có hoặc cùng vắng;
+khi có thì trả yêu cầu của mọi người được giao, trừ yêu cầu toàn tổ chức), `source_ref` (cho link cũ, cùng kiểm
+quyền) và `status` (mặc định các trạng thái còn chờ, một trạng thái, hoặc `any`). Mỗi `HitlView` mang
+`can_decide`: người xem qua được cổng `_hitl_gate` mà các route quyết định dùng (`inbox/routes.py`).
 
 ## 9. Mã lỗi nghiệp vụ
 

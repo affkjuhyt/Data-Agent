@@ -128,7 +128,7 @@ Một thao tác ghi bị từ chối được báo một lần trên toàn app (
 | Dữ liệu | `data` | `data.<domain>` | `/data` |
 | Phân tích | `analyst` | `analyst.<domain>` | `/analyst` |
 | Quản trị | `admin` | `admin.<domain>` | `/admin` |
-| Trang chủ, Cần bạn, Cài đặt | `home`, `needs-you`, `account` | `<domain>` | `/`, `/needs-you`, `/account` |
+| (gốc) Trang chủ, Cài đặt | `home`, `account` | `<domain>` | `/`, `/account` |
 
 App và nhóm trang của chúng ở `components/shell/areas.ts` và `constants.ts` (`AREAS`, `AREA_RAILS`). Một
 bản build, một image chạy được cả hai cách; chọn cách nào là cấu hình runtime `VITE_APP_HOSTS`
@@ -156,7 +156,10 @@ thông báo, email, Slack, cùng bookmark cũ:
 - `/analysis/…` → `analyst`;
 - trên host gốc, `/<app>/…` của một app có host riêng → chuyển hẳn sang host đó;
 - trên host của app, tiền tố trùng app bị bỏ;
-- `/admin/access/policies…` → `admin/POLICIES`, `/data/datasets/<id>` → `data/CATALOG`.
+- `/admin/access/policies…` → `admin/POLICIES`, `/data/datasets/<id>` → `data/CATALOG`;
+- `/needs-you` → `/home?inbox=open`; `/needs-you/proposal/<id>` và `/needs-you/approval/<id>` →
+  `/home/request/<id>` (`features/inbox/LegacyRequest`: tìm yêu cầu theo `source_ref`, kể cả yêu cầu đã đóng,
+  rồi chuyển tới trang đối tượng); `/needs-you/conflict/<id>` → `/home?request=<id>` (§3.7).
 
 Trung tâm thông báo đi theo `target` có cấu trúc (`features/notifications/notificationRoute.ts`) qua `hrefOf`.
 
@@ -165,16 +168,16 @@ Trung tâm thông báo đi theo `target` có cấu trúc (`features/notification
 - **Cột icon** (`AppRail`, 56px, nền `--shell`): trên cùng **Chuyển app** (`AppSwitcher`, popover bốn app
   kèm một dòng mô tả, app đang mở được đánh dấu; Quản trị chỉ hiện với `admin`, `compliance`,
   `audit_read`), rồi Trang chủ. Cuối cột: ⌘K tìm mọi thứ (`CommandPalette`), chuông thông báo kèm số việc
-  chờ bạn, nút Agent, tài khoản (Hồ sơ, Thông báo, Phím tắt, Đăng xuất). Chưa có nút trợ giúp.
+  chờ bạn (yêu cầu HITL đang mở), nút Agent, tài khoản (Hồ sơ, Thông báo, Phím tắt, Đăng xuất). Chưa có nút
+  trợ giúp.
 - **Sidebar của app** (`AreaSidebar`, 220px, nền `--muted`): tên app, chọn Data Space, rồi các nhóm của
   `AREA_RAILS`, mỗi mục một icon và số đếm. Trang con (`DOOR_LINKS`) thụt vào dưới trang cha; trang chi
   tiết làm sáng trang cha (`RAIL_PARENT`). Một trang có lối vào ở sidebar thì không nằm trong `DOOR_LINKS`.
   Người chỉ hỏi không thấy các trang chuẩn bị dữ liệu (`ASKER_*_HIDDEN`). Thu gọn là ẩn hẳn, nhớ trong
-  `localStorage`. Trang chủ và Cần bạn (`AREA_LANDING`) không có sidebar; khi đó, hoặc khi sidebar thu
+  `localStorage`. Trang chủ (`AREA_LANDING`) không có sidebar; khi đó, hoặc khi sidebar thu
   gọn, menu Data Space nằm ở cột icon.
 - **Đầu trang** (`PageHeader`): ô icon theo loại đối tượng, tiêu đề, mô tả một dòng, tab của trang ở bên
   phải, nhiều nhất một nút chính. Breadcrumb do khung vẽ, trang nối thêm đuôi.
-- App "Cần bạn" gom các việc đang chờ người xem quyết.
 
 ### 3.4 Bảng Agent
 
@@ -186,8 +189,8 @@ icon hoặc phím `.`, Esc đóng, chỉ mở khi Data Space đã sẵn sàng. H
 ### 3.5 Điện thoại
 
 Dưới 768px cột icon nằm ngang trên cùng, sidebar ẩn, `MobileTabBar` ở dưới: người chỉ hỏi có Hỏi, Ghim
-(Dashboard), Của tôi (Phiên làm việc), Bản tin; người chuẩn bị dữ liệu có Hỏi, Dữ liệu, Cần bạn, Bản tin.
-Phần còn lại qua ⌘K.
+(Dashboard), Của tôi (Phiên làm việc), Bản tin; người chuẩn bị dữ liệu có Hỏi, Dữ liệu, Thông báo (chuông,
+mở thẻ Chờ bạn, kèm số việc chờ), Bản tin. Phần còn lại qua ⌘K.
 
 ### 3.6 Data Space và đăng nhập qua các app
 
@@ -195,6 +198,23 @@ Phần còn lại qua ⌘K.
 `localStorage`, lưu lại, rồi xoá khỏi URL; một `space` người xem không có thì bỏ qua. Token cũng theo
 origin: lần đầu vào một subdomain, `keycloak-js` lấy phiên SSO bằng `check-sso`, không hỏi lại mật khẩu.
 Đăng xuất về domain gốc (`signedOutAddress`).
+
+### 3.7 Việc chờ bạn
+
+Việc chờ người quyết không có trang hay app riêng ([D99](../DECISIONS.md)). Mỗi yêu cầu HITL đang mở nằm trên
+trang của đối tượng nó nói tới ([database](database.md) §4.5), trong khối "Việc chờ bạn ở đây"
+(`features/inbox/SubjectRequests`) ở đầu nội dung trang: mọi yêu cầu mở của đối tượng đó, ai phải quyết cũng vậy,
+mỗi dòng có tiêu đề, mức rủi ro, hạn và nút "Xem và quyết định"; dòng người khác phải quyết ghi "Giao cho <tên>".
+Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối tượng ở `SUBJECT_PAGE`
+(`features/inbox/subjectRoute.ts`); yêu cầu không gắn đối tượng mở trên Trang chủ.
+
+- **Ngăn kéo yêu cầu** (`RequestDrawer`, gắn một lần trong `AppShell`) mở theo `?request=<id>` trên trang bất kỳ,
+  nên link chia sẻ được: đề xuất, tác động, các lựa chọn và quyết định; nút quyết định chỉ hiện khi `can_decide`
+  ([api](api.md) §8). Yêu cầu đã đóng hiện chỉ đọc cùng kết quả; id không đọc được thì báo "Yêu cầu này đã được
+  xử lý hoặc không còn" và bỏ tham số.
+- **Chuông** (`NotificationDrawer`) có ba thẻ: Thông báo, Chờ bạn (mọi yêu cầu đang chờ người xem; bấm một dòng mở
+  trang đối tượng với `?request=`), Đã xử lý (tuần này). `?inbox=open` mở thẳng thẻ Chờ bạn.
+- Trang chủ giữ thẻ `NeedsYouCard`. "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
 
 ## 4. Mẫu màn
 

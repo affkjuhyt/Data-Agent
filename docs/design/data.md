@@ -83,7 +83,7 @@ người dựng lại bằng lượt full hoặc sửa nguồn. Cột nguồn b�
 job.
 
 - `pause_and_ask` (mặc định): không ghi gì (giao dịch rollback), job `paused`, lô đầu vào DLQ với
-  `error_kind=schema_mismatch`, chủ nguồn nhận yêu cầu `schema_drift` trong Cần bạn (`_paused_for_new_columns`).
+  `error_kind=schema_mismatch`, chủ nguồn nhận yêu cầu `schema_drift` ở thẻ Chờ bạn của chuông (`_paused_for_new_columns`).
   `suggested_renames` đề xuất cặp cột bị đổi tên (cùng kiểu, chỉ một cặp); chủ nguồn chấp nhận thì `handle_mapping`
   ghi phiên bản mới với tên mới, nạp dòng DLQ vào và bật lại job từ cursor cũ.
 - `accept_new_columns`: thêm cột, dòng cũ NULL. `continue_and_notify` hiện được xử lý như `accept_new_columns` (DF-21).
@@ -250,7 +250,7 @@ trượt. `row_condition`: chỉ so sánh cột trần với hằng (`=`, `<>`, 
 `worker_agent/quality.py` biến mỗi luật thành một câu read-only đếm vi phạm, chạy qua executor trên nguồn của dataset
 (ranh giới Data Space và guard read-only vẫn áp). Luật chạy khi tạo (`quality_rule.created`, chạy thử), khi sửa lúc
 `active`, khi pipeline lưu bảng, và trong lượt kiểm theo giờ cho luật chưa kiểm 24 giờ qua. Luật `high` vừa trượt mở
-yêu cầu trong Cần bạn cho steward của bảng (hoặc của Data Space). `refresh_state` đặt `catalog.dataset.quality_state`
+yêu cầu trên trang của bảng cho steward của bảng (hoặc của Data Space). `refresh_state` đặt `catalog.dataset.quality_state`
 từ kết quả mới nhất của từng luật `active`: `blocked` khi luật `high` trượt, `warning` khi luật khác trượt, `unknown`
 khi có luật chưa kiểm hoặc không có luật, `ok` khi mọi luật đạt.
 
@@ -313,7 +313,7 @@ Agent chuẩn bị dữ liệu (`prep.py`, sự kiện `pipeline.steps_requested
 không thấy dòng; trả toàn bộ danh sách bước, hoặc câu hỏi lại khi yêu cầu mơ hồ. Bước đề xuất phải qua `check_steps`
 (kind đã biết, SQL read-only, điều kiện bỏ dòng, quy ước `t`) và chạy được trên nguồn (`LIMIT 0`). Có người sửa bước
 trong lúc model nghĩ thì bước của người đó giữ nguyên. Pipeline chưa `active` (đang soạn): agent ghi thẳng
-`pipeline.steps`. Pipeline `active` (chạy theo lịch): mở proposal `pipeline_steps` trong Cần bạn,
+`pipeline.steps`. Pipeline `active` (chạy theo lịch): mở proposal `pipeline_steps` trên trang của pipeline,
 `diff={steps, base_steps}`; chấp nhận thì `reviews._apply_steps` áp nếu bước hiện tại còn đúng `base_steps`, không thì
 `apply_failed` (OCC; PATCH cũng đòi `If-Match`, [api](api.md) §5.4).
 

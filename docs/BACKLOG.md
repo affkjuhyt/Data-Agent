@@ -128,8 +128,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | UI-18 | lỗi: ConfidenceMeter tô xanh từ 4/6 phiếu, trong khi phiếu chỉ trả lời ở 6/6 | ui | | todo | `ConfidenceMeter.tsx`, `sqlgen/vote.py` `ANSWER_AT = 6` |
-| UI-12 | Bỏ trang "Cần bạn"; việc chờ hiện trên đúng trang đối tượng | ui | | doing | Nhánh `feat/needs-you-subjects` |
-| UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | UI-12 | todo | Gộp UI-3 |
+| UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | | todo | Gộp UI-3 |
 | UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
 | UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |
 | UI-16 | Danh sách hội thoại: đổi tên, xoá mềm và khôi phục, lọc theo Data Space | ui | | chờ quyết định | Gộp AN-12 (nhóm sắp hết hạn); tìm kiếm đã có |
@@ -141,7 +140,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | RES-30 | Màn duyệt hiện nội dung từng câu eval đổi kết quả và diff từng trường | ui | | todo | Hiện chỉ có số câu đổi |
 | UI-24 | Màn Bản tin đọc danh sách bản tin từ `GET /v1/me/digests` | ui | | todo | Chưa có route; màn đọc thông báo loại `digest` thay vào |
 | UI-25 | Khối "Được hỏi nhiều tuần này" của app Dữ liệu | ui | | todo | Chưa có endpoint; "Thay đổi gần đây" ở UI-11 |
-| UI-26 | Khối "Cần bạn để ý" của Quản trị: yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ | ui | | todo | Chưa có route danh sách |
+| UI-26 | Khối "Cần để ý" của Quản trị: yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ | ui | | todo | Chưa có route danh sách |
 | UI-27 | Màn Kỹ năng: định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | ui | | todo | Chưa có `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
 | UI-28 | Quản trị · AI: định tuyến model frontier | ui | | todo | Chưa có `PUT /v1/admin/ai-settings/frontier_routing` |
 

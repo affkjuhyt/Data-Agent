@@ -106,6 +106,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D96 | 19/12/2026 | Quy ước tài liệu: một chủ đề một file, thiết kế viết hiện trạng, spec ở docs/specs/ chờ chủ sản phẩm nhận xét rồi mới sửa, xong thì gộp và xoá; quy ước ở docs/README.md §2 | Mỗi lần đổi hướng từng đẻ thêm một bộ tài liệu | hiệu lực |
 | D97 | 19/12/2026 | Mọi thay đổi không tầm thường: viết spec, dừng, sửa sau khi chủ sản phẩm nhận xét | Chủ sản phẩm quyết trước khi mã đổi | hiệu lực |
 | D98 | 19/12/2026 | Backlog chỉ giữ việc mở; dòng xoá khi xong | Việc xong tra `git log` | hiệu lực |
+| D99 | 18/12/2026 | Không có trang việc chờ riêng: yêu cầu HITL ghi đối tượng của nó (`subject_kind`, `subject_id`, do bên mở yêu cầu tính) và hiện trên trang đối tượng cho mọi người đọc được Data Space, nút quyết định theo `can_decide`; danh sách đầy đủ ở chuông và Trang chủ | Việc cần quyết nằm cạnh thứ nó đổi; bên tạo yêu cầu biết rõ đối tượng, lọc và kiểm quyền ở server | hiệu lực |
 
 ## 2. Họ ID cũ
 

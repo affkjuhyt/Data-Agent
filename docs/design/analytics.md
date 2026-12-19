@@ -118,7 +118,7 @@ chú. `CHART_CHECK=off` tắt bộ kiểm.
 ### 5.3 Đề xuất sửa khai báo
 
 Khi lỗi additivity do khai báo (measure khai cộng được mà SQL là đếm phân biệt hay tỷ lệ), issue mang
-`proposal` kiểu `measure_additivity`. `turn/compose._chart_said` gửi đề xuất vào Cần bạn qua `chart_proposals`;
+`proposal` kiểu `measure_additivity`. `turn/compose._chart_said` gửi đề xuất qua `chart_proposals` (chuông, thẻ Chờ bạn);
 chấp nhận thì `reviews.py` sửa khai báo. Bộ kiểm không tự sửa lớp ngữ nghĩa.
 
 ## 6. Khối phát biểu
@@ -258,7 +258,7 @@ figure đã dùng để viết. Không mô hình hoặc không câu nào qua ki�
 
 Một phiên bản làm hỏng monitor (mất chiều nó tách hay lọc, đổi đơn vị) không được chứng nhận
 (`metric_changes.py`). Khi một phiên bản mới được chứng nhận thay phiên bản cũ, `monitor_versions.py` tạm dừng
-mọi monitor đang chạy của chỉ số, `paused_reason` nêu phiên bản mới, và chủ monitor nhận đề xuất trong Cần bạn:
+mọi monitor đang chạy của chỉ số, `paused_reason` nêu phiên bản mới, và chủ monitor nhận đề xuất ở thẻ Chờ bạn của chuông:
 "Chuyển sang phiên bản mới" bật lại monitor trên định nghĩa mới, "Giữ tạm dừng" để nguyên.
 
 ### 9.6 Điều tra từ cảnh báo
@@ -367,7 +367,7 @@ một lần cho mỗi nhóm quyền:
 
 `report_conclusion.py` viết kết luận từ chính số của báo cáo, không mô hình, không nêu nguyên nhân. Điều gì
 đổi: tile có số khác lần chạy trước, kèm biến động lớn nhất. Vì sao: các thành viên đóng góp nhiều nhất vào
-chênh lệch. Cần quyết gì: kiểm tra trước khi gửi bị trượt, cảnh báo còn mở, việc liên quan trong Cần bạn.
+chênh lệch. Cần quyết gì: kiểm tra trước khi gửi bị trượt, cảnh báo còn mở, yêu cầu liên quan đang chờ duyệt.
 
 Số của từng nhóm quyền lưu cạnh bản của nhóm đó (`report-runs/<run>/<group>.figures.json`). Không nhóm nào đọc
 số của nhóm khác; dòng run (chủ lịch đọc) không giữ số.

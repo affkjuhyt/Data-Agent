@@ -47,8 +47,6 @@ CODE_SUFFIXES = {
     ".j2",
 }
 CODE_NAMES = {"Makefile", "Tiltfile", ".importlinter", ".env.example", "Dockerfile"}
-# In-progress work on another branch reads these paths; they move when it merges.
-PENDING = ("docs/superpowers/",)
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 CITATION = re.compile(
@@ -119,8 +117,6 @@ def test_doc_citations_in_code_resolve() -> None:
         for match in CITATION.finditer(source.read_text(encoding="utf-8", errors="ignore")):
             cited = match.group(0).split("§")[0].strip()
             target = ROOT / cited
-            if cited.startswith(PENDING) and target.exists():
-                continue
             if not target.exists():
                 broken.append(f"{rel} → {cited}")
             elif (
@@ -138,7 +134,7 @@ def test_every_design_file_is_in_the_index() -> None:
         (DOCS / t.partition("#")[0]).resolve()
         for t in LINK.findall(index.read_text(encoding="utf-8"))
     }
-    unindexed_folders = ("research/", "eval/", "specs/", "design/checklist/", "superpowers/")
+    unindexed_folders = ("research/", "eval/", "specs/", "design/checklist/")
     missing = [
         p.relative_to(DOCS).as_posix()
         for p in DOCS.rglob("*.md")
@@ -153,8 +149,6 @@ def test_names_are_plain() -> None:
     bad = []
     for path in DOCS.rglob("*"):
         rel = path.relative_to(DOCS).as_posix()
-        if rel.startswith("superpowers/"):
-            continue
         if not rel.isascii() or " " in rel:
             bad.append(rel)
         elif path.is_file() and path.parent == DOCS:

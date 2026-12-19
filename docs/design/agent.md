@@ -597,7 +597,7 @@ xuất tối đa 5 điều còn đúng về sau: `preference`, `definition`, `fa
 hoặc trông như secret; nói lại cùng điều thì tăng `times`, không thêm dòng. Trước khi lập kế hoạch, bộ nhớ xếp theo chữ
 chung với câu hỏi (BM25), độ mới và số lần nói; 5 điều đầu vào `<memory>` kèm ngày. Định nghĩa người hỏi nói không đổi chỉ
 số đã chứng nhận. Lượt eval (`eval_run_id`) và `remember=false` không ghi nhớ. Cùng một sửa sai nói 3 lần
-(`correction_gate`) mở đề xuất `feedback_fix` trong Cần bạn; không bao giờ tự áp vào chỉ số, synonym hay truy vấn đã duyệt.
+(`correction_gate`) mở đề xuất `feedback_fix` (chuông, thẻ Chờ bạn); không bao giờ tự áp vào chỉ số, synonym hay truy vấn đã duyệt.
 
 **Ghi chú nghiệp vụ** (`agentic/notes.py`: mục tiêu, mùa vụ, quy tắc nội bộ, cách gọi tên) đọc hết khi ít, quá 12 thì chọn
 theo chữ chung với câu hỏi; ghi chú chỉ nói cách đánh giá một số, không thay số đã lấy. **Thuật ngữ** (`agentic/glossary.py`)

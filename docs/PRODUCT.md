@@ -18,7 +18,7 @@ trong hạ tầng của khách hàng.
 | --- | --- | --- |
 | Người dùng nghiệp vụ, quản lý | Hỏi nhanh một con số, hiểu vì sao nó đổi, nhận báo cáo định kỳ và cảnh báo | Ask, hộp thư cảnh báo, báo cáo, kênh ngoài (email, Teams) |
 | Data analyst | Phân tích nhiều bước, so sánh, phân rã, dự báo; kiểm SQL; biến câu trả lời tốt thành tài sản dùng lại | Workspace: phiên phân tích có ô, báo cáo phiên, chat |
-| Data steward, chuyên gia miền | Định nghĩa metric, thuật ngữ, quan hệ; duyệt đề xuất của máy; sửa câu trả lời sai | Mô hình ngữ nghĩa, glossary, "Cần bạn" (Review Inbox) |
+| Data steward, chuyên gia miền | Định nghĩa metric, thuật ngữ, quan hệ; duyệt đề xuất của máy; sửa câu trả lời sai | Mô hình ngữ nghĩa, glossary, việc chờ duyệt (khối "Việc chờ bạn ở đây" trên trang đối tượng, chuông) |
 | Data engineer, quản trị | Kết nối nguồn, phân quyền, theo dõi độ tươi và chi phí | Nguồn, catalog, cài đặt tổ chức |
 | Người dựng agent (phòng ban) | Tạo agent cho một nhóm: Data Space, kỹ năng, kênh, lịch | Trang agent |
 | Hệ thống ngoài, developer | Gọi agent hoặc metric qua API và MCP | `/v1`, `POST /mcp` |
@@ -177,7 +177,7 @@ schema vào/ra: tất định, truy vấn, hoặc ghép.
 | 2 | Raw bất biến. Dữ liệu nạp vào không bị ghi đè; dữ liệu truy vấn tại chỗ lưu câu truy vấn, thời điểm, hash kết quả | Có: bucket khoá đối tượng ([ARCHITECTURE](ARCHITECTURE.md) §6.2), bảng nạp theo phiên bản, `query.query_run`, biên nhận |
 | 3 | Dữ liệu có cấu trúc không đi chunk hay embedding; chỉ metadata được index | Có: ô bảng tài liệu là `document.table_cell`, số trong bảng đọc bằng SQL |
 | 4 | Chunk chỉ phục vụ truy hồi | Có |
-| 5 | LLM đề xuất, kiểm tra tất định và người quyết | Có: đề xuất vào "Cần bạn"; duyệt hai người ([D22](DECISIONS.md), trigger `org.two_people`, [database](design/database.md) §4.1) |
+| 5 | LLM đề xuất, kiểm tra tất định và người quyết | Có: đề xuất chờ người duyệt trên trang đối tượng; duyệt hai người ([D22](DECISIONS.md), trigger `org.two_people`, [database](design/database.md) §4.1) |
 | 6 | LLM không tính số: mọi số từ SQL/Python đã chạy hoặc phép tính tất định | Có: câu chữ chỉ dùng thẻ `{{F<n>}}`, server điền và kiểm |
 | 7 | Planner không tưởng tượng tool; viết SQL/Python bên trong tool đã đăng ký là hợp lệ, nhãn EXPLORATORY | Có: `agentic/plan.py` từ chối tool ngoài registry |
 | 8 | Provenance bắt buộc mọi nơi | Một phần: biên nhận niêm phong, `query_run`; còn lại AL-19 (`qa.compute_run`) |
