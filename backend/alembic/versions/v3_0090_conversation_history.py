@@ -5,15 +5,15 @@ first (spec 2026-12-19 chat history). A conversation with no question yet takes 
 
 Idempotent: a fresh install's baseline already has the column, the default and the index.
 
-Revision ID: v3_0089
-Revises: v3_0088
+Revision ID: v3_0090
+Revises: v3_0089
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "v3_0089"
-down_revision = "v3_0088"
+revision = "v3_0090"
+down_revision = "v3_0089"
 branch_labels = None
 depends_on = None
 
