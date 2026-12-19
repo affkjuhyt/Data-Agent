@@ -22,6 +22,7 @@ import {
   questionEvents,
   type ConversationDetail,
 } from '../../../lib/v1/questions';
+import { invalidateV1 } from '../../../lib/v1/useV1';
 import { fromAnswer } from '../answerMessage';
 import type { AnswerLayout } from '../answerLayout';
 import { readPlan } from '../dataAnswer';
@@ -68,6 +69,8 @@ async function readSteps(
   }
 }
 
+const HISTORY = [['conversations']];
+
 /** A turn still running when the conversation is opened: followed from its first event. */
 const STILL_RUNNING = new Set(['received', 'planning', 'running']);
 
@@ -76,7 +79,7 @@ async function messagesFromConversation(
 ): Promise<{ messages: AskMessage[]; running: { assistantId: string; questionId: string }[] }> {
   const out: AskMessage[] = [];
   const running: { assistantId: string; questionId: string }[] = [];
-  for (const turn of detail.turns) {
+  for (const turn of detail.turns ?? []) {
     out.push({
       id: `q-${turn.question_id}`,
       role: 'user',
@@ -416,12 +419,15 @@ export function useQuestionStream() {
         conversationRef.current = accepted.conversation_id;
         currentQuestionRef.current = accepted.question_id;
         if (mounted.current) setConversationId(accepted.conversation_id);
+        // The history moves with each question and its title and running mark change as it ends.
+        invalidateV1(HISTORY);
         patch(assistantId, (m) => ({ ...m, questionId: accepted.question_id }));
         await follow(assistantId, accepted.question_id, controller.signal);
       } catch (err) {
         if (generation === generationRef.current)
           failTurn(assistantId, err, controller.signal.aborted);
       } finally {
+        invalidateV1(HISTORY);
         // A stale turn ends after the next one started: the refs are that one's now.
         if (generation === generationRef.current) {
           abortRef.current = null;

@@ -4,7 +4,7 @@ import { Input } from '../../../design-system/Input';
 import { Menu } from '../../../design-system/Menu';
 import { cn } from '../../../lib/utils';
 import type { Conversation } from '../../../lib/v1/questions';
-import { useConversationActions } from './useConversations';
+import { TITLE_MAX, useConversationActions } from './useConversations';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const timeFormat = new Intl.DateTimeFormat('vi-VN', {
@@ -35,12 +35,14 @@ export function ConversationRow({
   row,
   active,
   onOpen,
+  onDeleted,
 }: {
   row: Conversation;
   active: boolean;
   onOpen: (id: string) => void;
+  onDeleted?: (id: string) => void;
 }) {
-  const actions = useConversationActions();
+  const actions = useConversationActions({ onDeleted });
   const [draft, setDraft] = useState<string | null>(null);
   const pinned = row.pinned_at !== null;
 
@@ -86,6 +88,7 @@ export function ConversationRow({
         <Input
           autoFocus
           aria-label="Tên cuộc trò chuyện"
+          maxLength={TITLE_MAX}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => finishRename(true)}

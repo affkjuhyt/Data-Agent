@@ -74,11 +74,17 @@ describe('useConversations', () => {
     await waitFor(() => expect(result.current.list.rows.map((r) => r.id)).toContain('c-0'));
   });
 
-  it('a refused delete keeps the row, shows no toast and sets the error', async () => {
+  it('a refused delete keeps the row and says why in an error toast', async () => {
     server.use(
       http.delete('*/v1/conversations/:id', () =>
         HttpResponse.json(
-          { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' },
+          {
+            type: 'about:blank',
+            title: 'Unavailable',
+            status: 503,
+            code: 'service_unavailable',
+            detail: 'Question cancellation is temporarily unavailable.',
+          },
           { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
         ),
       ),
@@ -89,8 +95,23 @@ describe('useConversations', () => {
     );
     await waitFor(() => expect(result.current.list.rows).toHaveLength(5));
     act(() => result.current.actions.remove('c-0'));
-    await waitFor(() => expect(result.current.actions.error).toBeDefined());
+    expect(
+      await screen.findByText('Không xoá được: Question cancellation is temporarily unavailable.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Đã xoá')).toBeNull();
     expect(result.current.list.rows.map((r) => r.id)).toContain('c-0');
+  });
+
+  it('a short list beside a long one keeps its own page size', async () => {
+    server.use(...createQuestionHandlers(Array.from({ length: 8 }, (_, i) => conversation(i))));
+    const { result } = renderHook(
+      () => ({
+        panel: useConversations({ pinned: false }),
+        recent: useConversations({ pinned: false }, { pageSize: 5 }),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.panel.rows).toHaveLength(8));
+    await waitFor(() => expect(result.current.recent.rows).toHaveLength(5));
   });
 });

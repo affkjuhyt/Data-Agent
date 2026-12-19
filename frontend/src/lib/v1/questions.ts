@@ -1,5 +1,5 @@
 import { getQuerySql } from './explore';
-import { pathId, v1Events, type Page, api, ok, okAs } from './client';
+import { pathId, v1Events, type Page, api, ok } from './client';
 import type { components } from './schema';
 
 /*
@@ -13,31 +13,7 @@ type QuestionCreate = components['schemas']['QuestionCreate'];
 type QuestionAccepted = components['schemas']['QuestionAccepted'];
 export type Answer = components['schemas']['AnswerView'];
 
-/** Wire shapes for GET /v1/conversations/{id} (R1-13). Kept local until `make api-types`. */
-export interface ConversationTurn {
-  question_id: string;
-  seq: number;
-  text: string;
-  status: string;
-  answer_id: string | null;
-  received_at: string;
-  answered_at: string | null;
-}
-
-export interface ConversationDetail {
-  id: string;
-  data_space_id: string;
-  user_id: string;
-  channel: string;
-  api_client_id: string | null;
-  title: string | null;
-  workspace_id: string | null;
-  last_question_at: string | null;
-  created_at: string;
-  updated_at: string;
-  turns: ConversationTurn[];
-}
-
+export type ConversationDetail = components['schemas']['ConversationDetail'];
 export type Conversation = components['schemas']['ConversationView'];
 
 export const askQuestion = (
@@ -106,7 +82,7 @@ export const cancelQuestion = async (id: string) =>
 
 /** Reopen an Ask thread: ordered turns with answer_id when answered (R1-13). */
 export const getConversation = async (id: string) =>
-  okAs<ConversationDetail>(api.GET('/v1/conversations/{id}', { params: { path: { id } } }));
+  ok<ConversationDetail>(api.GET('/v1/conversations/{id}', { params: { path: { id } } }));
 
 export interface ConversationListParams {
   pageSize?: number;

@@ -19,12 +19,14 @@ type ConversationFilter = Pick<
 
 const RUNNING_POLL_MS = 10_000;
 const DEFAULT_PAGE_SIZE = 30;
+/** As qa/conversations.py: a longer title is refused with 422. */
+export const TITLE_MAX = 200;
 
 export function useConversations(filter: ConversationFilter, options?: { pageSize?: number }) {
   const pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE;
   const query = useInfiniteQuery(
     {
-      queryKey: ['v1', currentDataSpace(), 'conversations', filter],
+      queryKey: ['v1', currentDataSpace(), 'conversations', filter, pageSize],
       queryFn: ({ pageParam }) => listConversations({ ...filter, pageSize, pageToken: pageParam }),
       initialPageParam: '',
       getNextPageParam: (last) => last.next_page_token || undefined,
@@ -52,32 +54,48 @@ export function useConversations(filter: ConversationFilter, options?: { pageSiz
   };
 }
 
-export function useConversationActions() {
+/** Each action says in a toast when the api refuses it; `restore` resolves to whether it landed. */
+export function useConversationActions(options?: { onDeleted?: (id: string) => void }) {
   const toast = useToast();
   const invalidates = [['conversations']];
+  const failed = (what: string) => (error: Error) =>
+    toast({ tone: 'error', message: `${what}: ${error.message}` });
   const rename = useV1Mutation(
     ({ id, title }: { id: string; title: string }) => updateConversation(id, { title }),
-    { invalidates },
+    { invalidates, onError: failed('Không đổi được tên') },
   );
   const setPinned = useV1Mutation(
     ({ id, pinned }: { id: string; pinned: boolean }) => updateConversation(id, { pinned }),
-    { invalidates },
+    {
+      invalidates,
+      onError: (error, { pinned }) =>
+        failed(pinned ? 'Không ghim được' : 'Không bỏ ghim được')(error),
+    },
   );
-  const restore = useV1Mutation((id: string) => restoreConversation(id), { invalidates });
+  const restore = useV1Mutation((id: string) => restoreConversation(id), {
+    invalidates,
+    onError: failed('Không khôi phục được'),
+  });
   const remove = useV1Mutation((id: string) => deleteConversation(id), {
     invalidates,
-    onSuccess: (_, id) =>
+    onError: failed('Không xoá được'),
+    onSuccess: (_, id) => {
+      options?.onDeleted?.(id);
       toast({
         tone: 'success',
         message: 'Đã xoá',
         action: { label: 'Hoàn tác', onClick: () => restore.run(id) },
-      }),
+      });
+    },
   });
   return {
     rename: (id: string, title: string) => rename.run({ id, title }),
     setPinned: (id: string, pinned: boolean) => setPinned.run({ id, pinned }),
     remove: remove.run,
-    restore: restore.run,
-    error: remove.error ?? restore.error ?? rename.error ?? setPinned.error,
+    restore: (id: string): Promise<boolean> =>
+      restore.runAsync(id).then(
+        () => true,
+        () => false,
+      ),
   };
 }

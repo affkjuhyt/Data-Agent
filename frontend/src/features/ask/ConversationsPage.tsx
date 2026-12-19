@@ -16,14 +16,14 @@ import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatDateTime } from '../../lib/formatVN';
 import { deleteConversation, restoreConversation, type Conversation } from '../../lib/v1/questions';
 import { titleOf } from './chat/ConversationRow';
-import { useConversationActions, useConversations } from './chat/useConversations';
+import { TITLE_MAX, useConversationActions, useConversations } from './chat/useConversations';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const INVALIDATES = [['conversations']];
 const VIETNAM_OFFSET = '+07:00';
 
 const CHANNELS = [
-  { value: 'all', label: 'Tất cả kênh' },
+  { value: 'all', label: 'Tất cả kênh (trừ API)' },
   { value: 'web', label: 'Web' },
   { value: 'mobile', label: 'Mobile' },
   { value: 'teams', label: 'Teams' },
@@ -109,7 +109,7 @@ export default function ConversationsPage() {
     row.deleted_at
       ? [
           { label: 'Mở', onSelect: () => open(row) },
-          { label: 'Khôi phục', onSelect: () => actions.restore(row.id) },
+          { label: 'Khôi phục', onSelect: () => void actions.restore(row.id) },
         ]
       : [
           { label: 'Mở', onSelect: () => open(row) },
@@ -279,6 +279,7 @@ export default function ConversationsPage() {
       >
         <Input
           aria-label="Tiêu đề hội thoại"
+          maxLength={TITLE_MAX}
           value={draftTitle}
           onChange={(event) => setDraftTitle(event.target.value)}
           className="w-full"

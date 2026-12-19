@@ -99,7 +99,6 @@ export default function AskDataPage() {
     hydrate,
     resetConversation,
   } = useQuestionStream();
-  const { restore } = useConversationActions();
   const [panelOpen, setPanelOpen] = useState(false);
 
   // Reopen from /analyst/ask/<conversation_id> (R1-13).
@@ -178,11 +177,6 @@ export default function AskDataPage() {
     requestPage(c.doc_id, c.page, c.box);
     navigate('data', 'DOCUMENT', c.doc_id);
   };
-  const restoreDeleted = async () => {
-    if (!deletedId) return;
-    await restore(deletedId);
-    await hydrate(deletedId);
-  };
   const openConversation = (id: string) => {
     setPanelOpen(false);
     navigate('analyst', 'ASK', id);
@@ -191,6 +185,13 @@ export default function AskDataPage() {
     setPanelOpen(false);
     resetConversation();
     navigate('analyst', 'ASK');
+  };
+  const leaveIfOpen = (id: string) => {
+    if (id === conversationId) newConversation();
+  };
+  const { restore } = useConversationActions();
+  const restoreDeleted = async () => {
+    if (deletedId && (await restore(deletedId))) await hydrate(deletedId);
   };
   const exportCsv = (m: AskMessage) => {
     const run = m.evidence?.runs[0];
@@ -209,6 +210,7 @@ export default function AskDataPage() {
         activeId={conversationId}
         onNew={newConversation}
         onOpen={openConversation}
+        onDeleted={leaveIfOpen}
       />
       <section aria-label="Hỏi đáp" className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-da-md border-b border-border px-da-xl py-da-md">
@@ -315,6 +317,7 @@ export default function AskDataPage() {
           activeId={conversationId}
           onNew={newConversation}
           onOpen={openConversation}
+          onDeleted={leaveIfOpen}
         />
       </Drawer>
       <BusinessNotesDrawer open={notesOpen} notes={noteList} onClose={() => setNotesOpen(false)} />

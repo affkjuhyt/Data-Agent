@@ -11,7 +11,11 @@ import { useConversations } from './useConversations';
 
 const SEARCH_DELAY_MS = 250;
 
-type ListProps = { activeId: string | null; onOpen: (id: string) => void };
+type ListProps = {
+  activeId: string | null;
+  onOpen: (id: string) => void;
+  onDeleted?: (id: string) => void;
+};
 
 function LoadMoreSentinel({ onVisible }: { onVisible: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -32,13 +36,20 @@ function Section({
   rows,
   activeId,
   onOpen,
+  onDeleted,
 }: ListProps & { title: string; rows: Conversation[] }) {
   return (
     <section className="flex flex-col gap-[2px]">
       <h3 className="m-0 px-da-md text-muted-foreground da-overline">{title}</h3>
       <ul className="m-0 flex list-none flex-col gap-[2px] p-0">
         {rows.map((row) => (
-          <ConversationRow key={row.id} row={row} active={row.id === activeId} onOpen={onOpen} />
+          <ConversationRow
+            key={row.id}
+            row={row}
+            active={row.id === activeId}
+            onOpen={onOpen}
+            onDeleted={onDeleted}
+          />
         ))}
       </ul>
     </section>
@@ -51,7 +62,7 @@ const Message = ({ children }: { children: string }) => (
 
 const Loading = () => <SkeletonRows count={4} label="Đang tải" />;
 
-function SearchResults({ term, activeId, onOpen }: ListProps & { term: string }) {
+function SearchResults({ term, ...list }: ListProps & { term: string }) {
   const found = useConversations({ q: term });
   if (found.error && found.rows.length === 0)
     return <Message>Không tìm được cuộc trò chuyện.</Message>;
@@ -59,13 +70,13 @@ function SearchResults({ term, activeId, onOpen }: ListProps & { term: string })
   if (found.rows.length === 0) return <Message>Không có cuộc trò chuyện khớp.</Message>;
   return (
     <>
-      <Section title="Kết quả" rows={found.rows} activeId={activeId} onOpen={onOpen} />
+      <Section title="Kết quả" rows={found.rows} {...list} />
       {found.hasMore && <LoadMoreSentinel onVisible={found.loadMore} />}
     </>
   );
 }
 
-function Browse({ activeId, onOpen }: ListProps) {
+function Browse(list: ListProps) {
   const pinned = useConversations({ pinned: true });
   const recent = useConversations({ pinned: false });
   if (recent.error && recent.rows.length === 0 && pinned.rows.length === 0)
@@ -82,17 +93,9 @@ function Browse({ activeId, onOpen }: ListProps) {
     return <Message>Chưa có cuộc trò chuyện nào.</Message>;
   return (
     <>
-      {pinned.rows.length > 0 && (
-        <Section title="Đã ghim" rows={pinned.rows} activeId={activeId} onOpen={onOpen} />
-      )}
+      {pinned.rows.length > 0 && <Section title="Đã ghim" rows={pinned.rows} {...list} />}
       {groupByRecency(recent.rows, new Date()).map(({ group, rows }) => (
-        <Section
-          key={group}
-          title={RECENCY_LABEL[group]}
-          rows={rows}
-          activeId={activeId}
-          onOpen={onOpen}
-        />
+        <Section key={group} title={RECENCY_LABEL[group]} rows={rows} {...list} />
       ))}
       {recent.hasMore && <LoadMoreSentinel onVisible={recent.loadMore} />}
     </>
@@ -100,14 +103,11 @@ function Browse({ activeId, onOpen }: ListProps) {
 }
 
 export function ConversationPanel({
-  activeId,
   onNew,
-  onOpen,
   variant = 'column',
-}: {
-  activeId: string | null;
+  ...list
+}: ListProps & {
   onNew: () => void;
-  onOpen: (id: string) => void;
   variant?: 'column' | 'drawer';
 }) {
   const [query, setQuery] = useState('');
@@ -139,11 +139,7 @@ export function ConversationPanel({
         className="w-full"
       />
       <div className="flex min-h-0 flex-1 flex-col gap-da-md overflow-y-auto">
-        {term ? (
-          <SearchResults term={term} activeId={activeId} onOpen={onOpen} />
-        ) : (
-          <Browse activeId={activeId} onOpen={onOpen} />
-        )}
+        {term ? <SearchResults term={term} {...list} /> : <Browse {...list} />}
       </div>
       <LinkButton
         area="analyst"

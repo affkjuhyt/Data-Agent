@@ -383,7 +383,8 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
     }),
     http.patch('*/v1/conversations/:id', async ({ params, request }) => {
       const found = conversations.get(String(params.id));
-      if (!found || found.deleted_at) return new HttpResponse(null, { status: 404 });
+      if (!found) return new HttpResponse(null, { status: 404 });
+      if (found.deleted_at) return problem(GONE);
       const patch = (await request.json()) as { title?: string; pinned?: boolean };
       const next = {
         ...found,
@@ -397,8 +398,9 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
     }),
     http.delete('*/v1/conversations/:id', ({ params }) => {
       const found = conversations.get(String(params.id));
-      if (!found || found.deleted_at) return new HttpResponse(null, { status: 404 });
-      conversations.set(found.id, { ...found, deleted_at: new Date().toISOString() });
+      if (!found) return new HttpResponse(null, { status: 404 });
+      if (!found.deleted_at)
+        conversations.set(found.id, { ...found, deleted_at: new Date().toISOString() });
       return new HttpResponse(null, { status: 204 });
     }),
     http.post('*/v1/conversations/:idRestore', ({ params }) => {
