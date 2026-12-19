@@ -45,6 +45,27 @@ const metric: MyMetric = {
   series: [3, 4, 2],
 };
 
+/** Conversations whose first question is the value; their titles are something else. */
+function askedIn(questions: Record<string, string>) {
+  server.use(
+    http.get('*/v1/conversations', () =>
+      HttpResponse.json({
+        items: Object.keys(questions).map((id) => ({ id, title: `Tiêu đề ${id}` })),
+        next_page_token: '',
+      }),
+    ),
+    http.get('*/v1/conversations/:id', ({ params }) =>
+      HttpResponse.json({
+        id: params.id,
+        title: `Tiêu đề ${String(params.id)}`,
+        turns: [
+          { question_id: `q-${String(params.id)}`, seq: 1, text: questions[String(params.id)] },
+        ],
+      }),
+    ),
+  );
+}
+
 function desktopWidth() {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query === '(min-width: 768px)',
@@ -118,21 +139,14 @@ describe('HomePage', () => {
     expect(window.location.pathname).toBe('/');
   });
 
-  it('asks a recent question as written, and drops a cut-off title or chip syntax', async () => {
-    server.use(
-      http.get('*/v1/conversations', () =>
-        HttpResponse.json({
-          items: [
-            { id: 'c1', title: 'Doanh thu kỳ gần nhất là bao nhiêu?' },
-            { id: 'c2', title: '@Doanh thu kỳ này là bao nhiêu?' },
-            { id: 'c3', title: 'Doanh thu theo vùng nhưng câu bị cắt giữa chừng vì dài quá…' },
-            { id: 'c4', title: '@NPL {metric:npl}' },
-            { id: 'c5', title: 'NPL' },
-          ],
-          next_page_token: '',
-        }),
-      ),
-    );
+  it('asks a recent question as written, and drops a cut-off question or chip syntax', async () => {
+    askedIn({
+      c1: 'Doanh thu kỳ gần nhất là bao nhiêu?',
+      c2: '@Doanh thu kỳ này là bao nhiêu?',
+      c3: 'Doanh thu theo vùng nhưng câu bị cắt giữa chừng vì dài quá…',
+      c4: '@NPL {metric:npl}',
+      c5: 'NPL',
+    });
     render(<HomePage />);
     const chips = await screen.findAllByRole('button', {
       name: 'Doanh thu kỳ gần nhất là bao nhiêu?',
@@ -151,6 +165,31 @@ describe('HomePage', () => {
     for (const field of screen.getAllByLabelText('Câu hỏi')) {
       expect(field).toHaveValue('');
     }
+  });
+
+  it('offers the question asked, not a title it was renamed to', async () => {
+    server.use(
+      http.get('*/v1/conversations', () =>
+        HttpResponse.json({
+          items: [{ id: 'c-q3', title: 'Doanh thu Q3 theo vùng' }],
+          next_page_token: '',
+        }),
+      ),
+      http.get('*/v1/conversations/:id', () =>
+        HttpResponse.json({
+          id: 'c-q3',
+          title: 'Doanh thu Q3 theo vùng',
+          turns: [
+            { question_id: 'q-1', seq: 1, text: 'Doanh thu quý 3 của từng vùng là bao nhiêu?' },
+          ],
+        }),
+      ),
+    );
+    render(<HomePage />);
+    expect(
+      await screen.findAllByRole('button', { name: 'Doanh thu quý 3 của từng vùng là bao nhiêu?' }),
+    ).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Doanh thu Q3 theo vùng' })).toBeNull();
   });
 });
 
