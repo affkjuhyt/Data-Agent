@@ -131,7 +131,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | | todo | Gộp UI-3 |
 | UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
 | UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |
-| UI-16 | Danh sách hội thoại: đổi tên, xoá mềm và khôi phục, lọc theo Data Space | ui | | chờ quyết định | Gộp AN-12 (nhóm sắp hết hạn); tìm kiếm đã có |
 | UI-19 | Trang danh sách dùng `ManagePage`: CRUD, phân trang, lọc, tìm | ui | | todo | |
 | UI-20 | Chọn một bộ icon: `Icon` (svg của repo) hay `lucide-react` | ui | | chờ quyết định | Hai bộ đang dùng song song |
 | UI-21 | Gợi ý chủ động ngay trên màn, xem trước, bỏ qua được | ui | | todo | F10; mới có gợi ý kỹ năng |

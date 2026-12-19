@@ -279,7 +279,19 @@ và mở lại được.
 
 ### 5.1 Bố cục
 
-- Trái: `ConversationPanel` (Cuộc trò chuyện mới, tìm theo tiêu đề, gần đây từ `GET /v1/conversations`).
+- Trái: `ConversationPanel`, dữ liệu từ `GET /v1/conversations` qua `useConversations` (phân trang cursor, cuộn
+  tới cuối tải trang tiếp).
+  - Nhóm "Đã ghim", rồi các nhóm theo lần hỏi cuối (`recency.ts`, theo lịch giờ Hồ Chí Minh): Hôm nay, Hôm qua,
+    7 ngày qua, 30 ngày qua, Cũ hơn. Mỗi dòng (`ConversationRow`) có tiêu đề, giờ (hôm nay) hoặc ngày hỏi cuối,
+    chấm "đang chạy" khi có câu chưa xong, nhãn "Phiên" khi thuộc một phiên làm việc. Kênh `api` ẩn mặc định.
+  - Menu `⋯` của dòng: Đổi tên tại chỗ (Enter lưu, Esc huỷ), Ghim / Bỏ ghim (`PATCH`, không đổi thứ tự theo
+    thời gian), Xoá (toast "Hoàn tác" gọi `:restore`). Xoá chỉ ẩn: câu trả lời, biên nhận và báo sai còn nguyên.
+  - Ô tìm khớp tiêu đề và nội dung các câu hỏi, tìm ở server.
+  - Dưới 1024px cột ẩn; nút "Cuộc trò chuyện" trên đầu Hỏi đáp mở cùng danh sách trong `Drawer`.
+  - Mở link của hội thoại đã xoá (`GET` trả 410): `Notice` "Hội thoại này đã xoá" kèm nút Khôi phục, không phải
+    trang lỗi chung.
+- Trang `/analyst/conversations` (`ConversationsPage`, theo hợp đồng trang quản lý §4.2): tìm, lọc theo kênh và
+  khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
 - Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
 - Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), đoạn trích dẫn (`CitationPassagePanel`), "Bối
