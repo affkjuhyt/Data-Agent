@@ -139,6 +139,11 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-22 | Trang Trợ giúp | ui | | todo | |
 | UI-23 | Sửa header `components/shell/areas.ts` còn tả sáu khu vực | ui | | todo | Khung hiện là bốn app |
 | RES-30 | Màn duyệt hiện nội dung từng câu eval đổi kết quả và diff từng trường | ui | | todo | Hiện chỉ có số câu đổi |
+| UI-24 | Màn Bản tin đọc danh sách bản tin từ `GET /v1/me/digests` | ui | | todo | Chưa có route; màn đọc thông báo loại `digest` thay vào |
+| UI-25 | Khối "Được hỏi nhiều tuần này" của app Dữ liệu | ui | | todo | Chưa có endpoint; "Thay đổi gần đây" ở UI-11 |
+| UI-26 | Khối "Cần bạn để ý" của Quản trị: yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ | ui | | todo | Chưa có route danh sách |
+| UI-27 | Màn Kỹ năng: định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | ui | | todo | Chưa có `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
+| UI-28 | Quản trị · AI: định tuyến model frontier | ui | | todo | Chưa có `PUT /v1/admin/ai-settings/frontier_routing` |
 
 ## 8. Đánh giá
 

@@ -181,7 +181,7 @@ Trung tâm thông báo đi theo `target` có cấu trúc (`features/notification
 `AgentPanel`, 360px bên phải; dưới 1024px nổi trên nội dung, dưới 768px rộng hết màn. Bật bằng nút ở cột
 icon hoặc phím `.`, Esc đóng, chỉ mở khi Data Space đã sẵn sàng. Hỏi qua cùng `POST /v1/questions` và
 `useQuestionStream` của Hỏi đáp; "Mở đầy đủ" mở cuộc trò chuyện ở Hỏi đáp; câu gợi ý theo app. Tên trang
-đang mở được hiện, chưa gửi kèm câu hỏi. Đây là chữ ký của sản phẩm: agent ở cạnh mọi màn.
+đang mở được hiện, chưa gửi kèm câu hỏi (AN-02). Đây là chữ ký của sản phẩm: agent ở cạnh mọi màn.
 
 ### 3.5 Điện thoại
 
@@ -409,14 +409,5 @@ MSW chỉ cho dev và test (`frontend/src/mocks/`, `handlers.ts` gộp các mock
 
 ## 7. Khoảng trống API
 
-Khối và màn chưa có route `/v1` (không có trong `backend/services/api/catalogue/a2_endpoints.json`):
-
-| Màn | Khối | Thiếu |
-| --- | --- | --- |
-| Trang chủ | số của người xem, bản tóm tắt | `GET /v1/me/home` |
-| Bản tin | danh sách bản tin | `GET /v1/me/digests`; màn đọc thông báo loại `digest` thay vào |
-| Dữ liệu | Thay đổi gần đây, Được hỏi nhiều tuần này | không có endpoint |
-| Quản trị | "Cần bạn để ý" | danh sách yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ |
-| Kỹ năng | định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
-| Quản trị · AI | định tuyến model frontier | `PUT /v1/admin/ai-settings/frontier_routing` |
-| Mọi màn tổng quan | con số tổng | danh sách không trả tổng; màn đếm `items` của một trang 500 dòng |
+Khối và màn chưa có route `/v1` (không có trong `backend/services/api/catalogue/a2_endpoints.json`) là việc mở ở
+[BACKLOG](../BACKLOG.md): UI-11 (Trang chủ, thay đổi gần đây, con số tổng của danh sách), UI-24 … UI-28.

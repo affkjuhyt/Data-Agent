@@ -152,7 +152,7 @@ SQL, sha của kết quả, thời điểm dữ liệu); figure tính thêm tr�
 Bảng giữ mã đã tính các figure dẫn xuất: `runtime ∈ {insights, decomposition, pandas, duckdb}`, `code_sha256`,
 `code_object_key`, `input_refs`, `lib_versions`, `output_sha256`, `duration_ms`. Replay đánh giá lại `expr` của figure `source_kind=compute_run` trên các giá trị
 đã chạy lại, và báo khi mã đã đổi (`compute_runs.CODE_SHA256` là sha của `answer/insights.py` và
-`answer/thresholds.py`). Lượt agent không ghi `compute_run`.
+`answer/thresholds.py`). Lượt agent không ghi `compute_run` (AL-19).
 
 ### 7.4 Lỗi và thử lại
 
@@ -175,7 +175,7 @@ cài tin cậy). `service` mà thiếu URL là `off`, không bao giờ rơi về
 replica). Pod không có mạng ra (NetworkPolicy chỉ cho worker-agent vào), không secret, không token service
 account, root filesystem chỉ đọc với `/tmp` trong bộ nhớ, user không phải root, bỏ mọi capability, seccomp
 `RuntimeDefault` (`deploy/k8s/*/service/python-sandbox.yaml`). Pod chạy bằng runtime mặc định của cụm:
-gVisor chưa triển khai. Nguồn SQL và credential không bao giờ vào pod: chỉ dataset đã đọc.
+gVisor chưa triển khai (PL-10). Nguồn SQL và credential không bao giờ vào pod: chỉ dataset đã đọc.
 
 ### 8.3 Vận chuyển
 

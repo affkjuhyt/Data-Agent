@@ -329,11 +329,11 @@ qua ranh giới khối:
 | `hitl.resolved` | api `inbox/routes.py` (`inbox.outbox`) | `worker_agent/resolutions.py` |
 | `run.status_changed` | api `agent/routes.py` (`agent.outbox`) | `worker_agent/runs.py`: chạy hoặc tiếp tục lượt |
 | `dataset.version_created` | `libs/dataagent_db/versioning.announce` (`catalog.outbox`) | `worker_agent/snapshots.py` |
-| `dataset.snapshot_created` | `worker_agent/snapshots.py` (`catalog.outbox`): `dataset_id`, `version`, `snapshot_id`, `sha256` | chưa có handler |
+| `dataset.snapshot_created` | `worker_agent/snapshots.py` (`catalog.outbox`): `dataset_id`, `version`, `snapshot_id`, `sha256` | chưa có handler (PL-28) |
 | `document.indexed` | `worker_document/handler.py` (`document.outbox`) | `worker_agent/documents/indexed.py` |
 | `knowledge_run.requested` | api `context/routes_knowledge.py` (`context.outbox`) | `worker_agent/knowledge_lint.py` |
-| `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler |
-| `audit.requested` | module api, worker, trigger (`qa`, `governance`) | chưa có handler ([database](database.md) §6) |
+| `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler (PL-28) |
+| `audit.requested` | module api, worker, trigger (`qa`, `governance`) | chưa có handler (PL-27) |
 | `outbox.dead_letter` | relay (`integration.outbox`): `schema`, `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `attempts`, `last_error` | `worker_agent/dead_letter.py`: báo admin |
 
 Đổi payload của một sự kiện thì sửa producer và consumer trong cùng commit; consumer chấp nhận payload thiếu

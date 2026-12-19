@@ -55,7 +55,7 @@ Khối nền tảng cùng cụm: `kong` (gateway), `keycloak` (định danh), `l
 
 `.importlinter` (`make lint-imports`) giữ: `libs.contracts` và `libs.shared` là lá; `services.api.kernel`
 không phụ thuộc module hay catalogue; `services.worker_agent` không import `services.api`; `services.crawler`
-không import `api` hay `worker_agent`. Quy tắc module gọi module chỉ qua package chưa có contract riêng.
+không import `api` hay `worker_agent`. Quy tắc module gọi module chỉ qua package chưa có contract riêng (PL-29).
 
 ## 3. Hợp đồng giữa module
 
@@ -85,7 +85,7 @@ không import `api` hay `worker_agent`. Quy tắc module gọi module chỉ qua 
   lỗi thứ 5 thì `dead_at`, ghi `outbox.dead_letter` vào `integration.outbox`, worker-agent báo quản trị tổ chức
   (`dead_letter.py`). CSDL audit không có `integration.outbox`: sự kiện chết ở đó chỉ được log và đếm.
 - Payload có `not_before` là timer bền: không claim trước giờ đó.
-- Kafka là đích (Debezium đọc outbox, topic = `event_type`), chưa có Kafka Connect; khi có, chỉ phần claim
+- Kafka là đích (Debezium đọc outbox, topic = `event_type`), chưa có Kafka Connect (PL-24); khi có, chỉ phần claim
   trong `events.py` đổi. Truy vấn và thao tác tay: RUNBOOK §10b.
 
 ## 5. Đồng thời

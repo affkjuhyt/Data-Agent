@@ -73,7 +73,7 @@ Ngày 19/12/2026 ba bộ tài liệu `docs/v3/`, `docs/blueprint/` và `docs/sup
 
 | Cũ | Mới |
 | --- | --- |
-| `docs/v3/README.md` | §1 của file này; quyết định D1–D14 ở [DECISIONS](DECISIONS.md) |
+| `docs/v3/README.md` | §1 của file này; ID quyết định cũ ở [DECISIONS](DECISIONS.md) §2 |
 | `docs/v3/00-product-strategy.md` | [PRODUCT](PRODUCT.md) (§0 → §8, §1 → §2, §5 → §9, §6 → §7, §10 → §10) |
 | `docs/v3/01-agent-core-and-ui.md` | [PRODUCT](PRODUCT.md) §5, §6, §9; [agent](design/agent.md) §3, §9, §10, §15; [ui](design/ui.md) §1, §4.4, §5; [evaluation](design/evaluation.md) §4 |
 | `docs/v3/02-market-solution.md` | [PRODUCT](PRODUCT.md) §4; phần thị trường đã bỏ |
@@ -90,7 +90,7 @@ Ngày 19/12/2026 ba bộ tài liệu `docs/v3/`, `docs/blueprint/` và `docs/sup
 | `docs/v3/11-asker-big-update.md` | [ui](design/ui.md) §5 |
 | `docs/v3/eval/*` | [eval/](eval/README.md) |
 | `docs/blueprint/README.md`, `00-ASSESSMENT.md`, `STRATEGY.md` | [PRODUCT](PRODUCT.md), [ARCHITECTURE](ARCHITECTURE.md) §14, [DECISIONS](DECISIONS.md) |
-| `docs/blueprint/ARCHITECTURE.md` | [ARCHITECTURE](ARCHITECTURE.md) (§3 → §3, §7 → §4, §8.3 → §9, §9 → §11); ADR-50…59 → D25…D34 |
+| `docs/blueprint/ARCHITECTURE.md` | [ARCHITECTURE](ARCHITECTURE.md) (§3 → §3, §7 → §4, §8.3 → §9, §9 → §11); ADR của nó ở [DECISIONS](DECISIONS.md) §2 |
 | `docs/blueprint/ASK_ENGINE_SPEC.md` | [agent](design/agent.md); §6.1 → [data](design/data.md) §11 |
 | `docs/blueprint/CONFIDENCE_SPEC.md` | [evaluation](design/evaluation.md) §9; §4 → [agent](design/agent.md) §9.4 |
 | `docs/blueprint/DATA_PIPELINE_SPEC.md` | [data](design/data.md) |

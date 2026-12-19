@@ -26,33 +26,28 @@ Số đo nằm ở `docs/eval/` (§14), không nằm ở đây.
 | — | NYC 311 | phương án dự phòng cho TLC | chỉ có bộ thu |
 | — | nguồn tiếng Việt | tài liệu tiếng Việt, hiệu lực văn bản | chưa quyết |
 
+Lệnh tải, nạp và đối chiếu của từng bộ (`make adventureworks`, `tlc`, `tlc-reconcile`, `tlc-tables`, `tlc-documents`,
+`tlc-cases`, `edgar`, `edgar-verify`, `nyc311-snapshot`, `nyc311-drift`) và những gì chúng làm ở bảng lệnh của
+[`CLAUDE.md`](../../CLAUDE.md) §1; mục dưới chỉ giữ điều bảng đó không ghi.
+
 ### 2.1 DS-AW (AdventureWorksDW)
 
-Bộ dữ liệu kiểm thử của sản phẩm ([D21](../DECISIONS.md)).
-
-- Dữ liệu: `make adventureworks` tải `sql-server-samples` (MIT) ở commit ghim trong `tests/e2e/adventureworks/sources.json`,
-  chuyển sang PostgreSQL và nạp vào `adventureworks_dw` của cụm. Truy vấn tại chỗ.
-- Semantic model: `deploy/docker/semantic/ds-aw.yaml`. Mỗi metric được đối chiếu với SQL viết tay trên dữ liệu thật
-  (`tests/integration/worker_agent/test_adventureworks_reconciliation.py`).
-- Eval set "Câu hỏi AdventureWorks": `deploy/docker/eval/ds-aw-cases.yaml`, nạp qua `v3-adventureworks-context.sql`.
-  Đáp án là bản nháp, chưa qua hai người giải mù ([phiếu](../eval/ds-aw-blind-sheet.md)).
-- Tài liệu: `deploy/docker/adventureworks-docs/`, seed `v3-adventureworks-documents.sql`; 156 case truy hồi ở
-  `model/eval/cases/retrieval.jsonl`, chia theo tag.
-- Golden: `model/eval/cases/golden/aw/conversation.jsonl`, một hội thoại nhiều lượt phát lại kèm lịch sử.
+Bộ dữ liệu kiểm thử của sản phẩm ([D21](../DECISIONS.md)), từ `sql-server-samples` (MIT), truy vấn tại chỗ. Eval set
+"Câu hỏi AdventureWorks": `deploy/docker/eval/ds-aw-cases.yaml`, nạp qua `v3-adventureworks-context.sql`; đáp án là bản
+nháp, chưa qua hai người giải mù (EV-17, [phiếu](../eval/ds-aw-blind-sheet.md)). 156 case truy hồi trên tài liệu DS-AW ở
+`model/eval/cases/retrieval.jsonl`, chia theo tag. Golden: `model/eval/cases/golden/aw/conversation.jsonl`, một hội
+thoại nhiều lượt phát lại kèm lịch sử.
 
 ### 2.2 DS-TLC (NYC TLC Trip Record Data)
 
-**Nguồn và điều khoản.** File chuyến xe là Parquet theo tháng và loại xe trên CDN của TLC, cùng bảng khu
-`taxi_zone_lookup.csv` và hai từ điển dữ liệu PDF (bản 18/03/2025); HTTP GET, không cần token. TLC không cam kết file đã
-công bố không đổi, nên `tests/e2e/tlc/sources.json` ghim URL, sha256 và kích thước từng file. Trang TLC không nêu giấy
-phép mở, điều khoản nyc.gov giữ mọi quyền: chỉ dùng nội bộ cho đánh giá, ghi nguồn "NYC Taxi & Limousine Commission,
-TLC Trip Record Data", không phân phối lại. File nằm ở cache máy (`TLC_CACHE`) và CSDL `tlc_trips`, không vào repo.
+**Nguồn.** Parquet theo tháng và loại xe trên CDN của TLC, bảng khu `taxi_zone_lookup.csv`, hai từ điển PDF (bản
+18/03/2025); HTTP GET, không token. TLC không cam kết file đã công bố không đổi, nên mỗi file ghim URL, sha256 và kích
+thước. Không có giấy phép mở (điều khoản nyc.gov giữ mọi quyền, [D71](../DECISIONS.md)); ghi nguồn "NYC Taxi & Limousine
+Commission, TLC Trip Record Data"; không vào repo.
 
-**Snapshot `TLC-2024Q1`:** taxi vàng 01–03/2024, taxi xanh 01–03/2023 và 01–03/2024 (so cùng kỳ), bảng khu, hai từ
-điển. `tests/e2e/tlc/load.py` (`make tlc`): `fetch` tải vào cache và từ chối file sai sha256; `sql` đọc Parquet theo lô
-200 000 dòng, ép về một kiểu chung giữa các năm (mã của taxi xanh là double ở 2023, integer ở 2024) và stream `COPY`
-vào psql. DROP/CREATE và nạp nằm trong **một transaction**, nên lần nạp hỏng để nguyên bản trước. Login đọc của
-source (`TLC_READER`) chỉ có `SELECT`.
+**Nạp** (`tests/e2e/tlc/load.py`): `fetch` từ chối file sai sha256; `sql` đọc Parquet theo lô 200 000 dòng, ép về một
+kiểu chung giữa các năm (mã taxi xanh là double ở 2023, integer ở 2024) và stream `COPY` vào psql. DROP/CREATE và nạp
+nằm trong **một transaction**, nên lần nạp hỏng để nguyên bản trước. Login đọc của source (`TLC_READER`) chỉ có `SELECT`.
 
 **Schema.** Bảng `yellow_trip`, `green_trip` (cột snake_case, thời điểm là giờ địa phương không múi giờ), `taxi_zone`
 và bốn bảng mã (`code`, `name`) lấy nguyên từ từ điển 2025. Tiền là `numeric(12, 2)`: tổng các double không phải con
@@ -60,8 +55,7 @@ số người ta cộng tay. Mỗi dòng có `trip_id` (identity, vì bản ghi 
 tới bảng mã và tới khu đón khai `NOT VALID`: dòng công bố không bị kiểm, mã ngoài từ điển được giữ và thành một phát
 hiện; scan schema đọc các khoá này thành quan hệ đề xuất.
 
-**Chất lượng như công bố.** Dòng nạp nguyên trạng, kể cả dòng bẩn (bất biến 2: dữ liệu thô không bị sửa). Những vấn
-đề đó chính là bẫy của case:
+**Chất lượng như công bố.** Dòng bẩn được giữ (bất biến 2) và chính là bẫy của case:
 
 | Vấn đề trong dữ liệu | Hệ quả cho case |
 | --- | --- |
@@ -82,23 +76,19 @@ các nhóm cộng lại đúng bằng tổng.
 synonym và glossary; đầu file ghi các lựa chọn:
 
 - Hai đội xe là hai bảng fact; `SO_CHUYEN` đếm riêng từng bảng rồi cộng, mọi metric khác nói rõ đội xe nào.
-- Thời điểm của chuyến là lúc đón. Dòng giữ như công bố.
+- Thời điểm của chuyến là lúc đón.
 - Tỷ lệ tip chỉ đọc trên thanh toán thẻ (`TY_LE_TIP_THE_*`), vì tip tiền mặt không được ghi.
 - Chỉ nối khu đón. Khoá thứ hai tới `taxi_zone` tạo hai đường nối dài bằng nhau, và compiler từ chối thay vì đoán; câu
   "chuyến đi tới đâu" không trả lời được bằng model này.
 
-Kiểm: `tests/unit/worker_agent/test_tlc_model.py` biên dịch mọi metric, tổng và theo từng chiều cho phép;
-`make tlc-reconcile` so từng metric biên dịch với SQL viết tay của `ds-tlc-reference.yaml` trên `tlc_trips`.
-`make tlc-tables` bật các bảng đã scan, `make tlc-documents` đưa hai từ điển vào kho tài liệu của DS-TLC.
+`tests/unit/worker_agent/test_tlc_model.py` biên dịch mọi metric, tổng và theo từng chiều cho phép.
 
 ### 2.3 SEC EDGAR (bộ thu; DS-SEC chưa dựng)
-
-Sự kiện về nguồn, dùng khi viết case tài chính và nguồn chéo:
 
 | Mục | Giá trị |
 | --- | --- |
 | API | `data.sec.gov/submissions/CIK##########.json`, `api/xbrl/{companyfacts,companyconcept,frames}` |
-| Điều khoản | truy cập miễn phí theo fair access: tối đa 10 request/giây, `User-Agent: <Company> <email>`; không nêu giấy phép; ghi nguồn "U.S. SEC EDGAR" |
+| Điều khoản | fair access (giới hạn ở `CLAUDE.md` §1); không nêu giấy phép; ghi nguồn "U.S. SEC EDGAR" |
 | Thư mục hồ sơ | `Archives/edgar/data/{cik}/{adsh}/`: iXBRL chính, instance, linkbase, `MetaLinks.json`, `R*.htm` |
 | FSDS | ZIP theo quý, bốn bảng tab-delimited "as filed": `sub` (khoá `adsh`; `prevrpt` = 1 khi bản này đã bị sửa đổi sau), `num` (`qtrs=0` là thời điểm; `segments`), `tag`, `pre` |
 
@@ -111,28 +101,24 @@ Ngữ nghĩa sửa đổi:
 - Năm tài chính không trùng năm lịch (AAPL kết thúc tháng 9; WMT, HD, NVDA tháng 1; MSFT, PG tháng 6; COST tháng 8)
   tạo case FY so với CY.
 
-`tests/e2e/edgar/collect.py` (`make edgar`, `make edgar-verify`) thu phạm vi `tests/e2e/edgar/scope.json`: 20 công ty
-(18 thuộc 6 ngành, 2 có restatement), FY2021–2024, form 10-K, 10-Q, 10-K/A, 10-Q/A:
+Bộ thu (snapshot `E20-FY21-24`; 20 công ty, 18 thuộc 6 ngành, 2 có restatement):
 
 - **Năm tài chính** là năm mà nó kết thúc (`fiscalYearEnd`, chừa sai lệch cho năm 52/53 tuần); hồ sơ chọn theo
   `reportDate`, không theo năm nộp. `submissions` gồm khối `recent` và các trang cũ đủ phủ tới năm đầu.
 - **Sửa đổi**: một `/A` `supersedes` hồ sơ cùng kỳ, cùng form gốc, nộp sớm nhất ngay trước nó (bản gốc hoặc bản sửa
   đổi trước trong chuỗi).
-- **`companyfacts`**: giữ fact có kỳ trong khoảng, từ mọi hồ sơ đã báo nó, kể cả hồ sơ nộp sau FY2024 (chỉ lần cuối
-  mang `frame`). `--filed-to` cắt cả hồ sơ lẫn fact để snapshot không trôi.
-- **FSDS**: chỉ các quý mà hồ sơ được chọn nộp vào; `sub` của các CIK, `num`/`pre` của các `adsh` đó, `tag` toàn bộ;
-  văn bản giữ "as filed", ghi Parquet trong `EDGAR_CACHE`.
-- **Manifest** `model/eval/snapshots/edgar-<snapshot>.manifest.json`: mỗi công ty, mỗi hồ sơ (`accn`, form, kỳ,
-  `supersedes`, sha256 và `last-modified`), mỗi quý FSDS, mỗi bảng Parquet, `content_sha256` tổng.
+- **`companyfacts`**: giữ fact có kỳ trong khoảng, từ mọi hồ sơ đã báo nó, kể cả hồ sơ nộp sau FY2024. `--filed-to` cắt
+  cả hồ sơ lẫn fact để snapshot không trôi.
+- **FSDS**: chỉ các quý mà hồ sơ được chọn nộp vào; `sub` của các CIK, `num`/`pre` của các `adsh` đó, `tag` toàn bộ.
+- **Manifest**: mỗi công ty, mỗi hồ sơ (`accn`, form, kỳ, `supersedes`, sha256 và `last-modified`), mỗi quý FSDS, mỗi
+  bảng Parquet, `content_sha256` tổng.
 - **XOM**: file ticker trỏ sang CIK mới không có 10-K của các năm cần; phạm vi dùng CIK tiền nhiệm 34088.
-- 403 là EDGAR chặn máy: bộ thu dừng, không retry; 429 và 5xx retry có backoff.
+- 429 và 5xx retry có backoff; 403 thì dừng, không retry.
 
 ### 2.4 NYC 311 (dự phòng)
 
-`tests/e2e/nyc311/collect.py` (`make nyc311-snapshot`, `make nyc311-drift`) kéo NYC 311 (`erm2-nwe9`) theo một cửa sổ
-`created_date` thành snapshot băm từng dòng; dòng ở `NYC311_CACHE`, manifest ở `model/eval/snapshots/`. Socrata không
-giữ phiên bản và sửa dòng tại chỗ, nên `drift` đếm các dòng cổng đã đổi từ khi kéo. TLC thay 311 ([D35](../DECISIONS.md));
-bộ thu giữ cho khi có máy cổng chấp nhận.
+Snapshot theo một cửa sổ `created_date`, băm từng dòng. Socrata không giữ phiên bản và sửa dòng tại chỗ, nên `drift`
+đếm các dòng cổng đã đổi từ khi kéo. TLC thay 311 ([D35](../DECISIONS.md)); bộ thu giữ cho khi có máy cổng chấp nhận.
 
 ### 2.5 Tiếng Việt (chưa quyết)
 
@@ -220,8 +206,7 @@ model/eval/snapshots/                  manifest của EDGAR và NYC 311 khi đư
 ```
 
 JSONL là nguồn; YAML là bản sinh mà `make eval-cases-import` nạp vào eval set của Data Space.
-`tests/unit/repo/test_golden_cases_schema.py` giữ hai bản đồng nhất. Dữ liệu không commit: `make tlc`, `make edgar`
-tải, kiểm sha256 vào cache máy và nạp vào CSDL của cụm.
+`tests/unit/repo/test_golden_cases_schema.py` giữ hai bản đồng nhất. Dữ liệu không commit (§2).
 
 ### 3.6 Phân bổ và case âm
 
@@ -313,7 +298,7 @@ cáo không chạy tầng mà người gọi yêu cầu thì trượt.
 
 Hôm nay cổng biết hai tầng. **offline** chặn mọi PR (job `eval-gate` của CI): ngưỡng tuyệt đối (0 hoặc 1,0) vì scorer
 tất định, mọi dịch chuyển là hồi quy. **online** chặn phát hành (`release-gate.yml`): ngưỡng `provisional`, là mục tiêu
-kỹ thuật chứ chưa phải số đo. Báo cáo golden, truy hồi và agent-eval chưa vào cổng.
+kỹ thuật chứ chưa phải số đo. Báo cáo golden, truy hồi và agent-eval chưa vào cổng (EV-12).
 
 ### 8.2 Mục tiêu P0
 
@@ -456,21 +441,15 @@ Phương pháp để quyết bộ trích tài liệu mặc định (đường tr
 | Ngưỡng thay | cell F1 ≥ 0,85 PDF text, ≥ 0,70 scan; ED ≤ 0,10; CER không tệ hơn A; ≤ 3 s/trang CPU |
 | Kết quả | một bản ghi ở `docs/eval/`, mọi số ghi commit và phiên bản model |
 
-Gán nhãn (hướng dẫn: `model/eval/docs/labelstudio/README.md`):
-
-1. `make bakeoff-render`: ảnh trang, task của Label Studio, cập nhật `sources.json`.
-2. `make labelstudio`: Label Studio (Apache-2.0, ghim digest) chỉ mở ở `127.0.0.1`, cấu hình `page.xml`; tài liệu
-   không ra khỏi máy. Bảng chép vào sheet CSV kiểu OTSL.
-3. Hai người gán độc lập. `make bakeoff-gold` kiểm export và sheet của một người, không ghi gì nếu có chỗ sai.
-4. `make bakeoff-agree` liệt kê chỗ hai người khác nhau theo vùng và theo ô (exit 1); đối chiếu xong mới ghi gold.
-
-`model/eval/docs/labelstudio/convert.py` làm bước 1, 3, 4; `tests/unit/repo/test_bakeoff_labels.py` giữ nó.
+Gán nhãn: các lệnh `make labelstudio`, `bakeoff-render`, `bakeoff-gold`, `bakeoff-agree` ở `CLAUDE.md` §1, hướng dẫn ở
+`model/eval/docs/labelstudio/README.md`. Label Studio (Apache-2.0) dùng cấu hình `page.xml`, tài liệu không ra khỏi máy,
+bảng chép vào sheet CSV kiểu OTSL. Hai người gán độc lập; đối chiếu xong mới ghi gold. `model/eval/docs/labelstudio/convert.py`
+làm phần render, kiểm và so; `tests/unit/repo/test_bakeoff_labels.py` giữ nó.
 
 ## 12. Benchmark serving
 
-`model/bench` đo chi phí của câu trả lời (TTFT, decode, throughput theo vai LLM), không đo chất lượng; `make bench-gate`
-chấm báo cáo theo `model/bench/thresholds.json` (0 đạt, 1 trượt, 2 không kết luận được: chạy lại, không nới ngưỡng).
-Cách đo và đọc số: `model/bench/README.md`.
+`make bench` và `make bench-gate` (`CLAUDE.md` §1) đo chi phí của câu trả lời, không đo chất lượng. Cách đo và đọc số:
+`model/bench/README.md`.
 
 ## 13. Độ phủ thiết kế
 

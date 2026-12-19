@@ -437,12 +437,11 @@ test tích hợp của handler và của api kiểm theo schema này.
   adventureworks-documents` sinh bằng chính bộ đọc pdfminer, bộ che và chunker của worker-document (chỉ số hiệu, tiêu
   đề, ngày, tài liệu bị thay là khai báo tay). Seed không có element, bảng hay vector: `reprocess` đọc lại bằng đường
   đang chạy. `tests/unit/worker_document/test_adventureworks_documents.py` hỏng khi seed cũ.
-- **DS-TLC**: hai từ điển dữ liệu NYC TLC (`tests/e2e/tlc/sources.json`, cache bởi `make tlc`, không vào repo theo điều
-  khoản); `make tlc-documents` tải lên bộ sưu tập `tlc-dictionaries` qua chính `upload_document`
-  (`api/modules/document/import_files.py`, trong pod api).
+- **DS-TLC**: hai từ điển dữ liệu NYC TLC trong bộ sưu tập `tlc-dictionaries`, tải lên bằng `make tlc-documents`
+  (`CLAUDE.md` §1).
 
 ## 12. Đo
 
-`make eval-retrieval` chạy `model/eval/cases/retrieval.jsonl` qua `retrieve` thật (`documents/retrieval_eval.py`): case
-nêu đoạn vàng bằng số hiệu và câu trích ngắn, không bằng chunk id, nên sống qua chunk lại; báo cáo nói nửa nào đã chạy.
+`make eval-retrieval` (`CLAUDE.md` §1): case nêu đoạn vàng bằng số hiệu và câu trích ngắn, không bằng chunk id, nên sống
+qua chunk lại.
 Bake-off Docling ở [evaluation §11](evaluation.md); bản ghi đo ở [eval/2026-11-12-baseline.md](../eval/2026-11-12-baseline.md).

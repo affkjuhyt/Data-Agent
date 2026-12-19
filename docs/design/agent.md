@@ -331,7 +331,7 @@ Truy vấn tới nguồn chạy bằng tài khoản dịch vụ, hoặc bằng r
 ### 8.8 Bộ chuyển MCP
 
 `wa/tools/mcp.py` và `wa/tools/plan.py` có mã và test (`tests/unit/worker_agent/test_mcp.py`) nhưng **chưa nối vào
-agent**: không công cụ nào trong `TOOLS` gọi chúng, planner không thấy khối MCP.
+agent** (AE-25, [D79](../DECISIONS.md)): không công cụ nào trong `TOOLS` gọi chúng, planner không thấy khối MCP.
 
 - `MCPRegistry`: `list_tools` qua Streamable HTTP (SDK `mcp`), cache 60 giây (Redis `mcp:tools:{tenant_id}:{endpoint_id}`, rơi về
   cache trong bộ nhớ khi Redis lỗi), `call_tool`. Token `Bearer` resolve lúc gọi từ `api_key_ref`, không bao giờ nằm trong

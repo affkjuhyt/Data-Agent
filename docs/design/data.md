@@ -175,7 +175,7 @@ xác (interval, json, uuid, money) giữ text. Key `<org>/<dataset>/v<n>/<sha256
 với If-None-Match. `catalog.dataset_snapshot` (`version`, `object_key`, `sha256`, `row_count`, `byte_size`, `columns`,
 `available_at`, `created_by_run_id`) ghi `ok`, hoặc `skipped` khi quá `SNAPSHOT_MAX_ROWS` (20 000 000), khi
 `SNAPSHOT_ENABLED=0`, khi có giá trị Arrow không giữ được, khi store từ chối. Sự kiện giao lại thấy dòng đã có và
-không làm gì. Sau đó phát `dataset.snapshot_created` (chưa có handler). Cùng handler ghi cạnh lineage
+không làm gì. Sau đó phát `dataset.snapshot_created` (chưa có handler, PL-28). Cùng handler ghi cạnh lineage
 `source → dataset` của lượt nạp (§9).
 
 ### 5.2 Đọc theo quyền
@@ -347,5 +347,4 @@ Chỉ nguồn PostgreSQL (kind khác: "chưa hỗ trợ"), chỉ bảng trong `w
 2. Người thứ hai duyệt; khi cửa sổ ghi mở, `writeback_exec.py` đọc lại hai bảng; lệch dấu vân tay thì huỷ, về `draft`,
    tính lại diff. Dòng của đích được chụp vào MinIO. Một giao dịch trên nguồn: staging tạm, lô 5 000 dòng; số dòng và
    tổng từng cột số phải bằng bảng dẫn xuất, lệch thì rollback (`cancelled_mismatch`); rồi upsert theo khoá, không
-   xoá; staging luôn bị bỏ. Kết thúc `executed`, `cancelled_mismatch` hoặc `failed`. `:undo` trả "chưa hỗ trợ": chưa
-   có bộ khôi phục từ ảnh chụp.
+   xoá; staging luôn bị bỏ. Kết thúc `executed`, `cancelled_mismatch` hoặc `failed`. `:undo` trả "chưa hỗ trợ" (DF-24).
