@@ -7,6 +7,8 @@ const RESULT = {
   published: { label: 'Được phát hành', tone: 'success' },
   released: { label: 'Đã phát hành', tone: 'idle' },
   blocked: { label: 'Bị chặn', tone: 'error' },
+  running: { label: 'Đang chấm', tone: 'info' },
+  failed: { label: 'Lỗi', tone: 'error' },
 } as const;
 const TABLE =
   'w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small';
@@ -21,9 +23,14 @@ const CELL = 'px-da-md py-[9px]';
 export function EvalReport({
   evaluation,
   onEdit,
+  versioned = false,
+  noRuns = 'Bộ này chưa chạy lần nào.',
 }: {
   evaluation: ContextEval;
   onEdit?: (itemId: string) => void;
+  /** The change a run tried is a config version ("v6"), not a sentence. */
+  versioned?: boolean;
+  noRuns?: string;
 }) {
   const runs = useTableView(evaluation.runs, {
     search: (r) => `${r.label} ${r.change} ${r.correct} ${RESULT[r.result].label}`,
@@ -31,6 +38,7 @@ export function EvalReport({
     sorts: [
       { id: 'label', value: (r) => r.label },
       { id: 'change', value: (r) => r.change },
+      { id: 'rate', value: (r) => r.rate },
       { id: 'correct', value: (r) => r.correct },
       { id: 'delta', value: (r) => r.delta },
       { id: 'result', value: (r) => RESULT[r.result].label },
@@ -67,8 +75,15 @@ export function EvalReport({
             </SortableTh>
             <SortableTh
               view={runs}
+              column="rate"
+              className="w-[100px] px-da-md py-da-sm font-normal"
+            >
+              Tỷ lệ đạt
+            </SortableTh>
+            <SortableTh
+              view={runs}
               column="correct"
-              className="w-[90px] px-da-md py-da-sm font-normal"
+              className="w-[100px] px-da-md py-da-sm font-normal"
             >
               Đúng
             </SortableTh>
@@ -92,8 +107,11 @@ export function EvalReport({
           {runs.rows.map((r) => (
             <tr key={r.id} className="border-b border-border text-foreground last:border-b-0">
               <td className={CELL}>{r.label}</td>
-              <td className={CELL}>{r.change}</td>
-              <td className={CELL}>{r.correct}</td>
+              <td className={CELL}>{versioned ? `v${r.change}` : r.change}</td>
+              <td className={CELL}>{r.rate}</td>
+              <td className={CELL}>
+                {r.correct} / {r.total}
+              </td>
               <td className={CELL}>
                 {r.delta > 0 ? `+${r.delta}` : `${r.delta}`.replace('-', '−')}
               </td>
@@ -104,6 +122,9 @@ export function EvalReport({
           ))}
         </tbody>
       </table>
+      {evaluation.runs.length === 0 && (
+        <p className="text-muted-foreground da-body-small">{noRuns}</p>
+      )}
       <TablePager view={runs} />
       <h2 className="text-foreground da-heading-3">
         Câu trả lời sai ở lượt {evaluation.latest_run_label}

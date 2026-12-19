@@ -322,8 +322,11 @@ export interface ContextEval {
     label: string;
     change: string;
     correct: number;
+    total: number;
+    /** "97,5%", or "—" while the run has no pass rate. */
+    rate: string;
     delta: number;
-    result: 'published' | 'released' | 'blocked';
+    result: 'published' | 'released' | 'blocked' | 'running' | 'failed';
   }[];
   latest_run_label: string;
   misses: { id: string; question: string; expected: string; understood: string; cause: string }[];
@@ -394,13 +397,17 @@ export function readContextEval(raw: EvalSetWire): ContextEval {
       label: `#${run.id.slice(0, 8)} · ${run.started_at.slice(8, 10)}/${run.started_at.slice(5, 7)}`,
       change: run.subject_version,
       correct: run.passed,
+      total: run.item_count,
+      rate: rate(run.pass_rate) === null ? '—' : `${rate(run.pass_rate)}%`,
       delta: -run.regressions,
       result:
-        run.status !== 'completed' || run.regressions > 0
-          ? 'blocked'
-          : run.id === latest?.id
-            ? 'published'
-            : 'released',
+        run.status === 'running' || run.status === 'failed'
+          ? run.status
+          : run.regressions > 0
+            ? 'blocked'
+            : run.id === latest?.id
+              ? 'published'
+              : 'released',
     })),
     latest_run_label: latest ? `#${latest.id.slice(0, 8)}` : '—',
     misses: (raw.failures ?? []).map((failure) => ({

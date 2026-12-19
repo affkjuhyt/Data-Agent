@@ -104,11 +104,60 @@ describe('EvaluatePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
     const runs = await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW);
     expect(within(runs).getAllByRole('row')).toHaveLength(3);
-    expect(within(runs).getByText('6')).toBeInTheDocument();
+    const cells = within(within(runs).getAllByRole('row')[1])
+      .getAllByRole('cell')
+      .map((c) => c.textContent);
+    expect(cells[0]).toMatch(/^#er-colle · \d\d\/\d\d$/);
+    expect(cells.slice(1)).toEqual(['v6', '97,5%', '39 / 40', '−1', 'Bị chặn']);
     const missed = within(screen.getByRole('table', { name: 'Câu sai' }));
     expect(missed.getByText('Khách quá hạn 2 ngày, đã nhắc hôm qua')).toBeInTheDocument();
     expect(missed.getByText('Nhắc lại sau 24 giờ')).toBeInTheDocument();
     expect(missed.getByText('Nhắc sớm hơn 48 giờ')).toBeInTheDocument();
+  });
+
+  const setWith = (runs: object[]) =>
+    http.get('*/v1/eval-sets/:id', () =>
+      HttpResponse.json({
+        id: 'eval-collect',
+        name: 'Bộ thử Agent Thu nợ',
+        item_count: 40,
+        min_items: 30,
+        runs,
+        failures: [],
+      }),
+    );
+  const run = (id: string, status: string, rate: number | null) => ({
+    id,
+    status,
+    subject_version: '6',
+    item_count: 40,
+    passed: 0,
+    failed: 0,
+    regressions: 0,
+    pass_rate: rate,
+    started_at: '2026-12-10T08:00:00Z',
+  });
+
+  it('marks a run still scoring or failed by what it is, not as blocked', async () => {
+    routeId = DEPLOYMENT_ID;
+    renderWith(
+      <EvaluatePage />,
+      setWith([run('er-run-aaaa', 'running', null), run('er-bad-bbbb', 'failed', null)]),
+    );
+    await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    const runs = await screen.findByRole('table', { name: 'Các lượt đánh giá' }, SLOW);
+    expect(within(runs).getByText('Đang chấm')).toBeInTheDocument();
+    expect(within(runs).getByText('Lỗi')).toBeInTheDocument();
+    expect(within(runs).queryByText('Bị chặn')).toBeNull();
+  });
+
+  it('says so when the set has not run yet', async () => {
+    routeId = DEPLOYMENT_ID;
+    renderWith(<EvaluatePage />, setWith([]));
+    await screen.findByRole('heading', { name: /Agent Thu nợ · v6/ }, SLOW);
+    fireEvent.click(screen.getByRole('tab', { name: 'Dòng thời gian' }));
+    expect(await screen.findByText('Bộ này chưa chạy lần nào.', {}, SLOW)).toBeInTheDocument();
   });
 
   it('shows the empty state on Dòng thời gian when the agent has no deployment', async () => {

@@ -88,6 +88,7 @@ function SetTimeline({ setId, canEdit }: { setId: string; canEdit: boolean }) {
           )}
           <EvalReport
             evaluation={evaluation}
+            versioned
             onEdit={
               canEdit
                 ? (itemId) =>

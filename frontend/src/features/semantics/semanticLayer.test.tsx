@@ -64,7 +64,8 @@ describe('GlossaryPage', () => {
 describe('ContextEvalPage', () => {
   it('shows the runs and the misses, and leads to the glossary', async () => {
     wrap(<ContextEvalPage />);
-    expect(await screen.findByText('108 / 120')).toBeInTheDocument();
+    // The figure of the latest run is in its card and in its row.
+    expect(await screen.findAllByText('108 / 120')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Thêm câu hỏi từ phản hồi 👎' })).toBeNull();
     expect(screen.getByRole('row', { name: /#56 · 02\/10 .* −2 Bị chặn/ })).toBeInTheDocument();
     expect(screen.getByText('Câu trả lời sai ở lượt #58')).toBeInTheDocument();
