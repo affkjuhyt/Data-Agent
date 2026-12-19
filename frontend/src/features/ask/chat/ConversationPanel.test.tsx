@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../design-system/Toast';
@@ -102,7 +103,7 @@ describe('ConversationPanel', () => {
     expect(screen.queryByText('Bỏ đi')).not.toBeInTheDocument();
   });
 
-  it('commits a rename once: blur after Enter does not save again, blur after Esc not at all', async () => {
+  it('commits a rename once: Enter then a blur with the stale draft saves a single time, Esc never', async () => {
     const patches: string[] = [];
     server.events.on('request:start', ({ request }) => {
       if (request.method === 'PATCH') patches.push(request.url);
@@ -114,17 +115,22 @@ describe('ConversationPanel', () => {
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Đổi tên' }));
       return screen.findByRole('textbox', { name: 'Tên cuộc trò chuyện' });
     };
+    // One act: the input is still mounted, with its handlers' closure, when the blur arrives.
     let box = await edit('Doanh thu hôm nay');
     fireEvent.change(box, { target: { value: 'Một lần' } });
-    fireEvent.keyDown(box, { key: 'Enter' });
-    fireEvent.blur(box);
+    act(() => {
+      fireEvent.keyDown(box, { key: 'Enter' });
+      fireEvent.blur(box);
+    });
     await screen.findByText('Một lần');
     expect(patches).toHaveLength(1);
 
     box = await edit('Một lần');
     fireEvent.change(box, { target: { value: 'Không lưu' } });
-    fireEvent.keyDown(box, { key: 'Escape' });
-    fireEvent.blur(box);
+    act(() => {
+      fireEvent.keyDown(box, { key: 'Escape' });
+      fireEvent.blur(box);
+    });
     expect(patches).toHaveLength(1);
     expect(screen.queryByText('Không lưu')).not.toBeInTheDocument();
   });
@@ -133,9 +139,26 @@ describe('ConversationPanel', () => {
     server.use(...createQuestionHandlers([]));
     renderPanel();
     expect(await screen.findByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
-    void queryClient.refetchQueries({ queryKey: ['v1', 'ds-rr', 'conversations'] });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('*/v1/conversations', async () => {
+        await held;
+        return HttpResponse.json({ items: [], next_page_token: '' });
+      }),
+    );
+    const refetch = queryClient.refetchQueries({ queryKey: ['v1', 'ds-rr', 'conversations'] });
+    await waitFor(() => expect(queryClient.isFetching()).toBeGreaterThan(0));
+    await act(async () => {});
     expect(screen.getByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: 'Đang tải' })).not.toBeInTheDocument();
+    release();
+    await act(async () => {
+      await refetch;
+    });
+    expect(screen.getByText('Chưa có cuộc trò chuyện nào.')).toBeInTheDocument();
   });
 
   it('deletes with an undo toast that brings the row back', async () => {
