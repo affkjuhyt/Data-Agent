@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Any
 
 import httpx
+import psycopg2
 import pytest
 
 from services.api.modules.qa import progress
@@ -356,6 +358,26 @@ async def test_a_deleted_conversation_is_gone_for_its_owner_only(
         assert (await api.get(path_of(a), headers=as_(world, "voter1"))).status_code == 404
         patched = await api.patch(path_of(a), headers=as_(world, "asker"), json={"pinned": True})
         assert patched.status_code == 410
+
+
+async def test_a_rename_waiting_on_a_delete_answers_gone(
+    world: World, api_database: str, cancelled: list[str]
+) -> None:
+    async with api_for(world) as api:
+        a, _ = await two_conversations(api, world)
+        deleting = psycopg2.connect(api_database)
+        try:
+            with deleting.cursor() as cur:
+                cur.execute("UPDATE qa.conversation SET deleted_at = now() WHERE id = %s", (a,))
+            patching = asyncio.create_task(
+                api.patch(path_of(a), headers=as_(world, "asker"), json={"title": "Mới"})
+            )
+            await asyncio.sleep(0.5)
+            deleting.commit()
+        finally:
+            deleting.close()
+        patched = await patching
+        assert (patched.status_code, patched.json()["code"]) == (410, "gone")
 
 
 async def test_restore_brings_it_back(world: World, cancelled: list[str]) -> None:

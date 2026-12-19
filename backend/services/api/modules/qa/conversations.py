@@ -248,7 +248,7 @@ async def update_conversation(
     if title is not None and not 1 <= len(title) <= TITLE_MAX:
         raise _invalid_title(f"A title is 1 to {TITLE_MAX} characters.")
     async with transaction(ROLE, principal) as session:
-        conversation = await _own(session, conversation_id, principal, data_space)
+        conversation = await _own(session, conversation_id, principal, data_space, lock=True)
         if conversation.deleted_at is not None:
             raise _gone()
         if title is not None:
