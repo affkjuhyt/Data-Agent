@@ -428,6 +428,12 @@ lời bằng quyền của chính tác giả nó. Một lượt đạt khi có �
 (BR-175). Mức đó là cổng của ba việc: một phiên bản agent mới được triển khai (`agent_evals.py`), một data product được
 đưa duyệt (`reviews.py`), một phiên bản skill qua thử (`skill_evals.py`).
 
+Bằng chứng trước/sau của một đề xuất sửa lớp ngữ nghĩa (`evaluation.run_set`, UC-07-03/13) hỏi các item của eval set qua
+cùng agent (`eval_runs.ask_and_score`), trên lớp ngữ nghĩa như đề xuất sẽ để lại: payload mang `overlay`
+(`Overlay.as_payload`), `prepare` nạp lớp bằng `Overlay.of`. So với lượt hoàn tất gần nhất của set không phải lượt
+`proposal`. Turn của agent không tất định, nên item đạt ở lượt đó mà trượt ở đây được hỏi lại một lần, và chỉ là
+regression khi trượt lần nữa; item đổi kết quả vào `changed_items`.
+
 ## 11. Bake-off Docling: phương pháp và gán nhãn
 
 Phương pháp để quyết bộ trích tài liệu mặc định (đường trích ở [documents](documents.md)):

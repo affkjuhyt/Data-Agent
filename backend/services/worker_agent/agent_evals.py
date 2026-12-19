@@ -26,6 +26,7 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import agent
 from libs.dataagent_db.models import eval as ev
 from services.worker_agent import eval_runs
+from services.worker_agent.data_scope import tools_granted
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.runs import _tell
 
@@ -77,6 +78,11 @@ async def evaluate_agent(event: Event) -> None:
         )
         config_id, space_id = config.id, owner.data_space_id
         account, data_scope = owner.account_user_id, dict(config.data_scope or {})
+        # The version is asked with the tools its grants open, as its runs will be (runs.py).
+        grants = await session.scalars(
+            select(agent.AgentTool.tool).where(agent.AgentTool.agent_config_id == config.id)
+        )
+        data_scope["tools"] = tools_granted(grants.all())
         requested_by = uuid.UUID(str(event.payload.get("requested_by") or owner.owner_user_id))
         tell = [owner.owner_user_id]
     link = f"/agents/agent/{agent_id}"

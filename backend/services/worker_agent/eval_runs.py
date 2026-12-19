@@ -19,7 +19,7 @@ HANDLER = "eval_run.requested"
 ROLE = "svc_eval"
 
 
-def _question_text(item: evaluation.EvalItem) -> str:
+def question_text(item: evaluation.EvalItem) -> str:
     value = item.input or {}
     if isinstance(value, str):
         return value
@@ -69,7 +69,7 @@ async def ask_with_history(
     nothing to follow (02/12/2026); the assistant's turns are the ones the replay itself writes."""
     conversation = await asking.open_conversation(org_id, space_id, asker)
     question_id = uuid7()
-    for seq, text in enumerate([*history_turns(item), _question_text(item)], start=1):
+    for seq, text in enumerate([*history_turns(item), question_text(item)], start=1):
         question_id = await asking.ask(
             org_id, conversation, asker, seq, text, as_of=item.as_of, payload=payload
         )
@@ -91,8 +91,7 @@ def _values(figures: Any) -> list[float]:
     return out
 
 
-# Without a tolerance on the item an expected value may be off by 0.5 %, as evaluation.py (the
-# proposals' runs of the same sets) scores it, so a set passes or fails alike on either path.
+# Without a tolerance on the item an expected value may be off by 0.5 %.
 RELATIVE_TOLERANCE = 0.005
 
 
@@ -104,7 +103,7 @@ def _score(
 ) -> tuple[bool | None, bool | None, bool | None, bool, dict[str, Any], str | None]:
     """Score one answer against what its item expects. An item may be written either way the two
     eval paths accept: `kind`, `values`/`value`, `text_contains` (this module), or `behavior`
-    ("refuse", "clarify"), `metric` (the code it must be read as), `value` (evaluation.py)."""
+    ("refuse", "clarify"), `metric` (the code it must be read as), `value`."""
     expected = item.expected if isinstance(item.expected, dict) else {}
     actual = {
         "kind": answer.kind if answer else None,
@@ -132,7 +131,7 @@ def _score(
                 answer.kind == "data" and every is not None and _same(numbers, every)
             )
         else:
-            # "Not answered with a number" (evaluation.py): a refusal, a question back, or an
+            # "Not answered with a number": a refusal, a question back, or an
             # answer that says there is no data and what can be asked instead, with no figure
             # (the user's decision of 02/12/2026 on periods outside the data).
             ok = answer.kind in ("refusal", "clarification") or (
@@ -248,6 +247,37 @@ async def _understood_metric(org: uuid.UUID, user: uuid.UUID, question_id: uuid.
     )
 
 
+Scored = tuple[bool | None, bool | None, bool | None, bool, dict[str, Any], str | None]
+
+
+async def ask_and_score(
+    org_id: uuid.UUID,
+    space_id: uuid.UUID,
+    asker: uuid.UUID,
+    item: evaluation.EvalItem,
+    payload: dict[str, Any],
+) -> Scored:
+    """The item asked through the production handler as `asker` (ask_with_history) and scored:
+    (understanding_ok, value_ok, behavior_ok, passed, actual, cause)."""
+    question_id = await ask_with_history(org_id, space_id, asker, item, payload)
+    async with scoped_session("svc_qa", org_id, asker) as qa_session:
+        question = await qa_session.get(qa.Question, question_id)
+        answer = await qa_session.scalar(
+            select(qa.Answer).where(qa.Answer.question_id == question_id)
+        )
+        plan = await qa_session.get(qa.Plan, answer.plan_id) if answer is not None else None
+    wants_metric = isinstance(item.expected, dict) and bool(item.expected.get("metric"))
+    understood = await _understood_metric(org_id, asker, question_id) if wants_metric else None
+    scored = _score(item, answer, question, understood)
+    actual = scored[4]
+    # The api shows this answer only to whom it was answered as (routes._result_view).
+    actual["answered_as"] = str(asker)
+    # The reading's raw score beside understanding_ok, for calibrating it (EV-19).
+    if wants_metric and plan is not None and plan.confidence is not None:
+        actual["confidence"] = {"understanding": float(plan.confidence)}
+    return scored
+
+
 async def run_eval(event: Event) -> None:
     run_id = uuid.UUID(str(event.payload["eval_run_id"]))
     user_id = uuid.UUID(str(event.payload["requested_by"]))
@@ -327,7 +357,14 @@ async def run_eval(event: Event) -> None:
                 understanding_ok = value_ok = behavior_ok = item_passed = False
                 actual, cause = {}, "the item has no active author to answer it as"
             else:
-                question_id = await ask_with_history(
+                (
+                    understanding_ok,
+                    value_ok,
+                    behavior_ok,
+                    item_passed,
+                    actual,
+                    cause,
+                ) = await ask_and_score(
                     event.org_id,
                     space_id,
                     asker,
@@ -337,30 +374,6 @@ async def run_eval(event: Event) -> None:
                         **({"data_scope": data_scope} if data_scope else {}),
                     },
                 )
-                async with scoped_session("svc_qa", event.org_id, asker) as qa_session:
-                    question = await qa_session.get(qa.Question, question_id)
-                    answer = await qa_session.scalar(
-                        select(qa.Answer).where(qa.Answer.question_id == question_id)
-                    )
-                    plan = (
-                        await qa_session.get(qa.Plan, answer.plan_id)
-                        if answer is not None
-                        else None
-                    )
-                wants_metric = isinstance(item.expected, dict) and bool(item.expected.get("metric"))
-                understood = (
-                    await _understood_metric(event.org_id, asker, question_id)
-                    if wants_metric
-                    else None
-                )
-                understanding_ok, value_ok, behavior_ok, item_passed, actual, cause = _score(
-                    item, answer, question, understood
-                )
-                # The api shows this answer only to whom it was answered as (routes._result_view).
-                actual["answered_as"] = str(asker)
-                # The reading's raw score beside understanding_ok, for calibrating it (EV-19).
-                if wants_metric and plan is not None and plan.confidence is not None:
-                    actual["confidence"] = {"understanding": float(plan.confidence)}
             changed = item.id in baseline and baseline[item.id] != item_passed
             regressions += int(changed and baseline[item.id] and not item_passed)
             passed += int(item_passed)

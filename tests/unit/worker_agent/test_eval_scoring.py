@@ -48,7 +48,7 @@ def test_a_masked_figure_is_not_a_value() -> None:
 
 
 def test_an_item_written_for_the_proposals_path_is_scored_the_same_way() -> None:
-    # evaluation.py's keys: behavior, metric, value within 0.5 % without an item tolerance.
+    # The proposals' keys too: behavior, metric, value within 0.5 % without an item tolerance.
     refused = answer(kind="refusal")
     assert _score(item({"behavior": "refuse"}), refused, QUESTION)[3] is True
     assert _score(item({"behavior": "refuse"}), answer(figure("1")), QUESTION)[3] is False
@@ -60,14 +60,12 @@ def test_an_item_written_for_the_proposals_path_is_scored_the_same_way() -> None
 
 
 def test_an_item_that_should_ask_back_names_what_it_got() -> None:
-    # A reading that found nothing is not an answer: "answered instead" sent reviewers looking
+    # A turn that did not answer is not an answer: "answered instead" sent reviewers looking
     # for an answer that was never given.
-    from services.worker_agent.evaluation import Asked, score
-
-    assert score({"behavior": "clarify"}, None, Asked("unknown"))[4] == (
-        "expected to clarify, got unknown"
+    assert _score(item({"behavior": "clarify"}), answer(kind="refusal"), QUESTION)[5] == (
+        "expected to clarify, got refusal"
     )
-    assert score({"behavior": "refuse"}, None, Asked("proceed", "DU_NO"))[4] == (
+    assert _score(item({"behavior": "refuse"}), answer(figure("1")), QUESTION)[5] == (
         "expected to refuse, answered instead"
     )
 

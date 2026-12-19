@@ -110,6 +110,15 @@ def agent_asking_for_eval(
         eval_run_id=run_id,
         data_scope=json.dumps(data_scope or {}),
     )
+    # The version reads the semantic layer: its eval is asked with the tools that grant opens.
+    seed.row(
+        "agent.agent_tool",
+        org_id=org,
+        agent_config_id=config,
+        tool="query.semantic",
+        permission_level="read",
+        requires_checkpoint=False,
+    )
     seed.row(
         "agent.outbox",
         org_id=org,

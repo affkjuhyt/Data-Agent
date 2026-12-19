@@ -51,7 +51,7 @@ from services.worker_agent.data_scope import DataScope
 from services.worker_agent.model_profile import grown
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.semantic import uncertified
-from services.worker_agent.semantic.loader import load
+from services.worker_agent.semantic.loader import Overlay, load
 from services.worker_agent.sqlgen import verified as verified_queries
 from services.worker_agent.understand import analyst, slots
 from services.worker_agent.understand.text import find_period, norm
@@ -106,9 +106,12 @@ async def _history(session: Any, question: qa.Question) -> str:
     return "\n".join(lines)
 
 
-def _registry() -> dict[str, type[BaseModel]]:
-    """Each tool with its arguments' model: the capabilities and ports a plan is checked against."""
-    return {name: tool.Args for name, tool in TOOLS.items()}
+def _registry(scope: DataScope | None = None) -> dict[str, type[BaseModel]]:
+    """Each tool the turn may use with its arguments' model: the capabilities and ports a plan is
+    checked against."""
+    return {
+        name: tool.Args for name, tool in TOOLS.items() if scope is None or scope.admits_tool(name)
+    }
 
 
 def _validated(s: State, plan: p.Plan) -> p.Plan:
@@ -119,7 +122,7 @@ def _validated(s: State, plan: p.Plan) -> p.Plan:
         raise p.PlanInvalid(
             f"người hỏi đã sửa kế hoạch: cần bước {edits.QUERY_TOOL} theo các chip đã sửa"
         )
-    return p.validate(plan, _registry(), steps_left=left)
+    return p.validate(plan, _registry(getattr(s.ctx, "scope", None)), steps_left=left)
 
 
 def _bind_clarify(s: State, plan: p.Plan) -> p.Plan:
@@ -203,7 +206,8 @@ async def prepare(s: State) -> None:
         conversation = await session.get(qa.Conversation, question.conversation_id)
         assert conversation is not None
         today = question.as_of or clock.today(await clock.space_zone(session, space_id))
-        layer = await load(session, space_id)
+        # A proposal's evidence (evaluation.py): the layer as the proposal would leave it.
+        layer = await load(session, space_id, Overlay.of(event.payload.get("overlay")))
         if scope is not None:
             scope.bound(layer)
         # Same session, space, principal and layer: load_corpus opens no second layer load.

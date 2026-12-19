@@ -31,7 +31,7 @@ from services.worker_agent.agentic.turn.planner import (
     _planner_system,
     _progress,
     _situation,
-    _tool_cards,
+    tool_cards,
 )
 from services.worker_agent.agentic.turn.planning import _check_args, _declined
 from services.worker_agent.agentic.turn.prepare import _bind_clarify, _validated
@@ -463,7 +463,7 @@ async def review(s: State) -> None:
         s.reviews = MAX_REVIEWS
         return
     s.reviews += 1
-    system = prompts.REVIEW.replace("{tools}", _tool_cards())
+    system = prompts.REVIEW.replace("{tools}", tool_cards(getattr(s.ctx, "scope", None)))
     try:
         reply = await s.model.json_chat(
             "planner", system, f"{_situation(s)}\n\n{_progress(s)}", ReviewReply, max_tokens=1200

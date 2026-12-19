@@ -10,7 +10,6 @@ import pytest
 from services.worker_agent.agentic import blocks as b
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.answer import chart_check as cc
-from services.worker_agent.answer.narrate import Figure
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("AL-03")]
 

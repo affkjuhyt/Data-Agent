@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from services.worker_agent.agentic.tools.base import Tool, ToolContext, ToolResult, cut
+from services.worker_agent.data_scope import DataScope
 from services.worker_agent.llm import ModelUnavailable
 
 logger = logging.getLogger(__name__)
@@ -111,9 +112,13 @@ DOCUMENTS = Specialist(
 )
 
 
-def planner_cards() -> str:
+def planner_cards(scope: DataScope | None = None) -> str:
     """Cards for the lead planner prompt (investigate_* tools stay the call surface)."""
-    return "\n".join(s.card() for s in (NUMBERS, DOCUMENTS))
+    return "\n".join(
+        s.card()
+        for s in (NUMBERS, DOCUMENTS)
+        if scope is None or scope.admits_tool(f"investigate_{s.name}")
+    )
 
 
 def _cards(tools: dict[str, Tool], allow: frozenset[str]) -> str:

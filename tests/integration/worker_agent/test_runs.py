@@ -22,6 +22,7 @@ from .test_answers import (
     Bank,
     build,
     script,
+    step,
     warehouse,  # noqa: F401  (the fixture `credit` reads)
     watch,
 )
@@ -456,6 +457,25 @@ async def test_a_run_without_the_query_tool_is_refused_before_it_queries(
     status, stop, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
     assert [(s[1], s[3]) for s in steps(seed, run)] == [("plan", "ok"), ("query", "skipped")]
+    assert asked_runs(seed, run) == 0
+
+
+async def test_a_run_uses_only_the_tools_its_grants_open(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Granted the semantic layer only: a plan reading the tables with SQL is not the run's.
+    bank = build(seed, credit, monkeypatch)
+    script(
+        monkeypatch,
+        Agent({"Tỷ lệ nợ xấu theo vùng": step("explore_sql", question="nợ xấu")}),
+    )
+    # Worded without a period: the turn probes no coverage, so any query run would be the SQL.
+    run = agent_run(bank, goal="Tỷ lệ nợ xấu theo vùng")
+    await drain()
+    assert run_row(seed, run)[:2] == ("failed", "error")
+    assert [(s[1], s[3]) for s in steps(seed, run)] == [("plan", "ok"), ("query", "error")]
     assert asked_runs(seed, run) == 0
 
 

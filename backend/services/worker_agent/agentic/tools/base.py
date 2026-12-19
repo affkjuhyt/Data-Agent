@@ -168,6 +168,14 @@ class Tool:
         refused = mode_refusal(self, ctx)
         if refused is not None:
             return refused
+        scope = getattr(ctx, "scope", None)
+        if scope is not None and not scope.admits_tool(self.name):
+            # An agent run's turn uses only what its config's grants open (data_scope.tools).
+            return ToolResult(
+                False,
+                f"{self.name} không dùng được: cấu hình agent chưa cấp công cụ này",
+                failure="forbidden",
+            )
         return await self.run(ctx, args)
 
     @classmethod

@@ -169,7 +169,7 @@ async def _ask(
     engine: str,
     audience: str | None = None,
 ) -> Outcome:
-    text = eval_runs._question_text(item)
+    text = eval_runs.question_text(item)
     started = time.monotonic()
     # A follow-up is asked after its history's turns, in one conversation (eval_runs).
     question_id = await eval_runs.ask_with_history(
@@ -262,7 +262,7 @@ async def run(
     if match:
         # A slice of the set by question, to measure one change on the items it bears on.
         wanted = re.compile(match, re.IGNORECASE)
-        items = [i for i in items if wanted.search(eval_runs._question_text(i))]
+        items = [i for i in items if wanted.search(eval_runs.question_text(i))]
     items = items[offset:][:limit]
     # Items are independent conversations: up to `concurrency` are asked at once, so the model
     # server batches their calls instead of idling between one turn's steps. The report keeps the

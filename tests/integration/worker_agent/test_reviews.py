@@ -14,9 +14,27 @@ from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed
-from .test_answers import Bank, build, warehouse  # noqa: F401  (fixture)
+from .test_answers import (  # noqa: F401  (fixture)
+    BANK_PLANS,
+    Agent,
+    Bank,
+    build,
+    script,
+    step,
+    warehouse,
+)
 
 pytestmark = [pytest.mark.integration]
+
+
+@pytest.fixture(autouse=True)
+def planner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A product's sample question is asked of the agent (evaluation.run_set)."""
+    plans = {
+        **BANK_PLANS,
+        "Dư nợ tháng 9/2026": step("query_metric", metric="DU_NO", period="2026-09"),
+    }
+    script(monkeypatch, Agent(plans))
 
 
 async def drain_all() -> None:
