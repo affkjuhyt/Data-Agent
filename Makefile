@@ -412,12 +412,13 @@ eval-cases-import:  ## load EVAL_CASES_FILE into EVAL_CASES_SPACE's eval set (dr
 RETRIEVAL_ORG ?=
 RETRIEVAL_SPACE ?= DS-AW
 RETRIEVAL_CASES ?= model/eval/cases/retrieval.jsonl
+RETRIEVAL_ARGS ?=
 .PHONY: eval-retrieval
 
 eval-retrieval:  ## recall@k, MRR and not-found accuracy of document retrieval (RETRIEVAL_ORG, RETRIEVAL_SPACE)
 	@kubectl -n dataagent-service exec -i deploy/worker-agent -- \
 		python -m services.worker_agent.documents.retrieval_eval \
-		--org "$(RETRIEVAL_ORG)" --space "$(RETRIEVAL_SPACE)" - < "$(RETRIEVAL_CASES)"
+		--org "$(RETRIEVAL_ORG)" --space "$(RETRIEVAL_SPACE)" $(RETRIEVAL_ARGS) - < "$(RETRIEVAL_CASES)"
 
 # R1-09: what each way of writing SQL earns on a Data Space's eval set, with the served model, in
 # the worker pod (worker_agent/sqlgen/ablation.py). Reads as ABLATION_AS; writes only query runs.

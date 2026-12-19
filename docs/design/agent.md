@@ -148,8 +148,8 @@ Slots (`understand/slots.py`) là những gì hội thoại đã chốt, dựng 
 | "<tên chiều> đó/này/ấy", "con số này" | chủ thể: thành viên lớn nhất của lượt trước, cắt đúng chiều đầu tiên của nó | — |
 | một chỉ số mới, khi câu nối tiếp ("còn …", "… thì sao") | kỳ, nếu câu không nêu kỳ | chỉ số |
 
-Chữ "đó" đứng một mình không gọi chủ thể: bỏ dấu thì nó trùng "do". Câu tìm tài liệu được viết lại tất định từ slots
-(`rewrite_for_retrieval`), lưu ở `detail.retrieval_query` của bước.
+Chữ "đó" đứng một mình không gọi chủ thể: bỏ dấu thì nó trùng "do". Câu tìm tài liệu do model viết từ câu hỏi, hội thoại
+và slots ([documents](documents.md) §6.1).
 
 ## 6. Kế hoạch
 

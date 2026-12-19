@@ -269,9 +269,11 @@ ghi trước khi Postgres commit, nên chunk chỉ trỏ điểm có thật. Kh�
 Trước mọi xếp hạng: bộ sưu tập của Data Space, đúng `purpose` khi câu hỏi khai (BR-59); tài liệu `ready`, chưa xoá;
 đoạn có hiệu lực tại `as_of`, theo hiệu lực của đoạn nếu có, không thì của tài liệu (BR-109); không trên trang `usable
 = false` (BR-19); không `injection_suspected`. Agent chỉ đọc chunk đã che; route cho người được xem dữ liệu cá nhân
-đọc cả chunk chưa che, và nhận thêm bộ lọc tài liệu, media, số hiệu. `search_documents` viết câu hỏi thành câu đứng
-một mình (`documents/query_rewrite.py`, luật): câu nối tiếp không nêu chủ thể ("Còn điều 5 thì sao?", đại từ trong câu
-ngắn) ghép với chủ thể của lượt trước.
+đọc cả chunk chưa che, và nhận thêm bộ lọc tài liệu, media, số hiệu. `search_documents` cho model viết câu hỏi thành
+một câu đứng một mình (`documents/retrieval_query.py`, vai `planner`, từ câu hỏi, hội thoại và slots): cùng ngôn ngữ
+với câu hỏi, tiếng Việt không dấu được viết lại có dấu, câu nối tiếp ("Còn điều 5 thì sao?") giữ điều nó mới hỏi và lấy
+chủ thể của lượt trước. Model không trả lời được thì tìm nguyên câu. `make eval-retrieval RETRIEVAL_ARGS=--rewrite
+model` đo đúng đường này, với `history` của các case nối tiếp.
 
 ### 6.2 Hai nửa: từ khoá và vector
 

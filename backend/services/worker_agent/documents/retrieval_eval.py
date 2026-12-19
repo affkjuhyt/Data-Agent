@@ -12,6 +12,10 @@ gold survives a re-chunk or a re-index (worker_document.reprocess):
      "expect": "found", "gold": [{"doc_no": "07/2012/QĐ-AWC", "quote": "không lấy trung bình"}],
      "forbid": [{"doc_no": "01/2011/QĐ-AWC"}], "tags": ["dinh-nghia"]}
 
+A follow-up carries the conversation before it (`"history": "Người dùng: …"`). With
+`--rewrite model` each question is first written as one sentence by `retrieval_query`, as
+search_documents does in a turn; `none` (the default) searches the question as written.
+
 `expect: not_found` says the documents the space allows do not hold the answer: any passage
 returned is a miss. `forbid` names documents that must not come back at `as_of` (expired or
 replaced): retrieval's validity filter is scored with the rest.
@@ -44,8 +48,10 @@ from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import org
+from services.worker_agent.documents.retrieval_query import retrieval_query
 from services.worker_agent.documents.retrieve import Passage, retrieve
 from services.worker_agent.documents.search import SearchServices, Usage, services_from_env
+from services.worker_agent.llm import Gateway, gateway_from_env
 
 ROLE = "svc_qa"
 LIMIT = 10
@@ -78,6 +84,7 @@ class Case:
     forbid: tuple[Ref, ...] = ()
     purpose: str | None = None
     tags: tuple[str, ...] = ()
+    history: str = ""
 
 
 @dataclass
@@ -151,6 +158,7 @@ def parse_cases(lines: Iterable[str]) -> list[Case]:
                 forbid=_refs(raw.get("forbid"), case_id, "forbid"),
                 purpose=raw.get("purpose"),
                 tags=tuple(str(t) for t in raw.get("tags") or ()),
+                history=str(raw.get("history") or ""),
             )
         )
     return cases
@@ -243,8 +251,11 @@ async def run(
     services: SearchServices,
     *,
     limit: int = LIMIT,
+    model: Gateway | None = None,
 ) -> dict[str, Any]:
+    """`model`: write each question as one retrieval sentence first; None searches it as written."""
     results: list[Result] = []
+    searched: dict[str, str] = {}
     async with scoped_session(ROLE, org_id) as session:
         space_id = await session.scalar(
             select(org.DataSpace.id).where(
@@ -254,17 +265,28 @@ async def run(
         if space_id is None:
             raise CaseError(f"no Data Space {space_code} in org {org_id}")
         for case in cases:
+            question = case.question
+            if model is not None:
+                question = (
+                    await retrieval_query(model, question=case.question, history=case.history)
+                ).query
+                searched[case.id] = question
             passages = await retrieve(
                 session,
                 services,
                 data_space_id=space_id,
-                question=case.question,
+                question=question,
                 as_of=case.as_of,
                 purpose=case.purpose,
                 limit=limit,
             )
             results.append(score(case, passages))
-    return summarize(results, services)
+    report = summarize(results, services)
+    report["rewrite"] = "model" if model is not None else "none"
+    for miss in report["misses"]:
+        if miss["id"] in searched:
+            miss["searched"] = searched[miss["id"]]
+    return report
 
 
 def main(argv: list[str] | None = None, stdin: TextIO = sys.stdin) -> None:
@@ -274,6 +296,7 @@ def main(argv: list[str] | None = None, stdin: TextIO = sys.stdin) -> None:
     parser.add_argument("--org", type=uuid.UUID, required=True)
     parser.add_argument("--space", required=True, help="Data Space code, e.g. DS-AW")
     parser.add_argument("--limit", type=int, default=LIMIT)
+    parser.add_argument("--rewrite", choices=("none", "model"), default="none")
     parser.add_argument("cases", help="a JSONL file, or - for stdin")
     args = parser.parse_args(argv)
     if args.cases == "-":
@@ -281,7 +304,12 @@ def main(argv: list[str] | None = None, stdin: TextIO = sys.stdin) -> None:
     else:
         with open(args.cases, encoding="utf-8") as f:
             cases = parse_cases(f)
-    report = asyncio.run(run(args.org, args.space, cases, services_from_env(), limit=args.limit))
+    model = gateway_from_env() if args.rewrite == "model" else None
+    if args.rewrite == "model" and model is None:
+        parser.error("--rewrite model needs the model gateway (LITELLM_BASE_URL)")
+    report = asyncio.run(
+        run(args.org, args.space, cases, services_from_env(), limit=args.limit, model=model)
+    )
     for half, usage in report["usage"].items():
         if usage["configured"] and not report["halves"][half]:
             print(

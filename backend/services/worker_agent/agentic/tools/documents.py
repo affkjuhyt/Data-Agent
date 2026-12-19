@@ -16,7 +16,7 @@ from pydantic import Field
 
 from libs.dataagent_db import scoped_session
 from services.worker_agent.agentic.tools.base import Tool, ToolArgs, ToolContext, ToolResult, cut
-from services.worker_agent.documents.query_rewrite import retrieval_query
+from services.worker_agent.documents.retrieval_query import retrieval_query
 from services.worker_agent.documents.retrieve import retrieve
 
 ROLE = "svc_qa"
@@ -40,7 +40,18 @@ class SearchDocuments(Tool):
     async def run(self, ctx: ToolContext, args: SearchDocumentsArgs) -> ToolResult:  # type: ignore[override]
         from services.worker_agent import questions
 
-        asked = retrieval_query(args.query, question=ctx.question, history=ctx.history)
+        rewritten = await retrieval_query(
+            ctx.model, question=args.query, history=ctx.history, slots=ctx.slots
+        )
+        if rewritten.model is not None:
+            ctx.models.append(
+                {
+                    "task": "retrieval_query",
+                    "model_name": rewritten.model,
+                    "tokens": rewritten.tokens,
+                }
+            )
+        asked = rewritten.query
         async with scoped_session(ROLE, ctx.org_id, ctx.user_id) as session:
             passages = await retrieve(
                 session,

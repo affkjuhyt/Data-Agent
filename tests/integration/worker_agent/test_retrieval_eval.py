@@ -13,6 +13,7 @@ import pytest
 
 from services.worker_agent.documents.retrieval_eval import parse_cases, run
 from services.worker_agent.documents.search import SearchServices
+from services.worker_agent.llm import Reply
 
 from .conftest import Seed
 from .test_document_answers import RATE, add_document, library
@@ -79,3 +80,42 @@ async def test_the_harness_scores_what_retrieval_returns_at_each_as_of(seed: See
     assert overall["recall@1"] == 1.0 and overall["mrr"] == 1.0
     assert overall["not_found_accuracy"] == 1.0 and overall["forbidden_rate"] == 0.0
     assert report["misses"] == []
+
+
+class _Rewriter:
+    """The model of `--rewrite model`: one sentence for the follow-up, from its history."""
+
+    def __init__(self) -> None:
+        self.users: list[str] = []
+
+    async def json_chat(
+        self, role: str, system: str, user: str, output: type, **_: object
+    ) -> Reply:
+        self.users.append(user)
+        return Reply(
+            output(query="Ai phê duyệt hạn mức thẻ tín dụng doanh nghiệp?"), "planner", 6, 1
+        )
+
+
+async def test_a_follow_up_is_searched_as_the_model_writes_it(seed: Seed) -> None:
+    lib = library(seed)
+    add_document(seed, lib, CARD, title="Quy trình thẻ", doc_no="45/QT-NH")
+    cases = parse_cases(
+        _cases(
+            {
+                "id": "follow-up",
+                "question": "Còn cái đó thì ai duyệt?",
+                "history": "Người dùng: Hạn mức thẻ tín dụng doanh nghiệp là gì?",
+                "as_of": "2026-09-30",
+                "expect": "found",
+                "gold": [{"doc_no": "45/QT-NH"}],
+            },
+        )
+    )
+    services = SearchServices(qdrant_url=None, embed_url=None)
+    as_written = await run(lib.org, "DS-NH", cases, services)
+    model = _Rewriter()
+    rewritten = await run(lib.org, "DS-NH", cases, services, model=model)
+    assert as_written["rewrite"] == "none" and as_written["overall"]["passed"] == 0
+    assert rewritten["rewrite"] == "model" and rewritten["overall"]["passed"] == 1
+    assert "Hạn mức thẻ tín dụng doanh nghiệp là gì?" in model.users[0]

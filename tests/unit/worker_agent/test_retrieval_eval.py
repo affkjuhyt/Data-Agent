@@ -65,6 +65,13 @@ def test_a_malformed_case_stops_the_run(line: str, why: str) -> None:
         parse_cases([line])
 
 
+def test_a_follow_up_keeps_the_conversation_before_it() -> None:
+    (case,) = parse_cases([_line(gold=[{"doc_no": "A"}], history="Người dùng: lãi suất")])
+    assert case.history == "Người dùng: lãi suất"
+    (plain,) = parse_cases([_line(gold=[{"doc_no": "A"}])])
+    assert plain.history == ""
+
+
 def test_a_repeated_id_stops_the_run() -> None:
     line = _line(gold=[{"doc_no": "A"}])
     with pytest.raises(CaseError, match="repeated"):

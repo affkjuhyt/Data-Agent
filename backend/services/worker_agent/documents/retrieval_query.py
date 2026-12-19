@@ -19,9 +19,11 @@ from services.worker_agent.llm import Gateway, ModelUnavailable
 log = logging.getLogger(__name__)
 
 _SYSTEM = """\
-Viết đúng một câu tiếng Việt để tìm đoạn trong tài liệu.
+Viết đúng một câu để tìm đoạn trong tài liệu, cùng ngôn ngữ với câu hỏi (câu tiếng Anh vẫn là tiếng Anh;
+tiếng Việt viết không dấu thì viết lại có dấu).
 - Câu đã đứng một mình, không đại từ, và đã là cách gọi thông thường của sự vật: trả lại nguyên câu.
 - Câu dùng đại từ (đó, này, ấy, trên, vậy, nó) hoặc thiếu chủ đề: gắn chủ đề từ hội thoại và slots.
+- Câu nối tiếp ("Còn …", "Thế …", "Vậy …"): giữ điều câu mới hỏi (mức, kỳ, đối tượng mới) thay cho điều tương ứng của lượt trước; không chép lại câu của lượt trước.
 - Câu gọi sự vật cụ thể hơn chỗ tài liệu thường ghi: dùng cách gọi khái quát hơn của cùng sự vật, trong chính câu đó.
 - Giữ kỳ, tên riêng, số và điều kiện người hỏi nêu. Không bỏ chúng để câu ngắn hơn.
 - Chỉ một câu. Không giải thích, không câu thứ hai.
