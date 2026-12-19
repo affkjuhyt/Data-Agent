@@ -236,7 +236,7 @@ export function createHandlers() {
               title: 'invalid_state',
               status: 409,
               code: 'invalid_state',
-              detail: `${agent.name} còn lượt chạy đang mở.`,
+              detail: 'Agent còn lượt chạy đang mở.',
               trace_id: 'mock',
             },
             { status: 409, headers: { 'Content-Type': 'application/problem+json' } },

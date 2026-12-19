@@ -14,7 +14,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 /*
  * "Phiên bản": the config history with each version's change note, the deployments (the one
- * serving now first) and the rollback of a deployment that is rolling or completed. Rolling back
+ * serving now first, badged Đang triển khai) and the rollback of a deployment that is rolling or completed. Rolling back
  * returns to the version the deployment replaced.
  */
 type Deployment = components['schemas']['DeploymentView'];
@@ -37,6 +37,11 @@ const DEPLOYMENT_STATUS: Record<string, string> = {
   cancelled: 'Đã huỷ',
 };
 const DEFAULT_REASON = 'Quay lui theo yêu cầu của người dùng.';
+/** The deployment serving now: the one rolling, else the latest completed. */
+const servingOf = (items: Deployment[]) => {
+  const newest = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return newest.find((d) => d.status === 'rolling') ?? newest.find((d) => d.status === 'completed');
+};
 const canRollBack = (d: Deployment) =>
   (d.status === 'rolling' || d.status === 'completed') && d.previous_version !== null;
 
@@ -52,12 +57,14 @@ export function VersionsTab({ agentId, canManage }: { agentId: string; canManage
       invalidates: [['listDeployments'], ['listAgentConfigs'], ['getAgent']],
       onSuccess: (_, d) => {
         setRolling(null);
+        setReason(DEFAULT_REASON);
         toast({ tone: 'success', message: `Đã quay lui về v${d.previous_version}` });
       },
     },
   );
   const close = () => {
     setRolling(null);
+    setReason(DEFAULT_REASON);
     rollback.reset();
   };
 
@@ -90,34 +97,46 @@ export function VersionsTab({ agentId, canManage }: { agentId: string; canManage
                 </tr>
               </thead>
               <tbody>
-                {[...page.items]
-                  .sort((a, b) => b.created_at.localeCompare(a.created_at))
-                  .map((d) => (
-                    <tr key={d.id} className="border-b border-border align-middle">
-                      <td className="px-da-lg py-[9px] text-foreground da-body-strong">
-                        v{d.config_version}
-                      </td>
-                      <td className="px-da-lg py-[9px]">{d.traffic_pct}%</td>
-                      <td className="px-da-lg py-[9px]">
-                        {DEPLOYMENT_STATUS[d.status] ?? d.status}
-                        {d.rollback_reason && (
-                          <span className="block text-muted-foreground da-caption">
-                            {d.rollback_reason}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-da-lg py-[9px] text-muted-foreground">
-                        {formatDateTime(d.started_at ?? d.created_at)}
-                      </td>
-                      <td className="px-da-lg py-[9px] text-right">
-                        {canManage && canRollBack(d) && (
-                          <Button size="sm" onClick={() => setRolling(d)}>
-                            {`Quay lui v${d.config_version}`}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                {(() => {
+                  const serving = servingOf(page.items);
+                  return [...page.items]
+                    .sort(
+                      (a, b) =>
+                        Number(b === serving) - Number(a === serving) ||
+                        b.created_at.localeCompare(a.created_at),
+                    )
+                    .map((d) => (
+                      <tr key={d.id} className="border-b border-border align-middle">
+                        <td className="px-da-lg py-[9px] text-foreground da-body-strong">
+                          v{d.config_version}
+                          {d === serving && (
+                            <StatusChip tone="success" className="ml-da-md">
+                              Đang triển khai
+                            </StatusChip>
+                          )}
+                        </td>
+                        <td className="px-da-lg py-[9px]">{d.traffic_pct}%</td>
+                        <td className="px-da-lg py-[9px]">
+                          {DEPLOYMENT_STATUS[d.status] ?? d.status}
+                          {d.rollback_reason && (
+                            <span className="block text-muted-foreground da-caption">
+                              {d.rollback_reason}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-da-lg py-[9px] text-muted-foreground">
+                          {formatDateTime(d.started_at ?? d.created_at)}
+                        </td>
+                        <td className="px-da-lg py-[9px] text-right">
+                          {canManage && canRollBack(d) && (
+                            <Button size="sm" onClick={() => setRolling(d)}>
+                              {`Quay lui về v${d.previous_version}`}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ));
+                })()}
               </tbody>
             </table>
           )}

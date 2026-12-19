@@ -85,7 +85,7 @@ describe('AgentTeamPage on ManagePage', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Cho nghỉ hưu' }));
     expect(
       await screen.findByText(
-        'Đã cho nghỉ hưu 1/2 agent. Chưa được: Agent Phân tích. Agent Phân tích: Agent Phân tích còn lượt chạy đang mở.',
+        'Đã cho nghỉ hưu 1/2 agent. Chưa được: Agent Phân tích. Agent Phân tích: Agent còn lượt chạy đang mở.',
         {},
         SLOW,
       ),

@@ -317,8 +317,30 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     expect(sent?.body).toEqual({ name: 'Agent Đối soát số dư', monthly_budget: '3000000' });
   });
 
+  it('rejects a negative or exponent budget', async () => {
+    wrap(<AgentConfigPage />);
+    const budget = await screen.findByRole('textbox', { name: /Ngân sách tháng/ });
+    for (const bad of ['-5', '1e6']) {
+      fireEvent.change(budget, { target: { value: bad } });
+      expect(screen.getByRole('button', { name: 'Lưu thông tin' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    }
+    fireEvent.change(budget, { target: { value: '2500000.5' } });
+    expect(screen.getByRole('button', { name: 'Lưu thông tin' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
   it('shows a stale edit as an error the user can retry', async () => {
+    let reads = 0;
     server.use(
+      http.get('*/v1/agents/agent-reconcile', () => {
+        reads += 1;
+        return undefined;
+      }),
       http.patch('*/v1/agents/agent-reconcile', () =>
         HttpResponse.json(
           {
@@ -338,6 +360,7 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thông tin' }));
     expect(await screen.findByText(/Không thực hiện được: Agent đã đổi\./)).toBeInTheDocument();
+    await waitFor(() => expect(reads).toBe(2));
   });
 
   it('Phiên bản tab lists config versions and rolls back', async () => {
@@ -395,8 +418,9 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     expect(await screen.findByText('Thêm bước đối chiếu')).toBeInTheDocument();
     expect(screen.getByText('Bản cũ')).toBeInTheDocument();
     expect(await screen.findByText('Hoàn tất')).toBeInTheDocument();
+    expect(screen.getByText('Đang triển khai')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quay lui v6' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lui về v5' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Quay lui về v5?' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Lý do quay lui' }), {
       target: { value: 'Số liệu lệch' },

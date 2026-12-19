@@ -13,10 +13,14 @@ interface Settled<T> {
 }
 
 /** One call per row, each on its own: one refusal does not hide which rows went through. */
-async function settleEach<T>(rows: T[], call: (row: T) => Promise<unknown>): Promise<Settled<T>> {
+async function settleEach<T>(
+  rows: T[],
+  call: (row: T) => Promise<unknown>,
+  name: (row: T) => string,
+): Promise<Settled<T>> {
   const results = await Promise.allSettled(rows.map(call));
-  const reasons = results.flatMap((r) =>
-    r.status === 'rejected' ? [(r.reason as Error).message] : [],
+  const reasons = results.flatMap((r, index) =>
+    r.status === 'rejected' ? [`${name(rows[index])}: ${(r.reason as Error).message}`] : [],
   );
   return {
     done: rows.filter((_, index) => results[index].status === 'fulfilled'),
@@ -47,7 +51,7 @@ export function useBulkAction<T>({
   noun: string;
   name: (row: T) => string;
   /** The confirm dialog's text; without it the action runs at once. */
-  confirm?: ReactNode;
+  confirm?: ReactNode | ((rows: T[]) => ReactNode);
   /** Added to the success toast: what to do next. */
   doneHint?: string;
   onDone?: (done: T[]) => void;
@@ -56,7 +60,7 @@ export function useBulkAction<T>({
   const [asked, setAsked] = useState<T[]>([]);
   const [refusal, setRefusal] = useState('');
   const clearSelection = useRef<(() => void) | undefined>(undefined);
-  const command = useV1Mutation((rows: T[]) => settleEach(rows, act), {
+  const command = useV1Mutation((rows: T[]) => settleEach(rows, act, name), {
     invalidates,
     onSuccess: ({ done, failed, reason }) => {
       clearSelection.current?.();
@@ -95,7 +99,7 @@ export function useBulkAction<T>({
       onConfirm={() => command.run(asked)}
       onCancel={() => setAsked([])}
     >
-      {confirm}
+      {typeof confirm === 'function' ? confirm(asked) : confirm}
     </ConfirmDialog>
   );
   return { run, dialog };

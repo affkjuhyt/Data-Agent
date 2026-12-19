@@ -119,9 +119,8 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
   const canManage = useCapabilities().has('create_agent');
   const [goal, setGoal] = useState(agent.config.goal);
   const [name, setName] = useState(agent.name);
-  const [budget, setBudget] = useState(
-    agent.monthly_budget === null ? '' : String(agent.monthly_budget),
-  );
+  const savedBudget = agent.monthly_budget === null ? '' : String(agent.monthly_budget);
+  const [budget, setBudget] = useState(savedBudget);
   // GET /v1/agents/{id} carries every trigger with every field, and PUT replaces the set: the
   // page edits schedules and on/off, and sends the whole set back (lib/v1 saveTriggers).
   const savedTriggers = agent.triggers ?? [];
@@ -134,8 +133,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
     onSuccess: () => toast({ tone: 'success', message: 'Đã lưu trigger' }),
   });
 
-  const savedBudget = agent.monthly_budget === null ? '' : String(agent.monthly_budget);
-  const budgetValid = budget.trim() === '' || Number.isFinite(Number(budget));
+  const budgetValid = /^(\d+(\.\d+)?)?$/.test(budget.trim());
   const infoDirty = name.trim() !== agent.name || budget.trim() !== savedBudget;
   const saveInfo = useV1Mutation(
     () =>
@@ -250,7 +248,12 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
               : 'Chưa có thay đổi.'
           }
         >
-          <Button kind="primary" disabled={!configDirty} loading={saveEdits.pending} onClick={save}>
+          <Button
+            kind="primary"
+            disabled={!configDirty || !canManage}
+            loading={saveEdits.pending}
+            onClick={save}
+          >
             {`Lưu thành phiên bản v${nextVersion}`}
           </Button>
         </Tooltip>
@@ -322,6 +325,7 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
               <Textarea
                 className="w-full"
                 aria-label="Mục tiêu"
+                disabled={!canManage}
                 rows={3}
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}

@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { LinkButton } from '../../components/shell/AppLink';
 import { useCapabilities } from '../../components/shell/useCapabilities';
 import { Button } from '../../design-system/Button';
-import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { DetailPanel } from '../../design-system/DetailPanel';
 import { EmptyState } from '../../design-system/EmptyState';
 import { ManagePage } from '../../design-system/ManagePage';
@@ -16,10 +15,10 @@ import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatMoneyShort } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
 import { isLocked, lockAgent, retireAgent, unlockAgent } from '../../lib/v1/agentControl';
-import { controlRun, listAgents, listRuns } from '../../lib/v1/api';
+import { listAgents, listRuns } from '../../lib/v1/api';
 import { personNames } from '../../lib/v1/me';
-import type { AgentDef, AgentRun, RunStatus } from '../../lib/v1/types';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import type { AgentDef, RunStatus } from '../../lib/v1/types';
+import { useV1 } from '../../lib/v1/useV1';
 import { SubjectRequests } from '../inbox/SubjectRequests';
 import { agentStatus, nowOf, sevenDaysText } from './agentStatus';
 
@@ -45,12 +44,6 @@ async function liveRunOf(agentId: string): Promise<string | undefined> {
     if (run) return run.id;
   }
   return undefined;
-}
-
-/** The run "Tạm dừng" stops: one that is actually moving, not one already waiting or paused. */
-async function runningRunOf(agentId: string): Promise<AgentRun | undefined> {
-  const runs = (await listRuns({ agent_id: agentId })).items;
-  return runs.find((r) => r.status === 'running' || r.status === 'planning');
 }
 
 export default function AgentTeamPage() {
@@ -79,15 +72,11 @@ export default function AgentTeamPage() {
   });
   const [openId, setOpenId] = useState<string | null>(null);
   const open = items.find((a) => a.id === openId);
-  const [pausing, setPausing] = useState<{ agent: AgentDef; run: AgentRun } | null>(null);
-  const pause = useV1Mutation((run: AgentRun) => controlRun(run.id, 'pause'), {
-    invalidates: [['listAgents']],
-    onSuccess: (_, run) => {
-      setPausing(null);
-      toast({ tone: 'success', message: `Đã tạm dừng ${run.code}` });
-    },
-  });
-  const bulk = (verb: string, act: (agent: AgentDef) => Promise<unknown>, confirm?: string) => ({
+  const bulk = (
+    verb: string,
+    act: (agent: AgentDef) => Promise<unknown>,
+    confirm?: ReactNode | ((rows: AgentDef[]) => ReactNode),
+  ) => ({
     act,
     invalidates: [['listAgents']],
     verb,
@@ -99,28 +88,20 @@ export default function AgentTeamPage() {
     bulk(
       'khoá',
       (agent) => lockAgent(agent.id),
-      'Agent ngừng mọi lượt chạy và trigger; yêu cầu HITL đang mở chuyển cho chủ sở hữu. Có thể mở khoá sau.',
+      (rows) => {
+        const waiting = rows.length === 1 ? rows[0].waiting_runs : 0;
+        return `Agent ngừng mọi lượt chạy và trigger. ${waiting > 0 ? `${waiting} yêu cầu HITL của agent chuyển cho chủ sở hữu. ` : ''}Có thể mở khoá sau.`;
+      },
     ),
   );
   const unlock = useBulkAction(bulk('mở khoá', (agent) => unlockAgent(agent.id)));
   const retire = useBulkAction(
     bulk(
       'cho nghỉ hưu',
-      (agent) =>
-        retireAgent(agent.id).catch((e: Error) => {
-          throw new Error(`${agent.name}: ${e.message}`);
-        }),
+      (agent) => retireAgent(agent.id),
       'Không trigger nào kích hoạt agent nữa; dữ liệu, lượt chạy và tài khoản được giữ nguyên.',
     ),
   );
-  const askPause = (agent: AgentDef) =>
-    runningRunOf(agent.id)
-      .then((r) =>
-        r
-          ? setPausing({ agent, run: r })
-          : toast({ tone: 'info', message: `${agent.name} không có lượt nào đang chạy` }),
-      )
-      .catch((e: Error) => toast({ tone: 'error', message: e.message }));
   const openLive = (agent: AgentDef) =>
     liveRunOf(agent.id)
       .then((runId) => (runId ? navigate('agents', 'RUN', runId) : navigate('agents', 'RUNS')))
@@ -221,9 +202,6 @@ export default function AgentTeamPage() {
             icon: 'play' as const,
             onSelect: () => navigate('agents', 'RUNS'),
           },
-          ...(agent.active_runs > 0
-            ? [{ label: 'Tạm dừng lượt đang chạy', onSelect: () => askPause(agent) }]
-            : []),
           ...(canManage
             ? [
                 isLocked(agent)
@@ -318,21 +296,6 @@ export default function AgentTeamPage() {
           )
         }
       />
-      <ConfirmDialog
-        open={pausing !== null}
-        title={`Tạm dừng ${pausing?.agent.name}?`}
-        confirmLabel="Tạm dừng"
-        loading={pause.pending}
-        error={pause.error?.message}
-        onCancel={() => {
-          setPausing(null);
-          pause.reset();
-        }}
-        onConfirm={() => pausing && pause.run(pausing.run)}
-      >
-        Lượt {pausing?.run.code} dừng an toàn ở bước hiện tại. Không có dữ liệu bị ghi dở. Có thể
-        tiếp tục bất cứ lúc nào.
-      </ConfirmDialog>
       {lock.dialog}
       {retire.dialog}
     </div>
