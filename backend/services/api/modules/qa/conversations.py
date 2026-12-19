@@ -6,13 +6,13 @@ import datetime
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import qa
 from services.api.catalogue import endpoint
-from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal
+from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
 from services.api.kernel.pagination import (
     Order,
@@ -23,9 +23,11 @@ from services.api.kernel.pagination import (
     order_by,
     page_request,
 )
-from services.api.kernel.problems import Problem
+from services.api.kernel.problems import FieldError, Problem
+from services.api.modules.qa import progress, scope
 from services.api.modules.qa.schemas import (
     ConversationDetail,
+    ConversationPatch,
     ConversationTurnView,
     ConversationView,
 )
@@ -37,6 +39,43 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 
 RUNNING_STATUSES = ("received", "planning", "running")
 RUNNING_WINDOW = datetime.timedelta(hours=1)
+TITLE_MAX = 200
+
+
+async def _own(
+    session: AsyncSession,
+    conversation_id: uuid.UUID,
+    principal: Principal,
+    data_space: uuid.UUID,
+    *,
+    lock: bool = False,
+) -> qa.Conversation:
+    """The caller's conversation, deleted or not; another person's or Data Space's is a 404."""
+    stmt = select(qa.Conversation).where(
+        qa.Conversation.id == conversation_id,
+        qa.Conversation.org_id == principal.org_id,
+        qa.Conversation.user_id == principal.user_id,
+        qa.Conversation.data_space_id == data_space,
+    )
+    conversation: qa.Conversation | None = await session.scalar(
+        stmt.with_for_update() if lock else stmt
+    )
+    if conversation is None:
+        raise Problem(404, "not_found", "Conversation not found.")
+    return conversation
+
+
+def _gone() -> Problem:
+    return Problem(410, "gone", "The conversation was deleted.")
+
+
+def _invalid_title(message: str) -> Problem:
+    return Problem(
+        422,
+        "validation_failed",
+        message,
+        errors=[FieldError(field="title", code="invalid", message=message)],
+    )
 
 
 async def conversation_views(
@@ -147,17 +186,9 @@ async def get_conversation(
 ) -> ConversationDetail:
     """Reopen an Ask thread: ordered turns with answer_id when answered (R1-13)."""
     async with transaction(ROLE, principal) as session:
-        conversation: qa.Conversation | None = await session.scalar(
-            select(qa.Conversation).where(
-                qa.Conversation.id == conversation_id,
-                qa.Conversation.org_id == principal.org_id,
-                qa.Conversation.user_id == principal.user_id,
-                qa.Conversation.data_space_id == data_space,
-                qa.Conversation.deleted_at.is_(None),
-            )
-        )
-        if conversation is None:
-            raise Problem(404, "not_found", "Conversation not found.")
+        conversation = await _own(session, conversation_id, principal, data_space)
+        if conversation.deleted_at is not None:
+            raise _gone()
         questions = list(
             (
                 await session.scalars(
@@ -200,3 +231,89 @@ async def get_conversation(
         detail = ConversationDetail.model_validate(conversation)
         detail.turns = turns
         return detail
+
+
+@router.patch(
+    "/v1/conversations/{id}",
+    response_model=ConversationView,
+    **endpoint("PATCH", "/v1/conversations/{id}", operation_id="updateConversation"),
+)
+async def update_conversation(
+    conversation_id: IdPath,
+    body: ConversationPatch,
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+) -> ConversationView:
+    title = " ".join(body.title.split()) if body.title is not None else None
+    if title is None and body.pinned is None:
+        raise _invalid_title("Send a title or pinned.")
+    if title is not None and not 1 <= len(title) <= TITLE_MAX:
+        raise _invalid_title(f"A title is 1 to {TITLE_MAX} characters.")
+    async with transaction(ROLE, principal) as session:
+        conversation = await _own(session, conversation_id, principal, data_space)
+        if conversation.deleted_at is not None:
+            raise _gone()
+        if title is not None:
+            conversation.title = title
+        if body.pinned is False:
+            conversation.pinned_at = None
+        elif body.pinned and conversation.pinned_at is None:
+            conversation.pinned_at = func.now()
+        conversation.updated_by = principal.user_id
+        conversation.updated_at = func.now()
+        await session.flush()
+        await session.refresh(conversation)
+        return (await conversation_views(session, [conversation]))[0]
+
+
+@router.delete(
+    "/v1/conversations/{id}",
+    status_code=204,
+    response_class=Response,
+    **endpoint("DELETE", "/v1/conversations/{id}", operation_id="deleteConversation"),
+)
+async def delete_conversation(
+    conversation_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> Response:
+    """Hide the conversation after asking what still runs in it to stop; its answers stay."""
+    async with transaction(ROLE, principal) as session:
+        conversation = await _own(session, conversation_id, principal, data_space, lock=True)
+        if conversation.deleted_at is None:
+            unfinished = (
+                await session.scalars(
+                    select(qa.Question.id).where(
+                        qa.Question.conversation_id == conversation.id,
+                        qa.Question.status.not_in(scope.QUESTION_DONE),
+                    )
+                )
+            ).all()
+            for question_id in unfinished:
+                if not await progress.request_cancel(str(question_id)):
+                    raise Problem(
+                        503,
+                        "service_unavailable",
+                        "Question cancellation is temporarily unavailable.",
+                    )
+            conversation.deleted_at = func.now()
+            conversation.updated_by = principal.user_id
+            conversation.updated_at = func.now()
+    return Response(status_code=204)
+
+
+@router.post(
+    "/v1/conversations/{id}:restore",
+    response_model=ConversationView,
+    **endpoint("POST", "/v1/conversations/{id}:restore", operation_id="restoreConversation"),
+)
+async def restore_conversation(
+    conversation_id: IdPath, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> ConversationView:
+    async with transaction(ROLE, principal) as session:
+        conversation = await _own(session, conversation_id, principal, data_space, lock=True)
+        if conversation.deleted_at is not None:
+            conversation.deleted_at = None
+            conversation.updated_by = principal.user_id
+            conversation.updated_at = func.now()
+            await session.flush()
+            await session.refresh(conversation)
+        return (await conversation_views(session, [conversation]))[0]

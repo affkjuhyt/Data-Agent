@@ -233,6 +233,42 @@
   },
   {
    "group": "Hỏi đáp",
+   "method": "PATCH",
+   "path": "/v1/conversations/{id}",
+   "summary": "Đổi tên hoặc ghim hội thoại",
+   "use_cases": [
+    "01-04"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
+   "method": "DELETE",
+   "path": "/v1/conversations/{id}",
+   "summary": "Xoá hội thoại (dừng các câu đang chạy; câu trả lời giữ nguyên)",
+   "use_cases": [
+    "01-04"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
+   "method": "POST",
+   "path": "/v1/conversations/{id}:restore",
+   "summary": "Khôi phục hội thoại đã xoá",
+   "use_cases": [
+    "01-04"
+   ],
+   "capability": [
+    "ask"
+   ]
+  },
+  {
+   "group": "Hỏi đáp",
    "method": "GET",
    "path": "/v1/answers/{id}",
    "summary": "Câu trả lời đầy đủ: số, biểu đồ, trích dẫn",
@@ -942,8 +978,12 @@
    "method": "POST",
    "path": "/v1/connectors/rest:try",
    "summary": "Xếp hàng kiểm tra một request REST không lưu bí mật",
-   "use_cases": ["04-01"],
-   "capability": ["admin_data"]
+   "use_cases": [
+    "04-01"
+   ],
+   "capability": [
+    "admin_data"
+   ]
   },
   {
    "group": "Nguồn và danh mục",
@@ -2212,52 +2252,52 @@
    ]
   },
   {
-    "group": "Lớp ngữ cảnh",
-    "method": "GET",
-    "path": "/v1/metrics/{id}",
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/metrics/{id}",
    "summary": "Chỉ số và các phiên bản",
    "use_cases": [
     "07-01"
    ],
-    "capability": [
-      "ask"
-    ]
+   "capability": [
+    "ask"
+   ]
   },
   {
-    "group": "Lớp ngữ cảnh",
-    "method": "GET",
-    "path": "/v1/metric-tree",
-    "summary": "Cây chỉ số của Data Space",
-    "use_cases": [
-      "07-01"
-    ],
-    "capability": [
-      "ask"
-    ]
+   "group": "Lớp ngữ cảnh",
+   "method": "GET",
+   "path": "/v1/metric-tree",
+   "summary": "Cây chỉ số của Data Space",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "ask"
+   ]
   },
   {
-    "group": "Lớp ngữ cảnh",
-    "method": "PATCH",
-    "path": "/v1/metrics/{id}",
-    "summary": "Sửa thuộc tính chỉ số",
-    "use_cases": [
-      "07-01"
-    ],
-    "capability": [
-      "steward"
-    ]
+   "group": "Lớp ngữ cảnh",
+   "method": "PATCH",
+   "path": "/v1/metrics/{id}",
+   "summary": "Sửa thuộc tính chỉ số",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
   },
   {
-    "group": "Lớp ngữ cảnh",
-    "method": "DELETE",
-    "path": "/v1/metrics/{id}",
-    "summary": "Ngừng dùng chỉ số",
-    "use_cases": [
-      "07-01"
-    ],
-    "capability": [
-      "steward"
-    ]
+   "group": "Lớp ngữ cảnh",
+   "method": "DELETE",
+   "path": "/v1/metrics/{id}",
+   "summary": "Ngừng dùng chỉ số",
+   "use_cases": [
+    "07-01"
+   ],
+   "capability": [
+    "steward"
+   ]
   },
   {
    "group": "Lớp ngữ cảnh",
@@ -2645,8 +2685,12 @@
    "method": "POST",
    "path": "/v1/data-products/{id}:draft-version",
    "summary": "Mở bản nháp phiên bản kế tiếp để chỉnh sửa",
-   "use_cases": ["07-13"],
-   "capability": ["steward"]
+   "use_cases": [
+    "07-13"
+   ],
+   "capability": [
+    "steward"
+   ]
   },
   {
    "group": "Lớp ngữ cảnh",
@@ -3821,16 +3865,25 @@
    "method": "POST",
    "path": "/v1/datasets/{id}:derive",
    "summary": "Tạo bảng dẫn xuất từ bộ lọc và tuỳ chọn bỏ trùng",
-   "use_cases": ["04-02", "06-02"],
-   "capability": ["ask"]
+   "use_cases": [
+    "04-02",
+    "06-02"
+   ],
+   "capability": [
+    "ask"
+   ]
   },
   {
    "group": "Nguồn và danh mục",
    "method": "POST",
    "path": "/v1/derived-tables",
    "summary": "Lưu câu SQL thành bảng dẫn xuất",
-   "use_cases": ["06-02"],
-   "capability": ["ask"]
+   "use_cases": [
+    "06-02"
+   ],
+   "capability": [
+    "ask"
+   ]
   },
   {
    "group": "Quản trị",
@@ -3849,32 +3902,48 @@
    "method": "GET",
    "path": "/v1/me/onboarding",
    "summary": "Trạng thái hướng dẫn bắt đầu và các mẫu agent",
-   "use_cases": ["11-01"],
-   "capability": ["—"]
+   "use_cases": [
+    "11-01"
+   ],
+   "capability": [
+    "—"
+   ]
   },
   {
    "group": "Quản trị",
    "method": "POST",
    "path": "/v1/me/onboarding:skip",
    "summary": "Bỏ qua hướng dẫn bắt đầu",
-   "use_cases": ["11-01"],
-   "capability": ["—"]
+   "use_cases": [
+    "11-01"
+   ],
+   "capability": [
+    "—"
+   ]
   },
   {
    "group": "Quản trị",
    "method": "POST",
    "path": "/v1/me/onboarding:complete",
    "summary": "Hoàn tất hướng dẫn bắt đầu",
-   "use_cases": ["11-01"],
-   "capability": ["—"]
+   "use_cases": [
+    "11-01"
+   ],
+   "capability": [
+    "—"
+   ]
   },
   {
    "group": "Quản trị",
    "method": "POST",
    "path": "/v1/me/onboarding:try-agent",
    "summary": "Tạo agent mẫu và khởi chạy lượt thử",
-   "use_cases": ["11-01"],
-   "capability": ["create_agent"]
+   "use_cases": [
+    "11-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
   },
   {
    "group": "Quản trị",
@@ -4282,8 +4351,13 @@
    "method": "POST",
    "path": "/v1/data-products:request-use",
    "summary": "Xin quyền dùng sản phẩm dữ liệu của Data Space khác",
-   "use_cases": ["07-13", "11-08"],
-   "capability": ["ask"]
+   "use_cases": [
+    "07-13",
+    "11-08"
+   ],
+   "capability": [
+    "ask"
+   ]
   },
   {
    "group": "Quản trị",

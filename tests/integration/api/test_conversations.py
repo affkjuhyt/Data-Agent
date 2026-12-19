@@ -8,7 +8,10 @@ from typing import Any
 import httpx
 import pytest
 
+from services.api.modules.qa import progress
+
 from .conftest import Seed
+from .test_qa_answers import answered
 from .test_qa_query import World, api_for, as_, ask, build, sql
 
 pytestmark = [pytest.mark.integration, pytest.mark.contract]
@@ -199,6 +202,9 @@ async def test_q_is_literal(world: World, seed: Seed) -> None:
         sql(seed, "UPDATE qa.conversation SET title = %s WHERE id = %s", "Tăng 50% doanh thu", a)
         sql(seed, "UPDATE qa.conversation SET title = %s WHERE id = %s", "Tăng 50 doanh thu", b)
         assert ids_of(await listed(api, world, q="50%")) == [a]
+        sql(seed, "UPDATE qa.conversation SET title = %s WHERE id = %s", "a_b", a)
+        sql(seed, "UPDATE qa.conversation SET title = %s WHERE id = %s", "axb", b)
+        assert ids_of(await listed(api, world, q="a_b")) == [a]
 
 
 async def test_question_count_and_running(world: World, seed: Seed) -> None:
@@ -244,3 +250,166 @@ async def test_another_persons_conversation_is_never_listed(world: World, seed: 
             assert other not in ids_of(await listed(api, world, **params)), params
         sql(seed, "UPDATE qa.conversation SET deleted_at = now() WHERE id = %s", other)
         assert other not in ids_of(await listed(api, world, state="deleted"))
+
+
+def path_of(conversation: str, suffix: str = "") -> str:
+    return f"/v1/conversations/{conversation}{suffix}"
+
+
+def conversation_row(seed: Seed, conversation: str) -> tuple[Any, ...]:
+    return sql(
+        seed,
+        "SELECT title, pinned_at, deleted_at, last_question_at FROM qa.conversation WHERE id = %s",
+        conversation,
+    )[0]
+
+
+@pytest.fixture
+def cancelled(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    ids: list[str] = []
+
+    async def request_cancel(question_id: str) -> bool:
+        ids.append(question_id)
+        return True
+
+    monkeypatch.setattr(progress, "request_cancel", request_cancel)
+    return ids
+
+
+async def test_rename_and_pin_keep_the_order(world: World) -> None:
+    async with api_for(world) as api:
+        a, b = await two_conversations(api, world)
+        before = (await listed(api, world))[1]
+        assert before["id"] == a
+        renamed = await api.patch(
+            path_of(a), headers=as_(world, "asker"), json={"title": "  Doanh   thu Q3 "}
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["title"] == "Doanh thu Q3"
+        assert renamed.json()["last_question_at"] == before["last_question_at"]
+        pinned = await api.patch(path_of(a), headers=as_(world, "asker"), json={"pinned": True})
+        assert pinned.json()["pinned_at"] is not None
+        assert pinned.json()["last_question_at"] == before["last_question_at"]
+        unpinned = await api.patch(path_of(a), headers=as_(world, "asker"), json={"pinned": False})
+        assert unpinned.json()["pinned_at"] is None
+        assert ids_of(await listed(api, world)) == [b, a]
+
+
+async def test_a_blank_or_long_title_is_refused(world: World) -> None:
+    async with api_for(world) as api:
+        a, _ = await two_conversations(api, world)
+        for body in ({"title": "   "}, {"title": "x" * 201}, {}):
+            response = await api.patch(path_of(a), headers=as_(world, "asker"), json=body)
+            assert response.status_code == 422, body
+            assert response.json()["code"] == "validation_failed"
+
+
+async def test_delete_cancels_what_runs_then_hides(
+    world: World, seed: Seed, cancelled: list[str]
+) -> None:
+    async with api_for(world) as api:
+        running = await ask(api, world, text="Một")
+        conversation = running["conversation_id"]
+        clarifying = await ask(api, world, text="Hai", conversation_id=conversation)
+        done = await ask(api, world, text="Ba", conversation_id=conversation)
+        for question, status in (
+            (running, "running"),
+            (clarifying, "clarifying"),
+            (done, "answered"),
+        ):
+            sql(seed, "UPDATE qa.question SET status = %s WHERE id = %s", status, question["id"])
+        response = await api.delete(path_of(conversation), headers=as_(world, "asker"))
+        assert response.status_code == 204, response.text
+        assert sorted(cancelled) == sorted([running["id"], clarifying["id"]])
+        assert conversation_row(seed, conversation)[2] is not None
+        assert conversation not in ids_of(await listed(api, world))
+        again = await api.delete(path_of(conversation), headers=as_(world, "asker"))
+        assert again.status_code == 204
+
+
+async def test_delete_without_redis_changes_nothing(
+    world: World, seed: Seed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def unavailable(question_id: str) -> bool:
+        return False
+
+    monkeypatch.setattr(progress, "request_cancel", unavailable)
+    async with api_for(world) as api:
+        question = await ask(api, world)
+        sql(seed, "UPDATE qa.question SET status = 'running' WHERE id = %s", question["id"])
+        response = await api.delete(
+            path_of(question["conversation_id"]), headers=as_(world, "asker")
+        )
+        assert response.status_code == 503
+        assert response.json()["code"] == "service_unavailable"
+        assert conversation_row(seed, question["conversation_id"])[2] is None
+
+
+async def test_a_deleted_conversation_is_gone_for_its_owner_only(
+    world: World, cancelled: list[str]
+) -> None:
+    async with api_for(world) as api:
+        a, _ = await two_conversations(api, world)
+        await api.delete(path_of(a), headers=as_(world, "asker"))
+        owner = await api.get(path_of(a), headers=as_(world, "asker"))
+        assert (owner.status_code, owner.json()["code"]) == (410, "gone")
+        assert (await api.get(path_of(a), headers=as_(world, "voter1"))).status_code == 404
+        patched = await api.patch(path_of(a), headers=as_(world, "asker"), json={"pinned": True})
+        assert patched.status_code == 410
+
+
+async def test_restore_brings_it_back(world: World, cancelled: list[str]) -> None:
+    async with api_for(world) as api:
+        a, _ = await two_conversations(api, world)
+        await api.delete(path_of(a), headers=as_(world, "asker"))
+        restored = await api.post(path_of(a, ":restore"), headers=as_(world, "asker"))
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["deleted_at"] is None
+        assert a in ids_of(await listed(api, world))
+        again = await api.post(path_of(a, ":restore"), headers=as_(world, "asker"))
+        assert again.status_code == 200
+
+
+async def test_no_question_enters_a_deleted_conversation(
+    world: World, cancelled: list[str]
+) -> None:
+    async with api_for(world) as api:
+        a, _ = await two_conversations(api, world)
+        await api.delete(path_of(a), headers=as_(world, "asker"))
+        response = await api.post(
+            "/v1/questions",
+            headers=as_(world, "asker"),
+            json={"text": "Tiếp", "conversation_id": a},
+        )
+        assert response.status_code == 422
+        assert response.json()["errors"][0]["field"] == "conversation_id"
+
+
+async def test_the_answers_of_a_deleted_conversation_stay(
+    world: World, seed: Seed, cancelled: list[str]
+) -> None:
+    async with api_for(world) as api:
+        answer, plan = await answered(api, seed, world)
+        conversation = sql(
+            seed,
+            "SELECT q.conversation_id FROM qa.plan p JOIN qa.question q ON q.id = p.question_id"
+            " WHERE p.id = %s",
+            plan,
+        )[0][0]
+        response = await api.delete(path_of(str(conversation)), headers=as_(world, "asker"))
+        assert response.status_code == 204
+        kept = await api.get(f"/v1/answers/{answer}", headers=as_(world, "asker"))
+        assert kept.status_code == 200, kept.text
+
+
+async def test_another_person_cannot_touch_it(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        a, _ = await two_conversations(api, world)
+        before = conversation_row(seed, a)
+        other = as_(world, "voter1")
+        assert (
+            await api.patch(path_of(a), headers=other, json={"pinned": True})
+        ).status_code == 404
+        assert (await api.delete(path_of(a), headers=other)).status_code == 404
+        assert (await api.post(path_of(a, ":restore"), headers=other)).status_code == 404
+        assert conversation_row(seed, a) == before

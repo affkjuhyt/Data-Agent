@@ -33,7 +33,7 @@ def test_snapshot_holds_all_of_a2() -> None:
     # records replayed and discarded in one call and one alert by its id (13/12/2026), plus one
     # collection read and changed, and deleting an archived source softly (17/12/2026), less the
     # 28 of the executive vault (group Lớp riêng lãnh đạo, dropped on 13/12/2026).
-    assert len(data["endpoints"]) == 455
+    assert len(data["endpoints"]) == 458
     assert len(data["groups"]) == 20
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 

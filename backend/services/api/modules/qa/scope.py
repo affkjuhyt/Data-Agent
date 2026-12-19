@@ -19,6 +19,8 @@ from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import qa
 from services.api.kernel.auth import Principal
 
+QUESTION_DONE = frozenset({"answered", "refused", "failed"})
+
 
 def questions_in(principal: Principal, space: uuid.UUID) -> Select[tuple[qa.Question]]:
     return (

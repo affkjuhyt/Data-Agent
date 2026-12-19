@@ -154,6 +154,11 @@ class ConversationView(_Row):
     updated_at: datetime.datetime
 
 
+class ConversationPatch(_Body):
+    title: str | None = None
+    pinned: bool | None = None
+
+
 class ConversationTurnView(_Row):
     """One question in a conversation, ordered by seq (R1-13 reopen)."""
 

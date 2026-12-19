@@ -158,7 +158,7 @@
     "state",
     "channel"
    ],
-   "returns": "Danh sách Conversation",
+   "returns": "Danh sách Conversation; from và to lọc theo last_question_at",
    "errors": [],
    "request_text": "?q, ?from, ?to, ?pinned, ?state, ?channel"
   },
@@ -192,6 +192,73 @@
    "body": {},
    "query": [],
    "returns": "ConversationDetail. Kèm turns theo seq (question_id, text, status, answer_id)",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     410,
+     "gone"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "PATCH /v1/conversations/{id}": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {
+    "title": false,
+    "pinned": false
+   },
+   "query": [],
+   "returns": "200, Conversation. Không đổi last_question_at; title được cắt khoảng trắng, 1-200 ký tự; cần ít nhất một trường",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     410,
+     "gone"
+    ],
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
+   "request_text": "title, pinned"
+  },
+  "DELETE /v1/conversations/{id}": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "204. Dừng các câu hỏi chưa xong, đặt deleted_at; xoá lần nữa vẫn 204; câu trả lời và biên nhận giữ nguyên",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     503,
+     "service_unavailable"
+    ]
+   ],
+   "request_text": "—"
+  },
+  "POST /v1/conversations/{id}:restore": {
+   "group": "Hỏi đáp",
+   "groups": [
+    "Hỏi đáp"
+   ],
+   "body": {},
+   "query": [],
+   "returns": "200, Conversation; hội thoại chưa xoá cũng trả 200",
    "errors": [
     [
      404,

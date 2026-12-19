@@ -85,7 +85,6 @@ IdPath = Annotated[uuid.UUID, Path(alias="id")]
 
 # UC-01-03: a plan is edited once the question was understood and nothing runs on it.
 PLAN_EDITABLE = frozenset({"clarifying", "answered", "refused", "failed"})
-QUESTION_DONE = frozenset({"answered", "refused", "failed"})
 # UC-01-05: open → in_review → confirmed | rejected; a decision is final.
 FEEDBACK_NEXT: dict[str, frozenset[str]] = {
     "open": frozenset({"in_review", "confirmed", "rejected"}),
@@ -279,7 +278,7 @@ async def cancel_question(
         )
         if question is None:
             raise Problem(404, "not_found", "Question not found.")
-        if question.status in QUESTION_DONE:
+        if question.status in scope.QUESTION_DONE:
             raise Problem(409, "invalid_state", "The question has already finished.")
     if not await progress.request_cancel(str(question_id)):
         raise Problem(
@@ -313,7 +312,7 @@ def _stream_events(view: QuestionView, answer_kind: str | None) -> list[Event]:
         events.append(event(5, "answer", {"answer_id": view.answer_id, "kind": answer_kind}))
     if view.status == "failed":
         events.append(event(6, "error", {"question_id": view.id, "status": view.status}))
-    if view.status in QUESTION_DONE:
+    if view.status in scope.QUESTION_DONE:
         events.append(
             event(
                 7,
