@@ -145,7 +145,11 @@ class ConversationView(_Row):
     api_client_id: uuid.UUID | None
     title: str | None
     workspace_id: uuid.UUID | None
-    last_question_at: datetime.datetime | None
+    last_question_at: datetime.datetime
+    pinned_at: datetime.datetime | None
+    deleted_at: datetime.datetime | None
+    question_count: int = 0
+    running: bool = False
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -172,7 +176,7 @@ class ConversationDetail(_Row):
     api_client_id: uuid.UUID | None
     title: str | None
     workspace_id: uuid.UUID | None
-    last_question_at: datetime.datetime | None
+    last_question_at: datetime.datetime
     created_at: datetime.datetime
     updated_at: datetime.datetime
     turns: list[ConversationTurnView] = Field(default_factory=list)

@@ -153,11 +153,14 @@
    "query": [
     "q",
     "from",
-    "to"
+    "to",
+    "pinned",
+    "state",
+    "channel"
    ],
    "returns": "Danh sách Conversation",
    "errors": [],
-   "request_text": "?q, ?from, ?to"
+   "request_text": "?q, ?from, ?to, ?pinned, ?state, ?channel"
   },
   "GET /v1/me/memories": {
    "group": "Hỏi đáp",
