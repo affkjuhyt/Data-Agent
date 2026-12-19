@@ -2,7 +2,7 @@
 
 Trạng thái: đang làm
 
-Date: 19/12/2026. Reviewed by the owner on 19/12 (decisions below). Part B is done; C, then A, follow.
+Date: 19/12/2026. Reviewed by the owner on 19/12 (decisions below). Parts B and C are done (C on branch feat/tiles-runs-through-agent, folded into design/agent.md, analytics.md, evaluation.md); A follows.
 
 The owner's decision of 19/12/2026: what is not wired into the agent gets wired in. Documents and
 MCP are parts of the agent and cannot stay outside it. This settles the open product decision of
