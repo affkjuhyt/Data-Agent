@@ -395,3 +395,23 @@ async def test_triggers_refused_for_or_towards_a_retired_agent(world: World, see
     assert execute(
         seed, "SELECT count(*) FROM agent.agent_trigger WHERE agent_id = %s", caller["id"]
     ) == [(0,)]
+
+
+async def test_agent_call_outside_the_data_space_is_a_bad_body(world: World, seed: Seed) -> None:
+    async with client(world) as api:
+        caller = await new_agent(api, world)
+        far = await api.post(
+            "/v1/agents",
+            headers=headers(world, space=world.other_space),
+            json={"code": f"far-{uuid.uuid4().hex[:6]}", "name": "Xa", "kind": "custom"},
+        )
+        assert far.status_code == 201, far.text
+        for target in (far.json()["id"], str(uuid.uuid4())):
+            put = await api.put(
+                f"/v1/agents/{caller['id']}/triggers",
+                headers=headers(world),
+                json={"triggers": [{"kind": "agent_call", "condition": {"agent_id": target}}]},
+            )
+            assert put.status_code == 422, put.text
+            assert put.json()["code"] == "validation_failed"
+            assert far.json()["code"] not in put.text

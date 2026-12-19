@@ -893,18 +893,39 @@ async def set_triggers(
         owner = await _owned_agent(session, agent_id, principal, data_space)
         if owner.status == "retired":
             raise Problem(409, "invalid_state", "A retired agent takes no triggers.")
-        called = {str(t.condition.get("agent_id")) for t in body.triggers if t.kind == "agent_call"}
+        called = {
+            str(t.condition["agent_id"])
+            for t in body.triggers
+            if t.kind == "agent_call" and t.condition.get("agent_id") is not None
+        }
         # FOR SHARE orders this against :retire of a called agent, which locks it FOR UPDATE.
-        targets = await session.execute(
+        in_scope = (
             select(agent.AgentDef.code, agent.AgentDef.status)
             .where(
                 cast(agent.AgentDef.id, String).in_(called),
                 agent.AgentDef.org_id == principal.org_id,
+                agent.AgentDef.data_space_id == data_space,
+                agent.AgentDef.deleted_at.is_(None),
             )
             .order_by(agent.AgentDef.id)
             .with_for_update(read=True)
         )
-        retired = [code for code, status in targets.tuples() if status == "retired"]
+        targets = (await session.execute(in_scope)).tuples().all()
+        # Unknown and out of this Data Space read alike, so the answer says nothing about either.
+        if len(targets) < len(called):
+            raise Problem(
+                422,
+                "validation_failed",
+                "An agent_call trigger names no agent of this Data Space.",
+                errors=[
+                    FieldError(
+                        field="triggers.condition.agent_id",
+                        code="not_found",
+                        message="No such agent.",
+                    )
+                ],
+            )
+        retired = [code for code, status in targets if status == "retired"]
         if retired:
             raise Problem(
                 409, "invalid_state", f"Retired agents cannot be called: {', '.join(retired)}."
