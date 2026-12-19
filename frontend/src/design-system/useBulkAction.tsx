@@ -25,7 +25,7 @@ async function settleEach<T>(
   return {
     done: rows.filter((_, index) => results[index].status === 'fulfilled'),
     failed: rows.filter((_, index) => results[index].status === 'rejected'),
-    reason: [...new Set(reasons)].join(' '),
+    reason: [...new Set(reasons)].join('; '),
   };
 }
 
@@ -75,7 +75,7 @@ export function useBulkAction<T>({
             }
           : {
               tone: 'error',
-              message: `Đã ${verb} ${done.length}/${done.length + failed.length} ${noun}. Chưa được: ${failed.map(name).join(', ')}. ${reason}`,
+              message: `Đã ${verb} ${done.length}/${done.length + failed.length} ${noun}. Chưa được — ${reason}`,
             },
       );
     },

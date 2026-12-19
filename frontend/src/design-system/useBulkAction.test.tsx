@@ -55,7 +55,7 @@ describe('useBulkAction', () => {
     const left = await screen.findByRole('alertdialog', { name: 'Xoá b.csv?' });
     expect(within(left).getByText('b.csv: Tệp đang được dùng.')).toBeInTheDocument();
     expect(
-      await screen.findByText('Đã xoá 2/3 tệp. Chưa được: b.csv. b.csv: Tệp đang được dùng.'),
+      await screen.findByText('Đã xoá 2/3 tệp. Chưa được — b.csv: Tệp đang được dùng.'),
     ).toBeInTheDocument();
     expect(act).toHaveBeenCalledTimes(3);
     expect(clear).toHaveBeenCalledOnce();

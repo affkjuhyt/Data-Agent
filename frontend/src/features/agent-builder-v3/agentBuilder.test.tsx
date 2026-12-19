@@ -17,8 +17,9 @@ let routeId = '';
 let dataSpace: { id: string; name: string } | null = { id: 'ds-1', name: 'Tín dụng' };
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId, dataSpace }) }));
 
+const held = vi.hoisted(() => ({ capabilities: new Set(['create_agent']) }));
 vi.mock('../../components/shell/useCapabilities', () => ({
-  useCapabilities: () => new Set(['create_agent']),
+  useCapabilities: () => held.capabilities,
 }));
 
 const server = setupServer();
@@ -315,6 +316,21 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     expect(await screen.findByText('Đã lưu thông tin agent')).toBeInTheDocument();
     expect(sent?.ifMatch).toMatch(/^"agent-reconcile-/);
     expect(sent?.body).toEqual({ name: 'Agent Đối soát số dư', monthly_budget: '3000000' });
+  });
+
+  it('disables the goal and the save-version action without create_agent', async () => {
+    held.capabilities = new Set();
+    try {
+      wrap(<AgentConfigPage />);
+      expect(await screen.findByRole('textbox', { name: 'Mục tiêu' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Lưu thành phiên bản v6' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(screen.queryByRole('button', { name: 'Lưu thông tin' })).toBeNull();
+    } finally {
+      held.capabilities = new Set(['create_agent']);
+    }
   });
 
   it('rejects a negative or exponent budget', async () => {

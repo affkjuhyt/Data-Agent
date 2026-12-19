@@ -14,8 +14,8 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 /*
  * "Phiên bản": the config history with each version's change note, the deployments (the one
- * serving now first, badged Đang triển khai) and the rollback of a deployment that is rolling or completed. Rolling back
- * returns to the version the deployment replaced.
+ * serving now first, badged Đang triển khai) and the rollback of a deployment that is rolling
+ * or completed. Rolling back returns to the version the deployment replaced.
  */
 type Deployment = components['schemas']['DeploymentView'];
 
