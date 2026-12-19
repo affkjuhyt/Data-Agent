@@ -91,14 +91,12 @@ số thước đo và số dòng (pie: hạng mục, một thước đo, 2–8 d
 server lấy loại hợp đầu tiên. Không loại nào hợp thì vẽ bảng. Hai đơn vị thì chuỗi thứ hai sang trục phải của
 một `composed`. Trục thời gian luôn được xếp theo thời gian.
 
-Lượt chạy của agent theo lịch (`runs.py`) chọn loại bằng `answer/chart_intent.py`: ý định `time` ra `line`
-(`area` cho luỹ kế), `part_to_whole` ra `pie` khi không có chuỗi phụ và 2–8 thành viên, còn lại là `bar`.
+Lượt chạy của agent theo lịch (`runs.py`) hỏi agent, nên giữ biểu đồ agent vẽ như Hỏi đáp.
 
 ### 5.2 Bộ kiểm biểu đồ
 
 `answer/chart_check.py` đọc biểu đồ cùng dữ liệu của nó và khai báo additivity của measure, không mô hình.
-Gọi ở ba chỗ: `agentic/blocks.materialize` (Hỏi đáp), `answer/narrate.chart_spec_of` (lượt chạy agent) và
-`tiles.py` (tile biểu đồ). `block`: không vẽ, server vẽ bảng và thêm callout nêu lý do. `warn`: vẽ kèm ghi
+Gọi ở hai chỗ: `agentic/blocks.materialize` (Hỏi đáp, cả lượt chạy agent) và `tiles.py` (tile biểu đồ). `block`: không vẽ, server vẽ bảng và thêm callout nêu lý do. `warn`: vẽ kèm ghi
 chú. `CHART_CHECK=off` tắt bộ kiểm.
 
 | Mã | Mức | Khi nào |

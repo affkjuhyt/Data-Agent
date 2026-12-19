@@ -35,7 +35,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-27 | Kiểm đơn vị của số với `metric.unit` trước khi trình bày | agent | | todo | |
 | AE-28 | Mức tự chủ thứ tư "Hỏi khi mơ hồ" | agent | | todo | D56; CHECK `autonomy` mới có 3 giá trị |
 | AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
-| AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py`; `analyst_plan` chỉ `runs.py` dùng |
+| AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py` |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |

@@ -15,6 +15,20 @@ const byRegion = {
 };
 
 describe('stepChart', () => {
+  it('shows the chart the agent drew with its answer as it is', () => {
+    const drawn = {
+      chart_type: 'bar',
+      title: 'Tỷ lệ nợ xấu theo vùng',
+      x_key: 'vung',
+      y_keys: ['value'],
+      data: [
+        { vung: 'Miền Bắc', value: 10 },
+        { vung: 'Miền Nam', value: 10 },
+      ],
+    };
+    expect(stepChart({ question: 'Tỷ lệ nợ xấu theo vùng', chart_spec: drawn })).toEqual(drawn);
+  });
+
   it('draws a member cut as bars, labelled in words', () => {
     expect(stepChart(byRegion)).toEqual({
       chart_type: 'bar',

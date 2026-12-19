@@ -1,9 +1,9 @@
 /**
  * What a run found, as the run screen shows it under the story: each answered question of the
- * goal (worker-agent runs.py, one query step per line of a report goal) with its sentence and its
- * chart. The step's output keeps the columns, the first rows (at most 50) and the chart_spec the
- * Ask screen uses (narrate.py chart_spec_of): bars along a member, a line along time, a second cut
- * as series.
+ * goal (worker-agent runs.py, one step per line of a report goal, each asked of the agent) with its
+ * answer and the chart the agent drew; a data audit's parts keep their columns, first rows and a
+ * chart_spec drawn here (narrate.py chart_spec_of): bars along a member, a line along time, a second
+ * cut as series.
  */
 import type { ChartSpec } from '../ask/types';
 
@@ -43,9 +43,26 @@ function numberOf(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** The step's rows drawn along its chart_spec; null when there is nothing to compare. */
+/** A chart the agent drew with its answer (agentic/blocks.py: the Ask screen's spec, data included). */
+function drawnChart(raw: unknown): ChartSpec | null {
+  if (!isRecord(raw)) return null;
+  return typeof raw.chart_type === 'string' &&
+    CHART_TYPES.has(raw.chart_type) &&
+    typeof raw.x_key === 'string' &&
+    Array.isArray(raw.y_keys) &&
+    Array.isArray(raw.data)
+    ? (raw as unknown as ChartSpec)
+    : null;
+}
+
+/**
+ * A query step's chart: the agent's, as it drew it, or the step's rows drawn along its
+ * chart_spec (an audit's parts); null when there is nothing to compare.
+ */
 export function stepChart(output: unknown): ChartSpec | null {
   if (!isRecord(output)) return null;
+  const drawn = drawnChart(output.chart_spec);
+  if (drawn) return drawn;
   const spec = specOf(output.chart_spec);
   const columns = Array.isArray(output.columns) ? output.columns.map(String) : [];
   const rows = Array.isArray(output.rows) ? output.rows.filter(Array.isArray) : [];

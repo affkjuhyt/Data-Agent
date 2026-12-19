@@ -1,12 +1,12 @@
 """Why a step failed, and what happens next (docs/design/agent.md §7.5).
 
 The legacy judge sorted a failed answer into error classes and routed each one deterministically;
-it went with workflow_runtime. V3's agent runs fail at named points (understanding the goal,
-compiling it, querying the source), so the class is read from there, never guessed by a model,
-and the route is a table: a class either ends the run with the refusal code it maps to, asks the
-person to restate the goal, or, for a source that may come back, is retried on the run's durable
-timers. A class that keeps coming back past what its route allows stops the run: retrying the
-same failure again would only repeat it.
+it went with workflow_runtime. An agent run asks each question of the agent, so the class is read
+from the refusal code the turn ended with, never guessed by a model, and the route is a table: a
+class either ends the run with the refusal code it maps to, asks the person to restate the goal,
+or, for a source or model that may come back, is retried on the run's durable timers. A class that
+keeps coming back past what its route allows stops the run: retrying the same failure again would
+only repeat it.
 """
 
 from __future__ import annotations
@@ -51,16 +51,20 @@ ROUTES: dict[ErrorClass, Route] = {
     ErrorClass.SOURCE_UNAVAILABLE: Route("retry", ErrorCode.TOOL_UNAVAILABLE, attempts=4),
 }
 
-# The compiler's refusal codes (semantic/compiler.CompileError.code), as classes.
-_COMPILE = {
+# The refusal codes an agent turn ends with (libs/contracts/v1/errors.ErrorCode), as classes; a
+# code not listed is evidence the turn did not find.
+_REFUSED = {
+    "TOOL_UNAVAILABLE": ErrorClass.SOURCE_UNAVAILABLE,
     "NO_DATA_FOR_PERIOD": ErrorClass.DATA_MISSING_DIRECT,
     "NO_JOIN_PATH": ErrorClass.DATA_MISSING_INDIRECT,
     "UNRESOLVED_ENTITY": ErrorClass.INTENT_MISMATCH,
+    "PLANNER_ERROR": ErrorClass.TOOL_GRAMMAR,
+    "CONTRACT_MISMATCH": ErrorClass.PLAN_LOGIC,
 }
 
 
-def of_compile(code: str) -> ErrorClass:
-    return _COMPILE.get(code, ErrorClass.PLAN_LOGIC)
+def of_refusal(code: str | None) -> ErrorClass:
+    return _REFUSED.get(str(code), ErrorClass.EVIDENCE_INSUFFICIENT)
 
 
 # What a source or OpenBao says when it is down or slow, not when the query is wrong.
@@ -74,12 +78,6 @@ def is_transient(status: str, error: str | None) -> bool:
     """A failure that may pass by itself (a timeout, a source or OpenBao down): worth a retry.
     A wrong query, a missing grant or a missing credential fails the same way every time."""
     return status == "timeout" or bool(error and _PASSING.search(error))
-
-
-def of_query(*, transient: bool) -> ErrorClass:
-    """A compiled query that did not succeed: the source may come back (is_transient), or it
-    fails the same way every time (a wrong query, a missing grant or credential)."""
-    return ErrorClass.SOURCE_UNAVAILABLE if transient else ErrorClass.PLAN_LOGIC
 
 
 def in_a_row(classes: Sequence[ErrorClass | str | None]) -> int:

@@ -490,6 +490,20 @@ async def turn(
             log.exception("worker-agent | the trace of question %s was not written", question_id)
 
 
+@asynccontextmanager
+async def collected(
+    org_id: uuid.UUID, question_id: uuid.UUID, user_id: uuid.UUID | None
+) -> AsyncIterator[Trace]:
+    """A turn asked by a run of its own (runs.py): its tokens and model calls are collected for
+    that run's step, and it is not written as a run of its own."""
+    trace = Trace(org_id=org_id, question_id=question_id, user_id=user_id)
+    token = _current.set(trace)
+    try:
+        yield trace
+    finally:
+        _current.reset(token)
+
+
 async def _question(trace: Trace) -> tuple[str, uuid.UUID, Any, uuid.UUID | None] | None:
     """(question status, Data Space, as_of, its steward), None for a question gone."""
     async with scoped_session(QA_ROLE, trace.org_id, trace.user_id) as session:

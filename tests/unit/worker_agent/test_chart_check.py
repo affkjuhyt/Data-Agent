@@ -10,7 +10,7 @@ import pytest
 from services.worker_agent.agentic import blocks as b
 from services.worker_agent.agentic.workspace import Workspace
 from services.worker_agent.answer import chart_check as cc
-from services.worker_agent.answer.narrate import Figure, chart_spec_of
+from services.worker_agent.answer.narrate import Figure
 
 pytestmark = [pytest.mark.unit, pytest.mark.req("AL-03")]
 
@@ -277,50 +277,6 @@ def test_an_additive_chart_is_drawn_and_off_turns_the_check_off(
     monkeypatch.setenv("CHART_CHECK", "off")
     off = b.BlockDraft(type="chart", dataset=bds, chart_type="pie", x="Vùng", y=["Khách hàng"])
     assert b.materialize(off, blocked, "b1")["type"] == "chart"
-
-
-def _figure(i: int, region: str, value: float) -> Figure:
-    import decimal
-
-    return Figure(
-        key=f"F{i}",
-        label=region,
-        value=decimal.Decimal(str(value)),
-        unit=None,
-        decimals=0,
-        row=i,
-        column="value",
-        dimensions={"region": region},
-    )
-
-
-def test_the_governed_chart_is_not_drawn_when_blocked_and_says_why() -> None:
-    figures = [_figure(i, r, 7.0) for i, r in enumerate(REGIONS)]
-    found: list[dict[str, Any]] = []
-    spec = chart_spec_of(
-        figures,
-        group_by=["region"],
-        dimension_names={"region": "Vùng"},
-        time_dimensions=set(),
-        metric_name="Khách hàng",
-        unit=None,
-        issues=found,
-    )
-    assert spec is None
-    assert [i["code"] for i in found] == ["CONSTANT_MEASURE"]
-    assert cc.described(found).startswith("Không vẽ biểu đồ:")
-    moving = [_figure(i, r, float(i + 1)) for i, r in enumerate(REGIONS)]
-    assert (
-        chart_spec_of(
-            moving,
-            group_by=["region"],
-            dimension_names={"region": "Vùng"},
-            time_dimensions=set(),
-            metric_name="Khách hàng",
-            unit=None,
-        )
-        is not None
-    )
 
 
 @pytest.mark.req("DA-01")

@@ -7,16 +7,17 @@ run picks up after the last recorded step; the run's state lives in PostgreSQL a
 each step boundary, so the api's pause and cancel (routes.py writes the status itself) are obeyed
 without a message to this worker; and a redelivered event finds nothing left to do.
 
-The goal is read like a question (rule pass, then the planner model), planned as the semantic fast
-path's Plan IR and run in place. A goal of several lines is a report: one question per line
-(questions_of), one query step and chart each, the answer numbered by part. An agent given
-notify.internal then tells the result in
-the app, after its checkpoint was approved in the inbox when it has one. A wait is reminded and
-times out, and a passing failure is retried, on durable timers (TIMER). A run at its limit asks its owner for 50% more and waits
-(AC-08-05-04). Deferred: the monthly budget alerts, no_progress, plan edits, and plans the LLM Planner
-writes itself (steps that depend on one another). A run whose executor died is taken up again when
-its queued event comes back, and one run has one executor at a time (agent_run.executor_epoch).
-Runs execute inline, so a long run holds this worker's poll loop for at most its BR-170 duration.
+Each question of the goal is asked of the agent (asking.py), as the run's principal and within
+the config's data scope, as a person's question is answered; the agent plans, reads and writes the
+answer. A goal of several lines is a report: one question per line (questions_of), one step each,
+the answer numbered by part. Where an answer stands against its metric's threshold watch is added
+to it. An agent given notify.internal then tells the result in the app, after its checkpoint was
+approved in the inbox when it has one. A wait is reminded and times out, and a source or model that
+may come back is asked again, on durable timers (TIMER). A run at its limit asks its owner for 50%
+more and waits (AC-08-05-04). Deferred: the monthly budget alerts, no_progress and plan edits.
+A run whose executor died is taken up again when its queued event comes back, and one run has one
+executor at a time (agent_run.executor_epoch). Runs execute inline, so a long run holds this
+worker's poll loop for at most its BR-170 duration.
 """
 
 from __future__ import annotations
@@ -33,46 +34,32 @@ import unicodedata
 import uuid
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 
-from libs import clock, language
-from libs.dataagent_db import scoped_session, space_schema, uuid7
-from libs.dataagent_db.models import agent, catalog, notify, qa
-from libs.sql_guard import SqlRejected
-from services.worker_agent import background_tasks, failures
-from services.worker_agent.analyst_plan import build_analysis_plan
+from libs import language
+from libs.dataagent_db import scoped_session, uuid7
+from libs.dataagent_db.models import agent, catalog, context, notify, qa
+from libs.dataagent_db.models import query as q
+from services.worker_agent import asking, background_tasks, failures
 from services.worker_agent.answer.insights import written
-from services.worker_agent.answer.narrate import chart_spec_of, figures_of, text_of
+from services.worker_agent.answer.narrate import Figure
 from services.worker_agent.answer.thresholds import judged
 from services.worker_agent.answer.thresholds import load as load_threshold
 from services.worker_agent.audit.findings import audit
 from services.worker_agent.audit.run import AuditFailed, Target, gather, load_target
 from services.worker_agent.blast_radius import needs_checkpoint as blast_needs_checkpoint
-from services.worker_agent.data_scope import DataScope
 from services.worker_agent.events import Event, Handler
-from services.worker_agent.failures import is_transient
-from services.worker_agent.query.executor import QueryOutcome, run_query
+from services.worker_agent.query.executor import ROLE as QUERY_ROLE
 from services.worker_agent.query.scope import can_ask_data_space
 from services.worker_agent.questions import (
-    QUERYABLE,
-    _internal_workspace_source,
     dialect_for_source,
-    gateway,
     secrets,
 )
-from services.worker_agent.semantic import compiler as c
-from services.worker_agent.semantic.loader import load
-from services.worker_agent.understand import llm_reader
-from services.worker_agent.understand.resolver import (
-    Understanding,
-    from_chips,
-    understand,
-)
-from services.worker_agent.understand.text import norm, words_of
+from services.worker_agent.understand.text import norm
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +87,8 @@ TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 _NOISE = frozenset({"request_id", "idempotency_key", "timestamp", "at"})
 # The builder's draft grants the read tool as "query" (api agent routes, draft-from-text).
 _ALIASES = {"query": "query.semantic"}
+# The grant that lets an agent read data: each question of its goal is asked of the agent with it.
+ASK_TOOL = "query.semantic"
 LOOP_REPEATS = 3
 # A report's questions: each may cost a planner call before any budget step is counted.
 MAX_QUESTIONS = 10
@@ -135,53 +124,6 @@ def wait_timers(since: datetime.datetime) -> list[tuple[str, datetime.datetime]]
 
 
 _MARKER = re.compile(r"^\s*(?:[-•*+]|\d+[.)])\s*")
-
-
-def _plan_ir(u: Understanding, compiled: c.Compiled, as_of: datetime.date | None) -> dict[str, Any]:
-    """Plan IR v2 (tab 5 G3.1) of one question of the goal: its semantic query step, the chips it
-    was read with and the analyst DAG of the answer."""
-    assert u.metric is not None
-    period = (u.period.start, u.period.end) if u.period else None
-    return {
-        "version": 2,
-        "goal": "answer",
-        "as_of": as_of.isoformat() if as_of else None,
-        "knowledge_mode": "latest",
-        "chips": [chip.__dict__ for chip in u.chips],
-        "steps": [
-            {
-                "id": "s1",
-                "kind": "semantic_query",
-                "tool": "query.semantic",
-                "args": {
-                    "metric_version_id": str(compiled.metric_version_id),
-                    "group_by": list(u.group_by),
-                    "filters": u.filters,
-                    "period": [d.isoformat() for d in period] if period else None,
-                    "top_n": u.top_n,
-                    "top_desc": u.top_desc,
-                },
-                "depends_on": [],
-                "checkpoint": "none",
-                "on_error": "fail",
-                "explain": f"Tính {u.metric.name}",
-            }
-        ],
-        "outputs": [{"step": "s1", "as": "table" if u.group_by else "text"}],
-        "budget": {"max_steps": 15, "max_tokens": 0, "max_duration": 120},
-        "phase": 1,
-        "max_phases": 1,
-        "analyst_plan": build_analysis_plan(
-            goal="Phân tích dữ liệu và trả lời câu hỏi",
-            metric_version_id=str(compiled.metric_version_id),
-            metric_name=u.metric.name,
-            group_by=list(u.group_by),
-            filters=u.filters,
-            period=period,
-            top_n=u.top_n,
-            top_desc=u.top_desc,
-        ),
-    }
 
 
 def questions_of(goal: str) -> list[str]:
@@ -339,184 +281,17 @@ class Superseded(Exception):
     from the last recorded step."""
 
 
-@dataclass
-class Planned:
-    """The goal read and compiled, ready to run; nothing is written while it is made."""
-
-    understanding: Understanding
-    compiled: c.Compiled
-    source: catalog.Source
-    metric_id: uuid.UUID
-    metric_name: str
-    unit: str | None
-    decimals: int
-    period_semantics: str
-    dimension_names: dict[str, str]
-    text: str = ""
-    time_dimensions: frozenset[str] = frozenset()
-    tokens: int = 0
-    models: list[dict[str, Any]] = field(default_factory=list)
-
-    @property
-    def summary(self) -> str:
-        u = self.understanding
-        cuts = ", ".join(self.dimension_names.get(g, g) for g in u.group_by)
-        return " ".join(
-            p
-            for p in (
-                f"Tính {self.metric_name}",
-                f"theo {cuts}" if cuts else "",
-                u.period.label if u.period else "",
-            )
-            if p
-        )
-
-
-async def _plan_step(
-    run: agent.AgentRun,
-    goal: str,
-    chips: list[dict[str, Any]] | None,
-    principal: uuid.UUID,
-    scope: DataScope,
-) -> Planned:
-    """The goal read against the Data Space's semantic layer, as Hỏi đáp reads a question. A run
-    that resumes reads the chips it planned with, so it carries on with the same plan."""
-    async with scoped_session(QA_ROLE, run.org_id, principal) as session:
-        today = run.as_of or clock.today(await clock.space_zone(session, run.data_space_id))
-        layer = await load(session, run.data_space_id)
-        # The planner and the model are shown only the metrics the config lets the agent read.
-        vocab = scope.narrow(layer.vocabulary)
-        u = from_chips(chips, vocab) if chips is not None else understand(goal, vocab, today=today)
-        tokens, models = 0, []
-        model = gateway()
-        if chips is None and u.decision == "unknown" and model is not None:
-            read = await llm_reader.read(goal, vocab, model, today=today)
-            if read is not None:
-                u, reply = read
-                tokens += reply.tokens
-                models.append(
-                    {"task": "understand", "model_name": reply.model, "tokens": reply.tokens}
-                )
-        if u.decision == "clarify" and u.unplaced_cut is not None:
-            raise RunFailed(
-                f"Mục tiêu chia theo “{words_of(goal, u.unplaced_cut)}”, nhưng Data Space không có "
-                "chiều nào tên như "
-                "vậy. Hãy sửa mục tiêu theo tên chiều trong danh mục.",
-                error_class=failures.ErrorClass.INTENT_MISMATCH,
-            )
-        if u.decision == "clarify":
-            names = ", ".join(m.name for m in u.options)
-            raise RunFailed(
-                f"Mục tiêu khớp với nhiều chỉ số ({names}); hãy sửa mục tiêu cho rõ một chỉ số.",
-                error_class=failures.ErrorClass.INTENT_MISMATCH,
-            )
-        if u.decision != "proceed" or u.metric is None:
-            raise RunFailed(
-                "Mục tiêu chưa gọi tên chỉ số nào của Data Space; hãy sửa mục tiêu theo tên chỉ số "
-                "trong danh mục, hoặc nhờ người phụ trách thêm từ đồng nghĩa.",
-                error_class=failures.ErrorClass.INTENT_MISMATCH,
-            )
-        version = layer.versions[u.metric.metric_id]
-        request = c.Request(
-            version,
-            group_by=u.group_by,
-            filters=u.filters,
-            period=c.Period(u.period.start, u.period.end) if u.period else None,
-        )
-        try:
-            compiled = c.compile_metric(request, layer.layer, dialect="postgres")
-            # Every table the metric reads, and its source, is inside the config's scope.
-            for table_id in compiled.dataset_ids:
-                table = layer.datasets[table_id]
-                origin = (
-                    await session.get(catalog.Source, table.source_id) if table.source_id else None
-                )
-                if not scope.allows(table, origin):
-                    raise RunFailed(
-                        f"Chỉ số {u.metric.name} đọc bảng {table.schema_name}.{table.table_name}, "
-                        "nằm ngoài phạm vi dữ liệu của agent."
-                    )
-            dataset = layer.datasets[compiled.dataset_ids[0]]
-            source = (
-                _internal_workspace_source(run.data_space_id, run.org_id)
-                if space_schema.platform_dataset(dataset)
-                else await session.get(catalog.Source, dataset.source_id)
-            )
-            if source is None or source.mode != "federated" or source.status not in QUERYABLE:
-                raise RunFailed(
-                    "Bảng của chỉ số này nằm trên một nguồn chưa được phép truy vấn tại chỗ."
-                )
-            compiled = c.compile_metric(
-                request, layer.layer, dialect=dialect_for_source(source.kind)
-            )
-        except c.CompileError as exc:
-            raise RunFailed(
-                f"Chưa lập được truy vấn cho mục tiêu: {exc}",
-                error_class=failures.of_compile(exc.code),
-            ) from exc
-        except SqlRejected as exc:
-            raise RunFailed(
-                f"Chưa lập được truy vấn cho mục tiêu: {exc}",
-                error_class=failures.ErrorClass.TOOL_GRAMMAR,
-            ) from exc
-        return Planned(
-            understanding=u,
-            compiled=compiled,
-            source=source,
-            metric_id=u.metric.metric_id,
-            metric_name=u.metric.name,
-            unit=version.unit,
-            decimals=version.decimals,
-            period_semantics=version.period_semantics,
-            dimension_names={d.code: d.name for d in layer.vocabulary.dimensions},
-            text=goal,
-            time_dimensions=frozenset(d.code for d in layer.vocabulary.dimensions if d.is_time),
-            tokens=tokens,
-            models=models,
-        )
-
-
-async def _plan_all(
-    run: agent.AgentRun,
-    goal: str,
-    saved: list[dict[str, Any]] | None,
-    principal: uuid.UUID,
-    max_tokens: int,
-    scope: DataScope,
-) -> list[Planned]:
-    """Each question of the goal planned on its own; one the Data Space cannot read stops the plan
-    and is named. A resumed run plans from the chips it saved, question by question."""
-    asked: list[tuple[str, list[dict[str, Any]] | None]] = (
-        [(q["text"], q["chips"]) for q in saved]
-        if saved
-        else [(q, None) for q in questions_of(goal)]
-    )
+def _questions(goal: str, saved: Mapping[str, Any]) -> list[str]:
+    """The questions the run asks: those its plan step saved, or the goal's (questions_of)."""
+    asked = [str(q["text"]) for q in saved.get("questions") or [] if q.get("text")]
+    asked = asked or questions_of(goal)
     if len(asked) > MAX_QUESTIONS:
         raise RunFailed(
             f"Mục tiêu có {len(asked)} câu hỏi; một lượt chạy trả lời tối đa {MAX_QUESTIONS} câu. "
             "Hãy rút gọn mục tiêu hoặc chia thành nhiều agent.",
             "budget_steps",
         )
-    planned: list[Planned] = []
-    spent = int(run.tokens or 0)
-    for n, (text, chips) in enumerate(asked, start=1):
-        try:
-            planned.append(await _plan_step(run, text, chips, principal, scope))
-        except RunFailed as exc:
-            if len(asked) == 1:
-                raise
-            raise RunFailed(
-                f"Câu “{text}”: {exc}", exc.stop_reason, error_class=exc.error_class
-            ) from exc
-        spent += planned[-1].tokens
-        # BR-170 holds while planning too: no further model call once the tokens are spent.
-        if spent >= max_tokens and n < len(asked):
-            raise RunFailed(
-                f"Lập kế hoạch dừng ở câu {n}/{len(asked)}: đã dùng {spent} token, chạm giới hạn "
-                f"{max_tokens} của agent (BR-170).",
-                "budget_tokens",
-            )
-    return planned
+    return asked
 
 
 def _emit(run: agent.AgentRun, previous: str | None) -> agent.Outbox:
@@ -607,14 +382,6 @@ class Run:
                 self.epoch,
             )
             raise Superseded
-
-    async def still_mine(self) -> None:
-        """A boundary before a write that is not a step (the run's qa.plan): a newer executor has
-        written its own, and a second one breaks qa.plan's (agent_run_id, version) key."""
-        async with self._session() as session:
-            run = await session.get(agent.AgentRun, self.id)
-            if run is not None:
-                self._still_mine(run)
 
     async def claim(self, previous: str | None, status: str | None = None) -> agent.AgentRun | None:
         """queued → planning, a resumed run carrying on, or a run whose executor is gone taken up
@@ -905,15 +672,6 @@ async def _still_allowed(work: Run, run: agent.AgentRun) -> bool:
     return allowed
 
 
-def _latest_note(planned: Planned) -> str | None:
-    """What a goal without a period was answered with (compiler: a balance's last day)."""
-    if planned.understanding.period is not None:
-        return None
-    if planned.period_semantics == "end_of_period":
-        return "Không nêu kỳ: số liệu ngày mới nhất có dữ liệu trong nguồn."
-    return "Không nêu kỳ: cộng trên toàn bộ dữ liệu có trong nguồn."
-
-
 def _over_budget(
     limits: Limits, used_steps: int, tokens: int, started: datetime.datetime | None
 ) -> tuple[str, dict[str, Any]] | None:
@@ -1083,99 +841,60 @@ async def _execute(work: Run, run: agent.AgentRun) -> None:
         await _audit_flow(work, run, config, owner, granted, requires, limits, done)
         return
 
-    # 1. Plan, once: a resumed run reads back the chips it planned with.
+    # 1. Plan, once: the goal's questions; a resumed run asks those it saved.
     plan_row = next((s for s in done if s.kind == "plan"), None)
-    started = _now()
-    saved = (plan_row.output or {}) if plan_row else {}
-    planned = await _plan_all(
-        run,
-        goal,
-        saved.get("questions")
-        or ([{"text": goal, "chips": saved["chips"]}] if "chips" in saved else None),
-        work.principal,
-        limits.max_tokens,
-        DataScope.of(config.data_scope),
-    )
-    tokens = sum(p.tokens for p in planned)
+    asked = _questions(goal, (plan_row.output or {}) if plan_row else {})
     if plan_row is None:
-        plan_id = uuid7()
-        irs = [_plan_ir(p.understanding, p.compiled, run.as_of) for p in planned]
-        steps = [{**ir["steps"][0], "id": f"s{i}"} for i, ir in enumerate(irs, start=1)]
-        chips = [chip for ir in irs for chip in ir["chips"]]
-        summary = "; ".join(p.summary for p in planned)
-        await work.still_mine()
-        async with scoped_session(QA_ROLE, run.org_id, work.principal) as session:
-            session.add(
-                qa.Plan(
-                    id=plan_id,
-                    org_id=run.org_id,
-                    agent_run_id=run.id,
-                    version=1,
-                    chips=chips,
-                    steps={
-                        **irs[0],
-                        "chips": chips,
-                        "steps": steps,
-                        "outputs": [{"step": st["id"], "as": "table"} for st in steps],
-                    },
-                    confidence=decimal.Decimal(
-                        str(round(min(p.understanding.confidence for p in planned), 4))
-                    ),
-                )
-            )
+        summary = "; ".join(asked)
         status = await work.record(
             kind="plan",
             name="plan",
             status="ok",
             summary=summary,
             told=(
-                f"Lập kế hoạch: {summary}."
-                if len(planned) == 1
-                else f"Lập kế hoạch {len(planned)} phần: {summary}."
+                f"Lập kế hoạch: hỏi “{summary}”."
+                if len(asked) == 1
+                else f"Lập kế hoạch {len(asked)} phần: {summary}."
             ),
             input={"goal": goal},
             output={
-                "plan_id": str(plan_id),
-                "chips": irs[0]["chips"],
-                "questions": [
-                    {"text": p.text, "chips": ir["chips"]}
-                    for p, ir in zip(planned, irs, strict=True)
+                "questions": [{"text": text} for text in asked],
+                "steps": [
+                    {"id": f"s{i}", "tool": ASK_TOOL, "args": {"question": text}}
+                    for i, text in enumerate(asked, start=1)
                 ],
-                "steps": steps,
             },
-            tokens=tokens,
             then="running",
-            started=started,
+            started=_now(),
         )
         async with work._session() as session:
             row = await session.get(agent.AgentRun, run.id)
             assert row is not None
-            row.snapshot_refs = [
-                {
-                    "config_version": run.config_version,
-                    "metric_version_ids": [str(p.compiled.metric_version_id) for p in planned],
-                    "models": [m for p in planned for m in p.models],
-                }
-            ]
+            row.snapshot_refs = [{"config_version": run.config_version}]
         if status != "running":
             return
         done = await work.steps()
 
-    # 2. One query step per question, from the first one not answered yet.
+    # 2. Each question asked of the agent, from the first one not answered yet, within the
+    # config's data scope (as an agent version's eval run asks).
+    payload = {"remember": False, "data_scope": dict(config.data_scope or {})}
     answers = [s.summary or "" for s in done if s.kind == "query" and s.status == "ok"]
-    for i in range(len(answers), len(planned)):
+    tokens = 0
+    for i in range(len(answers), len(asked)):
         if await _ended_by_budget(work, _stop_for_budget(limits, done, run, tokens), owner):
             return
         if not await _still_allowed(work, run):
             return
-        ran = await _query_step(work, run, planned[i], granted, part=(i + 1, len(planned)))
+        ran = await _ask_step(work, run, asked[i], granted, payload, part=(i + 1, len(asked)))
         if ran is None:
             return
-        answers.append(ran)
+        said, spent = ran
+        answers.append(said)
+        tokens += spent
         done = await work.steps()
     answer = (
         answers[0]
-        if len(planned) == 1
+        if len(asked) == 1
         else "\n".join(f"{i}. {a}" for i, a in enumerate(answers, start=1))
     )
 
@@ -1352,180 +1071,95 @@ def vn_rows(n: int, locale: str | None = None) -> str:
     return language.number(n, 0, locale)
 
 
-async def _query_step(
+async def _ask_step(
     work: Run,
     run: agent.AgentRun,
-    planned: Planned,
+    text: str,
     granted: Mapping[str, str],
+    payload: dict[str, Any],
     *,
     part: tuple[int, int] = (1, 1),
-) -> str | None:
-    """Runs the planned query; returns the answer, or None when the run stopped here."""
-    compiled, u = planned.compiled, planned.understanding
-    args = {
-        "metric_version_id": str(compiled.metric_version_id),
-        "group_by": list(u.group_by),
-        "filters": u.filters,
-        "period": [u.period.start, u.period.end] if u.period else None,
-    }
+) -> tuple[str, int] | None:
+    """One question asked of the agent as the run's principal; (its answer, the tokens it
+    spent), or None when the run stopped here."""
     started = _now()
-    allowed = authority("query.semantic", granted, is_test=run.is_test)
+    asked: dict[str, Any] = {"question": text}
+    allowed = authority(ASK_TOOL, granted, is_test=run.is_test)
     if allowed == "denied":
         message = (
             "Agent chưa được cấp công cụ truy vấn chỉ số (query.semantic), nên không chạy truy vấn."
         )
         await work.record(
             kind="query",
-            name="query.semantic",
+            name=ASK_TOOL,
             status="skipped",
             summary=message,
             told=None,
-            input={"sql": compiled.sql, "args": _normal(args)},
+            input=asked,
             started=started,
         )
         raise RunFailed(message)
 
-    outcome: QueryOutcome = await run_query(
-        org_id=run.org_id,
-        data_space_id=run.data_space_id,
-        principal_id=work.principal,
-        caller_kind="agent_run",
-        caller_id=run.id,
-        source=planned.source,
-        sql=compiled.sql,
-        secrets=secrets(),
-        metric_version_ids=[compiled.metric_version_id],
-        as_of=run.as_of,
+    conversation = await asking.open_conversation(
+        run.org_id, run.data_space_id, work.principal, title=text
     )
-    call = fingerprint("query.semantic", args)
-    if not outcome.ok:
-        message = (
-            f"Nguồn {planned.source.name} không trả kết quả trong thời gian cho phép."
-            if outcome.status == "timeout"
-            else f"Chưa truy vấn được nguồn {planned.source.name}; người phụ trách dữ liệu có thể "
-            "xem lượt chạy trong lịch sử truy vấn."
-        )
-        steps = [s for s in await work.steps() if s.kind == "query"]
-        tried = retries_in_a_row([s.status for s in steps])
-        error_class = failures.of_query(transient=is_transient(outcome.status, outcome.error))
-        # The classes of the retries since the last query that ran, then this one: the route
-        # decides, and a class back more often than it allows stops the run (R0-11).
-        seen = (
-            [(s.output or {}).get("error_class") for s in steps[len(steps) - tried :]]
-            if tried
-            else []
-        )
-        # A retry recorded before error_class was (seen holds None) still counts against the waits.
-        if not failures.stops([*seen, error_class]) and tried < len(RETRY_DELAYS):
-            delay = RETRY_DELAYS[tried]
-            minutes = int(delay.total_seconds() // 60)
-            await work.record(
-                kind="query",
-                name="query.semantic",
-                status="retried",
-                summary=f"{message} Thử lại sau {minutes} phút (lần {tried + 1}/{len(RETRY_DELAYS)}).",
-                told=f"Lỗi tạm thời ở nguồn; thử lại sau {minutes} phút.",
-                input={"sql": compiled.sql, "args": _normal(args)},
-                output={
-                    "query_run_id": str(outcome.query_run_id),
-                    "error": outcome.error,
-                    "error_class": error_class.value,
-                },
-                fingerprint=call,
-                started=started,
-                also=lambda session, row: session.add(
-                    _timer(row, "retry", _now() + delay, attempt=tried + 1)
-                ),
-            )
-            return None
-        await work.record(
-            kind="query",
-            name="query.semantic",
-            status="error",
-            summary=message,
-            told=None,
-            input={"sql": compiled.sql, "args": _normal(args)},
-            output={
-                "query_run_id": str(outcome.query_run_id),
-                "error": outcome.error,
-                "error_class": error_class.value,
-            },
-            fingerprint=call,
-            started=started,
-        )
-        if tried:
-            raise RunFailed(
-                f"{message} Đã thử lại {tried} lần.", tell_owner=True, error_class=error_class
-            )
-        raise RunFailed(message, error_class=error_class)
+    question, trace = await asking.ask_in_run(
+        run.org_id, conversation, work.principal, text, as_of=run.as_of, payload=payload
+    )
+    answer = await asking.answer_of(run.org_id, work.principal, question)
+    asked["question_id"] = str(question)
+    call = fingerprint(ASK_TOOL, {"question": text})
+    runs = (
+        asking.figure_runs(answer.figures)
+        if answer is not None and answer.kind not in ("refusal", "clarification")
+        else []
+    )
+    if answer is None or not runs:
+        await _not_answered(work, answer, asked, call, trace.tokens, started, part=part)
+        return None
 
-    figures = figures_of(
-        list(compiled.columns),
-        outcome.rows,
-        metric_name=planned.metric_name,
-        unit=planned.unit,
-        decimals=planned.decimals,
-        dimension_names=planned.dimension_names,
-        period_label=u.period.label if u.period else None,
+    figures = [f for f in answer.figures or [] if isinstance(f, dict)]
+    version = next(
+        (str(f["metric_version_id"]) for f in figures if f.get("metric_version_id")), None
     )
-    # Where the result stands against the metric's threshold watch (answer/thresholds.py).
-    threshold = await load_threshold(
-        run.org_id, run.data_space_id, planned.metric_id, work.principal
-    )
-    against = (
-        judged(figures, threshold, metric_name=planned.metric_name, next_key=len(figures) + 1)
-        if threshold is not None
-        else None
-    )
-    answer = (
-        text_of(
-            figures,
-            metric_name=planned.metric_name,
-            group_by_names=[planned.dimension_names.get(g, g) for g in u.group_by],
-            period_label=u.period.label if u.period else None,
-            filters_label=None,
-            latest_note=_latest_note(planned),
-            truncated=outcome.truncated,
-            insights=written(against.sentences, figures + against.figures) if against else None,
+    said = answer.text + await _against_threshold(run, work.principal, figures, version)
+    async with scoped_session(QUERY_ROLE, run.org_id, work.principal) as session:
+        first = uuid.UUID(runs[0])
+        result = await session.scalar(
+            select(q.QueryResult).where(q.QueryResult.query_run_id == first)
         )
-        if outcome.rows
-        else f"Không có dữ liệu {planned.metric_name} cho kỳ được hỏi."
-    )
+        result_hash = await session.scalar(
+            select(q.QueryRun.result_hash).where(q.QueryRun.id == first)
+        )
+    rows = list(result.rows or []) if result is not None else []
     status = await work.record(
         kind="query",
-        name="query.semantic",
+        name=ASK_TOOL,
         status="ok",
-        summary=answer,
+        summary=said,
         told=(
-            f"Đã truy vấn {planned.source.name}: {len(outcome.rows)} dòng."
+            f"Đã hỏi agent: {len(figures)} số liệu."
             if part[1] == 1
-            else f"Phần {part[0]}/{part[1]}: đã truy vấn {planned.source.name}, "
-            f"{len(outcome.rows)} dòng."
+            else f"Phần {part[0]}/{part[1]}: đã hỏi agent, {len(figures)} số liệu."
         ),
-        input={
-            "sql": compiled.sql,
-            "args": _normal(args),
-            "metric_version_id": str(compiled.metric_version_id),
-        },
+        input=asked,
         output={
-            "query_run_id": str(outcome.query_run_id),
-            "row_count": len(outcome.rows),
-            "columns": list(compiled.columns),
-            "rows": [[_plain(v) for v in row] for row in outcome.rows[:ROWS_KEPT]],
-            "truncated": outcome.truncated,
-            "question": planned.text,
-            # How the result is drawn (AC-01-01-01): a line along time, bars otherwise.
-            "chart_spec": chart_spec_of(
-                figures,
-                group_by=list(u.group_by),
-                dimension_names=planned.dimension_names,
-                time_dimensions=set(planned.time_dimensions),
-                metric_name=planned.metric_name,
-                unit=planned.unit,
-            ),
+            **asked,
+            "answer_id": str(answer.id),
+            "query_run_id": runs[0],
+            "query_run_ids": runs,
+            "metric_version_id": version,
+            "row_count": len(rows),
+            "columns": list(result.columns or []) if result is not None else [],
+            "rows": [[_plain(v) for v in row] for row in rows[:ROWS_KEPT]],
+            "truncated": bool(result.truncated) if result is not None else False,
+            # How the answer draws its result (the Ask screen's spec, AC-01-01-01).
+            "chart_spec": answer.chart_spec,
+            "models": trace.calls,
         },
         fingerprint=call,
-        result_hash=outcome.result_hash,
+        result_hash=result_hash,
+        tokens=trace.tokens,
         started=started,
     )
     if status != "running":
@@ -1535,7 +1169,111 @@ async def _query_step(
         message = "Lượt chạy lặp lại cùng một truy vấn với cùng kết quả; đã dừng (AC-13-02-09)."
         await work.end("failed", "loop_detected", told=message, error=message)
         return None
-    return answer
+    return said, trace.tokens
+
+
+def _refused_as(answer: qa.Answer | None) -> failures.ErrorClass:
+    if answer is not None and answer.kind == "clarification":
+        return failures.ErrorClass.INTENT_MISMATCH
+    refusal = ((answer.number_check or {}) if answer is not None else {}).get("refusal")
+    code = refusal.get("code") if isinstance(refusal, dict) else None
+    return failures.of_refusal(code)
+
+
+async def _not_answered(
+    work: Run,
+    answer: qa.Answer | None,
+    asked: dict[str, Any],
+    call: str,
+    tokens: int,
+    started: datetime.datetime,
+    *,
+    part: tuple[int, int],
+) -> None:
+    """A question the agent did not answer with data: a source or model that may come back is
+    asked again on the run's timers (RETRY_DELAYS), anything else ends the run, saying why."""
+    message = (answer.text if answer is not None else "") or "Agent chưa trả lời được câu hỏi."
+    if part[1] > 1:
+        message = f"Câu “{asked['question']}”: {message}"
+    error_class = _refused_as(answer)
+    steps = [s for s in await work.steps() if s.kind == "query"]
+    tried = retries_in_a_row([s.status for s in steps])
+    # The classes of the retries since the last question answered, then this one: the route
+    # decides, and a class back more often than it allows stops the run (R0-11).
+    seen = (
+        [(s.output or {}).get("error_class") for s in steps[len(steps) - tried :]] if tried else []
+    )
+    output = {**asked, "error": message, "error_class": error_class.value}
+    if not failures.stops([*seen, error_class]) and tried < len(RETRY_DELAYS):
+        delay = RETRY_DELAYS[tried]
+        minutes = int(delay.total_seconds() // 60)
+        await work.record(
+            kind="query",
+            name=ASK_TOOL,
+            status="retried",
+            summary=f"{message} Thử lại sau {minutes} phút (lần {tried + 1}/{len(RETRY_DELAYS)}).",
+            told=f"Lỗi tạm thời; thử lại sau {minutes} phút.",
+            input=asked,
+            output=output,
+            fingerprint=call,
+            tokens=tokens,
+            started=started,
+            also=lambda session, row: session.add(
+                _timer(row, "retry", _now() + delay, attempt=tried + 1)
+            ),
+        )
+        return
+    await work.record(
+        kind="query",
+        name=ASK_TOOL,
+        status="error",
+        summary=message,
+        told=None,
+        input=asked,
+        output=output,
+        fingerprint=call,
+        tokens=tokens,
+        started=started,
+    )
+    if tried:
+        raise RunFailed(
+            f"{message} Đã thử lại {tried} lần.", tell_owner=True, error_class=error_class
+        )
+    raise RunFailed(message, error_class=error_class)
+
+
+async def _against_threshold(
+    run: agent.AgentRun, principal: uuid.UUID, figures: list[dict[str, Any]], version: str | None
+) -> str:
+    """Where the answer stands against its metric's threshold watch (answer/thresholds.py), as
+    sentences to add; empty when the metric has none."""
+    if version is None:
+        return ""
+    async with scoped_session(QA_ROLE, run.org_id, principal) as session:
+        metric = await session.get(context.MetricVersion, uuid.UUID(version))
+    if metric is None:
+        return ""
+    threshold = await load_threshold(run.org_id, run.data_space_id, metric.metric_id, principal)
+    shown = [
+        Figure(
+            key=str(f.get("key")),
+            label=str(f.get("label") or ""),
+            value=decimal.Decimal(str(f["value"])) if f.get("value") is not None else None,
+            unit=f.get("unit"),
+            decimals=int(f.get("decimals") or 0),
+            row=-1,
+            column="value",
+            dimensions=dict(f.get("dimensions") or {}),
+            display_state=f.get("display_state") or "shown",
+        )
+        for f in figures
+        if f.get("metric_version_id") == version
+    ]
+    if threshold is None or not shown:
+        return ""
+    name = metric.display_name
+    against = judged(shown, threshold, metric_name=name, next_key=len(figures) + 1)
+    return f" {written(against.sentences, shown + against.figures)}" if against.sentences else ""
 
 
 async def _notify_step(

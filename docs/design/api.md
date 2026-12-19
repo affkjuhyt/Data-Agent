@@ -270,10 +270,10 @@ Mỗi số trong câu trả lời là một phần tử của `figures` có ngu�
 (`{query_run_id, row, col}`, `{compute_run_id, expr}` cho số tính từ số khác, hoặc nguồn dự báo). Figure không
 `shown` là `INSUFFICIENT` và không được vẽ.
 
-`chart_spec` có hai dạng. Câu trả lời Hỏi đáp chép `spec` của block `chart` đầu tiên (`agentic/blocks.py`):
-`{chart_type, title, x_key, y_keys, data, series?}`, khớp `ChartSpec` của `frontend/src/features/ask/types.ts`.
-Lượt chạy agent dùng `answer/narrate.chart_spec_of`: `{type, intent, x, x_label, y, y_label, unit, series?, drill?,
-notes?}`, không chứa giá trị, client vẽ từ figure. Biểu đồ bị kiểm trước khi vẽ ([analytics](analytics.md)).
+`chart_spec` của câu trả lời chép `spec` của block `chart` đầu tiên (`agentic/blocks.py`):
+`{chart_type, title, x_key, y_keys, data, series?}`, khớp `ChartSpec` của `frontend/src/features/ask/types.ts`; bước
+truy vấn của lượt chạy agent giữ đúng nó. Câu trả lời cũ còn dạng `{type, x, x_label, y, y_label, unit, series?}`
+không chứa giá trị, client vẽ từ figure. Biểu đồ bị kiểm trước khi vẽ ([analytics](analytics.md)).
 
 ### 7.4 Kết quả truy vấn
 

@@ -14,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import catalog
-from services.worker_agent.understand.resolver import Vocabulary
 
 if TYPE_CHECKING:
     from services.worker_agent.semantic.loader import SpaceLayer
@@ -38,23 +37,6 @@ class DataScope:
             return frozenset(str(v) for v in values) if values else None
 
         return cls(metrics=names("metrics"), tables=names("tables"), sources=names("sources"))
-
-    def narrow(self, vocab: Vocabulary) -> Vocabulary:
-        if self.metrics is None:
-            return vocab
-        kept = [
-            m for m in vocab.metrics if m.code in self.metrics or str(m.metric_id) in self.metrics
-        ]
-        ids = {m.metric_id for m in kept}
-        return replace(
-            vocab,
-            metrics=kept,
-            synonyms={
-                phrase: target
-                for phrase, target in vocab.synonyms.items()
-                if target[0] != "metric" or target[1] in ids
-            },
-        )
 
     @property
     def narrows_tables(self) -> bool:

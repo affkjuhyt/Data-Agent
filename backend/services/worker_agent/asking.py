@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
 from libs.dataagent_db.models import qa
+from services.worker_agent import questions, turn_trace
 from services.worker_agent.events import Event
 from services.worker_agent.questions import ROLE, answer_question
 
@@ -93,6 +94,23 @@ async def ask(
     question = await add_question(org, conversation, asker, seq, text, as_of)
     await answer_question(received(org, question, asker, payload))
     return question
+
+
+async def ask_in_run(
+    org: uuid.UUID,
+    conversation: uuid.UUID,
+    asker: uuid.UUID,
+    text: str,
+    *,
+    as_of: datetime.date | None = None,
+    payload: dict[str, Any] | None = None,
+) -> tuple[uuid.UUID, turn_trace.Trace]:
+    """`ask` for an agent run, which records the turn as its own step: the question and what the
+    turn spent, the turn not written as a run of its own."""
+    question = await add_question(org, conversation, asker, 1, text, as_of)
+    async with turn_trace.collected(org, question, asker) as trace:
+        await questions._run(received(org, question, asker, payload), question, edited_plan_id=None)
+    return question, trace
 
 
 async def answer_of(org: uuid.UUID, asker: uuid.UUID, question: uuid.UUID) -> qa.Answer | None:
