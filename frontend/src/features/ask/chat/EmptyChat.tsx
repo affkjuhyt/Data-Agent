@@ -47,7 +47,7 @@ export function EmptyChat({
       {recent.length > 0 && (
         <section aria-label="Cuộc trò chuyện gần đây" className="flex flex-col gap-da-xs">
           <span className="text-foreground da-body-strong">Cuộc trò chuyện gần đây</span>
-          {recent.slice(0, 5).map((c) => (
+          {recent.map((c) => (
             <Button
               key={c.id}
               kind="ghost"

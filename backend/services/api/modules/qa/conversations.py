@@ -104,9 +104,7 @@ async def conversation_views(
     for row in rows:
         count, running = totals.get(row.id, (0, False))
         view = ConversationView.model_validate(row)
-        view.question_count = count
-        view.running = running
-        views.append(view)
+        views.append(view.model_copy(update={"question_count": count, "running": running}))
     return views
 
 
