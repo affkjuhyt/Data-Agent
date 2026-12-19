@@ -51,6 +51,8 @@ vault_keycloak_admin_password: ""
 # create that user (an existing one keeps its password).
 vault_org_admin_password: ""
 vault_gateway_key: ""
+# Random, at least 16 characters (openssl rand -hex 32): passwords are derived from it, and the
+# deploy refuses a shorter one.
 vault_service_auth_secret: ""
 vault_smoke_password: ""
 # Demo users' Keycloak passwords (kong-setup.sh sets them; empty = leave as is).
