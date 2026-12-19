@@ -142,9 +142,8 @@ export const listConversations = async (params: ConversationListParams = {}) =>
 export const updateConversation = async (id: string, patch: { title?: string; pinned?: boolean }) =>
   ok<Conversation>(api.PATCH('/v1/conversations/{id}', { params: { path: { id } }, body: patch }));
 
-export const deleteConversation = async (id: string) => {
-  await api.DELETE('/v1/conversations/{id}', { params: { path: { id } } });
-};
+export const deleteConversation = async (id: string) =>
+  ok<void>(api.DELETE('/v1/conversations/{id}', { params: { path: { id } } }));
 
 export const restoreConversation = async (id: string) =>
   ok<Conversation>(api.POST('/v1/conversations/{id}:restore', { params: { path: { id } } }));

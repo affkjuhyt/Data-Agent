@@ -1,4 +1,5 @@
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -69,5 +70,25 @@ describe('useConversations', () => {
     expect((await screen.findAllByText('Đã xoá')).length).toBeGreaterThan(0);
     act(() => undo.click());
     await waitFor(() => expect(result.current.list.rows.map((r) => r.id)).toContain('c-0'));
+  });
+
+  it('a refused delete keeps the row, shows no toast and sets the error', async () => {
+    server.use(
+      http.delete('*/v1/conversations/:id', () =>
+        HttpResponse.json(
+          { type: 'about:blank', title: 'Unavailable', status: 503, code: 'unavailable' },
+          { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const { result } = renderHook(
+      () => ({ list: useConversations({}), actions: useConversationActions() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.list.rows).toHaveLength(5));
+    act(() => result.current.actions.remove('c-0'));
+    await waitFor(() => expect(result.current.actions.error).toBeDefined());
+    expect(screen.queryByText('Đã xoá')).toBeNull();
+    expect(result.current.list.rows.map((r) => r.id)).toContain('c-0');
   });
 });

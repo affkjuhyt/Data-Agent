@@ -77,5 +77,6 @@ export function useConversationActions() {
     setPinned: (id: string, pinned: boolean) => setPinned.run({ id, pinned }),
     remove: remove.run,
     restore: restore.run,
+    error: remove.error ?? restore.error ?? rename.error ?? setPinned.error,
   };
 }
