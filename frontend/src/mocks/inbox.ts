@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { components } from '../lib/v1/schema';
 
 /*
- * The "Đã xử lý tuần này" list of Cần bạn (2167:19220) for the dev mock: the settled requests, in
+ * The "Đã xử lý tuần này" list of the old Cần bạn frame (2167:19220) for the dev mock: the settled requests, in
  * the api's HitlView, for the statuses a decision leaves; the pending inbox stays with handlers.ts.
  * The viewer is GET /v1/me's (adminPlatform.ts); a request no person resolved was settled by rule.
  */

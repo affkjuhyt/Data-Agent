@@ -226,7 +226,7 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         [(event, aggregate, payload), (opened, _, request)] = events(seed, "qa", feedback["id"])
         assert (event, aggregate) == ("feedback.reported", "feedback")
         assert payload["trigger"] == "reported_wrong" and "expected_value" not in payload
-        # The review opens in Cần bạn for the Data Space's steward, never for the reporter.
+        # The review opens in the inbox for the Data Space's steward, never for the reporter.
         assert opened == "hitl.requested" and request["kind"] == "data_review"
         assert request["assignee_id"] == str(world.users["reviewer"])
         assert request["source_service"] == "qa" and request["source_ref"] == feedback["id"]

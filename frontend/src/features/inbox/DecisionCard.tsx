@@ -9,7 +9,7 @@ import type { HitlRequest } from '../../lib/v1/types';
 import { DECISION, decisionKindOf, dueOf } from './decision';
 
 /*
- * One request on "v3.1 · Cần bạn" (2149:15824): card radius 10, 12×16 padding, 16px gap; a 40px
+ * One request on the design frame "v3.1 · Cần bạn" (2149:15824): card radius 10, 12×16 padding, 16px gap; a 40px
  * slot with the kind's icon; then the kind as a status dot and the deadline, the question in
  * DA/Heading 2, "Vì sao agent hỏi: …", the choices with their consequence (the agent's default
  * preselected), and the asking agent with the actions on the right.

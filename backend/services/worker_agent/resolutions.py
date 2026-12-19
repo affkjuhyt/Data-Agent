@@ -125,11 +125,11 @@ ROUTES = {
     # UC-08-05: a background task confirmed (or not) by its requester.
     (background_tasks.SOURCE, background_tasks.KIND): background_tasks.decided,
     ("period", "period_exception"): periods.exception_decided,
-    # UC-01-05: a reported answer's review decided in Cần bạn.
+    # UC-01-05: a reported answer's review decided in the inbox.
     ("qa", "data_review"): feedback_reviews.decided,
     # AC-02-04-06: a scheduled report's recipients outside its Data Space, approved.
     ("monitor", "report_publish"): report_runs.publish_decided,
-    # AC-05-05-03: which of two documents replaces a third, decided in Cần bạn.
+    # AC-05-05-03: which of two documents replaces a third, decided in the inbox.
     ("document", "conflict"): reviews.validity_conflict_decided,
     # AC-08-01-03: a monitor paused for its metric's new version, switched or kept paused.
     (monitor_versions.SOURCE, monitor_versions.KIND): monitor_versions.decided,

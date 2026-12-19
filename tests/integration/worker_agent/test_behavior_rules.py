@@ -1,5 +1,5 @@
 """Behaviour rules at work (UC-07-08, worker_agent/behavior_rules.py): a decision remembered as a
-rule and backtested, an auto_handle rule answering in Cần bạn unless a require_approval rule
+rule and backtested, an auto_handle rule answering in the inbox unless a require_approval rule
 also matches, a rule's 90 days, and a rule disabled after its second correction."""
 
 from __future__ import annotations

@@ -41,7 +41,7 @@ const PERIOD_STATUS: Record<PeriodSummary['status'], { label: string; tone: Tone
 const STEP_STATUS: Record<CloseStep['state'], { label: string; tone: Tone }> = {
   done: { label: 'Xong', tone: 'success' },
   running: { label: 'Đang chạy', tone: 'info' },
-  needs_you: { label: 'Cần bạn', tone: 'warning' },
+  needs_you: { label: 'Chờ bạn', tone: 'warning' },
   pending: { label: 'Chưa', tone: 'idle' },
 };
 

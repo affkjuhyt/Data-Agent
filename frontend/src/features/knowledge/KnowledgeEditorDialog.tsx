@@ -77,7 +77,7 @@ interface EditorProps {
 
 /**
  * A new version starts from the page's newest one: text, sources and the claims, figures and links
- * that cite them. Saving writes a draft; "Lưu và gửi duyệt" also sends it to the owner in Cần bạn.
+ * that cite them. Saving writes a draft; "Lưu và gửi duyệt" also sends it to the owner in the inbox.
  */
 export function KnowledgeEditorDialog({ page, onClose, onCreated }: EditorProps) {
   const base = useV1(
@@ -167,7 +167,7 @@ function EditorForm({
         toast({
           tone: 'success',
           message: submit
-            ? 'Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở Cần bạn.'
+            ? 'Đã lưu và gửi duyệt. Người sở hữu trang duyệt ở mục Chờ bạn.'
             : 'Đã lưu bản nháp.',
         });
         if (!page) onCreated?.(pageId);

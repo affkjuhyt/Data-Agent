@@ -491,7 +491,7 @@ def version_id_for(request_id: str) -> uuid.UUID:
 
 
 def hitl_request_id(drift_id: uuid.UUID) -> uuid.UUID:
-    """One Cần bạn request per drift, whichever step opens it."""
+    """One inbox request per drift, whichever step opens it."""
     return uuid.uuid5(_VERSION_NS, f"hitl:{drift_id}")
 
 

@@ -191,7 +191,7 @@ Mỗi bảng ghi mục đích, các use case đọc hoặc ghi nó (theo dòng �
 | --- | --- | --- | --- |
 | proposal | Đề xuất thay đổi chờ duyệt | 01-05, 03-05, 04-03, 05-05, 06-04, 07-01, 07-02, 07-03, 07-05, 07-06, 07-13, 07-14, 09-02, 09-03, 09-04, 16-05 | Giữ |
 | proposal\_review | Quyết định duyệt | 07-03 | Giữ |
-| hitl\_request | Yêu cầu người quyết định trong Cần bạn | 01-05, 01-06, 02-07, 03-05, 04-07, 06-04, 07-03, 07-04, 07-07, 07-08, 08-04, 08-06, 10-02, 10-04, 11-07, 13-05, 13-07, 13-08, 15-07 | Giữ |
+| hitl\_request | Yêu cầu người quyết định trong Hộp duyệt | 01-05, 01-06, 02-07, 03-05, 04-07, 06-04, 07-03, 07-04, 07-07, 07-08, 08-04, 08-06, 10-02, 10-04, 11-07, 13-05, 13-07, 13-08, 15-07 | Giữ |
 | hitl\_approval\_step | Một bước trong chuỗi duyệt nhiều bước | 07-07 | Giữ |
 
 #### workspace · Workspace service
@@ -470,7 +470,7 @@ Các sơ đồ D6.1 đến D6.11 sinh tự động từ cùng tệp định ngh�
 
 inbox và catalog là hai điểm được nhiều schema tham chiếu nhất: mọi dịch vụ tạo yêu cầu cho người qua inbox, và mọi dữ liệu nghiệp vụ trỏ về bảng trong catalog. Hai dịch vụ này cần ổn định giao diện đọc (vai trò inbox\_read, catalog\_read) trước các dịch vụ khác.
 
-Hình D6.1 đã vẽ lại cho 23 schema (10/10/2026): nét xanh là cột tham chiếu, số trên mũi tên là số cột; nét cam là tham chiếu không qua cột. Tham chiếu logic của hai schema mới: acquire → catalog (dataset, dataset\_version), agent (agent\_run), conflict (conflict, claim, ghi qua API); forecast → qa (question), context (metric), agent (agent\_run), catalog và query (data\_snapshot\_refs), acquire và skill (biến ngoại sinh); qa.answer → forecast (forecast\_job\_id); inbox → acquire, forecast (yêu cầu Cần bạn). Hình D6.3 (nhóm 2) đã gồm catalog.dataset\_version\_certification với khoá ngoại tới catalog.dataset\_version; 8 bảng context.knowledge\_\* tách sang Hình D6.9. Hình D6.1 thêm nét cam context → document, conflict (nguồn trang tri thức) và nét context → qa, agent (source\_answer\_id, agent\_run\_id); 58 cặp schema, 80 cột tham chiếu. Ngày 11/10/2026 Hình D6.1 vẽ lại cho 24 schema (thêm exec): 77 cặp schema, 115 cột tham chiếu; nét cam thêm context → exec (nguồn trang hypothesis), eval → forecast và eval → qa (sự kiện tạo mục Error Book); mọi cạnh tham gia xếp tầng để hình đọc từ trên xuống. Bảng lượt 4 của monitor vẽ ở Hình D6.5, của forecast ở Hình D6.8; của context, qa, eval, governance ở Hình D6.10.
+Hình D6.1 đã vẽ lại cho 23 schema (10/10/2026): nét xanh là cột tham chiếu, số trên mũi tên là số cột; nét cam là tham chiếu không qua cột. Tham chiếu logic của hai schema mới: acquire → catalog (dataset, dataset\_version), agent (agent\_run), conflict (conflict, claim, ghi qua API); forecast → qa (question), context (metric), agent (agent\_run), catalog và query (data\_snapshot\_refs), acquire và skill (biến ngoại sinh); qa.answer → forecast (forecast\_job\_id); inbox → acquire, forecast (yêu cầu trong Hộp duyệt). Hình D6.3 (nhóm 2) đã gồm catalog.dataset\_version\_certification với khoá ngoại tới catalog.dataset\_version; 8 bảng context.knowledge\_\* tách sang Hình D6.9. Hình D6.1 thêm nét cam context → document, conflict (nguồn trang tri thức) và nét context → qa, agent (source\_answer\_id, agent\_run\_id); 58 cặp schema, 80 cột tham chiếu. Ngày 11/10/2026 Hình D6.1 vẽ lại cho 24 schema (thêm exec): 77 cặp schema, 115 cột tham chiếu; nét cam thêm context → exec (nguồn trang hypothesis), eval → forecast và eval → qa (sự kiện tạo mục Error Book); mọi cạnh tham gia xếp tầng để hình đọc từ trên xuống. Bảng lượt 4 của monitor vẽ ở Hình D6.5, của forecast ở Hình D6.8; của context, qa, eval, governance ở Hình D6.10.
 
 ### D6.2 ERD theo nhóm
 
@@ -478,7 +478,7 @@ Hình D6.1 đã vẽ lại cho 23 schema (10/10/2026): nét xanh là cột tham 
 
 &#91;image: Hình D6.3 Nhóm 2: danh mục, lớp ngữ cảnh, hỏi đáp, truy vấn (không gồm 8 bảng context.knowledge\_\* và 5 bảng data product, biên nhận)\]
 
-&#91;image: Hình D6.4 Nhóm 3: agent, đánh giá, Cần bạn (eval.error\_book\_entry ở Hình D6.10)\]
+&#91;image: Hình D6.4 Nhóm 3: agent, đánh giá, Hộp duyệt (eval.error\_book\_entry ở Hình D6.10)\]
 
 &#91;image: Hình D6.5 Nhóm 4: phiên làm việc, kỹ năng, theo dõi, thông báo (gồm lịch sự kiện ngoài và bản tin theo kỳ)\]
 

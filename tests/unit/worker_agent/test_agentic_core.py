@@ -1831,17 +1831,83 @@ def test_explore_skips_sql_the_audit_already_refused(monkeypatch: pytest.MonkeyP
     assert any(t.get("status") == "rejected" for t in found.tried)
 
 
-def test_explore_sql_bans_audited_sql_on_the_shared_context(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """After an audit miss, the fingerprint stays on ToolContext for the next explore / replan."""
+def _explore_sql_ctx(
+    monkeypatch: pytest.MonkeyPatch, fake_explore: Any, model: Any, refused: list[str]
+) -> Any:
+    """A ToolContext for ExploreSql over one federated source, with `fake_explore` as the vote."""
     import datetime
     import types
     import uuid
 
+    from libs import clock
     from services.worker_agent.agentic.tools.base import ToolContext
-    from services.worker_agent.agentic.tools.query import ExploreSql, ExploreSqlArgs
     from services.worker_agent.agentic.workspace import Workspace
+    from services.worker_agent.understand.resolver import MetricEntry
+
+    query = "services.worker_agent.agentic.tools.query"
+    monkeypatch.setattr(f"{query}.explore", fake_explore)
+    # The catalogue rules (AE-07) read a whole SpaceLayer this test does not build; the explore
+    # they would feed is faked, so they have nothing to check here.
+    monkeypatch.setattr(
+        "services.worker_agent.sqlgen.audit_rules.context_for", lambda *_a, **_k: None
+    )
+
+    async def fake_load_space(*_a, **_k):
+        return types.SimpleNamespace(schema=types.SimpleNamespace(examples=[]), source_of={})
+
+    monkeypatch.setattr(f"{query}.load_space", fake_load_space)
+    monkeypatch.setattr(
+        f"{query}.link_named",
+        lambda *_a, **_k: types.SimpleNamespace(tables=[types.SimpleNamespace(qualified="dw.t")]),
+    )
+    monkeypatch.setattr(f"{query}.keep_one_source", lambda linked, _src: (linked, uuid.uuid4()))
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+        async def get(self, *_a, **_k):
+            return types.SimpleNamespace(
+                id=uuid.uuid4(), name="aw", kind="postgresql", mode="federated", status="active"
+            )
+
+        def expunge(self, _):
+            return None
+
+    monkeypatch.setattr(f"{query}.scoped_session", lambda *_a, **_k: _Session())
+    monkeypatch.setattr(f"{query}.schema_text", lambda _l: "schema")
+
+    revenue = MetricEntry(uuid.uuid4(), "DOANH_THU", "Doanh thu", True)
+    return ToolContext(
+        org_id=uuid.uuid4(),
+        space_id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        question_id=uuid.uuid4(),
+        question="Doanh thu năm 2013",
+        today=datetime.date(2026, 11, 5),
+        as_of=None,
+        purpose=None,
+        layer=types.SimpleNamespace(  # type: ignore[arg-type]
+            vocabulary=types.SimpleNamespace(
+                metrics=[revenue], synonyms={}, dimensions=[], values=[], calendar=clock.DEFAULT
+            )
+        ),
+        model=model,
+        ws=Workspace(),
+        refused_sql=refused,
+    )
+
+
+def test_explore_sql_bans_audited_sql_on_the_shared_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """After an audit miss, the fingerprint stays on ToolContext for the next explore / replan."""
+    import uuid
+
+    from services.worker_agent.agentic.tools.query import ExploreSql, ExploreSqlArgs
     from services.worker_agent.llm import Reply
     from services.worker_agent.sqlgen.check import fingerprint
     from services.worker_agent.sqlgen.run import Exploration
@@ -1874,90 +1940,47 @@ def test_explore_sql_bans_audited_sql_on_the_shared_context(
             models=["m"],
         )
 
-    monkeypatch.setattr("services.worker_agent.agentic.tools.query.explore", fake_explore)
-    # The catalogue rules (AE-07) read a whole SpaceLayer this test does not build; the explore
-    # they would feed is faked above, so they have nothing to check here.
-    monkeypatch.setattr(
-        "services.worker_agent.sqlgen.audit_rules.context_for", lambda *_a, **_k: None
-    )
-
-    async def fake_load_space(*_a, **_k):
-        return types.SimpleNamespace(
-            schema=types.SimpleNamespace(examples=[]),
-            source_of={},
-        )
-
-    monkeypatch.setattr("services.worker_agent.agentic.tools.query.load_space", fake_load_space)
-    monkeypatch.setattr(
-        "services.worker_agent.agentic.tools.query.link_named",
-        lambda *_a, **_k: types.SimpleNamespace(
-            tables=[types.SimpleNamespace(qualified="dw.t")],
-        ),
-    )
-    monkeypatch.setattr(
-        "services.worker_agent.agentic.tools.query.keep_one_source",
-        lambda linked, _src: (linked, uuid.uuid4()),
-    )
-
-    class _Session:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
-            return None
-
-        async def get(self, *_a, **_k):
-            return types.SimpleNamespace(
-                id=uuid.uuid4(),
-                name="aw",
-                kind="postgresql",
-                mode="federated",
-                status="active",
-            )
-
-        def expunge(self, _):
-            return None
-
-    monkeypatch.setattr(
-        "services.worker_agent.agentic.tools.query.scoped_session",
-        lambda *_a, **_k: _Session(),
-    )
-    monkeypatch.setattr(
-        "services.worker_agent.agentic.tools.query.schema_text", lambda _l: "schema"
-    )
-
-    from libs import clock
-    from services.worker_agent.understand.resolver import MetricEntry
-
-    revenue = MetricEntry(uuid.uuid4(), "DOANH_THU", "Doanh thu", True)
     shared: list[str] = []
-    ctx = ToolContext(
-        org_id=uuid.uuid4(),
-        space_id=uuid.uuid4(),
-        user_id=uuid.uuid4(),
-        question_id=uuid.uuid4(),
-        question="Doanh thu năm 2013",
-        today=datetime.date(2026, 11, 5),
-        as_of=None,
-        purpose=None,
-        layer=types.SimpleNamespace(  # type: ignore[arg-type]
-            vocabulary=types.SimpleNamespace(
-                metrics=[revenue],
-                synonyms={},
-                dimensions=[],
-                values=[],
-                calendar=clock.DEFAULT,
-            )
-        ),
-        model=Model(),  # type: ignore[arg-type]
-        ws=Workspace(),
-        refused_sql=shared,
-    )
+    ctx = _explore_sql_ctx(monkeypatch, fake_explore, Model(), shared)
     result = asyncio.run(ExploreSql().run(ctx, ExploreSqlArgs(question="doanh thu 2013")))
     assert not result.ok
     assert "quota" in result.observation
     assert shared and fingerprint(bad_sql, "postgres") in shared
     assert calls["n"] == 2
+
+
+def test_explore_sql_asks_back_when_too_few_ways_agree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D74: at ≤ 2/6 no dataset is kept, no number reaches the answer, the asker is asked."""
+    import uuid
+
+    from services.worker_agent.agentic.tools.query import ExploreSql, ExploreSqlArgs
+    from services.worker_agent.sqlgen.run import Exploration
+
+    class Model:
+        async def json_chat(self, *_a, **_k):  # type: ignore[no-untyped-def]
+            raise AssertionError("the SQL audit is not asked about a number never shown")
+
+    async def fake_explore(*_a, **_k):  # type: ignore[no-untyped-def]
+        sql = "SELECT SUM(amount) FROM dw.t"
+        return Exploration(
+            decision="ask",
+            confidence=2 / 6,
+            agreeing=2,
+            sql=sql,
+            columns=["sum"],
+            rows=[[123]],
+            query_run_id=uuid.uuid4(),
+            tried=[{"method": "skeleton", "sql": sql, "status": "ran"}] * 6,
+            tokens=1,
+            models=["m"],
+        )
+
+    ctx = _explore_sql_ctx(monkeypatch, fake_explore, Model(), [])
+    result = asyncio.run(ExploreSql().run(ctx, ExploreSqlArgs(question="doanh thu 2013")))
+    assert not result.ok and result.datasets == [] and not ctx.ws.datasets
+    assert result.clarify is not None and "2/6" in result.clarify.question
+    assert result.detail["consensus"] == [2, 6]
+    assert "123" not in result.observation
 
 
 def test_a_lookup_and_one_governed_query_is_a_simple_question() -> None:

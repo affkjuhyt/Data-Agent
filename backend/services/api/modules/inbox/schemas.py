@@ -1,4 +1,4 @@
-"""Request and response shapes of the inbox module (tab 4 A3, group "Cần bạn và đánh giá").
+"""Request and response shapes of the inbox module (tab 4 A3, group "Hộp duyệt và đánh giá").
 
 Responses are the table's columns minus org_id, created_by, updated_by (A3 "Trả về").
 """
@@ -54,7 +54,8 @@ class HitlView(BaseModel):
     channel_card_ids: list[uuid.UUID]
     created_at: datetime.datetime
     updated_at: datetime.datetime
-    # Whether the caller may decide it now (assignee, not excluded); a listing shows others' too.
+    # Whether the decide route would accept a decision from this caller now; a listing shows
+    # others' requests too.
     can_decide: bool = False
 
 

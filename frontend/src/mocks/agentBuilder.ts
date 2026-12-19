@@ -385,6 +385,8 @@ export function createAgentBuilderHandlers() {
   let memories = memoriesFixture();
   /** GET /v1/agents/{id} as the api sends it (AgentView), with the PROPOSAL triggers and owner. */
   const wire = (agent: AgentDetail) => ({ ...agent, current_config: agent.config });
+  const revisions = new Map<string, number>();
+  const etagOf = (id: string) => `"${id}-${revisions.get(id) ?? 0}"`;
   const testRuns = new Map<string, TestRun>();
   let seq = 0;
   const evalRuns = new Set<string>();
@@ -465,8 +467,30 @@ export function createAgentBuilderHandlers() {
     http.get('*/v1/agents/:id', ({ params }) => {
       const agent = agents.get(String(params.id));
       return agent
-        ? HttpResponse.json(wire(agent))
+        ? HttpResponse.json(wire(agent), { headers: { ETag: etagOf(agent.id) } })
         : problem(404, 'not_found', 'Không tìm thấy agent.');
+    }),
+
+    // Name and monthly budget only; the ETag changes with every change, as the api's does.
+    http.patch('*/v1/agents/:id', async ({ params, request }) => {
+      const agent = agents.get(String(params.id));
+      if (!agent) return problem(404, 'not_found', 'Không tìm thấy agent.');
+      const sent = request.headers.get('If-Match');
+      if (!sent) return problem(428, 'precondition_required', 'Cần If-Match.');
+      if (sent !== etagOf(agent.id))
+        return problem(412, 'precondition_failed', 'Agent đã đổi; tải lại rồi thử lại.');
+      const body = (await request.json()) as {
+        name?: string | null;
+        monthly_budget?: string | null;
+      };
+      const next = {
+        ...agent,
+        ...(body.name ? { name: body.name } : {}),
+        ...('monthly_budget' in body ? { monthly_budget: body.monthly_budget ?? null } : {}),
+      };
+      agents.set(agent.id, next);
+      revisions.set(agent.id, (revisions.get(agent.id) ?? 0) + 1);
+      return HttpResponse.json(wire(next), { headers: { ETag: etagOf(agent.id) } });
     }),
 
     http.post('*/v1/agents/:id/configs', async ({ params, request }) => {

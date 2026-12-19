@@ -509,7 +509,7 @@ async def test_an_accepted_proposal_its_service_cannot_apply_fails_and_tells_the
         proposal,
     )
     assert "không áp dụng được" in title and priority == "high"
-    assert link == f"/needs-you/proposal/{proposal}"
+    assert link == f"/home/request/{proposal}"
     # Told once, even when the decision comes again.
     await decide(bank, proposal, "accepted")
     assert seed.one("SELECT count(*) FROM notify.notification WHERE source_ref = %s", proposal) == 1

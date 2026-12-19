@@ -3,12 +3,13 @@ import type { AgentDef } from '../../lib/v1/types';
 
 /*
  * One status per agent row ("Trạng thái" on "P13 · Đội agent"), most urgent first:
- * locked by its owner, an error, then waiting on a person, paused, running, and otherwise
+ * retired, locked by its owner, an error, then waiting on a person, paused, running, and otherwise
  * waiting for its schedule.
  */
 type Tone = 'error' | 'warning' | 'neutral' | 'success' | 'idle';
 
 export function agentStatus(agent: AgentDef): { label: string; tone: Tone } {
+  if (agent.status === 'retired') return { label: 'Đã nghỉ hưu', tone: 'neutral' };
   if (isLocked(agent)) return { label: 'Đã khoá', tone: 'neutral' };
   // The api has no `now` sentence: an agent whose newest run failed is in error.
   if (agent.now?.tone === 'error' || agent.last_run_status === 'failed')

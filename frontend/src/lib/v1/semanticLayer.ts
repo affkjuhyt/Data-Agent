@@ -171,7 +171,7 @@ export const getEntity = async (key: string) => {
   return { ...entity, synonyms: synonyms.map((s) => s.phrase) };
 };
 
-/** Asks for an active join to go: a proposal someone else decides in Cần bạn; it stays active
+/** Asks for an active join to go: a proposal someone else decides in the inbox; it stays active
  * until then. */
 export const retireRelationship = async (id: string, reason: string) =>
   ok(

@@ -28,7 +28,7 @@ const STATUS: Record<
   RetroChange['status'],
   { label: string; tone: 'warning' | 'success' | 'idle' }
 > = {
-  open: { label: 'Cần bạn', tone: 'warning' },
+  open: { label: 'Chờ bạn', tone: 'warning' },
   new_version: { label: 'Đã tạo bản điều chỉnh', tone: 'success' },
   no_change: { label: 'Không điều chỉnh', tone: 'idle' },
 };

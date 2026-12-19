@@ -1,4 +1,4 @@
-"""UC-01-05: a reported answer's review decided in Cần bạn changes the report, and the reporter
+"""UC-01-05: a reported answer's review decided in the inbox changes the report, and the reporter
 is told (feedback_reviews.py)."""
 
 from __future__ import annotations

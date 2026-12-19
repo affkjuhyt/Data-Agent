@@ -9,7 +9,7 @@ import decimal
 import uuid
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AgentKind = Literal[
     "analysis", "monitor", "report", "reconcile", "data_prep", "data_quality", "document", "custom"
@@ -19,6 +19,7 @@ PermissionLevel = Literal["read", "write_derived", "send_external"]
 MemoryScope = Literal["agent", "user", "data_space"]
 MemoryKind = Literal["decision", "preference", "data_insight", "domain_context"]
 MemoryStatus = Literal["pending_review", "active", "disabled", "conflict"]
+DeploymentStatus = Literal["pending_approval", "rolling", "completed", "rolled_back", "cancelled"]
 RunStatus = Literal[
     "queued", "planning", "running", "waiting_human", "paused", "succeeded", "failed", "cancelled"
 ]
@@ -108,9 +109,33 @@ class AgentCreate(BaseModel):
     config: ConfigCreate | None = None
 
 
+class AgentPatch(BaseModel):
+    """Only these two: the goal is versioned in AgentConfig."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=500)
+    monthly_budget: decimal.Decimal | None = Field(
+        default=None, ge=0, max_digits=14, decimal_places=2
+    )
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_null(cls, name: str | None) -> str:
+        # Left out keeps the name; an explicit null would blank a required column.
+        if name is None:
+            raise ValueError("name cannot be null")
+        return name
+
+
+class AgentRetire(BaseModel):
+    reason: str | None = Field(default=None, max_length=2_000)
+
+
 class DeploymentView(_Row):
     id: uuid.UUID
     agent_id: uuid.UUID
+    agent_name: str
     config_version: int
     previous_version: int | None
     traffic_pct: int

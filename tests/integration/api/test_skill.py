@@ -587,7 +587,7 @@ async def test_a_shared_scope_goes_to_review(sk: Org, scope: str, steps: int) ->
             f"/v1/skill-versions/{version['id']}:publish", headers=sk.headers("author")
         )
         assert out.status_code == 200, out.text
-        # UC-03-05 / BR-96: a proposal in Cần bạn, two steps for the whole organisation.
+        # UC-03-05 / BR-96: a proposal in the inbox, two steps for the whole organisation.
         assert out.json()["status"] == "pending_review"
         assert out.json()["approval_steps"] == steps and out.json()["approved_by"] is None
         assert sk.one("SELECT current_version FROM skill.skill WHERE id = %s", made["id"]) is None

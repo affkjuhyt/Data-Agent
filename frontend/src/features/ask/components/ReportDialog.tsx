@@ -1,6 +1,6 @@
 /**
  * "Báo câu trả lời sai" (UC-01-05, 2239:15535): what is wrong, the correct number or reading,
- * and whether to send it to the data steward. The report goes into review (Cần bạn); it never
+ * and whether to send it to the data steward. The report goes into review (the inbox); it never
  * changes the number by itself.
  */
 import { useEffect, useState } from 'react';

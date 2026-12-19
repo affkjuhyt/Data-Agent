@@ -6,7 +6,7 @@
 \set engineer '''a0000000-0000-0000-0000-000000000022'''
 \set space '''a0000000-0000-0000-0000-000000000a01'''
 
--- ── Cần bạn: proposal + HITL (and the checkpoint hit already pointed at aa0c82) ──
+-- ── Inbox: proposal + HITL (and the checkpoint hit already pointed at aa0c82) ──
 
 INSERT INTO inbox.proposal (
     id, org_id, data_space_id, kind, target_service, target_ref, title, diff, reason,

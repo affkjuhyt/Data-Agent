@@ -121,6 +121,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | PL-30 | lỗi: partition tháng chỉ tạo lúc cài (`da_ensure_month_partitions(3)`), không lịch nào gọi lại | database | | todo | Quá ba tháng, dòng rơi vào `*_default` |
+| PL-36 | lỗi: `source/tab3b.md` lệch `definitions.json`: chạy `parse_d4` → `gen_ddl` → `gen_orm` làm mất cột (vd. `agent.agent_run.executor_epoch`, nhiều cột của `context` và `document`) | database | | todo | Revision sau 13/12 sửa thẳng file sinh ra; sửa nguồn cho khớp rồi mới sinh lại được |
 | PL-17 | Migration bỏ `runtime.pending_review` của `v3_0003`; viết lại RUNBOOK §10a | database | | todo | Không khối nào đọc bảng này |
 
 ## 7. Giao diện
@@ -188,5 +189,4 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 | PL-25 | Repo test: không còn `WAREHOUSE_PASSWORD__` trong `deploy/`, `backend/` | platform | | todo | |
 | PL-26 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định | platform | | chờ quyết định | Theo spec ba vai và lịch sử |
 | PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `llm_reader.py:219`, `resolver.py:244,430`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
-| RES-34 | Sinh lại và commit `THIRD-PARTY-NOTICES.md` bằng `make licenses` | platform | | todo | File bị xoá ở `82c1854d` |
 | RES-35 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế: viết lại hay giữ | platform | | chờ quyết định | Hỏi pháp chế nếu giao mã ra ngoài |

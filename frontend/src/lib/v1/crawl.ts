@@ -682,7 +682,7 @@ export const getSchemaDrift = async (id: string): Promise<SchemaDrift> => {
   };
 };
 
-/** A2: :resolve — closes the Cần bạn schema_drift request; the source runs again. */
+/** A2: :resolve — closes the inbox schema_drift request; the source runs again. */
 export const resolveSchemaDrift = async (
   id: string,
   body: {
@@ -944,7 +944,7 @@ export interface ConsolidationRun {
     reason: string;
     decision: 'merge' | 'split' | null;
   }[];
-  /** Material gaps between sources open a Cần bạn request (BR-155). */
+  /** Material gaps between sources open an inbox request (BR-155). */
   conflicts: { text: string; open: boolean }[];
 }
 

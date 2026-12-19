@@ -440,7 +440,7 @@ class ReviewDecision(Base):
 
 
 class SchemaDrift(Base):
-    """Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu Cần bạn (BR-152). Use case: UC-14-03."""
+    """Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu trong Hộp duyệt (BR-152). Use case: UC-14-03."""
 
     __tablename__ = "schema_drift"
     __table_args__ = ({"schema": "acquire"},)

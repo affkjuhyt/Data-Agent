@@ -115,7 +115,7 @@ const LINT_RUN: KnowledgeLintRun = {
   stale_pages: 17,
   skipped_source_pct: 61,
   duration_minutes: 11,
-  limits_text: 'tối đa 30 phút, 50 thẻ Cần bạn',
+  limits_text: 'tối đa 30 phút, 50 yêu cầu chờ duyệt',
   schedule_text: 'lượt dùng mô hình chạy chủ nhật 02:00',
 };
 
@@ -161,7 +161,7 @@ function findingsFixture(): KnowledgeFinding[] {
           },
           { label: 'Trang “Ngân hàng M”', value: '4,90%/năm · API · 08:31 10/10' },
         ],
-        suggestion: 'Gợi ý: Đề xuất sửa, sau khi xử lý xung đột nguồn ở Cần bạn.',
+        suggestion: 'Gợi ý: Đề xuất sửa, sau khi xử lý xung đột nguồn ở mục Chờ bạn.',
       },
     ),
     f(

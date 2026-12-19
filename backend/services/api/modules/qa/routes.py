@@ -962,7 +962,7 @@ async def _review_request(
     feedback: qa.Feedback,
     trigger: str,
 ) -> None:
-    """§9.3, AC-01-05-01: the review of a reported answer opens in Cần bạn for the Data Space's
+    """§9.3, AC-01-05-01: the review of a reported answer opens in the inbox for the Data Space's
     steward; one who may not read all of its data passes it up (AC-01-05-05). The reporter never
     reviews their own report (BR-62)."""
     space = await session.get(org_models.DataSpace, data_space)

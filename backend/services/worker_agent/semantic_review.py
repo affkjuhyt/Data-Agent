@@ -156,7 +156,7 @@ async def synonym_created(event: Event) -> None:
 
 
 async def _relationship_title(session: Any, row: context.Relationship) -> str:
-    """The tables and columns a relationship joins, as the reviewer reads them in Cần bạn: a scan
+    """The tables and columns a relationship joins, as the reviewer reads them in the inbox: a scan
     proposes tens at once (45 on AdventureWorksDW), and one title for all of them left nobody able
     to tell the one to accept from the one to reject."""
     names = dict(

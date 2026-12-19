@@ -13,7 +13,7 @@ import spec from '../lib/v1/openapi.json';
 const INTEGRATED_GROUPS: readonly string[] = [
   'Hỏi đáp',
   'Truy vấn',
-  'Cần bạn và đánh giá',
+  'Hộp duyệt và đánh giá',
   'Phiên làm việc',
   'Agent',
   'Nguồn và danh mục',

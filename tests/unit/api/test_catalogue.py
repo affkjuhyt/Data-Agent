@@ -32,9 +32,10 @@ def test_snapshot_holds_all_of_a2() -> None:
     # 03/12/2026), plus the Data Space's metric tree (AN-07, 12/12/2026), plus a job's DLQ
     # records replayed and discarded in one call and one alert by its id (13/12/2026), plus one
     # collection read and changed, and deleting an archived source softly (17/12/2026), less the
-    # 28 of the executive vault (group Lớp riêng lãnh đạo, dropped on 13/12/2026), plus a
+    # 28 of the executive vault (group Lớp riêng lãnh đạo, dropped on 13/12/2026), plus the
+    # deployments listed and read, and an agent edited and retired (UI-13, 19/12/2026), plus a
     # conversation renamed or pinned, deleted and restored (UI-16, 19/12/2026).
-    assert len(data["endpoints"]) == 458
+    assert len(data["endpoints"]) == 462
     assert len(data["groups"]) == 20
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
 

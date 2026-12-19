@@ -2,7 +2,7 @@ import { listAgents, listInbox, listRuns } from '../../lib/v1/api';
 import { useV1 } from '../../lib/v1/useV1';
 
 /*
- * The live numbers of the frame: the Cần bạn badge, the "N agent đang chạy" pill and the
+ * The live numbers of the frame: the inbox badge, the "N agent đang chạy" pill and the
  * counts of the Agents rail. The spec wants them pushed by events (hitl.*, run.*); until the
  * event stream reaches the browser they are polled, through TanStack Query: paused while the tab
  * is hidden, one request shared with any screen reading the same list. undefined = unknown: the

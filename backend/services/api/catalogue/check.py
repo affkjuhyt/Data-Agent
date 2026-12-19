@@ -29,7 +29,7 @@ COMPLETE_GROUPS: frozenset[str] = frozenset(
         "Hỏi đáp",
         "Truy vấn",
         "Phiên làm việc",
-        "Cần bạn và đánh giá",
+        "Hộp duyệt và đánh giá",
         "Agent",
         "Kỹ năng",
         "Biến đổi dữ liệu",

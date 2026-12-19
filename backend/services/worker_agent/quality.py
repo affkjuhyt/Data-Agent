@@ -26,7 +26,7 @@ constants). Without either, a rule reads and judges exactly as before.
 quality_rule.created runs the new rule at once (the dry run of UC-06-07 step 2), and
 quality_rule.updated runs it again while it is active; the scheduler runs every active rule once a
 day, and a pipeline that saves a table runs that table's rules. A high-severity rule that newly
-fails asks the table's steward (or the Data Space's) to look, in Cần bạn (AC-06-07-03).
+fails asks the table's steward (or the Data Space's) to look, in the inbox (AC-06-07-03).
 """
 
 from __future__ import annotations
@@ -354,7 +354,7 @@ async def evaluate(
         )
         if not passed and rule.severity == "high" and before is not False and steward:
             # A high rule that starts failing asks the table's steward (or the Data Space's) in
-            # Cần bạn, once: not again on every check that still fails (AC-06-07-03).
+            # The inbox, once: not again on every check that still fails (AC-06-07-03).
             name = dataset.display_name or dataset.table_name
             session.add(
                 ingest.Outbox(

@@ -1354,6 +1354,61 @@
     "title": "AgentLock",
     "type": "object"
    },
+   "AgentPatch": {
+    "additionalProperties": false,
+    "description": "Only these two: the goal is versioned in AgentConfig.",
+    "properties": {
+     "monthly_budget": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Budget"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "AgentPatch",
+    "type": "object"
+   },
+   "AgentRetire": {
+    "properties": {
+     "reason": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "title": "AgentRetire",
+    "type": "object"
+   },
    "AgentSummary": {
     "properties": {
      "account_user_id": {
@@ -13893,6 +13948,10 @@
       "title": "Agent Id",
       "type": "string"
      },
+     "agent_name": {
+      "title": "Agent Name",
+      "type": "string"
+     },
      "approved_by": {
       "anyOf": [
        {
@@ -14000,6 +14059,7 @@
     "required": [
      "id",
      "agent_id",
+     "agent_name",
      "config_version",
      "previous_version",
      "traffic_pct",
@@ -31541,6 +31601,27 @@
      "items"
     ],
     "title": "Page[DatasetView]",
+    "type": "object"
+   },
+   "Page_DeploymentView_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DeploymentView"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_page_token": {
+      "default": "",
+      "title": "Next Page Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "Page[DeploymentView]",
     "type": "object"
    },
    "Page_DiffRow_": {
@@ -55974,6 +56055,157 @@
     "x-use-cases": [
      "UC-13-01"
     ]
+   },
+   "patch": {
+    "operationId": "patchAgent",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgentPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Sửa tên, ngân sách tháng của agent (thêm 19/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent"
+    ],
+    "x-use-cases": [
+     "UC-13-01"
+    ]
    }
   },
   "/v1/agents/{id}/configs": {
@@ -57503,6 +57735,161 @@
      }
     ],
     "summary": "Khoá agent: dừng mọi lượt chạy và trigger, chuyển yêu cầu HITL đang mở cho chủ sở hữu (thêm 12/10/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "create_agent"
+    ],
+    "x-use-cases": [
+     "UC-13-06",
+     "UC-13-02"
+    ]
+   }
+  },
+  "/v1/agents/{id}:retire": {
+   "post": {
+    "description": "Nothing is deleted: runs, memories and the agent's account stay; only its triggers stop.",
+    "operationId": "retireAgent",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgentRetire",
+        "default": {}
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Cho agent nghỉ hưu: không trigger nào kích hoạt nữa, dữ liệu, lượt chạy và tài khoản giữ nguyên (thêm 19/12/2026)",
     "tags": [
      "Agent"
     ],
@@ -73194,7 +73581,398 @@
     ]
    }
   },
+  "/v1/deployments": {
+   "get": {
+    "operationId": "listDeployments",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "agent_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "pending_approval",
+          "rolling",
+          "completed",
+          "rolled_back",
+          "cancelled"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "finished_from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished From"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_token",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 2048,
+       "title": "Page Token",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A3's name for page_token",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 2048,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A3's name for page_token",
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "query",
+      "name": "order_by",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "pattern": "^[a-z_]+( (asc|desc|ASC|DESC))?$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Order By"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_DeploymentView_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Các đợt triển khai của Data Space (thêm 19/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "ask"
+    ],
+    "x-use-cases": [
+     "UC-13-05"
+    ]
+   }
+  },
   "/v1/deployments/{id}": {
+   "get": {
+    "operationId": "getDeployment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeploymentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Invalid request"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unauthenticated"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "412": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Precondition failed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Validation failed"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Rate limited"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Một đợt triển khai (thêm 19/12/2026)",
+    "tags": [
+     "Agent"
+    ],
+    "x-capability": [
+     "ask"
+    ],
+    "x-use-cases": [
+     "UC-13-05"
+    ]
+   },
    "patch": {
     "operationId": "patchDeployment",
     "parameters": [
@@ -78140,7 +78918,7 @@
     ],
     "summary": "Danh sách mục Error Book (errorbook.search)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78289,7 +79067,7 @@
     ],
     "summary": "Ghi mục từ lỗi đã xác nhận (errorbook.create); dự báo lệch tạo qua sự kiện forecast.ledger.missed",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78433,7 +79211,7 @@
     ],
     "summary": "Chi tiết một mục kèm biên nhận, cách sửa, ca hồi quy",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78584,7 +79362,7 @@
     ],
     "summary": "Loại lỗi, nguyên nhân gốc, người xử lý, mức",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78737,7 +79515,7 @@
     ],
     "summary": "Tạo ca hồi quy origin error_book (tự gọi khi fixed)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -78890,7 +79668,7 @@
     ],
     "summary": "Không phải lỗi hoặc trùng mục khác",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79043,7 +79821,7 @@
     ],
     "summary": "Gắn cách sửa, chuyển fixed",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79196,7 +79974,7 @@
     ],
     "summary": "Cập nhật đáp án eval có lý do",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -79339,7 +80117,7 @@
     ],
     "summary": "Kết quả đánh giá từng mục",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -79583,7 +80361,7 @@
     ],
     "summary": "Bộ đánh giá theo loại và chủ thể (thêm 12/10/2026)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -79727,7 +80505,7 @@
     ],
     "summary": "Một bộ đánh giá: số câu, lượt chạy, câu sai của lượt mới nhất (thêm 12/10/2026)",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -79880,7 +80658,7 @@
     ],
     "summary": "Thêm mục đánh giá",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -80035,7 +80813,7 @@
     ],
     "summary": "Chạy bộ đánh giá; 202",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "steward"
@@ -88739,7 +89517,7 @@
     ],
     "summary": "Chi tiết yêu cầu",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -88892,7 +89670,7 @@
     ],
     "summary": "Trả lời, duyệt, từ chối, chuyển người",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -89221,7 +89999,7 @@
     ],
     "summary": "Việc chờ tôi quyết định",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -105179,7 +105957,7 @@
     ],
     "summary": "Đề xuất: diff, ảnh hưởng, kết quả đánh giá",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "ask"
@@ -105332,7 +106110,7 @@
     ],
     "summary": "Chấp nhận, sửa rồi chấp nhận, từ chối",
     "tags": [
-     "Cần bạn và đánh giá"
+     "Hộp duyệt và đánh giá"
     ],
     "x-capability": [
      "approve",
@@ -110419,6 +111197,22 @@
         }
        ],
        "title": "Parent Run Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "has_children",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Has Children"
       }
      },
      {

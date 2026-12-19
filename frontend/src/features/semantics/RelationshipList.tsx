@@ -11,7 +11,7 @@ import { useV1Mutation } from '../../lib/v1/useV1';
  * The joins of the selected entity, one row each, and the way to take back an active one: an
  * approved join could not be undone, so a role accepted by mistake (a ship-date key beside the
  * order date) left the compiler two paths to the calendar. "Gỡ" asks for it with a reason; the
- * join stays active until someone else accepts the proposal in Cần bạn.
+ * join stays active until someone else accepts the proposal in the inbox.
  */
 export function RelationshipList({ rows }: { rows: EntityRelationshipRow[] }) {
   const toast = useToast();

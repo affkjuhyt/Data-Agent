@@ -81,7 +81,7 @@ function Reader({ id }: { id: string }) {
           tone: 'success',
           message:
             action === 'submit'
-              ? `Đã gửi duyệt v${version.version}. Người sở hữu trang duyệt ở Cần bạn.`
+              ? `Đã gửi duyệt v${version.version}. Người sở hữu trang duyệt ở mục Chờ bạn.`
               : `Đã chứng nhận v${version.version}. Trang phục vụ phiên bản này.`,
         }),
       onError: (e) => toast({ tone: 'error', message: e.message }),
@@ -212,7 +212,7 @@ function ComingVersion({
 }) {
   const byStatus: Partial<Record<KnowledgePageVersion['status'], string>> = {
     draft: `Bản nháp v${version.version} chưa gửi duyệt. Gửi duyệt hoặc chờ xong mới viết được bản tiếp.`,
-    pending_review: `v${version.version} đang chờ người sở hữu trang duyệt ở Cần bạn.`,
+    pending_review: `v${version.version} đang chờ người sở hữu trang duyệt ở mục Chờ bạn.`,
     rejected: `v${version.version} bị trả lại. Sửa trang để viết phiên bản mới.`,
   };
   const text = byStatus[version.status];

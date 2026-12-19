@@ -2017,7 +2017,7 @@ async def publish_report(
             raise Problem(409, "invalid_state", "The report waits for another approver.")
         if is_author and not principal.self_approval:
             # BR-53 and UC-02-07 step 4: the author does not approve its own report; the
-            # review request goes to Cần bạn (the inbox block opens it from this event).
+            # review request goes to the inbox (the inbox block opens it from this event).
             report.status = "pending_approval"
             _report_status_changed(
                 session, principal, report, requested_by=principal.user_id, recipients=recipients

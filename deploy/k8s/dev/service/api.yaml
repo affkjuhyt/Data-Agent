@@ -18,7 +18,7 @@ metadata:
     app.kubernetes.io/part-of: dataagent
 data:
   OTEL_SERVICE_NAME: api
-  # A1.8's 120 a minute per person is the production default. A tester working through Cần bạn
+  # A1.8's 120 a minute per person is the production default. A tester working through the inbox
   # (each proposal page reloads the inbox and the proposal) passes it in a minute.
   API_RATE_LIMIT_PER_MINUTE: '1200'
   # PL-08: without Redis, Idempotency-Key, the rate limit and the questions' quota refuse a write

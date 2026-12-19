@@ -130,7 +130,7 @@ export interface ForecastJob {
   steps: ForecastJobStep[];
   /** An older forecast usable for the trend, with the label it must carry. */
   stale_forecast: { id: string; version_label: string; note: string } | null;
-  /** The assumption the agent waits for, when it is known here; otherwise it is in Cần bạn. */
+  /** The assumption the agent waits for, when it is known here; otherwise it is in the inbox. */
   assumption_request: ForecastAssumptionRequest | null;
   /** Set once the job is done: the forecast it produced (the same resource). */
   forecast_id: string | null;

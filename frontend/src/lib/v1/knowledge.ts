@@ -65,7 +65,7 @@ export interface KnowledgePage extends KnowledgePageSummary {
 export interface KnowledgePageVersion {
   id: string;
   version: number;
-  /** reviewed: the owner accepted it in Cần bạn; certifying is a third person's step (BR-164). */
+  /** reviewed: the owner accepted it in the inbox; certifying is a third person's step (BR-164). */
   status: 'draft' | 'pending_review' | 'reviewed' | 'certified' | 'superseded' | 'rejected';
   change_note: string | null;
   change_size: 'minor' | 'major';
@@ -371,7 +371,7 @@ export async function createKnowledgePage(
   return createKnowledgeVersion(created.id, first);
 }
 
-/** Sent for review: the page owner gets a knowledge_page proposal in Cần bạn. */
+/** Sent for review: the page owner gets a knowledge_page proposal in the inbox. */
 export const submitKnowledgeVersion = (id: string) =>
   ok<Schemas['KnowledgeVersionView']>(
     api.POST('/v1/knowledge-page-versions/{id}:submit', { params: { path: { id } } }),
@@ -403,7 +403,7 @@ export interface KnowledgeLintRun {
   stale_pages: number | null;
   skipped_source_pct: number;
   duration_minutes: number | null;
-  /** "tối đa 30 phút, 50 thẻ Cần bạn" */
+  /** "tối đa 30 phút, 50 yêu cầu chờ duyệt" */
   limits_text: string;
   /** "lượt dùng mô hình chạy chủ nhật 02:00" */
   schedule_text: string;

@@ -178,7 +178,7 @@ function FeedTab({
         onChange={setFilter}
         items={[
           { value: 'all', label: 'Tất cả' },
-          { value: 'needs_you', label: needsYou > 0 ? `Cần bạn · ${needsYou}` : 'Cần bạn' },
+          { value: 'needs_you', label: needsYou > 0 ? `Chờ bạn · ${needsYou}` : 'Chờ bạn' },
           { value: 'agent', label: 'Agent' },
           { value: 'system', label: 'Hệ thống' },
         ]}

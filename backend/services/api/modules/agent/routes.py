@@ -17,9 +17,10 @@ import uuid
 from collections.abc import AsyncIterator, Iterable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Path, Query, Response
+from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
 from sqlalchemy import Select, String, cast, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from libs import cron
 from libs.dataagent_db import uuid7
@@ -27,6 +28,7 @@ from libs.dataagent_db.models import agent, catalog, context, org, qa, skill
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
+from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import (
     Order,
     Page,
@@ -45,6 +47,8 @@ from services.api.modules.agent.schemas import (
     AgentCreate,
     AgentKind,
     AgentLock,
+    AgentPatch,
+    AgentRetire,
     AgentSummary,
     AgentView,
     BusinessNoteCreate,
@@ -54,6 +58,7 @@ from services.api.modules.agent.schemas import (
     DeploymentCreate,
     DeploymentPatch,
     DeploymentRollback,
+    DeploymentStatus,
     DeploymentView,
     DraftRequest,
     EvalRunCreate,
@@ -78,6 +83,7 @@ from services.api.modules.agent.schemas import (
     TriggersPut,
     TriggerView,
 )
+from services.api.modules.audit import append
 from services.api.modules.org.public import open_agent_account
 
 router = APIRouter()
@@ -387,6 +393,13 @@ async def _active_deployment(
     return row
 
 
+def _deployment_view(row: agent.AgentDeployment, agent_name: str) -> DeploymentView:
+    fields = DeploymentView.model_fields.keys() - {"agent_name"}
+    return DeploymentView.model_validate(
+        {name: getattr(row, name) for name in fields} | {"agent_name": agent_name}
+    )
+
+
 async def _agent_view(session: AsyncSession, row: agent.AgentDef) -> AgentView:
     view = AgentView.model_validate(row)
     counts = await _run_counts(session, [row.id])
@@ -395,7 +408,7 @@ async def _agent_view(session: AsyncSession, row: agent.AgentDef) -> AgentView:
         current = await _config(session, row.id, row.current_config_version)
         view.current_config = await _config_view(session, current) if current else None
     deployment = await _active_deployment(session, row.id)
-    view.active_deployment = DeploymentView.model_validate(deployment) if deployment else None
+    view.active_deployment = _deployment_view(deployment, row.name) if deployment else None
     triggers = await session.scalars(
         select(agent.AgentTrigger)
         .where(agent.AgentTrigger.agent_id == row.id)
@@ -750,6 +763,41 @@ async def get_agent(
         return await _agent_view(session, await _agent(session, agent_id, principal, data_space))
 
 
+@router.patch(
+    "/v1/agents/{id}",
+    response_model=AgentView,
+    **endpoint("PATCH", "/v1/agents/{id}", operation_id="patchAgent"),
+)
+async def patch_agent(
+    agent_id: AgentId,
+    body: AgentPatch,
+    request: Request,
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+) -> AgentView:
+    async with transaction(ROLE, principal) as session:
+        owner = await _owned_agent(session, agent_id, principal, data_space)
+        still_current(request, owner.updated_at)
+        if body.name is not None:
+            owner.name = body.name
+        if "monthly_budget" in body.model_fields_set:
+            owner.monthly_budget = body.monthly_budget
+        owner.updated_at, owner.updated_by = _now(), principal.user_id
+        await session.flush()
+        _emit(
+            session,
+            principal,
+            "agent_def",
+            owner.id,
+            "agent.updated",
+            agent_id=owner.id,
+            name=owner.name,
+            monthly_budget=None if owner.monthly_budget is None else str(owner.monthly_budget),
+        )
+        await session.refresh(owner)
+        return await _agent_view(session, owner)
+
+
 # ---------------------------------------------------------------- configs (UC-13-02)
 
 
@@ -843,6 +891,45 @@ async def set_triggers(
             ) from exc
     async with transaction(ROLE, principal) as session:
         owner = await _owned_agent(session, agent_id, principal, data_space)
+        if owner.status == "retired":
+            raise Problem(409, "invalid_state", "A retired agent takes no triggers.")
+        called = {
+            str(t.condition["agent_id"])
+            for t in body.triggers
+            if t.kind == "agent_call" and t.condition.get("agent_id") is not None
+        }
+        # FOR SHARE orders this against :retire of a called agent, which locks it FOR UPDATE.
+        in_scope = (
+            select(agent.AgentDef.code, agent.AgentDef.status)
+            .where(
+                cast(agent.AgentDef.id, String).in_(called),
+                agent.AgentDef.org_id == principal.org_id,
+                agent.AgentDef.data_space_id == data_space,
+                agent.AgentDef.deleted_at.is_(None),
+            )
+            .order_by(agent.AgentDef.id)
+            .with_for_update(read=True)
+        )
+        targets = (await session.execute(in_scope)).tuples().all()
+        # Unknown and out of this Data Space read alike, so the answer says nothing about either.
+        if len(targets) < len(called):
+            raise Problem(
+                422,
+                "validation_failed",
+                "An agent_call trigger names no agent of this Data Space.",
+                errors=[
+                    FieldError(
+                        field="triggers.condition.agent_id",
+                        code="not_found",
+                        message="No such agent.",
+                    )
+                ],
+            )
+        retired = [code for code, status in targets if status == "retired"]
+        if retired:
+            raise Problem(
+                409, "invalid_state", f"Retired agents cannot be called: {', '.join(retired)}."
+            )
         # PUT replaces the whole set; the trigger worker re-registers schedules and consumers
         # from the event.
         await session.execute(
@@ -1094,7 +1181,107 @@ async def create_deployment(
             traffic_pct=row.traffic_pct,
             status=row.status,
         )
-        return DeploymentView.model_validate(row)
+        return _deployment_view(row, owner.name)
+
+
+def _space_deployments(principal: Principal, data_space: uuid.UUID) -> Select[Any]:
+    """The deployments of the agents GET /v1/agents lists."""
+    return (
+        select(agent.AgentDeployment)
+        .join(agent.AgentDef, agent.AgentDef.id == agent.AgentDeployment.agent_id)
+        .where(
+            agent.AgentDeployment.org_id == principal.org_id,
+            agent.AgentDef.data_space_id == data_space,
+            agent.AgentDef.deleted_at.is_(None),
+        )
+    )
+
+
+async def _agent_names(
+    session: AsyncSession,
+    rows: list[agent.AgentDeployment],
+    principal: Principal,
+    data_space: uuid.UUID,
+) -> dict[uuid.UUID, str]:
+    found = await session.execute(
+        select(agent.AgentDef.id, agent.AgentDef.name).where(
+            agent.AgentDef.id.in_({row.agent_id for row in rows}),
+            agent.AgentDef.org_id == principal.org_id,
+            agent.AgentDef.data_space_id == data_space,
+        )
+    )
+    return dict(found.tuples().all())
+
+
+@router.get(
+    "/v1/deployments",
+    response_model=Page[DeploymentView],
+    **endpoint("GET", "/v1/deployments", operation_id="listDeployments"),
+)
+async def list_deployments(
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    page: Annotated[PageRequest, Depends(page_request)],
+    order: Annotated[
+        Order,
+        Depends(
+            order_by("created_at", "updated_at", "finished_at", "status", default="created_at desc")
+        ),
+    ],
+    agent_id: Annotated[uuid.UUID | None, Query()] = None,
+    status: Annotated[DeploymentStatus | None, Query()] = None,
+    finished_from: Annotated[datetime.datetime | None, Query()] = None,
+) -> Page[DeploymentView]:
+    deployment = agent.AgentDeployment
+    query = _space_deployments(principal, data_space)
+    if agent_id:
+        query = query.where(deployment.agent_id == agent_id)
+    if status:
+        query = query.where(deployment.status == status)
+    if finished_from:
+        query = query.where(deployment.finished_at >= finished_from)
+    if order.field == "finished_at":
+        # Keyset paging cannot step over NULLs: an unfinished deployment has no place here.
+        query = query.where(deployment.finished_at.is_not(None))
+    query = keyset(
+        query,
+        columns={
+            "created_at": deployment.created_at,
+            "updated_at": deployment.updated_at,
+            "finished_at": deployment.finished_at,
+            "status": deployment.status,
+        },
+        tiebreak=deployment.id,
+        order=order,
+        page=page,
+    )
+    async with transaction(ROLE, principal) as session:
+        rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
+        names = await _agent_names(session, rows, principal, data_space)
+    return Page(
+        items=[_deployment_view(row, names[row.agent_id]) for row in rows], next_page_token=token
+    )
+
+
+@router.get(
+    "/v1/deployments/{id}",
+    response_model=DeploymentView,
+    **endpoint("GET", "/v1/deployments/{id}", operation_id="getDeployment"),
+)
+async def get_deployment(
+    deployment_id: Annotated[uuid.UUID, Path(alias="id")],
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+) -> DeploymentView:
+    query = _space_deployments(principal, data_space).where(
+        agent.AgentDeployment.id == deployment_id
+    )
+    async with transaction(ROLE, principal) as session:
+        row = await session.scalar(query)
+        if row is None:
+            raise Problem(404, "not_found", "Deployment not found.")
+        names = await _agent_names(session, [row], principal, data_space)
+    return _deployment_view(row, names[row.agent_id])
 
 
 @router.patch(
@@ -1150,7 +1337,7 @@ async def patch_deployment(
                 status=row.status,
             )
         await session.flush()
-        return DeploymentView.model_validate(row)
+        return _deployment_view(row, owner.name)
 
 
 @router.post(
@@ -1204,7 +1391,7 @@ async def rollback_deployment(
             status=row.status,
         )
         await session.flush()
-        return DeploymentView.model_validate(row)
+        return _deployment_view(row, owner.name)
 
 
 # ---------------------------------------------------------------- runs (UC-13-06, UC-13-08)
@@ -1248,6 +1435,7 @@ async def list_runs(
     from_: Annotated[datetime.datetime | None, Query(alias="from")] = None,
     to: Annotated[datetime.datetime | None, Query()] = None,
     parent_run_id: Annotated[uuid.UUID | None, Query()] = None,
+    has_children: Annotated[bool | None, Query()] = None,
 ) -> Page[RunSummary]:
     query = select(agent.AgentRun).where(
         agent.AgentRun.org_id == principal.org_id,
@@ -1264,6 +1452,15 @@ async def list_runs(
         query = query.where(agent.AgentRun.created_at < to)
     if parent_run_id:
         query = query.where(agent.AgentRun.parent_run_id == parent_run_id)
+    if has_children is not None:
+        child = aliased(agent.AgentRun)
+        # Children in the run's own Data Space, as GET /v1/runs/{id}/children lists them.
+        spawned = (
+            select(child.id)
+            .where(child.parent_run_id == agent.AgentRun.id, child.data_space_id == data_space)
+            .exists()
+        )
+        query = query.where(spawned if has_children else ~spawned)
     query = _run_keyset(query, order, page)
     async with transaction(ROLE, principal) as session:
         rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
@@ -1931,6 +2128,37 @@ LOCKED = "locked"
 _STOPPED_BY_LOCK = frozenset({"queued", "planning", "running", "paused"})
 
 
+async def _disable_triggers(
+    session: AsyncSession, principal: Principal, owner: agent.AgentDef, stamp: datetime.datetime
+) -> list[agent.AgentTrigger]:
+    """Turns the agent's triggers off; returns the ones that were on."""
+    triggers = (
+        await session.scalars(
+            select(agent.AgentTrigger)
+            .where(agent.AgentTrigger.agent_id == owner.id)
+            .order_by(agent.AgentTrigger.id)
+        )
+    ).all()
+    disabled = [t for t in triggers if t.enabled]
+    for trigger in disabled:
+        trigger.enabled = False
+        trigger.updated_at, trigger.updated_by = stamp, principal.user_id
+    if disabled:
+        # The trigger worker re-registers schedules and consumers from this event (PUT triggers
+        # emits the same); disabled ones are dropped.
+        _emit(
+            session,
+            principal,
+            "agent_def",
+            owner.id,
+            "agent_trigger.replaced",
+            agent_id=owner.id,
+            trigger_ids=[str(t.id) for t in triggers],
+            kinds=[t.kind for t in triggers],
+        )
+    return disabled
+
+
 @router.post(
     "/v1/agents/{id}:lock",
     response_model=AgentView,
@@ -1986,34 +2214,11 @@ async def lock_agent(
             if waiting
             else []
         )
-        triggers = (
-            await session.scalars(
-                select(agent.AgentTrigger)
-                .where(agent.AgentTrigger.agent_id == owner.id)
-                .order_by(agent.AgentTrigger.id)
-            )
-        ).all()
-        disabled = [t for t in triggers if t.enabled]
-        for trigger in disabled:
-            trigger.enabled = False
-            trigger.updated_at, trigger.updated_by = stamp, principal.user_id
+        disabled = await _disable_triggers(session, principal, owner, stamp)
         # status_before_lock is what unlock restores; the CHECK ties it to status = 'locked'.
         owner.status, owner.status_before_lock, owner.paused_reason = LOCKED, previous, body.reason
         owner.updated_at, owner.updated_by = stamp, principal.user_id
         await session.flush()
-        if disabled:
-            # The trigger worker re-registers schedules and consumers from this event (PUT
-            # triggers emits the same); disabled ones are dropped.
-            _emit(
-                session,
-                principal,
-                "agent_def",
-                owner.id,
-                "agent_trigger.replaced",
-                agent_id=owner.id,
-                trigger_ids=[str(t.id) for t in triggers],
-                kinds=[t.kind for t in triggers],
-            )
         # The inbox hands the open requests to the owner from this event: the agent module never
         # writes inbox.* (D1.2), and modules/inbox/public.py has no reassignment payload yet.
         _emit(
@@ -2068,6 +2273,96 @@ async def unlock_agent(
         )
         await session.refresh(owner)
         return await _agent_view(session, owner)
+
+
+_NO_RETIRE = AgentRetire()
+
+
+async def _callers(session: AsyncSession, target: agent.AgentDef) -> list[str]:
+    """The other agents with an enabled agent_call trigger naming `target` (condition.agent_id)."""
+    rows = await session.execute(
+        select(agent.AgentDef.code, agent.AgentDef.name)
+        .join(agent.AgentTrigger, agent.AgentTrigger.agent_id == agent.AgentDef.id)
+        .where(
+            agent.AgentTrigger.kind == "agent_call",
+            agent.AgentTrigger.enabled.is_(True),
+            agent.AgentTrigger.condition["agent_id"].astext == str(target.id),
+            agent.AgentDef.id != target.id,
+            agent.AgentDef.org_id == target.org_id,
+            agent.AgentDef.data_space_id == target.data_space_id,
+            agent.AgentDef.deleted_at.is_(None),
+            agent.AgentDef.status != "retired",
+        )
+        .distinct()
+        .order_by(agent.AgentDef.code)
+    )
+    return [f"{name} ({code})" for code, name in rows.tuples()]
+
+
+@router.post(
+    "/v1/agents/{id}:retire",
+    response_model=AgentView,
+    **endpoint("POST", "/v1/agents/{id}:retire", operation_id="retireAgent"),
+)
+async def retire_agent(
+    agent_id: AgentId,
+    principal: CurrentPrincipal,
+    data_space: CurrentDataSpace,
+    body: Annotated[AgentRetire, Body()] = _NO_RETIRE,
+) -> AgentView:
+    """Nothing is deleted: runs, memories and the agent's account stay; only its triggers stop."""
+    stamp = _now()
+    async with transaction(ROLE, principal) as session:
+        # The agent row lock orders this against a new run or deployment, which take it too.
+        owner = await _owned_agent(session, agent_id, principal, data_space)
+        if owner.status == "retired":
+            raise Problem(409, "invalid_state", "The agent is already retired.")
+        unfinished = await session.scalar(
+            select(func.count()).where(
+                agent.AgentRun.agent_id == owner.id, agent.AgentRun.status.in_(rules.ACTIVE_RUN)
+            )
+        )
+        if unfinished:
+            raise Problem(409, "invalid_state", f"The agent has {unfinished} unfinished run(s).")
+        if await _active_deployment(session, owner.id) is not None:
+            raise Problem(409, "invalid_state", "The agent has a deployment in progress.")
+        if callers := await _callers(session, owner):
+            raise Problem(
+                409,
+                "invalid_state",
+                f"Other agents call this agent: {', '.join(callers)}.",
+            )
+        previous = owner.status
+        disabled = await _disable_triggers(session, principal, owner, stamp)
+        owner.status, owner.status_before_lock, owner.paused_reason = "retired", None, body.reason
+        owner.updated_at, owner.updated_by = stamp, principal.user_id
+        await session.flush()
+        _emit(
+            session,
+            principal,
+            "agent_def",
+            owner.id,
+            "agent.retired",
+            agent_id=owner.id,
+            data_space_id=data_space,
+            previous_status=previous,
+            disabled_trigger_ids=[str(t.id) for t in disabled],
+        )
+        await session.refresh(owner)
+        view = await _agent_view(session, owner)
+        # Last before the commit, so a failed audit write leaves the agent as it was.
+        await append(
+            principal.org_id,
+            actor_kind="user",
+            actor_id=principal.user_id,
+            data_space_id=data_space,
+            action="agent.retired",
+            object_kind="agent",
+            object_id=owner.id,
+            before={"status": previous},
+            after={"status": "retired", "reason": body.reason},
+        )
+        return view
 
 
 @router.post(

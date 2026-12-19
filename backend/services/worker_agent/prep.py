@@ -308,7 +308,7 @@ async def requested(event: Event) -> None:
             event.org_id,
             pipeline_id,
             actor,
-            "Pipeline đang chạy theo lịch nên các bước này được gửi duyệt trong Cần bạn;"
+            "Pipeline đang chạy theo lịch nên các bước này được gửi duyệt trong mục Chờ bạn;"
             " chúng được áp khi người duyệt chấp nhận.",
             changed=[i + 1 for i, s in enumerate(steps) if s["is_new"]],
         )

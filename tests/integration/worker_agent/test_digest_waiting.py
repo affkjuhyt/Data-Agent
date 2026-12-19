@@ -1,4 +1,4 @@
-"""The digest's "N việc đang chờ bạn" counts what Cần bạn lists: requests assigned to the owner,
+"""The digest's "N việc đang chờ bạn" counts what the inbox lists: requests assigned to the owner,
 to a group of theirs, or to a capability they hold where the request lives."""
 
 from __future__ import annotations

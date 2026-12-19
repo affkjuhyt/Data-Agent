@@ -1,4 +1,4 @@
-"""API-04 "Cần bạn và đánh giá" against PostgreSQL: HITL, proposals, evaluation, Error Book.
+"""API-04 "Hộp duyệt và đánh giá" against PostgreSQL: HITL, proposals, evaluation, Error Book.
 
 Each test builds its own organisation with three users in one Data Space: a reviewer, a second
 reviewer holding `compliance` (AC06), and a proposer. Acceptance criteria are named in comments
@@ -917,7 +917,7 @@ async def test_an_excluded_approver_cannot_even_reassign(team: Team) -> None:
 
 async def test_a_proposal_reaches_cần_bạn_and_leaves_it_once_decided(team: Team) -> None:
     # The worker opens an approve_proposal request beside each proposal (proposals._open): it is
-    # what Cần bạn lists. Before it, no reviewer ever saw a proposal there.
+    # what the inbox lists. Before it, no reviewer ever saw a proposal there.
     accepted, rejected = _proposal(team), _proposal(team)
     requests = {
         p: _hitl(
@@ -951,6 +951,25 @@ async def test_a_proposal_reaches_cần_bạn_and_leaves_it_once_decided(team: T
         closed = {str(ref): (status, str(by)) for ref, status, by in cur.fetchall()}
     reviewer = str(team.users["reviewer"])
     assert closed == {str(accepted): ("approved", reviewer), str(rejected): ("rejected", reviewer)}
+
+
+async def test_a_proposals_settled_request_is_not_decidable(team: Team) -> None:
+    # The proposal still waits, but its request was settled: the page must not offer a decision.
+    proposal = _proposal(team)
+    settled = _hitl(
+        team,
+        kind="approve_proposal",
+        source_service="inbox",
+        source_ref=proposal,
+        assignee_capability="approve",
+        created_by=team.users["proposer"],
+        status="cancelled",
+        resolved_at="2026-10-01",
+    )
+    async with client(team) as api:
+        detail = await api.get(f"/v1/hitl-requests/{settled}", headers=team.headers("reviewer"))
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["can_decide"] is False
 
 
 async def test_a_proposals_request_follows_its_chain_and_is_closed_by_the_decision_only(

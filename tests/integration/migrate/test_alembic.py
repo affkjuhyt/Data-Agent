@@ -1269,3 +1269,17 @@ def test_ingested_tables_move_to_their_data_spaces_schema(admin):
         "workspace"
     )
     assert _one(db, "SELECT count(*) FROM workspace.ingest_rates_0a1b2c3d") == 2
+
+
+def test_a_migrated_cluster_names_the_inbox_in_its_comments(admin):
+    # v3_0089: a cluster brought to head has a fresh install's comments, and downgrade restores
+    # the ones a v3_0088 cluster had.
+    _fresh(admin, "chain_inbox", "chain_inbox_audit")
+    db = _db(admin, "chain_inbox")
+    old_names = "SELECT count(*) FROM pg_description WHERE description LIKE '%Cần bạn%'"
+    _alembic(db, "upgrade", "head")
+    assert _one(db, old_names) == 0
+    _alembic(db, "downgrade", "v3_0088")
+    assert _one(db, old_names) == 5
+    _alembic(db, "upgrade", "head")
+    assert _one(db, old_names) == 0

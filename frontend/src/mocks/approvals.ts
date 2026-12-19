@@ -5,7 +5,7 @@ type HitlView = components['schemas']['HitlView'];
 
 /**
  * One mock's open approve_proposal requests, read each time so a decided proposal drops out.
- * On the api every proposal reaches Cần bạn through one (worker_agent/proposals.py), so several
+ * On the api every proposal reaches the inbox through one (worker_agent/proposals.py), so several
  * mocks hold some (a skill version to publish, a document's validity) and GET
  * /v1/inbox?kind=approve_proposal must answer all of them at once.
  */

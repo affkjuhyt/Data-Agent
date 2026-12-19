@@ -490,7 +490,7 @@ async def test_deployment_lifecycle(world: AgentWorld, seed: Seed) -> None:
         assert early.status_code == 409, early.text
         assert early.json()["code"] == "invalid_state"
 
-        # Approval in Cần bạn moves it to rolling (inbox → worker); stand in for it.
+        # Approval in the inbox moves it to rolling (inbox → worker); stand in for it.
         execute(
             seed,
             "UPDATE agent.agent_deployment SET status = 'rolling' WHERE id = %s",

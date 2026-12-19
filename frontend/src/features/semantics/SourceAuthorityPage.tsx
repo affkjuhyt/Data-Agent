@@ -96,7 +96,7 @@ export default function SourceAuthorityPage() {
         bordered
         breadcrumb={['Dữ liệu', 'Ngữ nghĩa', 'Thẩm quyền nguồn']}
         title="Thẩm quyền nguồn"
-        description="Khi hai nguồn cho số khác nhau, agent dùng thứ tự này; lệch vượt ngưỡng trọng yếu thì không tự chọn mà hỏi qua Cần bạn"
+        description="Khi hai nguồn cho số khác nhau, agent dùng thứ tự này; lệch vượt ngưỡng trọng yếu thì không tự chọn mà hỏi qua mục Chờ bạn"
         actions={
           <Button kind="primary" loading={busy} disabled={changed.length === 0} onClick={save}>
             Lưu

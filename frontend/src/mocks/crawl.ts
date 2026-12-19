@@ -572,7 +572,7 @@ function consolidationFixture(): ConsolidationRun {
     ],
     conflicts: [
       {
-        text: 'Ngân hàng M · 12 tháng: website 5,10% · API 4,90% · lệch 0,20 điểm, trên ngưỡng trọng yếu 0,05 điểm → đã tạo yêu cầu so sánh hai nguồn trong Cần bạn',
+        text: 'Ngân hàng M · 12 tháng: website 5,10% · API 4,90% · lệch 0,20 điểm, trên ngưỡng trọng yếu 0,05 điểm → đã tạo yêu cầu so sánh hai nguồn trong mục Chờ bạn',
         open: true,
       },
     ],

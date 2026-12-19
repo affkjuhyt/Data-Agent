@@ -9,7 +9,7 @@ export interface Readiness {
   metrics: { certified: number; draft: number };
   notes: number;
   examples: { verified: number; waiting: number };
-  /** Data-dictionary drafts of the model waiting in Cần bạn. */
+  /** Data-dictionary drafts of the model waiting in the inbox. */
   dictionaryWaiting: number;
 }
 
@@ -37,7 +37,7 @@ export function scoreReadiness(r: Readiness): { items: ReadinessItem[]; overall:
           ? 'Bật bảng của nguồn dữ liệu để agent đọc được.'
           : r.tables.described < r.tables.enabled
             ? r.dictionaryWaiting > 0
-              ? `Duyệt ${r.dictionaryWaiting} bản mô tả AI đã soạn trong Cần bạn.`
+              ? `Duyệt ${r.dictionaryWaiting} bản mô tả AI đã soạn trong mục Chờ bạn.`
               : 'Viết mô tả cho các bảng còn thiếu.'
             : null,
     },

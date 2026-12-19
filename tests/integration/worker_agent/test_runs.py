@@ -443,7 +443,7 @@ async def test_a_goal_without_a_period_reads_the_last_day_and_says_so(
 
 
 async def decide(bank: Bank, decision: str) -> None:
-    """A person decides the run's checkpoint in Cần bạn: the inbox records it and emits
+    """A person decides the run's checkpoint in the inbox: the inbox records it and emits
     hitl.resolved (api inbox routes), which the run's resume follows."""
     seed = bank.seed
     request, run, kind = seed.one(  # type: ignore[misc]
@@ -523,7 +523,7 @@ async def test_a_write_waits_at_its_checkpoint_and_runs_once_approved(
         ("checkpoint", "ok"),
     ]
     assert narrative[-1]["state"] == "now" and "duyệt" in narrative[-1]["text"]
-    # The request is in Cần bạn, for the agent's owner, pointing at the run.
+    # The request is in the inbox, for the agent's owner, pointing at the run.
     assert seed.one(
         "SELECT kind, source_service, source_ref, assignee_id FROM inbox.hitl_request"
         " WHERE org_id = %s",

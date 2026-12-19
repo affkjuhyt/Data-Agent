@@ -1944,7 +1944,7 @@ COMMENT ON COLUMN context.knowledge_page_version.origin IS 'ingest, lint_fix, sa
 COMMENT ON COLUMN context.knowledge_page_version.body IS 'Mẫu thân trang Markdown với {{claim:..}}, {{metric:..}}, {{agg:..}}, [[slug]]; tối đa 20.000 ký tự; không có số viết tay (BR-162)';
 COMMENT ON COLUMN context.knowledge_page_version.body_sha256 IS 'Mã băm thân trang, trigger tính';
 COMMENT ON COLUMN context.knowledge_page_version.summary IS 'Tóm tắt thay đổi cho người duyệt';
-COMMENT ON COLUMN context.knowledge_page_version.change_size IS 'minor, major; major đi qua Cần bạn trước khi viết (BR-166)';
+COMMENT ON COLUMN context.knowledge_page_version.change_size IS 'minor, major; major đi qua Hộp duyệt trước khi viết (BR-166)';
 COMMENT ON COLUMN context.knowledge_page_version.knowledge_run_id IS 'FK knowledge_run';
 COMMENT ON COLUMN context.knowledge_page_version.agent_run_id IS 'logic → agent.agent_run';
 COMMENT ON COLUMN context.knowledge_page_version.source_answer_id IS 'logic → qa.answer; bắt buộc khi origin = saveback';
@@ -2097,7 +2097,7 @@ CREATE TABLE context.knowledge_run (
   CHECK (pages_changed <= page_limit),
   CHECK (status NOT IN ('completed','partial','failed') OR finished_at IS NOT NULL)
 );
-COMMENT ON TABLE context.knowledge_run IS 'Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và mục Cần bạn (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11.';
+COMMENT ON TABLE context.knowledge_run IS 'Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và yêu cầu trong Hộp duyệt (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11.';
 COMMENT ON COLUMN context.knowledge_run.data_space_id IS 'logic → org.data_space';
 COMMENT ON COLUMN context.knowledge_run.kind IS 'ingest, lint';
 COMMENT ON COLUMN context.knowledge_run.trigger IS 'event, schedule, manual, saveback';
@@ -2107,7 +2107,7 @@ COMMENT ON COLUMN context.knowledge_run.page_limit IS 'Số trang tối đa đư
 COMMENT ON COLUMN context.knowledge_run.sources_skipped_unchanged IS 'Nguồn bỏ qua vì mã băm không đổi';
 COMMENT ON COLUMN context.knowledge_run.pages_changed IS 'Trigger đếm; không vượt page_limit';
 COMMENT ON COLUMN context.knowledge_run.pages_deferred IS 'Trang dời sang lượt sau';
-COMMENT ON COLUMN context.knowledge_run.hitl_count IS 'Mục Cần bạn đã tạo';
+COMMENT ON COLUMN context.knowledge_run.hitl_count IS 'Số yêu cầu đã mở trong Hộp duyệt';
 COMMENT ON COLUMN context.knowledge_run.resume_after_page_id IS 'logic → context.knowledge_page; lượt rà soát dừng ở giới hạn thời gian ghi trang cuối đã kiểm, lượt sau bắt đầu sau trang này (AC-07-11-06)';
 COMMENT ON COLUMN context.knowledge_run.agent_run_id IS 'logic → agent.agent_run';
 COMMENT ON COLUMN context.knowledge_run.cost IS 'Chi phí mô hình';
@@ -3645,7 +3645,7 @@ CREATE TABLE inbox.hitl_request (
   CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent')),
   CHECK ((subject_kind IS NULL) = (subject_id IS NULL))
 );
-COMMENT ON TABLE inbox.hitl_request IS 'Yêu cầu người quyết định trong Cần bạn; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.';
+COMMENT ON TABLE inbox.hitl_request IS 'Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.';
 COMMENT ON COLUMN inbox.hitl_request.data_space_id IS 'Rỗng với yêu cầu toàn tổ chức (bản xuất nhật ký kiểm toán, quyền khẩn cấp); khi đó năng lực của người duyệt xét ở cấp tổ chức. Sửa 12/10/2026';
 COMMENT ON COLUMN inbox.hitl_request.kind IS 'approve_proposal, conflict, clarification, checkpoint, budget, access, export, writeback, period_exception, retro_change, deploy, memory_share, schema_drift, report_publish, data_review, entity_match, forecast_assumption, forecast_model, legal_review, knowledge_finding';
 COMMENT ON COLUMN inbox.hitl_request.risk IS 'low, medium, high';
@@ -6207,7 +6207,7 @@ CREATE TABLE acquire.schema_drift (
   CHECK (resolution IS NULL OR resolution IN ('approved_new','manual_fix','reverted')),
   CHECK ((resolution IS NULL) = (resolved_at IS NULL))
 );
-COMMENT ON TABLE acquire.schema_drift IS 'Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu Cần bạn (BR-152). Use case: UC-14-03.';
+COMMENT ON TABLE acquire.schema_drift IS 'Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu trong Hộp duyệt (BR-152). Use case: UC-14-03.';
 COMMENT ON COLUMN acquire.schema_drift.source_id IS 'FK crawl_source';
 COMMENT ON COLUMN acquire.schema_drift.run_id IS 'FK crawl_run phát hiện thay đổi';
 COMMENT ON COLUMN acquire.schema_drift.from_version_id IS 'FK crawl_schema_version đang active khi phát hiện';
@@ -8802,7 +8802,7 @@ CREATE TRIGGER knowledge_lint_finding_guard BEFORE INSERT OR UPDATE ON context.k
   FOR EACH ROW EXECUTE FUNCTION context.knowledge_lint_finding_guard();
 
 -- covers: context.knowledge_lint_finding#6
--- The chosen action takes effect on the page; the Inbox service opens and closes the Cần bạn card
+-- The chosen action takes effect on the page; the Inbox service opens and closes the inbox card
 -- (kind knowledge_finding) from the outbox events.
 CREATE FUNCTION context.knowledge_lint_finding_apply()
 RETURNS trigger LANGUAGE plpgsql AS $$

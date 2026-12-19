@@ -1013,7 +1013,7 @@ export const searchAudit = async (query: AuditQuery): Promise<Page<AuditEntry>> 
 /**
  * 202: a worker writes and signs the file (poll GET /v1/audit/exports/{id}). Over 100.000 rows
  * taken by one person in a day the job waits in waiting_approval for a second person with
- * audit_read, who approves it in Cần bạn (BR-138).
+ * audit_read, who approves it in the inbox (BR-138).
  */
 export const exportAudit = (query: AuditQuery) =>
   ok<Schemas['ExportAccepted']>(

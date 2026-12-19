@@ -583,7 +583,7 @@ CREATE TRIGGER knowledge_lint_finding_guard BEFORE INSERT OR UPDATE ON context.k
   FOR EACH ROW EXECUTE FUNCTION context.knowledge_lint_finding_guard();
 
 -- covers: context.knowledge_lint_finding#6
--- The chosen action takes effect on the page; the Inbox service opens and closes the Cần bạn card
+-- The chosen action takes effect on the page; the Inbox service opens and closes the inbox card
 -- (kind knowledge_finding) from the outbox events.
 CREATE FUNCTION context.knowledge_lint_finding_apply()
 RETURNS trigger LANGUAGE plpgsql AS $$

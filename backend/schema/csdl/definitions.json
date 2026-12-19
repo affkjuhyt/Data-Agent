@@ -8581,7 +8581,7 @@
      "not_null": true,
      "default": "'minor'",
      "unique": false,
-     "comment": "minor, major; major đi qua Cần bạn trước khi viết (BR-166)",
+     "comment": "minor, major; major đi qua Hộp duyệt trước khi viết (BR-166)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -9398,7 +9398,7 @@
    "schema": "context",
    "name": "knowledge_run",
    "qualified": "context.knowledge_run",
-   "description": "Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và mục Cần bạn (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11.",
+   "description": "Một lượt biên soạn (ingest) hoặc rà soát (lint) của Agent Tri thức: số nguồn bỏ qua nhờ mã băm, số trang sửa, số trang dời, phát hiện và yêu cầu trong Hộp duyệt (BR-166). Thêm 10/10/2026. Use case: UC-07-10, UC-07-11.",
    "use_cases": [
     "UC-07-10",
     "UC-07-11"
@@ -9564,7 +9564,7 @@
      "not_null": true,
      "default": "0",
      "unique": false,
-     "comment": "Mục Cần bạn đã tạo",
+     "comment": "Số yêu cầu đã mở trong Hộp duyệt",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -9951,7 +9951,7 @@
     "CHECK resolved, dismissed có resolved_by, resolved_at",
     "CHECK propose_edit có page_version_id",
     "Trigger trước INSERT: chặn phát hiện cùng vân tay đã bỏ qua còn trong hạn ẩn (BR-166); trước UPDATE: không đổi hành động sau khi đã xử lý.",
-    "Trigger sau INSERT, UPDATE: mark_stale đưa trang về stale, retire_page đưa trang về retired; phát context.knowledge_finding.opened hoặc theo trạng thái để Inbox service tạo, đóng thẻ Cần bạn kind knowledge_finding. Hàm context.knowledge_on_dataset_decertified (gọi khi nhận catalog.dataset_version.certification_revoked) bật certification_suspended và tạo phát hiện source_decertified mức cao cho mọi trang dùng phiên bản đó (BR-165). Không thuộc RLS người đọc; không cấp context_read, chỉ svc_context đọc."
+    "Trigger sau INSERT, UPDATE: mark_stale đưa trang về stale, retire_page đưa trang về retired; phát context.knowledge_finding.opened hoặc theo trạng thái để Inbox service tạo, đóng thẻ Hộp duyệt kind knowledge_finding. Hàm context.knowledge_on_dataset_decertified (gọi khi nhận catalog.dataset_version.certification_revoked) bật certification_suspended và tạo phát hiện source_decertified mức cao cho mọi trang dùng phiên bản đó (BR-165). Không thuộc RLS người đọc; không cấp context_read, chỉ svc_context đọc."
    ]
   },
   {
@@ -16836,7 +16836,7 @@
    "schema": "inbox",
    "name": "hitl_request",
    "qualified": "inbox.hitl_request",
-   "description": "Yêu cầu người quyết định trong Cần bạn; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.",
+   "description": "Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.",
    "use_cases": [
     "UC-01-05",
     "UC-01-06",
@@ -29838,7 +29838,7 @@
    "schema": "acquire",
    "name": "schema_drift",
    "qualified": "acquire.schema_drift",
-   "description": "Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu Cần bạn (BR-152). Use case: UC-14-03.",
+   "description": "Thay đổi cấu trúc nguồn phát hiện ở một lượt thu và cách xử lý: nhẹ thì agent ánh xạ lại thành phiên bản nháp, nặng thì tạm ngưng nguồn, cách ly dữ liệu lượt và tạo yêu cầu trong Hộp duyệt (BR-152). Use case: UC-14-03.",
    "use_cases": [
     "UC-14-03"
    ],

@@ -238,7 +238,7 @@ interface Option {
 
 /**
  * What the reviewer needs to decide on a version waiting for review (UC-03-05). A2 has no review
- * resource: publishing opens a skill_publish proposal in Cần bạn (target_ref = the version), found
+ * resource: publishing opens a skill_publish proposal in the inbox (target_ref = the version), found
  * from the caller's open approve_proposal requests; the checks come from the version's eval run.
  */
 export interface SkillVersionReview {
@@ -326,7 +326,7 @@ export const getSkillVersionReview = async (
     checks: checksOf(run),
     scope: scope ? { value: scope, label: PUBLISH_SCOPE[scope] ?? scope } : null,
     can_approve: !proposal
-      ? { allowed: false, reason: 'Đề xuất phát hành này không nằm trong Cần bạn của bạn.' }
+      ? { allowed: false, reason: 'Đề xuất phát hành này không chờ bạn duyệt.' }
       : proposal.status !== 'pending_review'
         ? { allowed: false, reason: 'Đề xuất phát hành đã được xử lý.' }
         : { allowed: true, reason: null },
@@ -334,7 +334,7 @@ export const getSkillVersionReview = async (
 };
 
 /**
- * Approving is accepting the skill_publish proposal in Cần bạn (POST /v1/proposals/{id}:decide);
+ * Approving is accepting the skill_publish proposal in the inbox (POST /v1/proposals/{id}:decide);
  * the version is published and the one in use retires after the transition (BR-97).
  */
 export const approveSkillVersion = async (proposalId: string) =>

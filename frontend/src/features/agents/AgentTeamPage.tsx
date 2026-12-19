@@ -1,31 +1,33 @@
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
-import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { ConfirmDialog } from '../../design-system/ConfirmDialog';
+import { LinkButton } from '../../components/shell/AppLink';
+import { useCapabilities } from '../../components/shell/useCapabilities';
+import { Button } from '../../design-system/Button';
+import { DetailPanel } from '../../design-system/DetailPanel';
 import { EmptyState } from '../../design-system/EmptyState';
-import { Menu } from '../../design-system/Menu';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Notice } from '../../design-system/Notice';
 import { StatusChip } from '../../design-system/StatusChip';
+import { useTableView } from '../../design-system/tableView';
 import { useToast } from '../../design-system/Toast';
+import { useBulkAction } from '../../design-system/useBulkAction';
 import { formatMoneyShort } from '../../lib/formatVN';
 import { cn } from '../../lib/utils';
-import { isLocked, lockAgent, unlockAgent } from '../../lib/v1/agentControl';
-import { controlRun, listAgents, listRuns } from '../../lib/v1/api';
-import type { AgentDef, AgentRun, RunStatus } from '../../lib/v1/types';
-import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { isLocked, lockAgent, retireAgent, unlockAgent } from '../../lib/v1/agentControl';
+import { listAgents, listRuns } from '../../lib/v1/api';
+import { personNames } from '../../lib/v1/me';
+import type { AgentDef, RunStatus } from '../../lib/v1/types';
+import { useV1 } from '../../lib/v1/useV1';
+import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
+import { SubjectRequests } from '../inbox/SubjectRequests';
 import { agentStatus, nowOf, sevenDaysText } from './agentStatus';
-import { LinkButton } from '../../components/shell/AppLink';
 
 /*
- * "P13 · Đội agent" (2309:19811, UC-13-01): every agent of the Data Space in one dense table.
- * Bordered page header (breadcrumb, title, actions, one summary line), then rows of 9×12 with
- * the columns of the design: agent and goal, what it is doing now (warning when it waits on
- * someone, error when it stopped), when it runs, what it may do, last 7 days, status.
- *
- * "Tạo agent" opens the agent builder. A row's menu opens what the agent is doing now (its
- * live run), its configuration (P13 Cấu hình & trigger) or its runs, pauses its running run
- * ("Xác nhận · pauseAgent", 2094:8319) and locks it ("Xác nhận · lockAgent", 2094:8344).
+ * "P13 · Đội agent" (2309:19811, UC-13-01) on ManagePage: status facet with counts, owner,
+ * monthly budget, spent this month and the running config version per row, a detail panel for the
+ * open agent, and Khoá / Mở khoá / Cho nghỉ hưu on the selected rows (one call per agent; a
+ * refused agent is named with the api's reason). Those need `create_agent`, as the routes do.
  */
 const NOW_TONE = {
   normal: 'text-foreground',
@@ -33,6 +35,7 @@ const NOW_TONE = {
   error: 'text-error',
 } as const;
 const LIVE: RunStatus[] = ['waiting_human', 'running', 'planning', 'paused', 'queued'];
+const AGENT_NOUN = 'agent';
 
 /** The run to show for "Đang làm gì": one waiting on a person first, then the newest live one. */
 async function liveRunOf(agentId: string): Promise<string | undefined> {
@@ -44,66 +47,72 @@ async function liveRunOf(agentId: string): Promise<string | undefined> {
   return undefined;
 }
 
-/** The run "Tạm dừng" stops: one that is actually moving, not one already waiting or paused. */
-async function runningRunOf(agentId: string): Promise<AgentRun | undefined> {
-  const runs = (await listRuns({ agent_id: agentId })).items;
-  return runs.find((r) => r.status === 'running' || r.status === 'planning');
-}
-
 export default function AgentTeamPage() {
   const { dataSpace, navigate } = useAppState();
   const toast = useToast();
+  const canManage = useCapabilities().has('create_agent');
   const agents = useV1(['listAgents'], listAgents);
-  const items = agents.data?.items ?? [];
+  const access = forbiddenOf(agents.error, 'danh sách agent');
+  const items = useMemo(() => agents.data?.items ?? [], [agents.data]);
+  const owners = useV1(
+    ['personNames', 'agents', ...new Set(items.map((a) => a.owner_user_id))],
+    items.length ? () => personNames(items.map((a) => a.owner_user_id)) : null,
+  );
+  const ownerOf = (agent: AgentDef) => owners.data?.get(agent.owner_user_id) ?? '';
   const view = useTableView(items, {
     search: (a) =>
-      `${a.name} ${a.goal ?? ''} ${nowOf(a).text} ${a.trigger_text ?? ''} ${a.permission_text ?? ''} ${agentStatus(a).label}`,
+      `${a.name} ${a.goal ?? ''} ${ownerOf(a)} ${nowOf(a).text} ${a.trigger_text ?? ''} ${agentStatus(a).label}`,
     filters: [{ id: 'status', label: 'Trạng thái', value: (a) => agentStatus(a).label }],
     sorts: [
       { id: 'name', value: (a) => a.name },
-      { id: 'now', value: (a) => nowOf(a).text },
-      { id: 'trigger', value: (a) => a.trigger_text },
-      { id: 'permission', value: (a) => a.permission_text },
-      { id: 'week', value: (a) => a.runs_7d?.count },
+      { id: 'owner', value: ownerOf },
+      { id: 'budget', value: (a) => Number(a.monthly_budget ?? 0) },
+      { id: 'spent', value: (a) => Number(a.spent_this_month) },
+      { id: 'version', value: (a) => a.current_config_version },
       { id: 'status', value: (a) => agentStatus(a).label },
     ],
-    pageSize: 50,
   });
-  const [pausing, setPausing] = useState<{ agent: AgentDef; run: AgentRun } | null>(null);
-  const [locking, setLocking] = useState<AgentDef | null>(null);
-  const act = useV1Mutation(
-    ({ action }: { action: () => Promise<unknown>; message: string }) => action(),
-    {
-      invalidates: [['listAgents']],
-      onSuccess: (_, { message }) => {
-        setPausing(null);
-        setLocking(null);
-        toast({ tone: 'success', message });
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = items.find((a) => a.id === openId);
+  const bulk = (
+    verb: string,
+    act: (agent: AgentDef) => Promise<unknown>,
+    confirm?: ReactNode | ((rows: AgentDef[]) => ReactNode),
+  ) => ({
+    act,
+    invalidates: [['listAgents']],
+    verb,
+    noun: AGENT_NOUN,
+    name: (agent: AgentDef) => agent.name,
+    confirm,
+  });
+  const lock = useBulkAction(
+    bulk(
+      'khoá',
+      (agent) => lockAgent(agent.id),
+      (rows) => {
+        const waiting = rows.length === 1 ? rows[0].waiting_runs : 0;
+        return `Agent ngừng mọi lượt chạy và trigger. ${waiting > 0 ? `${waiting} yêu cầu HITL của agent chuyển cho chủ sở hữu. ` : ''}Có thể mở khoá sau.`;
       },
-    },
+    ),
   );
-  const busy = act.pending;
-  const error = act.error?.message;
-
-  const close = () => {
-    setPausing(null);
-    setLocking(null);
-    act.reset();
-  };
-  const run = (action: () => Promise<unknown>, message: string) => act.run({ action, message });
-  const askPause = (agent: AgentDef) =>
-    runningRunOf(agent.id)
-      .then((r) =>
-        r
-          ? setPausing({ agent, run: r })
-          : toast({ tone: 'info', message: `${agent.name} không có lượt nào đang chạy` }),
-      )
-      .catch((e: Error) => toast({ tone: 'error', message: e.message }));
+  const unlock = useBulkAction(bulk('mở khoá', (agent) => unlockAgent(agent.id)));
+  const retire = useBulkAction(
+    bulk(
+      'cho nghỉ hưu',
+      (agent) => retireAgent(agent.id),
+      'Không trigger nào kích hoạt agent nữa; dữ liệu, lượt chạy và tài khoản được giữ nguyên.',
+    ),
+  );
+  const openLive = (agent: AgentDef) =>
+    liveRunOf(agent.id)
+      .then((runId) => (runId ? navigate('agents', 'RUN', runId) : navigate('agents', 'RUNS')))
+      // The run list still answers the question when the lookup fails.
+      .catch(() => navigate('agents', 'RUNS'));
 
   const summary = (() => {
     if (!agents.data) return undefined;
-    const statuses = items.map(agentStatus);
-    const count = (label: string) => statuses.filter((s) => s.label === label).length;
+    const count = (label: string) => items.filter((a) => agentStatus(a).label === label).length;
     const spent = items.reduce((sum, a) => sum + Number(a.spent_this_month || 0), 0);
     return [
       `${items.length} agent trong ${dataSpace?.name ?? 'Data Space này'}`,
@@ -115,7 +124,7 @@ export default function AgentTeamPage() {
   })();
 
   return (
-    <div className="flex flex-col">
+    <div className="flex min-h-full flex-col">
       <PageHeader
         bordered
         breadcrumb={['Agents', 'Đội agent']}
@@ -127,16 +136,33 @@ export default function AgentTeamPage() {
           </LinkButton>
         }
       />
-      <div className="flex flex-col gap-da-lg px-da-3xl pt-da-xl">
-        <TableToolbar view={view} placeholder="Tìm agent…" searchLabel="Tìm agent" />
-        <AsyncRegion
-          state={agents}
-          what="danh sách agent"
-          skeletonRows={5}
-          isEmpty={(page) => page.items.length === 0}
-          empty={
-            // "v3.1 · Đội agent · Trống" (2165:16745). Its second button led to the agent templates of
-            // an industry pack; packs are gone (01/11/2026) and the builder holds the templates.
+      <ManagePage
+        view={view}
+        noun="agent"
+        searchPlaceholder="Tìm agent, chủ sở hữu hoặc việc đang làm"
+        rowKey={(a) => a.id}
+        rowLabel={(a) => a.name}
+        loading={agents.loading && !agents.data}
+        error={
+          agents.error && !agents.data ? (
+            access ? (
+              <AccessDenied access={access} />
+            ) : (
+              <Notice
+                tone="error"
+                action={
+                  <Button kind="secondary" size="sm" onClick={agents.reload}>
+                    Thử lại
+                  </Button>
+                }
+              >
+                Không tải được danh sách agent. {agents.error.message}
+              </Notice>
+            )
+          ) : undefined
+        }
+        empty={
+          <div className="px-6 py-6">
             <EmptyState
               icon="agent"
               title="Chưa có agent nào"
@@ -147,181 +173,137 @@ export default function AgentTeamPage() {
                 </LinkButton>
               }
             />
-          }
-        >
-          {() => (
-            <div className="overflow-x-auto">
-              {/* Its fixed columns need ~550px; on a phone the table scrolls, not the page. */}
-              <table className="w-full table-fixed border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground da-caption">
-                    <SortableTh view={view} column="name" className="px-da-lg py-da-md font-normal">
-                      Agent
-                    </SortableTh>
-                    <SortableTh
-                      view={view}
-                      column="now"
-                      className="w-[280px] px-da-lg py-da-md font-normal"
-                    >
-                      Đang làm gì
-                    </SortableTh>
-                    <SortableTh
-                      view={view}
-                      column="trigger"
-                      className="w-[170px] px-da-lg py-da-md font-normal max-[1439px]:hidden"
-                    >
-                      Khi nào chạy
-                    </SortableTh>
-                    <SortableTh
-                      view={view}
-                      column="permission"
-                      className="w-[150px] px-da-lg py-da-md font-normal max-[1439px]:hidden"
-                    >
-                      Được phép
-                    </SortableTh>
-                    <SortableTh
-                      view={view}
-                      column="week"
-                      className="w-[110px] px-da-lg py-da-md font-normal"
-                    >
-                      7 ngày
-                    </SortableTh>
-                    <SortableTh
-                      view={view}
-                      column="status"
-                      className="w-[120px] px-da-lg py-da-md font-normal"
-                    >
-                      Trạng thái
-                    </SortableTh>
-                    <SortableTh view={view} className="w-[40px] px-da-lg py-da-md">
-                      <span className="sr-only">Thao tác</span>
-                    </SortableTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.rows.map((agent) => (
-                    <AgentRow
-                      key={agent.id}
-                      agent={agent}
-                      onRuns={() => navigate('agents', 'RUNS')}
-                      onPause={() => askPause(agent)}
-                      onLock={() => setLocking(agent)}
-                      onUnlock={() => run(() => unlockAgent(agent.id), `Đã mở khoá ${agent.name}`)}
-                      onConfigure={() => navigate('agents', 'AGENT', agent.id)}
-                      onLive={() =>
-                        liveRunOf(agent.id)
-                          .then((runId) =>
-                            runId ? navigate('agents', 'RUN', runId) : navigate('agents', 'RUNS'),
-                          )
-                          // The run list still answers the question when the lookup fails.
-                          .catch(() => navigate('agents', 'RUNS'))
-                      }
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </AsyncRegion>
-        <TablePager view={view} />
-        <p className="text-muted-foreground da-caption">
-          Agent chỉ có quyền trong giới hạn của người sở hữu; mọi lượt chạy được ghi lại ở Lượt
-          chạy.
-        </p>
-      </div>
-      <ConfirmDialog
-        open={pausing !== null}
-        title={`Tạm dừng ${pausing?.agent.name}?`}
-        confirmLabel="Tạm dừng"
-        loading={busy}
-        error={error}
-        onCancel={close}
-        onConfirm={() =>
-          pausing &&
-          run(() => controlRun(pausing.run.id, 'pause'), `Đã tạm dừng ${pausing.run.code}`)
+          </div>
         }
-      >
-        Lượt {pausing?.run.code} dừng an toàn ở bước hiện tại. Không có dữ liệu bị ghi dở. Có thể
-        tiếp tục bất cứ lúc nào.
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={locking !== null}
-        title={`Khoá ${locking?.name}?`}
-        confirmLabel="Khoá agent"
-        loading={busy}
-        error={error}
-        onCancel={close}
-        onConfirm={() => locking && run(() => lockAgent(locking.id), `Đã khoá ${locking.name}`)}
-      >
-        Agent ngừng mọi lượt chạy và trigger.
-        {locking && locking.waiting_runs > 0
-          ? ` ${locking.waiting_runs} yêu cầu HITL của agent chuyển cho chủ sở hữu.`
-          : ''}{' '}
-        Có thể mở khoá sau.
-      </ConfirmDialog>
+        onOpen={(a) => setOpenId(a.id)}
+        openKey={openId}
+        bulkActions={
+          canManage
+            ? (rows, clear) => (
+                <>
+                  <Button size="sm" kind="ghost" onClick={() => lock.run(rows, clear)}>
+                    Khoá
+                  </Button>
+                  <Button size="sm" kind="ghost" onClick={() => unlock.run(rows, clear)}>
+                    Mở khoá
+                  </Button>
+                  <Button size="sm" kind="ghost" onClick={() => retire.run(rows, clear)}>
+                    Cho nghỉ hưu
+                  </Button>
+                </>
+              )
+            : undefined
+        }
+        rowActions={(agent) => [
+          ...(agent.active_runs + agent.waiting_runs > 0
+            ? [{ label: 'Đang làm gì', icon: 'eye' as const, onSelect: () => openLive(agent) }]
+            : []),
+          {
+            label: 'Cấu hình',
+            icon: 'settings' as const,
+            onSelect: () => navigate('agents', 'AGENT', agent.id),
+          },
+          {
+            label: 'Xem lượt chạy',
+            icon: 'play' as const,
+            onSelect: () => navigate('agents', 'RUNS'),
+          },
+          ...(canManage
+            ? [
+                isLocked(agent)
+                  ? {
+                      label: 'Mở khoá',
+                      icon: 'lock' as const,
+                      onSelect: () => unlock.run([agent]),
+                    }
+                  : {
+                      label: 'Khoá agent',
+                      icon: 'lock' as const,
+                      danger: true,
+                      onSelect: () => lock.run([agent]),
+                    },
+                ...(agent.status === 'retired'
+                  ? []
+                  : [{ label: 'Cho nghỉ hưu', danger: true, onSelect: () => retire.run([agent]) }]),
+              ]
+            : []),
+        ]}
+        columns={[
+          {
+            id: 'name',
+            header: 'Agent',
+            cell: (a) => (
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-medium">{a.name}</span>
+                <span className="truncate text-[12px] text-muted-foreground">{a.goal}</span>
+              </div>
+            ),
+          },
+          { id: 'owner', header: 'Chủ sở hữu', cell: (a) => ownerOf(a) || '—' },
+          {
+            id: 'budget',
+            header: 'Ngân sách tháng',
+            cell: (a) => (a.monthly_budget === null ? '—' : formatMoneyShort(a.monthly_budget)),
+          },
+          {
+            id: 'spent',
+            header: 'Đã chi tháng này',
+            cell: (a) => formatMoneyShort(a.spent_this_month),
+          },
+          {
+            id: 'version',
+            header: 'Phiên bản',
+            cell: (a) => (a.current_config_version === null ? '—' : `v${a.current_config_version}`),
+          },
+          {
+            header: 'Đang làm gì',
+            cell: (a) => <span className={cn(NOW_TONE[nowOf(a).tone])}>{nowOf(a).text}</span>,
+          },
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            cell: (a) => {
+              const status = agentStatus(a);
+              return <StatusChip tone={status.tone}>{status.label}</StatusChip>;
+            },
+          },
+        ]}
+        detail={
+          open && (
+            <DetailPanel
+              label={`Chi tiết ${open.name}`}
+              title={open.name}
+              onClose={() => setOpenId(null)}
+              actions={
+                <Button size="sm" onClick={() => navigate('agents', 'AGENT', open.id)}>
+                  Mở cấu hình
+                </Button>
+              }
+            >
+              <SubjectRequests subjectKind="agent" subjectId={open.id} className="mx-0 mt-0 mb-3" />
+              <dl className="flex flex-col gap-3 text-[13px]">
+                {[
+                  ['Mục tiêu', open.goal],
+                  ['Khi nào chạy', open.trigger_text],
+                  ['Được phép', open.permission_text],
+                  ['7 ngày', sevenDaysText(open)],
+                  ['Đang làm gì', nowOf(open).text],
+                  ['Lý do dừng', open.paused_reason],
+                ].map(([label, value]) =>
+                  value ? (
+                    <div key={label} className="flex flex-col gap-0.5">
+                      <dt className="text-[12px] text-muted-foreground">{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ) : null,
+                )}
+              </dl>
+            </DetailPanel>
+          )
+        }
+      />
+      {lock.dialog}
+      {retire.dialog}
     </div>
-  );
-}
-
-function AgentRow({
-  agent,
-  onRuns,
-  onConfigure,
-  onLive,
-  onPause,
-  onLock,
-  onUnlock,
-}: {
-  agent: AgentDef;
-  onRuns: () => void;
-  onConfigure: () => void;
-  onLive: () => void;
-  onPause: () => void;
-  onLock: () => void;
-  onUnlock: () => void;
-}) {
-  const status = agentStatus(agent);
-  const busy = agent.active_runs + agent.waiting_runs > 0;
-  return (
-    <tr className="border-b border-border align-middle">
-      <td className="px-da-lg py-[9px]">
-        <div className="flex min-w-0 flex-col gap-[2px]">
-          <span className="truncate text-foreground da-body-strong">{agent.name}</span>
-          <span className="truncate text-muted-foreground da-caption">{agent.goal}</span>
-        </div>
-      </td>
-      <td className={cn('px-da-lg py-[9px] da-body-small', NOW_TONE[nowOf(agent).tone])}>
-        {nowOf(agent).text}
-      </td>
-      <td className="px-da-lg py-[9px] text-muted-foreground da-body-small max-[1439px]:hidden">
-        {agent.trigger_text}
-      </td>
-      <td className="px-da-lg py-[9px] text-muted-foreground da-body-small max-[1439px]:hidden">
-        {agent.permission_text}
-      </td>
-      <td className="px-da-lg py-[9px] text-muted-foreground da-body-small">
-        {sevenDaysText(agent)}
-      </td>
-      <td className="px-da-lg py-[9px]">
-        <StatusChip tone={status.tone}>{status.label}</StatusChip>
-      </td>
-      <td className="px-da-xs py-[9px] text-right">
-        <Menu
-          label={`Thao tác với ${agent.name}`}
-          items={[
-            ...(busy ? [{ label: 'Đang làm gì', icon: 'eye' as const, onSelect: onLive }] : []),
-            { label: 'Cấu hình', icon: 'settings', onSelect: onConfigure },
-            { label: 'Xem lượt chạy', icon: 'play', onSelect: onRuns },
-            { kind: 'separator' as const },
-            ...(agent.active_runs > 0
-              ? [{ label: 'Tạm dừng lượt đang chạy', onSelect: onPause }]
-              : []),
-            isLocked(agent)
-              ? { label: 'Mở khoá', icon: 'lock' as const, onSelect: onUnlock }
-              : { label: 'Khoá agent', icon: 'lock' as const, danger: true, onSelect: onLock },
-          ]}
-        />
-      </td>
-    </tr>
   );
 }

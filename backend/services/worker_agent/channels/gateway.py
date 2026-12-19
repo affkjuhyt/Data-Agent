@@ -11,7 +11,7 @@
 
 What a card says is cards.py: a title and a link, never a decision (BR-67) nor personal data
 (BR-68). Quiet hours hold the channel copy (channels/quiet.py). Not yet: batching (BR-127), Zalo and mobile push, a request assigned to a
-group or a capability (it is in Cần bạn for them), and copies marked handled when one is acted on.
+group or a capability (it is in the inbox for them), and copies marked handled when one is acted on.
 """
 
 from __future__ import annotations
@@ -192,7 +192,7 @@ async def on_hitl_opened(event: Event) -> None:
                     kind="hitl",
                     title=request.title,
                     body=f"Mức rủi ro: {RISK_TEXT.get(risk, risk)}.",
-                    link="/needs-you",
+                    link="/home?inbox=open",
                     source_ref=request_id,
                     priority="high" if risk == "high" else "normal",
                 )

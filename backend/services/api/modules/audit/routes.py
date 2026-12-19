@@ -267,7 +267,7 @@ async def export_audit_log(
                 )
             )
         if status == "waiting_approval":
-            # BR-138: a second person with audit_read, never the requester, approves it in Cần bạn.
+            # BR-138: a second person with audit_read, never the requester, approves it in the inbox.
             # Org-wide: an export of the audit log belongs to no Data Space.
             job.hitl_request_id = uuid7()
             session.add(

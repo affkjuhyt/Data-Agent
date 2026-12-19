@@ -292,7 +292,7 @@ export const getProductFreshness = async (id: string) =>
 export const draftProductVersion = async (id: string) =>
   ok<ProductRow>(api.PATCH('/v1/data-products/{id}', { params: { path: { id } }, body: {} }));
 
-/** A2: :submit runs the product's eval; at 95% on 10+ questions it goes to Cần bạn (BR-175). */
+/** A2: :submit runs the product's eval; at 95% on 10+ questions it goes to the inbox (BR-175). */
 export const submitAnswerProduct = async (id: string, note?: string) =>
   ok<Schemas['DataProductSubmitted']>(
     api.POST('/v1/data-products/{id}:submit', { params: { path: { id } }, body: { note } }),

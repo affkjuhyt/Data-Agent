@@ -18,7 +18,7 @@ Each finding has a severity, a fingerprint (its kind and object) and a suggested
 finding whose fingerprint is already open or actioned only gets its detail refreshed; one
 dismissed within its 90 days is not raised again (BR-166, the guard trigger).
 
-Findings of medium or high severity go to Cần bạn as kind knowledge_finding, one card per page
+Findings of medium or high severity go to the inbox as kind knowledge_finding, one card per page
 for its page owner, at most 50 cards a run (AC-07-11-02); the rest stay open on the findings
 screen and are carded by a later run. A card is closed when none of its findings is open any
 more (`finding_handled`).
@@ -361,7 +361,7 @@ async def _record(
 
 
 async def _cards(org_id: uuid.UUID, space_id: uuid.UUID) -> int:
-    """One Cần bạn card per page for its open medium and high findings not yet on a card, for the
+    """One inbox card per page for its open medium and high findings not yet on a card, for the
     page's owner, at most MAX_CARDS; the pages with the most severe findings first."""
     f = context.KnowledgeLintFinding
     async with scoped_session(ROLE, org_id) as session:

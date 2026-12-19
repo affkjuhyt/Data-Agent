@@ -792,7 +792,7 @@ export function createDataPrepHandlers() {
     ),
     http.post(/\/v1\/proposals\/[^/]+:decide$/, async ({ request }) => {
       const proposalId = new URL(request.url).pathname.split('/').at(-1)?.split(':')[0];
-      // Other proposals (Cần bạn, skills) are decided by their own handlers.
+      // Other proposals (inbox, skills) are decided by their own handlers.
       if (proposalId !== writeback.proposal_id) return;
       const body = (await request.json()) as { decision?: string; note?: string };
       const current = writeback.approvers.findIndex((a) => a.state === 'pending');

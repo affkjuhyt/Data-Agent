@@ -81,7 +81,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D71 | 16/11/2026 | Dữ liệu NYC TLC và văn bản vbpl chỉ dùng đánh giá nội bộ, không phân phối lại | Điều khoản của nguồn | hiệu lực |
 | D72 | 19/11/2026 | Chống lặp (`Idempotency-Key`) và giới hạn tần suất đóng khi Redis hỏng: trả 503; `API_REDIS_FAIL_OPEN` chỉ cho dev | Mở khi hỏng là cho ghi hai lần | hiệu lực |
 | D73 | 23/11/2026 | OCR là Tesseract `vie+eng`; RapidOCR chỉ có trong ảnh để chạy bake-off | — | hiệu lực |
-| D74 | 24/11/2026 | SQL khám phá: 6/6 ứng viên cùng kết quả mới trả lời thẳng; 3/6–5/6 trả lời kèm lời nhắc kiểm; ≤ 2/6 không đưa số, hỏi lại | Đo: 4/6 và 5/6 chưa lần nào đúng | **chờ**: mã ở ≤ 2/6 vẫn giữ dataset, chỉ bảo model nói chưa chắc (`agentic/tools/query.py`); sửa mã hay sửa quyết định? |
+| D74 | 24/11/2026 | SQL khám phá: 6/6 ứng viên cùng kết quả mới trả lời thẳng; 3/6–5/6 trả lời kèm lời nhắc kiểm; ≤ 2/6 không đưa số, hỏi lại | Đo: 4/6 và 5/6 chưa lần nào đúng | hiệu lực |
 | D75 | 02/12/2026 | Ngân sách lượt agent: 200 000 token, 600 s, 16 bước; chế độ sâu 400 000 token, 1 200 s, 24 bước | Đủ cho câu nhiều bước (D37) | hiệu lực |
 | D76 | 13/12/2026 | Monitor có ba loại luật, chạy thử trên 12 kỳ trước khi bật (UC-08-01); thẻ sao chép ra kênh trong ≤ 10 s p95 (UC-08-06) | — | hiệu lực |
 | D77 | 13/12/2026 | Mỗi tool khai `knowledge_modes`; câu hỏi theo số đã nộp hay theo thời điểm chỉ chạy tool đọc đúng cách đó | Không trả số hiện tại cho câu hỏi về kỳ đã chốt | hiệu lực |
@@ -101,7 +101,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D91 | 19/12/2026 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định, cùng tab lịch sử (PL-26, UI-16, UI-17) | Spec ba vai và lịch sử | chờ: duyệt spec? |
 | D92 | 19/12/2026 | Outbox qua Debezium thay relay của worker-agent (PL-24) | Relay là đường duy nhất đang chạy | chờ: chuyển hay giữ relay? |
 | D93 | 19/12/2026 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế (RES-35) | Rủi ro khi giao mã ra ngoài | chờ: viết lại lịch sử hay giữ? |
-| D94 | 19/12/2026 | `THIRD-PARTY-NOTICES.md` bị xoá ở `82c1854d` trong khi `make licenses` ghi nó | Không rõ có chủ ý | chờ: xoá có chủ ý, hay sinh lại (RES-34)? |
+| D94 | 19/12/2026 | `THIRD-PARTY-NOTICES.md` được giữ trong repo, sinh bằng `make licenses` và commit cùng thay đổi requirements; bản xoá ở `82c1854d` được sinh lại | Danh sách giấy phép đi cùng mã phát hành (PL-15) | hiệu lực |
 | D95 | 19/12/2026 | Repo là thiết kế duy nhất; Claude Doc thiết kế hệ thống (Bj37w3AihkBFvQzPZxcrBc) là bản yêu cầu đã chụp (UC/AC/BR/ADR-28…49 qua docs/design/checklist/design-snapshot.json); lệch thì repo đúng, chỗ lệch ghi ở đây | Hai nguồn cùng nhận là chuẩn | hiệu lực |
 | D96 | 19/12/2026 | Quy ước tài liệu: một chủ đề một file, thiết kế viết hiện trạng, spec ở docs/specs/ chờ chủ sản phẩm nhận xét rồi mới sửa, xong thì gộp và xoá; quy ước ở docs/README.md §2 | Mỗi lần đổi hướng từng đẻ thêm một bộ tài liệu | hiệu lực |
 | D97 | 19/12/2026 | Mọi thay đổi không tầm thường: viết spec, dừng, sửa sau khi chủ sản phẩm nhận xét | Chủ sản phẩm quyết trước khi mã đổi | hiệu lực |

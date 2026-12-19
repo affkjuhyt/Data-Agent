@@ -226,8 +226,25 @@ export function createHandlers() {
     http.post('*/v1/agents/:action', ({ params }) => {
       const [id, verb] = String(params.action).split(':');
       const agent = agents.find((a) => a.id === id);
-      if (!agent || (verb !== 'lock' && verb !== 'unlock'))
+      if (!agent || (verb !== 'lock' && verb !== 'unlock' && verb !== 'retire'))
         return new HttpResponse(null, { status: 404 });
+      if (verb === 'retire') {
+        if (agent.active_runs + agent.waiting_runs > 0)
+          return HttpResponse.json(
+            {
+              type: 'https://docs.dataagent/errors/invalid_state',
+              title: 'invalid_state',
+              status: 409,
+              code: 'invalid_state',
+              detail: 'Agent còn lượt chạy đang mở.',
+              trace_id: 'mock',
+            },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+          );
+        const retired = { ...agent, status: 'retired' as const };
+        agents = agents.map((a) => (a.id === id ? retired : a));
+        return HttpResponse.json(retired);
+      }
       const original = agentsFixture().find((a) => a.id === id)!;
       const next =
         verb === 'lock'

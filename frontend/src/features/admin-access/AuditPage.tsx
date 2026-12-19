@@ -296,7 +296,7 @@ function ExportStatus({ id, poll_after_ms }: { id: string; poll_after_ms: number
           }
         >
           Bản xuất {rows} vượt 100.000 dòng trong ngày, chờ một người khác có quyền kiểm toán duyệt
-          trong Cần bạn.
+          trong mục Chờ bạn.
         </Notice>
       );
     case 'ready':

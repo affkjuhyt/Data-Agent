@@ -194,9 +194,9 @@ def _review_request(
     assignee_id: uuid.UUID | None = None,
     subject: tuple[SubjectKind, uuid.UUID] | None = None,
 ) -> None:
-    """The approve_proposal request that puts the proposal in its reviewers' Cần bạn.
+    """The approve_proposal request that puts the proposal in its reviewers' inbox.
 
-    Cần bạn lists HITL requests (GET /v1/inbox), and a proposal reaches it only through one whose
+    the inbox lists HITL requests (GET /v1/inbox), and a proposal reaches it only through one whose
     source_ref is the proposal (frontend decision.ts opens the proposal from it). Without it no
     reviewer ever saw a metric draft or a relationship. Anyone of the space holding `approve`
     decides, except the proposer, as :decide already refuses; deciding closes it (inbox routes)."""
@@ -690,7 +690,7 @@ async def _tell_apply_failed(event: Event, proposal: dict[str, Any]) -> None:
                 title=f"Đề xuất “{proposal.get('title') or proposal['kind']}” không áp dụng được",
                 body="Bạn đã chấp nhận nhưng dịch vụ sở hữu không áp dụng được thay đổi; đề xuất"
                 " chuyển Lỗi áp dụng. Xem lại đối tượng rồi tạo đề xuất mới nếu cần.",
-                link=f"/needs-you/proposal/{proposal['id']}",
+                link=f"/home/request/{proposal['id']}",
                 source_ref=proposal["id"],
             )
         )

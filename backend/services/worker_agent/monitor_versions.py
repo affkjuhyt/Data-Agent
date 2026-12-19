@@ -2,7 +2,7 @@
 
 A monitor reads the metric version in force. When a new version is certified in place of an earlier
 one (`metric_version.certified`, version 2 on), each active monitor of the metric is paused. Its
-paused_reason names the new version, and its owner is asked in Cần bạn whether to switch to it.
+paused_reason names the new version, and its owner is asked in the inbox whether to switch to it.
 * "Chuyển sang phiên bản mới": the monitor is active again and judges on the new definition.
 * "Giữ tạm dừng": it stays paused until its owner turns it on.
 

@@ -547,7 +547,7 @@ async def _ask_to_send_outside(
     org: uuid.UUID, schedule: monitor.ReportSchedule, run_id: uuid.UUID, held: list[uuid.UUID]
 ) -> None:
     """AC-02-04-06: a report reaches no one outside its Data Space without a person's approval,
-    whatever the autonomy of who set it up. The Data Space's steward decides in Cần bạn (a data
+    whatever the autonomy of who set it up. The Data Space's steward decides in the inbox (a data
     admin when the steward owns the report); approved, publish_decided sends it to them."""
     async with scoped_session(ROLE, org) as session:
         space = await session.get(org_models.DataSpace, schedule.data_space_id)

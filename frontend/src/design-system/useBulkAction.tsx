@@ -8,18 +8,24 @@ import { useToast } from './Toast';
 interface Settled<T> {
   done: T[];
   failed: T[];
-  /** The first refusal's message, empty when none failed. */
+  /** Each distinct refusal message, empty when none failed. */
   reason: string;
 }
 
 /** One call per row, each on its own: one refusal does not hide which rows went through. */
-async function settleEach<T>(rows: T[], call: (row: T) => Promise<unknown>): Promise<Settled<T>> {
+async function settleEach<T>(
+  rows: T[],
+  call: (row: T) => Promise<unknown>,
+  name: (row: T) => string,
+): Promise<Settled<T>> {
   const results = await Promise.allSettled(rows.map(call));
-  const refused = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  const reasons = results.flatMap((r, index) =>
+    r.status === 'rejected' ? [`${name(rows[index])}: ${(r.reason as Error).message}`] : [],
+  );
   return {
     done: rows.filter((_, index) => results[index].status === 'fulfilled'),
     failed: rows.filter((_, index) => results[index].status === 'rejected'),
-    reason: refused ? (refused.reason as Error).message : '',
+    reason: [...new Set(reasons)].join('; '),
   };
 }
 
@@ -45,7 +51,7 @@ export function useBulkAction<T>({
   noun: string;
   name: (row: T) => string;
   /** The confirm dialog's text; without it the action runs at once. */
-  confirm?: ReactNode;
+  confirm?: ReactNode | ((rows: T[]) => ReactNode);
   /** Added to the success toast: what to do next. */
   doneHint?: string;
   onDone?: (done: T[]) => void;
@@ -54,7 +60,7 @@ export function useBulkAction<T>({
   const [asked, setAsked] = useState<T[]>([]);
   const [refusal, setRefusal] = useState('');
   const clearSelection = useRef<(() => void) | undefined>(undefined);
-  const command = useV1Mutation((rows: T[]) => settleEach(rows, act), {
+  const command = useV1Mutation((rows: T[]) => settleEach(rows, act, name), {
     invalidates,
     onSuccess: ({ done, failed, reason }) => {
       clearSelection.current?.();
@@ -69,7 +75,7 @@ export function useBulkAction<T>({
             }
           : {
               tone: 'error',
-              message: `Đã ${verb} ${done.length}/${done.length + failed.length} ${noun}. Chưa được: ${failed.map(name).join(', ')}. ${reason}`,
+              message: `Đã ${verb} ${done.length}/${done.length + failed.length} ${noun}. Chưa được — ${reason}`,
             },
       );
     },
@@ -93,7 +99,7 @@ export function useBulkAction<T>({
       onConfirm={() => command.run(asked)}
       onCancel={() => setAsked([])}
     >
-      {confirm}
+      {typeof confirm === 'function' ? confirm(asked) : confirm}
     </ConfirmDialog>
   );
   return { run, dialog };

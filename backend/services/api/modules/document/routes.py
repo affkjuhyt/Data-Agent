@@ -4,7 +4,7 @@ UC-05-01 to UC-05-06 (schema document). Preprocessing (the eight steps of UC-05-
 worker-document's, source syncs (object stores only) and extraction test runs worker-agent's:
 this module stores the original, writes the row and the event to document.outbox in the same
 transaction, and answers 202 (A1.6). A change
-of validity (UC-05-05) is proposed, never applied here: the reviewer decides in Cần bạn.
+of validity (UC-05-05) is proposed, never applied here: the reviewer decides in the inbox.
 """
 
 from __future__ import annotations

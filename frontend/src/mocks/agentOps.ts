@@ -41,6 +41,7 @@ export function deploymentFixture(): Schemas['DeploymentView'] {
   return {
     id: 'dep-collect-6',
     agent_id: ROLLOUT_AGENT_ID,
+    agent_name: 'Agent Thu nợ',
     config_version: 6,
     previous_version: 5,
     traffic_pct: 50,
@@ -288,6 +289,10 @@ export function createAgentOpsHandlers() {
         } satisfies Schemas['EvalItemView'],
         { status: 201 },
       );
+    }),
+    http.get('*/v1/deployments', ({ request }) => {
+      const agentId = new URL(request.url).searchParams.get('agent_id');
+      return page(!agentId || agentId === deployment.agent_id ? [deployment] : []);
     }),
     http.patch('*/v1/deployments/:id', async ({ params, request }) => {
       if (params.id !== deployment.id) return undefined;
