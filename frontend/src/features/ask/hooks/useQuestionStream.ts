@@ -173,6 +173,7 @@ export function useQuestionStream() {
   const [sending, setSending] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [hydrating, setHydrating] = useState(false);
+  const [deletedId, setDeletedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   // The running turns of a reopened conversation, each followed on its own: all stop together.
   const followersRef = useRef<Set<AbortController>>(new Set());
@@ -522,6 +523,7 @@ export function useQuestionStream() {
       const generation = generationRef.current;
       const live = () => mounted.current && generation === generationRef.current;
       setHydrating(true);
+      setDeletedId(null);
       try {
         const detail = await getConversation(id);
         const { messages: next, running } = await messagesFromConversation(detail);
@@ -546,6 +548,11 @@ export function useQuestionStream() {
         if (!live()) return;
         conversationRef.current = null;
         setConversationId(null);
+        if (err instanceof V1Error && err.status === 410) {
+          setDeletedId(id);
+          setMessages([]);
+          return;
+        }
         setMessages([
           {
             id: nextId(),
@@ -570,6 +577,7 @@ export function useQuestionStream() {
   const resetConversation = useCallback(() => {
     leaveConversation();
     setHydrating(false);
+    setDeletedId(null);
     conversationRef.current = null;
     setConversationId(null);
     setMessages([]);
@@ -586,6 +594,7 @@ export function useQuestionStream() {
     messages,
     sending,
     hydrating,
+    deletedId,
     queued,
     conversationId,
     send,

@@ -13,6 +13,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
+import { Drawer } from '../../design-system/Drawer';
+import { Notice } from '../../design-system/Notice';
 import { useToast } from '../../design-system/Toast';
 import type { Feedback } from '../../lib/v1/answerReports';
 import { getExploreModel } from '../../lib/v1/explore';
@@ -30,7 +32,8 @@ import { layoutForCommand } from './answerLayout';
 import { commandHelp, commandPrompt, parseChatInput } from './chatCommands';
 import { BusinessNotesDrawer } from './chat/BusinessNotesDrawer';
 import { ChatComposer } from './chat/ChatComposer';
-import { ConversationPanel, useRecentChats } from './chat/ConversationPanel';
+import { ConversationPanel } from './chat/ConversationPanel';
+import { useConversationActions } from './chat/useConversations';
 import { EmptyChat } from './chat/EmptyChat';
 import { Thread } from './chat/Thread';
 import { AnswerTheme } from './components/AnswerTheme';
@@ -86,6 +89,7 @@ export default function AskDataPage() {
     sending,
     queued = [],
     hydrating,
+    deletedId,
     conversationId,
     send,
     answerClarification,
@@ -95,7 +99,8 @@ export default function AskDataPage() {
     hydrate,
     resetConversation,
   } = useQuestionStream();
-  const recent = useRecentChats(conversationId);
+  const { restore } = useConversationActions();
+  const [panelOpen, setPanelOpen] = useState(false);
 
   // Reopen from /analyst/ask/<conversation_id> (R1-13).
   useEffect(() => {
@@ -173,7 +178,17 @@ export default function AskDataPage() {
     requestPage(c.doc_id, c.page, c.box);
     navigate('data', 'DOCUMENT', c.doc_id);
   };
+  const restoreDeleted = async () => {
+    if (!deletedId) return;
+    await restore(deletedId);
+    await hydrate(deletedId);
+  };
+  const openConversation = (id: string) => {
+    setPanelOpen(false);
+    navigate('analyst', 'ASK', id);
+  };
   const newConversation = () => {
+    setPanelOpen(false);
     resetConversation();
     navigate('analyst', 'ASK');
   };
@@ -191,13 +206,20 @@ export default function AskDataPage() {
   return (
     <AnswerTheme mode="light" className="flex h-full min-h-0">
       <ConversationPanel
-        recent={recent}
         activeId={conversationId}
         onNew={newConversation}
-        onOpen={(id) => navigate('analyst', 'ASK', id)}
+        onOpen={openConversation}
       />
       <section aria-label="Hỏi đáp" className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-da-md border-b border-border px-da-xl py-da-md">
+          <Button
+            kind="ghost"
+            size="sm"
+            icon="message"
+            aria-label="Cuộc trò chuyện"
+            onClick={() => setPanelOpen(true)}
+            className="min-[1024px]:hidden"
+          />
           <h1 className="m-0 min-w-0 flex-1 truncate text-foreground da-heading-3">{title}</h1>
           <Button
             kind="ghost"
@@ -220,14 +242,26 @@ export default function AskDataPage() {
           )}
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {messages.length === 0 && !hydrating ? (
+          {deletedId ? (
+            <div className="mx-auto w-full max-w-[720px] px-da-xl py-[8vh]">
+              <Notice
+                tone="warning"
+                action={
+                  <Button kind="secondary" size="sm" onClick={() => void restoreDeleted()}>
+                    Khôi phục
+                  </Button>
+                }
+              >
+                Hội thoại này đã xoá
+              </Notice>
+            </div>
+          ) : messages.length === 0 && !hydrating ? (
             <EmptyChat
               name={user.name}
               starters={starters}
-              recent={recent}
               composer={composer}
               onAsk={ask}
-              onOpen={(id) => navigate('analyst', 'ASK', id)}
+              onOpen={openConversation}
             />
           ) : (
             <Thread
@@ -253,7 +287,7 @@ export default function AskDataPage() {
             />
           )}
         </div>
-        {(messages.length > 0 || hydrating) && (
+        {!deletedId && (messages.length > 0 || hydrating) && (
           <div className="mx-auto w-full max-w-[880px] px-da-xl pb-da-xl pt-da-sm">
             {queued.length > 0 && (
               <p className="m-0 mb-da-sm truncate text-muted-foreground da-caption">
@@ -270,6 +304,19 @@ export default function AskDataPage() {
         onClose={() => setSelectedCitation(null)}
       />
 
+      <Drawer
+        open={panelOpen}
+        title="Cuộc trò chuyện"
+        width="md"
+        onClose={() => setPanelOpen(false)}
+      >
+        <ConversationPanel
+          variant="drawer"
+          activeId={conversationId}
+          onNew={newConversation}
+          onOpen={openConversation}
+        />
+      </Drawer>
       <BusinessNotesDrawer open={notesOpen} notes={noteList} onClose={() => setNotesOpen(false)} />
       {/* The receipt opens over the conversation, so the turns stay. */}
       <ReceiptDrawer

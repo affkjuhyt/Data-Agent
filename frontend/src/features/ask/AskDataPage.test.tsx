@@ -24,27 +24,34 @@ vi.mock('../../lib/v1/questions', async (importOriginal) => {
   return {
     ...actual,
     // As the api: `q` searches every conversation, here an older one the first page does not hold.
-    listConversations: vi.fn(async ({ q }: { q?: string }) => {
+    listConversations: vi.fn(async ({ q, pinned }: { q?: string; pinned?: boolean }) => {
       const all = [
         {
           id: 'c-1',
           title: 'Doanh thu Internet 2013',
-          last_question_at: null,
-          updated_at: '2026-11-02T10:00:00Z',
+          last_question_at: '2026-11-02T10:00:00Z',
+          pinned_at: null,
+          running: false,
+          workspace_id: null,
         },
         {
           id: 'c-2',
           title: 'Tồn kho cuối kỳ',
-          last_question_at: null,
-          updated_at: '2026-11-01T10:00:00Z',
+          last_question_at: '2026-11-01T10:00:00Z',
+          pinned_at: null,
+          running: false,
+          workspace_id: null,
         },
         {
           id: 'c-9',
           title: 'Tồn kho năm 2011',
-          last_question_at: null,
-          updated_at: '2026-01-01T10:00:00Z',
+          last_question_at: '2026-01-01T10:00:00Z',
+          pinned_at: null,
+          running: false,
+          workspace_id: null,
         },
       ];
+      if (pinned) return { items: [], next_page_token: '' };
       const items = q
         ? all.filter((c) => c.title.toLowerCase().includes(q.toLowerCase()))
         : all.slice(0, 2);

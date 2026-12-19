@@ -1,23 +1,23 @@
 import type { ReactNode } from 'react';
 import { Button } from '../../../design-system/Button';
-import type { RecentChat } from './ConversationPanel';
+import { titleOf } from './ConversationRow';
+import { useConversations } from './useConversations';
 
 /** Empty Hỏi: greeting, composer, starters, then recent threads (Holistics Home-style). */
 export function EmptyChat({
   name,
   starters,
-  recent,
   composer,
   onAsk,
   onOpen,
 }: {
   name: string;
   starters: string[];
-  recent: RecentChat[];
   composer: ReactNode;
   onAsk: (text: string) => void;
   onOpen: (id: string) => void;
 }) {
+  const recent = useConversations({ pinned: false }, { pageSize: 5 }).rows;
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-da-2xl px-da-xl py-[8vh]">
       <div className="flex flex-col gap-da-sm">
@@ -55,7 +55,7 @@ export function EmptyChat({
               onClick={() => onOpen(c.id)}
               className="h-auto justify-start truncate px-da-md py-da-sm da-body-small"
             >
-              <span className="truncate">{c.title}</span>
+              <span className="truncate">{titleOf(c)}</span>
             </Button>
           ))}
         </section>
