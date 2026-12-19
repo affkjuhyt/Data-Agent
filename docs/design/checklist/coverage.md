@@ -234,7 +234,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 
 | Nhóm | Đã phục vụ | Còn thiếu |
 | --- | --- | --- |
-| Hỏi đáp | 22/22 |  |
+| Hỏi đáp | 25/25 |  |
 | Truy vấn | 4/4 |  |
 | Phiên làm việc | 24/24 |  |
 | Kỹ năng | 17/17 |  |
