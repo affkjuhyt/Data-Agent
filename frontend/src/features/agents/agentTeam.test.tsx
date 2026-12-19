@@ -132,4 +132,26 @@ describe('AgentTeamPage on ManagePage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Mở cấu hình' }));
     expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-reconcile');
   });
+
+  it('shows Thiếu quyền when the api refuses the list', async () => {
+    server.use(
+      http.get('*/v1/agents', () =>
+        HttpResponse.json(
+          {
+            type: 'https://docs.dataagent/errors/forbidden',
+            title: 'forbidden',
+            status: 403,
+            code: 'forbidden',
+            detail: 'Bạn chưa có quyền với Data Space này.',
+            trace_id: 'mock',
+          },
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    wrap();
+    expect(
+      await screen.findByRole('heading', { name: 'Bạn chưa có quyền xem danh sách agent' }, SLOW),
+    ).toBeInTheDocument();
+  });
 });

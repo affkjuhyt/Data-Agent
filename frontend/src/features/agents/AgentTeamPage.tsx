@@ -19,6 +19,7 @@ import { listAgents, listRuns } from '../../lib/v1/api';
 import { personNames } from '../../lib/v1/me';
 import type { AgentDef, RunStatus } from '../../lib/v1/types';
 import { useV1 } from '../../lib/v1/useV1';
+import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { SubjectRequests } from '../inbox/SubjectRequests';
 import { agentStatus, nowOf, sevenDaysText } from './agentStatus';
 
@@ -51,6 +52,7 @@ export default function AgentTeamPage() {
   const toast = useToast();
   const canManage = useCapabilities().has('create_agent');
   const agents = useV1(['listAgents'], listAgents);
+  const access = forbiddenOf(agents.error, 'danh sách agent');
   const items = useMemo(() => agents.data?.items ?? [], [agents.data]);
   const owners = useV1(
     ['personNames', 'agents', ...new Set(items.map((a) => a.owner_user_id))],
@@ -143,16 +145,20 @@ export default function AgentTeamPage() {
         loading={agents.loading && !agents.data}
         error={
           agents.error && !agents.data ? (
-            <Notice
-              tone="error"
-              action={
-                <Button kind="secondary" size="sm" onClick={agents.reload}>
-                  Thử lại
-                </Button>
-              }
-            >
-              Không tải được danh sách agent. {agents.error.message}
-            </Notice>
+            access ? (
+              <AccessDenied access={access} />
+            ) : (
+              <Notice
+                tone="error"
+                action={
+                  <Button kind="secondary" size="sm" onClick={agents.reload}>
+                    Thử lại
+                  </Button>
+                }
+              >
+                Không tải được danh sách agent. {agents.error.message}
+              </Notice>
+            )
           ) : undefined
         }
         empty={
