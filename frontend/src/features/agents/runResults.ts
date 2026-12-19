@@ -2,8 +2,7 @@
  * What a run found, as the run screen shows it under the story: each answered question of the
  * goal (worker-agent runs.py, one step per line of a report goal, each asked of the agent) with its
  * answer and the chart the agent drew; a data audit's parts keep their columns, first rows and a
- * chart_spec drawn here (narrate.py chart_spec_of): bars along a member, a line along time, a second
- * cut as series.
+ * chart_spec drawn here: bars along a member, a line along time, a second cut as series.
  */
 import type { ChartSpec } from '../ask/types';
 

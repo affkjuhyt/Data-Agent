@@ -10,8 +10,9 @@ from typing import Any
 from sqlalchemy import func, select
 
 from libs.dataagent_db import scoped_session, uuid7
-from libs.dataagent_db.models import qa
+from libs.dataagent_db.models import agent, qa
 from services.worker_agent import questions, turn_trace
+from services.worker_agent.data_scope import tools_granted
 from services.worker_agent.events import Event
 from services.worker_agent.questions import ROLE, answer_question
 
@@ -150,3 +151,12 @@ def refusal_code(answer: qa.Answer | None) -> str | None:
     refusal = ((answer.number_check or {}) if answer is not None else {}).get("refusal")
     code = refusal.get("code") if isinstance(refusal, dict) else None
     return str(code) if code else None
+
+
+async def config_scope(session: Any, config: agent.AgentConfig) -> dict[str, Any]:
+    """A config's data_scope with the tools its grants open: what its runs, evals and notebook
+    turns may use."""
+    grants = await session.scalars(
+        select(agent.AgentTool.tool).where(agent.AgentTool.agent_config_id == config.id)
+    )
+    return {**(config.data_scope or {}), "tools": tools_granted(grants.all())}

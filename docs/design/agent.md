@@ -261,7 +261,7 @@ Công cụ (`agentic/tools/base.Tool`) có `name`, `title` (động từ đậm 
   về model thành `observation` ngắn (tối đa 3 000 ký tự). `detail` là thứ dòng thời gian hiện, không có SQL hay dòng dữ liệu.
 - Mọi lời gọi (engine và chuyên gia) qua `Tool.call`, nơi kiểm chế độ thời điểm (§8.3) trước `run`, và công cụ phạm
   vi cho phép: một agent run chỉ có các công cụ mà grant của cấu hình mở (`data_scope.GRANTED_TOOLS`: `query.semantic`
-  mở danh mục và chỉ số, `query.run` mở SQL và phân tích, `doc.search` mở tài liệu; `ask_user` luôn có). Công cụ ngoài
+  mở danh mục và chỉ số, `query.sql` mở SQL và các công cụ theo nghĩa, `compute.run` mở `analyze`, `doc.search` mở tài liệu; `ask_user` luôn có). Công cụ ngoài
   phạm vi trả `forbidden`; thẻ của planner, của review và của chuyên gia cũng chỉ liệt kê công cụ trong phạm vi.
 - `timeout_seconds` mặc định 180 giây, trên timeout truy vấn của nguồn, để chỉ bắt công cụ treo.
 - `ToolArgs` coi `null` của một tham số có mặc định và không nhận `null` là tham số bị bỏ.

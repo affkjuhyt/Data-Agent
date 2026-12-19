@@ -43,7 +43,7 @@ def _agent(seed: Seed, bank: Bank, data_scope: dict[str, Any] | None = None) -> 
         current_config_version=1,
         status="running",
     )
-    seed.row(
+    config = seed.row(
         "agent.agent_config",
         org_id=bank.org,
         agent_id=agent_id,
@@ -52,6 +52,16 @@ def _agent(seed: Seed, bank: Bank, data_scope: dict[str, Any] | None = None) -> 
         status="testing",
         data_scope=json.dumps(data_scope or {}),
     )
+    # It may read the layer and write SQL: the tools those grants open.
+    for tool in ("query.semantic", "query.sql"):
+        seed.row(
+            "agent.agent_tool",
+            org_id=bank.org,
+            agent_config_id=config,
+            tool=tool,
+            permission_level="read",
+            requires_checkpoint=False,
+        )
     return agent_id
 
 

@@ -164,7 +164,10 @@ async def _question(
     conversation = await asking.open_conversation(
         org, space, asker, title=text, workspace_id=tile.workspace_id
     )
-    question = await asking.ask(org, conversation, asker, 1, text, as_of=as_of)
+    # A tile's refresh is not the owner speaking: nothing it asks is remembered.
+    question = await asking.ask(
+        org, conversation, asker, 1, text, as_of=as_of, payload={"remember": False}
+    )
     answer = await asking.answer_of(org, asker, question)
     runs = sorted({uuid.UUID(r) for r in asking.answered_runs(answer)}, key=str)
     if answer is None or not runs:

@@ -31,12 +31,12 @@ export interface FigureWire {
   comparison_only?: boolean;
 }
 
-/** qa.answer.chart_spec (answer/narrate.py chart_spec_of): the cut to draw, never the values. */
+/** qa.answer.chart_spec: the cut to draw, never the values. */
 type ChartWireType = ChartSpec['chart_type'];
 
 interface ChartSpecWire {
   type: ChartWireType;
-  /** answer/chart_intent.py Intent value; optional on older answers */
+  /** what the chart shows; optional on older answers */
   intent?: string;
   x: string;
   x_label?: string;
@@ -90,7 +90,7 @@ export function readChartSpec(raw: unknown): ChartSpecWire | null {
     : null;
 }
 
-/** The figure's label up to its first comma is the metric's name (narrate.py figures_of). */
+/** The figure's label up to its first comma is the metric's name (the agent's figure labels). */
 function metricName(figures: FigureWire[], spec: ChartSpecWire | null): string {
   return spec?.y_label || figures[0]?.label.split(', ')[0] || 'Giá trị';
 }

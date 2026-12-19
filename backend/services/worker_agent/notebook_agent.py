@@ -88,6 +88,7 @@ async def agent_requested(event: Event) -> None:
             if owner is not None and owner.current_config_version is not None
             else None
         )
+        scope = await asking.config_scope(session, config) if config is not None else {}
     # An agent of another Data Space, or one that may not run now, is not asked.
     if (
         owner is None
@@ -103,7 +104,7 @@ async def agent_requested(event: Event) -> None:
         org, space, asker, title=instruction, workspace_id=workspace_id, channel="web"
     )
     question = await asking.add_question(org, conversation, asker, 1, instruction)
-    turn = asking.received(org, question, asker, {"data_scope": dict(config.data_scope or {})})
+    turn = asking.received(org, question, asker, {"data_scope": scope})
     async with turn_trace.turn(org, question, asker, (owner.id, config.version)) as trace:
         await questions._run(turn, question, edited_plan_id=None)
     run_id = trace.run_id

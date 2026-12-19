@@ -43,9 +43,10 @@ GRANTED_TOOLS: dict[str, frozenset[str]] = {
             "investigate_numbers",
         }
     ),
-    "query.run": frozenset(
-        {"explore_sql", "group_by_meaning", "filter_by_meaning", "match_by_meaning", "analyze"}
+    "query.sql": frozenset(
+        {"explore_sql", "group_by_meaning", "filter_by_meaning", "match_by_meaning"}
     ),
+    "compute.run": frozenset({"analyze"}),
     "doc.search": frozenset(
         {
             "search_documents",
