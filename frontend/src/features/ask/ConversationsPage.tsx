@@ -33,6 +33,12 @@ const CHANNELS = [
 ];
 const CHANNEL_LABEL = new Map(CHANNELS.map((channel) => [channel.value, channel.label]));
 
+/** The server bounds with `< to`, so the chosen last day is closed by the start of the next one. */
+function nextDay(isoDay: string): string {
+  const [year, month, day] = isoDay.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
 type StateFilter = 'active' | 'deleted';
 type PinFilter = 'all' | 'pinned';
 
@@ -66,7 +72,7 @@ export default function ConversationsPage() {
       pinned: pin === 'pinned' ? true : undefined,
       channel: channel === 'all' ? undefined : [channel],
       from: from ? `${from}T00:00:00${VIETNAM_OFFSET}` : undefined,
-      to: to ? `${to}T23:59:59${VIETNAM_OFFSET}` : undefined,
+      to: to ? `${nextDay(to)}T00:00:00${VIETNAM_OFFSET}` : undefined,
     },
     { pageSize: 50 },
   );

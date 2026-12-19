@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -149,6 +150,29 @@ describe('ConversationsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tải thêm' }));
     await screen.findByText('Trang hai');
     expect(lastList()?.searchParams.get('page_token')).toBe('next');
+  });
+
+  it('sends the dates as bounds, the end day closed by the next day', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Doanh thu hôm nay');
+    const segments = screen.getAllByRole('spinbutton');
+    await user.click(segments[0]);
+    await user.keyboard('01012026');
+    await user.click(segments[3]);
+    await user.keyboard('31012026');
+    await waitFor(() => expect(lastList()?.searchParams.get('to')).not.toBeNull());
+    const params = lastList()?.searchParams;
+    expect(params?.get('from')).toBe('2026-01-01T00:00:00+07:00');
+    expect(params?.get('to')).toBe('2026-02-01T00:00:00+07:00');
+  });
+
+  it('sends the pin filter', async () => {
+    renderPage();
+    await screen.findByText('Doanh thu hôm nay');
+    fireEvent.click(screen.getByRole('button', { name: 'Ghim', expanded: false }));
+    fireEvent.click(screen.getByRole('option', { name: 'Đã ghim' }));
+    await waitFor(() => expect(lastList()?.searchParams.get('pinned')).toBe('true'));
   });
 
   it('opens a conversation in Agent Chat', async () => {
