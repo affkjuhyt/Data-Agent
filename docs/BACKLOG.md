@@ -120,6 +120,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
 | PL-36 | lỗi: `source/tab3b.md` lệch `definitions.json`: chạy `parse_d4` → `gen_ddl` → `gen_orm` làm mất cột (vd. `agent.agent_run.executor_epoch`, nhiều cột của `context` và `document`) | database | | todo | Revision sau 13/12 sửa thẳng file sinh ra; sửa nguồn cho khớp rồi mới sinh lại được |
+| PL-37 | Thu UPDATE, DELETE trên `<schema>.outbox` khỏi `svc_<schema>`: module chỉ INSERT, chỉ relay đổi cột trạng thái | database | | todo | Hôm nay grant chung của schema cho cả hai (`dataagent.sql`, vd. `qa.outbox` của `svc_qa`), nên một module sửa được sự kiện, `audit.requested` gồm cả, trước khi relay nhận; grep 20/12 không thấy module nào sửa hay xoá outbox của mình |
 | PL-17 | Migration bỏ `runtime.pending_review` của `v3_0003`; viết lại RUNBOOK §10a | database | | todo | Không khối nào đọc bảng này |
 
 ## 7. Giao diện
