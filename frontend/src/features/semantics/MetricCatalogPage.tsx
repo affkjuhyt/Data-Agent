@@ -60,12 +60,8 @@ export default function MetricCatalogPage() {
   // The first metric is open until someone closes the panel or opens another.
   const id = openId === undefined ? items[0]?.id : openId;
   const view = useTableView(items, {
-    search: (m) => `${m.code} ${m.name} ${m.domain}`,
-    filters: [
-      { id: 'status', label: 'Trạng thái', value: (m) => STATUS[m.status].label },
-      // MetricView has no domain (PROPOSAL): a metric without one adds no empty value.
-      { id: 'domain', label: 'Domain', value: (m) => m.domain },
-    ],
+    search: (m) => `${m.code} ${m.name} ${m.owner_name}`,
+    filters: [{ id: 'status', label: 'Trạng thái', value: (m) => STATUS[m.status].label }],
     sorts: [
       { id: 'code', value: (m) => m.code },
       { id: 'name', value: (m) => m.name },
@@ -93,7 +89,7 @@ export default function MetricCatalogPage() {
       <ManagePage
         view={view}
         noun="chỉ số"
-        searchPlaceholder="Tìm mã, tên hoặc domain"
+        searchPlaceholder="Tìm mã, tên hoặc chủ sở hữu"
         rowKey={(m) => m.id}
         rowLabel={(m) => `${m.code} ${m.name}`}
         loading={metrics.loading && !metrics.data}
@@ -117,8 +113,8 @@ export default function MetricCatalogPage() {
         openKey={id}
         rowActions={(m) => [
           { label: 'Mở định nghĩa', onSelect: () => navigate('data', 'METRIC', m.id) },
-          // A metric in a filed report stays: the api refuses to retire it (409 in_use).
-          ...(m.in_filed_report
+          // A metric in a filed report stays (409 in_use); a retired one is already out of use.
+          ...(m.in_filed_report || m.status === 'archived'
             ? []
             : [
                 { kind: 'separator' as const },
@@ -176,7 +172,7 @@ export default function MetricCatalogPage() {
             ),
           },
           { id: 'name', header: 'Tên', cell: (m) => <span className="font-medium">{m.name}</span> },
-          { header: 'Domain', cell: (m) => m.domain || '—' },
+          { header: 'Chủ sở hữu', cell: (m) => m.owner_name || '—' },
           {
             header: 'Dùng bởi',
             cell: (m) => <span className="text-muted-foreground">{m.usage_text || '—'}</span>,
@@ -314,6 +310,18 @@ function DefinitionTab({ profile, onOpen }: { profile: MetricProfile; onOpen: ()
           {profile.definition.expression}
         </pre>
         <p className="text-muted-foreground da-body-small">{profile.definition.note}</p>
+      </Card>
+      <Card title="Sở hữu và cấu thành">
+        <dl className="grid grid-cols-[120px_1fr] gap-x-da-md gap-y-da-sm da-body-small">
+          <dt className="text-muted-foreground">Chủ sở hữu</dt>
+          <dd className="text-foreground">{profile.owner_name || '—'}</dd>
+          <dt className="text-muted-foreground">Cấu thành từ</dt>
+          <dd className="text-foreground">{profile.made_of.join('; ') || '—'}</dd>
+          <dt className="text-muted-foreground">Là thành phần của</dt>
+          <dd className="text-foreground">{profile.part_of.join('; ') || '—'}</dd>
+          <dt className="text-muted-foreground">Nơi dùng</dt>
+          <dd className="text-foreground">{profile.usage_note}</dd>
+        </dl>
       </Card>
       {profile.lineage.length > 0 && (
         <Card title="Lineage">

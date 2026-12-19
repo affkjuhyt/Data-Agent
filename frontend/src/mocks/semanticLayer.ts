@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw';
+import type { components } from '../lib/v1/schema';
 import type {
   ContextEval,
   EntityDetail,
@@ -71,7 +72,11 @@ const problem = (status: number, code: string, detail: string) =>
 const page = <T>(items: T[]) =>
   HttpResponse.json({ items, next_cursor: null, total: items.length });
 
-function modelFixture(): EntityModel {
+type ModelFixture = Omit<EntityModel, 'entities'> & {
+  entities: Omit<EntityModel['entities'][number], 'dataset_id'>[];
+};
+
+function modelFixture(): ModelFixture {
   return {
     title: 'Ngân hàng bán lẻ',
     focus: 'loan',
@@ -136,6 +141,21 @@ function modelFixture(): EntityModel {
   };
 }
 
+const dimension = (
+  id: string,
+  code: string,
+  name: string,
+  expression: string,
+  isTime: boolean,
+) => ({
+  id,
+  code,
+  name,
+  expression,
+  is_time: isTime,
+  parent_dimension_id: null,
+});
+
 function entityFixture(key: string): EntityDetail | null {
   const node = modelFixture().entities.find((e) => e.key === key);
   if (!node) return null;
@@ -152,6 +172,8 @@ function entityFixture(key: string): EntityDetail | null {
       synonyms: [],
       metrics: [],
       more_metrics: 0,
+      dimensions: [],
+      measures: [],
       relationships: [],
     };
   return {
@@ -171,6 +193,29 @@ function entityFixture(key: string): EntityDetail | null {
     synonyms: ['khoản vay', 'khoản tín dụng', 'món vay', 'hợp đồng tín dụng', 'loan'],
     metrics: ['NPL_RATIO v4', 'LOAN_BALANCE v2', 'COST_OF_RISK v1'],
     more_metrics: 11,
+    dimensions: [
+      dimension('dim-debt-group', 'debt_group', 'Nhóm nợ', 'ld_loans.debt_group', false),
+      dimension('dim-region', 'region', 'Vùng', 'ld_loans.region', false),
+      dimension('dim-as-of', 'as_of_date', 'Ngày số liệu', 'ld_loans.as_of_date', true),
+    ],
+    measures: [
+      {
+        id: 'ms-balance',
+        code: 'balance',
+        name: 'Dư nợ',
+        aggregation: 'sum',
+        additivity: 'semi',
+        unit: 'VND',
+      },
+      {
+        id: 'ms-overdue',
+        code: 'overdue_days',
+        name: 'Số ngày quá hạn',
+        aggregation: 'max',
+        additivity: 'none',
+        unit: 'ngày',
+      },
+    ],
     relationships: [],
   };
 }
@@ -369,9 +414,35 @@ function evalFixture(): ContextEval {
 
 const DS = 'ds-rui-ro-tin-dung';
 const datasetId = (key: string) => `dataset-${key}`;
+const entityOf = (dataset: string) => dataset.replace('dataset-', '');
+
+type DeclaredRelationship = Pick<
+  components['schemas']['EntityRelationship'],
+  'id' | 'from_dataset_id' | 'from_columns' | 'to_dataset_id' | 'to_columns' | 'cardinality'
+>;
+
+const CARDINALITIES = ['one_to_one', 'many_to_one', 'one_to_many'];
+
+/** Pending entity links of the Data Space; `:decide` settles one once, as the route does. */
+const entityLinks = () =>
+  ['KH-0042', 'KH-0107'].map((source_key, i) => ({
+    id: `link-${i + 1}`,
+    canonical_key: `CUST-${source_key.slice(3)}`,
+    created_at: AT,
+    data_space_id: DS,
+    decided_by: null,
+    entity_type: 'customer',
+    match_score: 0.91 - i * 0.1,
+    method: 'fuzzy',
+    reference_entity_id: null,
+    source_id: 'src-core',
+    source_key,
+    status: 'pending',
+    updated_at: AT,
+  }));
 
 /* One EntityView per node, each with the relationships its primary table takes part in. */
-function entityPageWire(): EntityPageWire {
+function entityPageWire(declared: DeclaredRelationship[] = []): EntityPageWire {
   const model = modelFixture();
   return {
     items: model.entities.map(
@@ -384,20 +455,35 @@ function entityPageWire(): EntityPageWire {
         status: 'active',
         data_space_id: DS,
         primary_dataset: { id: datasetId(node.key), name: node.source_text },
-        relationships: model.relationships
-          .filter((r) => r.from === node.key || r.to === node.key)
-          .map((r) => ({
-            id: `rel-${r.from}-${r.to}`,
-            from_dataset_id: datasetId(r.from),
-            from_columns: [`${r.from}_id`],
-            from_entity: r.from,
-            to_dataset_id: datasetId(r.to),
-            to_columns: [`${r.from}_id`],
-            to_entity: r.to,
-            cardinality: r.cardinality,
-            origin: r.pending ? 'inferred' : 'declared',
-            status: r.pending ? 'pending_review' : 'active',
-          })),
+        relationships: [
+          ...model.relationships
+            .filter((r) => r.from === node.key || r.to === node.key)
+            .map((r) => ({
+              id: `rel-${r.from}-${r.to}`,
+              from_dataset_id: datasetId(r.from),
+              from_columns: [`${r.from}_id`],
+              from_entity: r.from,
+              to_dataset_id: datasetId(r.to),
+              to_columns: [`${r.from}_id`],
+              to_entity: r.to,
+              cardinality: r.cardinality,
+              origin: r.pending ? 'inferred' : 'declared',
+              status: r.pending ? 'pending_review' : 'active',
+            })),
+          ...declared
+            .filter(
+              (r) =>
+                r.from_dataset_id === datasetId(node.key) ||
+                r.to_dataset_id === datasetId(node.key),
+            )
+            .map((r) => ({
+              ...r,
+              from_entity: entityOf(r.from_dataset_id),
+              to_entity: entityOf(r.to_dataset_id),
+              origin: 'declared',
+              status: 'pending_review',
+            })),
+        ],
         created_at: AT,
         updated_at: AT,
         display: { x: node.x, y: node.y, columns: node.columns },
@@ -418,8 +504,8 @@ const entityDetailWire = (detail: EntityDetail): EntityDetailWire => ({
   data_space_id: DS,
   primary_dataset: null,
   relationships: [],
-  dimensions: [],
-  measures: [],
+  dimensions: detail.dimensions,
+  measures: detail.measures,
   metrics: [],
   created_at: AT,
   updated_at: AT,
@@ -445,8 +531,51 @@ const evalDetailWire = (e: ContextEval): EvalSetWire => ({ ...evalRowWire(e), di
 export function createSemanticLayerHandlers() {
   let glossary = glossaryFixture();
   let unknown = unknownFixture();
+  let declared: DeclaredRelationship[] = [];
+  let links = entityLinks();
   return [
-    http.get('*/v1/entities', () => HttpResponse.json(entityPageWire())),
+    http.get('*/v1/entities', () => HttpResponse.json(entityPageWire(declared))),
+    // POST /v1/relationships (steward): both tables in the space, paired columns; pending_review.
+    http.post('*/v1/relationships', async ({ request }) => {
+      const body = (await request.json()) as Omit<DeclaredRelationship, 'id'>;
+      const known = modelFixture().entities.map((e) => datasetId(e.key));
+      if (![body.from_dataset_id, body.to_dataset_id].every((id) => known.includes(id)))
+        return problem(422, 'validation_failed', 'Both datasets must belong to this Data Space.');
+      if (
+        !body.from_columns?.length ||
+        body.from_columns.length !== body.to_columns?.length ||
+        !CARDINALITIES.includes(body.cardinality)
+      )
+        return problem(422, 'validation_failed', 'from_columns and to_columns pair up one to one');
+      const created = { ...body, id: `rel-new-${declared.length + 1}` };
+      declared = [...declared, created];
+      return HttpResponse.json(
+        {
+          ...created,
+          data_space_id: DS,
+          origin: 'declared',
+          status: 'pending_review',
+          overlap_ratio: null,
+          created_at: AT,
+          updated_at: AT,
+        },
+        { status: 201 },
+      );
+    }),
+    http.get('*/v1/entity-links', ({ request }) => {
+      const status = new URL(request.url).searchParams.get('status') ?? 'pending';
+      return page(links.filter((l) => l.status === status));
+    }),
+    http.post('*/v1/entity-links/:action', async ({ params, request }) => {
+      const [id, verb] = String(params.action).split(':');
+      const link = links.find((l) => l.id === id);
+      if (!link || verb !== 'decide') return problem(404, 'not_found', 'Entity link not found.');
+      if (link.status !== 'pending')
+        return problem(409, 'invalid_state', `The link is already ${link.status}.`);
+      const { status } = (await request.json()) as { status: 'confirmed' | 'rejected' };
+      links = links.map((l) => (l.id === id ? { ...l, status, method: 'human' } : l));
+      return HttpResponse.json(links.find((l) => l.id === id));
+    }),
     http.get('*/v1/entities/:key', ({ params }) => {
       const detail = entityFixture(String(params.key));
       return detail

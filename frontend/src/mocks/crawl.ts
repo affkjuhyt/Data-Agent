@@ -667,7 +667,8 @@ export function createCrawlHandlers() {
     http.post('*/v1/entity-links/:action', async ({ params, request }) => {
       const [id, verb] = String(params.action).split(':');
       const match = consolidation.entity_matches.find((m) => m.id === id);
-      if (!match || verb !== 'decide') return problem(404, 'not_found', 'Không tìm thấy liên kết.');
+      // Not this run's link: the semantic mock answers it.
+      if (!match || verb !== 'decide') return undefined;
       if (match.decision) return problem(409, 'invalid_state', 'Liên kết đã được quyết.');
       const { status } = (await request.json()) as { status: 'confirmed' | 'rejected' };
       const decision = status === 'confirmed' ? 'merge' : 'split';

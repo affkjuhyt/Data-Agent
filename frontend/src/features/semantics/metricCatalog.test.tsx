@@ -68,8 +68,7 @@ describe('MetricCatalogPage', () => {
     fireEvent.click(within(status).getByRole('checkbox', { name: 'Nháp' }));
     expect(screen.getByText(/Tìm thấy/)).toHaveTextContent(/Tìm thấy 1 \//);
     fireEvent.click(within(status).getByRole('checkbox', { name: 'Nháp' }));
-    const domain = screen.getByRole('group', { name: 'Domain' });
-    fireEvent.click(within(domain).getByRole('checkbox', { name: 'Bán lẻ' }));
+    expect(screen.queryByRole('group', { name: 'Domain' })).toBeNull();
     fireEvent.click(screen.getByRole('row', { name: /GROSS_MARGIN/ }));
     expect(
       await screen.findByRole('heading', { level: 2, name: /Biên lợi nhuận gộp/ }),
@@ -84,7 +83,48 @@ describe('MetricCatalogPage', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Ngừng dùng' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Ngừng dùng GROSS_MARGIN?' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Ngừng dùng' }));
-    await waitFor(() => expect(screen.queryByRole('row', { name: /GROSS_MARGIN/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(
+      await within(await screen.findByRole('row', { name: /GROSS_MARGIN/ })).findByText('Lưu trữ'),
+    ).toBeInTheDocument();
+  });
+
+  it('metric shows owner and usage', async () => {
+    render(<MetricCatalogPage />);
+    const row = await screen.findByRole('row', { name: /GROSS_MARGIN/ });
+    expect(within(row).getByText('Phạm Đức Long')).toBeInTheDocument();
+    fireEvent.click(row);
+    const card = (await screen.findByRole('heading', { level: 3, name: 'Sở hữu và cấu thành' }))
+      .parentElement as HTMLElement;
+    expect(within(card).getByText('Phạm Đức Long')).toBeInTheDocument();
+    expect(within(card).getByText('NET_PROFIT = GROSS_MARGIN / REVENUE')).toBeInTheDocument();
+    expect(within(card).getByText('Dùng ở 2 data product, 1 trang tri thức.')).toBeInTheDocument();
+  });
+
+  it('no domain filter', async () => {
+    render(<MetricCatalogPage />);
+    await screen.findByRole('row', { name: /GROSS_MARGIN/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
+    expect(screen.getByRole('group', { name: 'Trạng thái' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Domain' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Domain' })).toBeNull();
+  });
+
+  it('archived status shown', async () => {
+    render(<MetricCatalogPage />);
+    const row = await screen.findByRole('row', { name: /GROSS_MARGIN/ });
+    fireEvent.click(within(row).getByRole('button', { name: /Thao tác với GROSS_MARGIN/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ngừng dùng' }));
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Ngừng dùng' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Hiện bộ lọc' }));
+    const status = screen.getByRole('group', { name: 'Trạng thái' });
+    expect(within(status).getByRole('checkbox', { name: 'Lưu trữ' })).toBeInTheDocument();
+    const again = screen.getByRole('row', { name: /GROSS_MARGIN/ });
+    fireEvent.click(within(again).getByRole('button', { name: /Thao tác với GROSS_MARGIN/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Mở định nghĩa' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Ngừng dùng' })).toBeNull();
   });
 
   it('R1-07 creates a metric as a draft and opens its page', async () => {
