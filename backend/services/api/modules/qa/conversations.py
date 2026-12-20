@@ -223,6 +223,9 @@ async def get_conversation(
                 answer_id=answer_by_question.get(q.id),
                 received_at=q.received_at,
                 answered_at=q.answered_at,
+                answer_depth=q.answer_depth,
+                knowledge_mode=q.knowledge_mode,
+                knowledge_at=q.knowledge_at,
             )
             for q in questions
         ]

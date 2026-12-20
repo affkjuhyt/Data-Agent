@@ -10018,6 +10018,14 @@
    "ConversationTurnView": {
     "description": "One question in a conversation, ordered by seq (R1-13 reopen).",
     "properties": {
+     "answer_depth": {
+      "enum": [
+       "fast",
+       "careful"
+      ],
+      "title": "Answer Depth",
+      "type": "string"
+     },
      "answer_id": {
       "anyOf": [
        {
@@ -10041,6 +10049,27 @@
        }
       ],
       "title": "Answered At"
+     },
+     "knowledge_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Knowledge At"
+     },
+     "knowledge_mode": {
+      "enum": [
+       "latest",
+       "period_close",
+       "at"
+      ],
+      "title": "Knowledge Mode",
+      "type": "string"
      },
      "question_id": {
       "format": "uuid",
@@ -10070,7 +10099,9 @@
      "seq",
      "text",
      "status",
-     "received_at"
+     "received_at",
+     "answer_depth",
+     "knowledge_mode"
     ],
     "title": "ConversationTurnView",
     "type": "object"

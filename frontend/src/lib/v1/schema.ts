@@ -10429,10 +10429,22 @@ export interface components {
          * @description One question in a conversation, ordered by seq (R1-13 reopen).
          */
         ConversationTurnView: {
+            /**
+             * Answer Depth
+             * @enum {string}
+             */
+            answer_depth: "fast" | "careful";
             /** Answer Id */
             answer_id?: string | null;
             /** Answered At */
             answered_at?: string | null;
+            /** Knowledge At */
+            knowledge_at?: string | null;
+            /**
+             * Knowledge Mode
+             * @enum {string}
+             */
+            knowledge_mode: "latest" | "period_close" | "at";
             /**
              * Question Id
              * Format: uuid

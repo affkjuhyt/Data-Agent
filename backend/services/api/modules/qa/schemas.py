@@ -180,6 +180,9 @@ class ConversationTurnView(_Row):
     answer_id: uuid.UUID | None = None
     received_at: datetime.datetime
     answered_at: datetime.datetime | None = None
+    answer_depth: AnswerDepth
+    knowledge_mode: KnowledgeMode
+    knowledge_at: datetime.datetime | None = None
 
 
 class ConversationDetail(_Row):
