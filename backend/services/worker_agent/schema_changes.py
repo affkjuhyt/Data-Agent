@@ -525,7 +525,7 @@ async def notify_additive(
                 kind="system",
                 title=f"Bảng {table} có cột mới",
                 body=f"Đã ghi phiên bản mới với cột: {', '.join(added)}",
-                link=f"/data/datasets/{dataset_id}",
+                link=f"/data/table/{dataset_id}",
                 source_ref=dataset_id,
             )
         )

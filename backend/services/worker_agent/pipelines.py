@@ -269,7 +269,7 @@ async def _after_failure(event: Event, run_id: uuid.UUID, message: str) -> None:
                     priority="high",
                     title=what,
                     body=f"Lỗi: {message[:300]}.{kept}",
-                    link=f"/data/pipelines/{pipeline_id}",
+                    link=f"/data/pipeline/{pipeline_id}",
                     source_ref=run_id,
                 )
             )
