@@ -17,8 +17,8 @@ const localMinute = (date = new Date()) =>
   new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 /** "Như đã biết tại…": a day and minute, none after now. */
-function AsOfPanel({ onPick }: { onPick: (at: string) => void }) {
-  const [value, setValue] = useState('');
+function AsOfPanel({ initial, onPick }: { initial: string; onPick: (at: string) => void }) {
+  const [value, setValue] = useState(initial);
   const now = localMinute();
   const late = value > now;
   return (
@@ -42,6 +42,11 @@ function AsOfPanel({ onPick }: { onPick: (at: string) => void }) {
     </div>
   );
 }
+
+const READINGS = [
+  ['latest', 'Dữ liệu hiện tại'],
+  ['period_close', 'Số đã chốt của kỳ'],
+] as const;
 
 /** The "+" left of the question box: every option of the box in one menu (ui.md §5.2). */
 export function ComposerMenu({
@@ -88,21 +93,17 @@ export function ComposerMenu({
       label: 'Cách đọc dữ liệu',
       icon: 'clock',
       items: [
-        {
-          label: 'Dữ liệu hiện tại',
-          selected: state.reading.mode === 'latest',
-          onSelect: () => dispatch({ type: 'reading', reading: { mode: 'latest' } }),
-        },
-        {
-          label: 'Số đã chốt của kỳ',
-          selected: state.reading.mode === 'period_close',
-          onSelect: () => dispatch({ type: 'reading', reading: { mode: 'period_close' } }),
-        },
+        ...READINGS.map(([mode, label]) => ({
+          label,
+          selected: state.reading.mode === mode,
+          onSelect: () => dispatch({ type: 'reading', reading: { mode } }),
+        })),
         {
           kind: 'panel',
           label: 'Như đã biết tại…',
           content: (close) => (
             <AsOfPanel
+              initial={state.reading.mode === 'at' ? localMinute(new Date(state.reading.at)) : ''}
               onPick={(at) => {
                 dispatch({ type: 'reading', reading: { mode: 'at', at } });
                 close();

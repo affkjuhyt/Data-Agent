@@ -187,6 +187,7 @@ describe('useQuestionStream', () => {
     expect(sent[0]).toMatchObject({ answer_depth: 'fast', knowledge_mode: 'latest' });
     expect(sent[0]).not.toHaveProperty('knowledge_at');
     expect(sent[1]).toMatchObject(asOf);
+    expect(sent.some((body) => 'purpose' in body)).toBe(false);
     expect(result.current.messages[2].asked).toEqual(asOf);
     await act(async () => {
       await result.current.retry(result.current.messages[3].id);

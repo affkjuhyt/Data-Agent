@@ -44,7 +44,8 @@ export type MenuEntry =
 const POPOVER =
   'z-[var(--z-popover)] w-60 rounded-md border border-border bg-card p-da-xs shadow-md outline-none';
 
-/** Under 640px there is no room beside a full-width menu: a submenu opens under its row. */
+/** Under 640px there is no room beside a full-width menu: a submenu opens under its row. Read as
+ *  the submenu opens, so rotating the phone with it open keeps the old placement. */
 const narrow = () => window.matchMedia?.('(max-width: 639px)').matches ?? false;
 
 const rowClass = (focused: boolean, selected = false, danger = false) =>

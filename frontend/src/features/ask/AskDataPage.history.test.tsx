@@ -174,7 +174,8 @@ describe('AskDataPage and the conversation history', () => {
     page.unmount();
     route.id = items[0].id;
     renderPage();
-    expect(await screen.findByText('Số đã chốt')).toBeInTheDocument();
+    await screen.findByText('Doanh thu quý 3?', { selector: 'p' });
+    expect(labels('Doanh thu quý 3?').getByText('Số đã chốt')).toBeInTheDocument();
     expect(labels('Doanh thu quý 3?').getByText('Kỹ')).toBeInTheDocument();
   });
 });
