@@ -123,10 +123,14 @@ export function TurnPanel({
     >
       <DetailPanel
         label="Cách làm"
-        title={question}
+        // A stable title: a new turn must not move focus as a row opened by a click does.
+        title="Cách làm"
         onClose={onClose}
         toolbar={
           <div className="shrink-0 border-b border-border px-4 pt-da-sm">
+            <p className="m-0 truncate text-foreground da-body-strong" title={question}>
+              {question}
+            </p>
             <p className="m-0 text-muted-foreground da-caption" data-testid="turn-panel-status">
               {running
                 ? `Đang chạy${elapsed !== null ? ` · ${elapsed} giây` : ''}`

@@ -23,10 +23,11 @@ export function DetailPanel({
 }) {
   const ref = useRef<HTMLElement>(null);
   // Focus follows a row someone opened (focus was in the page), never a page that opens one on
-  // load; closing gives it back to where it came from.
+  // load nor a panel that opens while someone types; closing gives it back to where it came from.
   useEffect(() => {
     const from = document.activeElement;
     if (!(from instanceof HTMLElement) || from === document.body) return;
+    if (from.matches('input, textarea, [contenteditable="true"]')) return;
     ref.current?.focus();
     return () => {
       if (from.isConnected) from.focus();

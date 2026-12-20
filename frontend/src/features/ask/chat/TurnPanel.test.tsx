@@ -73,7 +73,7 @@ describe('TurnPanel', () => {
 
   it('a finished turn says how it went; a tab with nothing in it is off', () => {
     render(panel(turn()));
-    expect(screen.getByRole('heading', { name: 'Doanh thu Internet năm 2013?' })).toBeVisible();
+    expect(screen.getByText('Doanh thu Internet năm 2013?')).toBeVisible();
     expect(screen.getByTestId('turn-panel-status')).toHaveTextContent('1 bước · 2,4 giây');
     expect(screen.getByRole('tab', { name: /Các bước/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: /Dữ liệu/ })).toHaveAttribute('aria-disabled', 'true');
@@ -135,5 +135,23 @@ describe('TurnPanel', () => {
     fireEvent.keyDown(aside, { key: 'Escape' });
     expect(screen.queryByRole('complementary', { name: 'Cách làm' })).toBeNull();
     expect(opener).toHaveFocus();
+  });
+
+  it('opening while someone types leaves the focus in the question box', () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <textarea aria-label="Câu hỏi" onChange={() => setOpen(true)} />
+          {open && panel(turn({ status: 'streaming' }))}
+        </>
+      );
+    }
+    render(<Page />);
+    const box = screen.getByRole('textbox', { name: 'Câu hỏi' });
+    box.focus();
+    fireEvent.change(box, { target: { value: 'Doanh thu?' } });
+    expect(screen.getByRole('complementary', { name: 'Cách làm' })).toBeInTheDocument();
+    expect(box).toHaveFocus();
   });
 });
