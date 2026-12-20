@@ -692,8 +692,8 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
-| POST /v1/questions | text\*, as\_of, knowledge\_mode, answer\_depth, knowledge\_at, purpose, parent\_question\_id, conversation\_id, workspace\_id, stream | 202, Location tới question | 400 data\_space\_required; 403 policy\_denied; 422 business\_rule\_violated (knowledge\_mode = at thiếu knowledge\_at); 422 validation\_failed (workspace\_id không phải phiên người hỏi xem được trong Data Space, hoặc kèm conversation\_id/parent\_question\_id); 429 rate\_limited |
-| GET /v1/questions/{id} | — | Question. Kèm plan hiện hành và answer\_id khi đã trả lời | 404 not\_found |
+| POST /v1/questions | text\*, as\_of, knowledge\_mode, answer\_depth, knowledge\_at, purpose, parent\_question\_id, conversation\_id, workspace\_id, agent\_id, stream | 202, Location tới question | 400 data\_space\_required; 403 policy\_denied; 422 business\_rule\_violated (knowledge\_mode = at thiếu knowledge\_at); 422 validation\_failed (workspace\_id không phải phiên người hỏi xem được trong Data Space, hoặc kèm conversation\_id/parent\_question\_id); 404 not\_found (agent không có trong Data Space); 409 invalid\_state (agent không hỏi được); 429 rate\_limited |
+| GET /v1/questions/{id} | — | Question. Kèm plan hiện hành và answer\_id khi đã trả lời. Kèm agent đã trả lời (id, tên, phiên bản) khi hỏi theo agent | 404 not\_found |
 | GET /v1/questions/{id}/stream | — | Luồng SSE. Sự kiện understood, progress, clarification, answer, error, done | 404 not\_found |
 | GET /v1/questions/{id}/steps | — | 200, QuestionStepsView: run\_id, status, duration\_ms, tokens, steps (step\_id, seq, action, title, target, chips, status, started\_at, duration\_ms, detail, summary, parent). Chỉ người hỏi đọc được | 404 not\_found (không phải câu hỏi của mình) |
 | POST /v1/questions/{id}:cancel | — | 202, Location tới câu hỏi. Chỉ người hỏi dừng được; worker dừng giữa các bước và ghi lượt hỏi thành refusal | 404 not\_found (không phải câu hỏi của mình); 409 invalid\_state (câu hỏi đã xong); 503 service\_unavailable |

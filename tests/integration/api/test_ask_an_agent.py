@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import httpx
@@ -118,3 +119,128 @@ async def test_list_askable_drops_retired_and_versionless(world: AgentWorld, see
         every = await api.get("/v1/agents", headers=owner_headers(world))
         assert len(every.json()["items"]) == 4
         assert draft["id"] in {a["id"] for a in every.json()["items"]}
+
+
+async def ask(api: httpx.AsyncClient, world: AgentWorld, **body: Any) -> httpx.Response:
+    return await api.post(
+        "/v1/questions", headers=owner_headers(world), json={"text": "Doanh thu quy nay?", **body}
+    )
+
+
+def question_row(seed: Seed, question_id: str) -> tuple[Any, ...]:
+    return execute(
+        seed, "SELECT agent_id, agent_config_version FROM qa.question WHERE id = %s", question_id
+    )[0]
+
+
+async def test_question_records_agent_version_and_event(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        created = await askable_agent(api, world, seed, name="Agent Hoi")
+        version = execute(
+            seed,
+            "SELECT current_config_version FROM agent.agent_def WHERE id = %s",
+            created["id"],
+        )[0][0]
+        accepted = await ask(api, world, agent_id=created["id"])
+        assert accepted.status_code == 202, accepted.text
+        question_id = accepted.json()["question_id"]
+        agent_id, config_version = question_row(seed, question_id)
+        assert (str(agent_id), config_version) == (created["id"], version)
+        payload = execute(
+            seed,
+            "SELECT payload FROM qa.outbox WHERE aggregate_id = %s AND event_type = 'question.received'",
+            question_id,
+        )[0][0]
+        assert (payload["agent_id"], payload["agent_config_version"]) == (created["id"], version)
+        got = await api.get(f"/v1/questions/{question_id}", headers=owner_headers(world))
+        assert got.json()["agent"] == {
+            "id": created["id"],
+            "name": "Agent Hoi",
+            "config_version": version,
+        }
+
+
+async def test_question_without_agent_has_null_agent(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        accepted = await ask(api, world)
+        assert accepted.status_code == 202, accepted.text
+        question_id = accepted.json()["question_id"]
+        assert question_row(seed, question_id) == (None, None)
+        payload = execute(
+            seed,
+            "SELECT payload FROM qa.outbox WHERE aggregate_id = %s AND event_type = 'question.received'",
+            question_id,
+        )[0][0]
+        assert payload["agent_id"] is None and payload["agent_config_version"] is None
+        got = await api.get(f"/v1/questions/{question_id}", headers=owner_headers(world))
+        assert got.json()["agent"] is None
+
+
+async def test_question_with_agent_of_another_space_is_404(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        created = await askable_agent(api, world, seed)
+        other_space = seed.row(
+            "org.data_space",
+            org_id=world.org,
+            code=f"DS-X{world.suffix}",
+            name="Khac",
+            steward_id=world.owner,
+        )
+        execute(
+            seed,
+            "UPDATE agent.agent_def SET data_space_id = %s WHERE id = %s",
+            other_space,
+            created["id"],
+        )
+        assert (await ask(api, world, agent_id=created["id"])).status_code == 404
+        assert (await ask(api, world, agent_id=str(uuid.uuid4()))).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "status", ["draft", "testing", "running", "paused", "locked", "retired", "versionless"]
+)
+async def test_askable_list_and_question_check_agree(
+    world: AgentWorld, seed: Seed, status: str
+) -> None:
+    async with client(world) as api:
+        created = await askable_agent(api, world, seed)
+        if status == "versionless":
+            execute(
+                seed,
+                "UPDATE agent.agent_def SET current_config_version = NULL WHERE id = %s",
+                created["id"],
+            )
+        elif status == "locked":
+            execute(
+                seed,
+                "UPDATE agent.agent_def SET status = 'locked', status_before_lock = 'running'"
+                " WHERE id = %s",
+                created["id"],
+            )
+        else:
+            execute(
+                seed, "UPDATE agent.agent_def SET status = %s WHERE id = %s", status, created["id"]
+            )
+        listed = await api.get("/v1/agents?askable=true", headers=owner_headers(world))
+        in_list = created["id"] in {a["id"] for a in listed.json()["items"]}
+        posted = await ask(api, world, agent_id=created["id"])
+        assert in_list == (posted.status_code == 202), posted.text
+        assert in_list == (status == "running")
+        if not in_list:
+            assert posted.status_code == 409
+            assert posted.json()["code"] == "invalid_state"
+
+
+async def test_follow_up_may_change_agent(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        created = await askable_agent(api, world, seed)
+        first = (await ask(api, world, agent_id=created["id"])).json()
+        second = await ask(api, world, conversation_id=first["conversation_id"])
+        assert second.status_code == 202, second.text
+        assert str(question_row(seed, first["question_id"])[0]) == created["id"]
+        assert question_row(seed, second.json()["question_id"]) == (None, None)
+
+
+async def test_unknown_field_still_refused(world: AgentWorld) -> None:
+    async with client(world) as api:
+        assert (await ask(api, world, agent="x")).status_code == 422

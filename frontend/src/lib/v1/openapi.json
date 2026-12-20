@@ -37302,9 +37302,52 @@
     "title": "QuestionAccepted",
     "type": "object"
    },
+   "QuestionAgent": {
+    "properties": {
+     "config_version": {
+      "title": "Config Version",
+      "type": "integer"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "config_version"
+    ],
+    "title": "QuestionAgent",
+    "type": "object"
+   },
    "QuestionCreate": {
     "additionalProperties": false,
     "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
      "answer_depth": {
       "default": "fast",
       "enum": [
@@ -37476,6 +37519,16 @@
    },
    "QuestionView": {
     "properties": {
+     "agent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QuestionAgent"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "answer_depth": {
       "enum": [
        "fast",
@@ -57935,6 +57988,17 @@
        "application/problem+json": {}
       },
       "description": "Validation failed"
+     },
+     "428": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemBody"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "precondition_required"
      },
      "429": {
       "content": {

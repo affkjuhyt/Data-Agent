@@ -129,7 +129,7 @@ def askable() -> ColumnElement[bool]:
 
 
 async def askable_config(session: AsyncSession, row: agent.AgentDef) -> agent.AgentConfig:
-    if row.status != ASKABLE_STATUS:
+    if row.status != ASKABLE_STATUS or row.current_config_version is None:
         raise Problem(409, "invalid_state", "The agent cannot be asked now.")
     return await serving_config(session, row, None)
 

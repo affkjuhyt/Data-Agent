@@ -41,6 +41,7 @@ from services.api.kernel.ratelimit import questions_per_minute, within_quota
 from services.api.kernel.sse import Event, event_stream
 from services.api.kernel.sse import last_event_id as get_last_event_id
 from services.api.modules.agent import turn_steps
+from services.api.modules.agent.public import agent_names, asked_agent
 from services.api.modules.audit import record_self_approval
 from services.api.modules.eval.public import eval_set_accepts_items
 from services.api.modules.inbox.public import EVENT_TYPE as HITL_REQUESTED
@@ -69,6 +70,7 @@ from services.api.modules.qa.schemas import (
     PlanView,
     QueryRunRef,
     QuestionAccepted,
+    QuestionAgent,
     QuestionCreate,
     QuestionStepsView,
     QuestionView,
@@ -184,6 +186,7 @@ async def create_question(
             raise _invalid("workspace_id", "A session takes a new conversation only.")
         if not await session_readable(principal, data_space, body.workspace_id):
             raise _invalid("workspace_id", "No such session in this Data Space.")
+    asked = await asked_agent(principal, data_space, body.agent_id) if body.agent_id else None
     async with transaction(ROLE, principal) as session:
         conversation_id = body.conversation_id
         if body.parent_question_id is not None:
@@ -232,6 +235,7 @@ async def create_question(
             purpose=body.purpose,
             answer_depth=body.answer_depth,
             workspace_id=body.workspace_id,
+            agent=asked,
         )
     response.headers["Location"] = f"/v1/questions/{question.id}"
     return QuestionAccepted(
@@ -254,7 +258,15 @@ async def get_question(
 ) -> QuestionView:
     async with transaction(ROLE, principal) as session:
         question = await _question(session, question_id, principal, data_space)
-        return await _question_view(session, question)
+        view = await _question_view(session, question)
+    if question.agent_id is not None and question.agent_config_version is not None:
+        names = await agent_names(principal, {question.agent_id})
+        view.agent = QuestionAgent(
+            id=question.agent_id,
+            name=names.get(question.agent_id),
+            config_version=question.agent_config_version,
+        )
+    return view
 
 
 @router.post(

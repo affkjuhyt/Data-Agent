@@ -20141,8 +20141,22 @@ export interface components {
             /** Stream Url */
             stream_url?: string | null;
         };
+        /** QuestionAgent */
+        QuestionAgent: {
+            /** Config Version */
+            config_version: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+        };
         /** QuestionCreate */
         QuestionCreate: {
+            /** Agent Id */
+            agent_id?: string | null;
             /**
              * Answer Depth
              * @default fast
@@ -20198,6 +20212,7 @@ export interface components {
         };
         /** QuestionView */
         QuestionView: {
+            agent?: components["schemas"]["QuestionAgent"] | null;
             /**
              * Answer Depth
              * @enum {string}
@@ -29955,6 +29970,16 @@ export interface operations {
             };
             /** @description Validation failed */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemBody"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description precondition_required */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

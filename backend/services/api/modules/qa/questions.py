@@ -15,6 +15,7 @@ from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import qa
 from services.api.kernel.auth import Principal
 from services.api.kernel.screening import refuse_instructions
+from services.api.modules.agent.public import AskedAgent
 from services.api.modules.qa import scope
 
 TITLE_LENGTH = 80
@@ -60,6 +61,7 @@ async def insert_question(
     channel: str = "web",
     api_client_id: uuid.UUID | None = None,
     workspace_id: uuid.UUID | None = None,
+    agent: AskedAgent | None = None,
 ) -> tuple[qa.Question, qa.Conversation]:
     """Insert the question (in a new conversation when none is given, locked by the caller when
     it is) and its `question.received` event, in the caller's transaction. `workspace_id` puts a
@@ -105,6 +107,8 @@ async def insert_question(
         knowledge_at=knowledge_at,
         purpose=purpose,
         answer_depth=answer_depth,
+        agent_id=agent.id if agent else None,
+        agent_config_version=agent.config_version if agent else None,
         status="received",
     )
     session.add(question)
@@ -126,6 +130,8 @@ async def insert_question(
             "parent_question_id": parent_question_id,
             "user_id": principal.user_id,
             "status": "received",
+            "agent_id": agent.id if agent else None,
+            "agent_config_version": agent.config_version if agent else None,
             "audience": audience_of(principal),
         },
     )

@@ -57,6 +57,8 @@ class QuestionCreate(_Body):
     # The session the new conversation belongs to (qa.conversation.workspace_id): an investigation
     # opened from an alert runs its prepared plan on the conversation's first question (AL-11).
     workspace_id: uuid.UUID | None = None
+    # The agent that answers within its serving version's scope (UI-29).
+    agent_id: uuid.UUID | None = None
     stream: bool = False
 
 
@@ -105,6 +107,12 @@ class QuestionStepsView(BaseModel):
     steps: list[TurnStepView] = Field(default_factory=list)
 
 
+class QuestionAgent(BaseModel):
+    id: uuid.UUID
+    name: str | None
+    config_version: int
+
+
 class QuestionView(_Row):
     id: uuid.UUID
     conversation_id: uuid.UUID
@@ -121,6 +129,7 @@ class QuestionView(_Row):
     answered_at: datetime.datetime | None
     plan: PlanView | None = None
     answer_id: uuid.UUID | None = None
+    agent: QuestionAgent | None = None
 
 
 class PlanPatch(_Body):
