@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Iterable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
-from sqlalchemy import Select, String, cast, delete, func, or_, select
+from sqlalchemy import Select, String, cast, delete, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -439,8 +439,8 @@ async def list_agents(
         query = query.where(agent.AgentDef.kind == kind)
     if owner:
         query = query.where(agent.AgentDef.owner_user_id == owner)
-    if askable:
-        query = query.where(askable_rule())
+    if askable is not None:
+        query = query.where(askable_rule() if askable else not_(askable_rule()))
     query = keyset(
         query,
         columns={

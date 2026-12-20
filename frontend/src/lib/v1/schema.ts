@@ -10429,6 +10429,8 @@ export interface components {
          * @description One question in a conversation, ordered by seq (R1-13 reopen).
          */
         ConversationTurnView: {
+            /** Agent Id */
+            agent_id?: string | null;
             /**
              * Answer Depth
              * @enum {string}

@@ -10018,6 +10018,18 @@
    "ConversationTurnView": {
     "description": "One question in a conversation, ordered by seq (R1-13 reopen).",
     "properties": {
+     "agent_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Id"
+     },
      "answer_depth": {
       "enum": [
        "fast",

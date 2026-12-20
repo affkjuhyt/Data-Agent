@@ -118,6 +118,12 @@ async def test_list_askable_drops_retired_and_versionless(world: AgentWorld, see
         assert [a["id"] for a in listed.json()["items"]] == [ready["id"]]
         every = await api.get("/v1/agents", headers=owner_headers(world))
         assert len(every.json()["items"]) == 4
+        rest = await api.get("/v1/agents?askable=false", headers=owner_headers(world))
+        assert {a["id"] for a in rest.json()["items"]} == {
+            draft["id"],
+            retired["id"],
+            versionless["id"],
+        }
         assert draft["id"] in {a["id"] for a in every.json()["items"]}
 
 
@@ -239,6 +245,18 @@ async def test_follow_up_may_change_agent(world: AgentWorld, seed: Seed) -> None
         assert second.status_code == 202, second.text
         assert str(question_row(seed, first["question_id"])[0]) == created["id"]
         assert question_row(seed, second.json()["question_id"]) == (None, None)
+
+
+async def test_reopened_turns_say_which_agent_was_asked(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        created = await askable_agent(api, world, seed)
+        first = (await ask(api, world, agent_id=created["id"])).json()
+        await ask(api, world, conversation_id=first["conversation_id"])
+        detail = await api.get(
+            f"/v1/conversations/{first['conversation_id']}", headers=owner_headers(world)
+        )
+        assert detail.status_code == 200, detail.text
+        assert [t["agent_id"] for t in detail.json()["turns"]] == [created["id"], None]
 
 
 async def test_unknown_field_still_refused(world: AgentWorld) -> None:
