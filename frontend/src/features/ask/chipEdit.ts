@@ -46,7 +46,12 @@ export function periodFromText(text: string): string {
   if (match) return `${match[2]}-Q${match[1]}`;
   if (/^\d{4}$/.test(value)) return value;
   match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
-  if (match) return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  if (match) {
+    const [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCMonth() === month - 1 && date.getUTCDate() === day)
+      return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  }
   throw new Error('Kỳ viết 09/2026, Q3/2026, 2026 hoặc 30/09/2026.');
 }
 

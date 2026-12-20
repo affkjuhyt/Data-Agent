@@ -539,6 +539,7 @@ export function useQuestionStream() {
     abortRef.current = null;
     currentQuestionRef.current = null;
     stopFollowers();
+    lastEventIds.current.clear();
     queueRef.current = [];
     runningRef.current = false;
     setQueued([]);
@@ -615,6 +616,12 @@ export function useQuestionStream() {
       const chips = message.plan.chips.map((c) =>
         c === chip.raw ? { ...c, value, label: undefined } : c,
       );
+      // The stream keeps every run of the question. Resume after the last event this screen saw;
+      // a reopened turn saw none, so the stream is read once for where it stands before the edit.
+      const after =
+        lastEventIds.current.get(assistantId) ??
+        (await questionEvents(questionId)).at(-1)?.id ??
+        undefined;
       const accepted = await editQuestionPlan(questionId, chips, message.plan.version);
       patch(assistantId, (m) => ({
         ...m,
@@ -636,7 +643,7 @@ export function useQuestionStream() {
       const controller = new AbortController();
       followersRef.current.add(controller);
       follow(assistantId, questionId, controller.signal, {
-        after: lastEventIds.current.get(assistantId),
+        after,
         staleAnswerId: message.answerId,
       })
         .catch((err: unknown) => failTurn(assistantId, err, controller.signal.aborted))

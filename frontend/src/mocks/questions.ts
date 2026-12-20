@@ -7,6 +7,9 @@ import type { Answer, Conversation } from '../lib/v1/questions';
  * closes: the first read gets understood + progress, the next one the answer and done, so a
  * client must poll with Last-Event-ID the way it does against worker-agent.
  */
+/** How a run ended: with an answer, or without one (the stream ends in `error` or `cancelled`). */
+type Outcome = 'answered' | 'failed' | 'cancelled';
+
 interface Asked {
   conversationId: string;
   text: string;
@@ -16,7 +19,8 @@ interface Asked {
   /** The plan version: an edit of the chips makes the next one. */
   version: number;
   /** The plan versions run before this one, with the answer each gave. */
-  earlier: { version: number; answerId: string }[];
+  earlier: { version: number; answerId: string; outcome: Outcome }[];
+  outcome: Outcome;
   edited?: Record<string, unknown>[];
 }
 
@@ -247,6 +251,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         seq,
         version: 1,
         earlier: [],
+        outcome: 'answered',
       });
       return HttpResponse.json(
         {
@@ -268,7 +273,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
       const header = request.headers.get('Last-Event-ID');
       const cursor = header && /^\d+-\d+$/.test(header) ? header : null;
       q.reads += 1;
-      const run = (version: number, answerId: string, finished: boolean) => {
+      const run = (version: number, answerId: string, finished: boolean, outcome: Outcome) => {
         const at = (n: number) => `${version}-${n}`;
         const log: { id: string; event: string; data: unknown }[] = [
           { id: at(1), event: 'understood', data: { plan: { version, chips: [] } } },
@@ -279,6 +284,14 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
             data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
           },
         ];
+        if (outcome !== 'answered')
+          return [
+            ...log.slice(0, 2),
+            outcome === 'cancelled'
+              ? { id: at(4), event: 'cancelled', data: { question_id: String(params.id) } }
+              : { id: at(4), event: 'error', data: { question_id: String(params.id) } },
+            { id: at(7), event: 'done', data: { status: outcome } },
+          ];
         if (finished)
           log.push(
             {
@@ -299,8 +312,8 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
           );
         return log;
       };
-      const finished = q.reads > 1;
-      if (finished)
+      const finished = q.reads > 1 || q.outcome !== 'answered';
+      if (finished && q.outcome === 'answered')
         answers.set(
           q.answerId,
           dataAnswer(
@@ -310,8 +323,8 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
           ),
         );
       const log = [
-        ...q.earlier.flatMap((past) => run(past.version, past.answerId, true)),
-        ...run(q.version, q.answerId, finished),
+        ...q.earlier.flatMap((past) => run(past.version, past.answerId, true, past.outcome)),
+        ...run(q.version, q.answerId, finished, q.outcome),
       ];
       const tuple = (id: string) => id.split('-').map(Number);
       const later = (id: string) => {
@@ -351,7 +364,10 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
       });
       if (unreadable)
         return problem(422, 'validation_failed', `Chip ${String(unreadable.kind)} không đọc được.`);
-      q.earlier.push({ version: q.version, answerId: q.answerId });
+      q.earlier.push({ version: q.version, answerId: q.answerId, outcome: q.outcome });
+      // A period of 2019 or 2020 is a run that ends without an answer: cancelled, failed.
+      const ends = body.chips.find((chip) => chip.kind === 'period')?.value;
+      q.outcome = ends === '2019' ? 'cancelled' : ends === '2020' ? 'failed' : 'answered';
       q.version += 1;
       q.answerId = crypto.randomUUID();
       q.edited = body.chips;

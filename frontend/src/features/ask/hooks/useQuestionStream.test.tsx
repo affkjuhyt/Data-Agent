@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setDataSpace } from '../../../lib/v1/client';
+import { editQuestionPlan, getQuestion, questionEvents } from '../../../lib/v1/questions';
 import { createQuestionHandlers } from '../../../mocks/questions';
 import { readVerification } from '../answerMessage';
 import { useQuestionStream } from './useQuestionStream';
@@ -109,6 +110,55 @@ describe('useQuestionStream', () => {
       { timeout: 4000 },
     );
     expect(result.current.messages[1].plan?.version).toBe(2);
+  });
+
+  it('re-run of a reopened turn shows only the new answer, whatever earlier runs ended in', async () => {
+    setDataSpace('ds-rr');
+    const first = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await first.result.current.send('Tỷ lệ nợ xấu tháng 9/2026 theo vùng');
+    });
+    await waitFor(() => expect(first.result.current.messages[1].plan).toBeDefined());
+    const { questionId, plan, conversationId } = {
+      ...first.result.current.messages[1],
+      conversationId: first.result.current.conversationId!,
+    };
+    const withPeriod = (value: string) =>
+      plan!.chips.map((chip) => (chip.kind === 'period' ? { ...chip, value } : chip));
+    // Edits made elsewhere: a run that failed and one that was cancelled, neither with an answer,
+    // then one that answered. The stream still holds all of them, and the first run's.
+    await editQuestionPlan(questionId!, withPeriod('2020'), 1);
+    await editQuestionPlan(questionId!, withPeriod('2019'), 2);
+    await editQuestionPlan(questionId!, withPeriod('2026-Q3'), 3);
+    await questionEvents(questionId!);
+    await questionEvents(questionId!);
+
+    const reopened = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await reopened.result.current.hydrate(conversationId);
+    });
+    await waitFor(() => expect(reopened.result.current.messages).toHaveLength(2));
+    const turn = reopened.result.current.messages[1];
+    expect(turn.plan?.version).toBe(4);
+    const period = turn.reading?.find((chip) => chip.label === 'Kỳ');
+    await act(async () => {
+      await reopened.result.current.editReading(turn.id, period!, '2026-Q2');
+    });
+    await waitFor(
+      () => {
+        const edited = reopened.result.current.messages[1];
+        expect(edited.status).toBe('done');
+        expect(edited.answerId).toBeTruthy();
+        expect(edited.answerId).not.toBe(turn.answerId);
+        expect(edited.reading?.find((chip) => chip.label === 'Kỳ')?.value).toBe('2026-Q2');
+      },
+      { timeout: 4000 },
+    );
+    expect(reopened.result.current.messages[1].plan?.version).toBe(5);
+    // The answer shown is the one the question now has, not one of its earlier runs.
+    expect(reopened.result.current.messages[1].answerId).toBe(
+      (await getQuestion(questionId!)).answer_id,
+    );
   });
 
   it('queues a follow-up while the current answer is streaming', async () => {

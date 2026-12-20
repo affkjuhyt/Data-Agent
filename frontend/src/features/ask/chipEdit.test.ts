@@ -11,6 +11,7 @@ describe('chipEdit', () => {
     expect(periodFromText('9/2026')).toBe('2026-09');
     expect(periodFromText('Q3/2026')).toBe('2026-Q3');
     expect(periodFromText('30/09/2026')).toBe('2026-09-30');
+    expect(() => periodFromText('31/02/2026')).toThrow('Kỳ viết');
     expect(() => periodFromText('13/2026')).toThrow('Kỳ viết');
   });
 
