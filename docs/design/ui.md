@@ -311,11 +311,15 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   chỉ cho người giữ `approve`, người khác nhận `AccessDenied`): `GET /v1/feedback` ([api](api.md) §7.9). Thanh số đếm
   Tốt / Chưa tốt / Báo sai trong kỳ; lọc theo đánh giá, lý do, trạng thái và kỳ (mặc định 30 ngày) ở server; bảng
   thời điểm, câu hỏi ("(hội thoại đã xoá)" khi hội thoại đã xoá, D100), đánh giá, lý do, người gửi, trạng thái; "Tải
-  thêm" theo cursor. `/data/feedback/<id>` mở `FeedbackPanel`: `SubjectRequests` kind `feedback`, câu hỏi, tóm tắt câu
-  trả lời, biên nhận, điều người báo viết, rồi Từ chối (bắt buộc lý do), Xác nhận, Xác nhận và thêm vào bộ eval
-  (form: bộ eval đang mở của Data Space, đáp án mặc định là con số người báo, hành động đúng mặc định `answer`; gọi
-  PATCH rồi `:to-eval`, lỗi ở bước sau thì thử lại chỉ `:to-eval`). Phản hồi của chính mình không có nút quyết. Chưa
-  có `GET /v1/feedback/{id}`: panel tìm id trong các dòng đã tải, ngoài đó báo không thấy.
+  thêm" theo cursor. `/data/feedback/<id>` mở `FeedbackPanel` cho dòng đọc bằng `GET /v1/feedback?id=` (mọi tuổi, bỏ
+  qua bộ lọc của bảng; không có thì báo không thấy): `SubjectRequests` kind `feedback`, câu hỏi, tóm tắt câu trả lời,
+  "Mở biên nhận" khi `has_receipt`, điều người báo viết, rồi quyết. Dòng `in_review` đã mở yêu cầu duyệt: panel không có
+  nút quyết, chỉ dòng nói quyết ở yêu cầu đó (khối "Việc chờ bạn ở đây" mở drawer), và đọc lại dòng mỗi 5 giây tới khi
+  nó được quyết. Dòng `open` (`down`, `wrong`) có Từ chối (bắt buộc lý do), Xác nhận, Xác nhận và thêm vào bộ eval
+  (tắt khi một quyết đang gửi). Dòng `confirmed` chưa có mục eval có "Thêm vào bộ eval". Form: bộ eval đang mở, đáp án
+  mặc định là con số người báo (để trống khi `numbers_hidden`: server lấy con số gốc), hành động đúng mặc định
+  `answer`; gọi PATCH rồi `:to-eval`, lỗi ở bước sau thì thử lại chỉ `:to-eval`. Phản hồi của chính mình không có nút
+  quyết.
 
 ## 5. Hỏi đáp
 
@@ -384,15 +388,19 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
 5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc, rồi SQL đã chạy.
 6. **"Cách làm · N bước · T giây"** (`StepTimeline`, §5.7), đóng sẵn, chỉ khi lượt đã dừng.
 7. Hàng tin cậy khi nhãn chưa nằm trên số (§5.6): nhãn, phần chia nhãn, `ConfidenceMeter`, `VerifierBadge`,
-   "Đang kiểm tra" khi câu trả lời đang được duyệt (`under_review`, [api](api.md) §7.9) hoặc người đọc vừa báo sai.
+   "Đang kiểm tra" khi câu trả lời đang được duyệt (`under_review`, [api](api.md) §7.9; hết khi được quyết) hoặc
+   người đọc vừa báo sai.
 8. Tối đa ba nút "Hỏi tiếp", không trùng nhau.
 9. `TurnFooter`: giờ, Hỏi lại, 👍/👎 (`TurnFeedback`), Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức,
    Lưu vào phiên) ([D105](../DECISIONS.md)). Nút đã bấm đậm theo `my_feedback` của câu trả lời, nên tải lại vẫn thấy.
    👍 gửi `up` và toast "Cảm ơn phản hồi". 👎 gửi ngay `down` không lý do rồi mở popover "Vì sao chưa tốt?" gắn vào
    nút: chip "Sai ở đâu?" (sáu `error_kind`: Hiểu sai câu hỏi, Sai chỉ số, Sai kỳ, Sai con số, Sai tài liệu, Khác),
    "Ghi chú", "Con số hoặc cách hiểu đúng" và ô "Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi
-   chuẩn". Gửi ghi `down` kèm lý do, hoặc `wrong` khi ô được đánh dấu (khi đó chip bắt buộc); đóng mà không gửi thì
-   giữ `down`. Không có bỏ đánh giá: bấm lại chỉ đổi. Phiếu bị server từ chối thì nút trở lại và toast lỗi.
+   chuẩn", dưới ô dòng chú thích "Người phụ trách dữ liệu thấy mọi phản hồi và ghi chú; đánh dấu để họ xem và sửa
+   ngay.". Người đọc còn một báo sai chưa quyết (`my_report_pending`, hoặc vừa gửi) thì thay ô bằng "Bạn đã báo sai câu
+   trả lời này; đang chờ người phụ trách xem.". Gửi ghi `down` kèm lý do, hoặc `wrong` khi ô được đánh dấu (khi đó
+   chip bắt buộc); Gửi tắt tới khi `down` không lý do đã về. Đóng mà không gửi thì giữ `down`. Không có bỏ đánh giá:
+   bấm lại chỉ đổi. Phiếu bị server từ chối thì nút trở lại và toast lỗi.
 
 Một timeline không bao giờ là khối duy nhất của lượt.
 

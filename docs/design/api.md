@@ -320,8 +320,11 @@ kiện `clarification`, câu trả lời có `kind = clarification`. Chi tiết 
 (`qa/routes.create_feedback`, dưới khoá dòng câu trả lời). `qa.feedback.status` là `open`, `in_review`, `confirmed`,
 `rejected`, `superseded` ([D105](../DECISIONS.md)):
 
-- Mỗi người một đánh giá hiện hành: một `up`/`down` mới đổi các dòng `up`/`down` **`open`** của cùng người trên câu
-  trả lời đó thành `superseded`. Dòng `in_review`, dòng đã quyết và dòng `wrong` không bao giờ bị thay. Partial unique
+- Mỗi người một đánh giá hiện hành: một `up`/`down` hay `wrong` mới đổi các dòng `up`/`down` **`open`** của cùng người
+  trên câu trả lời đó thành `superseded`, nên một người chỉ đếm một lần. Dòng `in_review`, dòng đã quyết và dòng
+  `wrong` không bao giờ bị thay.
+- Người gọi còn một `wrong` chưa quyết (`open`/`in_review`) trên câu trả lời thì `wrong` mới bị từ chối (409
+  `invalid_state`); `my_report_pending` của `AnswerView` cho màn biết trước. Partial unique
   index `feedback_answer_id_user_id_idx` `(answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open'`.
 - Dòng mở một yêu cầu duyệt là dòng người duyệt quyết, nên ghi `in_review` ngay trong giao dịch tạo nó: một báo sai
   (`wrong`, trigger `reported_wrong`), hoặc lượt `down` làm số người 👎 chạm đúng `DOWN_VOTES_FOR_REVIEW` (3) trong
@@ -339,15 +342,18 @@ kiện `clarification`, câu trả lời có `kind = clarification`. Chi tiết 
 
 Người giữ `approve` của Data Space:
 
-- `GET /v1/feedback` (`qa/feedback_list.py`): lọc `rating`, `status` (lặp được, không nhận `superseded`), `error_kind`,
-  `from`, `to`; keyset `(created_at, id)`, mới nhất trước; `counts {up, down, wrong}` theo cùng bộ lọc trừ `rating`,
+- `GET /v1/feedback` (`qa/feedback_list.py`): lọc `id` (một dòng, mọi tuổi, cùng phạm vi và cùng che số; Data Space
+  khác thì rỗng), `rating`, `status` (lặp được, không nhận `superseded`), `error_kind`, `from`, `to`; keyset `(created_at, id)`, mới nhất trước; `counts {up, down, wrong}` theo cùng bộ lọc trừ `rating`,
   bỏ `superseded` trừ khi lọc theo trạng thái. Mỗi dòng kèm câu hỏi, `answer_summary` (280 ký tự),
-  `conversation_deleted`, `reporter_name`. Người đọc bị một chính sách quyền nhắm tới (`review.restricted`) thì mọi
-  dãy chữ số trong `answer_summary`, `question`, `expected_value`, `comment` và `reason` thành "…".
-- `PATCH /v1/feedback/{id}`: `open`/`in_review` → `confirmed`/`rejected`, ghi `reviewer_id`, `decided_at`, phát
-  `feedback.confirmed`/`feedback.rejected`; quyết là cuối. Quyết trong hộp duyệt đi `hitl.resolved` tới
-  `worker_agent/feedback_reviews.py`, bỏ qua dòng đã quyết, nên hai đường không quyết hai lần.
-- `POST /v1/feedback/{id}:to-eval`: chỉ dòng `confirmed` chưa có `eval_item_id`, bộ eval đang mở của cùng Data Space;
+  `conversation_deleted`, `reporter_name`, `has_receipt` (biên nhận đã niêm phong) và `numbers_hidden`. Người đọc bị
+  một chính sách quyền nhắm tới (`review.restricted`) thì `numbers_hidden` và mọi dãy chữ số trong `answer_summary`,
+  `question`, `expected_value`, `comment` và `reason` thành "…".
+- `PATCH /v1/feedback/{id}`: dòng `open` (`down`, `wrong`) → `confirmed`/`rejected`, ghi `reviewer_id`, `decided_at`,
+  phát `feedback.confirmed`/`feedback.rejected`; quyết là cuối. Dòng `in_review` đã mở yêu cầu duyệt, nên PATCH trả
+  409 `invalid_state` và yêu cầu đó quyết nó: `hitl.resolved` tới `worker_agent/feedback_reviews.py`, bỏ qua dòng đã
+  quyết. `up` không được duyệt (409).
+- `POST /v1/feedback/{id}:to-eval`: chỉ dòng `confirmed` chưa có `eval_item_id`, bộ eval đang mở của Data Space hoặc
+  bộ mở toàn tổ chức (`eval/public.eval_set_accepts_items`);
   `expected` mặc định là `expected_value` của người báo, `expected_action` mặc định `answer` (khi đó thiếu đáp án là
   422). Giữ trước `eval_item_id` và phát `feedback.sent_to_eval`; mục eval tạo ở [evaluation](evaluation.md) §10.
 - BR-62: người báo không PATCH hay `:to-eval` phản hồi của mình (403 `forbidden`, `kernel/approval.two_people`) trừ khi

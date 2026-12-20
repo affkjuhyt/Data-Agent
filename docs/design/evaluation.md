@@ -434,13 +434,13 @@ không phải câu trả lời thứ hai. Item nhiều giá trị phải có đ�
 đó. Member viết như người đọc thấy: `null` là dòng `(trống)`, `2024-01` là "Tháng 1/2024", `2024-03-09` là
 "09/03/2024".
 
-Phản hồi đã xác nhận thành item ([api](api.md) §7.9, [D105](../DECISIONS.md)): `:to-eval` giữ trước id, rồi
-`worker_agent/feedback_to_eval.py` nhận `feedback.sent_to_eval` và ghi `eval.eval_item` bằng `svc_eval`: id đã giữ (BR-83),
-`origin = 'feedback'`, `origin_ref` là id phản hồi, `input = pii.mask_deep({question, history})` (câu hỏi và các lượt
-người dùng trước nó, dạng `eval_runs.history_turns` đọc; BR-74), `expected = {"value": …}` trừ khi đã là object,
-`expected_action` của sự kiện. Item `active` nên lượt kế tiếp của set chấm nó ngay; `verification_status = draft`, vì
-chỉ một người xác nhận (§3.4). Id đã có thì bỏ qua; set đã đóng hay không còn thì handler lỗi, outbox thử lại rồi đưa
-vào sự kiện chết.
+Phản hồi đã xác nhận thành item ([api](api.md) §7.9, [D105](../DECISIONS.md)), trong bộ eval đang mở của Data Space hoặc
+một bộ mở toàn tổ chức: `:to-eval` giữ trước id, rồi `worker_agent/feedback_to_eval.py` nhận `feedback.sent_to_eval` và
+ghi `eval.eval_item` bằng `svc_eval`: id đã giữ (BR-83), `origin = 'feedback'`, `origin_ref` là id phản hồi, `input =
+pii.mask_deep({question, history})` (câu hỏi và tối đa `HISTORY_TURNS` (6) lượt người dùng ngay trước nó, dạng
+`eval_runs.history_turns` đọc; BR-74), `expected = {"value": …}` trừ khi đã là object, `expected_action` của sự kiện.
+Item `active` nên lượt kế tiếp của set chấm nó ngay; `verification_status = draft`, vì chỉ một người xác nhận (§3.4). Id
+đã có thì bỏ qua; set đã đóng hay không còn thì handler lỗi, outbox thử lại rồi đưa vào sự kiện chết.
 
 Bằng chứng trước/sau của một đề xuất sửa lớp ngữ nghĩa (synonym, relationship, phiên bản chỉ số, data product;
 UC-07-03/13) là một lượt của cùng agent trên lớp ngữ nghĩa như đề xuất sẽ để lại: payload mang `overlay`
