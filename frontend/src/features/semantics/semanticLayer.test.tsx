@@ -4,9 +4,11 @@
  * the context-layer evaluation.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../design-system/Toast';
+import { decideEntityLink } from '../../lib/v1/semanticLayer';
 import { createHandlers } from '../../mocks/handlers';
 import ContextEvalPage from './ContextEvalPage';
 import EntityModelPage from './EntityModelPage';
@@ -93,17 +95,25 @@ describe('EntityModelPage actions', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Khách hàng' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bản số' }));
     fireEvent.click(await screen.findByRole('option', { name: '1 — 1' }));
-    fireEvent.change(within(dialog).getByPlaceholderText('customer_id'), {
-      target: { value: 'customer_id' },
-    });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi chờ duyệt' }));
-    expect(
-      await within(dialog).findByText(/Mỗi cột nguồn ghép với một cột đích/),
-    ).toBeInTheDocument();
-    fireEvent.change(within(dialog).getByPlaceholderText('id'), { target: { value: 'id' } });
+    expect(await within(dialog).findByText(/Chọn đủ cột nguồn và cột đích/)).toBeInTheDocument();
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cột nguồn 1' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'loan_id' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cột đích 1' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'customer_id' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi chờ duyệt' }));
     expect(await screen.findByText('Đã khai báo quan hệ, đang chờ duyệt.')).toBeInTheDocument();
     expect(await screen.findByText('1 — 1 · chờ duyệt')).toBeInTheDocument();
+  });
+
+  it('only listed columns can be picked', async () => {
+    held.capabilities = new Set(['steward']);
+    wrap(<EntityModelPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo quan hệ' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo quan hệ' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Cột nguồn 1' }));
+    const listed = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(listed).toEqual(['loan_id', 'balance', 'debt_group', 'overdue_days']);
   });
 
   it('decide an entity link', async () => {
@@ -115,8 +125,45 @@ describe('EntityModelPage actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận KH-0042' }));
     expect(await screen.findByText('Đã xác nhận liên kết.')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('KH-0042')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Xác nhận KH-0107' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Bác KH-0107' }));
     expect(await screen.findByText('Không có liên kết nào chờ quyết định.')).toBeInTheDocument();
+  });
+});
+
+describe('entity link decisions', () => {
+  it('the route refuses a confirm without a reference entity', async () => {
+    await expect(decideEntityLink('link-2', 'confirmed')).rejects.toThrow(/BR-169/);
+    await expect(decideEntityLink('link-1', 'confirmed', 'ref-cust-0042')).resolves.toMatchObject({
+      status: 'confirmed',
+    });
+  });
+
+  it('says when the list is cut at 100', async () => {
+    held.capabilities = new Set(['steward']);
+    const link = (i: number) => ({
+      id: `l-${i}`,
+      source_key: `K-${i}`,
+      canonical_key: `C-${i}`,
+      entity_type: 'customer',
+      method: 'fuzzy',
+      match_score: null,
+      reference_entity_id: 'ref',
+      status: 'pending',
+    });
+    server.use(
+      http.get('*/v1/entity-links', () =>
+        HttpResponse.json({
+          items: Array.from({ length: 100 }, (_, i) => link(i)),
+          next_page_token: 'more',
+        }),
+      ),
+    );
+    wrap(<EntityModelPage />);
+    expect(await screen.findByText(/Còn liên kết khác/)).toBeInTheDocument();
   });
 });
 

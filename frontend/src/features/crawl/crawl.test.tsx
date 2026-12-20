@@ -321,6 +321,11 @@ describe('CrawlConsolidationPage', () => {
       await screen.findByText('Đã gộp “VietBank” vào Ngân hàng TMCP Việt Nam Thương Tín'),
     ).toBeInTheDocument();
     const bv = await screen.findByRole('listitem', { name: 'Liên kết “Ngân hàng BV”' });
+    // No reference entity yet: the route refuses a confirm without one (BR-169).
+    expect(within(bv).getByRole('button', { name: 'Gộp' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.click(within(bv).getByRole('button', { name: 'Tách' }));
     expect(await screen.findByText('Đã tách “Ngân hàng BV”')).toBeInTheDocument();
     expect(await screen.findByText('Nhận diện thực thể chờ duyệt · 0')).toBeInTheDocument();

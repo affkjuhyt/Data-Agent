@@ -217,6 +217,7 @@ const server = setupServer(
           canonical_key: 'Ngân hàng K',
           match_score: '0.91',
           method: 'fuzzy',
+          reference_entity_id: 'ref-k',
         },
         {
           id: 'l-2',
@@ -458,11 +459,12 @@ describe('crawl from the api', () => {
         canonical: 'Ngân hàng K',
         score: 0.91,
         reason: 'khớp gần đúng',
+        reference_entity_id: 'ref-k',
         decision: null,
       },
     ]);
-    await decideEntityMatch('l-1', 'merge');
-    expect(linkBody).toEqual({ status: 'confirmed' });
+    await decideEntityMatch('l-1', 'merge', 'ref-k');
+    expect(linkBody).toEqual({ status: 'confirmed', reference_entity_id: 'ref-k' });
   });
 });
 

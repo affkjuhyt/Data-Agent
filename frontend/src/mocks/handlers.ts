@@ -55,7 +55,7 @@ import { createMonitorHandlers } from './monitors';
 import { createNotificationHandlers } from './notifications';
 import { createPeriodHandlers } from './periods';
 import { createReportHandlers } from './reports';
-import { createSemanticLayerHandlers } from './semanticLayer';
+import { createEntityDatasetHandlers, createSemanticLayerHandlers } from './semanticLayer';
 import { createRuleHandlers } from './rules';
 import { createSessionHandlers } from './sessions';
 import { createSourcesHandlers } from './sources';
@@ -107,6 +107,8 @@ export function createHandlers() {
     // Before the data prep mock (a metric's lineage) and the metric mock: it answers GET
     // /v1/metrics?view=catalog and its own metric ids, and falls through otherwise.
     ...createMetricCatalogHandlers(),
+    // Before the data prep and sources mocks, which answer GET /v1/datasets/{id} for their own ids.
+    ...createEntityDatasetHandlers(),
     ...createDataPrepHandlers(),
     // Before the P06 shared product mock: it answers /v1/data-products?layer=context and adp-* ids only.
     ...createAnswerProductHandlers(),

@@ -559,6 +559,7 @@ function consolidationFixture(): ConsolidationRun {
         canonical: 'Ngân hàng TMCP Việt Nam Thương Tín',
         score: 0.82,
         reason: 'khớp tên rút gọn và website',
+        reference_entity_id: 'ref-vietbank',
         decision: null,
       },
       {
@@ -567,6 +568,7 @@ function consolidationFixture(): ConsolidationRun {
         canonical: 'Ngân hàng TMCP Bản Việt',
         score: 0.76,
         reason: 'cùng website, khác tên viết tắt',
+        reference_entity_id: null,
         decision: null,
       },
     ],
@@ -670,7 +672,12 @@ export function createCrawlHandlers() {
       // Not this run's link: the semantic mock answers it.
       if (!match || verb !== 'decide') return undefined;
       if (match.decision) return problem(409, 'invalid_state', 'Liên kết đã được quyết.');
-      const { status } = (await request.json()) as { status: 'confirmed' | 'rejected' };
+      const { status, reference_entity_id } = (await request.json()) as {
+        status: 'confirmed' | 'rejected';
+        reference_entity_id?: string | null;
+      };
+      if (status === 'confirmed' && !reference_entity_id)
+        return problem(422, 'validation_failed', 'confirmed needs reference_entity_id (BR-169)');
       const decision = status === 'confirmed' ? 'merge' : 'split';
       consolidation = {
         ...consolidation,

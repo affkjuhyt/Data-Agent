@@ -183,10 +183,22 @@ export const listPendingEntityLinks = async () =>
     api.GET('/v1/entity-links', { params: { query: { status: 'pending', page_size: 100 } } }),
   );
 
-export const decideEntityLink = async (id: string, status: 'confirmed' | 'rejected') =>
+/** `confirmed` must point at the reference catalogue (BR-169): the route refuses it without one. */
+export const decideEntityLink = async (
+  id: string,
+  status: 'confirmed' | 'rejected',
+  referenceEntityId: string | null = null,
+) =>
   ok<components['schemas']['EntityLinkView']>(
-    api.POST('/v1/entity-links/{id}:decide', { params: { path: { id } }, body: { status } }),
+    api.POST('/v1/entity-links/{id}:decide', {
+      params: { path: { id } },
+      body: { status, reference_entity_id: referenceEntityId },
+    }),
   );
+
+/** The columns of a table, for the pickers of a new relationship. */
+export const getDatasetColumns = async (id: string) =>
+  (await ok(api.GET('/v1/datasets/{id}', { params: { path: { id } } }))).columns ?? [];
 
 /** Asks for an active join to go: a proposal someone else decides in the inbox; it stays active
  * until then. */

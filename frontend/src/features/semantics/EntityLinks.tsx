@@ -10,8 +10,8 @@ export function EntityLinks() {
   const toast = useToast();
   const links = useV1(['listPendingEntityLinks'], listPendingEntityLinks);
   const decide = useV1Mutation(
-    (vars: { id: string; status: 'confirmed' | 'rejected' }) =>
-      decideEntityLink(vars.id, vars.status),
+    (vars: { id: string; status: 'confirmed' | 'rejected'; reference: string | null }) =>
+      decideEntityLink(vars.id, vars.status, vars.reference),
     {
       invalidates: [['listPendingEntityLinks']],
       onSuccess: (_, { status }) =>
@@ -52,9 +52,20 @@ export function EntityLinks() {
                       </span>
                       <Button
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || !link.reference_entity_id}
+                        title={
+                          link.reference_entity_id
+                            ? undefined
+                            : 'Chưa có thực thể tham chiếu để xác nhận (BR-169); chỉ bác được.'
+                        }
                         aria-label={`Xác nhận ${link.source_key}`}
-                        onClick={() => decide.run({ id: link.id, status: 'confirmed' })}
+                        onClick={() =>
+                          decide.run({
+                            id: link.id,
+                            status: 'confirmed',
+                            reference: link.reference_entity_id,
+                          })
+                        }
                       >
                         Xác nhận
                       </Button>
@@ -63,7 +74,9 @@ export function EntityLinks() {
                         size="sm"
                         disabled={busy}
                         aria-label={`Bác ${link.source_key}`}
-                        onClick={() => decide.run({ id: link.id, status: 'rejected' })}
+                        onClick={() =>
+                          decide.run({ id: link.id, status: 'rejected', reference: null })
+                        }
                       >
                         Bác
                       </Button>

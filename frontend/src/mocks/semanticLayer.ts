@@ -69,8 +69,7 @@ const problem = (status: number, code: string, detail: string) =>
     { title: code, status, code, detail },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
-const page = <T>(items: T[]) =>
-  HttpResponse.json({ items, next_cursor: null, total: items.length });
+const page = <T>(items: T[]) => HttpResponse.json({ items, next_page_token: '' });
 
 type ModelFixture = Omit<EntityModel, 'entities'> & {
   entities: Omit<EntityModel['entities'][number], 'dataset_id'>[];
@@ -434,7 +433,8 @@ const entityLinks = () =>
     entity_type: 'customer',
     match_score: 0.91 - i * 0.1,
     method: 'fuzzy',
-    reference_entity_id: null,
+    // The second link has no reference entity yet: only a rejection can be decided.
+    reference_entity_id: i === 0 ? 'ref-cust-0042' : null,
     source_id: 'src-core',
     source_key,
     status: 'pending',
@@ -528,6 +528,38 @@ const evalRowWire = (e: ContextEval): EvalSetRowWire => ({
 
 const evalDetailWire = (e: ContextEval): EvalSetWire => ({ ...evalRowWire(e), display: e });
 
+/** GET /v1/datasets/{id} of an entity's primary table: its columns, for the relationship pickers. */
+export function createEntityDatasetHandlers() {
+  return [
+    http.get('*/v1/datasets/:id', ({ params }) => {
+      const node = modelFixture().entities.find((e) => datasetId(e.key) === params.id);
+      if (!node) return undefined;
+      return HttpResponse.json({
+        id: params.id,
+        schema_name: 'core',
+        table_name: node.key,
+        source_id: null,
+        columns: node.columns.map((name, ordinal) => ({
+          id: `column-${node.key}-${name}`,
+          name,
+          data_type: 'text',
+          dataset_version: 1,
+          description: null,
+          description_status: 'none',
+          display_name: null,
+          is_key: ordinal === 0,
+          is_nullable: true,
+          normalized_type: 'string',
+          ordinal,
+          pii_confirmed: true,
+          pii_label: null,
+          unit: null,
+        })),
+      });
+    }),
+  ];
+}
+
 export function createSemanticLayerHandlers() {
   let glossary = glossaryFixture();
   let unknown = unknownFixture();
@@ -572,7 +604,12 @@ export function createSemanticLayerHandlers() {
       if (!link || verb !== 'decide') return problem(404, 'not_found', 'Entity link not found.');
       if (link.status !== 'pending')
         return problem(409, 'invalid_state', `The link is already ${link.status}.`);
-      const { status } = (await request.json()) as { status: 'confirmed' | 'rejected' };
+      const { status, reference_entity_id } = (await request.json()) as {
+        status: 'confirmed' | 'rejected';
+        reference_entity_id?: string | null;
+      };
+      if (status === 'confirmed' && !reference_entity_id)
+        return problem(422, 'validation_failed', 'confirmed needs reference_entity_id (BR-169)');
       links = links.map((l) => (l.id === id ? { ...l, status, method: 'human' } : l));
       return HttpResponse.json(links.find((l) => l.id === id));
     }),

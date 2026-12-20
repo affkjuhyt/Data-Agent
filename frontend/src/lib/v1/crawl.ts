@@ -942,6 +942,8 @@ export interface ConsolidationRun {
     canonical: string;
     score: number | null;
     reason: string;
+    /** The reference entity a merge confirms against; none yet means only "Tách" can be sent. */
+    reference_entity_id: string | null;
     decision: 'merge' | 'split' | null;
   }[];
   /** Material gaps between sources open an inbox request (BR-155). */
@@ -1021,6 +1023,7 @@ export const getConsolidationRun = async (id: string): Promise<ConsolidationRun>
         canonical: l.canonical_key,
         score: l.match_score === null ? null : Number(l.match_score),
         reason: LINK_METHOD[l.method] ?? l.method,
+        reference_entity_id: l.reference_entity_id,
         decision: null,
       })),
     conflicts: run.conflicts_opened
@@ -1030,12 +1033,17 @@ export const getConsolidationRun = async (id: string): Promise<ConsolidationRun>
 };
 
 /** A2: POST /v1/entity-links/{id}:decide — merge confirms the link, keeping apart rejects it. */
-export const decideEntityMatch = async (id: string, decision: 'merge' | 'split') =>
+export const decideEntityMatch = async (
+  id: string,
+  decision: 'merge' | 'split',
+  referenceEntityId: string | null,
+) =>
   ok<Schemas['EntityLinkView']>(
     api.POST('/v1/entity-links/{id}:decide', {
       params: { path: { id } },
       body: {
         status: decision === 'merge' ? 'confirmed' : 'rejected',
+        reference_entity_id: referenceEntityId,
       },
     }),
   );

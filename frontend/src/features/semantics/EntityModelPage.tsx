@@ -195,12 +195,13 @@ function ModelBody({ model }: { model: EntityModel }) {
         </div>
         {(caps.has('admin_data') || caps.has('steward')) && <EntityLinks />}
       </div>
-      <CreateRelationshipDialog
-        open={creating}
-        entities={model.entities}
-        initialKey={focus}
-        onClose={() => setCreating(false)}
-      />
+      {creating && (
+        <CreateRelationshipDialog
+          entities={model.entities}
+          initialKey={focus}
+          onClose={() => setCreating(false)}
+        />
+      )}
       <aside className="flex w-[360px] shrink-0 flex-col gap-da-md border-l border-border px-da-lg pt-da-lg max-[1023px]:w-full max-[1023px]:border-l-0">
         <AsyncRegion state={detail} what="thực thể">
           {(d) => (
