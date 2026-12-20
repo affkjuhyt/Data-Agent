@@ -16,7 +16,8 @@ import { seconds } from './StepTimeline';
 /*
  * The turn panel's "Dữ liệu" tab: every query of the turn, its SQL and its rows. Rows come only
  * from /v1/query-runs/{id}/rows and the SQL only from /sql, so the server decides who reads what
- * (invariant 1 of the turn panel): a 404 is said, never worked around with the answer's rows.
+ * (docs/design/ui.md §5.7): a refusal is said, never filled in with the answer's rows. Only an
+ * older answer, whose steps name no query, shows the rows it carried.
  */
 
 const PAGE = 50;
