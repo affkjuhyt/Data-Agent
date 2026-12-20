@@ -26,7 +26,10 @@ const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 // Test-run lookups fall through to the run handlers, so these go first.
 beforeEach(() => server.resetHandlers(...createHandlers()));
-afterEach(() => navigate.mockReset());
+afterEach(() => {
+  navigate.mockReset();
+  routeId = '';
+});
 afterAll(() => server.close());
 
 const wrap = (ui: React.ReactNode) => render(<ToastProvider>{ui}</ToastProvider>);
@@ -69,6 +72,36 @@ describe('CreateAgentPage', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Kích hoạt' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+  });
+
+  it('a template from the url prefills the draft and sends its uuid', async () => {
+    let sent: { kind: string; template_ref?: string } | undefined;
+    let drafted: { template_ref?: string } | undefined;
+    server.use(
+      http.post('*/v1/agents:draft-from-text', async ({ request }) => {
+        drafted = (await request.clone().json()) as typeof drafted;
+        return undefined;
+      }),
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    routeId = '209dbe2a-4775-5184-a7b2-41acfd77a983';
+    wrap(<CreateAgentPage />);
+    expect(
+      await screen.findByDisplayValue(/So sánh các nguồn và đưa ra danh sách chênh lệch/, {}, SLOW),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW),
+    ).toBeInTheDocument();
+    expect(drafted?.template_ref).toBe(routeId);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+    expect(sent?.template_ref).toBe(routeId);
+    // The draft says monitor; the template says reconcile, and the api refuses a mismatch.
+    expect(sent?.kind).toBe('reconcile');
   });
 
   it('corrected draft lines are sent', async () => {
@@ -176,7 +209,7 @@ describe('CreateAgentPage', () => {
     dataSpace = null;
     try {
       wrap(<CreateAgentPage />);
-      fireEvent.click(await screen.findByRole('button', { name: /Agent Báo cáo định kỳ/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /Báo cáo định kỳ/ }));
       expect(await screen.findByText('Phải hỏi bạn khi')).toBeInTheDocument();
       expect(screen.getAllByText(/Chọn một Data Space ở đầu thanh bên/).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Tạo agent' })).toHaveAttribute(
@@ -190,9 +223,9 @@ describe('CreateAgentPage', () => {
 
   it('starts from a template and cancels back to the team', async () => {
     wrap(<CreateAgentPage />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agent Báo cáo định kỳ/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Báo cáo định kỳ/ }));
     expect(screen.getByLabelText('Bạn muốn agent làm gì?')).toHaveValue(
-      'Soạn bản tin tuần từ chỉ số và biến động, bạn duyệt trước khi gửi',
+      'Tóm tắt chỉ số và điểm cần chú ý cho nhóm của bạn.',
     );
     expect(await screen.findByText('Phải hỏi bạn khi')).toBeInTheDocument();
 

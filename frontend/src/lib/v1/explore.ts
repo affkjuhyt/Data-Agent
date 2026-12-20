@@ -941,14 +941,6 @@ export const setOpenLastUsed = (openLastUsed: boolean, dataSpaceId?: string) =>
 
 export type OnboardingStepKey = 'domain' | 'sources' | 'first_agent' | 'invite';
 
-export interface AgentTemplateChoice {
-  ref: string;
-  title: string;
-  description: string;
-  /** "Đề xuất cho bạn" (recommended) or a plain badge: "Phổ biến", "Nên có". */
-  badge: { label: string; recommended: boolean };
-}
-
 /**
  * PROPOSAL: GET /v1/me/onboarding. The server owns whether the viewer still has to go through
  * it (`state`), so a second browser or a cleared cache does not show it again.
@@ -958,7 +950,6 @@ export interface Onboarding {
   steps: { key: OnboardingStepKey; label: string; state: 'done' | 'current' | 'todo' }[];
   /** "Gói Ngân hàng đã kết nối Core banking, DWH và Sổ cái." */
   context_text: string;
-  templates: AgentTemplateChoice[];
 }
 
 export const getOnboarding = () => okAs<Onboarding>(api.GET('/v1/me/onboarding'));
@@ -968,12 +959,8 @@ export const skipOnboarding = () => okAs<Onboarding>(api.POST('/v1/me/onboarding
 /** PROPOSAL: the viewer went through every step; the server stops showing onboarding. */
 export const completeOnboarding = () => okAs<Onboarding>(api.POST('/v1/me/onboarding:complete'));
 
-/** PROPOSAL: creates the agent from the template and starts a test run on the viewer's data (202). */
-export const tryOnboardingAgent = (templateRef: string) =>
+/** Creates the agent from a built-in template (its id from GET /v1/agent-templates) and starts a test run (202). */
+export const tryOnboardingAgent = (templateId: string) =>
   ok<{ agent_id: string; run_id: string }>(
-    api.POST('/v1/me/onboarding:try-agent', {
-      body: {
-        template_ref: templateRef,
-      },
-    }),
+    api.POST('/v1/me/onboarding:try-agent', { body: { template_ref: templateId } }),
   );

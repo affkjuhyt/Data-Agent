@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
-import { Badge } from '../../design-system/Badge';
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { Notice } from '../../design-system/Notice';
-import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import type { AreaId } from '../../components/shell/areas';
+import { listAgentTemplates } from '../../lib/v1/agentTemplates';
 import {
   getOnboarding,
   completeOnboarding,
@@ -16,14 +15,17 @@ import {
   type OnboardingStepKey,
 } from '../../lib/v1/explore';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import type { components } from '../../lib/v1/schema';
 import { cn } from '../../lib/utils';
 import { BrandBar } from './BrandBar';
+
+type Schemas = components['schemas'];
 
 /*
  * "v3.1 · Onboarding lần đầu [toàn cục]" (2076:5584): a full screen before the app shell, shown
  * while GET /v1/me/onboarding says `pending` (the server holds that flag, not the browser).
- * The four steps on top; the body of "Agent đầu tiên" as drawn: three templates, the
- * recommended one selected, and "Chạy thử <agent>" which creates it and starts a test run.
+ * The four steps on top; the body of "Agent đầu tiên" as drawn: the built-in templates, the
+ * first one selected, and "Chạy thử <agent>" which creates it and starts a test run.
  * The other steps have no frame: their body points to the screen that already does the work
  * (Kết nối nguồn, Người dùng & vai trò). "Bỏ qua, làm sau" records the skip on the server.
  */
@@ -149,16 +151,9 @@ function FirstAgent({
   onBack?: () => void;
   onFinish: (exit?: OnboardingExit) => void;
 }) {
-  const toast = useToast();
-  const [chosen, setChosen] = useState(
-    (data.templates.find((t) => t.badge.recommended) ?? data.templates[0])?.ref,
+  const templates = useV1(['listAgentTemplates', 'builtin'], () =>
+    listAgentTemplates({ source: 'builtin' }),
   );
-  const template = data.templates.find((t) => t.ref === chosen);
-  const tryAgent = useV1Mutation(tryOnboardingAgent, {
-    onSuccess: (started) => onFinish({ area: 'agents', page: 'RUN', id: started.run_id }),
-    onError: (e) => toast({ tone: 'error', message: `Không chạy thử được: ${e.message}` }),
-  });
-
   return (
     <>
       <div className="flex flex-col gap-da-xs">
@@ -168,16 +163,42 @@ function FirstAgent({
           gì ra ngoài.
         </p>
       </div>
+      <AsyncRegion state={templates} what="mẫu agent" skeletonRows={3}>
+        {(list) => <TemplateChoice templates={list.items} onBack={onBack} onFinish={onFinish} />}
+      </AsyncRegion>
+    </>
+  );
+}
+
+function TemplateChoice({
+  templates,
+  onBack,
+  onFinish,
+}: {
+  templates: Schemas['TemplateSummary'][];
+  onBack?: () => void;
+  onFinish: (exit?: OnboardingExit) => void;
+}) {
+  const toast = useToast();
+  const [chosen, setChosen] = useState(templates[0]?.id);
+  const template = templates.find((t) => t.id === chosen);
+  const tryAgent = useV1Mutation(tryOnboardingAgent, {
+    onSuccess: (started) => onFinish({ area: 'agents', page: 'RUN', id: started.run_id }),
+    onError: (e) => toast({ tone: 'error', message: `Không chạy thử được: ${e.message}` }),
+  });
+
+  return (
+    <>
       <div role="radiogroup" aria-label="Mẫu agent" className="flex gap-da-md max-[767px]:flex-col">
-        {data.templates.map((t) => {
-          const active = t.ref === chosen;
+        {templates.map((t) => {
+          const active = t.id === chosen;
           return (
             <button
-              key={t.ref}
+              key={t.id}
               type="button"
               role="radio"
               aria-checked={active}
-              onClick={() => setChosen(t.ref)}
+              onClick={() => setChosen(t.id)}
               className={cn(
                 'flex min-w-0 flex-1 flex-col items-start gap-da-sm rounded-lg bg-card p-da-lg text-left',
                 active
@@ -193,13 +214,8 @@ function FirstAgent({
               >
                 <Icon name="agent" />
               </span>
-              <span className="text-foreground da-heading-3">{t.title}</span>
+              <span className="text-foreground da-heading-3">{t.name}</span>
               <span className="text-muted-foreground da-body-small">{t.description}</span>
-              {t.badge.recommended ? (
-                <StatusChip tone="primary">{t.badge.label}</StatusChip>
-              ) : (
-                <Badge>{t.badge.label}</Badge>
-              )}
             </button>
           );
         })}
@@ -217,9 +233,9 @@ function FirstAgent({
           kind="primary"
           loading={tryAgent.pending}
           disabled={!template}
-          onClick={() => template && tryAgent.run(template.ref)}
+          onClick={() => template && tryAgent.run(template.id)}
         >
-          Chạy thử {template?.title ?? 'agent'}
+          Chạy thử {template?.name ?? 'agent'}
         </Button>
       </div>
     </>

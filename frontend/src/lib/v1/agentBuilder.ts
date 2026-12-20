@@ -4,7 +4,6 @@ import { type Page, V1Error, api, ok, okAs } from './client';
 import type { components } from './schema';
 import type { AgentDef, AgentRun, AgentWire } from './types';
 import { startEvalRun } from './agentControl';
-import { getOnboarding } from './explore';
 import { getMe, type Me } from './me';
 import { formatDate, formatDuration } from '../formatVN';
 
@@ -136,13 +135,6 @@ export interface AgentDraft {
   triggers: Omit<AgentTrigger, 'id'>[];
   lines: DraftLine[];
   warning: string | null;
-}
-
-/** PROPOSAL: the "Hoặc bắt đầu từ mẫu" list; the spec has template_ref but no endpoint for them. */
-export interface AgentTemplate {
-  ref: string;
-  title: string;
-  description: string;
 }
 
 /* ─── UC-13-04: test run ──────────────────────────────────────────────── */
@@ -570,19 +562,6 @@ function readMemory(raw: MemoryWire): AgentMemory {
 
 /* ─── Endpoints ───────────────────────────────────────────────────────── */
 
-/** The onboarding contract is the canonical source for the templates used by agent authoring. */
-export const listTemplates = async (): Promise<Page<AgentTemplate>> => {
-  const onboarding = await getOnboarding();
-  return {
-    items: onboarding.templates.map((template) => ({
-      ref: template.ref,
-      title: template.title,
-      description: template.description,
-    })),
-    next_page_token: '',
-  };
-};
-
 export const draftAgent = async (body: DraftRequest) =>
   readDraft(
     await ok<DraftWire>(api.POST('/v1/agents:draft-from-text', { body })),
@@ -655,16 +634,15 @@ export const saveConfig = async (id: string, body: ConfigInput) =>
     ),
   );
 
-/** 202 with the run's id (RunAccepted); the drawer then reads the run. */
-export const startTestRun = async (id: string, configVersion: number, agentName = '') => {
-  const accepted = await ok<Schemas['RunAccepted']>(
-    api.POST('/v1/agents/{id}/test-runs', {
-      params: { path: { id } },
-      body: {
-        config_version: configVersion,
-      },
-    }),
+/** 202 RunAccepted; 409 with errors[0].field "run_id" while another test run of the agent is open. */
+export const startTrial = (id: string, body: { goal?: string; config_version?: number }) =>
+  ok<Schemas['RunAccepted']>(
+    api.POST('/v1/agents/{id}/test-runs', { params: { path: { id } }, body }),
   );
+
+/** Starts a test run of a saved version; the drawer then reads the run. */
+export const startTestRun = async (id: string, configVersion: number, agentName = '') => {
+  const accepted = await startTrial(id, { config_version: configVersion });
   return getTestRun(accepted.id, agentName);
 };
 

@@ -4,7 +4,6 @@ import type {
   AgentDetail,
   AgentDraft,
   AgentMemory,
-  AgentTemplate,
   AgentTrigger,
   ConfigInput,
   DraftRequest,
@@ -14,6 +13,7 @@ import type {
 } from '../lib/v1/agentBuilder';
 import { readAgent } from '../lib/v1/api';
 import type { AgentWire } from '../lib/v1/types';
+import type { components } from '../lib/v1/schema';
 import { agentsFixture } from './fixtures';
 
 /*
@@ -28,7 +28,12 @@ import { agentsFixture } from './fixtures';
  */
 const page = <T>(items: T[]) => HttpResponse.json({ items, next_page_token: '' });
 
-const problem = (status: number, code: string, detail: string) =>
+const problem = (
+  status: number,
+  code: string,
+  detail: string,
+  errors?: { field: string; message: string }[],
+) =>
   HttpResponse.json(
     {
       type: `https://docs.dataagent/errors/${code}`,
@@ -37,32 +42,70 @@ const problem = (status: number, code: string, detail: string) =>
       code,
       detail,
       trace_id: 'mock',
+      ...(errors ? { errors } : {}),
     },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
 
 const OWNER = { id: 'user-hai-yen', name: 'Đỗ Hải Yến' };
 
-const templatesFixture = (): AgentTemplate[] => [
-  {
-    ref: 'banking/metric-watch',
-    title: 'Theo dõi chỉ số và giải thích biến động',
-    description:
-      'Mỗi sáng thứ Hai, xem chỉ số theo chi nhánh. Nếu chi nhánh nào tăng hơn 10% so với tuần trước thì tìm nguyên nhân và gửi tóm tắt cho tôi qua Teams.',
+type TemplateView = components['schemas']['TemplateView'];
+
+/** The built-in ids are uuid5 of the kind in modules/agent/templates.py, copied as literals. */
+export const BUILTIN_TEMPLATE_IDS = {
+  analysis: '642241c5-26a1-547f-a73b-20c91b53ff47',
+  reconcile: '209dbe2a-4775-5184-a7b2-41acfd77a983',
+  report: 'ec411cab-39fb-5b17-aabc-914848f9d5d6',
+} as const;
+
+const builtinTemplate = (
+  kind: keyof typeof BUILTIN_TEMPLATE_IDS,
+  name: string,
+  description: string,
+): TemplateView => ({
+  id: BUILTIN_TEMPLATE_IDS[kind],
+  name,
+  description,
+  kind,
+  source: 'builtin',
+  skill_count: 0,
+  use_count: 0,
+  can_edit: false,
+  can_delete: false,
+  created_at: null,
+  created_by: null,
+  updated_at: null,
+  from_agent_id: null,
+  skills: [],
+  config: {
+    goal: description,
+    autonomy: 'propose_approve',
+    checkpoints: ['before_write_derived', 'send_external'],
+    denied_actions: ['modify_source_data', 'send_external'],
+    tools: [{ tool: 'query', permission_level: 'read', requires_checkpoint: false }],
   },
-  {
-    ref: 'banking/reconcile-filed',
-    title: 'Đối soát với báo cáo đã nộp',
-    description:
-      'Khi kỳ chốt chuyển sang “Đang chốt”, đối chiếu số trên kho với báo cáo đã nộp và báo cho tôi các dòng lệch vượt ngưỡng trọng yếu.',
-  },
-  {
-    ref: 'general/weekly-brief',
-    title: 'Soạn bản tin tuần',
-    description:
-      'Mỗi chiều thứ Sáu, soạn bản tin tuần từ các chỉ số chính và gửi cho nhóm qua Teams.',
-  },
+});
+
+const templatesFixture = (): TemplateView[] => [
+  builtinTemplate(
+    'analysis',
+    'Phân tích biến động',
+    'Tìm nguyên nhân và bằng chứng cho các thay đổi đáng chú ý.',
+  ),
+  builtinTemplate(
+    'reconcile',
+    'Đối soát số liệu',
+    'So sánh các nguồn và đưa ra danh sách chênh lệch cần xem.',
+  ),
+  builtinTemplate(
+    'report',
+    'Báo cáo định kỳ',
+    'Tóm tắt chỉ số và điểm cần chú ý cho nhóm của bạn.',
+  ),
 ];
+
+/** A skill the copy's Data Space does not let it use: :copy drops it and names it. */
+const RESTRICTED_SKILL = /^skill-private/;
 
 /** The proposal of "P13 · Tạo agent từ mô tả" (2309:19992). */
 function draftFixture(): AgentDraft {
@@ -328,7 +371,7 @@ function memoriesFixture(): AgentMemory[] {
 }
 
 /** "v3.1 · Chi tiết · Kết quả chạy thử agent" (2072:4944), the drawer. */
-function finishedTestRun(run: TestRun): TestRun {
+function finishedTestRun<T extends TestRun>(run: T): T {
   return {
     ...run,
     status: 'succeeded',
@@ -387,12 +430,143 @@ export function createAgentBuilderHandlers() {
   const wire = (agent: AgentDetail) => ({ ...agent, current_config: agent.config });
   const revisions = new Map<string, number>();
   const etagOf = (id: string) => `"${id}-${revisions.get(id) ?? 0}"`;
-  const testRuns = new Map<string, TestRun>();
+  const testRuns = new Map<string, TestRun & { goal: string | null }>();
+  const templates = new Map<string, TemplateView>(templatesFixture().map((t) => [t.id, t]));
+  const templateRevisions = new Map<string, number>();
+  const templateEtag = (id: string) => `"tpl-${id}-${templateRevisions.get(id) ?? 0}"`;
+  const summary = ({
+    config: _config,
+    skills: _skills,
+    from_agent_id: _from,
+    ...rest
+  }: TemplateView) => rest;
   let seq = 0;
   const evalRuns = new Set<string>();
 
   return [
-    http.get('*/v1/agent-templates', () => page(templatesFixture())),
+    http.get('*/v1/agent-templates', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      const q = query.get('q')?.toLowerCase();
+      const source = query.get('source');
+      const all = [...templates.values()];
+      const items = all
+        .filter((t) => !source || t.source === source)
+        .filter((t) => !q || `${t.name} ${t.description ?? ''}`.toLowerCase().includes(q))
+        .map(summary);
+      return HttpResponse.json({
+        items,
+        next_page_token: '',
+        counts: {
+          builtin: all.filter((t) => t.source === 'builtin').length,
+          org: all.filter((t) => t.source === 'org').length,
+        },
+      });
+    }),
+
+    http.get('*/v1/agent-templates/:id', ({ params }) => {
+      const template = templates.get(String(params.id));
+      return template
+        ? HttpResponse.json(template, { headers: { ETag: templateEtag(template.id) } })
+        : problem(404, 'not_found', 'Không tìm thấy mẫu agent.');
+    }),
+
+    http.patch('*/v1/agent-templates/:id', async ({ params, request }) => {
+      const template = templates.get(String(params.id));
+      if (!template) return problem(404, 'not_found', 'Không tìm thấy mẫu agent.');
+      if (template.source === 'builtin')
+        return problem(409, 'invalid_state', 'Mẫu có sẵn không đổi được.');
+      const sent = request.headers.get('If-Match');
+      if (!sent) return problem(428, 'precondition_required', 'Cần If-Match.');
+      if (sent !== templateEtag(template.id))
+        return problem(412, 'precondition_failed', 'Mẫu đã đổi; tải lại rồi thử lại.');
+      const body = (await request.json()) as { name?: string | null; description?: string | null };
+      const next = {
+        ...template,
+        ...(body.name ? { name: body.name } : {}),
+        ...('description' in body ? { description: body.description ?? null } : {}),
+        updated_at: new Date().toISOString(),
+      };
+      templates.set(template.id, next);
+      templateRevisions.set(template.id, (templateRevisions.get(template.id) ?? 0) + 1);
+      return HttpResponse.json(next, { headers: { ETag: templateEtag(template.id) } });
+    }),
+
+    http.delete('*/v1/agent-templates/:id', ({ params }) => {
+      const template = templates.get(String(params.id));
+      if (!template) return problem(404, 'not_found', 'Không tìm thấy mẫu agent.');
+      if (template.source === 'builtin')
+        return problem(409, 'invalid_state', 'Mẫu có sẵn không xoá được.');
+      templates.delete(template.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+
+    http.post('*/v1/agents/:id\\:save-as-template', async ({ params, request }) => {
+      const agent = agents.get(String(params.id));
+      if (!agent?.config) return problem(404, 'not_found', 'Không tìm thấy agent.');
+      const body = (await request.json()) as {
+        name?: string | null;
+        description?: string | null;
+      };
+      const now = new Date().toISOString();
+      const { goal, autonomy, checkpoints, denied_actions, tools, skill_ids, limits } =
+        agent.config;
+      const template: TemplateView = {
+        id: `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`,
+        name: body.name?.trim() || agent.name,
+        description: body.description ?? goal,
+        kind: agent.kind,
+        source: 'org',
+        skill_count: skill_ids.length,
+        use_count: 0,
+        can_edit: true,
+        can_delete: true,
+        created_at: now,
+        created_by: OWNER.name,
+        updated_at: now,
+        from_agent_id: agent.id,
+        skills: skill_ids.map((id) => ({ id, name: null, visible: true })),
+        config: { goal, autonomy, checkpoints, denied_actions, tools, skill_ids, limits },
+      };
+      templates.set(template.id, template);
+      return HttpResponse.json(template, { status: 201 });
+    }),
+
+    http.post('*/v1/agents/:id\\:copy', async ({ params, request }) => {
+      const source = agents.get(String(params.id));
+      if (!source?.config) return problem(404, 'not_found', 'Không tìm thấy agent.');
+      const body = (await request.json()) as { code: string; name: string };
+      if ([...agents.values()].some((a) => a.code === body.code))
+        return problem(409, 'conflict', `Mã ${body.code} đã có agent khác dùng.`);
+      const id = `agent-new-${++seq}`;
+      const now = new Date().toISOString();
+      const skipped = source.config.skill_ids.filter((skill) => RESTRICTED_SKILL.test(skill));
+      const copy: AgentDetail = {
+        ...source,
+        id,
+        code: body.code,
+        name: body.name,
+        status: 'draft',
+        current_config_version: 1,
+        template_ref: null,
+        created_at: now,
+        updated_at: now,
+        spent_this_month: '0',
+        active_runs: 0,
+        waiting_runs: 0,
+        owner: OWNER,
+        config: {
+          ...source.config,
+          id: `cfg-${id}-1`,
+          agent_id: id,
+          version: 1,
+          status: 'draft',
+          created_at: now,
+          skill_ids: source.config.skill_ids.filter((skill) => !RESTRICTED_SKILL.test(skill)),
+        },
+      };
+      agents.set(id, copy);
+      return HttpResponse.json({ ...wire(copy), skipped_skills: skipped }, { status: 201 });
+    }),
 
     http.post(/\/v1\/agents:draft-from-text$/, async ({ request }) => {
       const body = (await request.json()) as DraftRequest;
@@ -406,7 +580,15 @@ export function createAgentBuilderHandlers() {
     http.post('*/v1/agents', async ({ request }) => {
       const body = (await request.json()) as Pick<AgentDraft, 'code' | 'name' | 'kind'> & {
         config: ConfigInput;
+        template_ref?: string | null;
       };
+      const template = body.template_ref ? templates.get(body.template_ref) : undefined;
+      if (body.template_ref && !template)
+        return problem(404, 'not_found', 'Không tìm thấy mẫu agent.');
+      if (template && template.kind !== body.kind)
+        return problem(422, 'validation_failed', 'Loại agent không khớp với mẫu.', [
+          { field: 'kind', message: `Mẫu này dành cho agent loại ${template.kind}.` },
+        ]);
       if (!body.name?.trim() || !body.config?.goal?.trim())
         return problem(422, 'validation_failed', 'Agent cần tên và mục tiêu.');
       if ([...agents.values()].some((a) => a.code === body.code))
@@ -420,7 +602,7 @@ export function createAgentBuilderHandlers() {
         owner_user_id: OWNER.id,
         can_manage: true,
         current_config_version: 1,
-        template_ref: null,
+        template_ref: body.template_ref ?? null,
         created_at: now,
         updated_at: now,
         code: body.code,
@@ -527,17 +709,28 @@ export function createAgentBuilderHandlers() {
     http.post('*/v1/agents/:id/test-runs', async ({ params, request }) => {
       const agent = agents.get(String(params.id));
       if (!agent) return problem(404, 'not_found', 'Không tìm thấy agent.');
-      const { config_version } = (await request.json()) as { config_version: number };
-      const run: TestRun = {
+      const { config_version, goal } = (await request.json()) as {
+        config_version?: number;
+        goal?: string | null;
+      };
+      const open = [...testRuns.values()].some(
+        (r) => r.agent_id === agent.id && ['queued', 'planning', 'running'].includes(r.status),
+      );
+      if (open)
+        return problem(409, 'invalid_state', 'Agent đang có một lượt chạy thử.', [
+          { field: 'run_id', message: 'Agent đang có một lượt chạy thử; đợi lượt đó xong.' },
+        ]);
+      const run: TestRun & { goal: string | null } = {
         id: `test-run-${++seq}`,
         agent_id: agent.id,
         agent_name: agent.name,
-        config_version,
+        config_version: config_version ?? agent.current_config_version ?? 1,
         status: 'running',
         cost: '0',
         started_at: new Date().toISOString(),
         finished_at: null,
         is_test: true,
+        goal: goal ?? null,
         test_steps: [],
         test_report: null,
       };
@@ -546,6 +739,39 @@ export function createAgentBuilderHandlers() {
         { id: run.id, status: run.status, poll_after_ms: 1000 },
         { status: 202, headers: { Location: `/v1/runs/${run.id}` } },
       );
+    }),
+
+    // Only the test runs made here; a list without ?is_test falls through to handlers.ts.
+    http.get('*/v1/runs', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      if (query.get('is_test') !== 'true') return undefined;
+      const agentId = query.get('agent_id');
+      const items = [...testRuns.values()]
+        .filter((r) => !agentId || r.agent_id === agentId)
+        .reverse()
+        .map((r) => ({
+          id: r.id,
+          agent_id: r.agent_id,
+          data_space_id: team[0].data_space_id,
+          config_version: r.config_version,
+          status: r.status,
+          trigger_kind: 'test',
+          trigger_ref: null,
+          current_step: null,
+          cost: r.cost,
+          tokens: 0,
+          depth: 0,
+          is_test: true,
+          parent_run_id: null,
+          initiated_by: null,
+          as_of: null,
+          goal: r.goal,
+          started_at: r.started_at,
+          finished_at: r.finished_at,
+          created_at: r.started_at,
+          hitl_count: 0,
+        }));
+      return page(items);
     }),
 
     // Test runs only; any other id falls through to the run handlers of handlers.ts.

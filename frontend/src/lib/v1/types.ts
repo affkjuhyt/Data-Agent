@@ -259,6 +259,8 @@ export type AgentRun = Omit<
   code: string;
   /** The goal in words; "Lượt chạy của <agent>" without the PROPOSAL field. */
   title: string;
+  /** What the run was asked to do; set on a test run that tried an unsaved goal. */
+  goal?: string | null;
   initiated_label: string | null;
   trigger_text: string | null;
   hitl_count: number | null;

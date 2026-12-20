@@ -271,6 +271,7 @@ function readRun(raw: RunWire): AgentRun {
     eta_text: raw.eta_text ?? null,
     code: raw.code ?? `#${raw.id.slice(0, 8)}`,
     title: raw.title ?? '',
+    goal: raw.goal ?? null,
     initiated_label: raw.initiated_label || INITIATED[raw.trigger_kind] || null,
     trigger_text: raw.trigger_text ?? null,
     hitl_count: raw.hitl_count ?? null,
@@ -294,7 +295,7 @@ export const listAgents = async (): Promise<Page<AgentDef>> => {
 };
 
 export const listRuns = async (
-  query: { status?: RunStatus; agent_id?: string; page_token?: string } = {},
+  query: { status?: RunStatus; agent_id?: string; is_test?: boolean; page_token?: string } = {},
 ): Promise<Page<AgentRun>> => {
   const [page, agents] = await Promise.all([
     okAs<Page<RunWire>>(api.GET('/v1/runs', { params: { query: { ...ALL, ...query } } })),

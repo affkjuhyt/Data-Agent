@@ -153,7 +153,7 @@ async function failure(res: Response): Promise<V1Error> {
 const etags = new Map<string, string>();
 // Paths below ROOT (which ends in /v1), as kernel/etag.py REQUIRED lists them.
 const IF_MATCH_REQUIRED =
-  /^\/(pipelines|data-products|datasets|metrics|workspaces|sources|collections|agents)\/[^/:]+$/;
+  /^\/(pipelines|data-products|datasets|metrics|workspaces|sources|collections|agents|agent-templates)\/[^/:]+$/;
 
 async function readTag(request: Request, path: string): Promise<string | null> {
   const headers = new Headers({ Accept: 'application/json' });

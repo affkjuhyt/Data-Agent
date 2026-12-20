@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { Onboarding } from '../lib/v1/explore';
 import type { components } from '../lib/v1/schema';
+import { BUILTIN_TEMPLATE_IDS } from './agentBuilder';
 
 /*
  * Khám phá (2140:15461 and its states), the full-screen artifact (2074:4442) and the onboarding
@@ -473,26 +474,6 @@ function onboardingFixture(): Onboarding {
       { key: 'invite', label: 'Mời đồng nghiệp', state: 'todo' },
     ],
     context_text: 'Gói Ngân hàng đã kết nối Core banking, DWH và Sổ cái.',
-    templates: [
-      {
-        ref: 'tpl-metric-monitor',
-        title: 'Agent Giám sát chỉ số',
-        description: 'Theo dõi 18 chỉ số rủi ro, báo khi vượt ngưỡng và tự tìm nguyên nhân',
-        badge: { label: 'Đề xuất cho bạn', recommended: true },
-      },
-      {
-        ref: 'tpl-periodic-report',
-        title: 'Agent Báo cáo định kỳ',
-        description: 'Soạn bản tin tuần từ chỉ số và biến động, bạn duyệt trước khi gửi',
-        badge: { label: 'Phổ biến', recommended: false },
-      },
-      {
-        ref: 'tpl-data-quality',
-        title: 'Agent Chất lượng dữ liệu',
-        description: 'Kiểm tra dữ liệu sau mỗi lần ETL, báo bất thường và xung đột nguồn',
-        badge: { label: 'Nên có', recommended: false },
-      },
-    ],
   };
 }
 
@@ -706,7 +687,7 @@ export function createExploreHandlers() {
     }),
     http.post('*/v1/me/onboarding\\:try-agent', async ({ request }) => {
       const body = (await request.json()) as { template_ref: string };
-      if (!onboarding.templates.some((t) => t.ref === body.template_ref))
+      if (!Object.values(BUILTIN_TEMPLATE_IDS).some((id) => id === body.template_ref))
         return problem(422, 'invalid_request', 'Không có mẫu agent này.');
       onboarding = {
         ...onboarding,
