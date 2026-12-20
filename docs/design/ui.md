@@ -210,8 +210,9 @@ Việc chờ người quyết không có trang hay app riêng ([D99](../DECISION
 trang của đối tượng nó nói tới ([database](database.md) §4.5), trong khối "Việc chờ bạn ở đây"
 (`features/inbox/SubjectRequests`) ở đầu nội dung trang: mọi yêu cầu mở của đối tượng đó, ai phải quyết cũng vậy,
 mỗi dòng có tiêu đề, mức rủi ro, hạn và nút "Xem và quyết định"; dòng người khác phải quyết ghi "Giao cho <tên>".
-Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối tượng ở `SUBJECT_PAGE`
-(`features/inbox/subjectRoute.ts`); yêu cầu không gắn đối tượng mở trên Trang chủ.
+Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối tượng ([database](database.md) §4.5) ở `SUBJECT_PAGE`
+(`features/inbox/subjectRoute.ts`), ví dụ `feedback` mở `data/FEEDBACK/<id>` (§4.5); yêu cầu không gắn đối tượng mở trên
+Trang chủ.
 
 - **Ngăn kéo yêu cầu** (`RequestDrawer`, gắn một lần trong `AppShell`) mở theo `?request=<id>` trên trang bất kỳ,
   nên link chia sẻ được: đề xuất, tác động, các lựa chọn và quyết định; nút quyết định chỉ hiện khi `can_decide`
@@ -306,6 +307,15 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   (cột chọn từ `GET /v1/datasets/{id}`, quan hệ vào `pending_review`) và quyết định entity link cho `admin_data`
   hoặc `steward` (xác nhận cần `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
   không có bộ lọc domain; chỉ số đã lưu trữ vẫn liệt kê.
+- **Phản hồi câu trả lời** (`data/FEEDBACK`, `features/feedback/FeedbackPage`, mẫu A; cửa vào dưới Chỉ số, cạnh Error Book,
+  chỉ cho người giữ `approve`, người khác nhận `AccessDenied`): `GET /v1/feedback` ([api](api.md) §7.9). Thanh số đếm
+  Tốt / Chưa tốt / Báo sai trong kỳ; lọc theo đánh giá, lý do, trạng thái và kỳ (mặc định 30 ngày) ở server; bảng
+  thời điểm, câu hỏi ("(hội thoại đã xoá)" khi hội thoại đã xoá, D100), đánh giá, lý do, người gửi, trạng thái; "Tải
+  thêm" theo cursor. `/data/feedback/<id>` mở `FeedbackPanel`: `SubjectRequests` kind `feedback`, câu hỏi, tóm tắt câu
+  trả lời, biên nhận, điều người báo viết, rồi Từ chối (bắt buộc lý do), Xác nhận, Xác nhận và thêm vào bộ eval
+  (form: bộ eval đang mở của Data Space, đáp án mặc định là con số người báo, hành động đúng mặc định `answer`; gọi
+  PATCH rồi `:to-eval`, lỗi ở bước sau thì thử lại chỉ `:to-eval`). Phản hồi của chính mình không có nút quyết. Chưa
+  có `GET /v1/feedback/{id}`: panel tìm id trong các dòng đã tải, ngoài đó báo không thấy.
 
 ## 5. Hỏi đáp
 
@@ -332,8 +342,8 @@ và mở lại được.
 - Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
 - Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), đoạn trích dẫn (`CitationPassagePanel`), "Bối
-  cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu, mùa vụ, quy tắc nội bộ agent đọc kèm số), Báo sai
-  (`ReportDialog`), Lưu vào tri thức (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
+  cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu, mùa vụ, quy tắc nội bộ agent đọc kèm số), Lưu vào tri thức
+  (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
 
 ### 5.2 Ô hỏi
 
@@ -354,7 +364,7 @@ và mở lại được.
 
 `useQuestionStream` (`features/ask/hooks/useQuestionStream.ts`): `POST /v1/questions` (202, cần
 `X-Data-Space`), đọc `GET /v1/questions/{id}/stream` với `Last-Event-ID` tới sự kiện `done`, rồi
-`GET /v1/answers/{id}`. Mỗi lượt giữ `questionId` và `answerId` của server, nên Báo sai, Lưu tri thức, Biên
+`GET /v1/answers/{id}`. Mỗi lượt giữ `questionId` và `answerId` của server, nên 👍/👎, Lưu tri thức, Biên
 nhận và Xuất thao tác trên câu trả lời thật. Mở lại một cuộc trò chuyện: lượt đã xong đọc các bước qua
 `GET /v1/questions/{id}/steps`; lượt còn chạy theo luồng từ sự kiện đầu. Các sự kiện và hình của một bước
 ở [agent](agent.md).
@@ -374,10 +384,15 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
 5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc, rồi SQL đã chạy.
 6. **"Cách làm · N bước · T giây"** (`StepTimeline`, §5.7), đóng sẵn, chỉ khi lượt đã dừng.
 7. Hàng tin cậy khi nhãn chưa nằm trên số (§5.6): nhãn, phần chia nhãn, `ConfidenceMeter`, `VerifierBadge`,
-   "Đang kiểm tra" khi người hỏi đã báo sai.
+   "Đang kiểm tra" khi câu trả lời đang được duyệt (`under_review`, [api](api.md) §7.9) hoặc người đọc vừa báo sai.
 8. Tối đa ba nút "Hỏi tiếp", không trùng nhau.
-9. `TurnFooter`: giờ, Hỏi lại, Báo sai, Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức, Lưu vào
-   phiên). Không có nút thích ([D65](../DECISIONS.md)).
+9. `TurnFooter`: giờ, Hỏi lại, 👍/👎 (`TurnFeedback`), Sao chép, Biên nhận (khi có), "…" (Xuất…, Lưu vào tri thức,
+   Lưu vào phiên) ([D105](../DECISIONS.md)). Nút đã bấm đậm theo `my_feedback` của câu trả lời, nên tải lại vẫn thấy.
+   👍 gửi `up` và toast "Cảm ơn phản hồi". 👎 gửi ngay `down` không lý do rồi mở popover "Vì sao chưa tốt?" gắn vào
+   nút: chip "Sai ở đâu?" (sáu `error_kind`: Hiểu sai câu hỏi, Sai chỉ số, Sai kỳ, Sai con số, Sai tài liệu, Khác),
+   "Ghi chú", "Con số hoặc cách hiểu đúng" và ô "Gửi người phụ trách dữ liệu xem; nếu đúng, thêm vào bộ câu hỏi
+   chuẩn". Gửi ghi `down` kèm lý do, hoặc `wrong` khi ô được đánh dấu (khi đó chip bắt buộc); đóng mà không gửi thì
+   giữ `down`. Không có bỏ đánh giá: bấm lại chỉ đổi. Phiếu bị server từ chối thì nút trở lại và toast lỗi.
 
 Một timeline không bao giờ là khối duy nhất của lượt.
 

@@ -255,7 +255,8 @@ Gói giữ `ErrorCode`/`Refusal` (`errors.py`, §9), `TrustCode` (`trust.py`, §
 
 `GET /v1/answers/{id}` trả `AnswerView` (`qa/schemas.py`): các cột của `qa.answer` (`kind`, `text`, `figures`,
 `chart_spec`, `citations`, `blocks`, `follow_ups`, `number_check`, `data_product_id`, `product_scope`, …) cộng
-`trust_code` và `trust: AnswerTrust`, và `under_review` khi câu trả lời bị báo sai mà chưa xử lý.
+`trust_code` và `trust: AnswerTrust`, `under_review` khi câu trả lời đang được duyệt và `my_feedback` của người đọc
+(§7.9).
 
 `trust_code` (`TrustCode`; thang và quy tắc ở [agent](agent.md) §11.2) do worker đặt, CSDL giữ ở `qa.answer.trust_code`;
 màn hình tự đổi ra chữ, không đọc mức từ nhãn tiếng Việt. `AnswerTrust` là `qa.answer.envelope`: `path` (`verified`,
@@ -313,6 +314,46 @@ Không có hợp đồng `ClarificationRequest` riêng. Hỏi lại là kế ho�
 `options` (`agentic/plan.py`), giới hạn vòng và số lựa chọn theo người đọc ở `clarify_policy.py`; trên luồng là sự
 kiện `clarification`, câu trả lời có `kind = clarification`. Chi tiết ở [agent](agent.md).
 
+### 7.9 Phản hồi trên câu trả lời
+
+`POST /v1/answers/{id}/feedback` nhận `rating` (`up`, `down`, `wrong`), `error_kind`, `expected_value`, `comment`
+(`qa/routes.create_feedback`, dưới khoá dòng câu trả lời). `qa.feedback.status` là `open`, `in_review`, `confirmed`,
+`rejected`, `superseded` ([D105](../DECISIONS.md)):
+
+- Mỗi người một đánh giá hiện hành: một `up`/`down` mới đổi các dòng `up`/`down` **`open`** của cùng người trên câu
+  trả lời đó thành `superseded`. Dòng `in_review`, dòng đã quyết và dòng `wrong` không bao giờ bị thay. Partial unique
+  index `feedback_answer_id_user_id_idx` `(answer_id, user_id) WHERE rating IN ('up','down') AND status = 'open'`.
+- Dòng mở một yêu cầu duyệt là dòng người duyệt quyết, nên ghi `in_review` ngay trong giao dịch tạo nó: một báo sai
+  (`wrong`, trigger `reported_wrong`), hoặc lượt `down` làm số người 👎 chạm đúng `DOWN_VOTES_FOR_REVIEW` (3) trong
+  `DOWN_VOTE_WINDOW` (7 ngày; trigger `down_votes`). Không client nào PATCH một dòng sang `in_review`.
+- Một vòng 👎 chỉ đếm các `down` chưa quyết (`open`/`in_review`) tạo sau lần quyết `down` gần nhất của câu trả lời;
+  người bấm 👎 lại không là người mới. Đang có một `down` `in_review` trên câu trả lời thì không mở yêu cầu `down_votes`
+  thứ hai; một báo sai đang mở không chặn nó.
+- Yêu cầu `data_review` ghi `subject = ('feedback', <id>)`, giao cho steward, hoặc `admin_data` khi steward bị một
+  chính sách quyền nhắm tới (`review.restricted`); người báo luôn bị loại.
+- `under_review` của `AnswerView` (`review.under_review`): có dòng `wrong` ở `open`/`in_review`, hoặc dòng `down` ở
+  `in_review`. Không hết hạn theo thời gian; hết khi dòng đó được quyết. `my_feedback` (`{id, rating, error_kind,
+  status}`) là dòng mới nhất của người đọc, mọi `rating`, trừ `superseded`; chỉ `GET /v1/answers/{id}` có nó.
+- `up` chỉ được lưu và đếm; `up` trên câu trả lời từ SQL khám phá (`plan.steps.path = exploratory_sql`) phát
+  `feedback.liked`, `worker_agent/liked.py` biến nó thành truy vấn mẫu nháp cho steward duyệt.
+
+Người giữ `approve` của Data Space:
+
+- `GET /v1/feedback` (`qa/feedback_list.py`): lọc `rating`, `status` (lặp được, không nhận `superseded`), `error_kind`,
+  `from`, `to`; keyset `(created_at, id)`, mới nhất trước; `counts {up, down, wrong}` theo cùng bộ lọc trừ `rating`,
+  bỏ `superseded` trừ khi lọc theo trạng thái. Mỗi dòng kèm câu hỏi, `answer_summary` (280 ký tự),
+  `conversation_deleted`, `reporter_name`. Người đọc bị một chính sách quyền nhắm tới (`review.restricted`) thì mọi
+  dãy chữ số trong `answer_summary`, `question`, `expected_value`, `comment` và `reason` thành "…".
+- `PATCH /v1/feedback/{id}`: `open`/`in_review` → `confirmed`/`rejected`, ghi `reviewer_id`, `decided_at`, phát
+  `feedback.confirmed`/`feedback.rejected`; quyết là cuối. Quyết trong hộp duyệt đi `hitl.resolved` tới
+  `worker_agent/feedback_reviews.py`, bỏ qua dòng đã quyết, nên hai đường không quyết hai lần.
+- `POST /v1/feedback/{id}:to-eval`: chỉ dòng `confirmed` chưa có `eval_item_id`, bộ eval đang mở của cùng Data Space;
+  `expected` mặc định là `expected_value` của người báo, `expected_action` mặc định `answer` (khi đó thiếu đáp án là
+  422). Giữ trước `eval_item_id` và phát `feedback.sent_to_eval`; mục eval tạo ở [evaluation](evaluation.md) §10.
+- BR-62: người báo không PATCH hay `:to-eval` phản hồi của mình (403 `forbidden`, `kernel/approval.two_people`) trừ khi
+  tổ chức bật tự duyệt; khi đó route ghi dòng kiểm toán `self_approval` (`feedback.review`, `feedback.to_eval`,
+  [database](database.md) §4.1).
+
 ## 8. Sự kiện outbox
 
 Module ghi sự kiện vào `<schema>.outbox` trong giao dịch đổi dữ liệu; worker nhận và gọi handler
@@ -333,6 +374,7 @@ qua ranh giới khối:
 | `document.indexed` | `worker_document/handler.py` (`document.outbox`) | `worker_agent/documents/indexed.py` |
 | `knowledge_run.requested` | api `context/routes_knowledge.py` (`context.outbox`) | `worker_agent/knowledge_lint.py` |
 | `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler (PL-28) |
+| `feedback.sent_to_eval` | api `qa/routes.py` (`qa.outbox`): `feedback_id`, `eval_item_id`, `eval_set_id`, `question_id`, `conversation_id`, `expected`, `expected_action` | `worker_agent/feedback_to_eval.py`: tạo mục eval ([evaluation](evaluation.md) §10) |
 | `job.failed` | `worker_ingest/worker.py` (`ingest.outbox`): lần lỗi thứ ba liên tiếp | `worker_agent/ingest_notices.py`: nguồn `needs_fix`, cảnh báo chủ nguồn ([data](data.md) §3.4) |
 | `job.columns_added` | `worker_ingest/worker.py` (`ingest.outbox`): job `continue_and_notify` nhận cột mới | `worker_agent/ingest_notices.py`: cảnh báo chủ nguồn ([data](data.md) §3.3) |
 | `audit.requested` | module api, worker, trigger (`qa`, `governance`) | worker `audit_requests.py`: một dòng `audit.audit_log` ([database](database.md) §6) |

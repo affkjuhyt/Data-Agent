@@ -120,6 +120,7 @@ async def test_a_review_decided_in_the_inbox_decides_the_report_and_tells_the_re
     assert seed.one("SELECT status FROM qa.feedback WHERE id = %s", confirmed) == "confirmed"
 
 
+@pytest.mark.req("AC-07-06-02")
 async def test_a_report_sent_to_an_eval_set_becomes_its_item(seed: Seed) -> None:
     """feedback.sent_to_eval from qa.outbox (feedback_to_eval.py): the item :to-eval reserved,
     asked with the conversation's earlier turns, once however often the event comes."""

@@ -143,7 +143,7 @@ này; người kiểm đọc qua route của module `governance`.
 `inbox.hitl_request.subject_kind` và `subject_id` nêu đối tượng mà yêu cầu nói về, để trang của đối tượng đó liệt
 kê yêu cầu đang mở. `subject_kind` thuộc `libs/contracts/hitl_subject.SubjectKind` (`agent_run`, `metric`,
 `dataset`, `data_product`, `document`, `knowledge_page`, `skill`, `pipeline`, `forecast_model`, `period_close`,
-`source`, `report_schedule`, `agent`); CHECK buộc hai cột cùng rỗng hoặc cùng có; chỉ mục một phần
+`source`, `report_schedule`, `agent`, `feedback`); CHECK buộc hai cột cùng rỗng hoặc cùng có; chỉ mục một phần
 `(subject_kind, subject_id, status) WHERE status = 'open'`. Yêu cầu không có trang đối tượng để cả hai rỗng.
 Bên mở yêu cầu tính đối tượng (với đề xuất: `worker_agent/proposals.SUBJECT_OF_PROPOSAL`) và gửi nó trong payload
 `hitl.requested`; `worker_agent/hitl.open_request` ghi hai cột.

@@ -1,6 +1,6 @@
 """qa.feedback keeps one current vote per person per answer; a feedback can be an inbox request subject.
 
-A reader changing a vote supersedes the old one (spec 2026-12-20 quick feedback): status gains
+A reader changing a vote supersedes the old one (D105): status gains
 `superseded`, and a partial unique index allows one open up/down row per (answer, person). A vote
 in review or decided is never superseded: a feedback that opened a review still pending in the
 inbox is put in review first, then open votes already duplicated keep the newest and are marked

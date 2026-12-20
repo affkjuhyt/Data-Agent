@@ -15,7 +15,7 @@ const pressedLook = (pressed: boolean) =>
   pressed ? 'bg-accent text-foreground' : 'text-muted-foreground';
 
 /*
- * 👍 / 👎 under an answer (spec quick feedback §3.1). A vote shows at once and is undone with a
+ * 👍 / 👎 under an answer. A vote shows at once and is undone with a
  * toast if the server refuses it. 👎 records `down` as it opens its reasons, as ChatGPT does;
  * Gửi adds them, or sends the answer to the steward as `wrong`, which then needs a reason.
  */

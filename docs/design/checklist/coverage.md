@@ -1234,7 +1234,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | AC | Loại | Tiêu chí | Cách kiểm | Trạng thái | Test |
 | --- | --- | --- | --- | --- | --- |
 | AC-07-06-01 | Chính | Cho eval_set 120 câu có đáp án / Khi bấm “Chạy lại toàn bộ” / Thì có eval_run với số đúng, sai, từ chối đúng, 120 eval_result chấm ba tầng (cách hiểu, con số, hành vi), so với lần trước; bảng câu sai có mong đợi, cách… | Đánh giá agent, E2E | todo | `tests/integration/worker_agent/test_eval_runs.py`, `tests/integration/worker_agent/test_semantic_review.py` |
-| AC-07-06-02 | Thay thế | Cho báo sai đã xác nhận ở UC-01-05 / Khi đưa vào bộ / Thì eval_set có eval_item mới trỏ feedback đó | CSDL | todo | `tests/integration/api/test_qa_answers.py` |
+| AC-07-06-02 | Thay thế | Cho báo sai đã xác nhận ở UC-01-05 / Khi đưa vào bộ / Thì eval_set có eval_item mới trỏ feedback đó | CSDL | todo | `tests/integration/api/test_qa_answers.py`, `tests/integration/worker_agent/test_feedback_reviews.py` |
 | AC-07-06-03 | Ngoại lệ | Cho câu có đáp án theo kỳ cũ đã đổi hợp lệ / Khi AC03 cập nhật đáp án không ghi lý do / Thì bị từ chối; có lý do thì đáp án mới được lưu | API | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-06-04 | Quy tắc | Cho đề xuất có eval_run giảm số câu đúng / Khi gắn kết quả / Thì đề xuất mang cờ bị chặn cho tới khi người duyệt xem từng câu bị đổi | CSDL | todo | `tests/integration/api/test_inbox_eval.py` |
 | AC-07-06-05 | Quy tắc | Cho Data Space chưa mở có tỷ lệ đúng 88% / Khi thêm người dùng mới / Thì bị chặn; Data Space đang mở tụt từ 91% xuống 89% thì người phụ trách và AC05 nhận báo | API, CSDL | todo | `tests/integration/api/test_org_admin.py`, `tests/integration/worker_agent/test_eval_runs.py` |

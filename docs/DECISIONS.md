@@ -72,7 +72,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D62 | 12/10/2026 | Mỗi schema có outbox riêng, kể cả `audit` | Sự kiện đi cùng giao dịch của chính schema đó | hiệu lực |
 | D63 | 01/11/2026 | Seed tài liệu DS-AW sinh bằng bộ đọc cũ; xử lý lại một tài liệu thì đọc lại bằng bộ đọc đang chạy | — | hiệu lực |
 | D64 | 02/11/2026 | Không hiện SQL trong bước hay khối trả lời; SQL lấy qua `GET /v1/query-runs/{id}/sql` (cần `view_detail`, có ghi kiểm toán) | Xem SQL là một quyền riêng | hiệu lực |
-| D65 | 02/11/2026 | Không có nút thích/không thích; chip bộ lọc chỉ để đọc | — | hiệu lực |
+| D65 | 02/11/2026 | Không có nút thích/không thích; chip bộ lọc chỉ để đọc | — | thay bởi D105 |
 | D66 | 03/11/2026 | Dự báo huấn luyện dưới danh nghĩa chủ metric; model chỉ được dùng khi MASE < 1 trên ≥ 6 điểm cắt; LLM không chọn thuật toán | Dự báo phải hơn ngây thơ và có người chịu trách nhiệm | hiệu lực |
 | D67 | 12/11/2026 | Không xuất PDF; báo cáo mặc định là HTML | — | hiệu lực |
 | D68 | 12/11/2026 | Luật chất lượng dùng tên và dạng kết quả của Great Expectations, không cài GX; Soda bị loại vì giấy phép ELv2 | Từ vựng chuẩn, không thêm engine | hiệu lực |
@@ -112,6 +112,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D102 | 20/12/2026 | Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy | Khoá đã dừng mọi lượt và trigger; hai trạng thái dừng cho agent làm người dùng lẫn lộn | hiệu lực |
 | D103 | 20/12/2026 | Đích của trigger `agent_call` là `condition.agent_id`, không thêm cột | Điều kiện đã là chỗ trigger khai tham số; `PUT triggers` và `:retire` kiểm đích ở đó | hiệu lực |
 | D104 | 20/12/2026 | `PATCH /v1/agents/{id}` bắt buộc `If-Match` (thiếu thì 428, lệch thì 412) | ETag băm cả agent kèm lượt chạy, nên ghi mù có thể đè thay đổi của người khác | hiệu lực |
+| D105 | 20/12/2026 | 👍/👎 trên mọi câu trả lời; mỗi người một đánh giá hiện hành; báo sai không bị thay; phản hồi đã xác nhận vào bộ eval được chấm ngay. Lệch bản yêu cầu: báo sai, và lượt 👎 chạm ngưỡng, bắt đầu ở `in_review` chứ không `open` (AC-01-05-01), vì đó là dòng người duyệt quyết | Phản hồi người dùng là nguồn ca eval thật | hiệu lực |
 
 ## 2. Họ ID cũ
 

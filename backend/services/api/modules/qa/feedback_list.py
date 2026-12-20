@@ -1,4 +1,4 @@
-"""A2 group Hỏi đáp: the steward's list of a Data Space's feedback (spec quick feedback §3.2)."""
+"""A2 group Hỏi đáp: the steward's list of a Data Space's feedback."""
 
 from __future__ import annotations
 

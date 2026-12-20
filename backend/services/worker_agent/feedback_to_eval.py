@@ -1,4 +1,4 @@
-"""A confirmed report a reviewer sends to an eval set becomes its item (spec quick feedback §3.4).
+"""A confirmed report a reviewer sends to an eval set becomes its item.
 
 POST /v1/feedback/{id}:to-eval reserves the item's id on the feedback and emits
 feedback.sent_to_eval (BR-83). The item asks the question with the conversation's earlier turns

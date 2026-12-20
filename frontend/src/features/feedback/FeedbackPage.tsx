@@ -22,7 +22,7 @@ import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { FeedbackPanel, KIND_LABEL, RATING_LABEL, STATUS } from './FeedbackPanel';
 
 /*
- * Phản hồi câu trả lời (spec quick feedback §3.3): pattern A over the Data Space's 👍/👎 and
+ * Phản hồi câu trả lời: pattern A over the Data Space's 👍/👎 and
  * reports, for whoever holds `approve`. Rating, reason, status and period are the server's filters
  * and its counts; the table searches, sorts and pages what has loaded. /data/feedback/<id> opens
  * that feedback's panel.
