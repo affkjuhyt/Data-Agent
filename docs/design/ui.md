@@ -278,6 +278,36 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   ETag cũ và đọc lại trước lần ghi sau (`lib/v1/client.ts`).
 - `make approve-space` duyệt cả một Data Space theo đúng các route đó; người vẫn quyết.
 
+### 4.5 Màn của Agents, Phân tích và Dữ liệu
+
+- **Agents** (`AgentTeamPage`, mẫu A): lọc theo trạng thái có số đếm, cột người sở hữu, ngân sách tháng và đã chi,
+  phiên bản đang chạy; hàng loạt khoá, mở khoá, cho nghỉ hưu (`:retire`, 409 kèm lý do từng agent; `useBulkAction`
+  ghép tên agent với lý do). Không có thao tác tạm dừng agent; tạm dừng là của lượt chạy, ở trang lượt.
+  `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
+  mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
+  triển khai, bản đang phục vụ đứng đầu, rollback ở đó. Cả hai trang có `SubjectRequests` kind `agent`.
+- **Agent Review** (`EvaluatePage`, mẫu E): `GET /v1/deployments` liệt kê mọi đợt triển khai; ba thẻ Đang triển
+  khai, Chờ duyệt, Rollback 30 ngày (đếm theo `finished_at`, tối đa 500 dòng mỗi trạng thái). Chọn một dòng
+  (`/evaluate/<deployment_id>`) mở tiêu chí, lưu lượng, rollback và thêm case; tab Dòng thời gian (`EvalTimeline`)
+  chạy lại bộ, sửa case (`PATCH /v1/eval-items/{id}`, đổi đáp án phải có lý do). `EvalReport` là bảng lượt và câu
+  sai chung của timeline và `ContextEvalPage`.
+- **Tools và Skills** (`ManagePage`): panel công cụ hiện checkpoint mặc định và agent đang dùng, đọc chi tiết từng
+  agent khi panel mở (chưa có route tổng hợp). Thư viện kỹ năng hiện nhóm, nguồn gốc, chạy được hay không, bản đang
+  thử, bản thay thế; trang phiên bản có `:retire`, trang đề xuất có `:accept`. Trường API không có thì không vẽ.
+- **Agent → Agent** (`OrchestrationPage`): danh sách lượt có con (`GET /v1/runs?has_children`), cây nhiệm vụ,
+  huỷ, chạy lại (ẩn khi đã có nhánh chạy lại sau), sửa kế hoạch lượt dẫn. Sự kiện của lượt dẫn đọc bằng polling
+  5 giây cho `steward`, dừng khi `done`. Agent gọi agent khai bằng trigger `agent_call` với `condition.agent_id`;
+  `PUT triggers` từ chối đích đã nghỉ hưu hoặc ngoài Data Space (422), `:retire` từ chối khi agent còn là đích.
+- **Trang chủ**: bản tin và tiến độ làm quen như §3.7.
+- **Prompt → Agent** (`CreateAgentPage`): `POST /v1/agents` nhận tên, mục tiêu và checkpoint; các dòng sửa được
+  chỉ là ba trường đó, dòng khác chỉ đọc kèm "Sửa sau khi tạo".
+- **Chip "cách hiểu"** của Hỏi đáp: chủ câu hỏi sửa bộ lọc, kỳ, so sánh, kiểu phân tích; `PATCH
+  /v1/questions/{id}/plan` rồi chạy lại, màn đọc tiếp luồng sau sự kiện cuối của lượt cũ.
+- **Semantic models**: thực thể (mẫu D) có tìm nút, zoom, measure và dimension đầy đủ, tạo quan hệ cho `steward`
+  (cột chọn từ `GET /v1/datasets/{id}`, quan hệ vào `pending_review`) và quyết định entity link cho `admin_data`
+  hoặc `steward` (xác nhận cần `reference_entity_id`, BR-169). Chỉ số hiện người sở hữu, cấu thành và nơi dùng,
+  không có bộ lọc domain; chỉ số đã lưu trữ vẫn liệt kê.
+
 ## 5. Hỏi đáp
 
 Mẫu H, ở `analyst/ASK` (`features/ask/`). Một cuộc trò chuyện có URL `/analyst/ask/<conversation_id>`
@@ -452,4 +482,4 @@ MSW chỉ cho dev và test (`frontend/src/mocks/`, `handlers.ts` gộp các mock
 ## 7. Khoảng trống API
 
 Khối và màn chưa có route `/v1` (không có trong `backend/services/api/catalogue/a2_endpoints.json`) là việc mở ở
-[BACKLOG](../BACKLOG.md): UI-11 (Trang chủ, thay đổi gần đây, con số tổng của danh sách), UI-24 … UI-28.
+[BACKLOG](../BACKLOG.md): UI-11 (Trang chủ, thay đổi gần đây, con số tổng của danh sách), UI-24 … UI-35.
