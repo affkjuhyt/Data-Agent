@@ -12,7 +12,7 @@ Bảy khối ứng dụng, một SPA và một Job migration. Mỗi khối là m
 | Khối | Mã | Việc | Vai trò CSDL |
 | --- | --- | --- | --- |
 | `api` | `backend/services/api` | Mọi module `/v1` phục vụ yêu cầu đồng bộ (21 package, mỗi package một schema), `POST /mcp`, cổng A2 | `svc_<schema>` của 21 schema, `svc_audit` |
-| `worker-agent` | `backend/services/worker_agent` | Lượt agent (Ask), relay outbox của mọi schema, lịch Temporal, monitor, báo cáo, eval, mở yêu cầu HITL, claim và xung đột của tài liệu, ghi ngược, snapshot Parquet | hầu hết `svc_<schema>`, cùng `svc_inbox`, `svc_outbox_relay`, `svc_audit_worker` |
+| `worker-agent` | `backend/services/worker_agent` | Lượt agent (Ask), relay outbox của mọi schema, lịch và lượt eval trên Temporal, monitor, báo cáo, eval, mở yêu cầu HITL, claim và xung đột của tài liệu, ghi ngược, snapshot Parquet | hầu hết `svc_<schema>`, cùng `svc_inbox`, `svc_outbox_relay`, `svc_audit_worker` |
 | `worker-ingest` | `backend/services/worker_ingest` | Nạp bảng nguồn vào workspace theo phiên bản, DLQ | `svc_ingest`, `svc_catalog` |
 | `worker-document` | `backend/services/worker_document` | Đọc tài liệu (Docling mặc định, `DOC_EXTRACTOR`), phần tử, bảng và ô, chunk, embedding, phát `document.indexed` | `svc_document`, `svc_audit` |
 | `crawler` | `backend/services/crawler` | Tải trang trong miền khai báo, chỉ qua egress proxy; bản gốc vào MinIO; trích bản ghi theo schema đã duyệt | `svc_acquire` |

@@ -206,7 +206,7 @@ async def prepare(s: State) -> None:
         conversation = await session.get(qa.Conversation, question.conversation_id)
         assert conversation is not None
         today = question.as_of or clock.today(await clock.space_zone(session, space_id))
-        # A proposal's evidence (evaluation.py): the layer as the proposal would leave it.
+        # A proposal's evidence (an eval run, eval_jobs/): the layer as the proposal would leave it.
         layer = await load(session, space_id, Overlay.of(event.payload.get("overlay")))
         if scope is not None:
             scope.bound(layer)

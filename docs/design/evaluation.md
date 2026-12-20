@@ -422,17 +422,43 @@ ECE = 0 trên dữ liệu hiệu chỉnh hoàn hảo, cross-fit không rò fold.
 
 ## 10. Eval set trong sản phẩm
 
-Mỗi Data Space có eval set (`eval.eval_set`, `eval.eval_item`). `eval_runs.run_eval` trả lời từng item qua đúng handler
-QA production và chấm; `nightly_evals.py` yêu cầu một lượt mỗi đêm cho mỗi eval set đang hoạt động, mỗi item được trả
+Mỗi Data Space có eval set (`eval.eval_set`, `eval.eval_item`). Mỗi item được trả lời qua đúng handler QA production
+và chấm (`eval_runs.ask_and_score`); `nightly_evals.py` yêu cầu một lượt mỗi đêm cho mỗi eval set đang hoạt động, mỗi item được trả
 lời bằng quyền của chính tác giả nó. Một lượt đạt khi có ít nhất `min_items` item và tỷ lệ đạt ít nhất `pass_threshold`
 (BR-175). Mức đó là cổng của ba việc: một phiên bản agent mới được triển khai (`agent_evals.py`), một data product được
 đưa duyệt (`reviews.py`), một phiên bản skill qua thử (`skill_evals.py`).
 
-Bằng chứng trước/sau của một đề xuất sửa lớp ngữ nghĩa (`evaluation.run_set`, UC-07-03/13) hỏi các item của eval set qua
-cùng agent (`eval_runs.ask_and_score`), trên lớp ngữ nghĩa như đề xuất sẽ để lại: payload mang `overlay`
-(`Overlay.as_payload`), `prepare` nạp lớp bằng `Overlay.of`. So với lượt hoàn tất gần nhất của set không phải lượt
-`proposal`. Turn của agent không tất định, nên item đạt ở lượt đó mà trượt ở đây được hỏi lại một lần, và chỉ là
-regression khi trượt lần nữa; item đổi kết quả vào `changed_items`.
+Bằng chứng trước/sau của một đề xuất sửa lớp ngữ nghĩa (synonym, relationship, phiên bản chỉ số, data product;
+UC-07-03/13) là một lượt của cùng agent trên lớp ngữ nghĩa như đề xuất sẽ để lại: payload mang `overlay`
+(`Overlay.as_payload`), `prepare` nạp lớp bằng `Overlay.of`. Mốc so sánh là lượt hoàn tất gần nhất của set không phải
+lượt `proposal`. Proposal mở khi lượt đóng, với số đạt, regression và `changed_items`.
+
+### 10.1 Lượt eval chạy trên Temporal
+
+Không lượt nào chạy trong handler outbox: một lượt hàng giờ (61 item DS-AW ≈ 3,5 giờ) từng giữ cả vòng outbox, nên
+câu hỏi, agent run và cảnh báo phải chờ. Handler chỉ tạo lượt (`eval_jobs/launch.start_run`) và khởi chạy job
+(`launch.launch`, `EvalJob`: người hỏi, payload, `then` và `context` cho bước sau), rồi trả về.
+
+- Workflow `EvalRun` (`eval_jobs/workflow.py`, task queue `evals`, id `eval-run-{run_id}`,
+  `ALLOW_DUPLICATE_FAILED_ONLY`): activity `eval_items` (item active chưa chấm), `eval_item` cho từng item (tối đa
+  `EVAL_ITEM_CONCURRENCY` song song, heartbeat 30 giây, 20 phút, 3 lần thử; hết lần thử, kể cả khi worker chết dưới
+  nó, workflow ghi item trượt kèm lý do qua `eval_item_failed`), rồi `eval_finish`. Các bước chỉ đọc ghi CSDL thử lại
+  không giới hạn; workflow không có hạn chạy. Worker `evals` chạy trong cùng process và event loop với vòng outbox
+  (`schedules/clock.serve`), tối đa `EVAL_ACTIVITIES` activity cùng lúc.
+- Mỗi bước là một transaction và chạy lại được (`eval_jobs/scoring.py`): item đã có kết quả trong lượt không bị hỏi
+  lại, khoá dòng `eval_run` khi ghi để một item chỉ có một kết quả, lượt đã đóng không đóng lần nữa. Worker khởi động
+  lại thì lượt chạy tiếp từ item chưa chấm.
+- Người hỏi: lượt `nightly` hỏi bằng tác giả còn active của item; lượt khác hỏi bằng `asker` của job (người yêu cầu,
+  tài khoản agent). Mọi lượt hỏi với `remember: False`. Item đạt ở baseline mà trượt ở lượt này được hỏi lại một lần,
+  chỉ trượt nếu trượt lần nữa (turn của agent không tất định).
+- `eval_finish` đếm từ `eval_result`, ghi `eval.metric_recorded` (trừ lượt `proposal`) và báo người phụ trách khi tỷ
+  lệ tụt dưới 90 %, rồi ghi `eval_run.completed {eval_run_id, then, context}` trong cùng transaction.
+  `eval_jobs/followups.py` chuyển lượt đã đóng (`done.Done`) cho bên đã khởi chạy: `agent_evals.evaluated` (cổng
+  phiên bản), `semantic_review.evaluated` (proposal synonym/relationship), `metric_changes.evaluated` (proposal
+  `metric_change`), `reviews.product_evaluated` (proposal data product). Lượt đêm và lượt khởi từ api không có bước
+  sau.
+- Không có `TEMPORAL_ADDRESS` (test, máy dev) thì job chạy tại chỗ, từng bước như workflow. Có địa chỉ mà Temporal không
+  trả lời thì handler lỗi và outbox thử lại, không chạy tại chỗ.
 
 ## 11. Bake-off Docling: phương pháp và gán nhãn
 

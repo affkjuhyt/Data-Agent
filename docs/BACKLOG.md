@@ -67,7 +67,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| AL-17 | lỗi: `analyze` luôn đặt trust `derived`, bất kể nhãn của dữ liệu vào | analytics | | todo | `agentic/tools/analyze.py` |
 | AL-18 | lỗi: `forecast.scenario.created` không ai nhận, kịch bản what-if không được tính | analytics | | todo | Phát ở `agentic/tools/forecast.py` |
 | AL-19 | Phép tính của agent ghi `qa.compute_run` để replay xác nhận được | analytics | | todo | Bất biến 8; `turn/persist.py` chỉ niêm phong truy vấn |
 | AL-20 | Dự báo kiểm `scope_policy_hash` với chính sách của người hỏi | analytics | | todo | Hash đã ghi, chưa ai so |
@@ -127,7 +126,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| UI-18 | lỗi: ConfidenceMeter tô xanh từ 4/6 phiếu, trong khi phiếu chỉ trả lời ở 6/6 | ui | | todo | `ConfidenceMeter.tsx`, `sqlgen/vote.py` `ANSWER_AT = 6` |
 | UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | | todo | Gộp UI-3 |
 | UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
 | UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |

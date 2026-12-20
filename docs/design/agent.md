@@ -279,7 +279,7 @@ Công cụ (`agentic/tools/base.Tool`) có `name`, `title` (động từ đậm 
 | `explore_sql` | SQL do model viết trên bảng của corpus (§9) | `latest` | `exploratory` |
 | `insights`, `rollup_hierarchy` | xu hướng, chuỗi, mức tập trung, ngoại lệ bằng số học; cộng chỉ số lên cây cha–con | `insights` mọi chế độ; `rollup_hierarchy` `latest`, `at` | `derived` từ đầu vào `certified`/`verified`, không thì nhãn của đầu vào |
 | `group_by_meaning`, `filter_by_meaning`, `match_by_meaning` | nhóm, lọc, ghép theo nghĩa của tên; model đọc nghĩa, mã cộng | mọi chế độ | `exploratory` |
-| `analyze` | pandas do model viết trên dataset của lượt; chỉ có khi `AGENT_PYTHON_SANDBOX` là `service` (pod `python-sandbox`) hoặc `local` | mọi chế độ | `derived` |
+| `analyze` | pandas do model viết trên dataset của lượt; chỉ có khi `AGENT_PYTHON_SANDBOX` là `service` (pod `python-sandbox`) hoặc `local` | mọi chế độ | `derived` từ đầu vào `certified`/`verified`, không thì nhãn yếu nhất của đầu vào |
 | `search_documents`, `document_changes` | đoạn tài liệu; văn bản đổi gì, bản nào thay bản nào | `latest`, `period_close` | `document` |
 | `count_documents`, `sum_document_tables` | đếm trên dữ liệu trích của cả bộ sưu tập; cộng, so bảng trong tài liệu | `latest` | `document` |
 | `forecast_metric` | dự báo và kịch bản what-if | `latest` | `exploratory` |

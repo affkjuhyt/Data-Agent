@@ -23,7 +23,6 @@ Only what the asker may read is offered: a measure whose table is withheld from 
 
 from __future__ import annotations
 
-import datetime
 import re
 import uuid
 from dataclasses import dataclass, replace
@@ -36,9 +35,6 @@ from services.worker_agent.semantic import compiler as c
 from services.worker_agent.semantic.loader import SpaceLayer
 from services.worker_agent.understand.resolver import (
     MetricEntry,
-    Understanding,
-    Vocabulary,
-    understand,
 )
 
 # The code an uncertified measure is known by: never a metric code of the space.
@@ -51,16 +47,6 @@ class Uncertified:
     version: c.MetricVersion
     row: context.MetricVersion
     kind: str  # "draft" or "measure"
-
-
-@dataclass(frozen=True)
-class Placed:
-    understanding: Understanding
-    found: Uncertified
-
-    @property
-    def note(self) -> str:
-        return note_of(self.found)
 
 
 def note_of(found: Uncertified) -> str:
@@ -184,28 +170,6 @@ def _readable(expression: str, layer: SpaceLayer) -> bool:
         if masked and set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", m.expression.lower())) & masked:
             return False
     return True
-
-
-def read(
-    asked: str, layer: SpaceLayer, found: list[Uncertified], *, today: datetime.date
-) -> Placed | None:
-    """The rule reading of the question against the uncertified quantities, with the space's own
-    dimensions, values and synonyms: one placed, or nothing (a tie is not guessed between)."""
-    if not found:
-        return None
-    vocab = layer.vocabulary
-    extended = Vocabulary(
-        metrics=[f.entry for f in found],
-        dimensions=vocab.dimensions,
-        values=vocab.values,
-        synonyms=vocab.synonyms,
-        calendar=vocab.calendar,
-    )
-    u = understand(asked, extended, today=today)
-    if u.decision != "proceed" or u.metric is None:
-        return None
-    chosen = next(f for f in found if f.entry.metric_id == u.metric.metric_id)
-    return Placed(u, chosen)
 
 
 def admit(layer: SpaceLayer, f: Uncertified) -> None:

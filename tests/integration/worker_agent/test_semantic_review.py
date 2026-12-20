@@ -20,6 +20,7 @@ from services.worker_agent import (
     semantic_review,
 )
 from services.worker_agent.agentic.turn import prepare
+from services.worker_agent.eval_jobs import followups as eval_followups
 from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
@@ -39,14 +40,18 @@ pytestmark = [pytest.mark.integration]
 
 
 async def drain_all() -> None:
-    for schema, handlers in (
-        ("eval", eval_runs.HANDLERS),
-        ("context", {**metric_changes.HANDLERS, **semantic_review.HANDLERS}),
-        ("inbox", {proposals.DECIDED: proposals.decided}),
-    ):
-        source = OutboxTableSource(schema=schema, event_types=frozenset(handlers))
-        while await run_once(source, handlers, batch=50):
-            pass
+    # A closed eval run opens its proposal: the sources are drained until none has work left.
+    handled = True
+    while handled:
+        handled = False
+        for schema, handlers in (
+            ("eval", {**eval_runs.HANDLERS, **eval_followups.HANDLERS}),
+            ("context", {**metric_changes.HANDLERS, **semantic_review.HANDLERS}),
+            ("inbox", {proposals.DECIDED: proposals.decided}),
+        ):
+            source = OutboxTableSource(schema=schema, event_types=frozenset(handlers))
+            while await run_once(source, handlers, batch=50):
+                handled = True
 
 
 def eval_set(bank: Bank, items: list[tuple[dict[str, Any], dict[str, Any]]]) -> uuid.UUID:

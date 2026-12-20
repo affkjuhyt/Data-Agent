@@ -8,6 +8,7 @@ import uuid
 import pytest
 
 from services.worker_agent import proposals
+from services.worker_agent.eval_jobs import launch, scoring
 from services.worker_agent.eval_runs import run_eval
 from services.worker_agent.events import Event
 
@@ -341,3 +342,62 @@ async def test_a_follow_up_is_asked_after_its_history_in_one_conversation(
         (2, "Tháng 4 thì sao?"),
     ]
     assert answered == [rows[0][2], rows[1][2]] and rows[1][2] == str(question_id)
+
+
+async def test_a_run_taken_up_again_asks_only_what_is_left_and_closes_once(seed) -> None:
+    first = ask(seed, "Câu hỏi đánh giá chạy tiếp")
+    eval_set = seed.row(
+        "eval.eval_set",
+        org_id=first.org,
+        data_space_id=first.space,
+        subject_type="context",
+        name="Resume",
+        created_by=first.users[0],
+    )
+    items = [
+        seed.row(
+            "eval.eval_item",
+            org_id=first.org,
+            eval_set_id=eval_set,
+            category="refusal",
+            input=json.dumps({"question": f"Câu hỏi chạy tiếp {n}"}),
+            expected=json.dumps({"kind": "refusal"}),
+            created_by=first.users[0],
+        )
+        for n in range(3)
+    ]
+    run_id = seed.row(
+        "eval.eval_run",
+        org_id=first.org,
+        eval_set_id=eval_set,
+        subject_version="context@resume",
+        trigger="manual",
+        status="running",
+    )
+    job = launch.job(
+        run_id, first.org, actor=first.users[0], asker=first.users[0], then="nobody", context={}
+    )
+    # The worker died after the first item: it was scored, the run never closed.
+    await scoring.score_item(job, str(items[0]))
+    asked = seed.one("SELECT count(*) FROM qa.question WHERE org_id = %s", first.org)
+
+    await launch.run_here(job)
+    await launch.run_here(job)  # Temporal starts nothing twice; a step that runs again does nothing
+
+    assert seed.one("SELECT count(*) FROM qa.question WHERE org_id = %s", first.org) == asked + 2
+    assert seed.one(
+        "SELECT count(*), count(DISTINCT eval_item_id) FROM eval.eval_result WHERE eval_run_id = %s",
+        run_id,
+    ) == (3, 3)
+    assert seed.one("SELECT status, item_count FROM eval.eval_run WHERE id = %s", run_id) == (
+        "completed",
+        3,
+    )
+    completed = seed.all(
+        "SELECT payload FROM eval.outbox WHERE aggregate_id = %s AND event_type = %s",
+        run_id,
+        scoring.COMPLETED,
+    )
+    assert [(p["then"], p["context"]["actor"]) for (p,) in completed] == [
+        ("nobody", str(first.users[0]))
+    ]

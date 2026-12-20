@@ -171,6 +171,22 @@ describe('the trust label of an answer', () => {
     expect(meter).toHaveAttribute('aria-valuetext', '4/6 cách viết truy vấn cho cùng kết quả');
   });
 
+  it.each([
+    [1, 6, 'bg-success'],
+    [0.8333, 5, 'bg-warning'],
+    [0.6667, 4, 'bg-warning'],
+    [0.5, 3, 'bg-warning'],
+  ])('a vote of %s is coloured as the vote decides it', (confidence, agreeing, tone) => {
+    drawn(
+      coded('EXPLORATORY', {
+        figures: [figure('Khám phá (truy vấn do mô hình viết)')],
+        number_check: verification({ confidence, consensus: { agreeing, written: 6 } }),
+      }),
+    );
+    const segments = screen.getByTestId('confidence-meter').querySelectorAll(`.${tone}`);
+    expect(segments).toHaveLength(agreeing);
+  });
+
   it('a governed answer has no vote, so no meter', () => {
     drawn(coded('GOVERNED', { figures: [figure('Theo chỉ số chuẩn')] }));
     expect(screen.queryByTestId('confidence-meter')).toBeNull();

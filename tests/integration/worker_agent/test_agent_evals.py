@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from services.worker_agent import agent_evals
+from services.worker_agent.eval_jobs import followups as eval_followups
 from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
@@ -140,9 +141,10 @@ def agent_asking_for_eval(
 
 
 async def drain() -> None:
-    source = OutboxTableSource(schema="agent", event_types=frozenset(agent_evals.HANDLERS))
-    while await run_once(source, agent_evals.HANDLERS, batch=10):
-        pass
+    for schema, handlers in (("agent", agent_evals.HANDLERS), ("eval", eval_followups.HANDLERS)):
+        source = OutboxTableSource(schema=schema, event_types=frozenset(handlers))
+        while await run_once(source, handlers, batch=10):
+            pass
 
 
 def told(seed: Seed, asked: Asked, run_id: uuid.UUID) -> list[tuple[Any, ...]]:

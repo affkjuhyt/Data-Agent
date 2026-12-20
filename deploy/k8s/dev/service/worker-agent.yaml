@@ -26,6 +26,10 @@ data:
   # step with the data and runs their firings, the nightly eval run among them.
   TEMPORAL_ADDRESS: temporal.dataagent-service.svc.cluster.local:8380
   TEMPORAL_NAMESPACE: dataagent
+  # Eval runs are workflows on the same Temporal (eval_jobs/): items asked at once in one run, and
+  # eval activities this pod runs at once beside its outbox loop.
+  EVAL_ITEM_CONCURRENCY: "1"
+  EVAL_ACTIVITIES: "1"
   WORKER_AGENT_POLL_SECONDS: "0.5"
   # PL-12: what a model call costs (turn_trace.price), in the unit the organisation's
   # max_cost_per_run is set in: a hosted model by its tokens, the models served on our GPUs ("*")

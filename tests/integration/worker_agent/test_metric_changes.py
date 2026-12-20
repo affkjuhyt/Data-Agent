@@ -16,7 +16,9 @@ import pytest
 
 from services.worker_agent import metric_changes, proposals
 from services.worker_agent.answer.narrate import vn_number
-from services.worker_agent.events import Event
+from services.worker_agent.eval_jobs import followups as eval_followups
+from services.worker_agent.events import Event, OutboxTableSource
+from services.worker_agent.main import run_once
 
 from . import test_answers
 from .conftest import Seed
@@ -131,6 +133,10 @@ async def preview(bank: Bank, version: uuid.UUID) -> uuid.UUID:
             {"version_id": str(version), "requested_by": str(bank.user)},
         )
     )
+    # With a standard set, the proposal opens when its run closes (eval_jobs/followups.py).
+    source = OutboxTableSource(schema="eval", event_types=frozenset(eval_followups.HANDLERS))
+    while await run_once(source, eval_followups.HANDLERS, batch=50):
+        pass
     return bank.seed.one("SELECT proposal_id FROM context.metric_version WHERE id = %s", version)
 
 

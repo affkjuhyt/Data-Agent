@@ -615,8 +615,12 @@ UPDATE qa.outbox SET dead_at = NULL, attempts = 0, next_attempt_at = NULL WHERE 
 The Temporal schedule `nightly-evals` (§10e) fires at 02:00 Hà Nội time and worker-agent runs
 `nightly_evals.request_all`. It requests one run (`trigger = nightly`, `subject_version =
 context@nightly-<day>`) for every active context eval set of an `active` Data Space with an active
-steward, requested for that steward; worker-agent answers it from `eval.outbox`, each item as the
-user who last wrote it (an item whose author left fails). The one cross-organisation read is the
+steward, requested for that steward; worker-agent starts its job from `eval.outbox`, and the
+workflow `EvalRun` (task queue `evals`, id `eval-run-<run id>`) asks each item as the user who last
+wrote it (an item whose author left fails). Every eval run, a proposal's evidence and an agent
+version's gate included, is such a workflow: the Temporal UI shows how far one is. Terminated
+there, its run stays `running` with the items scored so far; a Reset of the workflow in the UI
+takes it up again and asks only the items left. The one cross-organisation read is the
 SECURITY DEFINER `eval.nightly_eval_sets()`. A set that already had a nightly run in the last 20
 hours is skipped, so running it again by hand is safe: trigger the schedule from the Temporal UI, or
 
