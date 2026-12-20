@@ -239,3 +239,7 @@ _.revoked_at
 # An eval run's correct refusals: written when the run closes (eval_jobs/scoring.py), read by the
 # api's run view, never by name in this worker.
 _.correct_refusals
+
+# Whether the viewer may manage an agent: set on the list's items, read only by the screen
+# through the API (agent/schemas.AgentSummary).
+_.can_manage

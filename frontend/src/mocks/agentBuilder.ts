@@ -418,6 +418,7 @@ export function createAgentBuilderHandlers() {
         data_space_id: team[0].data_space_id,
         account_user_id: `u-${id}`,
         owner_user_id: OWNER.id,
+        can_manage: true,
         current_config_version: 1,
         template_ref: null,
         created_at: now,

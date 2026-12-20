@@ -321,6 +321,7 @@ export function createAgentOpsHandlers() {
   const agent = (): Schemas['AgentView'] => ({
     id: ROLLOUT_AGENT_ID,
     data_space_id: DS,
+    can_manage: true,
     code: 'COLLECT',
     name: 'Agent Thu nợ',
     kind: 'collect',
