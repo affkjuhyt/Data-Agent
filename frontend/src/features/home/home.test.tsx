@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { inboxFixture } from '../../mocks/fixtures';
 import { createHandlers } from '../../mocks/handlers';
 import type { MyMetric } from '../../lib/v1/home';
+import { queryClient } from '../../lib/v1/queryClient';
 import HomePage from './HomePage';
 import { MyMetrics } from './MyMetrics';
 
@@ -82,13 +83,21 @@ function desktopWidth() {
 describe('HomePage', () => {
   it('links the guide, and has no dashboard block (the design has no dashboards)', async () => {
     render(<HomePage />);
-    await screen.findByText('Tóm tắt sáng nay');
+    await screen.findAllByText('Tóm tắt sáng nay');
     expect(screen.getByRole('region', { name: 'Chỉ số của bạn' })).toHaveTextContent(
       'Gõ một câu hỏi vào thanh phía trên để hỏi một số.',
     );
     expect(screen.queryByRole('region', { name: 'Dashboard của bạn' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Mới dùng\?/ }));
     expect(navigate).toHaveBeenCalledWith('home', 'HOW_IT_WORKS');
+  });
+
+  it('home shows the briefing on desktop', async () => {
+    desktopWidth();
+    render(<HomePage />);
+    // One copy in the phone read, one in the desktop column.
+    expect(await screen.findAllByText('Tóm tắt sáng nay')).toHaveLength(2);
+    expect(screen.getAllByText('Bản tin lúc 06:00')).toHaveLength(2);
   });
 
   it('the home card links to the object page with ?request=', async () => {
@@ -115,9 +124,9 @@ describe('HomePage', () => {
 
   it('has the mobile read with the morning summary and the two link cards', async () => {
     render(<HomePage />);
-    expect(await screen.findByText('Tóm tắt sáng nay')).toBeInTheDocument();
-    expect(screen.getByText(/Kỳ 09\/2026 chưa chốt được/)).toBeInTheDocument();
-    expect(screen.getByText('Bản tin lúc 06:00')).toBeInTheDocument();
+    expect((await screen.findAllByText('Tóm tắt sáng nay')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Kỳ 09\/2026 chưa chốt được/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Bản tin lúc 06:00').length).toBeGreaterThan(0);
     expect(screen.getByText('Chào Hải Yến')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Agent đang chạy/ }));
     expect(navigate).toHaveBeenCalledWith('agents', 'RUNS');
@@ -126,7 +135,7 @@ describe('HomePage', () => {
   it('focuses the question on a desktop load and asks what was typed', async () => {
     desktopWidth();
     render(<HomePage />);
-    await screen.findByText('Tóm tắt sáng nay');
+    await screen.findAllByText('Tóm tắt sáng nay');
     const fields = screen.getAllByLabelText('Câu hỏi');
     expect(document.activeElement).toBe(fields[1]);
     expect(fields[1]).toHaveAttribute('placeholder', 'Doanh thu kỳ gần nhất là bao nhiêu?');

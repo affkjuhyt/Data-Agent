@@ -30,6 +30,7 @@ from ..base import Base, uuid7
 
 __all__ = [
     "AgentDef",
+    "AgentTemplate",
     "AgentConfig",
     "AgentTool",
     "ToolDef",
@@ -89,6 +90,45 @@ class AgentDef(Base):
     )
     spent_this_month: Mapped[decimal.Decimal] = mapped_column(
         Numeric(14, 2), server_default=sql_text("0")
+    )
+    deleted_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="Xoá mềm"
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class AgentTemplate(Base):
+    """Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01."""
+
+    __tablename__ = "agent_template"
+    __table_args__ = ({"schema": "agent"},)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    name: Mapped[str] = mapped_column(Text, comment="Tên mẫu")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kind: Mapped[str] = mapped_column(
+        Text,
+        comment="analysis, monitor, report, reconcile, data_prep, data_quality, document, custom",
+    )
+    config: Mapped[Any] = mapped_column(
+        JSONB,
+        comment="Bản chụp cấu hình: goal, skill_ids, autonomy, checkpoints, denied_actions, limits, model_by_task, tools; không có data_scope",
+    )
+    from_agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="Agent mà mẫu được lưu từ đó; không có khoá ngoại",
+    )
+    use_count: Mapped[int] = mapped_column(
+        Integer, server_default=sql_text("0"), comment="Số agent đã tạo từ mẫu"
     )
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, comment="Xoá mềm"
@@ -435,6 +475,9 @@ class AgentRun(Base):
         ForeignKey("agent.agent_run.id"),
         nullable=True,
         comment="Lượt thất bại mà lượt này chạy lại với cùng đầu vào và phiên bản cấu hình (POST /v1/runs/{id}:retry, thêm 12/10/2026)",
+    )
+    goal: Mapped[str | None] = mapped_column(
+        Text, nullable=True, comment="Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio)"
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")

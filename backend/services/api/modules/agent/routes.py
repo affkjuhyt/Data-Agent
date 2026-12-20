@@ -24,7 +24,7 @@ from sqlalchemy.orm import aliased
 
 from libs import cron
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import agent, catalog, context, org, qa, skill
+from libs.dataagent_db.models import agent, catalog, context, org, qa
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -300,25 +300,11 @@ async def _check_scope(session: AsyncSession, owner: agent.AgentDef, body: Confi
                 f"{', '.join(missing)}.",
             )
     if body.skill_ids:
-        found_skills = set(
-            (
-                await session.scalars(
-                    select(skill.Skill.id).where(
-                        skill.Skill.id.in_(body.skill_ids),
-                        skill.Skill.deleted_at.is_(None),
-                        or_(
-                            skill.Skill.scope == "org",
-                            (skill.Skill.scope == "data_space")
-                            & (skill.Skill.data_space_id == space),
-                            (skill.Skill.scope == "personal")
-                            & (skill.Skill.data_space_id == space)
-                            & (skill.Skill.owner_id == owner.owner_user_id),
-                        ),
-                    )
-                )
-            ).all()
-        )
-        if set(body.skill_ids) - found_skills:
+        # Imported here: templates.py imports this module for the agent helpers.
+        from services.api.modules.agent.templates import visible_skills
+
+        kept = await visible_skills(session, body.skill_ids, space, owner.owner_user_id)
+        if set(body.skill_ids) - set(kept):
             raise Problem(
                 422,
                 "validation_failed",
@@ -400,7 +386,9 @@ def _deployment_view(row: agent.AgentDeployment, agent_name: str) -> DeploymentV
     )
 
 
-async def _agent_view(session: AsyncSession, row: agent.AgentDef) -> AgentView:
+async def _agent_view(
+    session: AsyncSession, row: agent.AgentDef, principal: Principal
+) -> AgentView:
     view = AgentView.model_validate(row)
     counts = await _run_counts(session, [row.id])
     view.active_runs, view.waiting_runs = counts.get(row.id, (0, 0))
@@ -416,7 +404,7 @@ async def _agent_view(session: AsyncSession, row: agent.AgentDef) -> AgentView:
     )
     now = _now()
     view.triggers = [_trigger_view(t, now) for t in triggers]
-    await _screen_agents(session, [view])
+    await _screen_agents(session, [view], principal)
     return view
 
 
@@ -441,8 +429,11 @@ async def _run_counts(
     return {r[0]: (int(r[1]), int(r[2])) for r in rows}
 
 
-async def _screen_agents(session: AsyncSession, items: list[AgentSummary]) -> None:
-    """Goal, trigger, permission and the last 7 days, from the rows the team table names."""
+async def _screen_agents(
+    session: AsyncSession, items: list[AgentSummary], principal: Principal
+) -> None:
+    """Goal, trigger, permission, the last 7 days and whether the viewer manages the agent, from
+    the rows the team table names."""
     if not items:
         return
     ids = [item.id for item in items]
@@ -525,6 +516,20 @@ async def _screen_agents(session: AsyncSession, items: list[AgentSummary]) -> No
         ).all()
     }
     spent = await spent_this_month(session, ids)
+    steward_of = {
+        space_id
+        for space_id, steward_id, backup_id in (
+            await session.execute(
+                select(
+                    org.DataSpace.id, org.DataSpace.steward_id, org.DataSpace.backup_steward_id
+                ).where(
+                    org.DataSpace.id.in_({item.data_space_id for item in items}),
+                    org.DataSpace.org_id == principal.org_id,
+                )
+            )
+        ).tuples()
+        if principal.user_id in (steward_id, backup_id)
+    }
     last_status = dict(
         (
             await session.execute(
@@ -556,6 +561,9 @@ async def _screen_agents(session: AsyncSession, items: list[AgentSummary]) -> No
         item.active_deployment_id = live.get(item.id)
         item.spent_this_month = spent.get(item.id, decimal.Decimal(0))
         item.last_run_status = last_status.get(item.id)
+        item.can_manage = (
+            item.owner_user_id == principal.user_id or item.data_space_id in steward_of
+        )
 
 
 async def _screen_runs(session: AsyncSession, items: list[RunSummary]) -> None:
@@ -655,7 +663,7 @@ async def list_agents(
         counts = await _run_counts(session, [r.id for r in served])
         for item in items:
             item.active_runs, item.waiting_runs = counts.get(item.id, (0, 0))
-        await _screen_agents(session, items)
+        await _screen_agents(session, items, principal)
     return Page(items=items, next_page_token=token)
 
 
@@ -738,7 +746,7 @@ async def create_agent(
             status=row.status,
         )
         await session.flush()
-        view = await _agent_view(session, row)
+        view = await _agent_view(session, row, principal)
     # After the commit: a refused agent (a code already taken) leaves no account behind.
     await open_agent_account(
         principal,
@@ -760,7 +768,9 @@ async def get_agent(
     agent_id: AgentId, principal: CurrentPrincipal, data_space: CurrentDataSpace
 ) -> AgentView:
     async with transaction(ROLE, principal) as session:
-        return await _agent_view(session, await _agent(session, agent_id, principal, data_space))
+        return await _agent_view(
+            session, await _agent(session, agent_id, principal, data_space), principal
+        )
 
 
 @router.patch(
@@ -795,7 +805,7 @@ async def patch_agent(
             monthly_budget=None if owner.monthly_budget is None else str(owner.monthly_budget),
         )
         await session.refresh(owner)
-        return await _agent_view(session, owner)
+        return await _agent_view(session, owner, principal)
 
 
 # ---------------------------------------------------------------- configs (UC-13-02)
@@ -1185,9 +1195,9 @@ async def create_deployment(
 
 
 def _space_deployments(principal: Principal, data_space: uuid.UUID) -> Select[Any]:
-    """The deployments of the agents GET /v1/agents lists."""
+    """The deployments of the agents GET /v1/agents lists, each with its agent's name."""
     return (
-        select(agent.AgentDeployment)
+        select(agent.AgentDeployment, agent.AgentDef.name)
         .join(agent.AgentDef, agent.AgentDef.id == agent.AgentDeployment.agent_id)
         .where(
             agent.AgentDeployment.org_id == principal.org_id,
@@ -1195,22 +1205,6 @@ def _space_deployments(principal: Principal, data_space: uuid.UUID) -> Select[An
             agent.AgentDef.deleted_at.is_(None),
         )
     )
-
-
-async def _agent_names(
-    session: AsyncSession,
-    rows: list[agent.AgentDeployment],
-    principal: Principal,
-    data_space: uuid.UUID,
-) -> dict[uuid.UUID, str]:
-    found = await session.execute(
-        select(agent.AgentDef.id, agent.AgentDef.name).where(
-            agent.AgentDef.id.in_({row.agent_id for row in rows}),
-            agent.AgentDef.org_id == principal.org_id,
-            agent.AgentDef.data_space_id == data_space,
-        )
-    )
-    return dict(found.tuples().all())
 
 
 @router.get(
@@ -1256,11 +1250,10 @@ async def list_deployments(
         page=page,
     )
     async with transaction(ROLE, principal) as session:
-        rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
-        names = await _agent_names(session, rows, principal, data_space)
-    return Page(
-        items=[_deployment_view(row, names[row.agent_id]) for row in rows], next_page_token=token
-    )
+        found = (await session.execute(query)).tuples().all()
+        rows, token = next_page([row for row, _ in found], order=order, page=page)
+    names = {row.id: name for row, name in found}
+    return Page(items=[_deployment_view(row, names[row.id]) for row in rows], next_page_token=token)
 
 
 @router.get(
@@ -1277,11 +1270,10 @@ async def get_deployment(
         agent.AgentDeployment.id == deployment_id
     )
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(query)
-        if row is None:
-            raise Problem(404, "not_found", "Deployment not found.")
-        names = await _agent_names(session, [row], principal, data_space)
-    return _deployment_view(row, names[row.agent_id])
+        found = (await session.execute(query)).tuples().first()
+    if found is None:
+        raise Problem(404, "not_found", "Deployment not found.")
+    return _deployment_view(*found)
 
 
 @router.patch(
@@ -1356,6 +1348,19 @@ async def rollback_deployment(
         if row.status not in ("rolling", "completed"):
             raise Problem(
                 409, "invalid_state", f"A deployment in status {row.status} cannot be rolled back."
+            )
+        serving = await session.scalar(
+            select(agent.AgentDeployment.id)
+            .where(
+                agent.AgentDeployment.agent_id == owner.id,
+                agent.AgentDeployment.status.in_(("rolling", "completed")),
+            )
+            .order_by(agent.AgentDeployment.created_at.desc())
+            .limit(1)
+        )
+        if serving != row.id:
+            raise Problem(
+                409, "invalid_state", "Only the deployment serving now can be rolled back."
             )
         # 5a: any older version the owner picks, else the one this deployment replaced.
         target = body.to_version if body.to_version is not None else row.previous_version
@@ -2239,7 +2244,7 @@ async def lock_agent(
             reassign_to=owner.owner_user_id,
         )
         await session.refresh(owner)
-        return await _agent_view(session, owner)
+        return await _agent_view(session, owner, principal)
 
 
 @router.post(
@@ -2272,7 +2277,7 @@ async def unlock_agent(
             unlocked_by=principal.user_id,
         )
         await session.refresh(owner)
-        return await _agent_view(session, owner)
+        return await _agent_view(session, owner, principal)
 
 
 _NO_RETIRE = AgentRetire()
@@ -2349,7 +2354,7 @@ async def retire_agent(
             disabled_trigger_ids=[str(t.id) for t in disabled],
         )
         await session.refresh(owner)
-        view = await _agent_view(session, owner)
+        view = await _agent_view(session, owner, principal)
         # Last before the commit, so a failed audit write leaves the agent as it was.
         await append(
             principal.org_id,

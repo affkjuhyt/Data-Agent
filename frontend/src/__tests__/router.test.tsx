@@ -222,13 +222,13 @@ describe('router on app hosts', () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, replace });
     onHost('x.com', '/admin/access/policies/5');
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('https://admin.x.com/policies'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('https://admin.x.com/policies/5'));
   });
 
   it.each([
-    ['/admin/access/policies/5', '/admin/policies'],
+    ['/admin/access/policies/5', '/admin/policies/5'],
     ['/admin/access/policies', '/admin/policies'],
-    ['/data/datasets/5', '/data/catalog'],
+    ['/data/datasets/5', '/data/table/5'],
   ])('opens the old link %s as %s without a host table', async (path, want) => {
     const router = onHost('localhost', path, null);
     await waitFor(() => expect(router.history.location.pathname).toBe(want));
@@ -236,7 +236,7 @@ describe('router on app hosts', () => {
 
   it('opens the old policy link on the admin host', async () => {
     const router = onHost('admin.x.com', '/access/policies/5');
-    await waitFor(() => expect(router.history.location.pathname).toBe('/policies'));
+    await waitFor(() => expect(router.history.location.pathname).toBe('/policies/5'));
   });
 
   it('keeps a page taken from the URL one segment when it lowercases it', async () => {

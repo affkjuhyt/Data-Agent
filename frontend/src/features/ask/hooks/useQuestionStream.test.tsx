@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setDataSpace } from '../../../lib/v1/client';
+import { editQuestionPlan, getQuestion, questionEvents } from '../../../lib/v1/questions';
 import { createQuestionHandlers } from '../../../mocks/questions';
 import { readVerification } from '../answerMessage';
 import { useQuestionStream } from './useQuestionStream';
@@ -77,6 +78,112 @@ describe('useQuestionStream', () => {
     });
   });
 
+  it('edit an interpretation chip and re-run', async () => {
+    setDataSpace('ds-rr');
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.send('Tỷ lệ nợ xấu tháng 9/2026 theo vùng');
+    });
+    await waitFor(() => expect(result.current.messages[1].plan).toBeDefined());
+    const turn = result.current.messages[1];
+    const period = turn.reading?.find((chip) => chip.label === 'Kỳ');
+    expect(turn.plan?.version).toBe(1);
+
+    // The api refuses a period it cannot read, and the turn stays as it was.
+    await expect(result.current.editReading(turn.id, period!, 'quý ba')).rejects.toThrow(
+      'Chip period không đọc được',
+    );
+    expect(result.current.messages[1].status).toBe('done');
+
+    await act(async () => {
+      await result.current.editReading(turn.id, period!, '2026-Q3');
+    });
+    // The stream also holds the first run's answer and done: they must not end this run.
+    await waitFor(
+      () => {
+        const edited = result.current.messages[1];
+        expect(edited.status).toBe('done');
+        expect(edited.answerId).toBeTruthy();
+        expect(edited.answerId).not.toBe(turn.answerId);
+        expect(edited.reading?.find((chip) => chip.label === 'Kỳ')?.value).toBe('2026-Q3');
+      },
+      { timeout: 4000 },
+    );
+    expect(result.current.messages[1].plan?.version).toBe(2);
+  });
+
+  it('re-run of a reopened turn shows only the new answer, whatever earlier runs ended in, over a stream longer than one read', async () => {
+    setDataSpace('ds-rr');
+    const first = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await first.result.current.send('Tỷ lệ nợ xấu tháng 9/2026 theo vùng');
+    });
+    await waitFor(() => expect(first.result.current.messages[1].plan).toBeDefined());
+    const { questionId, plan, conversationId } = {
+      ...first.result.current.messages[1],
+      conversationId: first.result.current.conversationId!,
+    };
+    const withPeriod = (value: string) =>
+      plan!.chips.map((chip) => (chip.kind === 'period' ? { ...chip, value } : chip));
+    // Edits made elsewhere: a run that failed and one that was cancelled, neither with an answer,
+    // then one that answered. The stream still holds all of them, and the first run's.
+    await editQuestionPlan(questionId!, withPeriod('2020'), 1);
+    await editQuestionPlan(questionId!, withPeriod('2019'), 2);
+    await editQuestionPlan(questionId!, withPeriod('2026-Q3'), 3);
+    // Past the 100 entries one read of the stream returns.
+    for (let version = 4; version < 20; version++)
+      await editQuestionPlan(questionId!, withPeriod(`2026-0${(version % 9) + 1}`), version);
+    await questionEvents(questionId!);
+    await questionEvents(questionId!);
+
+    const reopened = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await reopened.result.current.hydrate(conversationId);
+    });
+    await waitFor(() => expect(reopened.result.current.messages).toHaveLength(2));
+    const turn = reopened.result.current.messages[1];
+    expect(turn.plan?.version).toBe(20);
+    const period = turn.reading?.find((chip) => chip.label === 'Kỳ');
+    await act(async () => {
+      await reopened.result.current.editReading(turn.id, period!, '2026-Q2');
+    });
+    await waitFor(
+      () => {
+        const edited = reopened.result.current.messages[1];
+        expect(edited.status).toBe('done');
+        expect(edited.answerId).toBeTruthy();
+        expect(edited.answerId).not.toBe(turn.answerId);
+        expect(edited.reading?.find((chip) => chip.label === 'Kỳ')?.value).toBe('2026-Q2');
+      },
+      { timeout: 4000 },
+    );
+    expect(reopened.result.current.messages[1].plan?.version).toBe(21);
+    // The answer shown is the one the question now has, not one of its earlier runs.
+    expect(reopened.result.current.messages[1].answerId).toBe(
+      (await getQuestion(questionId!)).answer_id,
+    );
+  });
+
+  it("sends the asker's Nhanh or Kỹ, and a report always as Kỹ", async () => {
+    setDataSpace('ds-rr');
+    type Sent = { text: string; answer_depth: string; purpose?: string };
+    const sent: Sent[] = [];
+    server.use(
+      http.post('*/v1/questions', async ({ request }) => {
+        sent.push((await request.clone().json()) as Sent);
+      }),
+    );
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.send('Doanh thu tháng này');
+      await result.current.send('Vì sao doanh thu giảm?', 'auto', undefined, 'careful');
+      await result.current.send('Báo cáo doanh thu quý', 'report');
+    });
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent.map((body) => body.answer_depth)).toEqual(['fast', 'careful', 'careful']);
+    expect(sent.some((body) => 'purpose' in body)).toBe(false);
+  });
+
   it('queues a follow-up while the current answer is streaming', async () => {
     setDataSpace('ds-rr');
     const { result } = renderHook(() => useQuestionStream());
@@ -126,6 +233,9 @@ describe('useQuestionStream', () => {
     expect(reopened.result.current.conversationId).toBe(conversationId);
     expect(reopened.result.current.messages[0].content).toContain('nợ xấu');
     expect(reopened.result.current.messages[1].answerId).toBe(answerId);
+    // Who asked is known only on a reopened conversation: the page edits plans only for them.
+    expect(result.current.askerId).toBeNull();
+    expect(reopened.result.current.askerId).toBe('u');
   });
 
   it('once a turn ends, its steps are read back, with the model calls the stream does not send', async () => {

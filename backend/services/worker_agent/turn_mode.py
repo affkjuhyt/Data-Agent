@@ -8,8 +8,8 @@ to answer, ask back or refuse: the agent does, with the guards (permissions, rea
 compiler as a tool, number tracing, trust labels, plan validation, budgets) around it.
 
 What is left is a label for the count (`dataagent_ask_route_total{path,reason}`) and the flags a
-request carries explicitly, which are engine modes, not readings: DEEP (the payload's depth or a
-deep purpose, agentic/deep_skill.py), INVESTIGATION (an alert's prepared plan, AL-11), EDITED (a
+request carries explicitly, which are engine modes, not readings: DEEP (the asker chose Kỹ,
+agentic/deep_skill.py), INVESTIGATION (an alert's prepared plan, AL-11), EDITED (a
 plan the person corrected, UC-01-03) and SCOPED (an agent version's eval run, held to its
 data_scope). FORBIDDEN names an asker the agent will refuse before anything runs (invariant 13).
 Since wave 2 (25/11/2026) there is no other engine: the rule path and ASK_ENGINE are gone.
@@ -64,7 +64,7 @@ async def decide(event: Event, question_id: uuid.UUID, *, edited: bool = False) 
             return TurnMode("agentic", "EDITED")
         if event.payload.get("data_scope"):
             return TurnMode("agentic", "SCOPED")
-        if deep_skill.requested(event.payload, question.purpose):
+        if deep_skill.requested(question):
             return TurnMode("agentic", "DEEP")
     return TurnMode("agentic", "AGENT")
 

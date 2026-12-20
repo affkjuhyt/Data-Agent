@@ -43,7 +43,8 @@ class RunVerifiedQueryArgs(ToolArgs):
     id: str = Field(description="id của truy vấn đã duyệt (trong mục <verified_queries>)")
     period: str | None = Field(
         default=None,
-        description="kỳ ISO cho truy vấn có tham số kỳ ('2013', '2013-Q3', '2013-09') hoặc null",
+        description="kỳ ISO cho truy vấn có tham số kỳ ('2013', '2013-Q3', '2013-09') hoặc null;"
+        " truy vấn cố định kỳ chỉ chạy cho đúng kỳ của nó",
     )
     title: str | None = Field(default=None, description="tên ngắn của bảng kết quả")
 
@@ -84,10 +85,13 @@ class RunVerifiedQuery(Tool):
                 return ToolResult(
                     False, f"kỳ {args.period} không đúng dạng ISO", failure="arguments"
                 )
+            own = find_period(question, ctx.today, ctx.layer.vocabulary.calendar)
+            if refusal := verified.period_refusal(sql, own, period):
+                return ToolResult(False, refusal, failure="arguments")
             if verified.has_placeholders(sql):
                 # The approved query's own period when the planner names none, as the example
                 # was approved for it.
-                period = period or find_period(question, ctx.today, ctx.layer.vocabulary.calendar)
+                period = period or own
                 sql = verified.bind(sql, period, ctx.today)
             origin = await verified.origin_of(session, ctx.space_id, sql, ctx.user_id)
             if not origin.ok:

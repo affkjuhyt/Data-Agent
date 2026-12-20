@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
@@ -11,7 +11,9 @@ import { Tooltip } from '../../design-system/Tooltip';
 import { cn } from '../../lib/utils';
 import {
   activateAgent,
+  applyCorrections,
   createAgent,
+  EDITABLE_FIELDS,
   draftAgent,
   listTemplates,
   saveConfig,
@@ -20,6 +22,8 @@ import {
   type DraftField,
   type DraftLine,
 } from '../../lib/v1/agentBuilder';
+import { patchAgent } from '../../lib/v1/agentControl';
+import { V1Error } from '../../lib/v1/client';
 import { useV1 } from '../../lib/v1/useV1';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { LinkButton } from '../../components/shell/AppLink';
@@ -28,11 +32,22 @@ import { LinkButton } from '../../components/shell/AppLink';
  * "P13 · Tạo agent từ mô tả" (2309:19992, UC-13-01/02): describe the job in words, or start
  * from a template, and the config agent proposes name, goal, trigger, data, skills, recipients,
  * permissions and when to ask (POST /v1/agents:draft-from-text). Each line is edited in place;
- * a correction is sent back with the description so the proposal stays consistent.
+ * the lines POST /v1/agents takes (name, goal, checkpoints) are edited in place and created as
+ * written; the others are read-only until the agent exists.
  *
  * "Chạy thử một lần" needs an agent to run, so it creates the agent as a draft first, then opens
  * the test-run drawer (2072:4944). A new agent stays at "đề xuất" until it passes its test suite.
  */
+/** The If-Match tag is read again after a 412 (client.ts), so one retry is enough. */
+async function renameAgent(id: string, name: string) {
+  try {
+    await patchAgent(id, { name });
+  } catch (e) {
+    if (!(e instanceof V1Error && e.status === 412)) throw e;
+    await patchAgent(id, { name });
+  }
+}
+
 const DRAFT_DELAY_MS = 800;
 const MIN_DESCRIPTION = 20;
 const NEED_DESCRIPTION = 'Mô tả việc bạn muốn giao trước.';
@@ -71,12 +86,15 @@ export default function CreateAgentPage() {
   }, [description]);
 
   const ready = settled.length >= MIN_DESCRIPTION;
-  const draft = useV1(
-    ['draftAgent', settled, templateRef, corrections],
-    ready
-      ? () => draftAgent({ description: settled, template_ref: templateRef, corrections })
-      : null,
+  const drafted = useV1(
+    ['draftAgent', settled, templateRef],
+    ready ? () => draftAgent({ description: settled, template_ref: templateRef }) : null,
   );
+  const corrected = useMemo(
+    () => (drafted.data ? applyCorrections(drafted.data, corrections) : undefined),
+    [drafted.data, corrections],
+  );
+  const draft = { ...drafted, data: corrected };
 
   // The agent made for a test run, and the proposal it was made from.
   const created = useRef<{ agent: AgentDetail; from: AgentDraft } | null>(null);
@@ -97,7 +115,12 @@ export default function CreateAgentPage() {
         tools,
         change_note: 'Sửa trước khi tạo',
       });
-      created.current = { agent: { ...known.agent, config }, from: proposal };
+      const renamed = proposal.name !== known.agent.name;
+      if (renamed) await renameAgent(known.agent.id, proposal.name);
+      created.current = {
+        agent: { ...known.agent, config, name: proposal.name },
+        from: proposal,
+      };
     } else {
       created.current = { agent: await createAgent(proposal, templateRef), from: proposal };
     }
@@ -323,7 +346,11 @@ function Proposal({
             <ProposalRow
               key={line.field}
               line={line}
-              onCorrect={(text) => onCorrect(line.field, text)}
+              onCorrect={
+                EDITABLE_FIELDS.includes(line.field)
+                  ? (text) => onCorrect(line.field, text)
+                  : undefined
+              }
             />
           ))}
         </tbody>
@@ -339,13 +366,20 @@ function Proposal({
   );
 }
 
-function ProposalRow({ line, onCorrect }: { line: DraftLine; onCorrect: (text: string) => void }) {
+function ProposalRow({
+  line,
+  onCorrect,
+}: {
+  line: DraftLine;
+  /** Undefined for a line POST /v1/agents does not take: shown read-only. */
+  onCorrect?: (text: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(line.text);
 
   const commit = () => {
     setEditing(false);
-    if (value.trim() && value.trim() !== line.text) onCorrect(value.trim());
+    if (onCorrect && value.trim() && value.trim() !== line.text) onCorrect(value.trim());
     else setValue(line.text);
   };
 
@@ -353,7 +387,9 @@ function ProposalRow({ line, onCorrect }: { line: DraftLine; onCorrect: (text: s
     <tr className="border-b border-border align-middle">
       <td className="px-da-lg py-[9px] text-muted-foreground da-body-small">{line.label}</td>
       <td className="px-da-lg py-[5px]">
-        {editing ? (
+        {!onCorrect ? (
+          <span className="block px-da-sm py-[3px] text-foreground da-body-small">{line.text}</span>
+        ) : editing ? (
           <input
             autoFocus
             aria-label={line.label}
@@ -385,7 +421,10 @@ function ProposalRow({ line, onCorrect }: { line: DraftLine; onCorrect: (text: s
           </Button>
         )}
       </td>
-      <td className="px-da-lg py-[9px] text-warning da-caption">{line.flag}</td>
+      <td className="px-da-lg py-[9px] text-warning da-caption">
+        {line.flag}
+        {!onCorrect && <span className="block text-muted-foreground">Sửa sau khi tạo</span>}
+      </td>
     </tr>
   );
 }

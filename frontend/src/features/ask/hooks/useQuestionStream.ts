@@ -15,6 +15,7 @@ import { V1Error } from '../../../lib/v1/client';
 import {
   askQuestion,
   cancelQuestion,
+  editQuestionPlan,
   getAnswer,
   getConversation,
   getQuestion,
@@ -26,6 +27,7 @@ import { invalidateV1 } from '../../../lib/v1/useV1';
 import { fromAnswer } from '../answerMessage';
 import type { AnswerLayout } from '../answerLayout';
 import { readPlan } from '../dataAnswer';
+import type { ReadingChip } from '../interpretation';
 import { applyStepEvent, stepsFromView, type TurnStep } from '../steps';
 import type { AskMessage, ClarificationReply } from '../types';
 
@@ -47,6 +49,23 @@ type PendingTurn = {
   sessionId?: string;
   answerDepth?: 'fast' | 'careful';
 };
+const STREAM_PAGE = 100;
+const MAX_TAIL_READS = 5;
+
+/** The id of the stream's last event. The api returns at most STREAM_PAGE entries per read, so a
+ *  long stream is read on from where the last read ended. */
+async function streamTail(questionId: string): Promise<string | undefined> {
+  let last: string | undefined;
+  for (let read = 0; read < MAX_TAIL_READS; read++) {
+    const events = await questionEvents(questionId, last);
+    const next = events.at(-1)?.id;
+    if (!next || next === last) break;
+    last = next;
+    if (events.filter((e) => /^\d+-\d+$/.test(e.id ?? '')).length < STREAM_PAGE) break;
+  }
+  return last;
+}
+
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
@@ -94,6 +113,7 @@ async function messagesFromConversation(
         const answer = await getAnswer(turn.answer_id);
         const drawn = fromAnswer(answer);
         let reading: AskMessage['reading'];
+        let editable: AskMessage['plan'];
         let proposal: AskMessage['proposal'];
         let operatorWhy: string | undefined;
         let newQuestion: boolean | undefined;
@@ -101,6 +121,7 @@ async function messagesFromConversation(
           const q = await getQuestion(turn.question_id);
           const plan = readPlan(q.plan);
           reading = plan.reading.length ? plan.reading : undefined;
+          editable = plan.editable;
           proposal = plan.proposal ?? undefined;
           operatorWhy = plan.operator?.why;
           newQuestion = q.seq > 1 && !!reading?.length && !reading.some((c) => c.inherited);
@@ -123,6 +144,7 @@ async function messagesFromConversation(
           ...(trace.durationMs !== undefined && { durationMs: trace.durationMs }),
           ...drawn,
           ...(reading && { reading }),
+          ...(editable && { plan: editable }),
           ...(proposal && { proposal }),
           ...(operatorWhy && { operatorWhy }),
           ...(newQuestion !== undefined && { newQuestion }),
@@ -177,6 +199,8 @@ export function useQuestionStream() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [hydrating, setHydrating] = useState(false);
   const [deletedId, setDeletedId] = useState<string | null>(null);
+  /** Who asked a reopened conversation; null for one started on this screen. */
+  const [askerId, setAskerId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   // The running turns of a reopened conversation, each followed on its own: all stop together.
   const followersRef = useRef<Set<AbortController>>(new Set());
@@ -184,6 +208,8 @@ export function useQuestionStream() {
     for (const controller of followersRef.current) controller.abort();
     followersRef.current.clear();
   }, []);
+  /** The last stream event each turn saw: an edited turn resumes after it. */
+  const lastEventIds = useRef(new Map<string, string>());
   const runningRef = useRef(false);
   const queueRef = useRef<PendingTurn[]>([]);
   // Bumped when the screen leaves its conversation (hydrate, reset). A turn or a queue drain
@@ -232,15 +258,29 @@ export function useQuestionStream() {
   );
 
   const follow = useCallback(
-    async (assistantId: string, questionId: string, signal: AbortSignal) => {
+    async (
+      assistantId: string,
+      questionId: string,
+      signal: AbortSignal,
+      resume?: { after?: string; staleAnswerId?: string },
+    ) => {
       const started = Date.now();
       let cancelled = false;
-      let lastId: string | undefined;
+      let lastId = resume?.after;
       for (;;) {
         const events = await questionEvents(questionId, lastId, signal);
         for (const e of events) {
           lastId = e.id ?? lastId;
+          if (e.id) lastEventIds.current.set(assistantId, e.id);
           const data = e.data ? (JSON.parse(e.data) as Record<string, unknown>) : {};
+          // The stream is read again from its start when no cursor is known: the first run's
+          // end is not this one's.
+          if (
+            (e.event === 'answer' || e.event === 'done') &&
+            resume?.staleAnswerId &&
+            data.answer_id === resume.staleAnswerId
+          )
+            continue;
           if (e.event === 'activity') {
             patch(assistantId, (m) => ({ ...m, steps: applyStepEvent(m.steps ?? [], data) }));
           } else if (e.event === 'progress' && typeof data.message === 'string') {
@@ -296,11 +336,12 @@ export function useQuestionStream() {
             // The plan: what was understood (inherited chips marked) and a step awaiting a yes.
             getQuestion(questionId)
               .then((q) => {
-                const { reading, proposal, operator } = readPlan(q.plan);
+                const { reading, editable, proposal, operator } = readPlan(q.plan);
                 const inherited = reading.some((c) => c.inherited);
                 patch(assistantId, (m) => ({
                   ...m,
                   ...(reading.length && { reading }),
+                  ...(editable && { plan: editable }),
                   ...(proposal && { proposal }),
                   ...(operator?.why && { operatorWhy: operator.why }),
                   newQuestion: q.seq > 1 && reading.length > 0 && !inherited,
@@ -408,10 +449,9 @@ export function useQuestionStream() {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        // OP-6: /report (layout report) asks for deep methodology via purpose on the question.
+        // A report (/report) is always a careful turn: the agent's deep methodology.
         const accepted = await askQuestion(q, conversationRef.current, {
-          purpose: layout === 'report' ? 'deep' : null,
-          answerDepth,
+          answerDepth: layout === 'report' ? 'careful' : answerDepth,
           // A session takes a conversation from its first question only (POST /v1/questions).
           sessionId: conversationRef.current ? undefined : sessionId,
         });
@@ -515,6 +555,7 @@ export function useQuestionStream() {
     abortRef.current = null;
     currentQuestionRef.current = null;
     stopFollowers();
+    lastEventIds.current.clear();
     queueRef.current = [];
     runningRef.current = false;
     setQueued([]);
@@ -536,6 +577,7 @@ export function useQuestionStream() {
         if (!live()) return;
         conversationRef.current = detail.id;
         setConversationId(detail.id);
+        setAskerId(detail.user_id);
         setMessages(next);
         for (const turn of running) {
           const controller = new AbortController();
@@ -554,6 +596,7 @@ export function useQuestionStream() {
         if (!live()) return;
         conversationRef.current = null;
         setConversationId(null);
+        setAskerId(null);
         if (err instanceof V1Error && err.status === 410) {
           setDeletedId(id);
           setMessages([]);
@@ -580,12 +623,55 @@ export function useQuestionStream() {
     [follow, failTurn, leaveConversation],
   );
 
+  /** A chip of the reading edited: the plan is saved as a new version and the turn runs again. */
+  const editReading = useCallback(
+    async (assistantId: string, chip: ReadingChip, value: string) => {
+      const message = messagesRef.current.find((m) => m.id === assistantId);
+      const questionId = message?.questionId;
+      if (!message?.plan || !questionId) return;
+      const chips = message.plan.chips.map((c) =>
+        c === chip.raw ? { ...c, value, label: undefined } : c,
+      );
+      // The stream keeps every run of the question. Resume after the last event this screen saw;
+      // a reopened turn saw none, so the stream is read once for where it stands before the edit.
+      const after = lastEventIds.current.get(assistantId) ?? (await streamTail(questionId));
+      const accepted = await editQuestionPlan(questionId, chips, message.plan.version);
+      patch(assistantId, (m) => ({
+        ...m,
+        status: 'streaming',
+        content: '',
+        answerId: undefined,
+        blocks: undefined,
+        steps: [],
+        evidence: undefined,
+        trust: undefined,
+        verification: undefined,
+        chartSpecs: undefined,
+        citations: undefined,
+        suggestions: undefined,
+        drill: undefined,
+        proposal: undefined,
+        plan: { version: accepted.version, chips },
+      }));
+      const controller = new AbortController();
+      followersRef.current.add(controller);
+      follow(assistantId, questionId, controller.signal, {
+        after,
+        staleAnswerId: message.answerId,
+      })
+        .catch((err: unknown) => failTurn(assistantId, err, controller.signal.aborted))
+        .finally(() => followersRef.current.delete(controller));
+    },
+    [follow, failTurn, patch],
+  );
+
   const resetConversation = useCallback(() => {
     leaveConversation();
     setHydrating(false);
     setDeletedId(null);
     conversationRef.current = null;
     setConversationId(null);
+    setAskerId(null);
     setMessages([]);
   }, [leaveConversation]);
 
@@ -603,12 +689,14 @@ export function useQuestionStream() {
     deletedId,
     queued,
     conversationId,
+    askerId,
     send,
     answerClarification,
     retry,
     stop,
     addNotice,
     hydrate,
+    editReading,
     resetConversation,
   };
 }

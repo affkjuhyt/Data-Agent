@@ -44,17 +44,22 @@ class ToolView(_Row):
     allowed_targets: list[uuid.UUID] | None
 
 
-class ConfigCreate(BaseModel):
+class TemplateConfig(BaseModel):
+    """What a template carries of an agent's config: everything but the data scope."""
+
     goal: str = Field(min_length=1, max_length=4_000)
-    data_scope: dict[str, Any] = Field(default_factory=dict)
     skill_ids: list[uuid.UUID] = Field(default_factory=list)
     autonomy: Autonomy = "propose_approve"
     checkpoints: list[Any] = Field(default_factory=list)
     denied_actions: list[str] = Field(default_factory=list)
     limits: dict[str, Any] = Field(default_factory=dict)
     model_by_task: dict[str, Any] = Field(default_factory=dict)
-    change_note: str | None = Field(default=None, max_length=4_000)
     tools: list[ToolIn] = Field(default_factory=list)
+
+
+class ConfigCreate(TemplateConfig):
+    data_scope: dict[str, Any] = Field(default_factory=dict)
+    change_note: str | None = Field(default=None, max_length=4_000)
 
 
 class ConfigView(_Row):
@@ -187,6 +192,9 @@ class AgentSummary(_Row):
     runs_7d: RunsWindow | None = None
     # The deployment still in progress, so "Đánh giá & triển khai" can open it without an id.
     active_deployment_id: uuid.UUID | None = None
+    # The viewer is the owner or the steward, as _require_owner decides: the screen hides what
+    # would answer 403.
+    can_manage: bool = False
 
 
 class AgentView(AgentSummary):
@@ -378,3 +386,62 @@ class MemoryView(_Row):
     status: str
     created_at: datetime.datetime
     updated_at: datetime.datetime
+
+
+TemplateSource = Literal["builtin", "org"]
+
+
+class TemplateSummary(_Row):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    source: TemplateSource
+    kind: AgentKind
+    skill_count: int
+    use_count: int
+    created_by: uuid.UUID | None
+    created_at: datetime.datetime | None
+    # What PATCH compares If-Match with (still_current); a built-in has none.
+    updated_at: datetime.datetime | None = None
+    can_edit: bool = False
+    can_delete: bool = False
+
+
+class TemplateSkill(BaseModel):
+    id: uuid.UUID
+    # Only a skill the viewer sees in this Data Space is named.
+    name: str | None
+    visible: bool
+
+
+class TemplateView(TemplateSummary):
+    config: TemplateConfig
+    skills: list[TemplateSkill]
+    from_agent_id: uuid.UUID | None
+
+
+class TemplatePage(BaseModel):
+    items: list[TemplateSummary]
+    next_page_token: str | None = None
+    # By source, over the filters except `source`.
+    counts: dict[TemplateSource, int]
+
+
+class TemplateSave(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=4_000)
+    config_version: int | None = Field(default=None, ge=1)
+
+
+class TemplatePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=4_000)
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_null(cls, name: str | None) -> str:
+        if name is None:
+            raise ValueError("name cannot be null")
+        return name

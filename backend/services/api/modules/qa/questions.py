@@ -56,6 +56,7 @@ async def insert_question(
     knowledge_mode: str = "latest",
     knowledge_at: datetime.datetime | None = None,
     purpose: str | None = None,
+    answer_depth: str = "fast",
     channel: str = "web",
     api_client_id: uuid.UUID | None = None,
     workspace_id: uuid.UUID | None = None,
@@ -103,6 +104,7 @@ async def insert_question(
         knowledge_mode=knowledge_mode,
         knowledge_at=knowledge_at,
         purpose=purpose,
+        answer_depth=answer_depth,
         status="received",
     )
     session.add(question)

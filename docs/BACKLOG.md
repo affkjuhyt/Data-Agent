@@ -15,7 +15,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| AE-26 | lỗi: nút Nhanh/Kỹ không có tác dụng, `answer_depth` không tới worker | agent | | todo | `QuestionCreate` nhận; api và worker không đọc |
 | AE-09 | Phân biệt tổng bằng 0 thật (`GENUINE_ZERO`) với kỳ không có dòng | agent | | todo | `present_gate` coi toàn số 0 như NULL |
 | AGC-07 | Output contract từng bước (cột, kiểu, đơn vị, shape) trước khi chạy, so lại với câu trả lời | agent | | todo | Bất biến 16; `plan.validate` mới kiểm DAG và cổng |
 | AGC-08 | Rà soát câu trả lời bằng một model khác, sau các kiểm theo luật | agent | | todo | `turn/act.py` rà bằng cùng vai `planner` |
@@ -36,6 +35,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-28 | Mức tự chủ thứ tư "Hỏi khi mơ hồ" | agent | | todo | D56; CHECK `autonomy` mới có 3 giá trị |
 | AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
 | AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py` |
+| AE-31 | Chưa có gì tạo lượt con hay giao việc qua trigger `agent_call`, nên Agent → Agent trống trên dữ liệu thật | agent | | todo | Trang, `has_children` và kiểm đích đã có (UI-13); thiếu runtime ghi và kích trigger |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
@@ -125,9 +125,8 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | | todo | Gộp UI-3 |
-| UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
-| UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |
+| UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | | todo | Cần backend |
+| UI-15 | Gỡ `resultSets.ts` và trường `resultSets` của tin nhắn Hỏi đáp | ui | | todo | Worker không gửi `__result_set`, không gì gán trường này; `EvidencePanel` (Sổ tay), `EvidenceStrip` (`RefusalCard`) và `answerLayout` (lệnh `/`) còn dùng, giữ |
 | UI-19 | Trang danh sách dùng `ManagePage`: CRUD, phân trang, lọc, tìm | ui | | todo | |
 | UI-20 | Chọn một bộ icon: `Icon` (svg của repo) hay `lucide-react` | ui | | chờ quyết định | Hai bộ đang dùng song song |
 | UI-21 | Gợi ý chủ động ngay trên màn, xem trước, bỏ qua được | ui | | todo | F10; mới có gợi ý kỹ năng |
@@ -139,6 +138,12 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | UI-26 | Khối "Cần để ý" của Quản trị: yêu cầu quyền và yêu cầu của chủ thể dữ liệu đang chờ | ui | | todo | Chưa có route danh sách |
 | UI-27 | Màn Kỹ năng: định nghĩa, form chạy, ca thử, lượt thử gần nhất, nháp kỹ năng/agent từ phiên | ui | | todo | Chưa có `/v1/skills/{id}/definition`, `/run-form`, `/test-cases`, `/test-runs/latest`, `/trials/latest`, `/v1/workspaces/{id}/skill-draft`, `/agent-draft` |
 | UI-28 | Quản trị · AI: định tuyến model frontier | ui | | todo | Chưa có `PUT /v1/admin/ai-settings/frontier_routing` |
+| UI-29 | Chọn agent khi hỏi: `agent_id` trên `POST /v1/questions` | api | | todo | Bước 3b của UI-13 |
+| UI-30 | Tạo và sửa thực thể (`POST`, `PATCH /v1/entities`) | api | | todo | Màn Semantic models chỉ tạo quan hệ và quyết định entity link |
+| UI-31 | Trường `domain` của chỉ số | api | | todo | Mọi dòng đang rỗng nên bộ lọc domain đã bỏ |
+| UI-32 | `from_session` khi tạo agent | api | UI-27 | todo | Prompt → Agent chưa dựng agent từ phiên |
+| UI-33 | `GET /v1/me/onboarding` trả các bước cố định (`org/me.py` `_onboarding`), nên mọi người dùng đang chờ đều thấy 2/4 | api | | chờ quyết định | Bước nào tính là xong cần suy từ dữ liệu thật; thẻ tiến độ trên Trang chủ đã gỡ và chỉ trở lại khi có bước thật |
+| UI-35 | Skills và Tools: chưa có route tổng hợp agent dùng công cụ nào | api | | todo | Panel công cụ đang đọc chi tiết từng agent khi mở |
 
 ## 8. Đánh giá
 

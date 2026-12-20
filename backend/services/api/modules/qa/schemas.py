@@ -115,6 +115,7 @@ class QuestionView(_Row):
     knowledge_mode: str
     knowledge_at: datetime.datetime | None
     purpose: str | None
+    answer_depth: AnswerDepth
     status: str
     received_at: datetime.datetime
     answered_at: datetime.datetime | None

@@ -15,6 +15,7 @@ import { MarkdownContent } from '../components/MarkdownContent';
 import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
 import { answerTrust } from '../trust';
+import type { ReadingChip } from '../interpretation';
 import type { AskMessage, Citation, ClarificationReply } from '../types';
 import { isComposed } from './blocks/ComposedBlocks';
 import { AnswerBlocks } from './blocks/AnswerBlocks';
@@ -60,6 +61,7 @@ export function AssistantTurn({
   message,
   busy,
   onRetry,
+  onEditReading,
   onReceipt,
   onSaveKnowledge,
   onSaveSession,
@@ -77,6 +79,7 @@ export function AssistantTurn({
   message: AskMessage;
   busy: boolean;
   onRetry: (id: string) => void;
+  onEditReading?: (id: string, chip: ReadingChip, value: string) => Promise<void>;
   onReceipt: (answerId: string) => void;
   onSaveKnowledge?: (answerId: string) => void;
   onSaveSession?: (message: AskMessage) => void;
@@ -202,7 +205,10 @@ export function AssistantTurn({
       {message.proposal && finished && <DecompositionCard proposal={message.proposal} />}
 
       {finished && !message.refusal && !message.clarification && (
-        <HowCalculated message={message} />
+        <HowCalculated
+          message={message}
+          onEditReading={onEditReading && ((chip, value) => onEditReading(message.id, chip, value))}
+        />
       )}
 
       {!running && timeline}

@@ -12,6 +12,7 @@ import { createNotificationHandlers } from '../../mocks/notifications';
 import { inboxFixture } from '../../mocks/fixtures';
 import { requestHref } from '../inbox/subjectRoute';
 import { NotificationDrawer } from './NotificationDrawer';
+import backendLinks from './backendLinks.json';
 import { dayGroupOf, routeOf } from './notificationRoute';
 
 const server = setupServer();
@@ -128,27 +129,43 @@ describe('the bell tabs', () => {
 });
 
 describe('notification routing', () => {
-  const item = (target: AppNotification['target']): AppNotification => ({
+  const item = (link: string | null, request: string | null = null): AppNotification => ({
     id: 'n',
     category: 'agent',
     text: '',
     icon: 'check',
     created_at: '2026-10-10T08:00:00+07:00',
     read_at: null,
-    target,
+    request,
+    link,
   });
 
-  it('builds the route from the resource kind, never from a URL', () => {
-    expect(routeOf(item({ kind: 'run', id: 'run-427' }))).toEqual({
-      area: 'agents',
-      page: 'RUN',
-      id: 'run-427',
-    });
-    expect(routeOf(item({ kind: 'hitl', id: 'x' }))).toEqual({
+  it('opens the request of a needs-you row, else the app page its link names', () => {
+    expect(routeOf(item('/data/source/s1', 'x'))).toEqual({
       area: 'home',
       query: { request: 'x' },
     });
-    expect(routeOf(item(null))).toBeNull();
+    expect(routeOf(item('/data/source/s1'))).toEqual({ area: 'data', page: 'SOURCE', id: 's1' });
+    expect(routeOf(item('/analysis/alerts/a1'))).toEqual({
+      area: 'analyst',
+      page: 'ALERTS',
+      id: 'a1',
+    });
+    expect(routeOf(item('/home?inbox=open'))).toMatchObject({
+      area: 'home',
+      query: { inbox: 'open' },
+    });
+  });
+
+  it.each([null, '', '/data/no_such_page/1', '/nowhere/x', 'https://evil.example/data/source/1'])(
+    'a row whose link is %s only informs',
+    (link) => expect(routeOf(item(link))).toBeNull(),
+  );
+
+  it.each(backendLinks)('the backend link %s opens a page of the app', (template) => {
+    const route = routeOf(item(template.replaceAll('<id>', 'id-1')));
+    expect(route).not.toBeNull();
+    if (template.split('?')[0].includes('<id>')) expect(route?.id).toBe('id-1');
   });
 
   it('names the day relative to now', () => {

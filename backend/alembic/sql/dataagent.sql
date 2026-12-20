@@ -2406,12 +2406,14 @@ CREATE TABLE qa.question (
   knowledge_mode text NOT NULL DEFAULT 'latest',
   knowledge_at timestamptz,
   purpose text,
+  answer_depth text NOT NULL DEFAULT 'fast',
   status text NOT NULL DEFAULT 'received',
   received_at timestamptz NOT NULL DEFAULT now(),
   answered_at timestamptz,
   CONSTRAINT question_pkey PRIMARY KEY (id),
   CHECK (knowledge_mode IN ('latest','period_close','at')),
   CHECK (knowledge_mode <> 'at' OR knowledge_at IS NOT NULL),
+  CHECK (answer_depth IN ('fast','careful')),
   CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')),
   UNIQUE (conversation_id, seq)
 );
@@ -2424,6 +2426,7 @@ COMMENT ON COLUMN qa.question.as_of IS 'Ngày nghiệp vụ hỏi tới';
 COMMENT ON COLUMN qa.question.knowledge_mode IS 'latest, period_close, at';
 COMMENT ON COLUMN qa.question.knowledge_at IS 'Bắt buộc khi knowledge_mode = at';
 COMMENT ON COLUMN qa.question.purpose IS 'Mục đích khai báo, dùng cho BR-59';
+COMMENT ON COLUMN qa.question.answer_depth IS 'Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn';
 COMMENT ON COLUMN qa.question.status IS 'received, clarifying, planning, running, answered, refused, failed';
 
 CREATE TABLE qa.plan (
@@ -2964,6 +2967,33 @@ COMMENT ON COLUMN agent.agent_def.status_before_lock IS 'Trạng thái trước 
 COMMENT ON COLUMN agent.agent_def.monthly_budget IS 'Ngân sách tháng (BR-71)';
 COMMENT ON COLUMN agent.agent_def.deleted_at IS 'Xoá mềm';
 
+CREATE TABLE agent.agent_template (
+  id uuid NOT NULL,
+  org_id uuid NOT NULL,
+  name text NOT NULL,
+  description text,
+  kind text NOT NULL,
+  config jsonb NOT NULL,
+  from_agent_id uuid,
+  use_count integer NOT NULL DEFAULT 0,
+  deleted_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  CONSTRAINT agent_template_pkey PRIMARY KEY (id),
+  CHECK (kind IN ('analysis','monitor','report','reconcile','data_prep','data_quality','document','custom')),
+  CHECK (NOT (config ? 'data_scope')),
+  CHECK (use_count >= 0)
+);
+COMMENT ON TABLE agent.agent_template IS 'Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01.';
+COMMENT ON COLUMN agent.agent_template.name IS 'Tên mẫu';
+COMMENT ON COLUMN agent.agent_template.kind IS 'analysis, monitor, report, reconcile, data_prep, data_quality, document, custom';
+COMMENT ON COLUMN agent.agent_template.config IS 'Bản chụp cấu hình: goal, skill_ids, autonomy, checkpoints, denied_actions, limits, model_by_task, tools; không có data_scope';
+COMMENT ON COLUMN agent.agent_template.from_agent_id IS 'Agent mà mẫu được lưu từ đó; không có khoá ngoại';
+COMMENT ON COLUMN agent.agent_template.use_count IS 'Số agent đã tạo từ mẫu';
+COMMENT ON COLUMN agent.agent_template.deleted_at IS 'Xoá mềm';
+
 CREATE TABLE agent.agent_config (
   id uuid NOT NULL,
   org_id uuid NOT NULL,
@@ -3157,6 +3187,7 @@ CREATE TABLE agent.agent_run (
   stop_detail jsonb NOT NULL DEFAULT '{}',
   snapshot_refs jsonb NOT NULL DEFAULT '[]',
   retry_of uuid,
+  goal text,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT agent_run_pkey PRIMARY KEY (id),
   CHECK (trigger_kind IN ('schedule','event','threshold','agent_call','manual','test')),
@@ -3164,7 +3195,8 @@ CREATE TABLE agent.agent_run (
   CHECK (depth BETWEEN 0 AND 3),
   CHECK ((parent_run_id IS NULL) = (depth = 0)),
   CHECK (stop_reason IS NULL OR stop_reason IN ('completed','loop_detected','no_progress','budget_steps','budget_tokens','budget_cost','budget_duration','user_cancelled','waiting_timeout','error')),
-  CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop_reason IS NOT NULL)
+  CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop_reason IS NOT NULL),
+  CHECK (goal IS NULL OR is_test)
 );
 COMMENT ON TABLE agent.agent_run IS 'Một lượt chạy của agent (màn Lượt chạy); lượt con của điều phối nhiều agent trỏ về lượt cha. Use case: UC-02-05, UC-02-06, UC-07-07, UC-08-05, UC-11-03, UC-13-04, UC-13-05, UC-13-06, UC-13-07, UC-13-08.';
 COMMENT ON COLUMN agent.agent_run.agent_id IS 'FK agent_def';
@@ -3185,6 +3217,7 @@ COMMENT ON COLUMN agent.agent_run.stop_reason IS 'completed, loop_detected, no_p
 COMMENT ON COLUMN agent.agent_run.stop_detail IS 'Chi tiết dừng: công cụ và call_fingerprint lặp, số lần, bước cuối có tiến triển, ngân sách đã dùng so với trần';
 COMMENT ON COLUMN agent.agent_run.snapshot_refs IS 'Phiên bản kỹ năng, mô hình, bản chụp đã đọc để chạy lại cho cùng kết quả (BR-75)';
 COMMENT ON COLUMN agent.agent_run.retry_of IS 'Lượt thất bại mà lượt này chạy lại với cùng đầu vào và phiên bản cấu hình (POST /v1/runs/{id}:retry, thêm 12/10/2026)';
+COMMENT ON COLUMN agent.agent_run.goal IS 'Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio)';
 
 CREATE TABLE agent.agent_step (
   id uuid NOT NULL,
@@ -3325,6 +3358,7 @@ GRANT SELECT, UPDATE (published_at, attempts, last_error, next_attempt_at, dead_
 CREATE POLICY outbox_relay_read ON agent.outbox FOR SELECT TO svc_outbox_relay USING (true);
 CREATE POLICY outbox_relay_publish ON agent.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL) WITH CHECK (published_at IS NOT NULL);
 CREATE POLICY outbox_relay_retry ON agent.outbox FOR UPDATE TO svc_outbox_relay USING (published_at IS NULL AND dead_at IS NULL) WITH CHECK (published_at IS NULL);
+CREATE INDEX agent_template_org_id_created_at_idx ON agent.agent_template (org_id, created_at) WHERE deleted_at IS NULL;
 CREATE INDEX tool_def_toolsets_idx ON agent.tool_def USING gin (toolsets);
 CREATE INDEX tool_def_use_cases_idx ON agent.tool_def USING gin (use_cases);
 CREATE UNIQUE INDEX agent_deployment_agent_id_key ON agent.agent_deployment (agent_id) WHERE status IN ('pending_approval','rolling');
@@ -7240,6 +7274,8 @@ ALTER TABLE query.query_result ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON query.query_result USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE agent.agent_def ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON agent.agent_def USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE agent.agent_template ENABLE ROW LEVEL SECURITY;
+CREATE POLICY org_isolation ON agent.agent_template USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE agent.agent_config ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON agent.agent_config USING (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid) WITH CHECK (org_id = NULLIF(current_setting('app.org_id', true), '')::uuid);
 ALTER TABLE agent.agent_tool ENABLE ROW LEVEL SECURITY;
@@ -7611,6 +7647,8 @@ GRANT USAGE ON SCHEMA agent TO svc_agent, agent_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.outbox TO svc_agent;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_def TO svc_agent;
 GRANT SELECT ON agent.agent_def TO agent_read;
+GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_template TO svc_agent;
+GRANT SELECT ON agent.agent_template TO agent_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_config TO svc_agent;
 GRANT SELECT ON agent.agent_config TO agent_read;
 GRANT SELECT, INSERT, UPDATE, DELETE ON agent.agent_tool TO svc_agent;

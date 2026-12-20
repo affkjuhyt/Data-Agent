@@ -193,3 +193,33 @@ def test_a_refusal_or_clarify_kind_is_scored_as_its_behaviour() -> None:
     )
     assert _score(item({"kind": "refusal"}), answer(figure("10")), QUESTION)[3] is False
     assert _score(item({"kind": "clarify"}), answer(figure("10")), QUESTION)[3] is False
+
+
+def test_a_member_is_matched_as_the_answer_writes_it() -> None:
+    # DS-TLC (20/12/2026): right answers failed on how a member was written.
+    calls = item({"values": [["Street-hail", 153549], [None, 8455], ["Dispatch", 5576]]})
+    got = answer(
+        cut("5576", **{"Kiểu gọi xe": "Dispatch"}),
+        cut("153549", **{"Kiểu gọi xe": "Street-hail"}),
+        cut("8455", **{"Kiểu gọi xe": "(trống)"}),
+    )
+    assert _score(calls, got, QUESTION)[3] is True
+    months = item({"values": [["2024-01", 2964617], ["2024-02", 3007533]]})
+    labelled = answer(
+        {**figure("2964617"), "label": "Tháng 1/2024"},
+        {**figure("3007533"), "label": "Tháng 2/2024"},
+    )
+    assert _score(months, labelled, QUESTION)[3] is True
+    # Tháng 1/2024 does not stand for 2024-11.
+    november = item({"values": [["2024-11", 2964617]]})
+    assert _score(november, answer(labelled.figures[0]), QUESTION)[3] is False
+    day = item({"values": ["2024-03-09"]})
+    assert _score(day, answer(figure("140493"), text="Ngày 09/03/2024 nhiều nhất"), QUESTION)[3]
+    assert not _score(day, answer(figure("140493"), text="Ngày 10/03/2024"), QUESTION)[3]
+
+
+def test_one_value_may_be_shown_with_what_it_was_computed_from() -> None:
+    share = item({"values": ["75.9636796623922513"]})
+    got = answer(figure("75.963680"), figure("9554757"), figure("7258145"))
+    assert _score(share, got, QUESTION)[3] is True
+    assert _score(share, answer(figure("9554757"), figure("7258145")), QUESTION)[3] is False

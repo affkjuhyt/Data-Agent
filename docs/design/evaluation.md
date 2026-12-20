@@ -428,6 +428,12 @@ lời bằng quyền của chính tác giả nó. Một lượt đạt khi có �
 (BR-175). Mức đó là cổng của ba việc: một phiên bản agent mới được triển khai (`agent_evals.py`), một data product được
 đưa duyệt (`reviews.py`), một phiên bản skill qua thử (`skill_evals.py`).
 
+Chấm một item (`eval_runs._score`) so `expected.values` với figure của câu trả lời, không so văn bản. Mỗi số mong đợi khớp
+một figure trong dung sai (mặc định 0,5 %). Item một giá trị đạt khi một figure khớp; các số đi kèm mà nó được tính từ
+không phải câu trả lời thứ hai. Item nhiều giá trị phải có đúng số figure. Một cặp `[member, số]` là figure của member
+đó. Member viết như người đọc thấy: `null` là dòng `(trống)`, `2024-01` là "Tháng 1/2024", `2024-03-09` là
+"09/03/2024".
+
 Bằng chứng trước/sau của một đề xuất sửa lớp ngữ nghĩa (synonym, relationship, phiên bản chỉ số, data product;
 UC-07-03/13) là một lượt của cùng agent trên lớp ngữ nghĩa như đề xuất sẽ để lại: payload mang `overlay`
 (`Overlay.as_payload`), `prepare` nạp lớp bằng `Overlay.of`. Mốc so sánh là lượt hoàn tất gần nhất của set không phải

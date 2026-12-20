@@ -11,8 +11,8 @@
 | --- | --- | --- | --- |
 | Use case (tab 8) | 115 | 72 UC đủ tiêu chí bắt buộc | todo 4, partial 44, done 55, na 12 |
 | Tiêu chí nghiệm thu | 778 (614 bắt buộc) | 459 có test nhắc mã AC | todo 680, na 98 |
-| Endpoint A2 (tab 4) | 462 (A2 ghi 463 dòng; POST /v1/data-products ở hai nhóm) | 462 được `api` phục vụ | — |
-| Bảng (tab 3/3b) | 203 trong DDL | DDL sinh từ thiết kế | — |
+| Endpoint A2 (tab 4) | 467 (A2 ghi 468 dòng; POST /v1/data-products ở hai nhóm) | 467 được `api` phục vụ | — |
+| Bảng (tab 3/3b) | 204 trong DDL | DDL sinh từ thiết kế | — |
 | Quy tắc nghiệp vụ | 195 | 156 có mã nhắc tới | todo 180, na 15 |
 | Màn hình (SCR) | 75 | 14 có mã nhắc tới | todo 68, na 7 |
 | ADR (tab 6) | 48 | — | todo 45, partial 1, done 2 |
@@ -254,7 +254,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Quản trị | 47/47 |  |
 | Kiểm toán | 5/5 |  |
 | Tích hợp | 12/12 |  |
-| Agent | 33/33 |  |
+| Agent | 38/38 |  |
 | Thu thập | 29/29 |  |
 | Dự báo | 29/29 |  |
 
@@ -323,7 +323,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-59 | UC-05-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/document.py`, `backend/libs/dataagent_db/models/qa.py` +12 |
 | BR-60 | UC-06-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/pipeline.py`, `backend/schema/csdl/definitions.json` +6 |
 | BR-61 | UC-07-07 | todo |  |
-| BR-62 | UC-07-07 | todo | `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py`, `backend/services/api/modules/qa/routes.py` +1 |
+| BR-62 | UC-07-07 | todo | `backend/services/api/catalogue/source/tab4.md`, `backend/services/api/modules/inbox/public.py`, `backend/services/api/modules/inbox/routes.py` +3 |
 | BR-63 | UC-07-07 | todo |  |
 | BR-64 | UC-07-07 | todo |  |
 | BR-65 | UC-07-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/governance.py`, `backend/schema/csdl/definitions.json` +3 |
@@ -335,7 +335,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-71 | UC-13-02 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-72 | UC-13-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +1 |
 | BR-73 | UC-13-04 | todo |  |
-| BR-74 | UC-13-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +2 |
+| BR-74 | UC-13-04 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/eval.py`, `backend/schema/csdl/definitions.json` +3 |
 | BR-75 | UC-13-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-76 | UC-13-07 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/schema/csdl/definitions.json` +7 |
 | BR-77 | UC-13-08 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/agent.py`, `backend/libs/dataagent_db/models/inbox.py` +5 |
@@ -344,7 +344,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | BR-80 | UC-01-03 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/context.py`, `backend/schema/csdl/definitions.json` +4 |
 | BR-81 | UC-01-04 | todo | `backend/services/api/modules/context/semantic_yaml.py`, `backend/services/api/modules/qa/query.py`, `backend/services/worker_agent/metric_changes.py` +4 |
 | BR-82 | UC-01-04 | todo |  |
-| BR-83 | UC-01-05 | todo | `backend/services/api/modules/qa/routes.py` |
+| BR-83 | UC-01-05 | todo | `backend/services/api/modules/qa/routes.py`, `backend/services/worker_agent/feedback_to_eval.py` |
 | BR-84 | UC-01-05 | todo |  |
 | BR-85 | UC-01-06 | todo | `backend/services/api/catalogue/a3_contract.json`, `backend/services/api/catalogue/source/tab4.md`, `backend/services/worker_agent/exports.py` +2 |
 | BR-86 | UC-01-06 | todo | `backend/alembic/sql/dataagent.sql`, `backend/libs/dataagent_db/models/qa.py`, `backend/schema/csdl/definitions.json` +8 |

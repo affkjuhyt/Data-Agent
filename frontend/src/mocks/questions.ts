@@ -7,12 +7,21 @@ import type { Answer, Conversation } from '../lib/v1/questions';
  * closes: the first read gets understood + progress, the next one the answer and done, so a
  * client must poll with Last-Event-ID the way it does against worker-agent.
  */
+/** How a run ended: with an answer, or without one (the stream ends in `error` or `cancelled`). */
+type Outcome = 'answered' | 'failed' | 'cancelled';
+
 interface Asked {
   conversationId: string;
   text: string;
   reads: number;
   answerId: string;
   seq: number;
+  /** The plan version: an edit of the chips makes the next one. */
+  version: number;
+  /** The plan versions run before this one, with the answer each gave. */
+  earlier: { version: number; answerId: string; outcome: Outcome }[];
+  outcome: Outcome;
+  edited?: Record<string, unknown>[];
 }
 
 /** The worker's plan for a question (questions.py _plan_ir, resolver follow_up): a follow-up
@@ -47,8 +56,8 @@ function planOf(q: Asked) {
       },
     });
   return {
-    version: 1,
-    chips: [
+    version: q.version,
+    chips: q.edited ?? [
       { kind: 'metric', value: 'NPL_RATIO', label: 'Tỷ lệ nợ xấu', source: from, confidence: 1 },
       {
         kind: 'period',
@@ -240,6 +249,9 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         reads: 0,
         answerId: crypto.randomUUID(),
         seq,
+        version: 1,
+        earlier: [],
+        outcome: 'answered',
       });
       return HttpResponse.json(
         {
@@ -253,21 +265,55 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         { status: 202, headers: { Location: `/v1/questions/${id}` } },
       );
     }),
+    // The worker's Redis stream (progress.py): every event of every plan version, Redis-style
+    // ids. A Last-Event-ID that is not `ms-seq` has no cursor, so the whole stream is read again.
     http.get('*/v1/questions/:id/stream', ({ params, request }) => {
       const q = questions.get(String(params.id));
       if (!q) return undefined;
-      const after = Number(request.headers.get('Last-Event-ID') ?? -1);
+      const header = request.headers.get('Last-Event-ID');
+      const cursor = header && /^\d+-\d+$/.test(header) ? header : null;
       q.reads += 1;
-      const events = [
-        { id: '11', event: 'understood', data: { plan: { version: 1, chips: [] } } },
-        { id: '12', event: 'progress', data: { status: 'planning' } },
-        {
-          id: '13',
-          event: 'activity',
-          data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
-        },
-      ];
-      if (q.reads > 1) {
+      const run = (version: number, answerId: string, finished: boolean, outcome: Outcome) => {
+        const at = (n: number) => `${version}-${n}`;
+        const log: { id: string; event: string; data: unknown }[] = [
+          { id: at(1), event: 'understood', data: { plan: { version, chips: [] } } },
+          { id: at(2), event: 'progress', data: { status: 'planning' } },
+          {
+            id: at(3),
+            event: 'activity',
+            data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
+          },
+        ];
+        if (outcome !== 'answered')
+          return [
+            ...log.slice(0, 2),
+            outcome === 'cancelled'
+              ? { id: at(4), event: 'cancelled', data: { question_id: String(params.id) } }
+              : { id: at(4), event: 'error', data: { question_id: String(params.id) } },
+            { id: at(7), event: 'done', data: { status: outcome } },
+          ];
+        if (finished)
+          log.push(
+            {
+              id: at(4),
+              event: 'activity',
+              data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
+            },
+            {
+              id: at(5),
+              event: 'activity',
+              data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
+                row_count: 3,
+                query_run_id: QUERY_RUN_ID,
+              }),
+            },
+            { id: at(6), event: 'answer', data: { answer_id: answerId, kind: 'data' } },
+            { id: at(7), event: 'done', data: { status: 'answered', answer_id: answerId } },
+          );
+        return log;
+      };
+      const finished = q.reads > 1 || q.outcome !== 'answered';
+      if (finished && q.outcome === 'answered')
         answers.set(
           q.answerId,
           dataAnswer(
@@ -276,25 +322,67 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
             `Trả lời cho “${q.text}”: tỷ lệ nợ xấu bán lẻ tháng 9/2026 là 1,84%.`,
           ),
         );
-        events.push(
-          {
-            id: '14',
-            event: 'activity',
-            data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
-          } as never,
-          {
-            id: '15',
-            event: 'activity',
-            data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
-              row_count: 3,
-              query_run_id: QUERY_RUN_ID,
-            }),
-          } as never,
-          { id: '16', event: 'answer', data: { answer_id: q.answerId, kind: 'data' } } as never,
-          { id: '17', event: 'done', data: { status: 'answered', answer_id: q.answerId } } as never,
+      const log = [
+        ...q.earlier.flatMap((past) => run(past.version, past.answerId, true, past.outcome)),
+        ...run(q.version, q.answerId, finished, q.outcome),
+      ];
+      const tuple = (id: string) => id.split('-').map(Number);
+      const later = (id: string) => {
+        const [ms, seq] = tuple(id);
+        const [cursorMs, cursorSeq] = tuple(cursor!);
+        return ms > cursorMs || (ms === cursorMs && seq > cursorSeq);
+      };
+      // The api reads at most 100 entries of the stream at a time (qa/progress.py).
+      return sse((cursor ? log.filter((e) => later(e.id)) : log).slice(0, 100));
+    }),
+    // PATCH /v1/questions/{id}/plan as the api does: a stale version is a 409, a chip it cannot
+    // apply a 422, and an accepted edit is a new plan version the question runs again on.
+    http.patch('*/v1/questions/:id/plan', async ({ params, request }) => {
+      const q = questions.get(String(params.id));
+      if (!q) return undefined;
+      const body = (await request.json()) as {
+        chips?: Record<string, unknown>[];
+        base_version?: number;
+      };
+      const problem = (status: number, code: string, detail: string) =>
+        HttpResponse.json(
+          { type: `https://docs.dataagent/errors/${code}`, title: code, status, code, detail },
+          { status, headers: { 'Content-Type': 'application/problem+json' } },
         );
-      }
-      return sse(events.filter((e) => Number(e.id) > after));
+      if (!body.chips?.length) return problem(422, 'validation_failed', 'Cần ít nhất một chip.');
+      if (body.base_version !== q.version)
+        return problem(409, 'conflict', `Kế hoạch đang ở phiên bản ${q.version}.`);
+      const unreadable = body.chips.find((chip) => {
+        const value = String(chip.value ?? '');
+        if (chip.kind === 'period')
+          return !/^(\d{4}(-[Qq][1-4]|-\d{2}(-\d{2})?)?|\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2})$/.test(
+            value,
+          );
+        if (chip.kind === 'compare')
+          return !['previous_period', 'same_period_last_year'].includes(value);
+        if (chip.kind === 'analysis') return !['share_of_total', 'running_total'].includes(value);
+        return false;
+      });
+      if (unreadable)
+        return problem(422, 'validation_failed', `Chip ${String(unreadable.kind)} không đọc được.`);
+      q.earlier.push({ version: q.version, answerId: q.answerId, outcome: q.outcome });
+      // A period of 2019 or 2020 is a run that ends without an answer: cancelled, failed.
+      const ends = body.chips.find((chip) => chip.kind === 'period')?.value;
+      q.outcome = ends === '2019' ? 'cancelled' : ends === '2020' ? 'failed' : 'answered';
+      q.version += 1;
+      q.answerId = crypto.randomUUID();
+      q.edited = body.chips;
+      q.reads = 0;
+      return HttpResponse.json(
+        {
+          id: String(params.id),
+          status: 'planning',
+          poll_after_ms: 250,
+          plan_id: crypto.randomUUID(),
+          version: q.version,
+        },
+        { status: 202 },
+      );
     }),
     http.get('*/v1/questions/:id', ({ params }) => {
       const q = questions.get(String(params.id));

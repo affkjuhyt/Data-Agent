@@ -224,11 +224,12 @@ async def prepare(s: State) -> None:
         # catalogue and query_metric (semantic/uncertified.py).
         drafts = await uncertified.load_uncertified(session, space_id, layer)
         s.history = await _history(session, question)
-        s.slots = slots.render(await slots.previous_slots(session, question, layer.vocabulary))
+        s.previous = await slots.previous_slots(session, question, layer.vocabulary)
+        s.slots = slots.render(s.previous)
         s.prior_clarify_rounds = await clarify_policy.prior_rounds(session, question)
         raw_audience = (event.payload or {}).get("audience")
         s.audience = "executive" if raw_audience == "executive" else clarify_policy.DEFAULT_AUDIENCE
-        s.deep = deep_skill.requested(event.payload, question.purpose)
+        s.deep = deep_skill.requested(question)
         s.budget = agent_budget.Budget.for_(
             s.audience, deep=s.deep, max_cost=await agent_budget.org_max_cost(session)
         )

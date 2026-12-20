@@ -5,6 +5,7 @@ import {
   appOfHost,
   canonicalArea,
   hrefOf,
+  legacyTarget,
   parseAppHosts,
   resolveLegacy,
   signedOutAddress,
@@ -95,9 +96,9 @@ test.each([
     'agents.x.com',
     { href: 'https://x.com/home/request/9', external: true },
   ],
-  ['/admin/access/policies/5', 'x.com', { href: 'https://admin.x.com/policies', external: true }],
+  ['/admin/access/policies/5', 'x.com', { href: 'https://admin.x.com/policies/5', external: true }],
   ['/admin/access/policies', 'x.com', { href: 'https://admin.x.com/policies', external: true }],
-  ['/data/datasets/5', 'x.com', { href: 'https://data.x.com/catalog', external: true }],
+  ['/data/datasets/5', 'x.com', { href: 'https://data.x.com/table/5', external: true }],
   ['/agents/run/7', 'agents.x.com', { href: '/run/7', external: false }],
 ])('resolveLegacy(%s) on %s', (path, hostname, want) => {
   expect(resolveLegacy(path, { hosts, hostname })).toEqual(want);
@@ -109,8 +110,10 @@ test('resolveLegacy in prefix mode only renames aliases', () => {
     external: false,
   });
   expect(resolveLegacy('/nope/x', { hosts: null })).toBeNull();
-  expect(resolveLegacy('/admin/access/policies/5', { hosts: null })?.href).toBe('/admin/policies');
-  expect(resolveLegacy('/data/datasets/5', { hosts: null })?.href).toBe('/data/catalog');
+  expect(resolveLegacy('/admin/access/policies/5', { hosts: null })?.href).toBe(
+    '/admin/policies/5',
+  );
+  expect(resolveLegacy('/data/datasets/5', { hosts: null })?.href).toBe('/data/table/5');
   expect(resolveLegacy('/agents/run/7/extra', { hosts: null })).toBeNull();
   expect(resolveLegacy('/needs-you', { hosts: null })?.href).toBe('/home?inbox=open');
   expect(resolveLegacy('/needs-you/proposal/p%201', { hosts: null })?.href).toBe(
@@ -118,6 +121,23 @@ test('resolveLegacy in prefix mode only renames aliases', () => {
   );
   expect(resolveLegacy('/needs-you/conflict/7', { hosts: null })?.href).toBe('/home?request=7');
   expect(resolveLegacy('/needs-you/other/7', { hosts: null })?.href).toBe('/home?inbox=open');
+});
+
+test("legacyTarget reads a link's query and names no page outside the app", () => {
+  expect(legacyTarget('/home?inbox=open')).toEqual({
+    area: 'home',
+    page: undefined,
+    id: undefined,
+    query: { inbox: 'open' },
+  });
+  expect(legacyTarget('/needs-you/conflict/7?x=1')?.query).toEqual({ x: '1', request: '7' });
+  for (const link of [
+    'https://evil.example/data/source/1',
+    '//evil.example/x',
+    'javascript:alert(1)',
+    '',
+  ])
+    expect(legacyTarget(link)).toBeNull();
 });
 
 describe('every route on its own host', () => {

@@ -139,7 +139,7 @@ Gợi ý gắn `docs/v3/04-backlog.md` (khi chốt đợt 2):
 | OP-4 | `stream_contract.py`; final tự chứa; FE vẽ trước GET |
 | OP-2 | `Specialist.when_to_use` + `planner_cards()` trong PLANNER |
 | OP-8 | `operator_view` → `plan.steps.operator`; FE `StepTimeline` hiện `operatorWhy` |
-| OP-6 | `deep_skill`; `purpose=deep` (Ask `/report`) hoặc `payload.depth=deep` |
+| OP-6 | `deep_skill`; câu hỏi chọn Kỹ (`qa.question.answer_depth = careful`; `/report` luôn Kỹ) |
 | OP-7 | `correction_gate` → inbox `feedback_fix`; `proposals.decided` ack, không ghi semantic |
 
 Audience mặc định Ask = `analyst` (3 vòng / 5 options); `event.payload.audience=executive` → 1 vòng / 3 options.

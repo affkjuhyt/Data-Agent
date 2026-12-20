@@ -74,7 +74,7 @@ query, quyền trước khi sinh) và hỏi lại thay vì đoán, trong giới 
 | --- | --- | --- | --- |
 | F1 | Trả lời nhanh: số có nhãn tin cậy, biểu đồ, bằng chứng | Mọi người | Có |
 | F2 | Giải thích biến động: phân rã theo chiều, kèm tài liệu liên quan | Quản lý, analyst | Có (tool `explain_change`) |
-| F3 | Phân tích sâu: kế hoạch hiện ra, nhiều bước, báo cáo có số neo | Analyst | Một phần: chế độ `depth=deep` (`agentic/deep_skill.py`); còn lại RES-08 |
+| F3 | Phân tích sâu: kế hoạch hiện ra, nhiều bước, báo cáo có số neo | Analyst | Một phần: chế độ Kỹ (`answer_depth = careful`, `agentic/deep_skill.py`); còn lại RES-08 |
 | F4 | Lái kế hoạch: xem DAG, sửa, chạy lại xuôi dòng, lưu thành SOP | Analyst | Một phần: sửa chip kế hoạch rồi hỏi lại (`PATCH /v1/questions/{id}/plan`); còn lại IA-02 |
 | F5 | Hợp đồng đầu ra hiện ra và sửa được trước câu dài | Analyst | Chưa (AGC-07) |
 | F6 | Hỏi lại có lựa chọn, giới hạn theo vai (§6.2) | Mọi người | Có (`clarify_policy.py`) |

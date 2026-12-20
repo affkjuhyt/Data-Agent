@@ -440,6 +440,48 @@ async def test_an_edited_plan_is_answered_by_the_agent_from_its_chips(
     assert seed.one("SELECT count(*) FROM qa.answer WHERE question_id = %s", q) == 2
 
 
+@pytest.mark.req("AE-26")
+async def test_a_question_asked_with_care_runs_deep_and_so_does_its_edited_plan(
+    seed: Seed,
+    warehouse: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    text = "Dư nợ tháng 9/2026"
+    agent = Agent({text: _step("query_metric", metric="DU_NO", period="2026-09")})
+    _agent(monkeypatch, agent)
+
+    def path_of(question: uuid.UUID) -> str:
+        return seed.one(  # type: ignore[no-any-return]
+            "SELECT steps->>'path' FROM qa.plan WHERE question_id = %s"
+            " ORDER BY version DESC LIMIT 1",
+            question,
+        )
+
+    quick = bank.ask(text)
+    await drain()
+    assert path_of(quick) == "agentic"
+    assert "phân tích sâu" not in agent.planned[-1][0]
+
+    careful = bank.ask(text, answer_depth="careful")
+    await drain()
+    assert path_of(careful) == "agentic_deep"
+    assert "phân tích sâu" in agent.planned[-1][0]
+
+    # plan.edited carries no depth: the run reads it from the question.
+    edit_plan(
+        bank,
+        careful,
+        [
+            {"kind": "metric", "value": "DU_NO", "label": "Dư nợ", "origin": "user"},
+            {"kind": "period", "value": "2026-09-01/2026-10-01", "label": "tháng 9/2026"},
+        ],
+    )
+    await drain()
+    assert path_of(careful) == "agentic_deep"
+    assert "<edited_plan>" in agent.planned[-1][1] and "phân tích sâu" in agent.planned[-1][0]
+
+
 async def test_an_edited_chip_the_space_does_not_have_is_refused(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811

@@ -233,7 +233,7 @@ async def _impact_warning(event: Event) -> None:
                     kind="alert",
                     title="Quyền dữ liệu sắp thay đổi",
                     body=f"Policy sẽ làm thay đổi {changed} lượt chạy lịch sử của bạn.",
-                    link=f"/admin/access/policies/{policy_id}",
+                    link=f"/admin/policies/{policy_id}",
                     source_ref=event.event_id,
                     priority="high",
                 )

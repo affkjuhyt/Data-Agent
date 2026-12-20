@@ -55,6 +55,7 @@ async def _check_args(s: State) -> None:
     descending (DS-AW, 02/12/2026); asked about the arguments only, it sees them. The model
     decides the arguments, as it does in the plan; the code only keeps what validates (the user's
     decision of 25/11: nothing in code binds or rewrites them). An edited plan is the person's."""
+    _declare(s)
     if s.plan is None or s.ctx is None or s.edited is not None or s.plan.mode != "analyze":
         return
     tool = TOOLS.get(edits.QUERY_TOOL)
@@ -90,11 +91,6 @@ async def _check_args(s: State) -> None:
         before = tool.Args.model_validate(st.args).model_dump(mode="json")
         added = fixed.get("filters") or {}
         fixed["filters"] = _known_filters(s, before.get("filters") or {}, added)
-        if fixed["filters"] != added and before.get("period") and not fixed.get("period"):
-            # The period was moved into a filter the members did not hold: with both gone the
-            # read summed every row ("năm tài chính 2013" → 29.358.677, the whole history; re9,
-            # 12/12/2026). The plan's period stays.
-            fixed["period"] = before["period"]
         if fixed != before:
             await turn_trace.record_step(
                 "check_args",
@@ -102,6 +98,29 @@ async def _check_args(s: State) -> None:
                 detail={"before": st.args, "after": fixed},
             )
             st.args = fixed
+
+
+_STEP_REFERENCE = re.compile(r"^s\d+\.")
+
+
+def _declare(s: State) -> None:
+    """The filters of the plan's first metric read, kept as the members the read contract holds
+    the answer to; a value that names another step's result ("s4.result") is no member yet."""
+    if s.declared is not None or s.plan is None:
+        return
+    for st in s.plan.steps:
+        if st.tool != edits.QUERY_TOOL or not st.args:
+            continue
+        filters = st.args.get("filters") or {}
+        declared = {
+            str(dim): [str(v) for v in values if not _STEP_REFERENCE.match(str(v))]
+            for dim, values in (filters.items() if isinstance(filters, dict) else [])
+            if isinstance(values, list)
+        }
+        if any(not v for v in declared.values()):
+            return
+        s.declared = declared
+        return
 
 
 def _known_filters(

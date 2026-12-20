@@ -52,11 +52,11 @@ describe('CreateAgentPage', () => {
     expect(screen.getByText('cần xem')).toBeInTheDocument();
     expect(screen.getByText(/OVERDUE_30 chưa được chứng nhận/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Sửa Khi nào chạy/ }));
-    const input = screen.getByRole('textbox', { name: 'Khi nào chạy' });
-    fireEvent.change(input, { target: { value: 'Thứ Hai 08:00 hằng tuần' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Sửa Mục tiêu/ }));
+    const input = screen.getByRole('textbox', { name: 'Mục tiêu' });
+    fireEvent.change(input, { target: { value: 'Báo nợ quá hạn mỗi sáng thứ Hai' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(await screen.findByText('Thứ Hai 08:00 hằng tuần')).toBeInTheDocument();
+    expect(await screen.findByText('Báo nợ quá hạn mỗi sáng thứ Hai')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Chạy thử một lần' }));
     const drawer = await screen.findByRole('dialog');
@@ -69,6 +69,88 @@ describe('CreateAgentPage', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Kích hoạt' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+  });
+
+  it('corrected draft lines are sent', async () => {
+    let sent:
+      | { name: string; config: { goal: string; checkpoints: { text: string }[] } }
+      | undefined;
+    server.use(
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW);
+    for (const [label, value] of [
+      ['Tên', 'Agent nợ quá hạn'],
+      ['Mục tiêu', 'Báo nợ quá hạn mỗi sáng'],
+      ['Phải hỏi bạn khi', 'Nợ tăng hơn 10%; thiếu dữ liệu tuần'],
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Sửa ${label}:`) }));
+      const input = screen.getByRole('textbox', { name: label });
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+    expect(sent?.name).toBe('Agent nợ quá hạn');
+    expect(sent?.config.goal).toBe('Báo nợ quá hạn mỗi sáng');
+    expect(sent?.config.checkpoints.map((c) => c.text)).toEqual([
+      'Nợ tăng hơn 10%',
+      'thiếu dữ liệu tuần',
+    ]);
+  });
+
+  it('a name corrected after a test run renames the agent that exists', async () => {
+    let renamed: { name?: string } | undefined;
+    server.use(
+      http.patch('*/v1/agents/:id', async ({ request }) => {
+        renamed = (await request.clone().json()) as typeof renamed;
+        return undefined;
+      }),
+    );
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW);
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy thử một lần' }));
+    const drawer = await screen.findByRole('dialog', {}, SLOW);
+    await within(drawer).findByText('11/12 đạt', {}, SLOW);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Sửa cấu hình' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sửa Tên:/ }));
+    const input = screen.getByRole('textbox', { name: 'Tên' });
+    fireEvent.change(input, { target: { value: 'Agent mới tên' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+    expect(renamed?.name).toBe('Agent mới tên');
+    expect(await screen.findByText('Đã tạo Agent mới tên')).toBeInTheDocument();
+  });
+
+  it('unsupported line is read-only', async () => {
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW);
+    expect(screen.queryByRole('button', { name: /^Sửa Khi nào chạy/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Khi nào chạy')).toBeInTheDocument();
+    expect(screen.getAllByText('Sửa sau khi tạo').length).toBeGreaterThan(0);
   });
 
   it('takes a description handed over from a session and drops it from the URL', async () => {
@@ -444,6 +526,40 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lui' }));
     expect(await screen.findByText('Đã quay lui về v5')).toBeInTheDocument();
     expect(reason).toBe('Số liệu lệch');
+  });
+
+  it('Phiên bản tab offers the rollback only on the deployment serving now', async () => {
+    const deployment = (id: string, version: number, status: string, created: string) => ({
+      id,
+      agent_id: 'agent-reconcile',
+      agent_name: 'Agent Đối soát',
+      config_version: version,
+      previous_version: version - 1,
+      traffic_pct: 100,
+      status,
+      rollback_reason: null,
+      started_at: created,
+      created_at: created,
+    });
+    server.use(
+      http.get('*/v1/agents/agent-reconcile/configs', () =>
+        HttpResponse.json({ items: [], next_page_token: '' }),
+      ),
+      http.get('*/v1/deployments', () =>
+        HttpResponse.json({
+          items: [
+            deployment('dep-old', 5, 'completed', '2026-12-01T02:00:00Z'),
+            deployment('dep-new', 6, 'completed', '2026-12-02T02:00:00Z'),
+          ],
+          next_page_token: '',
+        }),
+      ),
+    );
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Phiên bản' }));
+    await screen.findByText('v6');
+    expect(screen.getByRole('button', { name: 'Quay lui về v5' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quay lui về v4' })).toBeNull();
   });
 
   it('Đánh giá starts an eval run', async () => {

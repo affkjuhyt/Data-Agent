@@ -214,6 +214,28 @@ async def test_knowledge_at_is_required_in_at_mode(world: World) -> None:
         assert accepted.status_code == 202, accepted.text
 
 
+@pytest.mark.req("AE-26")
+async def test_the_askers_answer_depth_is_kept_on_the_question(world: World) -> None:
+    async with api_for(world) as api:
+        for sent, kept in (({"answer_depth": "careful"}, "careful"), ({}, "fast")):
+            created = await api.post(
+                "/v1/questions",
+                headers=as_(world, "asker"),
+                json={"text": "Vì sao dư nợ giảm?", **sent},
+            )
+            assert created.status_code == 202, created.text
+            view = await api.get(
+                f"/v1/questions/{created.json()['id']}", headers=as_(world, "asker")
+            )
+            assert view.json()["answer_depth"] == kept
+        refused = await api.post(
+            "/v1/questions",
+            headers=as_(world, "asker"),
+            json={"text": "Dư nợ?", "answer_depth": "deep"},
+        )
+        assert refused.status_code == 422, refused.text
+
+
 @pytest.mark.req("AC-01-04-01")
 async def test_a_follow_up_joins_the_parent_conversation(world: World) -> None:
     async with api_for(world) as api:

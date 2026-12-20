@@ -68,3 +68,18 @@ export const startEvalRun = async (id: string, configVersion: number) =>
       body: { config_version: configVersion },
     }),
   );
+
+const DEPLOYMENT_STATUS = {
+  pending_approval: { tone: 'warning', label: 'Chờ duyệt' },
+  rolling: { tone: 'info', label: 'Đang triển khai' },
+  completed: { tone: 'success', label: 'Hoàn tất' },
+  rolled_back: { tone: 'neutral', label: 'Đã quay lui' },
+  cancelled: { tone: 'neutral', label: 'Đã huỷ' },
+} as const;
+
+/** The chip tone and label of a deployment's status; an unknown status shows as it came. */
+export const deploymentStatus = (status: string) =>
+  DEPLOYMENT_STATUS[status as keyof typeof DEPLOYMENT_STATUS] ?? {
+    tone: 'neutral' as const,
+    label: status,
+  };

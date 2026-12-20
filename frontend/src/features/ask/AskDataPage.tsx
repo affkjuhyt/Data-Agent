@@ -72,10 +72,7 @@ export default function AskDataPage() {
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   // AN-07: the business notes every question reads (targets, seasons, internal rules).
   const notes = useV1(['listBusinessNotes'], listBusinessNotes);
-  // ?notes=1 (Trang chủ's "Độ sẵn sàng cho AI") opens the drawer once.
-  const [notesOpen, setNotesOpen] = useState(
-    () => new URLSearchParams(window.location.search).get('notes') === '1',
-  );
+  const [notesOpen, setNotesOpen] = useState(false);
   const noteList = Array.isArray(notes.data) ? notes.data : [];
   const notesInUse = inUse(noteList).length;
 
@@ -87,9 +84,11 @@ export default function AskDataPage() {
     hydrating,
     deletedId,
     conversationId,
+    askerId,
     send,
     answerClarification,
     retry,
+    editReading,
     stop,
     addNotice,
     hydrate,
@@ -267,6 +266,8 @@ export default function AskDataPage() {
               busy={sending}
               handlers={{
                 onRetry: (id) => void retry(id),
+                // Only the asker edits the plan (PATCH /v1/questions/{id}/plan answers 404 to others).
+                onEditReading: !askerId || askerId === user.id ? editReading : undefined,
                 onReceipt: (answerId) => setReceiptFor(answerId),
                 // UC-07-12: the answer as a page version for review (SaveToKnowledgeDialog).
                 onSaveKnowledge: (answerId) => setKnowledgeFor(answerId),

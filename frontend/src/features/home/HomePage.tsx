@@ -7,6 +7,7 @@ import { getMyHome } from '../../lib/v1/home';
 import { useV1 } from '../../lib/v1/useV1';
 import { AgentActivity } from './AgentActivity';
 import { AskBar } from './AskBar';
+import { BriefingCard } from './BriefingCard';
 import { MobileHome } from './MobileHome';
 import { MyMetrics } from './MyMetrics';
 import { NeedsYouCard } from './NeedsYouCard';
@@ -78,6 +79,7 @@ export default function HomePage() {
             </h1>
           </header>
           <AskBar suggestions={suggestions} onAsk={ask} autoFocus={focusAsk} />
+          <BriefingCard home={home.data} />
           {home.data && (
             <MyMetrics
               metrics={home.data.metrics}

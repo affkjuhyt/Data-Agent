@@ -232,6 +232,7 @@ async def create_question(
             knowledge_mode=body.knowledge_mode,
             knowledge_at=body.knowledge_at,
             purpose=body.purpose,
+            answer_depth=body.answer_depth,
             workspace_id=body.workspace_id,
         )
     response.headers["Location"] = f"/v1/questions/{question.id}"

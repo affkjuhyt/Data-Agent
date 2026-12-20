@@ -223,6 +223,7 @@ def _question(status: str, plan_version: int | None, answer: bool = False) -> Qu
         knowledge_mode="latest",
         knowledge_at=None,
         purpose=None,
+        answer_depth="fast",
         status=status,
         received_at=NOW,
         answered_at=None,

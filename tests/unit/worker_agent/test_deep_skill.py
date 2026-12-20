@@ -1,6 +1,8 @@
-"""Deep analysis skill activation (OP-6)."""
+"""Deep analysis skill: on only when the asker chose Kỹ."""
 
 from __future__ import annotations
+
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,12 +11,15 @@ from services.worker_agent.agentic import deep_skill as deep
 pytestmark = pytest.mark.unit
 
 
-def test_depth_payload_activates_skill() -> None:
-    assert deep.requested({"depth": "deep"})
-    assert deep.requested({"mode": "deep"})
-    assert deep.requested({}, purpose="deep analysis report")
-    assert not deep.requested({})
-    assert not deep.requested({"depth": "quick"})
+@pytest.mark.parametrize(
+    ("answer_depth", "purpose", "on"),
+    [("careful", None, True), ("fast", None, False), ("fast", "deep analysis report", False)],
+)
+def test_only_the_askers_choice_turns_the_skill_on(
+    answer_depth: str, purpose: str | None, on: bool
+) -> None:
+    question = SimpleNamespace(answer_depth=answer_depth, purpose=purpose)
+    assert deep.requested(question) is on  # type: ignore[arg-type]
 
 
 def test_inject_adds_methodology_only_when_active() -> None:

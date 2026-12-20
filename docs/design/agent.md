@@ -26,7 +26,7 @@ theo các cờ yêu cầu mang sẵn:
 | Nhãn | Khi nào | Agent làm gì khác |
 | --- | --- | --- |
 | `AGENT` | câu hỏi thường | — |
-| `DEEP` | payload `depth`/`mode` = `deep`, hoặc `purpose` chứa `deep` | phương pháp phân tích sâu trong prompt planner (`agentic/deep_skill.py`), ngân sách `deep` |
+| `DEEP` | người hỏi chọn Kỹ, hoặc hỏi bằng `/report` (`qa.question.answer_depth = careful`), ở mọi lượt chạy câu đó, kể cả sau sửa kế hoạch | phương pháp phân tích sâu trong prompt planner (`agentic/deep_skill.py`), ngân sách `deep` |
 | `INVESTIGATION` | câu đầu của hội thoại mở từ một cảnh báo | chạy kế hoạch dựng sẵn từ cảnh báo thay vì gọi planner (`agentic/investigation.py`) |
 | `EDITED` | người hỏi sửa chip của kế hoạch (UC-01-03) | các chip là ràng buộc của planner (`agentic/edited.py`) |
 | `SCOPED` | lượt eval của một phiên bản agent có `data_scope` | mọi công cụ chỉ đọc trong phạm vi (§8.4) |
@@ -326,6 +326,8 @@ không nhắn tin giữa chuyên gia. Câu vừa số vừa tài liệu dùng ha
 Truy vấn đã duyệt (`context.example_query` `active`) là SQL người phụ trách duyệt cho một câu hỏi mẫu. Planner thấy câu
 mẫu trong `<verified_queries>` và tự quyết câu đang hỏi có đúng là câu đó không; không có so khớp chữ trước planner.
 `run_verified_query(id, period)`: gắn kỳ vào `:period_start`/`:period_end` (kỳ planner nêu, không thì kỳ của câu mẫu);
+SQL không có hai chỗ đó thì ngày nằm sẵn trong SQL: planner xin kỳ khác kỳ của câu mẫu (hoặc câu mẫu không nêu kỳ) bị từ
+chối `arguments`, kèm lời bảo dùng `query_metric`, chứ không trả số của kỳ cố định dưới tên kỳ được hỏi;
 `sqlgen/verified.origin_of` đòi SQL chỉ đọc và mọi bảng là dataset người hỏi được đọc trên một nguồn, không thì
 `forbidden`; bảng trích của bộ sưu tập thuộc mục đích khác, hoặc ngoài `data_scope`, cũng `forbidden`; chạy qua executor
 như người hỏi với `quality_gate=True`: bảng bị chặn vì chất lượng không chạy, bảng có cảnh báo hạ dataset xuống
@@ -699,3 +701,11 @@ trong prompt, kiểm và sửa một lần); `dataagent_think_tags` (bỏ `<thin
 trong cửa sổ, ước lượng từ tỷ lệ token trên ký tự của lần gọi trước cùng vai. `model_profile.grown` cho các trần của prompt
 lớn theo cửa sổ của vai `planner`, có chặn trên. Đổi model cho một lần deploy: `LLM_ROLE_MODELS` (`CLAUDE.md`,
 [RUNBOOK](../RUNBOOK.md)).
+
+## 17. Agent gọi agent và nghỉ hưu
+
+Agent gọi agent khai bằng trigger `agent_call`; đích là `condition.agent_id`. `PUT /v1/agents/{id}/triggers` từ
+chối đích đã nghỉ hưu hoặc ngoài Data Space (422). `:retire` từ chối khi agent còn lượt đang chạy hoặc còn là đích của
+một trigger `agent_call` đang bật (409, kèm lý do); caller không thể gọi (đã nghỉ hưu hoặc trigger tắt) không chặn.
+Chưa có runtime tạo lượt con hay kích trigger này (AE-31): trang Agent → Agent đọc `has_children` và cây nhiệm vụ.
+

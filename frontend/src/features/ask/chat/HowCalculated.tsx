@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Button } from '../../../design-system/Button';
 import { Icon } from '../../../design-system/Icon';
+import { Select } from '../../../design-system/Select';
+import { chipDraft, chipEditor, chipValue } from '../chipEdit';
+import type { ReadingChip } from '../interpretation';
 import type { AskMessage } from '../types';
 import type { MetricBlock } from './blocks/MetricCards';
 import { RunSql } from './RunSql';
@@ -17,8 +20,27 @@ function sqlRunId(message: AskMessage): string | null {
 }
 
 /** "Cách tính": the metric, the cut, then the SQL that ran. Closed until asked. */
-export function HowCalculated({ message }: { message: AskMessage }) {
+export function HowCalculated({
+  message,
+  onEditReading,
+}: {
+  message: AskMessage;
+  /** Saves the edited chip as a new plan version and runs the question again; rejects with the api's reason. */
+  onEditReading?: (chip: ReadingChip, value: string) => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string>();
+  const submit = async (chip: ReadingChip) => {
+    setError(undefined);
+    try {
+      await onEditReading?.(chip, chipValue(chip.raw ?? {}, draft));
+      setEditing(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   const metrics = (message.blocks ?? []).filter(
     (b) => b.type === 'metric',
   ) as unknown as MetricBlock[];
@@ -56,11 +78,64 @@ export function HowCalculated({ message }: { message: AskMessage }) {
           {proven?.definition && (
             <p className="m-0 text-muted-foreground da-body-small">{proven.definition}</p>
           )}
-          {scope.map((chip) => (
-            <p key={chip.key} className="m-0 text-muted-foreground da-body-small">
-              {chip.label}: {chip.value}
-            </p>
-          ))}
+          {scope.map((chip) => {
+            const editor = onEditReading && message.plan ? chipEditor(chip.raw) : null;
+            return editing === chip.key ? (
+              <form
+                key={chip.key}
+                className="flex items-center gap-da-sm"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submit(chip);
+                }}
+              >
+                {editor?.type === 'choice' ? (
+                  <Select
+                    label={chip.label}
+                    options={editor.options}
+                    value={draft}
+                    onChange={setDraft}
+                    size="sm"
+                  />
+                ) : (
+                  <input
+                    autoFocus
+                    aria-label={chip.label}
+                    placeholder={editor?.type === 'text' ? editor.hint : undefined}
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    className="min-w-0 flex-1 rounded-sm border border-ring bg-card px-da-sm py-[3px] text-foreground outline-none da-body-small"
+                  />
+                )}
+                <Button kind="primary" size="sm" type="submit" disabled={!draft.trim()}>
+                  Chạy lại
+                </Button>
+                <Button kind="ghost" size="sm" type="button" onClick={() => setEditing(null)}>
+                  Huỷ
+                </Button>
+              </form>
+            ) : (
+              <p key={chip.key} className="m-0 text-muted-foreground da-body-small">
+                {chip.label}: {chip.value}
+                {editor && (
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    aria-label={`Sửa ${chip.label}: ${chip.value}`}
+                    onClick={() => {
+                      setDraft(chipDraft(chip.raw ?? {}));
+                      setError(undefined);
+                      setEditing(chip.key);
+                    }}
+                    className="ml-da-sm h-auto px-0 py-0 text-primary da-caption"
+                  >
+                    Sửa
+                  </Button>
+                )}
+              </p>
+            );
+          })}
+          {error && <p className="m-0 text-error da-caption">Không chạy lại được: {error}</p>}
           {queryRunId && <RunSql queryRunId={queryRunId} />}
         </div>
       )}

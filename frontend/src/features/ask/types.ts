@@ -341,6 +341,8 @@ export interface AskMessage {
   trust?: AnswerTrust;
   /** "Hệ thống hiểu là" from the server's plan; without it the chips come from the runs */
   reading?: ReadingChip[];
+  /** the plan's chips and version, for editing a chip and running the question again */
+  plan?: { version: number; chips: Record<string, unknown>[] };
   /** a follow-up that inherited nothing: the reading says "Câu hỏi mới" (AC-01-04-03) */
   newQuestion?: boolean;
   /** where a picked bar can be drilled (UC-01-04) */

@@ -8,14 +8,14 @@ import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { formatDateTime } from '../../lib/formatVN';
 import { listConfigs, type ConfigStatus } from '../../lib/v1/agentBuilder';
-import { listDeployments, rollbackDeployment } from '../../lib/v1/agentControl';
+import { deploymentStatus, listDeployments, rollbackDeployment } from '../../lib/v1/agentControl';
 import type { components } from '../../lib/v1/schema';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 
 /*
  * "Phiên bản": the config history with each version's change note, the deployments (the one
- * serving now first, badged Đang triển khai) and the rollback of a deployment that is rolling
- * or completed. Rolling back returns to the version the deployment replaced.
+ * serving now first, badged Đang triển khai) and the rollback of the one serving now, which
+ * returns to the version the deployment replaced.
  */
 type Deployment = components['schemas']['DeploymentView'];
 
@@ -29,21 +29,14 @@ const CONFIG_STATUS: Record<
   deployed: { label: 'Đang chạy', tone: 'success' },
   superseded: { label: 'Đã thay', tone: 'neutral' },
 };
-const DEPLOYMENT_STATUS: Record<string, string> = {
-  pending_approval: 'Chờ duyệt',
-  rolling: 'Đang triển khai',
-  completed: 'Hoàn tất',
-  rolled_back: 'Đã quay lui',
-  cancelled: 'Đã huỷ',
-};
 const DEFAULT_REASON = 'Quay lui theo yêu cầu của người dùng.';
-/** The deployment serving now: the one rolling, else the latest completed. */
-const servingOf = (items: Deployment[]) => {
-  const newest = [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return newest.find((d) => d.status === 'rolling') ?? newest.find((d) => d.status === 'completed');
-};
-const canRollBack = (d: Deployment) =>
-  (d.status === 'rolling' || d.status === 'completed') && d.previous_version !== null;
+/** The deployment serving now: the newest one rolling or completed, as the route decides. */
+const servingOf = (items: Deployment[]) =>
+  [...items]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .find((d) => d.status === 'rolling' || d.status === 'completed');
+const canRollBack = (d: Deployment, serving?: Deployment) =>
+  d === serving && d.previous_version !== null;
 
 export function VersionsTab({ agentId, canManage }: { agentId: string; canManage: boolean }) {
   const toast = useToast();
@@ -117,7 +110,7 @@ export function VersionsTab({ agentId, canManage }: { agentId: string; canManage
                         </td>
                         <td className="px-da-lg py-[9px]">{d.traffic_pct}%</td>
                         <td className="px-da-lg py-[9px]">
-                          {DEPLOYMENT_STATUS[d.status] ?? d.status}
+                          {deploymentStatus(d.status).label}
                           {d.rollback_reason && (
                             <span className="block text-muted-foreground da-caption">
                               {d.rollback_reason}
@@ -128,7 +121,7 @@ export function VersionsTab({ agentId, canManage }: { agentId: string; canManage
                           {formatDateTime(d.started_at ?? d.created_at)}
                         </td>
                         <td className="px-da-lg py-[9px] text-right">
-                          {canManage && canRollBack(d) && (
+                          {canManage && canRollBack(d, serving) && (
                             <Button size="sm" onClick={() => setRolling(d)}>
                               {`Quay lui về v${d.previous_version}`}
                             </Button>

@@ -398,24 +398,17 @@ export function createAgentBuilderHandlers() {
       const body = (await request.json()) as DraftRequest;
       if (!body.description?.trim())
         return problem(422, 'validation_failed', 'Hãy mô tả việc bạn muốn giao.');
-      const draft = draftFixture();
-      // The config agent re-reads corrections; the mock just takes them as written.
-      const corrections = body.corrections ?? {};
-      draft.lines = draft.lines.map((line) =>
-        corrections[line.field] !== undefined
-          ? { ...line, text: corrections[line.field]!, flag: null }
-          : line,
-      );
-      if (corrections.name) draft.name = corrections.name;
-      if (corrections.goal) draft.config.goal = corrections.goal;
-      if (corrections.data !== undefined) draft.warning = null;
-      return HttpResponse.json(draft);
+      // The wire is ConfigDraft: the config fields at the top, next to the proposal's own.
+      const { config, ...proposal } = draftFixture();
+      return HttpResponse.json({ ...config, ...proposal, out_of_scope: [] });
     }),
 
     http.post('*/v1/agents', async ({ request }) => {
       const body = (await request.json()) as Pick<AgentDraft, 'code' | 'name' | 'kind'> & {
         config: ConfigInput;
       };
+      if (!body.name?.trim() || !body.config?.goal?.trim())
+        return problem(422, 'validation_failed', 'Agent cần tên và mục tiêu.');
       if ([...agents.values()].some((a) => a.code === body.code))
         return problem(409, 'conflict', `Mã ${body.code} đã có agent khác dùng.`);
       const id = `agent-new-${++seq}`;
