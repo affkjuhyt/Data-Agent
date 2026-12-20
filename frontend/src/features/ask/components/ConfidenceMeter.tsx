@@ -6,13 +6,16 @@ import type { VerificationFrame } from '../types';
  * has no vote, so it shows none.
  */
 const SEGMENTS = 6;
+// The vote's own bands (sqlgen/vote.py ANSWER_AT, REVIEW_AT): only 6/6 answers unchecked.
+const ANSWER_AT = 6;
+const REVIEW_AT = 3;
 
 export function ConfidenceMeter({ verification }: { verification: VerificationFrame }) {
   const { confidence, consensus } = verification;
   if (confidence === null) return null;
   const shown = Math.round(confidence * 100);
   const filled = Math.round(confidence * SEGMENTS);
-  const tone = confidence >= 4 / 6 ? 'bg-success' : confidence >= 3 / 6 ? 'bg-warning' : 'bg-error';
+  const tone = filled >= ANSWER_AT ? 'bg-success' : filled >= REVIEW_AT ? 'bg-warning' : 'bg-error';
   const said = consensus
     ? `${consensus.agreeing}/${consensus.written} cách viết truy vấn cho cùng kết quả`
     : `Độ tin cậy ${shown}%`;

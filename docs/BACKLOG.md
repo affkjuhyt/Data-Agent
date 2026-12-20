@@ -127,7 +127,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| UI-18 | lỗi: ConfidenceMeter tô xanh từ 4/6 phiếu, trong khi phiếu chỉ trả lời ở 6/6 | ui | | todo | `ConfidenceMeter.tsx`, `sqlgen/vote.py` `ANSWER_AT = 6` |
 | UI-13 | Làm sâu từng trang của bốn app (Trang chủ, Agents, Tools, Skills, Chat, Review, Semantic models) | ui | | todo | Gộp UI-3 |
 | UI-14 | Trang mới: Agent Hub, Prompt Studio, Agent → Agent, Fine-tune | ui | UI-13 | todo | Cần backend |
 | UI-15 | Gỡ `EvidencePanel`, `EvidenceStrip`, `answerLayout`, `resultSets.ts` khỏi Hỏi đáp | ui | | todo | Worker không gửi `__result_set`; khối câu trả lời đã thay |

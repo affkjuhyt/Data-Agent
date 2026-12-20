@@ -374,7 +374,8 @@ query và trích dẫn (`answerTrust`, `features/ask/trust.ts`). Thang, mã và 
   1 kết quả Khám phá"). Trong khối agent soạn, mỗi khối tự ghi nhãn của nó khi các khối không cùng nhãn.
 - Nhãn là `StatusChip` có chữ; tooltip nói nhãn nghĩa là gì.
 - `ConfidenceMeter` chỉ có khi model viết truy vấn: sáu vạch, tỷ lệ các cách viết truy vấn cho cùng kết quả
-  (vote của sqlgen). Câu trả lời từ chỉ số đã duyệt hay truy vấn đã kiểm không có vote nên không có thước.
+  (vote của sqlgen), tô theo đúng các mức của vote: xanh chỉ ở 6/6, vàng từ 3/6 đến 5/6 (trả lời kèm lời nhắc
+  kiểm lại), đỏ dưới đó. Câu trả lời từ chỉ số đã duyệt hay truy vấn đã kiểm không có vote nên không có thước.
 
 ### 5.7 Các bước: "Cách làm"
 
