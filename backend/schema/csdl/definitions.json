@@ -13505,6 +13505,129 @@
   },
   {
    "schema": "agent",
+   "name": "agent_template",
+   "qualified": "agent.agent_template",
+   "description": "Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01.",
+   "use_cases": [
+    "UC-08-01",
+    "UC-13-01"
+   ],
+   "columns": [
+    {
+     "name": "name",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Tên mẫu",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "description",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "analysis, monitor, report, reconcile, data_prep, data_quality, document, custom",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "config",
+     "type": "jsonb",
+     "not_null": true,
+     "default": null,
+     "unique": false,
+     "comment": "Bản chụp cấu hình: goal, skill_ids, autonomy, checkpoints, denied_actions, limits, model_by_task, tools; không có data_scope",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "from_agent_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Agent mà mẫu được lưu từ đó; không có khoá ngoại",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "use_count",
+     "type": "integer",
+     "not_null": true,
+     "default": "0",
+     "unique": false,
+     "comment": "Số agent đã tạo từ mẫu",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
+     "name": "deleted_at",
+     "type": "timestamptz",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Xoá mềm",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    }
+   ],
+   "common_columns": [
+    "id",
+    "org_id",
+    "created_at",
+    "created_by",
+    "updated_at",
+    "updated_by"
+   ],
+   "constraints": [
+    {
+     "kind": "check",
+     "sql": "CHECK (kind IN ('analysis','monitor','report','reconcile','data_prep','data_quality','document','custom'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (NOT (config ? 'data_scope'))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (use_count >= 0)"
+    }
+   ],
+   "indexes": [
+    {
+     "unique": false,
+     "method": "btree",
+     "expr": "org_id, created_at",
+     "where": "deleted_at IS NULL",
+     "comment": null
+    }
+   ],
+   "partition": null,
+   "immutable": false,
+   "notes": []
+  },
+  {
+   "schema": "agent",
    "name": "agent_config",
    "qualified": "agent.agent_config",
    "description": "Cấu hình agent theo phiên bản; sửa luôn tạo phiên bản mới (BR-69). Các trường khớp màn P13 · Agent · Cấu hình & trigger. Use case: UC-03-06, UC-13-01, UC-13-02.",
@@ -14645,6 +14768,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "goal",
+     "type": "text",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio)",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -14688,6 +14822,10 @@
     {
      "kind": "check",
      "sql": "CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop_reason IS NOT NULL)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (goal IS NULL OR is_test)"
     }
    ],
    "indexes": [

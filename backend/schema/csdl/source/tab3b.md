@@ -1525,6 +1525,22 @@ Agent: tên, loại, chủ sở hữu, tài khoản agent, trạng thái; cấu 
 
 Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (status IN ('draft','testing','running','paused','retired','locked')); CHECK ((status = 'locked') = (status\_before\_lock IS NOT NULL)).
 
+#### agent.agent\_template
+
+Mẫu agent của tổ chức: bản chụp cấu hình để tạo agent mới, không có phạm vi dữ liệu. Ba mẫu dựng sẵn nằm trong mã, không có dòng ở đây. Use case: UC-08-01, UC-13-01.
+
+| Cột | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| name | text, bắt buộc | Tên mẫu |
+| description | text |  |
+| kind | text, bắt buộc | analysis, monitor, report, reconcile, data\_prep, data\_quality, document, custom |
+| config | jsonb, bắt buộc | Bản chụp cấu hình: goal, skill\_ids, autonomy, checkpoints, denied\_actions, limits, model\_by\_task, tools; không có data\_scope |
+| from\_agent\_id | uuid | Agent mà mẫu được lưu từ đó; không có khoá ngoại |
+| use\_count | integer, bắt buộc, mặc định 0 | Số agent đã tạo từ mẫu |
+| deleted\_at | timestamptz | Xoá mềm |
+
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (NOT (config ? 'data\_scope')); CHECK (use\_count >= 0). Chỉ mục: (org\_id, created\_at) WHERE deleted\_at IS NULL.
+
 #### agent.agent\_config
 
 Cấu hình agent theo phiên bản; sửa luôn tạo phiên bản mới (BR-69). Các trường khớp màn P13 · Agent · Cấu hình & trigger. Use case: UC-03-06, UC-13-01, UC-13-02.
@@ -1654,8 +1670,9 @@ Một lượt chạy của agent (màn Lượt chạy); lượt con của điề
 | stop\_detail | jsonb, bắt buộc, mặc định '{}' | Chi tiết dừng: công cụ và call\_fingerprint lặp, số lần, bước cuối có tiến triển, ngân sách đã dùng so với trần |
 | snapshot\_refs | jsonb, bắt buộc, mặc định '\[\]' | Phiên bản kỹ năng, mô hình, bản chụp đã đọc để chạy lại cho cùng kết quả (BR-75) |
 | retry\_of | uuid | Lượt thất bại mà lượt này chạy lại với cùng đầu vào và phiên bản cấu hình (POST /v1/runs/{id}:retry, thêm 12/10/2026) |
+| goal | text | Mục tiêu chưa lưu của lượt chạy thử (Prompt Studio) |
 
-Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (trigger\_kind IN ('schedule','event','threshold','agent\_call','manual','test')); CHECK (status IN ('queued','planning','running','waiting\_human','paused','succeeded','failed','cancelled')); CHECK (depth BETWEEN 0 AND 3); CHECK ((parent\_run\_id IS NULL) = (depth = 0)); FOREIGN KEY (agent\_id) REFERENCES agent.agent\_def(id); FOREIGN KEY (retry\_of) REFERENCES agent.agent\_run(id); FOREIGN KEY (parent\_run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (agent\_id) WHERE status IN ('queued','planning','running','waiting\_human','paused'); (parent\_run\_id) WHERE parent\_run\_id IS NOT NULL.
+Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (trigger\_kind IN ('schedule','event','threshold','agent\_call','manual','test')); CHECK (status IN ('queued','planning','running','waiting\_human','paused','succeeded','failed','cancelled')); CHECK (depth BETWEEN 0 AND 3); CHECK ((parent\_run\_id IS NULL) = (depth = 0)); CHECK (goal IS NULL OR is\_test); FOREIGN KEY (agent\_id) REFERENCES agent.agent\_def(id); FOREIGN KEY (retry\_of) REFERENCES agent.agent\_run(id); FOREIGN KEY (parent\_run\_id) REFERENCES agent.agent\_run(id). Chỉ mục: (agent\_id) WHERE status IN ('queued','planning','running','waiting\_human','paused'); (parent\_run\_id) WHERE parent\_run\_id IS NOT NULL.
 
 Bổ sung 10/10/2026 (BR-170): CHECK (stop\_reason IS NULL OR stop\_reason IN ('completed','loop\_detected','no\_progress','budget\_steps','budget\_tokens','budget\_cost','budget\_duration','user\_cancelled','waiting\_timeout','error')); CHECK (status NOT IN ('succeeded','failed','cancelled') OR stop\_reason IS NOT NULL); chỉ mục (agent\_id, stop\_reason) WHERE stop\_reason IN ('loop\_detected','no\_progress'). DDL ở dataagent.sql (sinh bằng csdl/gen\_ddl.py, 10/10/2026). Trigger agent\_run\_depth\_guard (BR-77): lượt gốc depth = 0, lượt con depth = depth lượt cha + 1, giá trị dịch vụ gửi lên bị ghi đè; lượt cha khác tổ chức hoặc tầng thứ tư thì chặn.
 
