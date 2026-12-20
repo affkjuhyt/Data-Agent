@@ -255,6 +255,8 @@ và việc vào [BACKLOG](../BACKLOG.md), không làm giả.
 - `ManagePage` (`design-system/ManagePage.tsx`) dựng mẫu A trên một `TableView`: panel lọc, "Tìm thấy
   X / Y", ô tìm, ô chọn từng hàng và chọn hết, menu từng hàng, phân trang, bốn trạng thái (§2.6), panel chi
   tiết (`detail`, `openKey`). Tạo, sửa, xoá là của trang (dialog và API của nó); `ManagePage` chỉ đặt chỗ.
+- Panel chi tiết (`DetailPanel`): mở bằng một nút thì focus vào panel, đóng thì trả focus về nút đó. Panel mở
+  hay đổi tiêu đề lúc người dùng đang gõ trong một ô chữ (textarea, input chữ) thì focus ở lại ô đó.
 - `useBulkAction` (`design-system/useBulkAction.tsx`): một thao tác trên các hàng đã chọn (xoá, lưu trữ,
   khôi phục) gọi API từng hàng một, toast nói hàng nào đã xong; có `confirm` thì hỏi trước, và hàng bị từ
   chối ở lại trong dialog kèm lý do. Một thao tác trên một hàng đi qua đúng hàm đó với một hàng.
@@ -499,12 +501,13 @@ một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượ
 `Thread` gắn hàm đó vào từng lượt qua context `TurnPanelOpener`, nên các khối không biết khung.
 
 - Khung **không tự mở**: lần đầu đóng; mở hay đóng được nhớ theo trình duyệt (`localStorage`, khoá `ask.turnPanel`).
-  Ai để mở thì các lượt sau mở sẵn và chạy trực tiếp.
+  Ai để mở thì các lượt sau mở sẵn và chạy trực tiếp, nhưng chỉ từ 1280px trở lên: hẹp hơn, khung nổi che câu trả
+  lời, nên chỉ mở khi người dùng mở.
 - Đang mở mà gửi câu mới thì khung chuyển sang lượt mới, tab Các bước. Bấm lối vào của một lượt cũ thì khung chuyển
   sang lượt đó.
 - Đầu khung: tiêu đề "Cách làm" và nút Đóng, câu hỏi của lượt (một dòng), trạng thái ("Đang chạy · N giây", hoặc
   "N bước · T giây · k bước lỗi"), ba tab có số mục. Tab không có mục nào thì tắt. Mở bằng một nút thì focus vào khung;
-  Esc đóng khung và trả focus về nút đã mở. Khung mở hay đổi lượt lúc người dùng đang gõ thì focus ở lại ô hỏi.
+  Esc đóng khung và trả focus về nút đã mở. Khung mở hay đổi lượt lúc người dùng đang gõ thì focus ở lại ô hỏi (§4.2).
 
 | Lối vào | Mở |
 | --- | --- |
@@ -524,28 +527,34 @@ chi tiết bước không vẽ SQL. Lượt gọi model nằm dưới bước n�
 chỉnh kế hoạch vẽ thành dòng suy nghĩ. Dòng `operator.why` (OP-8) đứng đầu danh sách khi lượt đã dừng. Lượt không ghi
 bước hiện "Lượt này chưa ghi chi tiết các bước."
 
-**Dữ liệu** (`TurnQueries`, `chat/TurnQueries.tsx`): các bước có `detail.query_run_id`, theo thứ tự bước, không
-trùng. Mỗi truy vấn là một thẻ gập, trừ thẻ được cuộn tới:
+**Dữ liệu** (`TurnQueries`, `chat/TurnQueries.tsx`): các truy vấn của lượt, không trùng: của các bước có
+`detail.query_run_id` theo thứ tự bước, rồi của các khối mà không bước nào ghi (lần chạy thứ hai của một phép so kỳ,
+hoặc các bước người đọc không được xem), rồi `evidence.runs[]` của câu trả lời cũ. Mỗi truy vấn là một thẻ gập, trừ
+thẻ được cuộn tới; thẻ đó mở ra và nhận focus khi focus không nằm ở chỗ khác (sau "Xem dữ liệu", Esc vẫn đóng khung):
 
 - Tiêu đề: tên bước và đối tượng; nhãn tin cậy của khối dùng truy vấn đó (`query_run_ids` của khối); "Không dùng trong
   câu trả lời" khi không khối nào mang id đó.
-- Khi thẻ mở: dòng số dòng, thời lượng, giờ chạy, hoặc "Lỗi: …" (`GET /v1/query-runs/{id}`); "SQL" gập (`RunSql`);
-  bảng dòng từ `GET /v1/query-runs/{id}/rows`, 50 dòng mỗi trang, "Tải thêm" theo `next_page_token`, "Kết quả bị cắt ở
-  10 000 dòng" khi `truncated`. Route từ chối thì nói lý do: 409 "Truy vấn đang chạy", 410 "Kết quả chỉ giữ 30 ngày;
-  hỏi lại để chạy lại", 404 "Chỉ người hỏi xem được dòng của truy vấn này".
-- Hành động: "Tải CSV" các dòng đã tải; "Xuất…" (`ExportDialog` của câu trả lời) trên truy vấn câu trả lời dùng; "Mở
-  trong Khám phá" khi khối của nó có cách đọc.
+- Khi thẻ mở: dòng số dòng, thời lượng, giờ chạy (`GET /v1/query-runs/{id}`); "SQL" gập (`RunSql`); các dòng từ
+  `GET /v1/query-runs/{id}/rows` trong `DataGrid` (tìm, sắp xếp, trang 10 dòng, "CSV xem trước" các dòng đã tải,
+  "Kết quả bị cắt ở 10.000 dòng" khi `truncated`), 50 dòng mỗi lần đọc, "Tải thêm" theo `next_page_token`. Các trang
+  đã đọc nằm trong cache (TanStack `useInfiniteQuery`, không cũ đi), nên đổi tab không đọc lại. Route từ chối thì nói
+  lý do: 409 "Truy vấn đang chạy", 410 "Kết quả chỉ giữ 30 ngày; hỏi lại để chạy lại", 404 "Chỉ người hỏi xem được
+  dòng của truy vấn này".
+- Lần chạy lỗi, hết giờ hoặc bị huỷ chỉ có dòng "Lỗi: …": nó không lưu dòng nào, nên không đọc `/rows` (route trả
+  410, đọc thành "hết hạn").
+- "Mở trong Khám phá" khi khối của nó có cách đọc. Xuất cả câu trả lời là "Xuất…" ở chân lượt (§5.4), không ở khung.
 
 Dòng chỉ qua `/rows` và SQL chỉ qua `/sql`, nên quyền và việc che số do server quyết; khung không lấy dòng của khối
-câu trả lời để lấp một lần bị từ chối. Câu trả lời cũ, không bước nào ghi `query_run_id`, lấy từ `evidence.runs[]`:
-SQL và các dòng câu trả lời đã kèm.
+câu trả lời để lấp một lần bị từ chối. Chỉ câu trả lời cũ (không `composed`) mới hiện các dòng nó đã kèm, cho
+`evidence.runs[]` mà không bước nào ghi.
 
-**Nguồn**: `message.citations` theo số `[n]`: loại, tên nguồn, đoạn trích (§5.8).
+**Nguồn** (`CitationPanel`, như khối trích dẫn của câu trả lời): `message.citations` theo số `[n]`: loại, tên nguồn,
+đoạn trích; `[n]` được chọn đánh dấu và hiện cả đoạn (§5.8). Nguồn web là link của nó.
 
 ### 5.8 Tài liệu trong câu trả lời
 
-Bấm trích dẫn `[n]` loại tài liệu mở tab Nguồn của khung "Cách làm" (§5.7), đánh dấu `[n]`; "Mở đoạn gốc" vào
-`DocumentViewerPage` đúng trang, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
+Bấm trích dẫn `[n]` loại tài liệu mở tab Nguồn của khung "Cách làm" (§5.7), đánh dấu `[n]`; bấm tên tài liệu ở đó
+("Mở đoạn gốc") vào `DocumentViewerPage` đúng trang, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
 [documents](documents.md).
 
 ## 6. Dữ liệu: client và mock
