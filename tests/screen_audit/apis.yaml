@@ -172,6 +172,8 @@ screens:
     needs_id: true
     seed_id: a0000000-0000-0000-0000-000000aa1f17
     primary_gets: ["/v1/error-book-entries/{id}"]
+  data/FEEDBACK:
+    primary_gets: ["/v1/feedback"]
   data/PERIOD:
     primary_gets: ["/v1/periods"]
   data/RETRO:

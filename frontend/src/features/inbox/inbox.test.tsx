@@ -380,6 +380,7 @@ describe('requestHref', () => {
       source: 'data/SOURCE',
       report_schedule: 'analyst/REPORTS',
       agent: 'agents/AGENT',
+      feedback: 'data/FEEDBACK',
     });
     for (const [kind, { area, page }] of Object.entries(SUBJECT_PAGE))
       expect(requestHref({ id: 'r-1', subject_kind: kind, subject_id: 'o-1' }).href).toBe(

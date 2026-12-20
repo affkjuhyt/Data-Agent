@@ -62,6 +62,7 @@ const AnswerProductsPage = React.lazy(
   () => import('./features/answer-products/AnswerProductsPage'),
 );
 const ErrorBookPage = React.lazy(() => import('./features/error-book/ErrorBookPage'));
+const FeedbackPage = React.lazy(() => import('./features/feedback/FeedbackPage'));
 const DecisionRulePage = React.lazy(() => import('./features/rules/DecisionRulePage'));
 const ProfilePage = React.lazy(() => import('./features/admin-platform/ProfilePage'));
 const NotificationsPage = React.lazy(() => import('./features/admin-platform/NotificationsPage'));
@@ -217,6 +218,7 @@ export const ROUTE_MAP: Record<AreaId, Record<string, RouteEntry>> = {
     // P07 data product (context.data_product), not P06's shared DATA_PRODUCTS; /data/answer_products/<id>.
     ANSWER_PRODUCTS: { render: () => <AnswerProductsPage /> },
     ERROR_BOOK: { render: () => <ErrorBookPage /> },
+    FEEDBACK: { render: () => <FeedbackPage /> },
     // Kỳ chốt: /data/period/<id>, /data/retro/<id>; without an id each opens its first item.
     PERIOD: { render: () => <PeriodClosePage /> },
     RETRO: { render: () => <RetroChangePage /> },

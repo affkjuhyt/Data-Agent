@@ -271,6 +271,7 @@ export const RAIL_PARENT: Partial<Record<AreaId, Record<string, string>>> = {
     CONTEXT_EVAL: 'METRIC_CATALOG',
     ANSWER_PRODUCTS: 'METRIC_CATALOG',
     ERROR_BOOK: 'METRIC_CATALOG',
+    FEEDBACK: 'METRIC_CATALOG',
   },
   admin: {
     DATA_SPACE_NEW: 'DATA_SPACES',
@@ -313,6 +314,7 @@ export const DOOR_LINKS: Partial<Record<AreaId, Record<string, DoorLink[]>>> = {
       { id: 'CONTEXT_EVAL', label: 'Đánh giá lớp ngữ cảnh' },
       { id: 'ANSWER_PRODUCTS', label: 'Data product' },
       { id: 'ERROR_BOOK', label: 'Error Book' },
+      { id: 'FEEDBACK', label: 'Phản hồi câu trả lời', requires: 'approve' },
     ],
     PERIOD: [
       { id: 'RETRO', label: 'Thay đổi hồi tố' },
