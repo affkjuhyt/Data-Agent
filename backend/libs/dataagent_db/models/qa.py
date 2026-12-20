@@ -132,6 +132,12 @@ class Question(Base):
     answered_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True, comment="logic → agent.agent_def: agent đã trả lời"
+    )
+    agent_config_version: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="phiên bản cấu hình đã trả lời"
+    )
 
 
 class Plan(Base):

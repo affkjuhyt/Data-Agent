@@ -1233,8 +1233,10 @@ Một lượt hỏi, kèm thời điểm và chế độ dữ liệu. Use case: 
 | status | text, bắt buộc, mặc định 'received' | received, clarifying, planning, running, answered, refused, failed |
 | received\_at | timestamptz, bắt buộc, mặc định now() |  |
 | answered\_at | timestamptz |  |
+| agent\_id | uuid | logic → agent.agent\_def: agent đã trả lời |
+| agent\_config\_version | integer | phiên bản cấu hình đã trả lời |
 
-Cột chung: id, org\_id. Ràng buộc: CHECK (knowledge\_mode IN ('latest','period\_close','at')); CHECK (knowledge\_mode <> 'at' OR knowledge\_at IS NOT NULL); CHECK (answer\_depth IN ('fast','careful')); CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')); UNIQUE (conversation\_id, seq); FOREIGN KEY (conversation\_id) REFERENCES qa.conversation(id); FOREIGN KEY (parent\_question\_id) REFERENCES qa.question(id).
+Cột chung: id, org\_id. Ràng buộc: CHECK (knowledge\_mode IN ('latest','period\_close','at')); CHECK (knowledge\_mode <> 'at' OR knowledge\_at IS NOT NULL); CHECK (answer\_depth IN ('fast','careful')); CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')); UNIQUE (conversation\_id, seq); FOREIGN KEY (conversation\_id) REFERENCES qa.conversation(id); FOREIGN KEY (parent\_question\_id) REFERENCES qa.question(id); CHECK ((agent\_id IS NULL) = (agent\_config\_version IS NULL)).
 
 #### qa.plan
 
@@ -1522,8 +1524,9 @@ Agent: tên, loại, chủ sở hữu, tài khoản agent, trạng thái; cấu 
 | monthly\_budget | numeric(14,2) | Ngân sách tháng (BR-71) |
 | spent\_this\_month | numeric(14,2), bắt buộc, mặc định 0 |  |
 | deleted\_at | timestamptz | Xoá mềm |
+| suggested\_questions | jsonb, bắt buộc, mặc định '[]' | câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (status IN ('draft','testing','running','paused','retired','locked')); CHECK ((status = 'locked') = (status\_before\_lock IS NOT NULL)).
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: UNIQUE (data\_space\_id, code); CHECK (kind IN ('analysis','monitor','report','reconcile','data\_prep','data\_quality','document','custom')); CHECK (status IN ('draft','testing','running','paused','retired','locked')); CHECK ((status = 'locked') = (status\_before\_lock IS NOT NULL)); CHECK (jsonb\_typeof(suggested\_questions) = 'array').
 
 #### agent.agent\_template
 

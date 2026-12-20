@@ -2410,12 +2410,15 @@ CREATE TABLE qa.question (
   status text NOT NULL DEFAULT 'received',
   received_at timestamptz NOT NULL DEFAULT now(),
   answered_at timestamptz,
+  agent_id uuid,
+  agent_config_version integer,
   CONSTRAINT question_pkey PRIMARY KEY (id),
   CHECK (knowledge_mode IN ('latest','period_close','at')),
   CHECK (knowledge_mode <> 'at' OR knowledge_at IS NOT NULL),
   CHECK (answer_depth IN ('fast','careful')),
   CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')),
-  UNIQUE (conversation_id, seq)
+  UNIQUE (conversation_id, seq),
+  CHECK ((agent_id IS NULL) = (agent_config_version IS NULL))
 );
 COMMENT ON TABLE qa.question IS 'Một lượt hỏi, kèm thời điểm và chế độ dữ liệu. Use case: UC-01-01, UC-01-03, UC-01-04, UC-10-01, UC-12-02.';
 COMMENT ON COLUMN qa.question.conversation_id IS 'FK conversation';
@@ -2428,6 +2431,8 @@ COMMENT ON COLUMN qa.question.knowledge_at IS 'Bắt buộc khi knowledge_mode =
 COMMENT ON COLUMN qa.question.purpose IS 'Mục đích khai báo, dùng cho BR-59';
 COMMENT ON COLUMN qa.question.answer_depth IS 'Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn';
 COMMENT ON COLUMN qa.question.status IS 'received, clarifying, planning, running, answered, refused, failed';
+COMMENT ON COLUMN qa.question.agent_id IS 'logic → agent.agent_def: agent đã trả lời';
+COMMENT ON COLUMN qa.question.agent_config_version IS 'phiên bản cấu hình đã trả lời';
 
 CREATE TABLE qa.plan (
   id uuid NOT NULL,
@@ -2944,6 +2949,7 @@ CREATE TABLE agent.agent_def (
   monthly_budget numeric(14,2),
   spent_this_month numeric(14,2) NOT NULL DEFAULT 0,
   deleted_at timestamptz,
+  suggested_questions jsonb NOT NULL DEFAULT '[]',
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -2952,7 +2958,8 @@ CREATE TABLE agent.agent_def (
   UNIQUE (data_space_id, code),
   CHECK (kind IN ('analysis','monitor','report','reconcile','data_prep','data_quality','document','custom')),
   CHECK (status IN ('draft','testing','running','paused','retired','locked')),
-  CHECK ((status = 'locked') = (status_before_lock IS NOT NULL))
+  CHECK ((status = 'locked') = (status_before_lock IS NOT NULL)),
+  CHECK (jsonb_typeof(suggested_questions) = 'array')
 );
 COMMENT ON TABLE agent.agent_def IS 'Agent: tên, loại, chủ sở hữu, tài khoản agent, trạng thái; cấu hình chi tiết nằm ở agent_config. Use case: UC-08-01, UC-13-01.';
 COMMENT ON COLUMN agent.agent_def.data_space_id IS 'logic → org.data_space';
@@ -2966,6 +2973,7 @@ COMMENT ON COLUMN agent.agent_def.paused_reason IS 'Ví dụ chủ sở hữu r�
 COMMENT ON COLUMN agent.agent_def.status_before_lock IS 'Trạng thái trước khi khoá, mở khoá trả về trạng thái này; chỉ có giá trị khi locked (thêm 12/10/2026)';
 COMMENT ON COLUMN agent.agent_def.monthly_budget IS 'Ngân sách tháng (BR-71)';
 COMMENT ON COLUMN agent.agent_def.deleted_at IS 'Xoá mềm';
+COMMENT ON COLUMN agent.agent_def.suggested_questions IS 'câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình';
 
 CREATE TABLE agent.agent_template (
   id uuid NOT NULL,

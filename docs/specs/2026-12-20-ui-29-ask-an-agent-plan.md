@@ -405,7 +405,7 @@ Trạng thái: đang làm
     - fix the §2 line "`api` ghi câu hỏi và phát `question.received`" to name the two new fields;
     - the §1 `SCOPED` row also covers a question asked of an agent.
   - `docs/design/api.md`, the event table (line ~374): `question.received` carries `agent_id` and `agent_config_version`.
-  - `docs/DECISIONS.md`: one row **D107**, "Câu gợi ý của agent không theo phiên bản cấu hình; hỏi theo agent chỉ thu hẹp phạm vi, người hỏi vẫn là người". It links to [agent](design/agent.md) §19.
+  - `docs/DECISIONS.md`: one row **D107**, "Câu gợi ý của agent không theo phiên bản cấu hình; hỏi theo agent chỉ thu hẹp phạm vi, người hỏi vẫn là người". It links to `[agent](design/agent.md)` §19.
   - `docs/BACKLOG.md`: delete the UI-29 row.
   - Do **not** delete the spec or this plan. The controller deletes them after the final review.
 
