@@ -322,6 +322,135 @@ async def test_three_thumbs_down_open_one_review(world: World, seed: Seed) -> No
     assert events(seed, "qa", ids[3])[0][2]["trigger"] == "down_votes"
 
 
+async def _vote(
+    api: httpx.AsyncClient, world: World, answer: uuid.UUID, who: str, **body: object
+) -> str:
+    vote = await api.post(f"/v1/answers/{answer}/feedback", headers=as_(world, who), json=body)
+    assert vote.status_code == 201, vote.text
+    return str(vote.json()["id"])
+
+
+async def _read(api: httpx.AsyncClient, world: World, answer: uuid.UUID, who: str) -> dict:
+    got = await api.get(f"/v1/answers/{answer}", headers=as_(world, who))
+    assert got.status_code == 200, got.text
+    return dict(got.json())
+
+
+def _status(seed: Seed, feedback: str) -> str:
+    [[status]] = sql(seed, "SELECT status FROM qa.feedback WHERE id = %s", feedback)
+    return str(status)
+
+
+def _reports(seed: Seed, ids: list[str]) -> list[str]:
+    return [i for i in ids for e, _, _ in events(seed, "qa", i) if e == "feedback.reported"]
+
+
+async def test_a_new_vote_supersedes_the_old_one(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        up = await _vote(api, world, answer, "asker", rating="up")
+        down = await _vote(api, world, answer, "asker", rating="down")
+        mine = (await _read(api, world, answer, "asker"))["my_feedback"]
+    assert _status(seed, up) == "superseded" and _status(seed, down) == "open"
+    assert mine["id"] == down and mine["rating"] == "down" and mine["status"] == "open"
+
+
+async def test_a_report_is_never_superseded(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        wrong = await _vote(api, world, answer, "asker", rating="wrong", error_kind="wrong_number")
+        await _vote(api, world, answer, "asker", rating="up")
+        view = await _read(api, world, answer, "asker")
+    assert _status(seed, wrong) == "open"
+    assert view["my_feedback"]["rating"] == "up" and view["under_review"] is True
+
+
+async def test_a_decided_vote_is_never_superseded(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        down = await _vote(api, world, answer, "asker", rating="down")
+        confirmed = await api.patch(
+            f"/v1/feedback/{down}", headers=as_(world, "reviewer"), json={"status": "confirmed"}
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        await _vote(api, world, answer, "asker", rating="up")
+    assert _status(seed, down) == "confirmed"
+
+
+async def test_switching_away_from_down_leaves_the_count(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        ids = [
+            await _vote(api, world, answer, "asker", rating="down"),
+            await _vote(api, world, answer, "voter1", rating="down"),
+            await _vote(api, world, answer, "asker", rating="up"),
+            await _vote(api, world, answer, "voter2", rating="down"),
+        ]
+        assert _reports(seed, ids) == []
+        fourth = await _vote(api, world, answer, "auditor", rating="down")
+    [(_, _, payload)] = [e for e in events(seed, "qa", fourth) if e[0] == "feedback.reported"]
+    assert _reports(seed, ids) == [] and payload["trigger"] == "down_votes"
+
+
+async def test_down_up_down_counts_once(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        ids = [
+            await _vote(api, world, answer, who, rating=rating)
+            for who, rating in (
+                ("asker", "down"),
+                ("asker", "up"),
+                ("asker", "down"),
+                ("voter1", "down"),
+                ("voter2", "down"),
+                # Thumbs-down again on the same answer is no new voter.
+                ("asker", "down"),
+            )
+        ]
+        view = await _read(api, world, answer, "voter1")
+    assert len(_reports(seed, ids)) == 1 and view["under_review"] is True
+    [[current]] = sql(
+        seed,
+        "SELECT count(*) FROM qa.feedback WHERE answer_id = %s AND user_id = %s"
+        " AND rating = 'down' AND status <> 'superseded'",
+        answer,
+        world.users["asker"],
+    )
+    assert current == 1
+
+
+async def test_under_review_ignores_superseded(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        # The reviewer's down, superseded by an up, is no decided down.
+        for who, rating in (
+            ("reviewer", "down"),
+            ("reviewer", "up"),
+            ("asker", "down"),
+            ("voter1", "down"),
+            ("voter2", "down"),
+        ):
+            await _vote(api, world, answer, who, rating=rating)
+        assert (await _read(api, world, answer, "asker"))["under_review"] is True
+
+
+async def test_review_request_names_its_subject(world: World, seed: Seed) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        wrong = await _vote(api, world, answer, "asker", rating="wrong", error_kind="other")
+    [request] = [p for e, _, p in events(seed, "qa", wrong) if e == "hitl.requested"]
+    assert request["subject"] == {"kind": "feedback", "id": wrong}
+
+
+async def test_my_feedback_is_only_mine(world: World, seed: Seed) -> None:
+    # An answer is read by anyone of its Data Space (scope.answers_in), so voter1 reads asker's.
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        await _vote(api, world, answer, "asker", rating="up")
+        assert (await _read(api, world, answer, "asker"))["my_feedback"]["rating"] == "up"
+        assert (await _read(api, world, answer, "voter1"))["my_feedback"] is None
+
+
 @pytest.mark.req("AC-01-05-06")
 def _eval_set(seed: Seed, world: World, space: uuid.UUID) -> str:
     eval_set = uuid.uuid4()

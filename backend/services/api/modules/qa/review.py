@@ -36,7 +36,12 @@ async def under_review(session: AsyncSession, answer_ids: Iterable[uuid.UUID]) -
                 qa.Feedback.rating,
                 qa.Feedback.status,
                 qa.Feedback.created_at,
-            ).where(qa.Feedback.answer_id.in_(ids), qa.Feedback.rating.in_(("wrong", "down")))
+            ).where(
+                qa.Feedback.answer_id.in_(ids),
+                qa.Feedback.rating.in_(("wrong", "down")),
+                # A changed mind is neither a vote nor a decision.
+                qa.Feedback.status != "superseded",
+            )
         )
     ).all()
     since = datetime.datetime.now(datetime.UTC) - DOWN_VOTE_WINDOW

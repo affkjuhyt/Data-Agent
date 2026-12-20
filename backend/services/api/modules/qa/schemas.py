@@ -208,6 +208,13 @@ class AnswerTrust(BaseModel):
     refusal: dict[str, str] | None = None
 
 
+class MyFeedback(_Row):
+    id: uuid.UUID
+    rating: str
+    error_kind: str | None
+    status: str
+
+
 class AnswerView(_Row):
     id: uuid.UUID
     question_id: uuid.UUID
@@ -237,6 +244,8 @@ class AnswerView(_Row):
     # UC-01-05: reported wrong (or turned down by three people) and not decided yet; shown to
     # everyone who reads the answer as "đang kiểm tra" (qa/review.py).
     under_review: bool = False
+    # The reader's newest feedback on it, a report included, a superseded vote not.
+    my_feedback: MyFeedback | None = None
 
 
 class MetricVersionRef(BaseModel):

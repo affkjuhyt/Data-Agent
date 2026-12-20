@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from libs.dataagent_db import uuid7
 from libs.dataagent_db.models import context, governance, qa
@@ -61,6 +61,7 @@ from services.api.modules.qa.schemas import (
     LineageView,
     MemoryFactView,
     MetricVersionRef,
+    MyFeedback,
     PlanAccepted,
     PlanPatch,
     PlanView,
@@ -643,7 +644,20 @@ async def get_answer(
     async with transaction(ROLE, principal) as session:
         answer = await _answer(session, answer_id, principal, data_space)
         reviewed = answer.id in await review.under_review(session, [answer.id])
-    return answer_view(answer, with_blocks=True).model_copy(update={"under_review": reviewed})
+        mine = await session.scalar(
+            select(qa.Feedback)
+            .where(
+                qa.Feedback.answer_id == answer.id,
+                qa.Feedback.user_id == principal.user_id,
+                qa.Feedback.status != "superseded",
+            )
+            .order_by(qa.Feedback.created_at.desc(), qa.Feedback.id.desc())
+            .limit(1)
+        )
+        my_feedback = MyFeedback.model_validate(mine) if mine is not None else None
+    return answer_view(answer, with_blocks=True).model_copy(
+        update={"under_review": reviewed, "my_feedback": my_feedback}
+    )
 
 
 def _figure_key(figure: dict[str, Any]) -> str | None:
@@ -810,6 +824,26 @@ async def create_feedback(
     async with transaction(ROLE, principal) as session:
         # Locked so concurrent thumbs-down are counted one after the other (UC-01-05 1a).
         answer = await _answer(session, answer_id, principal, data_space, lock=True)
+        replaced: list[Any] = []
+        if body.rating in ("up", "down"):
+            # One current vote per person (feedback_answer_id_user_id_idx); a report or a decided
+            # vote stays for its reviewer.
+            replaced = list(
+                await session.execute(
+                    update(qa.Feedback)
+                    .where(
+                        qa.Feedback.answer_id == answer.id,
+                        qa.Feedback.user_id == principal.user_id,
+                        qa.Feedback.rating.in_(("up", "down")),
+                        qa.Feedback.status != "superseded",
+                        qa.Feedback.decided_at.is_(None),
+                    )
+                    .values(
+                        status="superseded", updated_by=principal.user_id, updated_at=func.now()
+                    )
+                    .returning(qa.Feedback.rating, qa.Feedback.created_at)
+                )
+            )
         feedback = qa.Feedback(
             id=uuid7(),
             org_id=principal.org_id,
@@ -830,19 +864,23 @@ async def create_feedback(
                 select(func.count(func.distinct(qa.Feedback.user_id))).where(
                     qa.Feedback.answer_id == answer.id,
                     qa.Feedback.rating == "down",
+                    qa.Feedback.status != "superseded",
                     qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
                 )
             )
-            already = await session.scalar(
+            since = _now() - DOWN_VOTE_WINDOW
+            already = any(r == "down" and at > since for r, at in replaced) or await session.scalar(
                 select(func.count()).where(
                     qa.Feedback.answer_id == answer.id,
                     qa.Feedback.rating == "down",
+                    qa.Feedback.status != "superseded",
                     qa.Feedback.user_id == principal.user_id,
                     qa.Feedback.id != feedback.id,
                     qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
                 )
             )
             # Exactly at the threshold, and only from a new voter: one review, not one per vote.
+            # A down that replaces the voter's own current down is no new voter.
             if voters == DOWN_VOTES_FOR_REVIEW and not already:
                 trigger = "down_votes"
         if body.rating == "up" and answer.kind == "data" and answer.plan_id is not None:
@@ -991,6 +1029,7 @@ async def _review_request(
             else "Câu trả lời nhận nhiều đánh giá không tốt",
             source_service="qa",
             source_ref=feedback.id,
+            subject=("feedback", feedback.id),
             created_by=principal.user_id,
             # The value the reporter thinks is right stays on the feedback, read with its rights.
             context={
