@@ -8,7 +8,7 @@
  */
 import type { ReadingChip } from './interpretation';
 import type { TrustCode } from './trust';
-import type { ChartSpec, EvidenceRun } from './types';
+import type { AskMessage, ChartSpec, EvidenceRun } from './types';
 
 /** One entry of qa.answer.figures as the worker writes it (Figure.as_json). */
 export interface FigureWire {
@@ -219,6 +219,7 @@ const CHIP_LABEL: Record<string, string> = {
 };
 
 interface PlanWire {
+  version?: number;
   chips?: unknown;
   steps?: unknown;
 }
@@ -235,6 +236,8 @@ interface OperatorSummary {
  *  one chip per filter), and the decomposition the plan proposes. */
 export function readPlan(plan: PlanWire | null | undefined): {
   reading: ReadingChip[];
+  /** What PATCH /v1/questions/{id}/plan edits: every chip, on the version they were read at. */
+  editable: AskMessage['plan'];
   proposal: DecompositionProposal | null;
   operator: OperatorSummary | null;
 } {
@@ -246,6 +249,7 @@ export function readPlan(plan: PlanWire | null | undefined): {
       label: CHIP_LABEL[String(c.kind)],
       value: String(c.label ?? c.value ?? ''),
       inherited: c.source === 'inherited',
+      raw: c,
     }));
   const ir = (plan?.steps ?? {}) as { steps?: unknown; operator?: unknown };
   const steps = Array.isArray(ir.steps) ? (ir.steps as Record<string, unknown>[]) : [];
@@ -285,5 +289,9 @@ export function readPlan(plan: PlanWire | null | undefined): {
             : [],
         }
       : null;
-  return { reading, proposal, operator };
+  const editable =
+    typeof plan?.version === 'number' && chips.length > 0
+      ? { version: plan.version, chips }
+      : undefined;
+  return { reading, editable, proposal, operator };
 }

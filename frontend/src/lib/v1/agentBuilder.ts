@@ -103,8 +103,6 @@ export interface AgentDetail extends AgentDef {
 export interface DraftRequest {
   description: string;
   template_ref?: string;
-  /** PROPOSAL: the user's corrections of the proposed lines, re-read by the config agent. */
-  corrections?: Partial<Record<DraftField, string>>;
 }
 
 export type DraftField =
@@ -399,6 +397,7 @@ function readDraft(raw: DraftWire, description: string): AgentDraft {
   const lines =
     raw.lines ??
     [
+      line('name', name),
       line('goal', config.goal),
       line('data', config.data_scope_text),
       line(
@@ -417,6 +416,42 @@ function readDraft(raw: DraftWire, description: string): AgentDraft {
     warning:
       raw.warning ??
       (raw.out_of_scope.length > 0 ? `Ngoài quyền của bạn: ${raw.out_of_scope.join(', ')}.` : null),
+  };
+}
+
+/** The lines POST /v1/agents takes: AgentCreate.name, config.goal and config.checkpoints. */
+export const EDITABLE_FIELDS: readonly DraftField[] = ['name', 'goal', 'checkpoints'];
+
+/** The draft as the person corrected it: what createAgent sends, and what the rows show. */
+export function applyCorrections(
+  draft: AgentDraft,
+  corrections: Partial<Record<DraftField, string>>,
+): AgentDraft {
+  const edits = Object.entries(corrections).filter(([field]) =>
+    EDITABLE_FIELDS.includes(field as DraftField),
+  ) as [DraftField, string][];
+  if (edits.length === 0) return draft;
+  const text = Object.fromEntries(edits) as Partial<Record<DraftField, string>>;
+  const checkpoints = text.checkpoints
+    ?.split(';')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part, index) => ({
+      id: draft.config.checkpoints[index]?.id ?? `checkpoint-${index + 1}`,
+      text: part,
+      enabled: true,
+    }));
+  return {
+    ...draft,
+    name: text.name ?? draft.name,
+    config: {
+      ...draft.config,
+      goal: text.goal ?? draft.config.goal,
+      checkpoints: checkpoints ?? draft.config.checkpoints,
+    },
+    lines: draft.lines.map((line) =>
+      text[line.field] === undefined ? line : { ...line, text: text[line.field] as string },
+    ),
   };
 }
 

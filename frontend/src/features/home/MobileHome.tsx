@@ -1,11 +1,11 @@
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
-import { StatusChip } from '../../design-system/StatusChip';
 import { cn } from '../../lib/utils';
 import type { MyHome } from '../../lib/v1/home';
 import type { AgentRun, HitlRequest } from '../../lib/v1/types';
 import { isExpiringSoon } from '../inbox/decision';
 import { AskBar } from './AskBar';
+import { BriefingCard } from './BriefingCard';
 
 /*
  * "v3.1 · Mobile · Trang chủ" (2231:15114, UC-01-01): under 768px the home page is a short read —
@@ -47,19 +47,7 @@ export function MobileHome({
     <div className="flex flex-col gap-da-md px-da-md py-da-lg">
       <h1 className="text-foreground da-heading-1">Chào {name}</h1>
       <AskBar suggestions={suggestions.slice(0, 2)} onAsk={onAsk} />
-      {home?.briefing && (
-        <section className="flex flex-col gap-da-sm rounded-lg border border-border bg-card p-da-md">
-          <h2 className="flex items-center gap-da-sm text-foreground da-heading-3">
-            {home.briefing.title}
-            <StatusChip tone="success">AI</StatusChip>
-          </h2>
-          <ul className="flex flex-col gap-da-xs text-foreground da-body-small">
-            {home.briefing.lines.map((l) => (
-              <li key={l}>· {l}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <BriefingCard home={home} />
       {home && home.metrics.length > 0 && (
         <div aria-label="Chỉ số theo dõi" className="grid grid-cols-2 gap-da-sm">
           {home.metrics.slice(0, 4).map((m) => (
@@ -104,7 +92,6 @@ export function MobileHome({
           ? ` · ${lead.agent_name} ở bước ${lead.current_step}${lead.total_steps ? `/${lead.total_steps}` : ''}`
           : ''}
       </LinkCard>
-      {home?.data_note && <p className="text-muted-foreground da-caption">{home.data_note}</p>}
     </div>
   );
 }

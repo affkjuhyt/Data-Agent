@@ -75,6 +75,19 @@ type QuestionWire = components['schemas']['QuestionView'];
 export const getQuestion = async (id: string) =>
   ok<QuestionWire>(api.GET('/v1/questions/{id}', { params: { path: { id } } }));
 
+/** Edit the interpretation chips and run the question again (202); the plan version guards a stale edit. */
+export const editQuestionPlan = async (
+  id: string,
+  chips: Record<string, unknown>[],
+  baseVersion: number,
+) =>
+  ok<components['schemas']['PlanAccepted']>(
+    api.PATCH('/v1/questions/{id}/plan', {
+      params: { path: { id } },
+      body: { chips, base_version: baseVersion },
+    }),
+  );
+
 export const cancelQuestion = async (id: string) =>
   ok<components['schemas']['JobAccepted']>(
     api.POST('/v1/questions/{id}:cancel', { params: { path: { id } } }),

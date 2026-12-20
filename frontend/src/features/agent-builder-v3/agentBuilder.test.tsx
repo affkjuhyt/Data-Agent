@@ -52,11 +52,11 @@ describe('CreateAgentPage', () => {
     expect(screen.getByText('cần xem')).toBeInTheDocument();
     expect(screen.getByText(/OVERDUE_30 chưa được chứng nhận/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Sửa Khi nào chạy/ }));
-    const input = screen.getByRole('textbox', { name: 'Khi nào chạy' });
-    fireEvent.change(input, { target: { value: 'Thứ Hai 08:00 hằng tuần' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Sửa Mục tiêu/ }));
+    const input = screen.getByRole('textbox', { name: 'Mục tiêu' });
+    fireEvent.change(input, { target: { value: 'Báo nợ quá hạn mỗi sáng thứ Hai' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(await screen.findByText('Thứ Hai 08:00 hằng tuần')).toBeInTheDocument();
+    expect(await screen.findByText('Báo nợ quá hạn mỗi sáng thứ Hai')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Chạy thử một lần' }));
     const drawer = await screen.findByRole('dialog');
@@ -69,6 +69,58 @@ describe('CreateAgentPage', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Kích hoạt' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+  });
+
+  it('corrected draft lines are sent', async () => {
+    let sent:
+      | { name: string; config: { goal: string; checkpoints: { text: string }[] } }
+      | undefined;
+    server.use(
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW);
+    for (const [label, value] of [
+      ['Tên', 'Agent nợ quá hạn'],
+      ['Mục tiêu', 'Báo nợ quá hạn mỗi sáng'],
+      ['Phải hỏi bạn khi', 'Nợ tăng hơn 10%; thiếu dữ liệu tuần'],
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Sửa ${label}:`) }));
+      const input = screen.getByRole('textbox', { name: label });
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo agent' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('agents', 'AGENT', 'agent-new-1'));
+    expect(sent?.name).toBe('Agent nợ quá hạn');
+    expect(sent?.config.goal).toBe('Báo nợ quá hạn mỗi sáng');
+    expect(sent?.config.checkpoints.map((c) => c.text)).toEqual([
+      'Nợ tăng hơn 10%',
+      'thiếu dữ liệu tuần',
+    ]);
+  });
+
+  it('unsupported line is read-only', async () => {
+    wrap(<CreateAgentPage />);
+    fireEvent.change(screen.getByLabelText('Bạn muốn agent làm gì?'), {
+      target: {
+        value:
+          'Mỗi sáng thứ Hai, xem nợ quá hạn 30+ ngày theo chi nhánh và gửi tóm tắt cho tôi qua Teams.',
+      },
+    });
+    await screen.findByText('Agent Theo dõi quá hạn chi nhánh', {}, SLOW);
+    expect(screen.queryByRole('button', { name: /^Sửa Khi nào chạy/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Khi nào chạy')).toBeInTheDocument();
+    expect(screen.getAllByText('Sửa sau khi tạo').length).toBeGreaterThan(0);
   });
 
   it('takes a description handed over from a session and drops it from the URL', async () => {

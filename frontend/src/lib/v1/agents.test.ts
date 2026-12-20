@@ -233,6 +233,7 @@ describe('agents and runs from the api', () => {
     expect(draft.name).toBe('Đối soát dư nợ hằng tháng');
     expect(draft.code).toBe('DOI_SOAT_DU_NO_HANG_THANG');
     expect(draft.lines.map((l) => [l.field, l.text])).toEqual([
+      ['name', 'Đối soát dư nợ hằng tháng'],
       ['goal', 'So số nội bộ với báo cáo đã nộp'],
       ['data', 'metrics: NPL_RATIO'],
       ['allowed', 'query (đọc)'],

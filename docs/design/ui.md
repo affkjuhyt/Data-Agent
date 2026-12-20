@@ -214,7 +214,8 @@ Không có yêu cầu thì khối không hiện. Trang của mỗi loại đối
   xử lý hoặc không còn" và bỏ tham số.
 - **Chuông** (`NotificationDrawer`) có ba thẻ: Thông báo, Chờ bạn (mọi yêu cầu đang chờ người xem; bấm một dòng mở
   trang đối tượng với `?request=`), Đã xử lý (tuần này). `?inbox=open` mở thẳng thẻ Chờ bạn.
-- Trang chủ giữ thẻ `NeedsYouCard`. "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
+- Trang chủ giữ thẻ `NeedsYouCard`, bản tin tóm tắt (`BriefingCard`, cả desktop lẫn di động) và tiến độ làm quen
+  (`OnboardingProgress`, từ `GET /v1/me/onboarding`, chỉ hiện khi trạng thái còn `pending`). "Quy tắc tự trả lời" nằm ở Cài đặt (`/account`, mục `RULES`).
 
 ## 4. Mẫu màn
 

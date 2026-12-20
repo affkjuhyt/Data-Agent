@@ -13,6 +13,9 @@ interface Asked {
   reads: number;
   answerId: string;
   seq: number;
+  /** The plan version: an edit of the chips makes the next one. */
+  version: number;
+  edited?: Record<string, unknown>[];
 }
 
 /** The worker's plan for a question (questions.py _plan_ir, resolver follow_up): a follow-up
@@ -47,8 +50,8 @@ function planOf(q: Asked) {
       },
     });
   return {
-    version: 1,
-    chips: [
+    version: q.version,
+    chips: q.edited ?? [
       { kind: 'metric', value: 'NPL_RATIO', label: 'Tỷ lệ nợ xấu', source: from, confidence: 1 },
       {
         kind: 'period',
@@ -240,6 +243,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         reads: 0,
         answerId: crypto.randomUUID(),
         seq,
+        version: 1,
       });
       return HttpResponse.json(
         {
@@ -259,10 +263,14 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
       const after = Number(request.headers.get('Last-Event-ID') ?? -1);
       q.reads += 1;
       const events = [
-        { id: '11', event: 'understood', data: { plan: { version: 1, chips: [] } } },
-        { id: '12', event: 'progress', data: { status: 'planning' } },
         {
-          id: '13',
+          id: `${q.version * 10 + 1}`,
+          event: 'understood',
+          data: { plan: { version: 1, chips: [] } },
+        },
+        { id: `${q.version * 10 + 2}`, event: 'progress', data: { status: 'planning' } },
+        {
+          id: `${q.version * 10 + 3}`,
           event: 'activity',
           data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'running'),
         },
@@ -278,23 +286,65 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         );
         events.push(
           {
-            id: '14',
+            id: `${q.version * 10 + 4}`,
             event: 'activity',
             data: stepEvent('s1', 1, 'understand', 'Hiểu câu hỏi', 'done', { reading: [] }),
           } as never,
           {
-            id: '15',
+            id: `${q.version * 10 + 5}`,
             event: 'activity',
             data: stepEvent('s2', 2, 'query', 'Truy vấn', 'done', {
               row_count: 3,
               query_run_id: QUERY_RUN_ID,
             }),
           } as never,
-          { id: '16', event: 'answer', data: { answer_id: q.answerId, kind: 'data' } } as never,
-          { id: '17', event: 'done', data: { status: 'answered', answer_id: q.answerId } } as never,
+          {
+            id: `${q.version * 10 + 6}`,
+            event: 'answer',
+            data: { answer_id: q.answerId, kind: 'data' },
+          } as never,
+          {
+            id: `${q.version * 10 + 7}`,
+            event: 'done',
+            data: { status: 'answered', answer_id: q.answerId },
+          } as never,
         );
       }
       return sse(events.filter((e) => Number(e.id) > after));
+    }),
+    // PATCH /v1/questions/{id}/plan as the api does: a stale version is a 409, a chip it cannot
+    // apply a 422, and an accepted edit is a new plan version the question runs again on.
+    http.patch('*/v1/questions/:id/plan', async ({ params, request }) => {
+      const q = questions.get(String(params.id));
+      if (!q) return undefined;
+      const body = (await request.json()) as {
+        chips?: Record<string, unknown>[];
+        base_version?: number;
+      };
+      const problem = (status: number, code: string, detail: string) =>
+        HttpResponse.json(
+          { type: `https://docs.dataagent/errors/${code}`, title: code, status, code, detail },
+          { status, headers: { 'Content-Type': 'application/problem+json' } },
+        );
+      if (!body.chips?.length) return problem(422, 'validation_failed', 'Cần ít nhất một chip.');
+      if (body.base_version !== q.version)
+        return problem(409, 'conflict', `Kế hoạch đang ở phiên bản ${q.version}.`);
+      const period = body.chips.find((chip) => chip.kind === 'period');
+      if (period && !/^\d{4}(-Q[1-4]|-\d{2})?$|\//.test(String(period.value)))
+        return problem(422, 'validation_failed', 'Kỳ viết 2026, 2026-Q3 hoặc 2026-09.');
+      q.version += 1;
+      q.edited = body.chips;
+      q.reads = 0;
+      return HttpResponse.json(
+        {
+          id: String(params.id),
+          status: 'planning',
+          poll_after_ms: 250,
+          plan_id: crypto.randomUUID(),
+          version: q.version,
+        },
+        { status: 202 },
+      );
     }),
     http.get('*/v1/questions/:id', ({ params }) => {
       const q = questions.get(String(params.id));

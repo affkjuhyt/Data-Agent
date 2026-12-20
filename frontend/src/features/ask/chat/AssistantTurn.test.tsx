@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AskMessage } from '../types';
 import { AssistantTurn } from './AssistantTurn';
@@ -185,5 +185,51 @@ describe('AssistantTurn', () => {
     expect(screen.getByTestId('running-status')).toHaveTextContent(/^Đang tính/);
     expect(screen.queryByRole('button', { name: /Cách làm/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Hỏi lại' })).not.toBeInTheDocument();
+  });
+
+  it('edit an interpretation chip and re-run', async () => {
+    const period = { kind: 'period', value: '2026-09', label: 'tháng 9/2026' };
+    const onEditReading = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Kỳ viết 2026'))
+      .mockResolvedValue(undefined);
+    const message: AskMessage = {
+      ...base,
+      plan: { version: 1, chips: [period] },
+      reading: [{ key: 'period-0', label: 'Kỳ', value: 'tháng 9/2026', raw: period }],
+    };
+    render(
+      <AssistantTurn
+        message={message}
+        busy={false}
+        {...handlers()}
+        onEditReading={onEditReading}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cách tính' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Kỳ: tháng 9/2026' }));
+    const input = screen.getByRole('textbox', { name: 'Kỳ' });
+    expect(input).toHaveValue('2026-09');
+    fireEvent.change(input, { target: { value: 'quý ba' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy lại' }));
+    expect(await screen.findByText(/Không chạy lại được: Kỳ viết 2026/)).toBeInTheDocument();
+    expect(onEditReading).toHaveBeenCalledWith('a1', message.reading![0], 'quý ba');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Kỳ' }), { target: { value: '2026-Q3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Chạy lại' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Kỳ' })).toBeNull());
+  });
+
+  it('offers no edit without the plan to edit', () => {
+    const period = { kind: 'period', value: '2026-09' };
+    render(
+      <AssistantTurn
+        message={{ ...base, reading: [{ key: 'p', label: 'Kỳ', value: '2026-09', raw: period }] }}
+        busy={false}
+        {...handlers()}
+        onEditReading={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cách tính' }));
+    expect(screen.queryByRole('button', { name: /^Sửa Kỳ/ })).toBeNull();
   });
 });

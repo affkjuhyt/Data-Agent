@@ -77,6 +77,35 @@ describe('useQuestionStream', () => {
     });
   });
 
+  it('edit an interpretation chip and re-run', async () => {
+    setDataSpace('ds-rr');
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.send('Tỷ lệ nợ xấu tháng 9/2026 theo vùng');
+    });
+    await waitFor(() => expect(result.current.messages[1].plan).toBeDefined());
+    const turn = result.current.messages[1];
+    const period = turn.reading?.find((chip) => chip.label === 'Kỳ');
+    expect(turn.plan?.version).toBe(1);
+
+    // The api refuses a period it cannot read, and the turn stays as it was.
+    await expect(result.current.editReading(turn.id, period!, 'quý ba')).rejects.toThrow(
+      'Kỳ viết 2026',
+    );
+    expect(result.current.messages[1].status).toBe('done');
+
+    await act(async () => {
+      await result.current.editReading(turn.id, period!, '2026-Q3');
+    });
+    await waitFor(() => expect(result.current.messages[1].plan?.version).toBe(2), {
+      timeout: 4000,
+    });
+    expect(result.current.messages[1].reading?.find((chip) => chip.label === 'Kỳ')?.value).toBe(
+      '2026-Q3',
+    );
+    expect(result.current.messages[1].answerId).toBeTruthy();
+  });
+
   it('queues a follow-up while the current answer is streaming', async () => {
     setDataSpace('ds-rr');
     const { result } = renderHook(() => useQuestionStream());

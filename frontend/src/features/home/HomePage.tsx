@@ -3,13 +3,16 @@ import { useAppState } from '../../AppStateContext';
 import { Button } from '../../design-system/Button';
 import { Icon } from '../../design-system/Icon';
 import { listInbox, listRuns } from '../../lib/v1/api';
+import { getOnboarding } from '../../lib/v1/explore';
 import { getMyHome } from '../../lib/v1/home';
 import { useV1 } from '../../lib/v1/useV1';
 import { AgentActivity } from './AgentActivity';
 import { AskBar } from './AskBar';
+import { BriefingCard } from './BriefingCard';
 import { MobileHome } from './MobileHome';
 import { MyMetrics } from './MyMetrics';
 import { NeedsYouCard } from './NeedsYouCard';
+import { OnboardingProgress } from './OnboardingProgress';
 import { recentQuestions } from './api';
 import { askInAnalyst } from '../ask/askInAnalyst';
 
@@ -41,6 +44,7 @@ export default function HomePage() {
   const runs = useV1(['listRuns'], () => listRuns());
   // The source rows Nguồn reads: their last load comes from their jobs (SourceView has none).
   const home = useV1(['getMyHome'], getMyHome);
+  const onboarding = useV1(['getOnboarding'], getOnboarding);
   // The Data Space is in every useV1 key: another space's questions are never drawn meanwhile.
   const recent = useV1(['recentQuestions', 4], () => recentQuestions(4), { keepPrevious: false });
   const suggestions = recent.data ?? [];
@@ -78,6 +82,7 @@ export default function HomePage() {
             </h1>
           </header>
           <AskBar suggestions={suggestions} onAsk={ask} autoFocus={focusAsk} />
+          <BriefingCard home={home.data} />
           {home.data && (
             <MyMetrics
               metrics={home.data.metrics}
@@ -89,6 +94,7 @@ export default function HomePage() {
         </div>
 
         <aside className="flex w-[380px] shrink-0 flex-col gap-da-xl max-[1279px]:w-full">
+          <OnboardingProgress onboarding={onboarding.data} />
           <NeedsYouCard
             inbox={inbox}
             onOpen={() => openInbox(true)}

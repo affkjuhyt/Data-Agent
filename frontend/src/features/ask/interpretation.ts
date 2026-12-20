@@ -14,6 +14,8 @@ export interface ReadingChip {
   value: string;
   /** carried over from the question before (UC-01-04: "từ câu trước") */
   inherited?: boolean;
+  /** The plan's own chip, when the chip was read from the plan: what an edit replaces. */
+  raw?: Record<string, unknown>;
 }
 
 export function interpretationChips(run: EvidenceRun | null | undefined): ReadingChip[] {

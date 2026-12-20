@@ -15,6 +15,7 @@ import { V1Error } from '../../../lib/v1/client';
 import {
   askQuestion,
   cancelQuestion,
+  editQuestionPlan,
   getAnswer,
   getConversation,
   getQuestion,
@@ -26,6 +27,7 @@ import { invalidateV1 } from '../../../lib/v1/useV1';
 import { fromAnswer } from '../answerMessage';
 import type { AnswerLayout } from '../answerLayout';
 import { readPlan } from '../dataAnswer';
+import type { ReadingChip } from '../interpretation';
 import { applyStepEvent, stepsFromView, type TurnStep } from '../steps';
 import type { AskMessage, ClarificationReply } from '../types';
 
@@ -94,6 +96,7 @@ async function messagesFromConversation(
         const answer = await getAnswer(turn.answer_id);
         const drawn = fromAnswer(answer);
         let reading: AskMessage['reading'];
+        let editable: AskMessage['plan'];
         let proposal: AskMessage['proposal'];
         let operatorWhy: string | undefined;
         let newQuestion: boolean | undefined;
@@ -101,6 +104,7 @@ async function messagesFromConversation(
           const q = await getQuestion(turn.question_id);
           const plan = readPlan(q.plan);
           reading = plan.reading.length ? plan.reading : undefined;
+          editable = plan.editable;
           proposal = plan.proposal ?? undefined;
           operatorWhy = plan.operator?.why;
           newQuestion = q.seq > 1 && !!reading?.length && !reading.some((c) => c.inherited);
@@ -123,6 +127,7 @@ async function messagesFromConversation(
           ...(trace.durationMs !== undefined && { durationMs: trace.durationMs }),
           ...drawn,
           ...(reading && { reading }),
+          ...(editable && { plan: editable }),
           ...(proposal && { proposal }),
           ...(operatorWhy && { operatorWhy }),
           ...(newQuestion !== undefined && { newQuestion }),
@@ -232,10 +237,10 @@ export function useQuestionStream() {
   );
 
   const follow = useCallback(
-    async (assistantId: string, questionId: string, signal: AbortSignal) => {
+    async (assistantId: string, questionId: string, signal: AbortSignal, after?: string) => {
       const started = Date.now();
       let cancelled = false;
-      let lastId: string | undefined;
+      let lastId = after;
       for (;;) {
         const events = await questionEvents(questionId, lastId, signal);
         for (const e of events) {
@@ -296,11 +301,12 @@ export function useQuestionStream() {
             // The plan: what was understood (inherited chips marked) and a step awaiting a yes.
             getQuestion(questionId)
               .then((q) => {
-                const { reading, proposal, operator } = readPlan(q.plan);
+                const { reading, editable, proposal, operator } = readPlan(q.plan);
                 const inherited = reading.some((c) => c.inherited);
                 patch(assistantId, (m) => ({
                   ...m,
                   ...(reading.length && { reading }),
+                  ...(editable && { plan: editable }),
                   ...(proposal && { proposal }),
                   ...(operator?.why && { operatorWhy: operator.why }),
                   newQuestion: q.seq > 1 && reading.length > 0 && !inherited,
@@ -580,6 +586,33 @@ export function useQuestionStream() {
     [follow, failTurn, leaveConversation],
   );
 
+  /** A chip of the reading edited: the plan is saved as a new version and the turn runs again. */
+  const editReading = useCallback(
+    async (assistantId: string, chip: ReadingChip, value: string) => {
+      const message = messagesRef.current.find((m) => m.id === assistantId);
+      const questionId = message?.questionId;
+      if (!message?.plan || !questionId) return;
+      const chips = message.plan.chips.map((c) =>
+        c === chip.raw ? { ...c, value, label: undefined } : c,
+      );
+      const accepted = await editQuestionPlan(questionId, chips, message.plan.version);
+      patch(assistantId, (m) => ({
+        ...m,
+        status: 'streaming',
+        answerId: undefined,
+        blocks: undefined,
+        steps: [],
+      }));
+      const controller = new AbortController();
+      followersRef.current.add(controller);
+      // Stream ids are plan_version * 10 + step: only the new version's events are read.
+      follow(assistantId, questionId, controller.signal, String(accepted.version * 10))
+        .catch((err: unknown) => failTurn(assistantId, err, controller.signal.aborted))
+        .finally(() => followersRef.current.delete(controller));
+    },
+    [follow, failTurn, patch],
+  );
+
   const resetConversation = useCallback(() => {
     leaveConversation();
     setHydrating(false);
@@ -609,6 +642,7 @@ export function useQuestionStream() {
     stop,
     addNotice,
     hydrate,
+    editReading,
     resetConversation,
   };
 }
