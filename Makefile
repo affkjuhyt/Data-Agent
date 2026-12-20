@@ -169,6 +169,49 @@ bench:  ## serving latency/throughput benchmark (model/bench; needs the GPU tier
 	  -e PYTHONPATH=/src/backend:/src $(BENCH_ENV) $(BENCH_OVERRIDE) $(PY_IMAGE) \
 	  python -m model.bench.run $(BENCH_ARGS)
 
+# agent-main on the GPU host, blue-green on one address: the model at VLLM_PORT is swapped, LiteLLM
+# still calls agent-main there. The container left is stopped, never removed, so going back is a
+# `docker start`. The model's flags are deploy/docker/vllm/$(VLLM_MAIN).args.
+VLLM_MAIN ?= qwen3.6-35b-a3b
+VLLM_PORT ?= 8001
+VLLM_HF_CACHE ?= /data/models/huggingface
+# The host's NVIDIA libraries (595.112) are newer than its loaded kernel module (595.91.07) until a
+# reboot, so --gpus fails: the module's own libraries are mounted instead while this folder exists.
+VLLM_DRIVER_LIBS ?= /tmp/nvidia-595.91
+VLLM_WAIT_S ?= 900
+
+.PHONY: vllm-main
+vllm-main:  ## serve deploy/docker/vllm/<VLLM_MAIN>.args as agent-main on VLLM_PORT (GPU host; stops the model there)
+	@set -euo pipefail; args_file=deploy/docker/vllm/$(VLLM_MAIN).args; \
+	  test -f "$$args_file" || { echo "no $$args_file"; exit 1; }; \
+	  image=""; envs=(); flags=(); \
+	  while read -r key value; do \
+	    case "$$key" in ''|\#*) continue ;; env) envs+=(-e "$$value") ;; \
+	      --*) flags+=("$$key"); if [ -n "$$value" ]; then flags+=("$$value"); fi ;; *) image="$$key" ;; esac; \
+	  done < "$$args_file"; \
+	  model=$$(awk '$$1 == "--model" {print $$2}' "$$args_file"); \
+	  name=vllm-main-$(VLLM_MAIN); \
+	  if ! docker inspect "$$name" >/dev/null 2>&1 && \
+	     docker inspect vllm-main --format '{{join .Args " "}}' 2>/dev/null | grep -qw -- "$$model"; then name=vllm-main; fi; \
+	  for other in $$(docker ps --format '{{.Names}}' --filter name='^vllm-main'); do \
+	    [ "$$other" = "$$name" ] || { echo "stopping $$other"; docker stop "$$other" >/dev/null; }; done; \
+	  if docker inspect "$$name" >/dev/null 2>&1; then echo "starting $$name"; docker start "$$name" >/dev/null; \
+	  else \
+	    if [ -d "$(VLLM_DRIVER_LIBS)" ]; then \
+	      gpu=(-v "$(VLLM_DRIVER_LIBS):/opt/nvidia-driver:ro" -e LD_LIBRARY_PATH=/opt/nvidia-driver); \
+	      for dev in nvidia0 nvidiactl nvidia-uvm nvidia-uvm-tools nvidia-modeset; do gpu+=(--device "/dev/$$dev"); done; \
+	    else gpu=(--gpus all); fi; \
+	    echo "creating $$name ($$model)"; \
+	    docker run -d --name "$$name" --network host --restart unless-stopped "$${gpu[@]}" "$${envs[@]}" \
+	      -v "$(VLLM_HF_CACHE):/root/.cache/huggingface" "$$image" serve "$${flags[@]}" --port $(VLLM_PORT) >/dev/null; \
+	  fi; \
+	  echo "waiting for agent-main on :$(VLLM_PORT) (first start downloads the model)"; \
+	  for _ in $$(seq $$(( $(VLLM_WAIT_S) / 10 ))); do \
+	    curl -sf -m 5 http://localhost:$(VLLM_PORT)/v1/models | grep -q agent-main && { echo "$$name serves agent-main"; exit 0; }; \
+	    [ "$$(docker inspect -f '{{.State.Running}}' "$$name")" = true ] || break; sleep 10; \
+	  done; \
+	  docker logs --tail 50 "$$name"; echo "$$name did not serve agent-main"; exit 1
+
 GATE_ARGS ?= --report bench-report.json
 
 bench-gate:  ## judge a benchmark report against model/bench/thresholds.json (0 pass / 1 fail / 2 inconclusive)
