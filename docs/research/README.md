@@ -25,6 +25,7 @@ product; `licences.md` has the matrix and what each licence allows.
 | `oss-agents.md`, `oss-data.md`, `oss-docs.md` | Báo cáo gốc của lượt 12/11: agent, nền dữ liệu, tài liệu |
 | `datasets.md` | Bộ dữ liệu thật có thể dùng (NYC 311, TLC, SEC EDGAR, cổng Việt Nam): nguồn, giấy phép, chỗ không truy cập được (12/11) |
 | `holistics/` | Holistics 4.0: khung, lớp dữ liệu, báo cáo, blog (13/12); tóm tắt ở `holistics/README.md` |
+| `qdata/` | qData v2.0.0 (nền tảng dữ liệu Java/Vue, Apache-2.0 + điều khoản bổ sung): 7 năng lực đọc từ code thật — AI text-to-SQL, mô hình hóa kho + khung chỉ tiêu, governance/masking, chất lượng, tích hợp/pipeline (SeaTunnel+DolphinScheduler), catalog/metadata, publish Data API, MDM (20/12); mục lục ở `qdata/README.md` |
 
 The clones are not committed. Paths in the notes are relative to a shallow clone of each repo
 (`git clone --depth 1 <url>`), made on 2026-11-02; WrenAI's `wren-ai-service` was read from a
