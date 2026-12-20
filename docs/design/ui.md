@@ -502,8 +502,9 @@ một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượ
   Ai để mở thì các lượt sau mở sẵn và chạy trực tiếp.
 - Đang mở mà gửi câu mới thì khung chuyển sang lượt mới, tab Các bước. Bấm lối vào của một lượt cũ thì khung chuyển
   sang lượt đó.
-- Đầu khung: câu hỏi của lượt (một dòng), trạng thái ("Đang chạy · N giây", hoặc "N bước · T giây · k bước lỗi"),
-  nút Đóng, ba tab có số mục. Tab không có mục nào thì tắt. Esc đóng khung và trả focus về nút đã mở.
+- Đầu khung: tiêu đề "Cách làm" và nút Đóng, câu hỏi của lượt (một dòng), trạng thái ("Đang chạy · N giây", hoặc
+  "N bước · T giây · k bước lỗi"), ba tab có số mục. Tab không có mục nào thì tắt. Mở bằng một nút thì focus vào khung;
+  Esc đóng khung và trả focus về nút đã mở. Khung mở hay đổi lượt lúc người dùng đang gõ thì focus ở lại ô hỏi.
 
 | Lối vào | Mở |
 | --- | --- |
