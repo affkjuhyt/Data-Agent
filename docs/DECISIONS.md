@@ -114,6 +114,7 @@ thiết kế ghi kết quả của quyết định và link tới ID ở đây.
 | D104 | 20/12/2026 | `PATCH /v1/agents/{id}` bắt buộc `If-Match` (thiếu thì 428, lệch thì 412) | ETag băm cả agent kèm lượt chạy, nên ghi mù có thể đè thay đổi của người khác | hiệu lực |
 | D105 | 20/12/2026 | 👍/👎 trên mọi câu trả lời; mỗi người một đánh giá hiện hành; báo sai không bị thay; phản hồi đã xác nhận vào bộ eval được chấm ngay. Lệch bản yêu cầu: báo sai, và lượt 👎 chạm ngưỡng, bắt đầu ở `in_review` chứ không `open` (AC-01-05-01), vì đó là dòng người duyệt quyết | Phản hồi người dùng là nguồn ca eval thật | hiệu lực |
 | D106 | 20/12/2026 | Mẫu agent là bản chụp, không chứa `data_scope`; mẫu builtin nằm trong code, không ghi vào bảng | Mẫu không được mang dữ liệu ra khỏi Data Space hay đổi theo agent gốc; tổ chức mới tạo dưới `svc_org` không ghi được schema `agent` (ADR-28) | hiệu lực: [agent](design/agent.md) §18 |
+| D107 | 20/12/2026 | Câu gợi ý của agent không theo phiên bản cấu hình; hỏi theo agent chỉ thu hẹp phạm vi, người hỏi vẫn là người | Câu gợi ý không đổi cách agent làm việc nên không cần phiên bản, đánh giá hay triển khai; phạm vi của agent chỉ giao với quyền người hỏi (bất biến 13) | hiệu lực: [agent](design/agent.md) §19 |
 
 ## 2. Họ ID cũ
 
