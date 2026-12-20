@@ -34,6 +34,8 @@ export interface AgentTool {
   tool: string;
   permission_level: 'read' | 'write_derived' | 'send_external';
   requires_checkpoint: boolean;
+  /** Ids the tool may act on; kept as read so a save does not widen the tool. */
+  allowed_targets?: Uuid[] | null;
 }
 
 /** One "Agent phải dừng và hỏi khi" condition (agent_config.checkpoints item). */
@@ -42,6 +44,8 @@ export interface Checkpoint {
   /** PROPOSAL: the condition in words; the spec stores checkpoints as free jsonb. */
   text: string;
   enabled: boolean;
+  /** Stored as the plain string the worker matches by name ("before_write_derived"). */
+  asText?: boolean;
 }
 
 /** agent.agent_config: one version; editing always makes a new one (BR-69). */
@@ -56,6 +60,8 @@ export interface AgentConfig {
   checkpoints: Checkpoint[];
   denied_actions: string[];
   limits: Record<string, number>;
+  /** Which model runs each task; the page does not edit it, a save sends it back. */
+  model_by_task?: Record<string, unknown>;
   change_note: string | null;
   status: ConfigStatus;
   tools: AgentTool[];
@@ -235,7 +241,7 @@ export type MemoryPatch = Pick<AgentMemory, 'content' | 'expiry'>;
 const readCheckpoints = (raw: unknown): Checkpoint[] =>
   (Array.isArray(raw) ? raw : []).flatMap((c, i): Checkpoint[] =>
     typeof c === 'string'
-      ? [{ id: `cp-${i}`, text: c, enabled: true }]
+      ? [{ id: `cp-${i}`, text: c, enabled: true, asText: true }]
       : isRecord(c) && typeof c.text === 'string'
         ? [
             {
@@ -266,10 +272,12 @@ function readConfigFields(raw: ConfigWire) {
     checkpoints: readCheckpoints(raw.checkpoints),
     denied_actions: raw.denied_actions,
     limits: (isRecord(raw.limits) ? raw.limits : {}) as Record<string, number>,
+    model_by_task: isRecord(raw.model_by_task) ? raw.model_by_task : {},
     tools: (raw.tools ?? []).map((t) => ({
       tool: t.tool,
       permission_level: t.permission_level as AgentTool['permission_level'],
       requires_checkpoint: t.requires_checkpoint ?? false,
+      allowed_targets: t.allowed_targets ?? null,
     })),
   };
 }
@@ -569,18 +577,27 @@ export const draftAgent = async (body: DraftRequest) =>
   );
 
 /*
- * The config fields of ConfigCreate; the api ignores the rest, so only these are sent. Not typed
- * as ConfigCreate: openapi-typescript reads its dict[str, Any] columns as Record<string, never>.
+ * The config fields of ConfigCreate, written back as they were read, so a save that edits one
+ * field keeps the others. Not typed as ConfigCreate: openapi-typescript reads its dict[str, Any]
+ * columns as Record<string, never>.
  */
 const configBody = (config: ConfigInput) => ({
   goal: config.goal,
   autonomy: config.autonomy,
-  checkpoints: config.checkpoints,
+  checkpoints: config.checkpoints.map(({ id, text, enabled, asText }) =>
+    asText && enabled ? text : { id, text, enabled },
+  ),
   denied_actions: config.denied_actions,
-  tools: config.tools,
+  tools: config.tools.map((t) => ({
+    tool: t.tool,
+    permission_level: t.permission_level,
+    requires_checkpoint: t.requires_checkpoint,
+    ...(t.allowed_targets ? { allowed_targets: t.allowed_targets } : {}),
+  })),
   ...(config.data_scope ? { data_scope: config.data_scope } : {}),
   ...(config.skill_ids ? { skill_ids: config.skill_ids } : {}),
   ...(config.limits ? { limits: config.limits } : {}),
+  ...(config.model_by_task ? { model_by_task: config.model_by_task } : {}),
   ...(config.change_note ? { change_note: config.change_note } : {}),
 });
 
@@ -623,7 +640,7 @@ export type ConfigInput = Pick<
   AgentConfig,
   'goal' | 'autonomy' | 'checkpoints' | 'denied_actions' | 'tools'
 > &
-  Partial<Pick<AgentConfig, 'data_scope' | 'skill_ids' | 'limits'>> & {
+  Partial<Pick<AgentConfig, 'data_scope' | 'skill_ids' | 'limits' | 'model_by_task'>> & {
     change_note?: string | null;
   };
 

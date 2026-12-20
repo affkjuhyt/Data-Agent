@@ -51,6 +51,9 @@ const TABS: { value: Tab; label: string }[] = [
 const clock = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—';
 const goalOf = (run: AgentRun) => run.goal ?? run.title;
+/** 409 with errors[0].field "run_id": another test run of the agent is open. */
+const isOpenTrial = (error: unknown) =>
+  error instanceof V1Error && error.status === 409 && error.field === 'run_id';
 
 export default function PromptStudioPage() {
   const { routeId } = useAppState();
@@ -95,9 +98,8 @@ function StudioBody({ agent }: { agent: StudioAgent }) {
     },
   );
   const configs = useV1(['listConfigs', agent.id], () => listConfigs(agent.id));
-  const items = [...(runs.data?.items ?? [])].sort((a, b) =>
-    (b.started_at ?? '').localeCompare(a.started_at ?? ''),
-  );
+  // The api lists the newest first; a queued run has no started_at yet.
+  const items = runs.data?.items ?? [];
   const labelOf = (run: AgentRun) => {
     const matching = (configs.data?.items ?? []).filter((c) => c.goal === goalOf(run));
     const newest = matching.reduce<number | null>(
@@ -119,11 +121,11 @@ function StudioBody({ agent }: { agent: StudioAgent }) {
       setAgainstId(undefined);
     },
     onError: (e) => {
-      if (e instanceof V1Error && e.status === 409) runs.reload();
+      if (isOpenTrial(e)) runs.reload();
     },
   });
   const blocked = Boolean(open) || trial.pending;
-  const conflict = trial.error instanceof V1Error && trial.error.status === 409;
+  const conflict = isOpenTrial(trial.error);
 
   return (
     <div className="flex min-h-full flex-col">

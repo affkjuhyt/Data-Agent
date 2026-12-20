@@ -84,7 +84,7 @@ describe('Agent Hub, tab Mẫu', () => {
           ...saved,
           skills: [
             { id: 'skill-a', name: 'So sánh kỳ', visible: true },
-            { id: 'skill-private-fx', name: null, visible: false },
+            { id: 'skill-private-fx', name: 'Tỷ giá nội bộ', visible: false },
           ],
         }),
       ),
@@ -95,6 +95,7 @@ describe('Agent Hub, tab Mẫu', () => {
       name: 'Chi tiết mẫu Mẫu có kỹ năng riêng',
     });
     expect(await within(panel).findByText('So sánh kỳ', {}, SLOW)).toBeInTheDocument();
+    expect(within(panel).getByText('Tỷ giá nội bộ')).toBeInTheDocument();
     expect(within(panel).getAllByText('Không thấy trong Data Space này')).toHaveLength(1);
   });
 
@@ -137,6 +138,29 @@ describe('Agent Hub, tab Mẫu', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Xoá mẫu này?' });
     fireEvent.click(within(ask).getByRole('button', { name: 'Xoá' }));
     await waitFor(() => expect(screen.queryByRole('row', { name: 'Mở Mẫu mới' })).toBeNull(), SLOW);
+  });
+
+  it('the panel of an organisation template renames and deletes it', async () => {
+    await saveAsTemplate('agent-reconcile', { name: 'Mẫu trong panel' });
+    wrap();
+    fireEvent.click(await rowOf('Mẫu trong panel'));
+    const panel = await screen.findByRole('complementary', {
+      name: 'Chi tiết mẫu Mẫu trong panel',
+    });
+    expect(within(panel).getByRole('button', { name: 'Xoá' })).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Đổi tên' }));
+    expect(await screen.findByRole('dialog', { name: 'Đổi tên mẫu' })).toBeInTheDocument();
+  });
+
+  it('Dùng mẫu này is hidden without create_agent', async () => {
+    held.capabilities = new Set();
+    wrap();
+    fireEvent.click(await rowOf('Phân tích biến động'));
+    const panel = await screen.findByRole('complementary', {
+      name: 'Chi tiết mẫu Phân tích biến động',
+    });
+    expect(within(panel).queryByRole('button', { name: 'Dùng mẫu này' })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Đổi tên' })).toBeNull();
   });
 
   it('a 403 shows Thiếu quyền', async () => {
@@ -203,7 +227,7 @@ describe('Agent Hub, tab Agent trong Data Space', () => {
       target: { value: 'RECONCILE_2' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sao chép' }));
-    expect(await screen.findByText(/skill-private-fx/, {}, SLOW)).toBeInTheDocument();
+    expect(await screen.findByText(/Tỷ giá nội bộ/, {}, SLOW)).toBeInTheDocument();
   });
 
   it('saves an agent as a template', async () => {

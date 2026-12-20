@@ -718,19 +718,27 @@ mới là một bản sao rồi đi đường riêng, nên sửa hay cho nghỉ 
 - Bản chụp (`TemplateConfig`) gồm `goal`, `skill_ids`, `autonomy`, `checkpoints`, `denied_actions`, `limits`,
   `model_by_task`, `tools`. Không có `data_scope`, bộ nhớ, lượt chạy, ngân sách hay tài khoản: bảng
   `agent.agent_template` có CHECK `config` không chứa khoá `data_scope`, nên mẫu không mang dữ liệu ra khỏi Data Space.
+  `allowed_targets` của công cụ (id trong Data Space nguồn) cũng bị bỏ khi lưu mẫu.
   Khi dùng, `instantiate` ghép bản chụp với `data_scope` rỗng, bỏ kỹ năng mà Data Space đích hay người chủ không
   dùng được, và trả tên chúng ở `skipped_skills`. `kind` gửi lên khác `kind` của mẫu thì 422.
 - Ba mẫu `builtin` (`analysis`, `reconcile`, `report`) nằm trong code, id là uuid5 của mã, và không có dòng trong bảng:
   tổ chức được tạo dưới vai `svc_org`, mà module `org` không được ghi schema `agent` (ADR-28). Danh sách và chi tiết gộp
-  chúng với các dòng `org`; `use_count` của chúng đếm từ agent đã tạo ra từ chúng. Sửa hay xoá mẫu `builtin` trả 409.
+  chúng với các dòng `org`; `use_count` của chúng đếm từ agent đã tạo ra từ chúng, kể cả agent đã xoá. Sửa hay xoá mẫu
+  `builtin` trả 409, cả `PATCH` không có `If-Match`: biểu diễn của nó không có `updated_at`, và middleware ETag chỉ đòi
+  `If-Match` (428) ở tài nguyên đã từng được ghi.
 - Routes: `GET /v1/agent-templates` và `/{id}` (`ask`), `POST /v1/agents/{id}:save-as-template` (chủ agent hoặc
   steward; chụp phiên bản đang chạy hoặc `config_version`), `PATCH` (chỉ `name`, `description`, `If-Match`, chỉ người
-  tạo) và `DELETE` (xoá mềm, người tạo hoặc `admin`). `POST /v1/agents` và `:try-agent` với `template_ref` là id mẫu
+  tạo; ETag băm cả `use_count`, nên ai dùng mẫu giữa lúc đọc và lúc đổi tên làm lần đổi tên đó 412, đọc lại là được)
+  và `DELETE` (xoá mềm, người tạo hoặc `admin`). Chi tiết trả tên mọi kỹ năng, kể cả kỹ năng Data Space này không thấy,
+  như `skipped_skills`. `POST /v1/agents` và `:try-agent` với `template_ref` là id mẫu
   tạo agent từ bản chụp và tăng `use_count` của mẫu `org`; bản nháp (`DraftRequest.template_ref`) không tăng.
 - `POST /v1/agents/{id}:copy` tạo agent nháp trong cùng Data Space, mã và tên mới, chủ là người sao chép, cấu hình chép
   từ phiên bản đang chạy kể cả `data_scope`. Không chép trigger, bộ nhớ, ngân sách hay lượt chạy; kỹ năng `personal`
   của người khác bị bỏ và nêu ở `skipped_skills`.
-- Mọi thao tác ghi đều ghi `audit_log` và outbox (`agent_template.saved`, `agent_template.deleted`, `agent.copied`).
+- Mọi thao tác ghi đều ghi `audit_log` và outbox (`agent_template.saved`, `agent_template.updated`,
+  `agent_template.deleted`, `agent.copied`).
+- `modules/agent/common.py` giữ những gì `routes.py` và `templates.py` cùng dùng (vai, outbox, chủ agent hay steward,
+  phiên bản cấu hình, kỹ năng thấy được), nên hai module không import lẫn nhau.
 
 **Chạy thử mục tiêu chưa lưu.** `POST /v1/agents/{id}/test-runs` nhận `goal` (1–4000 ký tự), lưu ở `agent_run.goal`
 (CHECK `goal IS NULL OR is_test`: chỉ lượt chạy thử mới có). Worker chọn mục tiêu của một lượt bằng một hàm
@@ -738,5 +746,6 @@ mới là một bản sao rồi đi đường riêng, nên sửa hay cho nghỉ 
 `config.goal`. `RunView` và `RunSummary` trả `goal`; `GET /v1/runs` lọc được theo `is_test`. Lượt chạy thử vẫn
 `is_test`: mọi công cụ ghi hoặc gửi chạy giả lập, và một lượt thử không thành phiên bản cấu hình nếu người dùng không
 lưu (Prompt Studio, [ui](ui.md) §4.5). Mỗi agent chỉ có một lượt thử trong `TRIAL_BLOCKING` (`queued`, `planning`,
-`running`) tại một thời điểm; lượt thứ hai trả 409 kèm `errors[0].field = "run_id"` và id lượt đang chạy. `waiting_human`
+`running`) tại một thời điểm; lượt thứ hai trả 409 kèm `errors[0].field = "run_id"` và id lượt đang chạy, kể cả khi
+lượt thứ hai là `:retry` của một lượt thử hỏng, và `:retry` lượt thử cần chủ agent hay steward như `test-runs`. `waiting_human`
 và `paused` không chặn, nên tập này riêng, không dùng `ACTIVE_RUN`: mỗi lần thử tốn ngân sách.

@@ -146,6 +146,29 @@ async def test_save_as_template_drops_data_scope_and_is_a_snapshot(
         assert defaulted.json()["config"]["goal"] == "Muc tieu moi"
 
 
+async def test_template_keeps_model_routing_but_not_tool_targets(world: AgentWorld) -> None:
+    target = str(uuid.uuid4())
+    async with client(world) as api:
+        item = await new_agent(
+            api,
+            world,
+            config={
+                "goal": "g",
+                "model_by_task": {"plan": "main"},
+                "tools": [
+                    {"tool": "query", "permission_level": "read", "allowed_targets": [target]}
+                ],
+            },
+        )
+        saved = await api.post(
+            f"/v1/agents/{item['id']}:save-as-template", headers=owner_headers(world)
+        )
+    assert saved.status_code == 201, saved.text
+    config = saved.json()["config"]
+    assert config["model_by_task"] == {"plan": "main"}
+    assert [t["allowed_targets"] for t in config["tools"]] == [None]
+
+
 async def test_steward_saves_others_agent_as_template(world: AgentWorld) -> None:
     async with client(world) as api:
         made = await api.post(
@@ -213,7 +236,7 @@ async def test_template_detail_marks_invisible_skills(world: AgentWorld, seed: S
     assert read.json()["skill_count"] == 2
     assert read.json()["skills"] == [
         {"id": str(here), "name": "Skill here", "visible": True},
-        {"id": str(away), "name": None, "visible": False},
+        {"id": str(away), "name": "Skill away", "visible": False},
     ]
 
 
@@ -267,6 +290,9 @@ async def test_builtin_patch_and_delete_are_409(world: AgentWorld) -> None:
         assert patched.status_code == 409 and patched.json()["code"] == "invalid_state"
         deleted = await api.delete(path, headers=headers)
         assert deleted.status_code == 409 and deleted.json()["code"] == "invalid_state"
+        # api.request, not api.patch: the conftest's patch adds If-Match.
+        blind = await api.request("PATCH", path, headers=headers, json={"name": "Doi ten"})
+        assert blind.status_code == 409 and blind.json()["code"] == "invalid_state"
 
 
 async def test_patch_template_without_if_match_is_428(world: AgentWorld, seed: Seed) -> None:

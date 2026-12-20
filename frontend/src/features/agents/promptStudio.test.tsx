@@ -215,6 +215,83 @@ describe('Prompt Studio', () => {
     });
   });
 
+  it('Lưu thành phiên bản sends the serving config back whole, only the goal changed', async () => {
+    const base = await (await fetch(`http://api.test/v1/agents/${AGENT_ID}`)).json();
+    const serving = {
+      ...base.current_config,
+      skill_ids: ['skill-variance-v4'],
+      checkpoints: [
+        'before_write_derived',
+        { id: 'cp-material', text: 'Hai nguồn lệch', enabled: true },
+      ],
+      model_by_task: { plan: 'main', respond: 'fast' },
+      tools: [
+        {
+          id: 'tool-1',
+          tool: 'notify',
+          permission_level: 'send_external',
+          requires_checkpoint: true,
+          allowed_targets: ['00000000-0000-4000-8000-000000000001'],
+        },
+      ],
+    };
+    server.use(
+      http.get('*/v1/agents/:id', () => HttpResponse.json({ ...base, current_config: serving })),
+    );
+    const bodies = bodiesOf('*/v1/agents/:id/configs');
+    wrap();
+    const box = await goalBox();
+    await waitFor(() => expect(box.value).toBe(serving.goal));
+    fireEvent.change(box, { target: { value: 'Mục tiêu mới' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thành phiên bản' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Gọn hơn' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(bodies).toHaveLength(1), SLOW);
+    const { id: _id, ...tool } = serving.tools[0];
+    expect(bodies[0]).toEqual({
+      goal: 'Mục tiêu mới',
+      change_note: 'Gọn hơn',
+      autonomy: serving.autonomy,
+      checkpoints: serving.checkpoints,
+      denied_actions: serving.denied_actions,
+      tools: [tool],
+      data_scope: serving.data_scope,
+      skill_ids: serving.skill_ids,
+      limits: serving.limits,
+      model_by_task: serving.model_by_task,
+    });
+  });
+
+  it('a 409 that is not an open trial says why', async () => {
+    server.use(
+      http.post('*/v1/agents/:id/test-runs', () =>
+        HttpResponse.json(
+          { code: 'invalid_state', detail: 'The agent is retired.', status: 409 },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    wrap();
+    const box = await goalBox();
+    await waitFor(() => expect(box.value).not.toBe(''));
+    fireEvent.click(screen.getByRole('button', { name: 'Thử' }));
+    expect(
+      await screen.findByText('Không thử được: The agent is retired.', {}, SLOW),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the order of the api, a queued run first', async () => {
+    serveRuns([
+      { ...runWire('run-queued', 'Mục tiêu mới', at(14, 2), 'queued'), started_at: null },
+      runWire('run-old', 'Mục tiêu cũ', at(11, 15)),
+    ] as ReturnType<typeof runWire>[]);
+    wrap();
+    const list = await screen.findByRole('navigation', { name: 'Lượt thử' });
+    await waitFor(() => expect(within(list).getAllByRole('button')).toHaveLength(2), SLOW);
+    expect(within(list).getAllByRole('button')[0]).toHaveTextContent('—');
+  });
+
   it('buttons hidden without create_agent or can_manage', async () => {
     held.capabilities = new Set();
     serveRuns([runWire('run-1', 'Mục tiêu', at(14, 2))]);

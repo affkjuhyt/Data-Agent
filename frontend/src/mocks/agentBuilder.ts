@@ -106,6 +106,13 @@ const templatesFixture = (): TemplateView[] => [
 
 /** A skill the copy's Data Space does not let it use: :copy drops it and names it. */
 const RESTRICTED_SKILL = /^skill-private/;
+const SKILL_NAMES: Record<string, string> = {
+  'skill-variance-v4': 'Phân tích chênh lệch',
+  'skill-period-compare-v3': 'So sánh kỳ',
+  'skill-private-fx': 'Tỷ giá nội bộ',
+};
+/** The api names skills by their name, the id only when the skill is gone. */
+const skillName = (id: string) => SKILL_NAMES[id] ?? id;
 
 /** The proposal of "P13 · Tạo agent từ mô tả" (2309:19992). */
 function draftFixture(): AgentDraft {
@@ -524,7 +531,7 @@ export function createAgentBuilderHandlers() {
         created_by: OWNER.name,
         updated_at: now,
         from_agent_id: agent.id,
-        skills: skill_ids.map((id) => ({ id, name: null, visible: true })),
+        skills: skill_ids.map((id) => ({ id, name: skillName(id), visible: true })),
         config: { goal, autonomy, checkpoints, denied_actions, tools, skill_ids, limits },
       };
       templates.set(template.id, template);
@@ -539,7 +546,9 @@ export function createAgentBuilderHandlers() {
         return problem(409, 'conflict', `Mã ${body.code} đã có agent khác dùng.`);
       const id = `agent-new-${++seq}`;
       const now = new Date().toISOString();
-      const skipped = source.config.skill_ids.filter((skill) => RESTRICTED_SKILL.test(skill));
+      const skipped = source.config.skill_ids
+        .filter((skill) => RESTRICTED_SKILL.test(skill))
+        .map(skillName);
       const copy: AgentDetail = {
         ...source,
         id,

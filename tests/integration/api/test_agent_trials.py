@@ -9,7 +9,7 @@ from libs.dataagent_db import uuid7
 
 from . import test_agent as agent_tests
 from .conftest import Seed
-from .test_agent import AgentWorld, client, execute, new_agent, owner_headers
+from .test_agent import AgentWorld, client, execute, new_agent, other_headers, owner_headers
 
 pytestmark = [pytest.mark.integration, pytest.mark.contract]
 world = agent_tests.world
@@ -124,3 +124,54 @@ async def test_retry_keeps_goal(world: AgentWorld, seed: Seed) -> None:
         assert retried.status_code == 202, retried.text
         got = await api.get(f"/v1/runs/{retried.json()['id']}", headers=owner_headers(world))
         assert got.json()["goal"] == "unsaved goal"
+
+
+async def failed_trial(api: httpx.AsyncClient, world: AgentWorld, seed: Seed, agent_id: str) -> str:
+    run_id: str = (await trial(api, world, agent_id, goal="unsaved goal")).json()["id"]
+    execute(
+        seed,
+        "UPDATE agent.agent_run SET status = 'failed', stop_reason = 'error',"
+        " finished_at = now() WHERE id = %s",
+        run_id,
+    )
+    return run_id
+
+
+async def test_retry_of_a_trial_waits_for_the_open_one(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        item = await new_agent(api, world, config={"goal": "g"})
+        failed = await failed_trial(api, world, seed, item["id"])
+        running = (await trial(api, world, item["id"])).json()["id"]
+        blocked = await api.post(f"/v1/runs/{failed}:retry", headers=owner_headers(world))
+        assert blocked.status_code == 409, blocked.text
+        error = blocked.json()["errors"][0]
+        assert (error["field"], error["code"], error["message"]) == (
+            "run_id",
+            "active_test_run",
+            running,
+        )
+
+
+async def test_only_owner_or_steward_retries_a_trial(world: AgentWorld, seed: Seed) -> None:
+    """The initiator of a trial who no longer may change the agent cannot rerun its goal."""
+    async with client(world) as api:
+        item = await new_agent(api, world, config={"goal": "g"})
+        steward = "UPDATE org.data_space SET steward_id = %s WHERE id = %s"
+        execute(seed, steward, world.other, world.space)
+        started = await api.post(
+            f"/v1/agents/{item['id']}/test-runs", headers=other_headers(world), json={"goal": "x"}
+        )
+        assert started.status_code == 202, started.text
+        failed = started.json()["id"]
+        execute(
+            seed,
+            "UPDATE agent.agent_run SET status = 'failed', stop_reason = 'error',"
+            " finished_at = now() WHERE id = %s",
+            failed,
+        )
+        execute(seed, steward, world.owner, world.space)
+        refused = await api.post(f"/v1/runs/{failed}:retry", headers=other_headers(world))
+        assert refused.status_code == 403, refused.text
+        assert (
+            await api.post(f"/v1/runs/{failed}:retry", headers=owner_headers(world))
+        ).status_code == 202

@@ -104,6 +104,59 @@ describe('CreateAgentPage', () => {
     expect(sent?.kind).toBe('reconcile');
   });
 
+  it('a short-named template drafts at once and its config is created as drafted', async () => {
+    const id = '00000000-0000-4000-8000-00000000abcd';
+    const config = {
+      goal: 'Theo dõi nợ quá hạn',
+      data_scope: {},
+      skill_ids: [],
+      autonomy: 'propose_approve',
+      checkpoints: ['before_write_derived', 'send_external'],
+      denied_actions: ['modify_source_data'],
+      limits: { max_cost_per_run: 50000 },
+      model_by_task: { plan: 'main' },
+      tools: [{ tool: 'query', permission_level: 'read', requires_checkpoint: false }],
+    };
+    let sent: { config: unknown } | undefined;
+    server.use(
+      http.get('*/v1/agent-templates/:id', () =>
+        HttpResponse.json({
+          id,
+          name: 'Theo dõi quá hạn',
+          description: null,
+          source: 'org',
+          kind: 'monitor',
+          skill_count: 0,
+          use_count: 0,
+          created_by: null,
+          created_at: null,
+          updated_at: null,
+          can_edit: false,
+          can_delete: false,
+          config,
+          skills: [],
+          from_agent_id: null,
+        }),
+      ),
+      http.post('*/v1/agents:draft-from-text', () =>
+        HttpResponse.json({ ...config, template_ref: id, out_of_scope: [] }),
+      ),
+      http.post('*/v1/agents', async ({ request }) => {
+        sent = (await request.clone().json()) as typeof sent;
+        return undefined;
+      }),
+    );
+    routeId = id;
+    wrap(<CreateAgentPage />);
+    expect(await screen.findByDisplayValue('Theo dõi quá hạn', {}, SLOW)).toBeInTheDocument();
+    const create = await screen.findByRole('button', { name: 'Tạo agent' });
+    await waitFor(() => expect(create).not.toHaveAttribute('aria-disabled', 'true'), SLOW);
+    fireEvent.click(create);
+    await waitFor(() => expect(sent).toBeDefined(), SLOW);
+    // What the worker reads by name stays a string; model routing and limits are kept.
+    expect(sent?.config).toEqual(config);
+  });
+
   it('corrected draft lines are sent', async () => {
     let sent:
       | { name: string; config: { goal: string; checkpoints: { text: string }[] } }

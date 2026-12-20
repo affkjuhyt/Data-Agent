@@ -96,7 +96,8 @@ export default function CreateAgentPage() {
     return () => window.clearTimeout(timer);
   }, [description]);
 
-  const ready = settled.length >= MIN_DESCRIPTION;
+  // A template drafts the config itself; its name alone is enough text to ask with.
+  const ready = settled.length >= MIN_DESCRIPTION || (templateRef !== undefined && settled !== '');
   const drafted = useV1(
     ['draftAgent', settled, templateRef],
     ready ? () => draftAgent({ description: settled, template_ref: templateRef }) : null,
@@ -123,13 +124,8 @@ export default function CreateAgentPage() {
     const known = created.current;
     if (known && known.from === proposal) return known.agent;
     if (known) {
-      const { goal, autonomy, checkpoints, denied_actions, tools } = proposal.config;
       const config = await saveConfig(known.agent.id, {
-        goal,
-        autonomy,
-        checkpoints,
-        denied_actions,
-        tools,
+        ...proposal.config,
         change_note: 'Sửa trước khi tạo',
       });
       const renamed = proposal.name !== known.agent.name;

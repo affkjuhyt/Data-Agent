@@ -50,6 +50,8 @@ export class V1Error extends Error {
   readonly code: string;
   readonly traceId?: string;
   readonly access?: ForbiddenAccess;
+  /** The field of the first error, which tells two refusals with one code apart. */
+  readonly field?: string;
 
   constructor(
     status: number,
@@ -57,6 +59,7 @@ export class V1Error extends Error {
     detail: string,
     traceId?: string,
     access?: ForbiddenAccess,
+    field?: string,
   ) {
     super(detail);
     this.name = 'V1Error';
@@ -64,6 +67,7 @@ export class V1Error extends Error {
     this.code = code;
     this.traceId = traceId;
     this.access = access;
+    this.field = field;
   }
 }
 
@@ -138,6 +142,7 @@ async function failure(res: Response): Promise<V1Error> {
       body.detail ?? body.title ?? res.statusText,
       body.trace_id,
       res.status === 403 ? body.access : undefined,
+      body.errors?.[0]?.field,
     );
   } catch {
     return new V1Error(res.status, 'unknown', res.statusText);

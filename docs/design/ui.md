@@ -294,10 +294,11 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   - Tab Mẫu: `GET /v1/agent-templates`, bảng tên, nguồn (`builtin` "Có sẵn" hoặc `org` "Của tổ chức"), loại, số kỹ năng,
     số lần dùng, người tạo; bộ lọc nguồn có số đếm, ô tìm kiếm. Bấm một hàng mở panel (`GET /v1/agent-templates/{id}`):
     mục tiêu, kỹ năng (kỹ năng Data Space này không thấy được đánh dấu), công cụ, giới hạn, checkpoint. "Dùng mẫu này"
-    mở Prompt → Agent (`/agents/builder/<id mẫu>`), điền sẵn từ mẫu. "Đổi tên" (`PATCH`, `If-Match`) và "Xoá" chỉ hiện cho
-    mẫu `org` mà người xem được phép sửa; mẫu có sẵn không sửa, không xoá.
+    (cần `create_agent`) mở Prompt → Agent (`/agents/builder/<id mẫu>`), điền sẵn từ mẫu và soạn ngay, dù tên mẫu ngắn.
+    "Đổi tên" (`PATCH`, `If-Match`) và "Xoá" có ở panel và menu dòng, chỉ cho mẫu `org` mà người xem được phép sửa; mẫu
+    có sẵn không sửa, không xoá.
   - Tab Agent trong Data Space: agent chưa nghỉ hưu của Data Space đang đứng. "Sao chép" (hỏi mã và tên mới,
-    `POST /v1/agents/{id}:copy`) cần `create_agent`; "Lưu thành mẫu" (`:save-as-template`) cần thêm `can_manage` của
+    `POST /v1/agents/{id}:copy`) cần `create_agent`; "Lưu thành mẫu" (`:save-as-template`, hỏi tên và mô tả) cần thêm `can_manage` của
     agent. Cả hai cũng có ở menu dòng của `AgentTeamPage` và đầu `AgentConfigPage`. Thiếu quyền thì nút ẩn, 403 hiện
     "Thiếu quyền". Kỹ năng bị bỏ khi sao chép hoặc dùng mẫu được nêu trong thông báo (`skipped_skills`).
 - **Prompt Studio** (`PromptStudioPage`, mẫu B, `/agents/studio/<id agent>`): bàn làm việc thử mục tiêu của một agent.
@@ -305,7 +306,8 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
     tiêu, trạng thái, chi phí. Nhãn là "v<N>" khi mục tiêu của lượt (`run.goal`, không có thì tiêu đề) bằng mục tiêu
     của phiên bản N trong `GET /v1/agents/{id}/configs` (lấy N lớn nhất), còn lại là "bản đang sửa".
   - Ô mục tiêu điền sẵn mục tiêu của phiên bản đang chạy. "Thử" gửi `POST /v1/agents/{id}/test-runs` với `goal`. Khi
-    danh sách có lượt `queued`, `planning`, `running`, hoặc khi api trả 409, nút khoá và khung hiện "Xem lượt này".
+    danh sách có lượt `queued`, `planning`, `running`, nút khoá và khung hiện "Xem lượt này"; một 409 có
+    `errors[0].field = "run_id"` đọc lại danh sách để thấy lượt đó, 409 khác hiện lý do.
     Danh sách đọc lại mỗi 3 giây trong lúc đó.
   - So sánh hai lượt: mặc định lượt mới nhất với lượt mới nhất chạy mục tiêu của phiên bản đang chạy; ô "So với" chọn
     lượt khác, bấm một hàng ở cột trái đổi lượt chính. Chưa có lượt nào của mục tiêu đang chạy thì khung đề nghị
@@ -313,7 +315,8 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
     (bước `query`, `resultParts`), câu trả lời kèm nhãn tin cậy (`GET /v1/answers/{answer_id}` rồi `trustOfCode`), số
     bước, thời gian và chi phí; tab Vết dùng `TraceWaterfall`, `SpanDetail` và `useSpanPick` của trang lượt chạy.
   - "Lưu thành phiên bản" (hộp thoại, `change_note` bắt buộc) gọi `POST /v1/agents/{id}/configs` với các trường của
-    phiên bản đang chạy và `goal` thay bằng bản đang sửa, rồi mở `/agents/agent/<id>?tab=versions` (trang agent đọc
+    phiên bản đang chạy, gửi lại đúng như đã đọc (`model_by_task`, `allowed_targets`, checkpoint dạng chuỗi mà worker
+    so theo tên; `configBody` trong `lib/v1/agentBuilder.ts`), và `goal` thay bằng bản đang sửa, rồi mở `/agents/agent/<id>?tab=versions` (trang agent đọc
     `tab` ở lần mở đầu). Nút "Thử" và "Lưu" cần `create_agent` và `can_manage` của agent; người thiếu quyền vẫn xem
     được lượt chạy và so sánh, ô mục tiêu chỉ đọc.
 - **Agent Review** (`EvaluatePage`, mẫu E): `GET /v1/deployments`; tab Hiện tại liệt kê các đợt `rolling` và `pending_approval`; ba thẻ Đang triển

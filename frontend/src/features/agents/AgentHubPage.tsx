@@ -107,6 +107,7 @@ function LoadError({ error, what, reload }: { error: Error; what: string; reload
 
 function TemplatesTab() {
   const { navigate } = useAppState();
+  const canCreate = useCapabilities().has('create_agent');
   const templates = useV1(['listAgentTemplates'], loadTemplates);
   const items = useMemo(() => templates.data ?? [], [templates.data]);
   const creators = useV1(
@@ -175,7 +176,9 @@ function TemplatesTab() {
         onOpen={(t) => setOpenId(t.id)}
         openKey={openId}
         rowActions={(t) => [
-          { label: 'Dùng mẫu này', icon: 'sparkles' as const, onSelect: () => use(t) },
+          ...(canCreate
+            ? [{ label: 'Dùng mẫu này', icon: 'sparkles' as const, onSelect: () => use(t) }]
+            : []),
           ...(t.can_edit ? [{ label: 'Đổi tên', onSelect: () => setRenaming(t) }] : []),
           ...(t.can_delete ? [{ label: 'Xoá', danger: true, onSelect: () => setDeleting(t) }] : []),
         ]}
@@ -211,9 +214,23 @@ function TemplatesTab() {
               title={open.name}
               onClose={() => setOpenId(null)}
               actions={
-                <Button size="sm" kind="primary" onClick={() => use(open)}>
-                  Dùng mẫu này
-                </Button>
+                <>
+                  {open.can_edit && (
+                    <Button size="sm" kind="secondary" onClick={() => setRenaming(open)}>
+                      Đổi tên
+                    </Button>
+                  )}
+                  {open.can_delete && (
+                    <Button size="sm" kind="secondary" onClick={() => setDeleting(open)}>
+                      Xoá
+                    </Button>
+                  )}
+                  {canCreate && (
+                    <Button size="sm" kind="primary" onClick={() => use(open)}>
+                      Dùng mẫu này
+                    </Button>
+                  )}
+                </>
               }
             >
               <TemplateDetail templateId={open.id} />

@@ -5,14 +5,13 @@ a Data Space the person using it cannot see. The built-in ones have no row: thei
 of their code, and their `use_count` is counted from the agents made from them.
 
 Public interface for the agent module and org/me.py: `BUILTIN`, `Template`, `resolve`,
-`visible_skills`, `skill_names`, `instantiate` and `count_use`."""
+`instantiate` and `count_use`."""
 
 from __future__ import annotations
 
 import dataclasses
 import datetime
 import uuid
-from collections.abc import Sequence
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
@@ -20,20 +19,23 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import agent, skill
+from libs.dataagent_db.models import agent
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
 from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import Order, PageRequest, keyset, next_page, page_request
 from services.api.kernel.problems import FieldError, Problem
-from services.api.modules.agent.routes import (
+from services.api.modules.agent.common import (
     ROLE,
     AgentId,
-    _emit,
-    _now,
-    _owned_agent,
-    _serving_config,
+    config_fields,
+    emit,
+    owned_agent,
+    serving_config,
+    skill_names,
+    utc_now,
+    visible_skills,
 )
 from services.api.modules.agent.schemas import (
     AgentKind,
@@ -157,46 +159,6 @@ async def resolve(
     return None if row is None else _from_row(row)
 
 
-async def visible_skills(
-    session: AsyncSession,
-    skill_ids: Sequence[uuid.UUID],
-    data_space: uuid.UUID,
-    owner_user_id: uuid.UUID,
-) -> list[uuid.UUID]:
-    """The skills a Data Space's agent may use, in the order asked: the organisation's, the
-    space's, and the owner's own personal ones in this space."""
-    if not skill_ids:
-        return []
-    found = set(
-        (
-            await session.scalars(
-                select(skill.Skill.id).where(
-                    skill.Skill.id.in_(skill_ids),
-                    skill.Skill.deleted_at.is_(None),
-                    or_(
-                        skill.Skill.scope == "org",
-                        (skill.Skill.scope == "data_space")
-                        & (skill.Skill.data_space_id == data_space),
-                        (skill.Skill.scope == "personal")
-                        & (skill.Skill.data_space_id == data_space)
-                        & (skill.Skill.owner_id == owner_user_id),
-                    ),
-                )
-            )
-        ).all()
-    )
-    return [skill_id for skill_id in skill_ids if skill_id in found]
-
-
-async def skill_names(session: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
-    if not ids:
-        return {}
-    rows = await session.execute(
-        select(skill.Skill.id, skill.Skill.name).where(skill.Skill.id.in_(ids))
-    )
-    return dict(rows.tuples().all())
-
-
 @dataclasses.dataclass(frozen=True)
 class Instance:
     kind: str
@@ -273,7 +235,7 @@ async def _view(
 ) -> TemplateView:
     ids = template.config.skill_ids
     visible = set(await visible_skills(session, ids, data_space, principal.user_id))
-    names = await skill_names(session, [i for i in ids if i in visible])
+    names = await skill_names(session, ids)
     return TemplateView(
         **_summary(template, principal).model_dump(),
         config=template.config,
@@ -381,35 +343,13 @@ async def save_as_template(
     body: Annotated[TemplateSave, Body()] = _NO_SAVE,
 ) -> TemplateView:
     async with transaction(ROLE, principal) as session:
-        owner = await _owned_agent(session, agent_id, principal, data_space)
-        config = await _serving_config(session, owner, body.config_version)
-        tools = (
-            await session.scalars(
-                select(agent.AgentTool)
-                .where(agent.AgentTool.agent_config_id == config.id)
-                .order_by(agent.AgentTool.tool)
-            )
-        ).all()
-        snapshot = TemplateConfig.model_validate(
-            {
-                "goal": config.goal,
-                "skill_ids": config.skill_ids,
-                "autonomy": config.autonomy,
-                "checkpoints": config.checkpoints,
-                "denied_actions": config.denied_actions,
-                "limits": config.limits,
-                "model_by_task": config.model_by_task,
-                "tools": [
-                    {
-                        "tool": t.tool,
-                        "permission_level": t.permission_level,
-                        "requires_checkpoint": t.requires_checkpoint,
-                        "allowed_targets": t.allowed_targets,
-                    }
-                    for t in tools
-                ],
-            }
-        )
+        owner = await owned_agent(session, agent_id, principal, data_space)
+        config = await serving_config(session, owner, body.config_version)
+        fields = await config_fields(session, config)
+        del fields["data_scope"]
+        # A tool's allowed targets are ids of the source Data Space; a template serves any space.
+        fields["tools"] = [{**t, "allowed_targets": None} for t in fields["tools"]]
+        snapshot = TemplateConfig.model_validate(fields)
         row = agent.AgentTemplate(
             id=uuid7(),
             org_id=principal.org_id,
@@ -424,7 +364,7 @@ async def save_as_template(
         session.add(row)
         await session.flush()
         await session.refresh(row)
-        _emit(
+        emit(
             session,
             principal,
             "agent_template",
@@ -494,9 +434,9 @@ async def patch_template(
             row.name = body.name
         if "description" in body.model_fields_set:
             row.description = body.description
-        row.updated_at, row.updated_by = _now(), principal.user_id
+        row.updated_at, row.updated_by = utc_now(), principal.user_id
         await session.flush()
-        _emit(
+        emit(
             session,
             principal,
             "agent_template",
@@ -537,9 +477,9 @@ async def delete_template(
             raise Problem(
                 403, "forbidden", "Only the person who saved a template, or an admin, deletes it."
             )
-        row.deleted_at = row.updated_at = _now()
+        row.deleted_at = row.updated_at = utc_now()
         row.updated_by = principal.user_id
-        _emit(
+        emit(
             session,
             principal,
             "agent_template",
