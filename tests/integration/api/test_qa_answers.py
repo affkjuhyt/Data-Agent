@@ -222,10 +222,13 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
         )
         assert reported.status_code == 201, reported.text
         feedback = reported.json()
-        assert feedback["status"] == "open" and feedback["user_id"] == str(world.users["asker"])
+        # The report is the row its review decides: in review from the start.
+        assert feedback["status"] == "in_review"
+        assert feedback["user_id"] == str(world.users["asker"])
         [(event, aggregate, payload), (opened, _, request)] = events(seed, "qa", feedback["id"])
         assert (event, aggregate) == ("feedback.reported", "feedback")
         assert payload["trigger"] == "reported_wrong" and "expected_value" not in payload
+        assert payload["status"] == "in_review"
         # The review opens in the inbox for the Data Space's steward, never for the reporter.
         assert opened == "hitl.requested" and request["kind"] == "data_review"
         assert request["assignee_id"] == str(world.users["reviewer"])
@@ -238,10 +241,6 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
             url, headers=as_(world, "asker"), json={"status": "confirmed"}
         )
         assert asker_cannot.status_code == 403
-        reviewing = await api.patch(
-            url, headers=as_(world, "reviewer"), json={"status": "in_review"}
-        )
-        assert reviewing.status_code == 200, reviewing.text
         confirmed = await api.patch(
             url, headers=as_(world, "reviewer"), json={"status": "confirmed"}
         )
@@ -255,7 +254,6 @@ async def test_a_wrong_report_is_reviewed_and_confirmed(world: World, seed: Seed
     assert [e for e, _, _ in events(seed, "qa", feedback["id"])] == [
         "feedback.reported",
         "hitl.requested",
-        "feedback.review_started",
         "feedback.confirmed",
     ]
 
@@ -361,7 +359,7 @@ async def test_a_report_is_never_superseded(world: World, seed: Seed) -> None:
         wrong = await _vote(api, world, answer, "asker", rating="wrong", error_kind="wrong_number")
         await _vote(api, world, answer, "asker", rating="up")
         view = await _read(api, world, answer, "asker")
-    assert _status(seed, wrong) == "open"
+    assert _status(seed, wrong) == "in_review"
     assert view["my_feedback"]["rating"] == "up" and view["under_review"] is True
 
 
@@ -432,6 +430,46 @@ async def test_under_review_ignores_superseded(world: World, seed: Seed) -> None
         ):
             await _vote(api, world, answer, who, rating=rating)
         assert (await _read(api, world, answer, "asker"))["under_review"] is True
+
+
+async def test_the_vote_that_opened_a_review_stays_for_the_reviewer(
+    world: World, seed: Seed
+) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        for who in ("asker", "voter1"):
+            await _vote(api, world, answer, who, rating="down")
+        third = await _vote(api, world, answer, "voter2", rating="down")
+        assert _status(seed, third) == "in_review"
+        await _vote(api, world, answer, "voter2", rating="up")
+        view = await _read(api, world, answer, "voter2")
+        assert _status(seed, third) == "in_review"
+        assert view["my_feedback"]["rating"] == "up" and view["under_review"] is True
+        confirmed = await api.patch(
+            f"/v1/feedback/{third}", headers=as_(world, "reviewer"), json={"status": "confirmed"}
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        assert (await _read(api, world, answer, "voter2"))["under_review"] is False
+
+
+async def test_a_second_round_of_down_votes_does_not_open_a_second_review(
+    world: World, seed: Seed
+) -> None:
+    async with api_for(world) as api:
+        answer, _ = await answered(api, seed, world)
+        ids = [
+            await _vote(api, world, answer, who, rating=rating)
+            for who, rating in (
+                ("asker", "down"),
+                ("voter1", "down"),
+                ("voter2", "down"),
+                ("asker", "up"),
+                ("auditor", "down"),
+            )
+        ]
+    assert _reports(seed, ids) == [ids[2]]
+    requests = [i for i in ids for e, _, _ in events(seed, "qa", i) if e == "hitl.requested"]
+    assert requests == [ids[2]]
 
 
 async def test_review_request_names_its_subject(world: World, seed: Seed) -> None:

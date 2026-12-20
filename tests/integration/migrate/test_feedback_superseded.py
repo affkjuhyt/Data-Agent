@@ -90,6 +90,10 @@ def test_one_current_vote_per_person(admin):  # noqa: F811
     other = str(uuid.uuid4())
     _vote(db, "down", status="superseded", answer=other)
     _vote(db, "up", answer=other)
+    # The vote that opened a review stays for its reviewer beside the person's new vote.
+    reviewed = str(uuid.uuid4())
+    _vote(db, "down", status="in_review", answer=reviewed)
+    _vote(db, "up", answer=reviewed)
 
 
 def test_the_index_has_the_documented_shape(admin):  # noqa: F811
@@ -98,8 +102,7 @@ def test_the_index_has_the_documented_shape(admin):  # noqa: F811
         db, "SELECT indexdef FROM pg_indexes WHERE indexname = 'feedback_answer_id_user_id_idx'"
     )[0][0]
     assert "UNIQUE" in definition and "(answer_id, user_id)" in definition
-    assert "rating = ANY" in definition and "status <> 'superseded'" in definition
-    assert "decided_at IS NULL" in definition
+    assert "rating = ANY" in definition and "status = 'open'" in definition
 
 
 def test_feedback_is_a_subject_kind(admin):  # noqa: F811
@@ -112,6 +115,7 @@ def test_upgrade_supersedes_older_duplicate_votes(admin):  # noqa: F811
     _alembic(db, "downgrade", "v3_0093")
     old = _vote(db, "up", created="2026-01-01")
     new = _vote(db, "down", created="2026-01-02")
+    reviewed = _vote(db, "down", status="in_review", created="2026-01-02")
     decided = _vote(
         db,
         "up",
@@ -121,11 +125,12 @@ def test_upgrade_supersedes_older_duplicate_votes(admin):  # noqa: F811
         decided_at="2026-01-04",
     )
     _alembic(db, "upgrade", "head")
-    assert (_status(db, old), _status(db, new), _status(db, decided)) == (
+    assert [_status(db, v) for v in (old, new, reviewed, decided)] == [
         "superseded",
         "open",
+        "in_review",
         "confirmed",
-    )
+    ]
 
 
 def test_downgrade_returns_superseded_to_open(admin):  # noqa: F811

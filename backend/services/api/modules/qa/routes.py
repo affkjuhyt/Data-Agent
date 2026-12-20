@@ -824,25 +824,37 @@ async def create_feedback(
     async with transaction(ROLE, principal) as session:
         # Locked so concurrent thumbs-down are counted one after the other (UC-01-05 1a).
         answer = await _answer(session, answer_id, principal, data_space, lock=True)
-        replaced: list[Any] = []
-        if body.rating in ("up", "down"):
-            # One current vote per person (feedback_answer_id_user_id_idx); a report or a decided
-            # vote stays for its reviewer.
-            replaced = list(
-                await session.execute(
-                    update(qa.Feedback)
-                    .where(
-                        qa.Feedback.answer_id == answer.id,
-                        qa.Feedback.user_id == principal.user_id,
-                        qa.Feedback.rating.in_(("up", "down")),
-                        qa.Feedback.status != "superseded",
-                        qa.Feedback.decided_at.is_(None),
-                    )
-                    .values(
-                        status="superseded", updated_by=principal.user_id, updated_at=func.now()
-                    )
-                    .returning(qa.Feedback.rating, qa.Feedback.created_at)
+        downs = select(func.count()).where(
+            qa.Feedback.answer_id == answer.id,
+            qa.Feedback.rating == "down",
+            qa.Feedback.status != "superseded",
+            qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
+        )
+        already: int | None = 0
+        reviewing: int | None = 0
+        if body.rating == "down":
+            # Read before this vote replaces the voter's own: a repeat down is no new voter, and
+            # while the vote that reached the threshold is in review no second review opens.
+            already = await session.scalar(downs.where(qa.Feedback.user_id == principal.user_id))
+            reviewing = await session.scalar(
+                select(func.count()).where(
+                    qa.Feedback.answer_id == answer.id,
+                    qa.Feedback.rating == "down",
+                    qa.Feedback.status == "in_review",
                 )
+            )
+        if body.rating in ("up", "down"):
+            # One open vote per person (feedback_answer_id_user_id_idx); a vote in review or
+            # decided stays for its reviewer, as does a report.
+            await session.execute(
+                update(qa.Feedback)
+                .where(
+                    qa.Feedback.answer_id == answer.id,
+                    qa.Feedback.user_id == principal.user_id,
+                    qa.Feedback.rating.in_(("up", "down")),
+                    qa.Feedback.status == "open",
+                )
+                .values(status="superseded", updated_by=principal.user_id, updated_at=func.now())
             )
         feedback = qa.Feedback(
             id=uuid7(),
@@ -861,27 +873,10 @@ async def create_feedback(
             trigger = "reported_wrong"
         elif body.rating == "down":
             voters = await session.scalar(
-                select(func.count(func.distinct(qa.Feedback.user_id))).where(
-                    qa.Feedback.answer_id == answer.id,
-                    qa.Feedback.rating == "down",
-                    qa.Feedback.status != "superseded",
-                    qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
-                )
-            )
-            since = _now() - DOWN_VOTE_WINDOW
-            already = any(r == "down" and at > since for r, at in replaced) or await session.scalar(
-                select(func.count()).where(
-                    qa.Feedback.answer_id == answer.id,
-                    qa.Feedback.rating == "down",
-                    qa.Feedback.status != "superseded",
-                    qa.Feedback.user_id == principal.user_id,
-                    qa.Feedback.id != feedback.id,
-                    qa.Feedback.created_at > func.now() - DOWN_VOTE_WINDOW,
-                )
+                downs.with_only_columns(func.count(func.distinct(qa.Feedback.user_id)))
             )
             # Exactly at the threshold, and only from a new voter: one review, not one per vote.
-            # A down that replaces the voter's own current down is no new voter.
-            if voters == DOWN_VOTES_FOR_REVIEW and not already:
+            if voters == DOWN_VOTES_FOR_REVIEW and not already and not reviewing:
                 trigger = "down_votes"
         if body.rating == "up" and answer.kind == "data" and answer.plan_id is not None:
             plan = await session.get(qa.Plan, answer.plan_id)
@@ -905,6 +900,9 @@ async def create_feedback(
                     },
                 )
         if trigger is not None:
+            # The row the review decides: in review, so a change of mind never supersedes it.
+            feedback.status = "in_review"
+            await session.flush()
             # §9.3: Inbox opens the review request for the Data Space's steward.
             scope.emit(
                 session,
@@ -922,7 +920,7 @@ async def create_feedback(
                     "rating": body.rating,
                     "error_kind": body.error_kind,
                     "trigger": trigger,
-                    "status": "open",
+                    "status": feedback.status,
                 },
             )
             await _review_request(session, principal, data_space, feedback, trigger)

@@ -1,8 +1,9 @@
 """qa.feedback keeps one current vote per person per answer; a feedback can be an inbox request subject.
 
 A reader changing a vote supersedes the old one (spec 2026-12-20 quick feedback): status gains
-`superseded`, and a partial unique index allows one undecided up/down row per (answer, person).
-Votes already duplicated keep the newest and are marked superseded before the index is built.
+`superseded`, and a partial unique index allows one open up/down row per (answer, person). A vote
+in review or decided is never superseded. Open votes already duplicated keep the newest and are
+marked superseded before the index is built.
 `feedback` joins the kinds of inbox.hitl_request.subject_kind.
 
 Idempotent: a fresh install's baseline already has the status, the index and the subject kind.
@@ -50,14 +51,14 @@ ALTER TABLE qa.feedback ADD CONSTRAINT feedback_status_check
   CHECK (status IN ('open','in_review','confirmed','rejected','superseded'));
 COMMENT ON COLUMN qa.feedback.status IS 'open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)';
 UPDATE qa.feedback f SET status = 'superseded'
- WHERE f.rating IN ('up','down') AND f.status <> 'superseded' AND f.decided_at IS NULL
+ WHERE f.rating IN ('up','down') AND f.status = 'open'
    AND EXISTS (
      SELECT 1 FROM qa.feedback n
       WHERE n.answer_id = f.answer_id AND n.user_id = f.user_id
-        AND n.rating IN ('up','down') AND n.status <> 'superseded' AND n.decided_at IS NULL
+        AND n.rating IN ('up','down') AND n.status = 'open'
         AND (n.created_at, n.id) > (f.created_at, f.id));
 CREATE UNIQUE INDEX IF NOT EXISTS feedback_answer_id_user_id_idx ON qa.feedback (answer_id, user_id)
-  WHERE rating IN ('up','down') AND status <> 'superseded' AND decided_at IS NULL;
+  WHERE rating IN ('up','down') AND status = 'open';
 ALTER TABLE inbox.hitl_request DROP CONSTRAINT IF EXISTS hitl_request_subject_kind_check;
 ALTER TABLE inbox.hitl_request ADD CONSTRAINT hitl_request_subject_kind_check
   {_subject_check(SUBJECT_KINDS)};

@@ -1300,7 +1300,7 @@ Cột chung: id, org\_id, created\_at. Ràng buộc: CHECK (kind IN ('data','doc
 | proposal\_id | uuid | logic → inbox.proposal |
 | eval\_item\_id | uuid | logic → eval.eval\_item |
 
-Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (rating IN ('up','down','wrong')); CHECK (rating <> 'wrong' OR error\_kind IN ('wrong\_metric','wrong\_scope','wrong\_period','wrong\_number','wrong\_document','other')); CHECK (status IN ('open','in\_review','confirmed','rejected','superseded')); CHECK (status NOT IN ('confirmed','rejected') OR (reviewer\_id IS NOT NULL AND decided\_at IS NOT NULL)); FOREIGN KEY (answer\_id) REFERENCES qa.answer(id). Chỉ mục: (status) WHERE status IN ('open','in\_review'); UNIQUE (answer\_id, user\_id) WHERE rating IN ('up','down') AND status <> 'superseded' AND decided\_at IS NULL.
+Cột chung: id, org\_id, created\_at, created\_by, updated\_at, updated\_by. Ràng buộc: CHECK (rating IN ('up','down','wrong')); CHECK (rating <> 'wrong' OR error\_kind IN ('wrong\_metric','wrong\_scope','wrong\_period','wrong\_number','wrong\_document','other')); CHECK (status IN ('open','in\_review','confirmed','rejected','superseded')); CHECK (status NOT IN ('confirmed','rejected') OR (reviewer\_id IS NOT NULL AND decided\_at IS NOT NULL)); FOREIGN KEY (answer\_id) REFERENCES qa.answer(id). Chỉ mục: (status) WHERE status IN ('open','in\_review'); UNIQUE (answer\_id, user\_id) WHERE rating IN ('up','down') AND status = 'open'.
 
 #### qa.memory\_fact
 

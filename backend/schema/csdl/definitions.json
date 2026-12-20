@@ -11517,7 +11517,7 @@
      "unique": true,
      "method": "btree",
      "expr": "answer_id, user_id",
-     "where": "rating IN ('up','down') AND status <> 'superseded' AND decided_at IS NULL",
+     "where": "rating IN ('up','down') AND status = 'open'",
      "comment": null
     }
    ],
