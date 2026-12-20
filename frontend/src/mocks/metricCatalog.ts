@@ -10,7 +10,9 @@ type Schemas = components['schemas'];
  * answer, and the lineage of a metric. GET /v1/metrics answers here only with ?view=catalog; the
  * plain list stays with handlers.ts.
  */
-function catalogFixture(): CatalogMetric[] {
+type Fixture = Omit<CatalogMetric, 'owner_name'>;
+
+function catalogFixture(): Fixture[] {
   return [
     {
       id: 'metric-npl-ratio',
@@ -18,7 +20,6 @@ function catalogFixture(): CatalogMetric[] {
       version: 4,
       name: 'Tỷ lệ nợ xấu',
       status: 'certified',
-      domain: 'Ngân hàng',
       usage_text: '5 agent · 23 artifact',
     },
     {
@@ -27,7 +28,6 @@ function catalogFixture(): CatalogMetric[] {
       version: 3,
       name: 'Tỷ lệ tiền gửi không kỳ hạn',
       status: 'certified',
-      domain: 'Ngân hàng',
       usage_text: '3 agent · 11 artifact',
     },
     {
@@ -36,7 +36,6 @@ function catalogFixture(): CatalogMetric[] {
       version: 2,
       name: 'Tỷ lệ cho vay trên huy động',
       status: 'certified',
-      domain: 'Ngân hàng',
       usage_text: '2 agent · 9 artifact',
     },
     {
@@ -45,7 +44,6 @@ function catalogFixture(): CatalogMetric[] {
       version: 1,
       name: 'Chi phí rủi ro tín dụng',
       status: 'draft',
-      domain: 'Ngân hàng',
       usage_text: 'do Agent Phân tích đề xuất',
     },
     {
@@ -54,8 +52,7 @@ function catalogFixture(): CatalogMetric[] {
       version: 4,
       name: 'Biên lợi nhuận gộp',
       status: 'certified',
-      domain: 'Bán lẻ',
-      usage_text: 'domain Bán lẻ · 2 agent',
+      usage_text: '2 agent',
     },
     {
       id: 'metric-ar-aging',
@@ -63,8 +60,7 @@ function catalogFixture(): CatalogMetric[] {
       version: 2,
       name: 'Tuổi nợ phải thu',
       status: 'certified',
-      domain: 'Tài chính',
-      usage_text: 'domain Tài chính · 1 agent',
+      usage_text: '1 agent',
     },
   ];
 }
@@ -75,7 +71,7 @@ function catalogFixture(): CatalogMetric[] {
  */
 const ANSWERED_BY_METRICS_MOCK = ['metric-npl-ratio', 'metric-cost-of-risk'];
 
-function detailFixture(m: CatalogMetric): Schemas['MetricDetail'] {
+function detailFixture(m: Fixture): Schemas['MetricDetail'] {
   const at = '2026-01-05T09:00:00+07:00';
   return {
     id: m.id,
@@ -91,7 +87,23 @@ function detailFixture(m: CatalogMetric): Schemas['MetricDetail'] {
     in_filed_report: false,
     created_at: at,
     updated_at: at,
-    usage: { data_product_ids: [], knowledge_page_ids: [] },
+    usage: { data_product_ids: ['dp-1', 'dp-2'], knowledge_page_ids: ['kp-1'] },
+    made_of: [],
+    part_of:
+      m.id === 'metric-gross-margin'
+        ? [
+            {
+              kind: 'ratio',
+              metric: {
+                metric_id: 'metric-net-profit',
+                code: 'NET_PROFIT',
+                name: 'Lợi nhuận ròng',
+              },
+              parts: [{ metric_id: m.id, code: m.code, name: m.name }],
+              text: 'NET_PROFIT = GROSS_MARGIN / REVENUE',
+            },
+          ]
+        : [],
     versions: [
       {
         id: `mv-${m.id}-v${m.version}`,
@@ -169,6 +181,11 @@ export function createMetricCatalogHandlers() {
   const retired = new Set<string>();
   return [
     http.delete('*/v1/metrics/:id', ({ params }) => {
+      if (retired.has(String(params.id)))
+        return HttpResponse.json(
+          { status: 409, code: 'invalid_state', title: 'Chỉ số đã ngừng dùng.' },
+          { status: 409 },
+        );
       retired.add(String(params.id));
       return new HttpResponse(null, { status: 204 });
     }),
@@ -192,27 +209,24 @@ export function createMetricCatalogHandlers() {
     http.get('*/v1/metrics', ({ request }) => {
       if (new URL(request.url).searchParams.get('view') !== 'catalog') return undefined;
       // MetricView as the api sends it, with the PROPOSAL catalog fields.
-      const items: CatalogMetricWire[] = catalogFixture()
-        .filter((m) => !retired.has(m.id))
-        .map((m) => ({
-          id: m.id,
-          code: m.code,
-          display_name: m.name,
-          name: m.name,
-          version: m.version,
-          domain: m.domain,
-          usage_text: m.usage_text,
-          status: 'active',
-          certified: m.status === 'certified',
-          current_version: m.version,
-          data_space_id: 'ds-rui-ro-tin-dung',
-          owner_id: 'u-long',
-          canonical_dataset_id: null,
-          consumer_group: null,
-          in_filed_report: false,
-          created_at: '2026-01-05T09:00:00+07:00',
-          updated_at: '2026-10-08T09:00:00+07:00',
-        }));
+      const items: CatalogMetricWire[] = catalogFixture().map((m) => ({
+        id: m.id,
+        code: m.code,
+        display_name: m.name,
+        name: m.name,
+        version: m.version,
+        usage_text: m.usage_text,
+        status: retired.has(m.id) ? 'retired' : 'active',
+        certified: m.status === 'certified' && !retired.has(m.id),
+        current_version: m.version,
+        data_space_id: 'ds-rui-ro-tin-dung',
+        owner_id: 'u-long',
+        canonical_dataset_id: null,
+        consumer_group: null,
+        in_filed_report: false,
+        created_at: '2026-01-05T09:00:00+07:00',
+        updated_at: '2026-10-08T09:00:00+07:00',
+      }));
       return HttpResponse.json({ items, next_page_token: '' });
     }),
     http.get('*/v1/metrics/:id', ({ params }) => {

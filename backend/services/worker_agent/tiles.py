@@ -9,7 +9,7 @@ through the executor's checks (Data Space tables only, no unapplied access polic
 What a tile's spec holds decides how it runs:
 - `sql` {sql}: the caller's read-only SQL, on the source whose datasets hold its tables;
 - `table` {dataset_id, filters}: a dataset's rows under column filters;
-- `question` {question}: the single-metric answer path, recorded;
+- `question` {question}: asked of the agent as a person's question, in the session;
 - `chart` {sql} runs like `sql`; a chart without SQL draws its first dependency's data, so its
   snapshot reuses that tile's query runs;
 - `text`, `skill_run`, `agent_result` have nothing to query here (a skill run is the skill
@@ -48,11 +48,11 @@ from typing import Any
 from sqlalchemy import select
 
 from libs.dataagent_db import scoped_session
-from libs.dataagent_db.models import context
+from libs.dataagent_db.models import catalog, context
 from libs.dataagent_db.models import query as q
 from libs.dataagent_db.models import workspace as w
 from libs.sql_guard import SqlRejected
-from services.worker_agent import lineage, metric_answer
+from services.worker_agent import asking, lineage
 from services.worker_agent.agentic.blocks import time_order
 from services.worker_agent.answer import chart_check
 from services.worker_agent.events import Event, Handler
@@ -74,6 +74,8 @@ TILE_RUN = "tile.run_requested"
 REFRESH = "workspace.refresh_requested"
 NOT_QUERIED = frozenset({"text", "skill_run", "agent_result"})
 DEPENDENCY_FAILED = "Ô phụ thuộc chạy lỗi nên ô này không chạy."
+NOT_ANSWERED = "Agent chưa trả lời được câu hỏi của ô."
+UNCLEAR = "Câu hỏi của ô chưa rõ; hãy viết lại cho rõ chỉ số, chiều và kỳ."
 TABLE_ROWS = 1_000
 
 
@@ -150,34 +152,57 @@ async def _question(
     as_of: datetime.date | None,
     period: str | None = None,
 ) -> Snapshot:
+    """The tile's question asked of the agent, as the person would ask it, in a conversation of
+    the session's; the snapshot keeps the runs its figures were read from."""
     spec = tile.spec if isinstance(tile.spec, dict) else {}
-    event, data = await metric_answer.answer(
-        {
-            "id": str(tile.id),
-            "org_id": str(org),
-            "owner_id": str(asker),
-            "text": str(spec.get("question") or ""),
-            "as_of": as_of.isoformat() if as_of else None,
-            "data_space_id": str(space),
-            # A metric tile reads the session's period in place of the one its question names.
-            "period": period,
-        },
-        caller_kind="tile",
-        caller_id=tile.id,
+    text = str(spec.get("question") or "").strip()
+    if not text:
+        return Snapshot("failed", error="Ô chưa có câu hỏi.")
+    if period:
+        # The session's period stands in for the one the question names (UC-02-01 step 4).
+        text = f"{text} (tính cho kỳ {period}, thay cho kỳ câu hỏi nêu)"
+    conversation = await asking.open_conversation(
+        org, space, asker, title=text, workspace_id=tile.workspace_id
     )
-    if event != "answer":
-        return Snapshot("failed", error=str(data.get("message")))
-    runs = sorted({uuid.UUID(f["query_run_id"]) for f in data["figures"]}, key=str)
+    # A tile's refresh is not the owner speaking: nothing it asks is remembered.
+    question = await asking.ask(
+        org, conversation, asker, 1, text, as_of=as_of, payload={"remember": False}
+    )
+    answer = await asking.answer_of(org, asker, question)
+    runs = sorted({uuid.UUID(r) for r in asking.answered_runs(answer)}, key=str)
+    if answer is None or not runs:
+        # The snapshot is every member's and the answer the asker's: a fixed reason, its code.
+        return Snapshot("failed", error=_not_answered(answer))
+    async with scoped_session(QUERY_ROLE, org, asker) as session:
+        read = {
+            r.id: r
+            for r in (await session.scalars(select(q.QueryRun).where(q.QueryRun.id.in_(runs))))
+        }
+        versions: dict[str, dict[str, Any]] = {}
+        for run in read.values():
+            source = await session.get(catalog.Source, run.source_id) if run.source_id else None
+            if source is not None and run.sql_generated:
+                for v in await datasets_read(session, space, source, run.sql_generated):
+                    versions[v["dataset_id"]] = v
+    metric_versions = [str(v) for r in runs if r in read for v in read[r].metric_version_ids or []]
     # No text or value: the snapshot is the tile's for every member, the figures are the asker's.
     # The parameters it ran under are kept, so each tile's history says what changed it.
     summary: dict[str, Any] = {
-        "figure_count": len(data["figures"]),
-        "metric_version_id": data.get("metric_version_id"),
-        "dataset_ids": data.get("dataset_ids") or [],
+        "figure_count": len(answer.figures or []),
+        "metric_version_id": metric_versions[0] if metric_versions else None,
+        "dataset_versions": sorted(versions.values(), key=lambda v: v["dataset_id"]),
+        "question_id": str(question),
     }
     if period:
         summary["params"] = {"period": period}
     return Snapshot("ok", runs, summary=summary)
+
+
+def _not_answered(answer: Any) -> str:
+    if answer is not None and answer.kind == "clarification":
+        return UNCLEAR
+    code = asking.refusal_code(answer)
+    return f"{NOT_ANSWERED} ({code})" if code else NOT_ANSWERED
 
 
 async def run_tiles(

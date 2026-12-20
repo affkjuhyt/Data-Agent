@@ -11,7 +11,7 @@ const metric = (code: string, name: string): CatalogMetric => ({
   version: 1,
   name,
   status: 'certified',
-  domain: '',
+  owner_name: '',
   usage_text: '',
 });
 const node = (m: CatalogMetric) => ({ metric_id: m.id, code: m.code, name: m.name });

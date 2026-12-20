@@ -46,7 +46,8 @@ DDL, `NOLOGIN NOBYPASSRLS`; Job `db-init` cấp `LOGIN` và mật khẩu từ va
 | `<schema>_read` | Quyền đọc một schema, cấp cho vai trò khác |
 | `svc_outbox_relay` | Ở cả hai CSDL (khoá kết nối thứ hai `svc_outbox_relay_audit` cho CSDL audit): đọc mọi outbox, chỉ được đánh dấu đã phát hoặc ghi lần thử lỗi, và chỉ chèn `outbox.dead_letter` vào `integration.outbox` |
 | `svc_audit` | Chỉ chèn `audit.audit_log`; trigger chuỗi băm đánh số |
-| `svc_audit_worker` | Đọc `audit_log`, chuyển bước `export_job` (§4.2) |
+| `svc_audit_worker` | Đọc `audit_log`, chuyển bước `export_job` (§4.2), chèn sự kiện `audit.requested` vào `audit_log` (§6) |
+| `svc_partition_maint` | Ở cả hai CSDL: chỉ gọi được `public.da_ensure_month_partitions`; đăng nhập của CronJob `partition-maintenance` (§6.1), mật khẩu suy từ vault như của `store-backup` |
 | `audit_read` | Đọc nhật ký, chỉ có trong CSDL audit |
 
 URL kết nối mỗi vai trò là `DATAAGENT_DB_URL__SVC_<SCHEMA>`; api cần một URL cho mỗi `svc_<schema>` nó dùng và
@@ -160,16 +161,32 @@ và `routines/catalog.sql`; cách ghi, giữ lại và đọc lại ở [data](d
 
 `audit.audit_log` là chuỗi băm theo tổ chức: trigger `audit.chain_hash` đánh `seq` tăng dần, `prev_hash` và `hash`
 (SHA-256 của dòng), khoá advisory theo tổ chức để hai người ghi không lấy cùng `seq`; `audit.verify_chain` tìm mắt
-xích hỏng đầu tiên. Bảng phân vùng theo tháng.
+xích hỏng đầu tiên. Bảng phân vùng theo tháng (§6.1).
 
-Hai đường ghi, đều bằng `svc_audit` trong CSDL audit:
+Ba đường ghi:
 
 - `audit.public.append(...)` của module `audit` ở api: thao tác phải có nhật ký thì gọi nó trong giao dịch của
   mình, lỗi ghi thì thao tác rollback;
-- `kernel/access_log.py`: một dòng `api.<operation_id>` mỗi lời gọi `/v1` sau khi có mã phản hồi ([api](api.md) §5.7).
+- `kernel/access_log.py`: một dòng `api.<operation_id>` mỗi lời gọi `/v1` sau khi có mã phản hồi ([api](api.md) §5.7);
+- sự kiện `audit.requested` mà module api, worker và trigger (`routines/qa.sql`, `routines/governance.sql`)
+  ghi vào outbox của mình trong giao dịch thay đổi dữ liệu: `worker_agent/audit_requests.py` chép từng sự
+  kiện thành một dòng bằng `svc_audit_worker`, vai trò chỉ được INSERT trên `audit_log`. Dòng mang `id` của
+  sự kiện và `occurred_at` là lúc sự kiện được ghi, nên giao lại không thêm dòng. `actor_kind` là `client`
+  khi payload có `client_id` (`actor_id` là người client chạy thay, như access log), `user` khi chỉ có
+  `actor_id`, `system` khi không có ai (trigger); `service` là schema của outbox.
 
-Không có dịch vụ kiểm toán riêng. `audit.requested` mà module api, worker và trigger (`routines/qa.sql`,
-`routines/governance.sql`) phát chưa có handler, nên chưa vào `audit_log` (PL-27).
+`append` ghi bằng `svc_audit` trước khi thao tác commit, nên ghi lỗi thì thao tác không xong; access log ghi
+sau khi trả lời và bỏ qua lỗi; `audit.requested` được chép sau commit, giao lại đến khi chép được. Không có
+dịch vụ kiểm toán riêng.
+
+### 6.1 Phân vùng tháng
+
+Bảng phân vùng theo tháng có một partition mỗi tháng (`<bảng>_YYYYMM`) và một `<bảng>_default`.
+`public.da_ensure_month_partitions(n)` (SECURITY DEFINER, của `da_owner`; chỉ `svc_partition_maint` được gọi) tạo tháng
+này và `n` tháng sau ở cả hai CSDL; lúc cài và CronJob `partition-maintenance` hằng ngày gọi nó với
+`n = 3` ([RUNBOOK](../RUNBOOK.md) §9a). Một tháng mà `_default` đã giữ dòng thì được dựng riêng, nhận các
+dòng đó rồi mới gắn vào bảng cha: chưa gắn thì chưa có trigger của bảng cha, nên `audit.chain_hash` không
+tính lại `seq`, `hash` của dòng được chuyển.
 
 ## 7. Outbox ở mức bảng
 

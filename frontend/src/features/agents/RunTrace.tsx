@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { AgentRun, AgentStep } from '../../lib/v1/types';
 import { Button } from '../../design-system/Button';
 import { cn } from '../../lib/utils';
@@ -46,12 +47,19 @@ function stateOf(step: AgentStep): SpanState {
 }
 
 /** The step to open first: the one under way, else the one that failed, else the last. */
-export function defaultSpan(steps: AgentStep[]): number | undefined {
+function defaultSpan(steps: AgentStep[]): number | undefined {
   return (
     steps.find((s) => stateOf(s) === 'running') ??
     steps.find((s) => stateOf(s) === 'error') ??
     steps[steps.length - 1]
   )?.seq;
+}
+
+/** The step picked on the waterfall, the one to open first until someone picks. */
+export function useSpanPick(steps: AgentStep[]) {
+  const [picked, setPicked] = useState<number>();
+  const seq = picked ?? defaultSpan(steps);
+  return { seq, step: steps.find((s) => s.seq === seq), pick: setPicked };
 }
 
 function depthOf(step: AgentStep, bySeq: Map<number, AgentStep>): number {

@@ -14,22 +14,70 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db.models import catalog
-from services.worker_agent.understand.resolver import Vocabulary
 
 if TYPE_CHECKING:
     from services.worker_agent.semantic.loader import SpaceLayer
     from services.worker_agent.sqlgen.space import Space
 
 
+# What each grant of an agent's config (agent.agent_tool.tool) lets its turns use of the agent's
+# tools (agentic/tools/); a grant not listed here opens none. Asking back is always open.
+_CATALOGUE = {
+    "describe_space",
+    "search_catalog",
+    "describe_metric",
+    "list_members",
+    "search_values",
+}
+GRANTED_TOOLS: dict[str, frozenset[str]] = {
+    "query.semantic": frozenset(
+        {
+            *_CATALOGUE,
+            "data_coverage",
+            "query_metric",
+            "run_verified_query",
+            "explain_change",
+            "insights",
+            "rollup_hierarchy",
+            "forecast_metric",
+            "investigate_numbers",
+        }
+    ),
+    "query.sql": frozenset(
+        {"explore_sql", "group_by_meaning", "filter_by_meaning", "match_by_meaning"}
+    ),
+    "compute.run": frozenset({"analyze"}),
+    "doc.search": frozenset(
+        {
+            "search_documents",
+            "document_changes",
+            "count_documents",
+            "sum_document_tables",
+            "investigate_documents",
+        }
+    ),
+}
+_GRANT_ALIASES = {"query": "query.semantic", "metric.query": "query.semantic"}
+
+
+def tools_granted(grants: Iterable[str]) -> list[str]:
+    """The agent's tools a config's grants open, as a data_scope's `tools` names them."""
+    opened = {"ask_user"}
+    for grant in grants:
+        opened |= GRANTED_TOOLS.get(_GRANT_ALIASES.get(grant, grant), frozenset())
+    return sorted(opened)
+
+
 @dataclass(frozen=True)
 class DataScope:
     """agent_config.data_scope as an allow-list (BR: never more than the owner may read): the
-    metrics (code or id), tables (schema.table or id) and sources (name or id) a run may use;
-    None is no narrowing."""
+    metrics (code or id), tables (schema.table or id) and sources (name or id) a run may use, and
+    the agent's tools its config's grants open (tools_granted); None is no narrowing."""
 
     metrics: frozenset[str] | None = None
     tables: frozenset[str] | None = None
     sources: frozenset[str] | None = None
+    tools: frozenset[str] | None = None
 
     @classmethod
     def of(cls, raw: Mapping[str, Any] | None) -> DataScope:
@@ -37,24 +85,15 @@ class DataScope:
             values = (raw or {}).get(key)
             return frozenset(str(v) for v in values) if values else None
 
-        return cls(metrics=names("metrics"), tables=names("tables"), sources=names("sources"))
-
-    def narrow(self, vocab: Vocabulary) -> Vocabulary:
-        if self.metrics is None:
-            return vocab
-        kept = [
-            m for m in vocab.metrics if m.code in self.metrics or str(m.metric_id) in self.metrics
-        ]
-        ids = {m.metric_id for m in kept}
-        return replace(
-            vocab,
-            metrics=kept,
-            synonyms={
-                phrase: target
-                for phrase, target in vocab.synonyms.items()
-                if target[0] != "metric" or target[1] in ids
-            },
+        return cls(
+            metrics=names("metrics"),
+            tables=names("tables"),
+            sources=names("sources"),
+            tools=names("tools"),
         )
+
+    def admits_tool(self, name: str) -> bool:
+        return self.tools is None or name in self.tools
 
     @property
     def narrows_tables(self) -> bool:

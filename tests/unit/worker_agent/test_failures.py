@@ -6,7 +6,7 @@ import pytest
 
 from libs.contracts.v1.errors import ErrorCode
 from services.worker_agent import runs
-from services.worker_agent.failures import ROUTES, ErrorClass, in_a_row, of_compile, of_query, stops
+from services.worker_agent.failures import ROUTES, ErrorClass, in_a_row, of_refusal, stops
 
 pytestmark = [pytest.mark.unit]
 
@@ -32,13 +32,24 @@ def test_each_class_takes_its_route(error_class: ErrorClass, action: str, code: 
     assert (ROUTES[error_class].action, ROUTES[error_class].code) == (action, code)
 
 
-def test_the_compilers_codes_and_a_query_outcome_name_their_class() -> None:
-    assert of_compile("NO_JOIN_PATH") is ErrorClass.DATA_MISSING_INDIRECT
-    assert of_compile("NO_DATA_FOR_PERIOD") is ErrorClass.DATA_MISSING_DIRECT
-    assert of_compile("UNRESOLVED_ENTITY") is ErrorClass.INTENT_MISMATCH
-    assert of_compile("CONTRACT_MISMATCH") is ErrorClass.PLAN_LOGIC
-    assert of_query(transient=True) is ErrorClass.SOURCE_UNAVAILABLE
-    assert of_query(transient=False) is ErrorClass.PLAN_LOGIC
+@pytest.mark.parametrize(
+    ("code", "error_class"),
+    [
+        # A model or source that may come back: asked again on the run's timers.
+        ("TOOL_UNAVAILABLE", ErrorClass.SOURCE_UNAVAILABLE),
+        ("NO_DATA_FOR_PERIOD", ErrorClass.DATA_MISSING_DIRECT),
+        ("NO_JOIN_PATH", ErrorClass.DATA_MISSING_INDIRECT),
+        ("UNRESOLVED_ENTITY", ErrorClass.INTENT_MISMATCH),
+        ("PLANNER_ERROR", ErrorClass.TOOL_GRAMMAR),
+        ("CONTRACT_MISMATCH", ErrorClass.PLAN_LOGIC),
+        ("INSUFFICIENT_EVIDENCE", ErrorClass.EVIDENCE_INSUFFICIENT),
+        (None, ErrorClass.EVIDENCE_INSUFFICIENT),
+    ],
+)
+def test_the_code_an_agent_turn_refused_with_names_its_class(
+    code: str | None, error_class: ErrorClass
+) -> None:
+    assert of_refusal(code) is error_class
 
 
 def test_a_class_that_is_not_retried_stops_at_once() -> None:

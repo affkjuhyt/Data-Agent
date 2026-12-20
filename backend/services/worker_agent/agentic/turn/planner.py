@@ -19,6 +19,7 @@ from services.worker_agent.agentic import plan as p
 from services.worker_agent.agentic.tools import TOOLS, ToolContext
 from services.worker_agent.agentic.turn.prepare import _validated
 from services.worker_agent.agentic.turn.state import State
+from services.worker_agent.data_scope import DataScope
 from services.worker_agent.model_profile import grown
 from services.worker_agent.understand import analyst
 from services.worker_agent.understand.text import norm
@@ -88,8 +89,9 @@ _PERIOD_WORDS = {
 }
 
 
-def _tool_cards() -> str:
-    return "\n".join(t.card() for t in TOOLS.values())
+def tool_cards(scope: DataScope | None) -> str:
+    """The tools the turn may use, as the planner and the reviewer read them."""
+    return "\n".join(t.card() for t in TOOLS.values() if scope is None or scope.admits_tool(t.name))
 
 
 def _planner_corpus(s: State) -> corpus.CorpusBrief:
@@ -109,8 +111,8 @@ def _planner_corpus(s: State) -> corpus.CorpusBrief:
 
 def _planner_system(s: State) -> str:
     base = (
-        prompts.PLANNER.replace("{tools}", _tool_cards())
-        .replace("{specialists}", specialists.planner_cards())
+        prompts.PLANNER.replace("{tools}", tool_cards(getattr(s.ctx, "scope", None)))
+        .replace("{specialists}", specialists.planner_cards(getattr(s.ctx, "scope", None)))
         .replace("{catalog}", _catalog(s))
     )
     block = f"\n<space>\n{_space(s)}\n</space>"

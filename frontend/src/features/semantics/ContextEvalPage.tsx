@@ -3,8 +3,6 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { Notice } from '../../design-system/Notice';
-import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
-import { StatusChip } from '../../design-system/StatusChip';
 import { useToast } from '../../design-system/Toast';
 import { cn } from '../../lib/utils';
 import {
@@ -15,6 +13,7 @@ import {
 } from '../../lib/v1/semanticLayer';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { LinkButton } from '../../components/shell/AppLink';
+import { EvalReport } from './EvalReport';
 
 /*
  * "v3.1 · Semantic · Đánh giá lớp ngữ cảnh" (2232:15323, UC-07-06): the benchmark questions of a
@@ -23,11 +22,6 @@ import { LinkButton } from '../../components/shell/AppLink';
  * tried and what became of it, and the questions the latest run got wrong with why — most lead
  * back to the glossary. Opened without an id, the first evaluation set.
  */
-const RESULT = {
-  published: { label: 'Được phát hành', tone: 'success' },
-  released: { label: 'Đã phát hành', tone: 'idle' },
-  blocked: { label: 'Bị chặn', tone: 'error' },
-} as const;
 const KPI_TONE = { success: 'text-success', error: 'text-error', neutral: 'text-muted-foreground' };
 
 export default function ContextEvalPage() {
@@ -43,31 +37,7 @@ export default function ContextEvalPage() {
 }
 
 function EvalBody({ evaluation }: { evaluation: ContextEval }) {
-  const { navigate } = useAppState();
   const toast = useToast();
-  const runs = useTableView(evaluation.runs, {
-    search: (r) => `${r.label} ${r.change} ${r.correct} ${RESULT[r.result].label}`,
-    filters: [{ id: 'result', label: 'Kết quả', value: (r) => RESULT[r.result].label }],
-    sorts: [
-      { id: 'label', value: (r) => r.label },
-      { id: 'change', value: (r) => r.change },
-      { id: 'correct', value: (r) => r.correct },
-      { id: 'delta', value: (r) => r.delta },
-      { id: 'result', value: (r) => RESULT[r.result].label },
-    ],
-    pageSize: 50,
-  });
-  const misses = useTableView(evaluation.misses, {
-    search: (m) => `${m.question} ${m.expected} ${m.understood} ${m.cause}`,
-    filters: [{ id: 'cause', label: 'Nguyên nhân', value: (m) => m.cause }],
-    sorts: [
-      { id: 'question', value: (m) => m.question },
-      { id: 'expected', value: (m) => m.expected },
-      { id: 'understood', value: (m) => m.understood },
-      { id: 'cause', value: (m) => m.cause },
-    ],
-    pageSize: 50,
-  });
   const rerun = useV1Mutation(runContextEval, {
     onSuccess: () => toast({ tone: 'info', message: 'Đang chạy lại toàn bộ bộ câu hỏi chuẩn' }),
   });
@@ -101,98 +71,7 @@ function EvalBody({ evaluation }: { evaluation: ContextEval }) {
           </div>
         ))}
       </dl>
-      <h2 className="text-foreground da-heading-3">Các lượt đánh giá</h2>
-      <TableToolbar view={runs} placeholder="Tìm lượt đánh giá…" searchLabel="Tìm lượt đánh giá" />
-      <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh
-              view={runs}
-              column="label"
-              className="w-[104px] px-da-md py-da-sm font-normal"
-            >
-              Lượt
-            </SortableTh>
-            <SortableTh view={runs} column="change" className="px-da-md py-da-sm font-normal">
-              Thay đổi được thử
-            </SortableTh>
-            <SortableTh
-              view={runs}
-              column="correct"
-              className="w-[90px] px-da-md py-da-sm font-normal"
-            >
-              Đúng
-            </SortableTh>
-            <SortableTh
-              view={runs}
-              column="delta"
-              className="w-[120px] px-da-md py-da-sm font-normal"
-            >
-              So với trước
-            </SortableTh>
-            <SortableTh
-              view={runs}
-              column="result"
-              className="w-[220px] px-da-md py-da-sm font-normal"
-            >
-              Kết quả
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {runs.rows.map((r) => (
-            <tr key={r.id} className="border-b border-border text-foreground last:border-b-0">
-              <td className="px-da-md py-[9px]">{r.label}</td>
-              <td className="px-da-md py-[9px]">{r.change}</td>
-              <td className="px-da-md py-[9px]">{r.correct}</td>
-              <td className="px-da-md py-[9px]">
-                {r.delta > 0 ? `+${r.delta}` : `${r.delta}`.replace('-', '−')}
-              </td>
-              <td className="px-da-md py-[9px]">
-                <StatusChip tone={RESULT[r.result].tone}>{RESULT[r.result].label}</StatusChip>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <TablePager view={runs} />
-      <h2 className="text-foreground da-heading-3">
-        Câu trả lời sai ở lượt {evaluation.latest_run_label}
-      </h2>
-      <TableToolbar view={misses} placeholder="Tìm câu sai…" searchLabel="Tìm câu sai" />
-      <table className="w-full table-fixed border-collapse overflow-hidden rounded-md border border-border da-body-small">
-        <thead>
-          <tr className="border-b border-border bg-subtle text-left text-muted-foreground da-caption">
-            <SortableTh view={misses} column="question" className="px-da-md py-da-sm font-normal">
-              Câu hỏi
-            </SortableTh>
-            <SortableTh view={misses} column="expected" className="px-da-md py-da-sm font-normal">
-              Mong đợi
-            </SortableTh>
-            <SortableTh view={misses} column="understood" className="px-da-md py-da-sm font-normal">
-              Agent hiểu là
-            </SortableTh>
-            <SortableTh
-              view={misses}
-              column="cause"
-              className="w-[200px] px-da-md py-da-sm font-normal"
-            >
-              Nguyên nhân
-            </SortableTh>
-          </tr>
-        </thead>
-        <tbody>
-          {misses.rows.map((m) => (
-            <tr key={m.question} className="border-b border-border text-foreground last:border-b-0">
-              <td className="px-da-md py-[9px]">{m.question}</td>
-              <td className="px-da-md py-[9px]">{m.expected}</td>
-              <td className="px-da-md py-[9px]">{m.understood}</td>
-              <td className="px-da-md py-[9px]">{m.cause}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <TablePager view={misses} />
+      <EvalReport evaluation={evaluation} />
       <div className="flex flex-wrap gap-da-md">
         <LinkButton area="data" page="GLOSSARY" kind="primary">
           Sửa từ điển nghiệp vụ

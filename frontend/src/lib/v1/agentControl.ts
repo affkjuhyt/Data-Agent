@@ -38,10 +38,22 @@ export const retireAgent = async (id: string) =>
     }),
   );
 
-export const listDeployments = async (agentId: string) =>
+interface DeploymentFilter {
+  agent_id?: string;
+  status?: 'pending_approval' | 'rolling' | 'completed' | 'rolled_back' | 'cancelled';
+  /** ISO time: only deployments that finished at or after it. */
+  finished_from?: string;
+}
+
+export const findDeployments = async (filter: DeploymentFilter) =>
   ok<Page<Schemas['DeploymentView']>>(
-    api.GET('/v1/deployments', { params: { query: { agent_id: agentId, page_size: 500 } } }),
+    api.GET('/v1/deployments', { params: { query: { ...filter, page_size: 500 } } }),
   );
+
+export const listDeployments = (agentId: string) => findDeployments({ agent_id: agentId });
+
+export const getDeployment = async (id: string) =>
+  ok<Schemas['DeploymentView']>(api.GET('/v1/deployments/{id}', { params: { path: { id } } }));
 
 export const rollbackDeployment = async (id: string, reason: string) =>
   ok<Schemas['DeploymentView']>(

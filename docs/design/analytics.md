@@ -91,14 +91,12 @@ số thước đo và số dòng (pie: hạng mục, một thước đo, 2–8 d
 server lấy loại hợp đầu tiên. Không loại nào hợp thì vẽ bảng. Hai đơn vị thì chuỗi thứ hai sang trục phải của
 một `composed`. Trục thời gian luôn được xếp theo thời gian.
 
-Lượt chạy của agent theo lịch (`runs.py`) chọn loại bằng `answer/chart_intent.py`: ý định `time` ra `line`
-(`area` cho luỹ kế), `part_to_whole` ra `pie` khi không có chuỗi phụ và 2–8 thành viên, còn lại là `bar`.
+Lượt chạy của agent theo lịch (`runs.py`) hỏi agent, nên giữ biểu đồ agent vẽ như Hỏi đáp.
 
 ### 5.2 Bộ kiểm biểu đồ
 
 `answer/chart_check.py` đọc biểu đồ cùng dữ liệu của nó và khai báo additivity của measure, không mô hình.
-Gọi ở ba chỗ: `agentic/blocks.materialize` (Hỏi đáp), `answer/narrate.chart_spec_of` (lượt chạy agent) và
-`tiles.py` (tile biểu đồ). `block`: không vẽ, server vẽ bảng và thêm callout nêu lý do. `warn`: vẽ kèm ghi
+Gọi ở hai chỗ: `agentic/blocks.materialize` (Hỏi đáp, cả lượt chạy agent) và `tiles.py` (tile biểu đồ). `block`: không vẽ, server vẽ bảng và thêm callout nêu lý do. `warn`: vẽ kèm ghi
 chú. `CHART_CHECK=off` tắt bộ kiểm.
 
 | Mã | Mức | Khi nào |
@@ -346,7 +344,9 @@ Tool `forecast_metric` (`agentic/tools/forecast.py`) nhận chỉ số, tầm, t
 ### 11.1 Tile
 
 `tiles.py` chạy tile của workspace theo thứ tự phụ thuộc, với quyền của người yêu cầu. Kiểu tile: `sql`,
-`table`, `question` (đường trả lời một chỉ số), `chart` (SQL của nó hoặc dữ liệu của tile phụ thuộc đầu tiên);
+`table`, `question` (câu hỏi của tile hỏi agent như người hỏi, trong một hội thoại của phiên, `asking.py`;
+kỳ của phiên được viết vào câu hỏi; snapshot giữ query run mà figure đọc từ đó, phiên bản metric và
+dataset của các run đó), `chart` (SQL của nó hoặc dữ liệu của tile phụ thuộc đầu tiên);
 `text`, `skill_run`, `agent_result` không truy vấn ở đây. Snapshot là của mọi thành viên workspace nên không
 chứa giá trị, chỉ query run và tóm tắt hình dạng; giá trị đọc qua `GET /v1/query-runs/{id}/rows`, chỉ người
 đã chạy query đọc được. Snapshot ghi phiên bản dataset đã đọc: cùng người, cùng SQL, cùng phiên bản với

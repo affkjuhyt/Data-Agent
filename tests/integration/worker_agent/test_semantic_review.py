@@ -13,12 +13,13 @@ from typing import Any
 import pytest
 
 from services.worker_agent import (
+    asking,
     eval_runs,
-    evaluation,
     metric_changes,
     proposals,
     semantic_review,
 )
+from services.worker_agent.agentic.turn import prepare
 from services.worker_agent.events import OutboxTableSource
 from services.worker_agent.main import run_once
 
@@ -233,61 +234,6 @@ async def test_a_metric_draft_is_previewed_proposed_and_certified_on_acceptance(
     assert seed.one("SELECT status FROM inbox.proposal WHERE id = %s", pid) == "applied"
 
 
-@pytest.mark.req("AC-07-02-01")
-async def test_a_period_without_data_is_not_scored_as_an_answer(
-    seed: Seed,
-    warehouse: dict[str, Any],  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The warehouse has no 2020: the compiled total comes back as one row holding NULL, which
-    # was scored as an answer, so every "no data, say so" item of DS-AW failed.
-    bank = build(seed, warehouse, monkeypatch)
-    for question in ("Dư nợ tháng 9/2020", "Dư nợ theo vùng tháng 9/2020"):
-        asked = await evaluation.ask(
-            org_id=bank.org,
-            space_id=bank.space,
-            user_id=bank.user,
-            question=question,
-            as_of=None,
-            caller_id=uuid.uuid4(),
-        )
-        assert (asked.decision, asked.metric_code) == ("no_data", "DU_NO"), question
-        assert evaluation.score({"behavior": "refuse"}, None, asked)[3] is True
-        assert evaluation.score({"metric": "DU_NO", "value": 3000}, None, asked)[4] == (
-            "not answered (no_data)"
-        )
-    # A period with data is still an answer.
-    asked = await evaluation.ask(
-        org_id=bank.org,
-        space_id=bank.space,
-        user_id=bank.user,
-        question="Dư nợ tháng 9/2026",
-        as_of=None,
-        caller_id=uuid.uuid4(),
-    )
-    assert asked.decision == "proceed" and float(asked.value or 0) == 3000
-
-
-async def test_the_eval_reads_a_question_as_the_question_path_does(
-    seed: Seed,
-    warehouse: dict[str, Any],  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The context eval called the resolver on the raw text: "theo tháng" (a grain the question
-    # path takes out first) was left as a cut it could not place, and the item asked back.
-    bank = build(seed, warehouse, monkeypatch)
-    asked = await evaluation.ask(
-        org_id=bank.org,
-        space_id=bank.space,
-        user_id=bank.user,
-        question="Dư nợ theo tháng năm 2026",
-        as_of=None,
-        caller_id=uuid.uuid4(),
-    )
-    assert (asked.decision, asked.metric_code) == ("proceed", "DU_NO")
-    assert asked.rows > 1
-
-
 def proposed_synonym(bank: Bank, du_no: Any, phrase: str, norm: str) -> uuid.UUID:
     synonym = bank.seed.row(
         "context.synonym",
@@ -311,37 +257,102 @@ def proposed_synonym(bank: Bank, du_no: Any, phrase: str, norm: str) -> uuid.UUI
     return synonym
 
 
-async def test_a_proposal_is_compared_with_what_is_in_use_not_with_another_proposal(
+def finished_run(bank: Bank, eval_set_id: uuid.UUID, trigger: str, passed: dict[str, bool]) -> None:
+    """A completed run of the set, each item (by its question) passed or not."""
+    run = bank.seed.row(
+        "eval.eval_run",
+        org_id=bank.org,
+        eval_set_id=eval_set_id,
+        subject_version="context@test",
+        trigger=trigger,
+        status="completed",
+    )
+    for question, ok in passed.items():
+        bank.seed.row(
+            "eval.eval_result",
+            org_id=bank.org,
+            eval_run_id=run,
+            eval_item_id=bank.seed.one(
+                "SELECT id FROM eval.eval_item WHERE eval_set_id = %s AND input->>'question' = %s",
+                eval_set_id,
+                question,
+            ),
+            passed=ok,
+        )
+
+
+LENDING = "Tổng cho vay tháng 9/2026"
+GOLD = "Giá vàng hôm nay là bao nhiêu?"
+
+
+async def test_a_proposal_is_compared_with_what_is_in_use_and_a_slip_is_asked_again(
     seed: Seed,
     warehouse: dict[str, Any],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Two synonyms proposed together: each one's run used to take the other's as its baseline,
-    # so "dư nợ ròng" was charged with the item "tổng cho vay" had made pass.
+    # so "dư nợ ròng" was charged with the item "tổng cho vay" had made pass. The baseline is the
+    # set's last run that was not a proposal's; an item that passed there and fails here is asked
+    # once more (a turn is not deterministic), a regression only if it fails again.
     bank = build(seed, warehouse, monkeypatch)
-    eval_set(
+    items = eval_set(
         bank,
         [
-            ({"question": "Tổng cho vay tháng 9/2026"}, {"metric": "DU_NO", "value": 3000}),
-            ({"question": "Giá vàng hôm nay là bao nhiêu?"}, {"behavior": "refuse"}),
+            ({"question": LENDING}, {"metric": "DU_NO", "value": 3000}),
+            ({"question": GOLD}, {"behavior": "refuse"}),
         ],
     )
+    finished_run(bank, items, "nightly", {LENDING: True, GOLD: True})
+    finished_run(bank, items, "proposal", {LENDING: False, GOLD: False})
+    right = step("query_metric", metric="DU_NO", period="2026-09")
+    # The lending item slips once (the model away), then is answered; the gold one is answered
+    # with a number twice.
+    planner = Agent({LENDING: right, GOLD: right})
+    script(monkeypatch, planner)
+    real_ask, slipped = asking.ask, []
+
+    async def ask(org: Any, conversation: Any, asker: Any, seq: int, text: str, **kw: Any) -> Any:
+        planner.down = text == LENDING and not slipped
+        slipped.append(planner.down)
+        try:
+            return await real_ask(org, conversation, asker, seq, text, **kw)
+        finally:
+            planner.down = False
+
+    monkeypatch.setattr(asking, "ask", ask)
+    layers: list[Any] = []
+    real = prepare.load
+
+    async def load(session: Any, space: Any, overlay: Any = None) -> Any:
+        layers.append(overlay)
+        return await real(session, space, overlay)
+
+    monkeypatch.setattr(prepare, "load", load)
     du_no = seed.one(
         "SELECT id FROM context.metric WHERE code = 'DU_NO' AND data_space_id = %s", bank.space
     )
     lending = proposed_synonym(bank, du_no, "tổng cho vay", "tong cho vay")
     await drain_all()
-    unrelated = proposed_synonym(bank, du_no, "dư nợ ròng", "du no rong")
-    await drain_all()
 
-    def evaluated(synonym: uuid.UUID) -> dict[str, Any]:
-        return seed.one("SELECT diff->'impact' FROM inbox.proposal WHERE target_ref = %s", synonym)
-
-    helps, neutral = evaluated(lending), evaluated(unrelated)
-    item = seed.one("SELECT id FROM eval.eval_item WHERE input->>'question' LIKE 'Tổng cho vay%%'")
-    # The item "tổng cho vay" turns from failing to passing: changed, and no regression.
-    assert (helps["regressions"], helps["changed_items"]) == (0, [str(item)])
-    assert (neutral["regressions"], neutral["changed_items"]) == (0, [])
+    impact = seed.one("SELECT diff->'impact' FROM inbox.proposal WHERE target_ref = %s", lending)
+    gold = seed.one(
+        "SELECT id FROM eval.eval_item WHERE eval_set_id = %s AND input->>'question' = %s",
+        items,
+        GOLD,
+    )
+    assert (impact["regressions"], impact["changed_items"]) == (1, [str(gold)])
+    # Each slipped item was asked twice, on the layer the proposal leaves.
+    asked = dict(
+        seed.all(
+            "SELECT text, count(*) FROM qa.question WHERE org_id = %s AND text IN (%s, %s)"
+            " GROUP BY text",
+            bank.org,
+            LENDING,
+            GOLD,
+        )
+    )
+    assert asked == {LENDING: 2, GOLD: 2}
+    assert layers and all(o is not None and lending in o.synonym_ids for o in layers)
 
 
 async def test_an_accepted_synonym_becomes_active(

@@ -33,6 +33,7 @@ from services.worker_agent import (
     agent_evals,
     alert_delivery,
     audit_exports,
+    audit_requests,
     background_tasks,
     crawl_schemas,
     dead_letter,
@@ -196,6 +197,7 @@ HANDLERS: dict[str, Handler] = {
     **product_use.HANDLERS,
     **monitor_backtests.HANDLERS,
     **audit_exports.HANDLERS,
+    **audit_requests.HANDLERS,
     **skill_evals.HANDLERS,
     **writeback_diffs.HANDLERS,
     **writeback_exec.HANDLERS,
@@ -225,7 +227,8 @@ async def _outbox_schemas(role: str) -> list[str]:
 async def sources() -> list[EventSource]:
     found: list[EventSource] = []
     for schema in await _outbox_schemas("svc_outbox_relay"):
-        types = {hitl.EVENT_TYPE}
+        # Any module may ask for an audit record (audit_requests.py).
+        types = {hitl.EVENT_TYPE} | set(audit_requests.HANDLERS)
         if schema == "qa":
             types |= set(questions.HANDLERS) | set(replay.HANDLERS) | set(exports.HANDLERS)
             # A liked exploratory answer proposed as a verified query (liked.py, R1-08).

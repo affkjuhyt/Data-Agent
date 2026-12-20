@@ -59,7 +59,6 @@ def test_profile_limits_match_the_call_sites(name, max_tokens, temperature):
 @pytest.mark.parametrize(
     ("name", "call_site", "max_tokens"),
     [
-        ("planner", "understand/llm_reader.py", 400),
         ("responder", "answer/narrator.py", 2500),
     ],
 )

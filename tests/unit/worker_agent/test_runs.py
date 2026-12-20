@@ -8,7 +8,7 @@ import datetime
 
 import pytest
 
-from services.worker_agent import runs
+from services.worker_agent import failures, runs
 
 pytestmark = [pytest.mark.unit]
 
@@ -141,7 +141,7 @@ def test_which_steps_stop_at_a_checkpoint(
     ],
 )
 def test_only_a_passing_failure_is_retried(status: str, error: str, transient: bool) -> None:
-    assert runs.is_transient(status, error) is transient
+    assert failures.is_transient(status, error) is transient
 
 
 @pytest.mark.req("AC-13-06-04")

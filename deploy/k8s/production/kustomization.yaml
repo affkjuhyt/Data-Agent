@@ -25,6 +25,7 @@ resources:
   - job/kong-migration.yaml
   - job/migrate.yaml
   - job/minio-init.yaml
+  - job/partition-maintenance.yaml
   - job/postgres-backup.yaml
   - job/setup.yaml
   - job/store-backup.yaml

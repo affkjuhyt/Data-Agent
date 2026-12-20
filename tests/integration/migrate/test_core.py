@@ -1138,6 +1138,100 @@ def test_agent_steps_land_in_month_partitions(db):
     assert one(db, where, (str(old_step),)) == "agent.agent_step_default"
 
 
+def test_a_month_built_late_moves_rows_a_delete_guard_protects(db):
+    # model_route_decision refuses DELETE; the move must not stop on it, nor fire it.
+    org = new_org(db)
+    onprem, frontier = _provider(db, org), _enabled_frontier(db, org)
+    _routing(db, org)
+    month = one(db, "SELECT to_char(now() AT TIME ZONE 'UTC' + interval '3 months', 'YYYYMM')")
+    run(db, f"DROP TABLE IF EXISTS governance.model_route_decision_{month}")
+    decided = one(
+        db,
+        "SELECT (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '3 months 1 day')"
+        " AT TIME ZONE 'UTC'",
+    )
+    decision = ins(
+        db,
+        "governance.model_route_decision",
+        org,
+        **_decision(
+            decision="frontier_blocked",
+            reasons=["label_not_public"],
+            product_scope="in_scope",
+            context_labels=["internal"],
+            max_classification="internal",
+            candidate_provider_id=frontier,
+            chosen_provider_id=onprem,
+            decided_at=decided,
+        ),
+    )
+    where = "SELECT tableoid::regclass::text FROM governance.model_route_decision WHERE id = %s"
+    assert one(db, where, (str(decision),)) == "governance.model_route_decision_default"
+    assert one(db, "SELECT public.da_ensure_month_partitions(3)") == 1
+    assert one(db, where, (str(decision),)) == f"governance.model_route_decision_{month}"
+    # The guard is back on the default partition and on the new month.
+    fails(
+        db,
+        "DELETE FROM governance.model_route_decision WHERE id = %s",
+        (str(decision),),
+        code="42501",
+    )
+    assert one(
+        db,
+        "SELECT bool_and(tgenabled = 'O') FROM pg_trigger WHERE tgname = 'model_route_decision_guard'",
+    )
+
+
+def test_a_month_built_late_takes_its_rows_from_the_default_partition(db):
+    # PL-30: CREATE … PARTITION OF fails once the default holds a row of that month.
+    org = new_org(db)
+    run_id = _run(db, org, _agent(db, org))
+    month = one(db, "SELECT to_char(now() AT TIME ZONE 'UTC' + interval '3 months', 'YYYYMM')")
+    run(db, f"DROP TABLE IF EXISTS agent.agent_step_{month}")
+    started = one(
+        db,
+        "SELECT (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '3 months 1 day')"
+        " AT TIME ZONE 'UTC'",
+    )
+    step = ins(
+        db,
+        "agent.agent_step",
+        org,
+        run_id=run_id,
+        seq=1,
+        kind="plan",
+        name="p",
+        status="ok",
+        started_at=started,
+    )
+    where = "SELECT tableoid::regclass::text FROM agent.agent_step WHERE id = %s"
+    assert one(db, where, (str(step),)) == "agent.agent_step_default"
+    assert one(db, "SELECT public.da_ensure_month_partitions(3)") == 1
+    assert one(db, where, (str(step),)) == f"agent.agent_step_{month}"
+    assert one(db, "SELECT public.da_ensure_month_partitions(3)") == 0
+    # Attached, it has the parent's indexes.
+    assert one(
+        db, "SELECT count(*) FROM pg_indexes WHERE tablename = %s", (f"agent_step_{month}",)
+    ) == one(db, "SELECT count(*) FROM pg_indexes WHERE tablename = 'agent_step_default'")
+    for role in ("svc_agent", "svc_query"):
+        assert (
+            one(
+                db,
+                "SELECT has_function_privilege(%s, 'public.da_ensure_month_partitions(integer)',"
+                " 'EXECUTE')",
+                (role,),
+            )
+            is False
+        )
+
+
+def test_the_partition_job_may_call_the_function_and_nothing_else(db):
+    # svc_partition_maint is the CronJob's login: the function runs as da_owner, the role reads nothing.
+    as_role(db, "svc_partition_maint", None)
+    assert one(db, "SELECT public.da_ensure_month_partitions(3)") == 0
+    fails(db, "SELECT count(*) FROM agent.agent_step", code="42501")
+
+
 # ─── eval: Error Book (BR-179) ───
 
 

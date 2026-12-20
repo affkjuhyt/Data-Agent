@@ -242,21 +242,4 @@ PACK = Pack(
         "feedback": ("i mean", "instead", "not what"),
         "fact": ("i am", "i'm", "i work", "my ", "we "),
     },
-    comparators=(
-        (r">=|at least|no less than", ">="),
-        (r"<=|at most|up to|no more than", "<="),
-        (r">|over|above|more than|greater than|exceeding|higher than", ">"),
-        (r"<|under|below|less than|lower than", "<"),
-        (r"=|equal to|equals", "="),
-    ),
-    between=(r"between {low} and {high}", r"from {low} to {high}"),
-    units={
-        "billion": 1e9,
-        "bn": 1e9,
-        "million": 1e6,
-        "mn": 1e6,
-        "m": 1e6,
-        "thousand": 1e3,
-        "k": 1e3,
-    },
 )

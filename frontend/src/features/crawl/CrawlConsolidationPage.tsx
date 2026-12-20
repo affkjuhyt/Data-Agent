@@ -192,7 +192,7 @@ function ConsolidationBody({ run }: { run: ConsolidationRun }) {
                             onClick={() =>
                               act(
                                 `${m.id}:split`,
-                                () => decideEntityMatch(m.id, 'split'),
+                                () => decideEntityMatch(m.id, 'split', m.reference_entity_id),
                                 `Đã tách ${m.alias}`,
                               )
                             }
@@ -202,12 +202,17 @@ function ConsolidationBody({ run }: { run: ConsolidationRun }) {
                           <Button
                             size="sm"
                             kind="primary"
-                            disabled={busy !== null || certified}
+                            disabled={busy !== null || certified || !m.reference_entity_id}
+                            title={
+                              m.reference_entity_id
+                                ? undefined
+                                : 'Chưa có thực thể tham chiếu để gộp vào (BR-169)'
+                            }
                             loading={busy === `${m.id}:merge`}
                             onClick={() =>
                               act(
                                 `${m.id}:merge`,
-                                () => decideEntityMatch(m.id, 'merge'),
+                                () => decideEntityMatch(m.id, 'merge', m.reference_entity_id),
                                 `Đã gộp ${m.alias} vào ${m.canonical}`,
                               )
                             }

@@ -16,11 +16,25 @@ from services.worker_agent.main import run_once
 from services.worker_agent.query_runs import HISTORY
 
 from . import test_answers
-from .test_answers import Bank, activate, build, seat
+from .test_answers import BANK_PLANS, Agent, Bank, activate, build, script, seat, step
 
 warehouse = test_answers.warehouse
 
 pytestmark = [pytest.mark.integration]
+
+
+# A question tile is asked of the agent (tiles._question); the session's period is worded into it.
+AUGUST = "Dư nợ theo vùng tháng 9/2026 (tính cho kỳ 2026-08, thay cho kỳ câu hỏi nêu)"
+PLANS = {
+    **BANK_PLANS,
+    AUGUST: step("query_metric", metric="DU_NO", group_by=["vung"], period="2026-08"),
+}
+
+
+def _bank(seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> Bank:
+    bank = build(seed, warehouse, monkeypatch)
+    script(monkeypatch, Agent(dict(PLANS)))
+    return bank
 
 
 def _workspace(bank: Bank) -> uuid.UUID:
@@ -85,7 +99,7 @@ def _latest(bank: Bank, tile: uuid.UUID) -> tuple[Any, ...] | None:
 async def test_uc_02_02_a_refresh_runs_each_tile_in_order_and_skips_after_a_failure(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     sql = _tile(
         bank, ws, 0, "sql", {"sql": "SELECT branch_code, sum(balance) AS b FROM loan GROUP BY 1"}
@@ -116,21 +130,21 @@ async def test_uc_02_02_a_refresh_runs_each_tile_in_order_and_skips_after_a_fail
     assert seed.one(
         "SELECT last_refreshed_at IS NOT NULL FROM workspace.workspace WHERE id = %s", ws
     )
-    # sql, question and table ran; the chart reused the sql tile's run, and the broken tile was
-    # refused before any run was recorded.
+    # sql and table ran as the tile, the question as the agent's turn; the chart reused the sql
+    # tile's run, and the broken tile was refused before any run was recorded.
     assert (
         seed.one(
             "SELECT count(*) FROM query.query_run WHERE caller_kind = 'tile' AND org_id = %s",
             bank.org,
         )
-        == 3
+        == 2
     )
 
 
 async def test_a_tile_run_reruns_the_tile_and_its_dependents(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     sql = _tile(bank, ws, 0, "sql", {"sql": "SELECT count(*) AS n FROM bank.loan"})
     chart = _tile(bank, ws, 1, "chart", {"type": "bar"}, sql)
@@ -144,7 +158,7 @@ async def test_a_tile_run_reruns_the_tile_and_its_dependents(
 async def test_a_past_knowledge_time_fails_instead_of_running_live(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     sql = _tile(bank, ws, 0, "sql", {"sql": "SELECT count(*) AS n FROM bank.loan"})
     _emit(bank, tiles.REFRESH, ws, [sql], as_of=datetime.date(2026, 1, 31))
@@ -160,7 +174,7 @@ def _snapshot_id(bank: Bank, tile: uuid.UUID) -> str:
 async def test_a_run_at_the_same_versions_replays_the_previous_snapshot(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     sql = _tile(
         bank, ws, 0, "sql", {"sql": "SELECT branch_code, sum(balance) AS b FROM loan GROUP BY 1"}
@@ -191,7 +205,7 @@ async def test_a_run_at_the_same_versions_replays_the_previous_snapshot(
 async def test_a_chart_tile_goes_through_chart_check(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     # One value for every branch: a measure that did not split by the axis (CONSTANT_MEASURE).
     flat = _tile(
@@ -221,7 +235,7 @@ async def test_a_chart_tile_goes_through_chart_check(
 async def test_a_metric_tile_reads_the_sessions_period_and_keeps_it_in_its_history(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     question = _tile(bank, ws, 0, "question", {"question": "Dư nợ theo vùng tháng 9/2026"})
     _emit(bank, tiles.REFRESH, ws, [question], as_of=None)
@@ -267,7 +281,7 @@ def _snapshots(bank: Bank, tile: uuid.UUID) -> list[tuple[Any, ...]]:
 async def test_a_failed_tile_keeps_its_last_result_and_its_dependents_are_skipped(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     a = _tile(
         bank, ws, 0, "sql", {"sql": "SELECT branch_code, sum(balance) AS b FROM loan GROUP BY 1"}
@@ -306,7 +320,7 @@ async def test_a_failed_tile_keeps_its_last_result_and_its_dependents_are_skippe
 async def test_a_metric_tile_read_on_a_new_definition_is_marked(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     ws = _workspace(bank)
     tile = _tile(bank, ws, 0, "question", {"question": "Tỷ lệ nợ xấu theo vùng tháng 9/2026"})
     _emit(bank, tiles.REFRESH, ws, [tile], as_of=None)
@@ -357,7 +371,7 @@ async def test_a_metric_tile_read_on_a_new_definition_is_marked(
 async def test_a_tile_on_overdue_data_still_runs_and_says_so(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     activate(bank, freshness="overdue")
     ws = _workspace(bank)
     tile = _tile(bank, ws, 0, "sql", {"sql": "SELECT count(*) AS n FROM bank.loan"})
@@ -371,7 +385,7 @@ async def test_a_tile_on_overdue_data_still_runs_and_says_so(
 async def test_a_refresh_runs_with_the_rights_of_whoever_asked_for_it(
     seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bank = build(seed, warehouse, monkeypatch)
+    bank = _bank(seed, warehouse, monkeypatch)
     north = seed.row(
         "org.app_user", org_id=bank.org, external_id="kc-n", username="n", display_name="Bắc"
     )
@@ -406,3 +420,18 @@ async def test_a_refresh_runs_with_the_rights_of_whoever_asked_for_it(
         tile,
     )
     assert str(principal) == str(north) and "HN1" in executed
+
+
+async def test_a_question_tile_the_agent_does_not_answer_fails_with_a_fixed_reason(
+    seed: Any, warehouse: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bank = _bank(seed, warehouse, monkeypatch)
+    ws = _workspace(bank)
+    # No plan for it: the planner is away, the turn is refused.
+    tile = _tile(bank, ws, 0, "question", {"question": "Câu hỏi agent không lập được kế hoạch"})
+    _emit(bank, tiles.REFRESH, ws, [tile], as_of=None)
+    await _drain()
+    status, error, runs, _ = _latest(bank, tile)  # type: ignore[misc]
+    # The snapshot is every member's: the reason is fixed, never the asker's answer text.
+    assert (status, runs) == ("failed", 0)
+    assert error == f"{tiles.NOT_ANSWERED} (TOOL_UNAVAILABLE)"

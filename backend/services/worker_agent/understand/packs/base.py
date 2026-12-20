@@ -16,7 +16,7 @@ import calendar
 import datetime
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from libs import clock, language
 
@@ -68,11 +68,6 @@ class Pack:
     # the person to have said (a preference "luôn", a definition "nghĩa là").
     lasting: tuple[str, ...]
     said: dict[str, tuple[str, ...]]
-    # A condition on a number ("trên 1 tỷ", "over 1 billion"): (words, op) before the number,
-    # the words around a range's two numbers ({low}, {high}), and number words by multiplier.
-    comparators: tuple[tuple[str, str], ...] = ()
-    between: tuple[str, ...] = ()
-    units: dict[str, float] = field(default_factory=dict)
 
 
 def month_range(year: int, month: int) -> tuple[datetime.date, datetime.date]:

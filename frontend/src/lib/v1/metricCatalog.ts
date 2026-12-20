@@ -1,4 +1,5 @@
 import { type Page, api, ok } from './client';
+import { personNames } from './me';
 import type { components } from './schema';
 
 type Schemas = components['schemas'];
@@ -11,7 +12,8 @@ type Schemas = components['schemas'];
  * (below). Editing stays on the definition page (GET/POST /v1/metrics/{id}…).
  */
 
-export type MetricStatus = 'certified' | 'draft';
+/** A retired metric is `archived`: the catalog keeps it so the status the api sends is not lost. */
+export type MetricStatus = 'certified' | 'draft' | 'archived';
 
 /** PROPOSAL: GET /v1/metrics?view=catalog */
 export interface CatalogMetric {
@@ -20,7 +22,7 @@ export interface CatalogMetric {
   version: number;
   name: string;
   status: MetricStatus;
-  domain: string;
+  owner_name: string;
   /** "5 agent · 23 artifact", "do Agent Phân tích đề xuất" */
   usage_text: string;
   /** In a filed report: the api refuses to retire it. */
@@ -29,15 +31,18 @@ export interface CatalogMetric {
 
 /** GET /v1/metrics as the api sends it (MetricView), with the PROPOSAL catalog fields. */
 export type CatalogMetricWire = Schemas['MetricView'] &
-  Partial<Pick<CatalogMetric, 'version' | 'name' | 'domain' | 'usage_text'>>;
+  Partial<Pick<CatalogMetric, 'version' | 'name' | 'usage_text'>>;
 
-const readCatalogMetric = (raw: CatalogMetricWire): CatalogMetric => ({
+const readCatalogMetric = (
+  raw: CatalogMetricWire,
+  owners: ReadonlyMap<string, string>,
+): CatalogMetric => ({
   id: raw.id,
   code: raw.code,
   version: raw.version ?? raw.current_version ?? 0,
   name: raw.name ?? raw.display_name ?? raw.code,
-  status: raw.certified ? 'certified' : 'draft',
-  domain: raw.domain ?? '',
+  status: raw.status === 'retired' ? 'archived' : raw.certified ? 'certified' : 'draft',
+  owner_name: owners.get(raw.owner_id) ?? '',
   // Where it is used is PROPOSAL; the one use MetricView states is a filed report.
   usage_text: raw.usage_text || (raw.in_filed_report ? 'Dùng trong báo cáo đã nộp' : ''),
   in_filed_report: Boolean(raw.in_filed_report),
@@ -59,11 +64,8 @@ export const listCatalogMetrics = async () => {
       },
     }),
   );
-  // A retired metric is no longer in the catalog (the agent does not answer from it).
-  return {
-    ...page,
-    items: page.items.filter((m) => m.status !== 'retired').map(readCatalogMetric),
-  };
+  const owners = await personNames(page.items.map((m) => m.owner_id));
+  return { ...page, items: page.items.map((m) => readCatalogMetric(m, owners)) };
 };
 
 /**
@@ -76,6 +78,10 @@ export interface MetricProfile {
   code: string;
   name: string;
   status: MetricStatus;
+  owner_name: string;
+  /** The tree read off the definitions (AN-07): what it is made of and what it is part of. */
+  made_of: string[];
+  part_of: string[];
   meta_line: string;
   definition: { expression: string; note: string };
   lineage: {
@@ -189,6 +195,7 @@ export function readMetricProfile(
   raw: MetricDetailWire,
   graph: LineageGraph | null,
   quality: MetricProfile['quality'],
+  ownerName = '',
 ): MetricProfile {
   const versions = [...(raw.versions ?? [])].sort((a, b) => b.version - a.version);
   const current: VersionView | undefined =
@@ -204,7 +211,10 @@ export function readMetricProfile(
     id: raw.id,
     code: raw.code,
     name: current?.display_name ?? raw.display_name ?? raw.code,
-    status: raw.certified ? 'certified' : 'draft',
+    status: raw.status === 'retired' ? 'archived' : raw.certified ? 'certified' : 'draft',
+    owner_name: ownerName,
+    made_of: (raw.made_of ?? []).map((i) => i.text),
+    part_of: (raw.part_of ?? []).map((i) => i.text),
     meta_line: [
       raw.code,
       versionText,
@@ -265,7 +275,7 @@ export function readMetricProfile(
 
 export async function getMetricProfile(id: string): Promise<MetricProfile> {
   const raw = await ok<MetricDetailWire>(api.GET('/v1/metrics/{id}', { params: { path: { id } } }));
-  const [graph, quality] = await Promise.all([
+  const [graph, quality, owners] = await Promise.all([
     orEmpty(
       ok<LineageGraph>(
         api.GET('/v1/lineage', {
@@ -282,6 +292,7 @@ export async function getMetricProfile(id: string): Promise<MetricProfile> {
       null,
     ),
     orEmpty(readQuality(raw.canonical_dataset_id), []),
+    personNames([raw.owner_id]),
   ]);
-  return readMetricProfile(raw, graph, quality);
+  return readMetricProfile(raw, graph, quality, owners.get(raw.owner_id));
 }

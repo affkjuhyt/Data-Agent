@@ -21,7 +21,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AGC-08 | Rà soát câu trả lời bằng một model khác, sau các kiểm theo luật | agent | | todo | `turn/act.py` rà bằng cùng vai `planner` |
 | RES-06 | Người hỏi duyệt hoặc sửa kế hoạch trước khi agent chạy câu lớn | agent | | todo | Chạy tiếp từ checkpoint sau khi đồng ý |
 | RES-08 | Nghiên cứu sâu: câu hỏi con song song, kiểm đủ thông tin, báo cáo nhiều phần theo rubric | agent | | todo | F3; `deep_skill.py` mới nạp phương pháp |
-| AE-11 | Nén lịch sử hội thoại dài cho planner của agent | agent | | todo | `understand/compaction.py` chỉ đường đọc cũ dùng |
+| AE-11 | Nén lịch sử hội thoại dài cho planner của agent | agent | | todo | `understand/compaction.py` của đường đọc cũ đã xoá cùng nó (C, 19/12); planner của agent chưa có bản nén nào |
 | AE-12 | Agent dùng lại tile và dashboard đã lưu trước khi viết truy vấn mới | agent | | todo | Gộp AN-10; khớp mờ câu đã duyệt bỏ, planner tự chọn |
 | AE-13 | Đối chiếu số tài liệu với dữ liệu: dung sai theo loại số, xung đột dạng phát biểu | agent | | todo | `documents/reconcile.py` |
 | AE-14 | Lớp ngữ nghĩa giữ quy tắc đọc: chiều bắt buộc, số dư hay phát sinh, dấu theo tài khoản | agent | | todo | Gộp AGC-12, AN-05 (sửa measure trên màn, mô tả measure) |
@@ -35,7 +35,7 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 | AE-27 | Kiểm đơn vị của số với `metric.unit` trước khi trình bày | agent | | todo | |
 | AE-28 | Mức tự chủ thứ tư "Hỏi khi mơ hồ" | agent | | todo | D56; CHECK `autonomy` mới có 3 giá trị |
 | AE-29 | Nhãn mức tự chủ trên câu trả lời | agent | | todo | F14; mới có trên cấu hình agent |
-| AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py`; `analyst_plan` chỉ `runs.py` dùng |
+| AE-30 | Dọn mã chết của agent: action thừa của `turn_trace`, `State.notes`, trường calibration của `evaluate.py` | agent | | todo | Kèm docstring cũ của `vote.py`, `budget.py` |
 | AN-02 | Câu hỏi kèm ngữ cảnh (tile, chart, metric, trang đang mở); server đọc lại, không tin client | agent | | todo | `QuestionCreate` chưa có `context[]`; AgentPanel chưa gửi trang |
 | AUD-02 | Giá trị chiều gửi model lọc theo chính sách dòng của người hỏi | agent | | todo | Metric bị chặn đã lọc ở `turn/prepare.py` |
 | AUD-12 | SQL đã duyệt và lượt chạy lại parse theo dialect của nguồn | agent | | todo | `sqlgen/verified.py`, `query_runs.py` cứng `postgres` |
@@ -104,7 +104,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| PL-27 | lỗi: `audit.requested` không có handler, `audit_log` không được ghi từ api, worker, trigger | api | | todo | Phát ở api, `channels/actions.py`, `exports.py`, routines governance |
 | PL-28 | Sự kiện không ai nhận: `answer.sealed`, `dataset.snapshot_created`; thêm consumer hoặc thôi phát | api | | todo | |
 | PL-29 | Hợp đồng import-linter: module api chỉ gọi nhau qua `public.py` | api | | todo | `.importlinter` chưa có hợp đồng này |
 | UI-5 | Trả các trường `PROPOSAL` của Quản trị (`lib/v1/adminAccess.ts`, `adminPlatform.ts`) | api | | todo | Màn đang đọc từ mock |
@@ -120,8 +119,8 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| PL-30 | lỗi: partition tháng chỉ tạo lúc cài (`da_ensure_month_partitions(3)`), không lịch nào gọi lại | database | | todo | Quá ba tháng, dòng rơi vào `*_default` |
 | PL-36 | lỗi: `source/tab3b.md` lệch `definitions.json`: chạy `parse_d4` → `gen_ddl` → `gen_orm` làm mất cột (vd. `agent.agent_run.executor_epoch`, nhiều cột của `context` và `document`) | database | | todo | Revision sau 13/12 sửa thẳng file sinh ra; sửa nguồn cho khớp rồi mới sinh lại được |
+| PL-37 | Thu UPDATE, DELETE trên `<schema>.outbox` khỏi `svc_<schema>`: module chỉ INSERT, chỉ relay đổi cột trạng thái | database | | todo | Hôm nay grant chung của schema cho cả hai (`dataagent.sql`, vd. `qa.outbox` của `svc_qa`), nên một module sửa được sự kiện, `audit.requested` gồm cả, trước khi relay nhận; grep 20/12 không thấy module nào sửa hay xoá outbox của mình |
 | PL-17 | Migration bỏ `runtime.pending_review` của `v3_0003`; viết lại RUNBOOK §10a | database | | todo | Không khối nào đọc bảng này |
 
 ## 7. Giao diện
@@ -188,5 +187,5 @@ Kế hoạch bỏ từng script ở [ARCHITECTURE](ARCHITECTURE.md) §13; các d
 | PL-24 | Outbox qua Debezium thay relay của worker-agent | platform | | chờ quyết định | Relay hiện tại là đường duy nhất |
 | PL-25 | Repo test: không còn `WAREHOUSE_PASSWORD__` trong `deploy/`, `backend/` | platform | | todo | |
 | PL-26 | Ba vai (người hỏi, người dựng, quản trị) thay 11 vai mặc định | platform | | chờ quyết định | Theo spec ba vai và lịch sử |
-| PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `llm_reader.py:219`, `resolver.py:244,430`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
+| PL-35 | Sửa chú thích trích sai số bất biến hoặc số đếm cũ | platform | | todo | `resolver.py:244`, `document/ports.py:27`, `qa/routes.py:577`, `catalogue/check.py:11` |
 | RES-35 | Lịch sử git còn đoạn chép từ nguồn giấy phép hạn chế: viết lại hay giữ | platform | | chờ quyết định | Hỏi pháp chế nếu giao mã ra ngoài |

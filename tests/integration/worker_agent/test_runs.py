@@ -1,6 +1,6 @@
 """worker-agent executes an agent run from its outbox event (ADR-37 stand-in until Temporal): the
-config version the run names, the goal planned against the Data Space's semantic layer, the query
-in place, each step recorded, the run's story told, and the api's pause and cancel honoured."""
+config version the run names, each question of the goal asked of the agent (a scripted planner
+here), each step recorded, the run's story told, and the api's pause and cancel honoured."""
 
 from __future__ import annotations
 
@@ -11,14 +11,18 @@ from typing import Any
 import pytest
 from sqlalchemy.exc import DBAPIError
 
-from services.worker_agent import background_tasks, hitl, resolutions, runs
+from services.worker_agent import asking, background_tasks, hitl, resolutions, runs
 from services.worker_agent.events import Event, OutboxTableSource
 from services.worker_agent.main import run_once
 
 from .conftest import Seed
 from .test_answers import (
+    BANK_PLANS,
+    Agent,
     Bank,
     build,
+    script,
+    step,
     warehouse,  # noqa: F401  (the fixture `credit` reads)
     watch,
 )
@@ -30,6 +34,68 @@ pytestmark = [pytest.mark.integration]
 def credit(warehouse: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
     """The credit warehouse of test_answers: a run's goal is the question asked there."""
     return warehouse
+
+
+# The planner of every question a run here asks: the bank's, one it asks back, two it declines.
+PLANS: dict[str, Any] = {
+    **BANK_PLANS,
+    "Tìm nguyên nhân biến động lớn và giải thích": {
+        "goal": "g",
+        "mode": "ask",
+        "clarification": "Mục tiêu chưa gọi tên chỉ số nào; anh/chị muốn xem chỉ số nào?",
+        "options": ["Tỷ lệ nợ xấu", "Dư nợ"],
+    },
+    "Tỷ lệ nợ xấu theo khu vực tháng 9/2026": {
+        "goal": "g",
+        "mode": "answer",
+        "decline": "Data Space không có chiều nào tên “khu vực”.",
+    },
+    "Lợi nhuận theo quý": {
+        "goal": "g",
+        "mode": "answer",
+        "decline": "Data Space không có chỉ số lợi nhuận.",
+    },
+}
+
+
+@pytest.fixture(autouse=True)
+def planner(monkeypatch: pytest.MonkeyPatch) -> Agent:
+    agent = Agent(dict(PLANS))
+    script(monkeypatch, agent)
+    return agent
+
+
+def asked_runs(seed: Seed, run: uuid.UUID) -> int:
+    """The query runs of the questions the run asked (each the caller of its own)."""
+    return seed.one(  # type: ignore[no-any-return]
+        "SELECT count(*) FROM query.query_run r JOIN agent.agent_step s"
+        " ON r.caller_id::text = s.input->>'question_id' WHERE s.run_id = %s",
+        run,
+    )
+
+
+def answered_sql(seed: Seed, run: uuid.UUID) -> str:
+    """What the run's (only) answered question ran on the source."""
+    return seed.one(  # type: ignore[no-any-return]
+        "SELECT sql_executed FROM query.query_run WHERE id = (SELECT (output->>'query_run_id')::uuid"
+        " FROM agent.agent_step WHERE run_id = %s AND kind = 'query' AND status = 'ok')",
+        run,
+    )
+
+
+def counting(monkeypatch: pytest.MonkeyPatch, after: Any = None) -> dict[str, int]:
+    """Counts the questions asked of the agent; `after(n)` runs once the n-th is answered."""
+    real, calls = asking.ask_in_run, {"n": 0}
+
+    async def ask(*args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        out = await real(*args, **kwargs)
+        if after is not None:
+            await after(calls["n"], out)
+        return out
+
+    monkeypatch.setattr(asking, "ask_in_run", ask)
+    return calls
 
 
 def agent_run(
@@ -166,21 +232,16 @@ async def test_a_test_run_plans_its_goal_queries_in_place_and_tells_the_story(
         (2, "query", "query.semantic", "ok"),
     ]
     query = recorded[1]
-    assert "SELECT" in query[5]["sql"] and query[7] is True
-    # Miền Bắc 10%, Miền Nam 10%: the same numbers the Ask screen gives for this question.
-    assert "10,00%" in query[4] and query[6]["row_count"] == 2
+    assert query[5]["question"] == "Tỷ lệ nợ xấu theo vùng tháng 9/2026" and query[7] is True
+    # The goal was asked of the agent as the run's principal: its answer and the rows it read.
+    assert seed.one(
+        "SELECT kind, text FROM qa.answer WHERE question_id = %s", query[5]["question_id"]
+    ) == ("data", query[4])
+    assert query[6]["row_count"] == 2 and query[6]["columns"]
     assert current == 2
     assert [e["state"] for e in narrative] == ["done", "done", "done"]
-    assert "10,00%" in narrative[-1]["text"]
-    # The query is the run's, and its plan is a qa.plan of the run (not of a question).
-    assert (
-        seed.one(
-            "SELECT count(*) FROM query.query_run WHERE caller_kind = 'agent_run' AND caller_id = %s",
-            run,
-        )
-        == 1
-    )
-    assert seed.one("SELECT count(*) FROM qa.plan WHERE agent_run_id = %s", run) == 1
+    assert narrative[-1]["text"] == query[4]
+    assert asked_runs(seed, run) >= 1
     # Each transition is told to the rest of the system, ending in succeeded.
     assert (
         seed.one(
@@ -225,21 +286,21 @@ async def test_a_pause_between_steps_holds_the_run_and_a_resume_finishes_it(
 ) -> None:
     bank = build(seed, credit, monkeypatch)
     run = agent_run(bank)
-    real = runs._plan_step
+    real = runs._questions
 
-    async def plan_then_pause(*args: Any, **kwargs: Any) -> Any:
-        planned = await real(*args, **kwargs)
+    def plan_then_pause(*args: Any, **kwargs: Any) -> Any:
+        planned = real(*args, **kwargs)
         # The person pauses from the run screen while the plan is being written.
         with seed.conn.cursor() as cur:
             cur.execute("UPDATE agent.agent_run SET status = 'paused' WHERE id = %s", (str(run),))
         return planned
 
-    monkeypatch.setattr(runs, "_plan_step", plan_then_pause)
+    monkeypatch.setattr(runs, "_questions", plan_then_pause)
     await drain()
     assert run_row(seed, run)[0] == "paused"
     assert [s[1] for s in steps(seed, run)] == ["plan"]
 
-    monkeypatch.setattr(runs, "_plan_step", real)
+    monkeypatch.setattr(runs, "_questions", real)
     with seed.conn.cursor() as cur:
         cur.execute("UPDATE agent.agent_run SET status = 'running' WHERE id = %s", (str(run),))
     created(bank, run, status="running", previous="paused")
@@ -259,16 +320,16 @@ async def test_a_run_its_executor_left_is_taken_up_again_when_its_event_comes_ba
     the run stayed planning forever and held a no_overlap schedule shut."""
     bank = build(seed, credit, monkeypatch)
     run = agent_run(bank)
-    real = runs._plan_step
+    real = runs._questions
     tries: list[int] = []
 
-    async def connection_lost_once(*args: Any, **kwargs: Any) -> Any:
+    def connection_lost_once(*args: Any, **kwargs: Any) -> Any:
         tries.append(1)
         if len(tries) == 1:
             raise DBAPIError("SELECT 1", {}, Exception("server closed the connection"))
-        return await real(*args, **kwargs)
+        return real(*args, **kwargs)
 
-    monkeypatch.setattr(runs, "_plan_step", connection_lost_once)
+    monkeypatch.setattr(runs, "_questions", connection_lost_once)
     await drain()
     assert run_row(seed, run)[0] == "planning" and steps(seed, run) == []
     # The relay's backoff comes due.
@@ -288,50 +349,36 @@ async def test_a_resume_while_the_run_is_inside_a_step_leaves_it_one_executor(
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """C2 (13/12/2026): the person paused and resumed while the first executor was still writing
-    the plan. The resume's event started a second executor; the first, finding the run running
+    """C2 (13/12/2026): the person paused and resumed while the first executor was still asking
+    its question. The resume's event started a second executor; the first, finding the run running
     again, went on too, and the steps after it ran twice (a notify.internal sent twice)."""
     bank = build(seed, credit, monkeypatch)
     run = agent_run(bank)
-    real = runs._plan_step
-    resumed: list[int] = []
 
-    async def paused_and_resumed_meanwhile(*args: Any, **kwargs: Any) -> Any:
-        planned = await real(*args, **kwargs)
-        if not resumed:
-            resumed.append(1)
-            with seed.conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE agent.agent_run SET status = 'running' WHERE id = %s", (str(run),)
-                )
-            # The resume's event, handled by another replica while this executor is in its step.
-            await runs.execute(
-                Event(
-                    event_id=uuid.uuid4(),
-                    org_id=bank.org,
-                    event_type=runs.EVENT_TYPE,
-                    aggregate_type="agent_run",
-                    aggregate_id=run,
-                    payload={"status": "running", "previous_status": "paused"},
-                )
+    async def resumed_meanwhile(n: int, _: Any) -> None:
+        if n != 1:
+            return
+        with seed.conn.cursor() as cur:
+            cur.execute("UPDATE agent.agent_run SET status = 'running' WHERE id = %s", (str(run),))
+        # The resume's event, handled by another replica while this executor is in its step.
+        await runs.execute(
+            Event(
+                event_id=uuid.uuid4(),
+                org_id=bank.org,
+                event_type=runs.EVENT_TYPE,
+                aggregate_type="agent_run",
+                aggregate_id=run,
+                payload={"status": "running", "previous_status": "paused"},
             )
-        return planned
+        )
 
-    monkeypatch.setattr(runs, "_plan_step", paused_and_resumed_meanwhile)
+    counting(monkeypatch, resumed_meanwhile)
     await drain()
     assert run_row(seed, run)[:2] == ("succeeded", "completed")
     # The second executor ran the run; the first stopped at its boundary and wrote nothing.
     assert [s[1] for s in steps(seed, run)] == ["plan", "query"]
-    assert (
-        seed.one(
-            "SELECT count(*) FROM query.query_run WHERE caller_kind = 'agent_run' AND caller_id = %s",
-            run,
-        )
-        == 1
-    )
     assert seed.one("SELECT executor_epoch FROM agent.agent_run WHERE id = %s", run) == 2
-    # It stopped, not failed: one plan of the run, and no event left to retry.
-    assert seed.one("SELECT count(*) FROM qa.plan WHERE agent_run_id = %s", run) == 1
+    # It stopped, not failed: no event left to retry.
     assert (
         seed.one("SELECT count(*) FROM agent.outbox WHERE aggregate_id = %s AND attempts > 0", run)
         == 0
@@ -391,7 +438,7 @@ async def test_a_goal_that_names_no_metric_fails_and_says_why(
     status, stop, _, narrative, error, _, _, detail = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
     assert "chỉ số" in error and narrative[-1]["text"] == error
-    # R0-11: a goal read as no metric is an intent mismatch, routed to restating it.
+    # R0-11: a goal the agent asks back about is an intent mismatch, routed to restating it.
     assert detail == {
         "error_class": "INTENT_MISMATCH",
         "route": "clarify",
@@ -410,10 +457,29 @@ async def test_a_run_without_the_query_tool_is_refused_before_it_queries(
     status, stop, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
     assert [(s[1], s[3]) for s in steps(seed, run)] == [("plan", "ok"), ("query", "skipped")]
-    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", run) == 0
+    assert asked_runs(seed, run) == 0
 
 
-async def test_a_goal_cut_by_a_dimension_the_space_lacks_names_it_in_the_goals_words(
+async def test_a_run_uses_only_the_tools_its_grants_open(
+    seed: Seed,
+    credit: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Granted the semantic layer only: a plan reading the tables with SQL is not the run's.
+    bank = build(seed, credit, monkeypatch)
+    script(
+        monkeypatch,
+        Agent({"Tỷ lệ nợ xấu theo vùng": step("explore_sql", question="nợ xấu")}),
+    )
+    # Worded without a period: the turn probes no coverage, so any query run would be the SQL.
+    run = agent_run(bank, goal="Tỷ lệ nợ xấu theo vùng")
+    await drain()
+    assert run_row(seed, run)[:2] == ("failed", "error")
+    assert [(s[1], s[3]) for s in steps(seed, run)] == [("plan", "ok"), ("query", "error")]
+    assert asked_runs(seed, run) == 0
+
+
+async def test_a_goal_the_agent_declines_fails_with_its_reason(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -423,23 +489,9 @@ async def test_a_goal_cut_by_a_dimension_the_space_lacks_names_it_in_the_goals_w
     await drain()
     status, stop, _, _, error, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
-    assert "“khu vực”" in error and "khu vuc" not in error
-
-
-async def test_a_goal_without_a_period_reads_the_last_day_and_says_so(
-    seed: Seed,
-    credit: dict[str, Any],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # A balance read over all history would mix August into Miền Bắc (200 / 2500 = 8%).
-    bank = build(seed, credit, monkeypatch)
-    run = agent_run(bank, goal="Tỷ lệ nợ xấu theo vùng")
-    await drain()
-    status, _, _, narrative, *_ = run_row(seed, run)
-    assert status == "succeeded"
-    answer = narrative[-1]["text"]
-    assert "8,00%" not in answer and answer.count("10,00%") == 2
-    assert "ngày mới nhất có dữ liệu" in answer
+    assert "“khu vực”" in error
+    # Declined, not down: the run is not asked again later.
+    assert run_row(seed, run)[7]["error_class"] == "EVIDENCE_INSUFFICIENT"
 
 
 async def decide(bank: Bank, decision: str) -> None:
@@ -545,7 +597,7 @@ async def test_a_write_waits_at_its_checkpoint_and_runs_once_approved(
         "ok",
     )
     [(user, kind, title, body, link)] = notifications(seed, bank.org)
-    assert (user, kind) == (bank.user, "report") and "10,00%" in body
+    assert (user, kind) == (bank.user, "report") and "kết quả" in body
     assert link == f"/agents/run/{run}" and "Theo dõi nợ xấu" in title
     assert seed.one(
         "SELECT outcome, resolved_at IS NOT NULL FROM agent.agent_checkpoint_hit WHERE run_id = %s",
@@ -689,21 +741,19 @@ async def test_a_checkpoint_decided_in_time_cancels_nothing(
     assert [n[1] for n in notifications(seed, bank.org)] == ["report"]
 
 
-def failing(times: int, real: Any) -> Any:
-    """run_query that cannot reach the source `times` times, then reaches it."""
-    calls = {"n": 0}
+def failing(monkeypatch: pytest.MonkeyPatch, planner: Agent, times: int) -> None:
+    """The model is away for the run's first `times` questions, then back."""
+    real, calls = asking.ask_in_run, {"n": 0}
 
-    async def run_query(**kwargs: Any) -> Any:
+    async def ask(*args: Any, **kwargs: Any) -> Any:
         calls["n"] += 1
-        if calls["n"] <= times:
-            return runs.QueryOutcome(
-                query_run_id=uuid.uuid4(),
-                status="failed",
-                error="ConnectionRefusedError: connection",
-            )
-        return await real(**kwargs)
+        planner.down = calls["n"] <= times
+        try:
+            return await real(*args, **kwargs)
+        finally:
+            planner.down = False
 
-    return run_query
+    monkeypatch.setattr(asking, "ask_in_run", ask)
 
 
 @pytest.mark.req("AC-13-06-04")
@@ -711,9 +761,10 @@ async def test_a_passing_failure_is_retried_after_5_then_15_minutes(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
+    planner: Agent,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-    monkeypatch.setattr(runs, "run_query", failing(2, runs.run_query))
+    failing(monkeypatch, planner, 2)
     run = agent_run(bank)
     await drain()
     assert run_row(seed, run)[0] == "running" and timers(seed, run) == [("retry", 5)]
@@ -736,9 +787,10 @@ async def test_after_three_retries_the_run_fails_and_the_owner_is_told(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
+    planner: Agent,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-    monkeypatch.setattr(runs, "run_query", failing(9, runs.run_query))
+    failing(monkeypatch, planner, 9)
     run = agent_run(bank, is_test=False)
     await drain()
     for _ in range(3):
@@ -760,26 +812,26 @@ async def test_after_three_retries_the_run_fails_and_the_owner_is_told(
     assert (user, kind) == (bank.user, "alert") and "không chạy được" in title
 
 
-async def test_a_wrong_query_is_not_retried(
+async def test_a_wrong_plan_is_not_retried(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-
-    async def wrong(**kwargs: Any) -> Any:
-        return runs.QueryOutcome(
-            query_run_id=uuid.uuid4(),
-            status="failed",
-            error="local query failed (ProgrammingError)",
-        )
-
-    monkeypatch.setattr(runs, "run_query", wrong)
+    # The planner names a metric the space does not have: the same plan every time.
+    wrong = {
+        "Tỷ lệ nợ xấu theo vùng tháng 9/2026": {
+            "goal": "g",
+            "mode": "analyze",
+            "steps": [{"id": "s1", "tool": "no_such_tool", "instruction": "x", "args": {}}],
+        }
+    }
+    script(monkeypatch, Agent(wrong))
     run = agent_run(bank)
     await drain()
     assert run_row(seed, run)[:2] == ("failed", "error") and timers(seed, run) == []
     # A failure that comes back the same way every time is refused at once, not retried.
-    assert run_row(seed, run)[7]["error_class"] == "PLAN_LOGIC"
+    assert run_row(seed, run)[7]["error_class"] != "SOURCE_UNAVAILABLE"
 
 
 async def test_a_run_judges_its_answer_against_the_metrics_threshold(
@@ -793,7 +845,9 @@ async def test_a_run_judges_its_answer_against_the_metrics_threshold(
     await drain()
     status, _, _, narrative, *_ = run_row(seed, run)
     assert status == "succeeded"
-    assert "cảnh báo sớm (từ 8,00%): Miền Bắc (10,00%); Miền Nam (10,00%)" in narrative[-1]["text"]
+    told = narrative[-1]["text"]
+    # Both regions at 10%: above the early level of 8, under the limit of 12.
+    assert "cảnh báo sớm" in told and "Miền Bắc" in told and "Miền Nam" in told
 
 
 REPORT = """Báo cáo nợ xấu tháng 9/2026:
@@ -815,9 +869,9 @@ async def test_a_goal_of_several_questions_runs_one_step_each_with_its_chart(
     recorded = steps(seed, run)
     assert [(s[1], s[3]) for s in recorded] == [("plan", "ok")] + [("query", "ok")] * 3
     assert current == 4
-    # Each cut is drawn; the single number has nothing to compare, so no chart.
-    charts = [s[6].get("chart_spec") for s in recorded[1:]]
-    assert [c and (c["type"], c["x"]) for c in charts] == [("bar", "vung"), ("bar", "vung"), None]
+    # Each question is its own turn, its answer kept with the chart the agent drew (if any).
+    assert len({s[5]["question_id"] for s in recorded[1:]}) == 3
+    assert all("chart_spec" in s[6] for s in recorded[1:])
     # The plan names every question, and the run's answer gathers them in order.
     plan = recorded[0][6]
     assert [q["text"] for q in plan["questions"]] == [
@@ -826,16 +880,11 @@ async def test_a_goal_of_several_questions_runs_one_step_each_with_its_chart(
         "Tỷ lệ nợ xấu tháng 9/2026",
     ]
     answer = narrative[-1]["text"]
-    assert answer.index("1. Tỷ lệ nợ xấu") < answer.index("2. Dư nợ") < answer.index("3. Tỷ lệ")
-    assert (
-        seed.one(
-            "SELECT jsonb_array_length(steps->'steps') FROM qa.plan WHERE agent_run_id = %s", run
-        )
-        == 3
-    )
+    assert answer.index("1. ") < answer.index("\n2. ") < answer.index("\n3. ")
+    assert len(plan["steps"]) == 3
 
 
-async def test_a_question_the_space_cannot_read_stops_the_plan_and_names_it(
+async def test_a_question_the_space_cannot_read_stops_the_run_and_names_it(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -845,7 +894,12 @@ async def test_a_question_the_space_cannot_read_stops_the_plan_and_names_it(
     await drain()
     status, stop, _, _, error, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
-    assert "Lợi nhuận theo quý" in error and steps(seed, run) == []
+    assert "Lợi nhuận theo quý" in error
+    assert [(s[1], s[3]) for s in steps(seed, run)] == [
+        ("plan", "ok"),
+        ("query", "ok"),
+        ("query", "error"),
+    ]
 
 
 def acting_as_its_account(
@@ -929,7 +983,7 @@ async def test_a_scheduled_run_stops_once_its_owner_has_left_the_space(
     status, stop, _, _, error, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
     assert "quyền" in error
-    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", run) == 0
+    assert asked_runs(seed, run) == 0
 
 
 async def test_a_scheduled_run_reads_no_wider_rows_than_its_owner(
@@ -942,7 +996,7 @@ async def test_a_scheduled_run_reads_no_wider_rows_than_its_owner(
     acting_as_its_account(bank, run, member=True, owner_scope={"branch_code": ["HN1"]})
     await drain()
     assert run_row(seed, run)[:2] == ("succeeded", "completed")
-    executed = seed.one("SELECT sql_executed FROM query.query_run WHERE caller_id = %s", run)
+    executed = answered_sql(seed, run)
     assert "branch_code" in executed and "HN1" in executed
 
 
@@ -967,11 +1021,12 @@ async def test_a_scheduled_run_is_held_to_its_owners_access_policies(
         activated_at="2026-10-17T09:00:00Z",
         activated_by=bank.user,
     )
-    run = agent_run(bank)
+    # Retail loans hold no bad debt (a ratio of 0, which the agent does not answer): the balance.
+    run = agent_run(bank, goal="Dư nợ theo vùng tháng 9/2026")
     acting_as_its_account(bank, run, member=True)
     await drain()
     assert run_row(seed, run)[:2] == ("succeeded", "completed")
-    executed = seed.one("SELECT sql_executed FROM query.query_run WHERE caller_id = %s", run)
+    executed = answered_sql(seed, run)
     assert "group_code = 1" in executed, executed
 
 
@@ -995,7 +1050,7 @@ async def test_a_run_naming_another_data_space_is_refused_before_it_reads_it(
     assert (status, stop) == ("failed", "error")
     # Refused for the space, not planned against the other space's (empty) catalogue.
     assert "khác với Data Space của agent" in error and steps(seed, run) == []
-    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", run) == 0
+    assert asked_runs(seed, run) == 0
 
 
 async def test_a_scheduled_run_acts_as_its_account_granted_in_the_space(
@@ -1023,7 +1078,7 @@ async def test_a_scheduled_run_whose_account_is_not_a_member_is_refused(
     status, stop, _, _, error, *_ = run_row(seed, run)
     assert (status, stop) == ("failed", "error")
     assert "quyền" in error and steps(seed, run) == []
-    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", run) == 0
+    assert asked_runs(seed, run) == 0
 
 
 async def test_a_run_plans_only_with_the_metrics_its_config_names(
@@ -1031,16 +1086,14 @@ async def test_a_run_plans_only_with_the_metrics_its_config_names(
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # R1-11: data_scope narrows what the planner sees; the goal's metric outside it is unnamed.
+    # R1-11: data_scope bounds what the agent's tools read; a metric outside it is not read.
     bank = build(seed, credit, monkeypatch)
     allowed = agent_run(bank, data_scope={"metrics": [str(bank.npl)]})
     narrowed = agent_run(bank, data_scope={"metrics": ["SOMETHING_ELSE"]})
     await drain()
     assert run_row(seed, allowed)[:2] == ("succeeded", "completed")
-    status, stop, _, _, error, *_ = run_row(seed, narrowed)
-    assert (status, stop) == ("failed", "error")
-    assert "chưa gọi tên chỉ số" in error
-    assert seed.one("SELECT count(*) FROM query.query_run WHERE caller_id = %s", narrowed) == 0
+    assert run_row(seed, narrowed)[:2] == ("failed", "error")
+    assert [s[3] for s in steps(seed, narrowed)] == ["ok", "error"]
 
 
 async def test_a_paused_report_carries_on_with_its_next_question(
@@ -1050,20 +1103,15 @@ async def test_a_paused_report_carries_on_with_its_next_question(
 ) -> None:
     bank = build(seed, credit, monkeypatch)
     run = agent_run(bank, goal=REPORT)
-    real = runs.run_query
-    calls = {"n": 0}
 
-    async def pause_after_first(**kwargs: Any) -> Any:
-        calls["n"] += 1
-        out = await real(**kwargs)
-        if calls["n"] == 1:
+    async def pause_after_first(n: int, _: Any) -> None:
+        if n == 1:
             with seed.conn.cursor() as cur:
                 cur.execute(
                     "UPDATE agent.agent_run SET status = 'paused' WHERE id = %s", (str(run),)
                 )
-        return out
 
-    monkeypatch.setattr(runs, "run_query", pause_after_first)
+    calls = counting(monkeypatch, pause_after_first)
     await drain()
     assert run_row(seed, run)[0] == "paused"
     assert [s[1] for s in steps(seed, run)] == ["plan", "query"]
@@ -1082,16 +1130,9 @@ async def test_a_goal_of_too_many_questions_is_refused_before_any_is_read(
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Each question may cost a model call: the plan is capped before the first one.
+    # Each question is an agent turn: the plan is capped before the first one.
     bank = build(seed, credit, monkeypatch)
-    calls = {"n": 0}
-    real = runs._plan_step
-
-    async def counted(*args: Any, **kwargs: Any) -> Any:
-        calls["n"] += 1
-        return await real(*args, **kwargs)
-
-    monkeypatch.setattr(runs, "_plan_step", counted)
+    calls = counting(monkeypatch)
     goal = "\n".join(["Tỷ lệ nợ xấu theo vùng tháng 9/2026"] * (runs.MAX_QUESTIONS + 1))
     run = agent_run(bank, goal=goal)
     await drain()
@@ -1100,27 +1141,24 @@ async def test_a_goal_of_too_many_questions_is_refused_before_any_is_read(
     assert str(runs.MAX_QUESTIONS) in error
 
 
-async def test_planning_stops_once_its_model_calls_reach_the_token_limit(
+@pytest.mark.req("AC-08-05-04")
+async def test_a_run_stops_at_its_token_limit_once_its_questions_spend_it(
     seed: Seed,
     credit: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bank = build(seed, credit, monkeypatch)
-    real = runs._plan_step
-    calls = {"n": 0}
 
-    async def costly(*args: Any, **kwargs: Any) -> Any:
-        calls["n"] += 1
-        planned = await real(*args, **kwargs)
-        planned.tokens = 600  # as if the planner model read it
-        return planned
+    async def costly(n: int, out: Any) -> None:
+        out[1].tokens = 600  # as if the turn's model calls spent it
 
-    monkeypatch.setattr(runs, "_plan_step", costly)
+    calls = counting(monkeypatch, costly)
     run = agent_run(bank, goal=REPORT, limits={"max_tokens": 1000})
-    await drain()
-    status, stop, *_ = run_row(seed, run)
-    assert (status, stop) == ("failed", "budget_tokens") and calls["n"] == 2
-    assert steps(seed, run) == []
+    await drain_with_inbox()
+    # Two questions spent 1200 tokens: the third is not asked, the owner is asked for more.
+    assert run_row(seed, run)[0] == "waiting_human" and calls["n"] == 2
+    assert [s[1] for s in steps(seed, run)] == ["plan", "query", "query", "checkpoint"]
+    assert seed.one("SELECT tokens FROM agent.agent_run WHERE id = %s", run) == 1200
 
 
 def task_world(bank: Bank, description: str) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:

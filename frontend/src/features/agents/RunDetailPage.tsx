@@ -17,7 +17,7 @@ import { useV1, useV1Mutation } from '../../lib/v1/useV1';
 import { ChartRenderer } from '../ask/components/ChartRenderer';
 import { FailedRun } from './FailedRun';
 import { PlanEditDrawer } from './PlanEditDrawer';
-import { SpanDetail, TraceWaterfall, defaultSpan } from './RunTrace';
+import { SpanDetail, TraceWaterfall, useSpanPick } from './RunTrace';
 import { createQualityRule } from '../../lib/v1/dataProducts';
 import { resultParts, ruleSuggestions, type RuleSuggestion } from './runResults';
 import { PLAN_STEP, runStatus } from './runStatus';
@@ -76,10 +76,8 @@ function RunBody({ run, view, onView }: { run: AgentRun; view: View; onView: (v:
   const [editingPlan, setEditingPlan] = useState(false);
   const stopped = run.status === 'paused' || run.status === 'waiting_human';
   const canEditPlan = stopped && (run.plan ?? []).some((s) => s.state !== 'done');
-  const [picked, setPicked] = useState<number>();
   const steps = run.steps ?? [];
-  const spanSeq = picked ?? defaultSpan(steps);
-  const span = steps.find((s) => s.seq === spanSeq);
+  const { seq: spanSeq, step: span, pick } = useSpanPick(steps);
   const status = runStatus(run);
   const open = LIVE.includes(run.status) || run.status === 'paused';
   const minutes = run.started_at
@@ -203,7 +201,7 @@ function RunBody({ run, view, onView }: { run: AgentRun; view: View; onView: (v:
               <Suggestions steps={steps} />
             </>
           ) : (
-            <TraceWaterfall run={run} steps={steps} selected={spanSeq} onSelect={setPicked} />
+            <TraceWaterfall run={run} steps={steps} selected={spanSeq} onSelect={pick} />
           )}
         </div>
         <aside className="flex w-[380px] shrink-0 flex-col border-l border-border bg-background px-da-2xl pt-da-xl max-[1279px]:hidden">

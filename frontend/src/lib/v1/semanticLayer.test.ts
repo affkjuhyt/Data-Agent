@@ -85,7 +85,7 @@ describe('readContextEval', () => {
 
     expect(view.data_space_name).toBe('Rủi ro tín dụng');
     expect(view.kpis[1]).toMatchObject({ value: '10 / 12', note: 'tỷ lệ 83,3%' });
-    expect(view.misses[0]).toEqual({
+    expect(view.misses[0]).toMatchObject({
       question: 'Nợ xấu miền Bắc?',
       expected: '{"scope":"Miền Bắc"}',
       understood: '{"scope":"25 tỉnh"}',

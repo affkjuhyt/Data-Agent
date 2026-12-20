@@ -1,0 +1,82 @@
+# Monthly partitions for the current month and the next three, every day, in both databases
+# (public.da_ensure_month_partitions, backend/schema/csdl/gen_ddl.py). Idempotent: a run that failed
+# is mended by the next; past three months without it, rows land in the *_default partitions.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: partition-maintenance
+  namespace: dataagent-service
+  labels:
+    app: partition-maintenance
+    app.kubernetes.io/part-of: dataagent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: partition-maintenance-env
+  namespace: dataagent-service
+  labels:
+    app: partition-maintenance
+    app.kubernetes.io/part-of: dataagent
+data:
+  PGHOST: postgres.dataagent-database.svc.cluster.local
+  PGPORT: '8300'
+  PGUSER: svc_partition_maint
+  PARTITION_DATABASES: dataagent dataagent_audit
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: partition-maintenance
+  namespace: dataagent-service
+  labels:
+    app: partition-maintenance
+    app.kubernetes.io/part-of: dataagent
+spec:
+  schedule: 15 3 * * *
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: partition-maintenance
+            app.kubernetes.io/part-of: dataagent
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: partition-maintenance
+            image: postgres:16-alpine
+            command:
+            - sh
+            - -c
+            - |
+              set -eu
+              # Postgres restarting (a deploy) fails a run at once; wait as postgres-backup does.
+              waited=0
+              until pg_isready -q -t 5; do
+                waited=$((waited + 10))
+                if [ "$waited" -gt 600 ]; then echo "[partitions] postgres not ready after 10 min"; exit 1; fi
+                sleep 5
+              done
+              for db in ${PARTITION_DATABASES}; do
+                created=$(psql -v ON_ERROR_STOP=1 -At -d "${db}" -c "SELECT public.da_ensure_month_partitions(3)")
+                echo "[partitions] ${db}: ${created} created"
+              done
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                cpu: 200m
+                memory: 128Mi
+            envFrom:
+            - configMapRef:
+                name: partition-maintenance-env
+            - secretRef:
+                name: partition-maintenance-secrets
+          enableServiceLinks: false
+          serviceAccountName: partition-maintenance

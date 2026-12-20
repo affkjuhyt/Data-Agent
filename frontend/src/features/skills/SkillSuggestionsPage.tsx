@@ -6,7 +6,9 @@ import { Button } from '../../design-system/Button';
 import { EmptyState } from '../../design-system/EmptyState';
 import { useToast } from '../../design-system/Toast';
 import { formatDateTime } from '../../lib/formatVN';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import {
+  acceptSkillSuggestion,
   dismissSkillSuggestion,
   listSkillSuggestions,
   type SkillSuggestion,
@@ -73,6 +75,7 @@ function SuggestionRow({ suggestion }: { suggestion: SkillSuggestion }) {
   // A dismissed row stays busy until the refetched list drops it.
   const [dismissed, setDismissed] = useState(false);
   const seed = suggestion.session_ids[0];
+  const canCreate = useCapabilities().has('create_skill');
 
   const dismiss = useV1Mutation(() => dismissSkillSuggestion(suggestion.id), {
     invalidates: [['listSkillSuggestions']],
@@ -86,6 +89,16 @@ function SuggestionRow({ suggestion }: { suggestion: SkillSuggestion }) {
     onError: (e) => toast({ tone: 'error', message: `Không bỏ qua được: ${e.message}` }),
   });
 
+  // The accepted suggestion leaves the list; the new draft opens in the editor.
+  const accept = useV1Mutation(() => acceptSkillSuggestion(suggestion.id), {
+    invalidates: [['listSkillSuggestions'], ['listSkills']],
+    onSuccess: (skill) => {
+      toast({ tone: 'success', message: `Đã nhận đề xuất thành kỹ năng nháp “${skill.name}”.` });
+      navigate('agents', 'SKILL_EDITOR', skill.id);
+    },
+    onError: (e) => toast({ tone: 'error', message: `Không nhận được đề xuất: ${e.message}` }),
+  });
+
   return (
     <li className="flex flex-col gap-da-md border-b border-border py-da-xl">
       <div className="flex items-start gap-[20px]">
@@ -93,12 +106,6 @@ function SuggestionRow({ suggestion }: { suggestion: SkillSuggestion }) {
           <h2 className="text-foreground da-heading-3">{suggestion.title}</h2>
           <p className="text-muted-foreground da-caption">{suggestion.repeat_text}</p>
           <p className="text-foreground da-body-small">{suggestion.steps.join(' → ')}</p>
-          {/* Who repeated the chain is PROPOSAL: the api counts people (user_count), names none. */}
-          {suggestion.used_by.length > 0 && (
-            <p className="text-muted-foreground da-caption">
-              Dùng bởi: {suggestion.used_by.join(', ')}
-            </p>
-          )}
         </div>
         <div className="flex shrink-0 items-center gap-da-md">
           <Button kind="ghost" loading={dismiss.pending || dismissed} onClick={() => dismiss.run()}>
@@ -110,6 +117,11 @@ function SuggestionRow({ suggestion }: { suggestion: SkillSuggestion }) {
               onClick={() => setShowOccurrences((value) => !value)}
             >
               Xem các lần lặp
+            </Button>
+          )}
+          {canCreate && (
+            <Button loading={accept.pending} onClick={() => accept.run()}>
+              Nhận đề xuất
             </Button>
           )}
           <Button

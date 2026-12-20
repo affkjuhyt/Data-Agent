@@ -71,9 +71,9 @@ async def update_organization(
             organization.updated_at = now()
             organization.updated_by = principal.user_id
             await session.flush()
-            # Straight into the audit log, as record_self_approval does: the org.outbox
-            # audit.requested event has no consumer. Written after the flush and before the
-            # commit, so a failed audit write rolls the change back.
+            # Straight into the audit log, as record_self_approval does, not through the outbox:
+            # written after the flush and before the commit, a failed audit write rolls the
+            # change back.
             await append(
                 principal.org_id,
                 actor_kind="user",

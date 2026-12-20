@@ -241,9 +241,13 @@ ngang một bước hay một lần gọi model. Hết thì lượt sang `compos
 
 ### 7.5 Lớp lỗi của lượt chạy agent
 
-Lượt chạy agent theo mục tiêu (`wa/runs.py`, không phải Hỏi đáp) đọc lớp lỗi từ chỗ nó hỏng, không để model đoán, và đi
-theo bảng `wa/failures.ROUTES`: thiếu dữ liệu trực tiếp hay gián tiếp, kế hoạch sai, câu SQL bị chặn, kết quả sai hợp đồng,
-thiếu bằng chứng là từ chối với mã của lớp; sai ý định là hỏi lại; nguồn không phản hồi được thử lại sau 5, 15, 60 phút.
+Lượt chạy agent theo mục tiêu (`wa/runs.py`) hỏi agent từng câu của mục tiêu (`wa/asking.py`), như một người hỏi, với
+quyền của người chạy và trong `data_scope` của cấu hình; lượt hỏi không ghi thành run riêng, token và lời gọi model của nó
+vào bước của lượt chạy (`turn_trace.collected`). Câu không được trả lời bằng số liệu đọc lớp lỗi từ mã từ chối của lượt hỏi
+(`failures.of_refusal`), không để model đoán, và đi theo bảng `wa/failures.ROUTES`: thiếu dữ liệu trực tiếp hay gián tiếp,
+kế hoạch sai, kết quả sai hợp đồng, thiếu bằng chứng là từ chối với mã của lớp; agent hỏi lại là sai ý định; model hay
+nguồn không phản hồi (`TOOL_UNAVAILABLE`) được hỏi lại sau 5, 15, 60 phút. Bước giữ câu hỏi, câu trả lời, query run của
+figure, các dòng đầu và biểu đồ agent vẽ; câu trả lời được đối chiếu ngưỡng theo dõi của chỉ số.
 Một lớp lặp quá số lần đường của nó cho thì lượt dừng. `failures.is_transient` cũng phân biệt lỗi tạm thời cho công cụ.
 
 ## 8. Công cụ
@@ -255,7 +259,10 @@ Công cụ (`agentic/tools/base.Tool`) có `name`, `title` (động từ đậm 
 
 - Công cụ đọc hoặc tính, không bao giờ viết câu cho câu trả lời. Kết quả vào workspace thành dataset (hoặc trích dẫn) và
   về model thành `observation` ngắn (tối đa 3 000 ký tự). `detail` là thứ dòng thời gian hiện, không có SQL hay dòng dữ liệu.
-- Mọi lời gọi (engine và chuyên gia) qua `Tool.call`, nơi kiểm chế độ thời điểm (§8.3) trước `run`.
+- Mọi lời gọi (engine và chuyên gia) qua `Tool.call`, nơi kiểm chế độ thời điểm (§8.3) trước `run`, và công cụ phạm
+  vi cho phép: một agent run chỉ có các công cụ mà grant của cấu hình mở (`data_scope.GRANTED_TOOLS`: `query.semantic`
+  mở danh mục và chỉ số, `query.sql` mở SQL và các công cụ theo nghĩa, `compute.run` mở `analyze`, `doc.search` mở tài liệu; `ask_user` luôn có). Công cụ ngoài
+  phạm vi trả `forbidden`; thẻ của planner, của review và của chuyên gia cũng chỉ liệt kê công cụ trong phạm vi.
 - `timeout_seconds` mặc định 180 giây, trên timeout truy vấn của nguồn, để chỉ bắt công cụ treo.
 - `ToolArgs` coi `null` của một tham số có mặc định và không nhận `null` là tham số bị bỏ.
 

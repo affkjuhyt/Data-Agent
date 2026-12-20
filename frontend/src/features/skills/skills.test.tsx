@@ -16,12 +16,17 @@ import SkillVersionsPage from './SkillVersionsPage';
 
 const navigate = vi.fn();
 let routeId = '';
+const held = vi.hoisted(() => ({ capabilities: new Set<string>() }));
 vi.mock('../../AppStateContext', () => ({ useAppState: () => ({ navigate, routeId }) }));
+vi.mock('../../components/shell/useCapabilities', () => ({
+  useCapabilities: () => held.capabilities,
+}));
 
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   routeId = '';
+  held.capabilities = new Set(['approve', 'create_skill']);
   server.resetHandlers(...createHandlers());
 });
 afterEach(() => navigate.mockReset());
@@ -194,5 +199,167 @@ describe('SkillsToolsPage', () => {
     expect(await screen.findByText('Agent đề xuất kỹ năng mới')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Đối soát hai nguồn/ }));
     expect(navigate).toHaveBeenCalledWith('agents', 'SKILL_RUN', 'sk-reconcile');
+  });
+});
+
+describe('tools and skills show what the api has', () => {
+  const agentWith = (id: string, name: string, tools: object[]) => ({
+    id,
+    name,
+    status: 'active',
+    current_config: { tools },
+  });
+
+  it('tool panel lists the agents using it', async () => {
+    const agents = [
+      agentWith('a-1', 'Agent Đối soát', [
+        {
+          tool: 'notify.send',
+          permission_level: 'send_external',
+          requires_checkpoint: true,
+          allowed_targets: ['0190a1b2-0000-7000-8000-000000000001'],
+        },
+      ]),
+      agentWith('a-2', 'Agent Báo cáo', [
+        { tool: 'query.run', permission_level: 'read', requires_checkpoint: false },
+      ]),
+    ];
+    server.use(
+      http.get('*/v1/agents', () => HttpResponse.json({ items: agents, next_page_token: '' })),
+      http.get('*/v1/agents/:id', ({ params }) =>
+        HttpResponse.json(agents.find((a) => a.id === params.id)),
+      ),
+    );
+    wrap(<SkillsToolsPage />);
+    fireEvent.click(await screen.findByRole('row', { name: 'Mở notify.send' }));
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });
+    expect(within(panel).getByText('Checkpoint mặc định')).toBeInTheDocument();
+    expect(within(panel).getByText('approve')).toBeInTheDocument();
+    expect(await within(panel).findByText('Agent Đối soát')).toBeInTheDocument();
+    expect(
+      within(panel).getByText(/Gửi ra ngoài · cần checkpoint · 1 đích được phép/),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByText('Agent Báo cáo')).not.toBeInTheDocument();
+  });
+
+  it('reads the agents only when a panel opens, and says so when the list is incomplete', async () => {
+    const detailReads: string[] = [];
+    const agents = [agentWith('a-1', 'Agent Đối soát', []), agentWith('a-2', 'Agent Báo cáo', [])];
+    server.use(
+      http.get('*/v1/agents', () => HttpResponse.json({ items: agents, next_page_token: '' })),
+      http.get('*/v1/agents/:id', ({ params }) => {
+        detailReads.push(String(params.id));
+        return params.id === 'a-2'
+          ? HttpResponse.json({ title: 'x', status: 500, code: 'internal' }, { status: 500 })
+          : HttpResponse.json(agents[0]);
+      }),
+    );
+    wrap(<SkillsToolsPage />);
+    const row = await screen.findByRole('row', { name: 'Mở notify.send' });
+    expect(detailReads).toEqual([]);
+    fireEvent.click(row);
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });
+    expect(
+      await within(panel).findByText(/Không tải được danh sách agent dùng công cụ/),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByText(/Chưa agent nào được gán/)).toBeNull();
+    expect(detailReads).toContain('a-2');
+  });
+
+  it('skips an agent the viewer may not open and follows the next page', async () => {
+    const agents = [
+      agentWith('a-1', 'Agent Một', []),
+      agentWith('a-2', 'Agent Hai', [
+        {
+          tool: 'notify.send',
+          permission_level: 'send_external',
+          requires_checkpoint: true,
+          allowed_targets: null,
+        },
+      ]),
+    ];
+    server.use(
+      http.get('*/v1/agents', ({ request }) =>
+        new URL(request.url).searchParams.get('page_token')
+          ? HttpResponse.json({ items: [agents[1]], next_page_token: '' })
+          : HttpResponse.json({ items: [agents[0]], next_page_token: 'p2' }),
+      ),
+      http.get('*/v1/agents/:id', ({ params }) =>
+        params.id === 'a-1'
+          ? HttpResponse.json({ title: 'x', status: 403, code: 'forbidden' }, { status: 403 })
+          : HttpResponse.json(agents[1]),
+      ),
+    );
+    wrap(<SkillsToolsPage />);
+    fireEvent.click(await screen.findByRole('row', { name: 'Mở notify.send' }));
+    const panel = await screen.findByRole('complementary', { name: 'Chi tiết notify.send' });
+    expect(await within(panel).findByText('Agent Hai')).toBeInTheDocument();
+    expect(within(panel).getByText(/không giới hạn đích/)).toBeInTheDocument();
+  });
+
+  it('skills list shows runnable reason and replaced-by', async () => {
+    wrap(<SkillLibraryPage />);
+    await screen.findByRole('button', { name: 'Phân nhóm khách hàng' });
+    expect(screen.getByText('Thay bằng Phân rã biến động')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Không chạy được: Kỹ năng đọc bảng bạn không có quyền xem/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Có bản đang thử').length).toBeGreaterThan(0);
+    for (const header of ['Nhóm', 'Nguồn gốc', 'Cập nhật'])
+      expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
+    expect(screen.getByText('Đối soát')).toBeInTheDocument();
+    expect(screen.getAllByText('Từ phiên').length).toBeGreaterThan(0);
+  });
+
+  it('no agent_count or pass_rate column', async () => {
+    const { unmount } = wrap(<SkillLibraryPage />);
+    await screen.findByRole('button', { name: 'Phân rã biến động' });
+    expect(screen.queryByRole('columnheader', { name: /agent|đạt/i })).toBeNull();
+    unmount();
+    // The cards of the skills tab no longer say "N agent" or "đạt N%".
+    wrap(<SkillsToolsPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Kỹ năng/ }));
+    await screen.findByRole('button', { name: /Đối soát hai nguồn/ });
+    expect(screen.queryByText(/\d+ agent|đạt \d+%|chưa gán agent/)).toBeNull();
+  });
+
+  it('retire a skill version', async () => {
+    routeId = 'sk-segment';
+    wrap(<SkillVersionsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ngừng dùng v2' }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ngừng dùng' }));
+    expect(await within(dialog).findByText('Ghi lý do ngừng dùng.')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Lý do ngừng dùng'), {
+      target: { value: 'Đã có bản thay thế' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ngừng dùng' }));
+    expect(await screen.findByText(/Đã ngừng Phân nhóm khách hàng v2/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Ngừng dùng v2' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('retire is hidden without the approve capability', async () => {
+    held.capabilities = new Set();
+    routeId = 'sk-segment';
+    wrap(<SkillVersionsPage />);
+    await screen.findByText(/3 phiên bản/);
+    expect(screen.queryByRole('button', { name: /Ngừng dùng v/ })).toBeNull();
+  });
+
+  it('accept a skill suggestion', async () => {
+    wrap(<SkillSuggestionsPage />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Nhận đề xuất' }))[0]);
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('agents', 'SKILL_EDITOR', 'sk-suggested-1'),
+    );
+  });
+
+  it('accept is hidden without create_skill', async () => {
+    held.capabilities = new Set();
+    wrap(<SkillSuggestionsPage />);
+    await screen.findByText('Đối soát số với báo cáo đã nộp');
+    expect(screen.queryByRole('button', { name: 'Nhận đề xuất' })).toBeNull();
   });
 });

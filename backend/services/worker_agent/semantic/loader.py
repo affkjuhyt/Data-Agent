@@ -16,6 +16,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +40,24 @@ class Overlay:
     metric_version_ids: frozenset[uuid.UUID] = field(default_factory=frozenset)
     synonym_ids: frozenset[uuid.UUID] = field(default_factory=frozenset)
     relationship_ids: frozenset[uuid.UUID] = field(default_factory=frozenset)
+
+    def as_payload(self) -> dict[str, list[str]]:
+        """As a question's event carries it, so the agent reads the layer the proposal leaves."""
+        return {
+            name: sorted(str(i) for i in getattr(self, name))
+            for name in ("metric_version_ids", "synonym_ids", "relationship_ids")
+        }
+
+    @classmethod
+    def of(cls, raw: Any) -> Overlay | None:
+        if not isinstance(raw, dict):
+            return None
+        return cls(
+            *(
+                frozenset(uuid.UUID(str(i)) for i in raw.get(name) or [])
+                for name in ("metric_version_ids", "synonym_ids", "relationship_ids")
+            )
+        )
 
 
 @dataclass

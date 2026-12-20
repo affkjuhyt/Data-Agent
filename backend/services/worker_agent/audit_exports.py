@@ -21,7 +21,7 @@ with `verify`; it is not a public-key signature a third party can check alone. W
 job fails rather than ship an unsigned file.
 
 svc_audit_worker reads audit_log and export_job and moves a job queued → running → ready/failed
-(routines/audit.sql, v3_0034); it cannot write the log. The export itself is in the log already:
+(routines/audit.sql, v3_0034); it never changes the log. The export itself is in the log already:
 the api appended `audit.export_requested` when it was asked for.
 """
 

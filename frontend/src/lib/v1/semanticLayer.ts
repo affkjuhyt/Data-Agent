@@ -21,6 +21,8 @@ export interface EntityNode {
   /** "Core · customers" */
   source_text: string;
   columns: string[];
+  /** The primary table: what a new relationship joins on; null for an entity with none. */
+  dataset_id: string | null;
   /** A mock frame may still send these. The diagram ignores them and lays nodes out from relationships. */
   x: number;
   y: number;
@@ -35,6 +37,8 @@ export interface EntityDetail {
   synonyms: string[];
   metrics: string[];
   more_metrics: number;
+  dimensions: components['schemas']['EntityDimension'][];
+  measures: components['schemas']['EntityMeasure'][];
   /** The joins of the entity's table, one row each: the diagram draws one line per pair of
    * entities, so roles of the same calendar (order, ship, due date) only part here. */
   relationships: EntityRelationshipRow[];
@@ -109,6 +113,7 @@ export function readEntityModel(raw: EntityPageWire): EntityModel {
       name: entity.name,
       source_text: entity.primary_dataset?.name ?? 'Chưa gắn bảng',
       columns: entity.key_columns,
+      dataset_id: entity.primary_dataset?.id ?? null,
       x: 0,
       y: 0,
       ...entity.display,
@@ -120,22 +125,19 @@ export function readEntityModel(raw: EntityPageWire): EntityModel {
 
 /** Without `display`: the keys, the primary table and the metrics; the api has no synonyms here. */
 export function readEntityDetail(raw: EntityDetailWire): EntityDetail {
-  const dimensions = (raw.dimensions ?? []).map((d) => d.name);
-  const facts = [
-    { label: 'Khoá', value: raw.key_columns.join(', ') || 'Chưa xác định' },
-    ...(dimensions.length ? [{ label: 'Chiều', value: dimensions.join(', ') }] : []),
-  ];
   return {
     key: raw.key,
     name: raw.name,
     description: raw.description ?? '',
-    facts,
+    facts: [{ label: 'Khoá', value: raw.key_columns.join(', ') || 'Chưa xác định' }],
     sources: raw.primary_dataset
       ? [{ label: raw.primary_dataset.name, role: 'Chính', tone: 'success' }]
       : [],
     synonyms: [],
     metrics: (raw.metrics ?? []).map((metric) => metric.display_name ?? metric.code),
     more_metrics: 0,
+    dimensions: raw.dimensions ?? [],
+    measures: raw.measures ?? [],
     relationships: (raw.relationships ?? []).map((r) => ({
       id: r.id,
       text: `${r.from_entity ?? 'bảng'}(${r.from_columns.join(', ')}) → ${r.to_entity ?? 'bảng'}(${r.to_columns.join(', ')})`,
@@ -170,6 +172,33 @@ export const getEntity = async (key: string) => {
   const synonyms = await activeSynonyms({ target_kind: 'entity', target_id: raw.id });
   return { ...entity, synonyms: synonyms.map((s) => s.phrase) };
 };
+
+/** POST /v1/relationships (steward): the join is declared and waits for review (BR-100). */
+export const createRelationship = async (body: components['schemas']['RelationshipCreate']) =>
+  ok<components['schemas']['RelationshipView']>(api.POST('/v1/relationships', { body }));
+
+/** GET /v1/entity-links: the links waiting for a decision (admin_data or steward). */
+export const listPendingEntityLinks = async () =>
+  ok<Page<components['schemas']['EntityLinkView']>>(
+    api.GET('/v1/entity-links', { params: { query: { status: 'pending', page_size: 100 } } }),
+  );
+
+/** `confirmed` must point at the reference catalogue (BR-169): the route refuses it without one. */
+export const decideEntityLink = async (
+  id: string,
+  status: 'confirmed' | 'rejected',
+  referenceEntityId: string | null = null,
+) =>
+  ok<components['schemas']['EntityLinkView']>(
+    api.POST('/v1/entity-links/{id}:decide', {
+      params: { path: { id } },
+      body: { status, reference_entity_id: referenceEntityId },
+    }),
+  );
+
+/** The columns of a table, for the pickers of a new relationship. */
+export const getDatasetColumns = async (id: string) =>
+  (await ok(api.GET('/v1/datasets/{id}', { params: { path: { id } } }))).columns ?? [];
 
 /** Asks for an active join to go: a proposal someone else decides in the inbox; it stays active
  * until then. */
@@ -322,11 +351,14 @@ export interface ContextEval {
     label: string;
     change: string;
     correct: number;
+    total: number;
+    /** "97,5%", or "—" while the run has no pass rate. */
+    rate: string;
     delta: number;
-    result: 'published' | 'released' | 'blocked';
+    result: 'published' | 'released' | 'blocked' | 'running' | 'failed';
   }[];
   latest_run_label: string;
-  misses: { question: string; expected: string; understood: string; cause: string }[];
+  misses: { id: string; question: string; expected: string; understood: string; cause: string }[];
 }
 
 export type EvalSetWire = components['schemas']['EvalSetDetail'] & {
@@ -334,7 +366,8 @@ export type EvalSetWire = components['schemas']['EvalSetDetail'] & {
 };
 export type EvalSetRowWire = components['schemas']['EvalSetView'];
 
-const textFrom = (value: unknown): string => {
+/** What an item's input, expectation or answer says: its `question` or `text`, else the json. */
+export const textFrom = (value: unknown): string => {
   if (typeof value === 'string') return value;
   if (typeof value === 'object' && value !== null) {
     // An item's input is {question}, its expectation and the run's answer often {text}.
@@ -393,16 +426,21 @@ export function readContextEval(raw: EvalSetWire): ContextEval {
       label: `#${run.id.slice(0, 8)} · ${run.started_at.slice(8, 10)}/${run.started_at.slice(5, 7)}`,
       change: run.subject_version,
       correct: run.passed,
+      total: run.item_count,
+      rate: rate(run.pass_rate) === null ? '—' : `${rate(run.pass_rate)}%`,
       delta: -run.regressions,
       result:
-        run.status !== 'completed' || run.regressions > 0
-          ? 'blocked'
-          : run.id === latest?.id
-            ? 'published'
-            : 'released',
+        run.status === 'running' || run.status === 'failed'
+          ? run.status
+          : run.regressions > 0
+            ? 'blocked'
+            : run.id === latest?.id
+              ? 'published'
+              : 'released',
     })),
     latest_run_label: latest ? `#${latest.id.slice(0, 8)}` : '—',
     misses: (raw.failures ?? []).map((failure) => ({
+      id: failure.item.id,
       question: textFrom(failure.item.input),
       expected: textFrom(failure.item.expected),
       understood: textFrom(failure.result.actual),

@@ -66,14 +66,15 @@ REVOKE UPDATE, DELETE ON audit.audit_log FROM svc_audit;
 
 -- covers: audit.export_job#0 (no DDL: org_isolation is generated; the file is written by the export worker from the masked before/after columns, which already hold no personal data, BR-138)
 
--- D5.2 (12/10/2026, widened 11/11/2026): svc_audit_worker is worker-agent's role for audit exports:
--- it releases an approved one and writes the file (services/worker_agent/audit_exports.py). It
--- reads export_job and the log rows a job names, and moves a job's state; it never writes
--- audit_log, security_event or outbox. org_isolation applies to every role, so it stays inside the
--- organisation it sets.
+-- D5.2: svc_audit_worker is worker-agent's role in the audit database. It releases and writes
+-- audit exports (services/worker_agent/audit_exports.py): reads export_job and the log rows a job
+-- names, and moves a job's state. It also appends the audit.requested events of every outbox
+-- (services/worker_agent/audit_requests.py): INSERT only, chain_hash sets seq and hash, and it
+-- never updates or deletes the log, nor writes security_event or outbox. org_isolation applies to
+-- every role, so it stays inside the organisation it sets.
 GRANT USAGE ON SCHEMA audit TO svc_audit_worker;
 GRANT SELECT ON audit.export_job TO svc_audit_worker;
-GRANT SELECT ON audit.audit_log TO svc_audit_worker;
+GRANT SELECT, INSERT ON audit.audit_log TO svc_audit_worker;
 GRANT UPDATE (status, approved_by, approved_at, self_approved, object_key, signature, expires_at, updated_at)
   ON audit.export_job TO svc_audit_worker;
 -- Only a job still moving is the worker's to change; export_job_worker_step decides how.

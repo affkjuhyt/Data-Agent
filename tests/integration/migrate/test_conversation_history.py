@@ -1,4 +1,4 @@
-"""qa.conversation for the chat history: pinned_at, a required last_question_at, the live-rows index (v3_0090)."""
+"""qa.conversation for the chat history: pinned_at, a required last_question_at, the live-rows index (v3_0093)."""
 
 from __future__ import annotations
 
@@ -19,12 +19,12 @@ HISTORY_INDEX = "conversation_user_id_data_space_id_last_question_at_i_idx"
 def test_a_conversation_without_last_question_at_gets_its_created_at(admin):  # noqa: F811
     _fresh(admin, "chain_history", "chain_history_audit")
     db = _db(admin, "chain_history")
-    _alembic(db, "upgrade", "v3_0089")
+    _alembic(db, "upgrade", "v3_0092")
     conversation = str(uuid.uuid4())
     conn = psycopg2.connect(db)
     conn.autocommit = True
     with conn.cursor() as cur:
-        # the chain starts from today's baseline; put the column back as a v3_0089 cluster has it
+        # the chain starts from today's baseline; put the column back as a v3_0092 cluster has it
         cur.execute(
             "ALTER TABLE qa.conversation ALTER COLUMN last_question_at DROP NOT NULL,"
             " ALTER COLUMN last_question_at DROP DEFAULT"
@@ -37,7 +37,7 @@ def test_a_conversation_without_last_question_at_gets_its_created_at(admin):  # 
         cur.execute("SELECT last_question_at IS NULL FROM qa.conversation")
         assert cur.fetchone()[0]
     conn.close()
-    _alembic(db, "upgrade", "v3_0090")
+    _alembic(db, "upgrade", "v3_0093")
     row = _one(
         db,
         f"SELECT last_question_at = created_at FROM qa.conversation WHERE id = '{conversation}'",

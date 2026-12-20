@@ -135,7 +135,7 @@ def _rows(answer: dict[str, Any]) -> list[tuple[tuple[str, ...], float]]:
 
 def _members(row: Sequence[Any]) -> tuple[str, ...]:
     # A member the dictionary does not know is SQL NULL in the gold result and "" in a figure
-    # (answer/narrate.figures_of).
+    # (the agent's figures).
     return tuple("" if m is None else norm(str(m)) for m in row[:-1])
 
 

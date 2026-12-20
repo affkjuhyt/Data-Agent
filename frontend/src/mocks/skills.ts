@@ -27,9 +27,7 @@ function skillsFixture(): Skill[] {
     scope_label: string,
     owner: Skill['owner'],
     step_count: number,
-    agent_count: number,
     runs_30d: number | null,
-    pass_rate_pct: number | null,
   ): Skill => ({
     id,
     name,
@@ -42,9 +40,18 @@ function skillsFixture(): Skill[] {
     owner,
     created_by: owner,
     step_count,
-    agent_count,
     runs_30d,
-    pass_rate_pct,
+    category:
+      id === 'sk-forecast' ? 'forecast' : id === 'sk-reconcile' ? 'reconciliation' : 'custom',
+    origin: id === 'sk-npl-region' || id === 'sk-region-variance' ? 'from_session' : 'manual',
+    runnable: id !== 'sk-external',
+    not_runnable_reason:
+      id === 'sk-external'
+        ? 'Kỹ năng đọc bảng bạn không có quyền xem; gửi yêu cầu quyền tới người phụ trách Data Space để chạy được.'
+        : null,
+    has_testing_version: id === 'sk-variance' || status === 'testing',
+    replaced_by_skill_id: id === 'sk-segment' ? 'sk-variance' : null,
+    updated_at: '2026-10-01T09:00:00+07:00',
     pending_version_id: id === 'sk-segment' ? 'skv-segment-3' : null,
   });
   return [
@@ -59,9 +66,7 @@ function skillsFixture(): Skill[] {
       'Toàn tổ chức',
       YEN,
       5,
-      4,
       412,
-      96,
     ),
     s(
       'sk-period-compare',
@@ -74,9 +79,7 @@ function skillsFixture(): Skill[] {
       'Toàn tổ chức',
       LONG,
       4,
-      3,
       288,
-      97,
     ),
     s(
       'sk-external',
@@ -89,9 +92,7 @@ function skillsFixture(): Skill[] {
       'Rủi ro tín dụng',
       LONG,
       6,
-      2,
       46,
-      91,
     ),
     s(
       'sk-forecast',
@@ -104,8 +105,6 @@ function skillsFixture(): Skill[] {
       'Tài chính',
       CHAU,
       5,
-      0,
-      null,
       null,
     ),
     s(
@@ -119,9 +118,7 @@ function skillsFixture(): Skill[] {
       'Rủi ro tín dụng',
       YEN,
       6,
-      4,
       12,
-      100,
     ),
     s(
       'sk-reconcile',
@@ -134,9 +131,7 @@ function skillsFixture(): Skill[] {
       'Tài chính',
       LONG,
       6,
-      2,
       88,
-      98,
     ),
     s(
       'sk-anomaly',
@@ -149,9 +144,7 @@ function skillsFixture(): Skill[] {
       'Toàn tổ chức',
       YEN,
       7,
-      3,
       61,
-      89,
     ),
     s(
       'sk-newsletter',
@@ -164,9 +157,7 @@ function skillsFixture(): Skill[] {
       'Toàn tổ chức',
       CHAU,
       4,
-      1,
       42,
-      93,
     ),
     s(
       'sk-source-map',
@@ -179,9 +170,7 @@ function skillsFixture(): Skill[] {
       'Toàn tổ chức',
       LONG,
       5,
-      1,
       6,
-      83,
     ),
     s(
       'sk-npl-region',
@@ -194,8 +183,6 @@ function skillsFixture(): Skill[] {
       'Rủi ro tín dụng',
       YEN,
       6,
-      0,
-      null,
       null,
     ),
     // Created by "Tạo kỹ năng từ phiên" in the skill-authoring mock (its fixed id).
@@ -210,8 +197,6 @@ function skillsFixture(): Skill[] {
       'Rủi ro tín dụng',
       YEN,
       4,
-      0,
-      null,
       null,
     ),
   ];
@@ -342,7 +327,6 @@ function suggestionsFixture(): SkillSuggestion[] {
         'so từng chỉ tiêu',
         'khoanh vùng chênh lệch',
       ],
-      used_by: ['Đỗ Hải Yến', 'Phạm Đức Long', 'Agent Đối soát'],
       session_ids: ['ws-filed-recon-q3', 'ws-filed-recon-aug'],
       occurrences: [
         {
@@ -359,7 +343,6 @@ function suggestionsFixture(): SkillSuggestion[] {
       repeat_text: 'Lặp lại 9 lần trong 5 lượt chạy của Agent Phân tích',
       count_text: '9 lần · 1 agent',
       steps: ['Lọc khoản cơ cấu trong kỳ', 'so nhóm nợ trước/sau', 'tính phần đóng góp vào nợ xấu'],
-      used_by: ['Agent Phân tích'],
       session_ids: ['ws-restructured-sep'],
       occurrences: [
         {
@@ -378,7 +361,6 @@ function suggestionsFixture(): SkillSuggestion[] {
       repeat_text: 'Lặp lại 6 lần trong 4 phiên',
       count_text: '6 lần · 4 phiên',
       steps: ['Ghép chỉ tiêu tải lên với số thực', 'xếp hạng', 'giải thích 5 chi nhánh lệch nhất'],
-      used_by: ['Lê Minh Châu'],
       session_ids: ['ws-branch-q3'],
       occurrences: [
         {
@@ -425,17 +407,20 @@ const skillWire = (s: Skill) => ({
   code: s.id,
   name: s.name,
   description: s.description,
-  category: 'custom',
-  origin: 'manual',
+  category: s.category,
+  origin: s.origin,
   origin_ref: null,
   scope: s.scope === 'organization' ? 'org' : 'data_space',
   owner_id: s.owner.id,
   current_version: s.status === 'draft' ? null : s.version,
-  replaced_by_skill_id: null,
+  replaced_by_skill_id: s.replaced_by_skill_id,
+  has_testing_version: s.has_testing_version,
+  runnable: s.runnable,
+  not_runnable_reason: s.not_runnable_reason,
   run_count_30d: s.runs_30d ?? 0,
   data_space_id: 'ds-rui-ro-tin-dung',
   created_at: '2026-09-01T09:00:00+07:00',
-  updated_at: '2026-10-01T09:00:00+07:00',
+  updated_at: s.updated_at,
   display: s,
 });
 
@@ -487,9 +472,14 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
         owner: YEN,
         created_by: YEN,
         step_count: 0,
-        agent_count: 0,
         runs_30d: null,
-        pass_rate_pct: null,
+        category: 'custom',
+        origin: 'manual',
+        runnable: true,
+        not_runnable_reason: null,
+        has_testing_version: false,
+        replaced_by_skill_id: null,
+        updated_at: '2026-10-01T09:00:00+07:00',
         pending_version_id: null,
       };
       skills.unshift(skill);
@@ -583,7 +573,7 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
           id: sg.id,
           pattern: { steps: sg.steps },
           session_ids: sg.session_ids,
-          user_count: sg.used_by.length,
+          user_count: sg.session_ids.length + 1,
           status: 'open',
           accepted_skill_id: null,
           dismissed_until: null,
@@ -596,10 +586,60 @@ export function createSkillsHandlers(approvals: ApprovalSource[] = []) {
     ),
     http.post('*/v1/skill-suggestions/:action', ({ params }) => {
       const [id, verb] = String(params.action).split(':');
-      if (verb !== 'dismiss' || !suggestions.some((s) => s.id === id))
+      const suggestion = suggestions.find((s) => s.id === id);
+      if (!suggestion || (verb !== 'dismiss' && verb !== 'accept'))
         return problem(404, 'not_found', 'Không tìm thấy đề xuất.');
       suggestions = suggestions.filter((s) => s.id !== id);
-      return new HttpResponse(null, { status: 204 });
+      if (verb === 'dismiss') return new HttpResponse(null, { status: 204 });
+      // A personal draft of the acceptor, built from the step structure only (BR-98).
+      created += 1;
+      const skill: Skill = {
+        ...skills[0],
+        id: `sk-suggested-${created}`,
+        name: 'Kỹ năng đề xuất',
+        description: '',
+        version: 1,
+        status: 'draft',
+        status_text: 'Nháp',
+        scope: 'data_space',
+        scope_label: 'Cá nhân',
+        owner: YEN,
+        created_by: YEN,
+        step_count: suggestion.steps.length,
+        runs_30d: null,
+        category: 'custom',
+        origin: 'agent_suggested',
+        has_testing_version: false,
+        replaced_by_skill_id: null,
+        pending_version_id: null,
+      };
+      skills.unshift(skill);
+      // The route files it as the acceptor's personal draft.
+      return HttpResponse.json({ ...skillWire(skill), scope: 'personal' });
+    }),
+    // RetireRequest needs a reason; only a published version is retired, and the replacement
+    // must be another published skill (routes.retire_version).
+    http.post('*/v1/skill-versions/:action', async ({ params, request }) => {
+      const [id, verb] = String(params.action).split(':');
+      if (verb !== 'retire') return undefined;
+      const body = (await request.json()) as Schemas['RetireRequest'];
+      if (!body.reason?.trim()) return problem(422, 'validation_failed', 'Ghi lý do ngừng dùng.');
+      const version = versions.find((v) => v.id === id);
+      if (!version) return problem(404, 'not_found', 'Không tìm thấy phiên bản.');
+      // RUNNABLE: published, or flagged needs_review (the screen's changes_requested).
+      if (version.status !== 'active' && version.status !== 'changes_requested')
+        return problem(409, 'invalid_state', 'Chỉ ngừng được phiên bản đã phát hành.');
+      const replacement = skills.find((s) => s.id === body.replaced_by_skill_id);
+      if (body.replaced_by_skill_id && replacement?.status !== 'certified')
+        return problem(422, 'validation_failed', 'Kỹ năng thay thế phải là kỹ năng đã phát hành.');
+      versions = versions.map((v) =>
+        v.id === id ? { ...v, status: 'deprecated', status_text: 'Đã ngừng' } : v,
+      );
+      if (replacement) {
+        const owner = skills.find((s) => id.startsWith(`skv-${s.id.replace('sk-', '')}-`));
+        if (owner) owner.replaced_by_skill_id = replacement.id;
+      }
+      return HttpResponse.json({ id, version: version.version, status: 'retired' });
     }),
     http.get('*/v1/tools', () => page(tools)),
   ];

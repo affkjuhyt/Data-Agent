@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import agent
 from libs.dataagent_db.models import eval as ev
-from services.worker_agent import eval_runs
+from services.worker_agent import asking, eval_runs
 from services.worker_agent.events import Event, Handler
 from services.worker_agent.runs import _tell
 
@@ -76,7 +76,7 @@ async def evaluate_agent(event: Event) -> None:
             )
         )
         config_id, space_id = config.id, owner.data_space_id
-        account, data_scope = owner.account_user_id, dict(config.data_scope or {})
+        account, data_scope = owner.account_user_id, await asking.config_scope(session, config)
         requested_by = uuid.UUID(str(event.payload.get("requested_by") or owner.owner_user_id))
         tell = [owner.owner_user_id]
     link = f"/agents/agent/{agent_id}"

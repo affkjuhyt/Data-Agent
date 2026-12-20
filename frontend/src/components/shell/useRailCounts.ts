@@ -71,7 +71,7 @@ const COUNTERS: Partial<Record<AreaId, Record<string, Counter>>> = {
     CRAWL: count(listCrawlSources),
     PERIOD: count(listPeriods),
     RETRO: count(listOpenRetroChanges),
-    METRIC_CATALOG: count(listCatalogMetrics),
+    METRIC_CATALOG: count(listCatalogMetrics, (m) => m.status !== 'archived'),
     GLOSSARY: count(listGlossary),
   },
   admin: {

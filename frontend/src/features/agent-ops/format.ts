@@ -79,3 +79,37 @@ export function taskStatus(status: RunStatus): { tone: Tone; label: string } {
       return { tone: 'neutral', label: 'Đã huỷ' };
   }
 }
+
+/** One recorded event of a run (routes.py `_run_events`) as a sentence; never blank. */
+export function describeRunEvent(event: string, data: string): string {
+  let d: Record<string, unknown>;
+  try {
+    d = JSON.parse(data) as Record<string, unknown>;
+  } catch {
+    return data || event;
+  }
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  switch (event) {
+    case 'step_started':
+    case 'step_finished':
+    case 'checkpoint':
+      return [text(d.name), text(d.summary) ?? text(d.status)].filter(Boolean).join(' · ') || event;
+    case 'narrative': {
+      const entry = (d.entry ?? {}) as Record<string, unknown>;
+      if (entry.event === 'plan.edited')
+        return `Kế hoạch được sửa thành phiên bản ${String(entry.plan_version ?? '')}`.trim();
+      return text(entry.text) ?? text(entry.event) ?? event;
+    }
+    case 'cost':
+      return `Chi phí ${formatMoneyShort(Number(d.cost))} · ${formatNumber(Number(d.tokens ?? 0))} token`;
+    case 'done':
+      return text(d.status) ? taskStatus(d.status as RunStatus).label : event;
+    default:
+      return text(d.summary) ?? text(d.status) ?? event;
+  }
+}
+
+/** Ms until the events are read again: while the run is going and the stream has not said `done`. */
+export function eventsPollMs(live: boolean, recorded: { event: string }[] | undefined) {
+  return live && !recorded?.some((e) => e.event === 'done') ? 5000 : false;
+}

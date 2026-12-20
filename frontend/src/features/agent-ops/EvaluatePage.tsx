@@ -1,48 +1,74 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppState } from '../../AppStateContext';
 import { PageHeader } from '../../components/shell/PageHeader';
+import { useCapabilities } from '../../components/shell/useCapabilities';
 import { AsyncRegion } from '../../design-system/AsyncRegion';
 import { Button } from '../../design-system/Button';
 import { ConfirmDialog } from '../../design-system/ConfirmDialog';
 import { EmptyState } from '../../design-system/EmptyState';
+import { KpiCard } from '../../design-system/KpiCard';
+import { ManagePage } from '../../design-system/ManagePage';
+import { Notice } from '../../design-system/Notice';
+import { Select } from '../../design-system/Select';
 import { StatusChip } from '../../design-system/StatusChip';
 import { SortableTh, TablePager, TableToolbar, useTableView } from '../../design-system/tableView';
+import { Tabs } from '../../design-system/Tabs';
 import { Textarea } from '../../design-system/Textarea';
 import { useToast } from '../../design-system/Toast';
 import { Tooltip } from '../../design-system/Tooltip';
 import { formatNumber } from '../../lib/formatVN';
 import {
-  findRollout,
-  getRollout,
+  gateRules,
+  loadReview,
+  resolveRollout,
   rollbackRollout,
   setRolloutShare,
   type LiveStats,
   type Rollout,
 } from '../../lib/v1/agentOps';
+import type { components } from '../../lib/v1/schema';
 import { useV1, useV1Mutation } from '../../lib/v1/useV1';
+import { forbiddenOf, AccessDenied } from '../access/AccessDenied';
 import { AddCaseDialog } from './AddCaseDialog';
+import { EvalTimeline } from './EvalTimeline';
 import { formatMeasure, formatThreshold, gateOf, rolloutStatus } from './format';
 
 /*
- * "P13 · Đánh giá & triển khai" (2311:20138, UC-13-04/05): a new config version of one agent
- * against the one it may replace — first on the eval set, then side by side on live traffic —
- * and the two decisions: roll back (with a reason) or widen the share. Widening needs the quality
- * gate (every eval criterion with a threshold within it) and goes through "Xác nhận · rollout"
- * (2094:8378); rolling back through "Xác nhận · rollback" (2094:8361). The widen toast (2094:8040)
- * can undo by restoring the previous share; a rollback ends the deployment and is not undone.
- * Holding the share is doing nothing: the quality gate decides the next step (UC-13-05 step 4).
+ * "P13 · Đánh giá & triển khai" (2311:20138, UC-13-04/05): every deployment in progress, and for
+ * one of them a new config version against the one it may replace — first on the eval set, then
+ * side by side on live traffic — and the two decisions: roll back (with a reason) or widen the
+ * share. Widening needs the quality gate (every eval criterion with a threshold within it) and
+ * goes through "Xác nhận · rollout" (2094:8378); rolling back through "Xác nhận · rollback"
+ * (2094:8361). The widen toast (2094:8040) can undo by restoring the previous share; a rollback
+ * ends the deployment and is not undone. Holding the share is doing nothing: the quality gate
+ * decides the next step (UC-13-05 step 4). Widening and rolling back need `create_agent`, adding
+ * a case `steward`, as the routes do.
  *
- * /agents/evaluate/{agent_id} opens one agent's deployment in progress; the screen is opened
- * from an agent, so without an id it says so.
+ * /agents/evaluate lists the deployments; /agents/evaluate/{deployment_id} opens one. A link made
+ * with an agent id opens that agent's deployment in progress.
  */
 type Dialog = 'widen' | 'rollback' | null;
+type Tab = 'current' | 'timeline';
+type Deployment = components['schemas']['DeploymentView'];
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'current', label: 'Hiện tại' },
+  { value: 'timeline', label: 'Dòng thời gian' },
+];
+const TITLE = 'Đánh giá & triển khai';
 
 export default function EvaluatePage() {
-  const { routeId } = useAppState();
+  const { routeId, navigate } = useAppState();
   const toast = useToast();
-  const loaded = useV1<Rollout | null>(['EvaluatePage.rollout', routeId], () =>
-    routeId ? getRollout(routeId) : findRollout().then((id) => (id ? getRollout(id) : null)),
+  const capabilities = useCapabilities();
+  const canDeploy = capabilities.has('create_agent');
+  const canSteward = capabilities.has('steward');
+  const [tab, setTab] = useState<Tab>('current');
+  const loaded = useV1<Rollout | null>(
+    ['EvaluatePage.rollout', routeId],
+    routeId ? () => resolveRollout(routeId) : null,
   );
+  const review = useV1(['listDeployments', 'review'], routeId ? null : loadReview);
   // Actions answer with the new deployment; keep it rather than refetch, because the agent
   // drops its active deployment once it completes or is rolled back.
   const [current, setCurrent] = useState<Rollout | null>();
@@ -52,13 +78,18 @@ export default function EvaluatePage() {
   const [invalid, setInvalid] = useState<string>();
   const [reason, setReason] = useState('');
 
-  useEffect(() => setCurrent(undefined), [routeId]);
+  useEffect(() => {
+    setCurrent(undefined);
+    setTab('current');
+  }, [routeId]);
 
   const state = { ...loaded, data: current !== undefined ? current : loaded.data };
+  const rollout = state.data ?? undefined;
 
   const action = useV1Mutation(
     ({ call }: { call: () => Promise<Rollout>; done: (next: Rollout) => void }) => call(),
     {
+      invalidates: [['listDeployments']],
       onSuccess: (next, { done }) => {
         setCurrent(next);
         setDialog(null);
@@ -84,51 +115,74 @@ export default function EvaluatePage() {
     );
   };
 
+  const header = (
+    <Header
+      rollout={rollout}
+      detail={Boolean(routeId)}
+      tabs={<Tabs<Tab> label="Phần của trang" items={TABS} value={tab} onChange={setTab} />}
+      sending={sending}
+      canDeploy={canDeploy}
+      onBack={() => navigate('agents', 'EVALUATE')}
+      onWiden={() => {
+        clearError();
+        setDialog('widen');
+      }}
+      onRollback={() => {
+        clearError();
+        setReason('');
+        setDialog('rollback');
+      }}
+    />
+  );
+
+  if (tab === 'timeline')
+    return (
+      <div className="flex min-h-full flex-col">
+        {header}
+        {routeId ? (
+          <AsyncRegion
+            state={state}
+            what="phiên bản đang thử"
+            isEmpty={(r) => r === null}
+            empty={<NoActiveVersion />}
+          >
+            {(r) => r && <EvalTimeline agentId={r.agent_id} canEdit={canSteward} />}
+          </AsyncRegion>
+        ) : (
+          <AgentTimeline review={review} canEdit={canSteward} />
+        )}
+      </div>
+    );
+
   return (
     <div className="flex min-h-full flex-col">
-      <AsyncRegion
-        state={state}
-        what="phiên bản đang thử"
-        skeletonRows={6}
-        isEmpty={(r) => r === null}
-        empty={
-          <div className="px-da-3xl pt-da-xl">
-            <EmptyState
-              icon="layers"
-              title="Chưa có phiên bản nào đang thử"
-              description={
-                routeId
-                  ? 'Agent này không có phiên bản nào đang triển khai. Khi có phiên bản mới, nó chạy bộ đánh giá rồi nhận một phần lượt chạy thật trước khi thay phiên bản cũ.'
-                  : 'Mở Đánh giá & triển khai từ một agent trong Đội agent để xem phiên bản đang thử của nó.'
-              }
-            />
-          </div>
-        }
-      >
-        {(r) =>
-          r && (
-            <RolloutView
-              rollout={r}
-              sending={sending}
-              onWiden={() => {
-                clearError();
-                setDialog('widen');
-              }}
-              onRollback={() => {
-                clearError();
-                setReason('');
-                setDialog('rollback');
-              }}
-              onAddCase={() => setAdding(true)}
-              error={dialog === null ? error : undefined}
-            />
-          )
-        }
-      </AsyncRegion>
+      {header}
+      {!routeId && (
+        <DeploymentList state={review} onOpen={(d) => navigate('agents', 'EVALUATE', d.id)} />
+      )}
+      {routeId && (
+        <AsyncRegion
+          state={state}
+          what="phiên bản đang thử"
+          skeletonRows={6}
+          isEmpty={(r) => r === null}
+          empty={<NoActiveVersion />}
+        >
+          {(r) =>
+            r && (
+              <RolloutBody
+                rollout={r}
+                error={dialog === null ? error : undefined}
+                onAddCase={canSteward ? () => setAdding(true) : undefined}
+              />
+            )
+          }
+        </AsyncRegion>
+      )}
 
-      {state.data && (
+      {rollout && (
         <Dialogs
-          rollout={state.data}
+          rollout={rollout}
           dialog={dialog}
           sending={sending}
           error={error}
@@ -171,11 +225,10 @@ export default function EvaluatePage() {
           onCloseAdd={() => setAdding(false)}
           onAdded={() => {
             setAdding(false);
-            const r = state.data;
-            if (r?.eval_set)
+            if (rollout.eval_set)
               setCurrent({
-                ...r,
-                eval_set: { ...r.eval_set, case_count: r.eval_set.case_count + 1 },
+                ...rollout,
+                eval_set: { ...rollout.eval_set, case_count: rollout.eval_set.case_count + 1 },
               });
             toast({ tone: 'success', message: 'Đã thêm tình huống vào bộ thử' });
           }}
@@ -185,71 +238,263 @@ export default function EvaluatePage() {
   );
 }
 
-function RolloutView({
+function Header({
   rollout: r,
+  detail,
+  tabs,
   sending,
-  error,
+  canDeploy,
+  onBack,
   onWiden,
   onRollback,
-  onAddCase,
 }: {
-  rollout: Rollout;
+  rollout?: Rollout;
+  detail: boolean;
+  tabs: React.ReactNode;
   sending: boolean;
-  error?: string;
+  canDeploy: boolean;
+  onBack: () => void;
   onWiden: () => void;
   onRollback: () => void;
-  onAddCase: () => void;
 }) {
+  const back = detail && (
+    <Button kind="ghost" onClick={onBack}>
+      Tất cả triển khai
+    </Button>
+  );
+  if (!r)
+    return (
+      <PageHeader
+        bordered
+        breadcrumb={['Agents', TITLE]}
+        title={detail ? 'Phiên bản đang thử' : TITLE}
+        description={
+          detail ? undefined : 'Các phiên bản đang nhận một phần lượt chạy thật hoặc chờ duyệt.'
+        }
+        tabs={tabs}
+        actions={back}
+      />
+    );
   const status = rolloutStatus(r);
   const gate = gateOf(r);
-  const live = r.status === 'rolling';
-  const baseShare = 100 - r.candidate_share_pct;
+  const live = r.status === 'rolling' && canDeploy;
   const baseline = r.baseline_version === null ? 'bản cũ' : `v${r.baseline_version}`;
-
   const widen = r.next_share_pct !== null && (
     <Button kind="primary" disabled={!gate.open} onClick={onWiden}>
       Tăng lên {r.next_share_pct}%
     </Button>
   );
+  return (
+    <PageHeader
+      bordered
+      breadcrumb={['Agents', r.agent_name, 'Phiên bản']}
+      title={
+        <span className="flex items-center gap-[10px]">
+          {r.agent_name} · v{r.candidate_version}
+          <StatusChip tone={status.tone}>{status.label}</StatusChip>
+        </span>
+      }
+      description={
+        [
+          r.change_summary,
+          r.status === 'rolling' && `đang chạy ${r.candidate_share_pct}% lượt cùng ${baseline}`,
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined
+      }
+      tabs={tabs}
+      actions={
+        <>
+          {back}
+          {live && r.baseline_version !== null && (
+            <Button kind="ghost" loading={sending} onClick={onRollback}>
+              Quay lại v{r.baseline_version}
+            </Button>
+          )}
+          {live &&
+            widen &&
+            (gate.open ? (
+              widen
+            ) : (
+              <Tooltip
+                content={`Cổng chất lượng mới đạt ${gate.passed}/${gate.total}; chưa thể tăng.`}
+              >
+                {widen}
+              </Tooltip>
+            ))}
+        </>
+      }
+    />
+  );
+}
 
+const emptyBox = (props: { title: string; description: string }) => (
+  <div className="px-da-3xl pt-da-xl">
+    <EmptyState icon="layers" {...props} />
+  </div>
+);
+
+const NoDeployments = () =>
+  emptyBox({
+    title: 'Chưa có triển khai nào',
+    description: 'Không có phiên bản nào đang được thử hoặc chờ duyệt.',
+  });
+
+const NoActiveVersion = () =>
+  emptyBox({
+    title: 'Chưa có phiên bản nào đang thử',
+    description:
+      'Agent này không có phiên bản nào đang triển khai. Khi có phiên bản mới, nó chạy bộ đánh giá rồi nhận một phần lượt chạy thật trước khi thay phiên bản cũ.',
+  });
+
+const DEPLOYMENT_STATUS = {
+  rolling: { tone: 'info', label: 'Đang triển khai' },
+  pending_approval: { tone: 'warning', label: 'Chờ duyệt' },
+} as const;
+const statusOf = (d: Deployment) =>
+  DEPLOYMENT_STATUS[d.status as keyof typeof DEPLOYMENT_STATUS] ?? {
+    tone: 'neutral' as const,
+    label: d.status,
+  };
+
+function DeploymentList({
+  state,
+  onOpen,
+}: {
+  state: ReturnType<typeof useV1<Awaited<ReturnType<typeof loadReview>>>>;
+  onOpen: (d: Deployment) => void;
+}) {
+  const { data } = state;
+  const rows = useMemo(() => (data ? [...data.rolling, ...data.pending] : []), [data]);
+  const view = useTableView(rows, {
+    search: (d) => `${d.agent_name} v${d.config_version} ${statusOf(d).label}`,
+    filters: [{ id: 'status', label: 'Trạng thái', value: (d) => statusOf(d).label }],
+    sorts: [
+      { id: 'agent', value: (d) => d.agent_name },
+      { id: 'version', value: (d) => d.config_version },
+      { id: 'traffic', value: (d) => d.traffic_pct },
+      { id: 'status', value: (d) => statusOf(d).label },
+    ],
+  });
+  const access = forbiddenOf(state.error, 'các đợt triển khai');
+  const cards = [
+    ['Đang triển khai', data?.rolling.length],
+    ['Chờ duyệt', data?.pending.length],
+    ['Rollback 30 ngày', data?.rolledBackCount],
+  ] as const;
   return (
     <>
-      <PageHeader
-        bordered
-        breadcrumb={['Agents', r.agent_name, 'Phiên bản']}
-        title={
-          <span className="flex items-center gap-[10px]">
-            {r.agent_name} · v{r.candidate_version}
-            <StatusChip tone={status.tone}>{status.label}</StatusChip>
-          </span>
+      <div className="grid grid-cols-3 gap-da-lg px-da-3xl pt-da-xl max-[767px]:grid-cols-1 max-[767px]:px-da-md">
+        {cards.map(([label, count]) => (
+          <div key={label} role="group" aria-label={label} className="contents">
+            <KpiCard
+              label={label}
+              value={count === undefined ? undefined : formatNumber(count)}
+              state={count === undefined ? 'loading' : 'default'}
+            />
+          </div>
+        ))}
+      </div>
+      <ManagePage
+        view={view}
+        noun="triển khai"
+        searchPlaceholder="Tìm agent hoặc phiên bản"
+        rowKey={(d) => d.id}
+        rowLabel={(d) => `${d.agent_name} v${d.config_version}`}
+        loading={state.loading && !data}
+        error={
+          state.error && !data ? (
+            access ? (
+              <AccessDenied access={access} />
+            ) : (
+              <Notice
+                tone="error"
+                action={
+                  <Button kind="secondary" size="sm" onClick={state.reload}>
+                    Thử lại
+                  </Button>
+                }
+              >
+                Không tải được các đợt triển khai. {state.error.message}
+              </Notice>
+            )
+          ) : undefined
         }
-        description={
-          [r.change_summary, live && `đang chạy ${r.candidate_share_pct}% lượt cùng ${baseline}`]
-            .filter(Boolean)
-            .join(' · ') || undefined
-        }
-        actions={
-          live && (
-            <>
-              {r.baseline_version !== null && (
-                <Button kind="ghost" loading={sending} onClick={onRollback}>
-                  Quay lại v{r.baseline_version}
-                </Button>
-              )}
-              {widen &&
-                (gate.open ? (
-                  widen
-                ) : (
-                  <Tooltip
-                    content={`Cổng chất lượng mới đạt ${gate.passed}/${gate.total}; chưa thể tăng.`}
-                  >
-                    {widen}
-                  </Tooltip>
-                ))}
-            </>
-          )
-        }
+        empty={<NoDeployments />}
+        onOpen={onOpen}
+        columns={[
+          {
+            id: 'agent',
+            header: 'Agent',
+            cell: (d) => <span className="font-medium">{d.agent_name}</span>,
+          },
+          { id: 'version', header: 'Phiên bản', cell: (d) => `v${d.config_version}` },
+          { id: 'traffic', header: 'Lưu lượng', cell: (d) => `${d.traffic_pct}%` },
+          { header: 'Cổng tự quay lui', cell: (d) => `${gateRules(d.gates).length} cổng` },
+          {
+            id: 'status',
+            header: 'Trạng thái',
+            cell: (d) => <StatusChip tone={statusOf(d).tone}>{statusOf(d).label}</StatusChip>,
+          },
+        ]}
       />
+    </>
+  );
+}
+
+/** The timeline of the list view needs an agent: the one of a deployment in the table. */
+function AgentTimeline({
+  review,
+  canEdit,
+}: {
+  review: ReturnType<typeof useV1<Awaited<ReturnType<typeof loadReview>>>>;
+  canEdit: boolean;
+}) {
+  const [chosen, setChosen] = useState<string>();
+  const agents = useMemo(() => {
+    const all = [...(review.data?.rolling ?? []), ...(review.data?.pending ?? [])];
+    return [...new Map(all.map((d) => [d.agent_id, d.agent_name])).entries()];
+  }, [review.data]);
+  const agentId = chosen ?? agents[0]?.[0];
+  return (
+    <AsyncRegion
+      state={review}
+      what="các đợt triển khai"
+      isEmpty={() => agents.length === 0}
+      empty={<NoDeployments />}
+    >
+      {() => (
+        <>
+          {agents.length > 1 && (
+            <div className="px-da-3xl pt-da-xl">
+              <Select<string>
+                label="Agent"
+                options={agents.map(([value, label]) => ({ value, label }))}
+                value={agentId ?? ''}
+                onChange={setChosen}
+              />
+            </div>
+          )}
+          {agentId && <EvalTimeline key={agentId} agentId={agentId} canEdit={canEdit} />}
+        </>
+      )}
+    </AsyncRegion>
+  );
+}
+
+function RolloutBody({
+  rollout: r,
+  error,
+  onAddCase,
+}: {
+  rollout: Rollout;
+  error?: string;
+  onAddCase?: () => void;
+}) {
+  const baseShare = 100 - r.candidate_share_pct;
+  const baseline = r.baseline_version === null ? 'bản cũ' : `v${r.baseline_version}`;
+  return (
+    <>
       {error && (
         <p role="alert" className="px-da-3xl pt-da-md text-error da-caption">
           {error}
@@ -392,7 +637,7 @@ function EvalTable({
 }: {
   rollout: Rollout;
   evalSet: NonNullable<Rollout['eval_set']>;
-  onAddCase: () => void;
+  onAddCase?: () => void;
 }) {
   const view = useTableView(evalSet.criteria, {
     search: (c) =>
@@ -412,9 +657,11 @@ function EvalTable({
         <h2 className="flex-1 text-foreground da-heading-3">
           Bộ đánh giá · {formatNumber(evalSet.case_count)} tình huống
         </h2>
-        <Button size="sm" kind="ghost" icon="plus" onClick={onAddCase}>
-          Thêm tình huống
-        </Button>
+        {onAddCase && (
+          <Button size="sm" kind="ghost" icon="plus" onClick={onAddCase}>
+            Thêm tình huống
+          </Button>
+        )}
       </div>
       <TableToolbar view={view} placeholder="Tìm tiêu chí…" searchLabel="Tìm tiêu chí" />
       <table className="w-full table-fixed border-collapse">

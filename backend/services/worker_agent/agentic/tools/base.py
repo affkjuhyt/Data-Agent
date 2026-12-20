@@ -98,7 +98,7 @@ class ToolContext:
     # The totals explain_change compared (metric, period, compare_to, now, then), shared the same
     # way: the answer checks the question's premise against them (F3).
     changes: list[dict[str, Any]] = field(default_factory=list)
-    # An agent version's eval run (agent_evals.py): the data_scope its config allows. A tool reads
+    # An agent's turn (a run, its eval run): the data_scope its config allows. A tool reads
     # no table or source outside it (scope_refusal); its metrics are bound in the layer.
     scope: DataScope | None = None
     # A question asked as the data was known then (knowledge_mode "at", AC-10-01-03): a metric
@@ -168,6 +168,14 @@ class Tool:
         refused = mode_refusal(self, ctx)
         if refused is not None:
             return refused
+        scope = getattr(ctx, "scope", None)
+        if scope is not None and not scope.admits_tool(self.name):
+            # An agent run's turn uses only what its config's grants open (data_scope.tools).
+            return ToolResult(
+                False,
+                f"{self.name} không dùng được: cấu hình agent chưa cấp công cụ này",
+                failure="forbidden",
+            )
         return await self.run(ctx, args)
 
     @classmethod
