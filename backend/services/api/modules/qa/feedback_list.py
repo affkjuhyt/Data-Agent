@@ -35,12 +35,8 @@ _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 HIDDEN_NUMBER = "…"
 
 
-def _summary(text: str | None, *, hide_numbers: bool) -> str | None:
-    if not text:
-        return None
-    if hide_numbers:
-        text = _NUMBER.sub(HIDDEN_NUMBER, text)
-    return text[:SUMMARY_CHARS]
+def _shown(text: str | None, hide_numbers: bool) -> str | None:
+    return _NUMBER.sub(HIDDEN_NUMBER, text) if text and hide_numbers else text
 
 
 def _filtered(
@@ -103,14 +99,20 @@ async def list_feedback(
         counts = dict((await session.execute(counts_stmt)).tuples().all())
         hide_numbers = await review.restricted(session, data_space, principal.user_id)
     feedback, token = next_page([row[0] for row in rows], order=NEWEST_FIRST, page=page)
-    items = [
-        FeedbackRow(
-            **FeedbackView.model_validate(item).model_dump(),
-            question=question,
-            answer_summary=_summary(answer_text, hide_numbers=hide_numbers),
-            conversation_deleted=deleted,
-            reporter_name=name,
+    items = []
+    for item, (_, question, answer_text, deleted, name) in zip(feedback, rows, strict=False):
+        view = FeedbackView.model_validate(item).model_dump()
+        # The reporter may have typed the hidden figure in their own words too.
+        for field in ("expected_value", "comment"):
+            view[field] = _shown(view[field], hide_numbers)
+        summary = _shown(answer_text, hide_numbers)
+        items.append(
+            FeedbackRow(
+                **view,
+                question=_shown(question, hide_numbers) or "",
+                answer_summary=summary[:SUMMARY_CHARS] if summary else None,
+                conversation_deleted=deleted,
+                reporter_name=name,
+            )
         )
-        for item, (_, question, answer_text, deleted, name) in zip(feedback, rows, strict=False)
-    ]
     return FeedbackPage(items=items, next_page_token=token, counts=FeedbackCounts(**counts))

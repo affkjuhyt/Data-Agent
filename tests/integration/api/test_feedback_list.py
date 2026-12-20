@@ -13,7 +13,7 @@ import pytest
 
 from .conftest import Seed
 from .test_qa_answers import _eval_set, _vote, answered
-from .test_qa_query import World, api_for, as_, build, events, plan_for, sql
+from .test_qa_query import World, api_for, as_, ask, build, events, plan_for, sql
 
 pytestmark = [pytest.mark.integration, pytest.mark.contract]
 
@@ -128,7 +128,7 @@ async def test_other_space_is_invisible(world: World, seed: Seed) -> None:
     assert _ids(there.json()) == [feedback]
 
 
-async def test_masked_answer_has_no_number_in_summary(world: World, seed: Seed) -> None:
+def _mask_for_reviewer(seed: Seed, world: World) -> None:
     dataset = seed.row(
         "catalog.dataset",
         org_id=world.org,
@@ -151,12 +151,44 @@ async def test_masked_answer_has_no_number_in_summary(world: World, seed: Seed) 
         status="active",
         simulated_at="2026-12-01T00:00:00Z",
     )
+
+
+async def test_masked_answer_has_no_number_in_summary(world: World, seed: Seed) -> None:
+    _mask_for_reviewer(seed, world)
     async with api_for(world) as api:
         answer, _ = await answered(api, seed, world)
         await _vote(api, world, answer, "asker", rating="down")
         [row] = (await _list(api, world))["items"]
     assert row["answer_summary"] is not None and "10" not in row["answer_summary"]
     assert row["answer_summary"].startswith("Doanh thu")
+
+
+async def test_masked_reader_sees_no_number_in_reporter_text(world: World, seed: Seed) -> None:
+    _mask_for_reviewer(seed, world)
+    async with api_for(world) as api:
+        question = await ask(api, world, text="Doanh thu 12345 tháng 9?")
+        answer = seed.row(
+            "qa.answer",
+            org_id=world.org,
+            question_id=uuid.UUID(question["id"]),
+            plan_id=plan_for(seed, world, question["id"]),
+            text="Doanh thu 12345 tỷ.",
+            figures="[]",
+        )
+        await _vote(
+            api,
+            world,
+            answer,
+            "asker",
+            rating="wrong",
+            error_kind="wrong_number",
+            expected_value="12345",
+            comment="Phải là 12345 mới đúng",
+        )
+        [row] = (await _list(api, world))["items"]
+    for field in ("question", "answer_summary", "expected_value", "comment"):
+        assert "12345" not in row[field], field
+    assert row["comment"].startswith("Phải là")
 
 
 async def test_deleted_conversation_still_listed(world: World, seed: Seed) -> None:
