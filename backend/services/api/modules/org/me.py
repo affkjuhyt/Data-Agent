@@ -13,10 +13,10 @@ from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal
 from services.api.kernel.db import transaction
 from services.api.kernel.problems import Problem
+from services.api.modules.agent.templates import count_use, instantiate, resolve
 from services.api.modules.org.identity import ROLE, memberships, my_groups, user_role_in_force
 from services.api.modules.org.public import open_agent_account
 from services.api.modules.org.schemas import (
-    AgentTemplateChoice,
     DataSpacePreferencePut,
     DataSpacePreferenceView,
     Me,
@@ -29,27 +29,6 @@ from services.api.modules.org.schemas import (
 )
 
 router = APIRouter()
-
-_TEMPLATES = (
-    AgentTemplateChoice(
-        ref="analysis",
-        title="Phân tích biến động",
-        description="Tìm nguyên nhân và bằng chứng cho các thay đổi đáng chú ý.",
-        badge={"label": "Đề xuất cho bạn", "recommended": True},
-    ),
-    AgentTemplateChoice(
-        ref="reconcile",
-        title="Đối soát số liệu",
-        description="So sánh các nguồn và đưa ra danh sách chênh lệch cần xem.",
-        badge={"label": "Phổ biến", "recommended": False},
-    ),
-    AgentTemplateChoice(
-        ref="report",
-        title="Báo cáo định kỳ",
-        description="Tóm tắt chỉ số và điểm cần chú ý cho nhóm của bạn.",
-        badge={"label": "Nên có", "recommended": False},
-    ),
-)
 
 
 def _onboarding(user: org.AppUser) -> OnboardingView:
@@ -66,7 +45,6 @@ def _onboarding(user: org.AppUser) -> OnboardingView:
             OnboardingStep(key="invite", label="Mời đồng nghiệp", state="todo"),
         ],
         context_text="Gói dữ liệu của bạn đã sẵn sàng để bắt đầu.",
-        templates=list(_TEMPLATES),
     )
 
 
@@ -128,18 +106,21 @@ async def try_onboarding_agent(
     data_space: CurrentDataSpace,
     response: Response,
 ) -> OnboardingAgentAccepted:
-    template = next((item for item in _TEMPLATES if item.ref == body.template_ref), None)
-    if template is None:
-        raise Problem(422, "invalid_request", "Unknown onboarding agent template.")
-    kind = {"analysis": "analysis", "reconcile": "reconcile", "report": "report"}[template.ref]
     async with transaction("svc_agent", principal) as session:
+        if await resolve(session, principal, body.template_ref) is None:
+            raise Problem(422, "invalid_request", "Unknown onboarding agent template.")
+        instance = await instantiate(
+            session, principal, body.template_ref, data_space, principal.user_id, None
+        )
+        template = instance.template
         owner = agent.AgentDef(
             id=uuid7(),
             org_id=principal.org_id,
             data_space_id=data_space,
-            code=f"onboarding-{template.ref}-{str(uuid7())[-8:]}",
-            name=template.title,
-            kind=kind,
+            code=f"onboarding-{template.kind}-{str(uuid7())[-8:]}",
+            name=template.name,
+            kind=instance.kind,
+            template_ref=template.id,
             owner_user_id=principal.user_id,
             account_user_id=uuid7(),
             status="testing",
@@ -148,23 +129,23 @@ async def try_onboarding_agent(
         )
         session.add(owner)
         await session.flush()
-        session.add(
-            agent.AgentConfig(
-                id=uuid7(),
-                org_id=principal.org_id,
-                agent_id=owner.id,
-                version=1,
-                goal=template.description,
-                data_scope={},
-                skill_ids=[],
-                autonomy="propose_approve",
-                checkpoints=["before_write_derived", "send_external"],
-                denied_actions=["modify_source_data", "send_external"],
-                limits={},
-                model_by_task={},
-                status="testing",
-            )
+        config = agent.AgentConfig(
+            id=uuid7(),
+            org_id=principal.org_id,
+            agent_id=owner.id,
+            version=1,
+            status="testing",
+            **instance.config.model_dump(exclude={"tools", "change_note"}),
         )
+        session.add(config)
+        await session.flush()
+        session.add_all(
+            agent.AgentTool(
+                id=uuid7(), org_id=principal.org_id, agent_config_id=config.id, **t.model_dump()
+            )
+            for t in instance.config.tools
+        )
+        await count_use(session, template)
         owner.current_config_version = 1
         run = agent.AgentRun(
             id=uuid7(),

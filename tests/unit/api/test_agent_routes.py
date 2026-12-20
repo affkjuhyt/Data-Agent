@@ -249,19 +249,15 @@ def test_personal_data_in_a_memory_is_refused_before_saving(api: TestClient) -> 
 
 
 def test_draft_from_text_proposes_without_saving(api: TestClient) -> None:
-    template = str(uuid.uuid4())
     response = api.post(
         "/v1/agents:draft-from-text",
         headers=builder(),
-        json={
-            "description": "So NPL voi bao cao da nop moi khi khoa so! Neu lech thi de xuat.",
-            "template_ref": template,
-        },
+        json={"description": "So NPL voi bao cao da nop moi khi khoa so! Neu lech thi de xuat."},
     )
     assert response.status_code == 200, response.text
     draft = response.json()
     assert draft["goal"] == "So NPL voi bao cao da nop moi khi khoa so!"
-    assert draft["template_ref"] == template
+    assert draft["template_ref"] is None
     assert draft["autonomy"] == "propose_approve"
     assert draft["limits"] == rules.LIMIT_CEILINGS
     assert all(t["permission_level"] == "read" for t in draft["tools"])

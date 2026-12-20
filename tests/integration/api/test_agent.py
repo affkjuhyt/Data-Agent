@@ -100,10 +100,10 @@ async def test_onboarding_is_server_backed_and_starts_a_trial(world: AgentWorld)
         initial = await api.get("/v1/me/onboarding", headers=headers)
         assert initial.status_code == 200
         assert initial.json()["state"] == "pending"
-        assert len(initial.json()["templates"]) == 3
 
+        builtin = (await api.get("/v1/agent-templates", headers=headers)).json()["items"][0]["id"]
         started = await api.post(
-            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": "analysis"}
+            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": builtin}
         )
         assert started.status_code == 202, started.text
         assert started.json()["agent_id"] and started.json()["run_id"]

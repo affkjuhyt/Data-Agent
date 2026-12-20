@@ -5548,7 +5548,7 @@
    ],
    "body": {},
    "query": [],
-   "returns": "Trạng thái hướng dẫn bắt đầu, các bước và mẫu agent",
+   "returns": "Trạng thái hướng dẫn bắt đầu và các bước; mẫu agent lấy ở GET /v1/agent-templates",
    "errors": [
     [
      403,
@@ -5588,14 +5588,14 @@
     "template_ref": true
    },
    "query": [],
-   "returns": "Tạo agent mẫu và khởi chạy lượt thử",
+   "returns": "Tạo agent từ mẫu (cấu hình đầy đủ, tính một lượt dùng mẫu) và khởi chạy lượt thử",
    "errors": [
     [
      422,
      "invalid_request"
     ]
    ],
-   "request_text": "template_ref*"
+   "request_text": "template_ref* (id mẫu)"
   },
   "POST /v1/data-spaces": {
    "group": "Quản trị",
@@ -6468,8 +6468,13 @@
     "template_ref": false
    },
    "query": [],
-   "returns": "AgentConfig. Trả cấu hình đề xuất (chưa lưu); phần vượt quyền chủ sở hữu được đánh dấu",
-   "errors": [],
+   "returns": "AgentConfig. Trả cấu hình đề xuất (chưa lưu); có template_ref thì là ảnh chụp của mẫu, kỹ năng không thấy được nằm ở out_of_scope, và không tính lượt dùng mẫu",
+   "errors": [
+    [
+     422,
+     "validation_failed"
+    ]
+   ],
    "request_text": "description*, template_ref"
   },
   "POST /v1/agents": {
@@ -6486,7 +6491,7 @@
     "config": false
    },
    "query": [],
-   "returns": "AgentDef. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147)",
+   "returns": "AgentDef kèm skipped_skills. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147). Có template_ref mà không có config thì cấu hình lấy từ mẫu, bỏ kỹ năng Data Space này không thấy (skipped_skills); tính một lượt dùng mẫu",
    "errors": [
     [
      409,
@@ -6495,6 +6500,10 @@
     [
      403,
      "policy_denied"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
    "request_text": "code*, name*, kind*, template_ref, monthly_budget, config"
@@ -7082,6 +7091,33 @@
     ]
    ],
    "request_text": "—"
+  },
+  "POST /v1/agents/{id}:copy": {
+   "group": "Agent",
+   "groups": [
+    "Agent"
+   ],
+   "body": {
+    "code": true,
+    "name": true
+   },
+   "query": [],
+   "returns": "201, AgentDef kèm skipped_skills: bản nháp của người gọi trong cùng Data Space, cấu hình = phiên bản đang chạy kể cả data_scope, bỏ kỹ năng cá nhân của người khác; không chép trigger, bộ nhớ, ngân sách, lượt chạy; ghi audit agent.copied",
+   "errors": [
+    [
+     404,
+     "not_found"
+    ],
+    [
+     409,
+     "conflict"
+    ],
+    [
+     409,
+     "invalid_state"
+    ]
+   ],
+   "request_text": "code*, name*"
   },
   "GET /v1/crawl-sources": {
    "group": "Thu thập",
