@@ -14,9 +14,11 @@ export function Popover({
   trigger,
   triggerClassName,
   triggerLabel,
+  triggerPressed,
   label,
   placement = 'bottom end',
   className,
+  onOpenChange,
   children,
 }: {
   /** The button's content; it names the button. */
@@ -24,6 +26,9 @@ export function Popover({
   triggerClassName?: string;
   /** Names an icon-only button. */
   triggerLabel?: string;
+  /** A toggle's state on its button (aria-pressed), e.g. a vote already cast. */
+  triggerPressed?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** The panel's accessible name. */
   label: string;
   placement?: Placement;
@@ -33,8 +38,8 @@ export function Popover({
   children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   return (
-    <DialogTrigger>
-      <Button aria-label={triggerLabel} className={triggerClassName}>
+    <DialogTrigger onOpenChange={onOpenChange}>
+      <Button aria-label={triggerLabel} aria-pressed={triggerPressed} className={triggerClassName}>
         {trigger}
       </Button>
       <AriaPopover

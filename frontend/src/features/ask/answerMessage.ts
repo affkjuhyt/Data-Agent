@@ -130,6 +130,7 @@ export function fromAnswer(answer: Answer): Partial<AskMessage> {
     productScope: answer.product_scope,
     // UC-01-05: reported wrong and not decided yet, by anyone; everyone sees "Đang kiểm tra".
     ...(answer.under_review && { underReview: true }),
+    ...(answer.my_feedback && { myFeedback: answer.my_feedback }),
     // The answer as the server's blocks: the chat draws these (chat/blocks/AnswerBlocks).
     ...(answer.blocks && { blocks: answer.blocks }),
     ...(citations.length > 0 && { citations }),

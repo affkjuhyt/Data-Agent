@@ -67,7 +67,7 @@ vi.mock('../../lib/v1/api', () => ({
   })),
 }));
 vi.mock('../../lib/v1/useV1', async (importOriginal) => ({
-  // ReportDialog writes through the real useV1Mutation.
+  // The conversation actions write through the real useV1Mutation.
   ...(await importOriginal<typeof import('../../lib/v1/useV1')>()),
   useV1: () => ({
     data: {
@@ -196,13 +196,14 @@ describe('AskDataPage', () => {
     );
   });
 
-  it('asks again, and opens Báo sai with the answer quoted', () => {
+  it('asks again, and rates the answer in place', () => {
     messages = conversation;
     wrap(<AskDataPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi lại' }));
     expect(retry).toHaveBeenCalledWith('a1');
-    fireEvent.click(screen.getByRole('button', { name: 'Báo sai' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('16.351.550,34 USD');
+    expect(screen.getByRole('button', { name: 'Tốt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chưa tốt' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Báo sai' })).toBeNull();
   });
 
   it('starts a new conversation from the panel', () => {

@@ -3,23 +3,17 @@ import type { AskMessage } from '../types';
 import { AssistantTurn } from './AssistantTurn';
 import { UserMessage } from './UserMessage';
 
-type TurnHandlers = Omit<
-  ComponentProps<typeof AssistantTurn>,
-  'message' | 'busy' | 'reported' | 'answeredWith'
->;
+type TurnHandlers = Omit<ComponentProps<typeof AssistantTurn>, 'message' | 'busy' | 'answeredWith'>;
 
 /** The conversation, question then turn, kept scrolled to its newest part. */
 export function Thread({
   messages,
   busy,
   handlers,
-  reported = {},
 }: {
   messages: AskMessage[];
   busy: boolean;
   handlers: TurnHandlers;
-  /** Answers the reader reported, by answer id. */
-  reported?: Record<string, unknown>;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -35,7 +29,6 @@ export function Thread({
             key={m.id}
             message={m}
             busy={busy}
-            reported={!!(m.answerId && reported[m.answerId]) || !!m.underReview}
             // A question back is answered by the next question of the conversation (E4).
             answeredWith={
               m.clarification

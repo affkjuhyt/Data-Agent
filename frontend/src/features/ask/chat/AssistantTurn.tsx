@@ -60,7 +60,6 @@ export function AssistantTurn({
   message,
   busy,
   onRetry,
-  onReport,
   onReceipt,
   onSaveKnowledge,
   onSaveSession,
@@ -72,16 +71,12 @@ export function AssistantTurn({
   onExportCsv,
   onOpenExplore,
   answeredWith,
-  reported = false,
 }: {
   /** The question that answered this turn's question back: the card is then read only. */
   answeredWith?: string;
   message: AskMessage;
   busy: boolean;
-  /** The reader reported this answer: it shows "Đang kiểm tra" until it is reviewed. */
-  reported?: boolean;
   onRetry: (id: string) => void;
-  onReport: (message: AskMessage) => void;
   onReceipt: (answerId: string) => void;
   onSaveKnowledge?: (answerId: string) => void;
   onSaveSession?: (message: AskMessage) => void;
@@ -100,6 +95,10 @@ export function AssistantTurn({
   const hasBlocks = (message.blocks?.length ?? 0) > 0;
   const [picked, setPicked] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [reportedNow, setReportedNow] = useState(false);
+  // Reported wrong and not decided yet: "Đang kiểm tra" until someone reviews it.
+  const reported =
+    reportedNow || message.myFeedback?.rating === 'wrong' || Boolean(message.underReview);
   const run = message.evidence?.runs[0] ?? null;
   // Every finished answer carries a trust label (invariant 14): the one the server gave, else the
   // one its runs and citations imply, down to "no evidence".
@@ -252,15 +251,16 @@ export function AssistantTurn({
           timestamp={message.timestamp}
           text={message.content}
           receipt={hasReceipt(message)}
+          answerId={message.answerId}
+          myFeedback={message.myFeedback ?? null}
           onRetry={() => onRetry(message.id)}
-          onReport={() => onReport(message)}
+          onReported={() => setReportedNow(true)}
           onReceipt={() => onReceipt(message.answerId!)}
           onSaveKnowledge={onSaveKnowledge ? () => onSaveKnowledge(message.answerId!) : undefined}
           onSaveSession={onSaveSession ? () => onSaveSession(message) : undefined}
           onExport={
             run && (run.rows.length > 0 || message.answerId) ? () => setExportOpen(true) : undefined
           }
-          reported={reported}
         />
       )}
 

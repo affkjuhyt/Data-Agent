@@ -1,9 +1,12 @@
 import { http, HttpResponse } from 'msw';
-import type { Feedback } from '../lib/v1/answerReports';
+import type { components } from '../lib/v1/schema';
+
+type Feedback = components['schemas']['FeedbackView'];
 
 /*
  * MSW handler for POST /v1/answers/{id}/feedback (A2 · Hỏi đáp, UC-01-05), for tests and the
- * mock dev mode. Same rule as the api: rating `wrong` needs an error_kind (422).
+ * mock dev mode. Same rules as the api: rating `wrong` needs an error_kind (422) and starts in
+ * review.
  */
 const problem = (status: number, code: string, detail: string) =>
   HttpResponse.json(
@@ -32,7 +35,7 @@ export function createFeedbackHandlers() {
         error_kind: body.error_kind ?? null,
         expected_value: body.expected_value ?? null,
         comment: body.comment ?? null,
-        status: 'open',
+        status: body.rating === 'wrong' ? 'in_review' : 'open',
         reviewer_id: null,
         decided_at: null,
         reason: null,

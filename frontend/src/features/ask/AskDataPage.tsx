@@ -16,7 +16,6 @@ import { Button } from '../../design-system/Button';
 import { Drawer } from '../../design-system/Drawer';
 import { Notice } from '../../design-system/Notice';
 import { useToast } from '../../design-system/Toast';
-import type { Feedback } from '../../lib/v1/answerReports';
 import { getExploreModel } from '../../lib/v1/explore';
 import { inUse, listBusinessNotes } from '../../lib/v1/businessNotes';
 import { saveAnswerAsBoard, saveAnswerToSession } from '../../lib/v1/questions';
@@ -38,7 +37,6 @@ import { EmptyChat } from './chat/EmptyChat';
 import { Thread } from './chat/Thread';
 import { AnswerTheme } from './components/AnswerTheme';
 import { CitationPassagePanel } from './components/CitationPassagePanel';
-import { ReportDialog } from './components/ReportDialog';
 import { csvFileName, downloadCsv, toCsv } from './exportCsv';
 import { useQuestionStream } from './hooks/useQuestionStream';
 import type { AskMessage, Citation } from './types';
@@ -68,11 +66,9 @@ export default function AskDataPage() {
     return [...metric, ...docs];
   }, [model.data, firstDocuments.data]);
 
-  const [reportFor, setReportFor] = useState<AskMessage | null>(null);
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
   const [sessionFor, setSessionFor] = useState<AskMessage | null>(null);
   const [knowledgeFor, setKnowledgeFor] = useState<string | null>(null);
-  const [reported, setReported] = useState<Record<string, Feedback>>({});
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   // AN-07: the business notes every question reads (targets, seasons, internal rules).
   const notes = useV1(['listBusinessNotes'], listBusinessNotes);
@@ -269,10 +265,8 @@ export default function AskDataPage() {
             <Thread
               messages={messages}
               busy={sending}
-              reported={reported}
               handlers={{
                 onRetry: (id) => void retry(id),
-                onReport: (m) => setReportFor(m),
                 onReceipt: (answerId) => setReceiptFor(answerId),
                 // UC-07-12: the answer as a page version for review (SaveToKnowledgeDialog).
                 onSaveKnowledge: (answerId) => setKnowledgeFor(answerId),
@@ -363,22 +357,6 @@ export default function AskDataPage() {
           }}
         />
       )}
-      <ReportDialog
-        open={!!reportFor}
-        target={
-          reportFor?.answerId
-            ? {
-                answerId: reportFor.answerId,
-                question: reportFor.questionText ?? '',
-                answer: reportFor.content,
-              }
-            : null
-        }
-        onClose={() => setReportFor(null)}
-        onReported={(feedback) =>
-          setReported((prev) => ({ ...prev, [feedback.answer_id]: feedback }))
-        }
-      />
     </AnswerTheme>
   );
 }

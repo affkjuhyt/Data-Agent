@@ -40,7 +40,6 @@ const base: AskMessage = {
 
 const handlers = () => ({
   onRetry: vi.fn(),
-  onReport: vi.fn(),
   onReceipt: vi.fn(),
   onSaveKnowledge: vi.fn(),
   onSaveSession: vi.fn(),
@@ -63,20 +62,20 @@ describe('AssistantTurn', () => {
     expect(h.onAsk).toHaveBeenCalledWith('Doanh thu Internet năm 2013 theo quý');
   });
 
-  it('offers retry, Báo sai, copy and the receipt, and no thumbs-up', async () => {
+  it('offers retry, 👍/👎, copy and the receipt, and no Báo sai', async () => {
     const h = handlers();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     render(<AssistantTurn message={base} busy={false} {...h} />);
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi lại' }));
     expect(h.onRetry).toHaveBeenCalledWith('a1');
-    fireEvent.click(screen.getByRole('button', { name: 'Báo sai' }));
-    expect(h.onReport).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Tốt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chưa tốt' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Báo sai' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sao chép' }));
     expect(writeText).toHaveBeenCalledWith(base.content);
     fireEvent.click(screen.getByRole('button', { name: 'Biên nhận' }));
     expect(h.onReceipt).toHaveBeenCalledWith('ans-1');
-    expect(screen.queryByRole('button', { name: /Thích|Hữu ích/ })).not.toBeInTheDocument();
   });
 
   it('keeps its receipt outside every data product (AE-05, decided 13/12/2026)', () => {

@@ -1,4 +1,5 @@
 import type { components } from '../../lib/v1/schema';
+import type { MyFeedback } from '../../lib/v1/feedback';
 import type { TurnStep } from './steps';
 /**
  * Wire types for one answer from the orchestrator SSE stream
@@ -314,12 +315,14 @@ export interface AskMessage {
   id: string;
   /** the server's question (POST /v1/questions) behind an assistant turn */
   questionId?: string;
-  /** the server's answer: what Báo sai, Lưu tri thức and Biên nhận act on */
+  /** the server's answer: what 👍/👎, Lưu tri thức and Biên nhận act on */
   answerId?: string;
   /** qa.answer.product_scope: in_scope, out_of_scope (labelled, still with its receipt), not_applicable */
   productScope?: string;
   /** GET /v1/answers/{id} under_review: reported wrong and not decided yet (UC-01-05) */
   underReview?: boolean;
+  /** GET /v1/answers/{id} my_feedback: the reader's own current vote or report */
+  myFeedback?: MyFeedback;
   role: 'user' | 'assistant';
   content: string;
   /** ISO timestamp */
