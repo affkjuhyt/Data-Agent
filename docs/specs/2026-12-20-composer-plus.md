@@ -1,6 +1,6 @@
 # Nút "+" trong ô hỏi
 
-Trạng thái: chờ owner duyệt. Dự án 4/5 của màn chat. Tham chiếu: nút "+" của ChatGPT (Deep research, công cụ),
+Trạng thái: owner duyệt 20/12 (§8 đã quyết). Dự án 4/5 của màn chat. Tham chiếu: nút "+" của ChatGPT (Deep research, công cụ),
 ClickHouse Agent và DB-GPT (chọn kỹ năng, nguồn). Người hỏi thấy được mọi thứ ô hỏi làm được, không phải nhớ cú pháp.
 
 ## 1. Hiện trạng (main f9599bcae, 20/12)
@@ -120,8 +120,8 @@ Màn không gửi được tổ hợp đó, vì chip "Như tại" chỉ có khi 
 | `backend/services/api/modules/qa/schemas.py`, route `GET /v1/conversations/{id}` | ba trường của lượt |
 | `docs/design/ui.md` §5.2, §5.4; `docs/design/api.md` (hội thoại) | tả cái mới; spec xoá khi xong |
 
-**Phối hợp:** UI-29 cũng sửa `ChatComposer.tsx` (bộ chọn agent cạnh ô hỏi). Spec này làm sau khi UI-29 vào main,
-hoặc rebase lên nó. Bộ chọn agent đứng cạnh nút "+", không vào menu.
+**Phối hợp:** UI-29 cũng sửa `ChatComposer.tsx` (bộ chọn agent cạnh ô hỏi). Spec này vào main trước (§8.4); UI-29 rebase lên nó,
+bộ chọn agent đứng cạnh nút "+", không vào menu.
 
 ## 5. Bất biến
 
@@ -166,13 +166,10 @@ hoặc rebase lên nó. Bộ chọn agent đứng cạnh nút "+", không vào m
 Ước lượng: thêm khoảng 300 dòng code (menu 130, reducer 80, nhãn 30, api 15, nối 45), bớt khoảng 60. Tổng cộng thêm
 khoảng 240 dòng, chưa tính test.
 
-## 8. Cần owner quyết
+## 8. Quyết định của owner (20/12)
 
-1. **Chuyển Nhanh/Kỹ vào menu "+"?**
-   - Đề xuất: có. Ô hỏi gọn một hàng, giống "Deep research" của ChatGPT. Khi bật, chip "Kỹ" cho thấy đang bật.
-   - Cách khác: giữ `Segmented` như hôm nay, menu không có mục này.
-2. **Cách đọc dữ liệu giữ bao lâu?**
-   - Đề xuất: giữ tới khi người hỏi bỏ chip, như Kỹ. Hỏi "như đã biết tại" thường là vài câu liên tiếp.
-   - Cách khác: chỉ cho một câu, như lệnh `/`.
-3. **Đính kèm tệp:** đề xuất không có trong dự án này (xem §2 Không làm). Nếu anh muốn có ngay, cần một spec riêng
-   cho tài liệu tạm của hội thoại: lưu ở đâu, ai đọc được, giữ bao lâu, agent tìm trong đó thế nào.
+1. Nhanh/Kỹ **chuyển vào menu "+"**: bỏ `Segmented`; bật thì có chip "Kỹ".
+2. Cách đọc dữ liệu **giữ chip** cho các câu sau tới khi người hỏi bỏ.
+3. **Chưa đính kèm tệp**: để spec riêng.
+4. Thứ tự với UI-29: spec này làm trước, vì UI-29 chưa sửa ô hỏi. Bộ chọn agent của UI-29 đặt cạnh nút "+" và rebase
+   lên `composerState`.
