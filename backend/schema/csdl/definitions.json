@@ -10835,6 +10835,17 @@
      "pii": false
     },
     {
+     "name": "answer_depth",
+     "type": "text",
+     "not_null": true,
+     "default": "'fast'",
+     "unique": false,
+     "comment": "Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
+    },
+    {
      "name": "status",
      "type": "text",
      "not_null": true,
@@ -10880,6 +10891,10 @@
     {
      "kind": "check",
      "sql": "CHECK (knowledge_mode <> 'at' OR knowledge_at IS NOT NULL)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (answer_depth IN ('fast','careful'))"
     },
     {
      "kind": "check",

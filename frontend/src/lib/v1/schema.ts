@@ -19884,6 +19884,11 @@ export interface components {
         };
         /** QuestionView */
         QuestionView: {
+            /**
+             * Answer Depth
+             * @enum {string}
+             */
+            answer_depth: "fast" | "careful";
             /** Answer Id */
             answer_id?: string | null;
             /** Answered At */

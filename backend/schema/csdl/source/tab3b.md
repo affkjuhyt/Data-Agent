@@ -1229,11 +1229,12 @@ Một lượt hỏi, kèm thời điểm và chế độ dữ liệu. Use case: 
 | knowledge\_mode | text, bắt buộc, mặc định 'latest' | latest, period\_close, at |
 | knowledge\_at | timestamptz | Bắt buộc khi knowledge\_mode = at |
 | purpose | text | Mục đích khai báo, dùng cho BR-59 |
+| answer\_depth | text, bắt buộc, mặc định 'fast' | Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn |
 | status | text, bắt buộc, mặc định 'received' | received, clarifying, planning, running, answered, refused, failed |
 | received\_at | timestamptz, bắt buộc, mặc định now() |  |
 | answered\_at | timestamptz |  |
 
-Cột chung: id, org\_id. Ràng buộc: CHECK (knowledge\_mode IN ('latest','period\_close','at')); CHECK (knowledge\_mode <> 'at' OR knowledge\_at IS NOT NULL); CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')); UNIQUE (conversation\_id, seq); FOREIGN KEY (conversation\_id) REFERENCES qa.conversation(id); FOREIGN KEY (parent\_question\_id) REFERENCES qa.question(id).
+Cột chung: id, org\_id. Ràng buộc: CHECK (knowledge\_mode IN ('latest','period\_close','at')); CHECK (knowledge\_mode <> 'at' OR knowledge\_at IS NOT NULL); CHECK (answer\_depth IN ('fast','careful')); CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')); UNIQUE (conversation\_id, seq); FOREIGN KEY (conversation\_id) REFERENCES qa.conversation(id); FOREIGN KEY (parent\_question\_id) REFERENCES qa.question(id).
 
 #### qa.plan
 

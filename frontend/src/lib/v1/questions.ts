@@ -19,7 +19,7 @@ export type Conversation = components['schemas']['ConversationView'];
 export const askQuestion = (
   text: string,
   conversationId: string | null,
-  opts?: { purpose?: string | null; sessionId?: string | null; answerDepth?: 'fast' | 'careful' },
+  opts?: { sessionId?: string | null; answerDepth?: 'fast' | 'careful' },
 ) =>
   ok<QuestionAccepted>(
     api.POST('/v1/questions', {
@@ -29,7 +29,6 @@ export const askQuestion = (
         knowledge_mode: 'latest',
         answer_depth: opts?.answerDepth ?? 'fast',
         stream: true,
-        ...(opts?.purpose ? { purpose: opts.purpose } : {}),
         // The session the new conversation belongs to: an investigation runs its prepared plan.
         ...(opts?.sessionId ? { workspace_id: opts.sessionId } : {}),
       } satisfies QuestionCreate,

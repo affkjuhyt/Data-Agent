@@ -116,6 +116,11 @@ class Question(Base):
     purpose: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="Mục đích khai báo, dùng cho BR-59"
     )
+    answer_depth: Mapped[str] = mapped_column(
+        Text,
+        server_default=sql_text("'fast'"),
+        comment="Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn",
+    )
     status: Mapped[str] = mapped_column(
         Text,
         server_default=sql_text("'received'"),

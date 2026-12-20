@@ -36893,6 +36893,14 @@
    },
    "QuestionView": {
     "properties": {
+     "answer_depth": {
+      "enum": [
+       "fast",
+       "careful"
+      ],
+      "title": "Answer Depth",
+      "type": "string"
+     },
      "answer_id": {
       "anyOf": [
        {
@@ -37016,6 +37024,7 @@
      "knowledge_mode",
      "knowledge_at",
      "purpose",
+     "answer_depth",
      "status",
      "received_at",
      "answered_at"

@@ -228,7 +228,7 @@ async def prepare(s: State) -> None:
         s.prior_clarify_rounds = await clarify_policy.prior_rounds(session, question)
         raw_audience = (event.payload or {}).get("audience")
         s.audience = "executive" if raw_audience == "executive" else clarify_policy.DEFAULT_AUDIENCE
-        s.deep = deep_skill.requested(event.payload, question.purpose)
+        s.deep = deep_skill.requested(question)
         s.budget = agent_budget.Budget.for_(
             s.audience, deep=s.deep, max_cost=await agent_budget.org_max_cost(session)
         )

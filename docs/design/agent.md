@@ -26,7 +26,7 @@ theo các cờ yêu cầu mang sẵn:
 | Nhãn | Khi nào | Agent làm gì khác |
 | --- | --- | --- |
 | `AGENT` | câu hỏi thường | — |
-| `DEEP` | payload `depth`/`mode` = `deep`, hoặc `purpose` chứa `deep` | phương pháp phân tích sâu trong prompt planner (`agentic/deep_skill.py`), ngân sách `deep` |
+| `DEEP` | người hỏi chọn Kỹ, hoặc hỏi bằng `/report` (`qa.question.answer_depth = careful`), ở mọi lượt chạy câu đó, kể cả sau sửa kế hoạch | phương pháp phân tích sâu trong prompt planner (`agentic/deep_skill.py`), ngân sách `deep` |
 | `INVESTIGATION` | câu đầu của hội thoại mở từ một cảnh báo | chạy kế hoạch dựng sẵn từ cảnh báo thay vì gọi planner (`agentic/investigation.py`) |
 | `EDITED` | người hỏi sửa chip của kế hoạch (UC-01-03) | các chip là ràng buộc của planner (`agentic/edited.py`) |
 | `SCOPED` | lượt eval của một phiên bản agent có `data_scope` | mọi công cụ chỉ đọc trong phạm vi (§8.4) |

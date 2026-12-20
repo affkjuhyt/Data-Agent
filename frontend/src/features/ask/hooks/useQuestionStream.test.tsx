@@ -164,6 +164,26 @@ describe('useQuestionStream', () => {
     );
   });
 
+  it("sends the asker's Nhanh or Kỹ, and a report always as Kỹ", async () => {
+    setDataSpace('ds-rr');
+    type Sent = { text: string; answer_depth: string; purpose?: string };
+    const sent: Sent[] = [];
+    server.use(
+      http.post('*/v1/questions', async ({ request }) => {
+        sent.push((await request.clone().json()) as Sent);
+      }),
+    );
+    const { result } = renderHook(() => useQuestionStream());
+    await act(async () => {
+      await result.current.send('Doanh thu tháng này');
+      await result.current.send('Vì sao doanh thu giảm?', 'auto', undefined, 'careful');
+      await result.current.send('Báo cáo doanh thu quý', 'report');
+    });
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent.map((body) => body.answer_depth)).toEqual(['fast', 'careful', 'careful']);
+    expect(sent.some((body) => 'purpose' in body)).toBe(false);
+  });
+
   it('queues a follow-up while the current answer is streaming', async () => {
     setDataSpace('ds-rr');
     const { result } = renderHook(() => useQuestionStream());

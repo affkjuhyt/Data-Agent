@@ -2406,12 +2406,14 @@ CREATE TABLE qa.question (
   knowledge_mode text NOT NULL DEFAULT 'latest',
   knowledge_at timestamptz,
   purpose text,
+  answer_depth text NOT NULL DEFAULT 'fast',
   status text NOT NULL DEFAULT 'received',
   received_at timestamptz NOT NULL DEFAULT now(),
   answered_at timestamptz,
   CONSTRAINT question_pkey PRIMARY KEY (id),
   CHECK (knowledge_mode IN ('latest','period_close','at')),
   CHECK (knowledge_mode <> 'at' OR knowledge_at IS NOT NULL),
+  CHECK (answer_depth IN ('fast','careful')),
   CHECK (status IN ('received','clarifying','planning','running','answered','refused','failed')),
   UNIQUE (conversation_id, seq)
 );
@@ -2424,6 +2426,7 @@ COMMENT ON COLUMN qa.question.as_of IS 'Ngày nghiệp vụ hỏi tới';
 COMMENT ON COLUMN qa.question.knowledge_mode IS 'latest, period_close, at';
 COMMENT ON COLUMN qa.question.knowledge_at IS 'Bắt buộc khi knowledge_mode = at';
 COMMENT ON COLUMN qa.question.purpose IS 'Mục đích khai báo, dùng cho BR-59';
+COMMENT ON COLUMN qa.question.answer_depth IS 'Nhanh (fast) hoặc Kỹ (careful), người hỏi chọn';
 COMMENT ON COLUMN qa.question.status IS 'received, clarifying, planning, running, answered, refused, failed';
 
 CREATE TABLE qa.plan (

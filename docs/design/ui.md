@@ -315,7 +315,8 @@ và mở lại được.
 - `/` mở các lệnh (`features/ask/chatCommands.ts`). `/new`, `/help`, `/status` chạy ở client. `/chart`,
   `/sql`, `/data`, `/report`, `/forecast` đổi câu hỏi thành một prompt có mục tiêu rõ rồi đi qua đúng
   đường hỏi đáp, Data Space và quyền hiện có; không phải một đường chạy SQL mới.
-- Chọn "Nhanh" (mặc định) hoặc "Kỹ", gửi là `answer_depth` của `POST /v1/questions`.
+- Chọn "Nhanh" (mặc định) hoặc "Kỹ", gửi là `answer_depth` của `POST /v1/questions` và lưu trên câu hỏi; Kỹ
+  chạy chế độ `DEEP` của agent ([agent](agent.md) §1.2). `/report` luôn gửi Kỹ.
 - Gửi được câu tiếp khi lượt trước còn chạy: `useQuestionStream` giữ hàng đợi theo thứ tự, hiện các câu
   đang chờ, chạy lần lượt trong cùng cuộc trò chuyện. "Dừng" gọi `POST /v1/questions/{id}:cancel` và xoá
   hàng đợi. Huỷ dừng nút đang chạy ([agent](agent.md) §3.3), phát `cancelled`, lưu lượt thành từ chối.

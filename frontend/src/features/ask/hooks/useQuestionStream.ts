@@ -449,10 +449,9 @@ export function useQuestionStream() {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        // OP-6: /report (layout report) asks for deep methodology via purpose on the question.
+        // A report (/report) is always a careful turn: the agent's deep methodology.
         const accepted = await askQuestion(q, conversationRef.current, {
-          purpose: layout === 'report' ? 'deep' : null,
-          answerDepth,
+          answerDepth: layout === 'report' ? 'careful' : answerDepth,
           // A session takes a conversation from its first question only (POST /v1/questions).
           sessionId: conversationRef.current ? undefined : sessionId,
         });
