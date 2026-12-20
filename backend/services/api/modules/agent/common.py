@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any
 
 from fastapi import Path
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import ColumnElement, String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
@@ -116,6 +116,22 @@ async def config_row(
         query.order_by(agent.AgentConfig.version.desc()).limit(1)
     )
     return row
+
+
+ASKABLE_STATUS = "running"
+
+
+def askable() -> ColumnElement[bool]:
+    """An agent a person may ask: running, with a configuration in force."""
+    return and_(
+        agent.AgentDef.status == ASKABLE_STATUS, agent.AgentDef.current_config_version.is_not(None)
+    )
+
+
+async def askable_config(session: AsyncSession, row: agent.AgentDef) -> agent.AgentConfig:
+    if row.status != ASKABLE_STATUS:
+        raise Problem(409, "invalid_state", "The agent cannot be asked now.")
+    return await serving_config(session, row, None)
 
 
 async def serving_config(

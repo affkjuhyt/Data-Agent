@@ -1546,6 +1546,13 @@
       "title": "Status",
       "type": "string"
      },
+     "suggested_questions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
+     },
      "template_ref": {
       "anyOf": [
        {
@@ -1624,7 +1631,7 @@
    },
    "AgentPatch": {
     "additionalProperties": false,
-    "description": "Only these two: the goal is versioned in AgentConfig.",
+    "description": "Only these three: the goal is versioned in AgentConfig.",
     "properties": {
      "monthly_budget": {
       "anyOf": [
@@ -1654,6 +1661,23 @@
        }
       ],
       "title": "Name"
+     },
+     "suggested_questions": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 300,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 6,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Suggested Questions"
      }
     },
     "title": "AgentPatch",
@@ -1833,6 +1857,13 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "suggested_questions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
      },
      "template_ref": {
       "anyOf": [
@@ -2298,6 +2329,13 @@
      "status": {
       "title": "Status",
       "type": "string"
+     },
+     "suggested_questions": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested Questions",
+      "type": "array"
      },
      "template_ref": {
       "anyOf": [
@@ -57287,6 +57325,22 @@
         }
        ],
        "title": "Owner"
+      }
+     },
+     {
+      "in": "query",
+      "name": "askable",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Askable"
       }
      },
      {

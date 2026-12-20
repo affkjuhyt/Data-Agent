@@ -1149,11 +1149,11 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 
 | Endpoint | Gửi lên | Trả về | Lỗi riêng |
 | --- | --- | --- | --- |
-| GET /v1/agents | ?status, ?kind, ?owner | Danh sách AgentDef. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng | — |
+| GET /v1/agents | ?status, ?kind, ?owner, ?askable | Danh sách AgentDef; ?askable=true chỉ giữ agent đang chạy và có phiên bản cấu hình. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng | — |
 | POST /v1/agents:draft-from-text | description\*, template\_ref | AgentConfig. Trả cấu hình đề xuất (chưa lưu); có template\_ref thì là ảnh chụp của mẫu, kỹ năng không thấy được nằm ở out\_of\_scope, và không tính lượt dùng mẫu | 422 validation\_failed (template\_ref không có) |
 | POST /v1/agents | code\*, name\*, kind\*, template\_ref, monthly\_budget, config | AgentDef kèm skipped\_skills. Tạo tài khoản agent với chủ sở hữu là người gọi (BR-147). Có template\_ref mà không có config thì cấu hình lấy từ mẫu, bỏ kỹ năng Data Space này không thấy (skipped\_skills); tính một lượt dùng mẫu | 409 conflict (trùng mã); 403 policy\_denied (phạm vi dữ liệu vượt quyền chủ sở hữu); 422 validation\_failed (template\_ref không có, hoặc kind khác kind của mẫu) |
 | GET /v1/agents/{id} | — | AgentDef. Kèm phiên bản cấu hình đang chạy và triển khai đang diễn ra | — |
-| PATCH /v1/agents/{id} | name, monthly\_budget | AgentDef. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè | 412 precondition\_failed (agent đã đổi) |
+| PATCH /v1/agents/{id} | name, monthly\_budget, suggested\_questions | AgentDef. suggested\_questions: tối đa 6 câu, mỗi câu 1-300 ký tự sau khi cắt khoảng trắng, không trùng, không null; không theo phiên bản cấu hình. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè | 412 precondition\_failed (agent đã đổi); 428 precondition\_required (thiếu If-Match); 422 validation\_failed (suggested\_questions quá 6 câu, câu rỗng hoặc quá 300 ký tự, trùng, null) |
 | GET /v1/agents/{id}/configs | — | Danh sách AgentConfig | — |
 | POST /v1/agents/{id}/configs | goal\*, data\_scope, skill\_ids, autonomy, checkpoints, denied\_actions, limits, model\_by\_task, change\_note, tools | AgentConfig | 422 business\_rule\_violated (công cụ gửi ra ngoài thiếu checkpoint, BR-70; act\_then\_report chưa đạt 95% bộ thử) |
 | PUT /v1/agents/{id}/triggers | triggers\* | Danh sách AgentTrigger. Trả kèm 5 lần chạy kế tiếp hoặc số lần khớp trong 30 ngày; khớp quá 50 lần một ngày thì cảnh báo | — |

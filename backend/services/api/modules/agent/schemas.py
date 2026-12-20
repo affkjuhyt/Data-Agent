@@ -7,9 +7,9 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 AgentKind = Literal[
     "analysis", "monitor", "report", "reconcile", "data_prep", "data_quality", "document", "custom"
@@ -119,8 +119,13 @@ class AgentCopy(BaseModel):
     name: str = Field(min_length=1, max_length=500)
 
 
+SuggestedQuestion = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
+
+
 class AgentPatch(BaseModel):
-    """Only these two: the goal is versioned in AgentConfig."""
+    """Only these three: the goal is versioned in AgentConfig."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -136,6 +141,17 @@ class AgentPatch(BaseModel):
         if name is None:
             raise ValueError("name cannot be null")
         return name
+
+    suggested_questions: list[SuggestedQuestion] | None = Field(default=None, max_length=6)
+
+    @field_validator("suggested_questions")
+    @classmethod
+    def _questions_valid(cls, questions: list[str] | None) -> list[str]:
+        if questions is None:
+            raise ValueError("suggested_questions cannot be null")
+        if len(set(questions)) != len(questions):
+            raise ValueError("duplicate question")
+        return questions
 
 
 class AgentRetire(BaseModel):
@@ -183,6 +199,7 @@ class AgentSummary(_Row):
     paused_reason: str | None
     monthly_budget: decimal.Decimal | None
     spent_this_month: decimal.Decimal
+    suggested_questions: list[str] = Field(default_factory=list)
     # Status of the newest production run: a failed one is the team table's "Lỗi".
     last_run_status: str | None = None
     created_at: datetime.datetime

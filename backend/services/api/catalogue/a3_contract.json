@@ -6488,11 +6488,12 @@
    "query": [
     "status",
     "kind",
-    "owner"
+    "owner",
+    "askable"
    ],
-   "returns": "Danh sách AgentDef. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng",
+   "returns": "Danh sách AgentDef; ?askable=true chỉ giữ agent đang chạy và có phiên bản cấu hình. Kèm số lượt chạy đang chạy, chờ người, chi phí tháng",
    "errors": [],
-   "request_text": "?status, ?kind, ?owner"
+   "request_text": "?status, ?kind, ?owner, ?askable"
   },
   "POST /v1/agents:draft-from-text": {
    "group": "Agent",
@@ -6562,17 +6563,26 @@
    ],
    "body": {
     "name": false,
-    "monthly_budget": false
+    "monthly_budget": false,
+    "suggested_questions": false
    },
    "query": [],
-   "returns": "AgentDef. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè",
+   "returns": "AgentDef. suggested_questions: tối đa 6 câu, mỗi câu 1-300 ký tự sau khi cắt khoảng trắng, không trùng, không null; không theo phiên bản cấu hình. Mục tiêu có phiên bản ở AgentConfig, không sửa ở đây; If-Match (ETag của GET) chống ghi đè",
    "errors": [
     [
      412,
      "precondition_failed"
+    ],
+    [
+     428,
+     "precondition_required"
+    ],
+    [
+     422,
+     "validation_failed"
     ]
    ],
-   "request_text": "name, monthly_budget"
+   "request_text": "name, monthly_budget, suggested_questions"
   },
   "GET /v1/agents/{id}/configs": {
    "group": "Agent",

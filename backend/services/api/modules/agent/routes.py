@@ -56,6 +56,9 @@ from services.api.modules.agent.common import (
     utc_now,
     visible_skills,
 )
+from services.api.modules.agent.common import (
+    askable as askable_rule,
+)
 from services.api.modules.agent.display import permission_text, runs_window, trigger_text
 from services.api.modules.agent.public import spent_this_month
 from services.api.modules.agent.schemas import (
@@ -423,6 +426,7 @@ async def list_agents(
     status: Annotated[str | None, Query(max_length=50)] = None,
     kind: Annotated[AgentKind | None, Query()] = None,
     owner: Annotated[uuid.UUID | None, Query()] = None,
+    askable: Annotated[bool | None, Query()] = None,
 ) -> Page[AgentSummary]:
     query = select(agent.AgentDef).where(
         agent.AgentDef.org_id == principal.org_id,
@@ -435,6 +439,8 @@ async def list_agents(
         query = query.where(agent.AgentDef.kind == kind)
     if owner:
         query = query.where(agent.AgentDef.owner_user_id == owner)
+    if askable:
+        query = query.where(askable_rule())
     query = keyset(
         query,
         columns={
@@ -687,6 +693,8 @@ async def patch_agent(
             owner.name = body.name
         if "monthly_budget" in body.model_fields_set:
             owner.monthly_budget = body.monthly_budget
+        if "suggested_questions" in body.model_fields_set:
+            owner.suggested_questions = body.suggested_questions
         owner.updated_at, owner.updated_by = utc_now(), principal.user_id
         await session.flush()
         emit(
@@ -698,6 +706,7 @@ async def patch_agent(
             agent_id=owner.id,
             name=owner.name,
             monthly_budget=None if owner.monthly_budget is None else str(owner.monthly_budget),
+            suggested_questions=owner.suggested_questions,
         )
         await session.refresh(owner)
         return await _agent_view(session, owner, principal)

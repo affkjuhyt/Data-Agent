@@ -7555,6 +7555,8 @@ export interface components {
             spent_this_month: number | string;
             /** Status */
             status: string;
+            /** Suggested Questions */
+            suggested_questions?: string[];
             /** Template Ref */
             template_ref: string | null;
             /** Trigger Text */
@@ -7579,13 +7581,15 @@ export interface components {
         };
         /**
          * AgentPatch
-         * @description Only these two: the goal is versioned in AgentConfig.
+         * @description Only these three: the goal is versioned in AgentConfig.
          */
         AgentPatch: {
             /** Monthly Budget */
             monthly_budget?: number | string | null;
             /** Name */
             name?: string | null;
+            /** Suggested Questions */
+            suggested_questions?: string[] | null;
         };
         /** AgentRetire */
         AgentRetire: {
@@ -7654,6 +7658,8 @@ export interface components {
             spent_this_month: number | string;
             /** Status */
             status: string;
+            /** Suggested Questions */
+            suggested_questions?: string[];
             /** Template Ref */
             template_ref: string | null;
             /** Trigger Text */
@@ -7826,6 +7832,8 @@ export interface components {
             spent_this_month: number | string;
             /** Status */
             status: string;
+            /** Suggested Questions */
+            suggested_questions?: string[];
             /** Template Ref */
             template_ref: string | null;
             /** Trigger Text */
@@ -29511,6 +29519,7 @@ export interface operations {
                 status?: string | null;
                 kind?: ("analysis" | "monitor" | "report" | "reconcile" | "data_prep" | "data_quality" | "document" | "custom") | null;
                 owner?: string | null;
+                askable?: boolean | null;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */
