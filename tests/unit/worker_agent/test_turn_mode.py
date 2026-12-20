@@ -37,9 +37,14 @@ def _world(
     allowed: bool = True,
     prepared: Any = None,
     answer_depth: str = "fast",
+    agent_id: uuid.UUID | None = None,
 ) -> None:
     question = SimpleNamespace(
-        conversation_id=uuid.uuid4(), text=text, purpose=None, answer_depth=answer_depth
+        conversation_id=uuid.uuid4(),
+        text=text,
+        purpose=None,
+        answer_depth=answer_depth,
+        agent_id=agent_id,
     )
     conversation = SimpleNamespace(data_space_id=uuid.uuid4(), user_id=uuid.uuid4())
     monkeypatch.setattr(turn_mode, "scoped_session", lambda *_a: _Session(question, conversation))
@@ -103,3 +108,9 @@ async def test_an_edited_plan_and_a_scoped_eval_run_are_labelled(
         {"data_scope": {"metrics": ["DOANH_THU"]}},
     )
     assert await turn_mode.decide(scoped, uuid.uuid4()) == turn_mode.TurnMode("agentic", "SCOPED")
+
+
+async def test_a_question_asked_of_an_agent_is_scoped(monkeypatch: pytest.MonkeyPatch) -> None:
+    _world(monkeypatch, text="Doanh thu năm 2013", agent_id=uuid.uuid4())
+    plain = Event(uuid.uuid4(), uuid.uuid4(), "question.received", "question", uuid.uuid4(), {})
+    assert await turn_mode.decide(plain, uuid.uuid4()) == turn_mode.TurnMode("agentic", "SCOPED")

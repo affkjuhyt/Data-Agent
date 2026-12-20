@@ -17,6 +17,7 @@ from libs.dataagent_db import scoped_session
 from libs.dataagent_db.models import org as org_models
 from libs.dataagent_db.models import qa
 from services.worker_agent import (
+    asking,
     clarify_policy,
 )
 from services.worker_agent.agentic import budget as agent_budget
@@ -178,6 +179,7 @@ async def prepare(s: State) -> None:
         conversation = await session.get(qa.Conversation, question.conversation_id)
         assert conversation is not None
         space_id, user_id = conversation.data_space_id, conversation.user_id
+        asked_agent, asked_version = question.agent_id, question.agent_config_version
         forbidden = not await can_ask_data_space(
             session, data_space_id=space_id, principal_id=user_id
         )
@@ -196,9 +198,29 @@ async def prepare(s: State) -> None:
         )
         s.ended = True
         return
-    # An agent version's eval run (agent_evals.py): the version's data_scope bounds what every
-    # tool reads (data_scope.py); a person's question carries none.
-    raw_scope = (event.payload or {}).get("data_scope")
+    # The scope bounds what every tool reads (data_scope.py): a question asked of an agent version
+    # takes that version's, from its own columns (so plan.edited is held too); an eval run or a
+    # notebook turn carries it in the payload; a person's question carries none.
+    if asked_agent is not None and asked_version is not None:
+        raw_scope = await asking.asked_scope(event.org_id, user_id, asked_agent, asked_version)
+        if raw_scope is None:
+            logger.error("question %s: agent_unavailable", s.question_id)
+            await _end_with(
+                event,
+                s.question_id,
+                Refusal.of(
+                    ErrorCode.AGENT_CONFIG_ERROR,
+                    message="Agent đã chọn không còn phiên bản này; hãy chọn lại agent.",
+                    next_action=NextAction.REPHRASE,
+                    detail_id=str(s.question_id),
+                ),
+                status="failed",
+                edited_plan_id=s.edited_plan_id,
+            )
+            s.ended = True
+            return
+    else:
+        raw_scope = (event.payload or {}).get("data_scope")
     scope = DataScope.of(raw_scope) if raw_scope else None
     async with scoped_session(ROLE, event.org_id, event.payload.get("user_id")) as session:
         question = await session.get(qa.Question, s.question_id)

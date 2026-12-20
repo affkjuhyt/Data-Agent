@@ -160,3 +160,20 @@ async def config_scope(session: Any, config: agent.AgentConfig) -> dict[str, Any
         select(agent.AgentTool.tool).where(agent.AgentTool.agent_config_id == config.id)
     )
     return {**(config.data_scope or {}), "tools": tools_granted(grants.all())}
+
+
+async def asked_scope(
+    org_id: uuid.UUID, user_id: uuid.UUID, agent_id: uuid.UUID, version: int
+) -> dict[str, Any] | None:
+    """The scope of the agent version a question was asked of; None when that version is gone."""
+    async with scoped_session(turn_trace.AGENT_ROLE, org_id, user_id) as session:
+        config = await session.scalar(
+            select(agent.AgentConfig)
+            .join(agent.AgentDef, agent.AgentDef.id == agent.AgentConfig.agent_id)
+            .where(
+                agent.AgentConfig.agent_id == agent_id,
+                agent.AgentConfig.version == version,
+                agent.AgentDef.org_id == org_id,
+            )
+        )
+        return None if config is None else await config_scope(session, config)
