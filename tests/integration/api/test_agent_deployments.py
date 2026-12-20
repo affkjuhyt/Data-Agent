@@ -353,7 +353,8 @@ async def test_runs_has_children(world: World, seed: Seed) -> None:
     async with client(world) as api:
         agent = await new_agent(api, world)
         lead = await new_run(api, world, agent["id"])
-        alone = await new_run(api, world, agent["id"])
+        other_agent = await new_agent(api, world)
+        alone = await new_run(api, world, other_agent["id"])
         child = str(
             seed.row(
                 "agent.agent_run",

@@ -21342,6 +21342,8 @@ export interface components {
             depth: number;
             /** Finished At */
             finished_at: string | null;
+            /** Goal */
+            goal?: string | null;
             /**
              * Hitl Count
              * @default 0
@@ -21423,6 +21425,8 @@ export interface components {
             error: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** Goal */
+            goal?: string | null;
             /**
              * Hitl Count
              * @default 0
@@ -23252,6 +23256,8 @@ export interface components {
             as_of?: string | null;
             /** Config Version */
             config_version?: number | null;
+            /** Goal */
+            goal?: string | null;
         };
         /** TriggerIn */
         TriggerIn: {
@@ -68387,6 +68393,7 @@ export interface operations {
                 to?: string | null;
                 parent_run_id?: string | null;
                 has_children?: boolean | null;
+                is_test?: boolean | null;
                 page_size?: number;
                 page_token?: string;
                 /** @description A3's name for page_token */

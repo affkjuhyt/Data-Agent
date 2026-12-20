@@ -1153,6 +1153,22 @@ async def create_test_run(
     async with transaction(ROLE, principal) as session:
         owner = await _owned_agent(session, agent_id, principal, data_space)
         config = await _serving_config(session, owner, body.config_version)
+        blocking = await session.scalar(
+            select(agent.AgentRun.id)
+            .where(
+                agent.AgentRun.agent_id == owner.id,
+                agent.AgentRun.is_test.is_(True),
+                agent.AgentRun.status.in_(rules.TRIAL_BLOCKING),
+            )
+            .limit(1)
+        )
+        if blocking:
+            raise Problem(
+                409,
+                "invalid_state",
+                "The agent already has a test run in progress.",
+                errors=[FieldError(field="run_id", code="active_test_run", message=str(blocking))],
+            )
         # is_test: worker-agent runs every write and send tool simulated (UC-13-04 step 1).
         run = agent.AgentRun(
             id=uuid7(),
@@ -1163,6 +1179,7 @@ async def create_test_run(
             trigger_kind="test",
             initiated_by=principal.user_id,
             is_test=True,
+            goal=body.goal,
             as_of=body.as_of,
         )
         session.add(run)
@@ -1579,6 +1596,7 @@ async def list_runs(
     to: Annotated[datetime.datetime | None, Query()] = None,
     parent_run_id: Annotated[uuid.UUID | None, Query()] = None,
     has_children: Annotated[bool | None, Query()] = None,
+    is_test: Annotated[bool | None, Query()] = None,
 ) -> Page[RunSummary]:
     query = select(agent.AgentRun).where(
         agent.AgentRun.org_id == principal.org_id,
@@ -1595,6 +1613,8 @@ async def list_runs(
         query = query.where(agent.AgentRun.created_at < to)
     if parent_run_id:
         query = query.where(agent.AgentRun.parent_run_id == parent_run_id)
+    if is_test is not None:
+        query = query.where(agent.AgentRun.is_test == is_test)
     if has_children is not None:
         child = aliased(agent.AgentRun)
         # Children in the run's own Data Space, as GET /v1/runs/{id}/children lists them.
@@ -2541,6 +2561,7 @@ async def retry_run(
             parent_run_id=old.parent_run_id,
             depth=old.depth,
             is_test=old.is_test,
+            goal=old.goal,
             as_of=old.as_of,
             snapshot_refs=old.snapshot_refs,
             retry_of=old.id,

@@ -792,7 +792,9 @@ async def test_runs_list_detail_children_and_events(world: AgentWorld, seed: See
     async with client(world) as api:
         item = await new_agent(api, world, config={"goal": "g"})
         parent = await started_run(api, world, item["id"])
+        execute(seed, "UPDATE agent.agent_run SET status = 'paused' WHERE id = %s", parent)
         child = await started_run(api, world, item["id"])
+        execute(seed, "UPDATE agent.agent_run SET status = 'queued' WHERE id = %s", parent)
         execute(seed, "UPDATE agent.agent_run SET parent_run_id = %s WHERE id = %s", parent, child)
         for seq, kind in ((1, "query"), (2, "checkpoint")):
             seed.row(

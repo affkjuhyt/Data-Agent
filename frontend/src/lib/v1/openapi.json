@@ -40598,6 +40598,17 @@
       ],
       "title": "Finished At"
      },
+     "goal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
+     },
      "hitl_count": {
       "default": 0,
       "title": "Hitl Count",
@@ -40843,6 +40854,17 @@
        }
       ],
       "title": "Finished At"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
      },
      "hitl_count": {
       "default": 0,
@@ -45994,6 +46016,19 @@
        }
       ],
       "title": "Config Version"
+     },
+     "goal": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Goal"
      }
     },
     "title": "TrialRunCreate",
@@ -113485,6 +113520,22 @@
         }
        ],
        "title": "Has Children"
+      }
+     },
+     {
+      "in": "query",
+      "name": "is_test",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Is Test"
       }
      },
      {

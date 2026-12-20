@@ -1157,14 +1157,14 @@ Cách đọc: cột “Gửi lên” liệt kê trường thân request (dấu \
 | GET /v1/agents/{id}/configs | — | Danh sách AgentConfig | — |
 | POST /v1/agents/{id}/configs | goal\*, data\_scope, skill\_ids, autonomy, checkpoints, denied\_actions, limits, model\_by\_task, change\_note, tools | AgentConfig | 422 business\_rule\_violated (công cụ gửi ra ngoài thiếu checkpoint, BR-70; act\_then\_report chưa đạt 95% bộ thử) |
 | PUT /v1/agents/{id}/triggers | triggers\* | Danh sách AgentTrigger. Trả kèm 5 lần chạy kế tiếp hoặc số lần khớp trong 30 ngày; khớp quá 50 lần một ngày thì cảnh báo | — |
-| POST /v1/agents/{id}/test-runs | config\_version, as\_of | 202, Location tới agent\_run. is\_test = true; công cụ ghi và gửi chạy giả lập | — |
+| POST /v1/agents/{id}/test-runs | config\_version, as\_of, goal | 202, Location tới agent\_run. is\_test = true; công cụ ghi và gửi chạy giả lập | — |
 | POST /v1/agents/{id}/eval-runs | config\_version | 202, Location tới eval\_run | — |
 | POST /v1/agents/{id}/deployments | config\_version\*, traffic\_pct, gates | AgentDeployment | 409 conflict (đang có triển khai); 409 invalid\_state (phiên bản chưa đạt bộ thử) |
 | GET /v1/deployments | ?agent\_id, ?status, ?finished\_from | Danh sách AgentDeployment của Data Space, mỗi dòng kèm agent\_name; order\_by finished\_at bỏ các đợt chưa xong | — |
 | GET /v1/deployments/{id} | — | AgentDeployment, kèm agent\_name | — |
 | PATCH /v1/deployments/{id} | traffic\_pct\* | AgentDeployment | — |
 | POST /v1/deployments/{id}:rollback | reason\*, to\_version | AgentDeployment | — |
-| GET /v1/runs | ?agent\_id, ?status, ?from, ?to, ?parent\_run\_id, ?has\_children | Danh sách AgentRun. has\_children = true chỉ lấy lượt có lượt con | — |
+| GET /v1/runs | ?agent\_id, ?status, ?from, ?to, ?parent\_run\_id, ?has\_children, ?is\_test | Danh sách AgentRun. has\_children = true chỉ lấy lượt có lượt con; is\_test lọc lượt chạy thử | — |
 | GET /v1/runs/{id} | ?view | AgentRun. view = simple trả diễn biến kể thành câu, technical trả các bước | — |
 | GET /v1/runs/{id}/events | — | Luồng SSE. Sự kiện step\_started, step\_finished, checkpoint, narrative, cost, done | — |
 | GET /v1/runs/{id}/children | — | Danh sách AgentRun | — |

@@ -257,6 +257,7 @@ class TriggerView(_Row):
 class TrialRunCreate(BaseModel):
     config_version: int | None = Field(default=None, ge=1)
     as_of: datetime.date | None = None
+    goal: str | None = Field(default=None, min_length=1, max_length=4_000)
 
 
 class EvalRunCreate(BaseModel):
@@ -313,6 +314,7 @@ class RunSummary(_Row):
     parent_run_id: uuid.UUID | None
     depth: int
     is_test: bool
+    goal: str | None = None
     as_of: datetime.date | None
     status: str
     current_step: int | None

@@ -6632,12 +6632,13 @@
    ],
    "body": {
     "config_version": false,
-    "as_of": false
+    "as_of": false,
+    "goal": false
    },
    "query": [],
    "returns": "202, Location tới agent_run. is_test = true; công cụ ghi và gửi chạy giả lập",
    "errors": [],
-   "request_text": "config_version, as_of"
+   "request_text": "config_version, as_of, goal"
   },
   "POST /v1/agents/{id}/eval-runs": {
    "group": "Agent",
@@ -6741,11 +6742,12 @@
     "from",
     "to",
     "parent_run_id",
-    "has_children"
+    "has_children",
+    "is_test"
    ],
-   "returns": "Danh sách AgentRun. has_children = true chỉ lấy lượt có lượt con",
+   "returns": "Danh sách AgentRun. has_children = true chỉ lấy lượt có lượt con; is_test lọc lượt chạy thử",
    "errors": [],
-   "request_text": "?agent_id, ?status, ?from, ?to, ?parent_run_id, ?has_children"
+   "request_text": "?agent_id, ?status, ?from, ?to, ?parent_run_id, ?has_children, ?is_test"
   },
   "GET /v1/runs/{id}": {
    "group": "Agent",
