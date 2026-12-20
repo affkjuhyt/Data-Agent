@@ -24,7 +24,7 @@ from sqlalchemy.orm import aliased
 
 from libs import cron
 from libs.dataagent_db import uuid7
-from libs.dataagent_db.models import agent, catalog, context, org, qa
+from libs.dataagent_db.models import agent, org, qa
 from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Principal
 from services.api.kernel.db import transaction
@@ -44,6 +44,7 @@ from services.api.modules.agent import rules
 from services.api.modules.agent.common import (
     ROLE,
     AgentId,
+    add_config,
     config_fields,
     config_row,
     emit,
@@ -158,129 +159,6 @@ async def _config_view(session: AsyncSession, row: agent.AgentConfig) -> ConfigV
     view = ConfigView.model_validate(row)
     view.tools = [ToolView.model_validate(t) for t in tools]
     return view
-
-
-_SCOPE_KEYS = ("metrics", "tables", "sources")
-
-
-async def _check_scope(session: AsyncSession, owner: agent.AgentDef, body: ConfigCreate) -> None:
-    """What the config lets the agent read lives in the agent's own Data Space (R1-11): its
-    metrics (code or id), tables (schema.table or id), sources (name or id) and skills (the
-    space's, the organisation's, or the owner's own). The worker narrows a run to them."""
-    space = owner.data_space_id
-    unknown_keys = set(body.data_scope) - set(_SCOPE_KEYS)
-    if unknown_keys:
-        raise Problem(
-            422,
-            "validation_failed",
-            f"data_scope takes {', '.join(_SCOPE_KEYS)}; not {', '.join(sorted(unknown_keys))}.",
-        )
-    targets = {
-        "metrics": (
-            context.Metric.data_space_id,
-            (context.Metric.code, cast(context.Metric.id, String)),
-            context.Metric.status != "retired",
-        ),
-        "tables": (
-            catalog.Dataset.data_space_id,
-            (
-                catalog.Dataset.schema_name + "." + catalog.Dataset.table_name,
-                cast(catalog.Dataset.id, String),
-            ),
-            catalog.Dataset.deleted_at.is_(None),
-        ),
-        "sources": (
-            catalog.Source.data_space_id,
-            (catalog.Source.name, cast(catalog.Source.id, String)),
-            catalog.Source.deleted_at.is_(None),
-        ),
-    }
-    for key, (in_space, names, live) in targets.items():
-        wanted = body.data_scope.get(key) or []
-        if not isinstance(wanted, list) or not all(isinstance(v, str) for v in wanted):
-            raise Problem(422, "validation_failed", f"data_scope.{key} is a list of names.")
-        if not wanted:
-            continue
-        found: set[str] = set()
-        for name in names:
-            found |= set(
-                (
-                    await session.scalars(
-                        select(name).where(in_space == space, live, name.in_(wanted))
-                    )
-                ).all()
-            )
-        missing = sorted(set(wanted) - found)
-        if missing:
-            raise Problem(
-                422,
-                "validation_failed",
-                f"data_scope.{key} names what the agent's Data Space does not have: "
-                f"{', '.join(missing)}.",
-            )
-    if body.skill_ids:
-        kept = await visible_skills(session, body.skill_ids, space, owner.owner_user_id)
-        if set(body.skill_ids) - set(kept):
-            raise Problem(
-                422,
-                "validation_failed",
-                "skill_ids names a skill outside the agent's Data Space.",
-            )
-
-
-async def _add_config(
-    session: AsyncSession,
-    principal: Principal,
-    owner: agent.AgentDef,
-    body: ConfigCreate,
-) -> agent.AgentConfig:
-    """BR-69: every save is a new version; the caller holds the agent row locked, so two saves
-    cannot take the same number."""
-    rules.check_limits(body.limits)
-    rules.check_tools(body.autonomy, [t.model_dump() for t in body.tools])
-    await _check_scope(session, owner, body)
-    version = (
-        int(
-            await session.scalar(
-                select(func.coalesce(func.max(agent.AgentConfig.version), 0)).where(
-                    agent.AgentConfig.agent_id == owner.id
-                )
-            )
-        )
-        + 1
-    )
-    row = agent.AgentConfig(
-        id=uuid7(),
-        org_id=principal.org_id,
-        agent_id=owner.id,
-        version=version,
-        **body.model_dump(exclude={"tools"}),
-    )
-    session.add(row)
-    await session.flush()
-    session.add_all(
-        agent.AgentTool(
-            id=uuid7(), org_id=principal.org_id, agent_config_id=row.id, **t.model_dump()
-        )
-        for t in body.tools
-    )
-    # A draft agent serves its newest version; one already running moves to a new version only
-    # through a deployment (UC-13-02 step 4, AC-13-02-01).
-    if owner.status in ("draft", "testing"):
-        owner.current_config_version = version
-    await session.flush()
-    await session.refresh(row)
-    emit(
-        session,
-        principal,
-        "agent_config",
-        row.id,
-        "agent_config.created",
-        agent_id=owner.id,
-        config_version=version,
-        status=row.status,
-    )
-    return row
 
 
 async def _active_deployment(
@@ -661,7 +539,7 @@ async def create_agent(
         await session.refresh(row)
         config = body.config or (instance.config if instance else None)
         if config is not None:
-            await _add_config(session, principal, row, config)
+            await add_config(session, principal, row, config)
         if instance is not None:
             await count_use(session, instance.template)
         # code and name label the account org creates; they are not free text.
@@ -727,7 +605,7 @@ async def copy_agent(
         session.add(row)
         await session.flush()
         await session.refresh(row)
-        await _add_config(
+        await add_config(
             session,
             principal,
             row,
@@ -874,7 +752,7 @@ async def create_config(
         owner = await owned_agent(session, agent_id, principal, data_space)
         if owner.status == "retired":
             raise Problem(409, "invalid_state", "A retired agent takes no new configuration.")
-        row = await _add_config(session, principal, owner, body)
+        row = await add_config(session, principal, owner, body)
         return await _config_view(session, row)
 
 

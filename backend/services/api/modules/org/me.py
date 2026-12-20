@@ -13,6 +13,7 @@ from services.api.catalogue import endpoint
 from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal
 from services.api.kernel.db import transaction
 from services.api.kernel.problems import Problem
+from services.api.modules.agent.common import add_config
 from services.api.modules.agent.templates import count_use, instantiate, resolve
 from services.api.modules.org.identity import ROLE, memberships, my_groups, user_role_in_force
 from services.api.modules.org.public import open_agent_account
@@ -129,24 +130,8 @@ async def try_onboarding_agent(
         )
         session.add(owner)
         await session.flush()
-        config = agent.AgentConfig(
-            id=uuid7(),
-            org_id=principal.org_id,
-            agent_id=owner.id,
-            version=1,
-            status="testing",
-            **instance.config.model_dump(exclude={"tools", "change_note"}),
-        )
-        session.add(config)
-        await session.flush()
-        session.add_all(
-            agent.AgentTool(
-                id=uuid7(), org_id=principal.org_id, agent_config_id=config.id, **t.model_dump()
-            )
-            for t in instance.config.tools
-        )
+        await add_config(session, principal, owner, instance.config)
         await count_use(session, template)
-        owner.current_config_version = 1
         run = agent.AgentRun(
             id=uuid7(),
             org_id=principal.org_id,
