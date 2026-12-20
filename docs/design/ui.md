@@ -150,18 +150,23 @@ là "Không có màn hình này". Production: `deploy/k8s/production/ingress.yam
 
 ### 3.2 Link cũ
 
-`legacyTarget` / `resolveLegacy` (`appHosts.ts`) phân giải đường dẫn có tiền tố khu vực mà backend ghi vào
-thông báo, email, Slack, cùng bookmark cũ:
+`legacyTarget` / `resolveLegacy` (`appHosts.ts`) phân giải đường dẫn có tiền tố khu vực, có thể kèm `?query`, mà backend
+ghi vào thông báo, email, Slack, cùng bookmark cũ. Link tuyệt đối (`https://…`, `//…`) hoặc không bắt đầu bằng `/` cho
+`null`:
 
 - `/analysis/…` → `analyst`;
 - trên host gốc, `/<app>/…` của một app có host riêng → chuyển hẳn sang host đó;
 - trên host của app, tiền tố trùng app bị bỏ;
-- `/admin/access/policies…` → `admin/POLICIES`, `/data/datasets/<id>` → `data/CATALOG`;
+- `/admin/access/policies/<id>` → `admin/POLICIES/<id>`, `/data/datasets/<id>` → `data/TABLE/<id>` (không id: `CATALOG`);
 - `/needs-you` → `/home?inbox=open`; `/needs-you/proposal/<id>` và `/needs-you/approval/<id>` →
   `/home/request/<id>` (`features/inbox/LegacyRequest`: tìm yêu cầu theo `source_ref`, kể cả yêu cầu đã đóng,
   rồi chuyển tới trang đối tượng); `/needs-you/conflict/<id>` → `/home?request=<id>` (§3.7).
 
-Trung tâm thông báo đi theo `target` có cấu trúc (`features/notifications/notificationRoute.ts`) qua `hrefOf`.
+Trung tâm thông báo (`features/notifications/notificationRoute.ts`, `routeOf`): thông báo `hitl` mở yêu cầu theo
+`source_ref`; thông báo khác mở trang mà `legacyTarget(link)` chỉ ra, chỉ khi trang đó có trong `ROUTE_MAP`, bằng
+`navigate`. Link lạ thì dòng chỉ để đọc, nên một `link` trong DB không đưa ai ra khỏi app. Mọi mẫu link backend ghi
+nằm trong `features/notifications/backendLinks.json`: `tests/unit/repo/test_notification_links.py` giữ tệp khớp với
+`backend/services`, và vitest kiểm từng mẫu mở một trang.
 
 ### 3.3 Cột icon, sidebar, đầu trang
 

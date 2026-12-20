@@ -17,16 +17,15 @@ export interface AppNotification {
   icon: 'approve' | 'alert' | 'check' | 'agent' | 'layers';
   created_at: string;
   read_at: string | null;
-  /**
-   * Where the row leads. A resource kind and id rather than a URL, so the client builds the
-   * route itself and a notification can never send the user to an arbitrary address.
-   */
-  target: { kind: 'hitl' | 'run'; id: string } | null;
+  /** The HITL request a needs-you row opens. */
+  request: string | null;
+  /** The in-app path the api recorded; routeOf opens it only when it names a page of the app. */
+  link: string | null;
 }
 
 /** GET /v1/me/notifications as the api sends it (NotificationView); the mock adds the screen's fields. */
 export type NotificationWire = components['schemas']['NotificationView'] &
-  Partial<Pick<AppNotification, 'category' | 'text' | 'icon' | 'target'>>;
+  Partial<Pick<AppNotification, 'category' | 'text' | 'icon'>>;
 
 /** notification.kind: alert, hitl, digest, task_done, comment, share, report, system. */
 const CATEGORY: Record<string, NotificationCategory> = {
@@ -54,10 +53,8 @@ const readNotification = (raw: NotificationWire): AppNotification => ({
   icon: raw.icon ?? ICON[raw.kind] ?? 'alert',
   created_at: raw.created_at,
   read_at: raw.read_at,
-  // Only a HITL request is a target the client routes by id; the rest stay on the feed.
-  target:
-    raw.target ??
-    (raw.kind === 'hitl' && raw.source_ref ? { kind: 'hitl', id: raw.source_ref } : null),
+  request: raw.kind === 'hitl' ? (raw.source_ref ?? null) : null,
+  link: raw.link ?? null,
 });
 
 export const listNotifications = async () => {

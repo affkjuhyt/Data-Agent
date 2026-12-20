@@ -21,7 +21,8 @@ function notificationsFixture(): AppNotification[] {
       icon: 'approve',
       created_at: at(0, 9, 48),
       read_at: null,
-      target: { kind: 'hitl', id: 'hitl-adjust-214' },
+      request: 'hitl-adjust-214',
+      link: '/home?inbox=open',
     },
     {
       id: 'ntf-npl-definition',
@@ -30,7 +31,8 @@ function notificationsFixture(): AppNotification[] {
       icon: 'alert',
       created_at: at(0, 9, 52),
       read_at: null,
-      target: { kind: 'hitl', id: 'hitl-npl-definition' },
+      request: 'hitl-npl-definition',
+      link: '/home?inbox=open',
     },
     {
       id: 'ntf-bulletin-41',
@@ -39,7 +41,8 @@ function notificationsFixture(): AppNotification[] {
       icon: 'check',
       created_at: at(0, 7, 0),
       read_at: at(0, 7, 5),
-      target: null,
+      request: null,
+      link: null,
     },
     {
       id: 'ntf-dq-paused',
@@ -48,7 +51,8 @@ function notificationsFixture(): AppNotification[] {
       icon: 'alert',
       created_at: at(0, 2, 40),
       read_at: at(0, 8, 0),
-      target: { kind: 'run', id: 'run-409' },
+      request: null,
+      link: '/agents/run/run-409',
     },
     {
       id: 'ntf-skill-provision',
@@ -57,7 +61,8 @@ function notificationsFixture(): AppNotification[] {
       icon: 'agent',
       created_at: at(1, 16, 20),
       read_at: at(1, 17, 0),
-      target: null,
+      request: null,
+      link: null,
     },
     {
       id: 'ntf-npl-v5',
@@ -66,7 +71,8 @@ function notificationsFixture(): AppNotification[] {
       icon: 'layers',
       created_at: at(1, 15, 5),
       read_at: at(1, 15, 30),
-      target: { kind: 'hitl', id: 'hitl-npl-v5' },
+      request: 'hitl-npl-v5',
+      link: '/home?inbox=open',
     },
   ];
 }
@@ -85,9 +91,8 @@ export function createNotificationHandlers() {
               kind: n.category === 'needs_you' ? 'hitl' : 'system',
               title: n.text,
               body: null,
-              link: null,
               priority: 'normal',
-              source_ref: n.target?.id ?? null,
+              source_ref: n.request,
               data_space_id: null,
               batched_into: null,
             }),

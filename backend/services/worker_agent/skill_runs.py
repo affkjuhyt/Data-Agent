@@ -332,7 +332,7 @@ async def _finish(
                 title=f"{about.name}: "
                 + ("đã chạy xong" if status == "succeeded" else "chạy không thành công"),
                 body=None if status == "succeeded" else error,
-                link=f"/skill_run/{about.skill_id}",
+                link=f"/agents/skill_run/{about.skill_id}",
                 source_ref=run_id,
             )
         )

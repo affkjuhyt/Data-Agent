@@ -61,6 +61,7 @@ const server = setupServer(
           id: 'n-2',
           kind: 'task_done',
           title: 'Đã xong báo cáo',
+          link: '/analyst/digest/r-1',
           source_ref: 'r-1',
           created_at: at,
           read_at: at,
@@ -98,14 +99,20 @@ describe('monitoring from the api', () => {
     expect(alert.status).toBe('open');
   });
 
-  it('routes a HITL notification to its request and leaves the others on the feed', async () => {
+  it("keeps a HITL notification's request and the others' link", async () => {
     const [hitl, done] = (await listNotifications()).items;
     expect(hitl).toMatchObject({
       category: 'needs_you',
       icon: 'approve',
       text: 'Cần bạn duyệt 214 khoản',
-      target: { kind: 'hitl', id: 'h-1' },
+      request: 'h-1',
+      link: null,
     });
-    expect(done).toMatchObject({ category: 'agent', icon: 'check', target: null });
+    expect(done).toMatchObject({
+      category: 'agent',
+      icon: 'check',
+      request: null,
+      link: '/analyst/digest/r-1',
+    });
   });
 });

@@ -537,7 +537,7 @@ async def _gate(event: Event, run_id: uuid.UUID, about: _Version, reason: str | 
             else f"Phiên bản {about.number} của {about.name} chưa đạt kiểm định"
         ),
         body=why + _next_step(at_the_bar, previous, publishable),
-        link=f"/agents/skills/{about.skill_id}",
+        link=f"/agents/skill_tests/{about.skill_id}",
         data_space_id=about.space,
         source_ref=run_id,
     )

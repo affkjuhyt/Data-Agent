@@ -1,25 +1,25 @@
+import { legacyTarget } from '../../appHosts';
 import type { AreaId } from '../../components/shell/areas';
 import type { AppNotification } from '../../lib/v1/notifications';
-import { requestTarget, type RequestTarget } from '../inbox/subjectRoute';
+import { ROUTE_MAP } from '../../routes';
+import { requestTarget } from '../inbox/subjectRoute';
 
 export interface NotificationRoute {
   area: AreaId;
   page?: string;
   id?: string;
-  query?: RequestTarget['query'];
+  query?: Record<string, string>;
 }
 
-/** Where a notification row leads; null when it only informs. */
+const isArea = (area: string): area is AreaId => Object.hasOwn(ROUTE_MAP, area);
+
+/** Where a notification row leads: its request, else the app page its link names; null when it only informs. */
 export function routeOf(item: AppNotification): NotificationRoute | null {
-  const target = item.target;
-  if (!target) return null;
-  switch (target.kind) {
-    case 'run':
-      return { area: 'agents', page: 'RUN', id: target.id };
-    case 'hitl':
-      // A hitl notification names the request (source_ref), not its object: it opens on Trang chủ.
-      return requestTarget({ id: target.id });
-  }
+  if (item.request) return requestTarget({ id: item.request });
+  const target = item.link ? legacyTarget(item.link) : null;
+  if (!target || !isArea(target.area)) return null;
+  if (target.page && !Object.hasOwn(ROUTE_MAP[target.area], target.page)) return null;
+  return { ...target, area: target.area };
 }
 
 /** "Hôm nay", "Hôm qua", then the date for anything older. */

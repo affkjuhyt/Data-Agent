@@ -385,7 +385,7 @@ async def _tell(
                     # The body holds no figures (notify.notification.body): the report is read
                     # through GET /v1/report-runs/{id}, which shows each reader their rendering.
                     body=body,
-                    link=f"/reports/runs/{run_id}",
+                    link=f"/analyst/digest/{run_id}",
                     source_ref=run_id,
                 )
             )
@@ -418,7 +418,7 @@ async def _deliver(
                 # The body holds no figures (notify.notification.body): the report is read
                 # through GET /v1/report-runs/{id}, which shows each reader their rendering.
                 body=None,
-                link=f"/reports/runs/{run_id}",
+                link=f"/analyst/digest/{run_id}",
                 source_ref=run_id,
             )
         )
@@ -428,7 +428,7 @@ async def _deliver(
     card = report_card(
         title=title,
         as_of=f"{as_of:%d/%m/%Y}",
-        link=f"{gateway.app_url().rstrip('/')}/reports/runs/{run_id}",
+        link=f"{gateway.app_url().rstrip('/')}/analyst/digest/{run_id}",
     )
     sent = await gateway.deliver(
         org,

@@ -327,7 +327,7 @@ async def test_a_bound_email_gets_the_card_and_an_unbound_one_makes_it_partial(
     ((address, card),) = mailbox.sent
     assert address == "a@bank.example" and card.subject == "[Báo cáo] Báo cáo dư nợ"
     # A title, a date and the way in: no figure goes out by mail (BR-35).
-    assert f"/reports/runs/{run}" in card.link and "HN1" not in card.text
+    assert f"/analyst/digest/{run}" in card.link and "HN1" not in card.text
     assert seed.one(
         "SELECT channel, status FROM notify.channel_delivery WHERE user_id = %s", bank.user
     ) == ("email", "sent")

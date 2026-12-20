@@ -1,0 +1,18 @@
+[
+  "/admin/access/policies",
+  "/admin/policies/<id>",
+  "/agents/agent/<id>",
+  "/agents/run/<id>",
+  "/agents/skill_run/<id>",
+  "/agents/skill_tests/<id>",
+  "/analysis/alerts/<id>",
+  "/analysis/ask?question=<id>",
+  "/analyst/digest/<id>",
+  "/data/answer_products/<id>",
+  "/data/context_eval/<id>",
+  "/data/pipeline/<id>",
+  "/data/source/<id>",
+  "/data/table/<id>",
+  "/home/request/<id>",
+  "/home?inbox=open"
+]

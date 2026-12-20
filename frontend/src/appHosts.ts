@@ -86,8 +86,19 @@ function needsYouTarget(rawPage?: string, id?: string): Target {
   return { area: 'home', query: { inbox: 'open' } };
 }
 
-/** The page a path names, old links included: the area alias and the pages folded into another. */
-export function legacyTarget(path: string): Target | null {
+/**
+ * The page an in-app link names (a path, maybe with a query), old links included: the area alias
+ * and the pages folded into another. Null for anything else, an absolute URL included.
+ */
+export function legacyTarget(link: string): Target | null {
+  if (!link.startsWith('/') || link.startsWith('//')) return null;
+  const [path, search] = link.split(/\?(.*)/s);
+  const query = search ? Object.fromEntries(new URLSearchParams(search)) : undefined;
+  const target = pathTarget(path);
+  return target && query ? { ...target, query: { ...query, ...target.query } } : target;
+}
+
+function pathTarget(path: string): Target | null {
   const [area, rawPage, rawId, ...rest] = path.split('/').filter(Boolean).map(safeDecode);
   if (!area) return null;
   const canonical = canonicalArea(area);
@@ -95,8 +106,11 @@ export function legacyTarget(path: string): Target | null {
   if (!Object.hasOwn(ROUTE_MAP, area) && !(APP_AREAS as readonly string[]).includes(canonical))
     return null;
   if (area === 'admin' && rawPage === 'access' && rawId === 'policies')
-    return { area: canonical, page: 'POLICIES' };
-  if (area === 'data' && rawPage === 'datasets') return { area: canonical, page: 'CATALOG' };
+    return rest.length > 1 ? null : { area: canonical, page: 'POLICIES', id: rest[0] };
+  if (area === 'data' && rawPage === 'datasets')
+    return rawId
+      ? { area: canonical, page: 'TABLE', id: rawId }
+      : { area: canonical, page: 'CATALOG' };
   if (rest.length) return null;
   return { area: canonical, page: rawPage?.toUpperCase(), id: rawId };
 }

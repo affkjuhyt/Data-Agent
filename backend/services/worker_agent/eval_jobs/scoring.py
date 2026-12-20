@@ -271,7 +271,7 @@ async def _recorded(session: Any, job: EvalJob, run: ev.EvalRun, space_id: uuid.
                         kind="alert",
                         title="Tỷ lệ eval của Data Space đã giảm",
                         body=f"Pass-rate giảm từ {float(baseline_rate):.1%} xuống {rate:.1%}.",
-                        link=f"/data-spaces/{space_id}/eval-runs/{run_id}",
+                        link=f"/data/context_eval/{run.eval_set_id}",
                         source_ref=run_id,
                         priority="high",
                     )
