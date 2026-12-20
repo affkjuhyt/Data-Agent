@@ -278,7 +278,9 @@ class Feedback(Base):
     expected_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
-        Text, server_default=sql_text("'open'"), comment="open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)"
+        Text,
+        server_default=sql_text("'open'"),
+        comment="open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)",
     )
     reviewer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     decided_at: Mapped[datetime.datetime | None] = mapped_column(
