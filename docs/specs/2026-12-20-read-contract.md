@@ -3,7 +3,7 @@
 Trạng thái: đang làm
 
 Ngày: 20/12/2026. Chủ sản phẩm duyệt ngày 20/12, theo cả ba đề xuất ở §9. Bước 0 (scorer) xong ở 1075f9bf:
-DS-TLC 47 → 52/60 chấm lại. Bước 1 trên nhánh `feat/read-contract`. Từ agent-eval trên main bf447f2a (Qwen3.6-35B-A3B): DS-AW 60/61, DS-TLC 47/60.
+DS-TLC 47 → 52/60 chấm lại. Bước 1 và 2 trên nhánh `feat/read-contract`. Từ agent-eval trên main bf447f2a (Qwen3.6-35B-A3B): DS-AW 60/61, DS-TLC 47/60.
 
 ## 1. Vì sao có spec này
 
@@ -46,7 +46,7 @@ nhất. Cổng đặt trước khi soạn câu trả lời, không đặt trong 
 
 ### 4.1 `ReadContract`: điều câu hỏi nêu, đọc bằng code
 
-Module mới `agentic/turn/contract.py`. Mọi thứ trong hợp đồng đều lấy từ các bộ đọc đã có, không thêm bộ
+Module mới `agentic/read_contract.py` (thuần, không DB hay model). Mọi thứ trong hợp đồng đều lấy từ các bộ đọc đã có, không thêm bộ
 đọc mới.
 
 | Trường | Lấy từ | Ghi chú |
@@ -57,9 +57,11 @@ Module mới `agentic/turn/contract.py`. Mọi thứ trong hợp đồng đều 
 | `members` | Thành viên đã nêu và được kế hoạch khai lần đầu (`filters` của bước `query_metric` đầu tiên) | Không dùng gợi ý `<members>` làm hợp đồng, vì nó có thể trùng chữ tình cờ |
 | `cut` | Cách chia của lượt trước, khi câu hỏi tiếp chỉ đổi bộ lọc (slots, §8.2 của agent.md) | |
 
-### 4.2 Cổng kiểm: `contract.check(ctx, datasets)`
+### 4.2 Cổng kiểm: `read_contract.check(contract, readings)`
 
-- Chạy một lần, trong `turn/compose.py`, trước `write_answer`, trên các dataset câu trả lời dùng.
+- Chạy trong `turn/compose._read_contract`, ngay sau các kiểm tra của `present_gate.before_write`, trước
+  `write_answer`, trên mọi dataset có `reading` của lượt. Hợp đồng đạt khi một lần đọc thoả trọn nó; các lần
+  đọc khác có thể là thứ nó được tính từ hoặc so với.
 - Mỗi dataset đã có `reading` đã chuẩn hoá: `period`, `filters`, `cuts`, `time_cuts`.
 - So từng trường của hợp đồng với `reading` và tìm chỗ lệch.
 
@@ -109,10 +111,12 @@ nói rõ phạm vi đã đọc chứ không từ chối trả lời.
 
 | Tệp | Thay đổi |
 | --- | --- |
-| `agentic/turn/contract.py` (mới) | `ReadContract`, `derive(ctx, plan, slots)`, `check(contract, datasets) -> list[Departure]` (~120 dòng) |
-| `agentic/turn/compose.py` | Gọi cổng, replan một lần, rồi nói rõ phạm vi (~25 dòng) |
-| `agentic/turn/planner.py` | Gợi ý kỳ (dòng 165) đọc từ hợp đồng |
-| `agentic/tools/verified.py` | Lời từ chối trung tính (§4.4) |
+| `agentic/read_contract.py` (mới) | `ReadContract`, `derive`, `check`, `said`, `feedback` (176 dòng) |
+| `agentic/turn/compose.py` | `_read_contract`: replan một lần, rồi ghi phạm vi đã đọc vào `s.notes` (caveat) |
+| `agentic/turn/grounding.py` | `_departures(s)`: hợp đồng của lượt, câu hỏi tiếp nhận ra từ chỉ số lượt trước |
+| `agentic/turn/planning.py` | `_declare`: bộ lọc của lần đọc chỉ số đầu tiên, giữ trước khi `check_args` sửa |
+| `agentic/turn/state.py`, `prepare.py` | `previous` (object slots), `declared`, `contract_rechecked` |
+| `sqlgen/verified.py` | Lời từ chối trung tính (§4.4) |
 | `agentic/turn/planning.py` | Xoá đoạn giữ kỳ sau `check_args` (dòng 93-97): cổng đã làm việc đó ở một chỗ |
 | `docs/design/agent.md` | Mục mới "Hợp đồng đọc"; spec này bị xoá khi xong |
 
