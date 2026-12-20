@@ -1,6 +1,6 @@
 # Khung "Cách làm" bên phải của Hỏi đáp
 
-Trạng thái: chờ owner duyệt. Dự án 3 trong 5 dự án cho màn chat (lịch sử chat, phản hồi nhanh, khung bên phải,
+Trạng thái: owner duyệt 20/12 (§8 đã quyết). Dự án 3 trong 5 dự án cho màn chat (lịch sử chat, phản hồi nhanh, khung bên phải,
 nút "+", sản phẩm của agent). Mẫu tham chiếu: khung "Computer" của DB-GPT, chế độ agent của ChatGPT: điều agent
 đang làm, dữ liệu nó đọc, nguồn nó dùng nằm cạnh cuộc chat, không chen vào câu trả lời.
 
@@ -201,17 +201,12 @@ Dùng vitest và MSW, đặt cạnh từng tệp.
 - Chụp màn bằng harness Playwright và MSW, ở 1440px và 1100px, lúc đang chạy và lúc đã xong.
 - Gate: `make frontend-lint`, `make frontend-test`, `make deadcode`.
 
-## 8. Cần owner quyết
+## 8. Quyết định của owner (20/12)
 
-1. **Khung có tự mở khi agent bắt đầu chạy không?**
-   - Đề xuất: lần đầu không tự mở. Sau đó nhớ lựa chọn: ai để khung mở thì các lượt sau mở sẵn và chạy trực tiếp.
-   - Lý do: phần lớn câu hỏi xong trong vài giây, nên tự mở mỗi lần là thừa.
-   - Cách khác: luôn tự mở trên màn từ 1280px, như ChatGPT.
-2. **Gỡ danh sách "Cách làm" mở tại chỗ** dưới câu trả lời, chỉ còn một dòng mở khung.
-   - Đề xuất: gỡ. Theo quy tắc cắt nửa code, không giữ hai chỗ vẽ.
-   - Giá phải trả: trên màn nhỏ, xem các bước là một lớp đè, không còn mở ngay dưới câu trả lời.
-3. **Tab Tệp:** không hiện cho tới dự án 5.
-   - Đề xuất: không hiện tab rỗng.
+1. Khung **không tự mở**: lần đầu đóng; sau đó nhớ lựa chọn theo trình duyệt (ai để mở thì các lượt sau mở sẵn và
+   chạy trực tiếp).
+2. **Bỏ danh sách "Cách làm" mở tại chỗ**: dưới câu trả lời chỉ còn một dòng mở khung.
+3. Tab Tệp chưa hiện tới dự án 5 (theo đề xuất; owner không phản đối).
 
 ## 9. Xoá
 
