@@ -2,6 +2,9 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '../lib/utils';
 
+const TEXT_ENTRY =
+  'textarea, [contenteditable="true"], input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="number"], [type="tel"], [type="url"], [type="password"])';
+
 /** The open row's panel beside a manage table (pattern A); under 1280px it floats over the table. */
 export function DetailPanel({
   label,
@@ -27,7 +30,7 @@ export function DetailPanel({
   useEffect(() => {
     const from = document.activeElement;
     if (!(from instanceof HTMLElement) || from === document.body) return;
-    if (from.matches('input, textarea, [contenteditable="true"]')) return;
+    if (from.matches(TEXT_ENTRY)) return;
     ref.current?.focus();
     return () => {
       if (from.isConnected) from.focus();
