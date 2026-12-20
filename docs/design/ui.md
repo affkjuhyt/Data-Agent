@@ -421,7 +421,8 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
 2. Câu trả lời, ngay khi khối đầu tiên tới, kể cả lúc còn chạy: `AnswerBlocks` (§5.5). Thay vào chỗ đó là
    `RefusalCard` khi lượt bị từ chối (hành động tiếp theo theo `next_action`: thử lại, diễn đạt lại, hỏi
    người phụ trách) hoặc `ClarificationCard` khi agent hỏi lại; câu hỏi lại luôn đứng trước mọi số. Lượt
-   lỗi giữa chừng giữ các khối đã tới, có băng lỗi bên trên.
+   lỗi giữa chừng giữ các khối đã tới, có băng lỗi bên trên. Khối đã tới mà lượt còn chạy: dưới câu trả lời có
+   dòng "Vẫn đang làm · N giây · **Xem các bước**", hết khi lượt dừng.
 3. "Đi sâu" (`DrillPicker`): chọn một cột của biểu đồ và một chiều thì gửi câu tiếp "Đi sâu … theo …".
 4. Thẻ "Vì sao" (`DecompositionCard`): plan đề xuất kỹ năng phân rã; chỉ chạy khi người hỏi bấm, rồi vẽ
    waterfall, đóng góp, phương pháp, mức tin cậy.
@@ -511,7 +512,7 @@ một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượ
 
 | Lối vào | Mở |
 | --- | --- |
-| "Xem các bước" của dòng "Đang tính" | Các bước, chạy trực tiếp |
+| "Xem các bước" của dòng "Đang tính" hoặc "Vẫn đang làm" | Các bước, chạy trực tiếp |
 | Dòng "Cách làm · N bước · T giây" dưới lượt đã xong | Các bước |
 | "SQL" của `ResultCard`, "SQL đã chạy" của câu trả lời cũ | Dữ liệu, mở và cuộn tới truy vấn của khối |
 | "Xem SQL" trong "Cách tính" | Dữ liệu, truy vấn của câu trả lời |

@@ -113,27 +113,30 @@ export function AssistantTurn({
     ? (c: Citation) => c.type === 'document' && openPanel('sources', String(c.index))
     : undefined;
   const steps = message.steps ?? [];
+  // While the turn runs its live steps stay one click away, before and after the first block.
+  const runningLine = (label: string) => (
+    <p className="m-0 text-muted-foreground da-body" data-testid="running-status">
+      {label}
+      {elapsed !== null ? ` · ${elapsed} giây` : ''}
+      {openPanel && (
+        <>
+          {' · '}
+          <Button
+            kind="ghost"
+            size="sm"
+            onClick={() => openPanel('steps')}
+            className="h-auto px-0 py-0 align-baseline text-primary da-body"
+          >
+            Xem các bước
+          </Button>
+        </>
+      )}
+    </p>
+  );
 
   return (
     <article className="flex flex-col gap-da-md" aria-label="Câu trả lời của agent">
-      {waiting && (
-        <p className="m-0 text-muted-foreground da-body" data-testid="running-status">
-          Đang tính{elapsed !== null ? ` · ${elapsed} giây` : ''}
-          {openPanel && (
-            <>
-              {' · '}
-              <Button
-                kind="ghost"
-                size="sm"
-                onClick={() => openPanel('steps')}
-                className="h-auto px-0 py-0 align-baseline text-primary da-body"
-              >
-                Xem các bước
-              </Button>
-            </>
-          )}
-        </p>
-      )}
+      {waiting && runningLine('Đang tính')}
 
       {message.refusal ? (
         <RefusalCard
@@ -182,6 +185,12 @@ export function AssistantTurn({
           </p>
         )
       )}
+
+      {running &&
+        !waiting &&
+        !message.refusal &&
+        !message.clarification &&
+        runningLine('Vẫn đang làm')}
 
       {message.drill && finished && (
         <DrillPicker

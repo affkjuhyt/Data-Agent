@@ -199,6 +199,30 @@ describe('AssistantTurn', () => {
     expect(openPanel).toHaveBeenCalledWith('steps');
   });
 
+  it('keeps its live steps one click away once blocks arrive and the turn still runs', () => {
+    const h = handlers();
+    render(
+      <AssistantTurn
+        message={{
+          ...base,
+          status: 'streaming',
+          content: '',
+          blocks: [{ type: 'markdown', id: 'm', content: 'Phần đầu câu trả lời.' }],
+        }}
+        busy
+        {...h}
+      />,
+    );
+    expect(screen.getByTestId('running-status')).toHaveTextContent(/^Vẫn đang làm/);
+    fireEvent.click(screen.getByRole('button', { name: 'Xem các bước' }));
+    expect(openPanel).toHaveBeenCalledWith('steps');
+  });
+
+  it('drops the running line once the turn is done', () => {
+    render(<AssistantTurn message={{ ...base, status: 'done' }} busy={false} {...handlers()} />);
+    expect(screen.queryByTestId('running-status')).not.toBeInTheDocument();
+  });
+
   it('"Xem SQL" of Cách tính opens the answer\'s query in the Dữ liệu tab', () => {
     const h = handlers();
     render(
