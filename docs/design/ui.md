@@ -390,15 +390,27 @@ và mở lại được.
 
 ### 5.2 Ô hỏi
 
-`ChatComposer`:
+`ChatComposer`. Mọi lựa chọn của ô hỏi là một reducer (`chat/composerState.ts`, mẫu Command), giữ ở
+`AskDataPage` để còn nguyên khi ô hỏi chuyển từ `EmptyChat` xuống dưới luồng. Menu "+", `@` và nút x của chip
+gửi cùng các action; chip vẽ từ state; mọi lối hỏi (gõ, "Hỏi tiếp", câu gợi ý, trả lời câu hỏi lại) đọc request
+từ state lúc gửi (`askOptions`), nên chip và request không lệch. Placeholder "Hỏi về dữ liệu".
 
+- Nút "+" bên trái ô (`chat/ComposerMenu.tsx`, `Menu` của design-system có mục con), mở lên trên, đi được bằng
+  bàn phím; chọn xong hay đóng, con trỏ về ô hỏi. Dưới 640px menu rộng gần hết màn. Bốn mục:
+  - **Trả lời kỹ** (bật/tắt): chip "Kỹ", gửi `answer_depth = careful`, chạy chế độ `DEEP` của agent
+    ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` luôn gửi Kỹ.
+  - **Dạng câu trả lời**: Biểu đồ, SQL, Dữ liệu, Báo cáo, Dự báo (các lệnh có `form` trong `chatCommands.ts`).
+    Chọn một, chip mang tên nó; khi gửi câu hỏi thành `"/<lệnh> <câu hỏi>"` như gõ tay.
+  - **Thêm chỉ số hoặc chiều**: ô tìm và cùng danh sách, cùng cách lọc của `@` (`pinOptions`).
+  - **Cách đọc dữ liệu**: Dữ liệu hiện tại (mặc định), Số đã chốt của kỳ (chip "Số đã chốt"), Như đã biết tại…
+    (`DateField` ngày và giờ, không nhận mốc sau bây giờ; chip "Như tại 01/12/2026 17:00"). Gửi `knowledge_mode`
+    và, khi là `at`, `knowledge_at` ([agent](agent.md) §8.3). Tooltip của chip nói chế độ nghĩa là gì.
+- Chip ở lại cho các câu sau tới khi người hỏi bỏ; riêng "Dạng câu trả lời" chỉ cho một câu.
 - `@` mở danh sách chỉ số và chiều của mô hình khám phá; mục chọn thành chip, khi gửi tên chip được ghi
-  vào đầu câu hỏi. Không có trường request riêng.
+  vào đầu câu hỏi (sau lệnh). Không có trường request riêng.
 - `/` mở các lệnh (`features/ask/chatCommands.ts`). `/new`, `/help`, `/status` chạy ở client. `/chart`,
   `/sql`, `/data`, `/report`, `/forecast` đổi câu hỏi thành một prompt có mục tiêu rõ rồi đi qua đúng
   đường hỏi đáp, Data Space và quyền hiện có; không phải một đường chạy SQL mới.
-- Chọn "Nhanh" (mặc định) hoặc "Kỹ", gửi là `answer_depth` của `POST /v1/questions` và lưu trên câu hỏi; Kỹ
-  chạy chế độ `DEEP` của agent ([agent](agent.md) §1.2). `/report` luôn gửi Kỹ.
 - Gửi được câu tiếp khi lượt trước còn chạy: `useQuestionStream` giữ hàng đợi theo thứ tự, hiện các câu
   đang chờ, chạy lần lượt trong cùng cuộc trò chuyện. "Dừng" gọi `POST /v1/questions/{id}:cancel` và xoá
   hàng đợi. Huỷ dừng nút đang chạy ([agent](agent.md) §3.3), phát `cancelled`, lưu lượt thành từ chối.
@@ -410,9 +422,14 @@ và mở lại được.
 `GET /v1/answers/{id}`. Mỗi lượt giữ `questionId` và `answerId` của server, nên 👍/👎, Lưu tri thức, Biên
 nhận và Xuất thao tác trên câu trả lời thật. Mở lại một cuộc trò chuyện: lượt đã xong đọc các bước qua
 `GET /v1/questions/{id}/steps`; lượt còn chạy theo luồng từ sự kiện đầu. Các sự kiện và hình của một bước
-ở [agent](agent.md).
+ở [agent](agent.md). Mỗi câu hỏi giữ cách nó được hỏi (`asked`: `answer_depth`, `knowledge_mode`, `knowledge_at`),
+lượt mới lấy từ state lúc gửi, mở lại lấy từ các lượt của `GET /v1/conversations/{id}`; "Hỏi lại" hỏi đúng
+như thế.
 
 ### 5.4 Một lượt trả lời
+
+Câu hỏi của lượt (`UserMessage`) có nhãn nhỏ bên dưới khi không ở mặc định: "Kỹ", "Số đã chốt", "Như tại …".
+Nhanh và Dữ liệu hiện tại không có nhãn.
 
 Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), trên xuống:
 

@@ -360,6 +360,14 @@ Người giữ `approve` của Data Space:
   tổ chức bật tự duyệt; khi đó route ghi dòng kiểm toán `self_approval` (`feedback.review`, `feedback.to_eval`,
   [database](database.md) §4.1).
 
+### 7.10 Hội thoại
+
+`GET /v1/conversations/{id}` trả `ConversationDetail` (`qa/schemas.py`, `qa/conversations.py`): các cột của
+`qa.conversation` và `turns`, mỗi câu hỏi theo `seq` một `ConversationTurnView`: `question_id`, `seq`, `text`,
+`status`, `answer_id` (câu trả lời mới nhất), `received_at`, `answered_at` và cách câu được hỏi, đọc từ
+`qa.question`: `answer_depth`, `knowledge_mode`, `knowledge_at`. Màn Hỏi đáp mở lại một cuộc trò chuyện từ đây
+([ui](ui.md) §5.3).
+
 ## 8. Sự kiện outbox
 
 Module ghi sự kiện vào `<schema>.outbox` trong giao dịch đổi dữ liệu; worker nhận và gọi handler
