@@ -86,7 +86,7 @@ export function TurnFooter({
           onClick={() => onOpenAgent(answeredBy.id)}
           className="h-6 px-da-xs text-muted-foreground da-caption"
         >
-          Trả lời bởi {answeredBy.name} · v{answeredBy.configVersion}
+          Trả lời bởi {answeredBy.name || 'agent'} · v{answeredBy.configVersion}
         </Button>
       )}
       <span className="mr-auto" />

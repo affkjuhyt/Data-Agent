@@ -111,6 +111,7 @@ async function messagesFromConversation(
         answer_depth: turn.answer_depth,
         knowledge_mode: turn.knowledge_mode,
         knowledge_at: turn.knowledge_at,
+        agent_id: turn.agent_id,
       },
     });
     const assistantId = `a-${turn.question_id}`;
@@ -215,7 +216,9 @@ const answeredByOf = (q: {
       }
     : {};
 
-export function useQuestionStream({ onAgentRefused }: { onAgentRefused?: () => void } = {}) {
+export function useQuestionStream({
+  onAgentRefused,
+}: { onAgentRefused?: (agentId: string) => void } = {}) {
   const refusedRef = useRef(onAgentRefused);
   refusedRef.current = onAgentRefused;
   const [messages, setMessages] = useState<AskMessage[]>([]);
@@ -485,8 +488,9 @@ export function useQuestionStream({ onAgentRefused }: { onAgentRefused?: () => v
         await follow(assistantId, accepted.question_id, controller.signal);
       } catch (err) {
         if (generation === generationRef.current) {
-          if (asked?.agent_id && err instanceof V1Error && err.status === 409)
-            refusedRef.current?.();
+          // 404: not an agent of this Data Space; 409: not askable now.
+          if (asked?.agent_id && err instanceof V1Error && [404, 409].includes(err.status))
+            refusedRef.current?.(asked.agent_id);
           failTurn(assistantId, err, controller.signal.aborted);
         }
       } finally {

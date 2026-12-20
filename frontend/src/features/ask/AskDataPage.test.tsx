@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../design-system/Toast';
 import AskDataPage from './AskDataPage';
@@ -22,6 +22,8 @@ let messages: AskMessage[] = [];
 let searchStr = '';
 let askableAgents: { id: string; name: string }[] = [];
 let agentDetail: unknown = null;
+/** The page's handler for an agent the api refused. */
+let agentRefused: ((agentId: string) => void) | undefined;
 
 vi.mock('../../AppStateContext', () => ({
   useAppState: () => ({
@@ -84,7 +86,7 @@ vi.mock('../../lib/v1/useV1', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/v1/useV1')>()),
   useV1: (key: string[], fetcher: (() => unknown) | null) => {
     if (fetcher) queries.set(key[0], fetcher);
-    if (key[0] === 'listAgents') return { data: { items: askableAgents } };
+    if (key[0] === 'listAgents') return { data: { items: askableAgents }, reload: () => undefined };
     if (key[0] === 'getAgent') return { data: agentDetail };
     return { data: model };
   },
@@ -118,7 +120,8 @@ const model = {
   dimensions: [],
 };
 vi.mock('./hooks/useQuestionStream', () => ({
-  useQuestionStream: () => ({
+  useQuestionStream: (hooks?: { onAgentRefused?: (agentId: string) => void }) => ({
+    ...((agentRefused = hooks?.onAgentRefused), {}),
     messages,
     sending: false,
     hydrating: false,
@@ -448,6 +451,50 @@ describe('AskDataPage', () => {
         replace: true,
         query: { agent: '' },
       });
+    });
+
+    it('a ?agent= not askable in this Data Space is not sent', () => {
+      searchStr = '?agent=ag-other-space';
+      askableAgents = [agentA];
+      wrap(<AskDataPage />);
+      expect(screen.getByRole('button', { name: /Agent trả lời/ })).toHaveTextContent(
+        'Hệ thống chọn',
+      );
+      const box = screen.getByRole('textbox', { name: 'Câu hỏi' });
+      fireEvent.change(box, { target: { value: 'Doanh thu' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expect(send).toHaveBeenCalledWith('Doanh thu', undefined, undefined, LATEST);
+    });
+
+    it('offers no starter while the agent is read', () => {
+      searchStr = '?agent=ag-1';
+      askableAgents = [agentA];
+      agentDetail = undefined;
+      wrap(<AskDataPage />);
+      expect(screen.queryByRole('button', { name: /Doanh thu Internet/ })).toBeNull();
+    });
+
+    it('a refused agent resets the picker only when it is the one picked now', () => {
+      searchStr = '?agent=ag-1';
+      askableAgents = [agentA];
+      agentDetail = detail([]);
+      wrap(<AskDataPage />);
+      act(() => agentRefused!('ag-retired'));
+      expect(navigate).not.toHaveBeenCalled();
+      act(() => agentRefused!('ag-1'));
+      expect(navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+        replace: true,
+        query: { agent: '' },
+      });
+    });
+
+    it('a badge of a deleted agent says agent', () => {
+      messages = [
+        conversation[0],
+        { ...conversation[1], answeredBy: { id: 'ag-1', name: '', configVersion: 3 } },
+      ];
+      wrap(<AskDataPage />);
+      expect(screen.getByRole('button', { name: 'Trả lời bởi agent · v3' })).toBeInTheDocument();
     });
 
     it('the answer badge names the agent and version', () => {

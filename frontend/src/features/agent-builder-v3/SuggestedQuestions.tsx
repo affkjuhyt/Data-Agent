@@ -10,6 +10,9 @@ import { invalidateV1, useV1Mutation } from '../../lib/v1/useV1';
 const MAX_QUESTIONS = 6;
 const MAX_LENGTH = 300;
 
+const sameList = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((q, i) => q === b[i]);
+
 /** The questions the agent's owner offers in Agent Chat; they do not follow the config version. */
 export function SuggestedQuestions({
   agentId,
@@ -22,7 +25,16 @@ export function SuggestedQuestions({
 }) {
   const toast = useToast();
   const [questions, setQuestions] = useState(saved);
-  const dirty = questions.length !== saved.length || questions.some((q, i) => q !== saved[i]);
+  // The server copy the editor started from. A new one replaces the editor's when nothing was
+  // edited, or after a 412: the next save would otherwise overwrite the other person's change.
+  const [base, setBase] = useState(saved);
+  const [conflict, setConflict] = useState(false);
+  if (!sameList(base, saved)) {
+    setBase(saved);
+    if (conflict || sameList(questions, base)) setQuestions(saved);
+    setConflict(false);
+  }
+  const dirty = !sameList(questions, saved);
   const blank = questions.some((q) => q.trim() === '');
   const save = useV1Mutation(
     () => patchAgent(agentId, { suggested_questions: questions.map((q) => q.trim()) }),
@@ -30,7 +42,10 @@ export function SuggestedQuestions({
       invalidates: [['getAgent'], ['listAgents']],
       onSuccess: () => toast({ tone: 'success', message: 'Đã lưu câu hỏi gợi ý' }),
       onError: (e) => {
-        if (e instanceof V1Error && e.status === 412) invalidateV1([['getAgent']]);
+        if (e instanceof V1Error && e.status === 412) {
+          setConflict(true);
+          invalidateV1([['getAgent']]);
+        }
       },
     },
   );

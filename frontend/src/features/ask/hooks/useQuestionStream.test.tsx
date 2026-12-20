@@ -249,7 +249,41 @@ describe('useQuestionStream', () => {
           agent_id: 'agent-reconcile',
         });
       });
-      expect(onAgentRefused).toHaveBeenCalledTimes(1);
+      expect(onAgentRefused).toHaveBeenCalledWith('agent-reconcile');
+    });
+
+    it('a 404 for the chosen agent (another Data Space) calls onAgentRefused with it', async () => {
+      setDataSpace('ds-rr');
+      const onAgentRefused = vi.fn();
+      const { result } = renderHook(() => useQuestionStream({ onAgentRefused }));
+      await act(async () => {
+        await result.current.send('Doanh thu', 'auto', undefined, {
+          ...LATEST,
+          agent_id: 'agent-of-another-space',
+        });
+      });
+      expect(onAgentRefused).toHaveBeenCalledWith('agent-of-another-space');
+    });
+
+    it('Hỏi lại of a reopened turn asks the same agent', async () => {
+      setDataSpace('ds-rr');
+      const asked = { ...LATEST, agent_id: 'agent-reconcile' };
+      const first = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await first.result.current.send('Doanh thu', 'auto', undefined, asked);
+      });
+      await waitFor(() => expect(first.result.current.messages[1].status).toBe('done'));
+      const sent = posted();
+      const reopened = renderHook(() => useQuestionStream());
+      await act(async () => {
+        await reopened.result.current.hydrate(first.result.current.conversationId!);
+      });
+      await waitFor(() => expect(reopened.result.current.messages).toHaveLength(2));
+      await act(async () => {
+        await reopened.result.current.retry(reopened.result.current.messages[1].id);
+      });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].agent_id).toBe('agent-reconcile');
     });
 
     it("answeredBy comes from the question's agent", async () => {

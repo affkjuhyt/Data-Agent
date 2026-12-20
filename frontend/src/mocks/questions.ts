@@ -537,6 +537,7 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
           received_at: new Date().toISOString(),
           answered_at: new Date().toISOString(),
           ...q.asked,
+          agent_id: q.agent?.id ?? null,
         }));
       if (turns.length === 0) return new HttpResponse(null, { status: 404 });
       return HttpResponse.json({

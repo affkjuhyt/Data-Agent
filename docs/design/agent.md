@@ -29,7 +29,7 @@ theo các cờ yêu cầu mang sẵn:
 | `DEEP` | người hỏi chọn Kỹ, hoặc hỏi bằng `/report` (`qa.question.answer_depth = careful`), ở mọi lượt chạy câu đó, kể cả sau sửa kế hoạch | phương pháp phân tích sâu trong prompt planner (`agentic/deep_skill.py`), ngân sách `deep` |
 | `INVESTIGATION` | câu đầu của hội thoại mở từ một cảnh báo | chạy kế hoạch dựng sẵn từ cảnh báo thay vì gọi planner (`agentic/investigation.py`) |
 | `EDITED` | người hỏi sửa chip của kế hoạch (UC-01-03) | các chip là ràng buộc của planner (`agentic/edited.py`) |
-| `SCOPED` | lượt eval của một phiên bản agent có `data_scope`, hoặc câu hỏi hỏi theo một agent (§19) | mọi công cụ chỉ đọc trong phạm vi (§8.4) |
+| `SCOPED` | lượt eval của một phiên bản agent có `data_scope`, hoặc câu hỏi hỏi theo một agent (§19); đứng trước `DEEP`, nên câu hỏi theo agent chọn Kỹ vẫn đếm `SCOPED` dù vẫn chạy sâu | mọi công cụ chỉ đọc trong phạm vi (§8.4) |
 | `FORBIDDEN` | người hỏi không được hỏi Data Space | `prepare` từ chối `ACCESS_DENIED` |
 | `GONE` | câu hỏi hoặc hội thoại không còn | không làm gì |
 
@@ -755,13 +755,14 @@ và `paused` không chặn, nên tập này riêng, không dùng `ACTIVE_RUN`: m
 
 `POST /v1/questions` nhận `agent_id` (tuỳ chọn). Agent phải thuộc Data Space của câu hỏi và người hỏi có `ask` ở đó
 (không thì 404); agent không **hỏi được** thì 409 `invalid_state`. "Hỏi được" là một vị từ (mẫu Specification,
-`modules/agent/common.askable`): `status = 'running'` và có phiên bản đang chạy. Cùng vị từ lọc `GET /v1/agents?askable=true`,
+`modules/agent/common.askable`): `status = 'running'` và có phiên bản đang chạy. Cùng vị từ lọc `GET /v1/agents?askable=true` (`askable=false` là phần còn lại),
 nên danh sách của bộ chọn và kiểm của route không lệch nhau. `api` ghi `qa.question.agent_id` và
 `agent_config_version` (hai cột cùng null hoặc cùng có) và hai trường đó đi theo `question.received`; `QuestionView.agent`
-(`id`, `name`, `config_version`) cho màn hình nhãn "Trả lời bởi".
+(`id`, `name`, `config_version`) cho màn hình nhãn "Trả lời bởi"; mỗi lượt của `GET /v1/conversations/{id}` mang
+`agent_id`, nên "Hỏi lại" một lượt mở lại hỏi đúng agent đó.
 
 - **Phạm vi từ cột của câu hỏi**, không từ payload sự kiện, nên `question.received` và `plan.edited` thu hẹp như nhau.
-  Worker đọc đúng phiên bản đã ghi và đặt `data_scope = asking.config_scope(session, config)` trước `prepare`; nhãn `SCOPED` (§1).
+  Worker đọc đúng phiên bản đã ghi và đặt `data_scope = asking.config_scope(session, config)` trong `prepare`, trước khi tải lớp ngữ nghĩa; nhãn `SCOPED` (§1).
 - **Chỉ thu hẹp** (bất biến 13): phạm vi của agent giao với quyền người hỏi, không bao giờ mở thêm. Người hỏi vẫn là
   `user_id` của sự kiện, không phải tài khoản của agent. Tài liệu chỉ tìm khi agent được cấp `doc.search`.
 - **Không dùng** mục tiêu, autonomy, checkpoint hay `model_by_task` của agent: đó là việc agent tự làm (§18), không phải câu hỏi.

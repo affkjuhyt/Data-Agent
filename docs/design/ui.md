@@ -418,8 +418,11 @@ trao chữ đã gõ. Placeholder "Hỏi về dữ liệu".
   "Hỏi agent này"); mỗi câu gửi `agent_id` đang chọn. Gợi ý theo ba nguồn, theo thứ tự: câu của chủ agent (nhãn "Gợi ý
   cho agent này"); không có thì câu tự sinh từ chỉ số trong phạm vi của agent, kèm tài liệu khi agent có `doc.search`
   (nhãn "Gợi ý tự động từ phạm vi của agent"); không chọn agent thì gợi ý của Data Space, không nhãn. Câu trả lời theo
-  agent có nhãn "Trả lời bởi <tên> · v<phiên bản>" mở trang agent; chọn agent không còn hỏi được thì api trả 409
-  ([agent](agent.md) §19).
+  agent có nhãn "Trả lời bởi <tên> · v<phiên bản>" mở trang agent (agent đã xoá: "Trả lời bởi agent"). `?agent=` chỉ có
+  hiệu lực khi agent nằm trong danh sách hỏi được của Data Space đang mở: link từ Data Space khác, đổi Data Space hay
+  agent đã dừng đều về "Hệ thống chọn", và gợi ý chỉ hiện khi đã đọc xong agent. Api trả 404 (không thuộc Data Space)
+  hay 409 (không còn hỏi được) cho agent đang chọn thì màn hình báo và đặt lại bộ chọn về "Hệ thống chọn"; "Hỏi lại"
+  hỏi lại theo agent của lượt đó ([agent](agent.md) §19).
 
 - `@` mở danh sách chỉ số và chiều của mô hình khám phá; mục chọn thành chip, khi gửi tên chip được ghi
   vào đầu câu hỏi (sau lệnh). Không có trường request riêng.

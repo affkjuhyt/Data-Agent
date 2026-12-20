@@ -63,20 +63,28 @@ export default function AskDataPage() {
       : null,
   );
   // ?agent= puts the question to one agent (the link of "Hỏi agent này"); empty is the system's pick.
+  // It counts only while that agent is askable in this Data Space: a link from another space, a
+  // Data Space switch or a paused agent leave the system's pick, as the picker shows.
   const urlAgentId = new URLSearchParams(searchStr).get('agent') || null;
-  const askable = useV1(['listAgents', 'askable'], () => listAgents({ askable: true }));
-  const agentDetail = useV1(
-    ['getAgent', urlAgentId],
-    urlAgentId ? () => getAgent(urlAgentId) : null,
-  );
+  const askable = useV1(['listAgents', 'askable'], () => listAgents({ askable: true }), {
+    keepPrevious: false,
+  });
+  const agentId =
+    urlAgentId && askable.data?.items.some((a) => a.id === urlAgentId) ? urlAgentId : null;
+  const agentDetail = useV1(['getAgent', agentId], agentId ? () => getAgent(agentId) : null, {
+    keepPrevious: false,
+  });
   const suggestions = useMemo(
     () =>
-      agentSuggestions({
-        agent: urlAgentId ? agentDetail.data : null,
-        model: model.data,
-        documentTitles: Array.isArray(firstDocuments.data) ? firstDocuments.data : [],
-      }),
-    [urlAgentId, agentDetail.data, model.data, firstDocuments.data],
+      // Until the agent is read, nothing: a starter worded for the space would go to the agent.
+      agentId && !agentDetail.data
+        ? { label: null, questions: [] }
+        : agentSuggestions({
+            agent: agentId ? agentDetail.data : null,
+            model: model.data,
+            documentTitles: Array.isArray(firstDocuments.data) ? firstDocuments.data : [],
+          }),
+    [agentId, agentDetail.data, model.data, firstDocuments.data],
   );
 
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
@@ -104,7 +112,10 @@ export default function AskDataPage() {
     hydrate,
     resetConversation,
   } = useQuestionStream({
-    onAgentRefused: () => {
+    // Only the agent picked now is reset: a "Hỏi lại" of an older turn may name another.
+    onAgentRefused: (refused) => {
+      askable.reload();
+      if (refused !== options.agentId) return;
       toast({
         tone: 'info',
         message: 'Agent này không còn hỏi được; đã chuyển về Hệ thống chọn.',
@@ -114,12 +125,9 @@ export default function AskDataPage() {
   });
   // The question box's options. Every way of asking goes through `ask`, which composes the text and
   // the request from them, so a chip is what is sent.
-  const [options, dispatch] = useReducer(composerReducer, {
-    ...EMPTY_COMPOSER,
-    agentId: urlAgentId,
-  });
+  const [options, dispatch] = useReducer(composerReducer, { ...EMPTY_COMPOSER, agentId });
   // The address holds the agent (a link, a reload); the options follow it.
-  useEffect(() => dispatch({ type: 'agent', agentId: urlAgentId }), [urlAgentId]);
+  useEffect(() => dispatch({ type: 'agent', agentId }), [agentId]);
   function pickAgent(id: string | null) {
     dispatch({ type: 'agent', agentId: id });
     navigate('analyst', 'ASK', routeId, { replace: true, query: { agent: id ?? '' } });
