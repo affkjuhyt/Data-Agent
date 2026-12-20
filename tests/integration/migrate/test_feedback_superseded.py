@@ -1,0 +1,150 @@
+"""qa.feedback: a superseded status, one current vote per person per answer; feedback is a request subject (v3_0094)."""
+
+from __future__ import annotations
+
+import uuid
+
+import psycopg2
+import pytest
+
+from tests.integration.migrate.test_alembic import _alembic, _db, _fresh, admin  # noqa: F401
+
+pytestmark = pytest.mark.integration
+
+ANSWER, USER = str(uuid.uuid4()), str(uuid.uuid4())
+
+
+def _chain(admin_dsn: str, name: str) -> str:
+    _fresh(admin_dsn, name, f"{name}_audit")
+    db = _db(admin_dsn, name)
+    _alembic(db, "upgrade", "head")
+    return db
+
+
+def _sql(db: str, sql: str, params: tuple = ()):
+    conn = psycopg2.connect(db)
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET session_replication_role = replica")  # no FK to a real answer
+            cur.execute(sql, params)
+            return cur.fetchall() if cur.description else None
+    finally:
+        conn.close()
+
+
+def _vote(
+    db: str, rating="up", status="open", answer=ANSWER, user=USER, created="2026-01-01", **cols
+):
+    row = {
+        "id": str(uuid.uuid4()),
+        "org_id": str(uuid.uuid4()),
+        "answer_id": answer,
+        "user_id": user,
+        "rating": rating,
+        "status": status,
+        "created_at": created,
+        **cols,
+    }
+    _sql(
+        db,
+        f"INSERT INTO qa.feedback ({', '.join(row)}) VALUES ({', '.join(['%s'] * len(row))})",
+        tuple(row.values()),
+    )
+    return row["id"]
+
+
+def _status(db: str, feedback_id: str) -> str:
+    return _sql(db, "SELECT status FROM qa.feedback WHERE id = %s", (feedback_id,))[0][0]
+
+
+def _request(db: str, subject_kind: str | None, subject_id: str | None):
+    request_id = str(uuid.uuid4())
+    _sql(
+        db,
+        "INSERT INTO inbox.hitl_request (id, org_id, data_space_id, kind, title, source_service,"
+        " assignee_id, subject_kind, subject_id) VALUES (%s, %s, %s, 'checkpoint', 't', 'inbox', %s, %s, %s)",
+        (request_id, *(str(uuid.uuid4()) for _ in range(3)), subject_kind, subject_id),
+    )
+    return request_id
+
+
+def test_superseded_is_a_status(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_status")
+    _alembic(db, "downgrade", "v3_0093")
+    vote = _vote(db)
+    with pytest.raises(psycopg2.errors.CheckViolation):
+        _sql(db, "UPDATE qa.feedback SET status = 'superseded' WHERE id = %s", (vote,))
+    _alembic(db, "upgrade", "head")
+    _sql(db, "UPDATE qa.feedback SET status = 'superseded' WHERE id = %s", (vote,))
+    assert _status(db, vote) == "superseded"
+
+
+def test_one_current_vote_per_person(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_vote")
+    _vote(db, "up")
+    with pytest.raises(psycopg2.errors.UniqueViolation):
+        _vote(db, "down")
+    _vote(db, "wrong", error_kind="other")
+    _vote(db, "up", user=str(uuid.uuid4()))
+    other = str(uuid.uuid4())
+    _vote(db, "down", status="superseded", answer=other)
+    _vote(db, "up", answer=other)
+
+
+def test_the_index_has_the_documented_shape(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_index")
+    definition = _sql(
+        db, "SELECT indexdef FROM pg_indexes WHERE indexname = 'feedback_answer_id_user_id_idx'"
+    )[0][0]
+    assert "UNIQUE" in definition and "(answer_id, user_id)" in definition
+    assert "rating = ANY" in definition and "status <> 'superseded'" in definition
+    assert "decided_at IS NULL" in definition
+
+
+def test_feedback_is_a_subject_kind(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_subject")
+    _request(db, "feedback", str(uuid.uuid4()))
+
+
+def test_upgrade_supersedes_older_duplicate_votes(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_dedupe")
+    _alembic(db, "downgrade", "v3_0093")
+    old = _vote(db, "up", created="2026-01-01")
+    new = _vote(db, "down", created="2026-01-02")
+    decided = _vote(
+        db,
+        "up",
+        status="confirmed",
+        created="2026-01-03",
+        reviewer_id=str(uuid.uuid4()),
+        decided_at="2026-01-04",
+    )
+    _alembic(db, "upgrade", "head")
+    assert (_status(db, old), _status(db, new), _status(db, decided)) == (
+        "superseded",
+        "open",
+        "confirmed",
+    )
+
+
+def test_downgrade_returns_superseded_to_open(admin):  # noqa: F811
+    db = _chain(admin, "chain_fb_down")
+    vote = _vote(db, "up", status="superseded")
+    _vote(db, "down")
+    subject = str(uuid.uuid4())
+    request = _request(db, "feedback", subject)
+    _alembic(db, "downgrade", "v3_0093")
+    assert _status(db, vote) == "open"
+    assert (
+        _sql(
+            db, "SELECT count(*) FROM pg_indexes WHERE indexname = 'feedback_answer_id_user_id_idx'"
+        )[0][0]
+        == 0
+    )
+    _vote(db, "up")  # the duplicates are allowed again
+    assert _sql(
+        db, "SELECT subject_kind, subject_id FROM inbox.hitl_request WHERE id = %s", (request,)
+    ) == [(None, None)]
+    with pytest.raises(psycopg2.errors.CheckViolation):
+        _request(db, "feedback", subject)

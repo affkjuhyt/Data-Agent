@@ -11414,7 +11414,7 @@
      "not_null": true,
      "default": "'open'",
      "unique": false,
-     "comment": "open, in_review, confirmed, rejected",
+     "comment": "open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)",
      "fk": null,
      "logic_ref": null,
      "pii": false
@@ -11494,7 +11494,7 @@
     },
     {
      "kind": "check",
-     "sql": "CHECK (status IN ('open','in_review','confirmed','rejected'))"
+     "sql": "CHECK (status IN ('open','in_review','confirmed','rejected','superseded'))"
     },
     {
      "kind": "check",
@@ -11511,6 +11511,13 @@
      "method": "btree",
      "expr": "status",
      "where": "status IN ('open','in_review')",
+     "comment": null
+    },
+    {
+     "unique": true,
+     "method": "btree",
+     "expr": "answer_id, user_id",
+     "where": "rating IN ('up','down') AND status <> 'superseded' AND decided_at IS NULL",
      "comment": null
     }
    ],
@@ -17121,7 +17128,7 @@
     },
     {
      "kind": "check",
-     "sql": "CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent'))"
+     "sql": "CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent','feedback'))"
     },
     {
      "kind": "check",

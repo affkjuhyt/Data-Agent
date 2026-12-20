@@ -2523,14 +2523,14 @@ CREATE TABLE qa.feedback (
   CONSTRAINT feedback_pkey PRIMARY KEY (id),
   CHECK (rating IN ('up','down','wrong')),
   CHECK (rating <> 'wrong' OR error_kind IN ('wrong_metric','wrong_scope','wrong_period','wrong_number','wrong_document','other')),
-  CHECK (status IN ('open','in_review','confirmed','rejected')),
+  CHECK (status IN ('open','in_review','confirmed','rejected','superseded')),
   CHECK (status NOT IN ('confirmed','rejected') OR (reviewer_id IS NOT NULL AND decided_at IS NOT NULL))
 );
 COMMENT ON TABLE qa.feedback IS 'Đánh giá và báo sai của người dùng; báo sai đã xác nhận thành mục đánh giá (UC-01-05). Use case: UC-01-05, UC-07-06.';
 COMMENT ON COLUMN qa.feedback.answer_id IS 'FK answer';
 COMMENT ON COLUMN qa.feedback.rating IS 'up, down, wrong';
 COMMENT ON COLUMN qa.feedback.error_kind IS 'wrong_metric, wrong_scope, wrong_period, wrong_number, wrong_document, other';
-COMMENT ON COLUMN qa.feedback.status IS 'open, in_review, confirmed, rejected';
+COMMENT ON COLUMN qa.feedback.status IS 'open, in_review, confirmed, rejected, superseded (phiếu bị lá phiếu mới của cùng người thay)';
 COMMENT ON COLUMN qa.feedback.proposal_id IS 'logic → inbox.proposal';
 COMMENT ON COLUMN qa.feedback.eval_item_id IS 'logic → eval.eval_item';
 
@@ -2825,6 +2825,7 @@ CREATE INDEX conversation_user_id_data_space_id_last_question_at_i_idx ON qa.con
 CREATE INDEX answer_question_id_idx ON qa.answer (question_id);
 CREATE INDEX answer_data_product_id_created_at_idx ON qa.answer (data_product_id, created_at) WHERE data_product_id IS NOT NULL;
 CREATE INDEX feedback_status_idx ON qa.feedback (status) WHERE status IN ('open','in_review');
+CREATE UNIQUE INDEX feedback_answer_id_user_id_idx ON qa.feedback (answer_id, user_id) WHERE rating IN ('up','down') AND status <> 'superseded' AND decided_at IS NULL;
 CREATE UNIQUE INDEX memory_fact_data_space_id_user_id_content_hash_key ON qa.memory_fact (data_space_id, user_id, content_hash);
 CREATE INDEX memory_fact_user_id_data_space_id_last_seen_at_idx ON qa.memory_fact (user_id, data_space_id, last_seen_at DESC) WHERE status = 'active';
 CREATE INDEX answer_receipt_data_product_id_answered_at_idx ON qa.answer_receipt (data_product_id, answered_at DESC);
@@ -3676,7 +3677,7 @@ CREATE TABLE inbox.hitl_request (
   CHECK (status IN ('open','answered','approved','rejected','changes_requested','reassigned','expired','cancelled')),
   CHECK (status IN ('open','reassigned') OR resolved_at IS NOT NULL),
   CHECK (assignee_id IS NOT NULL OR assignee_group IS NOT NULL OR assignee_capability IS NOT NULL),
-  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent')),
+  CHECK (subject_kind IN ('agent_run','metric','dataset','data_product','document','knowledge_page','skill','pipeline','forecast_model','period_close','source','report_schedule','agent','feedback')),
   CHECK ((subject_kind IS NULL) = (subject_id IS NULL))
 );
 COMMENT ON TABLE inbox.hitl_request IS 'Yêu cầu người quyết định trong Hộp duyệt; mọi dịch vụ tạo yêu cầu qua đây. Use case: UC-01-05, UC-01-06, UC-02-07, UC-03-05, UC-04-07, UC-06-04, UC-07-03, UC-07-04, UC-07-07, UC-07-08, UC-08-04, UC-08-06, UC-10-02, UC-10-04, UC-11-07, UC-13-05, UC-13-07, UC-13-08.';
