@@ -9,15 +9,15 @@ superseded before the index is built. Downgrade leaves those in review (a status
 
 Idempotent: a fresh install's baseline already has the status, the index and the subject kind.
 
-Revision ID: v3_0094
-Revises: v3_0093
+Revision ID: v3_0097
+Revises: v3_0096
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "v3_0094"
-down_revision = "v3_0093"
+revision = "v3_0097"
+down_revision = "v3_0096"
 branch_labels = None
 depends_on = None
 
