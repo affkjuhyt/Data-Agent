@@ -140,6 +140,7 @@ engine `router` (every question to the agent since wave 1).
 | wave 2 (a301942e) | 36 | 32 | 35 500 | 23.4 | governed path deleted |
 | e057108f | 49 | 40 | 24 979 | 17.5 | members hint, periods, G scoring |
 | 7f8d92c9 (+ model profile 368ba8a1) | 45 | 39 | 28 775 | 18.1 | partial-cover rule asked back the resellers' 2013 |
+| 4d7c17a7 (20/12, D74 d0f08d40 live) | 58 | 45 | 27 571 | 51.9 | concurrency 2; 61/61 answered, so D74 (exploratory SQL at ≤ 2/6 asks back) moved no item to asked back. Misses: Internet by quarter 2013 (three quarters summed), reseller margin by type 2013 (11 months read), reseller cumulative by quarter 2012 (empty answer) |
 
 What the traces showed, and where it was fixed:
 
