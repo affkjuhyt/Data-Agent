@@ -5088,6 +5088,18 @@
    ]
   },
   {
+   "group": "Agent",
+   "method": "POST",
+   "path": "/v1/agents/{id}:copy",
+   "summary": "Nhân bản agent thành bản nháp của người gọi, cùng Data Space, lấy cấu hình đang chạy (thêm 20/12/2026)",
+   "use_cases": [
+    "13-01"
+   ],
+   "capability": [
+    "create_agent"
+   ]
+  },
+  {
    "group": "Thu thập",
    "method": "GET",
    "path": "/v1/crawl-sources",

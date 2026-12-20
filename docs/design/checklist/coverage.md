@@ -254,7 +254,7 @@ tính là có khi một test nhắc mã AC hoặc AC được khai `done`/`na`.
 | Quản trị | 47/47 |  |
 | Kiểm toán | 5/5 |  |
 | Tích hợp | 12/12 |  |
-| Agent | 38/38 |  |
+| Agent | 39/39 |  |
 | Thu thập | 29/29 |  |
 | Dự báo | 29/29 |  |
 

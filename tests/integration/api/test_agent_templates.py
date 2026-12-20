@@ -12,7 +12,7 @@ import pytest
 
 from . import test_agent as agent_tests
 from .conftest import Seed
-from .test_agent import AgentWorld, client, execute, new_agent, other_headers, owner_headers
+from .test_agent import AgentWorld, client, events, execute, new_agent, other_headers, owner_headers
 
 pytestmark = [pytest.mark.integration, pytest.mark.contract]
 world = agent_tests.world
@@ -359,3 +359,280 @@ async def test_template_writes_audit_and_outbox(
         "name": "Mau",
         "description": None,
     }
+
+
+def make_skill(
+    seed: Seed, world: AgentWorld, code: str, space: uuid.UUID, scope: str, owner: uuid.UUID
+) -> uuid.UUID:
+    return seed.row(
+        "skill.skill",
+        org_id=world.org,
+        data_space_id=space,
+        code=code,
+        name=f"Skill {code}",
+        category="custom",
+        scope=scope,
+        owner_id=owner,
+    )
+
+
+def use_count(seed: Seed, template: str) -> int:
+    return int(
+        execute(seed, "SELECT use_count FROM agent.agent_template WHERE id = %s", template)[0][0]
+    )
+
+
+async def test_create_from_template_uses_snapshot_and_counts(world: AgentWorld, seed: Seed) -> None:
+    tools = [{"tool": "query", "permission_level": "read", "requires_checkpoint": True}]
+    template = template_row(
+        seed,
+        world.org,
+        world.owner,
+        "Mau",
+        autonomy="propose_approve",
+        checkpoints=["send_external"],
+        tools=tools,
+    )
+    async with client(world) as api:
+        made = await api.post(
+            "/v1/agents",
+            headers=owner_headers(world),
+            json={"code": "from-tpl", "name": "A", "kind": "analysis", "template_ref": template},
+        )
+        assert made.status_code == 201, made.text
+        body = made.json()
+        assert body["template_ref"] == template and body["skipped_skills"] == []
+        config = body["current_config"]
+        assert (config["goal"], config["data_scope"]) == ("g", {})
+        assert config["checkpoints"] == ["send_external"]
+        assert [(t["tool"], t["requires_checkpoint"]) for t in config["tools"]] == [("query", True)]
+    assert use_count(seed, template) == 1
+
+
+async def test_use_template_in_other_space_skips_invisible_skills(
+    world: AgentWorld, seed: Seed
+) -> None:
+    elsewhere = seed.row(
+        "org.data_space",
+        org_id=world.org,
+        code=f"DS-X{world.suffix}",
+        name="X",
+        steward_id=world.owner,
+    )
+    away = make_skill(seed, world, "away", elsewhere, "data_space", world.owner)
+    here = make_skill(seed, world, "here", world.space, "data_space", world.owner)
+    template = template_row(seed, world.org, world.owner, "Mau", skill_ids=[str(away), str(here)])
+    async with client(world) as api:
+        made = await api.post(
+            "/v1/agents",
+            headers=owner_headers(world),
+            json={"code": "tpl-skills", "name": "A", "kind": "analysis", "template_ref": template},
+        )
+    assert made.status_code == 201, made.text
+    assert made.json()["skipped_skills"] == ["Skill away"]
+    assert made.json()["current_config"]["skill_ids"] == [str(here)]
+
+
+async def test_create_from_template_kind_mismatch_is_422(world: AgentWorld, seed: Seed) -> None:
+    template = template_row(seed, world.org, world.owner, "Mau")
+    async with client(world) as api:
+        mismatch = await api.post(
+            "/v1/agents",
+            headers=owner_headers(world),
+            json={"code": "tpl-kind", "name": "A", "kind": "report", "template_ref": template},
+        )
+        unknown = await api.post(
+            "/v1/agents",
+            headers=owner_headers(world),
+            json={
+                "code": "tpl-none",
+                "name": "A",
+                "kind": "report",
+                "template_ref": str(uuid.uuid4()),
+            },
+        )
+    assert mismatch.status_code == 422, mismatch.text
+    assert [e["field"] for e in mismatch.json()["errors"]] == ["kind"]
+    assert unknown.status_code == 422
+    assert [e["field"] for e in unknown.json()["errors"]] == ["template_ref"]
+    assert use_count(seed, template) == 0
+
+
+async def test_draft_from_template_does_not_count(world: AgentWorld, seed: Seed) -> None:
+    away = make_skill(
+        seed,
+        world,
+        "away",
+        seed.row(
+            "org.data_space",
+            org_id=world.org,
+            code=f"DS-Y{world.suffix}",
+            name="Y",
+            steward_id=world.owner,
+        ),
+        "data_space",
+        world.owner,
+    )
+    template = template_row(seed, world.org, world.owner, "Mau", skill_ids=[str(away)])
+    async with client(world) as api:
+        draft = await api.post(
+            "/v1/agents:draft-from-text",
+            headers=owner_headers(world),
+            json={"description": "Bat ky", "template_ref": template},
+        )
+    assert draft.status_code == 200, draft.text
+    body = draft.json()
+    assert body["goal"] == "g" and body["data_scope"] == {} and body["template_ref"] == template
+    assert body["skill_ids"] == [] and body["out_of_scope"] == ["Skill away"]
+    assert use_count(seed, template) == 0
+
+
+async def test_builtin_use_count_counts_agents(world: AgentWorld) -> None:
+    async with client(world) as api:
+        headers = owner_headers(world)
+        builtin = (await api.get("/v1/agent-templates", headers=headers)).json()["items"][0]["id"]
+        started = await api.post(
+            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": builtin}
+        )
+        assert started.status_code == 202, started.text
+        items = (await api.get("/v1/agent-templates", headers=headers)).json()["items"]
+    assert [i["use_count"] for i in items] == [1, 0, 0]
+
+
+async def test_try_agent_with_template_id_creates_full_config(
+    world: AgentWorld, seed: Seed
+) -> None:
+    template = template_row(
+        seed,
+        world.org,
+        world.owner,
+        "Mau thu",
+        checkpoints=["send_external"],
+        tools=[{"tool": "query", "permission_level": "read"}],
+    )
+    async with client(world) as api:
+        headers = owner_headers(world)
+        started = await api.post(
+            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": template}
+        )
+        assert started.status_code == 202, started.text
+        item = (await api.get(f"/v1/agents/{started.json()['agent_id']}", headers=headers)).json()
+        run = (await api.get(f"/v1/runs/{started.json()['run_id']}", headers=headers)).json()
+    assert (item["name"], item["kind"], item["template_ref"]) == ("Mau thu", "analysis", template)
+    assert item["current_config"]["checkpoints"] == ["send_external"]
+    assert [t["tool"] for t in item["current_config"]["tools"]] == ["query"]
+    assert run["is_test"] is True
+    assert use_count(seed, template) == 1
+
+
+async def test_try_agent_unknown_template_is_422(world: AgentWorld) -> None:
+    async with client(world) as api:
+        refused = await api.post(
+            "/v1/me/onboarding:try-agent",
+            headers=owner_headers(world),
+            json={"template_ref": str(uuid.uuid4())},
+        )
+    assert refused.status_code == 422 and refused.json()["code"] == "invalid_request"
+
+
+async def test_onboarding_has_no_templates_field(world: AgentWorld) -> None:
+    async with client(world) as api:
+        view = await api.get("/v1/me/onboarding", headers=owner_headers(world))
+    assert "templates" not in view.json()
+
+
+async def copy_of(
+    api: httpx.AsyncClient, world: AgentWorld, source: str, code: str, headers: dict[str, str]
+) -> httpx.Response:
+    return await api.post(
+        f"/v1/agents/{source}:copy", headers=headers, json={"code": code, "name": "Ban sao"}
+    )
+
+
+async def test_copy_is_a_draft_owned_by_copier_with_data_scope(
+    world: AgentWorld, seed: Seed, audit_log: Any
+) -> None:
+    seed.row(
+        "context.metric",
+        org_id=world.org,
+        data_space_id=world.space,
+        code="NPL_RATIO",
+        owner_id=world.owner,
+    )
+    async with client(world) as api:
+        source = await new_agent(
+            api,
+            world,
+            config={
+                "goal": "Doi soat",
+                "data_scope": {"metrics": ["NPL_RATIO"]},
+                "tools": [{"tool": "query", "permission_level": "read"}],
+            },
+        )
+        copied = await copy_of(api, world, source["id"], "copy-1", other_headers(world))
+    assert copied.status_code == 201, copied.text
+    body = copied.json()
+    assert body["status"] == "draft" and body["owner_user_id"] == str(world.other)
+    assert (body["code"], body["name"], body["kind"]) == ("copy-1", "Ban sao", "reconcile")
+    assert body["template_ref"] is None and body["skipped_skills"] == []
+    config = body["current_config"]
+    assert config["data_scope"] == {"metrics": ["NPL_RATIO"]} and config["goal"] == "Doi soat"
+    assert [t["tool"] for t in config["tools"]] == ["query"]
+    copied_events = [p for _, kind, p in events(seed, body["id"]) if kind == "agent.copied"]
+    assert [p["from_agent_id"] for p in copied_events] == [source["id"]]
+    assert audit_log(world.org, "agent.copied")[0]["object_id"] == body["id"]
+
+
+async def test_copy_skips_triggers_memory_runs(world: AgentWorld, seed: Seed) -> None:
+    async with client(world) as api:
+        headers = owner_headers(world)
+        source = await new_agent(api, world, config={"goal": "g"}, monthly_budget="100")
+        triggers = await api.put(
+            f"/v1/agents/{source['id']}/triggers",
+            headers=headers,
+            json={"triggers": [{"kind": "manual"}]},
+        )
+        assert triggers.status_code == 200, triggers.text
+        memory = await api.post(
+            f"/v1/agents/{source['id']}/memories",
+            headers=headers,
+            json={"scope": "agent", "kind": "decision", "content": "Ghi nho"},
+        )
+        assert memory.status_code == 201, memory.text
+        await started_run_of(api, world, source["id"])
+        copied = await copy_of(api, world, source["id"], "copy-2", headers)
+    assert copied.status_code == 201, copied.text
+    new_id = copied.json()["id"]
+    assert copied.json()["monthly_budget"] is None and copied.json()["triggers"] == []
+    for table in ("agent_trigger", "agent_memory", "agent_run"):
+        assert execute(seed, f"SELECT count(*) FROM agent.{table} WHERE agent_id = %s", new_id) == [
+            (0,)
+        ]
+
+
+async def started_run_of(api: httpx.AsyncClient, world: AgentWorld, agent_id: str) -> None:
+    accepted = await api.post(f"/v1/agents/{agent_id}/test-runs", headers=owner_headers(world))
+    assert accepted.status_code == 202, accepted.text
+
+
+async def test_copy_duplicate_code_is_409(world: AgentWorld) -> None:
+    async with client(world) as api:
+        source = await new_agent(api, world, config={"goal": "g"})
+        duplicate = await copy_of(api, world, source["id"], source["code"], owner_headers(world))
+    assert duplicate.status_code == 409, duplicate.text
+    assert duplicate.json()["code"] == "conflict"
+
+
+async def test_copy_drops_others_personal_skills(world: AgentWorld, seed: Seed) -> None:
+    shared = make_skill(seed, world, "shared", world.space, "data_space", world.owner)
+    theirs = make_skill(seed, world, "theirs", world.space, "personal", world.owner)
+    async with client(world) as api:
+        source = await new_agent(
+            api,
+            world,
+            config={"goal": "g", "skill_ids": [str(shared), str(theirs)]},
+        )
+        copied = await copy_of(api, world, source["id"], "copy-3", other_headers(world))
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["skipped_skills"] == ["Skill theirs"]
+    assert copied.json()["current_config"]["skill_ids"] == [str(shared)]

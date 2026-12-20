@@ -240,6 +240,5 @@ _.revoked_at
 # api's run view, never by name in this worker.
 _.correct_refusals
 
-# Whether the viewer may manage an agent: set on the list's items, read only by the screen
-# through the API (agent/schemas.AgentSummary).
+# Response fields the api sets on a built answer for the screens to read (agent/routes.py).
 _.can_manage

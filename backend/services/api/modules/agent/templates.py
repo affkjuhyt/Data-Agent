@@ -5,8 +5,7 @@ a Data Space the person using it cannot see. The built-in ones have no row: thei
 of their code, and their `use_count` is counted from the agents made from them.
 
 Public interface for the agent module and org/me.py: `BUILTIN`, `Template`, `resolve`,
-`visible_skills`, `skill_names`, and `instantiate` and `count_use` (added with the create
-routes)."""
+`visible_skills`, `skill_names`, `instantiate` and `count_use`."""
 
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from libs.dataagent_db import uuid7
@@ -27,7 +26,7 @@ from services.api.kernel.auth import CurrentDataSpace, CurrentPrincipal, Princip
 from services.api.kernel.db import transaction
 from services.api.kernel.etag import still_current
 from services.api.kernel.pagination import Order, PageRequest, keyset, next_page, page_request
-from services.api.kernel.problems import Problem
+from services.api.kernel.problems import FieldError, Problem
 from services.api.modules.agent.routes import (
     ROLE,
     AgentId,
@@ -38,6 +37,7 @@ from services.api.modules.agent.routes import (
 )
 from services.api.modules.agent.schemas import (
     AgentKind,
+    ConfigCreate,
     TemplateConfig,
     TemplatePage,
     TemplatePatch,
@@ -195,6 +195,58 @@ async def skill_names(session: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[u
         select(skill.Skill.id, skill.Skill.name).where(skill.Skill.id.in_(ids))
     )
     return dict(rows.tuples().all())
+
+
+@dataclasses.dataclass(frozen=True)
+class Instance:
+    kind: str
+    config: ConfigCreate
+    skipped_skills: list[str]
+    template: Template
+
+
+def _refuse(field: str, code: str, message: str) -> Problem:
+    return Problem(
+        422,
+        "validation_failed",
+        message,
+        errors=[FieldError(field=field, code=code, message=message)],
+    )
+
+
+async def instantiate(
+    session: AsyncSession,
+    principal: Principal,
+    template_id: uuid.UUID,
+    data_space: uuid.UUID,
+    owner_user_id: uuid.UUID,
+    kind: str | None,
+) -> Instance:
+    """The template as a config for an agent of `data_space`: no data scope, and only the skills
+    that Data Space lets the owner use; the others are named in `skipped_skills`."""
+    template = await resolve(session, principal, template_id)
+    if template is None:
+        raise _refuse("template_ref", "not_found", "No such agent template.")
+    if kind is not None and kind != template.kind:
+        raise _refuse("kind", "mismatch", f"This template makes {template.kind} agents.")
+    wanted = template.config.skill_ids
+    kept = await visible_skills(session, wanted, data_space, owner_user_id)
+    dropped = [i for i in wanted if i not in set(kept)]
+    names = await skill_names(session, dropped)
+    config = ConfigCreate(
+        **template.config.model_dump(exclude={"skill_ids"}), skill_ids=kept, data_scope={}
+    )
+    return Instance(template.kind, config, [names.get(i, str(i)) for i in dropped], template)
+
+
+async def count_use(session: AsyncSession, template: Template) -> None:
+    """A built-in template is counted from the agents made from it, so only a row is bumped."""
+    if template.source == "org":
+        await session.execute(
+            update(agent.AgentTemplate)
+            .where(agent.AgentTemplate.id == template.id)
+            .values(use_count=agent.AgentTemplate.use_count + 1)
+        )
 
 
 def _summary(template: Template, principal: Principal) -> TemplateSummary:

@@ -44,7 +44,9 @@ from services.api.modules.agent import rules
 from services.api.modules.agent.display import permission_text, runs_window, trigger_text
 from services.api.modules.agent.public import spent_this_month
 from services.api.modules.agent.schemas import (
+    AgentCopy,
     AgentCreate,
+    AgentCreated,
     AgentKind,
     AgentLock,
     AgentPatch,
@@ -682,6 +684,19 @@ async def draft_agent(
     skills, clarifying questions of E1) belongs to Agent runtime; until it serves this, the draft
     is the safe skeleton: the description's first sentence as goal, read-only tools, approval
     before any write and the BR-170 ceilings."""
+    # Imported here: templates.py imports this module for the agent helpers.
+    from services.api.modules.agent.templates import instantiate
+
+    if body.template_ref is not None:
+        async with transaction(ROLE, principal) as session:
+            instance = await instantiate(
+                session, principal, body.template_ref, data_space, principal.user_id, None
+            )
+        return ConfigDraft(
+            **instance.config.model_dump(exclude={"change_note"}),
+            template_ref=body.template_ref,
+            out_of_scope=instance.skipped_skills,
+        )
     goal = _SENTENCE_END.split(body.description.strip(), maxsplit=1)[0][:500]
     return ConfigDraft(
         goal=goal,
@@ -693,7 +708,7 @@ async def draft_agent(
         limits=dict(rules.LIMIT_CEILINGS),
         model_by_task={},
         tools=[ToolIn(tool="query", permission_level="read")],
-        template_ref=body.template_ref,
+        template_ref=None,
         out_of_scope=[],
     )
 
@@ -701,13 +716,21 @@ async def draft_agent(
 @router.post(
     "/v1/agents",
     status_code=201,
-    response_model=AgentView,
+    response_model=AgentCreated,
     **endpoint("POST", "/v1/agents", operation_id="createAgent"),
 )
 async def create_agent(
     body: AgentCreate, principal: CurrentPrincipal, data_space: CurrentDataSpace
-) -> AgentView:
+) -> AgentCreated:
+    # Imported here: templates.py imports this module for the agent helpers.
+    from services.api.modules.agent.templates import count_use, instantiate
+
     async with transaction(ROLE, principal) as session:
+        instance = None
+        if body.template_ref is not None:
+            instance = await instantiate(
+                session, principal, body.template_ref, data_space, principal.user_id, body.kind
+            )
         row = agent.AgentDef(
             id=uuid7(),
             org_id=principal.org_id,
@@ -728,8 +751,11 @@ async def create_agent(
         session.add(row)
         await session.flush()
         await session.refresh(row)
-        if body.config is not None:
-            await _add_config(session, principal, row, body.config)
+        config = body.config or (instance.config if instance else None)
+        if config is not None:
+            await _add_config(session, principal, row, config)
+        if instance is not None:
+            await count_use(session, instance.template)
         # code and name label the account org creates; they are not free text.
         _emit(
             session,
@@ -746,7 +772,10 @@ async def create_agent(
             status=row.status,
         )
         await session.flush()
-        view = await _agent_view(session, row, principal)
+        skipped = instance.skipped_skills if instance and body.config is None else []
+        created = AgentCreated(
+            **(await _agent_view(session, row, principal)).model_dump(), skipped_skills=skipped
+        )
     # After the commit: a refused agent (a code already taken) leaves no account behind.
     await open_agent_account(
         principal,
@@ -756,7 +785,116 @@ async def create_agent(
         code=row.code,
         name=row.name,
     )
-    return view
+    return created
+
+
+@router.post(
+    "/v1/agents/{id}:copy",
+    status_code=201,
+    response_model=AgentCreated,
+    **endpoint("POST", "/v1/agents/{id}:copy", operation_id="copyAgent"),
+)
+async def copy_agent(
+    agent_id: AgentId, body: AgentCopy, principal: CurrentPrincipal, data_space: CurrentDataSpace
+) -> AgentCreated:
+    """A draft of the serving version for the person copying; triggers, memory, budget and runs
+    stay with the source."""
+    # Imported here: templates.py imports this module for the agent helpers.
+    from services.api.modules.agent.templates import skill_names, visible_skills
+
+    async with transaction(ROLE, principal) as session:
+        source = await _agent(session, agent_id, principal, data_space)
+        serving = await _serving_config(session, source, None)
+        tools = (
+            await session.scalars(
+                select(agent.AgentTool)
+                .where(agent.AgentTool.agent_config_id == serving.id)
+                .order_by(agent.AgentTool.tool)
+            )
+        ).all()
+        kept = await visible_skills(session, serving.skill_ids, data_space, principal.user_id)
+        dropped = [i for i in serving.skill_ids if i not in set(kept)]
+        names = await skill_names(session, dropped)
+        row = agent.AgentDef(
+            id=uuid7(),
+            org_id=principal.org_id,
+            data_space_id=data_space,
+            code=body.code,
+            name=body.name,
+            kind=source.kind,
+            owner_user_id=principal.user_id,
+            account_user_id=uuid7(),
+            created_by=principal.user_id,
+            updated_by=principal.user_id,
+        )
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
+        await _add_config(
+            session,
+            principal,
+            row,
+            ConfigCreate.model_validate(
+                {
+                    "goal": serving.goal,
+                    "data_scope": serving.data_scope or {},
+                    "skill_ids": kept,
+                    "autonomy": serving.autonomy,
+                    "checkpoints": serving.checkpoints,
+                    "denied_actions": serving.denied_actions,
+                    "limits": serving.limits,
+                    "model_by_task": serving.model_by_task,
+                    "tools": [
+                        {
+                            "tool": t.tool,
+                            "permission_level": t.permission_level,
+                            "requires_checkpoint": t.requires_checkpoint,
+                            "allowed_targets": t.allowed_targets,
+                        }
+                        for t in tools
+                    ],
+                }
+            ),
+        )
+        _emit(
+            session,
+            principal,
+            "agent_def",
+            row.id,
+            "agent.copied",
+            agent_id=row.id,
+            from_agent_id=source.id,
+            account_user_id=row.account_user_id,
+            owner_user_id=row.owner_user_id,
+            data_space_id=data_space,
+            code=row.code,
+            name=row.name,
+            status=row.status,
+        )
+        await session.flush()
+        created = AgentCreated(
+            **(await _agent_view(session, row, principal)).model_dump(),
+            skipped_skills=[names.get(i, str(i)) for i in dropped],
+        )
+        await append(
+            principal.org_id,
+            actor_kind="user",
+            actor_id=principal.user_id,
+            data_space_id=data_space,
+            action="agent.copied",
+            object_kind="agent",
+            object_id=row.id,
+            after={"code": row.code, "from_agent_id": str(source.id)},
+        )
+    await open_agent_account(
+        principal,
+        account_id=row.account_user_id,
+        agent_id=row.id,
+        data_space_id=data_space,
+        code=row.code,
+        name=row.name,
+    )
+    return created
 
 
 @router.get(

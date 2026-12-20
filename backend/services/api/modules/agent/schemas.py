@@ -114,6 +114,11 @@ class AgentCreate(BaseModel):
     config: ConfigCreate | None = None
 
 
+class AgentCopy(BaseModel):
+    code: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=500)
+
+
 class AgentPatch(BaseModel):
     """Only these two: the goal is versioned in AgentConfig."""
 
@@ -203,6 +208,13 @@ class AgentView(AgentSummary):
     # The agent's triggers as PUT /v1/agents/{id}/triggers last set them (A2 has no GET of the
     # set): PUT replaces the whole set, so an editor must read what it would otherwise drop.
     triggers: list[TriggerView] = Field(default_factory=list)
+
+
+class AgentCreated(AgentView):
+    """POST /v1/agents and :copy: the skills the template or source brought that the agent's
+    Data Space does not let it use."""
+
+    skipped_skills: list[str] = Field(default_factory=list)
 
 
 class TriggerIn(BaseModel):
