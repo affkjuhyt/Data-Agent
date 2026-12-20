@@ -28,17 +28,21 @@ END $$;
 FUNCTION = "public.da_ensure_month_partitions(integer)"
 
 
-def _both(sql: str) -> None:
-    op.execute(sql)
+def _both(*statements: str) -> None:
+    # The audit database first: its connection commits on leaving, so a role created there is
+    # seen here. Created in this migration's transaction instead, the audit connection could not
+    # see it before the migration ended ("role svc_partition_maint does not exist", 20/12).
     url = op.get_bind().engine.url
     server = {"host": url.host, "port": url.port, "user": url.username, "password": url.password}
     with psycopg.connect(**server, dbname=f"{url.database}_audit") as audit:
-        audit.execute(sql)
+        for sql in statements:
+            audit.execute(sql)
+    for sql in statements:
+        op.execute(sql)
 
 
 def upgrade() -> None:
-    op.execute(ROLE)
-    _both(f"GRANT EXECUTE ON FUNCTION {FUNCTION} TO svc_partition_maint")
+    _both(ROLE, f"GRANT EXECUTE ON FUNCTION {FUNCTION} TO svc_partition_maint")
 
 
 def downgrade() -> None:
