@@ -1,8 +1,9 @@
 # Hợp đồng đọc: câu trả lời đúng kỳ, đúng phạm vi, đúng cách chia mà câu hỏi nêu
 
-Trạng thái: chờ duyệt
+Trạng thái: đang làm
 
-Ngày: 20/12/2026. Từ agent-eval trên main bf447f2a (Qwen3.6-35B-A3B): DS-AW 60/61, DS-TLC 47/60.
+Ngày: 20/12/2026. Chủ sản phẩm duyệt ngày 20/12, theo cả ba đề xuất ở §9. Bước 0 (scorer) xong ở 1075f9bf:
+DS-TLC 47 → 52/60 chấm lại. Bước 1 trên nhánh `feat/read-contract`. Từ agent-eval trên main bf447f2a (Qwen3.6-35B-A3B): DS-AW 60/61, DS-TLC 47/60.
 
 ## 1. Vì sao có spec này
 
