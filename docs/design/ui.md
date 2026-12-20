@@ -380,9 +380,11 @@ và mở lại được.
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
 - Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
-- Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), đoạn trích dẫn (`CitationPassagePanel`), "Bối
-  cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu, mùa vụ, quy tắc nội bộ agent đọc kèm số), Lưu vào tri thức
-  (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
+- Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn. Từ 1280px trở lên
+  khung nằm cạnh luồng chat và luồng hẹp lại; dưới đó khung nổi đè lên luồng (`DetailPanel`). Nút "Cách làm" trên đầu
+  trang mở khung trên lượt cuối, tab gần nhất, hoặc đóng nó.
+- Lớp phụ mở từ câu trả lời: biên nhận (`ReceiptDrawer`), "Bối cảnh nghiệp vụ" (`BusinessNotesDrawer`: mục tiêu,
+  mùa vụ, quy tắc nội bộ agent đọc kèm số), Lưu vào tri thức (`SaveToKnowledgeDialog`), Xuất (`ExportDialog`).
 
 ### 5.2 Ô hỏi
 
@@ -412,7 +414,8 @@ nhận và Xuất thao tác trên câu trả lời thật. Mở lại một cu�
 
 Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), trên xuống:
 
-1. Chưa có khối nào: chỉ một dòng "Đang tính · N giây", không mở danh sách bước.
+1. Chưa có khối nào: chỉ một dòng "Đang tính · N giây · **Xem các bước**"; "Xem các bước" mở khung "Cách làm"
+   trên các bước đang chạy.
 2. Câu trả lời, ngay khi khối đầu tiên tới, kể cả lúc còn chạy: `AnswerBlocks` (§5.5). Thay vào chỗ đó là
    `RefusalCard` khi lượt bị từ chối (hành động tiếp theo theo `next_action`: thử lại, diễn đạt lại, hỏi
    người phụ trách) hoặc `ClarificationCard` khi agent hỏi lại; câu hỏi lại luôn đứng trước mọi số. Lượt
@@ -420,8 +423,10 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
 3. "Đi sâu" (`DrillPicker`): chọn một cột của biểu đồ và một chiều thì gửi câu tiếp "Đi sâu … theo …".
 4. Thẻ "Vì sao" (`DecompositionCard`): plan đề xuất kỹ năng phân rã; chỉ chạy khi người hỏi bấm, rồi vẽ
    waterfall, đóng góp, phương pháp, mức tin cậy.
-5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc, rồi SQL đã chạy.
-6. **"Cách làm · N bước · T giây"** (`StepTimeline`, §5.7), đóng sẵn, chỉ khi lượt đã dừng.
+5. **"Cách tính"** (`HowCalculated`), đóng sẵn: tên chỉ số, kỳ, bộ lọc và việc sửa chip, rồi link "Xem SQL" mở
+   tab Dữ liệu của khung trên truy vấn của câu trả lời.
+6. **"Cách làm · N bước · T giây"**, thêm "k bước lỗi" khi có: một dòng bấm được, chỉ khi lượt đã dừng, mở khung
+   "Cách làm" (§5.7). Không có danh sách mở tại chỗ.
 7. Hàng tin cậy khi nhãn chưa nằm trên số (§5.6): nhãn, phần chia nhãn, `ConfidenceMeter`, `VerifierBadge`,
    "Đang kiểm tra" khi câu trả lời đang được duyệt (`under_review`, [api](api.md) §7.9; hết khi được quyết) hoặc
    người đọc vừa báo sai.
@@ -437,7 +442,7 @@ Thứ tự vẽ của `AssistantTurn` (`features/ask/chat/AssistantTurn.tsx`), t
    chip bắt buộc); Gửi tắt tới khi `down` không lý do đã về. Đóng mà không gửi thì giữ `down`. Không có bỏ đánh giá:
    bấm lại chỉ đổi. Phiếu bị server từ chối thì nút trở lại và toast lỗi.
 
-Một timeline không bao giờ là khối duy nhất của lượt.
+Câu trả lời tự đủ mà không cần mở khung: số, biểu đồ, nhãn tin cậy, lưu ý đều ở luồng; khung chỉ thêm chi tiết.
 
 ### 5.5 Khối câu trả lời
 
@@ -452,7 +457,7 @@ sau khi tải lại. Mỗi loại một renderer trong `RENDERERS`:
 | --- | --- |
 | `markdown` | văn bản, trích dẫn bấm được |
 | `kpi` | hàng thẻ số |
-| `chart`, `table` | thẻ kết quả `ResultCard`: công tắc Biểu đồ/Bảng; "Mở trong Khám phá" (đặt cách đọc lên kệ của Khám phá), "SQL" (SQL đã chạy), "Xem" (cỡ lớn), "Bộ lọc n" (chỉ xem; đổi bộ lọc là hỏi tiếp), "…" (Tải CSV của khối đó, Lưu vào phiên); điểm của biểu đồ mở menu hỏi tiếp (`PointMenu`) |
+| `chart`, `table` | thẻ kết quả `ResultCard`: công tắc Biểu đồ/Bảng; "Mở trong Khám phá" (đặt cách đọc lên kệ của Khám phá), "SQL" (tab Dữ liệu của khung "Cách làm", cuộn tới truy vấn của khối), "Xem" (cỡ lớn), "Bộ lọc n" (chỉ xem; đổi bộ lọc là hỏi tiếp), "…" (Tải CSV của khối đó, Lưu vào phiên); điểm của biểu đồ mở menu hỏi tiếp (`PointMenu`) |
 | `insights`, `inference`, `hypothesis`, `recommendation` | nhận định, suy luận, giả thuyết, đề xuất |
 | `reconciliation` | so số giữa hai nguồn: Khớp, Lệch theo chỉ số chuẩn, Lệch chưa rõ, Chưa so được |
 | `callout`, `caveats` | lưu ý; phép kiểm không đạt, số không theo chỉ số chuẩn, giới hạn của dữ liệu |
@@ -463,12 +468,13 @@ Một loại màn chưa biết được vẽ thành dữ liệu của nó, khôn
 từ các tập dữ liệu của lượt; màn chỉ vẽ.
 
 **Câu trả lời cũ** (không có `composed`) vẽ theo thứ tự server trả: `markdown`, `metric` (tối đa bốn thẻ,
-nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` gập, `citations`, `caveats`. Lệnh `/chart`,
+nhiều hơn là bảng), `chart` + `table` chung một `ResultCard`, `sql` (nút "SQL đã chạy", mở tab Dữ liệu),
+`citations`, `caveats`. Lệnh `/chart`,
 `/sql`, `/data`, `/report` chọn một `AnswerLayout` (`answerLayout.ts`: `chart_first`, `sql_first`,
 `data_first`, `report`) chỉ đổi thứ tự các khối đó.
 
-SQL không nằm trong bước hay khối ([D64](../DECISIONS.md)): `chat/RunSql.tsx` đọc nó qua
-`GET /v1/query-runs/{id}/sql` và nói "không có quyền xem SQL" khi bị từ chối.
+SQL không nằm trong bước hay khối ([D64](../DECISIONS.md)) và chỉ được vẽ ở một chỗ: tab Dữ liệu của khung
+"Cách làm", qua `chat/RunSql.tsx` (`GET /v1/query-runs/{id}/sql`, nói "không có quyền xem SQL" khi bị từ chối).
 
 ### 5.6 Nhãn tin cậy
 
@@ -485,18 +491,60 @@ query và trích dẫn (`answerTrust`, `features/ask/trust.ts`). Thang, mã và 
   (vote của sqlgen), tô theo đúng các mức của vote: xanh chỉ ở 6/6, vàng từ 3/6 đến 5/6 (trả lời kèm lời nhắc
   kiểm lại), đỏ dưới đó. Câu trả lời từ chỉ số đã duyệt hay truy vấn đã kiểm không có vote nên không có thước.
 
-### 5.7 Các bước: "Cách làm"
+### 5.7 Khung "Cách làm"
 
-`StepTimeline` (`chat/StepTimeline.tsx`): một dòng đóng "Cách làm · N bước · T giây", thêm "k bước lỗi" khi có.
-Mở ra là danh sách theo thứ tự việc đã xảy ra: dấu trạng thái (xong, lỗi, bỏ qua), động từ đậm, đối tượng,
-chip, nút mở chi tiết (`StepDetail`: SQL qua `RunSql`, cách đọc thành chip, phép kiểm thành danh sách).
-Lượt gọi model nằm dưới bước nó phục vụ và chỉ ghi model, token, độ trễ. Bước lập và chỉnh kế hoạch vẽ
-thành dòng suy nghĩ. Lượt không ghi bước hiện "Lượt này chưa ghi chi tiết các bước."
+`TurnPanel` (`chat/TurnPanel.tsx`): chi tiết của một lượt bên cạnh luồng chat (mẫu master–detail). Trạng thái có
+một chủ, `AskDataPage`, qua `useTurnPanel` (`hooks/useTurnPanel.ts`): lượt đang xem, tab, mục cần cuộn tới (một
+`query_run_id` hoặc một số trích dẫn), mở hay đóng. Mọi lối vào chỉ gọi `show(lượt, tab, mục?)` (mẫu Mediator):
+`Thread` gắn hàm đó vào từng lượt qua context `TurnPanelOpener`, nên các khối không biết khung.
+
+- Khung **không tự mở**: lần đầu đóng; mở hay đóng được nhớ theo trình duyệt (`localStorage`, khoá `ask.turnPanel`).
+  Ai để mở thì các lượt sau mở sẵn và chạy trực tiếp.
+- Đang mở mà gửi câu mới thì khung chuyển sang lượt mới, tab Các bước. Bấm lối vào của một lượt cũ thì khung chuyển
+  sang lượt đó.
+- Đầu khung: câu hỏi của lượt (một dòng), trạng thái ("Đang chạy · N giây", hoặc "N bước · T giây · k bước lỗi"),
+  nút Đóng, ba tab có số mục. Tab không có mục nào thì tắt. Esc đóng khung và trả focus về nút đã mở.
+
+| Lối vào | Mở |
+| --- | --- |
+| "Xem các bước" của dòng "Đang tính" | Các bước, chạy trực tiếp |
+| Dòng "Cách làm · N bước · T giây" dưới lượt đã xong | Các bước |
+| "SQL" của `ResultCard`, "SQL đã chạy" của câu trả lời cũ | Dữ liệu, mở và cuộn tới truy vấn của khối |
+| "Xem SQL" trong "Cách tính" | Dữ liệu, truy vấn của câu trả lời |
+| Trích dẫn `[n]` loại tài liệu | Nguồn, đánh dấu và cuộn tới `[n]` |
+| "Cách làm" trên đầu trang | Lượt cuối, tab gần nhất |
+
+**Các bước** (`StepTimeline`, `chat/StepTimeline.tsx`): danh sách luôn mở, theo thứ tự việc đã xảy ra. Lúc lượt chạy
+các bước tới từ luồng sự kiện (`applyStepEvent`); bước đang chạy có dấu "Đang chạy", các bước của kế hoạch chưa chạy
+có dấu "Sắp làm", và khung cuộn theo bước cuối trừ khi người đọc đã cuộn lên. Mỗi bước: dấu trạng thái (xong, lỗi, bỏ
+qua), động từ đậm, đối tượng, chip, nút mở chi tiết (`StepDetail`: cách đọc thành chip, phép kiểm thành danh sách,
+số dòng và cột của truy vấn). Bước có `detail.query_run_id` có nút "Xem dữ liệu", mở tab Dữ liệu ở truy vấn đó;
+chi tiết bước không vẽ SQL. Lượt gọi model nằm dưới bước nó phục vụ và chỉ ghi model, token, độ trễ. Bước lập và
+chỉnh kế hoạch vẽ thành dòng suy nghĩ. Dòng `operator.why` (OP-8) đứng đầu danh sách khi lượt đã dừng. Lượt không ghi
+bước hiện "Lượt này chưa ghi chi tiết các bước."
+
+**Dữ liệu** (`TurnQueries`, `chat/TurnQueries.tsx`): các bước có `detail.query_run_id`, theo thứ tự bước, không
+trùng. Mỗi truy vấn là một thẻ gập, trừ thẻ được cuộn tới:
+
+- Tiêu đề: tên bước và đối tượng; nhãn tin cậy của khối dùng truy vấn đó (`query_run_ids` của khối); "Không dùng trong
+  câu trả lời" khi không khối nào mang id đó.
+- Khi thẻ mở: dòng số dòng, thời lượng, giờ chạy, hoặc "Lỗi: …" (`GET /v1/query-runs/{id}`); "SQL" gập (`RunSql`);
+  bảng dòng từ `GET /v1/query-runs/{id}/rows`, 50 dòng mỗi trang, "Tải thêm" theo `next_page_token`, "Kết quả bị cắt ở
+  10 000 dòng" khi `truncated`. Route từ chối thì nói lý do: 409 "Truy vấn đang chạy", 410 "Kết quả chỉ giữ 30 ngày;
+  hỏi lại để chạy lại", 404 "Chỉ người hỏi xem được dòng của truy vấn này".
+- Hành động: "Tải CSV" các dòng đã tải; "Xuất…" (`ExportDialog` của câu trả lời) trên truy vấn câu trả lời dùng; "Mở
+  trong Khám phá" khi khối của nó có cách đọc.
+
+Dòng chỉ qua `/rows` và SQL chỉ qua `/sql`, nên quyền và việc che số do server quyết; khung không lấy dòng của khối
+câu trả lời để lấp một lần bị từ chối. Câu trả lời cũ, không bước nào ghi `query_run_id`, lấy từ `evidence.runs[]`:
+SQL và các dòng câu trả lời đã kèm.
+
+**Nguồn**: `message.citations` theo số `[n]`: loại, tên nguồn, đoạn trích (§5.8).
 
 ### 5.8 Tài liệu trong câu trả lời
 
-Bấm trích dẫn mở đoạn trích bên cạnh (`CitationPassagePanel`); mở cả tài liệu thì vào
-`DocumentViewerPage`, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
+Bấm trích dẫn `[n]` loại tài liệu mở tab Nguồn của khung "Cách làm" (§5.7), đánh dấu `[n]`; "Mở đoạn gốc" vào
+`DocumentViewerPage` đúng trang, dòng mô tả dưới tiêu đề là tên tệp và hiệu lực của tài liệu. Quy tắc hiệu lực ở
 [documents](documents.md).
 
 ## 6. Dữ liệu: client và mock
