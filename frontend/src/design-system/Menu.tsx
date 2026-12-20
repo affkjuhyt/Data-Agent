@@ -18,7 +18,7 @@ import { Icon, type IconName } from './Icon';
 /*
  * Product Menu on React Aria Components. Esc or a click outside closes. When entries say which
  * one is `selected`, items are radios (checkboxes with `multiple`). A `submenu` opens its items
- * beside its row, filtered by a search field when it has one; a `panel` opens any content there
+ * beside its row (under it on a phone), filtered by a search field when it has one; a `panel` opens any content there
  * (a date to pick), given `close` to shut the whole menu.
  */
 export type MenuEntry =
@@ -43,6 +43,9 @@ export type MenuEntry =
 
 const POPOVER =
   'z-[var(--z-popover)] w-60 rounded-md border border-border bg-card p-da-xs shadow-md outline-none';
+
+/** Under 640px there is no room beside a full-width menu: a submenu opens under its row. */
+const narrow = () => window.matchMedia?.('(max-width: 639px)').matches ?? false;
 
 const rowClass = (focused: boolean, selected = false, danger = false) =>
   cn(
@@ -98,7 +101,11 @@ function MenuList({
                 <span className="min-w-0 flex-1">{entry.label}</span>
                 <Icon name="chevron-right" className="text-muted-foreground" />
               </MenuItem>
-              <Popover offset={-4} className={POPOVER}>
+              <Popover
+                placement={narrow() ? 'bottom start' : 'end top'}
+                offset={narrow() ? 0 : -4}
+                className={POPOVER}
+              >
                 {entry.kind === 'panel' ? (
                   <Dialog aria-label={entry.label} className="outline-none">
                     {entry.content(close)}

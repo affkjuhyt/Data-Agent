@@ -396,7 +396,7 @@ gửi cùng các action; chip vẽ từ state; mọi lối hỏi (gõ, "Hỏi ti
 từ state lúc gửi (`askOptions`), nên chip và request không lệch. Placeholder "Hỏi về dữ liệu".
 
 - Nút "+" bên trái ô (`chat/ComposerMenu.tsx`, `Menu` của design-system có mục con), mở lên trên, đi được bằng
-  bàn phím; chọn xong hay đóng, con trỏ về ô hỏi. Dưới 640px menu rộng gần hết màn. Bốn mục:
+  bàn phím; chọn xong hay đóng, con trỏ về ô hỏi. Dưới 640px menu rộng gần hết màn và mục con mở ngay dưới dòng của nó. Bốn mục:
   - **Trả lời kỹ** (bật/tắt): chip "Kỹ", gửi `answer_depth = careful`, chạy chế độ `DEEP` của agent
     ([agent](agent.md) §1.2). Mặc định Nhanh. `/report` luôn gửi Kỹ.
   - **Dạng câu trả lời**: Biểu đồ, SQL, Dữ liệu, Báo cáo, Dự báo (các lệnh có `form` trong `chatCommands.ts`).
