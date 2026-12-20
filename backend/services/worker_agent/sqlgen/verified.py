@@ -31,6 +31,20 @@ def has_placeholders(sql: str) -> bool:
     return bool(_PLACEHOLDER.search(sql))
 
 
+def period_refusal(sql: str, own: FoundPeriod | None, asked: FoundPeriod | None) -> str | None:
+    """Why an approved query cannot answer the asked period: with no placeholders its dates are
+    written in its SQL, so it would answer its own period under the asked one's name."""
+    if asked is None or has_placeholders(sql):
+        return None
+    if own is not None and (own.start, own.end) == (asked.start, asked.end):
+        return None
+    fixed = f"cố định kỳ {own.label}" if own is not None else "không có tham số kỳ"
+    return (
+        f"truy vấn đã duyệt này {fixed}, không chạy được cho kỳ {asked.label};"
+        " dùng query_metric cho kỳ được hỏi"
+    )
+
+
 def bind(sql: str, period: FoundPeriod | None, today: datetime.date) -> str:
     """The SQL with its period placeholders as date literals: the given period, else the month of
     `today` (what the checker runs an example with when its question names none)."""

@@ -326,6 +326,8 @@ không nhắn tin giữa chuyên gia. Câu vừa số vừa tài liệu dùng ha
 Truy vấn đã duyệt (`context.example_query` `active`) là SQL người phụ trách duyệt cho một câu hỏi mẫu. Planner thấy câu
 mẫu trong `<verified_queries>` và tự quyết câu đang hỏi có đúng là câu đó không; không có so khớp chữ trước planner.
 `run_verified_query(id, period)`: gắn kỳ vào `:period_start`/`:period_end` (kỳ planner nêu, không thì kỳ của câu mẫu);
+SQL không có hai chỗ đó thì ngày nằm sẵn trong SQL: planner xin kỳ khác kỳ của câu mẫu (hoặc câu mẫu không nêu kỳ) bị từ
+chối `arguments`, kèm lời bảo dùng `query_metric`, chứ không trả số của kỳ cố định dưới tên kỳ được hỏi;
 `sqlgen/verified.origin_of` đòi SQL chỉ đọc và mọi bảng là dataset người hỏi được đọc trên một nguồn, không thì
 `forbidden`; bảng trích của bộ sưu tập thuộc mục đích khác, hoặc ngoài `data_scope`, cũng `forbidden`; chạy qua executor
 như người hỏi với `quality_gate=True`: bảng bị chặn vì chất lượng không chạy, bảng có cảnh báo hạ dataset xuống
