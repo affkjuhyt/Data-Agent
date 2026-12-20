@@ -554,6 +554,35 @@ async def test_try_agent_with_template_id_creates_full_config(
     assert use_count(seed, template) == 1
 
 
+@pytest.mark.parametrize(
+    ("config", "code"),
+    [
+        (
+            {"tools": [{"tool": "write", "permission_level": "write_derived"}]},
+            "business_rule_violated",
+        ),
+        ({"limits": {"max_steps": 600}}, "business_rule_violated"),
+    ],
+)
+async def test_try_agent_runs_the_same_checks_as_create_agent(
+    world: AgentWorld, seed: Seed, config: dict[str, Any], code: str
+) -> None:
+    template = template_row(seed, world.org, world.owner, "Mau xau", **config)
+    async with client(world) as api:
+        headers = owner_headers(world)
+        created = await api.post(
+            "/v1/agents",
+            headers=headers,
+            json={"code": "bad-tpl", "name": "A", "kind": "analysis", "template_ref": template},
+        )
+        tried = await api.post(
+            "/v1/me/onboarding:try-agent", headers=headers, json={"template_ref": template}
+        )
+    assert (created.status_code, created.json()["code"]) == (422, code), created.text
+    assert (tried.status_code, tried.json()["code"]) == (422, code), tried.text
+    assert use_count(seed, template) == 0
+
+
 async def test_try_agent_unknown_template_is_422(world: AgentWorld) -> None:
     async with client(world) as api:
         refused = await api.post(
