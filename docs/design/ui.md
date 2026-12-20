@@ -292,6 +292,9 @@ Mọi màn duyệt (đề xuất, phiên bản kỹ năng, kết quả thu thậ
   `AgentConfigPage`: tên và ngân sách sửa qua `PATCH /v1/agents/{id}` (`If-Match`, thiếu thì 428; 412 thì đọc lại),
   mục tiêu là cấu hình có phiên bản nên lưu thành phiên bản mới. Tab Phiên bản (`VersionsTab`) liệt kê cấu hình và
   triển khai, bản đang phục vụ đứng đầu, chỉ bản đó có nút quay lui (API từ chối với 409 bản khác). Cả hai trang có `SubjectRequests` kind `agent`.
+  Mục "Câu hỏi gợi ý" của tab Cấu hình (`SuggestedQuestions`): tối đa 6 câu, thêm, xoá, Lên/Xuống, lưu bằng `PATCH` kèm
+  `If-Match` (412 thì đọc lại, 422 hiện lời của api); người không có `create_agent` hay không `can_manage` chỉ đọc. Nút
+  "Hỏi agent này" (agent `running` có phiên bản đang chạy) mở `/analyst/ask?agent=<id>`.
 - **Agent Hub** (`AgentHubPage`, mẫu A, `/agents/hub`): hai tab.
   - Tab Mẫu: `GET /v1/agent-templates`, bảng tên, nguồn (`builtin` "Có sẵn" hoặc `org` "Của tổ chức"), loại, số kỹ năng,
     số lần dùng, người tạo; bộ lọc nguồn có số đếm, ô tìm kiếm. Bấm một hàng mở panel (`GET /v1/agent-templates/{id}`):
@@ -380,7 +383,7 @@ và mở lại được.
     `:restore` xong rồi mở lại), không phải trang lỗi chung.
 - Trang `/analyst/conversations` (`ConversationsPage`, theo hợp đồng trang quản lý §4.2): tìm, lọc theo kênh và
   khoảng ngày, chọn nhiều để xoá và khôi phục hàng loạt, xem hội thoại đã xoá, phân trang cursor.
-- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hội thoại gần đây),
+- Giữa: `EmptyChat` khi chưa hỏi (lời chào, ô hỏi, câu gợi ý từ chỉ số đã chứng nhận và tài liệu của Data Space, hoặc của agent đang chọn (§5.2), hội thoại gần đây),
   hoặc `Thread` (mỗi câu hỏi `UserMessage`, mỗi lượt trả lời `AssistantTurn`).
 - Phải: khung **"Cách làm"** của một lượt (`TurnPanel`, §5.7): các bước, các truy vấn, các nguồn. Từ 1280px trở lên
   khung nằm cạnh luồng chat và luồng hẹp lại; dưới đó khung nổi đè lên luồng (`DetailPanel`). Nút "Cách làm" trên đầu
@@ -391,6 +394,14 @@ và mở lại được.
 ### 5.2 Ô hỏi
 
 `ChatComposer`:
+
+- Bộ chọn agent (`AgentPicker`) cạnh ô hỏi: "Hệ thống chọn" (không gửi `agent_id`) hoặc một agent của Data Space từ
+  `GET /v1/agents?askable=true`. Agent đang chọn nằm trong URL `?agent=<id>` (`/analyst/ask?agent=<id>` là đích của
+  "Hỏi agent này"); mỗi câu gửi `agent_id` đang chọn. Gợi ý theo ba nguồn, theo thứ tự: câu của chủ agent (nhãn "Gợi ý
+  cho agent này"); không có thì câu tự sinh từ chỉ số trong phạm vi của agent, kèm tài liệu khi agent có `doc.search`
+  (nhãn "Gợi ý tự động từ phạm vi của agent"); không chọn agent thì gợi ý của Data Space, không nhãn. Câu trả lời theo
+  agent có nhãn "Trả lời bởi <tên> · v<phiên bản>" mở trang agent; chọn agent không còn hỏi được thì api trả 409
+  ([agent](agent.md) §19).
 
 - `@` mở danh sách chỉ số và chiều của mô hình khám phá; mục chọn thành chip, khi gửi tên chip được ghi
   vào đầu câu hỏi. Không có trường request riêng.

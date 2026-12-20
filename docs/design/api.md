@@ -371,7 +371,7 @@ qua ranh giới khối:
 
 | Sự kiện | Producer (outbox) | Consumer |
 | --- | --- | --- |
-| `question.received` | api `qa/questions.py` (`qa.outbox`) | `worker_agent/questions.py`: trả lời câu hỏi |
+| `question.received` | api `qa/questions.py` (`qa.outbox`; mang `agent_id` và `agent_config_version` khi hỏi theo agent) | `worker_agent/questions.py`: trả lời câu hỏi |
 | `hitl.requested` | mọi module, payload từ `inbox/public.hitl_requested` | `worker_agent/hitl.py`: mở `inbox.hitl_request` |
 | `hitl.resolved` | api `inbox/routes.py` (`inbox.outbox`) | `worker_agent/resolutions.py` |
 | `run.status_changed` | api `agent/routes.py` (`agent.outbox`) | `worker_agent/runs.py`: chạy hoặc tiếp tục lượt |

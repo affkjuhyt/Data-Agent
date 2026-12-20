@@ -664,11 +664,21 @@ export function createAgentBuilderHandlers() {
       const body = (await request.json()) as {
         name?: string | null;
         monthly_budget?: string | null;
+        suggested_questions?: string[];
       };
+      const asked = body.suggested_questions;
+      if (
+        asked &&
+        (asked.length > 6 ||
+          asked.some((q) => q.trim() === '' || q.length > 300) ||
+          new Set(asked).size !== asked.length)
+      )
+        return problem(422, 'validation_error', 'Câu hỏi gợi ý không hợp lệ.');
       const next = {
         ...agent,
         ...(body.name ? { name: body.name } : {}),
         ...('monthly_budget' in body ? { monthly_budget: body.monthly_budget ?? null } : {}),
+        ...(asked ? { suggested_questions: asked } : {}),
       };
       agents.set(agent.id, next);
       revisions.set(agent.id, (revisions.get(agent.id) ?? 0) + 1);

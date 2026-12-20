@@ -29,13 +29,13 @@ theo các cờ yêu cầu mang sẵn:
 | `DEEP` | người hỏi chọn Kỹ, hoặc hỏi bằng `/report` (`qa.question.answer_depth = careful`), ở mọi lượt chạy câu đó, kể cả sau sửa kế hoạch | phương pháp phân tích sâu trong prompt planner (`agentic/deep_skill.py`), ngân sách `deep` |
 | `INVESTIGATION` | câu đầu của hội thoại mở từ một cảnh báo | chạy kế hoạch dựng sẵn từ cảnh báo thay vì gọi planner (`agentic/investigation.py`) |
 | `EDITED` | người hỏi sửa chip của kế hoạch (UC-01-03) | các chip là ràng buộc của planner (`agentic/edited.py`) |
-| `SCOPED` | lượt eval của một phiên bản agent có `data_scope` | mọi công cụ chỉ đọc trong phạm vi (§8.4) |
+| `SCOPED` | lượt eval của một phiên bản agent có `data_scope`, hoặc câu hỏi hỏi theo một agent (§19) | mọi công cụ chỉ đọc trong phạm vi (§8.4) |
 | `FORBIDDEN` | người hỏi không được hỏi Data Space | `prepare` từ chối `ACCESS_DENIED` |
 | `GONE` | câu hỏi hoặc hội thoại không còn | không làm gì |
 
 ## 2. Nhận câu hỏi
 
-`api` ghi câu hỏi và phát `question.received` vào `qa.outbox`; sửa kế hoạch phát `plan.edited`. `wa/questions.py` nhận
+`api` ghi câu hỏi (kèm `agent_id` và `agent_config_version` khi hỏi theo agent, §19) và phát `question.received` vào `qa.outbox`; sửa kế hoạch phát `plan.edited`. `wa/questions.py` nhận
 cả hai: mở dấu vết (`turn_trace.turn`, §15.1), `turn_mode.decide` và đếm nhãn, rồi `agentic/engine.run`. Sau lượt sửa kế
 hoạch, `edit_patterns.propose` đề xuất một câu mẫu khi người thứ ba sửa cùng một cách; đề xuất hỏng không làm hỏng câu
 trả lời.
@@ -750,3 +750,23 @@ lưu (Prompt Studio, [ui](ui.md) §4.5). Mỗi agent chỉ có một lượt th�
 `running`) tại một thời điểm; lượt thứ hai trả 409 kèm `errors[0].field = "run_id"` và id lượt đang chạy, kể cả khi
 lượt thứ hai là `:retry` của một lượt thử hỏng, và `:retry` lượt thử cần chủ agent hay steward như `test-runs`. `waiting_human`
 và `paused` không chặn, nên tập này riêng, không dùng `ACTIVE_RUN`: mỗi lần thử tốn ngân sách.
+
+## 19. Hỏi một agent ở Agent Chat
+
+`POST /v1/questions` nhận `agent_id` (tuỳ chọn). Agent phải thuộc Data Space của câu hỏi và người hỏi có `ask` ở đó
+(không thì 404); agent không **hỏi được** thì 409 `invalid_state`. "Hỏi được" là một vị từ (mẫu Specification,
+`modules/agent/common.askable`): `status = 'running'` và có phiên bản đang chạy. Cùng vị từ lọc `GET /v1/agents?askable=true`,
+nên danh sách của bộ chọn và kiểm của route không lệch nhau. `api` ghi `qa.question.agent_id` và
+`agent_config_version` (hai cột cùng null hoặc cùng có) và hai trường đó đi theo `question.received`; `QuestionView.agent`
+(`id`, `name`, `config_version`) cho màn hình nhãn "Trả lời bởi".
+
+- **Phạm vi từ cột của câu hỏi**, không từ payload sự kiện, nên `question.received` và `plan.edited` thu hẹp như nhau.
+  Worker đọc đúng phiên bản đã ghi và đặt `data_scope = asking.config_scope(session, config)` trước `prepare`; nhãn `SCOPED` (§1).
+- **Chỉ thu hẹp** (bất biến 13): phạm vi của agent giao với quyền người hỏi, không bao giờ mở thêm. Người hỏi vẫn là
+  `user_id` của sự kiện, không phải tài khoản của agent. Tài liệu chỉ tìm khi agent được cấp `doc.search`.
+- **Không dùng** mục tiêu, autonomy, checkpoint hay `model_by_task` của agent: đó là việc agent tự làm (§18), không phải câu hỏi.
+- Không đọc được phiên bản đã ghi (đã xoá, hay agent sang tổ chức khác): lượt kết thúc `failed` với `AGENT_CONFIG_ERROR`
+  (503), không bao giờ trả lời không thu hẹp.
+- **Câu gợi ý** (`agent.agent_def.suggested_questions`, tối đa 6 câu, 1–300 ký tự) do chủ agent hoặc steward sửa qua
+  `PATCH /v1/agents/{id}` (`If-Match`). Chúng không nằm trong phiên bản cấu hình: không đổi cách agent làm việc nên không
+  cần phiên bản, đánh giá hay triển khai ([DECISIONS](../DECISIONS.md) D107).

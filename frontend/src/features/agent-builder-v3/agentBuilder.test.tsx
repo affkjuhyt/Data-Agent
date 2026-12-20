@@ -664,3 +664,96 @@ describe('AgentConfigPage, name, budget, versions and evaluation', () => {
     expect(started).toEqual({ config_version: 5 });
   });
 });
+
+describe('AgentConfigPage, suggested questions and asking the agent', () => {
+  beforeEach(() => {
+    routeId = 'agent-reconcile';
+  });
+
+  const patchSeen = () => {
+    const seen: { ifMatch: string | null; body: unknown }[] = [];
+    server.use(
+      http.patch('*/v1/agents/agent-reconcile', async ({ request }) => {
+        seen.push({ ifMatch: request.headers.get('If-Match'), body: await request.clone().json() });
+        return undefined;
+      }),
+    );
+    return seen;
+  };
+
+  it('edits, reorders and saves suggested questions when the viewer may manage', async () => {
+    const seen = patchSeen();
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Thêm câu hỏi' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Câu hỏi gợi ý 1' }), {
+      target: { value: '  Dư nợ tháng này?  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm câu hỏi' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Câu hỏi gợi ý 2' }), {
+      target: { value: 'Nợ xấu theo vùng?' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Lên' })[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu câu hỏi gợi ý' }));
+    expect(await screen.findByText('Đã lưu câu hỏi gợi ý')).toBeInTheDocument();
+    expect(seen[0].ifMatch).toMatch(/^"agent-reconcile-/);
+    expect(seen[0].body).toEqual({
+      suggested_questions: ['Nợ xấu theo vùng?', 'Dư nợ tháng này?'],
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Xoá' })[0]);
+    expect(screen.queryByDisplayValue('Nợ xấu theo vùng?')).toBeNull();
+  });
+
+  it('shows the api message when a question is refused', async () => {
+    patchSeen();
+    wrap(<AgentConfigPage />);
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Thêm câu hỏi' }));
+      fireEvent.change(screen.getByRole('textbox', { name: `Câu hỏi gợi ý ${i + 1}` }), {
+        target: { value: 'Giống nhau' },
+      });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu câu hỏi gợi ý' }));
+    expect(await screen.findByText(/Câu hỏi gợi ý không hợp lệ/)).toBeInTheDocument();
+  });
+
+  it('suggested questions are read-only without can_manage', async () => {
+    held.capabilities = new Set();
+    try {
+      wrap(<AgentConfigPage />);
+      await screen.findByRole('textbox', { name: 'Mục tiêu' });
+      expect(screen.queryByRole('button', { name: 'Thêm câu hỏi' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Lưu câu hỏi gợi ý' })).toBeNull();
+    } finally {
+      held.capabilities = new Set(['create_agent']);
+    }
+  });
+
+  it('adding is disabled at six questions', async () => {
+    wrap(<AgentConfigPage />);
+    const add = await screen.findByRole('button', { name: 'Thêm câu hỏi' });
+    for (let i = 0; i < 6; i++) fireEvent.click(add);
+    expect(screen.getAllByRole('textbox', { name: /^Câu hỏi gợi ý/ })).toHaveLength(6);
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('Hỏi agent này opens Agent Chat with the agent', async () => {
+    wrap(<AgentConfigPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hỏi agent này' }));
+    expect(navigate).toHaveBeenCalledWith('analyst', 'ASK', undefined, {
+      query: { agent: 'agent-reconcile' },
+    });
+  });
+
+  it('Hỏi agent này is hidden for a paused agent', async () => {
+    // A copy is a draft: no version serves it, so it is not askable.
+    const copied = await fetch('http://localhost/v1/agents/agent-reconcile:copy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'COPY', name: 'Bản sao' }),
+    });
+    routeId = ((await copied.json()) as { id: string }).id;
+    wrap(<AgentConfigPage />);
+    await screen.findByRole('textbox', { name: 'Mục tiêu' });
+    expect(screen.queryByRole('button', { name: 'Hỏi agent này' })).toBeNull();
+  });
+});

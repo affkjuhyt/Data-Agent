@@ -41,6 +41,7 @@ import { CopyAgentDialog } from '../agents/CopyAgentDialog';
 import { SaveTemplateDialog } from '../agents/SaveTemplateDialog';
 import { MemoryTab } from './MemoryTab';
 import { VersionsTab } from './VersionsTab';
+import { SuggestedQuestions } from './SuggestedQuestions';
 import { TestRunDrawer, useTestRun } from './TestRunDrawer';
 import { AccessDenied, forbiddenOf } from '../access/AccessDenied';
 import { SubjectRequests } from '../inbox/SubjectRequests';
@@ -286,6 +287,16 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
             <Button kind="ghost" onClick={() => navigate('agents', 'STUDIO', agent.id)}>
               Thử mục tiêu
             </Button>
+            {agent.status === 'running' && agent.current_config_version != null && (
+              <Button
+                kind="ghost"
+                onClick={() =>
+                  navigate('analyst', 'ASK', undefined, { query: { agent: agent.id } })
+                }
+              >
+                Hỏi agent này
+              </Button>
+            )}
             {canManage && (
               <Button kind="ghost" onClick={() => setDialog('copy')}>
                 Sao chép
@@ -343,6 +354,13 @@ function AgentBody({ agent }: { agent: AgentDetail & { config: AgentConfig } }) 
                   Lưu thông tin
                 </Button>
               )}
+            </Section>
+            <Section title="Câu hỏi gợi ý">
+              <SuggestedQuestions
+                agentId={agent.id}
+                saved={agent.suggested_questions ?? []}
+                editable={canManage && agent.can_manage}
+              />
             </Section>
             <Section title="Mục tiêu">
               <Textarea
