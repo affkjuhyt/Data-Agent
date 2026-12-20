@@ -49,6 +49,23 @@ type PendingTurn = {
   sessionId?: string;
   answerDepth?: 'fast' | 'careful';
 };
+const STREAM_PAGE = 100;
+const MAX_TAIL_READS = 5;
+
+/** The id of the stream's last event. The api returns at most STREAM_PAGE entries per read, so a
+ *  long stream is read on from where the last read ended. */
+async function streamTail(questionId: string): Promise<string | undefined> {
+  let last: string | undefined;
+  for (let read = 0; read < MAX_TAIL_READS; read++) {
+    const events = await questionEvents(questionId, last);
+    const next = events.at(-1)?.id;
+    if (!next || next === last) break;
+    last = next;
+    if (events.filter((e) => /^\d+-\d+$/.test(e.id ?? '')).length < STREAM_PAGE) break;
+  }
+  return last;
+}
+
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
@@ -618,10 +635,7 @@ export function useQuestionStream() {
       );
       // The stream keeps every run of the question. Resume after the last event this screen saw;
       // a reopened turn saw none, so the stream is read once for where it stands before the edit.
-      const after =
-        lastEventIds.current.get(assistantId) ??
-        (await questionEvents(questionId)).at(-1)?.id ??
-        undefined;
+      const after = lastEventIds.current.get(assistantId) ?? (await streamTail(questionId));
       const accepted = await editQuestionPlan(questionId, chips, message.plan.version);
       patch(assistantId, (m) => ({
         ...m,

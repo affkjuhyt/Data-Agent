@@ -112,7 +112,7 @@ describe('useQuestionStream', () => {
     expect(result.current.messages[1].plan?.version).toBe(2);
   });
 
-  it('re-run of a reopened turn shows only the new answer, whatever earlier runs ended in', async () => {
+  it('re-run of a reopened turn shows only the new answer, whatever earlier runs ended in, over a stream longer than one read', async () => {
     setDataSpace('ds-rr');
     const first = renderHook(() => useQuestionStream());
     await act(async () => {
@@ -130,6 +130,9 @@ describe('useQuestionStream', () => {
     await editQuestionPlan(questionId!, withPeriod('2020'), 1);
     await editQuestionPlan(questionId!, withPeriod('2019'), 2);
     await editQuestionPlan(questionId!, withPeriod('2026-Q3'), 3);
+    // Past the 100 entries one read of the stream returns.
+    for (let version = 4; version < 20; version++)
+      await editQuestionPlan(questionId!, withPeriod(`2026-0${(version % 9) + 1}`), version);
     await questionEvents(questionId!);
     await questionEvents(questionId!);
 
@@ -139,7 +142,7 @@ describe('useQuestionStream', () => {
     });
     await waitFor(() => expect(reopened.result.current.messages).toHaveLength(2));
     const turn = reopened.result.current.messages[1];
-    expect(turn.plan?.version).toBe(4);
+    expect(turn.plan?.version).toBe(20);
     const period = turn.reading?.find((chip) => chip.label === 'Kỳ');
     await act(async () => {
       await reopened.result.current.editReading(turn.id, period!, '2026-Q2');
@@ -154,7 +157,7 @@ describe('useQuestionStream', () => {
       },
       { timeout: 4000 },
     );
-    expect(reopened.result.current.messages[1].plan?.version).toBe(5);
+    expect(reopened.result.current.messages[1].plan?.version).toBe(21);
     // The answer shown is the one the question now has, not one of its earlier runs.
     expect(reopened.result.current.messages[1].answerId).toBe(
       (await getQuestion(questionId!)).answer_id,

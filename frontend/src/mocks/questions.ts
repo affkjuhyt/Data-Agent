@@ -332,7 +332,8 @@ export function createQuestionHandlers(seed: Conversation[] = []) {
         const [cursorMs, cursorSeq] = tuple(cursor!);
         return ms > cursorMs || (ms === cursorMs && seq > cursorSeq);
       };
-      return sse(cursor ? log.filter((e) => later(e.id)) : log);
+      // The api reads at most 100 entries of the stream at a time (qa/progress.py).
+      return sse((cursor ? log.filter((e) => later(e.id)) : log).slice(0, 100));
     }),
     // PATCH /v1/questions/{id}/plan as the api does: a stale version is a 409, a chip it cannot
     // apply a 422, and an accepted edit is a new plan version the question runs again on.
