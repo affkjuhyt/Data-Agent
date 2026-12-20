@@ -1185,9 +1185,9 @@ async def create_deployment(
 
 
 def _space_deployments(principal: Principal, data_space: uuid.UUID) -> Select[Any]:
-    """The deployments of the agents GET /v1/agents lists."""
+    """The deployments of the agents GET /v1/agents lists, each with its agent's name."""
     return (
-        select(agent.AgentDeployment)
+        select(agent.AgentDeployment, agent.AgentDef.name)
         .join(agent.AgentDef, agent.AgentDef.id == agent.AgentDeployment.agent_id)
         .where(
             agent.AgentDeployment.org_id == principal.org_id,
@@ -1195,22 +1195,6 @@ def _space_deployments(principal: Principal, data_space: uuid.UUID) -> Select[An
             agent.AgentDef.deleted_at.is_(None),
         )
     )
-
-
-async def _agent_names(
-    session: AsyncSession,
-    rows: list[agent.AgentDeployment],
-    principal: Principal,
-    data_space: uuid.UUID,
-) -> dict[uuid.UUID, str]:
-    found = await session.execute(
-        select(agent.AgentDef.id, agent.AgentDef.name).where(
-            agent.AgentDef.id.in_({row.agent_id for row in rows}),
-            agent.AgentDef.org_id == principal.org_id,
-            agent.AgentDef.data_space_id == data_space,
-        )
-    )
-    return dict(found.tuples().all())
 
 
 @router.get(
@@ -1256,11 +1240,10 @@ async def list_deployments(
         page=page,
     )
     async with transaction(ROLE, principal) as session:
-        rows, token = next_page(list((await session.scalars(query)).all()), order=order, page=page)
-        names = await _agent_names(session, rows, principal, data_space)
-    return Page(
-        items=[_deployment_view(row, names[row.agent_id]) for row in rows], next_page_token=token
-    )
+        found = (await session.execute(query)).tuples().all()
+        rows, token = next_page([row for row, _ in found], order=order, page=page)
+    names = {row.id: name for row, name in found}
+    return Page(items=[_deployment_view(row, names[row.id]) for row in rows], next_page_token=token)
 
 
 @router.get(
@@ -1277,11 +1260,10 @@ async def get_deployment(
         agent.AgentDeployment.id == deployment_id
     )
     async with transaction(ROLE, principal) as session:
-        row = await session.scalar(query)
-        if row is None:
-            raise Problem(404, "not_found", "Deployment not found.")
-        names = await _agent_names(session, [row], principal, data_space)
-    return _deployment_view(row, names[row.agent_id])
+        found = (await session.execute(query)).tuples().first()
+    if found is None:
+        raise Problem(404, "not_found", "Deployment not found.")
+    return _deployment_view(*found)
 
 
 @router.patch(
@@ -1356,6 +1338,19 @@ async def rollback_deployment(
         if row.status not in ("rolling", "completed"):
             raise Problem(
                 409, "invalid_state", f"A deployment in status {row.status} cannot be rolled back."
+            )
+        serving = await session.scalar(
+            select(agent.AgentDeployment.id)
+            .where(
+                agent.AgentDeployment.agent_id == owner.id,
+                agent.AgentDeployment.status.in_(("rolling", "completed")),
+            )
+            .order_by(agent.AgentDeployment.created_at.desc())
+            .limit(1)
+        )
+        if serving != row.id:
+            raise Problem(
+                409, "invalid_state", "Only the deployment serving now can be rolled back."
             )
         # 5a: any older version the owner picks, else the one this deployment replaced.
         target = body.to_version if body.to_version is not None else row.previous_version

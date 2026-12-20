@@ -18,23 +18,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.contract]
 
 def test_snapshot_holds_all_of_a2() -> None:
     data = catalogue()
-    # 470 rows of tab 4, plus the upload preview/delete, the metric edit/retire and the eval
-    # item edit operations, less the 24 of the industry packs (group Gói ngành and the Error
-    # Book's propose-to-pack), dropped on 01/11/2026, plus the question cancel and the
-    # question steps and the organisation's self-approval switch (02/11/2026), plus defining
-    # a forecast model and its job workbench (05/11/2026), plus an ingestion job's dry-run
-    # sample and its schema-drift resolution (12/11/2026), plus a dataset version's snapshot
-    # file (DF-05, 19/11/2026), plus a dataset's contract read and written (DF-09, 20/11/2026),
-    # plus editing a metric draft in place (19/11/2026), plus deleting a document softly (DI-10,
-    # 23/11/2026), plus a document's elements, tables and table cells (DI-16, 23/11/2026), plus
-    # the document corpus's health (DI-21, 24/11/2026), plus the Data Space's business notes
-    # listed and written, and what the agent remembers of the caller, read and forgotten (AN-07,
-    # 03/12/2026), plus the Data Space's metric tree (AN-07, 12/12/2026), plus a job's DLQ
-    # records replayed and discarded in one call and one alert by its id (13/12/2026), plus one
-    # collection read and changed, and deleting an archived source softly (17/12/2026), less the
-    # 28 of the executive vault (group Lớp riêng lãnh đạo, dropped on 13/12/2026), plus the
-    # deployments listed and read, and an agent edited and retired (UI-13, 19/12/2026), plus a
-    # conversation renamed or pinned, deleted and restored (UI-16, 19/12/2026).
+    # Every endpoint of the snapshot, in the groups it names; a route added to A2 moves the count.
     assert len(data["endpoints"]) == 462
     assert len(data["groups"]) == 20
     assert {e["group"] for e in data["endpoints"]} == set(data["groups"])
