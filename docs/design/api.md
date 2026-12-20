@@ -333,6 +333,8 @@ qua ranh giới khối:
 | `document.indexed` | `worker_document/handler.py` (`document.outbox`) | `worker_agent/documents/indexed.py` |
 | `knowledge_run.requested` | api `context/routes_knowledge.py` (`context.outbox`) | `worker_agent/knowledge_lint.py` |
 | `answer.sealed` | `worker_agent/receipts.py` (`qa.outbox`) | chưa có handler (PL-28) |
+| `job.failed` | `worker_ingest/worker.py` (`ingest.outbox`): lần lỗi thứ ba liên tiếp | `worker_agent/ingest_notices.py`: nguồn `needs_fix`, cảnh báo chủ nguồn ([data](data.md) §3.4) |
+| `job.columns_added` | `worker_ingest/worker.py` (`ingest.outbox`): job `continue_and_notify` nhận cột mới | `worker_agent/ingest_notices.py`: cảnh báo chủ nguồn ([data](data.md) §3.3) |
 | `audit.requested` | module api, worker, trigger (`qa`, `governance`) | worker `audit_requests.py`: một dòng `audit.audit_log` ([database](database.md) §6) |
 | `outbox.dead_letter` | relay (`integration.outbox`): `schema`, `event_id`, `event_type`, `aggregate_type`, `aggregate_id`, `attempts`, `last_error` | `worker_agent/dead_letter.py`: báo admin |
 

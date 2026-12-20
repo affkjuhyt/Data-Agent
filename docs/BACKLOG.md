@@ -45,7 +45,6 @@ Chỉ có việc mở, mỗi việc một dòng, xếp theo miền. Thiết kế
 
 | ID | Việc | Miền | Phụ thuộc | TT | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| DF-21 | lỗi: `continue_and_notify` chạy như `accept_new_columns`, không báo ai | data | | todo | `worker_ingest/worker.py` chỉ xét `pause_and_ask` |
 | DF-22 | Job xoá bảng phiên bản quá `retained_until`, sau khi kiểm snapshot Parquet | data | | todo | `versioning.py` chỉ đánh dấu |
 | DF-23 | Hợp đồng dataset thành `broken` khi luật mức cao lỗi lặp lại | data | | todo | Hiện chỉ lệch schema làm `broken` |
 | DF-24 | Hoàn tác writeback từ snapshot đã giữ (UC-06-04 bước 5a) | data | | todo | `writeback_exec.py` giữ snapshot, chưa có đường hoàn tác |

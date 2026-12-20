@@ -26,6 +26,7 @@ from sqlalchemy import func, null, select, text, update
 from libs import metrics, rest_source, source_drivers, tabular
 from libs.dataagent_db import scoped_session, space_schema, versioning
 from libs.dataagent_db.models import catalog, ingest
+from libs.dataagent_db.owners import source_owner
 from libs.source_drivers import registry
 from services.worker_ingest.events import Event, Handler
 from services.worker_ingest.secrets import Credentials, Reader, SecretUnavailable
@@ -39,8 +40,10 @@ logger = logging.getLogger(__name__)
 
 ROLE = "svc_ingest"
 # UC-04-09 E1 (AC-04-09-03): the third failure in a row tells the source's owner, once; the event
-# worker-agent's ingest_failures.py answers (an alert, the source to needs_fix).
+# worker-agent's ingest_notices.py answers (an alert, the source to needs_fix).
 JOB_FAILED = "job.failed"
+# A job set to continue_and_notify took new source columns: worker-agent tells the owner.
+COLUMNS_ADDED = "job.columns_added"
 ALERT_AFTER = 3
 # AC-04-06-04: retry_policy backoff_3 retries a transient failure three times, 5, 15 and 60
 # minutes after it (the outbox holds the retry until next_attempt_at), then stops and says so.
@@ -811,6 +814,30 @@ def failure_kind(exc: BaseException) -> str:
     return "system"
 
 
+def _columns_added(
+    event: Event,
+    job: ingest.IngestionJob,
+    dataset_id: uuid.UUID,
+    run_id: uuid.UUID,
+    columns: list[str],
+) -> ingest.Outbox:
+    return ingest.Outbox(
+        id=uuid.uuid4(),
+        org_id=event.org_id,
+        aggregate_type="ingestion_job",
+        aggregate_id=job.id,
+        event_type=COLUMNS_ADDED,
+        payload={
+            "job_id": str(job.id),
+            "source_id": str(job.source_id),
+            "data_space_id": str(job.data_space_id),
+            "dataset_id": str(dataset_id),
+            "job_run_id": str(run_id),
+            "columns": columns,
+        },
+    )
+
+
 def _job_failed(
     event: Event, job: ingest.IngestionJob, failures: int, kind: str, *, exhausted: bool
 ) -> ingest.Outbox:
@@ -972,12 +999,14 @@ async def handle(event: Event) -> None:
                     keep_legacy_text(existing, columns)
                     # Retype always stops as schema_drift; additive columns follow on_schema_change.
                     check_drift(existing, columns)
-                    if on_schema == "pause_and_ask" and existing:
-                        gained = [c["name"] for c in columns if c["name"] not in existing]
-                        if gained:
-                            # The run's transaction rolls back: nothing is written, and
-                            # _paused_for_new_columns pauses the job in one of its own.
-                            raise NewColumns(gained, columns, list(batch), existing)
+                    gained = [c["name"] for c in columns if existing and c["name"] not in existing]
+                    if gained and on_schema == "pause_and_ask":
+                        # The run's transaction rolls back: nothing is written, and
+                        # _paused_for_new_columns pauses the job in one of its own.
+                        raise NewColumns(gained, columns, list(batch), existing)
+                    if gained and on_schema == "continue_and_notify":
+                        # In the run's transaction: told only if the run commits.
+                        session.add(_columns_added(event, job, dataset_id, run_id, gained))
                 read += len(batch)
                 if read > MAX_ROWS:
                     raise ValueError(
@@ -1302,7 +1331,7 @@ async def _paused_for_new_columns(
             )
         async with scoped_session(CATALOG_ROLE, event.org_id) as catalog_session:
             source = await catalog_session.get(catalog.Source, job.source_id)
-            owner = (source.created_by if source is not None else None) or job.created_by
+            owner = await source_owner(catalog_session, source, job.created_by)
         session.add(
             ingest.Outbox(
                 id=uuid.uuid4(),

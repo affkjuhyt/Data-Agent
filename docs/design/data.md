@@ -84,9 +84,14 @@ job.
 
 - `pause_and_ask` (mặc định): không ghi gì (giao dịch rollback), job `paused`, lô đầu vào DLQ với
   `error_kind=schema_mismatch`, chủ nguồn nhận yêu cầu `schema_drift` ở thẻ Chờ bạn của chuông (`_paused_for_new_columns`).
+  Chủ nguồn là người đăng ký nguồn, không có thì steward của Data Space, không có nữa thì người tạo job
+  (`libs/dataagent_db/owners.source_owner`, chung cho `pause_and_ask`, `continue_and_notify` và `job.failed` ở §3.4).
   `suggested_renames` đề xuất cặp cột bị đổi tên (cùng kiểu, chỉ một cặp); chủ nguồn chấp nhận thì `handle_mapping`
   ghi phiên bản mới với tên mới, nạp dòng DLQ vào và bật lại job từ cursor cũ.
-- `accept_new_columns`: thêm cột, dòng cũ NULL. `continue_and_notify` hiện được xử lý như `accept_new_columns` (DF-21).
+- `accept_new_columns`: thêm cột, dòng cũ NULL, không báo ai.
+- `continue_and_notify`: như `accept_new_columns`, và trong giao dịch của lượt ghi `job.columns_added` (`ingest.outbox`:
+  `job_id`, `source_id`, `data_space_id`, `dataset_id`, `job_run_id`, `columns`); lượt rollback thì không báo.
+  `worker_agent/ingest_notices.py` gửi chủ nguồn một cảnh báo ưu tiên thường, một lần mỗi sự kiện, link tới nguồn.
 
 ### 3.4 Dòng không hợp kiểu, lỗi và thử lại
 
@@ -94,8 +99,8 @@ job.
 `da-ingest` (`dlq/<org>/<job>/<uuid>.json`) và `ingest.dlq_record`; `skip_and_log` bỏ; `stop` dừng lượt.
 `job_run.rows_written` = đọc − DLQ. `failure_kind`: `config` (người phải sửa) hoặc `transient` (timeout, mất kết nối,
 nguồn bận). `retry_policy=backoff_3` thử lại lỗi transient sau 5, 15, 60 phút qua `next_attempt_at` của outbox. Lỗi
-thứ ba liên tiếp phát `job.failed` một lần; `worker_agent/ingest_failures.py` cảnh báo và chuyển nguồn sang
-`needs_fix`.
+thứ ba liên tiếp phát `job.failed` một lần; `worker_agent/ingest_notices.py` cảnh báo chủ nguồn (thứ tự ở §3.3), ưu tiên cao, và chuyển nguồn
+sang `needs_fix`.
 
 ### 3.5 Schema theo Data Space, dọn dẹp
 

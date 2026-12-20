@@ -499,106 +499,171 @@ async def test_an_incremental_job_takes_new_columns_and_stops_on_a_retyped_one(
     assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 3
 
 
-@pytest.mark.req("AC-04-06-03")
-async def test_by_default_a_new_source_column_stops_writing_holds_the_rows_and_asks_the_owner(
-    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str]
-) -> None:
-    from services.worker_ingest import dlq
+class _Rates:
+    """An incremental job over a rates table that gains a column between two runs."""
 
-    source_table = f"rates_{uuid.uuid4().hex[:8]}"
-    parts = urlsplit(ddl_server["dataagent"])
-    with seed.conn.cursor() as cur:
-        cur.execute(f'CREATE TABLE public."{source_table}" (id int, rate numeric)')
-        cur.execute(f'INSERT INTO public."{source_table}" VALUES (1, 5.1), (2, 5.3)')
-    org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Rates")
-    owner = seed.row(
-        "org.app_user", org_id=org, external_id="kc-own", username="own", display_name="Own"
-    )
-    space = seed.row("org.data_space", org_id=org, code="DS-RT", name="Rates", steward_id=owner)
-    source = seed.row(
-        "catalog.source",
-        org_id=org,
-        data_space_id=space,
-        name="Lãi suất",
-        kind="postgresql",
-        host=parts.hostname,
-        port=parts.port,
-        database_name=parts.path.lstrip("/"),
-        conn_options=json.dumps({"schema": "public", "sslmode": "disable"}),
-        secret_ref=f"secret/tenants/{org}/sources/rates",
-        mode="ingest",
-        status="active",
-        created_by=owner,
-    )
-    # No on_schema_change: the default.
-    job = seed.row(
-        "ingest.ingestion_job",
-        org_id=org,
-        data_space_id=space,
-        source_id=source,
-        name="Lãi suất ngày",
-        mode="incremental",
-        cursor_column="id",
-        source_object=source_table,
-        status="active",
-        created_by=owner,
-        updated_by=owner,
-    )
-    assert seed.one("SELECT on_schema_change FROM ingest.ingestion_job WHERE id = %s", job) == (
-        "pause_and_ask"
-    )
+    def __init__(
+        self,
+        seed: Seed,
+        monkeypatch: pytest.MonkeyPatch,
+        ddl_server: dict[str, str],
+        *,
+        policy: str | None,
+        registered: bool = True,
+    ) -> None:
+        from services.worker_ingest import dlq
 
-    async def _read(_self: worker.Reader, _org: uuid.UUID, _ref: str) -> Credentials:
-        return Credentials(str(parts.username), str(parts.password))
+        self.seed = seed
+        self.source_table = f"rates_{uuid.uuid4().hex[:8]}"
+        parts = urlsplit(ddl_server["dataagent"])
+        with seed.conn.cursor() as cur:
+            cur.execute(f'CREATE TABLE public."{self.source_table}" (id int, rate numeric)')
+            cur.execute(f'INSERT INTO public."{self.source_table}" VALUES (1, 5.1), (2, 5.3)')
+        self.org = seed.row("org.organization", code=f"org-{uuid.uuid4().hex[:8]}", name="Rates")
+        self.owner = seed.row(
+            "org.app_user",
+            org_id=self.org,
+            external_id="kc-own",
+            username="own",
+            display_name="Own",
+        )
+        self.steward = seed.row(
+            "org.app_user", org_id=self.org, external_id="kc-st", username="st", display_name="St"
+        )
+        space = seed.row(
+            "org.data_space", org_id=self.org, code="DS-RT", name="Rates", steward_id=self.steward
+        )
+        source = seed.row(
+            "catalog.source",
+            org_id=self.org,
+            data_space_id=space,
+            name="Lãi suất",
+            kind="postgresql",
+            host=parts.hostname,
+            port=parts.port,
+            database_name=parts.path.lstrip("/"),
+            conn_options=json.dumps({"schema": "public", "sslmode": "disable"}),
+            secret_ref=f"secret/tenants/{self.org}/sources/rates",
+            mode="ingest",
+            status="active",
+            created_by=self.owner if registered else None,
+        )
+        self.job = seed.row(
+            "ingest.ingestion_job",
+            org_id=self.org,
+            data_space_id=space,
+            source_id=source,
+            name="Lãi suất ngày",
+            mode="incremental",
+            cursor_column="id",
+            source_object=self.source_table,
+            status="active",
+            created_by=self.owner,
+            updated_by=self.owner,
+            **({"on_schema_change": policy} if policy else {}),
+        )
+        self.held: list[dict[str, object]] = []
 
-    held: list[dict[str, object]] = []
+        async def _read(_self: worker.Reader, _org: uuid.UUID, _ref: str) -> Credentials:
+            return Credentials(str(parts.username), str(parts.password))
 
-    async def _stored(_org: uuid.UUID, _job: uuid.UUID, row: dict[str, object]) -> str:
-        held.append(row)
-        return f"dlq/{uuid.uuid4()}.json"
+        async def _stored(_org: uuid.UUID, _job: uuid.UUID, row: dict[str, object]) -> str:
+            self.held.append(row)
+            return f"dlq/{uuid.uuid4()}.json"
 
-    monkeypatch.setattr(worker.Reader, "read", _read)
-    monkeypatch.setattr(dlq, "store_payload", _stored)
+        monkeypatch.setattr(worker.Reader, "read", _read)
+        monkeypatch.setattr(dlq, "store_payload", _stored)
 
-    async def run() -> None:
+    async def run(self) -> None:
         await worker.handle(
             Event(
                 uuid.uuid4(),
-                org,
+                self.org,
                 "ingestion_job.created",
                 "ingestion_job",
-                job,
-                {"job_id": str(job), "principal_id": str(owner)},
+                self.job,
+                {"job_id": str(self.job), "principal_id": str(self.owner)},
             )
         )
 
-    await run()
-    table = seed.one(
-        "SELECT d.table_name FROM catalog.dataset d JOIN ingest.ingestion_job j"
-        " ON j.target_dataset_id = d.id WHERE j.id = %s",
-        job,
+    def table(self) -> str:
+        name = self.seed.one(
+            "SELECT d.table_name FROM catalog.dataset d JOIN ingest.ingestion_job j"
+            " ON j.target_dataset_id = d.id WHERE j.id = %s",
+            self.job,
+        )
+        return located(self.seed, name)
+
+    def gain_a_column(self) -> None:
+        with self.seed.conn.cursor() as cur:
+            cur.execute(f'ALTER TABLE public."{self.source_table}" ADD COLUMN tenor text')
+            cur.execute(f"INSERT INTO public.\"{self.source_table}\" VALUES (3, 5.6, '12m')")
+
+    def events(self, event_type: str) -> list[dict]:
+        return [
+            r[0]
+            for r in self.seed.all(
+                "SELECT payload FROM ingest.outbox WHERE event_type = %s AND aggregate_id = %s",
+                event_type,
+                self.job,
+            )
+        ]
+
+
+@pytest.mark.req("AC-04-06-03")
+@pytest.mark.parametrize("registered", [True, False], ids=["owner", "steward"])
+async def test_by_default_a_new_source_column_stops_writing_holds_the_rows_and_asks_the_owner(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str], registered: bool
+) -> None:
+    rates = _Rates(seed, monkeypatch, ddl_server, policy=None, registered=registered)
+    job = rates.job
+    assert seed.one("SELECT on_schema_change FROM ingest.ingestion_job WHERE id = %s", job) == (
+        "pause_and_ask"
     )
-    with seed.conn.cursor() as cur:
-        cur.execute(f'ALTER TABLE public."{source_table}" ADD COLUMN tenor text')
-        cur.execute(f"INSERT INTO public.\"{source_table}\" VALUES (3, 5.6, '12m')")
-    await run()
+    await rates.run()
+    rates.gain_a_column()
+    await rates.run()
     # Writing stopped: the table and the cursor are as they were.
-    assert seed.one(f"SELECT count(*) FROM {located(seed, table)}") == 2
+    assert seed.one(f"SELECT count(*) FROM {rates.table()}") == 2
     assert seed.one("SELECT cursor_value FROM ingest.ingestion_job WHERE id = %s", job) == "2"
     assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", job) == "paused"
     # The rows read wait in the DLQ.
-    assert held == [{"id": 3, "rate": "5.6", "tenor": "12m"}]
+    assert rates.held == [{"id": 3, "rate": "5.6", "tenor": "12m"}]
     assert (
         seed.one("SELECT error_kind || ': ' || error FROM ingest.dlq_record WHERE job_id = %s", job)
         == "schema_mismatch: nguồn thêm cột tenor"
     )
-    # The source's owner is asked.
-    ask = seed.one(
-        "SELECT payload FROM ingest.outbox WHERE event_type = 'hitl.requested' AND aggregate_id = %s",
-        job,
+    # The source's owner is asked; a source nobody registered, its Data Space's steward.
+    [ask] = rates.events("hitl.requested")
+    assert ask["kind"] == "schema_drift" and ask["context"]["new_columns"] == ["tenor"]
+    assert ask["assignee_id"] == str(rates.owner if registered else rates.steward)
+
+
+@pytest.mark.parametrize(
+    ("policy", "told"), [("continue_and_notify", True), ("accept_new_columns", False)]
+)
+async def test_a_job_that_goes_on_takes_the_new_column_and_tells_only_if_asked_to(
+    seed: Seed, monkeypatch: pytest.MonkeyPatch, ddl_server: dict[str, str], policy: str, told: bool
+) -> None:
+    rates = _Rates(seed, monkeypatch, ddl_server, policy=policy)
+    await rates.run()
+    await rates.run()  # nothing new: no column gained, nothing to tell
+    assert rates.events("job.columns_added") == []
+    rates.gain_a_column()
+    await rates.run()
+    assert seed.one(f"SELECT tenor FROM {rates.table()} WHERE id = 3") == "12m"
+    assert seed.one("SELECT status FROM ingest.ingestion_job WHERE id = %s", rates.job) == "active"
+    assert (
+        seed.one(
+            "SELECT v.change_kind FROM catalog.dataset_version v JOIN ingest.ingestion_job j"
+            " ON j.target_dataset_id = v.dataset_id WHERE j.id = %s ORDER BY v.version DESC"
+            " LIMIT 1",
+            rates.job,
+        )
+        == "additive"
     )
-    assert ask["kind"] == "schema_drift" and ask["assignee_id"] == str(owner)  # type: ignore[index]
-    assert ask["context"]["new_columns"] == ["tenor"]  # type: ignore[index]
+    added = rates.events("job.columns_added")
+    assert [e["columns"] for e in added] == ([["tenor"]] if told else [])
 
 
 @pytest.mark.req("AC-04-07-01")
