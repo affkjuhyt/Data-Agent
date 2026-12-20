@@ -3,6 +3,7 @@ job started on Temporal (eval_jobs/)."""
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -14,6 +15,7 @@ from libs.dataagent_db.models import qa
 from services.worker_agent import asking
 from services.worker_agent.eval_jobs import launch
 from services.worker_agent.events import Event
+from services.worker_agent.semantic.unmatched import EMPTY
 
 HANDLER = "eval_run.requested"
 ROLE = "svc_eval"
@@ -163,7 +165,7 @@ def _score(
         pairs = [e for e in expected_values if isinstance(e, list | tuple) and len(e) == 2]
         rest = [e for e in expected_values if not isinstance(e, list | tuple)]
         numbers = [e for e in rest if _number(e) is not None]
-        members = [str(e) for e in rest if _number(e) is None]
+        members = [e for e in rest if _number(e) is None]
 
         def near(a: float, e: object) -> bool:
             want = float(e)  # type: ignore[arg-type]
@@ -185,6 +187,10 @@ def _score(
             value_ok = len(actual_values) == len(numbers) and all(
                 near(a, e) for a, e in zip(actual_values, numbers, strict=True)
             )
+        elif len(numbers) == 1:
+            # One value: the totals beside it ("Tỷ trọng … thẻ" with both counts it divided) are
+            # what it was computed from, not a second answer.
+            value_ok = any(near(a, numbers[0]) for a in actual_values)
         else:
             # A breakdown's order is how the answer shows it (by value, by name): "Doanh thu
             # Internet theo khu vực" held the three right figures sorted by value and failed
@@ -197,7 +203,8 @@ def _score(
                     value_ok = False
                     break
                 left.remove(match)
-        value_ok = value_ok and all(m.casefold() in _shown_text(answer).casefold() for m in members)
+        shown_text = _shown_text(answer).casefold()
+        value_ok = value_ok and all(any(w in shown_text for w in _ways(m)) for m in members)
     shown = _shown_text(answer)
     contains = expected.get("text_contains")
     # A part may be a list of the ways it is said ("France" or "Pháp": the reporter writes in the
@@ -317,6 +324,19 @@ def _same(got: list[float], want: list[Any]) -> bool:
     )
 
 
+def _ways(member: object) -> list[str]:
+    """How an answer may write an expected member, folded: the empty member as its table shows it,
+    an ISO month or day as the person reads it ("Tháng 1/2024", "09/03/2024")."""
+    if member is None:
+        return [EMPTY.casefold()]
+    name = str(member).casefold()
+    if m := re.fullmatch(r"(\d{4})-(\d{2})", name):
+        return [name, f"tháng {int(m[2])}/{m[1]}"]
+    if m := re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", name):
+        return [name, f"{m[3]}/{m[2]}/{m[1]}"]
+    return [name]
+
+
 def _pairs_said(pairs: list[Any], answer: qa.Answer, near: Any) -> bool:
     """Each [member, number] is a figure of that member: a figure whose value is near the number
     and that names the member among its dimensions (a period's label may be its first day,
@@ -332,7 +352,7 @@ def _pairs_said(pairs: list[Any], answer: qa.Answer, near: Any) -> bool:
     for member, number in pairs:
         if _number(number) is None:
             return False
-        name = str(member).casefold()
+        ways = _ways(member)
         found = None
         for i, f in enumerate(figures):
             value = _number(f.get("value"))
@@ -342,8 +362,8 @@ def _pairs_said(pairs: list[Any], answer: qa.Answer, near: Any) -> bool:
             # A figure with no cut may name its member in its label: "Số chuyến taxi xanh
             # Q1/2023" beside "Q1/2024", the text saying "cùng kỳ năm trước" (re5, 10/12/2026).
             label = str(f.get("label") or "").casefold()
-            if any(c == name or c.startswith(name) for c in cuts) or (
-                not cuts and (name in text or name in label)
+            if any(c == w or c.startswith(w) for c in cuts for w in ways) or (
+                not cuts and any(w in text or w in label for w in ways)
             ):
                 found = i
                 break
