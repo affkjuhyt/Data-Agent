@@ -94,6 +94,11 @@ class AgentDef(Base):
     deleted_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, comment="Xoá mềm"
     )
+    suggested_questions: Mapped[Any] = mapped_column(
+        JSONB,
+        server_default=sql_text("'[]'"),
+        comment="câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình",
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=sql_text("now()")
     )

@@ -10877,6 +10877,28 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "agent_id",
+     "type": "uuid",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "logic → agent.agent_def: agent đã trả lời",
+     "fk": null,
+     "logic_ref": "agent.agent_def",
+     "pii": false
+    },
+    {
+     "name": "agent_config_version",
+     "type": "integer",
+     "not_null": false,
+     "default": null,
+     "unique": false,
+     "comment": "phiên bản cấu hình đã trả lời",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -10911,6 +10933,10 @@
     {
      "kind": "fk",
      "sql": "FOREIGN KEY (parent_question_id) REFERENCES qa.question(id)"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK ((agent_id IS NULL) = (agent_config_version IS NULL))"
     }
    ],
    "indexes": [],
@@ -13477,6 +13503,17 @@
      "fk": null,
      "logic_ref": null,
      "pii": false
+    },
+    {
+     "name": "suggested_questions",
+     "type": "jsonb",
+     "not_null": true,
+     "default": "'[]'",
+     "unique": false,
+     "comment": "câu hỏi gợi ý do chủ agent viết, tối đa 6; không theo phiên bản cấu hình",
+     "fk": null,
+     "logic_ref": null,
+     "pii": false
     }
    ],
    "common_columns": [
@@ -13503,6 +13540,10 @@
     {
      "kind": "check",
      "sql": "CHECK ((status = 'locked') = (status_before_lock IS NOT NULL))"
+    },
+    {
+     "kind": "check",
+     "sql": "CHECK (jsonb_typeof(suggested_questions) = 'array')"
     }
    ],
    "indexes": [],

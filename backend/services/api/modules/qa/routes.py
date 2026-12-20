@@ -874,7 +874,7 @@ async def create_feedback(
                     qa.Feedback.status == "in_review",
                 )
             )
-        # One open vote per person (feedback_answer_id_user_id_idx), and a report replaces it too:
+        # One open vote per person (feedback_answer_id_user_id_key), and a report replaces it too:
         # a person counts once. A vote in review or decided stays for its reviewer, as does a report.
         await session.execute(
             update(qa.Feedback)

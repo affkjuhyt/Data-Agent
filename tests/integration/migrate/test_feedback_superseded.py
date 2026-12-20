@@ -117,10 +117,17 @@ def test_one_current_vote_per_person(admin):  # noqa: F811
 def test_the_index_has_the_documented_shape(admin):  # noqa: F811
     db = _chain(admin, "chain_fb_index")
     definition = _sql(
-        db, "SELECT indexdef FROM pg_indexes WHERE indexname = 'feedback_answer_id_user_id_idx'"
+        db, "SELECT indexdef FROM pg_indexes WHERE indexname = 'feedback_answer_id_user_id_key'"
     )[0][0]
     assert "UNIQUE" in definition and "(answer_id, user_id)" in definition
     assert "rating = ANY" in definition and "status = 'open'" in definition
+    # The baseline's index and v3_0097's are one index at head, under gen_ddl's name.
+    names = _sql(
+        db,
+        "SELECT indexname FROM pg_indexes WHERE indexname IN"
+        " ('feedback_answer_id_user_id_idx', 'feedback_answer_id_user_id_key')",
+    )
+    assert names == [("feedback_answer_id_user_id_key",)]
 
 
 def test_feedback_is_a_subject_kind(admin):  # noqa: F811
