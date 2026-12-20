@@ -152,7 +152,7 @@ describe('StepTimeline', () => {
     expect(screen.getByText(/1 dòng/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sao chép SQL' })).not.toBeInTheDocument();
     // Only the query step has a query run.
-    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu: Truy vấn' }));
     expect(onShowData).toHaveBeenCalledWith('run-1');
   });
 
@@ -223,7 +223,7 @@ describe('StepTimeline', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết: Nới bộ lọc' }));
     expect(screen.getByText('Miền Bắc · Miền Nam')).toBeInTheDocument();
     expect(screen.getByText('Miền Trung', { selector: 'dd' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu: Nới bộ lọc' }));
     expect(onShowData).toHaveBeenCalledWith('run-1');
   });
 

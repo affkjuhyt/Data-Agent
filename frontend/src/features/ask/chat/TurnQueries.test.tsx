@@ -59,7 +59,8 @@ const server = setupServer(
   http.get('*/v1/query-runs/run-running/rows', () => refused(409)),
   http.get('*/v1/query-runs/run-old/rows', () => refused(410)),
   http.get('*/v1/query-runs/run-other/rows', () => refused(404)),
-  http.get('*/v1/query-runs/run-failed/rows', () => refused(409)),
+  // As the api: a run that ended without a result has nothing stored, so /rows says 410.
+  http.get('*/v1/query-runs/run-failed/rows', () => refused(410)),
   http.get('*/v1/query-runs/:id/sql', ({ params }) =>
     params.id === 'run-1'
       ? HttpResponse.json({
@@ -148,8 +149,52 @@ describe('turnQueries', () => {
     expect(queries[0]).toMatchObject({
       id: 'run-old',
       used: true,
-      attached: { columns: ['Vùng', 'Giá trị'], rows: [['Bắc', 1]] },
+      attached: { columns: ['Vùng', 'Giá trị'], rows: [{ Vùng: 'Bắc', 'Giá trị': 1 }] },
     });
+  });
+
+  it('a composed answer never lends its rows: with no steps its queries go through /rows', () => {
+    const queries = turnQueries(
+      turn({
+        steps: [],
+        evidence: {
+          runs: [
+            {
+              id: 'run-1',
+              kind: 'sql',
+              sql: '',
+              generated_by: 'semantic_layer',
+              columns: ['Vùng'],
+              rows: [{ Vùng: 'Bắc' }],
+            },
+          ],
+          clarifications: [],
+          warnings: [],
+        },
+      }),
+    );
+    expect(queries).toHaveLength(1);
+    expect(queries[0].attached).toBeUndefined();
+  });
+
+  it("a query only a block names, as a comparison's second run, has its card too", () => {
+    const queries = turnQueries(
+      turn({
+        blocks: [
+          {
+            type: 'chart',
+            composed: true,
+            title: 'Doanh thu 2013 so với 2012',
+            query_run_ids: ['run-1', 'run-3'],
+          } as never,
+        ],
+      }),
+    );
+    expect(queries.map((q) => [q.id, q.title, q.used])).toEqual([
+      ['run-1', 'Truy vấn chỉ số · Doanh thu Internet', true],
+      ['run-2', 'Khám phá · năm có dữ liệu', false],
+      ['run-3', 'Doanh thu 2013 so với 2012', true],
+    ]);
   });
 });
 
@@ -161,17 +206,28 @@ describe('TurnQueries', () => {
     expect(within(unused).getByRole('button', { expanded: false })).toBeInTheDocument();
     const used = screen.getByRole('region', { name: 'Truy vấn chỉ số · Doanh thu Internet' });
     expect(within(used).queryByText('Không dùng trong câu trả lời')).not.toBeInTheDocument();
-    expect(await within(used).findByText('Miền Bắc')).toBeInTheDocument();
+    expect(await within(used).findByRole('cell', { name: 'Miền Bắc' })).toBeInTheDocument();
     expect(await within(used).findByText(/3 dòng · 0,4 giây/)).toBeInTheDocument();
   });
 
   it('loads the next page of rows on Tải thêm, and says when the result was cut', async () => {
     render(<TurnQueries queries={turnQueries(turn())} focus="run-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Tải thêm' }));
-    expect(await screen.findByText('Miền Nam')).toBeInTheDocument();
-    expect(screen.getByText('Miền Bắc')).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'Miền Nam' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Miền Bắc' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tải thêm' })).not.toBeInTheDocument();
-    expect(screen.getByText('Kết quả bị cắt ở 10 000 dòng')).toBeInTheDocument();
+    expect(screen.getByText('Kết quả bị cắt ở 10.000 dòng')).toBeInTheDocument();
+  });
+
+  it('rows loaded with Tải thêm stay when the cards are drawn again', async () => {
+    const { unmount } = render(<TurnQueries queries={turnQueries(turn())} focus="run-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải thêm' }));
+    await screen.findByRole('cell', { name: 'Miền Nam' });
+    unmount();
+    server.use(http.get('*/v1/query-runs/run-1/rows', () => refused(500)));
+    render(<TurnQueries queries={turnQueries(turn())} focus="run-1" />);
+    expect(await screen.findByRole('cell', { name: 'Miền Nam' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Miền Bắc' })).toBeInTheDocument();
   });
 
   it.each([
@@ -183,7 +239,7 @@ describe('TurnQueries', () => {
     expect(await screen.findByText(words)).toBeInTheDocument();
   });
 
-  it('a failed run says why on its line', async () => {
+  it('a failed run says only why it failed, not that its result expired', async () => {
     render(
       <TurnQueries
         queries={turnQueries(turn({ steps: [step('s2', 'run-failed')] }))}
@@ -191,6 +247,9 @@ describe('TurnQueries', () => {
       />,
     );
     expect(await screen.findByText('Lỗi: Bảng không tồn tại')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/Kết quả chỉ giữ 30 ngày/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đang tải dòng kết quả/)).not.toBeInTheDocument();
   });
 
   it('opens the SQL on request, and says when it may not be read', async () => {
@@ -231,6 +290,6 @@ describe('TurnQueries', () => {
     );
     // Nothing serves run-legacy's rows: a request for them would fail the test.
     render(<TurnQueries queries={queries} focus="run-legacy" />);
-    expect(screen.getByText('Đông Nam Bộ')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Đông Nam Bộ' })).toBeInTheDocument();
   });
 });

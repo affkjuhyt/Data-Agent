@@ -34,7 +34,7 @@ import { ChatComposer } from './chat/ChatComposer';
 import { ConversationPanel } from './chat/ConversationPanel';
 import { useConversationActions } from './chat/useConversations';
 import { EmptyChat } from './chat/EmptyChat';
-import { Thread } from './chat/Thread';
+import { answeredWith, Thread } from './chat/Thread';
 import { TurnPanel } from './chat/TurnPanel';
 import { AnswerTheme } from './components/AnswerTheme';
 import { csvFileName, downloadCsv, toCsv } from './exportCsv';
@@ -311,11 +311,7 @@ export default function AskDataPage() {
           message={turn}
           question={turn.questionText ?? messages[turnAt - 1]?.content ?? ''}
           // "Đang chờ làm rõ từ người hỏi" is no longer so once the question back is answered.
-          operatorWhy={
-            turn.clarification && messages.slice(turnAt + 1).some((m) => m.role === 'user')
-              ? undefined
-              : turn.operatorWhy
-          }
+          operatorWhy={answeredWith(messages, turnAt) === undefined ? turn.operatorWhy : undefined}
           tab={turnPanel.tab}
           focus={turnPanel.focus}
           onShow={(tab, focus) => turnPanel.show(turn.id, tab, focus)}

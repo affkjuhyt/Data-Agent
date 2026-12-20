@@ -1,10 +1,21 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { HttpResponse, http } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PanelTab } from '../hooks/useTurnPanel';
 import type { TurnStep } from '../steps';
 import type { AskMessage, Citation } from '../types';
 import { TurnPanel } from './TurnPanel';
+
+// The card a test opens reads its run; what it answers does not matter here.
+const server = setupServer(
+  http.get('*/v1/query-runs/:id', () => new HttpResponse(null, { status: 404 })),
+  http.get('*/v1/query-runs/:id/rows', () => new HttpResponse(null, { status: 404 })),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
 
 const step = (stepId: string, seq: number, over: Partial<TurnStep> = {}): TurnStep => ({
   stepId,
@@ -90,8 +101,32 @@ describe('TurnPanel', () => {
       ),
     );
     expect(screen.getByRole('tab', { name: /Dữ liệu/ })).not.toHaveAttribute('aria-disabled');
-    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem dữ liệu: Hiểu câu hỏi' }));
     expect(onShow).toHaveBeenCalledWith('data', 'run-1');
+  });
+
+  it('after "Xem dữ liệu" the query\'s card holds the focus, so Esc still closes the panel', () => {
+    const onClose = vi.fn();
+    function Page() {
+      const [view, setView] = useState<{ tab: PanelTab; focus?: string }>({ tab: 'steps' });
+      return panel(
+        turn({ steps: [step('s2', 2, { action: 'query', detail: { query_run_id: 'run-x' } })] }),
+        view.tab,
+        {
+          focus: view.focus,
+          onClose,
+          onShow: (tab: PanelTab, focus?: string) => setView({ tab, focus }),
+        },
+      );
+    }
+    render(<Page />);
+    const button = screen.getByRole('button', { name: 'Xem dữ liệu: Hiểu câu hỏi' });
+    button.focus();
+    fireEvent.click(button);
+    const card = screen.getByRole('button', { name: /^Hiểu câu hỏi/, expanded: true });
+    expect(card).toHaveFocus();
+    fireEvent.keyDown(card, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('the Nguồn tab lists the citations, the asked one marked, and opens the passage', () => {
@@ -99,7 +134,17 @@ describe('TurnPanel', () => {
     render(
       panel(
         turn({
-          citations: [citation, { ...citation, index: 2, type: 'web', source: 'Trang ngân hàng' }],
+          citations: [
+            citation,
+            {
+              ...citation,
+              index: 2,
+              type: 'web',
+              source: 'Trang ngân hàng',
+              doc_id: null,
+              url: 'https://bank.example/lai-suat',
+            },
+          ],
         }),
         'sources',
         { focus: '1', onOpenDocument },
@@ -109,8 +154,12 @@ describe('TurnPanel', () => {
     const [first, second] = screen.getAllByRole('listitem');
     expect(first).toHaveAttribute('aria-current', 'true');
     expect(within(first).getByText(citation.snippet)).toBeInTheDocument();
-    expect(within(second).queryByRole('button', { name: 'Mở đoạn gốc' })).toBeNull();
-    fireEvent.click(within(first).getByRole('button', { name: 'Mở đoạn gốc' }));
+    // A web source is its link; a document opens on its cited page.
+    expect(within(second).getByRole('link', { name: 'Trang ngân hàng' })).toHaveAttribute(
+      'href',
+      'https://bank.example/lai-suat',
+    );
+    fireEvent.click(within(first).getByRole('button', { name: citation.source }));
     expect(onOpenDocument).toHaveBeenCalledWith(citation);
   });
 

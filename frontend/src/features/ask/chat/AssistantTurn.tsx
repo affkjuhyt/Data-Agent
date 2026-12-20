@@ -3,13 +3,14 @@ import { Badge } from '../../../design-system/Badge';
 import { Button } from '../../../design-system/Button';
 import { Notice } from '../../../design-system/Notice';
 import { StatusChip } from '../../../design-system/StatusChip';
+import { exportAnswer } from '../../../lib/v1/exports';
 import type { ExploreHandoff } from '../../explore/handoff';
 import { hasReceipt } from '../answerMessage';
 import { ClarificationCard } from '../components/ClarificationCard';
 import { ConfidenceMeter } from '../components/ConfidenceMeter';
 import { DecompositionCard } from '../components/DecompositionCard';
 import { DrillPicker } from '../components/DrillPicker';
-import { downloadAnswerXlsx, ExportDialog } from '../components/ExportDialog';
+import { ExportDialog } from '../components/ExportDialog';
 import { MarkdownContent } from '../components/MarkdownContent';
 import { RefusalCard } from '../components/RefusalCard';
 import { VerifierBadge } from '../components/VerifierBadge';
@@ -31,6 +32,13 @@ import { TurnFooter } from './TurnFooter';
  * The steps, SQL and document passages open in the turn panel (Thread binds it to this turn).
  */
 
+/** UC-01-06 Xuất: the server builds the file (POST /v1/answers/{id}/exports) and hands back a
+ *  signed link; the browser follows it. */
+async function downloadAnswerXlsx(answerId: string) {
+  const job = await exportAnswer(answerId, 'xlsx');
+  if (job.download_url) window.location.assign(job.download_url);
+}
+
 const TRUST_DOT = {
   success: 'success',
   primary: 'primary',
@@ -51,7 +59,6 @@ export function AssistantTurn({
   onAnswerClarification,
   onRetryRefusal,
   onRephrase,
-  onOpenCitation,
   onExportCsv,
   onOpenExplore,
   answeredWith,
@@ -69,7 +76,6 @@ export function AssistantTurn({
   onAnswerClarification: (id: string, reply: ClarificationReply) => void;
   onRetryRefusal?: () => void;
   onRephrase?: () => void;
-  onOpenCitation?: (citation: Citation) => void;
   onExportCsv?: (message: AskMessage) => void;
   /** "Mở trong Khám phá" on a chart or table of the answer (E3). */
   onOpenExplore?: (handoff: ExploreHandoff) => void;
@@ -103,10 +109,9 @@ export function AssistantTurn({
 
   const openPanel = useOpenTurnPanel();
   // A document's passage is read in the panel's Nguồn tab.
-  const openCitation = (c: Citation) =>
-    c.type === 'document' && openPanel
-      ? openPanel('sources', String(c.index))
-      : onOpenCitation?.(c);
+  const openCitation = openPanel
+    ? (c: Citation) => c.type === 'document' && openPanel('sources', String(c.index))
+    : undefined;
   const steps = message.steps ?? [];
 
   return (

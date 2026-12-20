@@ -118,8 +118,9 @@ describe('AnswerBlocks', () => {
     const { unmount } = inTurn(<AnswerBlocks message={message()} />, openPanel);
     fireEvent.click(screen.getByRole('button', { name: 'SQL' }));
     expect(openPanel).toHaveBeenLastCalledWith('data', 'run-1');
+    openPanel.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'SQL đã chạy' }));
-    expect(openPanel).toHaveBeenCalledTimes(2);
+    expect(openPanel).toHaveBeenCalledWith('data', 'run-1');
     unmount();
     inTurn(
       <AnswerBlocks

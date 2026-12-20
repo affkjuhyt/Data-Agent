@@ -6,6 +6,12 @@ import { UserMessage } from './UserMessage';
 
 type TurnHandlers = Omit<ComponentProps<typeof AssistantTurn>, 'message' | 'busy' | 'answeredWith'>;
 
+/** A question back is answered by the next question of the conversation (E4). */
+export const answeredWith = (messages: AskMessage[], at: number) =>
+  messages[at].clarification
+    ? messages.slice(at + 1).find((n) => n.role === 'user')?.content
+    : undefined;
+
 /** The conversation, question then turn, kept scrolled to its newest part. Each turn's ways into
  *  the turn panel reach `onShowPanel` through TurnPanelOpener, bound to that turn. */
 export function Thread({
@@ -36,12 +42,7 @@ export function Thread({
             <AssistantTurn
               message={m}
               busy={busy}
-              // A question back is answered by the next question of the conversation (E4).
-              answeredWith={
-                m.clarification
-                  ? messages.slice(i + 1).find((n) => n.role === 'user')?.content
-                  : undefined
-              }
+              answeredWith={answeredWith(messages, i)}
               {...handlers}
             />
           </TurnPanelOpener.Provider>

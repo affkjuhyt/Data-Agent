@@ -219,7 +219,6 @@ describe('AssistantTurn', () => {
 
   it('a document citation opens the Nguồn tab on it', () => {
     const h = handlers();
-    const onOpenCitation = vi.fn();
     const doc = {
       index: 1,
       source: 'Biểu lãi suất',
@@ -236,12 +235,10 @@ describe('AssistantTurn', () => {
         }}
         busy={false}
         {...h}
-        onOpenCitation={onOpenCitation}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /Mở nguồn 1/ }));
     expect(openPanel).toHaveBeenCalledWith('sources', '1');
-    expect(onOpenCitation).not.toHaveBeenCalled();
   });
   it('edit an interpretation chip and re-run', async () => {
     const period = { kind: 'period', value: '2026-09', label: 'tháng 9/2026' };

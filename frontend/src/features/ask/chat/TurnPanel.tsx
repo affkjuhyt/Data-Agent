@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '../../../design-system/Button';
+import { useEffect, useMemo, useRef } from 'react';
 import { DetailPanel } from '../../../design-system/DetailPanel';
 import { Tabs } from '../../../design-system/Tabs';
-import { cn } from '../../../lib/utils';
 import type { ExploreHandoff } from '../../explore/handoff';
-import { downloadAnswerXlsx, ExportDialog } from '../components/ExportDialog';
-import { csvFileName, downloadCsv, toCsv } from '../exportCsv';
+import { CitationPanel } from '../components/CitationPanel';
 import type { PanelTab } from '../hooks/useTurnPanel';
-import { CITATION_TAGS } from '../labels';
 import type { AskMessage, Citation } from '../types';
 import { StepTimeline, stepsSummary, useElapsedSeconds } from './StepTimeline';
 import { TurnQueries, turnQueries } from './TurnQueries';
@@ -20,55 +16,6 @@ import { TurnQueries, turnQueries } from './TurnQueries';
 
 // Within this many pixels of the bottom the steps tab follows the newest step.
 const FOLLOW_SLACK = 40;
-
-function Sources({
-  citations,
-  focus,
-  onOpenDocument,
-}: {
-  citations: Citation[];
-  focus?: string;
-  onOpenDocument: (citation: Citation) => void;
-}) {
-  const focused = useRef<HTMLLIElement>(null);
-  useEffect(() => focused.current?.scrollIntoView?.({ block: 'nearest' }), [focus]);
-  return (
-    <ol className="m-0 flex list-none flex-col gap-da-md p-0">
-      {citations.map((c) => (
-        <li
-          key={c.index}
-          ref={String(c.index) === focus ? focused : undefined}
-          aria-current={String(c.index) === focus || undefined}
-          className={cn(
-            'flex flex-col gap-da-xs rounded-md border p-da-sm',
-            String(c.index) === focus ? 'border-primary' : 'border-border',
-          )}
-        >
-          <p className="m-0 flex flex-wrap items-baseline gap-da-sm">
-            <span className="text-primary da-label">[{c.index}]</span>
-            <span className="text-foreground da-body-strong">{c.source}</span>
-            <span className="text-muted-foreground da-caption">
-              {CITATION_TAGS[c.type] ?? c.type}
-            </span>
-          </p>
-          <blockquote className="m-0 border-l-2 border-border px-da-sm text-foreground da-body-small">
-            {c.snippet}
-          </blockquote>
-          {c.type === 'document' && c.doc_id && (
-            <Button
-              kind="ghost"
-              size="sm"
-              onClick={() => onOpenDocument(c)}
-              className="h-auto self-start px-0 py-0 text-primary da-body-small"
-            >
-              Mở đoạn gốc
-            </Button>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 export function TurnPanel({
   message,
@@ -96,8 +43,6 @@ export function TurnPanel({
   const queries = useMemo(() => turnQueries(message), [message]);
   const citations = message.citations ?? [];
   const elapsed = useElapsedSeconds(running, steps[0]?.startedAt);
-  const [exportOpen, setExportOpen] = useState(false);
-  const run = message.evidence?.runs[0];
   const counts: Record<PanelTab, number> = {
     steps: steps.length,
     data: queries.length,
@@ -109,6 +54,9 @@ export function TurnPanel({
   const following = useRef(true);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    following.current = true;
+  }, [message.id, shown]);
+  useEffect(() => {
     if (running && shown === 'steps' && following.current)
       end.current?.scrollIntoView?.({ block: 'end' });
   }, [steps, running, shown]);
@@ -118,6 +66,8 @@ export function TurnPanel({
       className="contents"
       onScrollCapture={(event) => {
         const el = event.target as HTMLElement;
+        // Only the panel's body: a wide rows table or an SQL box scrolls on its own.
+        if (el.parentElement?.tagName !== 'ASIDE') return;
         following.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_SLACK;
       }}
     >
@@ -167,31 +117,11 @@ export function TurnPanel({
             <div ref={end} />
           </>
         ) : shown === 'data' ? (
-          <TurnQueries
-            key={focus}
-            queries={queries}
-            focus={focus}
-            onOpenExplore={onOpenExplore}
-            onExport={run && message.answerId ? () => setExportOpen(true) : undefined}
-          />
+          <TurnQueries queries={queries} focus={focus} onOpenExplore={onOpenExplore} />
         ) : (
-          <Sources citations={citations} focus={focus} onOpenDocument={onOpenDocument} />
+          <CitationPanel citations={citations} focus={Number(focus)} onOpen={onOpenDocument} />
         )}
       </DetailPanel>
-      {run && message.answerId && (
-        <ExportDialog
-          open={exportOpen}
-          run={run}
-          onClose={() => setExportOpen(false)}
-          onExportCsv={
-            run.rows.length
-              ? () =>
-                  downloadCsv(csvFileName(question || 'cau-tra-loi'), toCsv(run.columns, run.rows))
-              : undefined
-          }
-          onExportXlsx={() => downloadAnswerXlsx(message.answerId!)}
-        />
-      )}
     </div>
   );
 }

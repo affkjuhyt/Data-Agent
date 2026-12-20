@@ -154,6 +154,7 @@ export function StepTimeline({
                     <Button
                       kind="ghost"
                       size="sm"
+                      aria-label={`Xem dữ liệu: ${step.title}`}
                       onClick={() => onShowData(runId)}
                       className="h-auto px-0 py-0 text-primary da-caption"
                     >
