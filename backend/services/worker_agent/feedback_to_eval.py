@@ -68,7 +68,7 @@ async def to_eval(event: Event) -> None:
                 org_id=event.org_id,
                 eval_set_id=set_id,
                 input=asked,
-                expected=_expected(payload.get("expected")),
+                expected=pii.mask_deep(_expected(payload.get("expected")))[0],
                 expected_action=payload.get("expected_action") or "answer",
                 origin="feedback",
                 origin_ref=uuid.UUID(str(payload["feedback_id"])),

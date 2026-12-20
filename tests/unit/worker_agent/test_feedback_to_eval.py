@@ -134,6 +134,15 @@ async def test_input_is_masked(db: dict[Any, Any]) -> None:
     assert "001203004567" not in item.input["question"]
 
 
+async def test_expected_is_masked(db: dict[Any, Any]) -> None:
+    await feedback_to_eval.to_eval(
+        _event(expected={"value": "123", "note": "khách 001203004567, a.b@vd.vn"})
+    )
+    [item] = _items(db)
+    assert item.expected["value"] == "123"
+    assert "001203004567" not in item.expected["note"] and "a.b@vd.vn" not in item.expected["note"]
+
+
 async def test_replay_is_a_no_op(db: dict[Any, Any]) -> None:
     await feedback_to_eval.to_eval(_event())
     first = _items(db)
