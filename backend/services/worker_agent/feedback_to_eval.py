@@ -22,6 +22,9 @@ from services.worker_agent.events import Event, Handler
 
 HANDLER = "feedback.sent_to_eval"
 READ_ROLE = "svc_qa"
+# The user turns before the question an item keeps: the context a follow-up needs, not a long
+# conversation's whole past.
+HISTORY_TURNS = 6
 
 
 class EvalSetClosed(RuntimeError):
@@ -51,7 +54,7 @@ async def to_eval(event: Event) -> None:
                 )
                 .order_by(qa.Question.seq)
             )
-        ).all()
+        ).all()[-HISTORY_TURNS:]
         text = question.text
     asked, _ = pii.mask_deep(
         {"question": text, "history": [{"role": "user", "text": turn} for turn in earlier]}

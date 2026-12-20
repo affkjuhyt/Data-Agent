@@ -64,6 +64,7 @@ def db(monkeypatch: pytest.MonkeyPatch) -> dict[Any, Any]:
 
     monkeypatch.setattr(feedback_to_eval, "scoped_session", session)
     store["roles"] = roles
+    store["earlier"] = earlier
     return store
 
 
@@ -125,6 +126,14 @@ async def test_input_has_the_history(db: dict[Any, Any]) -> None:
     # The shape the eval run asks it in.
     assert eval_runs.history_turns(item) == ["Doanh thu tháng 3/2024?", "Theo vùng?"]
     assert eval_runs.question_text(item) == "Còn tháng 4 thì sao?"
+
+
+async def test_history_keeps_the_last_turns(db: dict[Any, Any]) -> None:
+    db["earlier"][:] = [f"Câu {n}?" for n in range(1, 10)]
+    await feedback_to_eval.to_eval(_event())
+    [item] = _items(db)
+    kept = [f"Câu {n}?" for n in range(10 - feedback_to_eval.HISTORY_TURNS, 10)]
+    assert eval_runs.history_turns(item) == kept
 
 
 async def test_input_is_masked(db: dict[Any, Any]) -> None:
